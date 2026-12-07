@@ -482,6 +482,8 @@ interface DraftSettingsWrites {
   /** The tour's settings as they stand now: kept while the file does not
    *  carry them, the record removed once it does. */
   saveSettings(settings: EditorTourSettings): Promise<boolean>;
+  /** Whether the last settings write of the open tour did not land. */
+  settingsUnsaved(): boolean;
 }
 
 /** The writes and a save's two notes for one opened tour (E2c review #6,
@@ -648,6 +650,10 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
    *  whether or not its record is, so a build or a landed write can decide
    *  the keep again (M1b-2 milestone review #1). */
   let settingsWanted: EditorTourSettings | null = null;
+  /** Whether the last settings write issued did not land (the latest
+   *  issued decides: `settingsWrites` counts them). */
+  let settingsUnsaved = false;
+  let settingsWrites = 0;
   /** The manifests builds wrote since the open (their settings, and the
    *  images a recorded cover is measured against): a change back to the
    *  file's value still differs from a built copy that may be put in
@@ -956,14 +962,21 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     ).catch(() => undefined);
   }
 
-  /** `settingsIn`, and a write that did not land said, once. */
+  /** `settingsIn`, and a write that did not land said, once, and kept
+   *  as `settingsUnsaved` while it is the latest issued for this open. */
   function writeSettingsIn(
     s: Space,
     value: EditorTourSettings | null,
     after?: Promise<unknown>,
   ): Promise<boolean> {
+    settingsWrites += 1;
+    const mine = settingsWrites;
+    const open = generation;
     return settingsIn(s, value, after).then((ok) => {
       if (!ok) say(s, s.refused ?? "storage");
+      if (mine === settingsWrites && open === generation) {
+        settingsUnsaved = !ok;
+      }
       return ok;
     });
   }
@@ -1155,6 +1168,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
     bases.clear();
     settingsPending = null;
     settingsWanted = null;
+    settingsUnsaved = false;
     built.length = 0;
     if (s === null) return;
     // After its queued writes (E2c review #6): until they land, another
@@ -1647,6 +1661,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
           live() ? api.forgetObject(id) : Promise.resolve(),
         saveSettings: (settings) =>
           live() ? api.saveSettings(settings) : Promise.resolve(true),
+        settingsUnsaved: () => live() && api.settingsUnsaved(),
         saveAsset: (asset, blob) =>
           live() ? api.saveAsset(asset, blob) : Promise.resolve(true),
         holdsFile: (id) => api.holdsFile(id),
@@ -1921,6 +1936,7 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
         ? Promise.resolve(true)
         : writeSettingsIn(s, settingsPending);
     },
+    settingsUnsaved: () => settingsUnsaved,
     forgetObject(id) {
       pending.delete(id);
       return write(id, (store) =>

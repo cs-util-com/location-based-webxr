@@ -32,6 +32,12 @@ the tour desktop editor and scan data design
     forget (an undo back to what a running save writes) took the stored
     base with it, and without the built versions a reload after that save
     lands would not offer the record written again.
+  - `settingsUnsaved()` - true while the latest settings write issued
+    for the open tour did not land (reset by a close and an open; a
+    `writes()` handle of a closed tour reads false). `followDocument`
+    then writes the record again at the next edit
+    (`draft-shared-behaviour.test.ts`, "a refused settings write is
+    written again by the next change ...").
   - `saveSettings(settings)` (QR-first M1b-2) - the tour's settings
     (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, the
     details since W2 of the tour editor plan, the station poses since the

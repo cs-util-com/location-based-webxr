@@ -668,3 +668,37 @@ describe("settingsRecordText", () => {
     expect(settingsRecordText(record)).toBe(JSON.stringify(record));
   });
 });
+
+/**
+ * Why: the settings record is written only when the document changes it,
+ * so a refused write of it stayed refused until the record changed again.
+ * A placement that started a station lost that station with the refused
+ * write; a second placement there left the record as it was, and the next
+ * open found two objects naming a station no record holds. The next edit
+ * of any kind writes the record again while the draft says its last write
+ * did not land.
+ */
+describe("followDocument, a settings record whose write did not land", () => {
+  const editA = act.edited({ object: pin("a", "new"), what: "e" });
+
+  function settingsWrites(unsaved: boolean | undefined): string[] {
+    const recording = recordingDraft();
+    const draft: TourDocumentDraft = {
+      ...recording.draft,
+      ...(unsaved === undefined ? {} : { settingsUnsaved: () => unsaved }),
+    };
+    followDocument(draft, opened, reduce(opened, editA), () => undefined);
+    return recording.calls.filter((c) => c.startsWith("saveSettings"));
+  }
+
+  it("is written again by the next edit, though the edit leaves it unchanged", () => {
+    expect(settingsWrites(true)).toEqual([
+      `saveSettings ${JSON.stringify(settingsRecord(reduce(opened, editA)))}`,
+    ]);
+  });
+
+  it("is not written by an edit that leaves it unchanged once it landed", () => {
+    expect(settingsWrites(false)).toEqual([]);
+    expect(settingsWrites(undefined)).toEqual([]);
+  });
+});

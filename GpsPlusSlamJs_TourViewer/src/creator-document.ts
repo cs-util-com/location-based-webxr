@@ -743,6 +743,7 @@ export function createCreatorDocument(
           return forgotten.then(() => undefined);
         },
         saveSettings: collected((record) => draft.saveSettings(record)),
+        settingsUnsaved: () => draft.settingsUnsaved?.() === true,
         ...(draft.saveCodes === undefined
           ? {}
           : { saveCodes: collected(draft.saveCodes.bind(draft)) }),

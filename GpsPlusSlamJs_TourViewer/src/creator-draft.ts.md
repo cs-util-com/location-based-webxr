@@ -44,6 +44,11 @@ Split out of `creator-setup.ts` unchanged.
     own queue; true before the namespace opens (nothing to write: no
     edit lands before the draft is read, `draft-edit-gate.ts`), false
     where the tour has no store.
+  - `settingsUnsaved()` - true while the latest `saveSettings` write
+    for the open namespace did not land (reset when a namespace opens and
+    when the tour closes); `creator-setup.ts` hands it to
+    `ctx.tourDocument.follow`, so `followDocument` writes the record
+    again at the next edit.
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
     these objects: their versions in `written` are this device's own work.
     The ids (all of this load's Finishes) are kept for `uploaded`.

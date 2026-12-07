@@ -161,6 +161,8 @@ export interface CreatorDraft {
    *  True with no tour's draft open yet (nothing of the document can have
    *  changed before it: every edit waits from `present` on). */
   saveSettings(settings: TourSettingsRecord): Promise<boolean>;
+  /** Whether the last settings write of the open tour did not land. */
+  settingsUnsaved(): boolean;
   /**
    * The draft follows `tourUrl` (debug-captures plan, Q-I): the file a
    * Finish saved of a tour opened from a file opens under another key once
@@ -532,6 +534,10 @@ export function wireCreatorDraft(deps: {
   ctx.store.subscribe(drawOffer);
   /** Said once, not per placement: a creator mid-walk cannot act on it. */
   let warnedAboutPersistence = false;
+  /** Whether the last settings write issued did not land (the latest
+   *  issued decides: `settingsWrites` counts them). */
+  let settingsUnsaved = false;
+  let settingsWrites = 0;
   /** The open tour's draft took the page's earlier work: its `present`
    *  continuation ran to its end. Until then that work waits in memory. */
   let caughtUp = false;
@@ -1346,6 +1352,7 @@ export function wireCreatorDraft(deps: {
       if (stale()) return false;
       draftStore = store;
       draftTourUrl = tourUrl;
+      settingsUnsaved = false;
       // This open's lists start from its read: a claim made in this
       // namespace while it was not open is in that read already.
       if (store !== undefined) claimedElsewhere.delete(store);
@@ -1729,6 +1736,7 @@ export function wireCreatorDraft(deps: {
       offered = null;
       draftStore = undefined;
       draftTourUrl = null;
+      settingsUnsaved = false;
       draftRejected = [];
       diskRejected = new Set();
     },
@@ -1816,10 +1824,17 @@ export function wireCreatorDraft(deps: {
         noteNoPersistence();
         return Promise.resolve(false);
       }
+      settingsWrites += 1;
+      const mine = settingsWrites;
       return writeSettings(store, tourUrl, settings).then((ok) => {
         if (!ok) noteNoPersistence();
+        // The latest write issued for this open decides.
+        if (mine === settingsWrites && draftTourUrl === tourUrl) {
+          settingsUnsaved = !ok;
+        }
         return ok;
       });
     },
+    settingsUnsaved: () => settingsUnsaved,
   };
 }

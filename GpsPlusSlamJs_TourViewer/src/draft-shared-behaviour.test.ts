@@ -1041,6 +1041,33 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(page.saidNotKept()).toBe(true);
   }, 60_000);
 
+  // Why: a placement that starts a station is held by two records, its
+  // own and the settings record, which holds the new station whole. When
+  // the settings write is refused, the next change must write the record
+  // again, though it leaves it unchanged (a second placement at the same
+  // station): otherwise every later placement there names a station no
+  // record holds, and the desktop's next open drops them all, the second
+  // one silently although its own write landed.
+  it("a refused settings write is written again by the next change: both placements at a new station come back", async () => {
+    const { browser, page } = await freshPage(open);
+    browser.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    const first = await page.place(0);
+    browser.failPutsOf = null;
+    expect(page.saidNotKept()).toBe(true);
+    expect(page.space().has(SETTINGS_KEY)).toBe(false);
+    const second = await page.place(0);
+    expect(page.space().has(SETTINGS_KEY), "the record written again").toBe(
+      true,
+    );
+    const left = page.shape();
+    const next = await reopen(open, browser, page);
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect(holds(next, first)).toBe(true);
+    expect(holds(next, second)).toBe(true);
+    expect(entriesOf(next.shape())).toEqual(entriesOf(left));
+  }, 60_000);
+
   // Why: a moved station is held by the settings record (the station
   // poses), not by any object's record; without it a reopen would put
   // the station back where the file has it, its items with it.
@@ -2187,6 +2214,31 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
         { kind: "refuse", keys: OBJECT_KEYS },
         "restore",
       ],
+    ]);
+  }, 60_000);
+
+  // Why: a sequence the property found (fast-check seed -1309840457, path
+  // 19:2:5:6:6:7:7). A placement starts a station while the settings
+  // write is refused, and a second placement joins that station: the
+  // record was not written again, so the desktop's next open dropped the
+  // second placement, whose own write had landed. Pinned as its steps,
+  // not as the seed, which names another sequence once the arbitraries
+  // change.
+  it("a placement at a station whose settings write was refused comes back at the next open", async () => {
+    expect.hasAssertions();
+    await runSteps(open, [
+      [
+        { kind: "remove", id: "b" },
+        { kind: "refuse", keys: OBJECT_KEYS },
+        "restore",
+      ],
+      [
+        { kind: "place", at: 0 },
+        { kind: "refuse", keys: new RegExp(`^${SETTINGS_KEY}$`) },
+        "restore",
+      ],
+      [{ kind: "place", at: 0 }, { kind: "none" }, "restore"],
+      [{ kind: "moveStation", id: "st-b" }, { kind: "none" }, "restore"],
     ]);
   }, 60_000);
 

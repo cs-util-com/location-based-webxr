@@ -813,6 +813,8 @@ function stationName(frame: { readonly title?: string }): string {
  *  with its details (W2). */
 export interface EditorSessionDraft extends DraftObjectWrites {
   saveSettings(settings: EditorTourSettings): Promise<boolean>;
+  /** Whether the last settings write did not land (absent: never). */
+  settingsUnsaved?(): boolean;
   /** A file brought in, with its bytes: written before the record that
    *  names it; whether it landed. */
   saveAsset(asset: TourAsset, blob: Blob): Promise<boolean>;

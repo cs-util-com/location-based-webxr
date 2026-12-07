@@ -327,6 +327,10 @@ function codesRecord(
  *  the phone's). */
 export interface TourDocumentDraft extends DraftObjectWrites {
   saveSettings(settings: TourSettingsRecord): Promise<boolean>;
+  /** Whether the last settings write of the open tour did not land: the
+   *  next edit then writes the record again, changed or not (absent:
+   *  never). */
+  settingsUnsaved?(): boolean;
   saveCodes?(codes: TourCodesRecord): Promise<boolean>;
   /** Whether the draft holds a file brought in (absent: every one). */
   holdsFile?(id: string): boolean;
@@ -581,7 +585,10 @@ export function followDocument(
   }
   const was = settingsRecord(before);
   const now = settingsRecord(after);
-  if (!sameJson(was, now)) {
+  // A record whose last write did not land is written again by the next
+  // edit, or a station a refused write held stays missing on disk while
+  // later objects name it.
+  if (!sameJson(was, now) || draft.settingsUnsaved?.() === true) {
     void draft.saveSettings(now);
   }
   if (draft.saveCodes === undefined || hands === undefined) return;
