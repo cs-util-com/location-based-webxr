@@ -89,4 +89,54 @@ describe('the burst lab scene', () => {
     expect(f.style.display).toBe('none');
     expect(f.released()).toBe(1);
   });
+
+  // Why this test matters: the renderer is shared by every session. When
+  // session A's setSession rejects, the page goes idle and ends A; the
+  // user may start B before A's end event arrives. A's end must not stop
+  // B's loop, or the page says running while a Capture waits forever for
+  // frames that never come.
+  it('ignores the end of an earlier session once a newer one started', async () => {
+    let loop: ((time: number, frame?: XRFrame) => void) | null = null;
+    const style = { display: 'none' };
+    let released = 0;
+    const outcomes = [
+      Promise.reject(new Error('setSession refused')),
+      Promise.resolve(),
+    ];
+    outcomes[0].catch(() => undefined);
+    const renderer: LabRenderer = {
+      xr: {
+        setSession: () => outcomes.shift() ?? Promise.resolve(),
+        getReferenceSpace: () => ({}) as XRReferenceSpace,
+      },
+      domElement: { style },
+      setAnimationLoop: (cb) => {
+        loop = cb;
+      },
+      render: () => undefined,
+    };
+    const scene = createLabScene(renderer, {
+      grab: () => null,
+      release: () => {
+        released++;
+      },
+    });
+    const endsOfA: Array<() => void> = [];
+    const sessionA: XrSessionLike = {
+      end: () => Promise.resolve(),
+      addEventListener: (_type, l) => endsOfA.push(l),
+    };
+    const sessionB: XrSessionLike = {
+      end: () => Promise.resolve(),
+      addEventListener: () => undefined,
+    };
+    await expect(scene.start(sessionA, () => undefined)).rejects.toThrow(
+      'setSession refused'
+    );
+    await scene.start(sessionB, () => undefined);
+    endsOfA.forEach((l) => l());
+    expect(loop).not.toBeNull();
+    expect(style.display).toBe('');
+    expect(released).toBe(0);
+  });
 });

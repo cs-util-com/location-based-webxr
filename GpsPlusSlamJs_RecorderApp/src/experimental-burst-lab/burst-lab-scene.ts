@@ -9,7 +9,7 @@
  */
 
 import type { LabGrab } from './burst-lab-burst';
-import type { LabScene } from './burst-lab-session';
+import type { LabScene, XrSessionLike } from './burst-lab-session';
 
 /** The part of three.js's WebGLRenderer the scene uses. */
 export interface LabRenderer {
@@ -37,12 +37,17 @@ export function createLabScene(
   renderer: LabRenderer,
   readback: LabReadback
 ): LabScene {
+  // The newest session started: the renderer is shared, so the end of an
+  // older session must leave a newer one's loop and canvas alone.
+  let current: XrSessionLike | null = null;
   return {
     async start(session, onFrame) {
+      current = session;
       // Listen before the await: setSession spans a browser round trip,
       // and an end inside it must still stop the loop and hide the canvas.
       let ended = false;
       session.addEventListener('end', () => {
+        if (current !== session) return;
         ended = true;
         renderer.setAnimationLoop(null);
         renderer.domElement.style.display = 'none';
