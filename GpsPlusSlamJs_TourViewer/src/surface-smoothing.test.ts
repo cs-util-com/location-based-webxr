@@ -76,12 +76,12 @@ describe("createSurfaceSmoother", () => {
   });
 
   it("turns an exactly opposite normal the whole way, finite and unit at every step", () => {
-    // Why (r867 review #1, #9): a face seen from behind gives the exactly
-    // opposite normal, where the great circle is not unique - three's
-    // `setFromUnitVectors` then turns about an arbitrary perpendicular axis.
-    // The ring must still turn by the step's share of 180 degrees, stay a
-    // unit vector, and settle on the target; the property test leaves this
-    // ill-conditioned pair out, so it is pinned here.
+    // Why: a face seen from behind gives the exactly opposite normal, where
+    // the great circle is not unique and the smoother turns about a fixed
+    // axis perpendicular to the ring's normal. The ring must still turn by
+    // the step's share of 180 degrees, stay a unit vector, and settle on
+    // the target; random draws rarely hit this exact pair, so it is pinned
+    // here.
     const down = new Vector3(0, -1, 0);
     const s = createSurfaceSmoother({ snapRatio: 1e6 });
     s.update(at(0, 0, 0, UP), 1 / 60, 1);
@@ -96,6 +96,76 @@ describe("createSurfaceSmoother", () => {
       expect(Math.abs(last.normal.length() - 1)).toBeLessThan(1e-9);
     }
     expect(last.normal.angleTo(down)).toBeLessThan(1e-3);
+  });
+
+  it("turns a nearly opposite normal along the great circle, toward the target", () => {
+    // Why: within about 0.01 degrees of opposite (1 + cos below 1e-8),
+    // three's `setFromUnitVectors` swaps the great circle for an arbitrary
+    // perpendicular axis. A step then left the circle or, when shorter than
+    // twice the gap to exactly opposite, turned the ring AWAY from its
+    // target, which a property run caught as an angle that grew by 1e-6 rad
+    // (the step's own size, far above float error). The angle is measured
+    // with atan2, exact near 180 degrees where acos is not.
+    const target = new Vector3(0, 0, 1);
+    const angleTo = (v: Vector3) =>
+      Math.atan2(v.clone().cross(target).length(), v.dot(target));
+    for (const gap of [1e-4, 1e-5, 1e-7]) {
+      for (const offAxis of [new Vector3(1, 0, 0), new Vector3(0, 1, 0)]) {
+        const start = offAxis
+          .clone()
+          .multiplyScalar(Math.sin(gap))
+          .add(new Vector3(0, 0, -Math.cos(gap)));
+        // The great circle through start and target lies in the plane of
+        // offAxis and z, so the ring keeps a zero component across it.
+        const across = new Vector3(0, 0, 1).cross(offAxis);
+        for (const dt of [1e-8, 1 / 60]) {
+          const s = createSurfaceSmoother({ snapRatio: 1e6 });
+          s.update(at(0, 0, 0, start), 1 / 60, 1);
+          const out = s.update(at(0, 0, 0, target), dt, 1)!;
+          const alpha = smoothingAlpha(
+            DEFAULT_SURFACE_SMOOTHING.normalTauS,
+            dt,
+          );
+          const label = `gap ${String(gap)}, dt ${String(dt)}, off ${offAxis.toArray().join(",")}`;
+          expect(angleTo(out.normal), label).toBeLessThan(angleTo(start));
+          expect(
+            Math.abs(angleTo(out.normal) - (1 - alpha) * (Math.PI - gap)),
+            label,
+          ).toBeLessThan(1e-12);
+          expect(Math.abs(out.normal.dot(across)), label).toBeLessThan(1e-12);
+        }
+      }
+    }
+  });
+
+  it("turns a normal a hair's breadth from opposite by the step's share, at any frame rate", () => {
+    // Why: 1e-162 rad from opposite, the cross product's squared
+    // components underflow, so its computed length is off by about 40 %.
+    // Divided by that length the turn axis was not a unit vector, the
+    // quaternion turned by a smaller angle than asked, and 12 steps
+    // ended 0.7 degrees from 24 steps over the same 0.4 s.
+    const start = new Vector3(-1, 0, -1.5717277847026291e-162);
+    const target = new Vector3(1, 0, 0);
+    const run = (frames: number) => {
+      const s = createSurfaceSmoother({ snapRatio: 1e6 });
+      s.update(at(0, 0, 0, start), 1 / 60, 1);
+      const first = s.update(at(0, 0, 0, target), 0.4 / frames, 1)!;
+      let out = first;
+      for (let i = 1; i < frames; i += 1) {
+        out = s.update(at(0, 0, 0, target), 0.4 / frames, 1)!;
+      }
+      return { first, out };
+    };
+    const coarse = run(12);
+    const alpha = smoothingAlpha(
+      DEFAULT_SURFACE_SMOOTHING.normalTauS,
+      0.4 / 12,
+    );
+    expect(coarse.first.normal.angleTo(target)).toBeCloseTo(
+      (1 - alpha) * Math.PI,
+      9,
+    );
+    expect(coarse.out.normal.angleTo(run(24).out.normal)).toBeLessThan(1e-6);
   });
 
   it("snaps when the ring would glide to a different surface", () => {

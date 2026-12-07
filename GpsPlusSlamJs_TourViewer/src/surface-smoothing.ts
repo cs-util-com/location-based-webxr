@@ -86,9 +86,8 @@ export function createSurfaceSmoother(
   const position = new Vector3();
   const normal = new Vector3();
   const targetNormal = new Vector3();
+  const axis = new Vector3();
   const turn = new Quaternion();
-  const partTurn = new Quaternion();
-  const IDENTITY = new Quaternion();
 
   function output(): SurfacePoint {
     return { position: position.clone(), normal: normal.clone() };
@@ -118,14 +117,34 @@ export function createSurfaceSmoother(
       }
       position.lerp(target.position, smoothingAlpha(config.positionTauS, dtS));
       // The normal turns along the great circle toward the target: repeated
-      // steps toward a held target stay on it, so they compose exactly.
-      turn.setFromUnitVectors(normal, targetNormal);
-      partTurn.slerpQuaternions(
-        IDENTITY,
-        turn,
-        smoothingAlpha(config.normalTauS, dtS),
+      // steps toward a held target stay on it, so they compose exactly. The
+      // axis is the cross product and the angle comes from atan2, both
+      // accurate up to about 1e-14 rad from opposite. Not three's
+      // `setFromUnitVectors`: below 1e-8 for 1 + cos (about 0.01 degrees
+      // from opposite) it turns about an arbitrary perpendicular axis, off
+      // the circle and sometimes away from the target.
+      axis.crossVectors(normal, targetNormal);
+      const sin = axis.length();
+      const angle = Math.atan2(sin, normal.dot(targetNormal));
+      if (sin > 0) {
+        // Normalised twice: within about 1e-154 rad of opposite the squared
+        // components underflow and `sin` is off by up to half; after the
+        // first division they are near 1, so the second length is exact.
+        axis.divideScalar(sin).normalize();
+      } else {
+        // Exactly opposite (or equal, where the angle is 0): no unique
+        // circle, so any axis perpendicular to the normal.
+        const nearX = Math.abs(normal.x) > 0.9;
+        axis
+          .set(nearX ? 0 : 1, nearX ? 1 : 0, 0)
+          .cross(normal)
+          .normalize();
+      }
+      turn.setFromAxisAngle(
+        axis,
+        angle * smoothingAlpha(config.normalTauS, dtS),
       );
-      normal.applyQuaternion(partTurn).normalize();
+      normal.applyQuaternion(turn).normalize();
       return output();
     },
     reset() {
