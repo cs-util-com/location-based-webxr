@@ -1,4 +1,4 @@
-# `scene/egg-picker.ts` — shared easter-egg click plumbing (§2)
+# `scene/egg-picker.ts` - shared easter-egg click plumbing
 
 ## Purpose
 

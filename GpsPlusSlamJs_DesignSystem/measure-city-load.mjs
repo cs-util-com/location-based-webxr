@@ -1,6 +1,6 @@
 /**
- * Where a city load's seconds go, the globe lab against OsmDemo (round-4
- * plan 2026-10-11-0122 §5 item 4, R4c step 1): for each place, a COLD load
+ * Where a city load's seconds go, the globe lab against OsmDemo:
+ * for each place, a COLD load
  * (a fresh browser context: an empty OPFS store and HTTP cache) and a WARM
  * one (the same context reloaded), in both apps, against the REAL network
  * (Overpass and the height tiles).
@@ -294,7 +294,7 @@ async function measureApp(browser, app, name, place, out, problems) {
  * Ends a child and everything it started. On Windows the dev server runs as
  * pnpm, cmd and vite in a chain (`shell: true`), and `kill` ends only the
  * first: vite lived on, its pipe kept this script alive, and the browser
- * slot stayed taken for 40 minutes after the last load (2026-10-11).
+ * slot stayed taken for 40 minutes after the last load.
  */
 function stopTree(child) {
   if (process.platform === "win32" && child.pid !== undefined) {

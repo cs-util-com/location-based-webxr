@@ -8,7 +8,7 @@ import { countAccentPixels, countInkPixels } from "./count-accent-pixels.js";
  * Why this suite matters: the framework's unit tests see the drawing calls,
  * never the pixels; this is the one place the build-up is watched on a real
  * canvas. The house rejects machine-dependent pixel goldens (shoot.mjs), so
- * the assertions are STRUCTURAL (DEC-E4 of the entrance plan): the ink the
+ * the assertions are STRUCTURAL: the ink the
  * outline paints grows monotonically across the timeline, the accent dot is
  * absent before it pops and present once settled, and the settled frame is
  * the static SVG sprite within a tolerance. Playwright's `page.clock` is the

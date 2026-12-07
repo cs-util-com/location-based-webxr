@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * The landing above the GROUND (round-4 plan 2026-10-11-0122 DEC-R4-1, R4b;
- * the owner on r812: "fly much closer to the city, about 100-200 m above
- * the ground, not above sea level"). A `flight=2` link reads its place's
+ * The landing above the GROUND (much closer to the city, about 100-200 m
+ * above the ground, not above sea level). A `flight=2` link reads its place's
  * ground early (one Terrarium tile at the relief's own zoom), flies the
  * meteor's line to the target lifted to that ground, and lands `landAglM`
  * (150 m) above it, the readout naming the height above the ground.
@@ -79,7 +78,7 @@ async function landAt(page, place, hash, routeCity = true) {
   return { errors, st: await page.evaluate(() => window.__globeLab.state()) };
 }
 
-// WHY (DEC-R4-1, the cold review's §6 items 2-4 and 10): the landing is
+// WHY: the landing is
 // measured against the relief's OWN height at the place, not against the
 // number the flight was given: the early read (the landing module over the
 // Osm library's Terrarium decoder) and the drawn relief must agree, and the
@@ -106,8 +105,8 @@ for (const [name, place, mayLift] of [
     const f = st.pin.flight;
     const aboveTarget = st.altitudeM - f.reliefGroundM;
     const aboveCamera = st.altitudeM - st.relief.groundUnderCameraM;
-    // The drawn mesh against the sampled field under the camera (the R4b
-    // milestone review, finding 3): measured, logged.
+    // The drawn mesh against the sampled field under the camera:
+    // measured, logged.
     const drawn = await page.evaluate(() =>
       window.__globeLab.drawnGroundUnderCamera(),
     );
@@ -145,8 +144,8 @@ for (const [name, place, mayLift] of [
   });
 }
 
-// WHY (DEC-R4-1, the cold review's §6 item 10): the relief's blockiness at
-// 150 m is something the owner must see before the default ships: the
+// WHY: the relief's blockiness at
+// 150 m must be seen before the default ships: the
 // landings over the REAL relief at Lucerne and near Pilatus, as images.
 // Network: the AWS height tiles (the relief's own source), so only on
 // request; the city's Overpass data is answered empty here.

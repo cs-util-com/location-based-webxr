@@ -1,6 +1,6 @@
 # catalog/catalog-view.js - the catalog in the scene
 
-- Purpose: W5 material catalog plan, M1. One labelled sphere per catalog
+- Purpose: One labelled sphere per catalog
   entry, in a grid floating above the city, and the CSS2D labels.
 - Public API:
   - `CATALOG_LAYOUT` - origin, pitch, spheres per row, radius.
@@ -12,12 +12,10 @@
   - `createCatalogLabels(anchor, group, rule?)` - the overlay goes right
     after `anchor` (the canvas), so the panel stays above it; only
     labels whose anchor is inside the camera frustum compete for the rule's
-    K (an off-screen anchor counts as infinitely far; round-3 review,
-    finding 1); - `{ render(scene,
-camera), setSize(w, h), visibleIds(), dispose() }`.
+    K (an off-screen anchor counts as infinitely far). It returns
+    `{ render(scene, camera), setSize(w, h), visibleIds(), dispose() }`.
 - Invariants & assumptions:
-  - On by default on the page since round 3 (plan 2026-09-27-0532,
-    DEC-FB3-5; `catalog=0` turns it off). The smoke boot pins it off, so
+  - On by default on the page (`catalog=0` turns it off). The smoke boot pins it off, so
     the page's other tests never compile its programs.
   - The grid floats at the stand-in scene's float height (105 m), north of
     the pond, clear of it and of the shadow probes. Since round 3 the old

@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The globe lab's distance readout (round-4 plan 2026-09-28-2105
- * DEC-GL4-5).
+ * The globe lab's distance readout.
  *
  * Why this file matters: the owner will name the altitudes where the
  * flight's cloud fade should start by reading this line on his phone. So it
@@ -135,8 +134,8 @@ test("during a dive the readout follows the camera and names the distance to the
   // line names the straight-line distance to the target's ground point:
   // the chord from the camera (the local radius plus the altitude) along
   // the view ray, at the depression, to the ground at the local radius
-  // (WGS84 at Cologne's latitude). Within 0.5 % (review 2026-10-03-1835
-  // nit 1: 71.0 km shown, 70.7 by altitude over sine).
+  // (WGS84 at Cologne's latitude). Within 0.5 % (71.0 km shown, 70.7 by
+  // altitude over sine).
   const toTarget = Number(
     / · ([\d.]+) km to the target$/.exec(landed.readoutShown)?.[1],
   );

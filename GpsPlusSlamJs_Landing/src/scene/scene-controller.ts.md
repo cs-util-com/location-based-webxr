@@ -22,7 +22,7 @@ renders on demand.
   `showChapterEndState(chapterIndex)` (reduced-motion),
   `applyTheme(theme)`, `playIntro()` / `skipIntro()`,
   `handleResize(w, h)`, `setPageVisible(visible)` (v3 F2 visibility
-  gate), `clickAt(ndc) → EggClickResult | null` (easter-egg §2 plumbing:
+  gate), `clickAt(ndc) → EggClickResult | null` (easter-egg plumbing:
   hit-tests the registered egg targets via `egg-picker.ts`, toggles the
   hit egg — currently the geocache — and reports what happened so
   main.ts can toast; egg transitions run on wall-clock tick time),
@@ -73,8 +73,7 @@ renders on demand.
   ignore the radius, so the renderer type is deliberately left default);
   shadow camera bounds are ±38 so dusk's long shadows don't clip, and
   `updateProjectionMatrix()` is called after setting them — without it the
-  ortho shadow camera silently keeps its default ±5 box (PR #189 review,
-  test-pinned via the projection-matrix elements).
+  ortho shadow camera silently keeps its default ±5 box (test-pinned via the projection-matrix elements).
 - **Post-processing (v3 F1):** when `tier.postprocessing`, frames render
   through a `ComposerLike` INSTEAD of `renderer.render` (never both).
   The composer owns GPU render targets, so it is **disposed on

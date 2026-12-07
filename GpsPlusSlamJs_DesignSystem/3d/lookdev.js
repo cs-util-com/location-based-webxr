@@ -1,7 +1,7 @@
 /**
  * The 3D look-dev page: the physical sky (framework `SkyAtmosphere`) over a
  * stand-in world, with presets, sliders, a tone-mapping A/B, the haze and
- * the cloud layer (plan 2026-09-23-0048).
+ * the cloud layer.
  *
  * THE FRAMEWORK IS LOADED FROM SOURCE: `/fw/…` and `/osm/…` are TypeScript
  * files type-stripped by `serve.mjs`, so what is judged here is the code the
@@ -9,7 +9,7 @@
  * sky as a baseline switch; it was retired when OsmDemo adopted this sky
  * model in M3. OsmDemo grades it much darker, as a data view: tone
  * `neutral` with exposure −3 EV reproduces it here; exactly
- * 2^−2.75 × 0.5 / 0.6 = 2^−3.01, plan 2026-09-23-2149 M3.)
+ * 2^−2.75 × 0.5 / 0.6 = 2^−3.01.)
  *
  * STATE LIVES IN THE URL HASH (`#preset=golden&tone=agx`), like the HUD
  * catalog's, so a screenshot or a phone link reproduces a view.
@@ -109,7 +109,7 @@ const TIERS = {
  * threshold/strength 8/0.05 → +7.3 glow, 17 % veiled; 16/0.05 → +2.4, 3 %;
  * 16/0.1 → +4.7, 9.7 %; 32/0.2 → +8.0, 19.5 %; 64/0.4 → +13.7, 35 %.
  * (Threshold 4, strength 0.2, the first cut, veiled 52 %.) Shipped: 16/0.1,
- * a gentle glow; the owner judges it on a device. At noon every setting
+ * a gentle glow; it is judged on a device. At noon every setting
  * leaves the frame within 0.1 %.
  */
 const BLOOM = { strength: 0.1, radius: 0.35, threshold: 16 };
@@ -181,53 +181,49 @@ const state = {
   tone: "neutral",
   haze: true,
   tier: "phone",
-  // Dome (the sky's layer), the fly-through sheet, or the ray-marched slab
-  // (plan 2026-09-24-1010 §11); the slab by default since the owner's
-  // round 3 (plan 2026-09-27-0532, DEC-FB3-5).
+  // Dome (the sky's layer), the fly-through sheet, or the ray-marched slab;
+  // the slab by default.
   cloudMode: "slab",
-  // Sun shadows (AR sun shadow plan 2026-09-23-2343, M2 / S1); on by
-  // default since round 3 (DEC-FB3-5).
+  // Sun shadows, on by default.
   shadows: true,
-  // The dense city (programme plan 2026-09-26-0539, W1 M3): the nearest
+  // The dense city: the nearest
   // `count` lots of a `pitch` grid; 0 is the block alone. The default is
-  // the densest, about 42,000 buildings (owner, round-2 plan 2026-09-26-2055
-  // M2).
+  // the densest, about 42,000 buildings.
   city: 100000,
   pitch: 20,
   // The pond's wave set (W6): "C0" is the original six built-in waves, P50
-  // the chosen set (water-candidates.js; round-2 plan 2026-09-26-2055 M2).
+  // the chosen set (water-candidates.js).
   water: "P50",
-  // The material catalog (W5 plan 2026-09-26-0549 M1): on by default since
-  // round 3 (DEC-FB3-5); the smoke boot pins it off, so the page's other
+  // The material catalog: on by default; the smoke boot pins it off, so
+  // the page's other
   // tests never compile its programs (smoke-boot.mjs).
   catalog: true,
-  // Screen-space ambient occlusion (round-3 plan 2026-09-27-0532, stream C):
+  // Screen-space ambient occlusion:
   // drawn on the desktop tier only, where the composer exists; off by
-  // default (plan Q3-1).
+  // default.
   ao: false,
-  // The dense city's varied materials (round-3 plan 2026-09-27-0532,
-  // DEC-FB3-3): on by default, `materials` catalog entries from the city
+  // The dense city's varied materials:
+  // on by default, `materials` catalog entries from the city
   // pool (city-materials.js; today the standard entries without the ramp
-  // row) worn at random by lot; `finish` is the owner's A/B
+  // row) worn at random by lot; `finish` is an A/B
   // ("mixed", each material's own roughness, "shiny" or "matte").
   varied: true,
   materials: DEFAULT_CITY_MATERIALS,
   finish: "mixed",
-  // The sun through clouds (round-3 plan 2026-09-27-0532, stream D,
-  // DEC-FB3-6), ONE SWITCH PER EFFECT so the owner can judge each alone:
+  // The sun through clouds, ONE SWITCH PER EFFECT so each can be judged alone:
   // the disc dims behind a cloud far faster than the sky (sunDisc), thin
   // cloud glows a few degrees around the sun (sunAureole), thin backlit
-  // edges brighten further out (sunSilver). On by default here, for the
-  // owner to judge; the framework's default is off. The smoke boot pins
+  // edges brighten further out (sunSilver). On by default here, to be
+  // judged; the framework's default is off. The smoke boot pins
   // them off.
   sunDisc: true,
   sunAureole: true,
   sunSilver: true,
-  // Cloud shadows on the ground (DEC-FB3-7): the sun's direct light dimmed
+  // Cloud shadows on the ground: the sun's direct light dimmed
   // per pixel by the cloud column toward it, in every lit material. On.
   cloudShadows: true,
-  // The clouds' big-shape octave hex-tiled, no repeat at 24 km (hex-tiling
-  // plan 2026-10-07-0919, H2): off until the owner's phone run.
+  // The clouds' big-shape octave hex-tiled, no repeat at 24 km:
+  // off until a phone run has judged it.
   cloudHex: false,
   // The sun light as a whole dimmed by the cloud column over the scene's
   // centre (the brief's candidate). Off by default: with the cloud shadows
@@ -236,20 +232,19 @@ const state = {
   // God rays (round-3 look-dev programme, stream G; god-rays.js): radial
   // screen-space light shafts from the sky around the sun, on either tier
   // (the phone tier renders through a small composer while they are on).
-  // Off until the owner has looked (his decision of 2026-09-28).
+  // Off until it has been judged on a device.
   godRays: false,
-  // The water polish (round-3 plan 2026-09-27-0532, stream W, DEC-FB3-9),
-  // ONE SWITCH PER TRICK on top of the wave set, so the owner can judge
+  // The water polish, ONE SWITCH PER TRICK on top of the wave set, so one can judge
   // each alone (the framework's water-polish.ts; the keys in
   // WATER_POLISH_KEYS). The smoke boot pins every one that opens on.
-  // Defaults by measurement and the owner's "cheap" (the stream-W record):
+  // Defaults by measurement and by cost:
   // ON where the measured effect is the label's and the cost is small (far
   // water to sheen, the sun's disc, gusts); OFF where it measured nothing
   // (the Fresnel damp: on P50 the specular alpha^2 = r^4 is a few
   // thousandths, so dividing by 1 + 6 alpha^2 moves the far water by well
   // under 1 %),
   // where the effect is small for the largest cost of the six (anti-tiling),
-  // or where it changes the look in a way only the owner can call better
+  // or where it changes the look in a way only a look on a device can call better
   // (the body, which flattens the water seen from above).
   waterRough: true,
   waterSun: true,
@@ -302,7 +297,7 @@ const waterKey = () =>
  * Test surface (`setWaterNormalView`): the pond draws its world normal as
  * colour (x, y, z × 0.5 + 0.5, after every other patch, no tone mapping),
  * so the water polish's smoke measures the waves themselves, not the sky
- * they happen to mirror. Never on for the owner.
+ * they happen to mirror. Never on in normal use.
  */
 let waterNormalView = false;
 const NORMAL_VIEW_ANCHOR = "#include <dithering_fragment>";
@@ -327,8 +322,8 @@ function drawWorldNormal(material) {
 /**
  * The shadow parameters. R 220 m covers the whole stand-in city (7 × 42 m
  * blocks and their shadows), not the AR prototype's 25 m around the user.
- * `setShadowParams` is the manual desktop-GPU cost sweep's handle (plan §4 /
- * §7 item 7: N, PCF radius, normal bias, R, and `everyFrame` to time a map
+ * `setShadowParams` is the manual desktop-GPU cost sweep's handle (N, PCF
+ * radius, normal bias, R, and `everyFrame` to time a map
  * render).
  */
 const shadowParams = {
@@ -358,7 +353,7 @@ let ringShadow = null;
 /** The central map's camera distance from the centre (see applyShadows). */
 const SUN_SHADOW_DISTANCE_M = RING_HALF_WIDTH_M + 30;
 /**
- * The parts besides the city and the dense fill that cast (W3 plan M1). The
+ * The parts besides the city and the dense fill that cast. The
  * catalog's spheres cast and receive by themselves (catalog-view.js).
  */
 const CASTING_PARTS = ["markers", "families"];
@@ -392,8 +387,8 @@ function readHash() {
     state.cloudMode = params.get("cloudMode");
   }
   // A key the hash does not name keeps its CURRENT value: on load that is
-  // the default, on a hash change whatever the page shows (round-3 plan §8
-  // finding 5: reading absent as off made a default of "on" do nothing for
+  // the default, on a hash change whatever the page shows (reading absent
+  // as off made a default of "on" do nothing for
   // every link without the key).
   if (params.has("shadows")) state.shadows = params.get("shadows") === "1";
   if (params.has("catalog")) state.catalog = params.get("catalog") === "1";
@@ -479,13 +474,13 @@ function applyPresetToState(preset) {
   state.clouds = preset.cloudCover;
 }
 
-// --- the preset glide (round-3 plan 2026-09-27-0532, feedback 1) -------------
+// --- the preset glide ---------------------------------------------------------
 
 /**
  * The sky's rebuild interval during a glide, in frames (preset-glide.js):
  * the LUTs, the environment bake and both shadow maps together, every 2nd
- * frame. Swept over 1, 2, 4, 8 on the page's defaults (preset-glide
- * results, 2026-09-27; SwiftShader ratios only): a rebuild costs 0.84-0.90
+ * frame. Swept over 1, 2, 4, 8 on the page's defaults (SwiftShader
+ * ratios only): a rebuild costs 0.84-0.90
  * of a steady frame, 0.69 of it the shadow maps, so a glide frame averages
  * 1.84-1.90x at 1, 1.42-1.45x at 2, 1.21-1.22x at 4. On SwiftShader, 2 is
  * the one interval inside the declared 1.5x budget that still steps at
@@ -507,8 +502,8 @@ let glide = createPresetGlide({
 let pinnedGlideMs = null;
 const glideNow = () => pinnedGlideMs ?? performance.now();
 /**
- * The shadow configuration is HELD for a whole glide (round-3 plan §8
- * finding 6): on when either end casts, so crossing the 2° floor mid-glide
+ * The shadow configuration is HELD for a whole glide:
+ * on when either end casts, so crossing the 2° floor mid-glide
  * switches nothing and compiles no program; the floor applies again when
  * the glide settles or is cancelled.
  */
@@ -542,7 +537,7 @@ function glideToPreset(id) {
   const preset = LOOK_PRESETS.find((p) => p.id === id);
   if (!preset) throw new Error(`unknown preset ${id}`);
   // Re-clicking the glide's target would restart its 5 s; clicking the
-  // preset already shown would glide nowhere (review finding 5).
+  // preset already shown would glide nowhere.
   if (glide.active ? glide.id === id : state.preset === id) return;
   const to = presetLook(preset);
   glide.start({ from: lookOfState(), to, id, nowMs: glideNow() });
@@ -554,7 +549,7 @@ function glideToPreset(id) {
 
 /**
  * Stop a glide where it is (a manual change or a link takes over). The look
- * it leaves is no preset's, so the state says "custom" (review finding 1: a
+ * it leaves is no preset's, so the state says "custom" (before, a
  * link naming no preset kept the TARGET's name for a half-way sky);
  * `setPreset` and a link that names a preset overwrite it.
  */
@@ -614,7 +609,7 @@ function useAtmosphere() {
   atmosphere.setExposureCompensation(state.exposureEv);
   const direction = sunVector();
   // One call, one rebuild: a preset moves the sun, the visibility and the
-  // cloud cover together (M2 review, finding 13).
+  // cloud cover together.
   atmosphere.configure({
     sunDirection: direction,
     visibilityKm: state.visibility,
@@ -640,7 +635,7 @@ function useAtmosphere() {
   renderer.toneMappingExposure = 1;
   // ONE fog, recoloured: a new fog object makes three re-derive every fogged
   // material's program on the next frame (a cache hit, but work on every
-  // glide rebuild; review finding 6). Its near and far never change.
+  // glide rebuild). Its near and far never change.
   const horizon = atmosphere.horizonColour();
   if (scene.fog?.isFog) scene.fog.color.copy(horizon);
   else
@@ -678,8 +673,8 @@ function applyShadows(direction) {
       building.castShadow = true;
       building.receiveShadow = true;
     }
-    // EVERY STAND-IN OBJECT CASTS (W3 plan M1; the owner saw the spheres
-    // cast nothing while only the city was listed).
+    // EVERY STAND-IN OBJECT CASTS (the spheres cast nothing while only the
+    // city was listed).
     for (const part of CASTING_PARTS) {
       parts[part].traverse((o) => {
         if (o.isMesh) o.castShadow = true;
@@ -691,7 +686,7 @@ function applyShadows(direction) {
     // sun, not the rig's R + 30 m: a caster behind the camera is not in the
     // map, and receivers inside the central frustum read only this map, so
     // at a low sun every long shadow of the dense city (which starts at
-    // 420 m) had a hole across the centre (round-2 plan §11, finding 1).
+    // 420 m) had a hole across the centre.
     // Depth over 2.7 km still resolves to well under a millimetre.
     sunShadow = createSunShadow({
       light: sun,
@@ -713,7 +708,7 @@ function applyShadows(direction) {
   // HELD_SHADOW_MIN_DEG, where the sun still lights the scene; below it they
   // render from a sun at that elevation (same azimuth), because the rig
   // refuses a sun at or below the horizon. There the setting disc's light
-  // fades to 0, so the substitute shades next to nothing (review finding 3:
+  // fades to 0, so the substitute shades next to nothing (before,
   // the first cut substituted the 2° floor, above a sun that still lit).
   const cast =
     elevationDeg >= HELD_SHADOW_MIN_DEG
@@ -818,7 +813,7 @@ function applyTier() {
   const kind = wantedComposerKind();
   if (composer && composerKind !== kind) {
     // EffectComposer.dispose() frees only its own targets; the bloom pass
-    // alone holds 11 render targets (M4 review, finding 4).
+    // alone holds 11 render targets.
     for (const pass of composer.passes) pass.dispose?.();
     composer.dispose();
     composer = null;
@@ -829,7 +824,7 @@ function applyTier() {
     // HALF FLOAT, as three's own composer: a radiance above 65 504 would
     // store as Inf, so the sky clamps its output (framework) and the firefly
     // clamp below turns any other Inf into 1024. A first cut used FULL FLOAT
-    // where `EXT_color_buffer_float` exists; the M4 review found it pure
+    // where `EXT_color_buffer_float` exists; it proved pure
     // cost (~3× the memory, no measurable difference) and a risk: without
     // `OES_texture_float_linear` the linearly-filtered float texture
     // samples black.
@@ -842,7 +837,7 @@ function applyTier() {
     // (clamp, output) bring it back there every frame. Without MSAA the
     // "better" tier drew jagged silhouettes. It cannot match the canvas
     // exactly at edges: this resolves in HDR before tone mapping, the canvas
-    // after (M4 review, finding 2).
+    // after.
     composer.renderTarget2.samples = 4;
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(new ShaderPass(clampShader));
@@ -1013,7 +1008,7 @@ function applyLook() {
   useAtmosphere();
   applyTier();
   camera.updateProjectionMatrix();
-  // A glide writes the hash when it settles (round-3 plan §4 B); another
+  // A glide writes the hash when it settles; another
   // control used mid-glide does not write a half-way view.
   if (!glide.active) writeHash();
   syncControls();
@@ -1048,23 +1043,23 @@ function placeCamera(view) {
     );
   } else if (view === "aloft") {
     // Just above the cloud sheet, looking slightly down at the deck. Not AT
-    // its altitude: there it is edge-on and invisible (M1 review, finding 3).
+    // its altitude: there it is edge-on and invisible.
     camera.position.set(-300, 2150, 600);
     controls.target.set(-300, 2100, -400);
   } else if (view === "inside") {
     // In the middle of the slab, level: a whiteout there, where the sheet
-    // reads nothing (plan §11.7 E6). A fixed x/z (triage §12).
+    // reads nothing. A fixed x/z, so every run frames the same spot.
     camera.position.set(-300, 2000, 600);
     controls.target.set(-300, 2000, -400);
   } else if (view === "above") {
     // Above the sheet, looking down at the city; offset horizontally so the
-    // look-at keeps an up vector (review finding 15).
+    // look-at keeps an up vector.
     camera.position.set(-900, 3200, 1100);
     controls.target.set(40, 0, 0);
   } else if (view === "catalog") {
     // Close to the grid: the spheres 24-83 m away, all inside the labels'
     // 140 m fade, so the nearest-labels cap K decides which of the spheres
-    // on screen show (W5 triage; round-3 plan 2026-09-27-0532).
+    // on screen show.
     const [x0, y0, z0] = CATALOG_LAYOUT.origin;
     const cx = x0 + ((CATALOG_LAYOUT.perRow - 1) * CATALOG_LAYOUT.pitchM) / 2;
     camera.position.set(cx, y0 + 7, z0 + 50);
@@ -1124,7 +1119,7 @@ function syncControls() {
     $(`[data-water-polish="${key}"]`).checked = state[key];
   }
   // The switch works on either tier; on the phone tier it says it draws on
-  // the desktop tier only and offers the switch (the owner looked for it).
+  // the desktop tier only and offers the switch (a tester looked for it).
   $("[data-ao-tier]").hidden = state.tier === "desktop";
   $("#varied").checked = state.varied;
   // A count the panel does not list (a link may name any count in the
@@ -1323,7 +1318,7 @@ canvas.addEventListener("webglcontextlost", (e) => {
 // only the hash. writeHash uses replaceState, which fires no hashchange, so
 // this cannot loop.
 window.addEventListener("hashchange", () => {
-  // A link opened mid-glide wins, at once (round-3 plan §8 finding 8).
+  // A link opened mid-glide wins, at once.
   cancelGlide();
   readHash();
   applyLook();
@@ -1332,7 +1327,7 @@ window.addEventListener("hashchange", () => {
 canvas.addEventListener("webglcontextrestored", () => {
   contextLost = false;
   // Queries and the extension object died with the old context; pending
-  // ones would never report and freeze the readout (M4 review, finding 9).
+  // ones would never report and freeze the readout.
   gpuTimer = createGpuTimer(renderer.getContext());
   // SkyAtmosphere rebuilds its LUTs itself; the fog colour is re-derived.
   applyLook();
@@ -1555,7 +1550,7 @@ Object.assign(api, {
     placeCamera(view);
     $("#camera-view").value = view;
   },
-  /** Sun shadows on or off (AR sun shadow plan M2). */
+  /** Sun shadows on or off. */
   setShadows(on) {
     state.shadows = Boolean(on);
     applyLook();
@@ -1651,7 +1646,7 @@ Object.assign(api, {
     return [...WATER_IDS];
   },
   /**
-   * The water polish (DEC-FB3-9), one switch per trick, by the framework's
+   * The water polish, one switch per trick, by the framework's
    * names (`lostVariance`, `sunSize`, `fresnelDamp`, `antiTiling`, `gusts`,
    * `body`); a switch not given keeps its value.
    */
@@ -1706,7 +1701,7 @@ Object.assign(api, {
   /** Test surface: the pond's polish switches (framework names). */
   waterPolish: () => ({ ...water.polish }),
   /**
-   * The dense city's varied materials (DEC-FB3-3): on or off, and how many
+   * The dense city's varied materials: on or off, and how many
    * catalog materials (1..the pool's size; the cost sweep uses 4, 8, 12).
    */
   setVaried(on, count = state.materials) {
@@ -1720,7 +1715,7 @@ Object.assign(api, {
     applyLook();
   },
   /**
-   * The owner's A/B (DEC-FB3-3): "mixed" (each material's own roughness),
+   * An A/B: "mixed" (each material's own roughness),
    * "shiny" (every city material at roughness 0) or "matte" (1).
    */
   setCityFinish(finish) {
@@ -1851,7 +1846,7 @@ Object.assign(api, {
         p.z + away[1] * (reach + 2),
       ],
       // The shadow's FOOT, 0.3 m past the footprint: where a coarse map's
-      // texels and normal bias weaken it (round-2 plan M2, review finding 2).
+      // texels and normal bias weaken it.
       foot: [
         p.x + away[0] * (reach + 0.3),
         0.05,
@@ -1861,7 +1856,7 @@ Object.assign(api, {
       // shadows reach it (the smoke boots with city=0 unless it names one).
       lit: [-away[0] * 205, 0.05, -away[1] * 205],
       // The lee of the Lambert box (a caster that stands on the ground),
-      // just past its footprint away from the sun (W3 plan M1).
+      // just past its footprint away from the sun.
       family: (() => {
         const box = parts.families.children.find((o) => o.isMesh);
         box.geometry.computeBoundingBox();
@@ -1954,7 +1949,7 @@ Object.assign(api, {
     Object.assign(labelRule, next);
   },
   /**
-   * The sun through clouds (DEC-FB3-6), one switch per effect: `disc` (the
+   * The sun through clouds, one switch per effect: `disc` (the
    * disc dims behind a cloud), `aureole` (thin cloud glows around the
    * sun), `silver` (thin backlit edges brighten); a key not given keeps
    * its value.
@@ -2008,7 +2003,7 @@ Object.assign(api, {
     if (!atmosphere) throw new Error("the sun through clouds needs the sky");
     return sunCloudProbe.atSun(atmosphere, camera.position, sunVector());
   },
-  /** Cloud shadows on the ground (DEC-FB3-7) on or off. */
+  /** Cloud shadows on the ground on or off. */
   setCloudShadows(on) {
     state.cloudShadows = Boolean(on);
     applyLook();
@@ -2114,7 +2109,7 @@ Object.assign(api, {
     applyLook();
   },
   /**
-   * Test surface (hex-tiling plan H2, cold review finding 11): the shader
+   * Test surface: the shader
    * twin's hex-tiled read (`atmCloudHexLod` at level 0) of the sky's own
    * cloud texture at each [u, v] (tiles), rendered into a float target and
    * read back, beside the CPU twin's (`hexTiledSample`) at the same points.
@@ -2180,7 +2175,7 @@ void main() {
       ),
     }));
   },
-  /** The clouds' big-shape octave hex-tiled or not (hex-tiling plan H2). */
+  /** The clouds' big-shape octave hex-tiled or not. */
   setCloudHex(on) {
     state.cloudHex = Boolean(on);
     applyLook();

@@ -1,9 +1,9 @@
 # vendor.mjs — copy design.css into the apps that adopted it
 
-- Purpose: the distribution mechanism of the design system (adoption plan
-  DEC-L2-3, option e): each adopting app holds a **verbatim copy** of
-  `design.css` next to its `index.html` and links it; this script writes
-  the copies. A copy, not a workspace dependency, because a dependency
+- Purpose: the distribution mechanism of the design system: each
+  adopting app holds a **verbatim copy** of `design.css` next to its
+  `index.html` and links it; this script writes the copies. A copy, not a
+  workspace dependency, because a dependency
   would make every catalog taste tweak run every consuming app's gate
   (`test:changed` runs a package plus its dependents) - minutes of
   TypeScript that cannot see a CSS regression - while the catalog's own
@@ -31,7 +31,7 @@
     app's own `<style>` so the `@layer` order is fixed first.
   - Vendoring is a **deliberate step per app**, never automatic: an app
     upgrades to the current language when its sync commit says so, which
-    is the version pinning the plan's drift section needed.
+    is the version pinning that keeps an app from drifting.
 - Examples: after a catalog round, `pnpm run vendor` → the guard goes
   from red ("AnchorStarter/design.css drifted") to green. Adding the
   next demo: `pnpm run vendor -- GpsPlusSlamJs_QrTrackingDemo`, then add

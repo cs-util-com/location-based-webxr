@@ -1,6 +1,5 @@
 /**
- * The terrain lab's committed fixtures: their budget and their provenance
- * (terrain plan 2026-09-27-0605 §9 finding 6, DEC-TR-8).
+ * The terrain lab's committed fixtures: their budget and their provenance.
  *
  * Why this file matters: the repo is public and every clone carries these
  * bytes forever. The owner set the budget (5 MB for all four places, the
@@ -23,8 +22,8 @@ const PLACE_BUDGET_BYTES = 1_500_000;
 /**
  * Each place's committed z8 tiles (fixtures/PROVENANCE.md) and their count.
  * Germany's region needs a fourth row (y 80) since the ENU frame took the AR
- * core's metres a degree (2026-10-06, globe city plan 2026-10-05-0040 §14
- * L0): its north edge moved about 0.4 km north in degrees, over a tile edge.
+ * core's metres a degree: its north edge moved about 0.4 km north in
+ * degrees, over a tile edge.
  */
 const PLACES = {
   appalachians: { pattern: /^terrarium\/8\/7[0-2]\/9[7-9]\.png$/, count: 9 },
@@ -77,7 +76,7 @@ describe("the terrain fixtures", () => {
     });
   }
 
-  // Plan §9 finding 6: real fixtures at z8 or coarser only.
+  // Real fixtures at z8 or coarser only.
   it("holds no real tile finer than z8", () => {
     for (const { rel } of tiles) {
       const z = Number(rel.split("/")[1]);

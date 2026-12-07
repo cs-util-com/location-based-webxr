@@ -4,7 +4,7 @@
  * worker for EVERY request that matches no static asset — not only the
  * routes we mean to handle — so the dispatcher's first duty is delegating
  * everything outside `/api/` to the assets binding, byte-identical to the
- * assets-only deployment it replaced (plan Rev 2, review finding 1).
+ * assets-only deployment it replaced.
  *
  * The `/api/` prefix is reserved for worker routes (`wrangler.toml`
  * `run_worker_first`): the Drive proxy and the model mirror; the long-blocked `/S/`
@@ -36,7 +36,7 @@ export function routeRequest(
   if (pathname.startsWith("/api/")) {
     // Carries the dev-origin CORS headers: without them, a typo'd route
     // fetched from an allowlisted dev origin surfaces as an opaque CORS
-    // failure instead of this readable JSON (PR #369 review).
+    // failure instead of this readable JSON.
     const headers = corsHeaders(request);
     headers.set("content-type", "application/json");
     return Promise.resolve(

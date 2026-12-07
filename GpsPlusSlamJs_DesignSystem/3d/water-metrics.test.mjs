@@ -227,11 +227,11 @@ describe("repetition", () => {
   });
 });
 
-// Every verdict is the median over three wave times (milestone review
-// finding 5): the median must be taken field by field through the probe's
+// Every verdict is the median over three wave times:
+// the median must be taken field by field through the probe's
 // nested result, and must not let one odd wave pattern decide.
 describe("medianRecord", () => {
-  it("takes the median of every field of same-shaped results", () => {
+  it("takes the field-by-field median of records that share one shape", () => {
     const list = [
       { a: 1, bands: [{ m: 5 }, { m: 0 }], same: true, rep: 0.2 },
       { a: 9, bands: [{ m: 4 }, { m: 7 }], same: true, rep: 0.4 },

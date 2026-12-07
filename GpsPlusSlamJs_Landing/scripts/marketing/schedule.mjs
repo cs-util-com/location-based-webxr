@@ -2,8 +2,8 @@
 /**
  * schedule.mjs — decides which approved items may be published right now.
  *
- * This is the safety-critical half of the publishing pipeline (plan decisions
- * D3, D7, D20). Two mistakes it exists to make impossible:
+ * This is the safety-critical half of the publishing pipeline. Two
+ * mistakes it exists to make impossible:
  *
  * - **Publishing something the owner has not approved.** Every channel starts
  *   at review-everything, and approval is a state carried on the item, so an
@@ -60,7 +60,7 @@ export function selectDue({ items, channels, history, now }) {
     // `Number.isFinite`, not `typeof`: `NaN` is a number, and every
     // downstream comparison (`now - lastAt < NaN`, `inWindow.length >= NaN`)
     // is false — so a NaN interval read as exactly the "unlimited" this
-    // guard exists to forbid (PR #337 review).
+    // guard exists to forbid.
     if (!Number.isFinite(config.minIntervalMs)) {
       throw new Error(
         `schedule: channel ${JSON.stringify(name)} has no usable minIntervalMs. ` +

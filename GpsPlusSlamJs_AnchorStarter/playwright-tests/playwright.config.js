@@ -23,7 +23,7 @@ import { browserLaunchArgs } from "../../scripts/e2e/browser-launch.mjs";
  * comments named their siblings and asserted distinctness.
  *
  * Clipboard permissions are granted up front
- * so the Tier 1 copy-link tests (a later plan tier) can read/write the
+ * so the Tier 1 copy-link tests can read/write the
  * clipboard without re-prompting.
  */
 const captureArtifacts = process.env.PLAYWRIGHT_CAPTURE === "1";

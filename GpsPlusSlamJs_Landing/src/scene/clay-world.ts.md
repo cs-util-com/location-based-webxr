@@ -8,7 +8,7 @@ grid with the three corner finder squares, `qrModule` role — echoed by
 the copy's `.hl-code` highlight), the statue, the QR "snap" ring, the
 hidden outer "unmapped park" ring (anywhere chapter) and the hidden
 use-case gallery props (arrows, label, treasures). Everything is
-generated — no asset downloads (plan's asset budget) — and deterministic
+generated, with no asset downloads to keep the budget small, and deterministic
 via a seeded LCG.
 
 ## Public API

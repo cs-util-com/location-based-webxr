@@ -1,5 +1,5 @@
 /**
- * AR shadows in the PhysicsDemo (W4 AR shadows plan 2026-09-26-0549, M3):
+ * AR shadows in the PhysicsDemo:
  * the thrown balls cast onto the reconstructed room, in live AR and in the
  * desktop replay alike.
  *
@@ -56,7 +56,7 @@ export interface DemoShadows {
    */
   inRange(worldPosition: THREE.Vector3): boolean;
   /**
-   * The on/off switch (round-2 plan M1): the framework's `setEnabled`, by
+   * The on/off switch: the framework's `setEnabled`, by
    * shadow intensity only, so switching never recompiles a material.
    */
   setEnabled(on: boolean): void;
@@ -97,7 +97,7 @@ export function shadowsLabel(
 }
 
 /**
- * The owner's switch (round-2 plan M1), one binding for AR and the replay:
+ * The Shadows switch, one binding for AR and the replay:
  * sets `initialOn` (the page's `?shadows=`), mirrors it on the toggle when
  * the page has one, and follows the toggle both ways. Returns the release.
  */
@@ -141,7 +141,7 @@ function inert(): DemoShadows {
  * on) when the scene has no such light, or when it does not shine from
  * above.
  *
- * The frame (plan §11): the light starts at the scene root, while the room
+ * The frame: the light starts at the scene root, while the room
  * and the balls hang under `arWorldGroup`, which receives the alignment. A
  * root light would swing every shadow on a heading correction, so the light
  * AND its target move under `arWorldGroup`, keeping the world direction

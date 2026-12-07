@@ -22,7 +22,7 @@ their own physics engine."
 ## Invariants & assumptions
 
 - **Raw-WebXR space** — the AABBs and positions already are; the world runs there.
-- **AABB vs. trimesh (design §6):** AABB-compound is cheap and incrementally
+- **AABB vs. trimesh:** AABB-compound is cheap and incrementally
   rebuildable; the trimesh path is exact but a full rebuild each grid revision is
   costly and can teleport resting balls, so the caller throttles/coalesces
   rebuilds (reuse the framework's `OccluderMeshDriver` coalesce-to-latest) and

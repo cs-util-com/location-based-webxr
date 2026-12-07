@@ -1,9 +1,8 @@
 /**
- * The sharp cloud map (round-3 plan 2026-10-08-2345 §18, the owner's
- * DEC-R3-13..16): a 1,024 x 512 preview with the first look, then NASA's
+ * The sharp cloud map: a 1,024 x 512 preview with the first look, then NASA's
  * 8,192 x 4,096 map, fetched in four pieces and drawn into ONE texture on
  * the GPU, which replaces the preview for every cloud reader; its date-line
- * seam eased in the fetch script (§16); rebuilt after a context loss.
+ * seam eased in the fetch script; rebuilt after a context loss.
  * SwiftShader renders on the CPU: costs are ratios within one page load.
  */
 import { expect, test } from "@playwright/test";
@@ -89,7 +88,7 @@ const spreadOf = (values) => {
   return Math.sqrt(meanOf(values.map((v) => (v - m) ** 2)));
 };
 
-// WHY (DEC-R3-15): the preview must come first and alone (the pieces held
+// WHY: the preview must come first and alone (the pieces held
 // back here show it is a stage of its own, not a race), then the GPU must
 // hold ONE 8,192 x 4,096 one-channel map; and that map must draw the SAME
 // clouds as the preview, only sharper: averaged over boxes larger than a
@@ -226,7 +225,7 @@ for (const place of PLACES) {
   });
 }
 
-// WHY (M1b review, item 5): a device whose largest texture is 4,096 to
+// WHY: a device whose largest texture is 4,096 to
 // 8,191 joins the same four pieces decoded at half size into a 4,096 x
 // 2,048 map (zero extra bytes) instead of keeping the 1,024 preview. The
 // page is told its largest texture is 4,096 (getParameter answered before
@@ -279,7 +278,7 @@ test("a device that holds only 4096 joins the same pieces at half size", async (
   expect(diff).toBeLessThan(spread / 3);
 });
 
-// WHY (§16): NASA's map does not wrap, and the globe drew a line down the
+// WHY: NASA's map does not wrap, and the globe drew a line down the
 // date line. Looking straight down on the map's own date line (the clouds'
 // drift offset taken into account) from 1,500 km, where a texel of the
 // full map is about 3 px, the mean jump between the two columns of pixels
@@ -364,7 +363,7 @@ test("no seam where the cloud map wraps", async ({ page }) => {
   }
 });
 
-// WHY (DEC-R3-15): the first look waits for the preview only. With the
+// WHY: the first look waits for the preview only. With the
 // pieces held back, the first look must still show within its 3 s, on the
 // preview, clouded (its images are the level 0 halves and the preview).
 // The page and the measure are globe-first-look.smoke.spec.mjs's (the 3 s
@@ -414,7 +413,7 @@ test("the first look shows within 3 s on the preview, the pieces held back", asy
   for (const f of shown) expect(f.stage).toBe("preview");
 });
 
-// WHY (DEC-R3-16): the full map is built from pieces the page has freed,
+// WHY: the full map is built from pieces the page has freed,
 // so three cannot re-upload it after a context loss (phones lose the
 // context when a page is backgrounded): the preview must show at once,
 // and the map must be rebuilt from the pieces once the context is back,

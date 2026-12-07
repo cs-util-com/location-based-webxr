@@ -5,7 +5,7 @@
  * `index.html` (one `<section id="chapter-<id>">` per entry, same order),
  * the scroll state machine that maps scroll progress to a chapter, and the
  * 3D story timeline that stages the scene per chapter. The order is a
- * product decision (see the plan doc's "Proposed chapter order"): the
+ * product decision: the
  * first-person dive comes after the fusion proof so visitors understand
  * WHAT is stable before seeing it first-person.
  */

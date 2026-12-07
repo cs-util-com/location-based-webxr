@@ -1,5 +1,5 @@
 /**
- * The terrain lab (terrain plan 2026-09-27-0605, T1-T3): a map-style 3D
+ * The terrain lab: a map-style 3D
  * relief from coarse Terrarium tiles, in five styles (A "Pastel atlas", B
  * "Natural colour", C "Globe blend", D "Swiss classic", E "Clay"), at four
  * places (the Blue Ridge, the Alps, northern Germany and the viewer's GPS
@@ -9,8 +9,8 @@
  * Every parameter sits on the control plate and in the hash, as in the
  * globe lab, so a link reproduces a view.
  *
- * The page fetches the tiles (so the smoke's routing sees every request,
- * plan §9 finding 4) and a worker decodes and precomputes them
+ * The page fetches the tiles (so the smoke's routing sees every request)
+ * and a worker decodes and precomputes them
  * (`terrain-worker.js`). The logic lives in the dependency-free modules
  * beside this file, which `node --test` covers; this file is the wiring.
  *
@@ -127,7 +127,7 @@ const pinStatus = document.getElementById("terrain-pin-status");
 const DEG = Math.PI / 180;
 /** The page behind the relief; the silhouette smoke keys on it. */
 const BACKGROUND = "#e4e8ec";
-/** The mesh's vertex pitch: every second post (plan §9 finding 20: one density). */
+/** The mesh's vertex pitch: every second post (one density). */
 const MESH_STEP_M = 2 * FIELD.spacingM;
 /** The preset the page opens on: the tilted view of the screenshots. */
 const DEFAULT_PRESET = "oblique";
@@ -176,7 +176,7 @@ const GPS_PROMPT =
  *
  * A fix is not yet the terrain: the line says the region is loading until
  * the page calls `regionSettled` with how the build ended (the async-
- * feedback rule's durable end state; review 2026-09-29 B5).
+ * feedback rule's durable end state).
  */
 function bindPin(onFix) {
   let phase = "idle";
@@ -463,11 +463,11 @@ function start() {
   let params = readTerrainParams(location.hash.slice(1));
   let appliedHash = location.hash.slice(1);
   // The device's ratio (capped at 2) unless `dpr` pins one: the comparison
-  // page reads its contrast from pixels (review 2026-10-01-1650 M1).
+  // page reads its contrast from pixels.
   renderer.setPixelRatio(pixelRatioFor(params.dpr, window.devicePixelRatio));
   /**
    * The scene's clock, the globe lab's own (`time=`, `timeScale=`), which
-   * the sun reads with `light` 1 (globe round-5 plan §3.3).
+   * the sun reads with `light` 1.
    */
   const startClock = (setting) =>
     startGlobeClock(setting, {
@@ -684,8 +684,8 @@ function start() {
     if (loadingLabel.textContent === imageryLoading) loading.show("");
   };
   /**
-   * The imagery styles' textures (globe round-5 §3.3,
-   * `terrain-globe-colour.js`): the imagery as a 1 km albedo grid once it
+   * The imagery styles' textures (`terrain-globe-colour.js`): the imagery
+   * as a 1 km albedo grid once it
    * has loaded, and for `globe-albedo`'s detail style B's ramp luminance
    * averaged over each imagery pixel's footprint, rebuilt when the relief
    * or style B's lines change. Built only while an imagery style is drawn.
@@ -764,7 +764,7 @@ function start() {
     return out;
   };
   /**
-   * How globe-bands' top band clamps (review 2026-10-01-1650 m2): the ramp
+   * How globe-bands' top band clamps: the ramp
    * is fitted on footprint-mean heights but read at the posts' own, and it
    * holds its last band's colour above that band's mean height, so every
    * post higher than it takes the top band's colour.
@@ -913,8 +913,7 @@ function start() {
   // reproduces the view (the preset no longer describes it). NOT at `end`:
   // the damping keeps turning the camera after the finger lifts. Once a frame
   // moves it by less than a perceptible step (`poseSettled`), the rest of
-  // the damping is applied at once and the pose it lands on is written
-  // (T0/T1 review finding 12).
+  // the damping is applied at once and the pose it lands on is written.
   const settle = createSettleTracker();
   controls.addEventListener("start", () => settle.start());
   controls.addEventListener("end", () => settle.end());
@@ -1104,7 +1103,7 @@ function start() {
       material.uniforms.uAlbedo.value = EMPTY_TEXTURE;
       material.uniforms.uCoarseLum.value = EMPTY_TEXTURE;
       // globe-bands draws style B until this region's ramp exists, never
-      // the previous region's (review 2026-10-01-1650 m6).
+      // the previous region's.
       material.uniforms.uBandsOn.value = 0;
       // globe-classes likewise, until this region's grids exist.
       material.uniforms.uClassLand.value = EMPTY_TEXTURE;
@@ -1378,7 +1377,7 @@ function start() {
         loadingVisible: !loadingLabel.hidden,
         errorText: errorBox.textContent,
         readout: readout.textContent,
-        // Plan §9 finding 13: no FloatType texture, ever.
+        // No FloatType texture, ever.
         textureTypes: textures
           ? Object.fromEntries(
               Object.entries(textures).map(([k, t]) => [k, t.type]),

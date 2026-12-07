@@ -12,8 +12,8 @@
       written by `pnpm run vendor` there and held byte-identical by
       tests/repo-config/design-css-copies.test.js - never edit it here. It
       is linked before the <style> block so its @layer order is fixed first;
-      the rules below are unlayered and therefore win every conflict (the
-      adoption plan's L1 contract) - which is why there are so few of them.
+      the rules below are unlayered and therefore win every conflict - which
+      is why there are so few of them.
     -->
     <link rel="stylesheet" href="/design.css" />
     <style>
@@ -24,7 +24,7 @@
          near-black stand-in before it), the AR / replay mount, the overlay's
          stacking, and one behavioural rule on the sliders. Everything
          visible is the design system's - the atoms and the start / bottom
-         compositions in design.css (adoption plan M4). A rule that styles
+         compositions in design.css. A rule that styles
          an element here would win over the system silently, so none is
          added lightly. */
       html,
@@ -80,7 +80,7 @@
     <div id="app">
       <div id="overlay">
         <!-- Mode entry / capability screen: the .start-panel composition.
-             The file input has no atom (adoption plan §7); it sits native
+             The file input has no atom; it sits native
              under a hint-voiced label. -->
         <section
           id="mode-screen"

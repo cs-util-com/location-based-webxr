@@ -1,7 +1,7 @@
 # globe-debug.js
 
-- Purpose: the globe lab's Debug panel (round-6 plan 2026-10-04-1050 G6-0,
-  DEC-G6-6). A small button, always there, at the left edge at
+- Purpose: the globe lab's Debug panel.
+  A small button, always there, at the left edge at
   mid-height: on a phone the controls are top right, and the readout, pin
   and frame-hitch recorder sit along the bottom.
 - Opened, it shows (4 times a second) the altitude, the distance to the
@@ -23,7 +23,7 @@
   smokes (`exportText()`, `recording()`, `lastExport()`). `live()` returns
   plain numbers and strings, and `device()` the device block. The export's
   `link` is the page's URL with `view=` set to the live pose
-  (`formatViewText`; volume-cloud plan §16), so an export pasted back opens
+  (`formatViewText`), so an export pasted back opens
   exactly that view; null without a readable pose.
 - Invariants: the frame statistics are the framework's (`createFrameRun`
   and `formatFrameRunSummary` through `globe-perf-stats.js`). The

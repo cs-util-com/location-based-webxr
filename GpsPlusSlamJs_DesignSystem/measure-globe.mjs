@@ -1,6 +1,6 @@
 /**
- * The globe lab's memory and download table (globe plan 2026-09-26-0539
- * §7.8, M4): for each error target and viewport, what the lab loads to
+ * The globe lab's memory and download table:
+ * for each error target and viewport, what the lab loads to
  * settle on one view, and at the phone's working set, what a smaller tile
  * cache refuses. Generated, never written by hand, so the progress entry's
  * table can be re-made after any change.
@@ -36,8 +36,8 @@ const PHONE = { name: "phone 412x915 @2", width: 412, height: 915, scale: 2 };
  * The rows: every error target on both viewports at the lab's defaults, then
  * the phone's finest view under smaller tile caches (a starved cache refuses
  * tiles, and the view looks soft without anything saying so). The error
- * targets below 1 px are where the committed level 4 (round-2 plan
- * 2026-09-26-2055 DEC-FB2-4) starts to load on this fitted view.
+ * targets below 1 px are where the committed level 4
+ * starts to load on this fitted view.
  */
 const ROWS = [
   ...[DESKTOP, PHONE].flatMap((viewport) =>

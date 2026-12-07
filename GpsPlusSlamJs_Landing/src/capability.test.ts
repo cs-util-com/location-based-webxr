@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decideQualityTier, type CapabilityInputs } from "./capability";
 
-// Why this test matters: the tier decision implements the plan's "full
+// Why this test matters: the tier decision implements the "full
 // experience everywhere, tiered quality" fallback ladder. Getting a branch
 // wrong doesn't crash anything — it silently gives phones a page that
 // stutters (too high) or desktops a needlessly ugly scene (too low), or

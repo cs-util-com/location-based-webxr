@@ -6,7 +6,7 @@ import {
 } from "three";
 
 /**
- * Shared 3D click plumbing for the hidden easter eggs (catalog §2).
+ * Shared 3D click plumbing for the hidden easter eggs.
  *
  * The canvas sits BELOW the `#story` scroller, so world objects never
  * receive DOM events — instead the scroller's click glue (main.ts)

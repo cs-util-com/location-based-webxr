@@ -15,7 +15,7 @@ import * as THREE from "three";
 export const SIM_EYE_HEIGHT = 1.6;
 
 /** One simulator waypoint: a stable id (the HUD keys per-target hysteresis
- * state by it, 2026-07-20 per-target config plan) plus its world position. */
+ * state by it) plus its world position. */
 export interface SimWaypoint {
   id: string;
   position: THREE.Vector3;

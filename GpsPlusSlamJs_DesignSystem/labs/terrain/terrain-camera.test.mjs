@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's camera poses, presets and fly-in (terrain plan
- * 2026-09-27-0605 §4 "Camera presets", §9 finding 10).
+ * Tests for the terrain lab's camera poses, presets and fly-in.
  *
  * Why this file matters: the auto exaggeration reads the camera's ALTITUDE
  * (W = 0.43 x altitude), and the hash stores the pose as altitude, tilt and
@@ -84,7 +83,7 @@ describe("poseFromPosition", () => {
 });
 
 describe("CAMERA_PRESETS", () => {
-  // Plan §4: top-down at the screenshots' width (about 250 km), the diorama
+  // The presets: top-down at the screenshots' width (about 250 km), the diorama
   // oblique at 55-65°, and a low oblique at 20 km.
   it("frames 250 km top-down, a 55-65° oblique and a low 20 km oblique", () => {
     close(0.43 * CAMERA_PRESETS.top.altitudeM, 250_000, 2_000, "top W");
@@ -98,7 +97,7 @@ describe("CAMERA_PRESETS", () => {
 });
 
 describe("flyInPose", () => {
-  // Plan §9 finding 10: a scripted fly-in, 600 km oblique down to 20 km.
+  // A scripted fly-in, 600 km oblique down to 20 km.
   it("starts at 600 km and ends at 20 km", () => {
     close(flyInPose(0).altitudeM, 600_000, 1e-6, "start");
     close(flyInPose(1).altitudeM, 20_000, 1e-6, "end");
@@ -124,7 +123,7 @@ describe("flyInPose", () => {
   });
 });
 
-// Globe round-5 §3.3: the comparison captures the fly-in at fixed
+// The comparison page captures the fly-in at fixed
 // altitudes (300, 100, 30, 10 km), so it needs the fly-in's pose AT an
 // altitude, on the same path, and the path continued below its 20 km end.
 describe("flyInPoseAtAltitude", () => {
@@ -151,7 +150,7 @@ describe("flyInPoseAtAltitude", () => {
   });
 });
 
-// T0/T1 review finding 12: with damping on, a drag's `end` comes while the
+// With damping on, a drag's `end` comes while the
 // camera still turns, so a pose written then is not where the view stops.
 // The page waits until one frame moves the camera by less than a
 // perceptible step (0.005° of angle, a 1e-4 share of the altitude, which is
@@ -213,8 +212,8 @@ describe("poseSettled", () => {
 // wall-clock seconds, but OrbitControls damps per UPDATE, so the wait is a
 // number of frames and its time is that number times a frame's cost. When
 // the lab's frames grew about fourfold the 120 s wait failed on the slower
-// CI runner while nothing about the damping had changed (findings
-// 2026-10-03-2254 #3). The smoke now asserts frames against this bound, so
+// CI runner while nothing about the damping had changed.
+// The smoke now asserts frames against this bound, so
 // the bound itself must be right: these pin its arithmetic, and
 // terrain-camera-damping.test.mjs checks it against three's real controls.
 describe("settleFrameBound", () => {

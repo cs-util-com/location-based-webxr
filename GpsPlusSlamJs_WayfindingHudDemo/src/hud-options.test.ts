@@ -85,7 +85,7 @@ describe("hudLookOptions — the entrance", () => {
   // Why these tests matter: the framework rejects `circleEntrance` next to
   // `circleSprite`, and it needs BOTH tokens; a derivation that passed the
   // sprite alongside, or the entrance with a missing token, would throw in
-  // both hosts at once (HUD diamond entrance plan, M4).
+  // both hosts at once.
   it("passes circleEntrance with the two tokens and OMITS circleSprite when image indicators and the entrance are on", () => {
     vi.mocked(readCssToken).mockImplementation(tokens);
     const config = { ...CONFIG, imageIndicators: true, entrance: true };

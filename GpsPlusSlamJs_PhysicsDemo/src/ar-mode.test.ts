@@ -5,12 +5,12 @@
  * (verified manually, per the header of ar-mode.ts), but its CONFIG wiring is
  * testable and drifted in the field: the demo relied on the framework's
  * conservative depth-sampling fallback (16×16 @ 1 Hz) and reconstructed
- * visibly slower than the RecorderApp (2026-07-16 field feedback). This pins
+ * visibly slower than the RecorderApp. This pins
  * that the demo starts depth capture at the shared framework reconstruction
  * cadence — the same single tuning source the recorder defaults read, so the
  * two apps can never drift apart again.
  *
- * The AR shadows (W4 AR shadows plan 2026-09-26-0549 §11) are pinned here
+ * The AR shadows are pinned here
  * too: started on the session's own renderer and scene, fed the CURRENT
  * occluder and the ball count, updated in the XR frame AFTER the physics
  * step and before that frame's render (no lag), disposed with the session,
@@ -211,7 +211,7 @@ describe("startArMode depth wiring", () => {
   });
 });
 
-// M1 review finding 3: in AR a tap on the DOM overlay fires the click AND
+// In AR a tap on the DOM overlay fires the click AND
 // an XR select, and a select shoots a ball; so each flip of the Shadows
 // switch (or a dropdown) threw a ball. The panel cancels the XR half.
 describe("startArMode panel taps", () => {
@@ -263,7 +263,7 @@ describe("startArMode AR shadows", () => {
     expect(fakeShadows.dispose).toHaveBeenCalledTimes(1);
   });
 
-  // Round-2 plan M1: the map is made ready once at start even with
+  // The map is made ready once at start even with
   // ?shadows=0 (switching later must not recompile mid-session); the page
   // starts with them switched off, and the panel's switch turns them on.
   it("starts them switched off with ?shadows=0, and the switch turns them on", async () => {

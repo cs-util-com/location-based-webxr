@@ -1,6 +1,6 @@
 /**
- * Lines in a live region, put back only when their words change (QR-first
- * M1b-2 milestone review #5): the page redraws on every `refresh()`, and
+ * Lines in a live region, put back only when their words change: the
+ * page redraws on every `refresh()`, and
  * identical lines put in as new nodes are announced again by a screen
  * reader. The region itself is never hidden - an empty one is zero-height -
  * so the first lines are announced too (a region shown and filled in one

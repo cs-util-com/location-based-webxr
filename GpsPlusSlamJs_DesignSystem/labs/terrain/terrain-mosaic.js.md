@@ -2,8 +2,7 @@
 
 - Purpose: say which Terrarium tiles a region needs, and stitch the decoded
   tiles into ONE elevation raster, so a sample between the last pixel of one
-  tile and the first of the next interpolates like anywhere else (terrain
-  plan 2026-09-27-0605 §4 "Data", §9 findings 5 and 15).
+  tile and the first of the next interpolates like anywhere else.
 - Public API:
   - `tileRangeFor(points, tileSize)` -> `{ x0, x1, y0, y1 }` (inclusive):
     the tiles under a set of world pixels, widened by one pixel so a
@@ -23,7 +22,7 @@ height, data, missingTiles }`: `data` is a Float32Array with NaN where
     `buildHeightfieldData` reads.
 - Invariants & assumptions:
   - Dependency-free: the Web Mercator maths is the Osm library's
-    `toWorldPixel`, injected by the worker (plan §9 finding 1), so the
+    `toWorldPixel`, injected by the worker, so the
     formula exists once and this file runs under `node --test`.
   - The frame is equirectangular (`enuFrameAt`), so a square's four corners
     bound it in Mercator too.

@@ -1,6 +1,5 @@
 /**
- * The globe lab's debug log and export (round-6 plan 2026-10-04-1050 G6-0,
- * DEC-G6-6).
+ * The globe lab's debug log and export.
  *
  * Why this test matters: the owner reports what they saw on the phone in
  * audio and pastes this export, so the log is how a report is checked
@@ -64,7 +63,7 @@ describe("debugExportText", () => {
     assert.equal(parsed.format, "globe-debug/1");
   });
 
-  // The link back to the exported view (volume-cloud plan §16): null when
+  // The link back to the exported view: null when
   // none is given, the URL as passed otherwise.
   it("carries the link to the exported view, or null", () => {
     const base = { device: {}, live: {}, recording: null, events: [] };

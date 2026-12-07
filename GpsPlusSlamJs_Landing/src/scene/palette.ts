@@ -6,7 +6,7 @@ import type { Theme } from "../theme";
  *
  * Every mesh in the scene carries a `userData.paletteRole`; applying a
  * palette re-colors the whole scene graph in one traversal, which is what
- * makes the theme toggle (and its animated cross-fade) cheap. The plan's
+ * makes the theme toggle (and its animated cross-fade) cheap. The
  * visual decision is encoded here: light = white/matte clay world, dark =
  * night world with glowing anchors (emissive accents). The fused-anchor
  * accent stays the brand red #ef4444 in both themes, matching the page
@@ -329,8 +329,8 @@ const DUSK: ScenePalette = {
     intensity: 0.8,
     position: { x: -26, y: 12, z: 6 },
   },
-  // Late-sunset sky: dark BLUE zenith (user feedback 2026-07-20: "more
-  // blue"; test-pinned B−R ≥ 40) over an ochre horizon, the fat sun
+  // Late-sunset sky: dark BLUE zenith (test-pinned B−R ≥ 40) over an
+  // ochre horizon, the fat sun
   // disc a last sliver above it (accentColor tints disc + band), dark
   // silhouette clouds (cloudColor). horizonFalloff 0.3 squeezes the
   // warm glow into the lowest sky — the fusion/og-card camera only sees

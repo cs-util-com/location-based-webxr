@@ -187,7 +187,7 @@ test.describe("Physics Demo - shadows you can see", () => {
   // through CDP to mimic the prompt; the ball then never came to rest,
   // likely because headless Chromium did not resume the page's
   // requestAnimationFrame, which both the replay and waitForFunction poll
-  // on. It measured nothing and was dropped; see the first-visit findings.)
+  // on. It measured nothing and was dropped.)
   for (const skin of ["depth-shaded-wireframe", "off"]) {
     const label = skin;
     test(`on first load (${label}), with no change, the shadow shows${skin === "off" ? " @pr" : ""}`, async ({
@@ -209,7 +209,7 @@ test.describe("Physics Demo - shadows you can see", () => {
       // The one path the first load does not walk: a skin switch reaches the
       // receiver's geometry through the next re-mesh, which a phone does on
       // every depth refresh and the paused replay only when asked. Wireframe
-      // and Off are the skins that lost the shadow on a phone (2026-09-27),
+      // and Off are the skins that lost the shadow on a phone,
       // and the two share the receiver path this test measures Off on.
       if (skin === "depth-shaded-wireframe") {
         for (const next of ["wireframe", "matcap", "depth-shaded"]) {

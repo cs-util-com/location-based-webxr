@@ -1,6 +1,6 @@
 /**
- * The globe's first look (round-2 plan 2026-10-07-2350 DEC-FR2-6; the
- * owner: "the globe is plain blue for a second before its texture loads").
+ * The globe's first look (it used to be plain blue for a second before its
+ * texture loaded).
  * The tile renderer draws a tile only once its imagery is in; until then
  * there was no sphere, only the atmosphere's veil over black (measured: 7 s
  * of one blue, 29/64/115, at the globe's centre in this harness). The first

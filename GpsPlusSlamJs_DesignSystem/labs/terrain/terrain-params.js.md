@@ -1,8 +1,7 @@
 # terrain-params.js: place, field and hash parameters
 
-- Purpose: the terrain lab's one state, the URL hash (terrain plan
-  2026-09-27-0605 §4 "The control plate and the hash", DEC-TR-2/3/4, §9
-  findings 8, 9, 11, 14, 20), and the place and grid it draws.
+- Purpose: the terrain lab's one state, the URL hash, and the place and
+  grid it draws.
 - Public API:
   - `TERRAIN_PLACES`: each a 256 km square (`halfExtentM` 128 km) at z8:
     - `appalachians`: the Blue Ridge, centre 37.9° N, 79.2° W;
@@ -39,23 +38,22 @@ side }`: `extentM` includes the padding; `side` counts both edges.
       0.2-1, 0.4);
     - the far field: `far` (0/1, 0), `farHigh` (100-5000 km, 1500) and
       `farLow` (10-2000 km, 300);
-    - the light (globe round-5 plan §3.3): `light` (0 the map styles' own
+    - the light: `light` (0 the map styles' own
       lights, 1 the globe's sun at the page's clock; with no key, the
       style's own, `STYLE_LIGHT`). The clock's `time`/`timeScale` are the
       globe lab's keys, read on the page by `/globe/globe-clock.js`;
       `sunIntensity` (0-8, the globe's 5) is the globe lab's key too, so a
       link tuned there lights the relief alike;
     - `dpr` (0-3, 0): the drawing buffer's pixel ratio, 0 the device's
-      capped at 2; the comparison page pins 1 (review 2026-10-01-1650 M1).
+      capped at 2; the comparison page pins 1.
   - `LOOK_DEFAULTS` `{ shadow: 0.8, shade: 1.6, exag: 3 }`: the owner's look
-    values (globe round-5 plan 2026-10-01-0945 DEC-GL5-5), every style's
+    values, every style's
     defaults. Before: exaggeration 2, slope gain 1, and each style's
     reference shadow (A and C 0.45, B 0.65, D 0.6, E 0.55), which the
     styles' reference constants (`PASTEL_ATLAS.shadow` and kin) still
     carry for their unit tests.
   - The shadow is `LOOK_DEFAULTS.shadow` for every style (the per-style
-    `STYLE_SHADOW` table held 0.8 for each since DEC-GL5-5 and was
-    collapsed, review 2026-10-01-1650 nit).
+    `STYLE_SHADOW` table held 0.8 for each and was collapsed).
   - `pixelRatioFor(dpr, deviceRatio)`: the `dpr` key when above 0, else
     the device's ratio capped at 2 (1 for a non-positive or non-numeric
     device ratio).
@@ -86,8 +84,8 @@ side }`: `extentM` includes the padding; `side` counts both edges.
   falls back to the Appalachians with a note, an unknown style to style A.
   Places and styles are the tables' OWN keys (`Object.hasOwn`): an `in`
   lookup also accepted `toString` or `constructor`, which reached the
-  region and the shader as functions (review 2026-09-29 B1). `place=gps` is read as it
-  is; the hash never carries coordinates (plan §9 finding 20), so a link
+  region and the shader as functions. `place=gps` is read as it
+  is; the hash never carries coordinates, so a link
   to it needs a press of the pin to draw anything.
 - Tests: `terrain-params.test.mjs`: the places and `placeFor` (with and
   without a fix, an invalid fix, `place=gps` without a note), the field's posts, its

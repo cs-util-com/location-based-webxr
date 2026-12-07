@@ -22,7 +22,7 @@
     worker can load modules that import packages by name.
 - Invariants & assumptions:
   - Dependency-free (`node:http`, `node:module` only). Type stripping
-    needs no esbuild: the plan's first draft proposed it, and dropping it
+    needs no esbuild: an early draft used it, and dropping it
     kept the lockfile untouched. `stripTypeScriptTypes` is flagged
     experimental in Node 24 and 26 (verified on 26.10.0); its warning is
     silenced once per process.

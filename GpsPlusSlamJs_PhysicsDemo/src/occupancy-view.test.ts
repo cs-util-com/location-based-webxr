@@ -129,7 +129,7 @@ describe("createOccupancyView", () => {
     // silhouette cells (churn) and, under sensor noise, destroys occluded
     // background. The demo — whose collider IS the reconstruction — wires
     // carveConfidenceThreshold = its noise floor. The guard DECAYS on
-    // contradiction (2026-07-16-1547 fossilization fix): a single deeper
+    // contradiction (the fossilization fix): a single deeper
     // reading costs one observation instead of deleting the cell, so a
     // well-observed cell stays meshed while persistent contradictions can
     // still un-build it.
@@ -194,7 +194,7 @@ describe("createOccupancyView", () => {
   });
 
   // The AR shadows give the receiver to whichever occluder is current each
-  // frame (W4 plan §11); a stale handle would leave the new mesh without it.
+  // frame; a stale handle would leave the new mesh without it.
   it("getOcclusionMesh follows the occluder setMeshMode recreates", () => {
     const view = createOccupancyView(new THREE.Group(), makeFakeStore());
     const first = view.getOcclusionMesh();

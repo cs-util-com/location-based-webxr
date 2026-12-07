@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * The clouds' live per-octave noise in the globe lab (round-3 plan
- * 2026-10-08-2345, N1, DEC-R3-4; `cloud-live-noise.ts` in the framework).
+ * The clouds' live per-octave noise in the globe lab (`cloud-live-noise.ts`
+ * in the framework).
  *
  * Why this file matters: the owner saw the volumetric clouds as "carpet
- * tiles that are all identical" (2026-10-08) and asked that a repeating
+ * tiles that are all identical" and asked that a repeating
  * pattern must never be recognisable. The live noise's arithmetic and its
  * "no repetition" are measured on the CPU (the framework's unit and sweep
  * tests); what only a browser can show is held here:
@@ -12,7 +12,7 @@
  * - **The shader is the twin.** The GPU's live noise against the CPU twin
  *   at the same points, within the 8-bit lattice tolerance (the bilinear
  *   weights are 8-bit: about 1/256 of a lattice step an octave).
- * - **It repeats only along its period vectors** (round-3 plan §19 item 4):
+ * - **It repeats only along its period vectors**:
  *   the anchor shifted along octave 0's period vector reads its share (the
  *   positive control), along a quarter of it (where a 256^2 lattice
  *   repeated) and along octaves 1 and 2's it must not match.
@@ -46,7 +46,7 @@ const TWIN_TOLERANCE = (2 * 1.431) / 256 + 1e-3;
 /**
  * On SwiftShader (headless Chromium), which filters in float, the bound is
  * tight enough to see the finest octave (its largest term at the probe's
- * points is checked to be at least twice it, round-3 plan §19 item 4); the
+ * points is checked to be at least twice it); the
  * 8-bit bound above is a real GPU's.
  */
 const TWIN_TOLERANCE_SWIFTSHADER = 1e-3;
@@ -111,7 +111,7 @@ test("the live noise's shader matches its CPU twin, and repeats only along its p
     ({ points, anchors }) => window.__globeLab.cloudLiveProbe(points, anchors),
     { points, anchors },
   );
-  // The fade and the spread kept (§19 item 1) at footprints of 1.5, 6 and
+  // The fade and the spread kept at footprints of 1.5, 6 and
   // 18 km, at the first anchor.
   const faded = await page.evaluate(
     ({ points, anchor }) => window.__globeLab.cloudLiveProbe(points, [anchor]),
@@ -237,7 +237,7 @@ test("tile, hex and live at the same poses, for the owner's eye", async ({
   expect(frames["12-live"].noise).toBe("live");
 });
 
-// WHY (the N1 milestone review, round-3 plan §19 item 1): the live noise's
+// WHY: the live noise's
 // anti-aliasing took the field to its mean once a pixel's or a march
 // step's footprint reached a base cell, so the drawn cover flipped to clear
 // (asked under about 0.5) or overcast in the distance, at grazing rays.
@@ -293,7 +293,7 @@ test("the drawn cover by distance from the 5 km hold, tile against live", async 
   );
 });
 
-// WHY (the N1 milestone review, round-3 plan §19 item 2): the tile is
+// WHY: the tile is
 // 0.7 fBm + 0.3 fBm at three times the frequency, so its cloud edges carry
 // more fine detail than live's gain-0.5 octaves. The fine gain is the knob;
 // these shots are the owner's to judge: the tile, live, and live with the
@@ -349,7 +349,7 @@ test("cloud edges: tile, live and live with more fine detail, for the owner's ey
   expect(states["12km-live-fine065"].fineGain).toBe(0.65);
 });
 
-// WHY (the N1 milestone review, round-3 plan §19 item 5): a whole frame's
+// WHY: a whole frame's
 // cost (x1.03-1.04) hides the march's own; the march reads 63 lattice
 // fetches a pixel live against the tile's 18. The volume's pass alone,
 // tile against live with all seven octaves and with the march reading

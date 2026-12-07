@@ -9,8 +9,7 @@ is on screen (the copy names "a forest with a magic portal that only
 opens at dawn"), the story timeline opens a brighter warm "other world"
 inside the frame: an unlit vertex-gradient plane (turquoise sky over a
 peach horizon) with drifting cloud wisps. Rebuilt 2026-07-19 from the
-round-14 glowing cyan disc to match the golden-hour reference image —
-see the landing dusk golden hour restyle plan.
+earlier glowing cyan disc to match the golden-hour reference image.
 
 ## Public API
 
@@ -55,7 +54,7 @@ see the landing dusk golden hour restyle plan.
   turquoise via the scroll-linked fade.
 - **Portal-traveler egg (planned N2):** the rebuild is egg-friendly by
   design — stable pickable frame, ground-level doorway, and the egg can
-  gate on `interior.scale.x > 0.9` (see the new-easter-eggs plan doc).
+  gate on `interior.scale.x > 0.9`.
 
 ## Tests
 

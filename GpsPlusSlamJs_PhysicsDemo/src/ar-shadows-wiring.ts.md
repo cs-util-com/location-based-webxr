@@ -2,9 +2,7 @@
 
 ## Purpose
 
-AR shadows in the PhysicsDemo (W4 AR shadows plan
-the ar shadows on occlusion mesh plan,
-M3, §11): the thrown balls cast onto the reconstructed room, in live AR and
+AR shadows in the PhysicsDemo: the thrown balls cast onto the reconstructed room, in live AR and
 in the desktop replay. The framework's `createArShadows` does the work
 (receiver, rig, the map re-render rule); this module wires the demo's scene
 to it.
@@ -23,8 +21,8 @@ setEnabled(on), isEnabled(), diagnostics(), dispose() }`:
     the square's half width (`AR_SHADOWS.halfWidthM`, 5 m) of the last
     update's centre, measured flat in the room's frame (a circle inside the
     square, so it never over-promises); the status line counts it;
-  - `setEnabled(on)` is the owner's switch (round-2 plan 2026-09-26-2055
-    M1): the framework's `ArShadows.setEnabled`, by the shadow's intensity
+  - `setEnabled(on)` is the Shadows switch:
+    the framework's `ArShadows.setEnabled`, by the shadow's intensity
     only, never `castShadow` or the shadow map, so no material recompiles;
     `isEnabled()` reads it back;
   - `diagnostics()`: `{ cast, mapSize, mapAllocated, mapRenders }` for the

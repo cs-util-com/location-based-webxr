@@ -1,7 +1,7 @@
 /**
- * The look presets' glide (round-3 plan 2026-09-27-0532, feedback 1): the
+ * The look presets' glide: the
  * sun and the look move to a preset's values over GLIDE_MS instead of
- * jumping, so the owner can step through the modes.
+ * jumping, so one can step through the modes.
  *
  * Pure (no three, no DOM, no clock of its own): the page passes the time in,
  * which is what lets a test pin it, and passes the easing in, so the page's
@@ -9,7 +9,8 @@
  * preset-glide.js.md.
  */
 
-/** The glide's length (the owner's "about 5 s", round-3 plan §2). */
+/** The glide's length: long enough to watch the look change, short enough
+ * to step through every preset in one sitting. */
 export const GLIDE_MS = 5000;
 
 /** The page's state keys a preset sets, in the order the page lists them. */

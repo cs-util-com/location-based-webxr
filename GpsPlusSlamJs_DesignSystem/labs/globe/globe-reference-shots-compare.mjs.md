@@ -2,8 +2,8 @@
 
 - Purpose: puts two captures of the globe's reference views side by side,
   for a refactor that must leave the globe looking the same (the view-core
-  move, the full-globe editor plan).
-  The captures come from `globe-reference-shots.smoke.spec.mjs`: the owner's
+  move).
+  The captures come from `globe-reference-shots.smoke.spec.mjs`: the
   reference link (`at=46.948,7.4474&land=1&flight=2&osm=1&eye=1&dust=1&time=2026-10-05T11:00:00Z`)
   with the time pinned, every view a held camera, and every network answer
   local (synthetic heights, an empty city, a numbered OSM test pattern),
