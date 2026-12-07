@@ -134,8 +134,9 @@ export function createSurfaceSmoother(
       const angle = Math.atan2(sin, normal.dot(targetNormal));
       if (sin > 0) {
         // Dividing by `sin` before the final normalise also undoes a length
-        // whose squared components underflowed (about 1e-154 rad from
-        // opposite, off by up to half).
+        // whose squared components underflowed: they turn subnormal within
+        // about 1e-154 rad of opposite, and near 1e-162 rad the length reads
+        // up to sqrt(2) too long.
         axis.divideScalar(sin);
         axis.addScaledVector(normal, -axis.dot(normal));
       }

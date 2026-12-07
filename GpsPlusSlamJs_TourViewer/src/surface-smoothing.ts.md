@@ -45,8 +45,9 @@ different surface.
 - **The normal's turn** is built from the angle `atan2(|cross|, dot)`, accurate to about
   1e-16 rad all the way to opposite, and the axis `normal x target`:
   - divided by its length, then stripped of any part along the normal, then normalised.
-    The division undoes a length whose squared components underflow (about 1e-154 rad
-    from opposite, off by up to half).
+    The division undoes a length whose squared components underflow: they turn
+    subnormal within about 1e-154 rad of opposite, and near 1e-162 rad the length reads
+    up to sqrt(2) too long.
   - Within about 1e-14 rad of opposite the cross product's direction is float noise.
     Any axis square to the normal is then right, because every great circle through
     the normal passes that close to the target; but noise with a part along the normal
@@ -101,7 +102,8 @@ smoother.reset();
   step's share at 12 and 24 steps alike, a pair 1e-85 rad from opposite (a noise cross)
   landing alike at 12 and 24 steps, the snap and the no-snap, a short hole and a long gap, `reset()`, bad input as no sample,
   unknown distance, copies out, bad settings, the defaults (mutation-checked: the linear
-  `clampedAlpha` form fails six tests, no snap fails four).
+  `clampedAlpha` form fails five tests here and three properties, no snap fails two here
+  and two properties).
 - `surface-smoothing.property.test.ts` - finite point and unit normal for any input and
   `dt`; never away from or past a held target, measured with `atan2` (accurate at 0 and
   at pi, where `angleTo`'s acos resolves only about 1.5e-8 rad) and a 1e-12 rad slack
