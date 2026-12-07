@@ -77,6 +77,9 @@ function diagonalOf(p: Float32Array): number {
   return Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
 }
 
+/** Cases checked since the last reset, so a replay can prove it ran. */
+let checked = 0;
+
 /** One random case: the chain saved for `mesh` at `lodBudget`, or at the
  *  author's `detailShare` when one is drawn. */
 async function checkChain(
@@ -84,6 +87,7 @@ async function checkChain(
   lodBudget: number,
   detailShare: number | undefined,
 ): Promise<void> {
+  checked += 1;
   const parts = partsOf(
     await buildModel({
       meshes: [
@@ -181,13 +185,18 @@ describe("simplifyModel (property)", () => {
   // statement of the stored error to what the code promises. A change to
   // the arbitraries above moves what this seed draws: then find a seed
   // that rounds above its budget again rather than drop the case.
+  // The replay must check exactly the recorded case: a path whose shrink
+  // stream ran dry would pass having checked nothing.
   it("keeps a stored error rounded from just under its budget within that budget", async () => {
+    checked = 0;
     await expect(
       fc.assert(chainProperty, {
         seed: 1523989339,
         path: "1:1:18:3:1:2:2:1:2:4:1:2:1:5:1:5:2:3:1",
+        numRuns: 1,
         endOnFailure: true,
       }),
     ).resolves.toBeUndefined();
+    expect(checked).toBe(1);
   }, 120_000);
 });

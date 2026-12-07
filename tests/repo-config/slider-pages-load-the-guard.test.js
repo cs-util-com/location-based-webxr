@@ -526,17 +526,18 @@ describe('every page with a slider installs the page-wide slider guard', () => {
   // Why this test matters: the scanner blanks as UTF-16 bytes, and every
   // check above reads the blanked text at the offsets of the original. A
   // lone surrogate or an emoji in a comment or string must keep its code
-  // units, or every later offset moves and a real install is misread.
+  // units, or every later offset moves and a real install is misread. The
+  // string keeps both in the code text, so they pass the byte round trip.
   it('blanks comments and strings without moving a later offset', () => {
-    const source = 'const a = "😀"; // \ud800 note\n/* x\n */ guardSlidersIn(document);';
+    const source = 'const a = "😀\ud800"; // \ud800 note\n/* x\n */ guardSlidersIn(document);';
     const { code, skeleton } = scanJs(source);
     expect(code.length).toBe(source.length);
     expect(skeleton.length).toBe(source.length);
     expect(code.split('\n').length).toBe(source.split('\n').length);
     const at = source.indexOf('guardSlidersIn');
     expect(skeleton.slice(at)).toBe('guardSlidersIn(document);');
-    expect(code.slice(0, 13)).toBe('const a = "😀');
-    expect(skeleton.slice(0, 13)).toBe('const a = "  ');
+    expect(code.slice(0, 14)).toBe('const a = "😀\ud800');
+    expect(skeleton.slice(0, 14)).toBe('const a = "   ');
   });
 
   it('keeps pages off the per-slider install', () => {
