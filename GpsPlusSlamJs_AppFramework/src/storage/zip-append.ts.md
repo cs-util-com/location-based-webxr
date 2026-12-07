@@ -6,7 +6,7 @@ In-place ZIP appender built directly on the ZIP binary format (PKWARE APPNOTE, i
 
 ## Public API
 
-- `ZIP_APPEND_DIRECTORY_LIMITS`: the directory caps (200 000 entries, 32 MiB of directory). The recorder reads picked zips under these same caps, so a zip its matcher accepts is never refused here for size.
+- The directory caps it checks are `ZIP_APPEND_DIRECTORY_LIMITS` of `archive-limits.ts` (200 000 entries, 32 MiB of directory). The recorder reads picked zips under these same caps, so a zip its matcher accepts is never refused here for size.
 - `inspectZipDirectory(file: Blob): Promise<InspectZipDirectoryResult>`:
   - Reads the tail EOCD record (and Zip64 locator + Zip64 EOCD when present) and parses the central directory without inflating any entry.
   - Returns `{ kind: 'ok', fileSize, fileLastModified, cdOffset, cdSize, cdBytes, entryCount, fileEntryCount, entries, isZip64 }`. `entryCount` counts every central directory record, directory records such as `actions/` included; `fileEntryCount` counts file records only. `entries` maps each normalized file path (no leading `./`) to its unique `uncompressedSize` (`null` on duplicate path with conflicting sizes).

@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../utils/logger';
+import { ZIP_APPEND_DIRECTORY_LIMITS } from './archive-limits.js';
 import { assertSafeZipEntryPaths } from './zip-entry-path.js';
 
 const log = createLogger('ZipAppend');
@@ -42,17 +43,6 @@ const FLAG_STRONG_ENCRYPTED = 0x0040;
 const FLAG_UTF8 = 0x0800;
 const METHOD_STORE = 0;
 const METHOD_AES = 99;
-
-/**
- * Directory caps for a recording's zip: one entry per image and per action,
- * so an hour-long recording needs far more than a downloaded tour. A
- * directory record is under 100 bytes, so 200 000 entries fit in 32 MiB.
- * The recorder reads picked zips under these same caps.
- */
-export const ZIP_APPEND_DIRECTORY_LIMITS = {
-  maxEntries: 200_000,
-  maxDirectoryBytes: 32 * 1024 * 1024,
-} as const;
 
 const utf8Decoder = new TextDecoder('utf-8');
 const utf8Encoder = new TextEncoder();

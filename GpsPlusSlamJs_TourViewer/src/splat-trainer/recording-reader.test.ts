@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Matrix4 } from "gps-plus-slam-app-framework/core";
 import {
   ArchiveLimitError,
+  DEFAULT_ARCHIVE_LIMITS,
   packFilesAsZip,
 } from "gps-plus-slam-app-framework/storage";
+import { RECORDING_DIRECTORY_LIMITS } from "gps-plus-slam-app-framework/storage/zip-reader";
 import { SEGMENTING_ACTION_TYPES } from "gps-plus-slam-app-framework/state/segmenting-actions";
 import { WIDE_TEST_PROJECTION } from "gps-plus-slam-app-framework/test-utils/synthetic-depth-samples";
 import { pinholeFromProjection } from "gps-plus-slam-app-framework/utils/pinhole-from-projection";
@@ -740,6 +742,60 @@ describe("readSplatInputs holds the archive caps", () => {
     });
     expect(reasonOf(await readSplatInputs(file))).toMatch(
       /^The recording could not be read \(Action file "actions\/900000\.json" .* exceeds maximum allowed size/,
+    );
+  });
+});
+
+describe("a long recording is read under the recording directory caps", () => {
+  // Why this test matters: a recording writes about 25 000 entries an hour
+  // at the Recorder's default rates (an image and its action every 2 s, a
+  // depth sample every 200 ms, a GPS fix a second), so the downloaded-tour
+  // default of 20 000 entries refused any recording past about 48 minutes
+  // with a cap message, although the Recorder wrote it and its replay
+  // picker reads it. The trainer must list a recording under the same caps
+  // as the replay path, for its census and for the photos it trains on.
+  const padding = Array.from(
+    { length: DEFAULT_ARCHIVE_LIMITS.maxEntries },
+    (_, i) => ({
+      path: `images/earlier-${String(i).padStart(6, "0")}.jpg`,
+      data: "",
+    }),
+  );
+  let built: ReturnType<typeof buildSyntheticRecording> | undefined;
+  const longRecording = (): ReturnType<typeof buildSyntheticRecording> =>
+    (built ??= buildSyntheticRecording({ extraEntries: padding }));
+
+  it("reads a recording past the downloaded-tour entry cap", async () => {
+    const rec = await longRecording();
+    const inputs = await readOk(rec.file);
+    expect(inputs.census.frames).toBe(rec.poses.length);
+    expect(inputs.captures.map((c) => c.entry)).toEqual(rec.photoEntries);
+  }, 60_000);
+
+  it("reads that recording's photos for training", async () => {
+    const rec = await longRecording();
+    const photos = await readRecordingPhotos(rec.file, rec.photoEntries);
+    expect(photos).toHaveLength(rec.photoEntries.length);
+  }, 60_000);
+
+  it("refuses a directory past the recording directory cap, naming that cap", async () => {
+    // An end record declaring a directory 1 MiB past the recording cap: the
+    // refusal must name the recording cap, so the trainer neither keeps the
+    // tour cap nor reads without one.
+    const directory =
+      RECORDING_DIRECTORY_LIMITS.maxDirectoryBytes + 1024 * 1024;
+    const bytes = new Uint8Array(directory + 22);
+    const view = new DataView(bytes.buffer, directory);
+    view.setUint32(0, 0x06054b50, true);
+    view.setUint16(8, 1, true);
+    view.setUint16(10, 1, true);
+    view.setUint32(12, directory, true);
+    view.setUint32(16, 0, true);
+    expect(reasonOf(await readSplatInputs(new Blob([bytes])))).toBe(
+      new ArchiveLimitError(
+        "directory-bytes",
+        RECORDING_DIRECTORY_LIMITS.maxDirectoryBytes,
+      ).message,
     );
   });
 });

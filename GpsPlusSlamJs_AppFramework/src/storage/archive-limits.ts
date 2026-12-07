@@ -68,6 +68,21 @@ export const DEFAULT_ARCHIVE_LIMITS: ArchiveLimits = Object.freeze({
   maxTotalBytes: 2048 * MiB,
 });
 
+/**
+ * Directory caps for a recording's zip: one entry per image and per action,
+ * so an hour-long recording needs far more than a downloaded tour. A
+ * directory record is at most 111 bytes as measured (see the sidecar), so
+ * 200 000 entries fit in 32 MiB with room to spare.
+ * The in-place append and every reader of a recording's zip (those of
+ * `zip-reader.ts` export it as `RECORDING_DIRECTORY_LIMITS`) use this one
+ * object, so a zip one of them accepts is never refused by another for its
+ * directory. Inflated bytes keep the default caps.
+ */
+export const ZIP_APPEND_DIRECTORY_LIMITS = {
+  maxEntries: 200_000,
+  maxDirectoryBytes: 32 * MiB,
+} as const;
+
 /** The defaults with `overrides` applied. Every override must be a
  *  positive safe integer (the ratio a positive finite number): a cap of 0,
  *  NaN or Infinity would refuse everything or nothing, which is a

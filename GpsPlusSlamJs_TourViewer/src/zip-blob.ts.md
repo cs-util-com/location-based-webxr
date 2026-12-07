@@ -16,7 +16,7 @@ carry.
 - `readZipBlobEntry(blob, name): Promise<Blob>` - one entry's bytes by its
   exact name (wrap prefix included).
 
-- `withZipBlobDirectory(blob, use): Promise<T>` - one directory read
+- `withZipBlobDirectory(blob, use, directoryLimits?): Promise<T>` - one directory read
   handed to `use` as `{ names, sizeOf(name), read(name, maxEntryBytes?) }`
   (valid only inside `use`; the reader closes after it). `names` lists a
   name the zip carries twice twice, so a caller can refuse the ambiguity;
@@ -29,14 +29,19 @@ carry.
   allowance. Reads only the directory's
   bytes plus what `use` reads, so it suits a large File too: the editor's
   file classifier (`editor/classify-editor-file.ts`) sorts a scan by it
-  without reading the scan.
+  without reading the scan. `directoryLimits` (`maxEntries`,
+  `maxDirectoryBytes`) replaces the default directory caps; the splat
+  trainer passes the framework's `RECORDING_DIRECTORY_LIMITS` for a
+  recording. Every other caller keeps the defaults, the editor's file
+  classifier included, although it also opens recordings: it refuses one
+  past 20 000 entries (an open follow-up in `docs/`).
 
 ## Invariants & assumptions
 
 - Every read goes through the framework's caps: the central directory
   opened by the framework's one capped open (`withCappedZipEntries` of
   `storage/zip-reader`) under `DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes`
-  and `maxEntries`, the entry
+  and `maxEntries` (or the caller's `directoryLimits`), the entry
   inflated under a `DecompressionBudget` sized from the blob. The blob is
   this page's own output, but the same caps keep one rule for all archives.
 - Errors: bytes that are not a zip, or past a cap, reject; a name the zip

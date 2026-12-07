@@ -18,9 +18,16 @@ creator can read. Nothing decodes a photo here.
     rejects for a bad file; an invalid `limits` override (0, NaN) rejects
     with a `RangeError`, a programming mistake.
   - `limits` tightens the framework's archive caps (`ArchiveLimits`),
-    resolved once by the framework's `resolveArchiveLimits` (defaults
-    `DEFAULT_ARCHIVE_LIMITS`); the same resolved caps feed the budget and
-    every cap check.
+    resolved once by the framework's `resolveArchiveLimits`; the same
+    resolved caps feed the budget and every cap check. The base is
+    `DEFAULT_ARCHIVE_LIMITS` with the directory caps replaced by the
+    framework's `RECORDING_DIRECTORY_LIMITS` (`storage/zip-reader`: 200 000
+    entries, a 32 MiB directory, the same object the Recorder's in-place
+    append checks). A recording holds one entry per action and per image,
+    about 25 000 an hour at the Recorder's defaults, so the tour defaults
+    (20 000 entries) would refuse one past about 48 minutes. The other caps
+    (archive size, entry and total inflation) stay the tour defaults: a
+    trainer input is a user-picked file like any tour.
   - `onProgress(done, total)` (`ReadProgress`) - text entries read of
     the total to read (`session.json` and every action entry), known
     before the first: `(0, total)` first, one step per entry, ending at
@@ -29,7 +36,9 @@ creator can read. Nothing decodes a photo here.
 - `readRecordingPhotos(recording, entries) -> Promise<Blob[]>` - the
   named photo entries in the order given, read through one pass over the
   zip's directory (`withZipBlobDirectory` of `../zip-blob.ts`, so the
-  archive's decompression budget bounds them together). Rejects, naming
+  archive's decompression budget bounds them together), listed under
+  `RECORDING_DIRECTORY_LIMITS` like `readSplatInputs`, so every
+  recording it read is also opened here. Rejects, naming
   it, for an entry the zip lacks. The GPU trainer reads a stretch's photos
   with it.
 - `SplatInputs`
@@ -174,7 +183,10 @@ else console.log(read.inputs.census.frames, read.inputs.intrinsics);
   captures (one with a broken pose among them), a re-captured file (its
   size judged by the kept capture) and a wrapping folder; clip-plane
   changes accepted; every refusal above with its words; each archive cap
-  (the directory cap included); the read's progress from 0 to its total.
+  (the directory cap included); the read's progress from 0 to its total;
+  a recording of more than 20 000 entries (past the tour entry cap) read,
+  with its photos, and a directory past the recording directory cap
+  refused naming that cap.
 - `recording-reader.property.test.ts` - over walk length, spacing,
   timing, folder and missing photos (poses, counts, path); over eras and
   segmenting actions (exactly eras 4 and 5 without one are read); over

@@ -6,6 +6,7 @@ import {
   DEFAULT_ARCHIVE_LIMITS,
   resolveArchiveLimits,
   totalBytesAllowance,
+  ZIP_APPEND_DIRECTORY_LIMITS,
 } from './archive-limits.js';
 
 /**
@@ -32,6 +33,30 @@ const CORPUS = {
    *  tour that is nearly all JSON would inflate by. */
   worstJsonRatio: 10.4,
 };
+
+describe('ZIP_APPEND_DIRECTORY_LIMITS agrees with the default caps', () => {
+  // Why this test matters: the recording caps replace only the directory
+  // caps of the defaults, for zips that hold one entry per action and per
+  // image. They must never be TIGHTER than the defaults (a recording the
+  // tour reader opens would then be refused by the recording readers), and
+  // a directory at the full entry cap must fit the directory cap, or the
+  // entry cap would be a promise the directory cap breaks first.
+  it('is at least as wide as the defaults', () => {
+    expect(ZIP_APPEND_DIRECTORY_LIMITS.maxEntries).toBeGreaterThanOrEqual(
+      DEFAULT_ARCHIVE_LIMITS.maxEntries
+    );
+    expect(
+      ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes
+    ).toBeGreaterThanOrEqual(DEFAULT_ARCHIVE_LIMITS.maxDirectoryBytes);
+  });
+
+  it('fits a directory at the full entry cap', () => {
+    // 111 bytes: the most per directory record measured anywhere (sidecar).
+    expect(ZIP_APPEND_DIRECTORY_LIMITS.maxEntries * 111).toBeLessThanOrEqual(
+      ZIP_APPEND_DIRECTORY_LIMITS.maxDirectoryBytes
+    );
+  });
+});
 
 describe('DEFAULT_ARCHIVE_LIMITS against the measured corpus', () => {
   it('leaves at least a 3x margin over every real recording', () => {

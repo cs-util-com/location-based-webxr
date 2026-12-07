@@ -16,6 +16,17 @@ SEPARATE caps: transport bytes, entry count and inflated bytes.
   single read (the central directory, K0 milestone review R4), 256 MiB per
   entry, 16 MiB per text entry, total = 20 x the archive size, at least
   64 MiB, at most 2 GiB.
+- `ZIP_APPEND_DIRECTORY_LIMITS` (`as const`): the directory caps of a
+  recording's zip, 200 000 entries and a 32 MiB directory, in place of the
+  defaults' 20 000 and 16 MiB. A recording holds one entry per action and
+  per image (about 25 000 an hour at the Recorder's defaults, see
+  `RECORDING_DIRECTORY_LIMITS` in `zip-reader.ts.md`), so the tour
+  defaults would refuse one past about 48 minutes. It lives here, beside
+  the defaults it widens, because the in-place append (`zip-append.ts`),
+  every recording reader of `zip-reader.ts`, the Recorder's picked-zip
+  matcher and the Tour Viewer's splat trainer all use this one object: a
+  zip one of them accepts is never refused by another for its directory.
+  The inflated-byte caps stay at the defaults.
 - `resolveArchiveLimits(overrides?)`: defaults plus overrides; throws
   `RangeError` for a cap that is not a positive safe integer (ratio: a
   positive finite number) - a cap of 0, NaN or Infinity is a configuration
@@ -113,4 +124,6 @@ pass for the ratio.
 `archive-limits.test.ts`: the defaults against the corpus numbers (at least
 3x every measured maximum, the largest recording fits even re-deflated), the
 allowance floor/ratio/ceiling and a monotonicity property, override
-validation, and the plain-words messages.
+validation, and the plain-words messages; `ZIP_APPEND_DIRECTORY_LIMITS`
+at least as wide as the defaults, with a directory at its full entry cap
+(111 bytes a record, the most measured) inside its directory cap.

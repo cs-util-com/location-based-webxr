@@ -14,8 +14,11 @@ import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 import { describe, expect, it } from 'vitest';
 
 import { directoryOnlyZip } from '../test-utils/zip-central-directory';
-import { ArchiveLimitError, DEFAULT_ARCHIVE_LIMITS } from './archive-limits';
-import { ZIP_APPEND_DIRECTORY_LIMITS } from './zip-append';
+import {
+  ArchiveLimitError,
+  DEFAULT_ARCHIVE_LIMITS,
+  ZIP_APPEND_DIRECTORY_LIMITS,
+} from './archive-limits';
 import {
   loadActionsFromZip,
   loadEntriesFromSubdir,
