@@ -133,20 +133,25 @@ export const RECHECK_TIMEOUT_MS = 20_000;
 export const ZIP_UNCHANGED =
   'The zip on your phone is unchanged, no worse than before.';
 
+/** The state every reader of the sheet needs: its slice, and the recording
+ *  counter that `refresh` and the view's per-recording reset follow. */
+export interface UnfinishedSheetStoreState {
+  readonly unfinishedSheet: UnfinishedSheetState;
+  readonly recordingCounter: RecordingCounterState;
+}
+
 /**
- * The store the sheet's actions and its view (`wireUnfinishedSheet`) share:
- * the sheet's slice, the recording counter that `refresh` and the view's
- * per-recording reset follow, and the screen the view shows the sheet on.
- * A store without the slice or the counter is refused where it is handed
- * over, rather than read as an empty sheet at the first draw or load.
+ * The store the sheet's actions and its view (`wireUnfinishedSheet`) share;
+ * `S` widens the state for a reader that needs more (the view adds the
+ * screen). A store without the slice or the counter is refused where it is
+ * handed over, rather than read as the initial state at the first draw or
+ * load.
  */
-export interface UnfinishedSheetStore {
+export interface UnfinishedSheetStore<
+  S extends UnfinishedSheetStoreState = UnfinishedSheetStoreState,
+> {
   dispatch(action: { type: string }): unknown;
-  getState(): {
-    readonly unfinishedSheet: UnfinishedSheetState;
-    readonly recordingCounter: RecordingCounterState;
-    readonly routing?: { readonly currentScreen: string };
-  };
+  getState(): S;
   subscribe(listener: () => void): () => void;
 }
 

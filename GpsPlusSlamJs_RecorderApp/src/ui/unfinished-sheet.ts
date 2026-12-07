@@ -31,6 +31,7 @@ import { followRecordings } from '../state/recording-counter';
 import type {
   UnfinishedSheetActions,
   UnfinishedSheetStore,
+  UnfinishedSheetStoreState,
 } from '../recording/unfinished-sheet-actions';
 import {
   ZIP_NAME_HINT_REASON,
@@ -1142,15 +1143,23 @@ function handleSheetClick(
   if (act) void act(actions, b.dataset.key ?? '');
 }
 
+/** The store the view draws from: the sheet's store plus the screen, since
+ *  the sheet shows and loads only on the setup screen. */
+type SheetViewStore = UnfinishedSheetStore<
+  UnfinishedSheetStoreState & {
+    readonly routing: { readonly currentScreen: string };
+  }
+>;
+
 /** The slice and the screen of a store. */
-function readSheet(store: UnfinishedSheetStore): {
+function readSheet(store: SheetViewStore): {
   s: UnfinishedSheetState;
   screen: string;
 } {
   const root = store.getState();
   return {
     s: selectUnfinishedSheet(root),
-    screen: root.routing?.currentScreen ?? 'setup',
+    screen: root.routing.currentScreen,
   };
 }
 
@@ -1188,7 +1197,7 @@ function drawSheet(
  * once does not need). `onBlocking` hears
  * why the next recording must wait, after each change.
  */
-export function wireUnfinishedSheet<T extends UnfinishedSheetStore>(
+export function wireUnfinishedSheet<T extends SheetViewStore>(
   liveStore: T,
   roots: UnfinishedSheetRoots,
   actions: UnfinishedSheetActions,
