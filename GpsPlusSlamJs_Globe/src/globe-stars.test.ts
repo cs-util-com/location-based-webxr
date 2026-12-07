@@ -1,6 +1,6 @@
 /**
- * Why this test matters: the stars are PROCEDURAL (owner decision
- * 2026-09-27, round-2 Q2: no catalogue with a clear licence was found), so
+ * Why this test matters: the stars are PROCEDURAL (no catalogue with
+ * a clear licence was found), so
  * nothing but these properties makes them look like a sky:
  * - the same seed gives the same sky on every load (a pinned link must
  *   reproduce the scene, and a pixel probe must not see a new sky);
@@ -69,8 +69,8 @@ describe("generateStarField", () => {
     }
   });
 
-  // Why (round-4 plan 2026-09-28-2105 DEC-GL4-2): the owner asked for more
-  // than the old 7.5 limit. The field is generated to magnitude 9 and the
+  // Why: a fainter limit than 7.5 was wanted. The field is generated to
+  // magnitude 9 and the
   // counts follow the same law all the way: about 89,000 stars.
   it("reaches magnitude 9 on the same count law (DEC-GL4-2)", () => {
     expect(GLOBE_STARS.maxMagLimit).toBe(9);
@@ -147,7 +147,7 @@ describe("generateStarField", () => {
 });
 
 /**
- * Why (round-4 plan DEC-GL4-2): at magnitude 9 the field is about 89,000
+ * Why: at magnitude 9 the field is about 89,000
  * stars, 2.5 MB as float32 (28 bytes a star). Packed to 6 bytes a star it
  * is 0.53 MB, but only if the packing keeps every star where it was, as
  * bright as it was, in the colour it had, and in the order the draw range

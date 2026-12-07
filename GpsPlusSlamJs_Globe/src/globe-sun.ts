@@ -1,5 +1,5 @@
 /**
- * The sun's direction for the globe (globe plan 2026-09-26-0539 §7.3): the
+ * The sun's direction for the globe: the
  * framework's `solarPosition`, evaluated at 0°N 0°E, turned from that
  * place's east-north-up frame into ECEF. The sun is 1 AU away, so where on
  * the Earth it is observed from changes the direction by under 0.01°.

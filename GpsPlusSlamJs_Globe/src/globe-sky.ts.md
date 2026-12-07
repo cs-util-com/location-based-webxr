@@ -1,15 +1,13 @@
 # globe-sky.ts - the sky behind the globe
 
-- Purpose: round-2 plan 2026-09-26-2055 M3e (round-3 plan 2026-09-27-0532
-  §4 F). The sun as a disc with a soft glow, PROCEDURAL stars (M3d;
-  `globe-stars.ts`: not a catalogue, owner decision on round-2 Q2) and a
+- Purpose: the sun as a disc with a soft glow, PROCEDURAL stars
+  (`globe-stars.ts`: not a catalogue) and a
   faint Milky Way band along the galactic plane, drawn in a BACKGROUND
   pass before the Earth.
-- Defaults (round-4 plan 2026-09-28-2105 DEC-GL4-1): the disc, the
+- Defaults: the disc, the
   glow, the star limit and gain and the Milky Way default to the values
-  the owner tuned by eye on his phone (disc 1°, glow 0.95, stars to 7.5
-  at gain 4, Milky Way 0.03; before: 0.533°, 1, 6.5, 1, 0.02); round 5
-  (plan 2026-10-01-0945 DEC-GL5-4) took the stars to 8.5. The globe
+  tuned by eye on a phone (disc 1°, glow 0.95, stars to 8.5
+  at gain 4, Milky Way 0.03; before: 0.533°, 1, 6.5, 1, 0.02). The globe
   smokes pin the old values where their pixel floors were measured on
   them (`withPreRound4Look` in `labs/globe/globe-smoke-helpers.mjs`).
 - Public API:
@@ -83,15 +81,15 @@ view), dispose() }`.
     `acos(d·s)` loses a 0.27° disc to 32-bit rounding. The disc's edge is
     smoothed over one pixel (`fwidth`); the glow falls off exponentially
     outside it.
-  - NOT tone mapped (`toneMapped: false` on the sphere and the stars;
-    stream F review, finding 3): Neutral tone mapping squares values under
+  - NOT tone mapped (`toneMapped: false` on the sphere and the stars):
+    Neutral tone mapping squares values under
     0.08, which crushed the faint stars and hid the Milky Way. The shaders
     clamp to 1 themselves and end with the output colour space chunk.
   - Stars past the magnitude limit are moved outside the clip volume and
-    blacked out (finding 2): a point size of 0 is undefined in WebGL, and
+    blacked out: a point size of 0 is undefined in WebGL, and
     ANGLE draws it as one pixel.
   - The Milky Way's mottle is a function of galactic longitude and
-    latitude only (finding 7), so it turns with the band.
+    latitude only, so it turns with the band.
 - Example (the globe lab):
 
   ```js

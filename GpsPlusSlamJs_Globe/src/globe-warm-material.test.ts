@@ -1,5 +1,5 @@
 /**
- * Why this test matters (frame-hitch review 2026-10-03-2017 H4 with H2):
+ * Why this test matters:
  * three deletes a shader program when the last material using it is
  * disposed. A carrier released at the band's edge disposes every tile's
  * material, so each return into the band compiled the relief's (or the

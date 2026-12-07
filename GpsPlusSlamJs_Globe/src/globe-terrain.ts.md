@@ -1,11 +1,8 @@
 # globe-terrain.ts - the globe's relief carrier, prepared
 
-- Purpose: round-5 plan 2026-10-01-0945 §8 DEC-GL5-9 (decided:
-  the tile library's own terrain tiles carry the relief from F1 on), F1a:
-  the carrier made usable before it enters the flight. It fixes the three
-  defects the F0 spike measured
-  (the globe f0 frame and carrier spike results
-  §7):
+- Purpose: the tile library's own terrain tiles carry the relief; this
+  makes the carrier usable before it enters the flight. It fixes the three
+  defects a first spike measured:
   1. heights as 32-bit float with linear filtering read 0 m on a device
      without `OES_texture_float_linear` (flat relief): uploaded as R16F;
   2. the tiles drew with the library's material: they get the globe's lit
@@ -20,7 +17,7 @@
 - Public API:
   - `GLOBE_TERRAIN`: `maxZoom` 12 (the finest Terrarium zoom the relief
     loads, its default; the globe's city samples its heights at it from the
-    same source, globe city plan 2026-10-05-0040 §12.4 R13), `tileDimension`
+    same source), `tileDimension`
     256 (the height tiles' size by default, AWS Terrarium's; Mapterhorn
     passes 512) and `maxTileDimension` 4096, `programKey` (shared by every terrain tile's lit
     material), `halfFloatStepM(h)` (the step R16F stores at `h` metres:
@@ -32,8 +29,8 @@
     11.5; 4, at 7.7 MiB, differs by 42 levels).
     The relief's own tile cache, budgeted per tile format and device
     class (`reliefCacheBudget`, `globe-relief-cache.ts`; 64/48 MB for
-    256 px heights on a phone, the F1 budget; the constants `cacheBytes`
-    and `cacheFloorBytes` were removed in the G1 review, M1, so there is
+    256 px heights on a phone, the first budget; the constants `cacheBytes`
+    and `cacheFloorBytes` were removed, so there is
     one home for the number): `createGlobeTerrain` gives its renderer a
     new `LRUCache` with the library's unload order. The library shares one cache between
     renderers by default and the globe caps it at 64 MB; in the altitude
@@ -55,7 +52,7 @@
     the imagery picks for it (`calculateLevel`; the plugin passes its own
     tile level, up to 14); `tiling` passed through. `init` rejects with a
     RangeError for imagery that is not plate carree (its tiling's
-    projection not EPSG:4326 or CRS:84; review 2026-10-02-1235 minor 7), checked once
+    projection not EPSG:4326 or CRS:84), checked once
     the imagery has initialised, since the library reports "none" before.
   - `useHalfFloatHeights(texture)`: `internalFormat = "R16F"` on a 32-bit
     float texture, once; other textures untouched. Heights stay metres
@@ -65,15 +62,15 @@
   - `tileGeographicBounds(geometry)`: a tile's box in radians from its
     geodetic normals, its latitude held to the Web Mercator limit (85.0511
     degrees): the library snaps its pole rows to 90 degrees while the
-    imagery it asked for ends there (review 2026-10-02-1235 minor 5). RangeError
+    imagery it asked for ends there. RangeError
     without normals.
   - `litTerrainMaterial(template, own, bounds, detail?)`: the globe's lit copy for
     one tile: `own`'s map, displacement and bump maps and scales, both
     compile hooks (the library's first, then the globe's), the imagery UV
     from the normal over `bounds` (uniform `uTerrainGeoBounds`, clamped to
     the texture), program key `GLOBE_TERRAIN.programKey`. Heights below 0
-    are displaced and bump-shaded as 0 (review 2026-10-02-1235 major 3, the one-scene
-    plan's §5): exaggerated sea floors would sink 10-15 km under the
+    are displaced and bump-shaded as 0: exaggerated sea floors would sink
+    10-15 km under the
     water's imagery at E 3, so the sea keeps the globe's surface and
     colour. The clone and its hooks are `litCopy` from `globe-tile-meshes.ts`.
     The fragment starts with `#define GLOBE_FADE_SIDE 1`: the relief's
@@ -94,7 +91,7 @@
     which is this copy.
   - `finestElevationAt(plugin, lat, lon)` (radians): the drawn height at a
     place from the relief's FINEST source level only (z12, the landing's own
-    read, round-4 plan 2026-10-11-0122 DEC-R4-1), null where that tile's
+    read), null where that tile's
     heights are not loaded; the plugin's own sampler falls back to coarser
     levels, hundreds of metres off in the Alps, which would revise a
     landing for nothing. Reads the plugin's private `_maxSourceLevel`,
@@ -103,7 +100,7 @@
     plugin has them).
   - `createGlobeTerrain({ url, imagery, template, heightScale, device, maxZoom?, tileDimension?, lazyHeightScale?, keepHeightsBytes?, cache?, ancestorFallback?, meshMaxLevel? })`
     -> `{ tiles, plugin, detail, setDetail(grid, centre), litTiles(), heightScaleStats(), heightKeeperStats(), reliefCache(), reliefFallback(), dispose() }`
-    (G1 step 2 and review M2: `ancestorFallback` true draws a tile `url`
+    (`ancestorFallback` true draws a tile `url`
     answers 404 for from the same source's nearest ancestor, cropped and
     upsampled to `tileDimension` (`installReliefFallback`,
     `globe-relief-fallback.ts`, which also says what a failed tile draws
@@ -119,9 +116,9 @@
     `globe-relief-source.ts` gives `url`, `maxZoom`, `tileDimension`,
     `ancestorFallback`, `device` and `cache` together; RangeError for a
     mesh level that is not an integer 0-24)
-    (`device` the device class, REQUIRED (G1 review M3): the cache
+    (`device` the device class, REQUIRED: the cache
     defaults to `reliefCacheBudget(tileDimension, device)`, so a 512 px
-    source is never squeezed into the 256 px budget (review M1: with the
+    source is never squeezed into the 256 px budget (with the
     old 64 MB default Mapterhorn stalled again however it was set up);
     `cache` the app's own `{ maxBytes, minBytes }` in its place; `reliefCache()` the cache's state from
     `watchReliefCache`: bytes used and allowed, its refusals and whether
@@ -138,7 +135,7 @@
     (a change of `plugin.heightScale` refreshes only the bounding volumes
     that are read, `globe-lazy-height-scale.ts`, and `heightScaleStats()`
     gives its counters; the library walked its whole never-pruned tree on
-    every E step, perf plan 2026-10-03-2017 H1; `lazyHeightScale: false`
+    every E step; `lazyHeightScale: false`
     keeps the library's whole-tree step, for a before/after measurement)
     (`detail` the tiles' shared detail uniforms, off until `setDetail`;
     `plugin.sampleCartographicElevation(lat, lon)` the library's drawn
@@ -166,7 +163,7 @@
     map) are not used.
   - Tiles never cross the antimeridian (XYZ tiles are aligned to it).
   - Levels: the library's tile `depth` counts its root, so a tile's level
-    is `depth - 1` (review 2026-10-02-1235 minor 9).
+    is `depth - 1`.
   - A guard test reads the library's plugin source: if a bump makes it
     convert the overlay range itself, the adapter would convert twice.
 - Example:

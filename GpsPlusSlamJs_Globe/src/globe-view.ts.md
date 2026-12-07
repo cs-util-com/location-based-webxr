@@ -2,8 +2,7 @@
 
 - Purpose: the globe's view core, moved out of the design system's globe lab
   (`labs/globe/globe-lab.js`) as a pure refactor for the full-globe editor
-  (plan 2026-10-27-1850
-  §3.1; the owner's rule, 2026-10-28: afterwards the globe must look and
+  (afterwards the globe must look and
   perform exactly as before). It owns the renderer, the scene, the camera,
   the surface (`globe-surface.ts`), the sky pass (`globe-sky.ts`: the sun's
   disc, the stars, navy space), the clock (`globe-clock.ts`) that steps the

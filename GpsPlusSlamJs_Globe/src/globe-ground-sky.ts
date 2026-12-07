@@ -1,5 +1,5 @@
 /**
- * The globe's ground sky (globe F2 plan 2026-10-03-1922, F2b, M1): the
+ * The globe's ground sky: the
  * framework's physical sky, seen from the camera's height, taking over the
  * sky's pixels below the hand-over edge. Moved out of the globe lab as a
  * pure refactor.

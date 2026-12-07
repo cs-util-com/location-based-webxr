@@ -55,7 +55,7 @@ export type DemoSolvePose = (
  * the shared framework size-measurer context (unprojector + depthAt — the demo's
  * seams already build it via `createQrSizeDepthContext`) plus the projection the
  * PnP intrinsics come from. The camera POSE is not here: it comes with each
- * captured frame (QR perf plan 2026-09-23, M4).
+ * captured frame.
  */
 export interface DepthContext extends QrSizeDepthContext {
   /**
@@ -168,9 +168,8 @@ export function createQrDemoController(
     // Guard the same failure modes the framework's `solveQrPose` rejects:
     // a mirrored winding or a degenerate (tiny / collinear) quad. This keeps
     // the demo's rigid-fit path consistent with the PnP path and prevents an
-    // inside-out basis from a bad read. (It does NOT reorder corners — the
-    // detector's order carries the QR's reading orientation; see the
-    // on-device follow-up §2.3.)
+    // inside-out basis from a bad read. (It does NOT reorder corners: the
+    // detector's order carries the QR's reading orientation.)
     if (!validateQuad(detection.corners).ok) return null;
 
     const ctx = getDepthContext();
@@ -206,7 +205,7 @@ export function createQrDemoController(
       sizeM,
       intrinsics,
       // The FRAME's pose, not the depth sample's: the depth sample is up to
-      // 250 ms (+ one decode) away from these pixels (QR perf plan M4).
+      // 250 ms (+ one decode) away from these pixels.
       cameraPose,
     });
     if (!solution) return null;
@@ -226,7 +225,7 @@ export function createQrDemoController(
       imageHeight: image.height,
       intrinsics,
       // Where the corner order came from: the fused window ignores a
-      // native-order frame of a code whose order is known (plan §54-§55).
+      // native-order frame of a code whose order is known.
       ...(detection.orderSource ? { orderSource: detection.orderSource } : {}),
     };
     return { event, pose: solution.qrPoseWorld, estimate };

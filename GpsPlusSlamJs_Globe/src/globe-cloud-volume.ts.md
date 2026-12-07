@@ -8,7 +8,7 @@ own cloud map so the swap from the cloud shell never plops.
 
 ## Public API
 
-- `CLOUD_VOLUME`: `radiusKm` 80 (the disc, the plan's R; 20 until the reach, §13), `ceilingKm` 40
+- `CLOUD_VOLUME`: `radiusKm` 80 (the disc's radius), `ceilingKm` 40
   (no volume at and above), `fadeKm` 10 (it fades in below the ceiling).
 - `cloudVolumeShare(altitudeKm, { ceilingKm?, fadeKm? })`: 1 at and below
   `ceilingKm - fadeKm`, 0 at and above `ceilingKm`, smoothstep between.
@@ -18,8 +18,8 @@ own cloud map so the swap from the cloud shell never plops.
   metres): the target moved by the point on a flat frame, then the globe's
   mapping (u the longitude, v the latitude) with the drift taken off u.
   RangeError for a non-finite input.
-- `cloudVolumeDiscCentre({ camera, direction, deckY, maxAheadM })`
-  (volume-cloud plan §15): where the volume's disc is centred, in the
+- `cloudVolumeDiscCentre({ camera, direction, deckY, maxAheadM })`: where
+  the volume's disc is centred, in the
   world frame: where the view's centre meets the deck at `deckY`, along the
   view's heading, at most `maxAheadM` ahead; that far when the view never
   meets the deck; under the camera looking straight down. Returns
@@ -33,7 +33,7 @@ own cloud map so the swap from the cloud shell never plops.
   the noise to the ground and drifts it east with the map. `periodTiles` is
   where the noise repeats: 1 for the plain texture, 13 for the hex-tiled
   octave (the framework's `CLOUD_NOISE_PERIOD_TILES`); wrapped at one tile,
-  the hex field jumped (hex-tiling plan H1, cold review finding 6).
+  the hex field jumped.
   RangeError for a non-finite origin, a tile that is not positive or a
   period that is not a positive whole number.
 - `cloudVolumeRecentreShift(ellipsoid, from, to, lonOffsetRad, tileM, periodTiles)`:
@@ -53,14 +53,14 @@ own cloud map so the swap from the cloud shell never plops.
 - `unwrapDriftRad(previous, next)`: the map’s drift read unwrapped, the
   angle equal to `next` modulo 2 pi nearest `previous`. The drift wraps
   every 16 minutes and the noise offset jumped there by 1.5-5.4 tiles
-  (round-3 plan review, finding 7).
+  (1.5-5.4 tiles).
 - The carried shift makes the noise depend on the frame’s path: each
   recentre is a translation only, so it leaves a small rotation (270-480 m
   at 80-140 km from the origin for a 20 km step near Bern, up to about
   1.5 km at latitude 70), and a closed path returns close to, not exactly
   at, the start (out to 100 km and back: within 0.02 tile, tested). N1’s
   anchoring per octave replaces it.
-- The live noise's anchor (round-3 plan N1, cold review item 4), for the
+- The live noise's anchor, for the
   framework's `SkyAtmosphere.setCloudNoiseAnchor` with
   `cloudNoise: 'live'`: `CloudNoiseAnchorKm` (`{ originKm, rotationRad }`,
   where the frame's origin lies on the noise plane, km, float64,
@@ -70,7 +70,7 @@ own cloud map so the swap from the cloud shell never plops.
     km, unrotated (`cloudVolumeNoiseOffset` without the tile and the
     wrap). RangeError for a non-finite origin.
   - `cloudVolumeAnchorRecentre(ellipsoid, anchor, from, to)`: the
-    azimuthal-equidistant hop (round-3 plan §19 item 3): the arc between
+    azimuthal-equidistant hop: the arc between
     the two ground points (the chord taken back to the arc with the
     Gaussian radius at the mid-latitude) along the chord's heading in the
     old frame (the geodesic's first heading), turned by the rotation and
@@ -100,8 +100,8 @@ own cloud map so the swap from the cloud shell never plops.
 - `CLOUD_VOLUME_COVERAGE_GLSL`: the chunk for the framework's
   `setCloudSlabCoverage`, defining `float atmCloudCoverageAt(vec2 xz)` as
   the map at `cloudVolumeMapUv`'s position, read through the B-spline at
-  level 0 as every reader of the map is (`globe-cloud-filter.ts`, round-3
-  plan M1), times `uVolumeOpacity` and `uVolumeShare`. Uniforms:
+  level 0 as every reader of the map is (`globe-cloud-filter.ts`), times
+  `uVolumeOpacity` and `uVolumeShare`. Uniforms:
   `uVolumeClouds`, `uCloudCubic` (the surface's, so one switch serves
   every reader), `uVolumeOrigin` (latitude, longitude, radians),
   `uVolumeLonOffset`, `uVolumeOpacity`, `uVolumeShare`.
@@ -121,7 +121,7 @@ own cloud map so the swap from the cloud shell never plops.
   `cloudVolumeNoiseOffset` a ground point reads the same noise whichever
   target the frame is centred on (exact along a parallel and a meridian).
 - A flat frame: within 40 km the curvature's drop is 125 m, a tenth of the
-  slab's thickness; the plan offers no larger disc.
+  slab's thickness, and the disc is no larger.
 
 ## Examples
 

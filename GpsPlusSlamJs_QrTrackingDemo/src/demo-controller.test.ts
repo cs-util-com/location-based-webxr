@@ -263,7 +263,7 @@ describe("createQrDemoController", () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23, M3): `isBusy` is the camera
+ * Why this test matters: `isBusy` is the camera
  * source's veto - while a detect is in flight the scheduler would drop a new
  * frame, so the demo skips reading it back from the GPU at all.
  */
@@ -283,7 +283,7 @@ describe("createQrDemoController isBusy", () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23, M4): the demo's pose used to
+ * Why this test matters: the demo's pose used to
  * come from the latest DEPTH sample (sampled every 250 ms), so the PnP solve
  * paired one frame's corners with a camera pose up to 250 ms + one decode
  * away. The solve and the recorded event must use the pose of the frame the
@@ -315,7 +315,7 @@ describe("createQrDemoController capture-time pose", () => {
     expect(events[0]).toMatchObject({ cameraPose: capturePose });
   });
 
-  // Why this test matters (QR near-frontal pose plan M3b b3): the recorded
+  // Why this test matters: the recorded
   // event feeds the fused QR window, which re-solves the corners jointly and
   // needs the intrinsics of the buffer they came from.
   it("records the detector buffer's intrinsics on the event", async () => {
@@ -329,7 +329,7 @@ describe("createQrDemoController capture-time pose", () => {
     );
   });
 
-  // Why this test matters (QR near-frontal pose plan §55 #1): the demo
+  // Why this test matters: the demo
   // builds its own events, and the fused window can ignore a native-order
   // frame of an ordered code only if the source reaches the store. Without
   // this line the b4a rule never fires in the demo, where it is measured.

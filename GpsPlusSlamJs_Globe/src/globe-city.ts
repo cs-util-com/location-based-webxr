@@ -1,16 +1,16 @@
 /**
- * The city in the globe's own scene (globe city plan 2026-10-05-0040 §12.5
- * C4, §14): loaded and built in a worker from the Osm library alone (the
+ * The city in the globe's own scene: loaded and built in a worker from the
+ * Osm library alone (the
  * lab's `globe-city-worker.js`), drawn through the library's
  * `osm-h3/three`, and placed on the globe's Earth-centred group
  * by `ecefFromCityAt` (the frame at the target, scaled from the library's
  * ruler to the true ellipsoid, R2), so a frame recentre moves nothing (R16).
- * Moved out of the globe lab as a pure refactor (editor-on-the-full-globe
- * plan, the city slice); the caller hands in the worker and the library's
+ * Moved out of the globe lab as a pure refactor for the editor on the full
+ * globe; the caller hands in the worker and the library's
  * three.js entry, so this package needs neither the lab's served routes nor
  * the Osm library.
  *
- * ONE LOAD IS THE WARM-UP AND THE BUILD (round-4 plan 2026-10-11-0122 §5):
+ * ONE LOAD IS THE WARM-UP AND THE BUILD:
  * `load(target)` starts the library's `loadCityData` in the worker and
  * returns a handle with the arrival prefetch's shape (`progress`, `stats`,
  * `finished`, `abort`, `done`), so the pin paces its flight on the city's own
@@ -33,7 +33,7 @@ import type { LatLng } from "./globe-target.js";
 /**
  * How long a city fades in once it arrives (ms). The build usually lands
  * after the dive, below the altitude fade's band, so without this the whole
- * city switched on in one frame (r790 milestone review F4).
+ * city switched on in one frame.
  */
 export const CITY_ARRIVAL_FADE_MS = 1500;
 
@@ -421,7 +421,7 @@ export function createGlobeCity({
 
   /**
    * A failed load leaves no city drawn (an older place's city is not left
-   * standing under a "failed" state, review F6).
+   * standing under a "failed" state).
    */
   const fail = (message: string) => {
     state = { ...state, phase: "failed", message };
@@ -517,7 +517,7 @@ export function createGlobeCity({
     const made = createWorker();
     made.addEventListener("message", onMessage);
     // A worker that failed to load or crashed answers nothing again: it
-    // goes, so the next load makes a new one (review F6).
+    // goes, so the next load makes a new one.
     made.addEventListener("error", (e: ErrorEvent) => {
       made.terminate();
       if (worker === made) worker = null;

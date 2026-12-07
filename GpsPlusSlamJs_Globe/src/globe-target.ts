@@ -1,7 +1,7 @@
 /**
- * Where the globe turns to (globe plan 2026-09-26-0539 §7.5): a target from
+ * Where the globe turns to: a target from
  * the URL, from a GPS fix, or a fallback once the wait for a fix has run
- * out. Phase 1 has no GPS (DEC-PRG-10), so the lab passes `fix: null`.
+ * out. Phase 1 has no GPS, so the lab passes `fix: null`.
  *
  * @see globe-target.ts.md
  */
@@ -15,7 +15,7 @@ export interface LatLng {
 }
 
 /**
- * OsmDemo's opening frame, Central Park (owner decision, globe plan §9).
+ * OsmDemo's opening frame, Central Park.
  * Phase 5 injects OsmDemo's own start position and this literal goes.
  */
 export const GLOBE_FALLBACK_TARGET: LatLng = Object.freeze({
@@ -63,7 +63,7 @@ const VIEW_MAX_ALTITUDE_KM = 50_000;
 
 /**
  * One `"lat,lng,altitudeKm,headingDeg,pitchDeg"` token (the pose a Debug
- * export carries, volume-cloud plan §16), or `undefined` when absent or malformed in
+ * export carries), or `undefined` when absent or malformed in
  * any way, as `parseLatLngText`: a pose that cannot be read never moves the
  * camera. The heading is wrapped into [0, 360); the latitude must be in
  * [-90, 90], the longitude in [-180, 180], the altitude above 0 and at most

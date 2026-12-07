@@ -1,5 +1,5 @@
 /**
- * The cloud map's sampling (round-3 plan 2026-10-08-2345 M1, DEC-R3-5): a
+ * The cloud map's sampling: a
  * cubic B-spline over the map's texels in four bilinear taps (Sigg and
  * Hadwiger, GPU Gems 2 ch. 20), shared by every reader of the map (the
  * surface's paint and shadow, the shell, the volume's coverage) so they

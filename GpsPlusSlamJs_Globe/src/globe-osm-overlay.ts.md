@@ -343,7 +343,7 @@ ceilingWaitS }`: the street map's loading state for an interface to
   showCredit(osm.credit);
   ```
 
-- Tests: the gate's rules on their own (the plan's limits, the active
+- Tests: the gate's rules on their own (the limits, the active
   rule and unknowns, the hysteresis, the ramp, the sliding request
   ceiling, the region test) are in `globe-osm-gate.test.ts` and
   `globe-osm-gate.property.test.ts`, the fade patch and its gain on their

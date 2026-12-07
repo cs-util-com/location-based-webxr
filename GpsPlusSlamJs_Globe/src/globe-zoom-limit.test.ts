@@ -1,6 +1,5 @@
 /**
- * The controls' zoom-out limit (round-5 plan 2026-10-01-0945 §3.1,
- * DEC-GL5-1).
+ * The controls' zoom-out limit.
  *
  * Why this test matters: 3d-tiles-renderer 0.5.3 has no public setting for
  * how far its GlobeControls zoom out; the limit is the private method
@@ -71,8 +70,8 @@ const PORTRAIT = 390 / 844;
 const LANDSCAPE = 16 / 9;
 
 describe("libraryZoomOutM", () => {
-  // Why: the limit must never fall below the library's own (review
-  // 2026-10-01-2124 Major 1), so the formula is replicated at the lab's
+  // Why: the limit must never fall below the library's own, so the formula
+  // is replicated at the lab's
   // fovY rather than read from the camera mid-flight (whose fov the
   // fly-in varies); this pins it to the library's own method.
   it("equals the library's own limit for that camera", () => {
@@ -96,7 +95,7 @@ describe("libraryZoomOutM", () => {
 });
 
 describe("globeZoomOutLimitM", () => {
-  // Why (review 2026-10-01-2124 Major 1): a fixed 50,000 km cut the
+  // Why: a fixed 50,000 km cut the
   // library's own portrait limit (about 59,200 km on 390x844 at fovY 50)
   // and left the fly-in only 1.5x the fit; at fovY 20 the fit itself
   // exceeds 50,000 km. The limit is the largest of the decided distance,

@@ -1,6 +1,6 @@
 /**
- * The pin's flight from the press to the landing (continuous-flight plan
- * 2026-10-07-0941, CF3): pure, driven by events (the press, the fix or its
+ * The pin's flight from the press to the landing: pure, driven by events
+ * (the press, the fix or its
  * failure, the data's progress, a touch) and frames.
  *
  * - DEC-CF-4b: the flight starts at the press. Without a target it holds
@@ -14,13 +14,13 @@
  *   gate still accelerating). Once released, nothing changes the speed with
  *   data. One path and no replan for the data: a replan from a commit point
  *   cross-faded two geodesics and dipped the speed (measured).
- * - DEC-CF-6 (owner, after the CF3 milestone review measured a stop at
- *   about 110 km on cold data): predict and stretch. The data's time left
+ * - Predict and stretch (a stop was measured at about 110 km on cold
+ *   data). The data's time left
  *   (`assumedDataMs` less the time passed) sets the high stretch's rate,
  *   so the camera reaches the gate's ease zone about when the data is in;
  *   only data later than that meets the ease into the gate.
- * - DEC-FR2-9 (round-2 plan 2026-10-07-2350 §8, after the owner saw "fast,
- *   then a stop, then slow"): the pace starts where it will stay and never
+ * - The pace (a flight once looked "fast, then a stop, then slow"): it
+ *   starts where it will stay and never
  *   falls while approaching (`paceFloor`), except into the gate; partial
  *   progress is not extrapolated (it is lumpy).
  * - DEC-CF-5: `safetyCapMs` after the press the gate opens regardless.
@@ -63,7 +63,7 @@ export const PIN_FLIGHT = Object.freeze({
   /**
    * The hold's pace, before a target (DEC-FR2-9): about the stretch a fix
    * then sets, so the pace does not brake at the fix (swept 0.1-0.2; 0.5
-   * braked by 3x); the round-2 travel curve keeps the camera's speed at
+   * braked by 3x); the travel curve keeps the camera's speed at
    * the fix too. It makes the hold slow: about 80 s to 2,000 km.
    */
   coldRate: 0.15,
@@ -78,7 +78,7 @@ export const PIN_FLIGHT = Object.freeze({
    * round 5 measured 15-90 s for a tile). With DEC-FR2-9's floor it is a
    * schedule: the camera reaches the gate about 1.15 x this after the data
    * started. 55 s puts that after DEC-CF-5's 60 s cap, so the camera never
-   * waits at the gate (R2 milestone review: 45 s waited about 5.5 s for data
+   * waits at the gate (measured: 45 s waited about 5.5 s for data
    * of 55 s or more; swept 35-65 s, 55 s costs about 1 s of landing for data
    * of 20-30 s, 65 s about 1.5 s).
    */
@@ -88,7 +88,7 @@ export const PIN_FLIGHT = Object.freeze({
   /**
    * A RAISED ground (`pinGround`) is taken only while the camera stands at
    * least the landing over the new ground and the raise is at most this
-   * many times that height (round-4 R4b milestone review, finding 1).
+   * many times that height.
    * Closer, the replanned path cannot start at the camera (it is under or
    * at the new ground: the view flipped 135-180 degrees in a frame), or
    * starts nearly level from a diving camera (its step jumped 1.2-11 x);
@@ -129,8 +129,8 @@ export interface PinFlight {
   /** The landing, m above the target's ground (`groundM`). */
   readonly landingM: number;
   /**
-   * The target's ground, m above the ellipsoid (round-4 plan 2026-10-11-0122
-   * DEC-R4-1; 0, the ellipsoid, until one is known): flights to the target
+   * The target's ground, m above the ellipsoid (0, the ellipsoid, until
+   * one is known): flights to the target
    * are planned over the ellipsoid lifted to it (`liftedEllipsoid`).
    */
   readonly groundM: number;
@@ -157,11 +157,11 @@ export interface PinFlight {
   readonly dataStartMs: number;
   /**
    * The highest stretch reached while approaching this target: the pace
-   * never falls below it, except into the gate (round-2 plan DEC-FR2-9).
+   * never falls below it, except into the gate.
    */
   readonly paceFloor: number;
   /**
-   * The meteor (round-3 plan 2026-10-08-2345 F1): the beta asked for, and
+   * The meteor: the beta asked for, and
    * the beta the flight to the current target flies (90, R1, before a
    * target and in the hold, which keeps its vertical law).
    */
@@ -191,7 +191,7 @@ function requireGround(groundM: number): void {
  * Whether nothing holds a flight TO A TARGET at `nowMs` (every caller
  * checks `approaching` first; a hold has no gate and is not asked): the
  * data or the cap opened the gate, or its path has no gate (it never comes down through the
- * commit altitude; PR #560 review: such a flight landed but reported
+ * commit altitude; such a flight once landed but reported
  * `approaching` until the cap).
  */
 const released = (pin: PinFlight, nowMs: number) =>
@@ -207,7 +207,7 @@ function gateOf(flight: Flight): number | null {
   const at = (t: number) => flightFrameAt(flight, t).altitudeM;
   const { startedAtMs: a, endsAtMs: b } = flight;
   // Only where the path comes DOWN through the commit altitude: a press
-  // already below it has nothing to wait above (CF3 review finding 7: the
+  // already below it has nothing to wait above (the
   // gate at its start froze the camera); an arch that climbs above it
   // gets its gate on the way down.
   let above = at(a) > PIN_FLIGHT.commitM;
@@ -257,8 +257,7 @@ function flyTo(
 
 /**
  * With a target: fly the final path, gated until ITS data is ready (the
- * progress starts from nothing: any reported before belonged to no target,
- * CF3 review finding 9).
+ * progress starts from nothing: any reported before belonged to no target).
  */
 function towardTarget(pin: PinFlight, target: OrbitPose): PinFlight {
   const { flight, meteorDeg } = meteorTo(pin, target);
@@ -293,7 +292,7 @@ function towardTarget(pin: PinFlight, target: OrbitPose): PinFlight {
  * own place: no back-off beyond R1's own dive). Chosen once; replans keep
  * it. (A "full meteor" over its own place was tried and removed: the curve
  * absorbed the back-off above the bend and then dove 20-40 degrees steeper
- * than the line, the milestone review.)
+ * than the line.)
  *
  * `fromDeg` (default the asked beta) is the flattest it may keep: a
  * revised ground (`pinGround`) keeps the flight's own beta unless the
@@ -344,7 +343,7 @@ function holdOver(pin: PinFlight): PinFlight {
 /**
  * Where a camera looks: its view's ray against the surface under it (a
  * sphere of that radius), or straight down when it looks past the Earth
- * (CF3 review finding 10: a tilted camera held over its own nadir,
+ * (a tilted camera held over its own nadir,
  * thousands of km from its view).
  */
 function lookedAt(ellipsoid: Ellipsoid, start: FlightStart): THREE.Vector3 {
@@ -370,15 +369,15 @@ function lookedAt(ellipsoid: Ellipsoid, start: FlightStart): THREE.Vector3 {
  * looking along the line (for beta under 90; at 90, R1, the look-back
  * here is beta's while R1 lands at 45, a harmless back-off: the lab never
  * calls it at 90): the path's own view there, so the flight never
- * turns the camera to its line (round-3 plan 2026-10-08-2345 F1b, the
- * owner: "never bending abruptly"). Placed by its arc: the line's sweep
+ * turns the camera to its line ("never bending abruptly"). Placed by its
+ * arc: the line's sweep
  * from that altitude (0.01 % more, so the asked beta fits) plus the
  * landing's own look-back at beta, from the target (the path's arc runs
  * between the camera's nadirs, and the landing's camera stands back from
  * its target), each look-back by the ground's radius where it applies (the
- * plan review: the start's own radius put it 0.2-0.5 degrees off its line
+ * start's own radius put it 0.2-0.5 degrees off its line
  * on WGS84). The result is a flight start with its position. `groundM`
- * (round-4 plan DEC-R4-1; default 0) is the target's ground: the line
+ * (default 0) is the target's ground: the line
  * lands `landingM` above it and the start stands over the ellipsoid lifted
  * to it, as the flight that follows measures. `landDeg` is the angle the
  * line lands at (`pressPin`'s `meteorLandDeg`; default the law's own): a
@@ -426,8 +425,7 @@ export function meteorLinkStart(
   // The path measures the start's altitude over the target's ground (the
   // point it looks at), so the camera stands `fromAltitudeM` over THAT
   // radius: over its own nadir's, 20 km off between the equator side and a
-  // high-latitude target, a lower start turned 0.4-3.9 degrees (the F1b
-  // milestone review).
+  // high-latitude target, a lower start turned 0.4-3.9 degrees.
   const position = nadir.clone().multiplyScalar(rs + fromAltitudeM);
   // Along the line: its angle below the horizontal there, toward the target.
   const ahead = to.clone().addScaledVector(nadir, -to.dot(nadir)).normalize();
@@ -511,8 +509,8 @@ export function pressPin(
     readonly target: OrbitPose | null;
     readonly landingM: number;
     /**
-     * The target's ground, m above the ellipsoid, if already known (round-4
-     * plan DEC-R4-1; default 0, the ellipsoid; `pinGround` revises it).
+     * The target's ground, m above the ellipsoid, if already known
+     * (default 0, the ellipsoid; `pinGround` revises it).
      */
     readonly groundM?: number;
     readonly progress: number;
@@ -611,8 +609,8 @@ const opened = (pin: PinFlight): PinFlight =>
     : pin;
 
 /**
- * A new landing (the target's height tile arrived and the floor rose;
- * cold review finding 11): the flight replans to it (a CF2 replan, the
+ * A new landing (the target's height tile arrived and the floor rose):
+ * the flight replans to it (a replan, the
  * gate found again). Only while flying to a target; RangeError for a
  * landing that is not a positive number.
  */
@@ -634,8 +632,8 @@ export function pinLanding(
 }
 
 /**
- * The target's ground, read or revised (round-4 plan 2026-10-11-0122
- * DEC-R4-1, §6 item 3): the flight replans over the ellipsoid lifted to it
+ * The target's ground, read or revised: the flight replans over the
+ * ellipsoid lifted to it
  * (a CF2 replan, so never a jump; its beta kept unless a lowered ground
  * needs a steeper line, `meteorTo`; the gate found again), a RAISE only
  * while the camera is far enough over the new ground
@@ -726,7 +724,7 @@ export function pinEnd(
 /** A touch on the globe: the controls take the camera. */
 export function pinTouch(pin: PinFlight, nowMs: number): PinFlight {
   const now = advance(pin, nowMs);
-  // A failed hold is still moving too (CF3 review finding 6).
+  // A failed hold is still moving too.
   const moving = ["holding", "approaching", "descending", "failed"].includes(
     now.phase,
   );
@@ -752,8 +750,8 @@ function dataLeftMs(pin: PinFlight, nowMs: number): number {
 
 /**
  * The rate the clock steers towards. The hold: the cold pace. Released or
- * descending: 1. Approaching (DEC-CF-6, owner 2026-10-07, after the CF3
- * review measured a stop at about 110 km on cold data): STRETCHED so the
+ * descending: 1. Approaching (a stop was measured at about 110 km on
+ * cold data): STRETCHED so the
  * camera meets its data at the gate (the flight time left to the gate over
  * `arrivalMargin` x the data's time left, between `minRate` and 1), and
  * eased to 0 over `gateEaseMs` before the gate, the fallback when the data
@@ -764,7 +762,7 @@ function pace(
   nowMs: number,
 ): { readonly stretch: number; readonly ease: number } {
   // Descending, or a failed hold (nothing left to wait for: the slow hold
-  // crept on under the failure's text, R2 milestone review): full pace.
+  // crept on under the failure's text): full pace.
   if (pin.phase === "descending" || pin.phase === "failed") {
     return { stretch: 1, ease: 1 };
   }

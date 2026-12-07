@@ -1,8 +1,8 @@
 # globe-band-gate.ts
 
 - Purpose: the band's hand-over between the globe and the relief, gated by
-  readiness (round-6 plan 2026-10-04-1050 G6-1, DEC-G6-2). The owner saw the
-  whole Earth turn blue at the switch, both ways: the relief took pixels by
+  readiness. The whole Earth turned blue at the switch, both ways: the
+  relief took pixels by
   altitude before it had a tile there, and the globe gave its pixels away
   after its tiles were released.
 - Public API:

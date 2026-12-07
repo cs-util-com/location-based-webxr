@@ -237,7 +237,7 @@ describe("createQrPerfInstrument", () => {
     expect(inst.report().join("\n")).toContain("default: frames 0");
   });
 
-  describe("pose quality (QR near-frontal pose plan, M1)", () => {
+  describe("pose quality from the solves", () => {
     const CAMERA = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
     const solveWith =
       (rotation: number[], reprojectionErrorPx = 0.4) =>
@@ -266,7 +266,7 @@ describe("createQrPerfInstrument", () => {
       expect(inst.report().join("\n")).toMatch(/pose jumps .*p50 4\.0/);
     });
 
-    // Plan §39 F0b: each solve carries the corner-order source of the
+    // Each solve carries the corner-order source of the
     // detection it came from (the same frame).
     it("hands each solve the corner-order source of its detection", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
@@ -287,10 +287,10 @@ describe("createQrPerfInstrument", () => {
       );
     });
 
-    // Plan §42 S4: the chained corner order's error rate on the phone -
+    // The chained corner order's error rate on the phone -
     // what the live chain would have picked on each finder frame - and how
     // long the runs of non-finder frames are (the chain has to carry them).
-    it("tallies the corner-order audit and the runs of unsure frames", async () => {
+    it("tallies the audit of the corner order and the runs of unsure frames", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
       const seq = [
         { orderSource: "finder" as const },
@@ -328,7 +328,7 @@ describe("createQrPerfInstrument", () => {
       expect(inst.report().join(" ")).toContain("chain audit agree 1");
     });
 
-    // Why this test matters (plan §55 #8): dropping native frames is right
+    // Why this test matters: dropping native frames is right
     // while they come in short runs; unsure runs mix memory and native, so
     // the native runs are counted on their own.
     it("counts the runs of native frames on their own", async () => {
@@ -374,7 +374,7 @@ describe("createQrPerfInstrument", () => {
     });
 
     // Why this test matters: on the phone most solves can fail the 4 px
-    // reprojection gate (QR summary §4b run 1) and the pose numbers then
+    // reprojection gate, and the pose numbers then
     // silently cover only the survivors; the report must say how many.
     it("counts accepted and attempted solves", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
@@ -424,7 +424,7 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
       averagedRotationDeltaDeg: 2,
       frameEpoch: 0,
       oldestTimestamp: 0,
-      // NaN: no window time, so no lock reads as a re-read (plan §55 #3).
+      // NaN: no window time, so no lock reads as a re-read.
       newestTimestamp: Number.NaN,
       motion: null,
       edgePx: null,
@@ -457,7 +457,7 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
     expect(inst.report().some((l) => l.startsWith("fused:"))).toBe(true);
   });
 
-  // QR size consensus plan S2: the size section - parallax beside depth -
+  // The size section - parallax beside depth -
   // reaches both the screenshot and the copied JSON.
   it("reports the size section in the report and the JSON", () => {
     const inst = createQrPerfInstrument({
@@ -486,7 +486,7 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
     ).toBe(true);
   });
 
-  // Plan §30 (PR #497 review): the fused/motion step runs three small solves
+  // The fused/motion step runs three small solves
   // per detection and sat outside every timed stage - a dropped cadence on
   // the phone could not be blamed on it or cleared of it.
   it("times the fused/motion step as its own stage", () => {
@@ -501,7 +501,7 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
     expect(inst.report().some((l) => /^fused\s+med /.test(l))).toBe(true);
   });
 
-  // The switch log records the size state at each switch (plan §30).
+  // The switch log records the size state at each switch.
   it("hands the size state to the motion tally", () => {
     const inst = createQrPerfInstrument({
       mode: "native",

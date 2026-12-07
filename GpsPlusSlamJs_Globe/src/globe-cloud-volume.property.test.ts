@@ -33,8 +33,8 @@ const DEG = Math.PI / 180;
 const R = 6_371_000;
 const TILE_M = 24_000;
 /**
- * The noise's period in tiles (the hex-tiled octave repeats at 13 tiles,
- * hex-tiling plan H1): the offset wraps there, not at one tile. These
+ * The noise's period in tiles (the hex-tiled octave repeats at 13
+ * tiles): the offset wraps there, not at one tile. These
  * properties measure modulo the period, so a wrap at one tile fails them.
  */
 const PERIOD = 13;
@@ -242,7 +242,7 @@ describe("a frame recentre in any direction (cloudVolumeRecentreShift)", () => {
   });
 });
 
-// WHY (round-3 plan review, finding 7): the map's drift wraps at 360
+// WHY: the map's drift wraps at 360
 // degrees every 16 minutes, and the noise offset follows the drift: at the
 // wrap it jumped by R cos(lat) 2 pi / tile modulo the period (1.5-5.4
 // tiles). Read unwrapped, the drift moves the offset smoothly through it.
@@ -282,7 +282,7 @@ describe("the drift read unwrapped (unwrapDriftRad)", () => {
   });
 });
 
-// WHY (round-3 plan review, finding 9): the carried shift makes the noise
+// WHY: the carried shift makes the noise
 // depend on the path the frame took. Documented, bounded: out to 100 km
 // along a line and back leaves a ground point's noise within 0.02 tile.
 describe("a frame that goes out and comes back (cloudVolumeRecentreShift)", () => {
@@ -311,7 +311,7 @@ describe("a frame that goes out and comes back (cloudVolumeRecentreShift)", () =
   });
 });
 
-// WHY (round-3 plan 2026-10-08-2345, N1; the second cold review, item 4):
+// WHY:
 // the live noise is anchored by ONE carried noise-plane position of the
 // frame's origin (km, float64, unwrapped) and the frame's rotation, moved
 // by every recentre and by the drift. The C1 carry above left a rotation
@@ -465,7 +465,7 @@ describe("the live noise's anchor (cloudVolumeAnchorRecentre, cloudVolumeAnchorD
   });
 });
 
-// WHY (the N1 milestone review, round-3 plan §19 item 3): the carry's hop
+// WHY: the carry's hop
 // was the new origin's horizontal place in the old frame, the chord's
 // horizontal part (R sin(theta)), not the arc (R theta). Retracing 30 km
 // hops hides that (the same error each way); an excursion out in 20 km

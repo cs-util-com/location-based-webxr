@@ -1,10 +1,9 @@
 /**
- * The relief's per-frame work around the band (one-scene plan §3.4;
- * frame-hitch plan H1), moved out of the globe lab:
+ * The relief's per-frame work around the band, moved out of the globe lab:
  *
  * - `reliefClearance`: the drawn ground under the camera and how far the
- *   camera must rise to keep the clearance above it (review 2026-10-03-1835
- *   major 1: wherever the relief draws, the camera never comes closer to
+ *   camera must rise to keep the clearance above it (wherever the relief
+ *   draws, the camera never comes closer to
  *   the drawn ground than the clearance, whoever owns the camera);
  * - `updateRelief`: the relief's camera and resolution, its exaggeration
  *   (an E step re-walks the tile tree, so its assignment is timed) and its

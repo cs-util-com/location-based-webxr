@@ -1,6 +1,6 @@
 /**
- * The globe atmosphere's frame and look (round-4 plan 2026-09-28-2105
- * DEC-GL4-4), moved with the module from the globe lab.
+ * The globe atmosphere's frame and look, moved with the module from the
+ * globe lab.
  *
  * Why this file matters: the pass intersects the model's ground and top
  * SPHERES analytically, while the globe is the WGS84 ELLIPSOID. The frame
@@ -84,7 +84,7 @@ describe("ellipsoidToModel", () => {
   });
 });
 
-// Why (review B5): the march costs x3.4-4.6 of a frame on the CPU
+// Why: the march costs x3.4-4.6 of a frame on the CPU
 // rasteriser at a phone's pixel ratios, and banding was measured fine from
 // 6 samples up, so a touch device starts at fewer samples; the slider
 // still reaches the rest.
@@ -98,7 +98,7 @@ describe("defaultAtmosphereSteps", () => {
   });
 });
 
-// Why (review B2, DEC-GL4-11): reading the air at h / k with steps
+// Why: reading the air at h / k with steps
 // weighted 1 / k keeps a VERTICAL ray's optical depth, but a grazing ray
 // through a k times thicker shell holds only 1 / sqrt(k) of it, so the
 // limb and the halo would turn thinner and bluer as the slider widens
@@ -116,7 +116,7 @@ describe("grazingCompensation", () => {
     }
   });
 
-  // Review m3 (2026-10-01): Chapman's approximation is itself 1-3 % off
+  // Chapman's approximation is itself 1-3 % off
   // for a vertical ray, which read as a 1.04-1.06 "curvature" weight; the
   // weight is normalised by its value straight down, so a vertical ray
   // keeps the real air's optical depth exactly.
@@ -165,7 +165,7 @@ describe("grazingCompensation", () => {
   });
 });
 
-// Why (review M1, 2026-10-01): the weight belongs to a ray's LOWEST point
+// Why: the weight belongs to a ray's LOWEST point
 // in the air. From space that is the limb's tangent point (mu 0) or the
 // ground hit; but from INSIDE the shell (the dive's last 150 km, and the
 // one-scene flight) a ray going up has its lowest point at the camera,
@@ -221,7 +221,7 @@ describe("lowestPointMu", () => {
   });
 });
 
-// Why (review 2026-10-01, M2): the march's cost was only ever measured
+// Why: the march's cost was only ever measured
 // on the CPU rasteriser; on a phone it is unmeasured. The lab measures it
 // on the device and shows one line (on / off frame time, medians), which
 // must say plainly when it cannot measure rather than print NaN.
@@ -285,8 +285,7 @@ describe("atmosphereLook", () => {
   });
 });
 
-// WHY (F2 plan 2026-10-03-1922, "the radius mapping and the observer's
-// altitude"): the ground sky's observer is the camera's height above the
+// WHY: the ground sky's observer is the camera's height above the
 // ELLIPSOID's image in the model (not above the exaggerated ground), and
 // the space pass reads the same number, from this one place.
 describe("observerAltitudeKm", () => {

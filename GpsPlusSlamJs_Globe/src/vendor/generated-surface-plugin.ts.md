@@ -1,6 +1,6 @@
 # vendor/generated-surface-plugin.ts - a typed door to the plugin
 
-- Purpose: globe plan 2026-09-26-0539 §7.1. 3d-tiles-renderer 0.5.3 exports
+- Purpose: 3d-tiles-renderer 0.5.3 exports
   `GeneratedSurfacePlugin` from its plugins entry but ships no `.d.ts` for
   it; this module re-exports the runtime constructor behind a local
   interface covering the options the globe uses. Drop it when upstream

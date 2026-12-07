@@ -1,6 +1,6 @@
 /**
- * The air for an app's globe view (the full-globe editor plan
- * 2026-10-27-1850): the lab's three air drawers (the space pass over the
+ * The air for an app's globe view: the lab's three air drawers (the space
+ * pass over the
  * Earth, the framework's ground sky, the haze over the relief) made for a
  * `GlobeView` and wired through `globe-air.ts`, so an app gets the blue
  * sky below the hand-over edge with one call. The view core alone draws

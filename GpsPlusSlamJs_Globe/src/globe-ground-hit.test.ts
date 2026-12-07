@@ -2,7 +2,7 @@
  * Why these tests matter: the 3D editor drags items over the ground under
  * the cursor, and the relief's own raycast cannot serve it (the stencil
  * fill blocks it, and it hits the DRAWN mesh, which a stalled cache can
- * leave kilometres off; G0 spikes 2026-10-17, Q2). The spike's answer was
+ * leave kilometres off). The spike's answer was
  * a march along the ray over the SAMPLED heights, then bisection: 0 misses
  * in 40 drags, 10-20 times cheaper. These tests pin that it lands on the
  * ground (flat, sloped, across a tile seam and while the sampled level of
@@ -488,7 +488,7 @@ describe("marchToGround", () => {
     );
   });
 
-  // Why (G1 review L3): the same camera under the ground, but with no
+  // Why: the same camera under the ground, but with no
   // heights loaded at the ray's start (the tile under a camera that just
   // arrived). The first sample that IS loaded reads underground, so the
   // far slope at 10 m must not be picked; and since the start's own height
@@ -501,7 +501,7 @@ describe("marchToGround", () => {
     expect(marchToGround(ray, ground).miss).toBe("not-loaded");
   });
 
-  // Why (G1 review L3): a crossing inside an unloaded stretch was lost:
+  // Why: a crossing inside an unloaded stretch was lost:
   // the step before the stretch read above, the step after it below, but
   // neither step had both ends loaded. The last loaded "above" and the
   // first loaded "at or below" bracket it, so the hit is within that

@@ -1,6 +1,6 @@
 /**
- * Keeps a carrier's shader program warm across a release (frame-hitch
- * review 2026-10-03-2017 H4 with H2): three deletes a program when the last
+ * Keeps a carrier's shader program warm across a release: three deletes a
+ * program when the last
  * material using it is disposed, so a carrier whose every tile was unloaded
  * compiled its program again on the way back. Retired tile materials go
  * through a retirer, which keeps the latest one undisposed.

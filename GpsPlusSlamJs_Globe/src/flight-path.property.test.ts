@@ -1,16 +1,16 @@
 /**
  * Why this test matters: the flight is judged by eye over every place a
- * press can start from and every target (continuous-flight plan
- * 2026-10-07-0941, CF1), so the examples in flight-path.test.ts are backed
+ * press can start from and every target, so the examples in
+ * flight-path.test.ts are backed
  * by properties over random starts, targets, landings and durations (half
- * a second up, CF1 review finding 11), all on the camera:
+ * a second up), all on the camera:
  * - the ends are exact (no snap at the press, no landing elsewhere);
  * - the camera never goes below the lower of its start and its landing;
  * - on the way down from above the bend the camera's remaining ground
  *   distance stays within K_ARC x the height above the landing, plus one
- *   landing altitude (no continental slide low over the ground, the cold
- *   review's finding 2). A start below the bend pans at its own altitude
- *   (round-2 R1 gave up van Wijk's climb: one path family; the documented
+ *   landing altitude (no continental slide low over the ground). A start
+ *   below the bend pans at its own altitude (van Wijk's climb was given
+ *   up: one path family; the documented
  *   limit), never climbing above its start;
  * - the camera never moves away from its own landing point (behind the
  *   target: a start already nearer than that, a climb over the target,
@@ -82,7 +82,7 @@ const flight = flightOfAtLeast(500);
  * flies from where the camera is, far above). The cruise property below
  * judges a descent's pace; drawn from `flight`, it met a 0.5 s climb from
  * 100 m to a 27 km landing about once in four runs and broke gates at
- * random (round-3 plan filed it; the owner chose this fix, 2026-10-14).
+ * random.
  *
  * It starts at the shortest flight the app plans a cruise for, the replan's
  * least: a first press takes 15 s. A start over its own target can turn
@@ -244,7 +244,7 @@ describe("flight path properties", () => {
     );
   });
 
-  // WHY (R1 milestone review, finding 1): below the bend the camera
+  // WHY: below the bend the camera
   // travels the way it looks (a start over its own target flew the whole
   // dive backwards). Its ground travel and its view's heading never point
   // more than 90 degrees apart there, from any start.

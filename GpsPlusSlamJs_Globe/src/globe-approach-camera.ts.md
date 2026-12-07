@@ -4,8 +4,8 @@
   or the pin flight placed on the lab's camera (`createApproachDrive`).
   The field of view is the page's throughout (the intro flies by
   distance only), so nothing here touches it. Moved out of the globe
-  lab's `driveCamera` as a pure refactor (editor-on-the-full-globe plan,
-  the approach slice).
+  lab's `driveCamera` as a pure refactor for the editor on the full
+  globe.
 - Public API:
   - `createApproachDrive({ approach, placeCameraEcef, fitDistance })`
     returns `drive(now)`: `approach.pose(now)`; an orbit frame is placed

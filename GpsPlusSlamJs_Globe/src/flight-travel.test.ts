@@ -1,7 +1,6 @@
 /**
- * Why this test matters: the owner's round-2 feedback on the continuous
- * flight (round-2 plan 2026-10-07-2350, DEC-FR2-1 and DEC-FR2-2, revised by
- * its cold review): "the camera must always look in the direction of
+ * Why this test matters: the feedback on the continuous
+ * flight: "the camera must always look in the direction of
  * flight, and that direction ends at 45 degrees", and "turn first, then
  * dive: straight towards the Earth's centre, then bending". These tests
  * hold the curve that does it, on its own terms:
@@ -205,7 +204,7 @@ describe("planTravel", () => {
         const floor =
           Math.acos(R / (R + h)) / DEG + FLIGHT_TRAVEL.horizonMarginDeg;
         const travel = travelAngleDeg(curve, arc, s, curve.length * 1e-6);
-        // Never shallower than the law (the R1 milestone review: a view on
+        // Never shallower than the law (a view on
         // a sideways travel looked at the horizon and snapped at the end).
         const law = travelLawDeg(h, h1);
         const expected = Math.min(90, Math.max(floor, travel, law));
@@ -215,7 +214,7 @@ describe("planTravel", () => {
     }
   });
 
-  // The cold review's finding 6: in the bend the view looks along its
+  // In the bend the view looks along its
   // travel, ahead of the target; the target must stay on the screen (half of
   // fovY 50, with 5 degrees to spare), for landings 2-12 km.
   it("keeps the target on screen through the bend", () => {
@@ -307,7 +306,7 @@ describe("planTravel", () => {
     }
   });
 
-  // WHY (R4/R5 milestone review, 2026-10-08): a climb eased its residual
+  // WHY: a climb eased its residual
   // with a smoothstep, whose slope is 0 at the start, so every climb left
   // straight up and turned sideways within about a millisecond: a corner
   // in the camera's motion that a replan's join could not hide (14 of 138
@@ -345,9 +344,9 @@ describe("planTravel", () => {
   });
 });
 
-// WHY (round-3 plan 2026-10-08-2345, F1 and F1b; the owner on r805: "very
-// steep, then 45 rather late; like a meteor"; on r807: "a continuous
-// direction, never bending abruptly", and his DEC-R3-9: land at the entry
+// WHY (the feedback: "very
+// steep, then 45 rather late; like a meteor"; later: "a continuous
+// direction, never bending abruptly", and: land at the entry
 // angle): a meteor arrives on a straight line, cos(gamma) = p / r with
 // p = (R + landing) cos(beta). The law with `meteorDeg` beta is that line
 // at every altitude, down to beta at the landing; beta 90 is R1 exactly
@@ -432,7 +431,7 @@ describe("the meteor law (travelLawDeg with meteorDeg)", () => {
 
 describe("the meteor's dive track and its fit (meteorDiveArcRad, fitMeteorDeg)", () => {
   // The line sweeps acos(p / r) - beta of arc from r to the landing: from
-  // 65,000 km at beta 45 about 41.4 degrees (the review's 41.38).
+  // 65,000 km at beta 45 about 41.4 degrees (measured: 41.38).
   it("sweeps the line's arc", () => {
     expect(meteorDiveArcRad(65_000 * KM, 2 * KM, 45) / DEG).toBeCloseTo(
       41.4,
@@ -474,7 +473,7 @@ describe("the meteor's dive track and its fit (meteorDiveArcRad, fitMeteorDeg)",
 // WHY (F1): a link starts ON the meteor's line, so its curve is the line
 // itself (no residual turn), and the view looks along the travel at every
 // altitude, except where the horizon floor (dip + 5 degrees) keeps the
-// Earth on screen (above about 15,800 km at beta 45, the second review).
+// Earth on screen (above about 15,800 km at beta 45).
 describe("planTravel on the meteor's line (meteorDeg)", () => {
   const landing = 2 * KM;
   const h0 = 65_000 * KM;
@@ -537,7 +536,7 @@ describe("planTravel on the meteor's line (meteorDeg)", () => {
   });
 });
 
-// WHY (the milestone review, finding 2): the fit ran a 2,048-step sweep 40
+// WHY: the fit ran a 2,048-step sweep 40
 // times on the frame the fix arrived (about 32 ms on a desktop, more on a
 // phone, against the 50 ms frame rule). The coarser sweep must stay within
 // 50 m of a fine reference over the starts and betas the flights use.

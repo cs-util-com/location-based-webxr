@@ -1,5 +1,5 @@
 /**
- * Why this test matters (review 2026-10-03-1835 major 4): outside the
+ * Why this test matters: outside the
  * altitude band one carrier is neither drawn nor updated, but its tiles
  * stayed in its cache: the globe's 64 MB sat resident all the way down to
  * the hold, beside the relief's. Releasing a carrier's cache must unload
@@ -53,7 +53,7 @@ describe("releaseTileCache", () => {
 });
 
 /**
- * Why (perf plan 2026-10-03-2017 H4, PERF-2c): a release disposed every
+ * Why: a release disposed every
  * tile in ONE frame; the frame-hitch recorder counted 188 globe disposals
  * in a single frame, a dispose burst on the GPU thread. The drain spreads
  * the same release over frames, at most `maxTiles` disposals a frame, and
@@ -114,7 +114,7 @@ describe("drainTileCache", () => {
     expect(cache.cachedBytes).toBe(24 * 2 ** 20);
   });
 
-  // Why (round-6 plan G6-1): zooming out after a release, the globe had
+  // Why: zooming out after a release, the globe had
   // no tile left, so neither carrier could draw the widening view and the
   // background showed. A carrier keeps its coarsest tiles (cheap) so it is
   // ready again at once; `keep` names them, and they are never drained.

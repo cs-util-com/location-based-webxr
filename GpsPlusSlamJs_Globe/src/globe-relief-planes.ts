@@ -1,5 +1,5 @@
 /**
- * The relief's part of the camera's clip planes (F2 plan F2a, M4), moved
+ * The relief's part of the camera's clip planes, moved
  * out of the globe lab: the drawn ground at the camera's ground point and
  * on a ring of eight points as far out as the camera stands above that
  * ground (ground farther out is farther than the ground below anyway), the

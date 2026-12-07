@@ -27,7 +27,7 @@ export interface HudView {
   /** Size lifecycle stage (`unknown` | `measuring` | `estimated`). */
   lifecycleLabel: string;
   /**
-   * What the overlay shows (QR near-frontal pose plan M3b b5, b5 review #7):
+   * What the overlay shows:
    * the fused pose while it is stable (`fused joint · 7 views · fit 0.6 px`),
    * else the raw frame pose with the fused state in brackets
    * (`raw (fused measuring · 3 views · fit 0.6 px)`,
@@ -35,7 +35,7 @@ export interface HudView {
    */
   poseLabel: string;
   /**
-   * The code's motion mode (plan §26) with its speeds, e.g.
+   * The code's motion mode with its speeds, e.g.
    * `moving · 12 cm/s`, `still`, or `—` before any reading.
    */
   motionLabel: string;
@@ -44,8 +44,8 @@ export interface HudView {
 }
 
 /**
- * One colour per motion mode, shared by the HUD label and the 3D trail
- * (plan §26). Bright and saturated, to stay readable on the translucent
+ * One colour per motion mode, shared by the HUD label and the 3D trail.
+ * Bright and saturated, to stay readable on the translucent
  * plate outdoors; "still" keeps the design system's own text colour.
  */
 export const MOTION_COLORS: Record<QrMotionState, string | null> = {

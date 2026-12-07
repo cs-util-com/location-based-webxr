@@ -4,10 +4,7 @@ The flight's replans: when the target or the landing altitude changes
 mid-flight, the flight is replanned from the camera's current state, with
 no jump and no kink.
 
-Source: continuous-flight plan
-the globe continuous flight plan,
-CF2, as revised after the CF2 milestone review and CF3. It builds on
-`flight-path.ts`.
+It builds on `flight-path.ts`.
 
 ## Purpose
 
@@ -81,7 +78,7 @@ new flight's length if that is shorter:
 - d(t) = dv x phi(t), with phi(x) = x (1 - x/T)^3.
 - phi(0) = 0 and phi'(0) = 1, so the velocity is continuous at the replan.
 - phi(T) = phi'(T) = phi''(T) = 0, so the position, the velocity and the
-  acceleration are continuous at the join's end (CF2 review finding 8).
+  acceleration are continuous at the join's end.
 
 The join moves the CAMERA, not the view:
 
@@ -104,8 +101,8 @@ The join moves the CAMERA, not the view:
   replan in the last few percent of a flight (shares 0.97-0.995), to a
   place 100 m to 10 km away, carried the old descent into a nearly level
   path and went up to 0.65 m under a 1 km landing and 1.8 m under a 5 km
-  one (a property counterexample, 2026-10-08; measured densely by the R4/R5
-  milestone review). The floor bends the velocity only where it would
+  one (a property counterexample, 2026-10-08; measured densely
+  since). The floor bends the velocity only where it would
   otherwise go under. Its first version, the lower of the altitude at the
   replan and the new landing, stopped a climb replan's descent dead (a
   landing raised over the camera: radial velocity -0.457 to 0 m/ms);
@@ -122,7 +119,7 @@ arrived during the hold.
 
 ### The timing
 
-Implemented in `replanTiming` (CF2 review finding 1):
+Implemented in `replanTiming`:
 
 - **The cruise** runs at the larger of the OLD flight's cruise and a fresh
   flight's cruise from here, (L + settle) / the default duration.
@@ -154,14 +151,14 @@ Implemented in `replanTiming` (CF2 review finding 1):
   cruising.
 - **The same destination** (the old target within one landing; a new
   landing at most) keeps the old settle's length (`settleLength`), so the
-  settle starts where the old one would have (CF3 review finding 3: a
+  settle starts where the old one would have (a
   shorter settle recomputed from the shorter path moved the flight by up
   to 12 % between 8.8 and 11.6 s).
 - **In the old flight's settle towards the same destination**, or when the
   path is too short for a cruise, the new path brakes on from the camera's
   speed (`brake`, a cubic Hermite) over 2L / s0. A NEW place reached from
-  an old settle (a fix late in the hold) flies a normal cruise instead (CF3
-  review finding 2: braking crawled for up to 60 s).
+  an old settle (a fix late in the hold) flies a normal cruise instead
+  (braking crawled for up to 60 s).
   - A cruise there re-accelerated and settled a second time.
   - Its join could outlive the flight and dip up to 1.6 % below the landing.
 - **Velocities** come from differences with a step that is small against
@@ -188,14 +185,14 @@ divided by how much the camera there rises with the landing.
 
 - That rise is measured with a second plan 1 m higher.
 - Samples that the landing moves by less than half a metre per metre are
-  not counted: they are out of its reach. CF2 set 0.05 (CF2 review finding
-  4: a start already too low over a plateau was added again every round);
-  on the round-2 travel curve a landing scales the whole descent a little,
+  not counted: they are out of its reach. 0.05 was tried first (a
+  start already too low over a plateau was added again every round);
+  on the travel curve a landing scales the whole descent a little,
   and at 0.05 ground under the early path read as a shortfall over a small
   sensitivity (a 9,800 m ridge under a 10 km start raised a 2 km landing to
   6,020 m, a level pan over a 1.8 km plateau to 3,752 m). A window on the
   final approach instead (the dive's own track) missed ridges just before
-  the dive and left the camera 4-19 m inside them (the R1 milestone review).
+  the dive and left the camera 4-19 m inside them.
 - Measured (at the 300 m clearance, before round 4): a ridge 100 m under
   the planned path, anywhere from 5 to 40 km
   out of the landing point, from a 5 or 10 km start, is cleared by at least
@@ -206,7 +203,7 @@ divided by how much the camera there rises with the landing.
   path's start in a climb from a landed camera: a height the camera held
   and the old flight cleared. Nothing checks a join against the ground
   under it; `clearedLandingM` clears paths.
-- Known gaps, to settle before it is wired (the R1 re-review): ridges that
+- Known gaps, to settle before it is wired: ridges that
   straddle the 0.5 cut are partly cleared (200 m from a 10 km start 70 km
   out; 246-279 m elsewhere), and ground under the first stretch of a low
   start gets no raise (43-96 m of clearance); a call takes 6-16 ms warm on
@@ -281,8 +278,8 @@ Each one is tested.
     at the same moment, 115 % under a raised landing, 6.8 % at a ramp's
     end, 2.2 % in a ramp from rest.
 - The view keeps turning across a replan (its turn rate within 20 %): the
-  pitch blends the start's offset from the law, not the law itself (CF3
-  review finding 5: every replan froze the turn).
+  pitch blends the start's offset from the law, not the law itself
+  (every replan froze the turn).
 - The join ends without a jump in the acceleration, and never outlives its
   flight (both killed their mutants), and never takes the camera below its
   landing (a nearly level replan low down, swept over three shifts and
@@ -310,7 +307,7 @@ A new place low down, or far away (a course reversal), can only come from a
 new link mid-flight. The design's own fix comes during the hold.
 
 - A moderate turn dips but never stalls (below half its median). Measured
-  on the round-2 travel curve (2026-10-08), the lowest speed over the median,
+  on the travel curve (2026-10-08), the lowest speed over the median,
   from a New York to Bern flight: Zurich 1.00 from 618 km, 0.86 from 87 km,
   0.60 from 9.3 km; Rome 0.98 from 618 km, 0.56 from 87 km. (On CF1's van
   Wijk path: 0.79 for Zurich from 79 km, 0.81 for Rome from 609 km.)
@@ -344,7 +341,7 @@ new link mid-flight. The design's own fix comes during the hold.
   ramp and whether it brakes), by its type and past it.
 - `flight-replan.property.test.ts`
 
-## The target's ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
+## The target's ground
 
 - A path flies over its own ellipsoid, lifted to its target's ground
   (`flight-path.ts`): the frames, the cameras and the join are built on

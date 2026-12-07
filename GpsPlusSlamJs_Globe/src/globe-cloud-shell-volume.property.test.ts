@@ -1,6 +1,6 @@
 /**
- * Why this test matters: the spherical cloud volume (round-4 plan
- * 2026-10-11-0122, R4d) reads the cloud map and the live noise at points of
+ * Why this test matters: the spherical cloud volume reads the cloud map
+ * and the live noise at points of
  * a shell seen up to 2,900 km away (the horizon from 700 km), and below the
  * slab's ceiling it is MIXED with the slab, which reads both in a flat
  * frame around the target. Two readers of one field: if they disagreed
@@ -14,7 +14,7 @@
  * - **The noise where the slab reads it**: near the frame's origin the
  *   chart IS the frame's local x (east) and z (south) of the ground point,
  *   so the shell and the slab read the same noise; further out it keeps the
- *   ground distance (azimuthal equidistant, round-3 plan §10 item 7).
+ *   ground distance (azimuthal equidistant).
  * - **Across a recentre** (the frame moves under the camera below 150 km),
  *   a ground point keeps its noise-plane position when the live anchor is
  *   carried (`cloudVolumeAnchorRecentre`): within metres near the camera,

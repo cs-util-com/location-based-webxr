@@ -1,6 +1,5 @@
 /**
- * The relief's fallback where its source has no tile (tour editor plan
- * 2026-10-17-1816 §13, G1 step 2; G0 spikes, "Coverage"; G1 review M2):
+ * The relief's fallback where its source has no tile:
  * Mapterhorn's fine zooms exist only where a national model does, and its
  * deep-ocean tiles at no zoom finer than about z5; it answers 404
  * elsewhere. The library's image source neither checks the status nor

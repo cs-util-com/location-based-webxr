@@ -1,6 +1,6 @@
 /**
- * The haze over the relief below the hand-over edge (globe F2 plan
- * 2026-10-03-1922, F2b): the framework's sky-matched aerial perspective
+ * The haze over the relief below the hand-over edge: the framework's
+ * sky-matched aerial perspective
  * (`AtmosphereHaze`, an `onBeforeCompile` patch of three's fog chunks) on
  * the relief's tiles, its strength following the ground sky's weight.
  * Moved out of the globe lab as a pure refactor.
@@ -8,8 +8,8 @@
  * - **One `THREE.Fog` for the whole page**, its near and far planes so far
  *   out that three's stock fog never darkens anything: the fog's presence
  *   decides `USE_FOG` for every material in the scene, so adding or
- *   removing it at the edge would recompile them all (frame-hitch review
- *   2026-10-03-2017). The haze's own boundary fade is then 0 everywhere and
+ *   removing it at the edge would recompile them all. The haze's own
+ *   boundary fade is then 0 everywhere and
  *   the haze is the physical extinction alone.
  * - **The strength is the haze's density scale**: the weight times the
  *   scale chosen (`hazeScale`), 0 above the edge, so the look there is

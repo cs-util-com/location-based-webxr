@@ -1,6 +1,6 @@
 /**
- * Why this test matters: the speed dust (round-3 plan 2026-10-08-2345, D1)
- * replaces a world-fixed dust that clumped over the city when the owner
+ * Why this test matters: the speed dust replaces a world-fixed dust that
+ * clumped over the city when the camera
  * zoomed back out and gave no sense of speed. Its promises are exact and
  * cheap to hold here: a field that can never clump (a torus moved by
  * translation alone), nothing at all when the camera stops, streaks along
@@ -76,8 +76,7 @@ describe("the velocity", () => {
     // The guard catches only gross jumps, a step of the altitude or more:
     // the lab resets the speed itself where it places the camera (a view,
     // a link's start), and a wheel zoom or a slow frame near the gate (half
-    // the altitude in a frame at 1.4 frames a second) is real motion (the
-    // milestone review, findings 4 and 5).
+    // the altitude in a frame at 1.4 frames a second) is real motion.
     let flight = startVelocity();
     flight = stepVelocity(flight, [0, 0, 7_000 * KM], 0, 600 * KM);
     flight = stepVelocity(flight, [0, 0, 7_000 * KM - 300 * KM], 700, 600 * KM);
@@ -233,7 +232,7 @@ describe("the dust's opacity", () => {
     expect(speedDustOpacity(Number.NaN, 10_000 * KM)).toBe(0);
   });
 
-  // WHY (round-5 plan, the owner on r823: "the speed lines at the start,
+  // WHY (the feedback: "the speed lines at the start,
   // while the Earth is still a whole sphere, are a bit too strong; make
   // them more subtle"): far out the streaks fall to `farShare`, and only
   // there. The whole globe fills a 50 degree view's height at about
@@ -279,8 +278,8 @@ describe("the dust's opacity", () => {
   });
 });
 
-// WHY (round-3 plan 2026-10-08-2345 D1b, DEC-R3-11: the owner tunes the
-// streaks in the lab's panel): the speed range and the drift range are
+// WHY (the streaks are tuned in the lab's panel): the speed range and the
+// drift range are
 // knobs. Given, they replace the defaults; without them nothing changes;
 // a range that is not a positive, rising pair is refused rather than
 // drawing nonsense.
@@ -322,7 +321,7 @@ describe("the streaks' tunable ranges (D1b)", () => {
   });
 });
 
-// WHY (the owner on r812, round-4 plan DEC-R4-4 and §6 items 6-7): turning
+// WHY: turning
 // the globe by hand made streaks pour sideways across the screen for 5-7 s
 // (the controls' spin momentum, all tangential). Under the user's controls
 // only the distance to the Earth makes streaks: motion around the centre

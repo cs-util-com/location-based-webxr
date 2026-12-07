@@ -1,5 +1,5 @@
 /**
- * The cloud volume's arithmetic (volume-cloud plan 2026-10-05-0016, C2).
+ * The cloud volume's arithmetic.
  *
  * Why this file matters: the volume near the camera must put its clouds
  * where the globe's own map has them (or the swap from the shell plops),
@@ -107,8 +107,8 @@ describe("cloudVolumeMapUv", () => {
 // the noise belong to the ground, and drift east with the map's clouds.
 describe("cloudVolumeNoiseOffset", () => {
   const TILE_M = 24_000;
-  // The noise repeats at 13 tiles (the hex-tiled octave, hex-tiling plan
-  // H1): wrapped at one tile, the hex field jumped there.
+  // The noise repeats at 13 tiles (the hex-tiled octave): wrapped at
+  // one tile, the hex field jumped there.
   const PERIOD = 13;
   const wrap = (t: number) => t - PERIOD * Math.floor(t / PERIOD);
 
@@ -184,7 +184,7 @@ describe("CLOUD_VOLUME_COVERAGE_GLSL", () => {
     expect(g).toContain("0.3183098861837907"); // 1 / pi
   });
 
-  // Why (round-3 plan 2026-10-08-2345 M1): the volume reads the same map as
+  // Why: the volume reads the same map as
   // the shell above it and must read it the same way, through the
   // B-spline, or the two disagree where they cross-fade. At level 0: the
   // march has no gradients.
@@ -196,7 +196,7 @@ describe("CLOUD_VOLUME_COVERAGE_GLSL", () => {
   });
 });
 
-// Why (owner's Debug export, 2026-10-06, volume-cloud plan §15): at 24 km
+// Why (a Debug export): at 24 km
 // looking 10 degrees down, the view's centre met the deck about 130 km
 // ahead, but the volume's disc was centred on the camera, so the clouds
 // the owner looked at were the shell's, not the volume's. The disc now

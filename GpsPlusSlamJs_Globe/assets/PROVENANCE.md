@@ -1,10 +1,8 @@
 # Globe imagery provenance
 
-Written by `scripts/fetch-globe-assets.mjs` (globe plan 2026-09-26-0539
-§7.4). Fetched: 2026-09-29; files added: 2026-10-09. All sources are NASA, public domain; the
+Written by `scripts/fetch-globe-assets.mjs`. Fetched: 2026-09-29; files added: 2026-10-09. All sources are NASA, public domain; the
 globe's credits line names each. Every file is WebP at quality
-75, encoded once from a lossless source (round-4 plan
-2026-09-28-2105 DEC-GL4-10).
+75, encoded once from a lossless source.
 
 - `blue-marble-4326/{z}/{x}/{y}.webp`: NASA Earth Observatory, Blue Marble:
   Next Generation, via NASA GIBS (WMS `BlueMarble_NextGeneration` as PNG,

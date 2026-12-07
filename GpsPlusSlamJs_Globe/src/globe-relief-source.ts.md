@@ -16,7 +16,7 @@ credit, sourceCredits, ancestorFallback }` and `ReliefSourceConstants`
     `{ url, attribution }`.
   - Copernicus GLO-30's credit (a module constant, reached through
     `reliefCredits`): the line of the dataset Mapterhorn draws
-    from everywhere (G1 review L1), worded as Mapterhorn's attribution
+    from everywhere, worded as Mapterhorn's attribution
     list gives it (`https://download.mapterhorn.com/attribution.json`,
     the data behind `https://mapterhorn.com/attribution`, read
     2026-10-18): "© DLR e.V. 2010-2014, Airbus Defence and Space GmbH
@@ -29,7 +29,7 @@ credit, sourceCredits, ancestorFallback }` and `ReliefSourceConstants`
     framework. RangeError for a template without `{z}`/`{x}`/`{y}` or an
     empty attribution. AWS has no source credits and no ancestor
     fallback (it has every tile to z12); Mapterhorn has the Copernicus
-    line and `ancestorFallback: true` (G1 review M2: where it answers
+    line and `ancestorFallback: true` (where it answers
     404, its own nearest ancestor, cropped and upsampled, instead of a
     second source; see `globe-relief-fallback.ts.md`).
   - `isTileTemplate(url)`: true for a string with `{z}`, `{x}` and `{y}`.
@@ -38,8 +38,8 @@ credit, sourceCredits, ancestorFallback }` and `ReliefSourceConstants`
   - `reliefTerrainOptions(source, device)` -> `{ url, maxZoom,
 tileDimension, ancestorFallback, device, cache }`, spread into
     `createGlobeTerrain`, so an app cannot pair one source's url with
-    another's tile size, nor a 512 px source with the 256 px budget (G1
-    review M1: set up the obvious way, Mapterhorn stalled again in 64
+    another's tile size, nor a 512 px source with the 256 px budget
+    (set up the obvious way, Mapterhorn stalled again in 64
     MiB). `cache` is `reliefCacheBudget(tileDimension, device)`; the
     device class is required (RangeError without one).
   - `vertexSpacingM(level, lat)` (a Web Mercator tile's width at `lat`

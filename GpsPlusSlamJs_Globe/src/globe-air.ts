@@ -1,5 +1,5 @@
 /**
- * The air's per-frame wiring (globe F2 plan 2026-10-03-1922, F2b), moved
+ * The air's per-frame wiring, moved
  * out of the globe lab: the observer's height over the ellipsoid, the sky
  * hand-over between the space pass and the framework's ground sky, the
  * haze that follows it, the sun's eased intensity and the space pass's
@@ -245,8 +245,8 @@ export function createGlobeAir<Sky, Depth>(
         sunEcef,
         sunIntensity: handOver.exposure,
         skyShare: 1 - handOver.weight,
-        // The ground keeps its veil, its rays ending at the drawn relief
-        // (§17); `atmoGround=0` fades it with the sky's, for a comparison.
+        // The ground keeps its veil, its rays ending at the drawn relief;
+        // `atmoGround=0` fades it with the sky's, for a comparison.
         groundShare: params.atmoGround === 1 ? 1 : 1 - handOver.weight,
         sceneDepth,
         // From nothing at the 80 km edge, so the depth is no jump there.

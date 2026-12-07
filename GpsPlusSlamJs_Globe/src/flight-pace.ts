@@ -1,6 +1,6 @@
 /**
- * The fly-in's clock, paced by the OSM prefetch (round-5 plan
- * 2026-10-01-0945 §3.6, DEC-GL5-6): slow while the data loads, quick when
+ * The fly-in's clock, paced by the OSM prefetch: slow while the data
+ * loads, quick when
  * it is already stored, and never longer than the cap. Pure:
  * the previous state, the prefetch's progress and the elapsed time in; the
  * path fraction `s` (0 to 1) and its rate out. The flight's own pose
@@ -8,7 +8,7 @@
  *
  * WHY IT TAKES THE PREVIOUS STATE. The progress arrives in steps (a 21 MB
  * Overpass tile is one signal), and any pure function of (progress,
- * elapsed) alone jumps its speed with them, which is what the plan forbids.
+ * elapsed) alone jumps its speed with them, which the flight must not do.
  * So the rate approaches its target with a first-order lag of
  * `smoothingMs`, integrated exactly over each frame (frame-rate
  * independent), and that lag is state.
@@ -45,8 +45,7 @@ export interface FlightPaceParams {
  * as quick without becoming a cut. `smoothingMs` 800 ms: a tile landing
  * reaches 63 % of its speed change in 0.8 s (about 2 % per 60 Hz frame),
  * and a warm flight costs 0.6 s over `minMs`. Any positive lag keeps the
- * contract; the value is a feel, swept 250-3,000 ms in the round-5 results
- * (2026-10-01 globe-arrival-prefetch results).
+ * contract; the value is a feel, swept over 250-3,000 ms.
  */
 export const FLIGHT_PACE_DEFAULTS: FlightPaceParams = {
   minMs: 8_000,

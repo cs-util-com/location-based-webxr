@@ -4,8 +4,6 @@ The flat cloud layer's share by altitude: how much of the NASA cloud map
 (painted into the ground high up, on the cloud shell lower down) still
 shows at the camera's altitude.
 
-DEC-FR2-5 as revised by its cold review (finding 4), milestone R3.
-
 ## Purpose
 
 The owner (2026-10-07, flying into the Alps on r793): the flat layer "is
@@ -25,10 +23,10 @@ weakShare?, shellTopKm?, shellBandKm?, flatOut? })`, 0-1:
     (`globe-cloud-shell-volume.ts`): 1 - the volume's share
     (`cloudVolumeShare` with the given `ceilingKm` and `fadeKm`, the fade
     at most the ceiling, as the volume is drawn), and with the spherical
-    volume (round-4 plan 2026-10-11-0122 R4d, `shellTopKm` above 0) also
+    volume (`shellTopKm` above 0) also
     1 - the shell's fade-in over `shellBandKm` above its top: gone exactly
-    when the volumes are full. With `flatOut: { fromKm, toKm }` (round-5
-    plan 2026-10-12-0612 C5) the layer fades on its own band instead (whole
+    when the volumes are full. With `flatOut: { fromKm, toKm }` the layer
+    fades on its own band instead (whole
     down to `fromKm`, gone by `toKm`), so it overlaps the shell's fade-in
     above it on purpose (the owner: the volume "already strong when the
     texture fades"); the drawers then sum to more than 1 for a stretch, and

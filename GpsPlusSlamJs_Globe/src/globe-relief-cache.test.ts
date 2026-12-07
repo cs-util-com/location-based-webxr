@@ -1,5 +1,5 @@
 /**
- * Why these tests matter: the G0 spikes' headline finding (2026-10-17) was
+ * Why these tests matter: the worst failure measured was
  * a SILENT stall: with 512 px heights the relief cache filled at 49 tiles,
  * the tree stopped at level 2 and the ground was drawn 3.2 km under the
  * camera, with nothing on the page saying so. These tests pin (1) a budget
@@ -35,7 +35,7 @@ describe("reliefCacheBudget", () => {
     });
   });
 
-  // Why (G1 review M3): the device class defaulted to "phone", so a
+  // Why: the device class defaulted to "phone", so a
   // desktop editor that did not name it got the phone's budget and
   // stalled. There is no default: a missing class is refused.
   it("has no default device class", () => {
@@ -58,7 +58,7 @@ describe("reliefCacheBudget", () => {
     expect(reliefTileBytes(512) / reliefTileBytes(256)).toBeCloseTo(2.36, 2);
   });
 
-  // Why (G1 review M3): the desktop budget is sized from what the views
+  // Why: the desktop budget is sized from what the views
   // NEED, measured in the globe lab on 2026-10-18 (bytes of the tiles the
   // view uses, settled, Munich, 1280 x 800, real tiles): AWS at the
   // default mesh 130 MiB for every oblique view from 1.7 m to 3 km, and
@@ -173,7 +173,7 @@ describe("watchReliefCache", () => {
     });
   });
 
-  // Why: the budget is sized from what a view NEEDS (G1 review M3): the
+  // Why: the budget is sized from what a view NEEDS: the
   // bytes of the tiles the last update used, not the bytes cached, which
   // with a roomy cache also count tiles nobody wants any more. Read in
   // the update's own event, before the next update clears the used set.

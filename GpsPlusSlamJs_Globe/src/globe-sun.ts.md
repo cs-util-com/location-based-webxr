@@ -1,6 +1,6 @@
 # globe-sun.ts - the sun's direction for the globe
 
-- Purpose: globe plan 2026-09-26-0539 §7.3, M3 (DEC-PRG-13, the real sun).
+- Purpose: the real sun's direction for the globe.
   Turns the framework's `solarPosition(ms, 0, 0)` (elevation and azimuth
   seen at 0°N 0°E) into a unit ECEF direction. The sun is 1 AU away, so the
   place it is observed from changes the direction by under 0.01°.

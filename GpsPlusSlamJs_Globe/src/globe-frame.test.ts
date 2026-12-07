@@ -1,5 +1,5 @@
 /**
- * The globe's world frame (F2 plan 2026-10-03-1922 F2a, M3).
+ * The globe's world frame.
  *
  * Why this test matters: the framework's sky, haze and cloud slab read the
  * zenith from world y and the altitude from the camera's world y, so the
@@ -185,7 +185,7 @@ describe("frameRecentreTarget", () => {
   });
 });
 
-// WHY (globe city plan 2026-10-05-0040 §12.4 R2, §14 D-K7): the city is
+// WHY: the city is
 // built in the Osm library's local frame, whose metres a degree are the AR
 // core's ruler (0.1-0.2 % off the true ellipsoid, kept so the city agrees
 // with the phone in AR), while the globe draws the true ellipsoid. Placed
@@ -196,8 +196,8 @@ describe("frameRecentreTarget", () => {
 // THE BOUND IS THE FLAT FRAME'S OWN ERROR, never zero: 1.2 m of curvature
 // over the window's 3.4 km diagonal, plus the frame's vertical: it is the
 // target's, so a point h metres up and d metres out leans by about
-// h d / R (heights to 4.8 km, the Alps' peaks: the r790 milestone review
-// F3 found the bound failing from 2 km up while the test stopped at 1 km),
+// h d / R (heights to 4.8 km, the Alps' peaks: the bound failed from 2 km
+// up while the test stopped at 1 km),
 // plus two terms that grow with the latitude, because the frame's
 // east scale is fixed at the origin's latitude: a parallel curves on the
 // tangent plane by about e^2 tan(|lat|) / 2R, and a point n metres north is

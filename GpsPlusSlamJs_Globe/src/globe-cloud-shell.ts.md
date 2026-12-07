@@ -1,9 +1,9 @@
 # globe-cloud-shell.ts
 
-- Purpose: the clouds on their own shell above the ground (round-6 plan
-  2026-10-04-1050 G6-2, DEC-G6-3/4). Painted into the ground's colour, the
+- Purpose: the clouds on their own shell above the ground. Painted into
+  the ground's colour, the
   clouds made the relief a black-and-white relief under a passing cloud and
-  stuck to the ground at a flat view (owner, 2026-10-04). On the shell they
+  stuck to the ground at a flat view. On the shell they
   float at a height above the relief, and the ground keeps its colour.
 - Public API:
   - `createGlobeCloudShell({ uniforms, radii })` -> `GlobeCloudShell`:
@@ -18,14 +18,14 @@
       > = 0.
     - `setShare(s)` / `share()`: how much of the clouds the shell draws,
       0-1, its alpha's factor; hidden at 0. RangeError outside 0-1.
-    - `setHole({ radiusM, aboveCameraM } | null)` / `hole()` (volume-cloud
-      plan 2026-10-05-0016, C2, variant 1): the hole the cloud volume draws
+    - `setHole({ radiusM, aboveCameraM } | null)` / `hole()`: the hole the
+      cloud volume draws
       in; the shell's clouds fade out from `radiusM` in to 0.7 of it,
       horizontally (the distance to the camera with `aboveCameraM`, the
       shell's height above the camera, taken out: `uShellHole`). RangeError
       for a radius not positive or a height not finite. The program key is
       v2 since the hole, v3 since it reads the clouds through the
-      B-spline (`globe-cloud-filter.ts`, round-3 plan M1, with the
+      B-spline (`globe-cloud-filter.ts`, with the
       surface's `uCloudCubic`).
     - `heightM()`, `dispose()` (geometry and material).
   - RangeError for radii that are not three positive finite numbers.

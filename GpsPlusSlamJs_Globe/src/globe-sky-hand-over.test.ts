@@ -1,5 +1,5 @@
 /**
- * The sky hand-over's arithmetic (globe F2 plan 2026-10-03-1922, F2b).
+ * The sky hand-over's arithmetic.
  *
  * Why this file matters: the descent from space to the ground swaps the
  * space pass's sky for the framework's ground sky. Every number the swap
@@ -90,8 +90,8 @@ describe("groundSkyWeight", () => {
     );
   });
 
-  // The defaults are the plan's: the edge at 80 km, 20 km wide.
-  // The owner widened the fade from 20 to 40 km (2026-10-05): at 20 km the
+  // The first defaults: the edge at 80 km, 20 km wide.
+  // The fade was widened from 20 to 40 km (2026-10-05): at 20 km the
   // exposure changed 2.15 levels per 0.1 of the weight against a bound of 2.
   it("defaults to the edge at 80 km and a 40 km fade", () => {
     expect(groundSkyWeight(90)).toBe(0);
@@ -167,7 +167,7 @@ describe("quantisedObserverKm", () => {
   });
 
   // The count of rebuilds over a descent from 100 km to 1 km, the number
-  // the plan's frame budget was sized with (about 48, 94 and 230).
+  // the frame budget was sized with (about 48, 94 and 230).
   it.each([
     [10, 48],
     [5, 94],

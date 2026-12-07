@@ -336,7 +336,7 @@ describe("smoothstep", () => {
   });
 });
 
-// WHY (round-2 plan 2026-09-26-2055 M3b): the intro's planes follow the
+// WHY: the intro's planes follow the
 // altitude. The geometry is covered by globe-camera.property.test.ts; these
 // pin the scale (a dive's near plane shrinks with it, the fitted view's far
 // plane stops short of the Earth's centre, so the far side is culled) and
@@ -401,7 +401,7 @@ describe("clipPlanes", () => {
     );
   });
 
-  // Why (F2 plan F2a, M4): over the exaggerated relief the ground under the
+  // Why: over the exaggerated relief the ground under the
   // camera stands far above the ellipsoid (14.4 km for Mont Blanc at E 3),
   // so a near plane from the height above the ellipsoid cut into the peaks
   // at a low hold, and a far plane at the sea-level horizon cut off peaks

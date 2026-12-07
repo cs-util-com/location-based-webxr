@@ -5,7 +5,7 @@
  * (`TerrainRGBMeshPlugin._updateHeightScale`, a new EllipsoidRegion and OBB
  * per node), and the tree is never pruned: the frame-hitch recorder counted
  * 6,614 nodes at the first step and 19,926 by the last of one descent
- * (perf plan 2026-10-03-2017, H1; SwiftShader count baseline 2026-10-04).
+ * (a SwiftShader count).
  * At 5-14 us a node that is 30-280 ms in one frame, the likeliest source
  * of the owner's phone hitches while zooming into the relief.
  *

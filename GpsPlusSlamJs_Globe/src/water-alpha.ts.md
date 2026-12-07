@@ -1,8 +1,8 @@
 # water-alpha.ts - the imagery tiles' water alpha
 
 - Purpose: the alpha byte the hand-run `scripts/fetch-globe-assets.mjs`
-  writes into each Blue Marble tile (round-4 plan 2026-09-28-2105
-  DEC-GL4-6), which the surface shader reads as the water mask
+  writes into each Blue Marble tile, which the surface shader reads as
+  the water mask
   (`globe-surface-material.ts`: `globeWater = 1 - alpha`, the glint's
   roughness). A pure function, so the hand-run script's rule is
   unit-tested.
@@ -29,14 +29,14 @@
   - The limit changes little in the share of water it drops (below), and
     the coast smoke's verdict is identical at 40, 55 and 90; but that coast
     is insensitive to it (1 of 220 probed mask-water pixels lies between 40
-    and 90: review 2026-10-01 m5), so the browser sweep does not exercise
+    and 90), so the browser sweep does not exercise
     the limit. A shallow, bright sea (the Bahamas, Florida Bay) would; that
-    probe is filed, not built (round-4 results record).
+    probe is not built.
   - Over levels 3-5 of the cached sources the
     rule turns 3.40 % (at 90), 3.46 % (70), 3.56 % (55) and 3.88 % (40) of
     the mask's water to land. At level 4, beyond 55° latitude 5.98 % (sea
     ice, bright; ice should not glint as water either), elsewhere 0.48 %
-    (mixed coastal pixels, turbid water). The research's second condition
+    (mixed coastal pixels, turbid water). A second candidate condition
     (blue at least red) is not used: it turned a further 0.59 % of
     mid-latitude water to land, dark water that should glint.
   - Measured on the August 2004 Blue Marble month GIBS serves; another

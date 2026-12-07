@@ -1,5 +1,5 @@
 /**
- * The credits for the imagery on screen (globe plan 2026-09-26-0539 §7.7):
+ * The credits for the imagery on screen:
  * one entry per credit, in registry order, whatever order the sources
  * arrive in, so the credits line never reorders as tiles load.
  *
@@ -32,7 +32,7 @@ export function creditsFor(ids: readonly GlobeSourceId[]): GlobeCredit[] {
 }
 
 /**
- * The stars are generated, not a catalogue (round-2 plan Q2: no catalogue
+ * The stars are generated, not a catalogue (no catalogue
  * with a clearly public-domain or attribution-only licence was found), and
  * the credits line says so.
  */
@@ -49,7 +49,7 @@ export interface GlobeCreditsLine {
 }
 
 /**
- * The credits line (globe plan §7.7) for the imagery's `credits`, the
+ * The credits line for the imagery's `credits`, the
  * relief's `heights` (its credits, linked like the imagery's, a plain
  * sentence such as synthetic heights, or null without a relief) and the
  * credits that came later (`extra`: the OSM map). A page renders it with

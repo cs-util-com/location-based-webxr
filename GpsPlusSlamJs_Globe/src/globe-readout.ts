@@ -1,5 +1,5 @@
 /**
- * The globe's distance readout (round-4 plan 2026-09-28-2105 DEC-GL4-5):
+ * The globe's distance readout:
  * the camera's altitude above the ellipsoid, and during the pin's dive the
  * distance to its target, as one line of text the owner can read on a
  * phone and name altitudes from ("the cloud fade should start at 12 km").
@@ -16,8 +16,8 @@ export const GLOBE_READOUT = {
    */
   intervalMs: 250,
   /**
-   * Below this altitude the line also names the height above the ground
-   * (round-4 plan 2026-10-11-0122 DEC-R4-1): there the two differ visibly
+   * Below this altitude the line also names the height above the ground:
+   * there the two differ visibly
    * (by 4 % over a 4 km mountain at 100 km); above it the extra words only
    * crowd a phone's bottom line.
    */
@@ -82,8 +82,8 @@ export function globeReadoutText({
 }
 
 /**
- * The continuous flight's landed line (round-4 plan DEC-R4-1; the R4b
- * milestone review, finding 2): "Arrived, 158 m above the ground." from
+ * The continuous flight's landed line: "Arrived, 158 m above the
+ * ground." from
  * the camera's height above the drawn ground under it (`aboveGroundM`,
  * the readout's number); "Arrived, 150 m above sea level." from its
  * `altitudeM` without a relief (`aboveGroundM` null), or once

@@ -1,7 +1,7 @@
 # globe-city-heights.ts
 
 - Purpose: the heights the globe's city stands on are the relief's own
-  source at the relief's zoom (globe city plan 2026-10-05-0040 §12.4 R13).
+  source at the relief's zoom.
   The source comes with each load instead of a template fixed in the
   worker: with a Mapterhorn relief the city otherwise stood on AWS heights,
   up to 12 m apart in towns (the G0 spikes). Moved out of the globe lab
@@ -23,8 +23,8 @@
   - One template, never a race between sources: the city reads the
     relief's SOURCE, at the source's global zoom (12), so a single
     template suffices for a source with gaps (Mapterhorn's fine zooms).
-  - **The city does not read exactly what the relief draws** (G1 review
-    L5). With Mapterhorn the relief draws z14 where a national model
+  - **The city does not read exactly what the relief draws**. With
+    Mapterhorn the relief draws z14 where a national model
     exists (z12 elsewhere), the city reads z12 everywhere. z12 is
     Copernicus GLO-30 resampled, z14 the national LiDAR model; the G0
     spikes put AWS 5-11 m off the national models in towns, and z12 of

@@ -18,8 +18,8 @@ metres per second.
   (the speed range, measured on a flight: about 4,800 km/s at 44,000 km,
   1.5 km/s at the landing); `driftMin` 0.2 and `driftMax` 6 box units per
   second; `tauMs` 200; `fullM` 2,000 km and `goneM` 300 km; `farFromM` 8,000 km,
-  `farToM` 30,000 km and `farShare` 0.5 (round-5 plan: the owner on r823
-  found the streaks a bit strong while the whole Earth is in view, which
+  `farToM` 30,000 km and `farShare` 0.5 (the streaks read a bit
+  strong while the whole Earth is in view, which
   it is above about 8,700 km at a 50 degree view); `fadeInShare`
   0.15; `nearFade` 0.05-0.15; `rimFrom` 0.85 and `rimTo` 0.95;
   `maxStepShare` 0.3.
@@ -33,8 +33,8 @@ metres per second.
 - `stepVelocity`'s `options`: `radialOnly` keeps only the motion toward or
   away from the centre, counted as far as the motion is radial (its share
   from `radialFrom` 0.8 to `radialTo` 0.95: a turn around the centre gives
-  exactly nothing, a tilt nothing, a zoom all of itself; round-4 plan
-  DEC-R4-4); a slowing velocity follows `releaseMs` (50) instead of `tauMs`
+  exactly nothing, a tilt nothing, a zoom all of itself); a slowing
+  velocity follows `releaseMs` (50) instead of `tauMs`
   (200), so the streaks are gone within about 0.43 s of the motion
   stopping (swept 40 / 50 / 60 / 120 ms; 60 keeps 22 % at half a second).
 - `speedShare(mps, range?)`: 0 up to `loMps`, 1 from `hiMps`, log-linear

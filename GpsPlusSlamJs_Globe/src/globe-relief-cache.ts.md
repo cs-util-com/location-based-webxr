@@ -26,7 +26,7 @@
     scaled by the tile-bytes ratio, so the cap holds the same NUMBER of
     tiles for every format. Phone 256 px is exactly 64/48 MiB; 512 px is
     about 2.36 times that (phone 151 MiB, desktop 604 MiB). The device
-    class is REQUIRED (G1 review M3): a default of "phone" put a desktop
+    class is REQUIRED: a default of "phone" put a desktop
     editor on the phone's budget without anyone choosing it. RangeError
     for a missing or unknown device class.
   - `checkReliefCacheBudget(budget)`: RangeError unless
@@ -74,8 +74,8 @@
       resolved by the next unload, does not. The room-latch alone never
       read stalled here.
   - A cache with room never reads stalled.
-  - **`stalled` is a signal G2 must ACT on, not only show** (G1 review
-    M3). A stalled relief draws a coarse tile under the camera while
+  - **`stalled` is a signal the app must ACT on, not only show**.
+    A stalled relief draws a coarse tile under the camera while
     picking still answers right (the G0 headline), so a line in a debug
     panel is not enough for the editor: on `stalled` it should raise the
     cap within what the device allows (or lower the mesh level, or drop
@@ -100,7 +100,7 @@
     relief refines by drawing-buffer pixels), mesh level 17 with the OSM
     map, Mapterhorn oblique at 1.7 m: 434 (against 241.7 at ratio 1, 1.8
     times), inside the 604 MiB desktop cap with about a quarter in hand
-    (G1 re-review item 2, 2026-10-18).
+    (measured 2026-10-18).
   - Not measured: 1,920 x 1,080 at ratio 2. Scaling its ratio-1 need
     (332.5) by the 1.8 above gives about 600 MiB, at the cap: **a stall
     is to be expected on large high-DPI windows** with Mapterhorn at mesh
@@ -130,7 +130,7 @@
       in hand for AWS (191) and more than half for Mapterhorn (242 of
       604); at 1,920 x 1,080 it holds Mapterhorn (333 of 604) but NOT AWS
       at mesh level 17 with the OSM map (270), a combination no app
-      plans (the denser mesh is for Mapterhorn). 192 MiB (the review's
+      plans (the denser mesh is for Mapterhorn). 192 MiB (a proposed
       floor) would sit AT the 800p AWS need (191); 320 MiB would also
       hold the 1080p AWS case but gives Mapterhorn 755 MiB.
     - the phone's 64 MiB is BELOW the need measured on a desktop canvas

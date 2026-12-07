@@ -1,7 +1,7 @@
 /**
- * Property tests for the meteor law (round-3 plan 2026-10-08-2345 F1).
+ * Property tests for the meteor law.
  * Why this file matters: the law must be continuous at the bend and end at
- * beta itself for every beta and landing (F1b, DEC-R3-9), its sweep must fall strictly with beta
+ * beta itself for every beta and landing, its sweep must fall strictly with beta
  * (the fit bisects on it), and the fit must never pass the asked beta nor
  * overshoot the arc it was given.
  */
@@ -43,7 +43,7 @@ describe("the meteor law's properties", () => {
     );
   });
 
-  // The F1b milestone review: the law jumped at exactly the asked beta (the
+  // The law jumped at exactly the asked beta (the
   // pure line there, the line plus an ease just above it), so the fit's
   // beta + 1e-4 flew a bend where a straight line was asked. It must be
   // continuous in beta at every altitude, the sweep with it.

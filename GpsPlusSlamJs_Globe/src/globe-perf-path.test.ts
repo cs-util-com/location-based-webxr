@@ -1,11 +1,11 @@
 /**
- * Why this test matters (frame-hitch plan 2026-10-03-2017 §4.2): the
+ * Why this test matters: the
  * recorder's runs compare only if every run flies the same altitudes. The
  * time-driven path (a real phone) zooms at a constant speed in the
  * logarithm of the altitude, down and back up, with a settle at each end;
  * the frame-stepped path (SwiftShader) takes a fixed step per FRAME, so a
  * 300 ms frame and a 7 ms frame see the same sequence; and it holds at the
- * plan's settle checkpoints. These laws are checked here, exactly, so a
+ * path's settle checkpoints. These laws are checked here, exactly, so a
  * run's altitudes are a function of time or frame index alone.
  */
 import fc from "fast-check";
@@ -24,7 +24,7 @@ import {
 } from "./globe-perf-path.js";
 
 describe("PERF_PLACES", () => {
-  it("are the plan's four places", () => {
+  it("are the four places", () => {
     expect(PERF_PLACES.map((p) => p.id)).toEqual([
       "ocean",
       "alps",
@@ -127,7 +127,7 @@ describe("perfStepPath, the frame-stepped path", () => {
   });
 });
 
-// Why this matters (§4.2, H5): the controls-driven mode feeds the zoom
+// Why this matters: the controls-driven mode feeds the zoom
 // through the controls' own wheel input, as a pinch or a wheel does, so the
 // zoom-point raycast a real zoom costs is counted. The wheel delta must
 // close on the path's altitude: under the library's far-zoom law
@@ -172,8 +172,8 @@ describe("perfWheelDeltaY, the controls-driven mode", () => {
 });
 
 // Why: the frame-stepped path holds at PERF_E_CHECK_KM for its one E
-// change, which the recorder times as the cost of a height step (perf plan
-// 2026-10-03-2017 H1). Outside the exaggeration's ramp (1 above 2,000 km,
+// change, which the recorder times as the cost of a height step. Outside
+// the exaggeration's ramp (1 above 2,000 km,
 // the near value from 20 km down) nothing would change there and the check
 // would time nothing.
 describe("PERF_E_CHECK_KM", () => {

@@ -72,13 +72,13 @@ export interface QrPerfInstrument {
   snapshot(): PipelineSnapshot;
   cornerOrder(): Record<number, RollBinTally>;
   /**
-   * The demo's fused pose after a lock (M3b b5), tallied for the report;
-   * `size` is the code's size state then (plan §30's switch log).
+   * The demo's fused pose after a lock, tallied for the report;
+   * `size` is the code's size state then (for the switch log).
    */
   onFused(result: QrFusedPose, size?: SizeState): void;
-  /** One NEW fused/motion evaluation's cost, ms (plan §30). */
+  /** One NEW fused/motion evaluation's cost, ms. */
   onFusedCost(ms: number): void;
-  /** The code's size from parallax beside its depth size, per lock (size consensus S2). */
+  /** The code's size from parallax beside its depth size, per lock. */
   onSize(sample: SizeSample): void;
   report(): string[];
   json(): string;
@@ -218,14 +218,14 @@ function pct(share: number): string {
   return `${Math.round(share * 100)}%`;
 }
 
-/** The chained corner order's audit and unsure runs (plan §42 S4). */
+/** The chained corner order's audit and unsure runs. */
 function chainLine(c: OrderChainSummary): string {
   const r = c.unsureRuns;
   const n = c.nativeRuns;
   return `corner order chain audit agree ${c.audit.agree} | disagree ${c.audit.disagree} | reject ${c.audit.reject} || unsure runs 1/2-4/5-8/9+ ${r.r1}/${r.r2to4}/${r.r5to8}/${r.r9plus} || native runs ${n.r1}/${n.r2to4}/${n.r5to8}/${n.r9plus}`;
 }
 
-/** Corner-order sources and the big jumps' classes (plan §39 F0b). */
+/** Corner-order sources and the big jumps' classes. */
 function orderLine(q: PoseQualitySummary): string {
   const o = q.orderSources;
   const b = q.bigJumps;
@@ -235,7 +235,7 @@ function orderLine(q: PoseQualitySummary): string {
   return `corner order: finder ${o.finder} | memory ${o.memory} | native ${o.native} | unknown ${o.unknown} || big jumps: relabel ${b.relabel}, other roll ${b.otherRoll}, normal change ${b.normalChange}${pairs ? ` (${pairs})` : ""}`;
 }
 
-/** The pose-quality lines (QR near-frontal pose plan 2026-09-23-2314, M1). */
+/** The pose-quality lines. */
 function poseLines(q: PoseQualitySummary): string[] {
   if (q.reprojectionPx.n === 0) {
     return [
@@ -279,7 +279,7 @@ export function createQrPerfInstrument(
   /** The text of the latest detection; the solve that follows is its frame's. */
   let lastText: string | null = null;
   const orderChain = createOrderChainTally();
-  /** The corner-order source of the detection `lastText` came from (plan §39 F0b). */
+  /** The corner-order source of the detection `lastText` came from. */
   let lastOrderSource: QrDetection["orderSource"];
 
   async function compareWithZxing(

@@ -33,7 +33,7 @@ function sample(over: Partial<PoseQualitySample> = {}): PoseQualitySample {
 
 describe("pose quality: orientation jumps", () => {
   // Why this test matters: the jump numbers are the phone-side before/after
-  // for the near-frontal pose fix (plan 2026-09-23-2314, M1); a jump must be
+  // for the near-frontal pose fix; a jump must be
   // the angle between CONSECUTIVE poses of the SAME code.
   it("measures the angle between consecutive poses of one code", () => {
     const q = createPoseQuality();
@@ -72,7 +72,7 @@ describe("pose quality: orientation jumps", () => {
   });
 });
 
-describe("pose quality: pairing rules (milestone review 2026-09-24, finding 10)", () => {
+describe("pose quality: pairing rules", () => {
   // Why this test matters: a code lost for half a minute and found again is
   // not a "jump" - the pose may truly differ, and counting it inflates the
   // before/after the phone test reads.
@@ -208,7 +208,7 @@ describe("pose quality invariants (deterministic grid)", () => {
   });
 });
 
-describe("pose quality: reprojection by code size on screen (plan §34 R2)", () => {
+describe("pose quality: reprojection by code size on screen", () => {
   // The single-frame 4 px reprojection gate is absolute too (it rejected
   // 130/200 solves in hand-held test E1); the report shows it per size band.
   it("groups the reprojection error by the corners' mean edge length", () => {
@@ -228,7 +228,7 @@ describe("pose quality: reprojection by code size on screen (plan §34 R2)", () 
   });
 });
 
-describe("pose quality: corner-order sources and big jumps (plan §39 F0b)", () => {
+describe("pose quality: corner-order sources and big jumps", () => {
   // Why these tests matter: the flip fix depends on WHAT the phone's flips
   // are - frames whose corner order was a fallback (memory / native), or
   // confidently wrong ones (finder) - and a big jump can also be the
@@ -273,7 +273,7 @@ describe("pose quality: corner-order sources and big jumps (plan §39 F0b)", () 
     });
   });
 
-  // Milestone review 2026-09-25 #6: a relabel rolls the code by a
+  // A relabel rolls the code by a
   // multiple of 90 deg; a 70 deg roll about the normal is a fast real roll
   // (or noise), and calling it a flip overstated the flips left.
   it("calls a roll about the normal a relabel only near 90 or 180 deg", () => {

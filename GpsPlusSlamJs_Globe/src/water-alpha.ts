@@ -1,6 +1,6 @@
 /**
- * The water alpha the fetch script writes into each imagery tile (round-4
- * plan 2026-09-28-2105 DEC-GL4-6): 0 on water, 255 on land. Water is where
+ * The water alpha the fetch script writes into each imagery tile: 0 on
+ * water, 255 on land. Water is where
  * GIBS's MODIS water mask (MOD44W, cut to the same tile) says water AND the
  * imagery itself shows dark sea. The mask alone marks the mixed pixel
  * between sea and bright land as water, and a whole texel of sand then
@@ -14,7 +14,7 @@
 /**
  * Water is darker than this in every channel (8-bit sRGB, the lossless
  * source's values). Blue Marble's open sea: brightest channel 99th
- * percentile 35; land: median 79 (research 2026-09-28-2129 §2.3). How much
+ * percentile 35; land: median 79. How much
  * of the mask's water it turns to land barely depends on it: 3.40-3.88 % at
  * 90-40 over levels 3-5, mostly bright sea ice beyond 55° (5.98 %, which
  * should not glint either), 0.48 % elsewhere.

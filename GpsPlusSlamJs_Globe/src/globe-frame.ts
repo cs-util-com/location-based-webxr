@@ -1,5 +1,5 @@
 /**
- * The globe's world frame (F2 plan 2026-10-03-1922 F2a, M3): a local frame
+ * The globe's world frame: a local frame
  * at the target, x east, y up and the origin on the ground there, so the
  * framework's sky, haze and cloud slab (which read the zenith from world y)
  * work below the band, and the camera's coordinates stay small near the
@@ -45,7 +45,7 @@ export const GLOBE_FRAME = Object.freeze({
 });
 
 /**
- * Where the world frame should move (volume-cloud plan §14): the camera's
+ * Where the world frame should move: the camera's
  * ground point `nadir` when it is further than `recentreDriftM` from the
  * frame's origin `frame` and the camera is below `recentreBelowM`, else
  * null (no frame: null). The distance is the chord between the two ground
@@ -122,8 +122,8 @@ const cityScale = new THREE.Matrix4();
  * Maps a city built in the Osm library's local frame at `target` (x east,
  * y up, z south, in its metres a degree, the AR core's ruler) to ECEF, into
  * `out`: the frame's inverse at the target, times a per-axis scale from the
- * ruler's metres to the true ellipsoid's there (globe city plan 2026-10-05-0040
- * §12.4 R2, §14 D-K7). The ruler is 0.1-0.2 % off the ellipsoid, which put a
+ * ruler's metres to the true ellipsoid's there. The ruler is 0.1-0.2 % off
+ * the ellipsoid, which put a
  * building 2.4 km out 3-4 m from the relief's point of the same latitude and
  * longitude; scaled, what remains is the flat frame's own error: about
  * 1.05 m at the window's corners on the equator, growing with tan(lat)

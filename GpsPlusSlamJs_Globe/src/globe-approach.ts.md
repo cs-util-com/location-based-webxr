@@ -1,7 +1,6 @@
 # globe-approach.ts
 
-- Purpose: the globe's approach (globe plan §7.6, round-5 plan
-  2026-10-01-0945 §3.1): the intro flight from the globe to the place
+- Purpose: the globe's approach: the intro flight from the globe to the place
   (spin, fly-in, hold), the user's take-over, and the pin's dive or
   continuous flight down to it, as one state machine that returns the
   camera's pose for each frame. Moved out of the globe lab

@@ -1,5 +1,5 @@
 /**
- * The relief's detail colour (globe round-5 F1): a grid of light factors
+ * The relief's detail colour: a grid of light factors
  * over a region (`globe-albedo`'s high-pass of the terrain lab's style B
  * against the imagery's footprint, computed by the lab), read by the
  * relief's tiles at each fragment's place and multiplied into the
@@ -15,8 +15,7 @@ export const GLOBE_DETAIL = Object.freeze({
   /**
    * The lab's ENU frame (the Osm library's `enuFrameAt`): metres a degree
    * of latitude, and of longitude at the equator (times cos(lat)). The AR
-   * core's numbers since 2026-10-06 (globe city plan 2026-10-05-0040 §14,
-   * D-K7; both were 111,320 before); they must equal the frame's or the
+   * core's numbers; they must equal the frame's or the
    * detail slides against the region it was baked for.
    */
   metresPerDegLat: 39_940_652.7422 / 360,

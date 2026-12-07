@@ -1,11 +1,11 @@
 /**
- * Why this test matters: the owner asked to land about 150 m above the
- * GROUND, not above sea level (round-4 plan 2026-10-11-0122 DEC-R4-1). The
+ * Why this test matters: a landing is about 150 m above the
+ * GROUND, not above sea level. The
  * flight treated its target as a point on the ellipsoid, so with the
  * ground at g a landing "g + 150 above the ellipsoid" looked at sea level
  * under the ground: at beta 30 over Lucerne's 435 m the view met the
  * ground about 750 m short, and above about 840 m of ground the target
- * left the frame (the cold review, §6 item 2). The target is now lifted to
+ * left the frame. The target is now lifted to
  * its ground (radius rs + g): the look-back, the law's landing and the
  * log-altitude law measure the 150 m from there. Swept over the ground
  * (0, 435, 1,000, 2,000 m) and the entry angle (20, 30, 45), the owner's
@@ -146,8 +146,8 @@ describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
         expect(Math.abs(height - (g + LANDING_M))).toBeLessThan(
           beta >= 30 ? 1 : 1.5,
         );
-        // The view's ray meets the target at its ground (the review's
-        // failure: 750 m short at 435 m and beta 30).
+        // The view's ray meets the target at its ground (the failure was
+        // 750 m short at 435 m and beta 30).
         expect(
           missM(end.position, forward(end.quaternion), groundPoint(g)),
         ).toBeLessThan(1);
@@ -193,7 +193,7 @@ describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
   }
 
   // WHY: before the lift the same link aimed at sea level: the positive
-  // control that the tests above can see the failure the review measured.
+  // control that the tests above can see the measured failure.
   it("aimed under the ground without the lift (the positive control)", () => {
     const start = meteorLinkStart(
       WGS84_ELLIPSOID,
@@ -348,7 +348,7 @@ function revised(
   };
 }
 
-// WHY (the cold review, §6 item 3): a late raise turns the view; the ground
+// WHY: a late raise turns the view; the ground
 // is read early so a revision is rare, and when the relief's own height
 // differs by more than the margin it goes through the replan path, never a
 // jump. Raise and lower (by 435, 165, 30 and 35 m), at four altitudes, two
@@ -395,7 +395,7 @@ describe("a revised ground replans, raise or lower, without a jump", () => {
   }
 });
 
-// WHY (the R4b milestone review, finding 1): a late RAISE found the camera
+// WHY: a late RAISE found the camera
 // at or under the new ground, or within the landing above it (a failed or
 // slow early read, then the relief's tile when the camera is already low):
 // the replanned path started 1 m over the lifted surface instead of at the

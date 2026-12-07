@@ -18,7 +18,7 @@ export const GLOBE_OSM = Object.freeze({
   fadeM: 300,
   /** Where the fade starts, as a share of `fadeM`. */
   fadeStartShare: 0.7,
-  /** The coarsest zoom asked for (the plan's z15). */
+  /** The coarsest zoom asked for (z15). */
   minZoom: 15,
   /** The ceiling on tile requests in any minute. */
   requestsPerMinute: 150,
@@ -29,7 +29,7 @@ export const GLOBE_OSM = Object.freeze({
   /**
    * On again only below this height (m) and this speed (m/s): a band
    * under the limits, so a camera near one does not switch the map (and
-   * its requests) every frame (G1 review L2). 20 m and 5 m/s: about a
+   * its requests) every frame. 20 m and 5 m/s: about a
    * tenth of each limit.
    */
   onBelowAboveGroundM: 180,

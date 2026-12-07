@@ -1,5 +1,5 @@
 /**
- * The motion trail's three.js view (QR near-frontal pose plan §26): a line
+ * The motion trail's three.js view: a line
  * through the trail's points, in the motion mode's colour. The points are
  * raw-WebXR positions like the QR pose, so the line rides the same
  * WEBXR_TO_NUE basis node the shared QR debug view uses under

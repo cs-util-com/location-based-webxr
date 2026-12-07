@@ -1,16 +1,14 @@
 /**
  * The heights the globe's city stands on: the relief's own source at the
- * relief's zoom (globe city plan 2026-10-05-0040 §12.4 R13), so the city and
- * the relief read the same numbers. Since G1 (tour editor plan
- * 2026-10-17-1816 §13, step 1d) the source is the relief's, passed in the
+ * relief's zoom, so the city and
+ * the relief read the same numbers. The source is the relief's, passed in the
  * load message, rather than a template fixed in the worker: with the
  * Mapterhorn relief the city still stood on AWS heights, up to 12 m apart
  * in towns (the G0 spikes).
  *
  * Pure, no imports: the lab's city worker loads it through the worker view
  * (`/w/globe/`), and `globe-city.ts` checks a template with it. Moved out of
- * the globe lab as a pure refactor (editor-on-the-full-globe plan, the
- * city slice).
+ * the globe lab as a pure refactor for the editor on the full globe.
  *
  * @see globe-city-heights.ts.md
  */

@@ -1,6 +1,6 @@
 /**
- * The clouds' drift by the camera's altitude (round-5 plan
- * 2026-10-12-0612 §9, DEC-R5-3): far out the far rate, nearer the ground a
+ * The clouds' drift by the camera's altitude: far out the far rate,
+ * nearer the ground a
  * ground speed proportional to the altitude (the same apparent speed at
  * every height), never below a calm wind; and the offset summed per frame,
  * so a changing rate never jumps the clouds.
@@ -29,7 +29,7 @@ const wrapped = (a: number) => ((a % TURN) + TURN) % TURN;
 describe("cloudDriftDegPerS", () => {
   // WHY (the owner on r826): with one rate the clouds felt too slow while
   // the whole Earth was in view and far too fast near the volumetric
-  // clouds. Far out the far rate holds, the owner's round-6 pick.
+  // clouds. Far out the far rate holds, as tuned.
   it("is the far rate at and above farM, the flight's start included", () => {
     const { farM } = GLOBE_CLOUD_DRIFT_LAW;
     expect(GLOBE_CLOUD_DRIFT_DEG_PER_S).toBe(0.375);

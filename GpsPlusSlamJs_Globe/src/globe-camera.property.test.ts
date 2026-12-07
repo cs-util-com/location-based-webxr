@@ -1,7 +1,7 @@
 /**
  * Why this test matters: while the intro drives the camera (the spin, the
- * turn, the pin's dive), the near and far planes follow the altitude
- * (round-2 plan 2026-09-26-2055 M3b). A near plane that is too far clips
+ * turn, the pin's dive), the near and far planes follow the altitude.
+ * A near plane that is too far clips
  * the ground the camera dives towards; a far plane that is too near clips
  * the visible Earth at its limb. Both are silent: the picture just has a
  * hole. So the planes are checked against the geometry itself, at random

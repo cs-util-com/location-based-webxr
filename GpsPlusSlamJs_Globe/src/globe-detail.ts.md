@@ -1,6 +1,6 @@
 # globe-detail.ts - the relief's detail colour
 
-- Purpose: globe round-5 F1. The relief's tiles (`globe-terrain.ts`) wear
+- Purpose: the relief's tiles (`globe-terrain.ts`) wear
   the globe's imagery. This module multiplies a detail factor into that
   colour: `globe-albedo`'s high-pass of the terrain lab's style B against
   the imagery's footprint, as a grid over a region. The terrain lab

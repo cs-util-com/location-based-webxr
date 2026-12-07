@@ -1,11 +1,11 @@
 /**
- * The `?qrperf` tally of the demo's fused QR pose (QR near-frontal pose plan
- * M3b b5, §25): per lock, whether the fused pose was stable, which rotation
+ * The `?qrperf` tally of the demo's fused QR pose: per lock, whether the
+ * fused pose was stable, which rotation
  * it carried (joint or the averaged fallback), how well the views fit, how
  * far the joint rotation sat from today's averaged one - and the STABLE fused
  * pose's own jumps and wall elevation (what the overlay shows), the frame
- * changes the demo saw, and the motion detector's readings (plan §26, §30;
- * `motion-tally.ts`). See fused-tally.ts.md.
+ * changes the demo saw, and the motion detector's readings
+ * (`motion-tally.ts`). See fused-tally.ts.md.
  */
 
 import {
@@ -39,14 +39,14 @@ export interface FusedTallySummary {
   locks: number;
   /**
    * Locks whose result's newest detection did not advance: the fused window
-   * did not read the new detection (since plan §54, a native frame of a
+   * did not read the new detection (a native frame of a
    * code whose order is known). Counted apart and nothing else - they would
    * add 0 deg jumps and duplicate motion readings.
    */
   reReads: number;
   /**
    * Locks (re-reads excluded) whose run had native entries ignored
-   * (`QrFusedPose.nativeIgnored` > 0, plan §57 #2): the rule at work inside
+   * (`QrFusedPose.nativeIgnored` > 0): the rule at work inside
    * a window, which `reReads` cannot see.
    */
   nativeIgnoredLocks: number;
@@ -65,7 +65,7 @@ export interface FusedTallySummary {
   deltaP50Deg: number | null;
   deltaP95Deg: number | null;
   /**
-   * The STABLE fused pose's own quality (what the overlay shows; plan §25):
+   * The STABLE fused pose's own quality (what the overlay shows):
    * jumps between consecutive stable results within 1 s of each other and in
    * one frame epoch, and the code normal's elevation - 0 for a code on a
    * vertical wall.
@@ -91,7 +91,7 @@ export interface FusedTallySummary {
   };
   /** The motion detector's readings (`motion-tally.ts`). */
   motion: MotionTallySummary;
-  /** Why locks were not stable (plan §34 R1/R2), per `notStableReason`. */
+  /** Why locks were not stable, per `notStableReason`. */
   notStable: {
     views: number;
     fit: number;
@@ -120,7 +120,7 @@ export function createFusedTally(): {
   summary(): FusedTallySummary;
 } {
   // Locks, re-reads, stable and the not-stable reasons: the framework's
-  // counting rule, shared with the TourViewer's readout (plan §66).
+  // counting rule, shared with the TourViewer's readout.
   const lockCounts = createFusedPoseTally();
   const counts = {
     joint: 0,
@@ -232,7 +232,7 @@ export function createFusedTally(): {
  * The fused window's gate needs this many views (the framework's default
  * `minViews`, which the demo uses). Fit and joint-vs-averaged are tallied
  * over such windows only: a motion-cut 1-view window or an early small one
- * fits trivially and would pull the percentiles down (b5 review #5).
+ * fits trivially and would pull the percentiles down.
  */
 const GATE_MIN_VIEWS = 5;
 

@@ -1,14 +1,13 @@
 /**
  * Why this test matters: the globe's pin is an async button (CLAUDE.md's
- * async-feedback rule; round-2 plan 2026-09-26-2055 M3g). A GPS fix takes
+ * async-feedback rule). A GPS fix takes
  * seconds and the dive 15 s more, so the button must say what is happening
  * at every step, must let a press cancel the wait for the fix (a browser
  * can leave the request pending) and stop the flight, and must come back
  * to idle after any failure and after the landing: a pin stuck on
  * "Finding you..." is the one outcome worse than an error message.
  *
- * Since the page hand-over was removed (globe city plan 2026-10-05-0040
- * §12.5 C6, the owner's D-K3: the dive lands in the globe's own city), the
+ * The dive lands in the globe's own city, so the
  * flight's only end is the landing (`held`), and the machine has no phase
  * that waits for the page to leave or for the user to come back from
  * OsmDemo. Deleted with it, each with what replaces it: "runs the granted
@@ -132,7 +131,7 @@ describe("globePinView", () => {
   });
 });
 
-// WHY (continuous-flight plan CF3, cold review finding 8): with the
+// WHY: with the
 // continuous flight (`flight=2`) the camera moves from the press, holding
 // above the band while the fix is found, so a touch on the globe cancels in
 // every moving phase, locating included, and the label says the camera is

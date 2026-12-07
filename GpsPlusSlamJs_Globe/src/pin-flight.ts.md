@@ -3,9 +3,7 @@
 The pin's flight from the press to the landing. It is pure, and it is driven
 by events and frames.
 
-Source: continuous-flight plan
-the globe continuous flight plan,
-CF3. It builds on `flight-path.ts` and `flight-replan.ts`.
+It builds on `flight-path.ts` and `flight-replan.ts`.
 
 ## Purpose
 
@@ -24,14 +22,13 @@ The owner's decisions that this module puts into practice:
     clock is gated.
   - The clock never carries the camera down through `commitM` (about
     100 km) before the data is ready. The gate is where the path comes down
-    through it from above; a press already below it has no gate (CF3 review
-    finding 7: a gate at the start froze the camera).
+    through it from above; a press already below it has no gate (a gate
+    at the start froze the camera).
   - The data opens the gate: the rate climbs to 1 with `rateLagMs`, so a
     camera stretched slow crosses the gate still accelerating. Once
     released nothing changes the speed with data.
-- **DEC-CF-6** (owner, after the CF3 milestone review measured a stop at
-  about 110 km when the data took longer than the flight): predict and
-  stretch.
+- **Predict and stretch** (a stop was measured at about 110 km when the
+  data took longer than the flight).
   - The data's time left is `assumedDataMs` (45 s) less the time since it
     started (its fix or link), and once that has run out, half again as
     long as it has taken. Partial progress is not extrapolated (DEC-FR2-9,
@@ -48,18 +45,17 @@ The owner's decisions that this module puts into practice:
     reaches the gate about 1.15 x it after the data started. At 55 s that
     is after the 60 s cap, so it never waits at the gate, whatever the data
     takes (tested over four progress shapes, 20-90 s, from 65,000, 43,600
-    and 10,100 km); later data is released by the cap. The R2 milestone
-    review measured 45 s waiting about 5.5 s for data of 55 s or more.
+    and 10,100 km); later data is released by the cap. 45 s was
+    measured waiting about 5.5 s for data of 55 s or more.
 - **DEC-CF-5.** `safetyCapMs` (60 s) after the press, the gate opens
   regardless.
 - **Cancelling.** A touch cancels in every moving phase, a failed hold
-  still moving included (CF3 review finding 6), because the camera belongs
+  still moving included, because the camera belongs
   to the controls.
 - **The data's progress** belongs to the target: none is taken while
-  holding, and a fix starts its own from nothing (CF3 review finding 9).
+  holding, and a fix starts its own from nothing.
 - **The hold** sits over where the camera looks: its view's ray against
-  the surface under it, or straight down when it looks past the Earth
-  (CF3 review finding 10).
+  the surface under it, or straight down when it looks past the Earth.
 
 ## Public API
 
@@ -78,7 +74,7 @@ The owner's decisions that this module puts into practice:
 - `pinProgress(pin, nowMs, progress)`: the data's progress, ratcheted. At 1
   the gate opens.
 - `pinLanding(pin, nowMs, landingM)`: a new landing (the target's height
-  tile arrived and the floor rose, cold review finding 11) replans the
+  tile arrived and the floor rose) replans the
   flight to it while approaching or descending (a CF2 replan; the gate is
   found again). RangeError for a landing that is not positive.
 - `pinRetarget(pin, nowMs, target, groundM = pin.groundM)`: a new target
@@ -104,7 +100,7 @@ quaternion }`), for a page that cuts straight there (reduced motion);
   `failed`, `cancelled`.
   - A flight whose path never comes down through `commitM` has no gate
     and is `descending` from the start: nothing waits for its data, so it
-    reports `landed` when it lands (PR #560 review); so is a flight whose
+    reports `landed` when it lands; so is a flight whose
     new landing (`pinLanding`) removes its gate, at once.
 
 ## How it works
@@ -119,7 +115,7 @@ quaternion }`), for a page that cuts straight there (reduced motion);
   - while approaching, DEC-CF-6's stretch, never below the highest it has
     reached (`paceFloor`), times smoothstep(time to the gate / the ease
     zone); the clock never passes a closed gate, even in one long frame.
-- **DEC-FR2-9** (round-2 plan 2026-10-07-2350 §8; the owner saw "fast, then
+- **The pace** (a flight once looked "fast, then
   a stop, then slow", measured in the browser as the rate following the
   data's lumpy progress: 0.5, 0.14, 0.78, 0.27, 1):
   - a press that knows its target starts at its stretch, not at the cold
@@ -134,14 +130,14 @@ quaternion }`), for a page that cuts straight there (reduced motion);
     0.1-0.2), so the pace does not brake at the fix (0.5 braked by about
     3x). The camera's speed holds at a fix too, near or far, from 10,100,
     5,000 or 3,000 km (at least 0.9 of the speed before; 0.95 worst
-    measured): on the round-2 travel curve the turn is part of the path.
-    On CF1's path it dipped to 0.18-0.85 (R2 milestone review).
+    measured): on the travel curve the turn is part of the path.
+    On the earlier path it dipped to 0.18-0.85.
     The hold is slow: about 80 s to 2,000 km; a failed hold finishes at full
     pace;
   - a press whose data is already in starts at full pace.
 - The gate is the flight time where the path first comes down through
   `commitM` from above (a 256-sample scan, then bisection), or none.
-- Not `flight-pace`'s `stepPace`, which the plan's CF3 named: it paces
+- Not `flight-pace`'s `stepPace`: it paces
   one fixed path as a fraction, and this clock spans replans and a
   prediction. The lag integration is the same in form.
 - Why one path and no replan for the data: a replan from a commit point
@@ -187,7 +183,7 @@ before the landing angle option existed, and omitting it equal to its
 default), `pin-flight-meteor-entry.test.ts` (the shallow entry that lands
 steep, the retarget, `pinEnd`).
 
-## The meteor (round-3 plan 2026-10-08-2345, F1 and F1b)
+## The meteor
 
 `pressPin` takes `meteorDeg` (default 90, R1). The hold keeps its vertical
 law. At the first plan to a target the flight takes the asked beta when
@@ -197,14 +193,13 @@ its own place: the arc is about 0, so R1, backing off no more than R1's
 own dive track). Every flight of a meteor press lands at the asked angle
 (`meteorLandDeg`, DEC-R3-12): a fitted steeper line and R1 ease to it below
 the bend. The chosen beta is kept on the pin (`meteorDeg`) and by every
-replan. A "full meteor" over the press's own place was tried and removed
-(the milestone review).
+replan. A "full meteor" over the press's own place was tried and removed.
 
 `meteorLinkStart(ellipsoid, target, from, fromAltitudeM, landingM,
 meteorDeg)`: where a link starts, ON its line and looking along it (the
 path's own view: the flight never turns the camera to its line). Placed by
 its arc from the target: the line's sweep (0.01 % more) plus the landing's
-look-back at beta, at the target's radius (the plan review: the start's
+look-back at beta, at the target's radius (the start's
 own radius left it 0.2-0.5 degrees off on WGS84). Returns a `FlightStart`
 with its `position` (the lab places its camera there).
 
@@ -231,7 +226,7 @@ first for the whole flight (beta 15-45, landings 1-5 km, from the south and
 from the north), and a press landing at the asked angle whatever line it
 fits (its own place, 300 km, 1,500 km; asked 30 and 45).
 
-## The pace's lag (round-3 plan 2026-10-08-2345 §21; the owner on r810)
+## The pace's lag
 
 "A meteor, not a spaceship": when the data is in or the gate opens, the
 clock's rate goes from its stretched pace to full pace. `pressPin`'s
@@ -256,7 +251,7 @@ meteor sweeps (`pin-flight-meteor-entry.test.ts` and the editor's
 `globe-approach-meteor.test.ts`) bound the camera's speed from one frame
 to the next over the whole flight below 1.08 (measured worst 1.065).
 
-## The landing above the ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
+## The landing above the ground
 
 - `PinFlight.groundM`: the target's ground above the ellipsoid (0 until
   one is known); `landingM` is above it. Every flight to the target is
@@ -294,7 +289,7 @@ to the next over the whole flight below 1.08 (measured worst 1.065).
     over the NEW ground and the raise is at most
     `PIN_FLIGHT.raisePerHeight` (6) x that height; otherwise `pinGround`
     changes nothing (the per-frame clearance keeps the camera over the
-    drawn ground). The R4b milestone review found the raise unguarded: with
+    drawn ground). The raise was once unguarded: with
     the camera at, under or within about 60 m of the new ground the
     replanned path started 1 m over the lifted surface (`startView`'s
     floor) instead of at the camera, and the view flipped by 135-180

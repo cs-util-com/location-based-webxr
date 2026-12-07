@@ -1,12 +1,12 @@
 # globe-perf-path.ts - the frame-hitch recorder's flight paths
 
-- Purpose: globe zoom frame-hitch plan 2026-10-03-2017 §4.2. The
+- Purpose: the
   recorder's runs compare only if every run flies the same altitudes, so
   a run's altitude is a function of its time (the time-driven zoom, for a
   real GPU) or of its frame index (the frame-stepped zoom, for
   SwiftShader) alone.
 - Public API:
-  - `PERF_PLACES`: the plan's four places:
+  - `PERF_PLACES`: the four places:
     - `ocean` 0 N 160 W;
     - `alps` 46.5 N 9.0 E;
     - `pole` 82 N 40 W;

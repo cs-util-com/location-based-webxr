@@ -144,7 +144,7 @@
     sample above the ground and the first loaded one at or below it, so a
     crossing inside an unloaded stretch is still found, within that
     stretch (the bisection stops at its first unloaded midpoint and
-    returns the loaded end at or below the ground; G1 review L3: the
+    returns the loaded end at or below the ground; the
     first version needed two loaded samples in a row and missed it).
   - An unloaded start followed by a loaded sample at or below the ground
     is no hit, never a crossing: nothing says the ray was ever above it.

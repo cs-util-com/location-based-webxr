@@ -1,6 +1,5 @@
 /**
- * The globe's stars (round-2 plan 2026-09-26-2055 M3d, owner decision
- * 2026-09-27 on Q2: "procedural stars for now"). PROCEDURAL, not a
+ * The globe's stars. PROCEDURAL, not a
  * catalogue: no star catalogue with a clearly public-domain or
  * attribution-only licence was found, so the field is generated in code
  * from a seed (nothing is added to the committed assets). It is a
@@ -23,8 +22,7 @@ export const GLOBE_STARS = {
   /** The brightest star generated (the real sky's brightest is -1.46). */
   brightestMag: -1.5,
   /**
-   * The faintest limit a field can be generated to (the lab's slider): 9,
-   * the owner's wish (round-4 plan 2026-09-28-2105 DEC-GL4-2; 7.5 before).
+   * The faintest limit a field can be generated to (the lab's slider): 9.
    * About 89,000 stars on this count law.
    */
   maxMagLimit: 9,
@@ -58,7 +56,7 @@ export interface StarField {
 }
 
 /**
- * A field packed for the GPU (round-4 plan DEC-GL4-2): 6 bytes a star
+ * A field packed for the GPU: 6 bytes a star
  * instead of 28, sorted brightest first, so a draw range can stop at the
  * magnitude limit.
  * - `octahedral`: the direction as two signed, normalised 16-bit values

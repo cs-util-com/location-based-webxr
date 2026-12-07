@@ -1,5 +1,5 @@
 /**
- * Properties of the fly-in (round-5 plan 2026-10-01-0945 §3.1, §5).
+ * Properties of the fly-in.
  *
  * Why this test matters: the intro meets every place and every time of day
  * (the sun anywhere), so its invariants are checked over random targets,
@@ -95,7 +95,7 @@ describe("introCameraPose, at any moment", () => {
   });
 });
 
-// Why (review 2026-10-01-2124 Major 2): whatever the time of day and
+// Why: whatever the time of day and
 // wherever the position arrives from, the fly-in starts where the spin
 // was and settles within the cap of the target, never farther.
 describe("flyInStart, over any spin, target, sun and cap", () => {

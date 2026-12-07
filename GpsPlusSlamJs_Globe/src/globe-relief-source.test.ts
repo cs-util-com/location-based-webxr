@@ -1,6 +1,5 @@
 /**
- * The relief's height sources (tour editor plan 2026-10-17-1816 §13, G1
- * step 2; G0 spikes Q1).
+ * The relief's height sources.
  *
  * Why this test matters: Mapterhorn is the relief the 3D editor needs (its
  * data within 0.5 m of the national LiDAR models at 96-100 % of points,
@@ -50,10 +49,10 @@ describe("the relief sources", () => {
   });
 
   // Why: the credit the brief names, with the link Mapterhorn's own
-  // TileJSON gives, and (G1 review L1) the line of the source it draws
+  // TileJSON gives, and the line of the source it draws
   // from everywhere, Copernicus GLO-30, in its licence's own words
   // (Mapterhorn's attribution list, read 2026-10-18). Where Mapterhorn
-  // answers 404 it draws its own ancestor (G1 review M2): no second
+  // answers 404 it draws its own ancestor: no second
   // source, so no second source's credit.
   it("describes Mapterhorn: 512 px, z14, its own ancestor where it answers 404, credited with Copernicus", () => {
     const m = mapterhornRelief(MAPTERHORN);
@@ -102,7 +101,7 @@ describe("the relief sources", () => {
 describe("reliefTerrainOptions", () => {
   // Why: createGlobeTerrain takes plain options; the source decides them,
   // so an app cannot pair Mapterhorn's url with AWS's tile size, nor a
-  // 512 px source with the 256 px cache budget (G1 review M1: set up the
+  // 512 px source with the 256 px cache budget (set up the
   // obvious way, Mapterhorn stalled again in a 64 MiB cache). The device
   // class is the app's to name; there is no default (M3).
   it("gives createGlobeTerrain the source's url, zoom, tile size, fallback and cache budget", () => {

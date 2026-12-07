@@ -50,7 +50,7 @@ is the one recorded exception, contained in this private package:
   `pbf`, `resolve-protobuf-schema`, `protocol-buffers-schema`,
   `pmtiles`, `fflate`. The page never loads them: they sit behind dynamic
   `import()` in the vector-tile plugins;
-- Apache-2.0 §4(a): its build chunks carry no licence header, so the
+- Apache-2.0, section 4(a): its build chunks carry no licence header, so the
   look-dev deploy ships `LICENSE` beside them (the route's `notice`).
 
 ## The imagery
@@ -92,8 +92,7 @@ applies.
 ## The 3D editor's building blocks (G1)
 
 `src/globe-editor.ts` is the one module an app imports for the tour
-editor's globe (tour editor plan 2026-10-17-1816 §13, in the private
-repo's docs): the relief with a tile size, a cache budget per tile format
+editor's globe: the relief with a tile size, a cache budget per tile format
 and device class (the app names the class; there is no default) that
 reports a stall, and Mapterhorn as a source drawing its own nearest
 ancestor where it answers 404, credited with Copernicus GLO-30

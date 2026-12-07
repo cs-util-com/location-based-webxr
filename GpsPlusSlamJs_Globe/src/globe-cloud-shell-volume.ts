@@ -1,15 +1,14 @@
 /**
- * The spherical cloud volume's arithmetic (round-4 plan 2026-10-11-0122,
- * R4d / V1; DEC-R4-5 as reconciled with DEC-R3-6 in that plan's §6 item
- * 8): ONE ray-marched pass over a cloud shell around the Earth, from about
+ * The spherical cloud volume's arithmetic: ONE ray-marched pass over a
+ * cloud shell around the Earth, from about
  * 700 km down to the slab's ceiling, whose parameters move with the
  * altitude, so the owner's "layers at 700 / 200 / 30 km" are its parameter
  * sets along the descent. Between two stations two fields of fixed cell
  * scales are mixed, weighted so their squares sum to 1 (the spread and the
  * opacity kept, no dip); a cell scale that slid with the altitude moved the
  * clouds by tens of km per percent of descent. The mix still morphs one
- * pattern into the other over each band (R4d milestone review, finding 3:
- * a departure from DEC-R3-6's "one field" the owner judges by eye).
+ * pattern into the other over each band (a departure from a single
+ * field, judged by eye).
  *
  * - `cloudShellVolumeLaw`: the pass's parameters at an altitude, each
  *   interpolated between the stations by a smoothstep in the altitude's
@@ -347,7 +346,7 @@ function assertCascade(
 }
 
 /**
- * The shell's noise along the descent (round-5 plan 2026-10-12-0612 C2):
+ * The shell's noise along the descent:
  * `fields` + 1 fields from `topKm` down to `bottomKm`, each at a fixed
  * cell scale (falling geometrically from `topScale` to 1) and its own
  * lattice offset (decorrelated), the last the slab's own field (scale 1,
@@ -399,8 +398,8 @@ export function cloudShellNoiseCascade(
 }
 
 /**
- * The law's stations from a page's knobs (R4d milestone review, findings 9
- * and 11): the top where `topKm` puts it with the knobs' cell scale,
+ * The law's stations from a page's knobs: the top where `topKm` puts it
+ * with the knobs' cell scale,
  * thickness and noise share, the middle at `midKm` with their square
  * roots, and the bottom (the slab's own set) at the slab's ceiling or the
  * module's 30 km, whichever is higher, so from the ceiling down the shell
@@ -449,8 +448,7 @@ export function cloudShellStationsFor(knobs: {
 }
 
 /**
- * The shell's weight at one pixel in its mix with the slab (R4d milestone
- * review, finding 1; round-5 plan 2026-10-12-0612): `shellIn` x (1 -
+ * The shell's weight at one pixel in its mix with the slab: `shellIn` x (1 -
  * `slab` x r), r = min(1, `slabAlpha` / `shellAlpha`), the share of the
  * shell's cloud the slab draws at this pixel (1 where the shell draws
  * none). Where the two draw the same cloud this is the hand-over's 1 -
@@ -479,8 +477,8 @@ export function cloudShellPixelWeight(input: {
 }
 
 /**
- * The shadows' strengths (the cloud-shadows plan 2026-10-13-1951, M2 and
- * M1): the shell's own shadow, from the clouds it draws, at `strength`
+ * The shadows' strengths: the shell's own shadow, from the clouds it
+ * draws, at `strength`
  * times its fade-in `shellIn`, all the way to the ground (the owner,
  * 2026-10-14: shadows at every height). At its bottom station the shell's
  * field is the slab's own and its deck the slab's flat one inside the disc
@@ -507,7 +505,7 @@ export function cloudShellShadowStrengths(input: {
 }
 
 /**
- * The persistent high layer (round-5 plan §11, DEC-R5-6, the owner's A): a
+ * The persistent high layer: a
  * thin coarse deck well above the clouds, present at every altitude the
  * shell draws, so clouds sit over clouds. `altitudeKm` its middle over the
  * ground; `cellScale` its one field's cells over the slab's; `offsetCells`

@@ -8,7 +8,7 @@
  * tile). So the patch is checked on copies of three's REAL shader source,
  * each anchor exactly once, a missing one refused by name, and the tile
  * material is checked to carry no texture but its own map. The cloud drift
- * (round-2 plan 2026-09-26-2055 M3f) moves only the clouds: its offset must
+ * moves only the clouds: its offset must
  * reach the cloud sample and nothing else, and the clock-to-offset mapping
  * must stay exact at today's epoch milliseconds.
  */
@@ -101,16 +101,16 @@ describe("createGlobeSurfaceUniforms", () => {
     expect(u.uClouds.value).toBe(t.clouds);
     // The water is the tiles' alpha now, not a map (DEC-GL4-6).
     expect("uWater" in u).toBe(false);
-    // The clouds through the B-spline by default (round-3 plan M1).
+    // The clouds through the B-spline by default.
     expect(u.uCloudCubic.value).toBe(1);
     expect(u.uSunEcef.value.length()).toBeCloseTo(1, 12);
     expect(u.uNightGain.value).toBe(GLOBE_SURFACE_TUNING.nightGain);
-    // The owner's night lights (round-4 plan DEC-GL4-1).
+    // The tuned night lights.
     expect(GLOBE_SURFACE_TUNING.nightGain).toBe(0.7);
     expect(u.uWaterRoughness.value).toBe(GLOBE_SURFACE_TUNING.waterRoughness);
     expect(u.uCloudOpacity.value).toBe(GLOBE_SURFACE_TUNING.cloudOpacity);
     expect(u.uCloudLonOffset.value).toBe(0);
-    // The reference image's looks (round-4 plan DEC-GL4-8): off by default.
+    // The reference image's looks: off by default.
     expect(u.uGrade.value).toBe(0);
     expect(u.uCloudRelief.value).toBe(0);
     expect(u.uTwilight.value).toBe(0);
@@ -187,10 +187,10 @@ describe("patchGlobeSurfaceShader", () => {
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     expect(fs).toContain("fract( globeU + 0.5 )");
-    // The night map and the first look's two halves (round-2 plan
-    // DEC-FR2-6) directly, the clouds and the clouds again for the shadow
-    // on the ground (round-6 plan G6-2) through the B-spline's taps (round-3
-    // plan M1), every one with the seam fix's gradients.
+    // The night map and the first look's two halves
+    // directly, the clouds and the clouds again for the shadow
+    // on the ground through the B-spline's taps,
+    // every one with the seam fix's gradients.
     expect(count(fs, "textureGrad(")).toBe(
       3 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
     );
@@ -206,13 +206,13 @@ describe("patchGlobeSurfaceShader", () => {
     // The cloud sample is shifted west by the offset (radians to turns),
     // with the SAME gradients as the other maps: the shift is continuous,
     // so the repeat-wrapped cloud map has no seam of its own.
-    // Read through the B-spline (round-3 plan 2026-10-08-2345 M1: a
-    // bilinear read drew the texel grid at 3,000 km).
+    // Read through the B-spline (a bilinear read drew the texel grid at
+    // 3,000 km).
     expect(fs).toContain(
       "globeCloudCubic( uClouds, globeUv - vec2( uCloudLonOffset * 0.15915494309189535, 0.0 ), globeDx, globeDy )",
     );
     // The declaration, the clouds' sample, and the shadow's sample of the
-    // same drifting clouds (round-6 plan G6-2).
+    // same drifting clouds.
     expect(count(fs, "uCloudLonOffset")).toBe(3);
     // Both reads through the B-spline, none around it.
     expect(count(fs, "globeCloudCubic( uClouds,")).toBe(2);
@@ -221,9 +221,9 @@ describe("patchGlobeSurfaceShader", () => {
     expect(fs).toContain("textureGrad( uNight, globeUv, globeDx, globeDy )");
   });
 
-  // Why (round-4 plan 2026-09-28-2105 DEC-GL4-6): the 2048 px global mask
+  // Why: the 2048 px global mask
   // (about 20 km a pixel) put the water's low roughness, and with it the
-  // sun's glint, onto the land beside every coast: the owner's bright line.
+  // sun's glint, onto the land beside every coast: a bright line.
   // The imagery tiles now carry the mask in their alpha, at the imagery's
   // resolution; the patch reads it from the tile's colour BEFORE anything
   // else uses the alpha, and sets it back to opaque, so no tile turns
@@ -247,7 +247,7 @@ describe("patchGlobeSurfaceShader", () => {
     );
   });
 
-  // Why (round-4 plan 2026-09-28-2105 DEC-GL4-8): the reference image's
+  // Why: the reference image's
   // blue grade, its shaded clouds and its soft blue-grey night with warm
   // lights are each one uniform, 0 by default, so the owner compares each
   // against its own OFF. A term multiplied by its switch everywhere it acts
@@ -261,7 +261,7 @@ describe("patchGlobeSurfaceShader", () => {
       expect(count(fs, `uniform float ${name};`)).toBe(1);
     }
     expect(fs).toContain("uGrade * 0.7");
-    // Review m4: the sun on screen comes from the WORLD-space sun (the
+    // The sun on screen comes from the WORLD-space sun (the
     // view matrix maps world directions), not from the ECEF one.
     expect(fs).toContain("viewMatrix * vec4( uSunWorld, 0.0 )");
     expect(fs).not.toContain("viewMatrix * vec4( uSunEcef, 0.0 )");
@@ -272,7 +272,7 @@ describe("patchGlobeSurfaceShader", () => {
     expect(fs).toContain("globeCloud * uCloudOpacity");
   });
 
-  // Why (DEC-GL5-11; review 2026-10-03-1835 major 2): the relief takes the
+  // Why: the relief takes the
   // sky's fill at a low sun (the share of the light that is not direct,
   // times the sky level). The globe's own tiles take it only as far as the
   // relief has the pixels (the band's share), so the approved globe look
@@ -318,7 +318,7 @@ describe("patchGlobeSurfaceShader", () => {
     expect(at("float globeNdl =")).toBeLessThan(at("skyLevelOf( globeNdl"));
   });
 
-  // Why (review 2026-10-03-1835 minor 10): without a relief the band's
+  // Why: without a relief the band's
   // discard and the fill are not compiled into the globe's shader at all:
   // every viewer of the plain globe draws exactly the program from before
   // the relief. A page with a relief asks for the band (GLOBE_BAND), and
@@ -329,7 +329,7 @@ describe("patchGlobeSurfaceShader", () => {
     patchGlobeSurfaceShader(plain, uniforms);
     expect(plain.fragmentShader).not.toContain("#define GLOBE_BAND");
     // The sky fill's guard, and the discard's (which a page whose globe
-    // fills the relief's gaps also leaves out, round-6 plan G6-1).
+    // fills the relief's gaps also leaves out).
     const guard = "#if defined( GLOBE_BAND ) || GLOBE_FADE_SIDE == 1";
     const fadeGuard =
       "#if ( defined( GLOBE_BAND ) && !defined( GLOBE_FILL ) ) || GLOBE_FADE_SIDE == 1";
@@ -351,7 +351,7 @@ describe("patchGlobeSurfaceShader", () => {
     expect(compiled.fragmentShader.startsWith("#define GLOBE_BAND")).toBe(true);
   });
 
-  // Why (one-scene plan §3.2; F1): in the altitude band the globe's own
+  // Why: in the altitude band the globe's own
   // tiles and the relief's tiles both draw, and each pixel must go to
   // exactly one of them: a dither threshold against the relief's share,
   // the globe keeping the pixels at or above it and the relief (its tiles
@@ -378,7 +378,7 @@ describe("patchGlobeSurfaceShader", () => {
     );
   });
 
-  // Why (round-6 plan G6-1, the stencil fill): where the globe fills the
+  // Why (the stencil fill): where the globe fills the
   // relief's gaps it never discards, and a discard in a shader turns off the
   // GPU's early depth and stencil tests, so the globe's whole shader would
   // run for every pixel the stencil then rejects (measured x1.68 a frame at
@@ -497,12 +497,11 @@ describe("cloudLonOffsetRad", () => {
     expect(cloudLonOffsetRad(-90_000, 1)).toBeCloseTo((3 * Math.PI) / 2, 12);
     expect(cloudLonOffsetRad(Date.parse("2026-03-20T12:00:00Z"), 0)).toBe(0);
     expect(GLOBE_CLOUD_DRIFT_DEG_PER_S).toBeGreaterThan(0);
-    // The owner's speed (round-6 plan 2026-10-04-1050 DEC-G6-5): 0.75 x
-    // the 0.5 degree a second before, which read a little too fast; then a
-    // quarter of that (round-5 plan 2026-10-12-0612, on r823: "a quarter
-    // is enough, maybe even less; it looks hectic"); then back, as the far
-    // rate only, the drift falling with the altitude below 20,000 km (§9,
-    // on r826: far out too slow, close to the clouds too fast).
+    // The speed: 0.75 x the 0.5 degree a second before, which read a
+    // little too fast; then a quarter of that (it looked hectic); then
+    // back, as the far rate only, the drift falling with the altitude
+    // below 20,000 km (one rate was too slow far out and too fast close
+    // to the clouds).
     expect(GLOBE_CLOUD_DRIFT_DEG_PER_S).toBe(0.375);
   });
 
@@ -578,8 +577,8 @@ describe("globeFadeKeeps, the shader's dither split", () => {
   });
 });
 
-// Why (round-6 plan 2026-10-04-1050 G6-2, DEC-G6-3/4): the owner saw the
-// relief turn into a black-and-white relief under a passing cloud, and the
+// Why: the relief turned into a black-and-white relief under a passing
+// cloud, and the
 // clouds glued to the ground at a flat view: the clouds were painted into
 // the ground's diffuse colour. A page that draws the clouds as their own
 // shell above the ground turns the painting off (uCloudInSurface 0); the
@@ -627,7 +626,7 @@ describe("the clouds in the surface or on their own shell", () => {
   });
 
   it("keeps the program key in step with the shader", () => {
-    // v12: the clouds through the B-spline (round-3 plan M1).
+    // v12: the clouds through the B-spline.
     expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v13");
   });
 });

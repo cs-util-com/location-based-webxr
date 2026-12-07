@@ -1,5 +1,5 @@
 /**
- * The sky hand-over's arithmetic (globe F2 plan 2026-10-03-1922, F2b): the
+ * The sky hand-over's arithmetic: the
  * numbers the descent from space to the ground swaps the space pass's sky
  * for the framework's ground sky with. Pure functions, no imports beyond
  * the ease, so the lab and its tests read the same values.

@@ -1,9 +1,9 @@
 /**
- * Why this test matters (frame-hitch plan 2026-10-03-2017 §4.4, §4.3): the
+ * Why this test matters: the
  * sweep runs once on a phone and its one export is pasted, so the cell
- * list must be exactly the plan's: `quick` the four places at the default
+ * list must be exactly this: `quick` the four places at the default
  * speed, three repeats each, and its first cell again at the end (the heat
- * check, §4.1); `full` adds the Alps varied ONE factor at a time around the
+ * check); `full` adds the Alps varied ONE factor at a time around the
  * defaults, three repeats each. The time estimate shown before Run must
  * follow from the same list, so it cannot drift from what runs.
  */
@@ -43,7 +43,7 @@ describe("perfSweepCells", () => {
       1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3,
     ]);
     for (const c of cells) expect(differing(c, PERF_DEFAULT_CELL)).toEqual([]);
-    // Why (§4.2, H5): one run at the Alps zooms through the controls' own
+    // Why: one run at the Alps zooms through the controls' own
     // wheel input, so the export shows the zoom-point raycasts a pinch
     // costs; every other cell places the camera, so runs compare.
     expect(cells.map((c) => c.drive)).toEqual([
@@ -94,7 +94,7 @@ describe("perfSweepCells", () => {
     for (const c of [...perfSweepCells("quick"), ...perfSweepCells("full")]) {
       expect(c.hooks).toBe(true);
     }
-    // Why (§4.1, its own cost): three runs with the recorder's hooks off
+    // Why (its own cost): three runs with the recorder's hooks off
     // against three with them on, in one page load, at one place and the
     // defaults; alternating, so a phone warming over the six runs weighs
     // on both kinds alike.
@@ -128,10 +128,10 @@ describe("perfSweepEstimateMs", () => {
     );
     const estimate = perfSweepEstimateMs(quick);
     expect(estimate).toBeGreaterThan(zoom);
-    // The plan's "about 5 min" for quick.
+    // An estimate of "about 5 min" for quick.
     expect(estimate / 60_000).toBeGreaterThan(3.5);
     expect(estimate / 60_000).toBeLessThan(6.5);
-    // The full sweep. The plan's "about 25 min" assumed 12-45 s runs; by
+    // The full sweep. An estimate of "about 25 min" assumed 12-45 s runs; by
     // its own law (5.6 decades at 0.5 a second plus 2 s at each end) a run
     // is 15.3 s, so the full sweep is about 11 min of runs and moves.
     const full = perfSweepEstimateMs(perfSweepCells("full"));
@@ -140,7 +140,7 @@ describe("perfSweepEstimateMs", () => {
   });
 });
 
-// Why this matters (§4.1): the recorder's numbers are used only if its own
+// Why this matters: the recorder's numbers are used only if its own
 // cost stays inside the run-to-run noise: the on-off difference of the
 // mean p50 and p95 within the spread (max - min) of the off runs. A fixed
 // percentage (revision 0's 2 %) sat below the likely noise.

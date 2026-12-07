@@ -1,6 +1,6 @@
 # globe-intro.ts - the globe's fly-in
 
-- Purpose: round-5 plan 2026-10-01-0945 §3.1 (decisions DEC-GL5-1..3):
+- Purpose:
   the intro starts far out on the sun side and flies in to the user by
   distance alone; the field of view stays the page's throughout, so the
   camera is handed over without a jump and needs no ease back. Pure; directions are unit `[x, y, z]` (ECEF), distances
@@ -21,8 +21,8 @@
   - `blendTarget(from, to, elapsedMs, blendMs)`: a late position becoming
     the target over `blendMs`, eased along the great circle; `to` once
     over (no jump in the intro's target).
-  - `spinDirection(sun, elapsedMs, degPerS)` (review 2026-10-01-2124
-    Major 2): where the intro spins while it waits, the sub-solar
+  - `spinDirection(sun, elapsedMs, degPerS)`: where the intro spins while
+    it waits, the sub-solar
     direction turned about the polar axis. RangeError for a zero sun or a
     time or rate that is not finite.
   - `flyInStart({ spin, target, sun, capDeg, sinceArrivalMs, blendMs })`:

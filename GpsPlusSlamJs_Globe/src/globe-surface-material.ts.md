@@ -1,25 +1,25 @@
 # globe-surface-material.ts - the globe's surface patch
 
-- Purpose: globe plan 2026-09-26-0539 §7.3, M3. Night lights on the dark
+- Purpose: night lights on the dark
   side, a glint on smooth water, and the clouds, as one string patch on
   three's physical shader (the one `MeshStandardMaterial` compiles), with
   one program shared by every tile. The clouds drift east over the ground
-  with the globe's clock (round-2 plan 2026-09-26-2055 M3f), so they read
+  with the globe's clock, so they read
   as a layer of their own.
 - Public API:
-  - `GLOBE_SURFACE_TUNING` - `{ nightGain: 0.7 (the owner's look, round-4
-plan DEC-GL4-1; 1 before), waterRoughness: 0.35,
+  - `GLOBE_SURFACE_TUNING` - `{ nightGain: 0.7 (a tuned look;
+1 before), waterRoughness: 0.35,
 cloudOpacity: 0.8, skyShare: 0.2 }`, the defaults (lab parameters `#nightGain=`,
     `#waterRoughness=`, `#cloudOpacity=`; the phone round sets them).
     `skyShare` is the sky fill's share of the diffuse light, 1 - the
     relief's direct share (the terrain lab's 0.8, DEC-GL5-5).
-  - `GLOBE_CLOUD_DRIFT_DEG_PER_S` - 0.375 (0.75 x the first 0.5, the
-    owner's choice, round-6 plan DEC-G6-5), the clouds' drift FAR OUT in
+  - `GLOBE_CLOUD_DRIFT_DEG_PER_S` - 0.375 (0.75 x the first 0.5, a
+    tuned choice), the clouds' drift FAR OUT in
     degrees of longitude per scene second (lab `#cloudDrift=`, 0-10).
     Nearer the ground it falls with the camera's altitude
-    (`globe-cloud-drift.ts`, round-5 plan 2026-10-12-0612 §9: on r823 one
-    rate was hectic near the clouds, on r826 a quarter of it too slow far
-    out); real weather moves about a degree an hour.
+    (`globe-cloud-drift.ts`: one rate was hectic near the clouds, a
+    quarter of it too slow far out); real weather moves about a degree an
+    hour.
   - `cloudLonOffsetRad(sceneMs, degPerS)` - the drift at an instant (the
     globe clock's epoch ms), radians east in [0, 2π): an absolute function
     of the instant, so a pinned `#time=` shows the same clouds on every
@@ -31,28 +31,28 @@ cloudOpacity: 0.8, skyShare: 0.2 }`, the defaults (lab parameters `#nightGain=`,
     shows the first look). A page with a relief compiles
     the band (`band: true`) under its own key, the same with `-band`, and
     a globe that fills the relief's gaps through the stencil (`band: true,
-fill: true`, round-6 plan G6-1) under `-band-fill`.
+fill: true`) under `-band-fill`.
   - `createGlobeSurfaceUniforms({ night, clouds })` returns the one
     shared uniforms object: `uSunEcef` (unit, ECEF), `uSunWorld` (the
     same sun in world space, kept by the surface), `uNight`,
     `uClouds`, `uNightGain`, `uWaterRoughness`, `uCloudOpacity`,
     `uCloudLonOffset` (radians, 0 until the caller sets it), `uCloudCubic`
-    (1: the clouds through the B-spline, `globe-cloud-filter.ts`, round-3
-    plan M1; 0 bilinear, to compare), `uSkyFloor`
+    (1: the clouds through the B-spline, `globe-cloud-filter.ts`;
+    0 bilinear, to compare), `uSkyFloor`
     (`SKY_FILL.floor`, globe lab `#skyFloor=`) and `uSkyShare`
     (`GLOBE_SURFACE_TUNING.skyShare`), `uCarrierShare` (the altitude
     band's relief share, 0 until the page sets it) and `uSunRadiance` (the
     sun light's colour x intensity, kept by the surface: the fill's light by
     role, not the scene's first directional light), and the cloud shell's
-    three (round-6 plan G6-2): `uCloudInSurface` (1, the default: the
+    three: `uCloudInSurface` (1, the default: the
     clouds painted into the ground's colour; 0 with the shell, then the
     ground keeps its colour, and the night lights' cloud dimming follows the
     same factor), `uCloudShadow` (the soft shadow on the ground, 0 off) and
     `uCloudShellM` (the shell's height, for the shadow's offset), and
-    `uDayWest`, `uDayEast` and `uDayReady` (round-2 plan DEC-FR2-6: a
+    `uDayWest`, `uDayEast` and `uDayReady` (a
     tile without its imagery, the first look's sphere, shows the imagery's
     level 0 by longitude, its water from the images' alpha, once ready), and
-    `uCloudFlat` (round-2 plan DEC-FR2-5: the flat layer's share by
+    `uCloudFlat` (the flat layer's share by
     altitude, 1 the look before; the glint's cloud mask is `globeCloud x
 uCloudFlat`, so faded clouds leave no cloud-shaped dull water).
   - `GLOBE_CLOUD_GLSL` and `GLOBE_TWILIGHT_GLSL`: the cloud sample and
@@ -65,7 +65,7 @@ uCloudFlat`, so faded clouds leave no cloud-shaped dull water).
     only, after the paint, before the grade. A third textureGrad, with the
     seam fix's gradients.
   - `GLOBE_FADE_GLSL` and `globeFadeKeeps(d, share, side)`: the band's
-    cross-fade (one-scene plan §3.2). Each pixel goes to exactly one
+    cross-fade. Each pixel goes to exactly one
     carrier by a screen dither (interleaved gradient noise of
     `gl_FragCoord`): the globe's tiles (`GLOBE_FADE_SIDE` 0, the default)
     keep the pixels whose dither is at or above `uCarrierShare`, the
@@ -78,14 +78,14 @@ uCloudFlat`, so faded clouds leave no cloud-shaped dull water).
     (`GLOBE_FILL`, from `fill: true`): it keeps every pixel the stencil lets
     through, and a discard would turn off a GPU's early depth and stencil
     tests for its whole shader (`globe-stencil-fill.ts`). The
-    plain globe draws the program from before the relief (review
-    2026-10-03-1835 minor 10). `patchGlobeSurfaceShader(shader, uniforms,
+    plain globe draws the program from before the relief.
+    `patchGlobeSurfaceShader(shader, uniforms,
 { band })` and `applyGlobeSurface(material, uniforms, { band })` prefix
     `#define GLOBE_BAND` for a page with a relief.
   - The sky fill's share on the globe's own tiles is `uSkyShare x
 uCarrierShare`, so above the band (share 0) the approved globe look is
-    unchanged and the two carriers agree where they meet (review
-    2026-10-03-1835 major 2); the relief's tiles take `uSkyShare` in full.
+    unchanged and the two carriers agree where they meet; the relief's
+    tiles take `uSkyShare` in full.
   - `patchGlobeSurfaceShader(shader, uniforms)` - a pure string transform,
     in place: the geodetic-normal varying (the OBJECT-space normal:
     `GeneratedSurfacePlugin` writes the geodetic ellipsoid normal and gives
@@ -94,15 +94,15 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
     re-centres) and the terms, each after its chunk:
     - after `alphamap_fragment` (so after `map_fragment` and
       `color_fragment`, over the tile imagery): the water from the tile's
-      alpha (`1 - diffuseColor.a`; round-4 plan 2026-09-28-2105
-      DEC-GL4-6), then the alpha set back to 1 so no tile turns
+      alpha (`1 - diffuseColor.a`), then the alpha set back to 1 so no
+      tile turns
       translucent; latitude and longitude from the normal, the two global
       maps sampled once (the clouds
       `uCloudLonOffset` further west, so they drift east, with the same
       gradients: the shift is continuous and the map repeats, so it adds
       no seam; the clouds and their shadow through the B-spline's four
       taps, `globeCloudCubic`, so the texel grid no longer shows when the
-      map is magnified: round-3 plan M1; the program key went to v12 then), and the clouds whitening `diffuseColor` by
+      map is magnified; the program key went to v12 then), and the clouds whitening `diffuseColor` by
       `cloud * uCloudOpacity`;
     - after `roughnessmap_fragment`: water with no cloud takes
       `uWaterRoughness` (the sun's glint);
@@ -126,15 +126,15 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
       carry the same patch, so relief and globe agree at a low sun.
     - Throws, naming the chunk, when an anchor is missing or repeated (a
       three upgrade that renamed one), instead of dropping a term.
-  - The reference look's uniforms (round-4 plan 2026-09-28-2105
-    DEC-GL4-8), each 0 (off: the patch then draws exactly as before) to 1:
+  - The reference look's uniforms, each 0 (off: the patch then draws
+    exactly as before) to 1:
     `uGrade` (the ground's colour mixed towards its luma times a cool blue,
     by 0.7 at 1), `uCloudRelief` (the clouds whiten towards a shade: blue
     grey where thin, white where thick, lighter on the side facing the sun
     from the coverage's screen-space gradient against the sun's direction
     in view space, clamped to 0.65-1.3; the sun is `uSunWorld`, the ECEF
     sun turned by every group above the tiles, which the view matrix maps
-    correctly however the tiles are placed: review 2026-10-01 m4, the
+    correctly however the tiles are placed: the
     ECEF sun was right only while those groups were unturned; the program
     key is v5 since), `uTwilight` (warm city lights, a faint
     blue-grey night side and a soft band just past the terminator, both
@@ -166,8 +166,8 @@ uCarrierShare`, so above the band (share 0) the approved globe look is
     in longitude.
   - No texture is ever a material property (see `globe-surface.ts.md`).
   - Not composed with the library's overlay or fade wrappers: as built, the
-    imagery is a plain `map` and no fade plugin runs (plan §14), so §7.8's
-    wrapper checks do not apply until phase 3 stacks overlays.
+    imagery is a plain `map` and no fade plugin runs, so the wrappers'
+    checks do not apply until phase 3 stacks overlays.
 - Tests: `globe-surface-material.property.test.ts` (over random extra lines
   anywhere in three's shader: the patch only inserts, always the same
   lines) and `globe-surface-material.test.ts`, on copies of three's real

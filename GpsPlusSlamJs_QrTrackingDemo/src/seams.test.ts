@@ -28,7 +28,7 @@ describe("getSeams", () => {
 });
 
 /**
- * Why these tests matter (QR perf plan 2026-09-23, M3 / DEC-Q7): the
+ * Why these tests matter: the
  * `?qrperf=1&baseline=1` A/B run must reproduce the PRE-fix pixel handling -
  * a full copy of the frame per decode - while the normal path hands the owned
  * buffer over as-is. Both run in the same build, so the phone measures the

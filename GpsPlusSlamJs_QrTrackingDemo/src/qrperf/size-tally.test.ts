@@ -1,12 +1,12 @@
 /**
- * The `?qrperf` size section (QR size consensus plan §7-§8, S2).
+ * The `?qrperf` size section.
  *
  * Why these tests matter: the owner wants to see, per run, whether the
  * code's size from parallax and its size from depth agree, and a flag when
  * they part by a 2x-class margin - log only, nothing acts on it yet. The
  * parallax size assumes a still code, so a window read while the code was
- * turning must be counted apart and never enter the numbers (test E on
- * r744 moved the code most of the run, plan §79), and a refused window
+ * turning must be counted apart and never enter the numbers (test E
+ * moved the code most of the run), and a refused window
  * (no scale) must not either.
  */
 import { describe, expect, it } from "vitest";
@@ -74,7 +74,7 @@ describe("createSizeTally", () => {
     expect(s.parallax.p50Cm).toBeCloseTo(16, 6);
   });
 
-  // Plan §7: a 2x-class disagreement (over 25 %) is flagged, either way.
+  // A 2x-class disagreement (over 25 %) is flagged, either way.
   it("flags a conflict when the two sizes part by more than 25 %", () => {
     for (const [depthCm, conflict] of [
       [16, false],

@@ -1,8 +1,8 @@
 /**
- * The globe's approach (globe plan §7.6, round-5 plan 2026-10-01-0945
- * §3.1): the intro flight from the globe to the place, and the pin's dive
+ * The globe's approach: the intro flight from the globe to the place, and
+ * the pin's dive
  * or continuous flight down to it. Moved out of the globe lab as a pure
- * refactor (editor-on-the-full-globe plan, the approach slice).
+ * refactor.
  *
  * The states: `spin` until a target is chosen, `turning` towards it (the
  * fly-in), then `arrived`, holding it; `user` once the user has taken the

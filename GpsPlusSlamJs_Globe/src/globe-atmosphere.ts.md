@@ -1,6 +1,6 @@
 # globe-atmosphere.ts - the atmosphere seen from space
 
-- Purpose: round-4 plan 2026-09-28-2105 DEC-GL4-4 (the owner's reference:
+- Purpose: the atmosphere seen from space (its reference look:
   a bright white-cyan band just inside the lit limb, a soft blue halo just
   outside it, only where the sun shines, and a blue veil over the day side)
   and DEC-GL4-11 (the rim as wide as in the reference by default, a
@@ -14,7 +14,7 @@
   (`gps-plus-slam-app-framework/visualization/atmosphere/...`), which the
   lab's import map resolves to the `/fw/` source. The limb, the halo, the fade
   across the terminator and the veil all come out of the same march.
-  Chosen over a fresnel rim shell on the research's recommendation A (a
+  Chosen over a fresnel rim shell (a
   shell's width is a fixed fraction of the radius, too thick close up,
   with guessed colours).
 - Public API: `createGlobeAtmosphere(renderer, [a, b, c])` (the ellipsoid's
@@ -39,7 +39,7 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     bound of 1). `sceneDepth` (optional, `globe-scene-depth.ts`) is the
     drawn relief's depth; when it was drawn this frame (`fresh`), a ray
     ends at the relief rather than the ellipsoid and a relief pixel counts
-    as ground (volume-cloud plan §17, 2026-10-06). Without it relief
+    as ground. Without it relief
     standing above the ellipsoid's limb was treated as sky, whose share is
     0 below the edge, and drawn unveiled: the owner's hard edge at the
     horizon. `sceneDepthWeight` (0-1, default 1; RangeError outside)
@@ -50,8 +50,8 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     there was a jump the continuity smoke caught). Nothing is drawn when
     both shares are 0;
   - `transmittance()`: the sun's transmittance table, drawn on first use
-    (with the multi-scattering table), for the spherical cloud volume's sun
-    (round-4 plan 2026-10-11-0122 R4d); null where the pass is unsupported.
+    (with the multi-scattering table), for the spherical cloud volume's sun;
+    null where the pass is unsupported.
   - `dispose()`.
 - Invariants & assumptions:
   - The frame: ECEF metres are scaled per axis so the WGS84 ellipsoid IS
@@ -62,19 +62,19 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
   - Thickness k: the shell is drawn k times thicker (a sample at altitude
     h reads the air at h / k and its step counts 1 / k). That keeps a
     VERTICAL ray's optical depth but NOT a grazing ray's, which through a
-    k times thicker layer holds only 1 / sqrt(k) of it (review B2; an
+    k times thicker layer holds only 1 / sqrt(k) of it (an
     earlier version of this file claimed the colours could not change,
     and measured, the halo's chromaticity moved 0.09-0.11 between k = 1,
     6 and 10). So each ray's steps are also weighted by
     `grazingCompensation` (`globe-atmosphere-frame.ts`): Chapman's
-    function at the two scale heights, normalised to 1 straight down
-    (review m3), about sqrt(k) at the limb, Rayleigh and Mie each with its
+    function at the two scale heights, normalised to 1 straight down,
+    about sqrt(k) at the limb, Rayleigh and Mie each with its
     own scale height (the ozone absorption rides on Rayleigh's weight,
     although its profile is a layer about 25 km up, not an exponential
     one, so its compensation is approximate), taken at the ray's LOWEST
     point in the air: the
     limb's tangent point, the ground hit, or, from inside the shell, the
-    camera when the ray climbs (review M1, `lowestPointMu`). Measured from
+    camera when the ray climbs (`lowestPointMu`). Measured from
     inside: the sky from 150 km in the k = 6 shell matches the real air's
     from 25 km (k = 1) within 0.98-1.02 at 5-35 degrees above the level,
     against 1.41-1.72 with the limb's weight on climbing rays. Measured across k = 1, 6, 10 at
@@ -98,8 +98,8 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     Earth) and sRGB-encoded before it is added over the already encoded
     Earth: an approximation (exact would be one HDR target for both),
     accepted for a look judged by eye; it is exact over black space and
-    dark sea. So the SCATTERING is physical, the final pixel is not
-    (review B4): the air's light is composited in display space, which
+    dark sea. So the SCATTERING is physical, the final pixel is not: the
+    air's light is composited in display space, which
     overstates it over bright land and clouds, and the ground is dimmed
     by one grey transmittance, not per channel.
   - Light: the tables hold radiance for a sun of 1000 (the framework's
@@ -108,13 +108,13 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
   - The camera ray comes from the view's inverse projection and one 3x3
     (camera rotation, world to ECEF, ECEF to the model's axes); the camera
     position is converted to km on the CPU in double precision.
-  - The terminator's crossing (review B3, thickness 6, 17.7 km a pixel):
+  - The terminator's crossing (thickness 6, 17.7 km a pixel):
     where the terminator meets the edge the limb turns violet, about 5
     degrees of the edge wide, and dark (0-3 levels) from 5 degrees into
     the night. Measured 2026-09-30 with the B2 weighting: 27/16/45 just
     inside, 46/35/56 just outside (violet index 11 and 11). Since the
-    lowest-point weighting with Mie on its own scale height (review M1/m3,
-    2026-10-01): 33/21/51 inside, 74/48/74 outside (violet 12 and 26,
+    lowest-point weighting with Mie on its own scale height: 33/21/51
+    inside, 74/48/74 outside (violet 12 and 26,
     luminance up to 55), and the halo just before the crossing is whiter
     (142/148/179 at 40 degrees on the lit side, was 110/140/177). A VISIBLE
     change: the spot is brighter and more violet just outside the edge.
@@ -127,12 +127,12 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     GPU is not measured): desktop x4.0 at 12 samples (x2.6 at 6, x6.6 at
     24); phone 412x915 at pixel ratio 1 / 1.5 / 2 x3.4 / x4.2 / x4.6 at 12
     and x2.8 / x3.4 / x3.9 at 8, hence 8 samples on a coarse pointer
-    (review B5). With tiles loading at 30,15 the rim took the frame
+    (a phone). With tiles loading at 30,15 the rim took the frame
     from 337 to 733 ms.
   - After a restored WebGL context the two tables are drawn again on the
     next frame (`device.onContextRestored`; they are render targets three
-    cannot refill). Found by the cloud map's context-loss smoke (round-3
-    plan 2026-10-08-2345 §18): without it the restored globe had no
+    cannot refill). Found by the cloud map's context-loss smoke: without
+    it the restored globe had no
     atmosphere at all.
 - Examples:
 

@@ -104,7 +104,7 @@ radiusM }` from its state, the centre null on the camera, where its flat
   the hand-over keeps the opacity (stacking 0.8 over 0.8 at weight 0.5
   reads 0.64).
 - At cell scale 1 the shell's basis is the slab's vectors, copied.
-- The noise (round-5 plan 2026-10-12-0612 C2): `update`'s `cascade`
+- The noise: `update`'s `cascade`
   (`cloudShellNoiseCascade`) gives the two fields (fixed scales, their own
   lattice offsets added to the carried anchor) and their cos / sin
   weights, so the clouds morph at one speed from 1,050 km down to the
@@ -112,7 +112,7 @@ radiusM }` from its state, the centre null on the camera, where its flat
 - The high layer is thin ice: its opacity falls with its density and stops
   at `CLOUD_HIGH_LAYER.veil`, or it draws flat sheets over the deck below it.
 - The clouds carry the exposure in `uRadiance`.
-- A, the high layer (§11, DEC-R5-6; off by default): `update`'s
+- The high layer (off by default): `update`'s
   `highLayer` `{ on, altitudeKm, cellScale, cover, noiseShare }`; `render`
   marches it a second time into its own target with the deck, the field
   (its own basis from the carried anchor), the look and the steps swapped
@@ -123,10 +123,8 @@ radiusM }` from its state, the centre null on the camera, where its flat
   full strength wherever the shell draws, in front from above its middle
   and behind from below (premultiplied over, `cloudLayerOver`).
   `alphaGrid(nx, ny, "high")` reads its target; `state().high` reports
-  it. (B, two layers in the blend, and the lift of §10 were built and
-  removed on the owner's verdict, §12.)
-- The shadow on the ground (the cloud-shadows plan 2026-10-13-1951,
-  M2/M3; `update`'s `shadow`, the strength from
+  it.
+- The shadow on the ground (`update`'s `shadow`, the strength from
   `cloudShellShadowStrengths`, and the high layer's `highLayer.shadow`):
   `shellShadow` reads, where this pixel's ray meets the ground, the cloud
   column the sun's ray from there crosses at the deck's middle, once, with
@@ -153,30 +151,30 @@ radiusM }` from its state, the centre null on the camera, where its flat
     0.180 at 100 km, 0 without clouds; the high layer's 0 to 0.042 from
     2 km (thin, wispy). `alphaGrid(nx, ny, "shadow")` reads the shell's
     shadow target (zeros while the shadow is off).
-- No aerial fade above the slab's ceiling (round-5 C3: it made the clouds
+- No aerial fade above the slab's ceiling (it made the clouds
   see-through from high up, 0.68 straight down at 100 km); below it the
   fade's strength is the slab's share, as the slab's own
   (`setCloudAerial`), so the two still draw alike.
 - Inside the slab's disc the deck's height is measured against the slab's
   flat plane (d^2 / 2R from the frame's origin, eased in over the slab's
-  first tenth of share; round-5 C4): the flat slab and the curved shell
+  first tenth of share): the flat slab and the curved shell
   drew the same clouds shifted (doubled, about 1.3 km at the disc's edge
   from 30 km up). The top sphere is raised by that deck's largest rise.
-- C2 per pixel (the R4d review, finding 1; round 5): the shell gives up
+- Per pixel: the shell gives up
   the slab's share only of the cloud the slab draws at that pixel; one
   global weight drew every cloud beyond the disc at 1 - the share (gone at
   15 km) at the owner's oblique pose, and a disc mask in its place lost the
   slab's fade ring. Beyond the disc the shell draws at every altitude, so
   the far horizon keeps its clouds below the slab's ceiling too.
 - The map's mip level by the longitude's texel at the point's latitude
-  (finding 12; the equator's read too sharp toward the poles).
+  (the equator's read too sharp toward the poles).
 - The lab draws the shell only with `cloudNoise=live` (the field it
   reads); with the tile or hex noise the old layers draw.
-- Known and filed (the R4d review): with the cloud drift on, the noise
+- Known limits: with the cloud drift on, the noise
   (carried by a translation at the frame origin) slides against the map
-  (a rotation about the pole) away from the origin (finding 6); above
-  150 km the chart stays on the frame target (finding 7); the under-cloud
-  light's edge at the terminator (finding 8); no depth-aware upsample.
+  (a rotation about the pole) away from the origin; above
+  150 km the chart stays on the frame target; the under-cloud
+  light's edge at the terminator; no depth-aware upsample.
 
 ## The high layer's light
 

@@ -1,12 +1,12 @@
 /**
- * The sky behind the globe (round-2 plan 2026-09-26-2055 M3e): the sun as a
+ * The sky behind the globe: the sun as a
  * disc with a soft glow, drawn in a BACKGROUND pass before the Earth. The
  * pass has its own camera, which shares only the view's rotation and field
  * of view, so no far plane of the globe's camera can clip the sky, and the
  * sky neither tests nor writes depth, so the Earth, drawn after it, covers
  * it by draw order. The same pass draws the stars (M3d), PROCEDURAL ones
- * (`globe-stars.ts`: no catalogue with a clear licence was found, owner
- * decision on round-2 Q2), and a faint Milky Way band along the galactic
+ * (`globe-stars.ts`: no catalogue with a clear licence was
+ * found), and a faint Milky Way band along the galactic
  * plane, both turned into ECEF by the caller's celestial rotation.
  *
  * @see globe-sky.ts.md
@@ -29,8 +29,8 @@ export const GLOBE_SKY = {
   /** The real sun's mean apparent diameter, 0.533° (32 arc minutes). */
   realSunDiameterDeg: 0.533,
   /**
-   * The disc's default apparent diameter: the owner's look, about twice
-   * the real sun's (round-4 plan 2026-09-28-2105 DEC-GL4-1).
+   * The disc's default apparent diameter: the tuned look, about twice
+   * the real sun's.
    */
   sunDiameterDeg: 1,
   /**
@@ -48,7 +48,7 @@ export const GLOBE_SKY = {
   glowWidthRad: 1.5 * (Math.PI / 180),
   /**
    * The faintest stars drawn by default: 8.5, two magnitudes past the
-   * naked-eye limit (round-5 DEC-GL5-4; 7.5 of DEC-GL4-1
+   * naked-eye limit (7.5
    * before, 6.5 before that).
    */
   starMagLimit: 8.5,
@@ -89,7 +89,7 @@ interface GlobeSkyUniforms {
   readonly uMilkyWay: { value: number };
   readonly uMilkyWayWidth: { value: number };
   /**
-   * Navy space (round-4 plan 2026-09-28-2105 DEC-GL4-8 item 6): 0 = black
+   * Navy space: 0 = black
    * (off), 1 = the reference's navy, lighter towards the Earth, whose
    * direction (unit, world) and angular radius (radians) the caller sets.
    */
@@ -242,7 +242,7 @@ void main() {
  * is moved outside the clip volume and blacked out: a point size of 0 is
  * undefined in WebGL, and ANGLE draws it as one pixel. The draw range
  * already stops at the limit; this keeps the limit exact at its edge.
- * Packed (round-4 plan DEC-GL4-2): the direction is octahedral (the same
+ * Packed: the direction is octahedral (the same
  * fold as `octahedralDecode`), the magnitude a byte over uMagRange, the
  * colour a tint t in [-0.5, 0.5] (bluish below 0, reddish above).
  */

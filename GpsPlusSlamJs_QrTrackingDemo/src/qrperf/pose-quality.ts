@@ -31,7 +31,7 @@ export interface PoseQualitySample {
   cameraPosition: Vec3;
   cameraRotation: Quat;
   reprojectionErrorPx: number;
-  /** Where the detection's corner order came from, when the detector said (plan §39 F0b). */
+  /** Where the detection's corner order came from, when the detector said. */
   orderSource?: CornerOrderSource;
   /** When the solve happened, ms (any monotonic clock). */
   atMs: number;
@@ -58,7 +58,7 @@ export interface PoseQualitySummary {
   stillJitterPx: { strict: Percentiles; loose: Percentiles };
   reprojectionPx: Percentiles;
   /**
-   * Where each solve's corner order came from, since start (plan §39 F0b):
+   * Where each solve's corner order came from, since start:
    * the finder patterns, the canonicaliser's memory, the detector's own
    * order, or not said.
    */
@@ -79,7 +79,7 @@ export interface PoseQualitySummary {
   };
   /**
    * The same reprojection error per code-size band (the corners' mean edge
-   * length; plan §34 R2) - the 4 px single-frame gate is absolute too.
+   * length) - the 4 px single-frame gate is absolute too.
    */
   reprojectionByEdgePx: Banded<BandPercentiles>;
   /** Elevation of the code normal above the horizon. Meaningful for a code

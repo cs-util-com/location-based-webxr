@@ -1,7 +1,7 @@
 /**
  * Why this test matters: the imagery's provenance file says when its files
  * were fetched, and a hand-run script rewrites it. Its date logic went wrong
- * twice without a test (review of stream F, 2026-09-27): a capture that took
+ * twice without a test: a capture that took
  * the sentence's full stop along ("2026-09-26.."), and under `--force` an
  * old "files added" date surviving next to a new first-fetch date, as if
  * files had been added before the fetch. Each path (a first run, a re-run

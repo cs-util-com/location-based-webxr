@@ -1,12 +1,11 @@
 /**
- * The cold review's "never stops in between" criterion for a flight
- * (continuous-flight plan 2026-10-07-0941, finding 3), shared by the
+ * The "never stops in between" criterion for a flight, shared by the
  * flight path's example and property tests. Test-only (excluded from the
  * app build with the rest of `src/test-utils`).
  *
  * The speed is v = sqrt((d ln h/dt)^2 + (ground speed / h)^2), per second,
- * between consecutive samples of a point (the CAMERA, CF1 milestone review
- * finding 2: the view's centre moves at a constant speed by construction,
+ * between consecutive samples of a point (the CAMERA:
+ * the view's centre moves at a constant speed by construction,
  * so measuring it was close to circular). The flight's criterion is judged
  * over its cruise (`windowBetween`, from the ramp's end to the settle's
  * start); `criterionWindow` (0.5 s after the press to the final descent

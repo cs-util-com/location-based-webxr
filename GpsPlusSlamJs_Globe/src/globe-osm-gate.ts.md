@@ -32,7 +32,7 @@
     camera jumps across the place, so speed means nothing there.
   - `osmOverlayActive({ aboveGroundM, speedMps }, wasActive = false,
 limits = GLOBE_OSM)`: the limits below are the defaults;
-    with hysteresis (G1 review L2): off above 200 m over the ground or 50
+    with hysteresis: off above 200 m over the ground or 50
     m/s; on only at or below 180 m and 45 m/s; between the two it keeps
     `wasActive`. False for anything unknown (NaN). Without the band a
     camera hovering at 200 m, or a walk at the speed limit, switched the
@@ -55,7 +55,7 @@ limits = GLOBE_OSM)`: the limits below are the defaults;
   - The band's widths are a choice, not a measurement: about a tenth of
     each limit, wide enough that GPS height noise and a walking pace's
     jitter (a few metres, a few m/s) cannot cross it both ways in a
-    second, narrow enough that the limits stay the plan's. A band of a
+    second, narrow enough that the limits stay as set. A band of a
     twentieth (190 m, 47.5 m/s) would still hold against that noise; the
     verdict "no flicker" does not depend on the exact value as long as
     the band is wider than the noise of the input. The 300 ms ramp is a
@@ -73,7 +73,7 @@ limits = GLOBE_OSM)`: the limits below are the defaults;
   if (ceiling.waitMs() === 0) ceiling.take();
   ```
 
-- Tests: `globe-osm-gate.test.ts` (the plan's limits, the active rule and
+- Tests: `globe-osm-gate.test.ts` (the limits, the active rule and
   unknowns, the hysteresis at both edges with a property over paths, the
   caller's limits and their refusals, the ramp with a property that it
   never overshoots, the sliding ceiling, the region test by extent and on

@@ -49,13 +49,17 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /**
  * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
- * relative; `pending` lists folders under it, relative to `path`, that a
+ * relative; `pending` lists folders (or files) under it, relative to `path`, that a
  * later batch still has to clean.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */
 export const CLEANED = [
   { path: 'GpsPlusSlamJs_AppFramework/', pending: ['src/ar/', 'src/visualization/'] },
+  { path: 'GpsPlusSlamJs_Globe/', pending: [] },
+  // design.css is a verbatim copy of the design system's own, so it is
+  // cleaned with its source.
+  { path: 'GpsPlusSlamJs_QrTrackingDemo/', pending: ['design.css'] },
 ];
 
 const TYPES =

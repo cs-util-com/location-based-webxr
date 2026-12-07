@@ -1,9 +1,9 @@
 /**
- * The landing's ground, read EARLY (round-4 plan 2026-10-11-0122 DEC-R4-1,
- * §6 items 3 and 4): the owner lands about 150 m above the GROUND, so the
+ * The landing's ground, read EARLY: a landing is about 150 m above the
+ * GROUND, so the
  * flight needs the ground's height at its target before it plans its
  * line. One Terrarium tile at z12 under the target, the relief's and the
- * city's own source and zoom (the city plan's R13: one height source), read
+ * city's own source and zoom (one height source), read
  * at link or fix time; with no source (`relief=0`), a failed or slow read,
  * the ellipsoid (0). Later the relief's own finest height may revise it,
  * only by more than `marginM` (`groundRevisionM`), through the flight's
@@ -52,19 +52,19 @@ export const LANDING_GROUND = Object.freeze({
    * raise turns it by 0.01 degree or less, but only while the camera
    * stands well over the new ground: `pinGround` takes a raise only then
    * (`PIN_FLIGHT.raisePerHeight`; nearer, the view flipped by 135-180
-   * degrees, the R4b milestone review).
+   * degrees).
    */
   lowerPerHeight: 0.0125,
   /**
    * A read outside this range (m) is a decoding fault, not ground: the
-   * terrain plugin's own plausible heights (the R4b milestone review,
-   * finding 8). The Dead Sea shore is -430 m, Everest 8,849 m.
+   * terrain plugin's own plausible heights.
+   * The Dead Sea shore is -430 m, Everest 8,849 m.
    */
   minPlausibleM: -500,
   maxPlausibleM: 9_000,
   /**
    * Web Mercator's limit, degrees: beyond it the tile read is the one at
-   * the clamped latitude, ground about 550 km away (finding 10).
+   * the clamped latitude, ground about 550 km away.
    */
   maxLatDeg: 85.0511287798,
 });
@@ -128,8 +128,8 @@ async function heightWithin(
     } catch {
       return undefined;
     }
-    // Anything but an array of heights is no data (finding 7: a non-array
-    // answer rejected the read).
+    // Anything but an array of heights is no data (a non-array
+    // answer once rejected the read).
     const read = asked.then(
       (heights: unknown): unknown =>
         Array.isArray(heights) ? (heights[0] as unknown) : undefined,

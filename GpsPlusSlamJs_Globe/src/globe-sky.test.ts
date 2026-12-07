@@ -116,12 +116,10 @@ describe("createGlobeSky", () => {
     sky.dispose();
   });
 
-  // Why: the owner tuned the look by eye on his phone (round-4 plan
-  // 2026-09-28-2105 DEC-GL4-1) and asked for exactly these values as the
-  // defaults, so a link without them shows what he chose; round 5
-  // (2026-10-01-0945 DEC-GL5-4) took the stars to 8.5. The real sun's
+  // Why: the look was tuned by eye on a phone, and these values are the
+  // defaults, so a link without them shows the tuned look. The real sun's
   // 0.533° stays named beside the look's 1°, which is about twice it.
-  it("defaults to the tuned look (DEC-GL4-1, DEC-GL5-4): disc 1°, glow 0.95, stars to 8.5 at gain 4, Milky Way 0.03", () => {
+  it("defaults to the tuned look: disc 1°, glow 0.95, stars to 8.5 at gain 4, Milky Way 0.03", () => {
     expect(GLOBE_SKY.realSunDiameterDeg).toBeCloseTo(0.533, 3);
     expect(GLOBE_SKY.sunDiameterDeg).toBe(1);
     expect(GLOBE_SKY.glow).toBe(0.95);
@@ -155,7 +153,7 @@ describe("createGlobeSky", () => {
     sky.dispose();
   });
 
-  // Why (round-4 plan 2026-09-28-2105 DEC-GL4-8 items 6 and 7): the
+  // Why: the
   // reference image's navy space, lighter towards the Earth, and its few
   // bright stars with a soft glow are each one switch, 0 by default, so the
   // owner compares each against its own OFF. The Earth's direction and
@@ -199,7 +197,7 @@ describe("createGlobeSky", () => {
     sky.dispose();
   });
 
-  // Why (round-5 plan 2026-10-01-0945 DEC-GL5-4): the glow widened a star
+  // Why: the glow widened a star
   // by its intensity SQUARED, so at gain 4 only stars brighter than about
   // magnitude 4.7 grew by a pixel or more and the switch changed nothing
   // visible at the default limit. Scaled by the intensity itself, a
@@ -223,7 +221,7 @@ describe("createGlobeSky", () => {
     expect(material.fragmentShader).toContain("length( d - uSunDirection )");
     expect(material.fragmentShader).not.toContain("acos");
     // The output colour space, like every other material; but NOT tone
-    // mapped (stream F review, finding 3): Neutral tone mapping squares
+    // mapped: Neutral tone mapping squares
     // values under 0.08, which made the faint stars and the Milky Way
     // vanish. The disc is clamped in the shader instead.
     expect(material.fragmentShader).toContain("#include <colorspace_fragment>");
@@ -239,7 +237,7 @@ describe("createGlobeSky", () => {
       .material as THREE.ShaderMaterial;
     // Longitude and latitude from the galactic pole and centre only: no
     // world axis (d.x, d.y, d.z) may enter, or the mottle slides along the
-    // band as the sky turns (stream F review, finding 7).
+    // band as the sky turns.
     expect(fs.fragmentShader).toContain("cross( uGalPole, uGalCentre )");
     expect(fs.fragmentShader).not.toMatch(/\bd\.[xyz]\b/);
     sky.dispose();
@@ -249,7 +247,7 @@ describe("createGlobeSky", () => {
 describe("the procedural stars in the sky pass", () => {
   it("clips the stars past the magnitude limit in the shader, never a zero point size", () => {
     // gl_PointSize 0 is undefined in WebGL, and ANGLE clamps it to at least
-    // one pixel, so the limit hid nothing (stream F review, finding 2). A
+    // one pixel, so the limit hid nothing. A
     // star past the limit is moved outside the clip volume and blacked out.
     const sky = createGlobeSky();
     const vs = (sky.stars.material as THREE.ShaderMaterial).vertexShader;
@@ -278,7 +276,7 @@ describe("the procedural stars in the sky pass", () => {
     expect(sky.starUniforms.uMagLimit.value).toBe(5.5);
     expect(sky.starUniforms.uPixelRatio.value).toBe(2);
     expect(sky.uniforms.uMilkyWay.value).toBe(0);
-    // The owner's new top of the range (round-4 plan DEC-GL4-2).
+    // The new top of the range.
     sky.setStarLook({ ...look, magLimit: 9 });
     expect(sky.visibleStars()).toBe(count(9));
     sky.setStarLook({ ...look, magLimit: 6.5, visible: false });
@@ -294,7 +292,7 @@ describe("the procedural stars in the sky pass", () => {
     sky.dispose();
   });
 
-  // Why (round-4 plan DEC-GL4-2): generated to magnitude 9 the field holds
+  // Why: generated to magnitude 9 the field holds
   // about 89,000 points, eighteen times the old default's 5,000. Sorted
   // brightest first, the draw range stops at the limit, so the GPU runs
   // the vertex shader only for the stars the limit shows and a lower limit

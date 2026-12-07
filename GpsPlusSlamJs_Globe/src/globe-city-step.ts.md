@@ -1,7 +1,7 @@
 # globe-city-step.ts
 
-- Purpose: the globe city's per-frame step (globe city plan
-  2026-10-05-0040 §12.5 C4): which place to load and when, the retry of a
+- Purpose: the globe city's per-frame step: which place to load and when,
+  the retry of a
   failed build, the fade by altitude, the flight's warm-up, and the gates
   the lab's test hooks read. Moved out of the globe lab's frame loop
   (`labs/globe/globe-lab.js`) as a pure refactor, so the editor can show
@@ -9,8 +9,7 @@
   per place, see the invariants).
 - Public API:
   - `GLOBE_CITY_RETRY` `{ afterMs: 10000, times: 3 }` (frozen): a failed
-    build is asked for again after 10 s, three loads at most (r790
-    milestone review F6).
+    build is asked for again after 10 s, three loads at most.
   - `createGlobeCityStep({ city, now? })` (`city` a `GlobeCity`'s `load`,
     `setFade` and `state`; `now` the retry's clock, default
     `performance.now`) returns a `GlobeCityStep`:
@@ -21,7 +20,7 @@
       is at true heights (`exaggerationAt(0, law) === 1`) and the city is
       wanted (a flight, `arrival` set, or the camera below `topM`); then
       sets the fade: `cityShareAt(altitudeM, topM)` where the relief is at
-      true heights at the camera's altitude now, else 0 (R14, review F8);
+      true heights at the camera's altitude now, else 0;
     - `warmUp(target, { zoom, law })`: the flight's warm-up, a fresh load
       (`{ zoom, fresh: true }`) where the ground is at true heights, else
       null;

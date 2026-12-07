@@ -1,12 +1,12 @@
 # landing-ground.ts - the landing's ground, read early
 
-- Purpose: round-4 plan 2026-10-11-0122 DEC-R4-1 (§6 items 3 and 4). The
-  owner lands about 150 m above the GROUND at his place, not above sea
+- Purpose: a landing is about 150 m above the GROUND at its place, not
+  above sea
   level, so the flight needs the ground's height under its target before
-  it plans its meteor line (a late raise turns the view: the cold review
-  measured about 0.25 degree at the gate and 1.2 at 20 km). This module
+  it plans its meteor line (a late raise turns the view: measured
+  about 0.25 degree at the gate and 1.2 at 20 km). This module
   reads that height from ONE Terrarium tile at z12 under the target, the
-  relief's and the city's own source and zoom (the city plan's R13: one
+  relief's and the city's own source and zoom (one
   height source), and decides when the relief's own height later revises
   it.
 - Public API:
@@ -41,7 +41,7 @@
     raise turns the meteor's view by 0.01 degree or less while the camera
     stands well over the new ground (`pin-flight.ts` takes a raise only
     then, `PIN_FLIGHT.raisePerHeight`: nearer, or under it, the view
-    flipped by 135-180 degrees in one frame, the R4b milestone review); a
+    flipped by 135-180 degrees in one frame); a
     lowered ground puts the camera above its line and the replan turns the
     view by about 30-50 x (drop / height) degrees (165 m: 1.0 at 5 km, 3.5
     at 2 km). At 1.25 % the turn stays at 0.4-0.6 degree; a lowering
@@ -61,7 +61,7 @@
   - Settles: a revised ground is never revised again by the same relief
     height (property-tested), so a frame loop calling it every frame
     replans once.
-  - The read's timing (r816's browser run and the coordinator's follow-up):
+  - The read's timing (seen in a browser run):
     at 5 s with one try both synthetic landings fell back on a loaded
     machine and nothing corrected them; they landed on the clearance, a
     ground found only near the end being a raise the flight may no longer

@@ -1,12 +1,11 @@
 /**
- * The pin's continuous flight (continuous-flight plan 2026-10-07-0941,
- * CF1): from wherever the camera is to `landingM` above the target, as
+ * The pin's continuous flight: from wherever the camera is to `landingM`
+ * above the target, as
  * one movement that never stops in between. Pure: time in; the camera's
  * view centre, altitude, pitch and up (`flightAt`), or its position and
  * rotation (`flightCamera`), out.
  *
- * THE CAMERA flies `flight-travel`'s curve (round-2 plan 2026-10-07-2350,
- * DEC-FR2-1 and DEC-FR2-2, after the owner's "the camera must always look
+ * THE CAMERA flies `flight-travel`'s curve (from the feedback "the camera must always look
  * in the direction of flight; it should END at 45 degrees" and "turn first,
  * then a curve, straight towards the Earth's centre, then bending"): along
  * the great circle to the target, turning high up while it looks down, then
@@ -27,10 +26,10 @@
  * camera's own direction of travel below it (never shallower than the
  * dive's own angle); for a meteor its line, looked along at every altitude
  * (F1b). It ends looking at the target at the law's landing angle (45 for
- * R1, the asked angle for a meteor: DEC-R3-9, DEC-R3-12). The course runs along the great circle to the target; a
- * target nearer than one landing keeps the start's heading (CF1 review
- * finding 5). The start's own pitch, heading (one roll, fixed when planned:
- * finding 1) and tilt blend out over the first fifth, so the press never
+ * R1, the asked angle for a meteor). The course runs along the great circle to the target; a
+ * target nearer than one landing keeps the start's heading. The start's
+ * own pitch, heading (one roll, fixed when planned) and tilt blend out over
+ * the first fifth, so the press never
  * snaps the view.
  *
  * @see flight-path.ts.md
@@ -99,8 +98,8 @@ function lookBackRad(rs: number, altitudeM: number, pitchDeg: number): number {
 
 /**
  * The ellipsoid scaled about its centre so that its surface along
- * `direction` lies `groundM` higher (round-4 plan 2026-10-11-0122
- * DEC-R4-1, §6 item 2): a flight planned over it treats its target as the
+ * `direction` lies `groundM` higher: a flight planned over it treats its
+ * target as the
  * point on its GROUND (radius rs + g), so the look-back, the law's landing
  * and the log-altitude law all measure from there. Uniform, so the shape
  * and the geocentric directions are kept; away from `direction` the lift
@@ -249,7 +248,7 @@ function flightClock(
 
 /**
  * A path too short for a cruise: a cubic Hermite from the start's speed to
- * rest (CF1 review finding 3: the old fallback started from rest, a jump
+ * rest (the old fallback started from rest, a jump
  * for a replan in motion). Its slope is the start's speed at 0, so it
  * would pass the end when that speed covers more than 3 x the length in
  * the duration; the speed is then capped there (the one case the start's
@@ -465,7 +464,7 @@ function startView(
 
 /**
  * The heading's roll from the start's up to the course at the start, fixed
- * once (CF1 review finding 1): recomputed per frame, the cross product of
+ * once: recomputed per frame, the cross product of
  * two near-opposite vectors was rounding noise and flipped its sign, the
  * view by up to 179 degrees in a frame. Exactly opposite rolls +pi.
  */
@@ -530,11 +529,11 @@ export function planFlight(
     /**
      * The settle's path length, overriding min(ln(settleFactor), L / 3):
      * a replan to the same destination keeps the old flight's, so its
-     * settle starts where the old one would have (CF3 review finding 3).
+     * settle starts where the old one would have.
      */
     readonly settleLength?: number;
     /**
-     * The meteor's entry angle beta (round-3 plan 2026-10-08-2345 F1, F1b):
+     * The meteor's entry angle beta:
      * the travel law is the straight line meeting the landing at beta,
      * landing at `meteorLandDeg` (beta by default). 90 (the default) is R1.
      */
@@ -546,8 +545,8 @@ export function planFlight(
      */
     readonly meteorLandDeg?: number | undefined;
     /**
-     * The target's ground, m above `ellipsoid` (round-4 plan DEC-R4-1;
-     * default 0): the path flies over the ellipsoid lifted to it
+     * The target's ground, m above `ellipsoid` (default 0): the path
+     * flies over the ellipsoid lifted to it
      * (`liftedEllipsoid`), so `landingM` is above the target's GROUND and
      * the view at the end meets the target there.
      */
@@ -594,8 +593,8 @@ export function planFlight(
       normal,
       -lookBackRad(surfaceRadiusAlong(ellipsoid, to), landingM, endPitchDeg),
     );
-  // The camera moves in the course's plane by a SIGNED angle (R1 milestone
-  // review: the unsigned arc to an end behind the start, the pin's ordinary
+  // The camera moves in the course's plane by a SIGNED angle (the
+  // unsigned arc to an end behind the start, the pin's ordinary
   // press over its own fix, flew the whole dive backwards). The target and
   // the end lie in the plane; a start within one landing of the target can
   // lie off it (the plane runs along its own heading there).
@@ -753,7 +752,7 @@ export function flightAt(path: FlightPath, tMs: number): FlightFrame {
   const pitchDeg = done
     ? path.endPitchDeg
     : // The start's OFFSET from the law blends out, so the view turns with
-      // the law from the first instant (CF3 review finding 5: blending the
+      // the law from the first instant (blending the
       // law in froze the turn at every replan).
       law + (path.startPitchDeg - path.startLawDeg) * startWeight;
   const view = viewFromCamera(

@@ -1,6 +1,6 @@
 # tile-pyramid.ts - the EPSG:4326 XYZ tile layout
 
-- Purpose: globe plan 2026-09-26-0539 §7.4. The layout the committed Blue
+- Purpose: the layout the committed Blue
   Marble pyramid is cut to, matching 3d-tiles-renderer's EPSG:4326 tiling
   with a plain `{y}` URL template (the library then flips y).
 - Public API:

@@ -1,5 +1,5 @@
 /**
- * The flight's replans (continuous-flight plan 2026-10-07-0941, CF2): a
+ * The flight's replans: a
  * changed target (the device's fix after the press, a new link) or a
  * changed landing (the target's height tile arrives) replans the flight
  * from the camera's current state, without a jump or a kink. Pure: a
@@ -12,7 +12,7 @@
  * back and lets it die out over `joinMs`: a correction d(t) = dv x
  * phi(t), phi(x) = x (1 - x/T)^3, with phi(0) = 0, phi'(0) = 1 and
  * phi(T) = phi'(T) = phi''(T) = 0, so position and velocity are
- * continuous at both ends and the acceleration at its end (the plan's Hermite join, DEC-CF-1b). Its size follows the velocity
+ * continuous at both ends and the acceleration at its end (a Hermite join). Its size follows the velocity
  * MISMATCH, small in the common case (a slow hold turning into a fast
  * flight); a cross-fade of the two flights followed how far they drifted
  * apart and dipped the speed by 14-26 % there (measured, CF3). A replan
@@ -20,7 +20,7 @@
  * flight is never evaluated again.
  *
  * `clearedLandingM` raises a landing until the camera, wherever the landing
- * reaches it (half a metre per metre), clears the ground under it (cold review finding 11): at 45 degrees the
+ * reaches it (half a metre per metre), clears the ground under it: at 45 degrees the
  * camera lands about one landing altitude behind the target, over ground
  * the target's own height does not describe.
  *
@@ -46,8 +46,8 @@ import {
 
 /**
  * A sample the landing moves by less than this per metre is out of the
- * landing's reach (the start, a plateau under it). Half a metre per metre
- * (R1 milestone review): on the travel curve a landing scales the whole
+ * landing's reach (the start, a plateau under it). Half a metre per metre:
+ * on the travel curve a landing scales the whole
  * descent a little, and at 0.05 ground under the early path read as a
  * shortfall over a small sensitivity (a 9,800 m ridge under a 10 km start
  * raised a 2 km landing to 6 km); a final-approach window instead missed
@@ -60,7 +60,7 @@ export const FLIGHT_REPLAN = Object.freeze({
   joinMs: 1_500,
   /**
    * The least height over the ground under the camera, m: the lab's
-   * (`GLOBE_FLIGHT.clearanceM`, one value; round-4 plan DEC-R4-1).
+   * (`GLOBE_FLIGHT.clearanceM`, one value).
    */
   clearanceM: GLOBE_FLIGHT.clearanceM,
   /** A replanned flight lasts at least this, ms... */
@@ -71,8 +71,8 @@ export const FLIGHT_REPLAN = Object.freeze({
   clearanceRounds: 6,
   /**
    * Samples per round of `clearedLandingM`: at 240 (one every 62 ms of a
-   * 15 s flight) a ridge 2 km wide was cleared by 275 m, not 300 (the R1
-   * milestone review's ridges); 960 clears it.
+   * 15 s flight) a ridge 2 km wide was cleared by 275 m, not 300 (measured
+   * ridges); 960 clears it.
    */
   clearanceSamples: 960,
 });
@@ -148,7 +148,7 @@ export function startFlight(
 /**
  * The join's shape: x (1 - x/T)^3 for x in [0, T], 0 outside (ms): slope
  * 1 at 0, and value, slope and curvature 0 at T, so the correction ends
- * without a jump in the acceleration either (CF2 review finding 8: the
+ * without a jump in the acceleration either (the
  * squared form left one of 2 dv / T).
  */
 function joinShape(x: number, t: number): number {
@@ -482,7 +482,7 @@ export function retargetFlight(
 }
 
 /**
- * The replanned flight's duration (CF2 review finding 1).
+ * The replanned flight's duration.
  * - Its cruise runs at the larger of the OLD flight's cruise (so a replan
  *   that changes nothing changes nothing, in the press's ramp included)
  *   and a fresh flight's from here (L + settle over the default
@@ -522,8 +522,8 @@ function replanTiming(
   const probe = planFlight(flight.ellipsoid, start, target, options);
   const length = probe.geodesicLength;
   // The same destination (a new landing at most): its settle keeps the old
-  // flight's length, so it starts where the old one would have (CF3 review
-  // finding 3); a new place settles as a fresh flight would.
+  // flight's length, so it starts where the old one would have;
+  // a new place settles as a fresh flight would.
   const sameDestination =
     flight.path.target.distanceTo(target.direction.clone().normalize()) *
       FLIGHT_PATH.radiusM <
@@ -541,7 +541,7 @@ function replanTiming(
   const c = rampCruiseShare(ramp.rampFromShare);
   const cruiseLength =
     length - ramp.rampMs * (speed * (1 - c) + v * c) - settle;
-  // Braking on only towards the same destination (CF3 review finding 2: a
+  // Braking on only towards the same destination (a
   // new place reached from the old settle, a fix late in the hold, crawled
   // for up to 60 s).
   const settling =
@@ -681,7 +681,7 @@ export function clearedLandingM(
  * The landing raise one round of `clearedLandingM` needs: the worst
  * shortfall under the camera divided by how much the camera there rises
  * with the landing (a second plan 1 m higher), counting only samples the
- * landing moves (CF2 review finding 4: a start already too low over a
+ * landing moves (a start already too low over a
  * plateau, which no landing changes, was added again every round).
  */
 function landingRaiseM(

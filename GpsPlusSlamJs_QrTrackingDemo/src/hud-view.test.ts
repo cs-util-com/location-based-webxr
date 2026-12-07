@@ -105,7 +105,7 @@ describe("toHudView pose line (M3b b5)", () => {
     ).toBe("—");
   });
 
-  // b5 review #7: the row must say what the OVERLAY shows. The overlay
+  // The row must say what the OVERLAY shows. The overlay
   // takes the fused pose only while it is stable; otherwise it shows the
   // raw frame pose, and the row says so first.
   it("names the fused pose when the overlay shows it, else the raw one", () => {
@@ -143,8 +143,8 @@ describe("toHudView pose line (M3b b5)", () => {
   });
 });
 
-describe("toHudView motion line (plan §26)", () => {
-  // Why this test matters: the owner asked to SEE the motion mode on the
+describe("toHudView motion line", () => {
+  // Why this test matters: the motion mode must be visible on the
   // phone - a label with the speeds and a colour per mode - to judge the
   // detector in tests A (a still wall code must read "still") and E (a
   // hand-held code). A still code keeps the design system's own colour.

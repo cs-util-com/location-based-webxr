@@ -86,7 +86,7 @@ describe("createGlobeImagery", () => {
     expect(overlay.tiling).toBeDefined();
   });
 
-  // Why (review 2026-10-03-1835 major 4 with the release): one imagery
+  // Why: one imagery
   // overlay shared by the globe's tiles and the relief's tiles let a
   // release of one carrier free imagery the other was still composing
   // ("drawImage: the image source is detached", in the phone and planted
@@ -115,7 +115,7 @@ describe("createGlobeImagery", () => {
 });
 
 describe("createGlobeSurface", () => {
-  // Why (review 2026-10-03-1835 minor 10 and nit 3): a page with a
+  // Why: a page with a
   // relief compiles the band (its own program key); the plain globe does
   // not. The sky fill reads the sun by role: the surface keeps the sun
   // light's radiance (colour x intensity) in a uniform every time the sun
@@ -144,7 +144,7 @@ describe("createGlobeSurface", () => {
   });
 
   // The phone's memory: the tiles' cache is capped (about 90 level-3 tiles
-  // with mips are ~31 MB, plan §7.4), and the library unloads past it.
+  // with mips are ~31 MB), and the library unloads past it.
   it("caps the tile cache at the budget", () => {
     const globe = createGlobeSurface(stubLoader());
     expect(globe.tiles.lruCache.maxBytesSize).toBe(GLOBE_SURFACE.cacheBytes);
@@ -173,8 +173,7 @@ describe("createGlobeSurface", () => {
     expect(GLOBE_SURFACE.imageryUrl).toBe(
       "/globe-assets/blue-marble-4326/{z}/{x}/{y}.webp",
     );
-    // Levels 0-5 are committed (level 4: DEC-FB2-4; level 5: round-4
-    // plan 2026-09-28-2105 DEC-GL4-3): six levels.
+    // Levels 0-5 are committed: six levels.
     expect(globe.options.levels).toBe(6);
     expect(plugin.overlay).toBe(globe.overlay);
     // The plugin has no name, so it is found in the renderer's own list.
@@ -228,14 +227,14 @@ describe("createGlobeSurface", () => {
     // The clouds are read as numbers (coverage).
     expect(u.uClouds.value.colorSpace).toBe(THREE.NoColorSpace);
     expect(u.uNight.value.colorSpace).toBe(THREE.SRGBColorSpace);
-    // The grey cloud map goes to the GPU as one channel (round-3 plan
-    // 2026-10-08-2345 M1): at 4096 x 2048 that is 8 MB, not 32, on a phone.
+    // The grey cloud map goes to the GPU as one channel: at 4096 x 2048
+    // that is 8 MB, not 32, on a phone.
     expect(u.uClouds.value.format).toBe(THREE.RedFormat);
     expect(u.uNight.value.format).toBe(THREE.RGBAFormat);
     globe.dispose();
   });
 
-  // Why (round-5 F1a, DEC-GL5-9): the relief carrier's tiles must wear the
+  // Why: the relief carrier's tiles must wear the
   // SAME look and read the SAME uniforms as the globe's own (one sun, one
   // set of maps), so the globe hands out the template it patched.
   it("hands out the patched template its tiles are lit copies of", () => {
@@ -248,8 +247,8 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (round-2 plan 2026-10-07-2350 DEC-FR2-6; the owner: "the globe is
-  // plain blue for a second before its texture loads"): until a tile's
+  // Why ("the globe is plain blue for a second before its texture
+  // loads"): until a tile's
   // imagery arrives the sphere under the sky was untextured (measured: 7 s
   // of one blue in a smoke). The pyramid's level 0, the whole Earth in two
   // tiles, loads with the global maps, long before the tile renderer asks.
@@ -269,7 +268,7 @@ describe("createGlobeSurface", () => {
     expect(u.uDayReady.value).toBe(0);
     loader.finish[east]!();
     expect(u.uDayReady.value).toBe(1);
-    // Ready to show once the cloud map is in too (round-3 plan M1).
+    // Ready to show once the cloud map is in too.
     expect(globe.state().firstLookReady).toBe(false);
     loader.finish[loader.loaded.findIndex((s) => s.id === "clouds")]!();
     expect(globe.state().firstLookReady).toBe(true);
@@ -290,7 +289,7 @@ describe("createGlobeSurface", () => {
     loader.finish[loader.loaded.findIndex((s) => s.id === "clouds")]!();
     const look = globe.firstLook;
     expect(look.parent?.parent).toBe(globe.group);
-    // Hidden until an update decides (R4/R5 milestone review: a page that
+    // Hidden until an update decides (a page that
     // never calls update, the terrain lab, drew it under its relief, where
     // its crack check counts the background as a crack).
     expect(look.visible).toBe(false);
@@ -320,7 +319,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (round-3 plan M1, the full browser run 2026-10-09; §18): the first
+  // Why (the full browser run): the first
   // look shows the Earth as the tiles will, clouds included. M1's 4,096
   // map arrived after the two halves, so the first look at Bern was
   // cloudless and the clouds popped in (centre 49,84,106 against
@@ -455,7 +454,7 @@ describe("createGlobeSurface", () => {
 
   // The loading label and the tests wait on these: a map still downloading
   // must not read as "loaded", and a failed one must reach the error box.
-  // The clouds (round-3 plan §18) count once nothing more will come for
+  // The clouds count once nothing more will come for
   // them: the preview AND the full map's pieces; as failed only when none
   // of it can be drawn.
   it("counts the global maps as they load and as they fail", () => {
@@ -476,7 +475,7 @@ describe("createGlobeSurface", () => {
       const s = globe.state();
       return [s.mapsLoaded, s.mapErrors, s.mapsTotal];
     };
-    // The clouds count at the preview (M1b review, item 7): a failed
+    // The clouds count at the preview: a failed
     // preview reads as a failed map until a full map is drawn.
     expect(counts()).toEqual([1, 1, 2]);
     globe.update(camera, renderer);
@@ -531,7 +530,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (round-6 plan 2026-10-04-1050 G6-2): the clouds move off the ground
+  // Why: the clouds move off the ground
   // onto their own shell only as far as the page asks (the relief's share of
   // the band, so the orbit keeps the approved painted look); every other
   // page keeps them painted, as before. The shell sits in the tiles' ECEF
@@ -570,7 +569,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (round-2 plan 2026-10-07-2350 DEC-FR2-5): the flat cloud layer
+  // Why: the flat cloud layer
   // fades with altitude; both its forms (the paint and the shell) and the
   // water's cloud mask fade together, never the global cloud opacity (the
   // volume reads that too).
@@ -590,7 +589,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Stream F review, finding 4: the stars' frame left out the tile group's
+  // The stars' frame left out the tile group's
   // placement, which the sun's light includes, so once phase 5 re-centres
   // the tiles the stars would wheel against the sun. The celestial rotation
   // must carry the sun's celestial direction onto the light's direction in
@@ -621,7 +620,7 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Review 2026-10-01, m4: the cloud shading compares the clouds' screen
+  // The cloud shading compares the clouds' screen
   // gradient with the sun's direction on screen, via the VIEW matrix, which
   // maps WORLD directions; the ECEF sun is only the world's while every
   // group above the tiles is unturned. The surface keeps a world-space sun,
@@ -660,8 +659,8 @@ describe("createGlobeSurface", () => {
 
   // The library's setResolutionFromRenderer reads renderer.getSize(), in
   // CSS pixels: at DPR 2 the tiles refined to 2 device pixels of error, one
-  // level coarser than the pyramid was sized for (plan §7.2), exactly on the
-  // phones the owner judges sharpness on. Refinement uses DEVICE pixels.
+  // level coarser than the pyramid was sized for, exactly on the phones
+  // sharpness is judged on. Refinement uses DEVICE pixels.
   it("refines to the drawing buffer's pixels, not CSS pixels", () => {
     const globe = createGlobeSurface(stubLoader());
     const setResolution = vi.spyOn(globe.tiles, "setResolution");
@@ -683,7 +682,7 @@ describe("createGlobeSurface", () => {
     // child's world matrix, so a light there would light nothing.
     expect(globe.sun.parent).not.toBe(globe.tiles.group);
     expect(globe.tiles.group.parent).toBe(globe.group);
-    // The owner's sun intensity (round-4 plan DEC-GL4-1), not phase 1's π.
+    // The tuned sun intensity, not π.
     expect(GLOBE_SURFACE.sunIntensity).toBe(5);
     expect(globe.sun.intensity).toBe(GLOBE_SURFACE.sunIntensity);
     globe.setSun(new THREE.Vector3(0, 3, 4));
@@ -730,7 +729,7 @@ const meshes = (root: THREE.Object3D): THREE.Mesh[] => {
 };
 
 describe("litCopy and tileMeshes (shared with the relief carrier)", () => {
-  // Why (review 2026-10-02-1235 minor 8): the globe's tiles and the relief's
+  // Why: the globe's tiles and the relief's
   // both need "a clone of the template with its compile hooks" and "every
   // mesh under a tile model"; one implementation each, used by both.
   it("clones the template with its compile hooks and program key", () => {
@@ -811,7 +810,7 @@ describe("disposeLitMaterials", () => {
     expect(freeMap).not.toHaveBeenCalled();
   });
 
-  // Why (review 2026-10-03-2017 H4): the surface hands its retired lit
+  // Why: the surface hands its retired lit
   // copies to a retirer that keeps the latest alive, so the globe's
   // program survives a release of all its tiles.
   it("hands the lit copies to a retirer when given one", () => {

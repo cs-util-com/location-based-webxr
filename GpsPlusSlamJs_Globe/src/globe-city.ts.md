@@ -1,7 +1,7 @@
 # globe-city.ts
 
-- Purpose: the city in the globe's own scene (globe city plan
-  2026-10-05-0040 §12.5 C4, §14): asks the city's worker (the lab's
+- Purpose: the city in the globe's own scene: asks the city's worker (the
+  lab's
   `labs/globe/globe-city-worker.js`) to build it from the Osm library,
   turns the reply into three.js objects with the library's
   `osm-h3/three` (`cityObjects`), and places them on the
@@ -56,8 +56,8 @@
   - `root`: the city's group, on `parent`, `matrixAutoUpdate` off (its
     matrix is `ecefFromCityAt` at the target);
   - `load({ lat, lng }, { zoom, fresh? })`: loads and builds the city at a
-    place, its heights at the relief's zoom (round-4 plan 2026-10-11-0122
-    §5: one load is the warm-up and the build), and returns a
+    place, its heights at the relief's zoom (one load is the warm-up and
+    the build), and returns a
     `GlobeCityLoadHandle` in the old arrival prefetch's shape:
     `progress()` (the first delivery's jobs, the library's
     `landingProgress`: the flight lands once the first ring is in while
@@ -88,8 +88,8 @@
   - `setFade(0..1)`: 0 hides the city, 1 draws it whole, between a
     dithered share (`alphaHash`, R17: a transparent fade would reorder the
     city against the relief and the clouds), times the city's own fade-in
-    over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival (r790 milestone
-    review F4). RangeError outside 0-1;
+    over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival. RangeError
+    outside 0-1;
   - `state()`: a `GlobeCityState`: the phase (`idle`, `loading`, `ready`
     or `failed`), `target`, `stage`, `counts`, `groundM`, `objects`,
     `mainMs` (the main thread's time turning a delivery into three.js

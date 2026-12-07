@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The `?qrperf` tally of the framework's chained corner order (QR near-frontal
-pose plan 2026-09-23-2314, §42 S4). The chain carries a code's corner order
+The `?qrperf` tally of the framework's chained corner order. The chain
+carries a code's corner order
 from frame to frame when the finder patterns cannot be read; a chained frame
 is labelled `memory` whether its order is right or wrong, so the native
 share alone cannot tell whether the chain works. The audit can: on a
 finder frame that follows a chained one, the canonicaliser reports what the
-chain would have picked (finder-to-finder steps are not audited since the
-milestone review of 2026-09-25, #2 - they were never the chain's). The
+chain would have picked (finder-to-finder steps are not audited, since
+they were never the chain's). The
 audit is counted per hit; `?qrperf`'s `orderSources` count per accepted
 solve, so the two totals differ.
 
@@ -23,7 +23,7 @@ r2to4, r5to8, r9plus } }`: the audit counts (a `disagree` is a frame the
     chain would have got wrong; `reject` one where it would have ended) and
     the lengths of the runs of `memory` / `native` detections between finder
     ones (an open run counts as it stands), and `nativeRuns` - the runs of
-    `native` detections alone (plan §55 #8: ignoring native frames is right
+    `native` detections alone (ignoring native frames is right
     while their runs are short).
 
 ## Invariants & assumptions
@@ -33,6 +33,6 @@ r2to4, r5to8, r9plus } }`: the audit counts (a `disagree` is a frame the
 
 ## Tests
 
-`qrperf-instrument.test.ts` ("tallies the corner-order audit and the runs of
+`qrperf-instrument.test.ts` ("tallies the audit of the corner order and the runs of
 unsure frames"): the audit counts, run lengths including an open run, and
 the report line.

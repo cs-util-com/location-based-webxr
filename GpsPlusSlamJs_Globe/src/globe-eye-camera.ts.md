@@ -31,7 +31,7 @@ peakM? })`: `eyeNearM` of the clearance capped by the height above
 - Invariants & assumptions:
   - The mode never touches `GLOBE_FLIGHT`: an app switches the clearance
     it enforces, the controls' limits and the plane rule together.
-  - Depth: standard by default (G1 review L4), never logarithmic (G0:
+  - Depth: standard by default, never logarithmic (a spike:
     logarithmic lost decal pixels at 2 and 4 km; standard and reversed
     drew them all). Reversed depth gains precision only with a
     floating-point depth buffer (a render target with a `FloatType` depth

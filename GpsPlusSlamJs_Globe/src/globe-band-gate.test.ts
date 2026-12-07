@@ -1,6 +1,5 @@
 /**
- * The band's hand-over gated by readiness (round-6 plan 2026-10-04-1050
- * G6-1, DEC-G6-2).
+ * The band's hand-over gated by readiness.
  *
  * Why this test matters: the owner saw the whole Earth turn blue at the
  * switch between the globe and the relief, zooming in and zooming out. The

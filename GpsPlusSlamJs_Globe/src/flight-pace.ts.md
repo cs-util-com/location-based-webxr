@@ -1,6 +1,6 @@
 # flight-pace.ts - the fly-in's clock, paced by the OSM prefetch
 
-- Purpose: round-5 plan 2026-10-01-0945 §3.6 (G6) and DEC-GL5-6. The
+- Purpose: the
   flight may take its time while the data loads (about 20 s when nothing is
   cached), flies in quickly when everything is already stored, and is
   capped at 30 s. This module turns the
@@ -51,7 +51,7 @@ elapsedMs: 0, progress: 0, done: false }`: the cold pace before the
     exactly, so it cannot overshoot.
 - Why a state rather than `pace(progress, elapsed)`: the progress comes in
   steps (one 21 MB Overpass tile is one signal), and any pure function of
-  (progress, elapsed) jumps its speed with them. The plan asked for
+  (progress, elapsed) jumps its speed with them. The flight needs
   velocity continuity, which needs the lag, which is state.
 - Examples:
 
@@ -79,7 +79,7 @@ elapsedMs: 0, progress: 0, done: false }`: the cold pace before the
   8, 15, 25 s, never} x {one step, two halves}: no flight ended before
   `minMs` or after the cap in 720 runs. At the defaults a warm flight takes
   8.6 s, data at 8 s ends at 14.5 s, at 15 s ends at 19.6 s, never ends at
-  30 s. The table is in the round-5 globe-arrival-prefetch results.
+  30 s.
 - Tests: `flight-pace.test.ts` (worked timelines, validation) and
   `flight-pace.property.test.ts` (the invariants over random parameters,
   progress histories and frame steps, including signals that land between

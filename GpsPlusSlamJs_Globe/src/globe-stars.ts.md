@@ -1,19 +1,17 @@
 # globe-stars.ts - the globe's procedural stars
 
-- Purpose: round-2 plan 2026-09-26-2055 M3d, owner decision 2026-09-27 on
-  round-2 Q2: **procedural stars, not a catalogue.** No star catalogue with
+- Purpose: **procedural stars, not a catalogue.** No star catalogue with
   a clearly public-domain or attribution-only licence was found (the Yale
   Bright Star Catalogue states no licence at its sources; Hipparcos and
   Gaia are non-commercial; HYG is share-alike). So the field
   is generated in code from a seed, nothing is added to the committed
-  assets (which were 99 % of their 4.5 MB budget then; 10 MB since round-4
-  DEC-GL4-9), and the lab's credits
+  assets (which were 99 % of their 4.5 MB budget then; 10 MB
+  since), and the lab's credits
   line says the stars are procedural. It is a plausible sky, not the real
   one: no constellation is where it really is.
 - Public API:
   - `GLOBE_STARS` - `seed` (one fixed sky), `countAt6_5` (5000),
-    `brightestMag` (-1.5), `maxMagLimit` (9: round-4 plan 2026-09-28-2105
-    DEC-GL4-2; 7.5 before).
+    `brightestMag` (-1.5), `maxMagLimit` (9).
   - `generateStarField({ seed, magLimit })` → `{ count, directions,
 magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     celestial frame, x to RA 0h, z to the north celestial pole). The
@@ -54,8 +52,8 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     pass generates, once, on the CPU at load; the limit is a uniform and
     a draw range, so changing it costs nothing to set, and a lower limit
     draws fewer points).
-  - The real sky has about 9,100 stars to 6.5 and about 128,000 to 9 (the
-    research findings 2026-09-28-2129 §2.9, from Sky2000); this law grows
+  - The real sky has about 9,100 stars to 6.5 and about 128,000 to 9 (from
+    Sky2000); this law grows
     a little faster below 6.5 and a little slower above it.
   - The real sky has about 9,100 stars to 6.5 (the Bright Star Catalogue);
     5,000 is the owner's "a few thousand".

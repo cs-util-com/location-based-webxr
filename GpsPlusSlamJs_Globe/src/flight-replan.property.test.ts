@@ -1,6 +1,6 @@
 /**
- * Why this test matters: a replan can come at any moment of any flight
- * (continuous-flight plan 2026-10-07-0941, CF2), so the examples in
+ * Why this test matters: a replan can come at any moment of any flight,
+ * so the examples in
  * flight-replan.test.ts are backed by properties over random flights,
  * replan times, new places nearby and new landings:
  * - the replanned camera starts exactly where the camera was;
@@ -48,7 +48,7 @@ const replan = fc.record({
   ),
   /**
    * When, as a share of the first flight: the whole of it, its ramp and
-   * its settle included (CF2 review finding 1: 5-95 % missed both).
+   * its settle included (5-95 % missed both).
    */
   // Even over the flight, both ends included (`unitShare`): a plain
   // double almost never drew a replan mid-flight.
@@ -371,8 +371,8 @@ describe("flight replan properties", () => {
         // One-sided over a quarter millisecond, each from the replan's own
         // point: a difference straddling it measured the braking of a
         // replan in the final settle (5 % in 6 ms) as a jump.
-        // Small against the join and the flight's time left too (CF3 review
-        // finding 4): in the last milliseconds the braking is hard, and a
+        // Small against the join and the flight's time left too:
+        // in the last milliseconds the braking is hard, and a
         // step a tenth of them measured it as a 5 % jump.
         const left = Math.max(first.endsAtMs - atMs, 1e-3);
         const h = Math.min(

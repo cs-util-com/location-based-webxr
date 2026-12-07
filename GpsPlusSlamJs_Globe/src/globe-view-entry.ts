@@ -1,6 +1,6 @@
 /**
- * The globe's whole view for an app (the full-globe editor plan
- * 2026-10-27-1850, GV1b): the view core, its camera controls and the
+ * The globe's whole view for an app: the view core, its camera controls
+ * and the
  * defaults a page sets it up with. Re-exports only; each block's own
  * module and sidecar hold its rules and tests. Apart from `./editor`
  * because this one carries the whole-Earth imagery and the sky: an app

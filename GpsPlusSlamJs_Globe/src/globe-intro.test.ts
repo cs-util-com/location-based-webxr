@@ -133,7 +133,7 @@ describe("blendTarget", () => {
   });
 });
 
-// Why (review 2026-10-01-2124 Major 2): the sun-side start and the 90
+// Why: the sun-side start and the 90
 // degree cap only ever applied to a target known on the very first frame;
 // a granted GPS fix, arriving seconds later, started from wherever the
 // spin was. Now the spin holds on the sub-solar side, and the fly-in's

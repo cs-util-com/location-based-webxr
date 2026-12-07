@@ -1,13 +1,13 @@
 /**
- * Why this test matters: the sharp cloud map (round-3 plan 2026-10-08-2345
- * §18) arrives in stages, and each stage is a promise the owner was given:
- * - the first look waits only for the small preview (DEC-R3-15), never for
+ * Why this test matters: the sharp cloud map arrives in stages, and each
+ * stage is a promise to the viewer:
+ * - the first look waits only for the small preview, never for
  *   the four pieces of the full map;
  * - the pieces load only after the preview, in the background, are drawn
  *   into ONE texture (no seams, no shader change) as they arrive, and the
  *   globe swaps to it once, after the fourth; every reader sees the swap;
- * - at most two decoded pieces are held at a time (DEC-R3-16 and the M1b
- *   review: four together were about 134 MB of RGBA on a phone, on every
+ * - at most two decoded pieces are held at a time (four together were
+ *   about 134 MB of RGBA on a phone, on every
  *   load and every restore), each freed as soon as it is drawn;
  * - a piece that fails is asked for again, twice, with a backoff; one that
  *   still fails keeps the preview, never a hole;
@@ -226,7 +226,7 @@ describe("createGlobeCloudMap", () => {
     }
   });
 
-  // The M1b review: the four pieces held together were about 134 MB of
+  // Why: the four pieces held together were about 134 MB of
   // decoded RGBA on every load and every restore. Each piece is drawn as
   // it arrives (one a frame) and freed at once; no more than two are ever
   // alive, whatever the order they arrive in.
@@ -353,7 +353,7 @@ describe("createGlobeCloudMap", () => {
     second.map.dispose();
   });
 
-  // The PR #581 review: `loader` is an injected seam, and a loader that
+  // Why: `loader` is an injected seam, and a loader that
   // fails inside its own call ran the error path before the texture was
   // held, so the failed texture stayed held and alive, never freed. It must
   // be freed, and the piece asked for again on the backoff, as an
@@ -372,7 +372,7 @@ describe("createGlobeCloudMap", () => {
     map.dispose();
   });
 
-  // The M1b review: a device whose largest texture is 4,096 to 8,191 gets
+  // Why: a device whose largest texture is 4,096 to 8,191 gets
   // the same four pieces decoded at half size into a 4,096 x 2,048 map
   // (zero extra bytes); only under 4,096, or where the loader cannot
   // resize (the image-element path), does it keep the 1,024 preview.
@@ -417,7 +417,7 @@ describe("createGlobeCloudMap", () => {
     expect(choose(4096, false)).toMatchObject({ full: "too-large" });
   });
 
-  // The M1b review: the loading label and the smokes' waits counted the
+  // Why: the loading label and the smokes' waits counted the
   // clouds only once the 4 MB full map was in (and again after every
   // backgrounding). The clouds count at the preview; the full map is its
   // own stage.
