@@ -30,7 +30,9 @@ away with the experiment.
   output pixel `u` samples the input at `(u + 0.5) / scale`.
 - `cropImage(img, x0, y0, w, h)` - a copy; `RangeError` outside the image.
 - `gaussianBlur(img, sigma)` - separable, edges clamped; `sigma <= 0`
-  returns a copy.
+  returns a copy. A positive sigma so small that `2 sigma^2` underflows
+  (1e-200) gives a one-tap kernel, so the image comes back unchanged
+  rather than NaN.
 - `unsharpMask(img, amount, sigma = 1)` - `img + amount * (img - blur)`;
   `amount = 0` returns a copy.
 
@@ -44,4 +46,4 @@ away with the experiment.
 
 - `burst-image.test.ts` - conversions, the bilinear pixel-centre convention
   and edge clamp, bicubic exactness on a linear ramp, crop, unsharp mask
-  invariants, the error cases.
+  invariants, a blur at a vanishing sigma, the error cases.

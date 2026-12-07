@@ -281,13 +281,17 @@ export function gaussianBlur(img: FloatImage, sigma: number): FloatImage {
   return convolve1d(convolve1d(img, kernel, 1, 0), kernel, 0, 1);
 }
 
-/** Normalised Gaussian kernel of radius max(1, ceil(3 sigma)), sigma > 0. */
+/**
+ * Normalised Gaussian kernel of radius max(1, ceil(3 sigma)), sigma > 0.
+ * The centre tap is 1 before normalising: for a sigma so small that
+ * 2 sigma^2 underflows to 0 the formula gives 0 / 0 there.
+ */
 function gaussianKernel(sigma: number): Float64Array {
   const r = Math.max(1, Math.ceil(3 * sigma));
   const kernel = new Float64Array(2 * r + 1);
   let sum = 0;
   for (let i = -r; i <= r; i++) {
-    const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+    const v = i === 0 ? 1 : Math.exp(-(i * i) / (2 * sigma * sigma));
     kernel[i + r] = v;
     sum += v;
   }

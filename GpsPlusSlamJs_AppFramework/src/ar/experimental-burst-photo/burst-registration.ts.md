@@ -51,7 +51,9 @@ merge needs to gain detail instead of blurring.
 
 - Pure; allocates per call (a few FFT buffers of the window size).
 - The window is the largest power of two that fits both the request and
-  the image, centred.
+  the image, centred. On an image under 8 px it is smaller than 8; the
+  exposure gain is then still computed through the requested window size,
+  so such an image registers instead of throwing.
 - Cost: four FFT passes plus up to ten LK passes over the window per frame;
   about 0.1 s per frame at 256 in Node on a laptop.
 
@@ -60,4 +62,4 @@ merge needs to gain detail instead of blurring.
 - `burst-registration.test.ts` - the sign convention, sub-pixel accuracy,
   the peak of unrelated images against the threshold, refinement of a
   rough seed to 0.05 px, a shift beyond half the window (lost without the
-  seed, found with it), the weak-peak fallbacks, the exposure gain.
+  seed, found with it), the weak-peak fallbacks, the exposure gain, 4 x 4 images.

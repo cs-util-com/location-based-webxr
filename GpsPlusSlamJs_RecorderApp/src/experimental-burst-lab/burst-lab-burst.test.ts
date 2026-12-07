@@ -3,7 +3,10 @@ import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import {
   createBurstCollector,
   cropGrab,
+  LAB_MERGE_BUDGET_BYTES,
+  labMergeBytes,
   runLabMerge,
+  withinLabBudget,
   type LabFrame,
   type LabGrab,
 } from './burst-lab-burst';
@@ -177,6 +180,52 @@ describe('runLabMerge', () => {
   it('needs at least two frames', () => {
     expect(() => runLabMerge([noisyFrame(lcg(1), 0)], { scale: 1 })).toThrow(
       RangeError
+    );
+  });
+});
+
+describe('the lab memory budget', () => {
+  // Why this test matters: a 16-frame 768 px burst at 2x held about 300 MB
+  // in Node, enough to kill a phone tab mid-merge. The cap is measured over
+  // the whole settings grid; exactly the three largest combinations are
+  // over it, and every other one must stay selectable.
+  it('caps exactly the combinations whose buffers exceed the budget', () => {
+    expect(LAB_MERGE_BUDGET_BYTES).toBe(160e6);
+    const over: string[] = [];
+    for (const frames of [8, 16]) {
+      for (const cropSize of [256, 512, 768]) {
+        for (const scale of [1, 2]) {
+          if (!withinLabBudget({ frames, cropSize, scale })) {
+            over.push(`${frames}/${cropSize}/${scale}x`);
+          }
+        }
+      }
+    }
+    expect(over).toEqual(['8/768/2x', '16/768/1x', '16/768/2x']);
+  });
+
+  // Why this test matters: the cap trusts this model, so it pins which
+  // buffers the model counts: a float32 RGB frame and its float32 luma per
+  // burst pixel, and per output pixel the drizzle's float64 RGB sums, its
+  // float32 weight, the float32 RGB bicubic fill and the float32 RGB
+  // output. A buffer added to or dropped from the merge must change this.
+  it('counts the burst and the drizzle buffers', () => {
+    const rgbF32 = 3 * 4;
+    const lumaF32 = 4;
+    const perBurstPixel = rgbF32 + lumaF32;
+    const sumsF64 = 3 * 8;
+    const weightF32 = 4;
+    const bicubicFill = rgbF32;
+    const output = rgbF32;
+    const perOutputPixel = sumsF64 + weightF32 + bicubicFill + output;
+    expect([perBurstPixel, perOutputPixel]).toEqual([16, 52]);
+
+    const c = 768;
+    expect(labMergeBytes({ frames: 16, cropSize: c, scale: 2 })).toBe(
+      16 * c * c * perBurstPixel + 2 * c * (2 * c) * perOutputPixel
+    );
+    expect(labMergeBytes({ frames: 8, cropSize: 512, scale: 1 })).toBe(
+      8 * 512 * 512 * perBurstPixel + 512 * 512 * perOutputPixel
     );
   });
 });

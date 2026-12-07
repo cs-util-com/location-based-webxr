@@ -11,7 +11,10 @@
 import {
   createBurstCollector,
   cropGrab,
+  LAB_MERGE_BUDGET_BYTES,
+  labMergeBytes,
   runLabMerge,
+  withinLabBudget,
   type BurstCollector,
   type LabGrab,
 } from './burst-lab-burst';
@@ -68,8 +71,12 @@ const MAX_MISSES = 60;
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/** Why a start failed, in words the operator can act on. */
-const startFailure = (error: unknown) =>
+/**
+ * Why the browser refused the session, in words the operator can act on.
+ * Only the session request is mapped: a `NotSupportedError` from the
+ * renderer has its own reason, and keeps the browser's text.
+ */
+const sessionRefusal = (error: unknown) =>
   error instanceof Error && error.name === 'NotSupportedError'
     ? 'this browser cannot give camera access together with the panel overlay, and the lab needs both.'
     : message(error);
@@ -81,6 +88,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
   let collector: BurstCollector | null = null;
   let cropSize = 0;
   let misses = 0;
+  /** Counts starts, so a late result of an older start leaves a newer one alone. */
+  let starts = 0;
 
   const setState = (next: LabState) => {
     state = next;
@@ -159,34 +168,47 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
   };
 
   const start = async (xr: XrSystemLike) => {
+    const attempt = ++starts;
     setState('starting');
+    let s: XrSessionLike;
     try {
-      const s = await xr.requestSession('immersive-ar', {
+      s = await xr.requestSession('immersive-ar', {
         requiredFeatures: ['camera-access', 'dom-overlay'],
         domOverlay: { root: deps.overlayRoot },
       });
-      session = s;
-      // Only the current session's end counts: a session dropped after a
-      // failed start must not reset a newer one.
-      s.addEventListener('end', () => {
-        if (session === s) onEnd();
-      });
+    } catch (error) {
+      view.status(`Could not start AR: ${sessionRefusal(error)}`, 'error');
+      setState('idle');
+      return;
+    }
+    session = s;
+    // Only the current session's end counts: a session dropped after a
+    // failed start must not reset a newer one.
+    s.addEventListener('end', () => {
+      if (session === s) onEnd();
+    });
+    try {
       await deps.scene.start(s, onFrame);
-      setState('running');
-      view.status(
-        'Aim at fine detail, hold still, then press Capture burst.',
-        'info'
-      );
     } catch (error) {
       // A session granted before the scene failed is ended, not kept. The
-      // page shows the failure first, so a late end() cannot overwrite a
-      // newer start.
-      const s = session;
-      session = null;
-      view.status(`Could not start AR: ${startFailure(error)}`, 'error');
-      setState('idle');
-      if (s) void s.end().catch(() => undefined);
+      // page shows the failure first, so a late end event cannot overwrite
+      // it; a failure that arrives after a newer start leaves that start
+      // alone.
+      if (attempt === starts) {
+        session = null;
+        view.status(`Could not start AR: ${message(error)}`, 'error');
+        setState('idle');
+      }
+      void s.end().catch(() => undefined);
+      return;
     }
+    // AR ended while the scene was starting: the page is already idle.
+    if (session !== s) return;
+    setState('running');
+    view.status(
+      'Aim at fine detail, hold still, then press Capture burst.',
+      'info'
+    );
   };
 
   return {
@@ -213,6 +235,18 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     capture() {
       if (state !== 'running') return;
       const settings = deps.settings();
+      // The page offers only settings within the budget, but a browser
+      // can restore a form state it never offered.
+      if (!withinLabBudget(settings)) {
+        const mb = (bytes: number) => Math.round(bytes / 1e6);
+        view.status(
+          `${settings.frames} frames at ${settings.cropSize} px and ${settings.scale}x ` +
+            `need about ${mb(labMergeBytes(settings))} MB, over the lab's memory budget ` +
+            `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop or 1x.`,
+          'error'
+        );
+        return;
+      }
       collector = createBurstCollector(settings.frames);
       cropSize = settings.cropSize;
       misses = 0;
