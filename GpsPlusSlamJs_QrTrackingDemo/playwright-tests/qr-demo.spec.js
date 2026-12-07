@@ -6,7 +6,7 @@ import { installQrDemoFakes, bootQrDemo, feedFrames } from "./fakes.js";
  * (real WebXR/camera/depth are absent in desktop Chromium). It covers the whole
  * point of the app: boot → per-frame detect + depth-size measurement → the
  * running median converges and the debug axis + cube get glued under
- * `arWorldGroup`. This is the desktop stand-in for the manual §5 on-device gate.
+ * `arWorldGroup`. This is the desktop stand-in for the manual on-device check.
  */
 test.describe("QR-tracking demo — measure + glue flow", () => {
   test.beforeEach(async ({ page }) => {

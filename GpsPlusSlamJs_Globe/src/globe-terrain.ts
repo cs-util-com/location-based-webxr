@@ -1,8 +1,7 @@
 /**
- * The globe's relief carrier, prepared (round-5 plan 2026-10-01-0945 §8
- * DEC-GL5-9): the tile library's own terrain tiles (`TerrariumMeshPlugin`)
- * carrying the globe's imagery and look. Three fixes the F0 spike measured
- * (results 2026-10-02-0307 §7):
+ * The globe's relief carrier, prepared: the tile library's own terrain
+ * tiles (`TerrariumMeshPlugin`) carrying the globe's imagery and look.
+ * Three fixes for what a first spike measured:
  *
  * - heights uploaded as half float (R16F), which WebGL2 filters linearly
  *   on every device; as shipped (32-bit float, linear) they read 0 m where
@@ -60,8 +59,8 @@ export const GLOBE_TERRAIN = Object.freeze({
   /**
    * The finest Terrarium zoom the relief loads (its default `maxZoom`). The
    * globe's city samples its heights at this zoom from the same source, so
-   * the city and the relief read the same numbers (globe city plan
-   * 2026-10-05-0040 §12.4 R13); the lab passes it to the city's worker.
+   * the city and the relief read the same numbers; the lab passes it to
+   * the city's worker.
    */
   maxZoom: 12,
   /**
@@ -78,9 +77,9 @@ export const GLOBE_TERRAIN = Object.freeze({
   maxMeshLevel: 24,
   /**
    * The tiles' error target, picked by the look on real heights over the
-   * Alps (review 2026-10-02-1235 major 4): 2 draws what the library's default 1 draws
-   * (mean 0.12 levels, 95th percentile 0 at 30 km) for 9.9 MiB of heights
-   * a phone descent against 11.5; 4 (7.7 MiB) differs by 42 levels.
+   * Alps: 2 draws what the library's default 1 draws (mean 0.12 levels,
+   * 95th percentile 0 at 30 km) for 9.9 MiB of heights a phone descent
+   * against 11.5; 4 (7.7 MiB) differs by 42 levels.
    */
   errorTarget: 2,
   /**
@@ -249,7 +248,7 @@ export function tileGeographicBounds(
     north = Math.max(north, lat);
   }
   // The library snaps its pole rows to 90 degrees; the imagery it asked
-  // for ends at the Web Mercator limit (review 2026-10-02-1235 minor 5).
+  // for ends at the Web Mercator limit.
   return {
     west,
     south: Math.max(south, -MERCATOR_LIMIT),
@@ -278,9 +277,9 @@ const GEO_UV_VERTEX = /* glsl */ `
 #endif`;
 
 /**
- * The displacement with heights below 0 drawn as 0 (review 2026-10-02-1235 major 3;
- * one-scene plan §5): exaggerated sea floors would sink 10-15 km under the
- * water's imagery at E 3, so the sea keeps the globe's surface and colour.
+ * The displacement with heights below 0 drawn as 0: exaggerated sea
+ * floors would sink 10-15 km under the water's imagery at E 3, so the sea
+ * keeps the globe's surface and colour.
  */
 const SEA_CLAMPED_DISPLACEMENT = /* glsl */ `
 #ifdef USE_DISPLACEMENTMAP
@@ -458,13 +457,13 @@ function finestGridLoaded(p: FinestInternals, lat: number, lon: number) {
 /**
  * The drawn height (m, the height scale applied) at a geodetic latitude and
  * longitude (radians) from the relief's FINEST source level only (z12, the
- * landing's own read: round-4 plan 2026-10-11-0122 DEC-R4-1), or null
- * where that tile's heights are not loaded. The plugin's own
- * `sampleCartographicElevation` falls back to coarser levels, whose heights
- * in the Alps differ by hundreds of metres: a landing revised by them
- * would replan for nothing, then again. Reads the plugin's private tiling
- * and grid cache (as `globe-height-keeper.ts` does); null if they are not
- * there (a library change), so the landing is then never revised.
+ * landing's own read), or null where that tile's heights are not loaded.
+ * The plugin's own `sampleCartographicElevation` falls back to coarser
+ * levels, whose heights in the Alps differ by hundreds of metres: a landing
+ * revised by them would replan for nothing, then again. Reads the plugin's
+ * private tiling and grid cache (as `globe-height-keeper.ts` does); null if
+ * they are not there (a library change), so the landing is then never
+ * revised.
  */
 export function finestElevationAt(
   plugin: TerrariumMeshPluginInstance,
@@ -614,8 +613,8 @@ function terrainCacheBudget(
  * its own (the library's shared one, capped at the globe's 64 MB, filled
  * with both carriers in the altitude band and refused every request, F1):
  * `cache` if given, else `reliefCacheBudget(tileDimension, device)`, so a
- * 512 px source gets a 512 px budget (G1 review M1). `ancestorFallback`
- * draws a tile the source answers 404 for from its nearest ancestor
+ * 512 px source gets a 512 px budget. `ancestorFallback` draws a tile
+ * the source answers 404 for from its nearest ancestor
  * (`installReliefFallback`). RangeError for an empty url, a height scale
  * that is not finite and >= 0, a tile size that is not a power of two up
  * to `GLOBE_TERRAIN.maxTileDimension`, a bad budget or device class;
@@ -630,7 +629,7 @@ export function createGlobeTerrain(options: {
   tileDimension?: number;
   lazyHeightScale?: boolean;
   keepHeightsBytes?: number;
-  /** Who the default budget is for; required, never guessed (G1 review M3). */
+  /** Who the default budget is for; required, never guessed. */
   device: ReliefDeviceClass;
   /** A budget of the app's own (the lab's setting) in place of the device's. */
   cache?: ReliefCacheBudget;
@@ -670,7 +669,7 @@ export function createGlobeTerrain(options: {
     applyOverlayTexture: true,
     heightScale,
   });
-  // Where the source answers 404, its nearest ancestor (G1 review M2).
+  // Where the source answers 404, its nearest ancestor.
   const fallback = ancestorFallback
     ? installReliefFallback(
         plugin as unknown as Parameters<typeof installReliefFallback>[0],
@@ -707,7 +706,7 @@ export function createGlobeTerrain(options: {
   // After the plugin: its init (TerrainRGBMeshPlugin) sets 1.
   tiles.errorTarget = GLOBE_TERRAIN.errorTarget;
   // An E step refreshes only the volumes that are read, not the whole tree
-  // (globe-lazy-height-scale.ts; perf plan 2026-10-03-2017 H1).
+  // (globe-lazy-height-scale.ts).
   const lazyHeightScale = lazy ? installLazyHeightScale(tiles, plugin) : null;
   // A return into the band finds its decoded heights (DEC-N1).
   const heightKeeper = installHeightKeeper(plugin, {

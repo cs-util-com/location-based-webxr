@@ -1,9 +1,9 @@
 /**
- * The pin's dive (round-2 plan 2026-09-26-2055 M3g; the owner: "turns the
- * globe towards me and zooms in over about 15 s"): from wherever the camera
- * is, turn to the target and descend to the hand-over altitude. Pure: time
- * in; a turn fraction and an altitude (`diveAt`), or the camera's position
- * and rotation (`planDive`, `diveStep`), out.
+ * The pin's dive ("turns the globe towards me and zooms in over about 15
+ * s"): from wherever the camera is, turn to the target and descend to
+ * the hand-over altitude. Pure: time in; a turn fraction and an altitude
+ * (`diveAt`), or the camera's position and rotation (`planDive`,
+ * `diveStep`), out.
  *
  * @see globe-dive.ts.md
  */
@@ -24,9 +24,8 @@ export const GLOBE_DIVE = {
   durationMs: 15_000,
   /**
    * Where the dive lands, above the ellipsoid: 2 km, about 1.5 km over Bern
-   * and Zurich, in the globe's own city (globe city plan 2026-10-05-0040
-   * §12.5 C6; the lab's per-frame clearance keeps it 100 m over higher
-   * ground, `GLOBE_FLIGHT.clearanceM`; 300 m before round 4). It was 150 km, where the page handed over to OsmDemo.
+   * and Zurich, in the globe's own city (the lab's per-frame clearance
+   * keeps it 100 m over higher ground, `GLOBE_FLIGHT.clearanceM`).
    */
   landAltitudeM: 2_000,
   /**
@@ -111,7 +110,7 @@ export interface Dive {
   readonly durationMs: number;
   readonly fromAltitudeM: number;
   readonly toAltitudeM: number;
-  /** The pitch law's low pitch (round-5 plan §3.5; 90 flies the old nadir dive). */
+  /** The pitch law's low pitch (90 flies a nadir dive). */
   readonly pitchLowDeg: number;
 }
 

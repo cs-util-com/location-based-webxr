@@ -1,6 +1,6 @@
 /**
  * Native-vs-zxing corner comparison for the `?qrperf=zxing` corner-order
- * check (plan 2026-09-23 §5 step 3). Pure. See corner-compare.ts.md.
+ * check. Pure. See corner-compare.ts.md.
  */
 
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";

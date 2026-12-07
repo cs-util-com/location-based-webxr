@@ -1,11 +1,10 @@
 /**
- * The spherical cloud volume's drawing pass (round-4 plan 2026-10-11-0122,
- * R4d / V1; DEC-R4-5 as reconciled with DEC-R3-6 in its §6 item 8): ONE
- * full-screen ray march through a cloud shell around the Earth, from about
- * 700 km down to the slab's ceiling, so the clouds the flat layer drew
- * between 700 and 30 km are volumes; the lab's `cloudShellVolume=1`, off
- * by default. Moved out of the globe lab as a pure refactor; its
- * arithmetic is `globe-cloud-shell-volume.ts`.
+ * The spherical cloud volume's drawing pass: ONE full-screen ray march
+ * through a cloud shell around the Earth, from about 700 km down to the
+ * slab's ceiling, so the clouds the flat layer drew between 700 and 30 km
+ * are volumes; the lab's `cloudShellVolume=1`, off by default. Moved out
+ * of the globe lab as a pure refactor; its arithmetic is
+ * `globe-cloud-shell-volume.ts`.
  *
  * - **The geometry**: the atmosphere pass's scaffold (`globe-atmosphere.ts`):
  *   each pixel's ray in the model frame (the ellipsoid as the atmosphere's
@@ -24,7 +23,7 @@
  * - **The layers**: the law's parameter sets by altitude (steps, octaves,
  *   cells, thickness); between two stations two fields of fixed cell
  *   scales mixed with weights whose squares sum to 1 (no dip, but a
- *   morph over the band: R4d review, finding 3).
+ *   morph over the band).
  * - **The light** per sample point's own sun (the shell spans the
  *   terminator): the sun's transmittance from the atmosphere pass's table
  *   at the cloud, and the zenith sky as ambient from a small table of the
@@ -127,11 +126,11 @@ uniform float uOctaves;
 // kept, one morph speed); the second unread at weight 0.
 uniform vec2 uCells;
 uniform vec2 uFieldWeights;
-// A's march (round-5 plan §11): 1 also draws a deck seen from below.
+// The high layer's march: 1 also draws a deck seen from below.
 uniform float uBothSides;
-// The shadow's strength on the ground (the cloud-shadows plan, M2); 0 none.
+// The shadow's strength on the ground; 0 none.
 uniform float uShadow;
-// The shadow alone into its own target (the cloud-shadows plan M1).
+// The shadow alone into its own target.
 uniform float uShadowPass;
 // The slab's aerial fade's share (1 at its station, 0 high up).
 uniform float uAerial;
@@ -202,9 +201,9 @@ float shellThreshold( float cover ) {
 // The map at a footprint (km): the B-spline at level 0 (every reader's),
 // handing over to the mips once a texel is smaller than the footprint. A
 // texel along the longitude spans the latitude's cosine of the equator's,
-// so the level is taken from that (R4d review, finding 12: the equator's
-// texel read one level too sharp at 60 degrees, aliasing toward the poles'
-// limbs); floored where the meridians meet.
+// so the level is taken from that (the equator's texel read one level too
+// sharp at 60 degrees, aliasing toward the poles' limbs); floored where
+// the meridians meet.
 float shellMap( vec2 uv, float footprintKm, float cosLat ) {
   float texelKm = 40075.0 * max( cosLat, 0.02 ) / float( textureSize( uClouds, 0 ).x );
   float lod = log2( max( footprintKm / texelKm, 1e-4 ) );
@@ -266,8 +265,8 @@ highp float shellInStepLight( highp float tau, highp float sunA, highp float sun
 // One node: the column's raw thickness (m, before its clamp, scaled), the
 // deck height of the ray there (m), the noise and the threshold.
 // The slab's disc at a point: 1 within 0.7 r of its centre, 0 from r, the
-// slab's own fade between, by the arc from the centre (R4d review); the
-// chunk's asin, the GPU's built-in being 0.8 km off at this scale.
+// slab's own fade between, by the arc from the centre; the chunk's
+// asin, the GPU's built-in being 0.8 km off at this scale.
 float shellDiscMask( vec3 p ) {
   float d = uShellGroundKm * 2.0 * globeShellAsin( 0.5 * length( normalize( p ) - normalize( uDiscCentre ) ) );
   return 1.0 - smoothstep( 0.7 * uDiscRadiusKm, uDiscRadiusKm, d );
@@ -281,9 +280,9 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
   // Where the slab draws, its deck is flat in the frame (the tangent plane
   // at the frame's origin), d^2 / 2R above the sphere at d from the origin;
   // the shell takes the same deck there, so the two draw the same points
-  // and their mix shows no doubled clouds (round-5 plan C4: from 30 km up
-  // the flat deck shifted a pixel's point by about 1.3 km at the disc's
-  // edge). Eased in over the slab's first tenth of share.
+  // and their mix shows no doubled clouds (from 30 km up the flat deck
+  // shifted a pixel's point by about 1.3 km at the disc's edge). Eased
+  // in over the slab's first tenth of share.
   if ( uFlatten > 0.0 ) {
     float dO = length( chart );
     height -= uFlatten * shellDiscMask( p ) * dO * dO / ( 2.0 * uShellGroundKm ) * 1000.0;
@@ -297,17 +296,16 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
   raw = ( SHELL_T0 + SHELL_HEIGHT_SCALE * uNoiseShare * ( noise - threshold ) ) * uThickness;
 }
 
-// The shadow on the ground under this pixel (the cloud-shadows plan
-// 2026-10-13-1951, M2 and M1): where the view ray meets the ground, the
-// cloud column that the sun's ray from there crosses at the deck's middle,
-// read once with this pass's own field, chart, drift and cover, so the
-// shadow lies under the clouds this pass draws. Its slant depth over the
-// sun's height (floored at 0.2), faded out as the sun sets. The ground is
-// the drawn relief where its depth is in (tScene > 0, by the space pass's
-// weight), else the model sphere: near the ground the sphere's point lay
-// kilometres beyond the relief's (1.3 km of relief seen at 20 degrees: 3.6
-// km), so the shadow slid with the camera. Relief above the deck's middle
-// takes none.
+// The shadow on the ground under this pixel: where the view ray meets the
+// ground, the cloud column that the sun's ray from there crosses at the
+// deck's middle, read once with this pass's own field, chart, drift and
+// cover, so the shadow lies under the clouds this pass draws. Its slant
+// depth over the sun's height (floored at 0.2), faded out as the sun sets.
+// The ground is the drawn relief where its depth is in (tScene > 0, by the
+// space pass's weight), else the model sphere: near the ground the
+// sphere's point lay kilometres beyond the relief's (1.3 km of relief seen
+// at 20 degrees: 3.6 km), so the shadow slid with the camera. Relief above
+// the deck's middle takes none.
 float shellShadow( vec3 o, vec3 dir, float ro, float b, float tScene ) {
   if ( uShadow <= 0.0 ) return 0.0;
   float tGround = -1.0;
@@ -392,8 +390,8 @@ void main() {
   vec3 pMid = o + dir * ( 0.5 * ( tIn + tOut ) );
   // The aerial fade only where the slab draws (its disc), at the slab's
   // strength there, so the two still draw alike; beyond the disc none, so a
-  // distant cloud keeps its strength (round-5 plan C3, measured: a fade over
-  // the whole screen took 57-74 % of the far clouds at 25-18 km).
+  // distant cloud keeps its strength (measured: a fade over the whole
+  // screen took 57-74 % of the far clouds at 25-18 km).
   float aerialHere = uAerial * shellDiscMask( pMid );
   vec3 up = normalize( pMid );
   float mu = dot( up, uSun );
@@ -562,9 +560,9 @@ interface CloudHighLayer {
 }
 
 /**
- * The high layer from the knobs (round-5 plan §11, A): null when off, else
- * each knob or `CLOUD_HIGH_LAYER`'s default (its shadow 0; M3: not handed
- * to the slab, it stays to the ground).
+ * The high layer from the knobs: null when off, else each knob or
+ * `CLOUD_HIGH_LAYER`'s default (its shadow 0; not handed to the slab,
+ * it stays to the ground).
  */
 function highLayerFrom(knobs: CloudHighLayerKnobs): CloudHighLayer | null {
   if (!knobs.on) return null;
@@ -625,7 +623,7 @@ export interface CloudShellVolumeFrame {
   shadow?: number;
 }
 
-/** The slab's disc as the shell weighs it per pixel (R4d review, finding 1). */
+/** The slab's disc as the shell weighs it per pixel. */
 export interface CloudShellSlabDisc {
   /** Its centre, world x and z (m); null: the camera's ground point. */
   centre: { x: number; z: number } | null;
@@ -801,7 +799,7 @@ export function createGlobeCloudShellVolume(
   const basisVectors = [0, 1].map(() =>
     Array.from({ length: octaveCount }, () => new THREE.Vector4()),
   ) as [THREE.Vector4[], THREE.Vector4[]];
-  /** The high layer's field's basis (round-5 plan §11, A). */
+  /** The high layer's field's basis. */
   const highBasis = Array.from(
     { length: octaveCount },
     () => new THREE.Vector4(),
@@ -865,7 +863,7 @@ export function createGlobeCloudShellVolume(
   const march = fullScreen(material);
   const target = halfFloatTarget();
   const highTarget = halfFloatTarget();
-  /** The shell's ground shadow, alone (the cloud-shadows plan M1). */
+  /** The shell's ground shadow, alone. */
   const shadowTarget = halfFloatTarget();
   const composite = createGlobeCloudComposite({
     shell: target.texture,
@@ -898,9 +896,9 @@ export function createGlobeCloudShellVolume(
   const swappable = uniforms as unknown as Record<string, THREE.IUniform>;
 
   /**
-   * The high layer's march (round-5 plan §11, A) into the bound target: the
-   * same shader with the deck, the field and the column's look swapped for
-   * the high layer's, then every swapped uniform put back.
+   * The high layer's march into the bound target: the same shader with the
+   * deck, the field and the column's look swapped for the high layer's,
+   * then every swapped uniform put back.
    */
   const marchHighLayer = (layer: CloudHighLayer) => {
     const saved: [string, unknown][] = [];
@@ -963,13 +961,13 @@ export function createGlobeCloudShellVolume(
     uniforms.uOctaves.value = law.octaves;
     uniforms.uNoiseShare.value = law.noiseShare;
     // The aerial fade (alpha x exp(-distance / 60 km)) made the clouds
-    // see-through from high up (0.68 straight down at 100 km: the owner's
-    // "transparent from about 100 km", round-5 plan C3). None above the
-    // slab's ceiling; below it the slab's share, which the slab's own
-    // fade takes too (setCloudAerial), so the two still draw alike.
-    // The cube of the share: the haze comes in mostly where the slab is
-    // nearly alone, so the hand-over does not turn the clouds see-through
-    // (at 25 km 0.27 of it instead of 0.65). The slab takes the same.
+    // see-through from high up (0.68 straight down at 100 km: "transparent
+    // from about 100 km"). None above the slab's ceiling; below it the
+    // slab's share, which the slab's own fade takes too (setCloudAerial),
+    // so the two still draw alike. The cube of the share: the haze comes
+    // in mostly where the slab is nearly alone, so the hand-over does not
+    // turn the clouds see-through (at 25 km 0.27 of it instead of 0.65).
+    // The slab takes the same.
     uniforms.uAerial.value = slabWeight ** 3;
   };
 
@@ -993,8 +991,8 @@ export function createGlobeCloudShellVolume(
     uniforms.uShellGaussianM.value = chart.gaussianRadiusM;
     const anchor = groundSky.cloudNoiseAnchor;
     setFieldBases(fields, anchor);
-    // The high layer (round-5 plan §11, A): its own field (one coarse
-    // scale, its own patch of the lattice) on its own thin deck.
+    // The high layer: its own field (one coarse scale, its own patch of
+    // the lattice) on its own thin deck.
     high = highLayerFrom(frame.highLayer ?? { on: false });
     if (high !== null) {
       scaledBasis(
@@ -1062,11 +1060,11 @@ export function createGlobeCloudShellVolume(
   };
 
   /**
-   * The slab's disc in the model frame (R4d review, finding 1): its centre
-   * (world x, z on the deck; the camera's ground point when the slab
-   * centres on the camera) and its radius; no slab drawn, no share. The
-   * slab's flat deck taken inside its disc (round-5 plan C4), eased in over
-   * the slab's first tenth of share so crossing the ceiling moves no cloud.
+   * The slab's disc in the model frame: its centre (world x, z on the deck;
+   * the camera's ground point when the slab centres on the camera) and its
+   * radius; no slab drawn, no share. The slab's flat deck taken inside its
+   * disc, eased in over the slab's first tenth of share so crossing the
+   * ceiling moves no cloud.
    */
   const applyDisc = (
     camera: THREE.PerspectiveCamera,

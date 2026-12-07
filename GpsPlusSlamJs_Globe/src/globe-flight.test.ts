@@ -1,6 +1,5 @@
 /**
- * The oblique flight's laws (round-5 plan 2026-10-01-0945 §3.5; one-scene
- * plan 2026-09-28-2140 §3.3-§3.4; F1).
+ * The oblique flight's laws.
  *
  * Why this test matters: the dive becomes an oblique approach, so three
  * laws decide what a viewer sees on the way down, and each must be
@@ -59,8 +58,8 @@ describe("pitchAtDeg", () => {
 const EXAGGERATED = { near: 3 };
 
 describe("exaggerationAt", () => {
-  // WHY (owner, 2026-10-06, city plan §11 D-K1): true heights everywhere by
-  // default, so the city's buildings stand on the real ground.
+  // WHY: true heights everywhere by default, so the city's buildings
+  // stand on the real ground.
   it("is 1 at every altitude by default (true heights)", () => {
     expect(GLOBE_FLIGHT.exaggerationNear).toBe(1);
     for (let alt = 0; alt < 6_000_000; alt = alt * 1.3 + 50) {
@@ -97,11 +96,11 @@ describe("exaggerationAt", () => {
   });
 });
 
-// Why (city plan 2026-10-05-0040 K1): a city's buildings stand on true
-// heights, so near the ground the relief may have to come back to E 1 or
-// they are buried in a hillside drawn three times as high. The third band
-// is opt-in (`ground`), so the default law, and its "never falls as the
-// camera descends", are unchanged until the owner has compared it.
+// Why: a city's buildings stand on true heights, so near the ground the
+// relief may have to come back to E 1 or they are buried in a hillside
+// drawn three times as high. The third band is opt-in (`ground`), so the
+// default law, and its "never falls as the camera descends", are
+// unchanged until it has been compared.
 describe("exaggerationAt with a ground value (the third band)", () => {
   it("eases from the near value at the band's top to the ground value at its bottom", () => {
     const { groundBandTopM, groundBandBottomM } = GLOBE_FLIGHT;
@@ -159,8 +158,7 @@ describe("exaggerationAt with a ground value (the third band)", () => {
 });
 
 describe("minimumAltitudeM", () => {
-  // One-scene plan §3.4: the clearance is over the EXAGGERATED ground, the
-  // sea drawn at 0 (review 2026-10-02-1235 major 3).
+  // The clearance is over the EXAGGERATED ground, the sea drawn at 0.
   it("is the exaggerated ground plus the clearance", () => {
     expect(minimumAltitudeM(4_000, 3, 500)).toBe(12_500);
     expect(minimumAltitudeM(-2_000, 3, 500)).toBe(500);
@@ -173,11 +171,11 @@ describe("minimumAltitudeM", () => {
 });
 
 describe("clearedAltitudeM", () => {
-  // Why (review 2026-10-03-1835 major 1): the clearance computed once at
-  // the pin, from orbit, found no relief and was 0, so a low hold over the
-  // Alps could sit inside a mountain. Every frame the camera is raised to
-  // the clearance over the DRAWN (displaced, exaggerated) ground under it,
-  // the sea at 0; with no relief loaded there it is left alone.
+  // Why: the clearance computed once at the pin, from orbit, found no
+  // relief and was 0, so a low hold over the Alps could sit inside a
+  // mountain. Every frame the camera is raised to the clearance over the
+  // DRAWN (displaced, exaggerated) ground under it, the sea at 0; with no
+  // relief loaded there it is left alone.
   it("raises the camera to the clearance over the drawn ground, and only then", () => {
     expect(clearedAltitudeM(5_000, 6_600, 300)).toBe(6_900);
     expect(clearedAltitudeM(10_000, 6_600, 300)).toBe(10_000);
@@ -198,9 +196,9 @@ describe("clearedAltitudeM", () => {
   });
 });
 
-describe("the clearance (round-4 plan 2026-10-11-0122 DEC-R4-1, §6 item 1)", () => {
-  // WHY: the owner lands about 150 m above the GROUND. A clearance at or
-  // above that lifts every landing back up: his r812 export sat about 300 m
+describe("the clearance", () => {
+  // WHY: a landing is about 150 m above the GROUND. A clearance at or
+  // above that lifts every landing back up: an export sat about 300 m
   // over the ground, pinned there by the 300 m clearance. The lab's
   // per-frame lift and the replan's raise must agree on one value.
   it("is 100 m, the same in the flight and the replan, under a 150 m landing", () => {
@@ -229,11 +227,11 @@ describe("the clearance (round-4 plan 2026-10-11-0122 DEC-R4-1, §6 item 1)", ()
 });
 
 describe("frameCheck, over pitch x fov x altitude", () => {
-  // The plan's metric: the target in the frame's centre third (it is the
-  // view's centre by construction) and the ground at the top edge (the top
-  // ray hits the Earth: its depression below the local horizontal exceeds
-  // the horizon's dip). Computed: at fovY 50 and 45 degrees the horizon
-  // leaves the frame below about 410 km.
+  // The metric: the target in the frame's centre third (it is the view's
+  // centre by construction) and the ground at the top edge (the top ray
+  // hits the Earth: its depression below the local horizontal exceeds the
+  // horizon's dip). Computed: at fovY 50 and 45 degrees the horizon leaves
+  // the frame below about 410 km.
   it("puts ground at the top edge below about 410 km at 45 degrees and fov 50", () => {
     expect(
       frameCheck({ altitudeM: 400_000, pitchDeg: 45, fovYDeg: 50 }).groundAtTop,
@@ -243,12 +241,11 @@ describe("frameCheck, over pitch x fov x altitude", () => {
     ).toBe(false);
   });
 
-  // Why (review 2026-10-03-1835 minor 7): the view's centre is the
-  // target, and at a low pitch it looked past the horizon (pitchLow 30
-  // between about 985 and 1,300 km, where the horizon dips more than 30
-  // degrees). The law keeps the view at least `horizonMarginDeg` below the
-  // horizon, so the target is in view over the whole pitch x fov x
-  // altitude sweep.
+  // Why: the view's centre is the target, and at a low pitch it looked
+  // past the horizon (pitchLow 30 between about 985 and 1,300 km, where
+  // the horizon dips more than 30 degrees). The law keeps the view at
+  // least `horizonMarginDeg` below the horizon, so the target is in view
+  // over the whole pitch x fov x altitude sweep.
   it("keeps the target in view over pitch x fov x altitude", () => {
     const r = GLOBE_FLIGHT.radiusM;
     const dip = (alt: number) => (Math.acos(r / (r + alt)) * 180) / Math.PI;
@@ -272,7 +269,7 @@ describe("frameCheck, over pitch x fov x altitude", () => {
         }
       }
     }
-    // Where the horizon is low the law is the plan's own value.
+    // Where the horizon is low the law is its own value.
     expect(pitchAtDeg(150_000, { pitchLowDeg: 30 })).toBe(30);
   });
 
@@ -292,12 +289,12 @@ describe("frameCheck, over pitch x fov x altitude", () => {
 });
 
 describe("carrierShareAt, the altitude band between the globe and the relief", () => {
-  // Why (one-scene plan §3.2 and §6; F1): above the band the globe's own
-  // surface draws, below it the relief's library tiles, and between them
-  // each pixel goes to one or the other by a dither at this share. The
-  // weights must be exact at the edges (nothing of the other carrier
-  // leaks outside the band), sum to one by construction, and never step
-  // back as the camera descends, or the fade would flicker.
+  // Why: above the band the globe's own surface draws, below it the
+  // relief's library tiles, and between them each pixel goes to one or
+  // the other by a dither at this share. The weights must be exact at
+  // the edges (nothing of the other carrier leaks outside the band), sum
+  // to one by construction, and never step back as the camera descends,
+  // or the fade would flicker.
   it("is 0 above the band, 1 below it, exact at the edges", () => {
     const { bandHighM, bandLowM } = GLOBE_FLIGHT;
     expect(bandHighM).toBe(2_000_000);
@@ -352,10 +349,9 @@ describe("carrierShareAt, the altitude band between the globe and the relief", (
   });
 });
 
-// WHY (globe city plan 2026-10-05-0040 §12.5 C4): the city appears below
-// `cityKm` (30 km) by a dithered fade, so its mass never switches on at once.
-// A 20 m building is about 0.6 px at 30 km, so the band only guards the
-// city's whole extent changing in one frame.
+// WHY: the city appears below `cityKm` (30 km) by a dithered fade, so its
+// mass never switches on at once. A 20 m building is about 0.6 px at 30 km,
+// so the band only guards the city's whole extent changing in one frame.
 describe("cityShareAt", () => {
   it("is 0 at and above the top, 1 at and below two thirds of it, and rises between", () => {
     expect(cityShareAt(30_000, 30_000)).toBe(0);

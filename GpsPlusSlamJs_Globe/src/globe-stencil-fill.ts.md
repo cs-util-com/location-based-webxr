@@ -1,12 +1,10 @@
 # globe-stencil-fill.ts
 
-- Purpose: the stencil fill between the relief and the globe (round-6 plan
-  2026-10-04-1050 G6-1; owner decision 2026-10-04 after the hole
-  measurement). The relief draws first and marks every pixel it draws; the
-  globe draws after it, only where no mark is, from the coarse tiles it
-  always keeps. No pixel is left empty when the relief's tiles lag the
-  camera (zooming out, fast dives), and none is drawn twice, so there is no
-  z-fighting at sea level.
+- Purpose: the stencil fill between the relief and the globe. The relief
+  draws first and marks every pixel it draws; the globe draws after it,
+  only where no mark is, from the coarse tiles it always keeps. No pixel is
+  left empty when the relief's tiles lag the camera (zooming out, fast
+  dives), and none is drawn twice, so there is no z-fighting at sea level.
 - Public API:
   - `asStencilWriter(material)`: the relief's role (always pass, replace
     with `GLOBE_STENCIL.ref`).

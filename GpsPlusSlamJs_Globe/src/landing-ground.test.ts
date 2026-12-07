@@ -1,9 +1,8 @@
 /**
- * Why this test matters: the landing is 150 m above the GROUND (round-4
- * plan 2026-10-11-0122 DEC-R4-1), so the flight needs the ground under its
- * target before it plans its line; read late, a raise turns the view (the
- * cold review, §6 item 3). The read is one Terrarium tile at the relief's
- * own zoom (R13: one height source) and must never hang the flight or
+ * Why this test matters: the landing is 150 m above the GROUND, so the
+ * flight needs the ground under its target before it plans its line; read
+ * late, a raise turns the view. The read is one Terrarium tile at the
+ * relief's own zoom (one height source) and must never hang the flight or
  * reject: a missing source (`relief=0`), a failed, empty, non-finite or
  * slow read is the ellipsoid (0). A later revision from the relief comes
  * only past a margin, so the relief's own sampling of the same tile never
@@ -130,11 +129,11 @@ describe("readLandingGroundM", () => {
     ).resolves.toEqual(fallback);
   });
 
-  // WHY (the R4b milestone review, findings 7, 8 and 10): a source that
-  // answers something other than an array must not reject the read; a
-  // height outside the plugin's own plausible range (-500 to 9,000 m) is a
-  // decoding fault, not ground; and beyond Web Mercator's 85.05 degrees the
-  // tile at the clamped latitude is ground about 550 km away.
+  // WHY: a source that answers something other than an array must not
+  // reject the read; a height outside the plugin's own plausible range
+  // (-500 to 9,000 m) is a decoding fault, not ground; and beyond Web
+  // Mercator's 85.05 degrees the tile at the clamped latitude is ground
+  // about 550 km away.
   it("falls back for a non-array answer, an implausible height and a place past Mercator", async () => {
     const fallback = { groundM: 0, source: "fallback" };
     const odd = (answer: unknown): GroundSource => ({
@@ -188,10 +187,10 @@ describe("readLandingGroundM", () => {
     expect(s.signals[0]?.aborted).toBe(true);
   });
 
-  // WHY (r816's browser run, the coordinator's follow-up): a read that
-  // failed or timed out was never tried again, so the flight landed on the
-  // clearance with a minute of flight left. A failed or slow try is tried
-  // again after a doubling backoff, up to LANDING_GROUND.attempts.
+  // WHY (seen in a browser run): a read that failed or timed out was never
+  // tried again, so the flight landed on the clearance with a minute of
+  // flight left. A failed or slow try is tried again after a doubling
+  // backoff, up to LANDING_GROUND.attempts.
   it("tries a failed or slow read again, with a doubling backoff", async () => {
     vi.useFakeTimers();
     let calls = 0;

@@ -4,15 +4,14 @@
  * acknowledgement; a source without one would load uncredited), and the
  * paths must match what the fetch script wrote, or the page asks for files
  * that do not exist. The committed pyramid is checked for completeness here
- * too: 2 x 4^z tiles per level, each a 256x256 WebP (round-4 plan
- * 2026-09-28-2105 DEC-GL4-3/10) whose alpha is the water mask where the tile
- * has water (DEC-GL4-6), and the global maps as WebPs of their stated size,
- * read by their headers: the clouds as a 1,024 x 512 preview and NASA's
- * full 8,192 x 4,096 map in four pieces (round-3 plan 2026-10-08-2345
- * §18), whose date-line seam the fetch script blended (§16). And the
- * committed total stays inside its budget: nothing else guards it (the
- * repo checks single files only), and each level of the pyramid
- * quadruples the tile count.
+ * too: 2 x 4^z tiles per level, each a 256x256 WebP whose alpha is the
+ * water mask where the tile has water, and the global maps as WebPs of
+ * their stated size, read by their headers: the clouds as a 1,024 x 512
+ * preview and NASA's full 8,192 x 4,096 map in four pieces, whose
+ * date-line seam the fetch script blended. And the committed total
+ * stays inside its budget: nothing else guards it (the repo checks
+ * single files only), and each level of the pyramid quadruples the tile
+ * count.
  */
 
 import {
@@ -62,9 +61,9 @@ describe("GLOBE_SOURCES", () => {
     expect(() => globeSource("nope" as never)).toThrow(RangeError);
   });
 
-  // Why (round-3 plan §18): the globe joins the pieces into one texture by
-  // these placements, so a piece placed in the wrong quadrant would draw
-  // every cloud in the wrong place; row 0 is the north, as in the image.
+  // Why: the globe joins the pieces into one texture by these
+  // placements, so a piece placed in the wrong quadrant would draw every
+  // cloud in the wrong place; row 0 is the north, as in the image.
   it("places a cut map's pieces row by row from the north, and refuses an uneven grid", () => {
     const clouds = globeSource("clouds");
     const piece = (column: number, row: number) => ({
@@ -160,15 +159,14 @@ describe("the committed imagery", () => {
     expect(decoded).toBeGreaterThan(40);
   }, 60_000);
 
-  // Why (review B7): the water mask is a HARD mask, lossless in the alpha
-  // plane (0 water, 255 land), and the colour under the water is kept
-  // (libwebp's `exact`), because the glint and the shading read the sea's
-  // own colour there. A lossy or blended alpha would put a glint fringe on
-  // every coast; a zeroed colour would turn the sea black. Decoded, not
-  // read from headers.
-  // Level 5 too (review 2026-10-01, m6): its 2,048 tiles came from the
-  // same encoder run, but nothing decoded any of them. Every 8th tile with
-  // water at level 4, every 32nd at level 5 (about 55 and 50 tiles).
+  // Why: the water mask is a HARD mask, lossless in the alpha plane (0
+  // water, 255 land), and the colour under the water is kept (libwebp's
+  // `exact`), because the glint and the shading read the sea's own colour
+  // there. A lossy or blended alpha would put a glint fringe on every
+  // coast; a zeroed colour would turn the sea black. Decoded, not read
+  // from headers. Level 5 too: its 2,048 tiles came from the same encoder
+  // run, but nothing decoded any of them. Every 8th tile with water at
+  // level 4, every 32nd at level 5 (about 55 and 50 tiles).
   it.each([
     [4, 8],
     [5, 32],
@@ -203,9 +201,8 @@ describe("the committed imagery", () => {
     120_000,
   );
 
-  // The owner saw the 2048 clouds as pixels at 3,000 km (round-3 plan
-  // 2026-10-08-2345 M1, §18): the clouds' own path is now their preview
-  // (the full map is in pieces, below); the night stays.
+  // The 2048 clouds showed as pixels at 3,000 km: the clouds' own path is
+  // their preview (the full map is in pieces, below); the night stays.
   const MAP_SIZE: Record<string, readonly [number, number]> = {
     "black-marble": [2048, 1024],
     clouds: [1024, 512],
@@ -254,24 +251,23 @@ describe("the committed imagery", () => {
     ]);
   });
 
-  // Why (round-3 plan §16): NASA's map does not wrap, and the globe drew a
-  // line down the date line. The fetch script eases both edges to their
-  // per-row average (`cloud-seam.ts`); here the COMMITTED pieces, decoded
-  // and joined, must wrap no worse than a typical neighbouring pair of
-  // columns: the wrap pair's mean and largest jump at most the median
-  // pair's. Measured 2026-10-09: the source's wrap 11.0 mean and 197
-  // largest against 6.4 and 100 typical (so this fails on the raw map);
-  // the decoded pieces about 4.2 and 28 against 5.9 and 100.
-  // The joins between the pieces (0 degrees, the equator) must sit inside
-  // the map's own range of pairs (its 99th percentile): a piece in the
-  // wrong place reads like the raw seam (11 and more) and fails. Each
-  // piece is encoded alone, so a join has an encoder edge on both sides:
-  // the 0-degree join reads 7.2 (the source 5.8 there; WebP's own 16-pixel
-  // block edges read 6.7 on average against 5.8 elsewhere), under the
-  // 99th percentile's 8.7.
-  // The preview, 8 source columns to a pixel, is held to the median's
-  // largest jump and the 90th percentile's mean (measured 12.2 and 77
-  // against 12.9 and 91; the raw map's preview 15.7 and 155).
+  // Why: NASA's map does not wrap, and the globe drew a line down the date
+  // line. The fetch script eases both edges to their per-row average
+  // (`cloud-seam.ts`); here the COMMITTED pieces, decoded and joined, must
+  // wrap no worse than a typical neighbouring pair of columns: the wrap
+  // pair's mean and largest jump at most the median pair's. Measured
+  // 2026-10-09: the source's wrap 11.0 mean and 197 largest against 6.4
+  // and 100 typical (so this fails on the raw map); the decoded pieces
+  // about 4.2 and 28 against 5.9 and 100. The joins between the pieces (0
+  // degrees, the equator) must sit inside the map's own range of pairs
+  // (its 99th percentile): a piece in the wrong place reads like the raw
+  // seam (11 and more) and fails. Each piece is encoded alone, so a join
+  // has an encoder edge on both sides: the 0-degree join reads 7.2 (the
+  // source 5.8 there; WebP's own 16-pixel block edges read 6.7 on average
+  // against 5.8 elsewhere), under the 99th percentile's 8.7. The preview,
+  // 8 source columns to a pixel, is held to the median's largest jump and
+  // the 90th percentile's mean (measured 12.2 and 77 against 12.9 and 91;
+  // the raw map's preview 15.7 and 155).
   it("wraps at the date line, and joins its pieces, no worse than a typical pair of columns", async () => {
     const clouds = globeSource("clouds");
     const cut = clouds.pieces!;
@@ -325,14 +321,14 @@ describe("the committed imagery", () => {
       Math.floor(0.99 * (rowMeans.length - 128))
     ]!;
     expect(equator).toBeLessThanOrEqual(rowRange);
-    // The blend's band, row to row (M1b review, item 6d): each row of the
-    // band moves by its own offset, so a streaky blend shows as larger
-    // jumps between neighbouring ROWS inside the band (16 columns from
-    // each edge, the script's SEAM_COLUMNS) than beside it. Measured
-    // 2026-10-11: the band 9.99 against the next 32 columns each side 9.65
-    // (x1.036; the source x1.024, its band 10.60, so the committed band is
-    // no rougher than the source's); the whole offset over the band with
-    // no ease (a one-time control) x1.088.
+    // The blend's band, row to row: each row of the band moves by its own
+    // offset, so a streaky blend shows as larger jumps between
+    // neighbouring ROWS inside the band (16 columns from each edge, the
+    // script's SEAM_COLUMNS) than beside it. Measured 2026-10-11: the band
+    // 9.99 against the next 32 columns each side 9.65 (x1.036; the source
+    // x1.024, its band 10.60, so the committed band is no rougher than the
+    // source's); the whole offset over the band with no ease (a one-time
+    // control) x1.088.
     const rowJumps = (columns: number[]) => {
       let sum = 0;
       for (const x of columns) {
@@ -457,18 +453,13 @@ function filesUnder(dir: string): { path: string; bytes: number }[] {
 }
 
 /**
- * The committed assets' budget: 13 MB, decimal, as the owner stated it
- * (round-3 plan 2026-10-08-2345 DEC-R3-13, 2026-10-09: NASA's 8,192 x 4,096
- * cloud map in four pieces at WebP quality 75 plus its 1,024 preview, about
- * 12.6 MB in all, the pieces measured 3.98 MB). It was 10 MB
- * (round-4 plan 2026-09-28-2105 DEC-GL4-9, 2026-09-28: level 5 of the
- * imagery committed as WebP; 8,847,906 bytes with levels 0-5 at WebP
- * quality 75, DEC-GL4-3/10). It was 4.5 MB (round-2 plan 2026-09-26-2055
- * M3c, DEC-FB2-4: the z4 level). Every page load of the globe may fetch
- * from here and the deploy copies it whole, so growth past it is a decision, not a
- * side effect of a re-fetch. It measures the WORKING TREE's assets folder,
- * not what is committed: an untracked file there counts, which errs on the
- * side of the budget.
+ * The committed assets' budget: 13 MB, decimal (with NASA's 8,192 x 4,096 cloud
+ * map in four pieces at WebP quality 75 plus its 1,024 preview, about 12.6 MB
+ * in all, the pieces measured 3.98 MB). Every page load of the globe may fetch
+ * from here and the deploy copies it whole, so growth past it is a decision,
+ * not a side effect of a re-fetch. It measures the WORKING TREE's assets
+ * folder, not what is committed: an untracked file there counts, which errs on
+ * the side of the budget.
  */
 const ASSETS_BUDGET_BYTES = 13_000_000;
 

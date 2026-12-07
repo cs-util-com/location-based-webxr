@@ -2,12 +2,12 @@
  * Why these tests matter: the 3D editor drags items over the ground under
  * the cursor, and the relief's own raycast cannot serve it (the stencil
  * fill blocks it, and it hits the DRAWN mesh, which a stalled cache can
- * leave kilometres off; G0 spikes 2026-10-17, Q2). The spike's answer was
- * a march along the ray over the SAMPLED heights, then bisection: 0 misses
- * in 40 drags, 10-20 times cheaper. These tests pin that it lands on the
- * ground (flat, sloped, across a tile seam and while the sampled level of
- * detail changes under it), skips what is not loaded, and refuses what it
- * cannot answer instead of inventing a hit.
+ * leave kilometres off). The spike's answer was a march along the ray over
+ * the SAMPLED heights, then bisection: 0 misses in 40 drags, 10-20 times
+ * cheaper. These tests pin that it lands on the ground (flat, sloped,
+ * across a tile seam and while the sampled level of detail changes under
+ * it), skips what is not loaded, and refuses what it cannot answer instead
+ * of inventing a hit.
  */
 import * as THREE from "three";
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
@@ -488,12 +488,12 @@ describe("marchToGround", () => {
     );
   });
 
-  // Why (G1 review L3): the same camera under the ground, but with no
-  // heights loaded at the ray's start (the tile under a camera that just
-  // arrived). The first sample that IS loaded reads underground, so the
-  // far slope at 10 m must not be picked; and since the start's own height
-  // is unknown (it may read above the ground once loaded), the miss is
-  // "not-loaded", which the editor asks again, not "below-start".
+  // Why: the same camera under the ground, but with no heights loaded at
+  // the ray's start (the tile under a camera that just arrived). The first
+  // sample that IS loaded reads underground, so the far slope at 10 m must
+  // not be picked; and since the start's own height is unknown (it may
+  // read above the ground once loaded), the miss is "not-loaded", which
+  // the editor asks again, not "below-start".
   it("has no hit when the first loaded sample is underground, the start unloaded", () => {
     const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
     const ground = (p: THREE.Vector3) =>
@@ -501,11 +501,11 @@ describe("marchToGround", () => {
     expect(marchToGround(ray, ground).miss).toBe("not-loaded");
   });
 
-  // Why (G1 review L3): a crossing inside an unloaded stretch was lost:
-  // the step before the stretch read above, the step after it below, but
-  // neither step had both ends loaded. The last loaded "above" and the
-  // first loaded "at or below" bracket it, so the hit is within that
-  // bracket (here the stretch 4-8 m, where the ground is unknown).
+  // Why: a crossing inside an unloaded stretch was lost: the step before
+  // the stretch read above, the step after it below, but neither step
+  // had both ends loaded. The last loaded "above" and the first loaded
+  // "at or below" bracket it, so the hit is within that bracket (here
+  // the stretch 4-8 m, where the ground is unknown).
   it("finds a crossing inside an unloaded stretch, within its bracket", () => {
     const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
     const ground = (p: THREE.Vector3) => (p.x < 4 ? 1 : p.x < 8 ? null : -1);

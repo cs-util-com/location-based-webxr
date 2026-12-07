@@ -2,11 +2,10 @@
 
 ## Purpose
 
-The QR demo's restart wiring (QR near-frontal pose plan 2026-09-23-2314,
-M3b b5): builds the session's `tracking` callbacks group so the demo hears
-about odometry restarts, and turns each into a QR frame change
-(`qrFrameChanged`), so the fused window never combines two coordinate
-frames.
+The QR demo's restart wiring: builds the session's `tracking` callbacks
+group so the demo hears about odometry restarts, and turns each into a
+QR frame change (`qrFrameChanged`), so the fused window never combines
+two coordinate frames.
 
 ## Public API
 
