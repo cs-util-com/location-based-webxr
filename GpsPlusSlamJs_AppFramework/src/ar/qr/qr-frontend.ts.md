@@ -26,8 +26,8 @@ Native `BarcodeDetector` only; the OpenCV `QRCodeDetector` fallback was removed
   corners are emitted in pixel coordinates (top-left origin) in SYMBOL
   order (TL, TR, BR, BL of the printed code) whenever the finder patterns
   decide it (`qr-corner-order.ts`). The native detector on the test phone
-  reports IMAGE order (QR summary, runs 3-6), which turned the solved pose
-  in 90-degree steps ("Cause A"); `validateQuad` cannot catch that. When the
+  reports IMAGE order, which turned the solved pose in 90-degree steps
+  about the code's normal; `validateQuad` cannot catch that. When the
   image cannot tell, the code's chained order is used (at most
   500 ms between detections, a small roll, no jump of the centre), else the
   detector's. The `orderCorners` constructor argument replaces the

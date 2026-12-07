@@ -2,7 +2,7 @@
  * Canonical corner order from the finder patterns.
  *
  * Why these tests matter: the test phone reports QR corners in IMAGE order
- * (QR summary, runs 3-6: shifted in every frame viewed at 90/180/270 deg),
+ * (over several device runs: shifted in every frame viewed at 90/180/270 deg),
  * which turns every solved pose by 90 or 180 deg about the code's normal and
  * no fit check can see it (a square is 4-fold symmetric). The frames here are
  * rendered at known poses with the synthetic renderer, and the detector's

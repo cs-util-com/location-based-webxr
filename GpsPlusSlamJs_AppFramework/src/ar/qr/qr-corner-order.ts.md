@@ -119,7 +119,7 @@ rolls, blur 0/1, noise 2 (1 152 frames). Confident share by corner error and
 px/module (blur 0 / 1):
 
 - **1 px:** 2-3 px/mod 100 / 100 %; 3-4: 100 / 100 %.
-- **2 px** (the phone's distance from zxing's corners, QR summary):
+- **2 px** (the test phone's measured distance from zxing's corners):
   2-3 px/mod 72 / 72 %; 3-4: 100 / 100 %.
 - **3 px:** 2-3 px/mod 0 / 0 %; 3-4: 33 / 39 %.
 - Below 2 px/module (mostly undecodable): 0-40 %. Near codes (4-6 and 6+

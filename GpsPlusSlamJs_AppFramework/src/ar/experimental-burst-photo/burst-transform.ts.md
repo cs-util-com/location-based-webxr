@@ -7,7 +7,7 @@ burst frames: a rotation about the image centre plus a translation. Hand
 shake over a burst of a fraction of a second is well described by it once
 the scene is far compared with the camera's travel; parallax and rolling
 shutter are not (see "Limits the experiment states" in
-`docs/2026-12-06-0637-experimental-burst-photo-merge-plan.md`).
+`GpsPlusSlamJs_AppFramework/docs/2026-12-06-0637-experimental-burst-photo-merge-plan.md`).
 
 ## Public API
 

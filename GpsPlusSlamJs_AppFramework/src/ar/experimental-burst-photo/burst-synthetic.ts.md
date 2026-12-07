@@ -47,7 +47,7 @@ generated, never a real photo.
   (at most nine at a time).
 - Not modelled: rolling shutter, parallax, moving objects, correlated
   (denoised) noise. The findings doc
-  (`docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`) names what each would change.
+  (`GpsPlusSlamJs_AppFramework/docs/2026-12-06-0711-experimental-burst-photo-merge-findings.md`) names what each would change.
 
 ## Tests
 

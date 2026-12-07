@@ -25,8 +25,8 @@ conventions.
   the **exact** detector-frame size. Throws on a malformed matrix or
   non-positive dimensions.
 - `projectViewPoint(pointInCamera, intrinsics): Point2 | null` — pinhole
-  projection in the WebXR camera frame (−z forward). `null` for a point behind
-  the camera or a non-finite result.
+  projection in the WebXR camera frame (−z forward). `null` for a point not
+  strictly in front of the camera (z ≥ 0) or a non-finite result.
 - `qrInCameraFromOpenCv({rvec,tvec}): Pose` — convert a solved OpenCV pose
   (object→OpenCV-camera) into the QR pose in the WebXR camera frame via
   left-multiply by `Rx(π) = diag(1,−1,−1)`.

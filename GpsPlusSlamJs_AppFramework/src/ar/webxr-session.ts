@@ -1285,7 +1285,7 @@ function updateTrackingState(arPose: ARPose | null): void {
  * The one viewer pose read of the frame, handed to every frame callback.
  * Unguarded on purpose: in a live session three.js reads the same frame's
  * pose with the same space first, so a throw never reaches this read; see
- * docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
+ * GpsPlusSlamJs_AppFramework/docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
  */
 function readViewerPose(
   frame: XRFrame,
