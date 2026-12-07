@@ -104,7 +104,7 @@ describe('createBarcodeDetectorFrontEnd', () => {
 });
 
 /**
- * Why these tests matter (QR perf plan 2026-09-23): the frame handed to
+ * Why these tests matter: the frame handed to
  * `detect` is already an owned buffer (`captureToRgba` returns a fresh copy),
  * so wrapping it in `ImageData` must not copy ~3 MB a second time. Node has no
  * `ImageData`, so a stub stands in: these tests prove the SAME array is handed
@@ -188,10 +188,10 @@ describe('createBarcodeDetectorFrontEnd toSource override', () => {
   });
 });
 
-describe('corner order (QR near-frontal pose plan 2026-09-23-2314)', () => {
+describe('corner order', () => {
   // Why this test matters: the test phone reports corners in IMAGE order,
-  // which turned every solved pose by 90 or 180 deg (QR summary, runs
-  // 3-6). The front end is the one path every app's detections take, so it
+  // which turned every solved pose by 90 or 180 deg. The
+  // front end is the one path every app's detections take, so it
   // must hand out corners in SYMBOL order (TL, TR, BR, BL).
   it('hands out symbol-ordered corners when the detector reports image order', async () => {
     const f = renderQrFrame({

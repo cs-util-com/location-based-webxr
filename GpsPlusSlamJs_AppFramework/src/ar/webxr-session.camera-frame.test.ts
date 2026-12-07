@@ -1,6 +1,5 @@
 /**
- * Camera-frame delivery through the real `initAR` frame loop (QR perf plan
- * 2026-09-23).
+ * Camera-frame delivery through the real `initAR` frame loop.
  *
  * Why these tests matter: the whole claim is that a delivered
  * `CapturedCameraFrame` carries the camera pose of the SAME XR frame whose

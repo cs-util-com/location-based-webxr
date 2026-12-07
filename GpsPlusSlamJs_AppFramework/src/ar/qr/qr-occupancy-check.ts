@@ -1,6 +1,5 @@
 /**
- * QR pose/size plausibility self-check, from the QR-code detection &
- * tracking plan.
+ * QR pose/size plausibility self-check.
  *
  * The encoded physical QR size scales `tvec` linearly (proved in
  * `qr-pose.property.test.ts`), so a WRONG size puts the solved QR center off the

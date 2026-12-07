@@ -118,8 +118,6 @@ describe('buildSessionOptions', () => {
    * renderer.xr.getCameraTexture() to work. Without it, the WebXR
    * camera texture is not available and we fall back to canvas.toBlob()
    * which produces black frames on Android Chrome.
-   *
-   * @see docs/2026-02-06-bug-camera-frames-black.md
    */
   it('includes camera-access in optional features for blit capture', () => {
     const mockElement = document.createElement('div');
@@ -230,7 +228,7 @@ describe('buildSessionOptions', () => {
    * must request `depth-sensing` (cpu-optimized) independently of
    * `enableDepthSensingFeature`. Crucially, BOTH flags resolving the same
    * cpu-optimized usage is valid — there is no conflict and no throw (this is
-   * the key difference from the deleted gpu-optimized plan, which had to throw
+   * the key difference from a gpu-optimized design, which had to throw
    * when both were requested).
    */
   it('requests cpu-optimized depth-sensing when requestDepthOcclusion is true even if depth capture is off', () => {
@@ -390,7 +388,6 @@ describe('getXrCameraFromPose', () => {
    * reusing a stale reference can crash the native renderer. This helper
    * collapses every precondition failure to a single `null` result so the
    * caller can unconditionally clear the cache above it.
-   * @see 2026-02-06-bug-camera-frames-black.md
    */
   it('returns null when pose is null (tracking lost)', () => {
     expect(getXrCameraFromPose(null)).toBeNull();
@@ -916,7 +913,6 @@ describe('DOM hardcoding audit regressions', () => {
    * Hardcoded IDs are leaky abstractions: HTML IDs must be unique, and
    * multiple framework instances or host-app collisions would break.
    * The caller owns the container and can set attributes if needed.
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('initAR does not assign a hardcoded id to the renderer canvas', async () => {
     // We cannot call initAR in jsdom (no WebXR), so we verify that the
@@ -935,7 +931,6 @@ describe('DOM hardcoding audit regressions', () => {
    * resetWebXRState must stop the animation loop, remove the canvas from
    * the DOM, and dispose the renderer to avoid orphaned <canvas> elements
    * and leaked WebGL contexts (matching disposeReplayScene pattern).
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('resetWebXRState disposes renderer and removes canvas from DOM', async () => {
     const { readFileSync } = await import('node:fs');
@@ -967,7 +962,6 @@ describe('DOM hardcoding audit regressions', () => {
    * re-implementing a subset of the teardown inline) guards against the
    * leak class where new module state is added to resetWebXRState() but
    * forgotten in endARSession().
-   * See: 2026-04-01-code-review-dom-hardcoding-audit.md.
    */
   it('endARSession ends the XR session and delegates teardown to resetWebXRState', async () => {
     const { readFileSync } = await import('node:fs');
@@ -1049,7 +1043,7 @@ describe('camera-frame capture-size default (on-device sweep)', () => {
    * a small/out-of-focus QR at very close range, while 1024 decoded it reliably
    * with no perceptible cadence cost. This locks the tuned default so a silent
    * revert to 512 (which reintroduces the "must move very close" symptom) trips a
-   * test rather than shipping. See the QR-size-accuracy plan.
+   * test rather than shipping.
    */
   it('defaults the long-edge blit to 1024 px', () => {
     expect(DEFAULT_CAMERA_FRAME_CAPTURE_SIZE).toBe(1024);

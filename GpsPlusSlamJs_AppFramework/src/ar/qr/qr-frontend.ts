@@ -1,5 +1,5 @@
 /**
- * QR detection front-ends, from the QR-code detection & tracking plan
+ * QR detection front-ends.
  * The *detect + decode* hot path is abstracted behind {@link QrFrontEnd}.
  *
  * - {@link BarcodeDetectorFrontEnd} — the only implementation. Wraps the native
@@ -9,14 +9,13 @@
  * The OpenCV `QRCodeDetector` fallback was removed (the framework is now
  * OpenCV-free); the interim posture is **BarcodeDetector-only**. A pure-JS
  * decoder fallback for browsers without `BarcodeDetector` is a separate
- * dependency decision — see the follow-up
- * the qr decoder fallback followup.
+ * dependency decision, not taken yet.
  *
  * Corners are emitted in **pixel** coordinates (top-left origin), in SYMBOL
  * order (TL, TR, BR, BL of the printed code) whenever the finder patterns say
  * so (`qr-corner-order.ts`): the native detector reports them in IMAGE order
- * on the test phone, which turned the solved pose in 90-degree steps
- * ("Cause A"; QR near-frontal pose plan 2026-09-23-2314). When the image
+ * on the test phone, which turned the solved pose in 90-degree steps.
+ * When the image
  * cannot tell, the order is chained from the same code's last known order
  * (at most 500 ms between detections, a small roll, no jump of
  * the centre) or, failing that, comes from the detector.
@@ -96,7 +95,7 @@ export type ToImageBitmapSource = (image: RgbaImage) => unknown;
 
 /**
  * Default conversion: wrap the frame in `ImageData` WITHOUT copying (the frame
- * is already an owned copy; QR perf plan 2026-09-23). The adopt-or-copy
+ * is already an owned copy). The adopt-or-copy
  * rule lives in one place, `../rgba-image-data.ts`.
  */
 const defaultToImageData: ToImageBitmapSource = rgbaToImageData;

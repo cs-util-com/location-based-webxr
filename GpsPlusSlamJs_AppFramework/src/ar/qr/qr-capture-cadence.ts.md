@@ -21,7 +21,6 @@ the `ar/qr` barrel.
   slider grid, and the default sits on it.
 - **Why here and not in `ar/camera-frame-source.ts`:** the frame source is a
   generic throttled capturer; these bounds are statements about QR detection.
-  (QR near-frontal pose plan 2026-09-23-2314.)
 - **Consumers:**
   - the Recorder re-exports the bounds as `QR_CONSTRAINTS.intervalMs` and
     uses the default in `DEFAULT_RECORDING_OPTIONS.qr`, clamping stored

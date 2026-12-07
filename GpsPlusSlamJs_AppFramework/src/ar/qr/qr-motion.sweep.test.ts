@@ -1,6 +1,6 @@
 /**
  * The QR motion detector's thresholds through a REAL decoder (opt-in, not a
- * gate; QR near-frontal pose plan 2026-09-23-2314).
+ * gate).
  *
  * Run with `QR_SWEEP=1`:
  *   $env:QR_SWEEP='1'; pnpm run test:unit src/ar/qr/qr-motion.sweep.test.ts --disable-console-intercept

@@ -1,6 +1,6 @@
 /**
- * A QR code's printed size from parallax (QR size consensus plan
- * 2026-09-27-0350): the tracker knows every camera position in
+ * A QR code's printed size from parallax: the
+ * tracker knows every camera position in
  * metres, so views of the code from different spots fix its scale without
  * the depth sensor. See qr-size-parallax.ts.md.
  *

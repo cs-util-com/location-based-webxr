@@ -43,7 +43,7 @@ export interface QrVoteBudget {
   /**
    * Whether `text` has spent its budget at THIS budget's cap - so a
    * consumer can skip work for a code that can no longer vote (the fused
-   * pose's solve, QR near-frontal pose plan).
+   * pose's solve).
    */
   isSpent(text: string): boolean;
   /** Forget every code (store swap, session end). */
@@ -51,7 +51,7 @@ export interface QrVoteBudget {
   /**
    * Forget one code: its next lock may vote again, the others keep their
    * spend. For a consumer that re-arms a code whose last vote is too old to
-   * trust (the Tour Viewer's keep-alive, authoring plan 2026-09-28-0953).
+   * trust (the Tour Viewer's keep-alive).
    * A code never charged is a no-op.
    */
   forget(text: string): void;

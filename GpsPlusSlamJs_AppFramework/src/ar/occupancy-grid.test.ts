@@ -310,13 +310,13 @@ describe('OccupancyGrid', () => {
   });
 
   describe('confidence-guarded carving (carveConfidenceThreshold)', () => {
-    // Why these tests matter: the 2026-07-16 synthetic-scene investigation
-    // proved that plain carving erodes ESTABLISHED silhouette cells under a
+    // Why these tests matter: synthetic scenes
+    // showed that plain carving erodes ESTABLISHED silhouette cells under a
     // perfect sensor (silhouette churn) and that noisy/bled endpoints can sweep
     // through confirmed surfaces. But the first shipped semantics (HARD
     // block: established cells immune to carving) fossilized noise cells on
     // real devices — mesh built while the grid was uncertain could never be
-    // un-built (2026-07-16-1547 field regression). The guard is therefore a
+    // un-built. The guard is therefore a
     // DECAY: a carve ray reaching a cell with count ≥ threshold decrements
     // its count (measured means preserved) and stops the trace. One
     // contradicting ray cannot erase an established cell, but REPEATED
