@@ -24,6 +24,8 @@ import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 import type {
   Add2dImagePayload,
   Matrix4,
+  RawAbsoluteOrientation,
+  RawGpsPoint,
   RecordGpsEventPayload,
 } from 'gps-plus-slam-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +59,9 @@ function gpsAction(i: number): unknown {
     type: 'gpsData/recordGpsEvent',
     // As `buildRecordGpsEventPayload` writes it where the orientation
     // sensor reads (Chrome on Android): every field, the orientation too.
+    // Each level is `Required` (that type is shallow), so a field any of
+    // these types gains fails the type check. `source` is left out: a
+    // device fix is written without it.
     payload: {
       odomPosition: [jitter(i, 40.1), jitter(i, 1.7), jitter(i, 38.3)],
       odomRotation: [jitter(i, 0.3), jitter(i, 0.7), jitter(i, 0.2), 0.62],
@@ -70,13 +75,13 @@ function gpsAction(i: number): unknown {
         heading: 180 + jitter(i, 170),
         speed: 1.2 + Math.abs(jitter(i, 0.4)),
         timestamp,
-      },
+      } satisfies Required<Omit<RawGpsPoint, 'source'>>,
       rawAbsoluteOrientation: {
         quaternion: [jitter(i, 0.5), jitter(i, 0.4), jitter(i, 0.6), 0.48],
         referenceFrame: 'device',
         screenAngleDeg: 0,
         sampleTimestamp: timestamp - 37,
-      },
+      } satisfies Required<RawAbsoluteOrientation>,
     } satisfies Required<RecordGpsEventPayload>,
   };
 }
@@ -120,7 +125,9 @@ const projection = (i: number): Matrix4 => {
 };
 
 function depthAction(i: number, grid: number): unknown {
-  const points: DepthPoint[] = [];
+  // `Required`: a point that gains a field is no longer packed
+  // (`POINT_KEYS` of `depth-sample-codec.ts`), so it must fail here.
+  const points: Required<DepthPoint>[] = [];
   for (let row = 0; row < grid; row++) {
     for (let col = 0; col < grid; col++) {
       points.push({
