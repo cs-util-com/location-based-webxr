@@ -39,15 +39,25 @@ that runs first in a live session is three.js's, and it is not.
 - In a live session `onXRFrame` is not the first viewer pose read of the
   frame. `renderer.setAnimationLoop(onXRFrame)` with `renderer.xr.enabled`
   runs it from three.js's `WebXRManager.onAnimationFrame`, whose first
-  statement is `pose = frame.getViewerPose( customReferenceSpace ||
-referenceSpace )`, unguarded; it calls the loop callback only near its end
-  (read in `three` 0.185.1, `src/renderers/webxr/WebXRManager.js`).
-  `renderer.xr.getReferenceSpace()` returns that same space, so a frame whose
-  read throws throws inside three.js, and `onXRFrame` never runs for it.
+  statement reads the viewer pose with `frame.getViewerPose`, unguarded; it
+  calls the loop callback only near its end (read in `three` 0.185.1,
+  `src/renderers/webxr/WebXRManager.js`). `renderer.xr.getReferenceSpace()`
+  returns that same space, so a frame whose read throws throws inside
+  three.js, and `onXRFrame` never runs for it.
+- **That throw ends the session's render loop, not one frame.** three.js's
+  `WebGLAnimation.onAnimationFrame` (`src/renderers/webgl/WebGLAnimation.js`)
+  calls the loop first and asks the XR session for the next frame
+  (`context.requestAnimationFrame`) only after it returns. A throw skips that
+  request, so no frame runs again: the view freezes and no frame callback
+  runs until the session ends.
 - So the guard covers a loop driven directly (tests, harnesses) and a
-  three.js that stops reading the pose first; it does not make a live frame
-  survive the spec's throw.
+  three.js that stops reading the pose first; it does not make a live
+  session survive the spec's throw.
 - Catching three.js's read would mean wrapping the frame or the loop outside
-  three.js, which is a design choice with its own risks (three.js's state for
-  that frame would be half-updated). With no known occurrence of the throw,
-  it is left open here rather than built.
+  three.js (for example a session whose frame callback catches the throw and
+  asks for the next frame itself), which is a design choice with its own
+  risks: three.js's state for that frame would be half-updated. The spec
+  allows the throw only for a frame that is not active or animating, which
+  the frame's own callback should never see, and no occurrence is known, so
+  it is left open here rather than built; the one-way failure is why it stays
+  open rather than closed.
