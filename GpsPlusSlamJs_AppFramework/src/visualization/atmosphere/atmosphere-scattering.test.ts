@@ -122,11 +122,11 @@ describe('multiScattering', () => {
   });
 
   // Multiple scattering is what keeps the sky lit after sunset (blue hour).
-  // Measured by a sweep (visibility 20/80 km × sun +30°…−9° × view
-  // zenith 0/60/85°): it adds 23–80 % by day and grows to 6–40× at −9°,
-  // because single scattering then only reaches the thin upper air the sun
-  // still lights directly. The claim tested is that SHAPE: without Ψ,
-  // twilight goes black too early, which is the defect Hillaire's Ψ fixes.
+  // Measured by a sweep (visibility 20/80 km × sun +30°…−9° × view zenith
+  // 0/60/85°): it adds 23–80 % by day and grows to 6–40× at −9°, because single
+  // scattering then only reaches the thin upper air the sun still lights
+  // directly. The claim tested is that SHAPE: without Ψ, twilight goes black
+  // too early, which is the defect Hillaire's Ψ fixes.
   it('brightens the sky, and dominates deep in twilight', () => {
     const psi: PsiLookup = (r, mu) => multiScattering(r, mu, CLEAR, 6, 12).psi;
     const ratio = (sunDeg: number) => {

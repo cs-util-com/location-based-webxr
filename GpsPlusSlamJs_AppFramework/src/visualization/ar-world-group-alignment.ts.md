@@ -76,7 +76,6 @@
   target, pass after the alignment step (it sees the new T), unregistered on
   dispose with its listeners told.
 
-- **Related:** `alignment-lerper.ts` (a smoothing primitive for apps that
-  drive their own group; not used here),
-  `ar/session-disposers.ts` (the teardown registry this binds to),
-  and `gps-anchor.ts` (anchors ride this alignment).
+- **Related:** `alignment-lerper.ts` (a smoothing primitive for apps that drive
+  their own group; not used here), `ar/session-disposers.ts` (the teardown
+  registry this binds to), and `gps-anchor.ts` (anchors ride this alignment).

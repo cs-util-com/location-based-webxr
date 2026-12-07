@@ -3,8 +3,7 @@
  *
  * Lives in the app-framework so BOTH the framework's shared map-overlay-draw
  * module AND the recorder app's preview/summary maps can reuse it. The recorder
- * imports it directly (its `ui/accuracy-circles.ts` re-export shim was deleted
- * on 2026-09-04).
+ * imports it directly, without a re-export shim.
  *
  * Future style changes only need to happen in one place.
  */

@@ -181,8 +181,8 @@ export function multiScattering(
 }
 
 /**
- * Sky radiance seen from radius `r` in a view direction, for a unit sun
- * (the sky-view LUT's content, Hillaire 2020, section 5.3).
+ * Sky radiance seen from radius `r` in a view direction, for a unit sun (the
+ * sky-view LUT's content, Hillaire 2020, section 5.3).
  *
  * Marches to the top of the atmosphere, or to the ground below the horizon,
  * where the lit ground's own radiance is added (albedo / π). Steps use the

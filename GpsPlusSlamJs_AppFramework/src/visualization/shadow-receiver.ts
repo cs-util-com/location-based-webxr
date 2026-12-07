@@ -1,9 +1,8 @@
 /**
  * The shadow-receiver recipe (OsmDemo's `createShadowPlane` promoted to the
- * framework per the shared-helper rule): a
- * `ShadowMaterial` that draws ONLY the shadow, as darkening over the camera
- * image, and never casts. One recipe for the flat fallback plane and for the
- * occlusion mesh's receiver skin.
+ * framework per the shared-helper rule): a `ShadowMaterial` that draws ONLY the
+ * shadow, as darkening over the camera image, and never casts. One recipe for
+ * the flat fallback plane and for the occlusion mesh's receiver skin.
  *
  * @see shadow-receiver.ts.md
  */
@@ -11,9 +10,9 @@
 import * as THREE from 'three';
 
 /**
- * The polygon offset (factor and units) that keeps a receiver in front of
- * the coplanar surface it lies on: the occlusion mesh's own depth, or
- * OsmDemo's ground layers.
+ * The polygon offset (factor and units) that keeps a receiver in front of the
+ * coplanar surface it lies on: the occlusion mesh's own depth, or OsmDemo's
+ * ground layers.
  */
 export const SHADOW_RECEIVER_DEPTH_OFFSET = -2;
 

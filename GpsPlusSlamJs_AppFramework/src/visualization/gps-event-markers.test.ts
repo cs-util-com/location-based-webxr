@@ -825,9 +825,8 @@ describe('GpsEventVisualizer', () => {
 
   describe('marker transparency', () => {
     /**
-     * Why this test matters:
-     * Solid GPS markers obstruct AR camera view.
-     * Markers should be semi-transparent to allow seeing the scene behind them.
+     * Why this test matters: Solid GPS markers obstruct AR camera view. Markers
+     * should be semi-transparent to allow seeing the scene behind them.
      */
     it('creates raw GPS markers with 30% opacity', () => {
       visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });

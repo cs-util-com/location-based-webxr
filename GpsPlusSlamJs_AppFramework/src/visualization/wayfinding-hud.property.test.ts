@@ -1,14 +1,13 @@
 /**
  * Property-based tests for the wayfinding HUD presenter's id-keyed state.
  *
- * Why this test matters: per-target
- * hysteresis state is keyed by `id ?? index`. A consumer may rebuild and
- * reorder its getTargets() result every frame (sorting, filtering upstream,
- * fresh literals per call) — with stable ids the per-target state machine
- * must be COMPLETELY order-independent. The property compares a run that
- * feeds targets in identity order against a run applying an arbitrary
- * permutation per frame: the number of visible indicators must match on
- * every frame. Index keying would fail this whenever targets with different
+ * Why this test matters: per-target hysteresis state is keyed by `id ?? index`.
+ * A consumer may rebuild and reorder its getTargets() result every frame
+ * (sorting, filtering upstream, fresh literals per call), with stable ids the
+ * per-target state machine must be COMPLETELY order-independent. The property
+ * compares a run that feeds targets in identity order against a run applying an
+ * arbitrary permutation per frame: the number of visible indicators must match
+ * on every frame. Index keying would fail this whenever targets with different
  * hysteresis states swap places (the example-based reorder unit test in
  * wayfinding-hud.test.ts pins one such divergence explicitly — the "only if"
  * half of "state survives reordering iff ids are present").

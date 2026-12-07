@@ -287,8 +287,8 @@ describe('shadowNeedsUpdate', () => {
 });
 
 describe('shadowOpacity', () => {
-  // Display-space opacity for a linear transmittance, at
-  // the swept values 0.2 / 0.3 / 0.5.
+  // Display-space opacity for a linear transmittance, at the swept values 0.2 /
+  // 0.3 / 0.5.
   it('maps transmittance to display opacity, monotone', () => {
     expect(shadowOpacity(1)).toBe(0);
     expect(shadowOpacity(0)).toBe(1);

@@ -257,10 +257,10 @@ export interface OcclusionMeshOptions {
    */
   readonly renderOrder?: number;
   /**
-   * Receive shadows on the reconstructed surface from construction on: one
-   * more skin sharing the geometry, drawing only the
-   * shadow over the camera image. A construction option because PhysicsDemo
-   * recreates the occluder on every mesh-mode change. Absent: no receiver.
+   * Receive shadows on the reconstructed surface from construction on: one more
+   * skin sharing the geometry, drawing only the shadow over the camera image. A
+   * construction option because PhysicsDemo recreates the occluder on every
+   * mesh-mode change. Absent: no receiver.
    */
   readonly shadowReceiver?: ShadowReceiverOptions;
 }
@@ -378,22 +378,21 @@ export class OcclusionMesh {
 
   /**
    * Turn the shadow receiver on (or retune it) with `options`, or off with
-   * `null`. The receiver is a `ShadowMaterial` skin on
-   * the shared geometry: it draws only where the reconstructed surface is
-   * the nearest thing and darkens the camera image there by `opacity`. It
-   * follows `update` / `applyMeshData` / `clear` / `setVisible` / `dispose`,
-   * is added hidden while the occluder is hidden, and never casts.
+   * `null`. The receiver is a `ShadowMaterial` skin on the shared geometry: it
+   * draws only where the reconstructed surface is the nearest thing and darkens
+   * the camera image there by `opacity`. It follows `update` / `applyMeshData`
+   * / `clear` / `setVisible` / `dispose`, is added hidden while the occluder is
+   * hidden, and never casts.
    *
-   * Idempotent. Off keeps the material cached, so on again recompiles
-   * nothing (the session off switch). No-op after dispose.
+   * Idempotent. Off keeps the material cached, so on again recompiles nothing
+   * (the session off switch). No-op after dispose.
    *
-   * While it is on, the shared geometry carries normals in every debug
-   * style. three picks the receiver's
-   * program once, with or without normals, from the geometry it first
-   * draws, and never recompiles when a remesh later drops them; a program
-   * compiled with normals then reads (0, 0, 0), its shadow coordinates turn
-   * NaN and no shadow is drawn. Only the shaded skins used to compute them,
-   * so the shadow vanished under Wireframe and Off.
+   * While it is on, the shared geometry carries normals in every debug style.
+   * three picks the receiver's program once, with or without normals, from the
+   * geometry it first draws, and never recompiles when a remesh later drops
+   * them; a program compiled with normals then reads (0, 0, 0), its shadow
+   * coordinates turn NaN and no shadow is drawn. Only the shaded skins used to
+   * compute them, so the shadow vanished under Wireframe and Off.
    *
    * @throws RangeError for an opacity outside [0, 1] or a positive offset.
    */

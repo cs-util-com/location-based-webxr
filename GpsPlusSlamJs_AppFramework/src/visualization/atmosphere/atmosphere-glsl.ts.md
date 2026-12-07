@@ -67,18 +67,17 @@ fragment shaders, and the visible sky's vertex/fragment pair.
   cover arrives as the uniform `atmCloudThreshold`). With
   `atmCloudForward.x + .y > 0` the dome adds the forward glow through the column
   along the view, faded like its cloud (horizon fade × aerial).
-- The sun through clouds: the
-  disc is multiplied by `atmCloudDiscTransmittance(dir)` = e^(-k·τ·drawn),
-  τ the column along the view read at its crossing of the 2 km middle, from
-  the origin (`atmCloudAnchored` 0, the camera-centred dome) or from the
-  camera in the world (1, the sheet and the slab), with the REAL threshold
-  (`atmCloudSunThreshold`: the visible sky's is 2 in the sheet and slab
-  modes), and "drawn" the share of the cloud the sky shows there (the dome's
-  horizon fade or the sheet's and slab's far fade `atmCloudFarFadeM`, times
-  the aerial melt: the column's `atmColumnDrawn`, which the cloud shadows
-  share). An explicit-level read (`atmCloudNoiseLod(uv, 0)`): it
-  runs for disc pixels only, a branch. k = `atmCloudDiscExponent`, 0 = off
-  (exactly 1).
+- The sun through clouds: the disc is multiplied by
+  `atmCloudDiscTransmittance(dir)` = e^(-k·τ·drawn), τ the column along the view
+  read at its crossing of the 2 km middle, from the origin (`atmCloudAnchored`
+  0, the camera-centred dome) or from the camera in the world (1, the sheet and
+  the slab), with the REAL threshold (`atmCloudSunThreshold`: the visible sky's
+  is 2 in the sheet and slab modes), and "drawn" the share of the cloud the sky
+  shows there (the dome's horizon fade or the sheet's and slab's far fade
+  `atmCloudFarFadeM`, times the aerial melt: the column's `atmColumnDrawn`,
+  which the cloud shadows share). An explicit-level read
+  (`atmCloudNoiseLod(uv, 0)`): it runs for disc pixels only, a branch. k =
+  `atmCloudDiscExponent`, 0 = off (exactly 1).
 - `atmHorizonClampedDir(dir)` in the common chunk: the one horizon clamp
   the visible sky (when `atmClampHorizon > 0.5`) and the haze share.
 

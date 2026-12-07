@@ -252,12 +252,12 @@ describe('CloudShadow uniforms', () => {
     expect(shadow.uniforms.atmShadowCloudThreshold.value).toBe(0.61);
   });
 
-  // WHY (owner bug report 2026-09-28): a cloud's shadow on the ground must
-  // not depend on where the camera is. The r758 review fix weighted the
-  // column by how much of the cloud the sky DRAWS from the camera, so with
-  // a low sun (the crossing ~22 km out, past the far fade) every ground
-  // shadow vanished, and came back when the camera moved toward the sun.
-  // The ground shadow is the column itself, the same from every viewpoint.
+  // WHY: a cloud's shadow on the ground must not depend on where the camera is.
+  // An earlier fix weighted the column by how much of the cloud the sky DRAWS
+  // from the camera, so with a low sun (the crossing ~22 km out, past the far
+  // fade) every ground shadow vanished, and came back when the camera moved
+  // toward the sun. The ground shadow is the column itself, the same from every
+  // viewpoint.
   it('shades by the column alone, with no camera-dependent weight', () => {
     const material = new THREE.MeshStandardMaterial();
     new CloudShadow().apply(material);

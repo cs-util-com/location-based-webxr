@@ -1,11 +1,10 @@
 /**
- * The sun-shadow rig:
- * where the shadow-casting sun light goes, when its shadow map must be
- * re-rendered, and how dark the shadow is drawn. Pure: no three.js.
+ * The sun-shadow rig: where the shadow-casting sun light goes, when its shadow
+ * map must be re-rendered, and how dark the shadow is drawn. Pure: no three.js.
  *
- * FRAME-AGNOSTIC: every vector is in the CALLER's
- * scene frame with y up. The look-dev page passes x east / -z north, AR
- * passes NUE; each call site converts its sun direction.
+ * FRAME-AGNOSTIC: every vector is in the CALLER's scene frame with y up. The
+ * look-dev page passes x east / -z north, AR passes NUE; each call site
+ * converts its sun direction.
  *
  * @see sun-shadow-rig.ts.md
  */

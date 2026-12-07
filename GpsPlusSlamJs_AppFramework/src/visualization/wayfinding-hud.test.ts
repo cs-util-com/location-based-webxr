@@ -1,16 +1,15 @@
 /**
  * Unit tests for the wayfinding HUD presenter.
  *
- * Why these tests matter:
- * These port the Prototype-2 `ar-wayfinding-hud.test.js` parity suite
- * (AR_Wayfinding_HUD_Component/Task 2) onto the framework API.
- * The prototype exposed imperative waypoint mutations (setWaypoints /
- * addWaypoint / removeWaypoint); the framework presenter polls a single
- * `getTargets` callback per frame, so the prototype's
- * state-sync tests are ported as their getter-API equivalents: per-INDEX
- * state, trailing states disposed on shrink, fresh states created on grow.
- * Framework-specific lifecycle (frame-loop registration, session-disposer
- * teardown, idempotent dispose) is covered here too.
+ * Why these tests matter: These port the Prototype-2
+ * `ar-wayfinding-hud.test.js` parity suite onto the framework API. The
+ * prototype exposed imperative waypoint mutations (setWaypoints / addWaypoint /
+ * removeWaypoint); the framework presenter polls a single `getTargets` callback
+ * per frame, so the prototype's state-sync tests are ported as their getter-API
+ * equivalents: per-INDEX state, trailing states disposed on shrink, fresh
+ * states created on grow. Framework-specific lifecycle (frame-loop
+ * registration, session-disposer teardown, idempotent dispose) is covered here
+ * too.
  *
  * @vitest-environment jsdom
  */

@@ -112,13 +112,12 @@ void main() {
 `;
 
 /**
- * The sheet's fragment: the dome layer's noise sampled at the fragment's
- * WORLD x/z (metres → km → tiles), the same density and light, faded near
- * the camera and with horizontal distance (`cloudSheetFade`'s twin), and the
- * dome's aerial fade as alpha. Output like the sky: scene units, clamped,
- * then three's tone mapping and output colour space, so the sheet blends in
- * display space on the canvas (soft edges differ slightly from the
- * dome's linear mix).
+ * The sheet's fragment: the dome layer's noise sampled at the fragment's WORLD
+ * x/z (metres → km → tiles), the same density and light, faded near the camera
+ * and with horizontal distance (`cloudSheetFade`'s twin), and the dome's aerial
+ * fade as alpha. Output like the sky: scene units, clamped, then three's tone
+ * mapping and output colour space, so the sheet blends in display space on the
+ * canvas (soft edges differ slightly from the dome's linear mix).
  */
 export const CLOUD_SHEET_FRAGMENT_GLSL = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}

@@ -27,21 +27,19 @@ readers (`atmosphere-glsl.ts`, `cloud-shadow.ts`) switch to it by a uniform;
   octaves fade (`restoreSpread`, at most `maxSpreadGain` 4), and `fieldMean` 0.38008 and
   `contrast` 1.431, which match the drawn tile field's mean (0.3801) and
   spread (0.1792) so the slab's columns rise as high at the same cover.
-- `fineGain` (0.5): the amplitude ratio from octave 2 on, the fine
-  detail's knob. The tile is 0.7 fBm + 0.3 fBm at
-  3x, more fine detail than gain 0.5: live's octaves 3-6 carry 1.6 % of
-  the variance at 0.5, 4.6 % at 0.6, 7.5 % at 0.7. The amplitudes keep
-  their root sum of squares, so the spread (0.1797) and the cover's table
-  hold (within 0.0034 at covers 0.1-0.9 for fine gains 0.5-0.7, measured
-  over 200,000 points).
+- `fineGain` (0.5): the amplitude ratio from octave 2 on, the fine detail's
+  knob. The tile is 0.7 fBm + 0.3 fBm at 3x, more fine detail than gain 0.5:
+  live's octaves 3-6 carry 1.6 % of the variance at 0.5, 4.6 % at 0.6, 7.5 % at
+  0.7. The amplitudes keep their root sum of squares, so the spread (0.1797) and
+  the cover's table hold (within 0.0034 at covers 0.1-0.9 for fine gains
+  0.5-0.7, measured over 200,000 points).
 - `cloudLiveAmplitudes(options?)`: the octaves' amplitudes, the shader's
   amplitude uniform.
-- `marchOctaves` (5): the octaves the slab's march reads at most.
-  The two finest (cells of 176 and 84 m) carry 0.09 %
-  of the variance (0.8 % at fine gain 0.65) but cost 7 % of the live
-  volume pass: on SwiftShader, the pass alone in one page load, the tile
-  722 ms, live with 7 octaves 802 (x1.11), with 5 in the march 743
-  (x1.03). The dome, the sheet and the shadow read all 7.
+- `marchOctaves` (5): the octaves the slab's march reads at most. The two finest
+  (cells of 176 and 84 m) carry 0.09 % of the variance (0.8 % at fine gain 0.65)
+  but cost 7 % of the live volume pass: on SwiftShader, the pass alone in one
+  page load, the tile 722 ms, live with 7 octaves 802 (x1.11), with 5 in the
+  march 743 (x1.03). The dome, the sheet and the shadow read all 7.
 - `CloudLiveOptions`: every constant above, overridable for the sweeps,
   and `octaveLimit` (octaves read at most; the rest count as faded).
 - `cloudLiveLattice(size?, seed?)`: the lattice bytes, cached per (size,
@@ -112,11 +110,10 @@ readers (`atmosphere-glsl.ts`, `cloud-shadow.ts`) switch to it by a uniform;
   mipmaps: the smooth remap moves the read inside a cell non-linearly, so
   at a coarser level the hardware's bilinear read is no longer the
   octave's value noise, and a faded octave costs no fetch at all.
-- **The spread is kept as octaves fade**:
-  the faded sum's deviation is scaled by the spread at
-  footprint 0 over the spread left (at most x4), so the cover drawn with
-  the footprint-0 threshold holds. With the fade alone and its end at one
-  cell, the field went to its mean at a 6 km footprint and the cover drawn
+- **The spread is kept as octaves fade**: the faded sum's deviation is scaled by
+  the spread at footprint 0 over the spread left (at most x4), so the cover
+  drawn with the footprint-0 threshold holds. With the fade alone and its end at
+  one cell, the field went to its mean at a 6 km footprint and the cover drawn
   flipped: asked 0.3 / 0.5 / 0.7 drew 0.00 / 0.50 / 1.00 (the base octave
   carries about 75 % of the variance, so its fade decides it, not the fine
   octaves'). Measured (`SWEEP_AA`, 1,500 points, footprints 0.25-24 km):
@@ -145,8 +142,8 @@ readers (`atmosphere-glsl.ts`, `cloud-shadow.ts`) switch to it by a uniform;
   0.07 / 0.02 % at gain 0.5), and the octaves' periods share no common
   multiple, so the field as a whole does not repeat within any view;
   `cloud-live-noise.sweep.test.ts` measures it.
-- Value noise, not gradient noise: the rotations hide its axes; gradient
-  noise is the next step if blockiness shows.
+- Value noise, not gradient noise: the rotations hide its axes; gradient noise
+  is the next step if blockiness shows.
 
 ## Examples
 
@@ -162,14 +159,13 @@ const threshold = liveCloudThreshold(0.4); // 40 % of the plane is cloud above i
 ## Tests
 
 - `cloud-live-noise.test.ts`: the lattice (size, cache, range, mean, the
-  refusals), the octaves (cells, the periods, rotations, gains,
-  refusals), the basis (reduced offsets, refusals), the twin (a lattice
-  point reads its byte, continuity, the anti-aliasing's fade and its whole
-  octaves, refusals), the field against the tile (mean and spread), no
-  repeat at 24, 1,536 and 6,144 km, the threshold table held to a fresh
-  computation and met on other points, its interpolation, the texture and
-  the GLSL text (guard, constants, one read an octave, the remap, the
-  break).
+  refusals), the octaves (cells, the periods, rotations, gains, refusals), the
+  basis (reduced offsets, refusals), the twin (a lattice point reads its byte,
+  continuity, the anti-aliasing's fade and its whole octaves, refusals), the
+  field against the tile (mean and spread), no repeat at 24, 1,536 and 6,144 km,
+  the threshold table held to a fresh computation and met on other points, its
+  interpolation, the texture and the GLSL text (guard, constants, one read an
+  octave, the remap, the break).
 - `cloud-live-noise.property.test.ts`: the anchoring invariance, and a
   finite value in range for any anchor and footprint.
 - `cloud-live-noise.sweep.test.ts`: the window-correlation measure (fast

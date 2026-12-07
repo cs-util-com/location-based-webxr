@@ -14,16 +14,16 @@
  * on the outline and 0.5 on the dot, a single drop shadow on the GROUP.
  *
  * Two canvases on purpose: the shapes go on a scratch canvas without any
- * shadow, and the texture canvas composites that ONCE with the shadow
- * triple — so the dot does not cast its own shadow onto the outline, which
- * is what one `feDropShadow` on the SVG group produces. A spike
- * measured the second canvas at well under 0.05 ms per redraw on desktop.
+ * shadow, and the texture canvas composites that ONCE with the shadow triple:
+ * so the dot does not cast its own shadow onto the outline, which is what one
+ * `feDropShadow` on the SVG group produces. A spike measured the second canvas
+ * at well under 0.05 ms per redraw on desktop.
  *
  * Change-detection freeze, as in `text-sprite.ts`: `apply` redraws only when
- * the state differs from the last one drawn, and `needsUpdate` is set only
- * then — a settled marker costs no upload. Tolerates a null 2D context
- * (jsdom, no canvas backend): the texture exists, `apply` returns false,
- * `dispose` is safe.
+ * the state differs from the last one drawn, and `needsUpdate` is set only then
+ * a settled marker costs no upload. Tolerates a null 2D context (jsdom, no
+ * canvas backend): the texture exists, `apply` returns false, `dispose` is
+ * safe.
  *
  * @see diamond-marker-texture.ts.md
  */

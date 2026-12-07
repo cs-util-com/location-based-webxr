@@ -3,9 +3,9 @@
 ## Purpose
 
 The CPU twin of the scattering passes: phase functions, the medium at an
-altitude, one multi-scattering LUT texel (Hillaire 2020, section 5.5) and one sky
-radiance (the sky-view LUT's content, section 5.3). Not used for rendering: it is
-where the physics is tested, and the oracle the look-dev page's parity
+altitude, one multi-scattering LUT texel (Hillaire 2020, section 5.5) and one
+sky radiance (the sky-view LUT's content, section 5.3). Not used for rendering:
+it is where the physics is tested, and the oracle the look-dev page's parity
 readback compares the GPU LUTs against.
 
 ## Public API

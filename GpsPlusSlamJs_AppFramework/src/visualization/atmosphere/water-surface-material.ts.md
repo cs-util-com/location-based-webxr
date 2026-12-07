@@ -2,12 +2,12 @@
 
 ## Purpose
 
-The lightweight water surface. A `MeshPhysicalMaterial` with water's
-index of refraction, plus two layers of scrolling procedural wave normals and
-a distance fade. No custom shader, no texture, no render target, no
-reflection pass: the sky reflection comes from `scene.environment`, the sun
-glint from the directional light's GGX lobe, and the atmosphere haze patches
-it like any other lit material.
+The lightweight water surface. A `MeshPhysicalMaterial` with water's index of
+refraction, plus two layers of scrolling procedural wave normals and a distance
+fade. No custom shader, no texture, no render target, no reflection pass: the
+sky reflection comes from `scene.environment`, the sun glint from the
+directional light's GGX lobe, and the atmosphere haze patches it like any other
+lit material.
 
 ## Public API
 
@@ -22,14 +22,14 @@ it like any other lit material.
   `waterRoughnessAtDistance(m, polish?)` (held at `roughnessNear` when
   `polish.lostVariance` is on). TS twins of the shader.
 - `class WaterSurface` — `new WaterSurface({ tint?, slopeGlsl? })`:
-  - `slopeGlsl`: GLSL that defines `vec2 waterSlopeAt(vec2 p, float t)`
-    (world x/z in metres, seconds), REPLACING the six built-in waves (the
-    look-dev page's water candidates).
-    It may declare its own helpers. A custom slope has no TS twin here.
-    `RangeError` when it does not define `waterSlopeAt`. Each slope gets its
-    own program: the key is `water-surface|<slopeGlsl or built-in>`,
-    because three shares programs between materials whose
-    `onBeforeCompile` source is equal (the haze chains after this key);
+  - `slopeGlsl`: GLSL that defines `vec2 waterSlopeAt(vec2 p, float t)` (world
+    x/z in metres, seconds), REPLACING the six built-in waves (the look-dev
+    page's water candidates). It may declare its own helpers. A custom slope has
+    no TS twin here. `RangeError` when it does not define `waterSlopeAt`. Each
+    slope gets its own program: the key is
+    `water-surface|<slopeGlsl or built-in>`, because three shares programs
+    between materials whose `onBeforeCompile` source is equal (the haze chains
+    after this key);
   - `polish`: the water polish's switches (`water-polish.ts`, round-3
     stream W: `lostVariance`, `sunSize`, `fresnelDamp`, `antiTiling`,
     `gusts`, `body`), each off unless named true. Each combination gets

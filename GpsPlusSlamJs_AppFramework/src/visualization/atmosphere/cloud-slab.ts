@@ -1,9 +1,9 @@
 /**
- * The cloud SLAB: the dome layer's clouds as a thin VOLUME between
- * `baseM` and `topM`, ray-marched per pixel, to A/B against the sheet on the
- * look-dev page. The pattern and the cover are the dome's; the noise sets
- * each column's thickness, so the cover keeps meaning share of sky (from the
- * zenith), and flying inside is a whiteout rather than a dissolve.
+ * The cloud SLAB: the dome layer's clouds as a thin VOLUME between `baseM` and
+ * `topM`, ray-marched per pixel, to A/B against the sheet on the look-dev page.
+ * The pattern and the cover are the dome's; the noise sets each column's
+ * thickness, so the cover keeps meaning share of sky (from the zenith), and
+ * flying inside is a whiteout rather than a dissolve.
  *
  * WHAT LIVES HERE: the constants; the CPU twin of everything the shader
  * computes (the column, the vertical profile and its integral, the march
@@ -87,10 +87,10 @@ export const CLOUD_SLAB = {
   /** Below this |dir.y| a step's density is sampled, not integrated in height. */
   levelDirY: 1e-5,
   /**
-   * The steps turn from quadratic (crowding at the entry) to uniform over
-   * this height above the top: uniform from above,
-   * where every ray crosses the whole slab, and a smoothstep between, so a
-   * camera crossing the top (the globe descent) sees no jump.
+   * The steps turn from quadratic (crowding at the entry) to uniform over this
+   * height above the top: uniform from above, where every ray crosses the whole
+   * slab, and a smoothstep between, so a camera crossing the top (the globe
+   * descent) sees no jump.
    */
   uniformBlendM: 25,
   /**
@@ -106,16 +106,16 @@ export const CLOUD_SLAB = {
    */
   forwardKnownFactor: 5,
   /**
-   * 8 steps: no difference worth the cost showed against 16-32 on the
-   * look-dev page; the other counts stay
-   * for the quality reference (8 against 32 in the tests).
+   * 8 steps: no difference worth the cost showed against 16-32 on the look-dev
+   * page; the other counts stay for the quality reference (8 against 32 in the
+   * tests).
    */
   defaultSteps: 8 satisfies CloudSlabSteps,
 } as const;
 
 /**
- * How far out the slab draws (metres, horizontal from the camera): full
- * weight to `farStartM`, none from `farEndM`.
+ * How far out the slab draws (metres, horizontal from the camera): full weight
+ * to `farStartM`, none from `farEndM`.
  */
 export interface CloudSlabReach {
   readonly farStartM: number;
@@ -232,12 +232,12 @@ export function cloudSlabInterval(
 }
 
 /**
- * How far the camera's spacing has turned from quadratic (0) to uniform (1):
- * 0 up to the top, 1 from `uniformBlendM` above it, a smoothstep between.
- * Quadratic from below and inside is a recorded decision (it crowds the
- * steps at the flat base, or at the camera); from above every ray crosses the
- * whole slab and uniform steps measured better at every view.
- * GLSL twin: `share` in the march.
+ * How far the camera's spacing has turned from quadratic (0) to uniform (1): 0
+ * up to the top, 1 from `uniformBlendM` above it, a smoothstep between.
+ * Quadratic from below and inside is a recorded decision (it crowds the steps
+ * at the flat base, or at the camera); from above every ray crosses the whole
+ * slab and uniform steps measured better at every view. GLSL twin: `share` in
+ * the march.
  */
 export function cloudSlabUniformShare(cameraY: number): number {
   const { topM, uniformBlendM } = CLOUD_SLAB;
@@ -260,12 +260,11 @@ function assertUnitInterval(value: number, what: string): void {
 /**
  * The march's NODES over an interval of length `lengthM`, as offsets from its
  * entry: the entry, then one node `jitter` of the way through each of the
- * `steps` steps (in the spacing's measure), then the exit, so N + 2 nodes
- * and N + 1 segments that tile the interval exactly. The thickness is read
- * at the nodes and taken as linear between them. The shader
- * jitters the nodes per pixel: a fixed placement drew
- * the far deck as terraced bands at level rays, where one step spans
- * kilometres of ground.
+ * `steps` steps (in the spacing's measure), then the exit, so N + 2 nodes and N
+ * + 1 segments that tile the interval exactly. The thickness is read at the
+ * nodes and taken as linear between them. The shader jitters the nodes per
+ * pixel: a fixed placement drew the far deck as terraced bands at level rays,
+ * where one step spans kilometres of ground.
  *
  * @throws RangeError for a step count the shader is not built for, a
  *   negative or non-finite length, or a jitter or share outside [0, 1].
@@ -987,14 +986,13 @@ export function setCloudSlabSteps(slab: THREE.Mesh, steps: number): void {
 }
 
 /**
- * Gives the slab the scene's depth, or
- * takes it away (null). With a depth the march ends at the scene and the
- * depth test is OFF: as a back-faced prism under the depth test, a ridge in
- * front of the prism's far face hid the cloud in front of the ridge too.
- * Without one the slab is today's. The depth must cover the same viewport
- * as the slab's render and must not be attached to the target the slab
- * draws into (a read of an attached depth is a feedback loop). Only a
- * switch between depth and none builds a new program; swapping one depth
+ * Gives the slab the scene's depth, or takes it away (null). With a depth the
+ * march ends at the scene and the depth test is OFF: as a back-faced prism
+ * under the depth test, a ridge in front of the prism's far face hid the cloud
+ * in front of the ridge too. Without one the slab is today's. The depth must
+ * cover the same viewport as the slab's render and must not be attached to the
+ * target the slab draws into (a read of an attached depth is a feedback loop).
+ * Only a switch between depth and none builds a new program; swapping one depth
  * for another (a resize) is a uniform.
  */
 export function setCloudSlabSceneDepth(
@@ -1020,9 +1018,9 @@ export function setCloudSlabSceneDepth(
  * A coverage map for the slab, or none (null): the caller's chunk defines
  * `float atmCloudCoverageAt(vec2 xz)`, the local cover (0 … 1) at world x/z
  * (metres) (`cloud-coverage.ts`); the local cover times the global cover
- * becomes the column's threshold through the noise's quantiles, so the
- * volume's clouds sit where the map has them. A new program on each change
- * (a define and the shader).
+ * becomes the column's threshold through the noise's quantiles, so the volume's
+ * clouds sit where the map has them. A new program on each change (a define and
+ * the shader).
  *
  * @throws RangeError for a chunk that does not define atmCloudCoverageAt.
  */
@@ -1077,9 +1075,9 @@ export function setCloudSlabRadius(
 }
 
 /**
- * The slab's disc centre: a
- * world point (x, z), or the camera (null, the default). A uniform, never a
- * new program; read only with the disc on (`setCloudSlabRadius`).
+ * The slab's disc centre: a world point (x, z), or the camera (null, the
+ * default). A uniform, never a new program; read only with the disc on
+ * (`setCloudSlabRadius`).
  *
  * @throws RangeError for a centre that is not finite.
  */

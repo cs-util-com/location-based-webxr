@@ -255,13 +255,13 @@ describe('OccluderMeshDriver', () => {
   });
 
   it('reports a sync-path consumer onMesh throw via onError instead of swallowing it', () => {
-    // Why this test matters: on the worker path a
-    // throwing onMesh at least surfaces as an uncaught error from
-    // Worker.onmessage; on the SYNC path the throw was caught by post()'s
-    // guard, hit failInFlight's stale check (handleResponse's finally had
-    // already cleared the slot) and vanished SILENTLY — a consumer bug the
-    // consumer could never observe. The mesh itself succeeded, so this must
-    // be reported as a consumer-callback error, not a mesh failure.
+    // Why this test matters: on the worker path a throwing onMesh at least
+    // surfaces as an uncaught error from Worker.onmessage; on the SYNC path the
+    // throw was caught by post()'s guard, hit failInFlight's stale check
+    // (handleResponse's finally had already cleared the slot) and vanished
+    // SILENTLY, a consumer bug the consumer could never observe. The mesh
+    // itself succeeded, so this must be reported as a consumer-callback error,
+    // not a mesh failure.
     const onError = vi.fn();
     const driver = new OccluderMeshDriver(null, { onError });
     expect(() =>

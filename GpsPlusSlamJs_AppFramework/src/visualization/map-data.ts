@@ -119,10 +119,10 @@ export function buildMapData(input: MapDataInput): MapData {
     zeroRef: input.zeroRef ?? null,
   });
 
-  // Default userPosition chain: the blue dot
-  // sits on the tip of the fused polyline whenever an alignment exists —
-  // reuse the just-computed fusedPath, no second odometry→GPS conversion.
-  // Raw GPS is only the pre-alignment fallback (dot stays visible at startup).
+  // Default userPosition chain: the blue dot sits on the tip of the fused
+  // polyline whenever an alignment exists, reuse the just-computed fusedPath,
+  // no second odometry→GPS conversion. Raw GPS is only the pre-alignment
+  // fallback (dot stays visible at startup).
   const lastFused = fusedPath[fusedPath.length - 1];
   const lastRaw = rawGpsPath[rawGpsPath.length - 1];
   const userPosition =

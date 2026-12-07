@@ -112,10 +112,10 @@ describe('fallbackSky', () => {
     ).toThrow(RangeError);
   });
 
-  // WHY (OsmDemo light dialog): the fallback must
-  // follow the same adaptation as the physical sky, or the dialog's slider
-  // does nothing on a device without float targets. At a low sun (dimmer
-  // than the reference) a lower adaptation lowers the exposure.
+  // WHY (OsmDemo light dialog): the fallback must follow the same adaptation as
+  // the physical sky, or the dialog's slider does nothing on a device without
+  // float targets. At a low sun (dimmer than the reference) a lower adaptation
+  // lowers the exposure.
   it('follows the auto-exposure adaptation', () => {
     const shipped = fallbackSky(sunAt(5), { visibilityKm: 60 });
     const lower = fallbackSky(sunAt(5), {

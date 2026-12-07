@@ -147,10 +147,9 @@ describe('OcclusionMesh shadow receiver: construction', () => {
 });
 
 describe('OcclusionMesh shadow receiver: casting', () => {
-  // three's shadow pass draws every visible mesh with castShadow, whatever
-  // its colorWrite. The occluder casting would put its own
-  // shadow on the receiver across the whole room (acne). Asserted directly,
-  // on every node the occluder
+  // three's shadow pass draws every visible mesh with castShadow, whatever its
+  // colorWrite. The occluder casting would put its own shadow on the receiver
+  // across the whole room (acne). Asserted directly, on every node the occluder
   // adds, in every debug style, with and without a receiver.
   it('never casts from any node it owns, in any style', () => {
     for (const style of OCCLUDER_DEBUG_STYLES) {
@@ -321,8 +320,8 @@ describe('OcclusionMesh shadow receiver: life cycle', () => {
   });
 
   // The session off switch hides the receiver without a recompile: the
-  // ShadowMaterial is cached across null and reused, so switching
-  // back on compiles nothing new. `version` is three's needsUpdate counter.
+  // ShadowMaterial is cached across null and reused, so switching back on
+  // compiles nothing new. `version` is three's needsUpdate counter.
   it('removes the node on null and reuses the cached material after', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent, {
@@ -359,11 +358,10 @@ describe('OcclusionMesh shadow receiver: life cycle', () => {
   // Debug styles and the receiver are independent skins: switching styles
   // (which adds and removes the debug skins) never touches the receiver.
   //
-  // Also the evidence behind a field report ("no shadow until I switched
-  // the shader"): a style switch leaves the receiver's
-  // node, material AND material version alone, so it cannot rebuild the
-  // receiver's program, and a stale program cannot be what a skin change
-  // repaired.
+  // Also the evidence behind a field report ("no shadow until I switched the
+  // shader"): a style switch leaves the receiver's node, material AND material
+  // version alone, so it cannot rebuild the receiver's program, and a stale
+  // program cannot be what a skin change repaired.
   it('survives every debug style switch unchanged', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent, {

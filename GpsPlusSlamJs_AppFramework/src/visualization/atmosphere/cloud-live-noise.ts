@@ -71,13 +71,11 @@ export const CLOUD_LIVE_NOISE = {
   latticeMean: 0.4999904295977424,
   /**
    * The anti-aliasing fade: an octave is whole while the footprint is at most
-   * `aaStartRatio` of its cell and gone (its mean) from `aaEndRatio`
-   * cells. 4, not 1:
-   * swept 1 / 2 / 3 / 4 with the spread kept, the cover drawn holds to a
-   * footprint of `aaEndRatio` base cells (6 / 12 / 18 / 24 km, at most
-   * 0.02 off to 16 km at 4) and 4 has the least difference from the
-   * box-filtered density at every footprint to 8 km
-   * (`cloud-live-noise.sweep.test.ts`, SWEEP_AA).
+   * `aaStartRatio` of its cell and gone (its mean) from `aaEndRatio` cells. 4,
+   * not 1: swept 1 / 2 / 3 / 4 with the spread kept, the cover drawn holds to a
+   * footprint of `aaEndRatio` base cells (6 / 12 / 18 / 24 km, at most 0.02 off
+   * to 16 km at 4) and 4 has the least difference from the box-filtered density
+   * at every footprint to 8 km (`cloud-live-noise.sweep.test.ts`, SWEEP_AA).
    */
   aaStartRatio: 0.5,
   aaEndRatio: 4,
@@ -94,12 +92,12 @@ export const CLOUD_LIVE_NOISE = {
   restoreSpread: true,
   maxSpreadGain: 4,
   /**
-   * The octaves the slab's march reads at most:
-   * the two finest (cells of 176 and 84 m) carry 0.09 % of the variance
-   * but cost 7 % of the live volume pass (measured on SwiftShader, one page
-   * load, the pass alone: the tile 722 ms, live with 7 octaves 802, with 5
-   * in the march 743). The sheet, the dome and the shadow read all 7; the
-   * spread the fade keeps covers the two the march leaves out.
+   * The octaves the slab's march reads at most: the two finest (cells of 176
+   * and 84 m) carry 0.09 % of the variance but cost 7 % of the live volume pass
+   * (measured on SwiftShader, one page load, the pass alone: the tile 722 ms,
+   * live with 7 octaves 802, with 5 in the march 743). The sheet, the dome and
+   * the shadow read all 7; the spread the fade keeps covers the two the march
+   * leaves out.
    */
   marchOctaves: 5,
   /** The field's mean and its contrast on the octaves' normalised sum. */
@@ -362,8 +360,8 @@ export function cloudLiveBasis(
       `the noise anchor must be finite, got ${px}, ${py}, ${rot}`
     );
   }
-  // The cached octaves, written into `out`: no allocation a frame (a
-  // caller writes the anchor every frame).
+  // The cached octaves, written into `out`: no allocation a frame (a caller
+  // writes the anchor every frame).
   const { o, octaves } = resolvedField(options);
   const size = o.latticeSize;
   out.length = 4 * octaves.length;
@@ -596,9 +594,9 @@ export function liveCloudThreshold(cover: number): number {
 }
 
 /**
- * The default lattice as a texture: one red byte a texel, repeating, linear
- * and without mipmaps (the shader reads it at level 0 and anti-aliases by
- * fading its octaves).
+ * The default lattice as a texture: one red byte a texel, repeating, linear and
+ * without mipmaps (the shader reads it at level 0 and anti-aliases by fading
+ * its octaves).
  */
 export function createCloudLiveLatticeTexture(): THREE.DataTexture {
   const size = CLOUD_LIVE_NOISE.latticeSize;

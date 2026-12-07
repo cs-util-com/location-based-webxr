@@ -61,12 +61,11 @@ describe('decodeFrameTexture', () => {
     );
   });
 
-  // Why: a divisor > 1 must
-  // re-sample the decoded bitmap to 1/divisor of each dimension before building
-  // the texture, cutting per-tile GPU memory. We assert the resize createImage-
-  // Bitmap call targets width/height = source / divisor, that the full-res
-  // bitmap is closed (memory freed), and that the texture wraps the RESIZED
-  // bitmap — not the full one.
+  // Why: a divisor > 1 must re-sample the decoded bitmap to 1/divisor of each
+  // dimension before building the texture, cutting per-tile GPU memory. We
+  // assert the resize createImage- Bitmap call targets width/height = source /
+  // divisor, that the full-res bitmap is closed (memory freed), and that the
+  // texture wraps the RESIZED bitmap, not the full one.
   it('downscales the display texture by the divisor (resizeWidth/Height = source / divisor)', async () => {
     const fullBitmap = {
       width: 800,

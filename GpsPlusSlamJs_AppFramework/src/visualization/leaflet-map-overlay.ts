@@ -49,11 +49,11 @@ export const DEFAULT_LEAFLET_MAP_SIZE_PX = 600;
 /**
  * Diameter (px) of the ref-point markers on the in-AR minimap.
  *
- * Enlarged 12 → 20 px: a field tester
- * reported the minimap "showed the user but not the marker". The markers WERE
- * rendered — they were just too small to notice on the small CSS3D minimap. A
- * bigger dot plus a thicker white halo and a drop shadow makes them the most
- * prominent feature on the minimap (the user-position marker stays 14 px).
+ * Enlarged 12 → 20 px: a field tester reported the minimap "showed the user but
+ * not the marker". The markers WERE rendered; they were just too small to
+ * notice on the small CSS3D minimap. A bigger dot plus a thicker white halo and
+ * a drop shadow makes them the most prominent feature on the minimap (the
+ * user-position marker stays 14 px).
  */
 const REF_POINT_MARKER_SIZE_PX = 20;
 

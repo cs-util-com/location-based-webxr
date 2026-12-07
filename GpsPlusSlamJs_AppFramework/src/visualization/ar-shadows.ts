@@ -13,7 +13,7 @@ import type { ShadowReceiverOptions } from './shadow-receiver.js';
 import { createSunShadow, type SunShadow } from './sun-shadow.js';
 import { SUN_SHADOW, shadowOpacity, type Vec3 } from './sun-shadow-rig.js';
 
-/** Defaults; R and N are provisional until they are swept. */
+/** Defaults; R and N trade texel size against the area covered. */
 export const AR_SHADOWS = {
   /** Indoor half width R: 5 m gives 0.98 cm texels at N 1024. */
   halfWidthM: 5,

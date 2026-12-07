@@ -2,14 +2,16 @@
 
 ## Purpose
 
-The ONE persistent-occluder wiring: the RecorderApp's live AR and replay, and the Tour
-Viewer's mesh cursor. Lifted here from the RecorderApp, with plain options in place of the recorder's option group and the worker
-supplied by the app. Extracted in the RecorderApp from two
-structurally identical ~40-line blocks that had to be edited in lockstep; reviews
-repeatedly flagged "keep both sites parallel", which was the tell that they should be one
-site. Owns the resource trio (depth-only `OcclusionMesh`, off-thread mesh worker, the
-grid-facing sink) **and their teardown**: one `dispose()` replaces the old "null two module
-variables in every teardown path" pattern that produced several leak-class review findings.
+The ONE persistent-occluder wiring: the RecorderApp's live AR and replay, and
+the Tour Viewer's mesh cursor. Lifted here from the RecorderApp, with plain
+options in place of the recorder's option group and the worker supplied by the
+app. Extracted in the RecorderApp from two structurally identical ~40-line
+blocks that had to be edited in lockstep; changes repeatedly needed "keep both
+sites parallel", which was the tell that they should be one site. Owns the
+resource trio (depth-only `OcclusionMesh`, off-thread mesh worker, the
+grid-facing sink) **and their teardown**: one `dispose()` replaces the old "null
+two module variables in every teardown path" pattern that produced several
+leak-class bugs.
 
 ## Public API
 
@@ -31,11 +33,12 @@ variables in every teardown path" pattern that produced several leak-class revie
 
 ## Invariants & assumptions
 
-- **Meshing policy (unchanged from the two originals):** flat `Int32Array` snapshot into the
-  transferable pack path; camera-local window when
+- **Meshing policy (unchanged from the two originals):** flat `Int32Array`
+  snapshot into the transferable pack path; camera-local window when
   `radiusM > 0` and the pose is finite, unbounded fallback otherwise (a
-  tracking-glitch pose degrades gracefully, never blanks the occluder); `getCellPoint` read
-  only by the surface-hugging modes; same `minConfidence` floor as cubes/COLMAP.
+  tracking-glitch pose degrades gracefully, never blanks the occluder);
+  `getCellPoint` read only by the surface-hugging modes; same `minConfidence`
+  floor as cubes/COLMAP.
 - **Teardown safety by flag, not module variables:** the sink callbacks run asynchronously
   (throttled refreshes, worker responses) and no-op once disposed — including a **late
   worker response**, which must not resurrect the disposed mesh (pinned by test).

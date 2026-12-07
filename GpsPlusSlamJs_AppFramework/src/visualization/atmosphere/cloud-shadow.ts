@@ -4,9 +4,9 @@
  * the fragment (`cloud-column.ts`), one noise read per light and pixel, no
  * shadow map. The shadows move with the clouds' drift and are the same from
  * every viewpoint: a ground point's shadow is its column toward the light, with
- * no weight for how much of that cloud the camera's sky draws (owner bug
- * report 2026-09-28: a view-weighted shadow vanished with a low sun and
- * came back when the camera moved toward the sun).
+ * no weight for how much of that cloud the camera's sky draws: a view-weighted
+ * shadow vanished with a low sun and came back when the camera moved toward the
+ * sun.
  *
  * HOW. An `onBeforeCompile` patch, chained like the haze's
  * (`atmosphere-haze.ts`): just before the fragment's `void main() {` (after
@@ -89,8 +89,8 @@ uniform float atmShadowCloudThreshold;
 uniform vec2 atmShadowCloudOffset;
 // The sky's hex switch, copied at sync.
 uniform float atmShadowCloudHex;
-// The sky's live switch and lattice, copied at sync; its
-// basis the sky's own object, so the shadows follow its anchor.
+// The sky's live switch and lattice, copied at sync; its basis the sky's own
+// object, so the shadows follow its anchor.
 uniform float atmShadowCloudLive;
 uniform sampler2D atmShadowCloudLattice;
 // The layer lifted by this (m: the volume's height, C3), and the global
@@ -257,12 +257,11 @@ export class CloudShadow {
   }
 
   /**
-   * A coverage map and a disc for the shadows: the
-   * shadow falls from the clouds the map gives
-   * (the caller's chunk defining `atmCloudCoverageAt`,
+   * A coverage map and a disc for the shadows: the shadow falls from the clouds
+   * the map gives (the caller's chunk defining `atmCloudCoverageAt`,
    * `cloud-coverage.ts`), faded to clear at the disc around the camera, the
-   * same rule the cloud slab draws by. Both change the shader text, so they
-   * are fixed before the first patched material.
+   * same rule the cloud slab draws by. Both change the shader text, so they are
+   * fixed before the first patched material.
    *
    * @throws RangeError for a chunk without atmCloudCoverageAt, Error after
    *   the first patched material.
@@ -318,9 +317,8 @@ export class CloudShadow {
   }
 
   /**
-   * The disc's centre with `configureMap({ disc: true })`: a
-   * world point (x, z), or the camera (null, the default). A
-   * uniform.
+   * The disc's centre with `configureMap({ disc: true })`: a world point (x,
+   * z), or the camera (null, the default). A uniform.
    *
    * @throws RangeError for a centre that is not finite.
    */
@@ -368,10 +366,9 @@ export class CloudShadow {
   }
 
   /**
-   * Patch one lit material; chains its existing onBeforeCompile and names
-   * the patch in the program cache key. Idempotent: ownership is kept in a
-   * WeakMap, not by comparing hooks (a later chaining patch, the haze, wraps
-   * this one).
+   * Patch one lit material; chains its existing onBeforeCompile and names the
+   * patch in the program cache key. Idempotent: ownership is kept in a WeakMap,
+   * not by comparing hooks (a later chaining patch, the haze, wraps this one).
    *
    * @throws TypeError for a material without three's light loop, Error for
    *   a material another CloudShadow owns.

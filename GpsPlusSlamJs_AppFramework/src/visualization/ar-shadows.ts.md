@@ -1,10 +1,9 @@
 # ar-shadows.ts - AR shadows on the reconstructed room
 
-- Purpose: virtual objects cast shadows onto the real room in AR. It drives
-  one world-fixed casting light through the sun-shadow rig and makes the
-  current `OcclusionMesh` receive, AUTOMATICALLY, whenever the renderer's
-  shadow map is on and a light casts. A flat fallback plane receives while
-  there is no mesh.
+- Purpose: virtual objects cast shadows onto the real room in AR. It drives one
+  world-fixed casting light through the sun-shadow rig and makes the current
+  `OcclusionMesh` receive, AUTOMATICALLY, whenever the renderer's shadow map is
+  on and a light casts. A flat fallback plane receives while there is no mesh.
 - Public API:
   - `AR_SHADOWS`: the defaults: half width R 5 m and map size N 1024 (about
     1 cm texels), and the rig's display opacity (about 0.42). R and N stay
@@ -31,10 +30,11 @@ opacity?, halfWidthM?, mapSize?, dynamicCasters? })` → `ArShadows`:
     PhysicsDemo recreates the mesh on every mesh-mode change.
   - A remesh never re-renders the map: the mesh only receives.
   - While inactive, the map is not rendered at all.
-  - The light must be world-fixed and expressed in the room's frame.
-    `SUN_LIGHT` sits in the scene root while the room hangs under
-    `arWorldGroup`, so a heading correction would swing the shadow (which
-    frame to use is left to the PhysicsDemo integration).
+  - The light must be world-fixed and expressed in the room's frame. `SUN_LIGHT`
+    sits in the scene root while the room hangs under `arWorldGroup`, so a root
+    light would swing every shadow on a heading correction: the PhysicsDemo
+    integration reparents it into `arWorldGroup` (`ar-shadows-wiring.ts`) and
+    restores it on teardown.
 - Example:
   `const shadows = createArShadows({ renderer, light, getOccluder: () => view.getOcclusionMesh(), dynamicCasters: true });`
   then `shadows.update({ centre, casterCount: balls.length })` each frame.

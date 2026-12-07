@@ -1,9 +1,9 @@
 # shadow-receiver.ts - the shadow-only receiver recipe
 
-- Purpose: one recipe for every surface that should show a virtual shadow
-  over the camera image in AR, and nothing else (OsmDemo's
-  `createShadowPlane` promoted to the framework per the shared-helper rule). It serves the flat fallback plane and the
-  occlusion mesh's receiver skin (`occlusion-mesh.ts`).
+- Purpose: one recipe for every surface that should show a virtual shadow over
+  the camera image in AR, and nothing else (OsmDemo's `createShadowPlane`
+  promoted to the framework per the shared-helper rule). It serves the flat
+  fallback plane and the occlusion mesh's receiver skin (`occlusion-mesh.ts`).
 - Public API:
   - `SHADOW_RECEIVER_DEPTH_OFFSET` (-2): the polygon offset (factor and
     units) that keeps a receiver in front of the coplanar surface it lies on
@@ -25,9 +25,9 @@
     darkening: over an alpha canvas the composite is
     `camera × (1 − opacity × shadow)`.
   - **OsmDemo still has its own copy** of `createShadowPlane`
-    (`GpsPlusSlamJs_OsmDemo/src/ar-sun-shadow.ts`). Switching it to this
-    module is a follow-up that needs OsmDemo's gate (about 20 min); until
-    then the two must not drift.
+    (`GpsPlusSlamJs_OsmDemo/src/ar-sun-shadow.ts`). Switching it to this module
+    is a follow-up that needs OsmDemo's gate (about 20 min); until then the two
+    must not drift.
 - Example: `scene.add(createShadowPlane(25, 0.42));`
 - Tests: `occlusion-mesh.shadow-receiver.test.ts` and
   `.property.test.ts` (the recipe on the occlusion mesh's skin), and

@@ -1,8 +1,7 @@
 /**
- * The cheap 2D cloud layer: a seeded,
- * tileable noise texture projected onto a horizontal plane ~2 km up, turned
- * into density by the cloud cover, lit by the sun's transmitted colour in the
- * sky pass, faded out toward the horizon.
+ * The cheap 2D cloud layer: a seeded, tileable noise texture projected onto a
+ * horizontal plane ~2 km up, turned into density by the cloud cover, lit by the
+ * sun's transmitted colour in the sky pass, faded out toward the horizon.
  *
  * WHAT LIVES HERE: the pure parts, tested on the CPU. `cloudDensity` and
  * `cloudHorizonFade` have GLSL twins (`atmCloudDensity`,

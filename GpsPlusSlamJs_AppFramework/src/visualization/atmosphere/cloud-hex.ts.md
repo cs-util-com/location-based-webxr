@@ -4,9 +4,8 @@ Hex-tiling for the clouds' big-shape octave: the 24 km noise tile no longer
 repeats, with no seam, and the field still repeats at N tiles so the wind's
 drift can wrap there. The CPU twin of the shader chunk.
 
-Method: Mikkelsen 2022, "Practical Real-Time
-Hex-Tiling" (JCGT 11(2)); blend: Heitz and Neyret 2018
-(variance-preserving).
+Method: Mikkelsen 2022, "Practical Real-Time Hex-Tiling" (JCGT 11(2)); blend:
+Heitz and Neyret 2018 (variance-preserving).
 
 ## Public API
 
@@ -40,8 +39,8 @@ Hex-Tiling" (JCGT 11(2)); blend: Heitz and Neyret 2018
 - `hexCloudThreshold(cover)`: linear in that table; +Infinity at 0.
   RangeError for a cover outside [0, 1].
 - `coverTableThreshold(table, lowTail, cover)` and
-  `quantileThresholds(values, covers)`: the table reading and the
-  quantile picking behind the hex tables, shared with the live field's
+  `quantileThresholds(values, covers)`: the table reading and the quantile
+  picking behind the hex tables, shared with the live field's
   (`cloud-live-noise.ts`: one implementation).
 - `CLOUD_HEX_GLSL`: the shader twin (GLSL ES 3.00), include-guarded:
   `atmCloudHexGrad(tex, uv, dx, dy, mean)` reads with the gradients of the
@@ -94,13 +93,12 @@ Hex-Tiling" (JCGT 11(2)); blend: Heitz and Neyret 2018
 
 ## Tests
 
-- `cloud-hex.test.ts`: the period rule, the weights, the offsets' period
-  along both lattice vectors, the field's period at N in both axes (cell
-  sizes 1-3), no repeat at one tile on the real noise (swept), mean and
-  contrast, a constant texture, bad input.
-  The table against the computation, the cover met on other points, the
-  interpolation; the shader string's guard, constants and explicit reads
-  (it cannot run without WebGL: its readback against `hexTiledSample` is
+- `cloud-hex.test.ts`: the period rule, the weights, the offsets' period along
+  both lattice vectors, the field's period at N in both axes (cell sizes 1-3),
+  no repeat at one tile on the real noise (swept), mean and contrast, a constant
+  texture, bad input. The table against the computation, the cover met on other
+  points, the interpolation; the shader string's guard, constants and explicit
+  reads (it cannot run without WebGL: its readback against `hexTiledSample` is
   the browser check).
 - `cloud-hex.property.test.ts`: continuity across every cell edge (2,000
   random points, cell sizes 1-3) and the barycentric shares.

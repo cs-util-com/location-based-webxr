@@ -131,8 +131,8 @@ describe('the vertical profile', () => {
     expect(cloudSlabCumulativeM(30, 0)).toBe(30);
   });
 
-  // WHY: T0 is where the zenith opacity is
-  // exactly one half, for ANY ramp: the cover keeps meaning share of sky.
+  // WHY: T0 is where the zenith opacity is exactly one half, for ANY ramp: the
+  // cover keeps meaning share of sky.
   it('puts the half-opacity thickness at ln 2 of optical depth, for any ramp', () => {
     const sigma = S.extinctionPerM;
     expect(sigma * cloudSlabCumulativeM(T0)).toBeCloseTo(Math.LN2, 12);
@@ -259,9 +259,9 @@ describe('cloudSlabInterval', () => {
 });
 
 describe('cloudSlabNodes', () => {
-  // WHY (finding 2): uniform steps over 21 km put one or two samples where
-  // a camera is looking; quadratic ones crowd at the entry. Quadratic stays
-  // the spacing from below and inside.
+  // WHY: uniform steps over 21 km put one or two samples where a
+  // camera is looking; quadratic ones crowd at the entry. Quadratic stays the
+  // spacing from below and inside.
   it('crowds quadratically at the entry and tiles the interval exactly', () => {
     for (const n of CLOUD_SLAB_STEPS) {
       const L = 21_000;
@@ -281,9 +281,9 @@ describe('cloudSlabNodes', () => {
     expect(nodes.filter((s) => s < 3000).length).toBeGreaterThanOrEqual(5);
   });
 
-  // WHY: from above every ray crosses the
-  // whole slab, and uniform nodes measured better than quadratic at every
-  // view; the share blends between the two, so the nodes move continuously.
+  // WHY: from above every ray crosses the whole slab, and uniform nodes
+  // measured better than quadratic at every view; the share blends between the
+  // two, so the nodes move continuously.
   it('spaces the nodes uniformly at share 1 and continuously between', () => {
     const L = 400;
     const uniform = cloudSlabNodes(8, L, 0.5, 1);
@@ -306,9 +306,9 @@ describe('cloudSlabNodes', () => {
 });
 
 describe('cloudSlabUniformShare', () => {
-  // WHY: the spacing turns uniform only
-  // ABOVE the slab (quadratic from below is a recorded decision), and the
-  // turn is continuous, so the globe descent crossing the top does not jump.
+  // WHY: the spacing turns uniform only ABOVE the slab (quadratic from below is
+  // a recorded decision), and the turn is continuous, so the globe descent
+  // crossing the top does not jump.
   it('is 0 up to the top, 1 from the blend height above it, and continuous', () => {
     expect(S.uniformBlendM).toBeGreaterThan(0);
     expect(cloudSlabUniformShare(18)).toBe(0);
@@ -331,9 +331,9 @@ describe('cloudSlabUniformShare', () => {
 });
 
 describe('cloudSlabOccupied', () => {
-  // WHY (the secant step): the part of a
-  // segment under a LINEAR top is found exactly, so a top crossing a segment
-  // no longer snaps to the segment's bounds (the contour layers from above).
+  // WHY (the secant step): the part of a segment under a LINEAR top is found
+  // exactly, so a top crossing a segment no longer snaps to the segment's
+  // bounds (the contour layers from above).
   it('finds exactly the part of a segment under a linear top', () => {
     const random = mulberry32(5);
     const n = 4000;
@@ -370,11 +370,10 @@ describe('cloudSlabInStepLight', () => {
     return sum;
   };
 
-  // WHY (the x < 0 regime): from below and inside
-  // the sun's reach GROWS along the ray faster than the view is dimmed
-  // (x = τ - sunA + sunB < 0), where the textbook form (1 - e^-x)/x needs
-  // e^|x| up to e^20. The closed form must match the integral on BOTH sides,
-  // at x = 0 and across the series limit.
+  // WHY (the x < 0 regime): from below and inside the sun's reach GROWS along
+  // the ray faster than the view is dimmed (x = τ - sunA + sunB < 0), where the
+  // textbook form (1 - e^-x)/x needs e^|x| up to e^20. The closed form must
+  // match the integral on BOTH sides, at x = 0 and across the series limit.
   it('equals the integral of the reach over the dimming, for either sign of x', () => {
     const random = mulberry32(9);
     for (let k = 0; k < 400; k++) {
@@ -512,8 +511,8 @@ describe('the light', () => {
     }
   });
 
-  // WHY: a step straddling a column top put the height
-  // above the top, where the old form gave a sun transmittance above 1.
+  // WHY: a step straddling a column top put the height above the top, where the
+  // old form gave a sun transmittance above 1.
   it('never transmits more than all of the sun', () => {
     for (const h of [-10, 0, 30, 200, 399, 400, 450, 1000]) {
       const t = cloudSlabSunTransmittance(h, 400, 0.85);
@@ -540,9 +539,9 @@ describe('cloudSlabMarch', () => {
   const theta = 0.6;
 
   // WHY: the unweighted opacity of a vertical ray through a column at the
-  // threshold is the zenith opacity, exactly, at every step count: the
-  // exact vertical integral makes it independent of N (but
-  // the WEIGHTED alpha carries the aerial fade and is not 0.5).
+  // threshold is the zenith opacity, exactly, at every step count: the exact
+  // vertical integral makes it independent of N (but the WEIGHTED alpha carries
+  // the aerial fade and is not 0.5).
   it('gives the zenith opacity for a vertical ray at every step count', () => {
     for (const steps of CLOUD_SLAB_STEPS) {
       const m = cloudSlabMarch({
@@ -665,11 +664,11 @@ describe('cloudSlabMarch', () => {
     expect(sum / rays).toBeLessThanOrEqual(0.05);
   });
 
-  // WHY: sunlit tops seen from above are brighter than
-  // undersides seen from below, AWAY from the sun (toward it the forward
-  // lobe lights undersides). The geometry is named: noon (58°), both views
-  // along the anti-sun azimuth at 60° from the horizontal. The bounds come
-  // from the pure light terms, not from the march's own output.
+  // WHY: sunlit tops seen from above are brighter than undersides seen from
+  // below, AWAY from the sun (toward it the forward lobe lights undersides).
+  // The geometry is named: noon (58°), both views along the anti-sun azimuth at
+  // 60° from the horizontal. The bounds come from the pure light terms, not
+  // from the march's own output.
   //
   // MEASURED 2026-09-24 over the multiple-scattering factor k (the sweep
   // rule): above/below 1.60 / 2.51 / 3.06 / 2.70 at k 0.1 / 0.25 / 0.5 / 1,
@@ -794,8 +793,8 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
       CLOUD_SLAB_FRAGMENT_GLSL.indexOf('float atmSlabNoiseAt('),
       CLOUD_SLAB_FRAGMENT_GLSL.indexOf('highp float atmSlabInStepLight(')
     );
-    // Through the footprint: the tile takes it as a level
-    // as before, the live noise fades its octaves by it.
+    // Through the footprint: the tile takes it as a level as before, the live
+    // noise fades its octaves by it.
     expect(helper).toContain(
       'atmCloudNoiseFootprint((cameraPosition.xz + dir.xz * t) * 0.001 / ATM_CLOUD_TILE + atmCloudOffset, footprint * 0.001)'
     );
@@ -811,11 +810,10 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
     }
   });
 
-  // WHY: the CPU
-  // twin's tests run the TypeScript march, so the SHADER's own nodes, secant
-  // step, exact height integral and in-segment light are pinned here. A
-  // point-sampled reach, the reach's ends swapped, nodes that do not tile the
-  // interval or a lost small-x guard would pass every other test.
+  // WHY: the CPU twin's tests run the TypeScript march, so the SHADER's own
+  // nodes, secant step, exact height integral and in-segment light are pinned
+  // here. A point-sampled reach, the reach's ends swapped, nodes that do not
+  // tile the interval or a lost small-x guard would pass every other test.
   it('marches jittered nodes, the secant step, the exact integral and the in-segment light', () => {
     const body = loop();
     for (const line of [
@@ -848,9 +846,9 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
     );
   });
 
-  // WHY: the view ray comes from the pixel, never from
-  // the mesh's interpolated position, which was measured breaking with the
-  // eye 0.5 m from a large triangle.
+  // WHY: the view ray comes from the pixel, never from the mesh's interpolated
+  // position, which was measured breaking with the eye 0.5 m from a large
+  // triangle.
   it('takes the view ray from gl_FragCoord', () => {
     expect(CLOUD_SLAB_FRAGMENT_GLSL).toContain('gl_FragCoord');
     expect(CLOUD_SLAB_FRAGMENT_GLSL).not.toMatch(/varying/);
@@ -975,11 +973,11 @@ describe('createCloudSlab', () => {
 describe('the node jitter', () => {
   // WHY (found on the look-dev page): a fixed placement drew the far deck as
   // terraced bands at level rays. The shader moves the INTERIOR nodes per
-  // pixel; the entry and the exit never move, so the segments always tile
-  // the interval and the exact integral keeps a uniform column's opacity
-  // independent of the jitter. This SUPERSEDES "the step bounds do not
-  // move": the nodes are now the bounds, and jittered nodes measured less
-  // bias than fixed ones at every view.
+  // pixel; the entry and the exit never move, so the segments always tile the
+  // interval and the exact integral keeps a uniform column's opacity
+  // independent of the jitter. This SUPERSEDES "the step bounds do not move":
+  // the nodes are now the bounds, and jittered nodes measured less bias than
+  // fixed ones at every view.
   it('moves each interior node inside its step and never the entry or the exit', () => {
     const L = 21_000;
     for (const share of [0, 0.5, 1]) {
@@ -1066,13 +1064,13 @@ type MarchInput = Parameters<typeof cloudSlabMarch>[0];
 type Light = NonNullable<MarchInput['light']>;
 
 /**
- * The REFERENCE path: the SHIPPED point-sampled
- * march at any step count, which `cloudSlabNodes` refuses outside 8/16/24/32.
- * One noise read per step, that column's exact vertical integral, the sun's
- * reach at the sample point, the early exit. Built only from the exported
- * primitives, never from the nodes, the secant or the in-step light, so it
- * is independent of the code it judges. `quadratic` with a shipped count is
- * the point-sampled march the node march replaced, exactly (pinned below).
+ * The REFERENCE path: the SHIPPED point-sampled march at any step count, which
+ * `cloudSlabNodes` refuses outside 8/16/24/32. One noise read per step, that
+ * column's exact vertical integral, the sun's reach at the sample point, the
+ * early exit. Built only from the exported primitives, never from the nodes,
+ * the secant or the in-step light, so it is independent of the code it judges.
+ * `quadratic` with a shipped count is the point-sampled march the node march
+ * replaced, exactly (pinned below).
  */
 function referenceMarch(input: MarchInput & { quadratic?: boolean }): {
   alpha: number;
@@ -1136,8 +1134,8 @@ function referenceMarch(input: MarchInput & { quadratic?: boolean }): {
 
 /**
  * The sun at an elevation, the geometry every bound below names: its
- * transmittance at cloud height from the CPU sky model, a zenith sky
- * scaled with the sun (fixed values).
+ * transmittance at cloud height from the CPU sky model, a zenith sky scaled
+ * with the sun (fixed values).
  */
 function lightAt(elevationDeg: number): Light {
   const sunDir = dirAt(elevationDeg, 180);
@@ -1181,11 +1179,10 @@ function viewPixels(y: number, pitch: number) {
 
 /**
  * The 1024-step reference for every pixel of a view, in `viewPixels` order,
- * memoised per view, sun and cover. It depends on nothing else, and every
- * case below compares two or four marches against the SAME reference; it
- * was recomputed per comparison and was most of this file's time.
- * `referenceMarch` is pure, so the numbers are
- * identical.
+ * memoised per view, sun and cover. It depends on nothing else, and every case
+ * below compares two or four marches against the SAME reference; it was
+ * recomputed per comparison and was most of this file's time. `referenceMarch`
+ * is pure, so the numbers are identical.
  */
 const referenceCache = new Map<string, ReturnType<typeof referenceMarch>[]>();
 function referenceView(
@@ -1269,10 +1266,10 @@ const shipped = (input: MarchInput) =>
   referenceMarch({ ...input, quadratic: true });
 
 describe('the reference path', () => {
-  // WHY: every bound below is measured against the
-  // point-sampled march the node march replaced; the reference must BE that
-  // march at the shipped counts. The numbers were recorded from the pre-change
-  // `cloudSlabMarch` on 2026-09-26 (scratch w2m1/pin.mjs).
+  // WHY: every bound below is measured against the point-sampled march the node
+  // march replaced; the reference must BE that march at the shipped counts. The
+  // numbers were recorded from the pre-change `cloudSlabMarch` on 2026-09-26
+  // (scratch w2m1/pin.mjs).
   it('reproduces the replaced march exactly at the shipped counts', () => {
     const cases = [
       {
@@ -1366,24 +1363,22 @@ describe('the march from above, below and inside', () => {
     }
   });
 
-  // WHY: from above the shipped march
-  // drew contour layers, because it read one column and one sun reach per
-  // slice. At 8 steps the new march must stay under a bound the shipped 8
-  // steps exceeds at least twice over, per pose and sun, so the test can
-  // tell them apart and a regression toward the old march fails it.
-  // Each bound sits between the two, near their geometric mean. MEASURED
-  // 2026-09-26 on this test's own views (new 8 / shipped 8, bias RMS in
-  // top-radiance units): 3200 m 65°: 0.0012 / 0.0107 at noon, 0.0012 /
-  // 0.0130 at 25°, 0.0037 / 0.0240 at 5°; 2300 m 65°: 0.0012 / 0.0209,
-  // 0.0012 / 0.0249, 0.0038 / 0.0165; 5000 m 90°: 0.0010 / 0.0125, 0.0034 /
-  // 0.0227; 2600 m 30°: 0.0053 / 0.0458, 0.0321 / 0.1903. Not held here, and
-  // recorded: 3200 m 30° (0.060 / 0.038 at noon on these views, 0.026 /
-  // 0.053 on a wider grid: one sub-node cloud decides it) and every
-  // 15° or 5° view (1.3-5x better, not solved).
-  // Four of the ten measured poses run on every gate (each case is two
-  // marches): the largest bound, both altitudes at 65°, and the zenith.
-  // Whoever changes the march or this shader runs all ten, and the 21 cases
-  // from below, with CLOUD_SLAB_FULL_GRID=1 on this file's test:unit.
+  // WHY: from above the shipped march drew contour layers, because it read one
+  // column and one sun reach per slice. At 8 steps the new march must stay
+  // under a bound the shipped 8 steps exceeds at least twice over, per pose and
+  // sun, so the test can tell them apart and a regression toward the old march
+  // fails it. Each bound sits between the two, near their geometric mean.
+  // MEASURED 2026-09-26 on this test's own views (new 8 / shipped 8, bias RMS
+  // in top-radiance units): 3200 m 65°: 0.0012 / 0.0107 at noon, 0.0012 /
+  // 0.0130 at 25°, 0.0037 / 0.0240 at 5°; 2300 m 65°: 0.0012 / 0.0209, 0.0012 /
+  // 0.0249, 0.0038 / 0.0165; 5000 m 90°: 0.0010 / 0.0125, 0.0034 / 0.0227; 2600
+  // m 30°: 0.0053 / 0.0458, 0.0321 / 0.1903. Not held here, and recorded: 3200
+  // m 30° (0.060 / 0.038 at noon on these views, 0.026 / 0.053 on a wider grid:
+  // one sub-node cloud decides it) and every 15° or 5° view (1.3-5x better, not
+  // solved). Four of the ten measured poses run on every gate (each case is two
+  // marches): the largest bound, both altitudes at 65°, and the zenith. Whoever
+  // changes the march or this shader runs all ten, and the 21 cases from below,
+  // with CLOUD_SLAB_FULL_GRID=1 on this file's test:unit.
   const ABOVE = [
     { y: 2600, pitch: -30, sun: 5, bound: 0.055 },
     { y: 3200, pitch: -65, sun: 5, bound: 0.007 },
@@ -1408,23 +1403,21 @@ describe('the march from above, below and inside', () => {
     }
   );
 
-  // WHY: the view from below and from inside was never the
-  // complaint and must not regress. At the shipped 16 steps the new march
-  // stays within 1.15x of the shipped 16 (bias and single frame), and at 8
-  // its bias within the shipped 8's, each plus 0.002 of the top's radiance:
-  // the floor the early exit leaves when a coarse march overshoots the 1 %
-  // cut the reference stops at (with the exit off on both sides, the new
-  // march's bias from below at the zenith is under 5e-5, 58-122x below the
-  // shipped 8). MEASURED 2026-09-26,
+  // WHY: the view from below and from inside was never the complaint and must
+  // not regress. At the shipped 16 steps the new march stays within 1.15x of
+  // the shipped 16 (bias and single frame), and at 8 its bias within the
+  // shipped 8's, each plus 0.002 of the top's radiance: the floor the early
+  // exit leaves when a coarse march overshoots the 1 % cut the reference stops
+  // at (with the exit off on both sides, the new march's bias from below at the
+  // zenith is under 5e-5, 58-122x below the shipped 8). MEASURED 2026-09-26,
   // the tightest: 1900 m level at 5°, one frame at 16, 0.413 against the
-  // shipped 0.369 (bound 0.426). NOT held, and recorded: one frame at 8
-  // inside looking up 25° at 5° reads 0.027 against the shipped 8's 0.024
-  // (the nodes' grain; the bias is equal), and at 8 against the SHIPPED 16
-  // the bias from below is up to 2.2x (0.0048 / 0.0021 at the zenith, 5°):
-  // the M4 question (8 steps as the default) is the owner's.
-  // Four of the 21 measured cases run on every gate: the street at the
-  // zenith, inside level, the tightest measured case and the low view at a
-  // low sun. CLOUD_SLAB_FULL_GRID=1 runs all 21.
+  // shipped 0.369 (bound 0.426). NOT held, and recorded: one frame at 8 inside
+  // looking up 25° at 5° reads 0.027 against the shipped 8's 0.024 (the nodes'
+  // grain; the bias is equal), and at 8 against the SHIPPED 16 the bias from
+  // below is up to 2.2x (0.0048 / 0.0021 at the zenith, 5°): whether 8 steps
+  // stay the default is a look decision. Four of the 21 measured cases run on
+  // every gate: the street at the zenith, inside level, the tightest measured
+  // case and the low view at a low sun. CLOUD_SLAB_FULL_GRID=1 runs all 21.
   const BELOW = [
     { y: 18, pitch: 90, sun: 58 },
     { y: 2000, pitch: 0, sun: 14.48 },
@@ -1454,12 +1447,12 @@ describe('the march from above, below and inside', () => {
     }
   );
 
-  // WHY (the x < 0 regime, and the small-x guard): a vertical ray
-  // from the street through a column, at a low sun where the reach grows up
-  // the column faster than the view dims (x < 0: k/μ = 2.5), at the sun
-  // where they cancel (x = 0 exactly: sin(elevation) = k), and at noon.
-  // MEASURED 2026-09-26 against 8192 reference steps: at most 4.4e-5 of the
-  // top's radiance at 8 steps (the shipped 8: up to 0.020).
+  // WHY (the x < 0 regime, and the small-x guard): a vertical ray from the
+  // street through a column, at a low sun where the reach grows up the column
+  // faster than the view dims (x < 0: k/μ = 2.5), at the sun where they cancel
+  // (x = 0 exactly: sin(elevation) = k), and at noon. MEASURED 2026-09-26
+  // against 8192 reference steps: at most 4.4e-5 of the top's radiance at 8
+  // steps (the shipped 8: up to 0.020).
   it('lights a column from below at every sign of x, finite at x = 0', () => {
     const k = S.sunDepthScale;
     const suns: Light[] = [lightAt(5), lightAt(58)];
@@ -1795,12 +1788,11 @@ describe('the coverage map and the disc', () => {
   });
 });
 
-// WHY: the slab's reach
-// was fixed at the look-dev page's 21 km (its far plane is 30 km), so in the
-// globe, where the camera looks out over a deck hundreds of km wide, the
-// volume ended 21 km from the camera and most of the horizon the owner
-// looked at had none (2026-10-06). The reach is now a setting, its default
-// the old constants, so the look-dev page draws exactly what it drew.
+// WHY: the slab's reach was fixed at the look-dev page's 21 km (its far plane
+// is 30 km), so in the globe, where the camera looks out over a deck hundreds
+// of km wide, the volume ended 21 km from the camera and most of the horizon
+// had none. The reach is now a setting, its
+// default the old constants, so the look-dev page draws exactly what it drew.
 describe('the reach', () => {
   const wide = { farStartM: 60_000, farEndM: 80_000 };
 
@@ -1888,12 +1880,12 @@ describe('the reach', () => {
   });
 });
 
-// WHY: the slab's aerial fade makes
-// its clouds see-through with distance (alpha x exp(-distance / 60 km): 0.54
-// straight down from 40 km), which the globe's spherical volume took over
-// from 200 km down and the owner saw as "transparent from about 100 km". A
-// page that mixes the slab with another drawer sets how much of the fade
-// applies (0 none, 1 the default, unchanged for every other page).
+// WHY: the slab's aerial fade makes its clouds see-through with distance (alpha
+// x exp(-distance / 60 km): 0.54 straight down from 40 km), which the globe's
+// spherical volume took over from 200 km down and that read as "transparent
+// from about 100 km". A page that mixes the slab with another drawer sets how
+// much of the fade applies (0 none, 1 the default, unchanged for every other
+// page).
 describe("the slab's aerial strength (setCloudSlabAerial)", () => {
   const input = {
     // Inside the default reach (about 21 km), straight down.

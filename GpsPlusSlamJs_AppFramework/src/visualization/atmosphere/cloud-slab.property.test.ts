@@ -65,10 +65,9 @@ describe('cloudSlabInterval, for any camera and direction', () => {
 });
 
 describe('cloudSlabNodes, for any length, jitter and share', () => {
-  // WHY (the jitter invariant): whatever
-  // the jitter and the spacing, the entry and the exit are nodes and the
-  // nodes never go backwards, so the segments tile the interval and the
-  // march integrates all of it.
+  // WHY (the jitter invariant): whatever the jitter and the spacing, the entry
+  // and the exit are nodes and the nodes never go backwards, so the segments
+  // tile the interval and the march integrates all of it.
   it('tiles the interval without gaps or overlaps', () => {
     fc.assert(
       fc.property(

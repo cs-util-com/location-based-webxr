@@ -112,11 +112,10 @@ describe('CLOUD_COVERAGE_GLSL', () => {
   });
 });
 
-// WHY: seen from 24 km toward the horizon, the volume showed only around
-// the camera: the disc
-// was centred on it while the view's centre met the deck 130 km ahead. The
-// disc can now be centred anywhere (world x, z), and still follows the
-// camera by default (the look-dev page and every earlier caller).
+// WHY: seen from 24 km toward the horizon, the volume showed only around the
+// camera: the disc was centred on it while the view's centre met the deck 130
+// km ahead. The disc can now be centred anywhere (world x, z), and still
+// follows the camera by default (the look-dev page and every earlier caller).
 describe('the disc centre', () => {
   it('centres the disc on a world point, or on the camera when the centre follows it', () => {
     const g = CLOUD_COVERAGE_GLSL;

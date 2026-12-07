@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Pure placement seam of the wayfinding HUD: computes, for one target and one camera, a view-model placement (`hidden` | `circle` | `arrow`) on a HUD plane at `hudDistance` in front of the camera - position, rotation, distance label, and hysteresis against the previous frame's state. TypeScript port of the field-validated Prototype-2 `hud-placement.js` (`AR_Wayfinding_HUD_Component/Task 2`). Consumed per frame by [wayfinding-hud.ts](wayfinding-hud.ts.md).
+Pure placement seam of the wayfinding HUD: computes, for one target and one camera, a view-model placement (`hidden` | `circle` | `arrow`) on a HUD plane at `hudDistance` in front of the camera - position, rotation, distance label, and hysteresis against the previous frame's state. TypeScript port of the field-validated Prototype-2 `hud-placement.js`. Consumed per frame by [wayfinding-hud.ts](wayfinding-hud.ts.md).
 
 ## Public API
 
@@ -13,7 +13,7 @@ Pure placement seam of the wayfinding HUD: computes, for one target and one came
   - `hudDistance` (> 0), `distanceMin` (≥ 0), `distanceMax` (≥ distanceMin) — the distance hysteresis deadband.
   - `previousState?` — deliberately NOT defaulted: omitting it means "fresh spawn" (visible at `distanceMin`); passing `'hidden'` means "deactivated" (reactivates only at `distanceMax`). `isXrSession?` (default `false`).
   - `viewportInner?` (default 0.95) / `viewportOuter?` (default 1.0) — NDC on-screen limits with arrow→circle hysteresis; `edgeMargin?` (default 0.9) — arrow inset fraction, in (0, 1].
-  - `showArrowWhenInactive?` (default `false`): per-target parity opt-in: a deactivated off-screen target carries a display-only `inactiveArrow` payload (see below).
+  - `showArrowWhenInactive?` (default `false`), a per-target parity opt-in: a deactivated off-screen target carries a display-only `inactiveArrow` payload (see below).
   - Throws `RangeError` on any malformed range (validated every call — the checks are cheap scalar comparisons).
 - Result `TargetPlacement` is a discriminated union on `state`:
   - common: `onScreen`, `isBehind`, `distance`, `distanceLabel`, `ndc`, `frustumWidth`, `frustumHeight`.

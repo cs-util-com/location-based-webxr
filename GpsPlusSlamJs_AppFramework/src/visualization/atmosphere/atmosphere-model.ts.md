@@ -9,8 +9,8 @@ curved planet, optical depth, transmittance, and the sunlight a
 GLSL uses (`atmosphere-glsl.ts` interpolates them), and the oracle the
 look-dev page compares the GPU against.
 
-Implemented from the papers (the PlayCanvas case
-study has no licence and nothing was copied from it).
+Implemented from the papers (the PlayCanvas case study has no licence and
+nothing was copied from it).
 
 ## Public API
 

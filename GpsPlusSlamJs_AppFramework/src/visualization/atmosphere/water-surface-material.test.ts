@@ -217,8 +217,8 @@ describe('WaterSurface (the material)', () => {
     ).toThrow(RangeError);
   });
 
-  // Haze applied like any other material: the haze chains after
-  // the water patch and both survive in one program.
+  // Haze applied like any other material: the haze chains after the water patch
+  // and both survive in one program.
   it('takes the atmosphere haze like any lit material', () => {
     const water = new WaterSurface();
     const haze = new AtmosphereHaze({ visibilityKm: 45 });
@@ -229,12 +229,11 @@ describe('WaterSurface (the material)', () => {
   });
 });
 
-// WHY (the water candidates): the
-// look-dev page offers replacement wave sets on the pond for rating. A
-// candidate supplies its own `waterSlopeAt`, which must REPLACE the six
-// built-in waves (not add to them), and must get its own shader program:
-// three shares programs between materials whose onBeforeCompile source is
-// equal, so two surfaces that differ only in their GLSL would otherwise draw
+// WHY (the water candidates): the look-dev page offers replacement wave sets on
+// the pond for rating. A candidate supplies its own `waterSlopeAt`, which must
+// REPLACE the six built-in waves (not add to them), and must get its own shader
+// program: three shares programs between materials whose onBeforeCompile source
+// is equal, so two surfaces that differ only in their GLSL would otherwise draw
 // the same waves, silently.
 describe('WaterSurface with a custom slope (slopeGlsl)', () => {
   const custom = (tag: string) =>

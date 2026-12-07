@@ -242,9 +242,8 @@ export interface WaterSurfaceOptions {
   /**
    * GLSL that defines `vec2 waterSlopeAt(vec2 p, float t)` (world x/z in
    * metres, seconds), REPLACING the six built-in waves: the look-dev page's
-   * water candidates. It may declare
-   * its own helpers. Default: the built-in waves, whose TS twins the
-   * tests check; a custom slope has no twin here.
+   * water candidates. It may declare its own helpers. Default: the built-in
+   * waves, whose TS twins the tests check; a custom slope has no twin here.
    */
   readonly slopeGlsl?: string;
   /**

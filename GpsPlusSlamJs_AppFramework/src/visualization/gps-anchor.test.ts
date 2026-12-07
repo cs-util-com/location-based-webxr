@@ -12,8 +12,6 @@
  *   when the configured number of samples has been collected,
  * - skip the entire phase when `skipBootstrap: true` and trust the
  *   supplied `gpsPoint` verbatim.
- *
- * Sub-step 2 of the GpsAnchor port.
  */
 // Activates the core library's licence before any module under test loads.
 import '../test-setup';
@@ -458,8 +456,7 @@ describe('createGpsAnchor — bootstrap', () => {
 });
 
 /**
- * Sub-step 3 of the GpsAnchor port: steady-state in
- * `'snap-every-tick'` mode. The anchor MUST
+ * Steady state in `'snap-every-tick'` mode. The anchor MUST
  * - on each tick after bootstrap, compute the GPS-world NUE target
  *   from `calcRelativeCoordsInMeters(zeroRef, gpsPoint)`, map it into
  *   the AR-local frame by pre-multiplying with `alignment⁻¹` (the
@@ -641,8 +638,7 @@ describe('createGpsAnchor — steady state (snap-every-tick)', () => {
 });
 
 /**
- * Sub-step 4 of the GpsAnchor port: `snap-when-offscreen` mode. The
- * anchor MUST
+ * The `snap-when-offscreen` mode. The anchor MUST
  * - place a freshly-spawned `skipBootstrap` anchor on its FIRST commit even
  *   while on-screen (the one-time initial-placement exemption — a fresh
  *   appearance is not a jump),
@@ -799,8 +795,7 @@ describe('createGpsAnchor — steady state (snap-when-offscreen)', () => {
 });
 
 /**
- * Sub-step 5 of the GpsAnchor port: `markMovedExternally()`
- * interplay with the steady-state loop. The anchor MUST
+ * `markMovedExternally()` interplay with the steady-state loop. The anchor MUST
  * - stop committing position updates while back in the `'bootstrap'`
  *   phase after `markMovedExternally()`,
  * - resume steady-state commits using the *new* median target once

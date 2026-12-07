@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Shared helper for drawing per-event GPS accuracy circles on a Leaflet map.
-Home of the canonical implementation (app-framework). Reused by the framework's
+Shared helper for drawing per-event GPS accuracy circles on a Leaflet map. Home
+of the canonical implementation (app-framework). Reused by the framework's
 [map-overlay-draw.ts](map-overlay-draw.ts) and — via a thin re-export — by the
 recorder app's `ui/preview-map.ts` (replay setup) and `ui/summary-map.ts`
 (session summary). Keeping one implementation means future style changes only

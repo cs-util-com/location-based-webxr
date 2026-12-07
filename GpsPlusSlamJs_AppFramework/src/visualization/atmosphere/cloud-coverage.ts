@@ -1,8 +1,7 @@
 /**
- * The clouds from a coverage map, and a disc around the camera, shared by
- * the cloud slab
- * and the cloud shadow so the shadow falls from exactly the clouds the slab
- * draws (one implementation).
+ * The clouds from a coverage map, and a disc around the camera, shared by the
+ * cloud slab and the cloud shadow so the shadow falls from exactly the clouds
+ * the slab draws (one implementation).
  *
  * One per-position threshold carries both: the map's local cover becomes
  * the column's noise threshold through the noise's own quantiles (the rule
@@ -63,9 +62,9 @@ export interface CloudCoverage {
  * `atmCoverThresholds`. With `hex` (or true), the hex-tiled field's
  * (`HEX_COVER_THRESHOLDS`, `cloud-hex.ts`), the shader's
  * `atmCoverThresholdsHex`; with `live`, the live field's
- * (`CLOUD_LIVE_COVER_THRESHOLDS`, `cloud-live-noise.ts`),
- * the shader's `atmCoverThresholdsLive`: all three are carried, the
- * switch picks, so a live switch rewrites no copy.
+ * (`CLOUD_LIVE_COVER_THRESHOLDS`, `cloud-live-noise.ts`), the shader's
+ * `atmCoverThresholdsLive`: all three are carried, the switch picks, so a live
+ * switch rewrites no copy.
  */
 export function cloudCoverThresholds(
   noise: CloudNoiseSwitch = false
@@ -233,9 +232,8 @@ export interface CloudDiscCentre {
 }
 
 /**
- * Writes a disc centre into the chunk's `atmCoverDiscCentre` uniform: the
- * world point, or the camera
- * (null), so the slab and the shadow agree on it.
+ * Writes a disc centre into the chunk's `atmCoverDiscCentre` uniform: the world
+ * point, or the camera (null), so the slab and the shadow agree on it.
  *
  * @throws RangeError for a centre that is not finite.
  */

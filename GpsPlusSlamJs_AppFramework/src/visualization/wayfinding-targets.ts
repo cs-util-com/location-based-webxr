@@ -21,8 +21,8 @@ import { createLogger } from '../utils/logger';
 const log = createLogger('WayfindingHud');
 
 /**
- * One wayfinding target as returned by `WayfindingHudOptions.getTargets`
- * (a clean break from the earlier `Vector3[]` contract).
+ * One wayfinding target as returned by `WayfindingHudOptions.getTargets` (a
+ * clean break from the earlier `Vector3[]` contract).
  */
 export interface WayfindingTarget {
   /**

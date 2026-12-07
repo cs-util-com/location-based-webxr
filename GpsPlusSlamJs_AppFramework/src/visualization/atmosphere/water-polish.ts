@@ -1,7 +1,6 @@
 /**
- * The water polish: six
- * cheap shading tricks ON TOP of a wave set, each behind its own switch so
- * each can be judged alone against the unpolished water.
+ * The water polish: six cheap shading tricks ON TOP of a wave set, each behind
+ * its own switch so each can be judged alone against the unpolished water.
  *
  * 1. `lostVariance`: the slope variance of the waves the anti-aliasing fade
  *    removed (Σ (1 − fade²)·(A·k)²/2) is added to the specular α², so water

@@ -18,7 +18,7 @@
  * through the poses in between. An app that wants smoothing adds it above
  * this layer.
  *
- * See the colocated sidecar.
+ * @see ar-world-group-alignment.ts.md
  */
 import type * as THREE from 'three';
 import { registerFrameUpdate } from '../ar/frame-loop.js';

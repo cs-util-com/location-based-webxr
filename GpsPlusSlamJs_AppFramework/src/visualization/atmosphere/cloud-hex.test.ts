@@ -1,10 +1,9 @@
 /**
- * Why this file matters: the hex-tiled cloud octave must break the visible
- * 24 km repeat, without a
- * seam and without breaking the wind's drift. The drift can still wrap only
- * because the field repeats at N tiles: the period rule, the lattice's
- * skewed reduction and the blend are each held here, on the real noise
- * where it matters.
+ * Why this file matters: the hex-tiled cloud octave must break the visible 24
+ * km repeat, without a seam and without breaking the wind's drift. The drift
+ * can still wrap only because the field repeats at N tiles: the period rule,
+ * the lattice's skewed reduction and the blend are each held here, on the real
+ * noise where it matters.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -316,10 +315,10 @@ describe('the hex field’s small covers', () => {
 
 describe('CLOUD_HEX_GLSL', () => {
   // The shader twin cannot run here (no WebGL): its readback against
-  // hexTiledSample is the browser check. What a string can hold:
-  // one guarded copy, the TS twin's constants, three reads per variant
-  // (with explicit gradients or levels, never implicit: cold review
-  // finding 1), and the uint hash (never fract(sin), which differs by GPU).
+  // hexTiledSample is the browser check. What a string can hold: one guarded
+  // copy, the TS twin's constants, three reads per variant (with explicit
+  // gradients or levels, never implicit), and the uint
+  // hash (never fract(sin), which differs by GPU).
   it('carries the lattice of the twin and reads explicitly', () => {
     expect(CLOUD_HEX_GLSL).toContain('#ifndef ATM_CLOUD_HEX_GLSL');
     expect(CLOUD_HEX_GLSL).toContain('const int ATM_HEX_ROWS = 30;');

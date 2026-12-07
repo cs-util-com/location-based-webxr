@@ -191,9 +191,9 @@ describe('createArShadows: reception follows the rule', () => {
 });
 
 describe('createArShadows: the session off switch', () => {
-  // Off is `shadow.intensity = 0` plus a hidden receiver, never
-  // `castShadow = false` (which changes the light hash and recompiles every
-  // lit material). The receiver's material survives and is reused.
+  // Off is `shadow.intensity = 0` plus a hidden receiver, never `castShadow =
+  // false` (which changes the light hash and recompiles every lit material).
+  // The receiver's material survives and is reused.
   it('switches off and on without touching castShadow or the material', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent);
@@ -359,9 +359,9 @@ describe('createArShadows: the shadow map cost', () => {
 });
 
 describe('createArShadows: the world-fixed light', () => {
-  // The light keeps the direction it was found with; the shadow
-  // square follows the user, the direction never does (a camera-following
-  // light swims and re-renders the map on every head turn).
+  // The light keeps the direction it was found with; the shadow square follows
+  // the user, the direction never does (a camera-following light swims and
+  // re-renders the map on every head turn).
   it('keeps the found direction while the square follows the user', () => {
     const light = sunLight();
     const found = light.position.clone().sub(light.target.position).normalize();
@@ -393,8 +393,8 @@ describe('createArShadows: the world-fixed light', () => {
 });
 
 describe('createArShadows: the fallback plane', () => {
-  // The mesh receives when it has triangles, otherwise the flat
-  // plane; never both, which would darken twice.
+  // The mesh receives when it has triangles, otherwise the flat plane; never
+  // both, which would darken twice.
   it('shows the plane only while the mesh is empty', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent);

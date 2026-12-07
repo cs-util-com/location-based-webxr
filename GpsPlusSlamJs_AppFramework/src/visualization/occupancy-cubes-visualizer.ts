@@ -1,24 +1,23 @@
 /**
  * Occupancy-cubes visualizer — renders the AR-space occupancy grid as one
  * `THREE.InstancedMesh` of cubes. The TS equivalent of the Unity debug cubes in
- * `ArCursorOnDepthSurface.cs`: refreshed by `wireOccupancyGridSubscribers`
- * at the depth-sample interval (`depth.intervalMs`; was a fixed ~1 Hz
- * before Issue A), drawing all occupied cells when under the instance cap
- * and, above it, the cells nearest the viewer when a pose is supplied
- * (Issue B1) — otherwise a random subset (the original "randomly picking
- * points every second" behavior; no geometry-shader point billboard is
- * ported, WebGL has none).
+ * `ArCursorOnDepthSurface.cs`: refreshed by `wireOccupancyGridSubscribers` at
+ * the depth-sample interval (`depth.intervalMs`; was a fixed ~1 Hz before Issue
+ * A), drawing all occupied cells when under the instance cap and, above it, the
+ * cells nearest the viewer when a pose is supplied; otherwise a
+ * random subset (the original "randomly picking points every second" behavior;
+ * no geometry-shader point billboard is ported, WebGL has none).
  *
- * Coloring: height-based per-instance color (HSL ramp over the cell's Y)
- * until per-point RGB capture lands.
+ * Coloring: height-based per-instance color (HSL ramp over the cell's Y) until
+ * per-point RGB capture lands.
  *
- * Coordinate space: the grid's cells are **raw WebXR** coordinates, but
- * the AR-space node (`arWorldGroup`) they must ride lives in AR-odometry
- * NUE. The mesh therefore carries the constant `WEBXR_TO_NUE` basis
- * change as its own local matrix — the same role `basisChangeNode` plays
- * for the camera — so every cube's world pose follows the camera's
- * `alignment × WEBXR_TO_NUE` chain. Parenting the mesh at
- * the scene root instead leaves the cubes axis-swapped and unaligned.
+ * Coordinate space: the grid's cells are **raw WebXR** coordinates, but the
+ * AR-space node (`arWorldGroup`) they must ride lives in AR-odometry NUE. The
+ * mesh therefore carries the constant `WEBXR_TO_NUE` basis change as its own
+ * local matrix, the same role `basisChangeNode` plays for the camera, so
+ * every cube's world pose follows the camera's `alignment × WEBXR_TO_NUE`
+ * chain. Parenting the mesh at the scene root instead leaves the cubes
+ * axis-swapped and unaligned.
  *
  * The parent node is injected explicitly (no `getArWorldGroup()` call)
  * so the class stays unit-testable — same P3 rule as
@@ -65,9 +64,9 @@ export interface OccupancyGridSource {
 }
 
 /**
- * Where the viewer is, for viewer-local over-cap cube selection. Raw WebXR,
- * the **same frame** as `getCellPoint`/`getCellCenter`, so distances are
- * computed in one consistent space with no basis change.
+ * Where the viewer is, for viewer-local over-cap cube selection. Raw WebXR, the
+ * **same frame** as `getCellPoint`/`getCellCenter`, so distances are computed
+ * in one consistent space with no basis change.
  */
 export interface ViewerPose {
   /** Camera position [x, y, z], raw WebXR. */
@@ -100,12 +99,11 @@ export interface OccupancyCubesVisualizerOptions {
    */
   readonly rng?: () => number;
   /**
-   * Radius (meters, raw WebXR) of the viewer-local window used by the
-   * over-cap nearest-N selection: cells beyond it are dropped before
-   * scoring/sorting, bounding the per-refresh cost by the neighbourhood instead
-   * of the whole session. At 15 cm voxels and the 2000-instance cap a 10 m
-   * sphere is already generous. Non-finite / non-positive = unbounded (legacy).
-   * Default 10.
+   * Radius (meters, raw WebXR) of the viewer-local window used by the over-cap
+   * nearest-N selection: cells beyond it are dropped before scoring/sorting,
+   * bounding the per-refresh cost by the neighbourhood instead of the whole
+   * session. At 15 cm voxels and the 2000-instance cap a 10 m sphere is already
+   * generous. Non-finite / non-positive = unbounded (legacy). Default 10.
    */
   readonly overCapRadiusM?: number;
 }
@@ -200,10 +198,10 @@ export class OccupancyCubesVisualizer {
    */
   refresh(grid: OccupancyGridSource, viewerPose?: ViewerPose): void {
     if (this.disposed) return;
-    // Snapshot only the viewer's neighbourhood
-    // via the chunk-indexed windowed query when the grid offers it — the
-    // O(total-cells) walk then never runs. Falls back to the full snapshot
-    // for older grids, a missing/non-finite pose, or an opted-out radius.
+    // Snapshot only the viewer's neighbourhood via the chunk-indexed windowed
+    // query when the grid offers it, the O(total-cells) walk then never runs.
+    // Falls back to the full snapshot for older grids, a missing/non-finite
+    // pose, or an opted-out radius.
     const hasFinitePose =
       viewerPose !== undefined && isFiniteVec3(viewerPose.cameraPos);
     const occupied =
@@ -316,13 +314,12 @@ function isFiniteVec3(v: readonly [number, number, number]): boolean {
  * Squared distance is sufficient — `sqrt` is monotonic, so it never changes
  * the ranking, and skipping it avoids `count` square roots per repaint.
  *
- * `maxRadius` drops items
- * farther than that from `eye` BEFORE scoring/sorting, shrinking the sort
- * from O(N log N) over every cell ever seen to O(K log K) over the local
- * neighbourhood — the linear-in-session-length term behind the long-walk fps
- * decline. Behaviour-preserving whenever the count-th nearest item lies
- * within the radius (property-tested); when fewer than `count` items survive
- * the filter, only those are returned: distant cubes vanish by design.
+ * `maxRadius` drops items farther than that from `eye` BEFORE scoring/sorting,
+ * shrinking the sort from O(N log N) over every cell ever seen to O(K log K)
+ * over the local neighbourhood, the linear-in-session-length term behind the
+ * long-walk fps decline. Behaviour-preserving whenever the count-th nearest
+ * item lies within the radius (property-tested); when fewer than `count` items
+ * survive the filter, only those are returned: distant cubes vanish by design.
  * Omitted / non-finite radius = unbounded (legacy behaviour).
  */
 export function pickNearestSubset<T>(

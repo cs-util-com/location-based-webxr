@@ -935,12 +935,11 @@ describe('LeafletMapOverlay', () => {
 
   describe('ref-point marker prominence (F5-A)', () => {
     /**
-     * Why this test matters: a field tester
-     * reported the in-AR minimap "showed the user but not the marker". The
-     * markers were rendered but the 12 px dot was too small to notice on the
-     * small CSS3D minimap. The marker is now drawn large enough to see; this
-     * locks the rendered `divIcon` size so a future tweak can't shrink it back
-     * below a visible threshold.
+     * Why this test matters: a field tester reported the in-AR minimap "showed
+     * the user but not the marker". The markers were rendered but the 12 px dot
+     * was too small to notice on the small CSS3D minimap. The marker is now
+     * drawn large enough to see; this locks the rendered `divIcon` size so a
+     * future tweak can't shrink it back below a visible threshold.
      */
     it('draws current ref-point markers large enough to see on the minimap', () => {
       const { overlay } = createOverlay();
