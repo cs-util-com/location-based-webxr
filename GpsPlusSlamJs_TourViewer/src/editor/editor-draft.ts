@@ -234,7 +234,8 @@ function settingsWhatOf(
 }
 
 /**
- * Said once an offer was restored: what came back, or - when nothing did - why, in the offer's own terms.
+ * Said once an offer was restored: what came back, or - when nothing did - why,
+ * in the offer's own terms.
  */
 export function restoredLine(
   count: number,
@@ -482,7 +483,8 @@ interface DraftSettingsWrites {
   saveSettings(settings: EditorTourSettings): Promise<boolean>;
 }
 
-/** The writes and a save's two notes for one opened tour: once that tour closes or another opens,
+/** The writes and a save's two notes for one opened tour: once that tour closes
+ *  or another opens,
  *  each is dropped, so a late write or save of the old tour never lands in
  *  the new tour's namespace, its seen versions or its key. */
 export interface EditorTourDraft

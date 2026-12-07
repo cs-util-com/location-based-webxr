@@ -7,7 +7,8 @@ plan 2026-10-17-1816, W2, D18, D19): where the changes are, how the tour
 at its link is updated for the host it lives on, that a file at a shared
 link is public as soon as it is uploaded, and - while the file still
 carries the walk recording - that the walk goes public with it unless it
-is moved out. "Move the debug data out" is offered here (the moved-out file is the debug bundle,
+is moved out. "Move the debug data out" is offered here (the moved-out file is
+the debug bundle,
 `debug-bundle.ts`, and every text names it as debug data); the page does
 the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
 
@@ -27,7 +28,8 @@ the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
   tour from a link or the sample asked for as it opened - said as "the
   file you chose when you opened the tour"), the host, whether
   the newest bytes carry the walk (`true`, `false`, or `"unknown"` when
-  the check failed: said as "may carry", never as none), the tip's switch, and, for a tour opened from its link,
+  the check failed: said as "may carry", never as none), the tip's switch, and,
+  for a tour opened from its link,
   `hostedName`: the name of the file at that link (null when the link
   names none), which `update` says to rename the saved file to.
 - `doneWords(facts)` - the dialog's words: `where`, `update` (the host's
@@ -46,7 +48,8 @@ the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
   downloaded on the second click), `refused`
   (a reason in words) or
   `cancelled` (the walk's file was not saved).
-- `DoneFacts.debugLeftOut`, `DoneWords.debugSave` - a save as a new file left the opened file's walk
+- `DoneFacts.debugLeftOut`, `DoneWords.debugSave` - a save as a new file left
+  the opened file's walk
   out: while the newest bytes carry none (`carriesWalk: false`), the walk
   section says the copy leaves out the debug data and that the opened
   file still carries it, and offers "Save the debug data" in place of the

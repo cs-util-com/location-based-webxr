@@ -800,9 +800,9 @@ type WalkMove = Extract<
 /**
  * Claim the page's one save slot - a save, or a step of a walk's move:
  * the save status names `by`, and a new `saveEnd` for Done to wait on; the returned
- * function ends it. Every claimant replaces `saveEnd` (a
- * move that did not left Done waiting, in a loop, on a
- * promise long settled - the tab froze).
+ * function ends it. Every claimant replaces `saveEnd`: a
+ * claimant that did not would leave Done waiting, in a loop, on a
+ * promise long settled, and the tab would freeze.
  */
 function claimSave(by: TourSaveHolder): () => void {
   store.dispatch(tourDocumentActions.saveClaimed({ by }));
@@ -3199,7 +3199,8 @@ const debugThumbs = createDebugThumbs();
 /** The opened file, when it carries a walk: the layer's source unless
  *  debug data was added. */
 let tourWalk: TourSession | null = null;
-/** Debug data added beside the tour ("Add debug data…"): a second, read-only archive. Never saved, never
+/** Debug data added beside the tour ("Add debug data…"): a second, read-only
+ *  archive. Never saved, never
  *  drafted, gone at a reload (Q-H) and with the tour. */
 let addedDebug: {
   readonly session: TourSession;
@@ -4224,8 +4225,8 @@ async function download(file: {
  * file then backs the next rebuild and the photos), else downloaded. A
  * refused or failed in-place write keeps the save for "Save again" and
  * offers the download - unless `offerDownload` is false (the walk's move,
- * whose dialog says the refusal: its
- * "Download instead" downloaded nothing and detached the file); the
+ * whose dialog says the refusal: a "Download instead" there would
+ * download nothing and detach the file); the
  * refusal's words come back as `refusal`.
  */
 async function deliver(
@@ -5269,14 +5270,16 @@ async function finishEditing(): Promise<void> {
 
 /**
  * "Move the debug data out" (W2, D19): the debug bundle (`debug-bundle.ts`)
- * is written first, then the tour without it - in place, or downloaded - and only once both
+ * is written first, then the tour without it - in place, or downloaded - and
+ * only once both
  * landed does the session take the walk-free bytes as its newest; a failed
  * write of either leaves the tour file as it was. The move holds the
  * page's save (`claimSave`): every save waits, and Done with it.
  *
  * The walk's file is asked for with the browser's save dialog IN the
  * click, before anything is awaited: Chromium opens it only within a few
- * seconds of a click, and the build takes longer. Where there is no such dialog the walk is downloaded, and the tour
+ * seconds of a click, and the build takes longer. Where there is no such dialog
+ * the walk is downloaded, and the tour
  * is rewritten only on a second click - a download that started is not one
  * that landed.
  */

@@ -52,7 +52,8 @@ export interface DoneFacts {
    *  could not be checked (said as "may"). */
   readonly carriesWalk: boolean | "unknown";
   /** A save as a new file left the opened file's walk out, and the opened
-   *  file can still give it ("Save the debug data"): said only while the newest bytes carry none. */
+   *  file can still give it ("Save the debug data"): said only while the newest
+   *  bytes carry none. */
   readonly debugLeftOut: boolean;
   /** The Drive-mount tip's switch (`DRIVE_MOUNT_TIP_SHOWN`). */
   readonly driveMountTip: boolean;

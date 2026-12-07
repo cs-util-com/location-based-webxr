@@ -2,7 +2,8 @@
  * Why these tests matter: the editor opens files anyone can make. A tour
  * must open with its manifest and codes; a Recorder or scan zip, a broken
  * tour.json and a file that is not a zip must each be refused with a
- * sentence the creator can act on, never shown as an empty map. Real zips, the viewer's real opener.
+ * sentence the creator can act on, never shown as an empty map. Real zips, the
+ * viewer's real opener.
  */
 import { describe, expect, it } from "vitest";
 import {

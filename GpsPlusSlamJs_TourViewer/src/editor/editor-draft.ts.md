@@ -34,7 +34,8 @@ the tour desktop editor and scan data design
     lands would not offer the record written again.
   - `saveSettings(settings)` - the tour's settings
     (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, the
-    details since W2 of the tour editor plan, and the station poses) as they stand now: the
+    details since W2 of the tour editor plan, and the station poses) as they
+    stand now: the
     `settings` record is written while it differs from the file on disk
     (or from a build's value), removed once it does not; whether it landed.
     The record may also hold `handMadeStations` (compared like the other
@@ -63,7 +64,8 @@ the tour desktop editor and scan data design
     below, bound to the tour open NOW, which the page gives the editor
     session and its saves: once another tour opens they are dropped
     (resolve without writing), so a late write of the old editor never
-    lands in the new tour's namespace with the new tour's `seen`, and a save of the old tour that lands while the next one
+    lands in the new tour's namespace with the new tour's `seen`, and a save of
+    the old tour that lands while the next one
     opens moves nothing of the new tour's draft.
   - `open(fileKey, manifest, entryInFile?)` - closes the last tour's hold, holds
     `editor:<fileKey>`, reads it, clears what the file carries, and
@@ -200,7 +202,8 @@ the tour desktop editor and scan data design
 - **Its own namespace**: `editor:<fileKey>`, never the phone's
   (`draftKeyForTour` of a link or a bare file key); the two drafts meet
   only through their bases.
-- **The key moves only after an in-place write that landed**, to the key of the bytes written (`tourFileKeyOfFile`, computed by
+- **The key moves only after an in-place write that landed**, to the key of the
+  bytes written (`tourFileKeyOfFile`, computed by
   the page before the write) - **or after a download whose bytes have
   another key** (`moved`, Q-I: only the first save of a tour without an
   id, since every later one carries the same id), which carries the same
@@ -221,7 +224,8 @@ the tour desktop editor and scan data design
   asked once, `ifAvailable`, at the open). The hold goes when the tour
   closes, after that tour's queued writes landed -
   the meta writes and "Delete it"'s removals among them, so a close right
-  after "Delete it" keeps the hold until the rejection landed. A key move lets the old key's hold go once its carried
+  after "Delete it" keeps the hold until the rejection landed. A key move lets
+  the old key's hold go once its carried
   records landed, and the next open in this tab waits for that too (the
   close's let-go is chained on it): the pre-save file reopened here never
   finds this tab's own hold and says "another tab".

@@ -1,5 +1,6 @@
 /**
- * The editor's "Add debug data…" words: an added file is shown, never refused for being another
+ * The editor's "Add debug data…" words: an added file is shown, never refused
+ * for being another
  * tour's, and the line under the debug layer says whose it is and that it
  * is shown in place of the tour's own walk.
  *

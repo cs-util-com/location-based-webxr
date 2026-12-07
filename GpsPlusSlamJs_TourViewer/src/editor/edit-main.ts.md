@@ -7,7 +7,8 @@ tour (chosen, dropped, from a link, new, or the example), builds its model, show
 in the 3D view on the globe with the studio shell around it, and edits it;
 where the browser allows it, it saves the opened file in place
 (`save-target.ts`) - by itself too, a few seconds after a change
-(`gps-plus-slam-app-framework/storage/autosave`); and it keeps every edit since the opened file in this
+(`gps-plus-slam-app-framework/storage/autosave`); and it keeps every edit since
+the opened file in this
 browser, offered back by the next open (`editor-draft.ts`).
 
 ## Behaviour
@@ -203,7 +204,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   (`holdEditorLock`), is saved by writing it: the status reads "Saved to
   <name>". A tour opened to be written keeps its walk in EVERY save, from
   the open on - a download before "Edit here anyway" too, or that walk-less
-  build would later be written over the original - and the walk switch is hidden. The file is checked before
+  build would later be written over the original - and the walk switch is
+  hidden. The file is checked before
   the build and again before the write; a changed, moved or unwritable file
   is refused in a toast that keeps the changes and offers "Download
   instead", which turns the tour's saves into downloads (still keeping the
@@ -239,7 +241,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   again in the background; `photo-copy.ts` opens one
   copy at a time, so those checks never overlap: while one runs, the
   newest copy waits and replaces any copy waiting before it.
-- **The debug layer** (`debug-capture-layer.ts`): once the tour is on screen, the camera captures
+- **The debug layer** (`debug-capture-layer.ts`): once the tour is on screen,
+  the camera captures
   of `debugSource()` are placed (`debugCapturesOf`) and drawn as
   thumbnails, with "Reading the debug data..." and then how many it shows
   or why none (`#debug-status`). View's "Show debug data" (`#view-debug`,
@@ -275,7 +278,8 @@ browser, offered back by the next open (`editor-draft.ts`).
     will): debug data added beside the tour wins - the creator chose it -
     else the opened file when it carries a walk (`tourWalk`, its
     pictures from the copy the page reads now), else none.
-- **Add debug data…** (`addDebugData`; the panel shows it for every open tour; the browser's read-only
+- **Add debug data…** (`addDebugData`; the panel shows it for every open tour;
+  the browser's read-only
   picker through `chooseScan`, else its file input, or a file dropped on
   the panel): a debug bundle or a plain Recorder zip, opened
   as any zip is (`openTourFile`: the archive caps; the picture cap for
@@ -323,7 +327,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   offers "Save the debug data" as the toast's action
   (`saveDebugFromToast`: the same `saveDebugData`, "Saving the debug
   data…" on its button meanwhile, the result in a toast): the save reads
-  the opened file, so the copy must not be put in its place first. Save is on whenever a tour is open
+  the opened file, so the copy must not be put in its place first. Save is on
+  whenever a tour is open
   and commits the inspector's typing (`shell.flush()`: a field or a long text typed in, not yet paused on) first ("Nothing to save" when there is
   none - in the status line and in a toast:
   the status line already read "No changes", so the swap alone looked like
@@ -618,7 +623,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   move runs - and focus goes back to the File menu's button. It waits for saves with
   `savesSettled()`, which can never spin: a claim still set on an ended
   `saveEnd` stops the wait.
-- **Save the debug data** (`saveDebugData`): offered by Share and publish after a save as a new file left the walk out
+- **Save the debug data** (`saveDebugData`): offered by Share and publish after
+  a save as a new file left the walk out
   (`debugLeftOut`: the opened file carried a walk - `openedWalk`, cleared
   by a move that landed and at a close -, it is not opened for writing,
   and the newest bytes carry none). The file is asked for IN the click
@@ -653,7 +659,8 @@ browser, offered back by the next open (`editor-draft.ts`).
   - with a chosen file: writes the walk's zip into it
     (`writeFileOrAbort`), then the tour - in place; a tour with no file
     to write into (a sample, a link, a file it may not write) returns
-    `walk-saved`, and its download waits for a second click (after the walk's write the click's window has passed);
+    `walk-saved`, and its download waits for a second click (after the walk's
+    write the click's window has passed);
   - a refusal after the dialog gave a file says nothing was written into
     it and to delete it if the dialog created it empty;
   - dismissed: nothing moved;

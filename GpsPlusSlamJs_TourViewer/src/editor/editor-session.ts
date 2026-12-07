@@ -1459,14 +1459,15 @@ export interface EditorSession {
    *  refused, in words, when there is no walk. Bringing a walk back is a
    *  later feature. */
   moveWalkOut(): Promise<WalkMove | EditorRefusal>;
-  /** The debug data of the OPENED file as a debug bundle (
-   *  "Save the debug data" after a save
-   *  that left the walk out - the newest bytes then carry none, and the
-   *  move refuses), queued with the saves; refused, in words, when the
+  /** The debug data of the OPENED file as a debug bundle ("Save the debug
+   *  data" after a save that left the walk out - the newest bytes then
+   *  carry none, and the move refuses), queued with the saves; refused, in
+   *  words, when the
    *  opened file carries no walk. Changes nothing of the session. */
   debugData(): Promise<DebugBundleBuilt>;
   /** The tour a debug bundle saved now names, and the one an added debug
-   *  data file is compared with (`bundleMatchesTour`): a listed tour's series, the title of the newest
+   *  data file is compared with (`bundleMatchesTour`): a listed tour's series,
+   *  the title of the newest
    *  written file (an edit not yet saved is not the file's), the file's
    *  name. */
   debugTour(): DebugBundleTour;

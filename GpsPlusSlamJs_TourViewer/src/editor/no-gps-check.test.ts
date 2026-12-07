@@ -13,7 +13,8 @@
  *   stations ("I'm here" is gone);
  * - a tour none of whose codes can place it (no level with a printed size
  *   and a stored position) does not get the flag at all: the viewer asks
- *   for the location anyway (`visitor-screen.ts` `tourCodesUsable`). The rule is the viewer's own, never a copy.
+ *   for the location anyway (`visitor-screen.ts` `tourCodesUsable`). The rule
+ *   is the viewer's own, never a copy.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

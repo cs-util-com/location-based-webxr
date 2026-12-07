@@ -390,7 +390,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     would drop leave them as they are); the record's station poses that
     differ from the tour's (`changedStations`; each such station counted; applied
     before the objects, so an item restores under the frame it was placed
-    under, and its reach is checked there); the stations edited there (the record's `frames`, at the
+    under, and its reach is checked there); the stations edited there (the
+    record's `frames`, at the
     opened file's poses, `order` and `deletedStations`: a station renamed,
     added, deleted, reordered or copied there; the stations it does not
     name keep the opened file's version; each station change counted,
@@ -417,7 +418,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     (`session.readWholeArchive()` under the session's budget) as a debug
     bundle (`buildDebugBundle`, the same identity as the move's), queued
     with the saves; refused in words for a file without a walk. For "Save
-    the debug data" after a save that left the walk out: the newest bytes then carry none.
+    the debug data" after a save that left the walk out: the newest bytes then
+    carry none.
     Changes nothing of the session. For a tour opened from a file the
     "opened bytes" are a reference to that file (a `File`), read when
     this runs: valid only while the file on disk is unchanged - a copy put
