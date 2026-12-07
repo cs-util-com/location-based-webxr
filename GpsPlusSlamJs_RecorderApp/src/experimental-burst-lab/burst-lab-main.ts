@@ -1,8 +1,8 @@
 /**
  * Entry point of `experimental-burst-photo-lab.html` (EXPERIMENTAL).
  * Supplies the real dependencies (WebXR, a three.js renderer with camera
- * access, the camera readback) to the session and page modules; all
- * behaviour and every test live there.
+ * access, the camera readback) to the scene, session and page modules;
+ * all behaviour and every test live there.
  *
  * Not reachable from the recorder's own entry, and the page is linked from
  * nothing (`burst-lab-isolation.test.ts`).
@@ -20,6 +20,7 @@ import {
 } from 'gps-plus-slam-app-framework/ar/xr-camera-texture';
 import type { LabGrab } from './burst-lab-burst';
 import { createBurstLabPage } from './burst-lab-page';
+import { createLabScene } from './burst-lab-scene';
 import {
   createBurstLab,
   type LabScene,
@@ -70,23 +71,21 @@ function createScene(): LabScene {
     };
   };
 
-  return {
-    async start(session, onFrame) {
-      await renderer.xr.setSession(session as unknown as XRSession);
-      renderer.domElement.style.display = '';
-      const space = renderer.xr.getReferenceSpace();
-      renderer.setAnimationLoop((time, frame) => {
-        if (frame && space) onFrame(() => grab(frame, space, time));
-        renderer.render(scene, camera);
-      });
-      session.addEventListener('end', () => {
-        renderer.setAnimationLoop(null);
-        renderer.domElement.style.display = 'none';
+  return createLabScene(
+    {
+      xr: renderer.xr,
+      domElement: renderer.domElement,
+      setAnimationLoop: (callback) => renderer.setAnimationLoop(callback),
+      render: () => renderer.render(scene, camera),
+    },
+    {
+      grab,
+      release: () => {
         capture?.dispose();
         capture = null;
-      });
-    },
-  };
+      },
+    }
+  );
 }
 
 applyChromiumProjectionLayerWorkaround();

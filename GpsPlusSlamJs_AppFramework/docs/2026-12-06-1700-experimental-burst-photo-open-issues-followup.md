@@ -43,18 +43,33 @@ Status: open. Filed 2026-12-06.
 - Registration sidecar: small seed roll error is stated as a property of
   the pose; it is an assumption the experiment has not measured on real
   bursts. Test: none (wording).
+- Pose-seed sidecar: "correct for pure rotation (any depth)" reads as
+  exact, but the seed is a depth-independent approximation (a yaw gives a
+  perspective warp, which the seed's rigid 2D transform only
+  approximates). Test: none (wording).
+- Findings doc: the 2x verdict says drizzle beats bicubic "only in these
+  cases", but the lens sigma 0 and 0.25 rows also beat it (+0.47 and
+  +0.10 dB). Test: none (wording).
+- `burst-transform.property.test.ts`: the four `fc.assert` calls run
+  without a fixed seed, so a failure may not repeat. Test: each passes a
+  fixed `seed`, as the other property tests do.
+- `burst-sweep.test.ts`: one comment line next to the measured gap is 115
+  characters long. Test: none (rewrap it to the file's width).
 
 ## Recorder lab page (`experimental-burst-photo-lab.html`, `src/experimental-burst-lab/`)
 
-- Memory peak: 16 frames at a 768 px crop and 2x hold about 300 MB, a
-  combination no sweep measured; a phone tab may die with "Merging" on
-  screen. Test: measure the peak over the settings grid (frames 8/16,
-  crop 512/768, scale 1x/2x), then cap the combinations over a stated
-  budget in the lab settings, with a test for the cap.
-- A missing 2D canvas context is swallowed, and the page then shows
-  "Done" over blank canvases. Test: with `getContext` stubbed to null the
-  page shows the merge failure instead of "Done".
-
+- The memory budget (160 MB of buffers) is measured in Node, not on a
+  phone. Test: run the largest allowed settings (16 frames, 512 px, 2x
+  and 8 frames, 768 px, 1x) on the test phones and record whether the tab
+  survives.
+- After a stop, the `idle` state enables Start before the old session has
+  ended, so two sessions can briefly overlap. Test: a fake whose `end()`
+  resolves late; a Start pressed before it resolves waits for it, or is
+  disabled until then. The scene does not serialise starts either; it
+  only ignores the end of a session older than the newest start, and
+  three.js `WebXRManager.setSession` keeps its session in one
+  module-level variable (unverified), so two overlapping sessions share
+  it.
 - The viewport sets `user-scalable=no`, so the result cannot be zoomed.
   Test: the page's viewport meta has no `user-scalable=no`.
 - The summary says "N merged" for the selected frames, including unplaced

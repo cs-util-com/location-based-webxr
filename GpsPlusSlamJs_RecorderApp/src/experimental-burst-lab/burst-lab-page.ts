@@ -6,7 +6,7 @@
  * Sidecar: `burst-lab-page.ts.md`.
  */
 
-import type { LabMergeResult } from './burst-lab-burst';
+import { withinLabBudget, type LabMergeResult } from './burst-lab-burst';
 
 export type LabState =
   | 'checking'
@@ -64,6 +64,7 @@ function byId<T extends HTMLElement>(doc: Document, id: string): T {
   return node as T;
 }
 
+/** Throws when the browser gives no 2D context: blank canvases would pass for a result. */
 function draw(
   canvas: HTMLCanvasElement,
   pixels: LabMergeResult['merged']
@@ -71,7 +72,11 @@ function draw(
   canvas.width = pixels.width;
   canvas.height = pixels.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) {
+    throw new Error(
+      'this browser gave no 2D canvas context, so the result cannot be drawn'
+    );
+  }
   const image = ctx.createImageData(pixels.width, pixels.height);
   image.data.set(pixels.data);
   ctx.putImageData(image, 0, 0);
@@ -95,6 +100,27 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   const summary = byId(doc, 'bl-summary');
   const single = byId<HTMLCanvasElement>(doc, 'bl-single');
   const merged = byId<HTMLCanvasElement>(doc, 'bl-merged');
+
+  const settings = (): LabSettings => ({
+    frames: Number(frames.value),
+    cropSize: Number(crop.value),
+    scale: Number(scale.value),
+  });
+  const keys = ['frames', 'cropSize', 'scale'] as const;
+  /** Offer only the options that keep the merge within its memory budget. */
+  const applyBudget = () => {
+    const current = settings();
+    selects.forEach((select, i) => {
+      for (const option of select.options) {
+        option.disabled = !withinLabBudget({
+          ...current,
+          [keys[i]!]: Number(option.value),
+        });
+      }
+    });
+  };
+  for (const select of selects) select.addEventListener('change', applyBudget);
+  applyBudget();
 
   // A tap on the panel is a button press, not a select in the AR scene.
   panel.addEventListener('beforexrselect', (event) => event.preventDefault());
@@ -130,11 +156,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   return {
     view,
     overlayRoot,
-    settings: () => ({
-      frames: Number(frames.value),
-      cropSize: Number(crop.value),
-      scale: Number(scale.value),
-    }),
+    settings,
     connect(controls) {
       start.addEventListener('click', () => void controls.toggle());
       capture.addEventListener('click', () => controls.capture());

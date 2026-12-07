@@ -38,10 +38,14 @@ function harness(
   const states: LabState[] = [];
   const statuses: Array<[string, 'info' | 'error']> = [];
   const results: LabMergeResult[] = [];
+  let showError: Error | null = null;
   const view: BurstLabView = {
     status: (text, tone) => statuses.push([text, tone]),
     setState: (s) => states.push(s),
-    showResult: (r) => results.push(r),
+    showResult: (r) => {
+      if (showError) throw showError;
+      results.push(r);
+    },
   };
   const endListeners: Array<() => void> = [];
   let ended = 0;
@@ -107,6 +111,10 @@ function harness(
     grabs: () => grabs,
     ended: () => ended,
     runDeferred: () => deferred.splice(0).forEach((fn) => fn()),
+    /** Make the view's showResult throw, as the page does without a 2D context. */
+    failShowResult: (error: Error) => {
+      showError = error;
+    },
   };
 }
 
@@ -218,6 +226,24 @@ describe('the burst lab session', () => {
     expect(h.states.at(-1)).toBe('idle');
   });
 
+  // Why this test matters: the view throws when it cannot draw the result
+  // (no 2D canvas context); the page must show that failure and return to
+  // idle, never "Done" over blank canvases.
+  it('shows a result the view cannot draw as a failure', async () => {
+    const h = harness();
+    h.failShowResult(new Error('no 2D canvas context'));
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    h.runDeferred();
+    expect(h.statuses.at(-1)).toEqual([
+      'The merge failed: no 2D canvas context',
+      'error',
+    ]);
+    expect(h.statuses.some(([text]) => text.startsWith('Done'))).toBe(false);
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
   // Why this test matters: AR can end mid-burst (the user, the system);
   // the page must say the burst was not completed and not merge part of it.
   it('reports a session that ends before the burst is full', async () => {
@@ -275,5 +301,162 @@ describe('the burst lab session', () => {
     expect(h.states.at(-1)).toBe('idle');
     await h.lab.toggle();
     expect(h.states.at(-1)).toBe('running');
+  });
+});
+
+interface FakeSession extends XrSessionLike {
+  /** Fire the session's 'end' event, as the browser does after the session is gone. */
+  fireEnd(): void;
+  readonly endCalls: () => number;
+}
+
+/**
+ * A fake closer to the browser than `harness`: one session per request,
+ * an 'end' event that fires only when the test says so (never inside
+ * `end()`), and scene starts the test resolves or rejects one by one. It
+ * can express a late event of an older session after a newer start.
+ */
+function liveHarness() {
+  const states: LabState[] = [];
+  const statuses: Array<[string, 'info' | 'error']> = [];
+  const view: BurstLabView = {
+    status: (text, tone) => statuses.push([text, tone]),
+    setState: (s) => states.push(s),
+    showResult: () => undefined,
+  };
+  const sessions: FakeSession[] = [];
+  const xr: XrSystemLike = {
+    isSessionSupported: () => Promise.resolve(true),
+    requestSession: () => {
+      const listeners: Array<() => void> = [];
+      let endCalls = 0;
+      const session: FakeSession = {
+        end: () => {
+          endCalls++;
+          return Promise.resolve();
+        },
+        addEventListener: (_type, listener) => listeners.push(listener),
+        fireEnd: () => listeners.forEach((l) => l()),
+        endCalls: () => endCalls,
+      };
+      sessions.push(session);
+      return Promise.resolve(session);
+    },
+  };
+  const starts: Array<{ resolve(): void; reject(error: unknown): void }> = [];
+  const scene: LabScene = {
+    start: () =>
+      new Promise<void>((resolve, reject) => starts.push({ resolve, reject })),
+  };
+  const lab = createBurstLab({
+    xr,
+    overlayRoot: {} as Element,
+    scene,
+    view,
+    settings: () => ({ frames: 4, cropSize: 16, scale: 1 }),
+    defer: () => undefined,
+  });
+  return { lab, states, statuses, sessions, starts };
+}
+
+/** Let every pending promise callback run. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe('the burst lab session against late browser events', () => {
+  // Why this test matters: the system can end AR while the renderer is
+  // still starting. The page then returns to idle; the scene start that
+  // resolves afterwards must not set running with no session, where
+  // Capture would wait in capturing for frames that never come.
+  it('stays idle when AR ends before the scene start resolves', async () => {
+    const h = liveHarness();
+    const starting = h.lab.toggle();
+    await settle();
+    h.sessions[0]!.fireEnd();
+    h.starts[0]!.resolve();
+    await starting;
+    expect(h.states.at(-1)).toBe('idle');
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: session A ends while its scene is starting,
+  // the user starts B, and only then A's scene start fails. That late
+  // failure belongs to A: it must neither end B nor reset the page.
+  it('keeps a newer session when an older scene start fails late', async () => {
+    const h = liveHarness();
+    const first = h.lab.toggle();
+    await settle();
+    h.sessions[0]!.fireEnd();
+    const second = h.lab.toggle();
+    await settle();
+    h.starts[1]!.resolve();
+    await second;
+    expect(h.states.at(-1)).toBe('running');
+    h.starts[0]!.reject(new Error('no WebGL context'));
+    await first;
+    await settle();
+    expect(h.states.at(-1)).toBe('running');
+    expect(h.sessions[1]!.endCalls()).toBe(0);
+    await h.lab.toggle();
+    expect(h.sessions[1]!.endCalls()).toBe(1);
+  });
+
+  // Why this test matters: only a refused session request means the
+  // browser cannot give camera access with the overlay. A renderer that
+  // fails with NotSupportedError has its own reason, and the operator
+  // needs the browser's text, not the missing-features message.
+  it("keeps the browser's text when the scene start fails with NotSupportedError", async () => {
+    const h = liveHarness();
+    const starting = h.lab.toggle();
+    await settle();
+    const error = new Error('the WebGL context is not XR compatible');
+    error.name = 'NotSupportedError';
+    h.starts[0]!.reject(error);
+    await starting;
+    expect(h.statuses.at(-1)).toEqual([
+      'Could not start AR: the WebGL context is not XR compatible',
+      'error',
+    ]);
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: a session dropped after a failed start is
+  // ended, and the browser fires its 'end' event later, possibly after
+  // the user has started a new session. That late event must not reset
+  // the new session's page.
+  it('ignores the late end event of a session dropped after a failed start', async () => {
+    const h = liveHarness();
+    const first = h.lab.toggle();
+    await settle();
+    h.starts[0]!.reject(new Error('no WebGL context'));
+    await first;
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.sessions[0]!.endCalls()).toBe(1);
+    const second = h.lab.toggle();
+    await settle();
+    h.starts[1]!.resolve();
+    await second;
+    h.sessions[0]!.fireEnd();
+    expect(h.states.at(-1)).toBe('running');
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('capturing');
+  });
+});
+
+describe('the burst lab session and the memory budget', () => {
+  // Why this test matters: the page disables over-budget options, but a
+  // browser can restore a form state the page never offered. A capture
+  // over the budget must be refused before any frame is read back, and AR
+  // keeps running so the operator can pick smaller settings.
+  it('refuses to capture a burst over the memory budget', async () => {
+    const h = harness({ settings: { frames: 16, cropSize: 768, scale: 2 } });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 3; i++) h.frame();
+    expect(h.grabs()).toBe(0);
+    expect(h.states.at(-1)).toBe('running');
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/memory budget/);
   });
 });
