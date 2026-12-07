@@ -15,8 +15,8 @@
  * Hermite join). Its size follows the velocity MISMATCH, small in the common
  * case (a slow hold turning into a fast flight); a cross-fade of the two
  * flights followed how far they drifted apart and dipped the speed by 14-26 %
- * there (measured, CF3). A replan within a join starts from the joined camera,
- * so joins nest; the old flight is never evaluated again.
+ * there (measured). A replan within a join starts from the joined camera, so
+ * joins nest; the old flight is never evaluated again.
  *
  * `clearedLandingM` raises a landing until the camera, wherever the landing
  * reaches it (half a metre per metre), clears the ground under it: at 45

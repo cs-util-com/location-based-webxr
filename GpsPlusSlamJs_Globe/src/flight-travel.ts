@@ -121,14 +121,14 @@ function requireAngle(name: string, deg: number): void {
  * degrees below the horizontal. `meteorDeg` (beta; "like a meteor", "a
  * continuous direction"): under 90, the straight line meeting the landing at
  * beta. `landDeg` is the angle it lands at: by default beta itself for a line
- * (the line all the way down, no bend: DEC-R3-9) and `landingAngleDeg` for R1
- * (beta 90, the default: 90 from the bend up). A landing angle other than beta
- * (a press that fitted a steeper line than asked, and lands at the asked angle:
- * DEC-R3-12) keeps the line above the bend and below it adds the landing
- * angle's difference from beta, fading in toward the landing (a smoothstep in
- * the altitude's logarithm): continuous at the bend and in beta. RangeError for
- * an altitude or landing that is not a positive number, or a beta or landing
- * angle outside (0, 90].
+ * (the line all the way down, no bend) and `landingAngleDeg` for R1 (beta 90,
+ * the default: 90 from the bend up). A landing angle other than beta (a press
+ * that fitted a steeper line than asked, and lands at the asked angle) keeps
+ * the line above the bend and below it adds the landing angle's difference from
+ * beta, fading in toward the landing (a smoothstep in the altitude's
+ * logarithm): continuous at the bend and in beta. RangeError for an altitude or
+ * landing that is not a positive number, or a beta or landing angle outside
+ * (0, 90].
  */
 export function travelLawDeg(
   altitudeM: number,
