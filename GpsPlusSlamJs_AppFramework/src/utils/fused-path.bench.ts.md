@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Tinybench smoke benchmark for [`computeFusedPath`](fused-path.ts) — the first `*.bench.ts` file in the framework, proving the `pnpm bench` harness on a real code path (deliverable of the 2026-07-09 bench-infra plan: capability, not coverage).
+Tinybench smoke benchmark for [`computeFusedPath`](fused-path.ts) — the first `*.bench.ts` file in the framework, proving the `pnpm bench` harness on a real code path (capability, not coverage).
 
 ## What it measures
 

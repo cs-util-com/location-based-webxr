@@ -4,9 +4,7 @@
 
 Compute the user's **absolute view-direction bearing** (degrees clockwise from
 true geographic north) from the latest AR camera rotation plus the GPS+SLAM
-alignment matrix. Feeds the live/replay map overlay's view-direction line
-(Finding 2 of
-the map rings transparency and view direction user feedback).
+alignment matrix. Feeds the live/replay map overlay's view-direction line.
 
 ## Public API
 

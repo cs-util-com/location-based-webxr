@@ -379,7 +379,7 @@ describe('rebuildZipWithEntries', () => {
     ]);
   });
 
-  describe('the removal list (Tour Viewer authoring plan 2026-09-28-0953, M4)', () => {
+  describe('the removal list', () => {
     // Why these tests matter: a creator who deletes a placed photo expects
     // its bytes to leave the published zip with its record. Without a
     // removal list the rebuild could only add or replace, so every deleted

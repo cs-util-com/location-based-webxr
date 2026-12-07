@@ -275,8 +275,8 @@ describe('createSlamAppStore', () => {
     });
   });
 
-  // Why these tests matter: the 2026-07-19 recorder enablement plan exposes
-  // two on-device field-test opt-ins. `enableCompassExperiment` must set the
+  // Why these tests matter: the store factory exposes two on-device
+  // field-test opt-ins. `enableCompassExperiment` must set the
   // library's `compassExperimentEnabled` flag (which threads the decided
   // combo: rotation prior + trust tolerance 15° + C′ pair selection — the
   // combo itself is pinned in the LIBRARY's gpsDataSlice tests, not here);
@@ -317,9 +317,9 @@ describe('createSlamAppStore', () => {
       expect(s?.consensusSolverComparisonEnabled).toBeFalsy();
     });
 
-    // Why: the vote-weight slider (2026-07-19 weight-curve follow-up) rides
-    // this option — a number, not a flag, so it is dispatched only when the
-    // caller provides one (absent ⇒ library default, byte-identical).
+    // Why: the vote-weight slider rides this option - a number, not a flag, so
+    // it is dispatched only when the caller provides one (absent ⇒ library
+    // default, byte-identical).
     it('compassVoteWeight dispatches the weight once gpsData exists', async () => {
       const store = createSlamAppStore({
         storageBackend: backend,

@@ -161,9 +161,8 @@ describe('GPS Module', () => {
     /**
      * Why this test matters:
      * startGpsWatch must call navigator.geolocation.watchPosition with the
-     * Android-tuned options documented in
-     * docs/2026-05-20-android-altitude-accuracy-audit.md (R1). These values
-     * are easy to silently regress, so we pin them here.
+     * Android-tuned options. These values are easy to silently regress, so
+     * we pin them here.
      */
     it('calls watchPosition with high accuracy options', () => {
       const onPosition = vi.fn();
@@ -267,7 +266,7 @@ describe('GPS Module', () => {
     });
 
     /**
-     * Why this test matters (Issue 4, 2026-02-27 user feedback):
+     * Why this test matters:
      * startGpsWatch must be idempotent — calling it a second time with a
      * new handler must clear the previous watch first. Without this,
      * the warm-up watch would leak (never cleared via clearWatch) when
@@ -386,7 +385,6 @@ describe('GPS Module', () => {
      * Calling startOrientationWatch twice without stopping must remove the
      * previous listener first (mirroring startGpsWatch idempotency).
      * Without this guard, the old handler leaks on window.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 7 (P4).
      */
     it('calling startOrientationWatch twice removes the previous listener', () => {
       const cb1 = vi.fn();
@@ -472,7 +470,7 @@ describe('GPS Module', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {

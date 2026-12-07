@@ -1,5 +1,5 @@
 /**
- * Tests for the real sun (plan 2026-09-23-2149, M1; DEC-SUN-2).
+ * Tests for the real sun.
  *
  * Why this file matters: the sun drives every light in the demos' sky, and
  * a wrong one is not an error but a plausible-looking lie (a sunset in the

@@ -42,11 +42,9 @@ The file is **not** pure types — it exports two runtime helpers:
 - **`extractOdomRotation(arPose: ARPose): Quaternion`**
 
 Both are plain field-to-tuple reshapes that apply **no coordinate conversion** —
-the reducer applies the WebXR→NUE transform on store (raw-storage pattern, see
-the raw storage convert on read notes
-— in the private repo, not this package's `docs/`).
+the reducer applies the WebXR→NUE transform on store (raw-storage pattern).
 
-**Why they live here** (quality-review G-8): they used to sit in
+**Why they live here**: they used to sit in
 `state/gps-event-coordinator.ts`, which forced an `ar/depth-sampler.ts` →
 `state/` import. Moving them next to the type they destructure removed that
 edge. Do not relocate them back into a state module.

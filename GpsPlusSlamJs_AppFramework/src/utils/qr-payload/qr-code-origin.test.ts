@@ -99,9 +99,9 @@ describe('qrCodeIsOurs', () => {
   });
 });
 
-// A probe of the WHATWG parser
-// against every known bypass found none — but did find one
-// over-refusal and one contract the code did not hold.
+// Probes of the WHATWG parser against known bypasses of the origin check
+// found no bypass, but one over-refusal and one contract the code did not
+// hold before.
 describe('qrCodeIsOurs — the probe cases', () => {
   it('accepts our host written with a trailing dot', () => {
     // A resolver treats `gps.csutil.com.` as our host; the URL parser keeps

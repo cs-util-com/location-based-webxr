@@ -16,7 +16,7 @@
  * cells-over-time telemetry, no revision/camera-move skip guard — a fresh replay
  * consumer needs none of those. Unifying the two (promoting the recorder's
  * wirer into the framework and generalizing the store type) is a
- * deliberate follow-up; see the 2026-07-15 replay-harness Part A follow-ups doc.
+ * deliberate follow-up, not part of this subscriber.
  *
  * @see occupancy-cubes-visualizer.ts (a `ViewerPose` consumer)
  * @see replay-session.ts (the composer that uses this)

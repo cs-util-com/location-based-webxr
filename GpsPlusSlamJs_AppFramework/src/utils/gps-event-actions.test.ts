@@ -2,9 +2,8 @@
  * Why these tests matter: since core 1.26 a recording can carry GPS
  * observations in TWO action types - `gpsData/recordGpsEvent` (one) and
  * `gpsData/recordGpsEventBatch` (several, one solve; the Tour Viewer's votes
- * and keep-alive ticks, authoring plan 2026-09-28-0953 D18). Every reader
- * that recognised only the first silently lost the fixes inside a batch
- * (M2e/M2f milestone review #5). This helper is the one place that knows both
+ * and keep-alive ticks). Every reader that recognised only the first silently
+ * lost the fixes inside a batch. This helper is the one place that knows both
  * shapes, so each rule below is a reader's rule.
  */
 import { describe, expect, it } from 'vitest';

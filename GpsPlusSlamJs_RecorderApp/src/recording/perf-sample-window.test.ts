@@ -283,4 +283,59 @@ describe('createPerfSampleWindow', () => {
 
     expect(calls).toBe(3);
   });
+
+  // Why: a revisit switch costs main-thread time; the sample next to it
+  // must say how many there were and the worst, so a hitch can be put
+  // down to one. A window without one says null, never a measured 0 ms.
+  it('counts revisit switches and keeps the longest apply', () => {
+    const { notes, sampler } = setup();
+    sampler.revisitSwitch(3.21);
+    sampler.revisitSwitch(7.5);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    sampler.finish();
+    expect(notes[0]!.detail).toMatchObject({
+      revisitSwitches: 2,
+      revisitApplyMsMax: 7.5,
+    });
+    expect(notes[1]!.detail).toMatchObject({
+      revisitSwitches: 0,
+      revisitApplyMsMax: null,
+    });
+  });
+
+  // Why: a GPS fix stamped far from the capture clock pairs with the
+  // wrong pose; the sample keeps the largest gap seen, either way.
+  it('keeps the largest gap between a fix time and its arrival', () => {
+    const { notes, sampler } = setup();
+    sampler.gpsFix(1_000, 1_120);
+    sampler.gpsFix(2_000, 1_700);
+    sampler.gpsFix(Number.NaN, 1_000);
+    vi.advanceTimersByTime(PERF_SAMPLE_WINDOW_MS);
+    sampler.finish();
+    expect(notes[0]!.detail.fixClockGapMaxMs).toBe(300);
+    expect(notes[1]!.detail.fixClockGapMaxMs).toBeNull();
+  });
+
+  // Why: the clock skew and the battery explain a run that went wrong
+  // late (a clock step, a phone throttling on low battery); where the
+  // browser does not answer they read as null.
+  it('reads the clock skew and the battery, null where absent', () => {
+    const withAll = setup({
+      readClockSkewMs: () => -12.34,
+      readBattery: () => ({ level: 0.42, charging: false }),
+    });
+    withAll.sampler.finish();
+    expect(withAll.notes[0]!.detail).toMatchObject({
+      clockSkewMs: -12.3,
+      batteryLevel: 0.42,
+      charging: false,
+    });
+    const without = setup({ readBattery: () => null });
+    without.sampler.finish();
+    expect(without.notes[0]!.detail).toMatchObject({
+      clockSkewMs: null,
+      batteryLevel: null,
+      charging: null,
+    });
+  });
 });

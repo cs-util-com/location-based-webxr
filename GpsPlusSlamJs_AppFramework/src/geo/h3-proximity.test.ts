@@ -4,7 +4,7 @@
  * Why these tests matter:
  * Reference point identity was previously based on user-entered names, which
  * proved error-prone on mobile devices (virtual keyboard layout shift caused
- * accidental suggestion taps — see docs/2026-03-08-ref-point-naming-investigation.md).
+ * accidental suggestion taps).
  * The fix replaces user-entered names with deterministic H3 hex indices computed
  * from raw GPS coordinates at capture time.
  *
@@ -13,8 +13,6 @@
  * 2. Resolution 11 produces appropriate cell sizes for our use case
  * 3. gridDisk neighbor matching absorbs GPS jitter (~3-10m)
  * 4. The handler uses H3 index as the ref point ID (not picker-returned name)
- *
- * @see docs/2026-03-08-ref-point-naming-investigation.md §6 for design rationale
  */
 
 import { describe, it, expect } from 'vitest';

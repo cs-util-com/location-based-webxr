@@ -8,8 +8,7 @@ const projectRoot = resolve(__dirname, '..');
 // Explicit per-file entry list. The package's `exports` field in package.json
 // advertises wildcard subpaths (e.g. `./utils/*` -> `./dist/utils/*.js`) for every
 // public subdirectory, so tsdown must emit a per-file artifact for each public
-// `.ts` source file. See docs:
-//   the recorder e2e import resolution failure notes
+// `.ts` source file.
 // The list is intentionally explicit (not a glob) so that adding a new public
 // subpath is a deliberate PR-visible change. Keep this list in sync with
 // package.json `exports` and with `src/`.
@@ -75,14 +74,12 @@ const entryFiles = [
   'src/ar/depth-unprojection.ts',
   // Pure column-histogram + plane-fit floor estimator over the occupancy
   // grid — deep-importable via the `./ar/*` wildcard, so it must be built
-  // per-file (a missing entry breaks Vite resolution at runtime; see
-  // 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // per-file (a missing entry breaks Vite resolution at runtime).
   'src/ar/floor-estimator.ts',
   // Production elevation-offset estimator (slew-limited weighted median +
   // CUSUM freeze layer over baseline-free floor-vs-terrain deltas) — deep-
   // importable via the `./ar/*` wildcard, so it must be built per-file (a
-  // missing entry breaks Vite resolution at runtime; see
-  // 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // missing entry breaks Vite resolution at runtime).
   'src/ar/elevation-offset-estimator.ts',
   'src/ar/occupancy-grid.ts',
   // Pure voxel→surface mesher — deep-importable (the `./ar/*` wildcard
@@ -182,6 +179,11 @@ const entryFiles = [
   'src/ar/qr/qr-pose.ts',
   'src/ar/qr/qr-size-depth-context.ts',
   'src/ar/qr/qr-size-measurer.ts',
+  // EXPERIMENTAL burst photo merge - deep-imported by the recorder's burst
+  // photo lab page only.
+  'src/ar/experimental-burst-photo/burst-image.ts',
+  'src/ar/experimental-burst-photo/burst-pipeline.ts',
+  'src/ar/experimental-burst-photo/burst-pose-seed.ts',
 
   // core/ (curated re-export of gps-plus-slam-js for app consumers)
   'src/core/index.ts',
@@ -197,8 +199,8 @@ const entryFiles = [
 
   'src/geo/index.ts',
   'src/geo/h3-proximity.ts',
-  // The real sun (plan 2026-09-23-2149) — deep-imported by OsmDemo's sun clock
-  // via `./geo/*`; kept out of the geo barrel (it feeds the root export).
+  // The real sun, deep-imported by OsmDemo's sun clock via `./geo/*`; kept out
+  // of the geo barrel (it feeds the root export).
   'src/geo/solar-position.ts',
 
   // sensors/
@@ -236,10 +238,9 @@ const entryFiles = [
   'src/state/segmenting-actions.ts',
   'src/state/recording-replayer.ts',
   'src/state/replay-engine.ts',
-  // Desktop-replay composer + its occupancy subscriber (2026-07-15 replay-harness
-  // Part A) — deep-imported by consumer apps (PhysicsDemo) via the `./state/*`
-  // wildcard, so each must be a per-file dist entry (missing entry breaks Vite
-  // resolution at runtime; see 2026-04-29-recorder-e2e-import-resolution doc).
+  // Desktop-replay composer + its occupancy subscriber - deep-imported by
+  // consumer apps (PhysicsDemo) via the `./state/*` wildcard, so each must be
+  // a per-file dist entry (a missing entry breaks Vite resolution at runtime).
   'src/state/replay-session.ts',
   'src/state/replay-occupancy-subscriber.ts',
   'src/state/store-subscribers.ts',
@@ -375,7 +376,7 @@ const entryFiles = [
   // RecorderApp's replay layers.
   'src/utils/run-all-then-throw.ts',
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
-  // TourViewer (QR near-frontal pose plan §67 #3).
+  // TourViewer.
   'src/utils/debug-flag.ts',
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
@@ -472,9 +473,8 @@ const entryFiles = [
   'src/utils/mulberry32.ts',
   // The locate buttons' shared behaviour (labels, error mapping, the fix
   // each failure names, one request) - deep-imported by the OSM demo's
-  // locate control and served to the globe lab's pin (round-2 plan
-  // 2026-09-26-2055 M3g). Built per-file for the `./utils/*`
-  // wildcard, like the above.
+  // locate control and served to the globe lab's pin. Built per-file for
+  // the `./utils/*` wildcard, like the above.
   'src/utils/locate-state.ts',
   'src/utils/toast-core.ts',
   // An image's size from its header (tour kit K4 review R2): the Tour
@@ -552,8 +552,8 @@ const entryFiles = [
   // gate their dispatchVotes on it, so it must be deep-importable.
   'src/ar/qr/qr-vote-budget.ts',
   'src/ar/qr/qr-tracking-controller.ts',
-  // The fused QR pose per code (QR near-frontal pose plan §60, b4b-3): the
-  // TourViewer votes and mints with it, deep-imported like the controller.
+  // The fused QR pose per code: the TourViewer votes and mints with it,
+  // deep-imported like the controller.
   'src/ar/qr/qr-fused-pose-source.ts',
   'src/ar/qr/qr-fused-pose.ts',
 
@@ -563,10 +563,9 @@ const entryFiles = [
   // Ambient occlusion for the 3D apps, deep-imported by OsmDemo via the
   // `./visualization/*` wildcard (never the barrel).
   'src/visualization/ambient-occlusion.ts',
-  // The physical sky (plan 2026-09-23-0048, M3) — deep-imported by OsmDemo
-  // via `./visualization/*` (the wildcard spans the `atmosphere/` folder).
-  // The auto-exposure's parameters: OsmDemo's light dialog starts from
-  // them (plan 2026-09-24-2140).
+  // The physical sky, deep-imported by OsmDemo via `./visualization/*` (the
+  // wildcard spans the `atmosphere/` folder). The auto-exposure's parameters:
+  // OsmDemo's light dialog starts from them.
   'src/visualization/atmosphere/atmosphere-exposure.ts',
   'src/visualization/atmosphere/atmosphere-fallback.ts',
   'src/visualization/atmosphere/atmosphere-haze.ts',
@@ -589,8 +588,8 @@ const entryFiles = [
   'src/visualization/atmosphere/cloud-sheet.ts',
   'src/visualization/atmosphere/cloud-slab.ts',
   'src/visualization/alignment-lerper.ts',
-  // AR shadows on the room mesh (plan 2026-09-26-0549), deep-imported by the
-  // PhysicsDemo via `./visualization/*`.
+  // AR shadows on the room mesh, deep-imported by the PhysicsDemo via
+  // `./visualization/*`.
   'src/visualization/ar-shadows.ts',
   'src/visualization/ar-world-group-alignment.ts',
   'src/visualization/camera-follower.ts',
@@ -607,12 +606,11 @@ const entryFiles = [
   'src/visualization/gps-compass-cubes.ts',
   'src/visualization/gps-event-markers.ts',
   'src/visualization/occlusion-mesh.ts',
-  // Instanced debug-cube visualizer of the occupancy grid — promoted from the
-  // recorder (2026-07-15 replay-harness Part A) so every consumer gets both
-  // mesh styles. Deep-imported by the recorder (main.ts / replay-mode.ts) and
-  // the PhysicsDemo via the `./visualization/*` wildcard, so it must be a
-  // per-file dist entry (a missing entry breaks Vite resolution at runtime —
-  // see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // Instanced debug-cube visualizer of the occupancy grid - promoted from the
+  // recorder so every consumer gets both mesh styles. Deep-imported by the
+  // recorder (main.ts / replay-mode.ts) and the PhysicsDemo via the
+  // `./visualization/*` wildcard, so it must be a per-file dist entry (a
+  // missing entry breaks Vite resolution at runtime).
   'src/visualization/occupancy-cubes-visualizer.ts',
   // Main-thread driver for the occluder Web Worker offload — deep-imported by
   // the recorder's worker client, so it must be a dist entry.
@@ -629,16 +627,16 @@ const entryFiles = [
   // dynamically, by the Tour Viewer's summary via `./visualization/*`.
   'src/visualization/osm-tile-layer.ts',
   'src/visualization/summary-map-shell.ts',
-  // Engine-free desktop pointer raycast helper (2026-07-15 replay-harness Part B)
-  // — deep-imported by consumer apps (PhysicsDemo) via `./visualization/*`.
+  // Engine-free desktop pointer raycast helper - deep-imported by consumer
+  // apps (PhysicsDemo) via `./visualization/*`.
   'src/visualization/pointer-picking.ts',
   // Shared Stats.js perf overlay (2026-07-17 promotion of the recorder +
   // PhysicsDemo copies) — deep-imported by both via `./visualization/*`, so it
   // must be a per-file dist entry (a missing entry breaks Vite resolution at
-  // runtime — see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // runtime).
   'src/visualization/perf-stats-overlay.ts',
-  // The AR sun shadow prototype (plan 2026-09-23-2343): the shadow-casting
-  // sun light (M2) and its pure rig (M1).
+  // The AR sun shadow prototype: the shadow-casting sun light and its pure
+  // rig.
   'src/visualization/sun-shadow.ts',
   'src/visualization/sun-shadow-rig.ts',
   // The cached two-map city shadow: controller, shader rewrite, fit, rules
@@ -657,7 +655,7 @@ const entryFiles = [
   // Wayfinding HUD presenter + pure placement seam (2026-07-17 graduation) —
   // deep-imported by consumer apps (WayfindingHudDemo) via `./visualization/*`,
   // so each must be a per-file dist entry (a missing entry breaks Vite
-  // resolution at runtime — see 2026-04-29-recorder-e2e-import-resolution-failure.md).
+  // resolution at runtime).
   'src/visualization/wayfinding-hud.ts',
   'src/visualization/wayfinding-placement.ts',
   // Advertised as a deep import by the CHANGELOG and the `./visualization/*`

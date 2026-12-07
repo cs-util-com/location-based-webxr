@@ -1,7 +1,6 @@
 /**
  * A ring of the last frame times with nearest-rank percentiles (moved from
- * OsmDemo's `ar-sun-shadow.ts` on 2026-10-03; globe zoom
- * performance plan 2026-10-03-2017, PERF-0).
+ * OsmDemo's `ar-sun-shadow.ts`).
  *
  * For a LIVE readout only: it holds the last `capacity` frames, so it
  * cannot describe a whole run. A run's statistics come from

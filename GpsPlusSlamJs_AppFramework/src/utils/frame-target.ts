@@ -1,6 +1,5 @@
 /**
- * The owner's frame target, checked from a run's exact threshold counts
- * (DEC-PERF-3; globe zoom performance plan 2026-10-03-2017, §4.1 and §12).
+ * The frame target, checked from a run's exact threshold counts.
  *
  * @see frame-target.ts.md
  */

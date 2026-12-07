@@ -35,6 +35,7 @@ import {
   checkGlbInert,
   checkImageWithinCap,
   TOUR_MAX_IMAGE_PIXELS,
+  tourMediaTypeOf,
 } from "gps-plus-slam-app-framework/ar/tour-media";
 import { DEFAULT_ARCHIVE_LIMITS } from "gps-plus-slam-app-framework/storage";
 import {
@@ -75,10 +76,16 @@ export type RepackResult =
       readonly glb: Uint8Array<ArrayBuffer>;
       /** What was left out, in words; empty when nothing was. */
       readonly notes: readonly string[];
-      /** The given files the model carries, besides the `.gltf` itself: a
-       *  file that was left out (a picture of a kind a tour cannot carry,
-       *  say) is not among them. */
+      /** The given files the model names, besides the `.gltf` itself:
+       *  each one it carries, and each picture file it left out with a
+       *  note (that note is the file's one message, so a caller neither
+       *  names it as unused nor adds it on its own), except a kind a tour
+       *  shows on its own, which is in `shownAlone`. */
       readonly used: readonly string[];
+      /** The given picture files it left out whose kind a tour shows on
+       *  its own (a GIF): the note says the model does not carry it, and a
+       *  loose one is still added on its own, so it is not lost. */
+      readonly shownAlone: readonly string[];
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -135,6 +142,8 @@ interface Context {
   readonly resolve: ReturnType<typeof referenceResolver>;
   readonly limits: RepackLimits;
   readonly used: Set<string>;
+  /** Left-out picture files a tour shows on its own (`shownAlone`). */
+  readonly shownAlone: Set<string>;
   /** What was left out or guessed, in words. */
   readonly notes: string[];
   /** Bytes of data taken so far, against `limits.maxBytes`. */
@@ -178,7 +187,7 @@ function fetchUri(ctx: Context, uri: string, byBasename: boolean): Fetched {
   return { ok: true, bytes: ctx.files.get(ref.path)!, file: ref.path };
 }
 
-/** Records `file` (null for embedded data) as one the model carries. */
+/** Records `file` (null for embedded data) as one the model names. */
 function markUsed(ctx: Context, file: string | null): void {
   if (file !== null) ctx.used.add(file);
 }
@@ -332,8 +341,9 @@ function readImages(
         ? image["name"]
         : `picture ${String(i + 1)}`
       : uriName(uri);
-    const leaveOut = (words: string) => {
+    const leaveOut = (words: string, file: string | null = null) => {
       ctx.notes.push(words);
+      markUsed(ctx, file);
       leftOut.set(i, label);
       out.push([image, PLACEHOLDER_PNG, "image/png"]);
     };
@@ -343,9 +353,17 @@ function readImages(
     // header is cut: broken and unknown cannot be told apart, so the note
     // claims neither. A known kind a .glb cannot carry is named as such.
     const sniffed = sniffImage(fetched.bytes);
-    if (sniffed === null) return leaveOut(note.unreadablePicture(label));
+    if (sniffed === null) {
+      return leaveOut(note.unreadablePicture(label), fetched.file);
+    }
     if (!sniffed.embeddable) {
-      return leaveOut(note.unsupportedPicture(label, SHOWN));
+      // A kind the tour shows on its own (a GIF) stays out of `used`, so a
+      // loose one is still added on its own.
+      if (tourMediaTypeOf(sniffed.type)?.kind === "image") {
+        if (fetched.file !== null) ctx.shownAlone.add(fetched.file);
+        return leaveOut(note.unsupportedPicture(label, SHOWN));
+      }
+      return leaveOut(note.unsupportedPicture(label, SHOWN), fetched.file);
     }
     const cap = checkImageWithinCap(fetched.bytes, ctx.limits.maxImagePixels);
     if (!cap.ok) {
@@ -355,7 +373,9 @@ function readImages(
     // (`picture-metadata.ts`); one the strip refuses is left out like an
     // unreadable one (fail-closed), the model still made.
     const stripped = stripPictureMetadata(fetched.bytes);
-    if (!stripped.ok) return leaveOut(note.uncheckedPicture(label));
+    if (!stripped.ok) {
+      return leaveOut(note.uncheckedPicture(label), fetched.file);
+    }
     take(ctx, stripped.bytes.length);
     markUsed(ctx, fetched.file);
     out.push([image, stripped.bytes, sniffed.mime]);
@@ -494,6 +514,7 @@ export function repackGltf(
     resolve: referenceResolver([...files.keys()]),
     limits: { ...DEFAULT_REPACK_LIMITS, ...limits },
     used: new Set(),
+    shownAlone: new Set(),
     notes: [],
     budget: 0,
   };
@@ -557,5 +578,11 @@ function repack(ctx: Context): RepackResult {
     maxImagePixels: ctx.limits.maxImagePixels,
   });
   if (!inert.ok) throw new Refusal(refusal.notInert(ctx.model, inert.reason));
-  return { ok: true, glb, notes: ctx.notes, used: [...ctx.used] };
+  return {
+    ok: true,
+    glb,
+    notes: ctx.notes,
+    used: [...ctx.used],
+    shownAlone: [...ctx.shownAlone],
+  };
 }

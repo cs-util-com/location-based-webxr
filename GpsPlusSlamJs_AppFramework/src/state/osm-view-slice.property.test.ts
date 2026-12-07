@@ -90,7 +90,7 @@ describe('createOsmViewSlice invariants', () => {
 
   it('fetchFailed ALWAYS clears the snapshot and the selection, from any reachable state', () => {
     // The other half: a data failure can never leave a picture on screen that
-    // nothing produced. This is the defect the round-1 feedback reported.
+    // nothing produced.
     fc.assert(
       fc.property(anySequence, fc.string(), (sequence, message) => {
         const after = reducer(

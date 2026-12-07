@@ -1,10 +1,9 @@
 /**
  * Unit tests for tracking-quality.ts.
  *
- * Phase A of docs/2026-05-16-tracking-quality-metrics-plan.md. Focus
- * is on the pure compute helpers (§4.1–§4.7) and the slice/listener
- * wiring. The full corpus parameter sweep is exercised separately in the
- * downstream analysis harness.
+ * Focus is on the pure compute helpers and the slice/listener wiring. The
+ * full corpus parameter sweep is exercised separately in the downstream
+ * analysis harness.
  */
 
 // Activates the core library's licence before any module under test loads.
@@ -173,10 +172,9 @@ describe('matrixDelta', () => {
     expect(r2).toEqual({ rotationDeltaDeg: 0, translationDeltaM: 0 });
   });
 
-  // Why this test matters: §11 (a) of the tracking-quality plan requires
-  // matrixDelta to agree numerically with the gl-matrix-quat reference
-  // kernel the downstream corpus-analysis harness uses
-  // (`computeStabilityDelta`). The §6.1 corpus sweep correlates the
+  // Why this test matters: matrixDelta must agree numerically with the
+  // gl-matrix-quat reference kernel the downstream corpus-analysis harness
+  // uses (`computeStabilityDelta`). The corpus sweep correlates the
   // AppFramework's runtime convergence score with the harness's hindsight
   // error — both must use the same numeric definition or the correlation
   // is meaningless. The reference kernel below mirrors
@@ -252,7 +250,7 @@ describe('matrixDelta', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.1 convergence
+// Convergence
 // ---------------------------------------------------------------------------
 
 describe('computeConvergence', () => {
@@ -346,7 +344,7 @@ describe('computeConvergence', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.2 residual consensus
+// Residual consensus
 // ---------------------------------------------------------------------------
 
 describe('computeResidualConsensus', () => {
@@ -392,7 +390,7 @@ describe('computeResidualConsensus', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.4 GPS-accuracy budget
+// GPS-accuracy budget
 // ---------------------------------------------------------------------------
 
 describe('computeGpsAccuracy', () => {
@@ -420,7 +418,7 @@ describe('computeGpsAccuracy', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.5 coverage
+// Coverage
 // ---------------------------------------------------------------------------
 
 describe('computeCoverage', () => {
@@ -458,11 +456,11 @@ describe('computeCoverage', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.3 compass / heading
+// Compass / heading
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// §4.6 GPS-vs-fused divergence
+// GPS-vs-fused divergence
 // ---------------------------------------------------------------------------
 
 describe('computeGpsVsFusedDivergence', () => {
@@ -608,7 +606,7 @@ describe('computeTrackingQualityReport', () => {
     expect(report.state).toBe('ok');
   });
 
-  // Anti-validation §6: bad GPS + stable matrix must NOT report 1.0.
+  // Anti-validation: bad GPS + stable matrix must NOT report 1.0.
   it('anti-validation: bad GPS pulls confidence down even with stable matrix', () => {
     const odom: Vector3[] = [];
     for (let i = 0; i <= 20; i++) odom.push([i, 0, 0]);
@@ -634,7 +632,7 @@ describe('computeTrackingQualityReport', () => {
     expect(report.state).toBe('degraded');
   });
 
-  // Anti-validation §6: standing still must NOT report 'ok'.
+  // Anti-validation: standing still must NOT report 'ok'.
   it('anti-validation: standing still keeps state in warming-up', () => {
     const odom: Vector3[] = Array.from({ length: 60 }, () => [0, 0, 0]);
     const gpsPts = Array.from({ length: 60 }, (_, i) => gps(i, 0, 0, 2));
@@ -651,7 +649,7 @@ describe('computeTrackingQualityReport', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Option forwarding from the aggregator to the §4.1 helpers
+// Option forwarding from the aggregator to the convergence helpers
 // ---------------------------------------------------------------------------
 
 describe('computeTrackingQualityReport — threshold forwarding', () => {
@@ -723,15 +721,15 @@ describe('computeTrackingQualityReport — threshold forwarding', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §4.8b — EMA-smoothed convergence sub-score (Finding 4)
+// EMA-smoothed convergence sub-score
 // ---------------------------------------------------------------------------
 
-describe('EMA-smoothed convergence (Finding 4)', () => {
-  // Why these tests matter: §4.8b adds exponential smoothing on top of
+describe('EMA-smoothed convergence', () => {
+  // Why these tests matter: the sub-score adds exponential smoothing on top of
   // computeConvergence so single-frame matrix coincidences do not flash the
   // HUD between high and low confidence. The smoothed value is what feeds
   // subScores.convergence; computeConvergence itself stays raw because the
-  // §6.1 investigation harness wants the un-smoothed signal.
+  // corpus investigation harness wants the un-smoothed signal.
 
   // Build a snapshot pair whose deltas drive convergence to a specific raw
   // score. We use a tiny rotation (small angle around Y) to make the math
@@ -1119,10 +1117,10 @@ describe('createTrackingQualityListenerMiddleware', () => {
     expect(reportRefChanges).toBe(0);
   });
 
-  // Why this test matters: E-1 (2026-07-10 quality review) skips the
-  // per-frame report recompute when the tracking phase is unchanged. The
-  // skip must NOT swallow the first pose frame after a reset — the HUD
-  // would otherwise show no report until the next GPS event (~1 s).
+  // Why this test matters: the listener skips the per-frame report recompute
+  // when the tracking phase is unchanged. The skip must NOT swallow the first
+  // pose frame after a reset - the HUD would otherwise show no report until the
+  // next GPS event (~1 s).
   it('recomputes the report on the first pose frame after a session reset', () => {
     const store = makeListenerStore(snapshotGpsAfter(null, [], []));
     store.dispatch(
@@ -1168,14 +1166,14 @@ describe('createTrackingQualityListenerMiddleware', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §11 (d) — corpus-derived defaults regression test
+// Corpus-derived defaults regression test
 // ---------------------------------------------------------------------------
 
-// Why this test matters: the §6.1 parameter sweep (§11 (c)) derived these
+// Why this test matters: the corpus parameter sweep derived these
 // values from the TestDataJs corpus. Changing them without re-running the
 // sweep risks silently degrading the tracking-quality signal. If this test
-// fails, re-run the §6.1 sweep and update both the defaults and this test.
-describe('§11 (d) corpus-derived defaults', () => {
+// fails, re-run the corpus sweep and update both the defaults and this test.
+describe('corpus-derived defaults', () => {
   it('matrixHistorySize, residualWindowSize, and gpsAccuracyWindowSize match corpus results', () => {
     expect(DEFAULT_TRACKING_QUALITY_OPTIONS.matrixHistorySize).toBe(5);
     expect(DEFAULT_TRACKING_QUALITY_OPTIONS.residualWindowSize).toBe(16);
@@ -1198,10 +1196,10 @@ describe('§11 (d) corpus-derived defaults', () => {
 });
 
 // ---------------------------------------------------------------------------
-// §11 (f) — §4.8 hysteresis (degradedHoldoff)
+// Hysteresis (degradedHoldoff)
 // ---------------------------------------------------------------------------
 
-describe('§4.8 hysteresis (degradedHoldoff)', () => {
+describe('hysteresis (degradedHoldoff)', () => {
   function makeHysteresisStore(holdoff = 3) {
     const gpsDataReducer = (
       state: ListenerHarnessState['gpsData'] = {
@@ -1324,7 +1322,7 @@ describe('§4.8 hysteresis (degradedHoldoff)', () => {
   });
 
   // Why this test matters: recovery from degraded to ok must be immediate
-  // per §4.8 — the user should see improvement as soon as it happens.
+  // so the user sees improvement as soon as it happens.
   it('recovery from degraded to ok is immediate', () => {
     const store = makeHysteresisStore(3);
     store.dispatch(
@@ -1390,14 +1388,13 @@ describe('§4.8 hysteresis (degradedHoldoff)', () => {
   });
 });
 
-// Why (core 1.26; Tour Viewer authoring plan 2026-09-28-0953 D18): the
-// viewer sends its code votes, and each device fix together with its
-// keep-alive ring, as ONE `recordGpsEventBatch` - one solve. The listener
-// knew only `recordGpsEvent`, so a session fed by batches never pushed an
-// alignment snapshot nor recomputed the report on them: the tracking phase a
-// visitor's placement waits for (`isPlacementReady`) would freeze at whatever
-// the last single fix left (M2e/M2f milestone review #5). Driven through the
-// REAL store and the batch action as the framework re-exports it.
+// Why (core 1.26): the viewer sends its code votes, and each device fix
+// together with its keep-alive ring, as ONE `recordGpsEventBatch` - one solve.
+// The listener knew only `recordGpsEvent`, so a session fed by batches never
+// pushed an alignment snapshot nor recomputed the report on them: the tracking
+// phase a visitor's placement waits for (`isPlacementReady`) would freeze at
+// whatever the last single fix left. Driven through the REAL store and the
+// batch action as the framework re-exports it.
 describe('the listener on a recordGpsEventBatch (core 1.26)', () => {
   const fixAt = (i: number) => ({
     odomPosition: [i * 2, 0, -i] as Vector3,

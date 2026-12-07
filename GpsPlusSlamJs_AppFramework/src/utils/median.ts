@@ -65,7 +65,7 @@ export function lowerMedian(values: readonly number[]): number {
  * cross-checked against each other in
  * the private investigation package
  * — the only package that may reach the core's internals; this one may not
- * (IP-protection audit §9).
+ * (IP protection).
  *
  * They agree on every well-formed input and differ on four degenerate ones
  * (empty input, a negative weight, a NaN weight, a NaN value), because this is

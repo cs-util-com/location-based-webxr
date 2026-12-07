@@ -179,7 +179,7 @@ describe('Recording Coordinator', () => {
 
     /**
      * Why this test matters:
-     * Weight computation belongs in the core library (IP protection §3.2).
+     * Weight computation belongs in the core library (IP protection).
      * The framework no longer passes weight at all — it's computed by the reducer.
      */
     it('does not set weight (core library computes it in reducer)', () => {
@@ -221,7 +221,6 @@ describe('Recording Coordinator', () => {
      * GPS heading, speed, and altitudeAccuracy are raw sensor fields that should
      * be preserved in the recording for diagnostic analysis and future algorithmic
      * use (e.g. filtering stationary noise via speed, altitude weighting).
-     * Identified as dropped raw fields by the raw data fidelity audit.
      */
     it('preserves GPS heading, speed, and altitudeAccuracy when available', () => {
       const gpsPosition: GpsPosition = {
@@ -551,12 +550,12 @@ describe('Recording Coordinator', () => {
     });
 
     /**
-     * Why this test matters (Tour Viewer authoring plan 2026-09-28-0953,
-     * D18): an app that sends other observations WITH a device fix in one
-     * solve - the viewer's keep-alive ring, as one `recordGpsEventBatch` -
-     * must receive the built fix instead of it being dispatched alone. The
-     * zero is still set first, so the app's router dispatches into a store
-     * that can take it; nothing else is dispatched for the fix.
+     * Why this test matters: an app that sends other observations WITH a device
+     * fix in one solve - the viewer's keep-alive ring, as one
+     * `recordGpsEventBatch` - must receive the built fix instead of it being
+     * dispatched alone. The zero is still set first, so the app's router
+     * dispatches into a store that can take it; nothing else is dispatched for
+     * the fix.
      */
     it('hands the built fix to `recordFix` instead of dispatching it, after setting the zero', () => {
       store.dispatch(

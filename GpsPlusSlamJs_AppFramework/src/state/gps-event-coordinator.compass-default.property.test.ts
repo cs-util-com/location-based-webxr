@@ -1,6 +1,6 @@
 /**
  * Property: the default compass start happens exactly when a fix arrives
- * while recording, and at most once per handler (D30, 2026-10-02).
+ * while recording, and at most once per handler.
  *
  * Why this test matters:
  * The example tests pin single sequences. The invariant that keeps the

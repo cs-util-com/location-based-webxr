@@ -3,8 +3,7 @@
  *
  * Turns the latest AR camera rotation into an absolute compass bearing (degrees
  * clockwise from geographic North) so the live/replay map overlay can draw a
- * thin view-direction line from the user-position dot. See Finding 2 of
- * the map rings transparency and view direction user feedback.
+ * thin view-direction line from the user-position dot.
  *
  * Why this lives in the app-framework (NOT the library's `orientation-heading.ts`):
  * that library module is the MAGNETIC path — its bearings come from the

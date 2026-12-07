@@ -3,9 +3,8 @@
 ## Purpose
 
 The framework's one nearest-rank percentile, beside the median
-family in `median.ts`. Created on 2026-10-03 for the globe frame recorder
-(the globe zoom frame hitches performance plan,
-PERF-0 and review Minor 9), folding three private copies:
+family in `median.ts`. Created on 2026-10-03 for the globe frame recorder,
+folding three private copies:
 
 - `ar/sun-check.ts` (the Mark's 80th-percentile spread);
 - OsmDemo's `createFrameTimes` (now `utils/frame-times.ts`);

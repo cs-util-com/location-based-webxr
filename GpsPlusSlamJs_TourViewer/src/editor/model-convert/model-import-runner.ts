@@ -18,9 +18,11 @@
  *   makes the first, and each other is queued as an import of its own.
  * - The pictures a drop held back for its models (`ImportPlan.held`) go
  *   to the drop's `release` once each of its models was added or removed,
- *   less those a model carries. A loose part (a `.bin`, a picture kind a
- *   tour does not show) no model of the drop used is named then, once, in
- *   a note on the drop's last loose model added and still on the shelf
+ *   less those a model names (carried, or left out with a note on its
+ *   card, which is then that picture's one message). A loose part (a
+ *   `.bin`, a picture kind a tour does not show) no model of the drop
+ *   named is named then, once, in a note on the drop's last loose model
+ *   added and still on the shelf
  *   (a zip's model never takes a loose part): each loose model is handed all
  *   the drop's parts, so only the whole drop can tell.
  *
@@ -69,7 +71,7 @@ interface ImportGroup {
   readonly files: readonly File[];
   readonly plan: Pick<ImportPlan, "imports" | "held">;
   readonly deliver: ImportDelivery;
-  /** The held pictures no model of the drop carries, once its models
+  /** The held pictures no loose model of the drop names, once its models
    *  are done: they go on as files of their own. */
   readonly release: (pictures: readonly File[]) => void;
 }
@@ -104,7 +106,8 @@ interface Group {
   readonly release: (pictures: readonly File[]) => void;
   /** Its imports not yet added or removed. */
   readonly open: Set<string>;
-  /** The file names its added models carry. */
+  /** The file names its added loose models name (`conversion.used`);
+   *  a zip's model never takes a loose file, so its names are not here. */
   readonly used: Set<string>;
   /** Its loose parts that are no picture: named once its models are
    *  done, when none used them. */
@@ -326,8 +329,12 @@ export function createModelImportRunner(
       delivering = null;
       if (closed) return;
       if (result.kind === "added") {
-        for (const name of outcome.conversion?.used ?? []) {
-          job.group.used.add(name);
+        // A zip's paths are no loose file's: a loose photo of the same
+        // name as a picture the zip carries is still released.
+        if (job.payload.format === "gltf") {
+          for (const name of outcome.conversion?.used ?? []) {
+            job.group.used.add(name);
+          }
         }
         store.dispatch(act.importRemoved({ id: job.id }));
         store.dispatch(

@@ -3,7 +3,7 @@
 - Purpose: open the browser's persistent OSM tile store (the OPFS `osm`
   directory every reader and writer of the cache shares), or answer
   `undefined` when there is none. Moved here from OsmDemo's
-  `osm-tile-cache.ts` on 2026-10-06 (globe city plan 2026-10-05-0040 §14):
+  `osm-tile-cache.ts`:
   OsmDemo's worker, the globe's arrival prefetch and the globe's city all
   open it, and storage glue three callers share belongs beside the store.
 - Public API:

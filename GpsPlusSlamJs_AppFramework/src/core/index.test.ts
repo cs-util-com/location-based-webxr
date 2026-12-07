@@ -7,8 +7,6 @@
  * one of the re-exports, app code (and the lint rule banning direct
  * `gps-plus-slam-js` imports in apps) would catch it eventually — but this
  * test catches it at framework build time, with a clear failure message.
- *
- * See: 2026-05-01-app-single-package-dep-analysis.md §2.4
  */
 
 import { describe, it, expect } from 'vitest';

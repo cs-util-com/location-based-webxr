@@ -8,9 +8,8 @@ reads (`__BUILD_COMMIT__`, `__BUILD_TIME__`, `__APP_VERSION__`,
 `__LIB_VERSION__`, `__FW_VERSION__`). One copy for every app that stamps its
 recordings: the RecorderApp (`config/vite.config.ts`) and the Tour
 Viewer (`vite.config.ts`) import it by relative path. It moved out of the
-Recorder's Vite config on 2026-09-28, when the Tour Viewer's troubleshooting
-recording needed the same stamp (authoring recording plan 2026-09-28-0953,
-§7a finding 2).
+Recorder's Vite config when the Tour Viewer's troubleshooting recording
+needed the same stamp.
 
 Node-only and build-time: it reads git and the file system, so it lives in
 `scripts/` (not in `src/`, whose `dist` is browser code) and is not published

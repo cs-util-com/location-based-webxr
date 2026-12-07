@@ -13,15 +13,15 @@
  * result over the hosted file, and an old zip handed back as "rebuilt"
  * would lose the measuring session silently.
  *
- * Two rules from the M1 review of the guided-setup plan:
+ * Two rules:
  * - Carried entries are read into BLOBS, not `Uint8Array`s: a browser keeps
  *   Blobs off the JS heap, so the peak cost is the output archive, not the
- *   input twice over (review #1; a recorder zip is hundreds of photos).
- * - An archive that opened is re-emitted as it is, whatever its entry
- *   names (review #2): a duplicate name or a `./` segment in a hosted zip
- *   is not the creator's fault, and a rebuild that refused it would
- *   dead-end the setup. Duplicate names in the input collapse to the LAST
- *   occurrence, which is what readers resolve.
+ *   input twice over (a recorder zip is hundreds of photos).
+ * - An archive that opened is re-emitted as it is, whatever its entry names: a
+ *   duplicate name or a `./` segment in a hosted zip is not the creator's
+ *   fault, and a rebuild that refused it would dead-end the setup. Duplicate
+ *   names in the input collapse to the LAST occurrence, which is what readers
+ *   resolve.
  * - New entries are validated, but under the ARCHIVE'S OWN convention: in
  *   a zip whose entries carry a leading `./`, a new path with that prefix
  *   is following the archive rather than inventing a traversal segment, so
@@ -119,7 +119,7 @@ export interface RebuildZipOptions {
   onProgress?: (done: number, total: number) => void;
   /**
    * Archive paths to leave OUT of the output (a deleted photo's
-   * `content/<id>.jpg`, Tour Viewer authoring plan 2026-09-28-0953 M4).
+   * `content/<id>.jpg`).
    * Matched under the archive's own `./` convention, like a replacement;
    * a path the archive does not carry is ignored (removing what is not
    * there is not a failure). A path that is also among the new entries is

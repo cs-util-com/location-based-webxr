@@ -336,6 +336,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `acquireCameraTexture(...)` — Raw WebXR camera texture access.
   - `ImageQualityGate`, `sharpnessScore`, `highFrequencyEnergyRatio`, `meanLuminance`, `rgbaToGrayscale` — Pure blur/blackness metrics plus the drop/retry verdict policy.
   - `createCaptureFailureTracker(config)` — Warn when capture failures cross a threshold.
+  - EXPERIMENTAL burst photo merge, deep imports only and not covered by semver: `…/ar/experimental-burst-photo/burst-image`, `…/burst-pipeline` (`mergeBurst`) and `…/burst-pose-seed` (`transformFromPoses`). Its phase correlation and `highFrequencyEnergyRatio` share one radix-2 FFT, `src/ar/fft2d.ts` (internal, not part of the API).
 - **Depth & occupancy**
   - `DepthSampler` — Depth buffer sampling with configurable grids.
   - `startDepthCapture()` / `stopDepthCapture()` / `getDepthSampleCount()` — Depth capture lifecycle.

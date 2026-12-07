@@ -92,7 +92,7 @@ export interface QrDetectionEntry {
    * `ar/depth-sampler.ts`) and the size as-of join pairs this with the depth
    * sample whose timestamp is `≤` this one (`ar/qr/qr-derived-pose`). A relative
    * `performance.now()` stamp (~1e5) never satisfies that join, so the size — and
-   * the debug cube — never resolve. See the recorder live-QR plan open topic A.
+   * the debug cube — never resolve.
    */
   timestamp: number;
 
@@ -101,7 +101,7 @@ export interface QrDetectionEntry {
   // from these on read (see `selectSolvedQrPose` → `ar/qr/qr-derived-pose.ts`). A
   // RAW producer (the Recorder) records ONLY these — the recording stays
   // algorithm-agnostic / re-testable. OPTIONAL because the legacy geo/demo
-  // producer still records the solved pose below instead. See plan §3 / D-A.
+  // producer still records the solved pose below instead.
   /** The 4 detected corners in detector-buffer PIXELS, order TL,TR,BR,BL. */
   corners?: readonly Point2[];
   /** Capturing camera pose in raw-WebXR/odom space (PnP camera-relative base). */
@@ -140,7 +140,7 @@ export interface QrDetectionEntry {
   /**
    * Where the corner order came from (`QrDetection.orderSource`), when the
    * producer says; the fused window ignores a `native` entry of a code
-   * whose order is known (QR near-frontal pose plan §54-§55).
+   * whose order is known.
    */
   orderSource?: CornerOrderSource;
 }
@@ -160,8 +160,8 @@ export interface QrDetectedState {
    * The current tracking-frame epoch: 0 at start, one more after every
    * odometry restart or loop closure (see {@link isQrFrameChangeAction}).
    * Detections from different epochs live in different coordinate frames
-   * and must not be combined (QR near-frontal pose plan §16 #4). Absent
-   * (state built or persisted before M3b b2) reads as 0.
+   * and must not be combined. Absent (state built or persisted before
+   * the epoch existed) reads as 0.
    */
   frameEpoch?: number;
   /** Markers keyed by decoded payload. */
@@ -188,11 +188,10 @@ const initialState: QrDetectedState = {
  * dispatched after a restart into the store the session's phase
  * subscription watches), or this slice's own `qrFrameChanged`.
  *
- * Which apps deliver a signal (QR near-frontal pose plan §22, §24): the
- * TourViewer does (its AR store is the tracking store); the recorder does
- * since the rebind fix (the session's phase subscription moves with a
- * store rebind, plan §24); the QR demo dispatches `qrFrameChanged` from its
- * `onFrameChanged` hook (b5).
+ * Which apps deliver a signal: the TourViewer does (its AR store is the
+ * tracking store); the recorder does (the session's phase subscription
+ * moves with a store rebind); the QR demo dispatches `qrFrameChanged` from
+ * its `onFrameChanged` hook.
  *
  * One restart can arrive as two of these in the same store; the epoch then
  * moves twice with no detection in between, which partitions the detections
@@ -411,10 +410,9 @@ export function selectQrSize(
  * resolveSizeM: (text) => selectResolvedQrSizeM(store.getState(), text),
  * ```
  *
- * Per the Note 3 decision (confirmed) a reliably-estimated *measured* size
- * drives the vote under the *same* gate as an authored size — no extra
- * size-specific bar — because the §7 occupancy + reprojection + outlier-rejection
- * backstops already bound a bad read.
+ * A reliably-estimated *measured* size drives the vote under the *same* gate as
+ * an authored size - no extra size-specific bar, because the occupancy +
+ * reprojection + outlier-rejection backstops already bound a bad read.
  */
 export function selectResolvedQrSizeM(
   state: RootWithQrDetected,
@@ -476,8 +474,8 @@ export function selectQrPoseStability(
  * latest pose (which stays available via {@link selectLatestQrDetection} for
  * scanning feedback / overlay persistence across misses). The TourViewer
  * and the QR demo use the FUSED pose instead (`createFusedQrPoseSource`
- * over {@link selectQrFusedEntries}; QR near-frontal pose plan §60), and so
- * do the recorder's votes since b6a (§71); no app wires this average today.
+ * over {@link selectQrFusedEntries}), and so do the recorder's votes; no
+ * app wires this average today.
  *
  * ```ts
  * resolveStablePose: (text) => selectStableQrPose(store.getState(), text),

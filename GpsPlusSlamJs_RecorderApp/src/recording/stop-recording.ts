@@ -177,6 +177,8 @@ export function stopLiveFeeds(
   // writes next, so the note is in the zip.
   runtime.perfSamples?.finish();
   runtime.perfSamples = null;
+  runtime.revisitNotes?.finish();
+  runtime.revisitNotes = null;
   stopImageCapture();
   // Tear down the off-thread quality analyzer (worker) for this recording
   // and clear the injected callback so the next recording starts clean.

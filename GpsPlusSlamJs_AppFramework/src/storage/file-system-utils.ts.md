@@ -32,7 +32,7 @@ for the first million actions — that is what lets readers enumerate a session'
 
 `'images'` and `'frames'`. `images/` is canonical since 2026-06 — chosen so an
 exported ZIP is a textbook COLMAP tree (`images/frame-NNNNNN.jpg` beside
-`sparse/0/`). See the COLMAP export plan, Q5.
+`sparse/0/`).
 
 ## Invariants & assumptions
 

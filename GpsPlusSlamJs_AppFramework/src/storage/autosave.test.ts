@@ -11,12 +11,11 @@ import {
 } from './autosave.js';
 
 /**
- * Why these tests matter (M6 E2b-2, the E2b plan review #3, #7, #11): the
- * editor writes the creator's file by itself. A save that starts while a
- * delete can still be undone ends that undo; two saves at once race on one
- * file; a save that fails and is retried on every change is a write loop
- * against a file that refuses it; a delay that waits for quiet starves a
- * creator who never stops. Each is pinned here on fake timers.
+ * Why these tests matter: the editor writes the creator's file by itself. A
+ * save that starts while a delete can still be undone ends that undo; two saves
+ * at once race on one file; a save that fails and is retried on every change is
+ * a write loop against a file that refuses it; a delay that waits for quiet
+ * starves a creator who never stops. Each is pinned here on fake timers.
  */
 
 /** A page stand-in: a version counter for the edits, one for the file. */

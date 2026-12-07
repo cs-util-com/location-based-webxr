@@ -1,6 +1,5 @@
 /**
- * Tasks run one after another PER KEY, in the order they were queued
- * (authoring plan 2026-09-28-0953, M4 review #7; M2c review #7).
+ * Tasks run one after another PER KEY, in the order they were queued.
  *
  * The draft writes a file per object, and nothing awaited them: a
  * placement's write could land AFTER the delete a quick tap issued a moment

@@ -1,8 +1,7 @@
 /**
- * One synthetic walk, measured (QR near-frontal pose plan 2026-09-23-2314,
- * M0): render each step, decode it with zxing, and score today's raw and
- * stable poses and the multi-view prototype's variants against the truth.
- * Test-only. See qr-walk-measurement.ts.md.
+ * One synthetic walk, measured: render each step, decode it with zxing, and
+ * score today's raw and stable poses and the multi-view prototype's variants
+ * against the truth. Test-only. See qr-walk-measurement.ts.md.
  */
 
 import type { Pose } from '../ar/qr/qr-pose';
@@ -36,7 +35,7 @@ import { solveQrPoseMultiView } from '../ar/qr/qr-multi-view-pose';
 const PAYLOAD =
   'https://gps-plus-slam.csutil.workers.dev/tour/?t=S/k7Qm2xPz9LbV4nRw8TcY3hFd6JsA1eGu5oKi0MNq';
 const SIZE_M = 0.16;
-/** The owner's phone, folded (QR summary §4a); fovY is an assumption. */
+/** The test phone, folded; fovY is an assumption. */
 const PHONE = { width: 439, height: 1024, fovYDeg: 64 };
 const ALL_VARIANTS: MultiViewVariant[] = [
   'rotSharedFixedT',
@@ -102,7 +101,7 @@ export interface WalkRow {
    * The production solve's fit statistic (the MEDIAN of the used views'
    * own corner errors, px; Infinity without a solve) and its view count:
    * what the fused window's gate judges, so a sweep can replay the gate
-   * for any threshold (M3b b1, plan §19).
+   * for any threshold.
    */
   prodFitPx: number;
   prodViews: number;
@@ -234,9 +233,9 @@ function distinctStarts(starts: readonly Pose[]): Pose[] {
 /**
  * The code's world position that best fits `view`'s corners for a GIVEN code
  * rotation: least squares on the corners' viewing rays (each ray's
- * perpendicular residual is linear in the position). The position re-fit
- * spike (plan §12, §14): one pass of re-fitting the positions to the joint
- * rotation before solving again.
+ * perpendicular residual is linear in the position). The position re-fit spike:
+ * one pass of re-fitting the positions to the joint rotation before solving
+ * again.
  */
 function refitPosition(
   view: ViewObservation,

@@ -1,7 +1,6 @@
 /**
  * The hitch attribution join: which events are over-represented in slow
- * frames (globe zoom performance plan 2026-10-03-2017, §4.1 "Attribution
- * rule", review Major 5; PERF-0).
+ * frames.
  *
  * Streaming and constant-memory per event kind: a run of 26,000 frames
  * keeps only the last `max(lag)` frames' events and a table of counts, so
@@ -12,9 +11,9 @@
 
 import { FRAME_HITCH_THRESHOLDS_MS } from './frame-histogram.js';
 
-/** The `k` values every verdict is swept over (plan §4.3). */
+/** The `k` values every verdict is swept over. */
 export const ATTRIBUTION_KS: readonly number[] = [3, 5, 10];
-/** The lag windows, in frames after the event, swept (plan §4.3). */
+/** The lag windows, in frames after the event, swept. */
 export const ATTRIBUTION_LAGS: readonly number[] = [0, 1, 2];
 /** A cause needs at least this many hitch frames: two coincidences never make a cause. */
 export const ATTRIBUTION_MIN_HITCH_FRAMES = 5;

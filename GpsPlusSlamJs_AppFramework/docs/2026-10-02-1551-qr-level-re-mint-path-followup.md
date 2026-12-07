@@ -5,8 +5,7 @@ review of the Recorder code-heading fix (finding G1).
 
 ## What changed, and what it does not reach
 
-The owner's decision D28 (Tour Viewer authoring plan, §6, superseding DEC-3
-of the Recorder QR plan) composes a code's rotation AND position through the
+The mint composes a code's rotation AND position through the
 alignment as it stands when the code is saved, not through each sighting's
 own snapshot. A code scanned as a recording started was minted 72 degrees off
 p50 before (89 degrees in the M3a measurement); see
@@ -57,5 +56,3 @@ discussion of a moved code applies).
 - `../CHANGELOG.md` (Unreleased, Fixed: the mint entry names this limit).
 - `2026-10-02-1552-qr-mint-yaw-observability-floor-followup.md` (the other
   follow-up from the same review).
-- the tour viewer authoring recording anchoring and editing plan
-  §6 D28 (in the private repo).

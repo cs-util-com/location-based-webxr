@@ -62,5 +62,4 @@ Indirect coverage: `opfs-storage.test.ts` (three call sites), and the recorder's
 Listed explicitly in `config/tsdown.config.ts`. The recorder deep-imports
 `gps-plus-slam-app-framework/storage/write-file-or-abort`, and a module missing
 from that entry list is invisible to unit tests and typecheck (vitest resolves
-the workspace link to source) but 404s in a real browser. See
-`2026-04-29-recorder-e2e-import-resolution-failure.md`.
+the workspace link to source) but 404s in a real browser.

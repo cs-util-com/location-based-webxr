@@ -1,6 +1,5 @@
 /**
- * Tests for the owner's frame target (DEC-PERF-3, globe zoom performance
- * plan 2026-10-03-2017 §12).
+ * Tests for the frame target.
  *
  * Why this file matters: the page prints PASS or FAIL from this check, and
  * the owner decides whether PERF-2's fixes are enough from that word. The

@@ -82,8 +82,7 @@ export interface OpenRemoteArchiveOptions {
    * fails the open with the rejection. A copy served FROM the store is not
    * passed here: it was accepted when it was stored, and a consumer that
    * needs to re-check an older copy does so itself. The Tour Viewer checks a
-   * signed tour as a whole here, so a copy that fails is never cached (tour
-   * kit plan K1, §8 D3).
+   * signed tour as a whole here, so a copy that fails is never cached.
    */
   acceptLocalCopy?: (blob: Blob) => Promise<void>;
   /** Whether the browser reports a network (`navigator.onLine`), asked only

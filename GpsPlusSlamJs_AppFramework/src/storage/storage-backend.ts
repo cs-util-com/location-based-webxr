@@ -5,8 +5,6 @@
  * Decouples the store from the concrete OPFS implementation, enabling clean
  * testing (NullStorageBackend), replay mode, and composable backends
  * (e.g. ScenarioWrappingStorageBackend layering scenarios on top).
- *
- * See also: Finding F2 in docs/2026-02-15-replay-integration-test-review.md
  */
 
 import type { SessionMetadata } from './opfs-storage';

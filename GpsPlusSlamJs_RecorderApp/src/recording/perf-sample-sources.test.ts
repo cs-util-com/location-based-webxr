@@ -21,7 +21,9 @@ vi.mock('../state/occupancy-grid-provider', () => ({
 
 import type { XrFrameUpdate } from 'gps-plus-slam-app-framework/ar/xr-frame-loop';
 import {
+  createBatteryReader,
   readBrowserHeap,
+  readClockSkewMs,
   readRecorderSceneCounts,
   readRenderStats,
   wirePerfSampleFrames,
@@ -106,5 +108,47 @@ describe('wirePerfSampleFrames', () => {
     expect(() => tick(0.016)).not.toThrow();
     dispose();
     expect(unregister).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('readClockSkewMs', () => {
+  // Why: the capture clock and Date.now() part when the wall clock steps;
+  // the skew is what tells a recording's two time bases apart.
+  it('is Date.now() minus the capture clock', () => {
+    expect(
+      readClockSkewMs({ timeOrigin: 1_000, now: () => 500 }, () => 1_600)
+    ).toBe(100);
+    expect(readClockSkewMs(undefined, () => 1)).toBeNull();
+  });
+});
+
+describe('createBatteryReader', () => {
+  // Why: the browser answers the battery asynchronously or not at all;
+  // until it has answered, and where it never does, the sample says null.
+  it('reads the battery once the browser answered, null before and without', async () => {
+    const battery = { level: 0.5, charging: true };
+    let answer: (b: typeof battery) => void = () => {};
+    const read = createBatteryReader({
+      getBattery: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    expect(read()).toBeNull();
+    answer(battery);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(read()).toEqual({ level: 0.5, charging: true });
+    // It is the live object: a later level is read as it is then.
+    battery.level = 0.4;
+    expect(read()).toEqual({ level: 0.4, charging: true });
+
+    expect(createBatteryReader({})()).toBeNull();
+    expect(createBatteryReader(undefined)()).toBeNull();
+    const refused = createBatteryReader({
+      getBattery: () => Promise.reject(new Error('no')),
+    });
+    await Promise.resolve();
+    expect(refused()).toBeNull();
   });
 });

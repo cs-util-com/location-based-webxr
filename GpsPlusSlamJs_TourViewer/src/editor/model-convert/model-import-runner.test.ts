@@ -11,7 +11,10 @@
  */
 import { configureStore } from "@reduxjs/toolkit";
 import { createSlamAppStore } from "gps-plus-slam-app-framework/state";
-import { NullStorageBackend } from "gps-plus-slam-app-framework/storage";
+import {
+  NullStorageBackend,
+  packFilesAsZip,
+} from "gps-plus-slam-app-framework/storage";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,12 +28,15 @@ import {
   assetShelfReducer,
   selectShelfRows,
 } from "../asset-shelf/asset-shelf-slice.js";
+import { OPTIMIZER_SETTINGS } from "../asset-shelf/optimizer-settings.js";
+import { jpegHeader } from "../asset-shelf/test-support/glb-fixtures.js";
 import { tourOf } from "../../test-support/tour-of.js";
 import {
   tourDocumentActions as doc,
   tourDocumentReducer,
 } from "../../tour-document.js";
 import { planImport } from "./import-plan.js";
+import { convertImport } from "./import-step.js";
 import {
   createModelImportRunner,
   type ImportDelivery,
@@ -102,7 +108,28 @@ const entryId = (n: number) => `${n}`.padStart(64, "0");
 const notesOf = (t: ReturnType<typeof setup>, n: number) =>
   t.store.getState().assetShelf.entries[entryId(n)]?.madeFrom?.notes;
 
-function setup(listModels?: (zip: Blob) => Promise<readonly string[]>) {
+/** A host that runs the real converter step (`import-step.ts`) in this
+ *  thread, for a drop followed from its files to its messages. */
+const stepHost: OptimizerHost = {
+  run: async (_kind, payload, _settings, control) => {
+    const answer = await convertImport(payload, OPTIMIZER_SETTINGS, control);
+    if (answer.type === "kept") return { kind: "kept", reason: answer.reason };
+    return {
+      kind: "optimized",
+      blob: answer.blob,
+      extension: answer.extension,
+      ...(answer.conversion === undefined
+        ? {}
+        : { conversion: answer.conversion }),
+    };
+  },
+  close: () => undefined,
+};
+
+function setup(
+  listModels?: (zip: Blob) => Promise<readonly string[]>,
+  realHost?: OptimizerHost,
+) {
   const store = configureStore({
     reducer: {
       assetShelf: assetShelfReducer,
@@ -132,7 +159,7 @@ function setup(listModels?: (zip: Blob) => Promise<readonly string[]>) {
   const released: File[][] = [];
   const runner = createModelImportRunner({
     store,
-    host,
+    host: realHost ?? host,
     ...(listModels === undefined ? {} : { listModels }),
   });
   /** Drops `files` as one group. */
@@ -484,6 +511,82 @@ describe("the model import runner", () => {
     await t.settle();
     t.runner.remove(third!);
     expect(notesOf(t, 1)).toEqual([note.unusedFiles(["stray.bin"])]);
+  });
+
+  // Why: a picture the model names and the conversion left out (its
+  // metadata could not be taken out, or a tour cannot show its kind) is
+  // not unused. The left-out note on the model's card already says what
+  // to do; naming it "not used" as well, or handing it on to be added on
+  // its own (where the same check refuses it again), gave the creator two
+  // or three messages about one file that contradict each other.
+  it("says once, with the left-out note only, that a picture the model names was left out", async () => {
+    const t = setup(undefined, stepHost);
+    const gltf = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "cut.jpg" }, { uri: "wood.bmp" }],
+    });
+    // A copy, so the File gets an ArrayBuffer-backed part.
+    const cut = new Uint8Array(
+      jpegHeader().subarray(0, jpegHeader().length - 2),
+    );
+    const bmp = Uint8Array.of(0x42, 0x4d, ...new Uint8Array(30));
+    t.drop([
+      new File([gltf], "model.gltf"),
+      new File([cut], "cut.jpg"),
+      new File([bmp], "wood.bmp"),
+    ]);
+    await vi.waitFor(() => expect(t.delivered).toHaveLength(1));
+    await t.settle();
+    expect(notesOf(t, 1)).toEqual([
+      note.uncheckedPicture("cut.jpg"),
+      note.unsupportedPicture("wood.bmp", "PNG, JPEG, WebP and AVIF"),
+    ]);
+    expect(t.released).toEqual([]);
+  });
+
+  // Why: a GIF is the one kind a .glb cannot carry that a tour shows on
+  // its own. Left out of the model, it must still be added on its own, or
+  // the creator's picture is gone with no message but the model's note.
+  it("adds a GIF the model names and left out on its own, with the left-out note", async () => {
+    const t = setup(undefined, stepHost);
+    const gltf = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "logo.gif" }],
+    });
+    const gif = Uint8Array.of(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0);
+    t.drop([new File([gltf], "model.gltf"), new File([gif], "logo.gif")]);
+    await vi.waitFor(() => expect(t.delivered).toHaveLength(1));
+    await t.settle();
+    expect(notesOf(t, 1)).toEqual([
+      note.unsupportedPicture("logo.gif", "PNG, JPEG, WebP and AVIF"),
+    ]);
+    expect(t.released.map((p) => p.map((f) => f.name))).toEqual([["logo.gif"]]);
+  });
+
+  // Why: a zip's model never takes a loose file, so what it names is no
+  // loose picture's business. A zip naming its own cut.jpg once kept a
+  // loose cut.jpg of the same drop from being added: the photo was never
+  // released, never added and never mentioned.
+  it("adds a loose picture on its own though a zip's model names one of the same name", async () => {
+    const t = setup(undefined, stepHost);
+    const bust = JSON.stringify({
+      asset: { version: "2.0" },
+      images: [{ uri: "cut.jpg" }],
+    });
+    const cut = jpegHeader().subarray(0, jpegHeader().length - 2);
+    const zip = await packFilesAsZip([
+      { path: "bust.gltf", data: bust },
+      { path: "cut.jpg", data: cut },
+    ]);
+    const model = JSON.stringify({ asset: { version: "2.0" } });
+    t.drop([
+      new File([zip], "bust.zip"),
+      new File([model], "model.gltf"),
+      new File([new Uint8Array(jpegHeader())], "cut.jpg"),
+    ]);
+    await vi.waitFor(() => expect(t.delivered).toHaveLength(2));
+    await t.settle();
+    expect(t.released.map((p) => p.map((f) => f.name))).toEqual([["cut.jpg"]]);
   });
 
   it("holds a failed model's pictures until it is removed", async () => {

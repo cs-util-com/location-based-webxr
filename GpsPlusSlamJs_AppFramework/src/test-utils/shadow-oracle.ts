@@ -1,7 +1,7 @@
 /**
- * The analytic shadow oracle (W4 AR shadows plan 2026-09-26-0549, M1): where
- * a directional light's shadow falls, computed exactly, without three.js or a
- * GPU. It is the ground truth the synthetic pixel page (M2) probes against.
+ * The analytic shadow oracle: where a directional light's shadow falls,
+ * computed exactly, without three.js or a GPU. It is the ground truth the
+ * synthetic pixel page probes against.
  *
  * Pure and FRAME-AGNOSTIC like `sun-shadow-rig.ts`: every vector is in the
  * caller's frame with y up, and `sunDir` is the unit vector TOWARD the light.

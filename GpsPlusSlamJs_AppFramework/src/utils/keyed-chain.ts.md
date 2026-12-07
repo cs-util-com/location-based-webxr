@@ -4,8 +4,7 @@
 
 Tasks run one after another PER KEY, in the order they were queued. The
 creator setup queues every draft write through it: one key per tour's
-meta file, one per object id within a tour (authoring plan
-2026-09-28-0953, M4 review #7; the M2c review's filed #7).
+meta file, one per object id within a tour.
 
 Moved from the Tour Viewer's desktop editor together with the other save modules, so other apps can share them; deep import `gps-plus-slam-app-framework/utils/keyed-chain`, not in a barrel. Its users: the Tour Viewer's `creator-draft.ts`, `station-content.ts`, `visitor-stations.ts` and `editor/editor-draft.ts`. The paths named below are the Tour Viewer's.
 

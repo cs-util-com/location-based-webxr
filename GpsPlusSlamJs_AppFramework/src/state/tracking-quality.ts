@@ -2,33 +2,30 @@
  * Tracking-quality reporter — public surface for "how much should the host
  * trust the current GPS↔AR alignment?".
  *
- * Implements Phase A of
- * the tracking quality metrics plan:
+ * Implements these metrics:
  *
- *  - §4.1 matrix-history convergence  → {@link computeConvergence}
- *  - §4.2 per-observation residual    → {@link computeResidualConsensus}
- *  - §4.4 GPS-accuracy budget         → {@link computeGpsAccuracy}
- *  - §4.5 baseline coverage           → {@link computeCoverage}
- *  - §4.6 GPS-vs-fused divergence     → {@link computeGpsVsFusedDivergence}
+ *  - matrix-history convergence       → {@link computeConvergence}
+ *  - per-observation residual         → {@link computeResidualConsensus}
+ *  - GPS-accuracy budget              → {@link computeGpsAccuracy}
+ *  - baseline coverage                → {@link computeCoverage}
+ *  - GPS-vs-fused divergence          → {@link computeGpsVsFusedDivergence}
  *                                       (diagnostic only)
- *  - §4.7 AR tracking phase gate      → handled inside the aggregator
+ *  - AR tracking phase gate           → handled inside the aggregator
  *  - aggregator + state machine       → {@link computeTrackingQualityReport}
  *
- * State placement
- * ---------------
- * The §4.1 ring buffer and the materialised report live in the
- * `trackingQuality` Redux slice (see §5b of the plan). The slice is a
- * normal RTK slice; it is fed by the listener middleware
- * {@link createTrackingQualityListenerMiddleware} which dispatches
- * {@link snapshotPushed} / {@link reportUpdated} / {@link resetTrackingQuality}
- * on the relevant input actions.
+ * State placement --------------- The ring buffer and the materialised report
+ * live in the `trackingQuality` Redux slice. The slice is a normal RTK slice;
+ * it is fed by the listener middleware {@link
+ * createTrackingQualityListenerMiddleware} which dispatches {@link
+ * snapshotPushed} / {@link reportUpdated} / {@link resetTrackingQuality} on the
+ * relevant input actions.
  *
  * Pure-function discipline
  * ------------------------
  * Every `compute*` helper below is a pure function over its arguments —
  * no module-level state, no closure side effects. The Investigation
  * harness imports them directly (same pattern as
- * `computeStabilityForConfig`) so the parameter sweep in §6.1 can run
+ * `computeStabilityForConfig`) so the corpus parameter sweep can run
  * without going through the Redux store.
  */
 
@@ -68,55 +65,53 @@ export interface TrackingQualityReport {
   };
   diagnostics: {
     /**
-     * §4.1 (Finding 6): **sum of |Δrotation|** across the last
-     * `matrixHistorySize - 1` consecutive snapshot pairs in the ring
-     * buffer, in degrees. Replaced the per-pair `recentMaxRotationDeltaDeg`
-     * on 2026-05-23 — see
-     * the tracking quality hud user feedback
-     * (Finding 6). Surfaced in the recorder HUD as `ΣΔrot:`.
+     * **sum of |Δrotation|** across the last `matrixHistorySize - 1`
+     * consecutive snapshot pairs in the ring buffer, in degrees. Replaced the
+     * per-pair `recentMaxRotationDeltaDeg` on 2026-05-23. Surfaced in the
+     * recorder HUD as `ΣΔrot:`.
      */
     recentSumRotationDeltaDeg: number;
-    /** §4.1 (Finding 6): sum of |Δtranslation| across the same window, in metres. Surfaced as `ΣΔpos:`. */
+    /** Sum of |Δtranslation| across the same window, in metres. Surfaced as `ΣΔpos:`. */
     recentSumTranslationDeltaM: number;
     medianResidualM: number;
     medianRecentGpsAccuracyM: number;
     walkedDistanceM: number;
     directionSpreadDeg: number;
     observationsSeen: number;
-    /** §4.6 — diagnostic only, never feeds the aggregate. */
+    /** Diagnostic only, never feeds the aggregate. */
     gpsVsFusedMaxDivergenceM: number;
   };
 }
 
 export interface TrackingQualityOptions {
-  /** §4.1 ring-buffer length. Seed default; corpus-tuned in §6.1. */
+  /** Ring-buffer length. Seed default, tuned on the recording corpus. */
   matrixHistorySize?: number;
-  /** §4.2 GPS-window length. Seed default; corpus-tuned in §6.1. */
+  /** GPS-window length. Seed default, tuned on the recording corpus. */
   residualWindowSize?: number;
   /** Confidence threshold below which `state` reports `'degraded'`. */
   degradedThreshold?: number;
-  /** §4.4 window length for GPS-accuracy budget. */
+  /** Window length for GPS-accuracy budget. */
   gpsAccuracyWindowSize?: number;
-  /** §4.5 walked-distance threshold for coverage = 1.0. */
+  /** Walked-distance threshold for coverage = 1.0. */
   coverageWalkedDistanceM?: number;
-  /** §4.5 direction-spread threshold for coverage = 1.0. */
+  /** Direction-spread threshold for coverage = 1.0. */
   coverageDirectionSpreadDeg?: number;
-  /** §4.1 ΣΔrotation (deg) at/below which convergence scores 1.0. Fail ramp ends at 4×. */
+  /** ΣΔrotation (deg) at/below which convergence scores 1.0. Fail ramp ends at 4×. */
   convergenceRotationWarnDeg?: number;
-  /** §4.1 ΣΔtranslation (m) at/below which convergence scores 1.0. Fail ramp ends at 4×. */
+  /** ΣΔtranslation (m) at/below which convergence scores 1.0. Fail ramp ends at 4×. */
   convergenceTranslationWarnM?: number;
   /** Minimum GPS observations before leaving `warming-up`. */
   warmupMinObservations?: number;
   /** Minimum coverage score before leaving `warming-up`. */
   warmupMinCoverage?: number;
-  /** §4.2 residual saturation target (m). */
+  /** Residual saturation target (m). */
   residualConfidenceTargetM?: number;
-  /** §4.4 GPS-accuracy floor used to normalise residuals (m). */
+  /** GPS-accuracy floor used to normalise residuals (m). */
   gpsAccuracyFloorM?: number;
-  /** §4.8 consecutive sub-threshold observations before ok → degraded. */
+  /** Consecutive sub-threshold observations before ok → degraded. */
   degradedHoldoff?: number;
   /**
-   * §4.8b (Finding 4) — EMA blend factor applied to `subScores.convergence`.
+   * EMA blend factor applied to `subScores.convergence`.
    * `1.0` disables smoothing (raw value). `0 < α < 1` blends as
    * `smoothed = prevSmoothed + α * (raw - prevSmoothed)`. First observation
    * (no prior smoothed value) is seeded to the raw value.
@@ -126,20 +121,20 @@ export interface TrackingQualityOptions {
 
 export const DEFAULT_TRACKING_QUALITY_OPTIONS: Required<TrackingQualityOptions> =
   {
-    matrixHistorySize: 5, // §4.1 — corpus-derived (§11 (c): N=5 best mean+worst ρ)
-    residualWindowSize: 16, // §4.2 — outlier robustness (§11 (c): K independent of ρ)
+    matrixHistorySize: 5, // corpus-derived: N=5 had the best mean and worst-case ρ
+    residualWindowSize: 16, // outlier robustness (ρ does not depend on K)
     degradedThreshold: 0.5,
-    gpsAccuracyWindowSize: 30, // §4.4 — most volatile signal, absorbs ~15 s spikes
+    gpsAccuracyWindowSize: 30, // most volatile signal, absorbs ~15 s spikes
     coverageWalkedDistanceM: 15,
     coverageDirectionSpreadDeg: 90,
-    convergenceRotationWarnDeg: 6, // §4.1 — calibrated 2026-05-23, see computeConvergence
-    convergenceTranslationWarnM: 2, // §4.1 — calibrated 2026-05-23, see computeConvergence
+    convergenceRotationWarnDeg: 6, // calibrated on field recordings, see computeConvergence
+    convergenceTranslationWarnM: 2, // calibrated on field recordings, see computeConvergence
     warmupMinObservations: 10,
     warmupMinCoverage: 0.5,
     residualConfidenceTargetM: 3,
     gpsAccuracyFloorM: 1,
     degradedHoldoff: 3,
-    convergenceEmaAlpha: 0.25, // §4.8b — corpus-tunable, see Finding 4. Re-tuned 0.3 → 0.25 with quality-review E-1: the EMA now advances per OBSERVATION (not per frame), so slightly more damping per step is needed to keep the F4 indoor-corpus convergence range < 0.2.
+    convergenceEmaAlpha: 0.25, // corpus-tunable. 0.25, not 0.3: the EMA advances per OBSERVATION (not per frame), so slightly more damping per step is needed to keep the indoor-corpus convergence range < 0.2.
   };
 
 // ---------------------------------------------------------------------------
@@ -159,13 +154,12 @@ export interface AlignmentSnapshot {
 export interface TrackingQualitySliceState {
   recentAlignments: AlignmentSnapshot[];
   report: TrackingQualityReport | null;
-  /** §4.8 — consecutive observations with raw confidence < degradedThreshold. */
+  /** Consecutive observations with raw confidence < degradedThreshold. */
   degradedConsecutiveCount: number;
   /**
-   * §4.8b (Finding 4) — last EMA-smoothed convergence sub-score. `null`
-   * means "no prior observation" and the next aggregator run will seed
-   * the value with the raw convergence score. Reset on
-   * `resetTrackingQuality`.
+   * Last EMA-smoothed convergence sub-score. `null` means "no prior
+   * observation" and the next aggregator run will seed the value with the raw
+   * convergence score. Reset on `resetTrackingQuality`.
    */
   smoothedConvergence: number | null;
 }
@@ -182,11 +176,11 @@ const initialState: TrackingQualitySliceState = {
 // ===========================================================================
 
 /**
- * §4.8b (Finding 4) — exponential moving-average blend. When `prev` is
- * `null` the filter has no history yet and we seed it to `raw`.
- * `alpha = 1` disables smoothing (returns `raw`); `alpha = 0` freezes
- * the filter at `prev`. Non-finite `alpha` is treated as 1 (no
- * smoothing) to fail safe — never silently swallow a valid raw signal.
+ * Exponential moving-average blend. When `prev` is `null` the filter has no
+ * history yet and we seed it to `raw`. `alpha = 1` disables smoothing (returns
+ * `raw`); `alpha = 0` freezes the filter at `prev`. Non-finite `alpha` is
+ * treated as 1 (no smoothing) to fail safe - never silently swallow a valid raw
+ * signal.
  */
 function emaBlend(prev: number | null, raw: number, alpha: number): number {
   if (prev === null) return raw;
@@ -246,21 +240,21 @@ function isFiniteMatrix(m: readonly number[]): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// §4.1 convergence
+// convergence
 // ---------------------------------------------------------------------------
 
 export interface ConvergenceResult {
   score: number;
-  /** §4.1 (Finding 6): sum of |Δrotation| across the last N-1 pairs. */
+  /** Sum of |Δrotation| across the last N-1 pairs. */
   recentSumRotationDeltaDeg: number;
-  /** §4.1 (Finding 6): sum of |Δtranslation| across the last N-1 pairs. */
+  /** Sum of |Δtranslation| across the last N-1 pairs. */
   recentSumTranslationDeltaM: number;
   /** Pair count used (≥ 2 snapshots ⇒ ≥ 1 pair, else 0). */
   pairCount: number;
 }
 
 /**
- * §4.1 matrix-history convergence over the buffered snapshots.
+ * Matrix-history convergence over the buffered snapshots.
  *
  * Reuses the same kernel idea as `computeStabilityDelta` from the
  * Investigation helpers (rotation + translation delta between two 4×4
@@ -282,7 +276,6 @@ export function computeConvergence(
   // Defaults calibrated 2026-05-23 against the two field recordings
   // (TestDataJs/2026-05-19_15-43-55utc.zip outdoor walking,
   //  TestDataJs-Other/2026-05-23_03-01-11utc-indoor-without-moving.zip).
-  // See 2026-05-23 feedback doc §5 item 1 and §11 of the spec.
   //
   //  Outdoor steady state (gpsObs ≥ 75): ΣΔrot 0.27–2°, ΣΔpos 0.27–1.05 m.
   //  Outdoor warm-up transitions: ΣΔrot up to ~195°, ΣΔpos up to ~12 m.
@@ -367,10 +360,10 @@ export function computeConvergence(
  * compute the Euclidean distance.
  *
  * This is the **single shared kernel** for the AppFramework reporter and
- * the downstream corpus-analysis harness (see §11 (a) of the
- * tracking-quality plan), which re-exports it as `computeStabilityDelta` —
- * a thin wrapper around this function — so the §6.1 corpus sweep and the
- * runtime convergence score share one numeric definition.
+ * the downstream corpus-analysis harness, which re-exports it as
+ * `computeStabilityDelta` (a thin wrapper around this function), so the
+ * corpus sweep and the runtime convergence score share one numeric
+ * definition.
  */
 export function matrixDelta(
   prev: readonly number[],
@@ -419,7 +412,7 @@ export function matrixDelta(
 }
 
 // ---------------------------------------------------------------------------
-// §4.2 residual consensus
+// residual consensus
 // ---------------------------------------------------------------------------
 
 export interface ResidualConsensusResult {
@@ -429,7 +422,7 @@ export interface ResidualConsensusResult {
 }
 
 /**
- * §4.2 — Median residual between the last `K` GPS observations and the
+ * Median residual between the last `K` GPS observations and the
  * positions you would have predicted by transforming the matching
  * odometry positions through the current alignment matrix.
  *
@@ -507,7 +500,7 @@ export function computeResidualConsensus(
 }
 
 // ---------------------------------------------------------------------------
-// §4.4 GPS-accuracy budget
+// GPS-accuracy budget
 // ---------------------------------------------------------------------------
 
 export interface GpsAccuracyResult {
@@ -518,8 +511,8 @@ export interface GpsAccuracyResult {
 }
 
 /**
- * §4.4 — Median `latLongAccuracy` of the last `K` GPS points, with
- * an "accurate-fix count" diagnostic. Cheap, always available.
+ * Median `latLongAccuracy` of the last `K` GPS points, with an "accurate-fix
+ * count" diagnostic. Cheap, always available.
  *
  * `score` ramps from 1.0 at median ≤ 3 m to 0.0 at median ≥ 25 m
  * (linear), matching the plan's "≤ 5 m is good" heuristic with a
@@ -569,7 +562,7 @@ export function computeGpsAccuracy(
 }
 
 // ---------------------------------------------------------------------------
-// §4.5 baseline coverage
+// baseline coverage
 // ---------------------------------------------------------------------------
 
 export interface CoverageResult {
@@ -579,7 +572,7 @@ export interface CoverageResult {
 }
 
 /**
- * §4.5 — Coverage = how far the user has walked AND how diverse the
+ * Coverage = how far the user has walked AND how diverse the
  * walking direction has been. Both required: a long but unidirectional
  * walk leaves the rotation about the walking axis under-determined.
  */
@@ -637,14 +630,14 @@ export function computeCoverage(
 }
 
 // ---------------------------------------------------------------------------
-// §4.6 GPS-vs-fused divergence (diagnostic only)
+// GPS-vs-fused divergence (diagnostic only)
 // ---------------------------------------------------------------------------
 
 /**
- * §4.6 — Maximum lateral distance between raw GPS positions and the
+ * Maximum lateral distance between raw GPS positions and the
  * positions you would predict by transforming the matching odometry
  * positions through the current alignment. Diagnostic only — never
- * feeds the aggregate confidence per the plan.
+ * feeds the aggregate confidence.
  */
 export function computeGpsVsFusedDivergence(
   alignmentMatrix: Matrix4 | null,
@@ -707,14 +700,14 @@ const trackingQualitySlice = createSlice({
     reportUpdated(state, action: PayloadAction<TrackingQualityReport | null>) {
       state.report = action.payload;
     },
-    /** §4.8 — update the hysteresis counter for ok → degraded holdoff. */
+    /** Update the hysteresis counter for ok → degraded holdoff. */
     degradedCountUpdated(state, action: PayloadAction<number>) {
       state.degradedConsecutiveCount = action.payload;
     },
     /**
-     * §4.8b (Finding 4) — persist the latest EMA-smoothed convergence so
-     * the next aggregator pass can blend against it. `null` resets the
-     * filter (next pass seeds from raw).
+     * Persist the latest EMA-smoothed convergence so the next aggregator pass
+     * can blend against it. `null` resets the filter (next pass seeds from
+     * raw).
      */
     smoothedConvergenceUpdated(state, action: PayloadAction<number | null>) {
       state.smoothedConvergence = action.payload;
@@ -772,7 +765,7 @@ const EMPTY_SNAPSHOTS: readonly AlignmentSnapshot[] = Object.freeze([]);
  * state and options. The Investigation harness imports this directly to
  * sweep `(N, K)` without going through the Redux listener middleware.
  *
- * The report's `state` enum follows §5 of the plan:
+ * The report's `state` enum:
  *   - `ar-lost` whenever `tracking.phase !== 'tracking'`
  *   - `warming-up` until `coverage ≥ warmupMinCoverage` AND
  *     `observationsSeen ≥ warmupMinObservations`
@@ -1075,14 +1068,14 @@ export function createTrackingQualityListenerMiddleware(
   // Use `isAnyOf` matcher equivalent via predicate.
   const listenerMiddleware = createListenerMiddleware();
 
-  // E-1 (2026-07-10 quality review): `tracking/poseReceived` is dispatched on
-  // EVERY XR frame (60–90 Hz) but the only report input that changes on pose
-  // actions is the tracking phase — every other input moves on GPS/session
-  // actions, which always recompute. Skip the O(history) recompute (incl.
-  // `computeCoverage`'s full walk + sort) when the phase is unchanged and a
-  // report already exists. Side benefit: the §4.8 degraded-holdoff counter now
-  // advances per sub-threshold OBSERVATION as its documentation always said,
-  // instead of per frame (which collapsed the holdoff to ~50 ms).
+  // `tracking/poseReceived` is dispatched on EVERY XR frame (60–90 Hz) but the
+  // only report input that changes on pose actions is the tracking phase: every
+  // other input moves on GPS/session actions, which always recompute. Skip the
+  // O(history) recompute (incl. `computeCoverage`'s full walk + sort) when the
+  // phase is unchanged and a report already exists. Side benefit: the
+  // degraded-holdoff counter now advances per sub-threshold OBSERVATION as its
+  // documentation always said, instead of per frame (which collapsed the
+  // holdoff to ~50 ms).
   let lastPoseActionPhase: string | null = null;
 
   listenerMiddleware.startListening({
@@ -1157,7 +1150,7 @@ export function createTrackingQualityListenerMiddleware(
       const tqNext = (next as unknown as RootWithTrackingQuality)
         .trackingQuality;
 
-      // §4.8 hysteresis: fast-rise / slow-fall on ok ↔ degraded.
+      // hysteresis: fast-rise / slow-fall on ok ↔ degraded.
       // Only suppress ok→degraded; degraded→ok is immediate, ar-lost
       // bypasses holdoff entirely.
       let dcc = tqNext?.degradedConsecutiveCount ?? 0;
@@ -1173,9 +1166,9 @@ export function createTrackingQualityListenerMiddleware(
         api.dispatch(degradedCountUpdated(dcc));
       }
 
-      // §4.8b (Finding 4): persist the smoothed convergence so the next
-      // aggregator pass can blend against it. The report already carries
-      // the new value via `subScores.convergence`.
+      // Persist the smoothed convergence so the next aggregator pass can blend
+      // against it. The report already carries the new value via
+      // `subScores.convergence`.
       const newSmoothed = report.subScores.convergence;
       if (newSmoothed !== (tqNext?.smoothedConvergence ?? null)) {
         api.dispatch(smoothedConvergenceUpdated(newSmoothed));

@@ -8,11 +8,11 @@ import {
 } from './codec-dictionary';
 
 /**
- * From the QR payload-compression benchmark plan: A4 — static substitution
- * dictionary (the hypothesis: it beats generic deflate on short URL pointers
- * because it has no header overhead and knows the domain's long prefixes).
+ * A static substitution dictionary. The hypothesis: it beats generic deflate
+ * on short URL pointers because it has no header overhead and knows the
+ * domain's long prefixes.
  */
-describe('dictionary codec (A4)', () => {
+describe('dictionary codec', () => {
   const POINTER =
     'https://raw.githubusercontent.com/cs-util-com/qr-scenes/main/qr/scene-demo.json';
 

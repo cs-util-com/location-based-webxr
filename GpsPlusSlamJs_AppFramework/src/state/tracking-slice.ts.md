@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Redux Toolkit slice for the AR tracking-loss / tracking-restart state machine. Replaces the original `TrackingStateManager` class (formerly `ar/tracking-state.ts`, deleted in sub-step 4); see the tracking state slice port plan for rationale and the full sub-step plan.
+Redux Toolkit slice for the AR tracking-loss / tracking-restart state machine. Replaces the original `TrackingStateManager` class (formerly `ar/tracking-state.ts`).
 
 ## Public API
 

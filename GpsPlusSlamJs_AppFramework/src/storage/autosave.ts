@@ -4,7 +4,7 @@
  * committed change was made and when a hold may have ended, and runs the
  * save it is asked for; this module only decides WHEN.
  *
- * THE RULES (the E2b plan and its review, #3, #7, #11):
+ * THE RULES:
  * - A save starts `delayMs` after the last committed change - and at the
  *   latest `maxWaitMs` after the first change not yet saved, so a creator
  *   who never pauses is still saved (a debounce alone starves a stream that
@@ -14,7 +14,7 @@
  *   another tour is being opened). A save that fell due while held starts
  *   at the next `poke()` after the hold ended - or, when no poke comes (a
  *   field typed in and put back as it was commits nothing), at the next
- *   look, once per delay (the E2b-2 milestone review #4).
+ *   look, once per delay.
  * - One at a time: a change made while a save runs is saved after it.
  * - A save that did not land (a refusal, a disk error) PAUSES autosave
  *   until an explicit save or a download lands (`saved()`): no write loop

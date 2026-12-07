@@ -77,9 +77,8 @@ export const selectZeroReference = (state: RootWithGpsData): LatLong | null =>
   state.gpsData?.zero ?? null;
 
 /** User-defined reference points for ground truth validation. */
-// `selectReferencePoints` removed in 5.7a-3 (Option C); see
-// `2026-05-27-collapse-refpoint-and-frame-slices-plan.md`. The recorder now
-// owns the flat `refPoints` slice as the single source of truth.
+// `selectReferencePoints` was removed: the recorder now owns the flat
+// `refPoints` slice as the single source of truth.
 
 /**
  * Captured AR image frames in WebXR coordinate space.
@@ -147,7 +146,7 @@ export const selectFrameTilesInWebXR = createSelector(
       ...(p.capturedAt === undefined ? {} : { capturedAt: p.capturedAt }),
       // Pose-invariant pixel dimensions pass straight through (no coordinate
       // conversion) so the frame-tile visualizer can size tiles to the true
-      // image aspect ratio (D1 of the 2026-06-13 frame-tile feedback).
+      // image aspect ratio.
       ...(p.width === undefined ? {} : { width: p.width }),
       ...(p.height === undefined ? {} : { height: p.height }),
     }));

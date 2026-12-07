@@ -2,13 +2,9 @@
 
 ## Purpose
 
-Decides WHEN the desktop editor saves by itself (M6 E2b-2, owner question
-Q-E2-4: yes, a few seconds after a change). Page-free and timer-only: the
-page reports committed changes and the moments a hold may have ended, and
-runs the save it is asked for. Design and the sweep's verdict:
-the tour desktop editor and scan data design
-("E2b - the build plan, re-cut", its cold review #3, #7, #11, and "E2b-2
-built").
+Decides WHEN the desktop editor saves by itself (a few seconds after a
+change). Page-free and timer-only: the page reports committed changes and
+the moments a hold may have ended, and runs the save it is asked for.
 
 Moved from the Tour Viewer's desktop editor together with the other save modules, so other apps can share them; deep import `gps-plus-slam-app-framework/storage/autosave`, not in a barrel. Its users: the Tour Viewer's desktop editor (`editor/edit-main.ts`); the delays and the cap are options (`delayMs`, `maxWaitMs`, `autosaveFits(bytes, maxBytes)`). The paths named below are the Tour Viewer's.
 
