@@ -1,11 +1,11 @@
 /**
- * Why this test matters: the
- * sweep runs once on a phone and its one export is pasted, so the cell
- * list must be exactly this: `quick` the four places at the default
- * speed, three repeats each, and its first cell again at the end (the heat
- * check); `full` adds the Alps varied ONE factor at a time around the
- * defaults, three repeats each. The time estimate shown before Run must
- * follow from the same list, so it cannot drift from what runs.
+ * Why this test matters: the sweep runs once on a phone and its one export
+ * is pasted, so the cell list must be exactly this: `quick` the four
+ * places at the default speed, three repeats each, and its first cell
+ * again at the end (the heat check); `full` adds the Alps varied ONE
+ * factor at a time around the defaults, three repeats each. The time
+ * estimate shown before Run must follow from the same list, so it cannot
+ * drift from what runs.
  */
 import { describe, expect, it } from "vitest";
 

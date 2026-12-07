@@ -1,9 +1,9 @@
 # globe-sun.ts - the sun's direction for the globe
 
-- Purpose: the real sun's direction for the globe.
-  Turns the framework's `solarPosition(ms, 0, 0)` (elevation and azimuth
-  seen at 0°N 0°E) into a unit ECEF direction. The sun is 1 AU away, so the
-  place it is observed from changes the direction by under 0.01°.
+- Purpose: the real sun's direction for the globe. Turns the framework's
+  `solarPosition(ms, 0, 0)` (elevation and azimuth seen at 0°N 0°E) into a
+  unit ECEF direction. The sun is 1 AU away, so the place it is observed
+  from changes the direction by under 0.01°.
 - Public API: `sunDirectionEcef(ellipsoid, { elevationRad, azimuthRad })`
   returns a `THREE.Vector3` (unit, ECEF, z north), through the ellipsoid's
   east-north-up axes at 0°N 0°E. Azimuth is clockwise from north, as

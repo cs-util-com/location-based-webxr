@@ -32,11 +32,10 @@ fix. Pure.
       start): each jump over 60 deg, split by whether the code's normal
       survived (within 30 deg: a roll about it - a corner-order flip when
       the roll is within 15 deg of 90 or 180, `relabel`; else a fast real
-      roll, `otherRoll`) or moved (the
-      planar solve's two-fold ambiguity, or a real turn), with the order sources
-      on both sides as `before>after` counts. A flip that returns is two
-      jumps: these count JUMPS, not episodes. `jumpsOver60` counts the same
-      jumps in the 240-pair window only.
+      roll, `otherRoll`) or moved (the planar solve's two-fold ambiguity, or a
+      real turn), with the order sources on both sides as `before>after` counts.
+      A flip that returns is two jumps: these count JUMPS, not episodes.
+      `jumpsOver60` counts the same jumps in the 240-pair window only.
     - Empty series give `n` 0, shares 0 and `NaN` percentiles.
 
 ## Invariants & assumptions

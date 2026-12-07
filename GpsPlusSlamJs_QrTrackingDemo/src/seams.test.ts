@@ -28,12 +28,12 @@ describe("getSeams", () => {
 });
 
 /**
- * Why these tests matter: the
- * `?qrperf=1&baseline=1` A/B run must reproduce the PRE-fix pixel handling -
- * a full copy of the frame per decode - while the normal path hands the owned
- * buffer over as-is. Both run in the same build, so the phone measures the
- * difference directly. Node has no BarcodeDetector or ImageData; stubs stand
- * in and prove which array reaches the detector.
+ * Why these tests matter: the `?qrperf=1&baseline=1` A/B run must reproduce
+ * the PRE-fix pixel handling - a full copy of the frame per decode - while
+ * the normal path hands the owned buffer over as-is. Both run in the same
+ * build, so the phone measures the difference directly. Node has no
+ * BarcodeDetector or ImageData; stubs stand in and prove which array reaches
+ * the detector.
  */
 describe("realSeams.createDetect pixel handling", () => {
   class ImageDataStub {

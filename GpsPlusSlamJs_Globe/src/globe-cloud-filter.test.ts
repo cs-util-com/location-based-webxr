@@ -1,10 +1,10 @@
 /**
  * Why this test matters: the cloud map's B-spline is read in four
- * bilinear taps, a rewrite of the
- * sixteen-texel sum that is easy to get subtly wrong (an offset by half a
- * texel shifts every cloud; a wrong share blurs or rings). The CPU twin,
- * fed through a simulated bilinear tap, must equal the sixteen-texel sum
- * exactly, and the GLSL must be the twin's formula.
+ * bilinear taps, a rewrite of the sixteen-texel sum that is easy to get
+ * subtly wrong (an offset by half a texel shifts every cloud; a wrong
+ * share blurs or rings). The CPU twin, fed through a simulated bilinear
+ * tap, must equal the sixteen-texel sum exactly, and the GLSL must be the
+ * twin's formula.
  */
 import fc from "fast-check";
 import * as THREE from "three";
@@ -171,13 +171,13 @@ function activeLines(source: string): string[] {
 }
 
 describe("the filter in a program that includes it twice", () => {
-  // Why: a relief tile's program carries
-  // the globe surface's declarations AND the volume shadow's coverage
-  // chunk, and both include the filter. Without its guard the program
-  // declared `uCloudCubic` and the cubic functions twice, which GLSL
-  // rejects: every relief tile's shader failed to compile on the lab's
-  // default page. Composed here as the relief and the framework's cloud
-  // shadow compose it (the chunk before `main`).
+  // Why: a relief tile's program carries the globe surface's
+  // declarations AND the volume shadow's coverage chunk, and both
+  // include the filter. Without its guard the program declared
+  // `uCloudCubic` and the cubic functions twice, which GLSL rejects:
+  // every relief tile's shader failed to compile on the lab's default
+  // page. Composed here as the relief and the framework's cloud shadow
+  // compose it (the chunk before `main`).
   it("declares its uniform and functions once", () => {
     const lib = THREE.ShaderLib.standard;
     const shader = {

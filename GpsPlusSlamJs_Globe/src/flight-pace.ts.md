@@ -1,11 +1,10 @@
 # flight-pace.ts - the fly-in's clock, paced by the OSM prefetch
 
-- Purpose: the
-  flight may take its time while the data loads (about 20 s when nothing is
-  cached), flies in quickly when everything is already stored, and is
-  capped at 30 s. This module turns the
-  prefetch's progress (0-1) into the flight's path fraction `s` (0-1). The
-  flight's own pose function maps `s` to the camera and eases its ends.
+- Purpose: the flight may take its time while the data loads (about 20 s
+  when nothing is cached), flies in quickly when everything is already
+  stored, and is capped at 30 s. This module turns the prefetch's progress
+  (0-1) into the flight's path fraction `s` (0-1). The flight's own pose
+  function maps `s` to the camera and eases its ends.
 - Public API:
   - `FLIGHT_PACE_DEFAULTS` - `{ minMs: 8_000, capMs: 30_000,
 smoothingMs: 800 }`.

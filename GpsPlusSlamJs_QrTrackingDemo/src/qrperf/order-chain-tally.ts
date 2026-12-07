@@ -1,9 +1,8 @@
 /**
  * The `?qrperf` tally of the chained corner order: on each finder frame,
- * what the live chain would have picked
- * (agree / disagree / reject - the chain's error rate on the phone), and
- * how long the runs of non-finder frames are (what the chain has to carry).
- * See order-chain-tally.ts.md.
+ * what the live chain would have picked (agree / disagree / reject - the
+ * chain's error rate on the phone), and how long the runs of non-finder
+ * frames are (what the chain has to carry). See order-chain-tally.ts.md.
  */
 
 import type { QrDetection } from "gps-plus-slam-app-framework/ar/qr";

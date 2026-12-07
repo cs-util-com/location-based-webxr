@@ -1,7 +1,7 @@
 /**
- * The cloud volume's arithmetic:
- * the framework's ray-marched slab near the camera, its clouds taken from
- * the globe's own cloud map so the swap from the shell never plops.
+ * The cloud volume's arithmetic: the framework's ray-marched slab near
+ * the camera, its clouds taken from the globe's own cloud map so the swap
+ * from the shell never plops.
  *
  * - `cloudVolumeShare`: the volume's share by altitude, 1 below the ceiling
  *   minus the fade, 0 at the ceiling (smoothstep). Its disc and the shell's
@@ -96,15 +96,14 @@ export function cloudVolumeMapUv(
 }
 
 /**
- * Where the volume's disc is centred: where the
- * view's centre meets the deck (`deckY`, the frame's height of the
- * shell), along the view's heading, at most `maxAheadM` ahead of the camera
- * horizontally; `maxAheadM` ahead when the view never meets the deck
- * (looking at the horizon, or away from it); under the camera looking
- * straight down. `camera` and `direction` (unit) are in the world frame
- * (x east, y up, z south). Returns the centre's x, z and its horizontal
- * distance ahead. RangeError for a non-finite input or a negative
- * `maxAheadM`.
+ * Where the volume's disc is centred: where the view's centre meets the
+ * deck (`deckY`, the frame's height of the shell), along the view's
+ * heading, at most `maxAheadM` ahead of the camera horizontally;
+ * `maxAheadM` ahead when the view never meets the deck (looking at the
+ * horizon, or away from it); under the camera looking straight down.
+ * `camera` and `direction` (unit) are in the world frame (x east, y up, z
+ * south). Returns the centre's x, z and its horizontal distance ahead.
+ * RangeError for a non-finite input or a negative `maxAheadM`.
  */
 export function cloudVolumeDiscCentre(input: {
   camera: readonly [number, number, number];
@@ -304,14 +303,13 @@ function wrapAngle(rad: number): number {
 /**
  * The anchor once the frame moves from `from` to `to` (degrees). The hop
  * is the azimuthal-equidistant one: its length is the arc between the two
- * ground points (the
- * chord c taken back to the arc, 2 R asin(c / 2R)), its direction the
- * chord's in the old frame, which is the geodesic's first heading; the
- * frames' turn is that heading in the old frame minus the arriving heading
- * in the new one (the chord back to the old origin, reversed), exactly
- * antisymmetric, so a hop and its return cancel. The hop that added the
- * chord's horizontal part (R sin(theta), not R theta) drifted about 4 km
- * after a 1,000 km excursion and 33 km after 2,000.
+ * ground points (the chord c taken back to the arc, 2 R asin(c / 2R)), its
+ * direction the chord's in the old frame, which is the geodesic's first
+ * heading; the frames' turn is that heading in the old frame minus the
+ * arriving heading in the new one (the chord back to the old origin,
+ * reversed), exactly antisymmetric, so a hop and its return cancel. The
+ * hop that added the chord's horizontal part (R sin(theta), not R theta)
+ * drifted about 4 km after a 1,000 km excursion and 33 km after 2,000.
  */
 export function cloudVolumeAnchorRecentre(
   ellipsoid: Ellipsoid,

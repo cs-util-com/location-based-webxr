@@ -1,10 +1,9 @@
 # globe-intro.ts - the globe's fly-in
 
-- Purpose:
-  the intro starts far out on the sun side and flies in to the user by
-  distance alone; the field of view stays the page's throughout, so the
-  camera is handed over without a jump and needs no ease back. Pure; directions are unit `[x, y, z]` (ECEF), distances
-  km from the Earth's centre, angles degrees.
+- Purpose: the intro starts far out on the sun side and flies in to the user by distance alone; the
+  field of view stays the page's throughout, so the camera is handed over without a jump and needs
+  no ease back. Pure; directions are unit `[x, y, z]` (ECEF), distances km from the Earth's centre,
+  angles degrees.
 - Public API:
   - `GLOBE_INTRO`: `maxKm` 50,000 (the controls' limit and the intro's
     start), `turnCapDeg` 90, `lateFixBlendMs` 1500.
@@ -22,9 +21,8 @@
     the target over `blendMs`, eased along the great circle; `to` once
     over (no jump in the intro's target).
   - `spinDirection(sun, elapsedMs, degPerS)`: where the intro spins while
-    it waits, the sub-solar
-    direction turned about the polar axis. RangeError for a zero sun or a
-    time or rate that is not finite.
+    it waits, the sub-solar direction turned about the polar axis.
+    RangeError for a zero sun or a time or rate that is not finite.
   - `flyInStart({ spin, target, sun, capDeg, sinceArrivalMs, blendMs })`:
     the fly-in's start, from the spin's direction to
     `introStartDirection(target, sun, capDeg)`, eased over `blendMs`

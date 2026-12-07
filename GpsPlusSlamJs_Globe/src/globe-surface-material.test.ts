@@ -8,9 +8,9 @@
  * tile). So the patch is checked on copies of three's REAL shader source,
  * each anchor exactly once, a missing one refused by name, and the tile
  * material is checked to carry no texture but its own map. The cloud drift
- * moves only the clouds: its offset must
- * reach the cloud sample and nothing else, and the clock-to-offset mapping
- * must stay exact at today's epoch milliseconds.
+ * moves only the clouds: its offset must reach the cloud sample and
+ * nothing else, and the clock-to-offset mapping must stay exact at today's
+ * epoch milliseconds.
  */
 
 import fc from "fast-check";
@@ -187,10 +187,9 @@ describe("patchGlobeSurfaceShader", () => {
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
     expect(fs).toContain("fract( globeU + 0.5 )");
-    // The night map and the first look's two halves
-    // directly, the clouds and the clouds again for the shadow
-    // on the ground through the B-spline's taps,
-    // every one with the seam fix's gradients.
+    // The night map and the first look's two halves directly, the
+    // clouds and the clouds again for the shadow on the ground through
+    // the B-spline's taps, every one with the seam fix's gradients.
     expect(count(fs, "textureGrad(")).toBe(
       3 + count(GLOBE_CLOUD_FILTER_GLSL, "textureGrad("),
     );
@@ -221,13 +220,12 @@ describe("patchGlobeSurfaceShader", () => {
     expect(fs).toContain("textureGrad( uNight, globeUv, globeDx, globeDy )");
   });
 
-  // Why: the 2048 px global mask
-  // (about 20 km a pixel) put the water's low roughness, and with it the
-  // sun's glint, onto the land beside every coast: a bright line.
-  // The imagery tiles now carry the mask in their alpha, at the imagery's
-  // resolution; the patch reads it from the tile's colour BEFORE anything
-  // else uses the alpha, and sets it back to opaque, so no tile turns
-  // translucent over water.
+  // Why: the 2048 px global mask (about 20 km a pixel) put the water's
+  // low roughness, and with it the sun's glint, onto the land beside
+  // every coast: a bright line. The imagery tiles now carry the mask in
+  // their alpha, at the imagery's resolution; the patch reads it from the
+  // tile's colour BEFORE anything else uses the alpha, and sets it back
+  // to opaque, so no tile turns translucent over water.
   it("reads the water from the tile's alpha, then makes the tile opaque again", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
@@ -247,12 +245,12 @@ describe("patchGlobeSurfaceShader", () => {
     );
   });
 
-  // Why: the reference image's
-  // blue grade, its shaded clouds and its soft blue-grey night with warm
-  // lights are each one uniform, 0 by default, so the owner compares each
-  // against its own OFF. A term multiplied by its switch everywhere it acts
-  // is what makes OFF exactly the look before: checked on the source, and
-  // in the browser against pixels (globe-look.smoke.spec.mjs).
+  // Why: the reference image's blue grade, its shaded clouds and its soft
+  // blue-grey night with warm lights are each one uniform, 0 by default, so
+  // each is compared against its own OFF. A term multiplied by its
+  // switch everywhere it acts is what makes OFF exactly the look before:
+  // checked on the source, and in the browser against pixels
+  // (globe-look.smoke.spec.mjs).
   it("scales each look term by its own switch", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
@@ -272,14 +270,13 @@ describe("patchGlobeSurfaceShader", () => {
     expect(fs).toContain("globeCloud * uCloudOpacity");
   });
 
-  // Why: the relief takes the
-  // sky's fill at a low sun (the share of the light that is not direct,
-  // times the sky level). The globe's own tiles take it only as far as the
-  // relief has the pixels (the band's share), so the approved globe look
-  // above the band is unchanged and globe and relief agree where they
-  // meet. The relief's tiles (GLOBE_FADE_SIDE 1) take it in full. The
-  // light is the sun's radiance by role (uSunRadiance, kept by the
-  // surface), not the first directional light.
+  // Why: the relief takes the sky's fill at a low sun (the share of the
+  // light that is not direct, times the sky level). The globe's own tiles
+  // take it only as far as the relief has the pixels (the band's share),
+  // so the approved globe look above the band is unchanged and globe and
+  // relief agree where they meet. The relief's tiles (GLOBE_FADE_SIDE 1)
+  // take it in full. The light is the sun's radiance by role
+  // (uSunRadiance, kept by the surface), not the first directional light.
   it("fills from the shared sky level by the relief's share, in the sun's units, after the lights", () => {
     const uniforms = createGlobeSurfaceUniforms(textures());
     expect(uniforms.uSkyFloor.value).toBe(SKY_FILL.floor);
@@ -318,11 +315,11 @@ describe("patchGlobeSurfaceShader", () => {
     expect(at("float globeNdl =")).toBeLessThan(at("skyLevelOf( globeNdl"));
   });
 
-  // Why: without a relief the band's
-  // discard and the fill are not compiled into the globe's shader at all:
-  // every viewer of the plain globe draws exactly the program from before
-  // the relief. A page with a relief asks for the band (GLOBE_BAND), and
-  // its program has its own key.
+  // Why: without a relief the band's discard and the fill are not
+  // compiled into the globe's shader at all: every viewer of the plain
+  // globe draws exactly the program from before the relief. A page with a
+  // relief asks for the band (GLOBE_BAND), and its program has its own
+  // key.
   it("compiles the band's discard and fill only for a page with a relief", () => {
     const uniforms = createGlobeSurfaceUniforms(textures());
     const plain = standardShader();
@@ -351,12 +348,12 @@ describe("patchGlobeSurfaceShader", () => {
     expect(compiled.fragmentShader.startsWith("#define GLOBE_BAND")).toBe(true);
   });
 
-  // Why: in the altitude band the globe's own
-  // tiles and the relief's tiles both draw, and each pixel must go to
-  // exactly one of them: a dither threshold against the relief's share,
-  // the globe keeping the pixels at or above it and the relief (its tiles
-  // define GLOBE_FADE_SIDE 1) the ones below. No blending, so no sorting
-  // and no double-lit pixels; the discard comes first, before any work.
+  // Why: in the altitude band the globe's own tiles and the relief's
+  // tiles both draw, and each pixel must go to exactly one of them: a
+  // dither threshold against the relief's share, the globe keeping the
+  // pixels at or above it and the relief (its tiles define
+  // GLOBE_FADE_SIDE 1) the ones below. No blending, so no sorting and no
+  // double-lit pixels; the discard comes first, before any work.
   it("discards by a screen dither against the relief's share, first, on the globe's side by default", () => {
     const shader = standardShader();
     const uniforms = createGlobeSurfaceUniforms(textures());
@@ -378,12 +375,12 @@ describe("patchGlobeSurfaceShader", () => {
     );
   });
 
-  // Why (the stencil fill): where the globe fills the
-  // relief's gaps it never discards, and a discard in a shader turns off the
-  // GPU's early depth and stencil tests, so the globe's whole shader would
-  // run for every pixel the stencil then rejects (measured x1.68 a frame at
-  // the hold). With `fill` the globe's program has no discard (and its own
-  // key); the relief's side and the band's sky fill are unchanged.
+  // Why (the stencil fill): where the globe fills the relief's gaps it never
+  // discards, and a discard in a shader turns off the GPU's early depth and
+  // stencil tests, so the globe's whole shader would run for every pixel the
+  // stencil then rejects (measured x1.68 a frame at the hold). With `fill`
+  // the globe's program has no discard (and its own key); the relief's side
+  // and the band's sky fill are unchanged.
   it("compiles no discard into the globe's side when it fills the relief's gaps", () => {
     const uniforms = createGlobeSurfaceUniforms(textures());
     const filled = standardShader();
@@ -578,14 +575,13 @@ describe("globeFadeKeeps, the shader's dither split", () => {
 });
 
 // Why: the relief turned into a black-and-white relief under a passing
-// cloud, and the
-// clouds glued to the ground at a flat view: the clouds were painted into
-// the ground's diffuse colour. A page that draws the clouds as their own
-// shell above the ground turns the painting off (uCloudInSurface 0); the
-// ground then keeps its colour and takes a soft shadow, the cloud read
-// where the sun's ray through the ground point crosses the shell
-// (uCloudShadow, uCloudShellM). Every other page keeps the clouds in the
-// surface, as before (uCloudInSurface 1, no shadow).
+// cloud, and the clouds glued to the ground at a flat view: the clouds
+// were painted into the ground's diffuse colour. A page that draws the
+// clouds as their own shell above the ground turns the painting off
+// (uCloudInSurface 0); the ground then keeps its colour and takes a soft
+// shadow, the cloud read where the sun's ray through the ground point
+// crosses the shell (uCloudShadow, uCloudShellM). Every other page keeps
+// the clouds in the surface, as before (uCloudInSurface 1, no shadow).
 describe("the clouds in the surface or on their own shell", () => {
   it("defaults to the clouds in the surface and no shadow", () => {
     const u = createGlobeSurfaceUniforms(textures());

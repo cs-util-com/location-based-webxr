@@ -3,13 +3,12 @@
 ## Purpose
 
 The `?qrperf` code-size bands. Every pixel threshold in the QR pipeline
-(the motion detector's
-3 px turn threshold, the fused window's 1.5 px fit gate, the single-frame
-4 px reprojection gate) is absolute; before any becomes size-relative, a
-field test must show how each pixel signal grows with the code's size on
-screen. This splits the size (the framework's `meanEdgePx`: the corners'
-mean edge length) into three bands and keeps percentiles of a signal per
-band.
+(the motion detector's 3 px turn threshold, the fused window's 1.5 px fit
+gate, the single-frame 4 px reprojection gate) is absolute; before any
+becomes size-relative, a field test must show how each pixel signal grows
+with the code's size on screen. This splits the size (the framework's
+`meanEdgePx`: the corners' mean edge length) into three bands and keeps
+percentiles of a signal per band.
 
 ## Public API
 

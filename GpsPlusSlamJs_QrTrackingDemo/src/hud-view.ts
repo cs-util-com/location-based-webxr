@@ -27,16 +27,15 @@ export interface HudView {
   /** Size lifecycle stage (`unknown` | `measuring` | `estimated`). */
   lifecycleLabel: string;
   /**
-   * What the overlay shows:
-   * the fused pose while it is stable (`fused joint · 7 views · fit 0.6 px`),
-   * else the raw frame pose with the fused state in brackets
-   * (`raw (fused measuring · 3 views · fit 0.6 px)`,
+   * What the overlay shows: the fused pose while it is stable
+   * (`fused joint · 7 views · fit 0.6 px`), else the raw frame pose with the
+   * fused state in brackets (`raw (fused measuring · 3 views · fit 0.6 px)`,
    * `raw (views disagree · fit 12.3 px)`), or `—` before any.
    */
   poseLabel: string;
   /**
-   * The code's motion mode with its speeds, e.g.
-   * `moving · 12 cm/s`, `still`, or `—` before any reading.
+   * The code's motion mode with its speeds, e.g. `moving · 12 cm/s`,
+   * `still`, or `—` before any reading.
    */
   motionLabel: string;
   /** The mode's colour (`MOTION_COLORS`), or null for the default text colour. */

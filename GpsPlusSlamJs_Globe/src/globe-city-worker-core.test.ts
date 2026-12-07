@@ -203,8 +203,8 @@ describe("createCityWorkerCore", () => {
     ]);
     // The Tour Editor builds through this core and has no land-use tint and
     // no colour scheme. toEqual ignores an undefined key, so the absence
-    // is pinned by
-    // name: the editor neither pays for a raster nor changes colour.
+    // is pinned by name: the editor neither pays for a raster nor
+    // changes colour.
     expect(f.built[0]).not.toHaveProperty("groundTint");
     expect(f.built[0]).not.toHaveProperty("colours");
     load.firstPass.resolve({ outcome: "settled" });

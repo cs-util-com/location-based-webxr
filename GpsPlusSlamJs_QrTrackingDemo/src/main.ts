@@ -268,9 +268,9 @@ async function startAr(): Promise<void> {
       view?.update(pose, sizeM);
     },
     // The overlay shows the FUSED pose (the joint rotation over the window)
-    // once its gate opens; the controller
-    // falls back to the raw frame pose until then. Reads the slice AFTER
-    // recordDetection has fed the current frame in.
+    // once its gate opens; the controller falls back to the raw frame
+    // pose until then. Reads the slice AFTER recordDetection has fed the
+    // current frame in.
     resolveStablePose: (text) => {
       if (!store) return null;
       const pose = fusedPose.resolve(text);
@@ -284,9 +284,9 @@ async function startAr(): Promise<void> {
           ? { status: size.status, estimateM: size.estimateM }
           : undefined;
         perf.instrument.onFused(last, depth);
-        // The size section (log only): parallax
-        // assumes a still code, so a turning one is counted, not measured -
-        // the turn signal is the size-free check.
+        // The size section (log only): parallax assumes a still code, so a
+        // turning one is counted, not measured - the turn signal is the
+        // size-free check.
         const turning = last.motion?.state.includes("turning") ?? false;
         perf.instrument.onSize({
           parallax: turning

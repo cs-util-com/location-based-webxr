@@ -1,12 +1,11 @@
 /**
  * The globe's cloud map in two stages: a small preview loaded with the
- * first look, then NASA's
- * full 8,192 x 4,096 map, fetched in four pieces in the background and
- * drawn into ONE one-channel texture on the GPU as they arrive, which
- * replaces the preview for every reader at once. A device that cannot
- * hold 8,192 but can hold 4,096 gets the same pieces decoded at half size.
- * Each decoded piece is freed as soon as it is drawn; after a WebGL context loss the preview
- * shows again and the full map is rebuilt from the pieces.
+ * first look, then NASA's full 8,192 x 4,096 map, fetched in four pieces in the background
+ * and drawn into ONE one-channel texture on the GPU as they arrive, which replaces the
+ * preview for every reader at once. A device that cannot hold 8,192 but can hold 4,096 gets
+ * the same pieces decoded at half size. Each decoded piece is freed as soon as it is drawn;
+ * after a WebGL context loss the preview shows again and the full map is rebuilt from the
+ * pieces.
  *
  * @see globe-cloud-map.ts.md
  */
@@ -208,8 +207,8 @@ function configure(texture: THREE.Texture): THREE.Texture {
 const MAX_HELD = 2;
 /**
  * The waits before a failed piece is asked for again, ms: a dropped
- * connection on a phone should not cost the sharp
- * clouds for the whole session. Two retries, then the preview stays.
+ * connection on a phone should not cost the sharp clouds for the whole
+ * session. Two retries, then the preview stays.
  */
 const RETRY_BACKOFF_MS = [1_000, 4_000] as const;
 

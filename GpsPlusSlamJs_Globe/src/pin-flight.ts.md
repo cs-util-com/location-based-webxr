@@ -31,7 +31,7 @@ The owner's decisions that this module puts into practice:
   data took longer than the flight).
   - The data's time left is `assumedDataMs` (45 s) less the time since it
     started (its fix or link), and once that has run out, half again as
-    long as it has taken. Partial progress is not extrapolated (DEC-FR2-9,
+    long as it has taken. Partial progress is not extrapolated (the pace,
     below).
   - The high stretch's rate is the flight time left to the gate's ease
     zone over `arrivalMargin` (1.25) x the data's time left, between
@@ -41,7 +41,7 @@ The owner's decisions that this module puts into practice:
     rate the clock actually runs at (sized in flight time it braked for
     data that was on time; sized by the target rate alone, a camera still
     fast met a small zone and stopped at the clamp).
-  - With DEC-FR2-9's floor, `assumedDataMs` is a schedule: the camera
+  - With the pace's floor, `assumedDataMs` is a schedule: the camera
     reaches the gate about 1.15 x it after the data started. At 55 s that
     is after the 60 s cap, so it never waits at the gate, whatever the data
     takes (tested over four progress shapes, 20-90 s, from 65,000, 43,600
@@ -50,8 +50,7 @@ The owner's decisions that this module puts into practice:
 - **DEC-CF-5.** `safetyCapMs` (60 s) after the press, the gate opens
   regardless.
 - **Cancelling.** A touch cancels in every moving phase, a failed hold
-  still moving included, because the camera belongs
-  to the controls.
+  still moving included, because the camera belongs to the controls.
 - **The data's progress** belongs to the target: none is taken while
   holding, and a fix starts its own from nothing.
 - **The hold** sits over where the camera looks: its view's ray against
@@ -74,9 +73,9 @@ The owner's decisions that this module puts into practice:
 - `pinProgress(pin, nowMs, progress)`: the data's progress, ratcheted. At 1
   the gate opens.
 - `pinLanding(pin, nowMs, landingM)`: a new landing (the target's height
-  tile arrived and the floor rose) replans the
-  flight to it while approaching or descending (a CF2 replan; the gate is
-  found again). RangeError for a landing that is not positive.
+  tile arrived and the floor rose) replans the flight to it while
+  approaching or descending (a CF2 replan; the gate is found again).
+  RangeError for a landing that is not positive.
 - `pinRetarget(pin, nowMs, target, groundM = pin.groundM)`: a new target
   while approaching, descending or landed: a new leg from the camera as it
   is (a replan, joined in position, direction and speed), its beta
@@ -112,12 +111,12 @@ quaternion }`), for a page that cuts straight there (reduced motion);
 - The target rate:
   - 1 once released or descending;
   - while holding, `coldRate` (0.15);
-  - while approaching, DEC-CF-6's stretch, never below the highest it has
+  - while approaching, the predicted stretch, never below the highest it has
     reached (`paceFloor`), times smoothstep(time to the gate / the ease
     zone); the clock never passes a closed gate, even in one long frame.
-- **The pace** (a flight once looked "fast, then
-  a stop, then slow", measured in the browser as the rate following the
-  data's lumpy progress: 0.5, 0.14, 0.78, 0.27, 1):
+- **The pace** (a flight once looked "fast, then a stop, then slow",
+  measured in the browser as the rate following the data's lumpy
+  progress: 0.5, 0.14, 0.78, 0.27, 1):
   - a press that knows its target starts at its stretch, not at the cold
     rate;
   - while approaching the pace only rises, except into the gate;
@@ -131,15 +130,14 @@ quaternion }`), for a page that cuts straight there (reduced motion);
     3x). The camera's speed holds at a fix too, near or far, from 10,100,
     5,000 or 3,000 km (at least 0.9 of the speed before; 0.95 worst
     measured): on the travel curve the turn is part of the path.
-    On the earlier path it dipped to 0.18-0.85.
-    The hold is slow: about 80 s to 2,000 km; a failed hold finishes at full
-    pace;
+    On the earlier path it dipped to 0.18-0.85. The hold is slow: about 80 s
+    to 2,000 km; a failed hold finishes at full pace;
   - a press whose data is already in starts at full pace.
 - The gate is the flight time where the path first comes down through
   `commitM` from above (a 256-sample scan, then bisection), or none.
-- Not `flight-pace`'s `stepPace`: it paces
-  one fixed path as a fraction, and this clock spans replans and a
-  prediction. The lag integration is the same in form.
+- Not `flight-pace`'s `stepPace`: it paces one fixed path as a fraction,
+  and this clock spans replans and a prediction. The lag integration is
+  the same in form.
 - Why one path and no replan for the data: a replan from a commit point
   cross-faded two geodesics and dipped the speed (measured during CF3).
 
@@ -199,9 +197,9 @@ replan. A "full meteor" over the press's own place was tried and removed.
 meteorDeg)`: where a link starts, ON its line and looking along it (the
 path's own view: the flight never turns the camera to its line). Placed by
 its arc from the target: the line's sweep (0.01 % more) plus the landing's
-look-back at beta, at the target's radius (the start's
-own radius left it 0.2-0.5 degrees off on WGS84). Returns a `FlightStart`
-with its `position` (the lab places its camera there).
+look-back at beta, at the target's radius (the start's own radius left it
+0.2-0.5 degrees off on WGS84). Returns a `FlightStart` with its
+`position` (the lab places its camera there).
 
 ### The landing angle (the tour editor's approach)
 
@@ -289,16 +287,15 @@ to the next over the whole flight below 1.08 (measured worst 1.065).
     over the NEW ground and the raise is at most
     `PIN_FLIGHT.raisePerHeight` (6) x that height; otherwise `pinGround`
     changes nothing (the per-frame clearance keeps the camera over the
-    drawn ground). The raise was once unguarded: with
-    the camera at, under or within about 60 m of the new ground the
-    replanned path started 1 m over the lifted surface (`startView`'s
-    floor) instead of at the camera, and the view flipped by 135-180
-    degrees in one frame; raised more than about 8 x its height the camera
-    jumped (its step 1.2-11 x the frame before). Swept in
-    `flight-ground.test.ts`: new ground + -50 to 1,000 m x beta 20 / 30 /
-    45 x grounds 435 / 2,000 / 4,000 m, the view turning at most 0.001
-    degree a frame and the step at most 0.989 x the one before where
-    applied.
+    drawn ground). The raise was once unguarded: with the camera at, under
+    or within about 60 m of the new ground the replanned path started 1 m
+    over the lifted surface (`startView`'s floor) instead of at the
+    camera, and the view flipped by 135-180 degrees in one frame; raised
+    more than about 8 x its height the camera jumped (its step 1.2-11 x
+    the frame before). Swept in `flight-ground.test.ts`: new ground + -50
+    to 1,000 m x beta 20 / 30 / 45 x grounds 435 / 2,000 / 4,000 m, the
+    view turning at most 0.001 degree a frame and the step at most 0.989 x
+    the one before where applied.
 - `meteorLinkStart(..., groundM = 0)`: the link's start on the line to
   the target lifted to its ground.
 - `pinLanding` stays (the replan path for a new landing), unused by the

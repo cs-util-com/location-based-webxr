@@ -121,7 +121,7 @@ export function findDocPointers(line) {
 
 /**
  * Whether `file` (repo-relative) lies in a cleaned path and in none of its
- * pending folders.
+ * pending folders or files.
  *
  * @param {string} file
  * @param {readonly { path: string, pending: readonly string[] }[]} cleaned
@@ -130,7 +130,9 @@ export function isCleaned(file, cleaned) {
   return cleaned.some(
     ({ path, pending }) =>
       (path.endsWith('/') ? file.startsWith(path) : file === path) &&
-      !pending.some((folder) => file.startsWith(path + folder))
+      !pending.some((entry) =>
+        entry.endsWith('/') ? file.startsWith(path + entry) : file === path + entry
+      )
   );
 }
 
@@ -273,6 +275,13 @@ describe('private document pointers', () => {
       expect(isCleaned('Other/README.md', cleaned)).toBe(true);
       expect(isCleaned('Other/README.md.bak', cleaned)).toBe(false);
       expect(isCleaned('Other/docs/a.md', cleaned)).toBe(false);
+    });
+
+    it('keeps a pending file out and nothing beside it', () => {
+      const withFile = [{ path: 'Pkg/', pending: ['design.css'] }];
+      expect(isCleaned('Pkg/design.css', withFile)).toBe(false);
+      expect(isCleaned('Pkg/design.css.bak', withFile)).toBe(true);
+      expect(isCleaned('Pkg/design.css/a.css', withFile)).toBe(true);
     });
   });
 

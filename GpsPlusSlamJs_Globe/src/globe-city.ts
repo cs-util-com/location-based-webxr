@@ -1,21 +1,18 @@
 /**
  * The city in the globe's own scene: loaded and built in a worker from the
- * Osm library alone (the
- * lab's `globe-city-worker.js`), drawn through the library's
- * `osm-h3/three`, and placed on the globe's Earth-centred group
- * by `ecefFromCityAt` (the frame at the target, scaled from the library's
- * ruler to the true ellipsoid, R2), so a frame recentre moves nothing (R16).
- * Moved out of the globe lab as a pure refactor for the editor on the full
- * globe; the caller hands in the worker and the library's
- * three.js entry, so this package needs neither the lab's served routes nor
- * the Osm library.
+ * Osm library alone (the lab's `globe-city-worker.js`), drawn through the
+ * library's `osm-h3/three`, and placed on the globe's Earth-centred group by
+ * `ecefFromCityAt` (the frame at the target, scaled from the library's ruler
+ * to the true ellipsoid, R2), so a frame recentre moves nothing (R16). Moved
+ * out of the globe lab as a pure refactor for the editor on the full globe;
+ * the caller hands in the worker and the library's three.js entry, so this
+ * package needs neither the lab's served routes nor the Osm library.
  *
- * ONE LOAD IS THE WARM-UP AND THE BUILD:
- * `load(target)` starts the library's `loadCityData` in the worker and
- * returns a handle with the arrival prefetch's shape (`progress`, `stats`,
- * `finished`, `abort`, `done`), so the pin paces its flight on the city's own
- * data; the city is drawn after the first ring and replaced as the rest
- * arrives.
+ * ONE LOAD IS THE WARM-UP AND THE BUILD: `load(target)` starts the library's
+ * `loadCityData` in the worker and returns a handle with the arrival
+ * prefetch's shape (`progress`, `stats`, `finished`, `abort`, `done`), so the
+ * pin paces its flight on the city's own data; the city is drawn after the
+ * first ring and replaced as the rest arrives.
  *
  * It appears by a DITHERED fade (`alphaHash`, R17): a transparent fade would
  * reorder the city against the relief and the clouds; dithering keeps it

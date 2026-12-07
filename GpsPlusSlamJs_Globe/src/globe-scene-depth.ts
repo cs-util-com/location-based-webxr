@@ -1,9 +1,8 @@
 /**
  * The drawn relief's depth, once a frame, for the passes that must end at
- * it: the cloud volume's march and
- * the space pass's rays below the hand-over (without it they drew a hard
- * edge at the ellipsoid's limb). Moved out of the
- * globe lab as a pure refactor.
+ * it: the cloud volume's march and the space pass's rays below the
+ * hand-over (without it they drew a hard edge at the ellipsoid's limb).
+ * Moved out of the globe lab as a pure refactor.
  *
  * - **The relief's own meshes**, their colour writes off: the displacement
  *   is in their vertex shader, so an override material would draw them
@@ -57,9 +56,9 @@ export interface GlobeSceneDepth {
   readonly camera: THREE.PerspectiveCamera;
   /**
    * Draws the depth of `relief`, and of each object in `extra` (the city),
-   * as `viewCamera` sees them,
-   * into the depth texture; restores the render target, the renderer's
-   * auto-clear and every colour write it turned off.
+   * as `viewCamera` sees them, into the depth texture; restores the
+   * render target, the renderer's auto-clear and every colour write it
+   * turned off.
    */
   render(
     viewCamera: THREE.PerspectiveCamera,

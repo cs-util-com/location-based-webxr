@@ -52,8 +52,8 @@ describe("the relief sources", () => {
   // TileJSON gives, and the line of the source it draws
   // from everywhere, Copernicus GLO-30, in its licence's own words
   // (Mapterhorn's attribution list, read 2026-10-18). Where Mapterhorn
-  // answers 404 it draws its own ancestor: no second
-  // source, so no second source's credit.
+  // answers 404 it draws its own ancestor: no second source, so no
+  // second source's credit.
   it("describes Mapterhorn: 512 px, z14, its own ancestor where it answers 404, credited with Copernicus", () => {
     const m = mapterhornRelief(MAPTERHORN);
     expect(m).toMatchObject({

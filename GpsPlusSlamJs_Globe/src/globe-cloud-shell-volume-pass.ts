@@ -1,10 +1,10 @@
 /**
- * The spherical cloud volume's drawing pass: ONE
- * full-screen ray march through a cloud shell around the Earth, from about
- * 700 km down to the slab's ceiling, so the clouds the flat layer drew
- * between 700 and 30 km are volumes; the lab's `cloudShellVolume=1`, off
- * by default. Moved out of the globe lab as a pure refactor; its
- * arithmetic is `globe-cloud-shell-volume.ts`.
+ * The spherical cloud volume's drawing pass: ONE full-screen ray march
+ * through a cloud shell around the Earth, from about 700 km down to the
+ * slab's ceiling, so the clouds the flat layer drew between 700 and 30 km
+ * are volumes; the lab's `cloudShellVolume=1`, off by default. Moved out
+ * of the globe lab as a pure refactor; its arithmetic is
+ * `globe-cloud-shell-volume.ts`.
  *
  * - **The geometry**: the atmosphere pass's scaffold (`globe-atmosphere.ts`):
  *   each pixel's ray in the model frame (the ellipsoid as the atmosphere's
@@ -201,9 +201,9 @@ float shellThreshold( float cover ) {
 // The map at a footprint (km): the B-spline at level 0 (every reader's),
 // handing over to the mips once a texel is smaller than the footprint. A
 // texel along the longitude spans the latitude's cosine of the equator's,
-// so the level is taken from that (the equator's
-// texel read one level too sharp at 60 degrees, aliasing toward the poles'
-// limbs); floored where the meridians meet.
+// so the level is taken from that (the equator's texel read one level too
+// sharp at 60 degrees, aliasing toward the poles' limbs); floored where
+// the meridians meet.
 float shellMap( vec2 uv, float footprintKm, float cosLat ) {
   float texelKm = 40075.0 * max( cosLat, 0.02 ) / float( textureSize( uClouds, 0 ).x );
   float lod = log2( max( footprintKm / texelKm, 1e-4 ) );
@@ -297,16 +297,15 @@ void shellNode( vec3 o, vec3 dir, float t, float stepKm, out float raw, out floa
 }
 
 // The shadow on the ground under this pixel: where the view ray meets the
-// ground, the
-// cloud column that the sun's ray from there crosses at the deck's middle,
-// read once with this pass's own field, chart, drift and cover, so the
-// shadow lies under the clouds this pass draws. Its slant depth over the
-// sun's height (floored at 0.2), faded out as the sun sets. The ground is
-// the drawn relief where its depth is in (tScene > 0, by the space pass's
-// weight), else the model sphere: near the ground the sphere's point lay
-// kilometres beyond the relief's (1.3 km of relief seen at 20 degrees: 3.6
-// km), so the shadow slid with the camera. Relief above the deck's middle
-// takes none.
+// ground, the cloud column that the sun's ray from there crosses at the
+// deck's middle, read once with this pass's own field, chart, drift and
+// cover, so the shadow lies under the clouds this pass draws. Its slant
+// depth over the sun's height (floored at 0.2), faded out as the sun sets.
+// The ground is the drawn relief where its depth is in (tScene > 0, by the
+// space pass's weight), else the model sphere: near the ground the
+// sphere's point lay kilometres beyond the relief's (1.3 km of relief seen
+// at 20 degrees: 3.6 km), so the shadow slid with the camera. Relief above
+// the deck's middle takes none.
 float shellShadow( vec3 o, vec3 dir, float ro, float b, float tScene ) {
   if ( uShadow <= 0.0 ) return 0.0;
   float tGround = -1.0;
@@ -561,9 +560,9 @@ interface CloudHighLayer {
 }
 
 /**
- * The high layer from the knobs: null when off, else
- * each knob or `CLOUD_HIGH_LAYER`'s default (its shadow 0; not handed
- * to the slab, it stays to the ground).
+ * The high layer from the knobs: null when off, else each knob or
+ * `CLOUD_HIGH_LAYER`'s default (its shadow 0; not handed to the slab,
+ * it stays to the ground).
  */
 function highLayerFrom(knobs: CloudHighLayerKnobs): CloudHighLayer | null {
   if (!knobs.on) return null;
@@ -897,9 +896,9 @@ export function createGlobeCloudShellVolume(
   const swappable = uniforms as unknown as Record<string, THREE.IUniform>;
 
   /**
-   * The high layer's march into the bound target: the
-   * same shader with the deck, the field and the column's look swapped for
-   * the high layer's, then every swapped uniform put back.
+   * The high layer's march into the bound target: the same shader with the
+   * deck, the field and the column's look swapped for the high layer's,
+   * then every swapped uniform put back.
    */
   const marchHighLayer = (layer: CloudHighLayer) => {
     const saved: [string, unknown][] = [];
@@ -963,12 +962,12 @@ export function createGlobeCloudShellVolume(
     uniforms.uNoiseShare.value = law.noiseShare;
     // The aerial fade (alpha x exp(-distance / 60 km)) made the clouds
     // see-through from high up (0.68 straight down at 100 km: "transparent
-    // from about 100 km"). None above the
-    // slab's ceiling; below it the slab's share, which the slab's own
-    // fade takes too (setCloudAerial), so the two still draw alike.
-    // The cube of the share: the haze comes in mostly where the slab is
-    // nearly alone, so the hand-over does not turn the clouds see-through
-    // (at 25 km 0.27 of it instead of 0.65). The slab takes the same.
+    // from about 100 km"). None above the slab's ceiling; below it the
+    // slab's share, which the slab's own fade takes too (setCloudAerial),
+    // so the two still draw alike. The cube of the share: the haze comes
+    // in mostly where the slab is nearly alone, so the hand-over does not
+    // turn the clouds see-through (at 25 km 0.27 of it instead of 0.65).
+    // The slab takes the same.
     uniforms.uAerial.value = slabWeight ** 3;
   };
 
@@ -992,8 +991,8 @@ export function createGlobeCloudShellVolume(
     uniforms.uShellGaussianM.value = chart.gaussianRadiusM;
     const anchor = groundSky.cloudNoiseAnchor;
     setFieldBases(fields, anchor);
-    // The high layer: its own field (one coarse
-    // scale, its own patch of the lattice) on its own thin deck.
+    // The high layer: its own field (one coarse scale, its own patch of
+    // the lattice) on its own thin deck.
     high = highLayerFrom(frame.highLayer ?? { on: false });
     if (high !== null) {
       scaledBasis(
@@ -1061,11 +1060,11 @@ export function createGlobeCloudShellVolume(
   };
 
   /**
-   * The slab's disc in the model frame: its centre
-   * (world x, z on the deck; the camera's ground point when the slab
-   * centres on the camera) and its radius; no slab drawn, no share. The
-   * slab's flat deck taken inside its disc, eased in over
-   * the slab's first tenth of share so crossing the ceiling moves no cloud.
+   * The slab's disc in the model frame: its centre (world x, z on the deck;
+   * the camera's ground point when the slab centres on the camera) and its
+   * radius; no slab drawn, no share. The slab's flat deck taken inside its
+   * disc, eased in over the slab's first tenth of share so crossing the
+   * ceiling moves no cloud.
    */
   const applyDisc = (
     camera: THREE.PerspectiveCamera,

@@ -1,12 +1,11 @@
 # globe-city.ts
 
 - Purpose: the city in the globe's own scene: asks the city's worker (the
-  lab's
-  `labs/globe/globe-city-worker.js`) to build it from the Osm library,
-  turns the reply into three.js objects with the library's
-  `osm-h3/three` (`cityObjects`), and places them on the
-  globe's Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`:
-  the frame at the target, scaled from the library's ruler to the true
+  lab's `labs/globe/globe-city-worker.js`) to build it from the Osm
+  library, turns the reply into three.js objects with the library's
+  `osm-h3/three` (`cityObjects`), and places them on the globe's
+  Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`: the
+  frame at the target, scaled from the library's ruler to the true
   ellipsoid, R2). A frame recentre therefore moves nothing (R16). Moved
   out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor,
   so the editor can show the full globe.
@@ -57,13 +56,12 @@
     matrix is `ecefFromCityAt` at the target);
   - `load({ lat, lng }, { zoom, fresh? })`: loads and builds the city at a
     place, its heights at the relief's zoom (one load is the warm-up and
-    the build), and returns a
-    `GlobeCityLoadHandle` in the old arrival prefetch's shape:
-    `progress()` (the first delivery's jobs, the library's
-    `landingProgress`: the flight lands once the first ring is in while
-    the outer rings keep loading, DEC-AW-1; frozen at an abort), `done`,
-    `finished` (resolves `{ outcome, counts, ... }` once every job was
-    tried once), `stats()` (`{ counts, inFlight, bytesStored }`) and
+    the build), and returns a `GlobeCityLoadHandle` in the old arrival
+    prefetch's shape: `progress()` (the first delivery's jobs, the
+    library's `landingProgress`: the flight lands once the first ring is
+    in while the outer rings keep loading; frozen at an abort),
+    `done`, `finished` (resolves `{ outcome, counts, ... }` once every job
+    was tried once), `stats()` (`{ counts, inFlight, bytesStored }`) and
     `abort()` (stops the worker's load, posted only for the current one).
     The same place while its load runs or ended without an abort or a
     failure returns that load (no second download) unless `fresh` (a new
@@ -72,8 +70,8 @@
     drawn at each delivery (the first ring, then all, then a retry's),
     replacing the last; the arrival fade runs once per place. RangeError
     for a target that is not finite or a zoom that is not an integer 1-15.
-    A worker that errors is terminated, its load settles `unavailable`
-    and ends, and the next call makes a new one;
+    A worker that errors is terminated, its load settles `unavailable` and
+    ends, and the next call makes a new one;
   - `abort()`: stops the current load wherever it is (its first pass, or
     its outer rings and retries after the first pass settled): the worker
     is told, the load's outcome reads `aborted`, nothing the worker still

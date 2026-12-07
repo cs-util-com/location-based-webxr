@@ -1,8 +1,7 @@
 /**
- * The globe's ground sky: the
- * framework's physical sky, seen from the camera's height, taking over the
- * sky's pixels below the hand-over edge. Moved out of the globe lab as a
- * pure refactor.
+ * The globe's ground sky: the framework's physical sky, seen from the
+ * camera's height, taking over the sky's pixels below the hand-over edge.
+ * Moved out of the globe lab as a pure refactor.
  *
  * - The sky is a staged `SkyAtmosphere` in its OWN scene (DEC-GL5-16: its
  *   environment never reaches the globe's tiles), rebuilt one stage a frame

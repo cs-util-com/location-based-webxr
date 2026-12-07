@@ -149,9 +149,9 @@ The camera moves in the course's plane, from the start's point in it by
 the curve's SIGNED angle about the course's normal. An unsigned arc to an
 end behind the start (the pin's ordinary press over its own fix: the end
 lies one landing behind the target) flew the whole dive backwards. A
-start within one landing of the target can
-lie off the plane, which runs along its own heading there; that offset
-fades out with the curve's residual, so both ends stay exact.
+start within one landing of the target can lie off the plane, which runs
+along its own heading there; that offset fades out with the curve's
+residual, so both ends stay exact.
 
 The course's normal is made exactly perpendicular to the target, in every
 branch. From a start a hair off the target's antipode the cross product is

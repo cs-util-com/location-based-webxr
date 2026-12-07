@@ -374,8 +374,8 @@ describe("createQrPerfInstrument", () => {
     });
 
     // Why this test matters: on the phone most solves can fail the 4 px
-    // reprojection gate, and the pose numbers then
-    // silently cover only the survivors; the report must say how many.
+    // reprojection gate, and the pose numbers then silently cover only
+    // the survivors; the report must say how many.
     it("counts accepted and attempted solves", async () => {
       const inst = createQrPerfInstrument({ mode: "native", baseline: false });
       await inst.wrapDetect(() => Promise.resolve(HIT))(IMAGE);
@@ -457,8 +457,8 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
     expect(inst.report().some((l) => l.startsWith("fused:"))).toBe(true);
   });
 
-  // The size section - parallax beside depth -
-  // reaches both the screenshot and the copied JSON.
+  // The size section - parallax beside depth - reaches both the
+  // screenshot and the copied JSON.
   it("reports the size section in the report and the JSON", () => {
     const inst = createQrPerfInstrument({
       mode: "native",
@@ -486,9 +486,9 @@ describe("createQrPerfInstrument fused pose (M3b b5)", () => {
     ).toBe(true);
   });
 
-  // The fused/motion step runs three small solves
-  // per detection and sat outside every timed stage - a dropped cadence on
-  // the phone could not be blamed on it or cleared of it.
+  // The fused/motion step runs three small solves per detection and sat
+  // outside every timed stage - a dropped cadence on the phone could not
+  // be blamed on it or cleared of it.
   it("times the fused/motion step as its own stage", () => {
     const inst = createQrPerfInstrument({
       mode: "native",

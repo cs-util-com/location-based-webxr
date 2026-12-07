@@ -95,9 +95,9 @@ describe("introCameraPose, at any moment", () => {
   });
 });
 
-// Why: whatever the time of day and
-// wherever the position arrives from, the fly-in starts where the spin
-// was and settles within the cap of the target, never farther.
+// Why: whatever the time of day and wherever the position arrives from,
+// the fly-in starts where the spin was and settles within the cap of
+// the target, never farther.
 describe("flyInStart, over any spin, target, sun and cap", () => {
   it("begins at the spin and settles at most the cap from the target", () => {
     fc.assert(

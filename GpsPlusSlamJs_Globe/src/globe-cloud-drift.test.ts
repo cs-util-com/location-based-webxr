@@ -1,9 +1,8 @@
 /**
  * The clouds' drift by the camera's altitude: far out the far rate,
- * nearer the ground a
- * ground speed proportional to the altitude (the same apparent speed at
- * every height), never below a calm wind; and the offset summed per frame,
- * so a changing rate never jumps the clouds.
+ * nearer the ground a ground speed proportional to the altitude (the same
+ * apparent speed at every height), never below a calm wind; and the offset
+ * summed per frame, so a changing rate never jumps the clouds.
  */
 
 import fc from "fast-check";

@@ -1,9 +1,8 @@
 /**
- * The globe's pin: a
- * button that finds the user and flies the globe down to them, landing in
- * the globe's own city. Its phases and labels, kept pure so the async-feedback rule
- * (an in-progress state, a final state, failures back to idle) is tested
- * without a browser. The failure's own words come from the framework's
+ * The globe's pin: a button that finds the user and flies the globe down to them,
+ * landing in the globe's own city. Its phases and labels, kept pure so the
+ * async-feedback rule (an in-progress state, a final state, failures back to idle)
+ * is tested without a browser. The failure's own words come from the framework's
  * `utils/locate-state.ts` (the lab joins the two).
  *
  * @see globe-pin.ts.md
@@ -47,8 +46,8 @@ const TRANSITIONS: Readonly<
 
 /**
  * Whether the camera already moves while the pin locates: the continuous
- * flight (`flight=2`) holds
- * above the band from the press, so a touch there cancels too.
+ * flight (`flight=2`) holds above the band from the press, so a touch
+ * there cancels too.
  */
 export interface PinOptions {
   readonly moving?: boolean;

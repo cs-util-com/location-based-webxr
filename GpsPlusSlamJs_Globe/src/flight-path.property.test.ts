@@ -1,9 +1,8 @@
 /**
  * Why this test matters: the flight is judged by eye over every place a
  * press can start from and every target, so the examples in
- * flight-path.test.ts are backed
- * by properties over random starts, targets, landings and durations (half
- * a second up), all on the camera:
+ * flight-path.test.ts are backed by properties over random starts,
+ * targets, landings and durations (half a second up), all on the camera:
  * - the ends are exact (no snap at the press, no landing elsewhere);
  * - the camera never goes below the lower of its start and its landing;
  * - on the way down from above the bend the camera's remaining ground
@@ -244,10 +243,10 @@ describe("flight path properties", () => {
     );
   });
 
-  // WHY: below the bend the camera
-  // travels the way it looks (a start over its own target flew the whole
-  // dive backwards). Its ground travel and its view's heading never point
-  // more than 90 degrees apart there, from any start.
+  // WHY: below the bend the camera travels the way it looks (a start over
+  // its own target flew the whole dive backwards). Its ground travel and
+  // its view's heading never point more than 90 degrees apart there, from
+  // any start.
   it("never travels against where it looks below the bend", () => {
     fc.assert(
       fc.property(flight, (f) => {

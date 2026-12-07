@@ -21,15 +21,14 @@ export const GLOBE_FLIGHT = Object.freeze({
   /**
    * The near-ground E: 1, true heights at every altitude (the city's
    * buildings stand on the real ground). The law and its `near` option
-   * stay, so
-   * a link can still ask for the exaggerated relief.
+   * stay, so a link can still ask for the exaggerated relief.
    */
   exaggerationNear: 1,
   /** E moves in these steps, so the tile tree is not re-traversed each frame. */
   exaggerationStep: 0.1,
   /**
-   * The third band, only with a `ground`
-   * value: E is the near value at and above this...
+   * The third band, only with a `ground` value: E is the near value at
+   * and above this...
    */
   groundBandTopM: 8_000,
   /** ...and the ground value at and below this, smoothstep in the log between. */
@@ -39,10 +38,9 @@ export const GLOBE_FLIGHT = Object.freeze({
    * lift (whoever owns the camera, so also the controls' floor) and the
    * replan's raise (`FLIGHT_REPLAN.clearanceM`). 100, under a landing
    * about 150 m above the ground: 300 lifted every such landing. It is
-   * over the drawn
-   * RELIEF only: buildings are not counted (at the floor the near plane is
-   * 30 m, `GLOBE_CLIP.nearFraction` of it, so a tower more than about 70 m
-   * tall straight below can be clipped).
+   * over the drawn RELIEF only: buildings are not counted (at the floor
+   * the near plane is 30 m, `GLOBE_CLIP.nearFraction` of it, so a tower
+   * more than about 70 m tall straight below can be clipped).
    */
   clearanceM: 100,
   /** The Earth's mean radius for the frame metric. */
@@ -55,10 +53,10 @@ export const GLOBE_FLIGHT = Object.freeze({
   horizonMarginDeg: 5,
   /**
    * The band where the relief's tiles take over from the globe's own
-   * surface: the globe alone above `bandHighM`, the
-   * relief alone at and below `bandLowM`, a dithered cross-fade between.
-   * E leaves 1 (its first 0.1 step) near 1,300 km, inside the band, so the
-   * relief is flat while the globe still draws.
+   * surface: the globe alone above `bandHighM`, the relief alone at and
+   * below `bandLowM`, a dithered cross-fade between. E leaves 1 (its first
+   * 0.1 step) near 1,300 km, inside the band, so the relief is flat while
+   * the globe still draws.
    */
   bandHighM: 2_000_000,
   bandLowM: 1_200_000,
@@ -154,8 +152,8 @@ export function exaggerationAt(
 /**
  * The least altitude the camera may have over ground of `groundM` (m above
  * the ellipsoid) drawn at exaggeration `e`: the exaggerated ground (the sea
- * at 0) plus `clearanceM`. RangeError for an
- * exaggeration below 1 or a negative clearance.
+ * at 0) plus `clearanceM`. RangeError for an exaggeration below 1 or a
+ * negative clearance.
  */
 export function minimumAltitudeM(
   groundM: number,
@@ -249,9 +247,8 @@ export function clearedAltitudeM(
 
 /**
  * The city's share of its fade at `altM`: 0 at and above `topM`, 1 at and
- * below two thirds of it,
- * smoothstep between. RangeError for a non-finite altitude or a `topM` that
- * is not positive.
+ * below two thirds of it, smoothstep between. RangeError for a non-finite
+ * altitude or a `topM` that is not positive.
  */
 export function cityShareAt(altM: number, topM: number): number {
   if (!Number.isFinite(altM)) {

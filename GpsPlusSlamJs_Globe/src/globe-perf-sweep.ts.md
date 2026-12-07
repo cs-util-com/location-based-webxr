@@ -1,8 +1,7 @@
 # globe-perf-sweep.ts - the frame-hitch recorder's in-page sweep
 
-- Purpose: the
-  sweep runs once on a phone and its one export is pasted, so the cell list
-  and its time estimate are fixed here.
+- Purpose: the sweep runs once on a phone and its one export is pasted, so
+  the cell list and its time estimate are fixed here.
 - Public API:
   - `PerfFactors`, `PerfCell` (with `hooks`: the recorder's event hooks
     on, or off for frame intervals only; and `drive`: `place` sets the

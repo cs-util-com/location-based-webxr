@@ -28,8 +28,8 @@ Recorder's live camera wiring).
   the view `projectionMatrix` from the latest `DepthSample`
   (the `depth` group passed to the framework `initAR`). The `projectionMatrix`
   feeds PnP intrinsics (`intrinsicsFromProjection`) in the controller. It no
-  longer supplies a camera pose: the depth sample
-  arrives every 250 ms, so the solve uses each frame's own capture pose instead.
+  longer supplies a camera pose: the depth sample arrives every 250 ms, so the
+  solve uses each frame's own capture pose instead.
 - `initAR(container, hooks?)`: `hooks.onFrameChanged` (M3b b5) adds a
   `callbacks.tracking` group built by `restart-tracking.ts` - a tracking
   store of its own plus `onRestarted` - so the demo hears about odometry

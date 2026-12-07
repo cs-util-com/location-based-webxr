@@ -1,12 +1,12 @@
 /**
- * The globe's stars. PROCEDURAL, not a
- * catalogue: no star catalogue with a clearly public-domain or
- * attribution-only licence was found, so the field is generated in code
- * from a seed (nothing is added to the committed assets). It is a
- * plausible sky, not the real one: counts rise about 10^(0.5 m) to the
- * magnitude limit, directions are uniform, colours spread slightly around
- * white, and the Milky Way's plane is tilted as the real galactic plane is.
- * The field turns with Greenwich sidereal time, as real stars would.
+ * The globe's stars. PROCEDURAL, not a catalogue: no star catalogue with a
+ * clearly public-domain or attribution-only licence was found, so the field
+ * is generated in code from a seed (nothing is added to the committed
+ * assets). It is a plausible sky, not the real one: counts rise about
+ * 10^(0.5 m) to the magnitude limit, directions are uniform, colours spread
+ * slightly around white, and the Milky Way's plane is tilted as the real
+ * galactic plane is. The field turns with Greenwich sidereal time, as real
+ * stars would.
  *
  * @see globe-stars.ts.md
  */
@@ -56,9 +56,8 @@ export interface StarField {
 }
 
 /**
- * A field packed for the GPU: 6 bytes a star
- * instead of 28, sorted brightest first, so a draw range can stop at the
- * magnitude limit.
+ * A field packed for the GPU: 6 bytes a star instead of 28, sorted
+ * brightest first, so a draw range can stop at the magnitude limit.
  * - `octahedral`: the direction as two signed, normalised 16-bit values
  *   (octahedral mapping: the unit sphere folded onto a square), about
  *   0.005° at worst;

@@ -1,8 +1,7 @@
 # globe-view-entry.ts
 
 - Purpose: the package's `./view` export - the globe's whole view for an
-  app. Re-exports
-  only.
+  app. Re-exports only.
 - Public API (each block's own sidecar holds its rules):
   - The view core: `createGlobeView` and the types `GlobeView`,
     `GlobeViewPose`, `GlobeViewSettings` (`globe-view.ts`).

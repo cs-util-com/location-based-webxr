@@ -1,9 +1,9 @@
 # globe-camera.ts - the globe's camera
 
-- Purpose: the orbit pose that puts a
-  target at the exact centre of the frame with north up, the distance that
-  fits the whole Earth on screen, and the turn between two poses. Pure
-  math on unit ECEF vectors (z north); no scene.
+- Purpose: the orbit pose that puts a target at the exact centre of the
+  frame with north up, the distance that fits the whole Earth on screen,
+  and the turn between two poses. Pure math on unit ECEF vectors (z
+  north); no scene.
 - Public API:
   - `OrbitPose` - `{ direction, up }`: unit ECEF vectors, `direction` from
     the Earth's centre towards the camera, `up` the screen's up,
@@ -51,9 +51,8 @@ groundM }` (null heights skipped): the hypotenuse of the horizontal
   - `smoothstep(t)` - the Hermite ease, clamped (the package's one
     deliberate copy (shared-helper rule: a one-liner once per package)).
   - `clipPlanes(ellipsoid, position, { clearanceM?, peakM? })` and `GLOBE_CLIP` -
-    the near and far planes while the intro drives
-    the camera, for a position in the ellipsoid's frame, whatever the
-    camera looks at:
+    the near and far planes while the intro drives the camera, for a
+    position in the ellipsoid's frame, whatever the camera looks at:
     - near: `nearFraction` (0.3) of the height above the ellipsoid (the
       shortest distance to it), at least `minNearM` (1 m). Every surface
       point is at least that height away and a point seen at θ off the axis
@@ -90,11 +89,11 @@ groundM }` (null heights skipped): the hypotenuse of the horizontal
   - `smoothstep`: ends, clamping, monotonic, symmetric.
   - `clipPlanes`: the near plane's scale and floor, the fitted view's far
     plane short of the centre, the 150 km horizon, the refusals; over a
-    relief the near plane from the distance to the
-    nearest drawn ground (`clearanceM`, capped by the height above the
-    ellipsoid; 0 gives the floor), and the far plane
-    plus the highest drawn peak's own horizon distance (`peakM`), so a
-    peak just beyond the sea-level horizon is still drawn.
+    relief the near plane from the distance to the nearest drawn ground
+    (`clearanceM`, capped by the height above the ellipsoid; 0 gives the
+    floor), and the far plane plus the highest drawn peak's own horizon
+    distance (`peakM`), so a peak just beyond the sea-level horizon is
+    still drawn.
   - Mutants checked 2026-09-26, each failing one test: the geodetic normal
     for the direction, the roll removed, the roll's sign flipped, a 10°
     roll on the north, the antipode turn via south.

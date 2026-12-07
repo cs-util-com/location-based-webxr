@@ -1,8 +1,8 @@
 /**
- * The globe's one imagery registry: every
- * source the globe can load, with what loads it and its credit. The globe
- * takes imagery only from here, so nothing can load without a credit. The
- * files are committed under `assets/` by `scripts/fetch-globe-assets.mjs`.
+ * The globe's one imagery registry: every source the globe can load, with
+ * what loads it and its credit. The globe takes imagery only from here, so
+ * nothing can load without a credit. The files are committed under
+ * `assets/` by `scripts/fetch-globe-assets.mjs`.
  *
  * @see globe-sources.ts.md
  */
@@ -76,13 +76,11 @@ export const GIBS_ACKNOWLEDGEMENT =
 
 export const GLOBE_SOURCES: readonly GlobeSource[] = [
   {
-    // WebP, its alpha the water
-    // mask (the next entry).
+    // WebP, its alpha the water mask (the next entry).
     id: "blue-marble",
     kind: "tiles",
     path: "/globe-assets/blue-marble-4326/{z}/{x}/{y}.webp",
-    // Levels 0-5 (level 5: about
-    // 2.4 km a pixel at the equator).
+    // Levels 0-5 (level 5: about 2.4 km a pixel at the equator).
     levels: 6,
     projection: "EPSG:4326",
     colorSpace: "srgb",

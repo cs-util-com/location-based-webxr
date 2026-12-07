@@ -1,10 +1,9 @@
 /**
  * The fly-in's clock, paced by the OSM prefetch: slow while the data
- * loads, quick when
- * it is already stored, and never longer than the cap. Pure:
- * the previous state, the prefetch's progress and the elapsed time in; the
- * path fraction `s` (0 to 1) and its rate out. The flight's own pose
- * function maps `s` to the camera, eases its ends, and owns the path.
+ * loads, quick when it is already stored, and never longer than the cap.
+ * Pure: the previous state, the prefetch's progress and the elapsed time
+ * in; the path fraction `s` (0 to 1) and its rate out. The flight's own
+ * pose function maps `s` to the camera, eases its ends, and owns the path.
  *
  * WHY IT TAKES THE PREVIOUS STATE. The progress arrives in steps (a 21 MB
  * Overpass tile is one signal), and any pure function of (progress,

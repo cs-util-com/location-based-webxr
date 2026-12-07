@@ -35,9 +35,9 @@ describe("reliefCacheBudget", () => {
     });
   });
 
-  // Why: the device class defaulted to "phone", so a
-  // desktop editor that did not name it got the phone's budget and
-  // stalled. There is no default: a missing class is refused.
+  // Why: the device class defaulted to "phone", so a desktop editor
+  // that did not name it got the phone's budget and stalled. There is
+  // no default: a missing class is refused.
   it("has no default device class", () => {
     expect(() =>
       reliefCacheBudget(256, undefined as unknown as "phone"),

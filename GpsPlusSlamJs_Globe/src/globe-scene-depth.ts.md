@@ -5,10 +5,9 @@
 The drawn relief's depth, once a frame, for the two passes that must end
 at it: the cloud volume's march (`globe-cloud-volume-pass.ts`) and the space pass's
 rays below the hand-over (`globe-atmosphere.ts`; without it they drew a
-hard edge at the ellipsoid's limb: the relief, drawn
-three times as high, stood above the ellipsoid's horizon unveiled). Moved
-out of the globe lab as a pure refactor; the lab imports it as
-`/globe/globe-scene-depth.js`.
+hard edge at the ellipsoid's limb: the relief, drawn three times as high,
+stood above the ellipsoid's horizon unveiled). Moved out of the globe lab
+as a pure refactor; the lab imports it as `/globe/globe-scene-depth.js`.
 
 ## Public API
 
@@ -19,10 +18,10 @@ out of the globe lab as a pure refactor; the lab imports it as
     `projectionMatrixInverse`, never the view camera's;
   - `render(viewCamera, relief, extra = [])`: draws the depth of `relief`
     (an `Object3D`) and of each object in `extra` (the city, so the space
-    pass and the cloud volume end at
-    buildings too) into the texture, sized to the drawing buffer, cleared
-    once; restores the render target, the renderer's auto-clear and every
-    colour write it turned off;
+    pass and the cloud volume end at buildings too) into the texture,
+    sized to the drawing buffer, cleared once; restores the render
+    target, the renderer's auto-clear and every colour write it turned
+    off;
   - `beginFrame()` and `fresh`: whether the depth was drawn this frame, so
     a reader never uses a stale one;
   - `state()`: `{ frames, fresh, near }`;

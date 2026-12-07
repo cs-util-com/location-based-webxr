@@ -8,9 +8,8 @@
  * malformed hash as a time would put the scene at 1970. The clouds drift
  * on the clock's DRIFT time, which never runs faster than real time: at an
  * hour a second the drift would otherwise strobe at hundreds of degrees a
- * second. And it runs in real time while the
- * hour is pinned and stopped ("the cloud carpet must move"): a link pins
- * the sun, not the clouds; a
+ * second. And it runs in real time while the hour is pinned and stopped
+ * ("the cloud carpet must move"): a link pins the sun, not the clouds; a
  * test that needs them still sets `cloudDrift=0`.
  */
 

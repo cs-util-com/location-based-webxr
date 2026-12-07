@@ -1,10 +1,9 @@
 # vendor/generated-surface-plugin.ts - a typed door to the plugin
 
-- Purpose: 3d-tiles-renderer 0.5.3 exports
-  `GeneratedSurfacePlugin` from its plugins entry but ships no `.d.ts` for
-  it; this module re-exports the runtime constructor behind a local
-  interface covering the options the globe uses. Drop it when upstream
-  ships typings.
+- Purpose: 3d-tiles-renderer 0.5.3 exports `GeneratedSurfacePlugin` from
+  its plugins entry but ships no `.d.ts` for it; this module re-exports
+  the runtime constructor behind a local interface covering the options
+  the globe uses. Drop it when upstream ships typings.
 - Public API: `GeneratedSurfacePlugin` (constructor), the types
   `GeneratedSurfacePluginOptions` (`overlay`, `projection`,
   `applyOverlayTexture`, `useRecommendedSettings`),

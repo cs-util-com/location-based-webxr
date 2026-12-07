@@ -204,8 +204,8 @@ describe("planTravel", () => {
         const floor =
           Math.acos(R / (R + h)) / DEG + FLIGHT_TRAVEL.horizonMarginDeg;
         const travel = travelAngleDeg(curve, arc, s, curve.length * 1e-6);
-        // Never shallower than the law (a view on
-        // a sideways travel looked at the horizon and snapped at the end).
+        // Never shallower than the law (a view on a sideways travel looked
+        // at the horizon and snapped at the end).
         const law = travelLawDeg(h, h1);
         const expected = Math.min(90, Math.max(floor, travel, law));
         worst = Math.max(worst, Math.abs(curve.pitchAt(s) - expected));
@@ -214,9 +214,9 @@ describe("planTravel", () => {
     }
   });
 
-  // In the bend the view looks along its
-  // travel, ahead of the target; the target must stay on the screen (half of
-  // fovY 50, with 5 degrees to spare), for landings 2-12 km.
+  // In the bend the view looks along its travel, ahead of the target; the
+  // target must stay on the screen (half of fovY 50, with 5 degrees to
+  // spare), for landings 2-12 km.
   it("keeps the target on screen through the bend", () => {
     for (const landingKm of [2, 5, 8, 12]) {
       const h1 = landingKm * KM;
@@ -306,12 +306,12 @@ describe("planTravel", () => {
     }
   });
 
-  // WHY: a climb eased its residual
-  // with a smoothstep, whose slope is 0 at the start, so every climb left
-  // straight up and turned sideways within about a millisecond: a corner
-  // in the camera's motion that a replan's join could not hide (14 of 138
-  // climb replans jumped up to 28 % in velocity). The direction of travel
-  // (the CF1 measure's two parts) must turn smoothly from the first instant.
+  // WHY: a climb eased its residual with a smoothstep, whose slope is 0 at
+  // the start, so every climb left straight up and turned sideways within
+  // about a millisecond: a corner in the camera's motion that a replan's
+  // join could not hide (14 of 138 climb replans jumped up to 28 % in
+  // velocity). The direction of travel (the CF1 measure's two parts) must
+  // turn smoothly from the first instant.
   it("leaves a climb in a smooth direction, with no corner at its start", () => {
     const climbs = [
       { name: "a raised landing", h0: 12.6 * KM, h1: 14.7 * KM, arc: 0.0275 },
@@ -344,13 +344,12 @@ describe("planTravel", () => {
   });
 });
 
-// WHY (the feedback: "very
-// steep, then 45 rather late; like a meteor"; later: "a continuous
-// direction, never bending abruptly", and: land at the entry
-// angle): a meteor arrives on a straight line, cos(gamma) = p / r with
-// p = (R + landing) cos(beta). The law with `meteorDeg` beta is that line
-// at every altitude, down to beta at the landing; beta 90 is R1 exactly
-// (its ease to 45 below the bend).
+// WHY (the feedback: "very steep, then 45 rather late; like a meteor";
+// later: "a continuous direction, never bending abruptly", and: land at
+// the entry angle): a meteor arrives on a straight line, cos(gamma) = p /
+// r with p = (R + landing) cos(beta). The law with `meteorDeg` beta is
+// that line at every altitude, down to beta at the landing; beta 90 is R1
+// exactly (its ease to 45 below the bend).
 describe("the meteor law (travelLawDeg with meteorDeg)", () => {
   const line = (h: number, landing: number, beta: number) =>
     Math.acos(Math.min(1, ((R + landing) * Math.cos(beta * DEG)) / (R + h))) /
@@ -536,10 +535,10 @@ describe("planTravel on the meteor's line (meteorDeg)", () => {
   });
 });
 
-// WHY: the fit ran a 2,048-step sweep 40
-// times on the frame the fix arrived (about 32 ms on a desktop, more on a
-// phone, against the 50 ms frame rule). The coarser sweep must stay within
-// 50 m of a fine reference over the starts and betas the flights use.
+// WHY: the fit ran a 2,048-step sweep 40 times on the frame the fix
+// arrived (about 32 ms on a desktop, more on a phone, against the 50 ms
+// frame rule). The coarser sweep must stay within 50 m of a fine reference
+// over the starts and betas the flights use.
 describe("the meteor's sweep at its working resolution", () => {
   const fine = (h0: number, landing: number, b: number) => {
     const n = 16_384;

@@ -343,80 +343,66 @@ ceilingWaitS }`: the street map's loading state for an interface to
   showCredit(osm.credit);
   ```
 
-- Tests: the gate's rules on their own (the limits, the active
-  rule and unknowns, the hysteresis, the ramp, the sliding request
-  ceiling, the region test) are in `globe-osm-gate.test.ts` and
-  `globe-osm-gate.property.test.ts`, the fade patch and its gain on their
-  own in `globe-osm-fade.test.ts`. `globe-osm-overlay.test.ts` (the
-  credit from the framework's text, `sleepFor` rejecting at once on an
-  aborted signal and leaving no listener, the factory's update through
-  the band and the ramp, the factory's gain, its range and its mode, the
-  gated lock and release
-  through the library class, the finest level asked for, the fetch held
-  to the ceiling, the
-  re-evaluation over a fake of the plugin's state (its backlog counted)
-  and a guard on its private methods, the diagnostics (a texture dropped
-  only with its last lock, the switches off and the frames with an
-  unknown height, the time the ceiling was full while on, the drawn tiles
-  near the camera sorted by their map, the map's load (waiting, failed,
-  the ceiling's wait), the near tiles' rows with their status and
-  `z/x/y` key (`mapTiles`), a retry now asking again at the next update
-  without the wait, refusing with no failed tile or the map off (and not
-  asking once the map comes on), asked retries not giving a tile up while
-  the timed ones do, the retry numbers of an ask and its outcome,
-  and what became of the last retry's tiles, nothing read before attach or
-  readiness), the keep (a released texture kept and a re-lock served
-  from it past the gate, the region released longest ago given back past
-  the keep, a region loading or failed never kept, 0 keeping nothing and
-  a smaller keep giving back at once, the keep emptied before the
-  plugin's dispose, the caller's keep through the factory, a kept region
-  at another level given back and locked anew, and against the library's
-  real region cache with only its fetch and dispose stubbed: one library
-  lock through a release and a re-lock, the texture disposed only when
-  the keep lets it go, a failed (rejected) and a loading region given
-  back at once and disposed with null; red seen by breaking the keep and
-  `isLoaded` in turn), the drawn tiles sorted from the camera of the last
-  update with the map off, a lock before the overlay is ready turned away without
-  the library (red first: the TypeError) with a guard on the plugin's
-  init order in its source, the caller's limits through `osmGateLimits`,
-  the active rule and the factory's frame loop and gate over a really
-  initialised overlay, a failed tile asked for again once its interval
-  passed with the map on, at most once per interval and never with the
-  map off, a failed tile healed with one lock on its region over the
-  library's own `resetFailedOverlays` and region cache (red first with
-  the reset before the re-evaluation: one request only), and a failed
-  lock logging no unhandled error), `globe-osm-overlay.property.test.ts` (random bursts:
-  no sliding minute above the ceiling, no request dropped; over random
-  tiles, places, sizes, maps, failures and heights, `mapReady` holds a tile
-  back exactly when `coverage` counts it waiting and not given up),
-  `globe-osm-map-ready.test.ts` (the patched library traversal itself, cut
-  from the bundled build and run over a fake relief: without the hook the
-  children replace the parent; with it the parent stays drawn while the
-  children wait, through a full ceiling for 60 s with no retry, and is let
-  go when the textures come or after the given-up retries; the look cache
-  and its slack, the hold's reach against the gate's (swept over 0.75,
-  0.85 and 0.97 of the fade), a tile past the map's content,
-  `bareUnderMap`, the hook composed with one there already, the time limit's
-  `TimeoutError` against a caller's `AbortError`, a body that stalls
-  after its headers, and the give-up sweep, its "429 for 60 s" and "for
-  180 s" rows mapped again within 10 s of the server's return). The Tour
-  Viewer's `playwright-tests/editor3d-globe.spec.js` aborts the first
-  request of a street-map tile on the real page and waits for that tile
-  to be asked for again and for every near tile to carry its map. The design
-  system's `labs/globe/globe-editor-blocks.smoke.spec.mjs` counts the
-  requests against a fake tile server on the real page: none by default,
-  z15 and finer near the camera under the ceiling with the map drawn at
-  the feet and credited, none from 400 m up. The Tour Viewer's
-  `editor3d-globe-osm-hold.spec.js` runs the hold on the real page at a
-  phone's width (the map loaded at 1200 m, then refused while the camera
-  comes to 25 m: no near tile drawn without its map, `readinessAsks` above
-  0 so the patched traversal is the one running), and
-  `editor3d-globe-osm-gain.spec.js` measures the gain's step at the fade's
-  edge and, on a tile drawn like the street map (land, white roads, dark
-  names), that the flat mode keeps its contrasts and the compression
-  lowers them; the hold spec also zooms in from 3000 m to 25 m in ten
-  steps and counts the tiles drawn bare where a mapped parent was
-  (`bareUnderMap`, none).
+- Tests: the gate's rules on their own (the limits, the active rule and unknowns, the
+  hysteresis, the ramp, the sliding request ceiling, the region test) are in
+  `globe-osm-gate.test.ts` and `globe-osm-gate.property.test.ts`, the fade patch and its
+  gain on their own in `globe-osm-fade.test.ts`. `globe-osm-overlay.test.ts` (the credit
+  from the framework's text, `sleepFor` rejecting at once on an aborted signal and
+  leaving no listener, the factory's update through the band and the ramp, the factory's
+  gain, its range and its mode, the gated lock and release through the library class,
+  the finest level asked for, the fetch held to the ceiling, the re-evaluation over a
+  fake of the plugin's state (its backlog counted) and a guard on its private methods,
+  the diagnostics (a texture dropped only with its last lock, the switches off and the
+  frames with an unknown height, the time the ceiling was full while on, the drawn tiles
+  near the camera sorted by their map, the map's load (waiting, failed, the ceiling's
+  wait), the near tiles' rows with their status and `z/x/y` key (`mapTiles`), a retry
+  now asking again at the next update without the wait, refusing with no failed tile or
+  the map off (and not asking once the map comes on), asked retries not giving a tile up
+  while the timed ones do, the retry numbers of an ask and its outcome, and what became
+  of the last retry's tiles, nothing read before attach or readiness), the keep (a
+  released texture kept and a re-lock served from it past the gate, the region released
+  longest ago given back past the keep, a region loading or failed never kept, 0 keeping
+  nothing and a smaller keep giving back at once, the keep emptied before the plugin's
+  dispose, the caller's keep through the factory, a kept region at another level given
+  back and locked anew, and against the library's real region cache with only its fetch
+  and dispose stubbed: one library lock through a release and a re-lock, the texture
+  disposed only when the keep lets it go, a failed (rejected) and a loading region given
+  back at once and disposed with null; red seen by breaking the keep and `isLoaded` in
+  turn), the drawn tiles sorted from the camera of the last update with the map off, a
+  lock before the overlay is ready turned away without the library (red first: the
+  TypeError) with a guard on the plugin's init order in its source, the caller's limits
+  through `osmGateLimits`, the active rule and the factory's frame loop and gate over a
+  really initialised overlay, a failed tile asked for again once its interval passed
+  with the map on, at most once per interval and never with the map off, a failed tile
+  healed with one lock on its region over the library's own `resetFailedOverlays` and
+  region cache (red first with the reset before the re-evaluation: one request only),
+  and a failed lock logging no unhandled error), `globe-osm-overlay.property.test.ts`
+  (random bursts: no sliding minute above the ceiling, no request dropped; over random
+  tiles, places, sizes, maps, failures and heights, `mapReady` holds a tile back exactly
+  when `coverage` counts it waiting and not given up), `globe-osm-map-ready.test.ts`
+  (the patched library traversal itself, cut from the bundled build and run over a fake
+  relief: without the hook the children replace the parent; with it the parent stays
+  drawn while the children wait, through a full ceiling for 60 s with no retry, and is
+  let go when the textures come or after the given-up retries; the look cache and its
+  slack, the hold's reach against the gate's (swept over 0.75, 0.85 and 0.97 of the
+  fade), a tile past the map's content, `bareUnderMap`, the hook composed with one there
+  already, the time limit's `TimeoutError` against a caller's `AbortError`, a body that
+  stalls after its headers, and the give-up sweep, its "429 for 60 s" and "for 180 s"
+  rows mapped again within 10 s of the server's return). The Tour Viewer's
+  `playwright-tests/editor3d-globe.spec.js` aborts the first request of a street-map
+  tile on the real page and waits for that tile to be asked for again and for every near
+  tile to carry its map. The design system's
+  `labs/globe/globe-editor-blocks.smoke.spec.mjs` counts the requests against a fake
+  tile server on the real page: none by default, z15 and finer near the camera under the
+  ceiling with the map drawn at the feet and credited, none from 400 m up. The Tour
+  Viewer's `editor3d-globe-osm-hold.spec.js` runs the hold on the real page at a phone's
+  width (the map loaded at 1200 m, then refused while the camera comes to 25 m: no near
+  tile drawn without its map, `readinessAsks` above 0 so the patched traversal is the
+  one running), and `editor3d-globe-osm-gain.spec.js` measures the gain's step at the
+  fade's edge and, on a tile drawn like the street map (land, white roads, dark names),
+  that the flat mode keeps its contrasts and the compression lowers them; the hold spec
+  also zooms in from 3000 m to 25 m in ten steps and counts the tiles drawn bare where a
+  mapped parent was (`bareUnderMap`, none).
 
 - Frame cost of the hold: the traversal asks `isTileReady` once per used
   child tile per frame (on the hold e2e about 5 700 asks over its minute,

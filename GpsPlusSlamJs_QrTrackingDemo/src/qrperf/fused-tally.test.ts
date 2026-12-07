@@ -227,10 +227,10 @@ describe("createFusedTally for the phone repeat", () => {
     });
   });
 
-  // The detector takes no step on a
-  // reading without a signal (`offsetM` null), so a run of 4 candidates
-  // with one such reading inside still confirms; ending the run there made
-  // the tally report two short runs the rule never saw.
+  // The detector takes no step on a reading without a signal (`offsetM`
+  // null), so a run of 4 candidates with one such reading inside still
+  // confirms; ending the run there made the tally report two short runs
+  // the rule never saw.
   it("skips a no-signal reading inside a run, as the detector does", () => {
     const t = createFusedTally();
     t.add(reading({ movingCandidate: true }), 0);
@@ -521,9 +521,9 @@ describe("createFusedTally re-reads", () => {
 
 describe("createFusedTally report lines", () => {
   // Why this test matters: the lock counts moved into the framework's
-  // `createFusedPoseTally`. This pins the count lines
-  // character for character, so the delegation cannot change a report
-  // that is compared across builds.
+  // `createFusedPoseTally`. This pins the count lines character for
+  // character, so the delegation cannot change a report that is
+  // compared across builds.
   it("renders the count lines exactly", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 100 }), 0);

@@ -1,12 +1,12 @@
 # globe-frame.ts
 
-- Purpose: the globe's world frame. The
-  framework's sky, haze and cloud slab read the zenith from world y and
-  the altitude from the camera's world y, so below the band the globe must
-  be drawn in a local frame at the target: x east, y up, the origin on the
-  ground there. The page puts the frame's matrix on the group that holds
-  both carriers and the sun, and converts every camera pose through the two
-  functions here, never by assuming world = ECEF.
+- Purpose: the globe's world frame. The framework's sky, haze and cloud
+  slab read the zenith from world y and the altitude from the camera's
+  world y, so below the band the globe must be drawn in a local frame at
+  the target: x east, y up, the origin on the ground there. The page puts
+  the frame's matrix on the group that holds both carriers and the sun, and
+  converts every camera pose through the two functions here, never by
+  assuming world = ECEF.
 - Public API:
   - `worldFromEcefAt(ellipsoid, { lat, lng }, out)`: the ECEF-to-world
     matrix at the target, written into `out`. It puts the target's ground
@@ -18,13 +18,12 @@
     the Osm library's local frame at the target (x east, y up, z south, in
     its metres a degree, the AR core's ruler) to ECEF: the frame's inverse
     times a per-axis scale from the ruler to the true ellipsoid's metres
-    there. Uncorrected,
-    a building 2.4 km out stood 3-4 m off; what remains is the flat frame's
-    own error, about 1.05 m at the window's corners on the equator,
-    growing with tan(lat) (the parallel's curve and the frame's shear,
-    inherent and shared with AR's frame) to 1.57 m at 45 and 3.13 m at 70.
-    The ruler is `GLOBE_DETAIL`'s, held
-    equal to the Osm frame's by a design-system test.
+    there. Uncorrected, a building 2.4 km out stood 3-4 m off; what remains
+    is the flat frame's own error, about 1.05 m at the window's corners on
+    the equator, growing with tan(lat) (the parallel's curve and the
+    frame's shear, inherent and shared with AR's frame) to 1.57 m at 45 and
+    3.13 m at 70. The ruler is `GLOBE_DETAIL`'s, held equal to the Osm
+    frame's by a design-system test.
   - `applyEcefPose(camera, { position, quaternion }, worldFromEcef)`:
     places the camera at an ECEF pose through the frame and updates its
     world matrix. It is the one way the page writes a camera pose.

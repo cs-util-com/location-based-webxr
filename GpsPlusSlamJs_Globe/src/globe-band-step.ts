@@ -1,7 +1,7 @@
 /**
  * The altitude band's per-frame step, moved out of the globe lab: the
- * relief's share of the pixels and
- * the release of a carrier that left the band.
+ * relief's share of the pixels and the release of a carrier that left
+ * the band.
  *
  * - `createBandShare`: the altitude's target share (`carrierShareAt`, or a
  *   fixed share), gated by the carriers' readiness (`nextDrawnShare`,

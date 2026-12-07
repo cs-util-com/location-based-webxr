@@ -41,14 +41,12 @@ shellHeightM, view, maxAheadM, mixed })` → `{ share, radiusM }`
     the same clear patch under every place (2026-10-06). The slab's reach
     (`setCloudReach`) follows the disc, at least the default 21 km, so the
     volume reaches toward the horizon (the default ends it 21 km from the
-    camera); disabling restores it. With
-    `view` (`{ position, direction }`) and `maxAheadM`, the disc is
-    centred where the view meets the deck (`cloudVolumeDiscCentre`; around
-    the camera it missed where the viewer looked), for the slab and its
-    shadow, and the reach runs to the
-    disc's far side; the lab passes `maxAheadM` 0 in variant 1, where the
-    shell's hole is around the camera. `mixed`: the spherical volume mixes
-    the slab by its share
+    camera); disabling restores it. With `view` (`{ position, direction }`) and
+    `maxAheadM`, the disc is centred where the view meets the deck
+    (`cloudVolumeDiscCentre`; around the camera it missed where the viewer
+    looked), for the slab and its shadow, and the reach runs to the disc's far
+    side; the lab passes `maxAheadM` 0 in variant 1, where the shell's hole is
+    around the camera. `mixed`: the spherical volume mixes the slab by its share
     (`globe-cloud-shell-volume-pass.ts`), so the slab's cover and disc are drawn
     whole wherever its share is above 0 (its fade would apply twice).
   - `render(camera, relief, extra = [], { composite = true })` (`extra`:
@@ -58,13 +56,12 @@ shellHeightM, view, maxAheadM, mixed })` → `{ share, radiusM }`
     composite unless `composite` is false (the spherical volume then mixes
     `texture`, the slab's premultiplied target, itself). Returns whether
     the slab was drawn.
-  - `setNoise(mode)` (the lab's
-    `cloudNoise`): `tile`, `hex` or `live`
+  - `setNoise(mode)` (the lab's `cloudNoise`): `tile`, `hex` or `live`
     (`atmosphere.configure({ cloudNoise })`, the shadow re-synced);
     idempotent; the state reports it as `noise` (and `hex`). `setHex(on)`
     (`cloudHex=1`) is `setNoise` with hex or the tile.
-  - `setFineGain(g)` (the lab's `cloudFineGain`):
-    the live noise's fine gain (`atmosphere.configure({
+  - `setFineGain(g)` (the lab's `cloudFineGain`): the live noise's fine
+    gain (`atmosphere.configure({
 cloudNoiseFineGain })`); idempotent; the shadow shares the amplitudes.
     The state reports it as `fineGain`.
   - The live noise's anchor: while enabled, `update` carries the frame
@@ -80,16 +77,15 @@ cloudNoiseFineGain })`); idempotent; the shadow shares the amplitudes.
     the clouds the volume draws; patched before the haze (which is applied
     last); on only while the volume draws.
   - `rows(bands)` (debug, a synchronous read-back): the last volume frame
-    by `bands` horizontal bands from the bottom,
-    each its mean alpha and its share of pixels over 0.5; null before the
-    first frame. The lab adds each band's distance
-    (`__globeLab.cloudVolumeRows`).
+    by `bands` horizontal bands from the bottom, each its mean alpha and
+    its share of pixels over 0.5; null before the first frame. The lab
+    adds each band's distance (`__globeLab.cloudVolumeRows`).
   - `state()`: `{ enabled, share, radiusM, aheadM, discCentre, deckY,
 liftM, drawn, shadow, hex, noise, fineGain }`; `discCentre` (world x,
     z; null on the camera) and `deckY` place the disc for the spherical
-    volume's per-pixel weight. Mixed with that volume
-    the slab's aerial fade comes in with its share (`setCloudAerial`),
-    alone all of it as before; reset on disable.
+    volume's per-pixel weight. Mixed with that volume the slab's aerial
+    fade comes in with its share (`setCloudAerial`), alone all of it as
+    before; reset on disable.
   - `alphaGrid(nx, ny)` (debug, a synchronous read-back): the last
     frame's alpha at an `nx` x `ny` grid of pixel centres,
     bottom row first; null before the first frame.

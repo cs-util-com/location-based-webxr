@@ -24,24 +24,21 @@
       the device (`capabilities.maxTextureSize`): at least the full map's
       width and height, the full map (`scale` 1); at least half of them
       and a loader that `resizes`, the same four pieces decoded at half
-      size into a 4,096 x 2,048 map (`scale` 0.5, zero extra bytes);
-      else `full: "too-large"` and the preview stays.
-      Then it
-      asks for the pieces two at a time (`MAX_HELD`), allocates the full
-      map on the next frame, then draws each piece the frame after it
-      arrives (one a frame: each is a 4,096 x 2,048 upload), frees it at
-      once and asks for the next, swapping after the fourth (since
-      waiting for all four held about 134 MB of decoded RGBA at once). A
-      piece that fails is asked for again after 1 s, then after 4 s more
-      (`RETRY_BACKOFF_MS`, on the `now` clock); a third failure ends the
-      round (`full: "failed"`, the preview stays). Registers for the canvas's context loss and
-      restore on its first call. A renderer without `capabilities` (a
-      test stub, a page that never draws) leaves it waiting.
+      size into a 4,096 x 2,048 map (`scale` 0.5, zero extra bytes); else `full: "too-large"`
+      and the preview stays. Then it asks for the pieces two at a time (`MAX_HELD`), allocates
+      the full map on the next frame, then draws each piece the frame after it arrives (one a
+      frame: each is a 4,096 x 2,048 upload), frees it at once and asks for the next, swapping
+      after the fourth (since waiting for all four held about 134 MB of decoded RGBA at once).
+      A piece that fails is asked for again after 1 s, then after 4 s more
+      (`RETRY_BACKOFF_MS`, on the `now` clock); a third failure ends the round
+      (`full: "failed"`, the preview stays). Registers for the canvas's context loss and
+      restore on its first call. A renderer without `capabilities` (a test stub, a page that
+      never draws) leaves it waiting.
     - `settled()` - `{ done, failed }` for the surface's global-map
       counter: done once the preview has settled (the full map is its own
       stage in `state()`, so the loading label does not wait for its 4 MB
-      nor return after a context loss); failed only
-      when nothing is drawn (no preview, and no full map).
+      nor return after a context loss); failed only when nothing is
+      drawn (no preview, and no full map).
     - `state()` - `{ stage: "preview" | "full", width, height, preview:
 "loading" | "in" | "failed", full, scale, allocated, piecesDrawn, piecesHeld,
 piecesFailed, retries, error, rebuilds, fullAtMs, bitmap }`; `error`
@@ -62,12 +59,11 @@ full, piece, x, y, last) }`, the GPU step as a seam.
     `generateMipmaps` off: three allocates every level with one
     texStorage2D and neither uploads nor builds mipmaps of the empty map
     (with `generateMipmaps` on, three r185 also ran generateMipmap on the
-    empty storage, a wasted pass); linear-mipmap
-    filtering, wrapping in longitude; each piece drawn by
-    `renderer.copyTextureToTexture` (texSubImage2D of the piece's own
-    image, so a piece never becomes a GPU texture of its own), with
-    `generateMipmaps` on for the last copy alone, so the mipmaps are built
-    once.
+    empty storage, a wasted pass); linear-mipmap filtering, wrapping in
+    longitude; each piece drawn by `renderer.copyTextureToTexture`
+    (texSubImage2D of the piece's own image, so a piece never becomes a
+    GPU texture of its own), with `generateMipmaps` on for the last copy
+    alone, so the mipmaps are built once.
 - Invariants & assumptions:
   - Pieces are placed by the registry's `globeMapPieces` (row 0 the
     north); GL rows count from the bottom, so a piece's `y` is
@@ -78,12 +74,10 @@ full, piece, x, y, last) }`, the GPU step as a seam.
     flips one); an image element is flipped by the unpack state, which
     three takes from the destination's `flipY`, so the builder sets it per
     piece. Colour conversion is off for the grey levels.
-  - Memory: at most two pieces are held at a
-    time, each freed (the loader closes a bitmap when its texture is
-    disposed) the moment it is drawn, all of them as soon as one fails:
-    about 64 MiB of decoded RGBA at the peak instead of 134 MB; the preview is kept (2 MB of RGBA) for a context loss. On the
-    GPU: the full map with its mips is about 44.7 MB as R8, the preview
-    0.7 MB.
+  - Memory: at most two pieces are held at a time, each freed (the loader closes a bitmap when its
+    texture is disposed) the moment it is drawn, all of them as soon as one fails: about 64 MiB of
+    decoded RGBA at the peak instead of 134 MB; the preview is kept (2 MB of RGBA) for a context
+    loss. On the GPU: the full map with its mips is about 44.7 MB as R8, the preview 0.7 MB.
   - Context loss: three re-uploads a texture from its image when the
     context is restored, but the full map has no image (its pieces are
     freed), so it would come back empty. On a loss the full map and any

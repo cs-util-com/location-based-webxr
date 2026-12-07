@@ -6,9 +6,9 @@
   Gaia are non-commercial; HYG is share-alike). So the field
   is generated in code from a seed, nothing is added to the committed
   assets (which were 99 % of their 4.5 MB budget then; 10 MB
-  since), and the lab's credits
-  line says the stars are procedural. It is a plausible sky, not the real
-  one: no constellation is where it really is.
+  since), and the lab's credits line says the stars are procedural. It is
+  a plausible sky, not the real one: no constellation is where it really
+  is.
 - Public API:
   - `GLOBE_STARS` - `seed` (one fixed sky), `countAt6_5` (5000),
     `brightestMag` (-1.5), `maxMagLimit` (9).
@@ -53,8 +53,8 @@ magnitudes, colors }` (Float32Arrays; directions are unit vectors in the
     a draw range, so changing it costs nothing to set, and a lower limit
     draws fewer points).
   - The real sky has about 9,100 stars to 6.5 and about 128,000 to 9 (from
-    Sky2000); this law grows
-    a little faster below 6.5 and a little slower above it.
+    Sky2000); this law grows a little faster below 6.5 and a little
+    slower above it.
   - The real sky has about 9,100 stars to 6.5 (the Bright Star Catalogue);
     5,000 is the owner's "a few thousand".
 - Invariants & assumptions: deterministic per seed (a pinned link shows the

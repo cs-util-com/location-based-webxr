@@ -1,9 +1,8 @@
 /**
- * The air's per-frame wiring, moved
- * out of the globe lab: the observer's height over the ellipsoid, the sky
- * hand-over between the space pass and the framework's ground sky, the
- * haze that follows it, the sun's eased intensity and the space pass's
- * shell thinning on the way down.
+ * The air's per-frame wiring, moved out of the globe lab: the observer's
+ * height over the ellipsoid, the sky hand-over between the space pass and
+ * the framework's ground sky, the haze that follows it, the sun's eased
+ * intensity and the space pass's shell thinning on the way down.
  *
  * The three drawers (the space pass, the ground sky, the haze;
  * `globe-atmosphere.ts`, `globe-ground-sky.ts`, `globe-haze.ts`) are

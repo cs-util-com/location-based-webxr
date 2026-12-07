@@ -5,24 +5,23 @@
 - Use: `node scripts/fetch-globe-assets.mjs [--force]` from the package, by
   hand, never in CI. Node 26 runs it as is (it imports `../src/*.ts` through
   Node's own type stripping).
-- What it writes: every
-  file WebP at `WEBP_QUALITY`, encoded ONCE from a lossless source, never
-  from a JPEG: `assets/blue-marble-4326/{z}/{x}/{y}.webp` (via GIBS WMS
+- What it writes: every file WebP at `WEBP_QUALITY`, encoded ONCE from a
+  lossless source, never from a JPEG:
+  `assets/blue-marble-4326/{z}/{x}/{y}.webp` (via GIBS WMS
   `BlueMarble_NextGeneration` as PNG), each tile's alpha the MODIS water
   mask (`MODIS_Water_Mask` as PNG on the same box) kept only where the
   imagery shows dark sea (`src/water-alpha.ts`), lossless: land 255,
   water 0, the colour under the water kept by `exact`; a tile with no
   water has no alpha); `assets/equirect/` night (VIIRS Black Marble 2016,
   as PNG) and clouds (NASA Visible Earth's `cloud_combined_8192.tif` at
-  full resolution: its
-  date-line seam eased over `SEAM_COLUMNS` (16) columns from each edge by
-  `src/cloud-seam.ts`, cut by the registry's `globeMapPieces` into
-  four 4096x2048 pieces, `clouds-8192-{col}-{row}.webp`, and resampled
-  with Lanczos to the 1024x512 preview, `clouds-1024.webp`; one download
-  makes five files, so the clouds are written by `writeClouds`, not a
-  `jobs` entry; the run logs the wrap before and after against a typical
-  pair of columns);
-  and `assets/PROVENANCE.md` (sources, sizes, licence, the GIBS
+  full resolution: its date-line seam eased over `SEAM_COLUMNS` (16)
+  columns from each edge by `src/cloud-seam.ts`, cut by the registry's
+  `globeMapPieces` into four 4096x2048 pieces,
+  `clouds-8192-{col}-{row}.webp`, and resampled with Lanczos to the
+  1024x512 preview, `clouds-1024.webp`; one download makes five files, so
+  the clouds are written by `writeClouds`, not a `jobs` entry; the run
+  logs the wrap before and after against a typical pair of columns); and
+  `assets/PROVENANCE.md` (sources, sizes, licence, the GIBS
   acknowledgement). The downloads are kept in `.fetch-cache/`
   (gitignored), so a re-encode at another quality needs no network.
 - Checks: every download by its header (TIFF by decoding it, its grey

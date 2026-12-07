@@ -353,11 +353,10 @@ describe("createGlobeCloudMap", () => {
     second.map.dispose();
   });
 
-  // Why: `loader` is an injected seam, and a loader that
-  // fails inside its own call ran the error path before the texture was
-  // held, so the failed texture stayed held and alive, never freed. It must
-  // be freed, and the piece asked for again on the backoff, as an
-  // asynchronous failure is.
+  // Why: `loader` is an injected seam, and a loader that fails inside its
+  // own call ran the error path before the texture was held, so the failed
+  // texture stayed held and alive, never freed. It must be freed, and the
+  // piece asked for again on the backoff, as an asynchronous failure is.
   it("frees a piece that fails inside the loader's own call, and retries it", () => {
     let t = 0;
     const { loader, map, renderer } = started({ now: () => t, syncFail: true });

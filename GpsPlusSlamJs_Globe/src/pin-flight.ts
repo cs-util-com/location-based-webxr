@@ -1,7 +1,7 @@
 /**
  * The pin's flight from the press to the landing: pure, driven by events
- * (the press, the fix or its
- * failure, the data's progress, a touch) and frames.
+ * (the press, the fix or its failure, the data's progress, a touch) and
+ * frames.
  *
  * - DEC-CF-4b: the flight starts at the press. Without a target it holds
  *   above `holdM`, over where the camera already looks (no sideways guess:
@@ -61,7 +61,7 @@ export const PIN_FLIGHT = Object.freeze({
   /** DEC-CF-5: after this from the press the gate opens regardless, ms. */
   safetyCapMs: 60_000,
   /**
-   * The hold's pace, before a target (DEC-FR2-9): about the stretch a fix
+   * The hold's pace, before a target: about the stretch a fix
    * then sets, so the pace does not brake at the fix (swept 0.1-0.2; 0.5
    * braked by 3x); the travel curve keeps the camera's speed at
    * the fix too. It makes the hold slow: about 80 s to 2,000 km.
@@ -74,8 +74,8 @@ export const PIN_FLIGHT = Object.freeze({
   /** Samples to find where the path crosses `commitM`. */
   gateSamples: 256,
   /**
-   * DEC-CF-6: how long the data is assumed to take, ms (a cold first visit:
-   * round 5 measured 15-90 s for a tile). With DEC-FR2-9's floor it is a
+   * How long the data is assumed to take, ms (a cold first visit:
+   * measured 15-90 s for a tile). With the pace's floor it is a
    * schedule: the camera reaches the gate about 1.15 x this after the data
    * started. 55 s puts that after DEC-CF-5's 60 s cap, so the camera never
    * waits at the gate (measured: 45 s waited about 5.5 s for data
@@ -88,13 +88,13 @@ export const PIN_FLIGHT = Object.freeze({
   /**
    * A RAISED ground (`pinGround`) is taken only while the camera stands at
    * least the landing over the new ground and the raise is at most this
-   * many times that height.
-   * Closer, the replanned path cannot start at the camera (it is under or
-   * at the new ground: the view flipped 135-180 degrees in a frame), or
-   * starts nearly level from a diving camera (its step jumped 1.2-11 x);
-   * the per-frame clearance keeps the camera over the drawn ground then.
-   * Probed: a 2,000 m raise was clean from 250 m over the new ground (8 x),
-   * not at 200 (10 x); 4,000 m not yet at 280 (14 x); so 6.
+   * many times that height. Closer, the replanned path cannot start at the
+   * camera (it is under or at the new ground: the view flipped 135-180
+   * degrees in a frame), or starts nearly level from a diving camera (its
+   * step jumped 1.2-11 x); the per-frame clearance keeps the camera over
+   * the drawn ground then. Probed: a 2,000 m raise was clean from 250 m
+   * over the new ground (8 x), not at 200 (10 x); 4,000 m not yet at 280
+   * (14 x); so 6.
    */
   raisePerHeight: 6,
   /** The stretch aims to meet the data this much later than predicted. */
@@ -130,8 +130,8 @@ export interface PinFlight {
   readonly landingM: number;
   /**
    * The target's ground, m above the ellipsoid (0, the ellipsoid, until
-   * one is known): flights to the target
-   * are planned over the ellipsoid lifted to it (`liftedEllipsoid`).
+   * one is known): flights to the target are planned over the ellipsoid
+   * lifted to it (`liftedEllipsoid`).
    */
   readonly groundM: number;
   /** The data's progress, 0-1 (ratcheted). */
@@ -161,9 +161,9 @@ export interface PinFlight {
    */
   readonly paceFloor: number;
   /**
-   * The meteor: the beta asked for, and
-   * the beta the flight to the current target flies (90, R1, before a
-   * target and in the hold, which keeps its vertical law).
+   * The meteor: the beta asked for, and the beta the flight to the
+   * current target flies (90, R1, before a target and in the hold,
+   * which keeps its vertical law).
    */
   readonly meteorAskedDeg: number;
   readonly meteorDeg: number;
@@ -207,9 +207,9 @@ function gateOf(flight: Flight): number | null {
   const at = (t: number) => flightFrameAt(flight, t).altitudeM;
   const { startedAtMs: a, endsAtMs: b } = flight;
   // Only where the path comes DOWN through the commit altitude: a press
-  // already below it has nothing to wait above (the
-  // gate at its start froze the camera); an arch that climbs above it
-  // gets its gate on the way down.
+  // already below it has nothing to wait above (the gate at its start
+  // froze the camera); an arch that climbs above it gets its gate on
+  // the way down.
   let above = at(a) > PIN_FLIGHT.commitM;
   let prev = a;
   for (let i = 1; i <= PIN_FLIGHT.gateSamples; i++) {
@@ -277,8 +277,7 @@ function towardTarget(pin: PinFlight, target: OrbitPose): PinFlight {
   };
   if (flying.phase !== "approaching" || pin.flight) return flying;
   // A press that knows its target (a link) starts at the pace it will
-  // keep: from the old cold rate, 0.5, it fell 4x within a second
-  // (DEC-FR2-9).
+  // keep: from the old cold rate, 0.5, it fell 4x within a second.
   const { stretch } = pace(flying, pin.nowMs);
   const started = { ...flying, paceFloor: stretch };
   const rate = targetRate(started, pin.nowMs);
@@ -343,8 +342,8 @@ function holdOver(pin: PinFlight): PinFlight {
 /**
  * Where a camera looks: its view's ray against the surface under it (a
  * sphere of that radius), or straight down when it looks past the Earth
- * (a tilted camera held over its own nadir,
- * thousands of km from its view).
+ * (a tilted camera held over its own nadir, thousands of km from its
+ * view).
  */
 function lookedAt(ellipsoid: Ellipsoid, start: FlightStart): THREE.Vector3 {
   const nadir = start.pose.direction.clone().normalize();
@@ -370,19 +369,18 @@ function lookedAt(ellipsoid: Ellipsoid, start: FlightStart): THREE.Vector3 {
  * here is beta's while R1 lands at 45, a harmless back-off: the lab never
  * calls it at 90): the path's own view there, so the flight never
  * turns the camera to its line ("never bending abruptly"). Placed by its
- * arc: the line's sweep
- * from that altitude (0.01 % more, so the asked beta fits) plus the
- * landing's own look-back at beta, from the target (the path's arc runs
- * between the camera's nadirs, and the landing's camera stands back from
- * its target), each look-back by the ground's radius where it applies (the
- * start's own radius put it 0.2-0.5 degrees off its line
- * on WGS84). The result is a flight start with its position. `groundM`
- * (default 0) is the target's ground: the line
- * lands `landingM` above it and the start stands over the ellipsoid lifted
- * to it, as the flight that follows measures. `landDeg` is the angle the
- * line lands at (`pressPin`'s `meteorLandDeg`; default the law's own): a
- * line that enters shallow and lands steep stands back by its landing's
- * look-back and sweeps its own arc.
+ * arc: the line's sweep from that altitude (0.01 % more, so the asked beta
+ * fits) plus the landing's own look-back at beta, from the target (the
+ * path's arc runs between the camera's nadirs, and the landing's camera
+ * stands back from its target), each look-back by the ground's radius
+ * where it applies (the start's own radius put it 0.2-0.5 degrees off its
+ * line on WGS84). The result is a flight start with its position.
+ * `groundM` (default 0) is the target's ground: the line lands `landingM`
+ * above it and the start stands over the ellipsoid lifted to it, as the
+ * flight that follows measures. `landDeg` is the angle the line lands at
+ * (`pressPin`'s `meteorLandDeg`; default the law's own): a line that
+ * enters shallow and lands steep stands back by its landing's look-back
+ * and sweeps its own arc.
  */
 export function meteorLinkStart(
   base: Ellipsoid,
@@ -610,9 +608,9 @@ const opened = (pin: PinFlight): PinFlight =>
 
 /**
  * A new landing (the target's height tile arrived and the floor rose):
- * the flight replans to it (a replan, the
- * gate found again). Only while flying to a target; RangeError for a
- * landing that is not a positive number.
+ * the flight replans to it (a replan, the gate found again). Only while
+ * flying to a target; RangeError for a landing that is not a positive
+ * number.
  */
 export function pinLanding(
   pin: PinFlight,
@@ -633,13 +631,12 @@ export function pinLanding(
 
 /**
  * The target's ground, read or revised: the flight replans over the
- * ellipsoid lifted to it
- * (a CF2 replan, so never a jump; its beta kept unless a lowered ground
- * needs a steeper line, `meteorTo`; the gate found again), a RAISE only
- * while the camera is far enough over the new ground
- * (`PIN_FLIGHT.raisePerHeight`; else nothing changes),
- * landing `landingM` above it. Only while flying to a target; RangeError
- * for a ground below 0 or not finite.
+ * ellipsoid lifted to it (a CF2 replan, so never a jump; its beta kept
+ * unless a lowered ground needs a steeper line, `meteorTo`; the gate
+ * found again), a RAISE only while the camera is far enough over the new
+ * ground (`PIN_FLIGHT.raisePerHeight`; else nothing changes), landing
+ * `landingM` above it. Only while flying to a target; RangeError for a
+ * ground below 0 or not finite.
  */
 export function pinGround(
   pin: PinFlight,
@@ -732,7 +729,7 @@ export function pinTouch(pin: PinFlight, nowMs: number): PinFlight {
 }
 
 /**
- * The data's time still to come, page ms (DEC-CF-6, narrowed by DEC-FR2-9):
+ * The data's time still to come, page ms (the prediction, narrowed by the pace):
  * the assumed time less what has passed. Partial progress is NOT
  * extrapolated: the progress is lumpy by design (each job weighted by its
  * bytes, one Overpass tile most of it), and following it predicted too
@@ -751,11 +748,10 @@ function dataLeftMs(pin: PinFlight, nowMs: number): number {
 /**
  * The rate the clock steers towards. The hold: the cold pace. Released or
  * descending: 1. Approaching (a stop was measured at about 110 km on
- * cold data): STRETCHED so the
- * camera meets its data at the gate (the flight time left to the gate over
- * `arrivalMargin` x the data's time left, between `minRate` and 1), and
- * eased to 0 over `gateEaseMs` before the gate, the fallback when the data
- * is later than predicted.
+ * cold data): STRETCHED so the camera meets its data at the gate (the
+ * flight time left to the gate over `arrivalMargin` x the data's time
+ * left, between `minRate` and 1), and eased to 0 over `gateEaseMs` before
+ * the gate, the fallback when the data is later than predicted.
  */
 function pace(
   pin: PinFlight,
@@ -795,7 +791,7 @@ function pace(
 
 /**
  * The rate the clock steers towards: the pace's stretch, never below the
- * floor it has reached while approaching (DEC-FR2-9: the data's progress
+ * floor it has reached while approaching (the data's progress
  * is lumpy, and following it down slowed the camera mid-air), times the
  * gate's ease.
  */

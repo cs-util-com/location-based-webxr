@@ -1,10 +1,10 @@
 # globe-arrival-prefetch.ts
 
 - Purpose: the arrival prefetch: the city's own load for the flight's
-  place, which the approach waits
-  for (it paces the dive and opens the continuous flight's gate), and its
-  status line. Moved out of the globe lab's pin (`bindPin`) as a pure
-  refactor for the editor on the full globe.
+  place, which the approach waits for (it paces the dive and opens the
+  continuous flight's gate), and its status line. Moved out of the globe
+  lab's pin (`bindPin`) as a pure refactor for the editor on the full
+  globe.
 - Public API: `createArrivalPrefetch({ startCityLoad, show, manualDive })`:
   - `start(target, { prefetch, diveMs })`: stops the last; with `prefetch`
     not 0 starts `startCityLoad(target)` (null: nothing to load, outcome

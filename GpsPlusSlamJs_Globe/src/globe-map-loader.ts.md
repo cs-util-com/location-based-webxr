@@ -38,10 +38,9 @@ night map (8.4 MB of RGBA) and the clouds' preview (2 MB) that is the
 whole session, since three re-uploads every texture from its image after
 a WebGL context loss (phones lose the context when a page is
 backgrounded). The clouds' full map is different: `globe-cloud-map.ts`
-disposes each
-piece's texture, closing its bitmap (about 32 MB of RGBA each, 128 MB
-for the four), as soon as the piece is drawn into the full map, and
-rebuilds the map from the pieces after a context loss.
+disposes each piece's texture, closing its bitmap (about 32 MB of RGBA
+each, 128 MB for the four), as soon as the piece is drawn into the full
+map, and rebuilds the map from the pieces after a context loss.
 
 Unverified: that Safari 17+ and Firefox 98+ honour `imageOrientation:
 "flipY"` (three's rule comes from its glTF loader, which never asks for a

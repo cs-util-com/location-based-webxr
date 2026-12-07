@@ -1,15 +1,14 @@
 # globe-sky.ts - the sky behind the globe
 
 - Purpose: the sun as a disc with a soft glow, PROCEDURAL stars
-  (`globe-stars.ts`: not a catalogue) and a
-  faint Milky Way band along the galactic plane, drawn in a BACKGROUND
-  pass before the Earth.
-- Defaults: the disc, the
-  glow, the star limit and gain and the Milky Way default to the values
-  tuned by eye on a phone (disc 1°, glow 0.95, stars to 8.5
-  at gain 4, Milky Way 0.03; before: 0.533°, 1, 6.5, 1, 0.02). The globe
-  smokes pin the old values where their pixel floors were measured on
-  them (`withPreRound4Look` in `labs/globe/globe-smoke-helpers.mjs`).
+  (`globe-stars.ts`: not a catalogue) and a faint Milky Way band along
+  the galactic plane, drawn in a BACKGROUND pass before the Earth.
+- Defaults: the disc, the glow, the star limit and gain and the Milky
+  Way default to the values tuned by eye on a phone (disc 1°, glow 0.95,
+  stars to 8.5 at gain 4, Milky Way 0.03; before: 0.533°, 1, 6.5, 1,
+  0.02). The globe smokes pin the old values where their pixel floors
+  were measured on them (`withPreRound4Look` in
+  `labs/globe/globe-smoke-helpers.mjs`).
 - Public API:
   - `GLOBE_SKY` - `radius` (1, the sky sphere around its camera),
     `realSunDiameterDeg` (0.533, the real sun's mean apparent diameter),
@@ -82,9 +81,9 @@ view), dispose() }`.
     smoothed over one pixel (`fwidth`); the glow falls off exponentially
     outside it.
   - NOT tone mapped (`toneMapped: false` on the sphere and the stars):
-    Neutral tone mapping squares values under
-    0.08, which crushed the faint stars and hid the Milky Way. The shaders
-    clamp to 1 themselves and end with the output colour space chunk.
+    Neutral tone mapping squares values under 0.08, which crushed the
+    faint stars and hid the Milky Way. The shaders clamp to 1 themselves
+    and end with the output colour space chunk.
   - Stars past the magnitude limit are moved outside the clip volume and
     blacked out: a point size of 0 is undefined in WebGL, and
     ANGLE draws it as one pixel.

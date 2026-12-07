@@ -86,12 +86,11 @@ describe("createGlobeImagery", () => {
     expect(overlay.tiling).toBeDefined();
   });
 
-  // Why: one imagery
-  // overlay shared by the globe's tiles and the relief's tiles let a
-  // release of one carrier free imagery the other was still composing
-  // ("drawImage: the image source is detached", in the phone and planted
-  // smokes). Each carrier gets its own overlay of the SAME imagery: same
-  // url, projection and levels.
+  // Why: one imagery overlay shared by the globe's tiles and the
+  // relief's tiles let a release of one carrier free imagery the other
+  // was still composing ("drawImage: the image source is detached", in
+  // the phone and planted smokes). Each carrier gets its own overlay of
+  // the SAME imagery: same url, projection and levels.
   it("makes a new overlay of the globe's imagery on every call", () => {
     const a = createGlobeImagery();
     const b = createGlobeImagery();
@@ -115,11 +114,11 @@ describe("createGlobeImagery", () => {
 });
 
 describe("createGlobeSurface", () => {
-  // Why: a page with a
-  // relief compiles the band (its own program key); the plain globe does
-  // not. The sky fill reads the sun by role: the surface keeps the sun
-  // light's radiance (colour x intensity) in a uniform every time the sun
-  // is set, so a changed intensity reaches the fill.
+  // Why: a page with a relief compiles the band (its own program key);
+  // the plain globe does not. The sky fill reads the sun by role: the
+  // surface keeps the sun light's radiance (colour x intensity) in a
+  // uniform every time the sun is set, so a changed intensity reaches the
+  // fill.
   it("compiles the band only when asked, and keeps the sun's radiance for the fill", () => {
     const plain = createGlobeSurface(stubLoader());
     expect(plain.template.customProgramCacheKey()).toBe(
@@ -234,9 +233,9 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why: the relief carrier's tiles must wear the
-  // SAME look and read the SAME uniforms as the globe's own (one sun, one
-  // set of maps), so the globe hands out the template it patched.
+  // Why: the relief carrier's tiles must wear the SAME look and read the
+  // SAME uniforms as the globe's own (one sun, one set of maps), so the
+  // globe hands out the template it patched.
   it("hands out the patched template its tiles are lit copies of", () => {
     const globe = createGlobeSurface(stubLoader());
     expect(globe.template).toBeInstanceOf(THREE.MeshStandardMaterial);
@@ -248,10 +247,10 @@ describe("createGlobeSurface", () => {
   });
 
   // Why ("the globe is plain blue for a second before its texture
-  // loads"): until a tile's
-  // imagery arrives the sphere under the sky was untextured (measured: 7 s
-  // of one blue in a smoke). The pyramid's level 0, the whole Earth in two
-  // tiles, loads with the global maps, long before the tile renderer asks.
+  // loads"): until a tile's imagery arrives the sphere under the sky was
+  // untextured (measured: 7 s of one blue in a smoke). The pyramid's level
+  // 0, the whole Earth in two tiles, loads with the global maps, long
+  // before the tile renderer asks.
   it("loads the imagery's level 0 as the first look, ready once both halves are in", () => {
     const loader = stubLoader();
     const globe = createGlobeSurface(loader);
@@ -289,9 +288,9 @@ describe("createGlobeSurface", () => {
     loader.finish[loader.loaded.findIndex((s) => s.id === "clouds")]!();
     const look = globe.firstLook;
     expect(look.parent?.parent).toBe(globe.group);
-    // Hidden until an update decides (a page that
-    // never calls update, the terrain lab, drew it under its relief, where
-    // its crack check counts the background as a crack).
+    // Hidden until an update decides (a page that never calls update, the
+    // terrain lab, drew it under its relief, where its crack check counts
+    // the background as a crack).
     expect(look.visible).toBe(false);
     // A camera high up (the first look ends for good below 2,000 km).
     const highCamera = new THREE.PerspectiveCamera();
@@ -319,13 +318,13 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why (the full browser run): the first
-  // look shows the Earth as the tiles will, clouds included. M1's 4,096
-  // map arrived after the two halves, so the first look at Bern was
-  // cloudless and the clouds popped in (centre 49,84,106 against
-  // 180,211,250 once the tiles drew). It waits for the clouds' 1,024
-  // PREVIEW too (DEC-R3-15: never for the full map's pieces); a preview
-  // that fails does not hold it back (a failure keeps the plain look).
+  // Why (the full browser run): the first look shows the Earth as the
+  // tiles will, clouds included. M1's 4,096 map arrived after the two
+  // halves, so the first look at Bern was cloudless and the clouds
+  // popped in (centre 49,84,106 against 180,211,250 once the tiles
+  // drew). It waits for the clouds' 1,024 PREVIEW too (never
+  // for the full map's pieces); a preview that fails does not hold it
+  // back (a failure keeps the plain look).
   it("shows the first look only once the clouds' preview is in too, or has failed", () => {
     const highCamera = new THREE.PerspectiveCamera();
     highCamera.position.set(30_000_000, 0, 0);
@@ -454,9 +453,9 @@ describe("createGlobeSurface", () => {
 
   // The loading label and the tests wait on these: a map still downloading
   // must not read as "loaded", and a failed one must reach the error box.
-  // The clouds count once nothing more will come for
-  // them: the preview AND the full map's pieces; as failed only when none
-  // of it can be drawn.
+  // The clouds count once nothing more will come for them: the preview
+  // AND the full map's pieces; as failed only when none of it can be
+  // drawn.
   it("counts the global maps as they load and as they fail", () => {
     const loader = stubLoader();
     const globe = createGlobeSurface(loader);
@@ -475,8 +474,8 @@ describe("createGlobeSurface", () => {
       const s = globe.state();
       return [s.mapsLoaded, s.mapErrors, s.mapsTotal];
     };
-    // The clouds count at the preview: a failed
-    // preview reads as a failed map until a full map is drawn.
+    // The clouds count at the preview: a failed preview reads as a
+    // failed map until a full map is drawn.
     expect(counts()).toEqual([1, 1, 2]);
     globe.update(camera, renderer);
     expect(counts()).toEqual([1, 1, 2]);
@@ -530,12 +529,11 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why: the clouds move off the ground
-  // onto their own shell only as far as the page asks (the relief's share of
-  // the band, so the orbit keeps the approved painted look); every other
-  // page keeps them painted, as before. The shell sits in the tiles' ECEF
-  // frame wherever the tiles are placed, and its share takes exactly that
-  // much paint out of the ground's colour.
+  // Why: the clouds move off the ground onto their own shell only as far as
+  // the page asks (the relief's share of the band, so the orbit keeps the
+  // approved painted look); every other page keeps them painted, as before.
+  // The shell sits in the tiles' ECEF frame wherever the tiles are placed,
+  // and its share takes exactly that much paint out of the ground's colour.
   it("splits the clouds between the paint and the shell by a share, the shell in the tiles' frame", () => {
     const globe = createGlobeSurface(stubLoader());
     const u = globe.surfaceUniforms;
@@ -569,10 +567,9 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // Why: the flat cloud layer
-  // fades with altitude; both its forms (the paint and the shell) and the
-  // water's cloud mask fade together, never the global cloud opacity (the
-  // volume reads that too).
+  // Why: the flat cloud layer fades with altitude; both its forms (the
+  // paint and the shell) and the water's cloud mask fade together, never
+  // the global cloud opacity (the volume reads that too).
   it("fades both of the clouds' forms, and the glint's cloud mask, by a flat share", () => {
     const globe = createGlobeSurface(stubLoader());
     const u = globe.surfaceUniforms;
@@ -589,11 +586,11 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // The stars' frame left out the tile group's
-  // placement, which the sun's light includes, so once phase 5 re-centres
-  // the tiles the stars would wheel against the sun. The celestial rotation
-  // must carry the sun's celestial direction onto the light's direction in
-  // the world, whatever the tiles' and the group's placements.
+  // The stars' frame left out the tile group's placement, which the sun's
+  // light includes, so once phase 5 re-centres the tiles the stars would
+  // wheel against the sun. The celestial rotation must carry the sun's
+  // celestial direction onto the light's direction in the world, whatever
+  // the tiles' and the group's placements.
   it("turns the celestial frame into the world exactly as the sun's light is turned", () => {
     const globe = createGlobeSurface(stubLoader());
     const outer = new THREE.Group();
@@ -620,11 +617,11 @@ describe("createGlobeSurface", () => {
     globe.dispose();
   });
 
-  // The cloud shading compares the clouds' screen
-  // gradient with the sun's direction on screen, via the VIEW matrix, which
-  // maps WORLD directions; the ECEF sun is only the world's while every
-  // group above the tiles is unturned. The surface keeps a world-space sun,
-  // turned exactly as the light is, on setSun and on every update.
+  // The cloud shading compares the clouds' screen gradient with the sun's
+  // direction on screen, via the VIEW matrix, which maps WORLD directions;
+  // the ECEF sun is only the world's while every group above the tiles is
+  // unturned. The surface keeps a world-space sun, turned exactly as the
+  // light is, on setSun and on every update.
   it("keeps a world-space sun turned as the light is, for the cloud shading", () => {
     const globe = createGlobeSurface(stubLoader());
     vi.spyOn(globe.tiles, "update").mockImplementation(() => {});
@@ -729,9 +726,9 @@ const meshes = (root: THREE.Object3D): THREE.Mesh[] => {
 };
 
 describe("litCopy and tileMeshes (shared with the relief carrier)", () => {
-  // Why: the globe's tiles and the relief's
-  // both need "a clone of the template with its compile hooks" and "every
-  // mesh under a tile model"; one implementation each, used by both.
+  // Why: the globe's tiles and the relief's both need "a clone of the
+  // template with its compile hooks" and "every mesh under a tile model";
+  // one implementation each, used by both.
   it("clones the template with its compile hooks and program key", () => {
     const template = new THREE.MeshStandardMaterial({ roughness: 0.7 });
     const hook = () => {};
@@ -810,9 +807,9 @@ describe("disposeLitMaterials", () => {
     expect(freeMap).not.toHaveBeenCalled();
   });
 
-  // Why: the surface hands its retired lit
-  // copies to a retirer that keeps the latest alive, so the globe's
-  // program survives a release of all its tiles.
+  // Why: the surface hands its retired lit copies to a retirer that
+  // keeps the latest alive, so the globe's program survives a release
+  // of all its tiles.
   it("hands the lit copies to a retirer when given one", () => {
     const model = tileModel([new THREE.Texture(), new THREE.Texture()]);
     const owned = new WeakSet<THREE.Material>();

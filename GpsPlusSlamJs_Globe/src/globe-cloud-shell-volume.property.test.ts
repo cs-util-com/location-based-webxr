@@ -1,11 +1,11 @@
 /**
  * Why this test matters: the spherical cloud volume reads the cloud map
- * and the live noise at points of
- * a shell seen up to 2,900 km away (the horizon from 700 km), and below the
- * slab's ceiling it is MIXED with the slab, which reads both in a flat
- * frame around the target. Two readers of one field: if they disagreed
- * where they meet, the hand-over would show the clouds sliding or a second
- * pattern dissolving in. What these properties hold:
+ * and the live noise at points of a shell seen up to 2,900 km away (the
+ * horizon from 700 km), and below the slab's ceiling it is MIXED with the
+ * slab, which reads both in a flat frame around the target. Two readers of
+ * one field: if they disagreed where they meet, the hand-over would show
+ * the clouds sliding or a second pattern dissolving in. What these
+ * properties hold:
  *
  * - **The map at the true latitude and longitude**: the twin's geodetic
  *   latitude and longitude of a shell point are the ellipsoid's own (the

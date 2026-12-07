@@ -1,9 +1,9 @@
 /**
- * The relief's detail colour: a grid of light factors
- * over a region (`globe-albedo`'s high-pass of the terrain lab's style B
- * against the imagery's footprint, computed by the lab), read by the
- * relief's tiles at each fragment's place and multiplied into the
- * imagery's colour. Off until a grid is set.
+ * The relief's detail colour: a grid of light factors over a region
+ * (`globe-albedo`'s high-pass of the terrain lab's style B against the
+ * imagery's footprint, computed by the lab), read by the relief's tiles
+ * at each fragment's place and multiplied into the imagery's colour. Off
+ * until a grid is set.
  *
  * @see globe-detail.ts.md
  */

@@ -92,8 +92,8 @@ max-age=604800` like its 200s (probed 2026-10-18, 14/7827/6678 and
     slope: at z14 from z12 (depth 2) 1.5 texels, about 4.8 m at 48 N, so
     about 1.8 m on a 20 degree slope; from z13 (depth 1) 0.5 texels,
     about 0.6 m. Only the child tiles touching the ancestor's border have
-    such a strip. The sampling is kept: a sampler that
-    reached into the neighbour ancestor would need that tile too.
+    such a strip. The sampling is kept: a sampler that reached into the
+    neighbour ancestor would need that tile too.
   - **Gap, not tested:** no test runs a fallback tile through the
     library's own grid decode (`TerrariumMeshPlugin`'s texture to height
     grid, with its border refill) and compares it with the ancestor's
@@ -110,12 +110,11 @@ max-age=604800` like its 200s (probed 2026-10-18, 14/7827/6678 and
     meeting the source has at that border in every other client.
   - Concurrent walks may ask for the same missing tile before its first
     404 is cached; that costs a request, not a wrong tile.
-  - **Main-thread cost (measured 2026-10-18).** Per
-    fallback tile: the ancestor's decode (`createImageBitmap`, then
-    `getImageData` on a 512 px canvas), about 3 MiB of buffers, the resample (5.6
-    ms median, 9.1 ms max for 512 px at depth 2, in node), the texture's
-    bitmap, and the library's own decode of it. In the globe lab
-    (headless, ANGLE, 1,280 x 800, Mapterhorn, mesh level 17, first
+  - **Main-thread cost (measured 2026-10-18).** Per fallback tile: the ancestor's
+    decode (`createImageBitmap`, then `getImageData` on a 512 px canvas), about 3
+    MiB of buffers, the resample (5.6 ms median, 9.1 ms max for 512 px at depth
+    2, in node), the texture's bitmap, and the library's own decode of it. In the
+    globe lab (headless, ANGLE, 1,280 x 800, Mapterhorn, mesh level 17, first
     person, frame times and long tasks from load until settled):
     - Marrakesh (31.63 N, 8.0 W; no national model, 18 tiles from an
       ancestor): at 1.7 m the longest frame 617 ms, 5 frames over 50 ms,

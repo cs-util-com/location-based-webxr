@@ -1,13 +1,12 @@
 # globe-pin.ts - the globe's pin button
 
-- Purpose: the phases and
-  labels of the button that finds the user and flies the globe down to them,
-  landing in the globe's own city; pure, so CLAUDE.md's async-feedback rule
-  is tested without a browser. The failure's words come from the
-  framework's `utils/locate-state.ts` (`labelFor`, `locateAdvice`); the lab
-  joins the two (this module does not import `locate-state`; the Globe
-  package depends on the framework only for its atmosphere and cloud
-  modules).
+- Purpose: the phases and labels of the button that finds the user and flies
+  the globe down to them, landing in the globe's own city; pure, so
+  CLAUDE.md's async-feedback rule is tested without a browser. The failure's
+  words come from the framework's `utils/locate-state.ts` (`labelFor`,
+  `locateAdvice`); the lab joins the two (this module does not import
+  `locate-state`; the Globe package depends on the framework only for its
+  atmosphere and cloud modules).
 - Public API:
   - `GLOBE_PIN_PHASES`: `idle`, `locating`, `flying`.
   - `GLOBE_PIN_EVENTS`: `press` (the pin), `touch` (the controls took the
@@ -33,8 +32,8 @@
 - Label choice: "Finding you..." rather than OsmDemo's "locating…"
   (`labelFor`): the globe's pin shows its phase as visible text in a
   status line (OsmDemo's icon button keeps its words in `aria-label`), and
-  the failures reuse OsmDemo's labels and
-  add the framework's `locateAdvice`.
+  the failures reuse OsmDemo's labels and add the framework's
+  `locateAdvice`.
 - Tests: `globe-pin.test.ts` - the granted path ending in the landing; a
   failure back to idle; a press cancels the wait; a press and a touch stop
   the flight; a touch while locating does not cancel; every phase can

@@ -1,11 +1,11 @@
 /**
  * Why this test matters: the imagery's provenance file says when its files
  * were fetched, and a hand-run script rewrites it. Its date logic went wrong
- * twice without a test: a capture that took
- * the sentence's full stop along ("2026-09-26.."), and under `--force` an
- * old "files added" date surviving next to a new first-fetch date, as if
- * files had been added before the fetch. Each path (a first run, a re-run
- * that adds nothing, one that adds files, `--force`) is pinned here.
+ * twice without a test: a capture that took the sentence's full stop
+ * along ("2026-09-26.."), and under `--force` an old "files added" date
+ * surviving next to a new first-fetch date, as if files had been added
+ * before the fetch. Each path (a first run, a re-run that adds nothing,
+ * one that adds files, `--force`) is pinned here.
  */
 
 import { describe, expect, it } from "vitest";

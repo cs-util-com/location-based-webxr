@@ -71,8 +71,8 @@ describe("createGlobeCloudShell", () => {
     expect(m.depthWrite).toBe(false);
     expect(m.side).toBe(THREE.DoubleSide);
     // v2 since the volume's hole (C2), v3 since the clouds' B-spline: a
-    // changed shader needs a new key, or three may
-    // reuse the old program.
+    // changed shader needs a new key, or three may reuse the old
+    // program.
     expect(m.customProgramCacheKey()).toBe(
       "gps-plus-slam-globe-cloud-shell-v3",
     );
@@ -130,11 +130,11 @@ describe("createGlobeCloudShell", () => {
     }
   });
 
-  // WHY: where the volume
-  // draws the clouds near the camera, the shell must not draw them too, and
-  // its hole must fade like the volume's disc (0.7 r to r, horizontally), so
-  // the two meet without an edge. The horizontal distance is the distance
-  // to the camera with the shell's height above it taken out.
+  // WHY: where the volume draws the clouds near the camera, the shell must
+  // not draw them too, and its hole must fade like the volume's disc (0.7 r
+  // to r, horizontally), so the two meet without an edge. The horizontal
+  // distance is the distance to the camera with the shell's height above it
+  // taken out.
   it("leaves a faded hole around the camera, horizontally, for the volume", () => {
     const { s } = shell();
     s.setShare(1);

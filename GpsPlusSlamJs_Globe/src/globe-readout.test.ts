@@ -1,11 +1,11 @@
 /**
  * Why this test matters: a tester reads altitudes off this line to
  * name where the cloud fade-in of the flight should start. A readout that
- * jumps between units, rounds
- * 1,500 km to "2e+3", flickers its last digit on every frame, or prints
- * "NaN km" when the camera's numbers are momentarily bad would make those
- * names wrong or unreadable on a phone. The throttle is pure, so the rate
- * the page writes the DOM at is tested here, not guessed in a browser.
+ * jumps between units, rounds 1,500 km to "2e+3", flickers its last digit
+ * on every frame, or prints "NaN km" when the camera's numbers are
+ * momentarily bad would make those names wrong or unreadable on a phone.
+ * The throttle is pure, so the rate the page writes the DOM at is tested
+ * here, not guessed in a browser.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -62,11 +62,11 @@ describe("globeReadoutText", () => {
     ).toBe("Altitude 1,234 km · 1,300 km to the target");
   });
 
-  // WHY: "the readout's 400 m
-  // was nearer 100 m above the roofs": the altitude is above the
-  // ellipsoid, so near the ground the line also says how high above the
-  // GROUND the camera is. Only below GLOBE_READOUT.groundBelowM, where the
-  // two differ visibly, and only where the ground is known.
+  // WHY: "the readout's 400 m was nearer 100 m above the roofs": the
+  // altitude is above the ellipsoid, so near the ground the line also says
+  // how high above the GROUND the camera is. Only below
+  // GLOBE_READOUT.groundBelowM, where the two differ visibly, and only
+  // where the ground is known.
   it("names the height above the ground beside the altitude, near the ground", () => {
     expect(
       globeReadoutText({
@@ -108,12 +108,12 @@ describe("globeReadoutText", () => {
   });
 });
 
-// WHY (seen in a browser run): the
-// landed line says the readout's number, the camera's height above the
-// drawn ground under it. With no relief height there yet it waited, and in
-// r816's city flight the height never came, so the owner would have read
-// a bare "Arrived." forever. It waits at most GLOBE_READOUT.landedWaitMs,
-// then says the altitude above sea level, which is always true.
+// WHY (seen in a browser run): the landed line says the readout's number,
+// the camera's height above the drawn ground under it. With no relief
+// height there yet it waited, and in one city flight the height never
+// came, so the reader would have read a bare "Arrived." forever. It waits
+// at most GLOBE_READOUT.landedWaitMs, then says the altitude above sea
+// level, which is always true.
 describe("landedLineText", () => {
   it("says the height above the ground, or above the sea without a relief", () => {
     expect(

@@ -1,22 +1,22 @@
 /**
  * Why this test matters: the globe's pin is an async button (CLAUDE.md's
- * async-feedback rule). A GPS fix takes
- * seconds and the dive 15 s more, so the button must say what is happening
- * at every step, must let a press cancel the wait for the fix (a browser
- * can leave the request pending) and stop the flight, and must come back
- * to idle after any failure and after the landing: a pin stuck on
- * "Finding you..." is the one outcome worse than an error message.
+ * async-feedback rule). A GPS fix takes seconds and the dive 15 s more, so
+ * the button must say what is happening at every step, must let a press
+ * cancel the wait for the fix (a browser can leave the request pending)
+ * and stop the flight, and must come back to idle after any failure and
+ * after the landing: a pin stuck on "Finding you..." is the one outcome
+ * worse than an error message.
  *
- * The dive lands in the globe's own city, so the
- * flight's only end is the landing (`held`), and the machine has no phase
- * that waits for the page to leave or for the user to come back from
- * OsmDemo. Deleted with it, each with what replaces it: "runs the granted
- * path ... handing over" (the path now ends in the landing, below), "holds
- * at the end of the dive with the hand-over off" (that IS the path now),
- * "stays handing over while the page leaves" (no phase is left by leaving:
- * "every phase can return to idle"), "is idle again when the user comes
- * back from the city" (nobody leaves), and the view's "disabled while the
- * page leaves" ("never disabled").
+ * The dive lands in the globe's own city, so the flight's only end is the
+ * landing (`held`), and the machine has no phase that waits for the page
+ * to leave or for the user to come back from OsmDemo. Deleted with it,
+ * each with what replaces it: "runs the granted path ... handing over"
+ * (the path now ends in the landing, below), "holds at the end of the dive
+ * with the hand-over off" (that IS the path now), "stays handing over
+ * while the page leaves" (no phase is left by leaving: "every phase can
+ * return to idle"), "is idle again when the user comes back from the city"
+ * (nobody leaves), and the view's "disabled while the page leaves" ("never
+ * disabled").
  */
 
 import fc from "fast-check";
@@ -131,12 +131,11 @@ describe("globePinView", () => {
   });
 });
 
-// WHY: with the
-// continuous flight (`flight=2`) the camera moves from the press, holding
-// above the band while the fix is found, so a touch on the globe cancels in
-// every moving phase, locating included, and the label says the camera is
-// already descending. Today's dive keeps its rule (nothing moves while it
-// locates) until the switch's default changes.
+// WHY: with the continuous flight (`flight=2`) the camera moves from the
+// press, holding above the band while the fix is found, so a touch on the
+// globe cancels in every moving phase, locating included, and the label
+// says the camera is already descending. Today's dive keeps its rule
+// (nothing moves while it locates) until the switch's default changes.
 describe("the pin with the continuous flight", () => {
   it("lets a touch cancel while it locates", () => {
     expect(nextPinPhase("locating", "touch", { moving: true })).toBe("idle");

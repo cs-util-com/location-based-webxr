@@ -1,10 +1,10 @@
 /**
- * Speed dust (asked for as:
- * "dust that streaks past the camera very fast, tied to the speed in metres
- * per second, so the user sees how incredibly fast they rush at the
- * Earth"). It replaces a world-fixed dust that clumped over the city when
- * he zoomed back out and carried no sense of speed (its screen motion was
- * speed over altitude, nearly constant on a logarithmic descent).
+ * Speed dust (asked for as: "dust that streaks past the camera very fast,
+ * tied to the speed in metres per second, so the user sees how incredibly
+ * fast they rush at the Earth"). It replaces a world-fixed dust that
+ * clumped over the city when he zoomed back out and carried no sense of
+ * speed (its screen motion was speed over altitude, nearly constant on a
+ * logarithmic descent).
  *
  * A field of particles in a fixed box around the camera (box units,
  * [-1, 1)^3, in ECEF axes), moved by minus the camera's velocity and

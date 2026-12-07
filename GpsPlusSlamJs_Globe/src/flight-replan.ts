@@ -1,9 +1,9 @@
 /**
- * The flight's replans: a
- * changed target (the device's fix after the press, a new link) or a
- * changed landing (the target's height tile arrives) replans the flight
- * from the camera's current state, without a jump or a kink. Pure: a
- * `Flight` value in, a new one out; frames and cameras by time.
+ * The flight's replans: a changed target (the device's fix after the
+ * press, a new link) or a changed landing (the target's height tile
+ * arrives) replans the flight from the camera's current state, without
+ * a jump or a kink. Pure: a `Flight` value in, a new one out; frames
+ * and cameras by time.
  *
  * A replan starts a new `flight-path` from the camera as it is (its
  * direction, altitude, view and tilt), at its current speed (ramping up to
@@ -47,11 +47,11 @@ import {
 /**
  * A sample the landing moves by less than this per metre is out of the
  * landing's reach (the start, a plateau under it). Half a metre per metre:
- * on the travel curve a landing scales the whole
- * descent a little, and at 0.05 ground under the early path read as a
- * shortfall over a small sensitivity (a 9,800 m ridge under a 10 km start
- * raised a 2 km landing to 6 km); a final-approach window instead missed
- * ridges just before the dive.
+ * on the travel curve a landing scales the whole descent a little, and at
+ * 0.05 ground under the early path read as a shortfall over a small
+ * sensitivity (a 9,800 m ridge under a 10 km start raised a 2 km landing
+ * to 6 km); a final-approach window instead missed ridges just before the
+ * dive.
  */
 const MIN_LANDING_SENSITIVITY = 0.5;
 
@@ -148,8 +148,8 @@ export function startFlight(
 /**
  * The join's shape: x (1 - x/T)^3 for x in [0, T], 0 outside (ms): slope
  * 1 at 0, and value, slope and curvature 0 at T, so the correction ends
- * without a jump in the acceleration either (the
- * squared form left one of 2 dv / T).
+ * without a jump in the acceleration either (the squared form left one
+ * of 2 dv / T).
  */
 function joinShape(x: number, t: number): number {
   if (!(x > 0) || x >= t) return 0;
@@ -541,9 +541,8 @@ function replanTiming(
   const c = rampCruiseShare(ramp.rampFromShare);
   const cruiseLength =
     length - ramp.rampMs * (speed * (1 - c) + v * c) - settle;
-  // Braking on only towards the same destination (a
-  // new place reached from the old settle, a fix late in the hold, crawled
-  // for up to 60 s).
+  // Braking on only towards the same destination (a new place reached from
+  // the old settle, a fix late in the hold, crawled for up to 60 s).
   const settling =
     sameDestination &&
     (flight.path.cruise === null ||
@@ -681,8 +680,8 @@ export function clearedLandingM(
  * The landing raise one round of `clearedLandingM` needs: the worst
  * shortfall under the camera divided by how much the camera there rises
  * with the landing (a second plan 1 m higher), counting only samples the
- * landing moves (a start already too low over a
- * plateau, which no landing changes, was added again every round).
+ * landing moves (a start already too low over a plateau, which no
+ * landing changes, was added again every round).
  */
 function landingRaiseM(
   ellipsoid: Ellipsoid,

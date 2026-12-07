@@ -1,16 +1,14 @@
 # globe-dive.ts - the pin's dive
 
 - Purpose: "turns the globe towards me and zooms in over about 15 s". The
-  curve of the dive
-  from wherever the camera is to the hand-over altitude over the user's
-  position. Pure: elapsed time in; a turn fraction and an altitude
-  (`diveAt`), or the camera's position and rotation (`planDive`,
-  `diveStep`), out.
+  curve of the dive from wherever the camera is to the hand-over
+  altitude over the user's position. Pure: elapsed time in; a turn
+  fraction and an altitude (`diveAt`), or the camera's position and
+  rotation (`planDive`, `diveStep`), out.
 - Public API:
-  - `GLOBE_DIVE` - `durationMs` 15,000, and
-    `landAltitudeM` 2,000 (the landing in the globe's own city, about 1.5 km
-    over Bern and Zurich), `turnShare` 0.4. The lab
-    exposes the first two as `diveMs` and `landKm`.
+  - `GLOBE_DIVE` - `durationMs` 15,000, and `landAltitudeM` 2,000 (the
+    landing in the globe's own city, about 1.5 km over Bern and Zurich),
+    `turnShare` 0.4. The lab exposes the first two as `diveMs` and `landKm`.
   - `diveAt(elapsedMs, { durationMs, fromAltitudeM, toAltitudeM, turnShare? })`
     -> `{ turnT, altitudeM, done }`:
     - the altitude moves from `fromAltitudeM` to `toAltitudeM` evenly in its

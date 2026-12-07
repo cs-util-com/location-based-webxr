@@ -33,8 +33,8 @@ function sample(over: Partial<PoseQualitySample> = {}): PoseQualitySample {
 
 describe("pose quality: orientation jumps", () => {
   // Why this test matters: the jump numbers are the phone-side before/after
-  // for the near-frontal pose fix; a jump must be
-  // the angle between CONSECUTIVE poses of the SAME code.
+  // for the near-frontal pose fix; a jump must be the angle between
+  // CONSECUTIVE poses of the SAME code.
   it("measures the angle between consecutive poses of one code", () => {
     const q = createPoseQuality();
     q.add(sample());
@@ -273,9 +273,9 @@ describe("pose quality: corner-order sources and big jumps", () => {
     });
   });
 
-  // A relabel rolls the code by a
-  // multiple of 90 deg; a 70 deg roll about the normal is a fast real roll
-  // (or noise), and calling it a flip overstated the flips left.
+  // A relabel rolls the code by a multiple of 90 deg; a 70 deg roll about
+  // the normal is a fast real roll (or noise), and calling it a flip
+  // overstated the flips left.
   it("calls a roll about the normal a relabel only near 90 or 180 deg", () => {
     const q = createPoseQuality();
     q.add(sample());

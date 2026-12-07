@@ -1,11 +1,11 @@
 # globe-detail.ts - the relief's detail colour
 
-- Purpose: the relief's tiles (`globe-terrain.ts`) wear
-  the globe's imagery. This module multiplies a detail factor into that
-  colour: `globe-albedo`'s high-pass of the terrain lab's style B against
-  the imagery's footprint, as a grid over a region. The terrain lab
-  computes the grid (`labs/terrain/terrain-detail-grid.js`); the globe lab
-  sets it. The detail is off until a grid is set.
+- Purpose: the relief's tiles (`globe-terrain.ts`) wear the globe's
+  imagery. This module multiplies a detail factor into that colour:
+  `globe-albedo`'s high-pass of the terrain lab's style B against the
+  imagery's footprint, as a grid over a region. The terrain lab computes
+  the grid (`labs/terrain/terrain-detail-grid.js`); the globe lab sets it.
+  The detail is off until a grid is set.
 - Public API:
   - `GLOBE_DETAIL` - `metresPerDegLat` 110,946.26 and `metresPerDegLngEquator` 111,319.49 (the
     lab's `enuFrameAt`, the AR core's numbers since 2026-10-06; both were

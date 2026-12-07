@@ -1,8 +1,8 @@
 /**
  * Why this test matters: a replan can come at any moment of any flight,
- * so the examples in
- * flight-replan.test.ts are backed by properties over random flights,
- * replan times, new places nearby and new landings:
+ * so the examples in flight-replan.test.ts are backed by properties
+ * over random flights, replan times, new places nearby and new
+ * landings:
  * - the replanned camera starts exactly where the camera was;
  * - its velocity has no jump across the replan (central differences);
  * - it lands exactly at the new place and altitude;

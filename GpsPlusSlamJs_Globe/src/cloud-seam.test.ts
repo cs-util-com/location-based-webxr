@@ -1,12 +1,12 @@
 /**
  * Why this test matters: NASA's cloud map does not wrap: its left and
- * right edge columns were never made to
- * match, so the globe drew a hard line down the date line. The fetch script
- * eases both edges to their per-row average before it cuts the map into
- * pieces. These tests pin what that blend must do: close the wrap
- * exactly, leave everything outside its band untouched, never add a jump
- * of its own anywhere in the band, and refuse sizes it cannot blend; and
- * they pin the measure the committed-pieces test judges the seam by.
+ * right edge columns were never made to match, so the globe drew a hard
+ * line down the date line. The fetch script eases both edges to their
+ * per-row average before it cuts the map into pieces. These tests pin what
+ * that blend must do: close the wrap exactly, leave everything outside its
+ * band untouched, never add a jump of its own anywhere in the band, and
+ * refuse sizes it cannot blend; and they pin the measure the
+ * committed-pieces test judges the seam by.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

@@ -1,12 +1,12 @@
 /**
  * The clouds on their own shell above the ground: the Earth's ellipsoid
- * raised by a height
- * on every axis, drawn after the ground with the clouds as its alpha. Its
- * colour is the surface's cloud shade (`GLOBE_CLOUD_GLSL`), lit by the same
- * sun through the same physical shader, with the same drift, opacity, grade
- * and twilight (`GLOBE_TWILIGHT_GLSL`), so from orbit it reads as the clouds
- * painted into the ground did; up close it floats above the relief instead
- * of re-colouring it.
+ * raised by a height on every axis, drawn after the ground with the clouds
+ * as its alpha. Its colour is the surface's cloud shade
+ * (`GLOBE_CLOUD_GLSL`), lit by the same sun through the same physical
+ * shader, with the same drift, opacity, grade and twilight
+ * (`GLOBE_TWILIGHT_GLSL`), so from orbit it reads as the clouds painted into
+ * the ground did; up close it floats above the relief instead of
+ * re-colouring it.
  *
  * @see globe-cloud-shell.ts.md
  */
@@ -46,11 +46,10 @@ export interface GlobeCloudShell {
   share(): number;
   /**
    * The hole the cloud volume draws in: the shell's clouds fade out from
-   * `radiusM` to 0.7 of it
-   * horizontally around the camera (the volume's disc in reverse), the
-   * horizontal distance taken with `aboveCameraM`, the shell's height above
-   * the camera, removed. null for none. RangeError for a radius not
-   * positive and finite or a height not finite.
+   * `radiusM` to 0.7 of it horizontally around the camera (the volume's
+   * disc in reverse), the horizontal distance taken with `aboveCameraM`,
+   * the shell's height above the camera, removed. null for none. RangeError
+   * for a radius not positive and finite or a height not finite.
    */
   setHole(hole: { radiusM: number; aboveCameraM: number } | null): void;
   hole(): { radiusM: number; aboveCameraM: number } | null;

@@ -1,8 +1,8 @@
 /**
  * The pin's arrival, as the globe lab shows and times it: the status line
- * that says how the city's data is
- * loading, and the dive's clock, paced by that loading (`flight-pace.ts`)
- * or fixed by hand (`diveMs`). Pure, apart from the clock's own state.
+ * that says how the city's data is loading, and the dive's clock, paced
+ * by that loading (`flight-pace.ts`) or fixed by hand (`diveMs`). Pure,
+ * apart from the clock's own state.
  *
  * The counts are the Osm library's city load's (`city/city-progress.ts`),
  * declared here structurally: this package does not depend on the library.

@@ -1,11 +1,11 @@
 /**
  * The globe's clouds, frame by frame: who draws the clouds at the
- * camera's altitude (the flat
- * layer, the slab, the spherical volume), the two volumes' per-frame
- * update, and their drawing after the Earth. Moved out of the globe lab as
- * a pure refactor: the calls, their order and their conditions are the
- * lab's. The lab still owns the globe's own writes (the shell's share, the
- * map's shadow) and passes what it measures.
+ * camera's altitude (the flat layer, the slab, the spherical volume), the
+ * two volumes' per-frame update, and their drawing after the Earth. Moved
+ * out of the globe lab as a pure refactor: the calls, their order and
+ * their conditions are the lab's. The lab still owns the globe's own
+ * writes (the shell's share, the map's shadow) and passes what it
+ * measures.
  *
  * @see globe-cloud-step.ts.md
  */
@@ -90,10 +90,10 @@ export function cloudShellStationsFromKnobs(
 }
 
 /**
- * The noise's cascade at `altitudeKm`:
- * from the top of the shell's fade-in down to its bottom station (the
- * slab's set at the slab's ceiling), `cloudShellFields` morphs, the top
- * field at `cloudShellCell`.
+ * The noise's cascade at `altitudeKm`: from the top of the shell's
+ * fade-in down to its bottom station (the slab's set at the slab's
+ * ceiling), `cloudShellFields` morphs, the top field at
+ * `cloudShellCell`.
  *
  * @throws RangeError for knobs the stations or the cascade refuse.
  */

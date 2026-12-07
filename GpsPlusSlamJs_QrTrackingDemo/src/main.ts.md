@@ -22,12 +22,11 @@ boot store + AR session + debug view + controller → per-frame
 - Maintains an on-screen **debug log** (`debug-log.ts`): every lock appends a
   line with the Δt since the previous lock (cadence/tuning aid), and status
   transitions are logged too.
-- **The overlay shows the FUSED pose**:
-  `resolveStablePose` is the framework's `createFusedQrPoseSource` (`ar/qr/qr-fused-pose-source.ts`) - the joint rotation over the
-  window of current-epoch detections, once its gate opens; the controller
-  falls back to the raw frame pose until then (it read today's averaged
-  stable pose before). `initAR` gets `onFrameChanged`, which dispatches
-  `qrFrameChanged()` after an odometry restart (`restart-tracking.ts`).
+- **The overlay shows the FUSED pose**: `resolveStablePose` is the framework's
+  `createFusedQrPoseSource` (`ar/qr/qr-fused-pose-source.ts`) - the joint rotation over the window
+  of current-epoch detections, once its gate opens; the controller falls back to the raw frame pose
+  until then (it read today's averaged stable pose before). `initAR` gets `onFrameChanged`, which
+  dispatches `qrFrameChanged()` after an odometry restart (`restart-tracking.ts`).
 - HUD re-renders on store change and status change; its `pose` row
   (`hud-view.ts` `poseLabel`) shows the fused result, re-evaluated on each
   render (cached) so a restart shows at once. With `?qrperf`, each lock's
@@ -35,10 +34,10 @@ boot store + AR session + debug view + controller → per-frame
   state then, and each NEW fused/motion evaluation is timed as the `fused`
   stage through the framework's `createFusedQrPoseSource` (`ar/qr/qr-fused-pose-source.ts`)'s `onEvaluated` hook.
   Each lock also feeds the **size section** (`qrperf/size-tally.ts`, log
-  only): the framework's `estimateQrSizeFromParallax`
-  over the code's current-epoch entries beside the depth size - skipped (and
-  counted) while the motion detector reads the code as turning, since
-  parallax assumes a still code.
+  only): the framework's `estimateQrSizeFromParallax` over the code's
+  current-epoch entries beside the depth size - skipped (and counted) while
+  the motion detector reads the code as turning, since parallax assumes a
+  still code.
 - The motion mode: the HUD's motion row (`motionLabel`, coloured
   by `motionColor`) and a ~2 s trail of the active code's raw positions
   (`motion-trail.ts`, drawn by `motion-trail-view.ts` in the same colour).

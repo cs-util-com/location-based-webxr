@@ -1,22 +1,22 @@
 # globe-sources.ts - the one imagery registry
 
-- Purpose: every source the globe can load,
-  with what loads it and its credit; the globe takes imagery only from here,
-  so nothing loads uncredited.
+- Purpose: every source the globe can load, with what loads it and its
+  credit; the globe takes imagery only from here, so nothing loads
+  uncredited.
 - Public API:
   - `GLOBE_SOURCES` - `{ id, kind: "tiles" | "equirect" | "alpha", path,
 levels?, projection?, colorSpace, grey?, pieces?, credit: { short, full, href } }`: the
     Blue Marble pyramid (WebP; levels 0-5, level 4 is DEC-FB2-4, level 5
     DEC-GL4-3), Black
     Marble 2016, the MODIS water mask, the Blue Marble clouds. The water
-    mask is `kind: "alpha"`: it
-    rides in the imagery tiles' alpha, cut to the same tiles, so its
-    `path` is the tiles' own and it keeps its own credit. `colorSpace`
-    says how the shader reads it: `srgb` for colour (the tiles, the night
-    lights), `linear` for numbers (the water mask, and the clouds, whose
-    grey level is read as coverage). `grey: true` (the clouds) sends a
-    grey map to the GPU as one channel, a quarter of the memory. `pieces`
-    (the clouds): the map's full size cut into a grid (`{ path, columns,
+    mask is `kind: "alpha"`: it rides in the imagery tiles' alpha, cut to
+    the same tiles, so its `path` is the tiles' own and it keeps its own
+    credit. `colorSpace` says how the shader reads it: `srgb` for colour
+    (the tiles, the night lights), `linear` for numbers (the water mask,
+    and the clouds, whose grey level is read as coverage). `grey: true`
+    (the clouds) sends a grey map to the GPU as one channel, a quarter of
+    the memory. `pieces` (the clouds): the map's full size cut into a
+    grid (`{ path, columns,
 rows, width, height }`, a `{col}`/`{row}` template, row 0 the north),
     each piece under the repo's 2 MiB file ceiling; `path` is then the
     small preview the globe shows until the pieces are in. The clouds:

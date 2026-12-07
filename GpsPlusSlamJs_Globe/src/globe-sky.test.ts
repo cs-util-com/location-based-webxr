@@ -153,12 +153,11 @@ describe("createGlobeSky", () => {
     sky.dispose();
   });
 
-  // Why: the
-  // reference image's navy space, lighter towards the Earth, and its few
-  // bright stars with a soft glow are each one switch, 0 by default, so the
-  // owner compares each against its own OFF. The Earth's direction and
-  // size are validated, since a zero direction would put NaN into every
-  // sky pixel.
+  // Why: the reference image's navy space, lighter towards the Earth, and
+  // its few bright stars with a soft glow are each one switch, 0 by
+  // default, so each is compared against its own OFF. The Earth's
+  // direction and size are validated, since a zero direction would put NaN
+  // into every sky pixel.
   it("takes the space and star-glow looks, off by default, and refuses bad input", () => {
     const sky = createGlobeSky();
     expect(sky.uniforms.uSpace.value).toBe(0);
@@ -197,12 +196,12 @@ describe("createGlobeSky", () => {
     sky.dispose();
   });
 
-  // Why: the glow widened a star
-  // by its intensity SQUARED, so at gain 4 only stars brighter than about
-  // magnitude 4.7 grew by a pixel or more and the switch changed nothing
-  // visible at the default limit. Scaled by the intensity itself, a
-  // magnitude-6 star still gains about 2 px. The pixel proof is the lab's
-  // "star glow shows at the default star limit" smoke; this pins the term.
+  // Why: the glow widened a star by its intensity SQUARED, so at gain 4
+  // only stars brighter than about magnitude 4.7 grew by a pixel or more
+  // and the switch changed nothing visible at the default limit. Scaled by
+  // the intensity itself, a magnitude-6 star still gains about 2 px. The
+  // pixel proof is the lab's "star glow shows at the default star limit"
+  // smoke; this pins the term.
   it("widens a star by its glow in proportion to its intensity, not its square", () => {
     const sky = createGlobeSky();
     const star = sky.stars.material as THREE.ShaderMaterial;
@@ -221,9 +220,9 @@ describe("createGlobeSky", () => {
     expect(material.fragmentShader).toContain("length( d - uSunDirection )");
     expect(material.fragmentShader).not.toContain("acos");
     // The output colour space, like every other material; but NOT tone
-    // mapped: Neutral tone mapping squares
-    // values under 0.08, which made the faint stars and the Milky Way
-    // vanish. The disc is clamped in the shader instead.
+    // mapped: Neutral tone mapping squares values under 0.08, which
+    // made the faint stars and the Milky Way vanish. The disc is
+    // clamped in the shader instead.
     expect(material.fragmentShader).toContain("#include <colorspace_fragment>");
     expect(material.fragmentShader).toContain("min( sky, vec3( 1.0 ) )");
     expect(material.toneMapped).toBe(false);
@@ -247,8 +246,8 @@ describe("createGlobeSky", () => {
 describe("the procedural stars in the sky pass", () => {
   it("clips the stars past the magnitude limit in the shader, never a zero point size", () => {
     // gl_PointSize 0 is undefined in WebGL, and ANGLE clamps it to at least
-    // one pixel, so the limit hid nothing. A
-    // star past the limit is moved outside the clip volume and blacked out.
+    // one pixel, so the limit hid nothing. A star past the limit is moved
+    // outside the clip volume and blacked out.
     const sky = createGlobeSky();
     const vs = (sky.stars.material as THREE.ShaderMaterial).vertexShader;
     expect(vs).not.toMatch(/\?\s*0\.0\s*:/);
@@ -292,11 +291,11 @@ describe("the procedural stars in the sky pass", () => {
     sky.dispose();
   });
 
-  // Why: generated to magnitude 9 the field holds
-  // about 89,000 points, eighteen times the old default's 5,000. Sorted
-  // brightest first, the draw range stops at the limit, so the GPU runs
-  // the vertex shader only for the stars the limit shows and a lower limit
-  // costs less, instead of every frame paying for the whole field.
+  // Why: generated to magnitude 9 the field holds about 89,000 points,
+  // eighteen times the old default's 5,000. Sorted brightest first, the
+  // draw range stops at the limit, so the GPU runs the vertex shader only
+  // for the stars the limit shows and a lower limit costs less, instead of
+  // every frame paying for the whole field.
   it("sorts the stars brightest first and draws only up to the limit", () => {
     const sky = createGlobeSky();
     // The magnitude bytes, brightest first; 6 bytes a star in all.

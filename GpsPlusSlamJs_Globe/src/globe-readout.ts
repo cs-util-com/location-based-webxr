@@ -1,9 +1,9 @@
 /**
- * The globe's distance readout:
- * the camera's altitude above the ellipsoid, and during the pin's dive the
- * distance to its target, as one line of text the owner can read on a
- * phone and name altitudes from ("the cloud fade should start at 12 km").
- * Pure: the lab measures, this formats and throttles.
+ * The globe's distance readout: the camera's altitude above the ellipsoid,
+ * and during the pin's dive the distance to its target, as one line of
+ * text a tester can read on a phone and name altitudes from ("the cloud
+ * fade should start at 12 km"). Pure: the lab measures, this formats and
+ * throttles.
  *
  * @see globe-readout.ts.md
  */
@@ -17,9 +17,8 @@ export const GLOBE_READOUT = {
   intervalMs: 250,
   /**
    * Below this altitude the line also names the height above the ground:
-   * there the two differ visibly
-   * (by 4 % over a 4 km mountain at 100 km); above it the extra words only
-   * crowd a phone's bottom line.
+   * there the two differ visibly (by 4 % over a 4 km mountain at 100 km);
+   * above it the extra words only crowd a phone's bottom line.
    */
   groundBelowM: 100_000,
   /**
@@ -83,12 +82,11 @@ export function globeReadoutText({
 
 /**
  * The continuous flight's landed line: "Arrived, 158 m above the
- * ground." from
- * the camera's height above the drawn ground under it (`aboveGroundM`,
- * the readout's number); "Arrived, 150 m above sea level." from its
- * `altitudeM` without a relief (`aboveGroundM` null), or once
- * `landedWaitMs` has passed without a relief height (`undefined`); null
- * while it still waits for one.
+ * ground." from the camera's height above the drawn ground under it
+ * (`aboveGroundM`, the readout's number); "Arrived, 150 m above sea
+ * level." from its `altitudeM` without a relief (`aboveGroundM` null),
+ * or once `landedWaitMs` has passed without a relief height
+ * (`undefined`); null while it still waits for one.
  */
 export function landedLineText({
   aboveGroundM,

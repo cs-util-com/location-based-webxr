@@ -71,9 +71,9 @@ const LANDSCAPE = 16 / 9;
 
 describe("libraryZoomOutM", () => {
   // Why: the limit must never fall below the library's own, so the formula
-  // is replicated at the lab's
-  // fovY rather than read from the camera mid-flight (whose fov the
-  // fly-in varies); this pins it to the library's own method.
+  // is replicated at the lab's fovY rather than read from the camera
+  // mid-flight (whose fov the fly-in varies); this pins it to the
+  // library's own method.
   it("equals the library's own limit for that camera", () => {
     for (const [fov, aspect] of [
       [50, PORTRAIT],
@@ -95,11 +95,10 @@ describe("libraryZoomOutM", () => {
 });
 
 describe("globeZoomOutLimitM", () => {
-  // Why: a fixed 50,000 km cut the
-  // library's own portrait limit (about 59,200 km on 390x844 at fovY 50)
-  // and left the fly-in only 1.5x the fit; at fovY 20 the fit itself
-  // exceeds 50,000 km. The limit is the largest of the decided distance,
-  // the library's and twice the fit.
+  // Why: a fixed 50,000 km cut the library's own portrait limit (about
+  // 59,200 km on 390x844 at fovY 50) and left the fly-in only 1.5x the
+  // fit; at fovY 20 the fit itself exceeds 50,000 km. The limit is the
+  // largest of the decided distance, the library's and twice the fit.
   it("is never below the library's limit or twice the fit; landscape keeps 50,000 km", () => {
     const at = (fov: number, aspect: number) =>
       globeZoomOutLimitM({

@@ -3,10 +3,9 @@
 ## Purpose
 
 The QR demo's restart wiring: builds the session's `tracking` callbacks
-group so the demo hears
-about odometry restarts, and turns each into a QR frame change
-(`qrFrameChanged`), so the fused window never combines two coordinate
-frames.
+group so the demo hears about odometry restarts, and turns each into a
+QR frame change (`qrFrameChanged`), so the fused window never combines
+two coordinate frames.
 
 ## Public API
 

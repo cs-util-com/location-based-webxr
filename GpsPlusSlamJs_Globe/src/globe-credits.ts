@@ -1,7 +1,7 @@
 /**
- * The credits for the imagery on screen:
- * one entry per credit, in registry order, whatever order the sources
- * arrive in, so the credits line never reorders as tiles load.
+ * The credits for the imagery on screen: one entry per credit, in
+ * registry order, whatever order the sources arrive in, so the credits
+ * line never reorders as tiles load.
  *
  * @see globe-credits.ts.md
  */
@@ -49,11 +49,11 @@ export interface GlobeCreditsLine {
 }
 
 /**
- * The credits line for the imagery's `credits`, the
- * relief's `heights` (its credits, linked like the imagery's, a plain
- * sentence such as synthetic heights, or null without a relief) and the
- * credits that came later (`extra`: the OSM map). A page renders it with
- * textContent only: the texts come from the registry, never from markup.
+ * The credits line for the imagery's `credits`, the relief's `heights`
+ * (its credits, linked like the imagery's, a plain sentence such as
+ * synthetic heights, or null without a relief) and the credits that came
+ * later (`extra`: the OSM map). A page renders it with textContent only:
+ * the texts come from the registry, never from markup.
  */
 export function globeCreditsLine(
   credits: readonly GlobeCredit[],

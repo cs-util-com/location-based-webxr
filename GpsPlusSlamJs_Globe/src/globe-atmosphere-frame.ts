@@ -164,9 +164,9 @@ const medianOf = (values: readonly number[]): number => {
 
 /**
  * The lab's line for the march's measured cost on this device: the
- * median frame time with the pass on and off, to a
- * tenth of a ms, and their ratio; a plain sentence when the pass is not
- * supported or a median is not a positive finite number.
+ * median frame time with the pass on and off, to a tenth of a ms, and
+ * their ratio; a plain sentence when the pass is not supported or a
+ * median is not a positive finite number.
  */
 export function atmosphereCostText({
   supported,

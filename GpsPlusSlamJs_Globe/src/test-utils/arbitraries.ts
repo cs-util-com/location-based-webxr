@@ -2,10 +2,10 @@
  * Shared fast-check arbitraries for the globe's property tests.
  *
  * `fc.double({ min: 0, max: 1 })` draws among float representations, not
- * evenly: measured (2026-10-08), 92 % of its
- * draws were below 1e-6, 6 % exactly 1 and 0.06 % in [0.5, 0.99). A
- * property "at any moment of a flight" built on it almost never tested the
- * middle or the end of one, and a climb's corner and a replan's dip passed.
+ * evenly: measured (2026-10-08), 92 % of its draws were below 1e-6, 6 %
+ * exactly 1 and 0.06 % in [0.5, 0.99). A property "at any moment of a
+ * flight" built on it almost never tested the middle or the end of one, and
+ * a climb's corner and a replan's dip passed.
  */
 
 // Types only: this file sits in the package's src, which the no-build lab

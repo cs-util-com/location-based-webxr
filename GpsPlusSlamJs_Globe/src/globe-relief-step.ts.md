@@ -1,8 +1,7 @@
 # globe-relief-step.ts - the clearance and the relief's update
 
 - Purpose: the relief's per-frame work around the band, moved out of the
-  globe lab's `updateFrame` as a
-  pure refactor.
+  globe lab's `updateFrame` as a pure refactor.
 - Public API:
   - `reliefClearance({ ellipsoid, group, camera, sampleGround, altitudeM,
 clearanceM })` returns `{ groundM, clearedM, lift }`: the drawn ground under the

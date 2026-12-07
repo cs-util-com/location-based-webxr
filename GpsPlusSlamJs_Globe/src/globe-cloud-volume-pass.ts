@@ -1,9 +1,8 @@
 /**
- * The cloud volume: the framework's
- * ray-marched cloud slab near the camera, its clouds from the globe's own
- * cloud map, drawn after the Earth so a ridge in front of a cloud hides it.
- * Moved out of the globe lab as a pure refactor; its arithmetic is
- * `globe-cloud-volume.ts`.
+ * The cloud volume: the framework's ray-marched cloud slab near the camera,
+ * its clouds from the globe's own cloud map, drawn after the Earth so a
+ * ridge in front of a cloud hides it. Moved out of the globe lab as a pure
+ * refactor; its arithmetic is `globe-cloud-volume.ts`.
  *
  * - **The slab is the ground sky's** (`SkyAtmosphere` in slab mode, cover 1,
  *   the coverage chunk `CLOUD_VOLUME_COVERAGE_GLSL` reading the globe's map
@@ -263,14 +262,13 @@ export interface GlobeCloudVolume {
   setShadow(on: boolean): void;
   /**
    * Which noise the clouds read (the lab's `cloudNoise`): `tile`, `hex`
-   * (no repeat at
-   * 24 km) or `live` (no repeat in view). The ground sky's switch and
-   * threshold, and the shadow's copies; idempotent.
+   * (no repeat at 24 km) or `live` (no repeat in view). The ground
+   * sky's switch and threshold, and the shadow's copies; idempotent.
    */
   setNoise(mode: CloudNoiseMode): void;
   /**
-   * The live noise's fine gain (the lab's
-   * `cloudFineGain`); idempotent. The shadow shares the amplitudes.
+   * The live noise's fine gain (the lab's `cloudFineGain`); idempotent.
+   * The shadow shares the amplitudes.
    */
   setFineGain(fineGain: number): void;
   /** `setNoise` as the older switch: hex on, or the tile. */
@@ -284,15 +282,15 @@ export interface GlobeCloudVolume {
   coverage(): { share: number; lowerShare: number; maxAlpha: number } | null;
   /**
    * The last volume frame read back by horizontal bands (debug, slow):
-   * `bands` bands from the bottom of the frame
-   * up, each its mean alpha and the share of its pixels over 0.5. Null
-   * before a frame was drawn.
+   * `bands` bands from the bottom of the frame up, each its mean alpha
+   * and the share of its pixels over 0.5. Null before a frame was
+   * drawn.
    */
   rows(bands: number): { meanAlpha: number; over: number }[] | null;
   /**
    * The last frame's alpha at an `nx` x `ny` grid of pixel centres,
-   * bottom row first (debug, slow: the spherical
-   * volume's seam). Null before a frame was drawn.
+   * bottom row first (debug, slow: the spherical volume's seam). Null
+   * before a frame was drawn.
    */
   alphaGrid(nx: number, ny: number): number[] | null;
   state(): GlobeCloudVolumeState;
@@ -463,9 +461,9 @@ export function createGlobeCloudVolume(
     atmosphere.setCloudNoiseAnchor(live.anchor);
   };
   /**
-   * The disc's centre: where the view meets the
-   * deck (the shell's height), at most `maxAheadM` ahead; null (the
-   * camera) without a view or with no reach ahead. Sets `aheadM`.
+   * The disc's centre: where the view meets the deck (the shell's
+   * height), at most `maxAheadM` ahead; null (the camera) without a
+   * view or with no reach ahead. Sets `aheadM`.
    */
   const placeDisc = ({ view, shellHeightM, maxAheadM }: FullFrame) => {
     const centre =
@@ -494,9 +492,9 @@ export function createGlobeCloudVolume(
     // it, as before.
     atmosphere.setCloudAerial(mixed && share > 0 ? share ** 3 : null);
     // The slab's reach follows the disc, out to the disc's far side: its
-    // default ends 21 km from the camera,
-    // which left the horizon in view without volume clouds
-    // (2026-10-06). Moved in 1 km steps, not every frame.
+    // default ends 21 km from the camera, which left the horizon in
+    // view without volume clouds (2026-10-06). Moved in 1 km steps, not
+    // every frame.
     const reachEndM =
       Math.ceil(Math.max(aheadM + radiusM, MIN_REACH_END_M) / 1000) * 1000;
     if (reachEndM !== lastReachEndM) {
@@ -569,10 +567,10 @@ export function createGlobeCloudVolume(
               fadeKm: Math.min(frame.fadeKm, frame.ceilingKm),
             })
           : 0;
-      // Mixed with the spherical volume: the slab is
-      // drawn whole wherever it is drawn at all, and its share weights the
-      // mix (`globe-cloud-shell-volume-pass.ts`); its fade by cover and
-      // disc would weaken it twice.
+      // Mixed with the spherical volume: the slab is drawn whole wherever
+      // it is drawn at all, and its share weights the mix
+      // (`globe-cloud-shell-volume-pass.ts`); its fade by cover and disc
+      // would weaken it twice.
       const drawShare = mixed && share > 0 ? 1 : share;
       radiusM = frame.radiusKm * 1000 * drawShare;
       liftM = shellHeightM - SLAB_MIDDLE_M;

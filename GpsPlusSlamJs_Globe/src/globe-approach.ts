@@ -1,8 +1,7 @@
 /**
  * The globe's approach: the intro flight from the globe to the place, and
- * the pin's dive
- * or continuous flight down to it. Moved out of the globe lab as a pure
- * refactor.
+ * the pin's dive or continuous flight down to it. Moved out of the
+ * globe lab as a pure refactor.
  *
  * The states: `spin` until a target is chosen, `turning` towards it (the
  * fly-in), then `arrived`, holding it; `user` once the user has taken the

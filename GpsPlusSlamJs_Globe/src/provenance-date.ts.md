@@ -2,8 +2,8 @@
 
 - Purpose: the text after "Fetched: " in `assets/PROVENANCE.md`, which the
   hand-run `scripts/fetch-globe-assets.mjs` rewrites on every run. A pure
-  function, so its paths are unit-tested (the
-  logic went wrong twice while it lived untested inside the script).
+  function, so its paths are unit-tested (the logic went wrong twice
+  while it lived untested inside the script).
 - Public API: `provenanceFetchedOn({ previous, today, force, fetched })` →
   the dates as text:
   - `today` on a first run (no previous file, or one with no date) and

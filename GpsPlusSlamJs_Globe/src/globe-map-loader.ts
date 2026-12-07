@@ -1,9 +1,8 @@
 /**
  * How the globe's global maps are fetched: decoded off the main thread
- * where the browser can (an
- * `ImageBitmap`), so the cloud map's preview and its four 4,096 x 2,048
- * pieces do not stall a frame while the flight starts; a plain image
- * element elsewhere.
+ * where the browser can (an `ImageBitmap`), so the cloud map's preview
+ * and its four 4,096 x 2,048 pieces do not stall a frame while the
+ * flight starts; a plain image element elsewhere.
  *
  * @see globe-map-loader.ts.md
  */

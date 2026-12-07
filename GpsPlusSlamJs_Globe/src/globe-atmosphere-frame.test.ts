@@ -84,10 +84,10 @@ describe("ellipsoidToModel", () => {
   });
 });
 
-// Why: the march costs x3.4-4.6 of a frame on the CPU
-// rasteriser at a phone's pixel ratios, and banding was measured fine from
-// 6 samples up, so a touch device starts at fewer samples; the slider
-// still reaches the rest.
+// Why: the march costs x3.4-4.6 of a frame on the CPU rasteriser at a
+// phone's pixel ratios, and banding was measured fine from 6 samples up,
+// so a touch device starts at fewer samples; the slider still reaches the
+// rest.
 describe("defaultAtmosphereSteps", () => {
   it("is fewer samples on a coarse pointer (a phone) than on a mouse", () => {
     expect(defaultAtmosphereSteps(false)).toBe(GLOBE_ATMOSPHERE.steps);
@@ -98,14 +98,14 @@ describe("defaultAtmosphereSteps", () => {
   });
 });
 
-// Why: reading the air at h / k with steps
-// weighted 1 / k keeps a VERTICAL ray's optical depth, but a grazing ray
-// through a k times thicker shell holds only 1 / sqrt(k) of it, so the
-// limb and the halo would turn thinner and bluer as the slider widens
-// them (measured: the halo's chromaticity moved 0.09-0.11 between k = 1,
-// 6 and 10). The compensation multiplies a ray's steps by the ratio of
-// Chapman's grazing function at the two scale heights: sqrt(k) at the
-// limb, 1 for a steep ray and for k = 1, so only the width changes.
+// Why: reading the air at h / k with steps weighted 1 / k keeps a
+// VERTICAL ray's optical depth, but a grazing ray through a k times
+// thicker shell holds only 1 / sqrt(k) of it, so the limb and the halo
+// would turn thinner and bluer as the slider widens them (measured: the
+// halo's chromaticity moved 0.09-0.11 between k = 1, 6 and 10). The
+// compensation multiplies a ray's steps by the ratio of Chapman's
+// grazing function at the two scale heights: sqrt(k) at the limb, 1 for
+// a steep ray and for k = 1, so only the width changes.
 describe("grazingCompensation", () => {
   const X = 6360 / 8; // the ground radius over the Rayleigh scale height
   const XM = 6360 / 1.2; // and over the Mie scale height
@@ -116,10 +116,10 @@ describe("grazingCompensation", () => {
     }
   });
 
-  // Chapman's approximation is itself 1-3 % off
-  // for a vertical ray, which read as a 1.04-1.06 "curvature" weight; the
-  // weight is normalised by its value straight down, so a vertical ray
-  // keeps the real air's optical depth exactly.
+  // Chapman's approximation is itself 1-3 % off for a vertical ray, which
+  // read as a 1.04-1.06 "curvature" weight; the weight is normalised by
+  // its value straight down, so a vertical ray keeps the real air's
+  // optical depth exactly.
   it("is exactly 1 straight down, for every thickness", () => {
     for (const k of [1, 2, 6, 10]) {
       for (const x of [X, XM]) {
@@ -165,14 +165,14 @@ describe("grazingCompensation", () => {
   });
 });
 
-// Why: the weight belongs to a ray's LOWEST point
-// in the air. From space that is the limb's tangent point (mu 0) or the
-// ground hit; but from INSIDE the shell (the dive's last 150 km, and the
-// one-scene flight) a ray going up has its lowest point at the camera,
-// where it climbs steeply: with the tangent-point rule it got sqrt(k),
-// about 2.45 times the intended optical depth at k = 6.
-// The pass's march (globe-atmosphere.ts) calls the GLSL twins by
-// these names; a renamed or dropped twin would fail only in a browser.
+// Why: the weight belongs to a ray's LOWEST point in the air. From space
+// that is the limb's tangent point (mu 0) or the ground hit; but from
+// INSIDE the shell (the dive's last 150 km, and the one-scene flight) a
+// ray going up has its lowest point at the camera, where it climbs
+// steeply: with the tangent-point rule it got sqrt(k), about 2.45 times
+// the intended optical depth at k = 6. The pass's march
+// (globe-atmosphere.ts) calls the GLSL twins by these names; a renamed
+// or dropped twin would fail only in a browser.
 describe("CHAPMAN_GLSL", () => {
   it("declares the twins the march calls, with the same pi", () => {
     for (const name of [
@@ -221,10 +221,10 @@ describe("lowestPointMu", () => {
   });
 });
 
-// Why: the march's cost was only ever measured
-// on the CPU rasteriser; on a phone it is unmeasured. The lab measures it
-// on the device and shows one line (on / off frame time, medians), which
-// must say plainly when it cannot measure rather than print NaN.
+// Why: the march's cost was only ever measured on the CPU rasteriser; on
+// a phone it is unmeasured. The lab measures it on the device and shows
+// one line (on / off frame time, medians), which must say plainly when it
+// cannot measure rather than print NaN.
 describe("atmosphereCostText", () => {
   it("names both medians and their ratio, to a tenth of a ms", () => {
     expect(

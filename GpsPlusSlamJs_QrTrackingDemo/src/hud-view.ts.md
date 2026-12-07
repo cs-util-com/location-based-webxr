@@ -12,11 +12,10 @@ spreadLabel, lifecycleLabel, poseLabel, motionLabel, motionColor }`. `poseLabel`
 <px> px)` or `raw (views disagree · fit <px> px)` - the overlay then shows
   the raw frame pose (a wording naming the fused state would mislead
   while the raw pose is on screen); `—` before any (a non-finite fit reads
-  `fit —`). `motionLabel` names the
-  code's motion mode with the speeds of what moves: `still`,
-  `moving · 12 cm/s`, `turning · 35°/s`, `moving + turning · … · …` (a
-  missing speed is left out), or `—` without a reading; `motionColor` is the
-  mode's colour, null for `still`.
+  `fit —`). `motionLabel` names the code's motion mode with the speeds of
+  what moves: `still`, `moving · 12 cm/s`, `turning · 35°/s`,
+  `moving + turning · … · …` (a missing speed is left out), or `—` without a
+  reading; `motionColor` is the mode's colour, null for `still`.
 - `MOTION_COLORS`: one colour per motion mode, shared by the HUD row and the
   3D trail (`motion-trail-view.ts`); `still` is null (the design system's
   own text colour). Set from JS as an inline colour, so the page adds no CSS

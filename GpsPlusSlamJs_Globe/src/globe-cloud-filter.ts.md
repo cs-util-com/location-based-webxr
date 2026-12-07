@@ -29,9 +29,9 @@ the point.
   (`#ifndef GLOBE_CLOUD_FILTER`): a relief tile's program includes it twice
   (the surface's declarations and the volume shadow's coverage chunk), and
   without the guard GLSL rejected the second declaration, so every relief
-  tile failed to compile. A program
-  whose uniforms lack `uCloudCubic` reads 0, the bilinear look, silently:
-  every reader passes the surface's.
+  tile failed to compile. A program whose uniforms lack `uCloudCubic`
+  reads 0, the bilinear look, silently: every reader passes the
+  surface's.
 
 ## Invariants (tested, `globe-cloud-filter.test.ts`)
 

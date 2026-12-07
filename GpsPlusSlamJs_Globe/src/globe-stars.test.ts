@@ -1,7 +1,7 @@
 /**
  * Why this test matters: the stars are PROCEDURAL (no catalogue with
- * a clear licence was found), so
- * nothing but these properties makes them look like a sky:
+ * a clear licence was found), so nothing but these properties makes
+ * them look like a sky:
  * - the same seed gives the same sky on every load (a pinned link must
  *   reproduce the scene, and a pixel probe must not see a new sky);
  * - the counts rise about 10^(0.5 m) up to the magnitude limit, a few
@@ -70,8 +70,8 @@ describe("generateStarField", () => {
   });
 
   // Why: a fainter limit than 7.5 was wanted. The field is generated to
-  // magnitude 9 and the
-  // counts follow the same law all the way: about 89,000 stars.
+  // magnitude 9 and the counts follow the same law all the way: about
+  // 89,000 stars.
   it("reaches magnitude 9 on the same count law (DEC-GL4-2)", () => {
     expect(GLOBE_STARS.maxMagLimit).toBe(9);
     const at = (magLimit: number) =>
@@ -147,11 +147,11 @@ describe("generateStarField", () => {
 });
 
 /**
- * Why: at magnitude 9 the field is about 89,000
- * stars, 2.5 MB as float32 (28 bytes a star). Packed to 6 bytes a star it
- * is 0.53 MB, but only if the packing keeps every star where it was, as
- * bright as it was, in the colour it had, and in the order the draw range
- * relies on (brightest first).
+ * Why: at magnitude 9 the field is about 89,000 stars, 2.5 MB as float32
+ * (28 bytes a star). Packed to 6 bytes a star it is 0.53 MB, but only if
+ * the packing keeps every star where it was, as bright as it was, in the
+ * colour it had, and in the order the draw range relies on (brightest
+ * first).
  */
 describe("packStarField", () => {
   const DEG_ = Math.PI / 180;

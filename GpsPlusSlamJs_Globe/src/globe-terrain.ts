@@ -77,9 +77,9 @@ export const GLOBE_TERRAIN = Object.freeze({
   maxMeshLevel: 24,
   /**
    * The tiles' error target, picked by the look on real heights over the
-   * Alps: 2 draws what the library's default 1 draws
-   * (mean 0.12 levels, 95th percentile 0 at 30 km) for 9.9 MiB of heights
-   * a phone descent against 11.5; 4 (7.7 MiB) differs by 42 levels.
+   * Alps: 2 draws what the library's default 1 draws (mean 0.12 levels,
+   * 95th percentile 0 at 30 km) for 9.9 MiB of heights a phone descent
+   * against 11.5; 4 (7.7 MiB) differs by 42 levels.
    */
   errorTarget: 2,
   /**
@@ -278,8 +278,8 @@ const GEO_UV_VERTEX = /* glsl */ `
 
 /**
  * The displacement with heights below 0 drawn as 0: exaggerated sea
- * floors would sink 10-15 km under the
- * water's imagery at E 3, so the sea keeps the globe's surface and colour.
+ * floors would sink 10-15 km under the water's imagery at E 3, so the sea
+ * keeps the globe's surface and colour.
  */
 const SEA_CLAMPED_DISPLACEMENT = /* glsl */ `
 #ifdef USE_DISPLACEMENTMAP
@@ -457,13 +457,13 @@ function finestGridLoaded(p: FinestInternals, lat: number, lon: number) {
 /**
  * The drawn height (m, the height scale applied) at a geodetic latitude and
  * longitude (radians) from the relief's FINEST source level only (z12, the
- * landing's own read), or null
- * where that tile's heights are not loaded. The plugin's own
- * `sampleCartographicElevation` falls back to coarser levels, whose heights
- * in the Alps differ by hundreds of metres: a landing revised by them
- * would replan for nothing, then again. Reads the plugin's private tiling
- * and grid cache (as `globe-height-keeper.ts` does); null if they are not
- * there (a library change), so the landing is then never revised.
+ * landing's own read), or null where that tile's heights are not loaded.
+ * The plugin's own `sampleCartographicElevation` falls back to coarser
+ * levels, whose heights in the Alps differ by hundreds of metres: a landing
+ * revised by them would replan for nothing, then again. Reads the plugin's
+ * private tiling and grid cache (as `globe-height-keeper.ts` does); null if
+ * they are not there (a library change), so the landing is then never
+ * revised.
  */
 export function finestElevationAt(
   plugin: TerrariumMeshPluginInstance,

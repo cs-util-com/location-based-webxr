@@ -494,11 +494,11 @@ describe("createGlobeOsmOverlay's gain", () => {
 });
 
 describe("createGlobeOsmOverlay's update", () => {
-  // Why: the hysteresis and the ramp must be what the
-  // frame loop runs, not only what the helpers compute: a camera hovering
-  // at 190 m keeps the state it had, and the shader switch ramps over
-  // 0.3 s instead of jumping. Driven through the factory with a fake of
-  // the relief's tiles (the plugin is never initialised in Node).
+  // Why: the hysteresis and the ramp must be what the frame loop runs,
+  // not only what the helpers compute: a camera hovering at 190 m keeps
+  // the state it had, and the shader switch ramps over 0.3 s instead of
+  // jumping. Driven through the factory with a fake of the relief's tiles
+  // (the plugin is never initialised in Node).
   it("holds its state in the band and ramps the shader switch", () => {
     const osm = createGlobeOsmOverlay({
       url: TEMPLATE,

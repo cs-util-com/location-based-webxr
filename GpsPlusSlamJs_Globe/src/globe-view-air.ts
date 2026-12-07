@@ -1,13 +1,13 @@
 /**
  * The air for an app's globe view: the lab's three air drawers (the space
- * pass over the
- * Earth, the framework's ground sky, the haze over the relief) made for a
- * `GlobeView` and wired through `globe-air.ts`, so an app gets the blue
- * sky below the hand-over edge with one call. The view core alone draws
- * only the sun's disc, the stars and navy space: black at noon. With
- * `clouds` (`globeViewClouds(view)`, `globe-view-clouds.ts`) it draws the
- * lab's heavy clouds too, stepped between the hand-over and the sun's
- * eased exposure and drawn before the space pass, as the lab does.
+ * pass over the Earth, the framework's ground sky, the haze over the
+ * relief) made for a `GlobeView` and wired through `globe-air.ts`, so an
+ * app gets the blue sky below the hand-over edge with one call. The view
+ * core alone draws only the sun's disc, the stars and navy space: black
+ * at noon. With `clouds` (`globeViewClouds(view)`,
+ * `globe-view-clouds.ts`) it draws the lab's heavy clouds too, stepped
+ * between the hand-over and the sun's eased exposure and drawn before the
+ * space pass, as the lab does.
  *
  * The app calls the four parts at the view's places, as the lab does:
  * `afterSky` in the view's `afterSky` seam (the ground sky over the space

@@ -3,15 +3,14 @@
 ## Purpose
 
 The `?qrperf` tally of the framework's chained corner order. The chain
-carries a code's corner order
-from frame to frame when the finder patterns cannot be read; a chained frame
-is labelled `memory` whether its order is right or wrong, so the native
-share alone cannot tell whether the chain works. The audit can: on a
-finder frame that follows a chained one, the canonicaliser reports what the
-chain would have picked (finder-to-finder steps are not audited, since
-they were never the chain's). The
-audit is counted per hit; `?qrperf`'s `orderSources` count per accepted
-solve, so the two totals differ.
+carries a code's corner order from frame to frame when the finder patterns
+cannot be read; a chained frame is labelled `memory` whether its order is
+right or wrong, so the native share alone cannot tell whether the chain
+works. The audit can: on a finder frame that follows a chained one, the
+canonicaliser reports what the chain would have picked (finder-to-finder
+steps are not audited, since they were never the chain's). The audit is
+counted per hit; `?qrperf`'s `orderSources` count per accepted solve, so the
+two totals differ.
 
 ## Public API
 

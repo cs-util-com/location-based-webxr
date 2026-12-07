@@ -1,9 +1,9 @@
 # debug-log.ts
 
 **Purpose:** A bounded line buffer + formatters for the demo's on-screen debug
-log. Surfaces _when_ detections lock and
-the **Δt between them**, so the detection cadence is visible on a real device
-and the throttle + accumulator thresholds can be tuned against actual hardware.
+log. Surfaces _when_ detections lock and the **Δt between them**, so the
+detection cadence is visible on a real device and the throttle + accumulator
+thresholds can be tuned against actual hardware.
 
 ## Public API
 

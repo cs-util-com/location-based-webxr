@@ -1,9 +1,9 @@
 /**
  * The haze over the relief below the hand-over edge: the framework's
- * sky-matched aerial perspective
- * (`AtmosphereHaze`, an `onBeforeCompile` patch of three's fog chunks) on
- * the relief's tiles, its strength following the ground sky's weight.
- * Moved out of the globe lab as a pure refactor.
+ * sky-matched aerial perspective (`AtmosphereHaze`, an `onBeforeCompile`
+ * patch of three's fog chunks) on the relief's tiles, its strength
+ * following the ground sky's weight. Moved out of the globe lab as a pure
+ * refactor.
  *
  * - **One `THREE.Fog` for the whole page**, its near and far planes so far
  *   out that three's stock fog never darkens anything: the fog's presence

@@ -24,8 +24,8 @@ code" — which is the only check that proves marker tracking actually works.
   can be told from a fixed one (the framework's QR motion detector).
 - Debug flag `?qrperf=1` (plus `&baseline=1`, or `?qrperf=zxing`) shows
   per-stage capture/decode timings and a same-frame comparison with zxing-wasm;
-  see `src/qrperf/*.md`.
-  The zxing binary it loads is attributed in `THIRD_PARTY_NOTICES.md`.
+  see `src/qrperf/*.md`. The zxing binary it loads is attributed in
+  `THIRD_PARTY_NOTICES.md`.
 
 It is **GPS-free** and **level-file-free**: it casts no GPS vote and only
 observes the framework's `qrDetected` slice (Note 3). Depth sensing is required

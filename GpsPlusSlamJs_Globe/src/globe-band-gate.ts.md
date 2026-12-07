@@ -2,9 +2,8 @@
 
 - Purpose: the band's hand-over between the globe and the relief, gated by
   readiness. The whole Earth turned blue at the switch, both ways: the
-  relief took pixels by
-  altitude before it had a tile there, and the globe gave its pixels away
-  after its tiles were released.
+  relief took pixels by altitude before it had a tile there, and the
+  globe gave its pixels away after its tiles were released.
 - Public API:
   - `topLevelReady({ root, frameCount })`: a tile set can draw the whole
     view when its last update visited its top level (the root's children:

@@ -1,9 +1,8 @@
 /**
  * The frame-hitch recorder's flight paths: the places, the time-driven
- * zoom for a real GPU
- * (a real phone) and the frame-stepped zoom for SwiftShader. Pure: a
- * run's altitudes are a function of its time or its frame index alone, so
- * runs compare.
+ * zoom for a real GPU (a real phone) and the frame-stepped zoom for
+ * SwiftShader. Pure: a run's altitudes are a function of its time or its
+ * frame index alone, so runs compare.
  *
  * @see globe-perf-path.ts.md
  */

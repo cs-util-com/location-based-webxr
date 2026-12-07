@@ -151,9 +151,9 @@ Implemented in `replanTiming`:
   cruising.
 - **The same destination** (the old target within one landing; a new
   landing at most) keeps the old settle's length (`settleLength`), so the
-  settle starts where the old one would have (a
-  shorter settle recomputed from the shorter path moved the flight by up
-  to 12 % between 8.8 and 11.6 s).
+  settle starts where the old one would have (a shorter settle
+  recomputed from the shorter path moved the flight by up to 12 %
+  between 8.8 and 11.6 s).
 - **In the old flight's settle towards the same destination**, or when the
   path is too short for a cruise, the new path brakes on from the camera's
   speed (`brake`, a cubic Hermite) over 2L / s0. A NEW place reached from
@@ -203,11 +203,11 @@ divided by how much the camera there rises with the landing.
   path's start in a climb from a landed camera: a height the camera held
   and the old flight cleared. Nothing checks a join against the ground
   under it; `clearedLandingM` clears paths.
-- Known gaps, to settle before it is wired: ridges that
-  straddle the 0.5 cut are partly cleared (200 m from a 10 km start 70 km
-  out; 246-279 m elsewhere), and ground under the first stretch of a low
-  start gets no raise (43-96 m of clearance); a call takes 6-16 ms warm on
-  a desktop, so it must not run inside a frame on a phone (DEC-PERF).
+- Known gaps, to settle before it is wired: ridges that straddle the 0.5
+  cut are partly cleared (200 m from a 10 km start 70 km out; 246-279 m
+  elsewhere), and ground under the first stretch of a low start gets no
+  raise (43-96 m of clearance); a call takes 6-16 ms warm on a desktop, so
+  it must not run inside a frame on a phone.
 
 ## Invariants
 

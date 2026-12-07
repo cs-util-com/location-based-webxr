@@ -1,13 +1,13 @@
 /**
- * The relief's fallback where its source has no tile:
- * Mapterhorn's fine zooms exist only where a national model does, and its
- * deep-ocean tiles at no zoom finer than about z5; it answers 404
- * elsewhere. The library's image source neither checks the status nor
- * knows what else to draw; this draws the tile from the same source's
- * nearest ancestor, cropped to the tile and upsampled to its size (the
- * library refills each grid's border from same-sized neighbours). One
- * pyramid: no step between two sources at a coverage border, which a
- * second source at the same tile gave (AWS, +5 to +12 m off in towns, G0).
+ * The relief's fallback where its source has no tile: Mapterhorn's fine
+ * zooms exist only where a national model does, and its deep-ocean tiles
+ * at no zoom finer than about z5; it answers 404 elsewhere. The library's
+ * image source neither checks the status nor knows what else to draw; this
+ * draws the tile from the same source's nearest ancestor, cropped to the
+ * tile and upsampled to its size (the library refills each grid's border
+ * from same-sized neighbours). One pyramid: no step between two sources at
+ * a coverage border, which a second source at the same tile gave (AWS, +5
+ * to +12 m off in towns, G0).
  *
  * @see globe-relief-fallback.ts.md
  */

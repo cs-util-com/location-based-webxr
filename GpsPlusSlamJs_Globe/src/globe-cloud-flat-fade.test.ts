@@ -2,10 +2,10 @@
  * Why this test matters: the owner (2026-10-07, on r793, flying into the
  * Alps): the flat cloud layer over the Earth "is still too visible at
  * 1,000 km and at 100 km; it should weaken much earlier and be gone at the
- * latest when the volumetric clouds are fully in". And
- * the recorded C2 invariant (`globe-cloud-volume.ts`): no altitude draws the
- * clouds twice or not at all, so the layer hands over to the volume through
- * the volume's own fade.
+ * latest when the volumetric clouds are fully in". And the recorded C2
+ * invariant (`globe-cloud-volume.ts`): no altitude draws the clouds twice or
+ * not at all, so the layer hands over to the volume through the volume's own
+ * fade.
  */
 
 import { describe, expect, it } from "vitest";
@@ -74,11 +74,11 @@ describe("flatCloudShare", () => {
   });
 });
 
-// The spherical cloud volume takes the
-// clouds over from about 700 km, so the flat layer gives up to it what it
-// gives up to the slab below 40 km: the drawers (flat, shell, slab) share 1
-// at every altitude (`cloudShellVolumeShares`), the flat layer keeps its own
-// weakening on its share, and without the shell nothing changes.
+// The spherical cloud volume takes the clouds over from about 700 km, so the
+// flat layer gives up to it what it gives up to the slab below 40 km: the
+// drawers (flat, shell, slab) share 1 at every altitude
+// (`cloudShellVolumeShares`), the flat layer keeps its own weakening on its
+// share, and without the shell nothing changes.
 describe("flatCloudShare with the spherical volume (R4d)", () => {
   const SHELL = { ...LAB, shellTopKm: 700, shellBandKm: 300 };
 
@@ -119,12 +119,12 @@ describe("flatCloudShare with the spherical volume (R4d)", () => {
   });
 });
 
-// WHY: "the volumetric
-// clouds become visible a little too late: they should start at about
-// 1,050 km while the texture is still there, so that when the texture fades
-// the volumes are already strong". The flat layer gets its own fade band
-// (900 to 700 km by default) instead of giving up exactly what the shell
-// takes: for a stretch both draw (on purpose), and never neither.
+// WHY: "the volumetric clouds become visible a little too late: they should
+// start at about 1,050 km while the texture is still there, so that when
+// the texture fades the volumes are already strong". The flat layer gets
+// its own fade band (900 to 700 km by default) instead of giving up exactly
+// what the shell takes: for a stretch both draw (on purpose), and never
+// neither.
 describe("flatCloudShare overlapping the spherical volume (round 5, C5)", () => {
   const ceiling = { ceilingKm: 40, fadeKm: 25 };
   const shell = { shellTopKm: 800, shellBandKm: 250 };

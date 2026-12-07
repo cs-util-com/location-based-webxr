@@ -133,12 +133,12 @@ describe("blendTarget", () => {
   });
 });
 
-// Why: the sun-side start and the 90
-// degree cap only ever applied to a target known on the very first frame;
-// a granted GPS fix, arriving seconds later, started from wherever the
-// spin was. Now the spin holds on the sub-solar side, and the fly-in's
-// start is computed from the target when it arrives, blending there from
-// the spin's direction, so a fix gets the same start as an `at=` link.
+// Why: the sun-side start and the 90 degree cap only ever applied to a
+// target known on the very first frame; a granted GPS fix, arriving
+// seconds later, started from wherever the spin was. Now the spin holds
+// on the sub-solar side, and the fly-in's start is computed from the
+// target when it arrives, blending there from the spin's direction, so a
+// fix gets the same start as an `at=` link.
 describe("spinDirection", () => {
   it("starts at the sub-solar point and turns about the polar axis", () => {
     const sun = fromLatLng(10, 40);

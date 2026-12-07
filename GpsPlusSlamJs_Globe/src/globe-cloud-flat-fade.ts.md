@@ -23,14 +23,13 @@ weakShare?, shellTopKm?, shellBandKm?, flatOut? })`, 0-1:
     (`globe-cloud-shell-volume.ts`): 1 - the volume's share
     (`cloudVolumeShare` with the given `ceilingKm` and `fadeKm`, the fade
     at most the ceiling, as the volume is drawn), and with the spherical
-    volume (`shellTopKm` above 0) also
-    1 - the shell's fade-in over `shellBandKm` above its top: gone exactly
-    when the volumes are full. With `flatOut: { fromKm, toKm }` the layer
-    fades on its own band instead (whole
-    down to `fromKm`, gone by `toKm`), so it overlaps the shell's fade-in
-    above it on purpose (the owner: the volume "already strong when the
-    texture fades"); the drawers then sum to more than 1 for a stretch, and
-    never less (tested over the descent).
+    volume (`shellTopKm` above 0) also 1 - the shell's fade-in over
+    `shellBandKm` above its top: gone exactly when the volumes are full.
+    With `flatOut: { fromKm, toKm }` the layer fades on its own band
+    instead (whole down to `fromKm`, gone by `toKm`), so it overlaps the
+    shell's fade-in above it on purpose (the volume read "already
+    strong when the texture fades"); the drawers then sum to more than 1
+    for a stretch, and never less (tested over the descent).
   - RangeError for an altitude that is not finite, a weak share outside
     [0, 1], `topM` not above `weakM` (or `weakM` not positive), or a
     `flatOut` band that does not fall from a higher start.

@@ -63,9 +63,9 @@ export const FLIGHT_TRAVEL = Object.freeze({
    * crammed into a sliver of descent and turned into the dive at a corner
    * (the speed read 0.79 there); along an existing curve the turn left at a
    * replan is tiny (it dies out as a cube), so a replan finds the same end.
-   * 0.1 and at most 0.5 (a sweep: 0.5 and at most 2
-   * spilled big turns below the bend for starts up to 739 km (the view 70-89
-   * degrees off the travel there) and sent replans from them off their curve.
+   * 0.1 and at most 0.5 (a sweep: 0.5 and at most 2 spilled big turns below
+   * the bend for starts up to 739 km (the view 70-89 degrees off the travel
+   * there) and sent replans from them off their curve.
    */
   marginPerTurn: 0.1,
   /** At least this (a start a hair above the bend stalled in a 1e-15 window). */
@@ -150,9 +150,9 @@ export function travelLawDeg(
   // Below the bend: the line plus its difference from the landing angle,
   // fading out toward the bend. Continuous at the bend, the landing angle
   // at the landing, and continuous in beta: at beta equal to the landing
-  // angle it is the line itself (the line and
-  // the eased line used to differ there by a jump, which flew a bend where
-  // a straight line was asked). R1 (the line 90) is its old ease to 45.
+  // angle it is the line itself (the line and the eased line used to
+  // differ there by a jump, which flew a bend where a straight line was
+  // asked). R1 (the line 90) is its old ease to 45.
   const x = Math.log(altitudeM / landingM) / Math.log(bend / landingM);
   return line(altitudeM) + (landDeg - meteorDeg) * (1 - smoothstep(x));
 }
@@ -161,10 +161,10 @@ export function travelLawDeg(
  * The ground arc (radians) the law with `meteorDeg` sweeps from `h0` down
  * to the landing: the integral of cot(gamma) h / (R + h) over ln h (Simpson,
  * 256 steps: within 50 m of a fine reference, tested; 2,048 steps made the
- * fit cost about 32 ms on the frame a fix arrived).
- * `landDeg` is the law's landing angle (its default: beta for a line, 45
- * for R1). The meteor's line sweeps acos(p / r) - beta (about 41.4 degrees
- * from 65,000 km at beta 45); R1 (beta 90) about 16 km.
+ * fit cost about 32 ms on the frame a fix arrived). `landDeg` is the law's
+ * landing angle (its default: beta for a line, 45 for R1). The meteor's
+ * line sweeps acos(p / r) - beta (about 41.4 degrees from 65,000 km at
+ * beta 45); R1 (beta 90) about 16 km.
  */
 export function meteorDiveArcRad(
   h0: number,

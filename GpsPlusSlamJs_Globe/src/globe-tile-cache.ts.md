@@ -1,11 +1,10 @@
 # globe-tile-cache.ts - releasing a carrier's tile cache
 
-- Purpose: outside the altitude band one
-  carrier (the globe's own tiles or the relief's) is neither drawn nor
-  updated, so it fetches nothing, but its tiles stayed resident: the
-  globe's 64 MB sat beside the relief's down to the hold. The globe lab
-  releases the inactive carrier's cache when the camera leaves the band
-  on its side.
+- Purpose: outside the altitude band one carrier (the globe's own tiles
+  or the relief's) is neither drawn nor updated, so it fetches nothing,
+  but its tiles stayed resident: the globe's 64 MB sat beside the
+  relief's down to the hold. The globe lab releases the inactive
+  carrier's cache when the camera leaves the band on its side.
 - Public API:
   - `releaseTileCache(cache)` -> bytes freed. Unloads every tile the cache
     holds; each tile's own dispose callback runs, so its GPU memory goes
@@ -22,12 +21,12 @@ left }`.
     order (`unloadPriorityCallback`, else its default) would drop first,
     through the cache's public `remove` (each dispose callback runs). Called
     once a frame it spreads a release over frames: one frame disposed 188
-    globe tiles. The cache's limits are never
-    touched, and a caller that stops calling leaves the rest loaded.
-    Items `keep` names are never removed, and `left` counts only the others
-    (the globe lab keeps a carrier's coarsest tiles and the tiles its last
-    update used, so it can draw again at once).
-    RangeError unless `maxTiles` is a positive integer.
+    globe tiles. The cache's limits are never touched, and a caller that
+    stops calling leaves the rest loaded. Items `keep` names are never
+    removed, and `left` counts only the others (the globe lab keeps a
+    carrier's coarsest tiles and the tiles its last update used, so it can
+    draw again at once). RangeError unless `maxTiles` is a positive
+    integer.
   - `TileCache`: the structural type of the library's `LRUCache` this
     uses. The library's typings omit `cachedBytes`, `itemList` and the
     priority callbacks.

@@ -1,8 +1,7 @@
 /**
  * The `?qrperf` size section: per run, the code's size from parallax
- * beside its size from depth,
- * and a flag when they part by a 2x-class margin. Log only - nothing acts on
- * it yet. See size-tally.ts.md.
+ * beside its size from depth, and a flag when they part by a 2x-class
+ * margin. Log only - nothing acts on it yet. See size-tally.ts.md.
  */
 
 import {

@@ -4,13 +4,13 @@
  * app build with the rest of `src/test-utils`).
  *
  * The speed is v = sqrt((d ln h/dt)^2 + (ground speed / h)^2), per second,
- * between consecutive samples of a point (the CAMERA:
- * the view's centre moves at a constant speed by construction,
- * so measuring it was close to circular). The flight's criterion is judged
- * over its cruise (`windowBetween`, from the ramp's end to the settle's
- * start); `criterionWindow` (0.5 s after the press to the final descent
- * through 3 x the landing) serves a flight that has no declared phases,
- * today's dive in the positive control.
+ * between consecutive samples of a point (the CAMERA: the view's centre
+ * moves at a constant speed by construction, so measuring it was close to
+ * circular). The flight's criterion is judged over its cruise
+ * (`windowBetween`, from the ramp's end to the settle's start);
+ * `criterionWindow` (0.5 s after the press to the final descent through 3
+ * x the landing) serves a flight that has no declared phases, today's dive
+ * in the positive control.
  */
 
 import type * as THREE from "three";

@@ -2,10 +2,9 @@
 
 - Purpose: the alpha byte the hand-run `scripts/fetch-globe-assets.mjs`
   writes into each Blue Marble tile, which the surface shader reads as
-  the water mask
-  (`globe-surface-material.ts`: `globeWater = 1 - alpha`, the glint's
-  roughness). A pure function, so the hand-run script's rule is
-  unit-tested.
+  the water mask (`globe-surface-material.ts`: `globeWater = 1 - alpha`,
+  the glint's roughness). A pure function, so the hand-run script's rule
+  is unit-tested.
 - Public API:
   - `WATER_MAX_BRIGHTNESS` (55): water is darker than this in every
     channel (8-bit sRGB of the lossless source).
@@ -29,9 +28,8 @@
   - The limit changes little in the share of water it drops (below), and
     the coast smoke's verdict is identical at 40, 55 and 90; but that coast
     is insensitive to it (1 of 220 probed mask-water pixels lies between 40
-    and 90), so the browser sweep does not exercise
-    the limit. A shallow, bright sea (the Bahamas, Florida Bay) would; that
-    probe is not built.
+    and 90), so the browser sweep does not exercise the limit. A shallow,
+    bright sea (the Bahamas, Florida Bay) would; that probe is not built.
   - Over levels 3-5 of the cached sources the
     rule turns 3.40 % (at 90), 3.46 % (70), 3.56 % (55) and 3.88 % (40) of
     the mask's water to land. At level 4, beyond 55° latitude 5.98 % (sea

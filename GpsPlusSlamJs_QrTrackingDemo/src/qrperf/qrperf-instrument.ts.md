@@ -22,17 +22,16 @@ The `?qrperf` instrument: times the demo's capture, detect and solve stages, opt
     and the motion readings with their switch log).
   - Each detection also feeds `order-chain-tally.ts` (the chained corner
     order's audit, runs of unsure frames and runs of native frames): the
-    JSON
-    `cornerOrderChain` and the report line `corner order chain audit ...`.
+    JSON `cornerOrderChain` and the report line
+    `corner order chain audit ...`.
   - `onSize(sample)` - one lock's size sample (`size-tally.ts`): the parallax
     estimate (or null when refused), whether the code was turning, and the
     depth size state; the report gains a `size:` line and the JSON a `size`
     field.
-  - `onFusedCost(ms)` - one NEW fused/motion evaluation's cost,
-    recorded as the `fused` stage. The demo feeds it from
-    the framework `createFusedQrPoseSource`'s `onEvaluated` hook, because the HUD's render
-    evaluates first and a stopwatch around a later read would time a cache
-    hit.
+  - `onFusedCost(ms)` - one NEW fused/motion evaluation's cost, recorded as the `fused`
+    stage. The demo feeds it from the framework `createFusedQrPoseSource`'s `onEvaluated`
+    hook, because the HUD's render evaluates first and a stopwatch around a later read
+    would time a cache hit.
   - `snapshot()`, `cornerOrder()`, `report(): string[]`, `json(): string`.
 - **`ZxingProbe`** - `{ decode(image, set), loadMs() }`, injected (see `zxing-probe.ts`).
 

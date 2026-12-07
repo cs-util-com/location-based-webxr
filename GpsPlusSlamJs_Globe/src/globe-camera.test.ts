@@ -336,11 +336,10 @@ describe("smoothstep", () => {
   });
 });
 
-// WHY: the intro's planes follow the
-// altitude. The geometry is covered by globe-camera.property.test.ts; these
-// pin the scale (a dive's near plane shrinks with it, the fitted view's far
-// plane stops short of the Earth's centre, so the far side is culled) and
-// the refusals.
+// WHY: the intro's planes follow the altitude. The geometry is covered by
+// globe-camera.property.test.ts; these pin the scale (a dive's near plane
+// shrinks with it, the fitted view's far plane stops short of the Earth's
+// centre, so the far side is culled) and the refusals.
 describe("clipPlanes", () => {
   it("scales the near plane with the height, down to its floor", () => {
     const over = (h: number) =>

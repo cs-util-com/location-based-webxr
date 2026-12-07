@@ -144,12 +144,11 @@ describe("geographicOverlay", () => {
 });
 
 describe("geographicOverlay, the imagery's projection", () => {
-  // Why: the conversion assumes plate-carree
-  // imagery; a Web Mercator imagery source would be converted wrongly
-  // without a word, so it is refused. The overlay's projection is only
-  // known once it has initialised (before, the library reports "none":
-  // the first lab run refused every overlay at construction), so the
-  // check runs in init.
+  // Why: the conversion assumes plate-carree imagery; a Web Mercator
+  // imagery source would be converted wrongly without a word, so it is
+  // refused. The overlay's projection is only known once it has
+  // initialised (before, the library reports "none": the first lab run
+  // refused every overlay at construction), so the check runs in init.
   it("refuses imagery that is not plate carree, once it has initialised", async () => {
     const imagery = (scheme: string) => {
       const tiling = { maxLevel: 5, projection: { scheme: "none" } };
@@ -235,10 +234,10 @@ describe("tileGeographicBounds", () => {
     expect(b.north / DEG).toBeCloseTo(42, 4);
   });
 
-  // Why: the library snaps its pole rows to 90
-  // degrees while the imagery it was asked for ends at the Web Mercator
-  // limit (85.0511 degrees); the box must end there too, or a pole tile's
-  // imagery is stretched over the cap.
+  // Why: the library snaps its pole rows to 90 degrees while the imagery
+  // it was asked for ends at the Web Mercator limit (85.0511 degrees);
+  // the box must end there too, or a pole tile's imagery is stretched
+  // over the cap.
   it("ends a pole tile's box at the Web Mercator limit", () => {
     const g = new THREE.BufferGeometry();
     g.setAttribute(
@@ -458,9 +457,9 @@ describe("litTerrainMaterial", () => {
 });
 
 describe("bathymetry clamped at the surface", () => {
-  // Why: exaggerated sea floors
-  // sank 10-15 km under the water's imagery at E 3. Heights below 0 are
-  // drawn and shaded as 0, so the sea keeps the globe's surface and colour.
+  // Why: exaggerated sea floors sank 10-15 km under the water's imagery at
+  // E 3. Heights below 0 are drawn and shaded as 0, so the sea keeps the
+  // globe's surface and colour.
   it("displaces and shades with heights clamped at 0", () => {
     const template = new THREE.MeshStandardMaterial();
     const own = new THREE.MeshLambertMaterial();
@@ -572,9 +571,9 @@ describe("createGlobeTerrain", () => {
     // The per-frame clearance reads the drawn height through the plugin's
     // own sampler: null with nothing loaded.
     expect(terrain.plugin.sampleCartographicElevation(0.8, 0.16)).toBeNull();
-    // The error target picked by the look: 2 draws
-    // the real Alps as 1 does (mean 0.12 levels, 95th percentile 0 at
-    // 30 km) for 9.9 MiB a descent against 11.5; 4 differs by 42 levels.
+    // The error target picked by the look: 2 draws the real Alps as 1
+    // does (mean 0.12 levels, 95th percentile 0 at 30 km) for 9.9 MiB a
+    // descent against 11.5; 4 differs by 42 levels.
     expect(GLOBE_TERRAIN.errorTarget).toBe(2);
     expect(terrain.tiles.errorTarget).toBe(GLOBE_TERRAIN.errorTarget);
     const n = (lat: number, lng: number) => [
@@ -635,8 +634,8 @@ describe("createGlobeTerrain", () => {
     terrain.setDetail(null, { lat: 46.5, lng: 9.5 });
     expect(terrain.detail.uDetailOn.value).toBe(0);
     // The last tile's lit material is kept alive past its tile: its
-    // program must survive a release, or every
-    // return into the band compiles it again. It goes with the terrain.
+    // program must survive a release, or every return into the band
+    // compiles it again. It goes with the terrain.
     const lit = mesh.material;
     const freeLit = vi.spyOn(lit, "dispose");
     terrain.tiles.dispatchEvent({
@@ -704,11 +703,11 @@ describe("createGlobeTerrain", () => {
     terrain.dispose();
   });
 
-  // Why: the library's E step
-  // rebuilt every node's bounding volume (19,926 nodes by the end of one
-  // descent), the likeliest source of the phone's hitches. The relief
-  // must step through the deferred refresh, never the library's whole-tree
-  // method, and expose its counters for the frame-hitch recorder.
+  // Why: the library's E step rebuilt every node's bounding volume (19,926
+  // nodes by the end of one descent), the likeliest source of the phone's
+  // hitches. The relief must step through the deferred refresh, never the
+  // library's whole-tree method, and expose its counters for the
+  // frame-hitch recorder.
   it("steps the height scale through the deferred refresh, not the whole-tree walk", () => {
     const proto = Object.getPrototypeOf(
       Object.getPrototypeOf(
@@ -755,8 +754,8 @@ describe("createGlobeTerrain", () => {
   });
 
   // Why: a phone measures before and after on ONE preview:
-  // `lazyHeightScale: false` keeps the
-  // library's own whole-tree step, so the before run is the old cost.
+  // `lazyHeightScale: false` keeps the library's own whole-tree step,
+  // so the before run is the old cost.
   it("keeps the library's whole-tree step when the deferred refresh is off", () => {
     const options = {
       url: "/heights/{z}/{x}/{y}.png",
@@ -866,14 +865,14 @@ describe("createGlobeTerrain", () => {
     }
   });
 
-  // Why (measured 2026-10-17): 512 px heights filled
-  // the 64 MB relief cache at 49 tiles and the tree silently stopped at
-  // level 2. The budget follows the tile size by default (before,
-  // a 512 px source set up without a `cache` kept the 64 MiB and stalled
-  // again), the app may set its own, and a full cache that turns tiles
-  // away is SEEN: the terrain's `reliefCache()` reads the library's own
-  // refusals. Driven here through the terrain's real cache and the
-  // renderer's real queue step.
+  // Why (measured 2026-10-17): 512 px heights filled the 64 MB relief
+  // cache at 49 tiles and the tree silently stopped at level 2. The
+  // budget follows the tile size by default (before, a 512 px source set
+  // up without a `cache` kept the 64 MiB and stalled again), the app may
+  // set its own, and a full cache that turns tiles away is SEEN: the
+  // terrain's `reliefCache()` reads the library's own refusals. Driven
+  // here through the terrain's real cache and the renderer's real queue
+  // step.
   it("budgets its cache by tile size and device, takes the app's own, and reports a stall", () => {
     const options = {
       url: "/heights/{z}/{x}/{y}.webp",
@@ -1004,12 +1003,11 @@ describe("createGlobeTerrain", () => {
     }
   });
 
-  // Why: Mapterhorn answers 404 at
-  // z14 outside national coverage. Driven through the REAL plugin and
-  // image source (only the network is a fake): for the tile the library
-  // asks for, by its own token order and url, the relief walks up the SAME
-  // source's pyramid through its download queue, and names the status
-  // that stopped it.
+  // Why: Mapterhorn answers 404 at z14 outside national coverage. Driven
+  // through the REAL plugin and image source (only the network is a fake):
+  // for the tile the library asks for, by its own token order and url, the
+  // relief walks up the SAME source's pyramid through its download queue,
+  // and names the status that stopped it.
   it("walks up its own source for a tile the source answers 404 for", async () => {
     // The library resolves its tileset's base path against the page.
     vi.stubGlobal("window", { location: { href: "http://127.0.0.1/" } });

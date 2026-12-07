@@ -1,9 +1,8 @@
 /**
  * The pin's continuous flight: from wherever the camera is to `landingM`
- * above the target, as
- * one movement that never stops in between. Pure: time in; the camera's
- * view centre, altitude, pitch and up (`flightAt`), or its position and
- * rotation (`flightCamera`), out.
+ * above the target, as one movement that never stops in between. Pure:
+ * time in; the camera's view centre, altitude, pitch and up
+ * (`flightAt`), or its position and rotation (`flightCamera`), out.
  *
  * THE CAMERA flies `flight-travel`'s curve (from the feedback "the camera must always look
  * in the direction of flight; it should END at 45 degrees" and "turn first,
@@ -29,8 +28,7 @@
  * R1, the asked angle for a meteor). The course runs along the great circle to the target; a
  * target nearer than one landing keeps the start's heading. The start's
  * own pitch, heading (one roll, fixed when planned) and tilt blend out over
- * the first fifth, so the press never
- * snaps the view.
+ * the first fifth, so the press never snaps the view.
  *
  * @see flight-path.ts.md
  */
@@ -99,14 +97,14 @@ function lookBackRad(rs: number, altitudeM: number, pitchDeg: number): number {
 /**
  * The ellipsoid scaled about its centre so that its surface along
  * `direction` lies `groundM` higher: a flight planned over it treats its
- * target as the
- * point on its GROUND (radius rs + g), so the look-back, the law's landing
- * and the log-altitude law all measure from there. Uniform, so the shape
- * and the geocentric directions are kept; away from `direction` the lift
- * is g x rs(d) / rs, off by g x 3e-3 at most (pole to equator), well under
- * a millimetre within a few km. The same ellipsoid for a ground of 0.
- * RangeError for a ground that is negative or not finite (the relief draws
- * the sea at 0, so a landing's ground never lies below it).
+ * target as the point on its GROUND (radius rs + g), so the look-back, the
+ * law's landing and the log-altitude law all measure from there. Uniform,
+ * so the shape and the geocentric directions are kept; away from
+ * `direction` the lift is g x rs(d) / rs, off by g x 3e-3 at most (pole to
+ * equator), well under a millimetre within a few km. The same ellipsoid
+ * for a ground of 0. RangeError for a ground that is negative or not
+ * finite (the relief draws the sea at 0, so a landing's ground never lies
+ * below it).
  */
 export function liftedEllipsoid(
   ellipsoid: Ellipsoid,
@@ -248,11 +246,11 @@ function flightClock(
 
 /**
  * A path too short for a cruise: a cubic Hermite from the start's speed to
- * rest (the old fallback started from rest, a jump
- * for a replan in motion). Its slope is the start's speed at 0, so it
- * would pass the end when that speed covers more than 3 x the length in
- * the duration; the speed is then capped there (the one case the start's
- * speed is not kept: a replan right at the end of a short path).
+ * rest (the old fallback started from rest, a jump for a replan in
+ * motion). Its slope is the start's speed at 0, so it would pass the end
+ * when that speed covers more than 3 x the length in the duration; the
+ * speed is then capped there (the one case the start's speed is not
+ * kept: a replan right at the end of a short path).
  */
 function hermiteClock(
   length: number,
@@ -464,9 +462,9 @@ function startView(
 
 /**
  * The heading's roll from the start's up to the course at the start, fixed
- * once: recomputed per frame, the cross product of
- * two near-opposite vectors was rounding noise and flipped its sign, the
- * view by up to 179 degrees in a frame. Exactly opposite rolls +pi.
+ * once: recomputed per frame, the cross product of two near-opposite
+ * vectors was rounding noise and flipped its sign, the view by up to 179
+ * degrees in a frame. Exactly opposite rolls +pi.
  */
 function startRoll(
   normal: THREE.Vector3,
@@ -533,9 +531,9 @@ export function planFlight(
      */
     readonly settleLength?: number;
     /**
-     * The meteor's entry angle beta:
-     * the travel law is the straight line meeting the landing at beta,
-     * landing at `meteorLandDeg` (beta by default). 90 (the default) is R1.
+     * The meteor's entry angle beta: the travel law is the straight line
+     * meeting the landing at beta, landing at `meteorLandDeg` (beta by
+     * default). 90 (the default) is R1.
      */
     readonly meteorDeg?: number;
     /**
@@ -546,9 +544,9 @@ export function planFlight(
     readonly meteorLandDeg?: number | undefined;
     /**
      * The target's ground, m above `ellipsoid` (default 0): the path
-     * flies over the ellipsoid lifted to it
-     * (`liftedEllipsoid`), so `landingM` is above the target's GROUND and
-     * the view at the end meets the target there.
+     * flies over the ellipsoid lifted to it (`liftedEllipsoid`), so
+     * `landingM` is above the target's GROUND and the view at the end
+     * meets the target there.
      */
     readonly groundM?: number;
   },
@@ -752,8 +750,8 @@ export function flightAt(path: FlightPath, tMs: number): FlightFrame {
   const pitchDeg = done
     ? path.endPitchDeg
     : // The start's OFFSET from the law blends out, so the view turns with
-      // the law from the first instant (blending the
-      // law in froze the turn at every replan).
+      // the law from the first instant (blending the law in froze the
+      // turn at every replan).
       law + (path.startPitchDeg - path.startLawDeg) * startWeight;
   const view = viewFromCamera(
     path.ellipsoid,

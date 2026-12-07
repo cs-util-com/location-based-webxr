@@ -29,10 +29,10 @@ scale` (0 above the edge); a no-op when unchanged; RangeError as the
 - Invariants & assumptions:
   - **One fog for the whole page.** `scene.fog` decides `USE_FOG` for
     every material in the scene; adding or removing it at the edge would
-    recompile them all. Its planes sit
-    out of reach, so three's stock fog (on the materials the haze does not
-    patch) never starts, and the haze's own boundary fade is 0: the haze
-    is the physical extinction alone.
+    recompile them all. Its planes sit out of reach, so three's stock fog
+    (on the materials the haze does not patch) never starts, and the
+    haze's own boundary fade is 0: the haze is the physical extinction
+    alone.
   - **0 above the edge**: the density scale is the weight times the scale,
     so the look above the edge is exactly as before.
   - **The relief's tiles only.** The globe's own tiles draw below the band

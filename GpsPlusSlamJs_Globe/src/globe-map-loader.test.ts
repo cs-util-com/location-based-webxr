@@ -1,10 +1,9 @@
 /**
  * Why this test matters: the cloud map's four 4,096 x 2,048 pieces
- * decoded on the main thread would
- * stall a frame each as the flight starts, so it is decoded off the thread where the browser honours
- * the decoder's options; where it does not (Safari before 17, Firefox
- * before 98: three's own rule for glTF), an off-thread map would be drawn
- * upside down, so those take the plain image element.
+ * decoded on the main thread would stall a frame each as the flight starts, so it is decoded off
+ * the thread where the browser honours the decoder's options; where it does not (Safari before 17,
+ * Firefox before 98: three's own rule for glTF), an off-thread map would be drawn upside down, so
+ * those take the plain image element.
  */
 import { describe, expect, it } from "vitest";
 

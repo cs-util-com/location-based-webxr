@@ -2,11 +2,11 @@
 
 - Purpose: what the globe's three air drawers (the space pass over the
   Earth, the framework's ground sky, the haze over the relief) are told
-  each frame and in which order,
-  moved out of the globe lab as a pure refactor. The drawers themselves
-  (`globe-atmosphere.ts`, `globe-ground-sky.ts`, `globe-haze.ts`, also
-  moved out of the lab) are passed in, so the wiring is tested over
-  recording fakes rather than WebGL.
+  each frame and in which order, moved out of the globe lab as a pure
+  refactor. The drawers themselves (`globe-atmosphere.ts`,
+  `globe-ground-sky.ts`, `globe-haze.ts`, also moved out of the lab) are
+  passed in, so the wiring is tested over recording fakes rather than
+  WebGL.
 - Public API:
   - `createGlobeAir({ ellipsoidRadii, groundRadiusKm, sun, globeGroup,
 spacePass, groundSky, haze })` returns `GlobeAir`:

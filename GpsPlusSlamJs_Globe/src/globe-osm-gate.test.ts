@@ -36,10 +36,10 @@ describe("GLOBE_OSM", () => {
 });
 
 describe("osmOverlayActive", () => {
-  // Why: one threshold for on and off made a camera at
-  // about 200 m, or about 50 m/s, switch the map (and its requests) on and
-  // off every frame. Off stays at 200 m / 50 m/s; on needs the camera
-  // below 180 m and slower than 45 m/s; in between, it stays as it was.
+  // Why: one threshold for on and off made a camera at about 200 m, or
+  // about 50 m/s, switch the map (and its requests) on and off every
+  // frame. Off stays at 200 m / 50 m/s; on needs the camera below 180 m
+  // and slower than 45 m/s; in between, it stays as it was.
   it("switches on below 180 m and 45 m/s, off above 200 m or 50 m/s, and holds between", () => {
     const on = (aboveGroundM: number, speedMps: number, was: boolean) =>
       osmOverlayActive({ aboveGroundM, speedMps }, was);

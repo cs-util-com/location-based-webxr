@@ -184,10 +184,9 @@ describe("CLOUD_VOLUME_COVERAGE_GLSL", () => {
     expect(g).toContain("0.3183098861837907"); // 1 / pi
   });
 
-  // Why: the volume reads the same map as
-  // the shell above it and must read it the same way, through the
-  // B-spline, or the two disagree where they cross-fade. At level 0: the
-  // march has no gradients.
+  // Why: the volume reads the same map as the shell above it and must
+  // read it the same way, through the B-spline, or the two disagree
+  // where they cross-fade. At level 0: the march has no gradients.
   it("reads the map through the B-spline, as the surface and the shell do", () => {
     const g = CLOUD_VOLUME_COVERAGE_GLSL;
     expect(g).toContain(GLOBE_CLOUD_FILTER_GLSL);
@@ -196,11 +195,11 @@ describe("CLOUD_VOLUME_COVERAGE_GLSL", () => {
   });
 });
 
-// Why (a Debug export): at 24 km
-// looking 10 degrees down, the view's centre met the deck about 130 km
-// ahead, but the volume's disc was centred on the camera, so the clouds
-// the owner looked at were the shell's, not the volume's. The disc now
-// centres where the view meets the deck, at most `maxAheadM` ahead.
+// Why (a Debug export): at 24 km looking 10 degrees down, the view's
+// centre met the deck about 130 km ahead, but the volume's disc was
+// centred on the camera, so the clouds looked at were the
+// shell's, not the volume's. The disc now centres where the view meets
+// the deck, at most `maxAheadM` ahead.
 describe("cloudVolumeDiscCentre", () => {
   const deckY = 9_000;
 

@@ -1,12 +1,11 @@
 # globe-city-step.ts
 
 - Purpose: the globe city's per-frame step: which place to load and when,
-  the retry of a
-  failed build, the fade by altitude, the flight's warm-up, and the gates
-  the lab's test hooks read. Moved out of the globe lab's frame loop
-  (`labs/globe/globe-lab.js`) as a pure refactor, so the editor can show
-  the full globe, with one later fix: the retry's cap (the tries count
-  per place, see the invariants).
+  the retry of a failed build, the fade by altitude, the flight's
+  warm-up, and the gates the lab's test hooks read. Moved out of the
+  globe lab's frame loop (`labs/globe/globe-lab.js`) as a pure refactor,
+  so the editor can show the full globe, with one later fix: the retry's
+  cap (the tries count per place, see the invariants).
 - Public API:
   - `GLOBE_CITY_RETRY` `{ afterMs: 10000, times: 3 }` (frozen): a failed
     build is asked for again after 10 s, three loads at most.

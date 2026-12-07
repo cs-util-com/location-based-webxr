@@ -1,11 +1,11 @@
 # globe-atmosphere-frame.ts - the atmosphere pass's numbers and frame
 
 - Purpose: the pure part of the globe's atmosphere pass
-  (`globe-atmosphere.ts`): its look defaults and
-  ranges, and the map from ECEF metres to the framework model's frame, free
-  of imports. Moved from the globe lab into the Globe package with the
-  air slice; the pass (`globe-atmosphere.ts`), the lab
-  (`globe-lab.js`, the atmosphere smoke) and `globe-air.ts` read it from here.
+  (`globe-atmosphere.ts`): its look defaults and ranges, and the map from ECEF
+  metres to the framework model's frame, free of imports. Moved from the globe
+  lab into the Globe package with the air slice; the pass
+  (`globe-atmosphere.ts`), the lab (`globe-lab.js`, the atmosphere smoke) and
+  `globe-air.ts` read it from here.
 - Public API:
   - `GLOBE_ATMOSPHERE` - the defaults: `steps` (samples per ray), `strength`
     (a scale on the physical light, 1 = as computed), `thickness` (the
@@ -33,10 +33,10 @@
   - `CHAPMAN_GLSL` - the GLSL twins of the three, which the pass's march
     includes.
   - `atmosphereCostText({ supported, onMs, offMs })` - the lab's line for
-    the march's measured cost: both medians to a
-    tenth of a ms and their ratio; "not supported on this device" without
-    float render targets; "the frame timing failed" when a median is not
-    a positive finite number (never NaN on the screen).
+    the march's measured cost: both medians to a tenth of a ms and their
+    ratio; "not supported on this device" without float render targets;
+    "the frame timing failed" when a median is not a positive finite
+    number (never NaN on the screen).
   - `atmosphereLook(input)` - `{ steps, strength, thickness }`, each from
     `input` or the default, the steps rounded; RangeError outside steps
     2-64, strength 0-4, thickness 1-10 or for a non-finite value.
@@ -45,11 +45,10 @@
     ground sphere of `groundKm`; RangeError for a radius or ground that is
     not a positive finite number.
   - `observerAltitudeKm([x, y, z], radii, groundKm)` - the camera's height
-    (km) above the ellipsoid's
-    image in the model: its distance from the centre after
-    `ellipsoidToModel` minus `groundKm`; negative below the ellipsoid,
-    RangeError for a non-finite position. The ground sky's observer and the
-    space pass read this one number, the height over the
+    (km) above the ellipsoid's image in the model: its distance from the
+    centre after `ellipsoidToModel` minus `groundKm`; negative below the
+    ellipsoid, RangeError for a non-finite position. The ground sky's
+    observer and the space pass read this one number, the height over the
     ellipsoid, never over the exaggerated ground.
 - Invariants & assumptions:
   - The map is affine, so rays stay straight and the pass intersects

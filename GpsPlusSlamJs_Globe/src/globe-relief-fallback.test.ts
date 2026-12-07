@@ -305,8 +305,8 @@ describe("installReliefFallback", () => {
     expect(fallback.stats()).toEqual({ fallbacks: 1, failures: 0 });
   });
 
-  // Why: every walk asks from the tile up, keeping
-  // no memory of earlier 404s. Mapterhorn's 404s carry
+  // Why: every walk asks from the tile up, keeping no memory of earlier
+  // 404s. Mapterhorn's 404s carry
   // `cache-control: public, max-age=604800` (probed 2026-10-18), so the
   // browser's HTTP cache answers the repeats; a memory of its own would
   // let one transient or wrong 404 hide a region's real tiles for the

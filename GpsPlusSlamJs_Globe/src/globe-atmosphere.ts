@@ -1,13 +1,12 @@
 /**
  * The globe's atmosphere seen from space: the lit limb's bright band just
- * inside the Earth's edge, the
- * soft blue halo a little way out into space, and the blue veil over the
- * day side, all from ONE ray march through the framework's physical
- * atmosphere. It reuses the framework's transmittance and multi-scattering
- * tables (which depend on neither the camera nor the sun), so nothing here
- * is tuned per effect: the rim is brightest where the sun shines and fades
- * across the terminator because the tables say so. Moved out of the globe
- * lab as a pure refactor.
+ * inside the Earth's edge, the soft blue halo a little way out into space,
+ * and the blue veil over the day side, all from ONE ray march through the
+ * framework's physical atmosphere. It reuses the framework's transmittance
+ * and multi-scattering tables (which depend on neither the camera nor the
+ * sun), so nothing here is tuned per effect: the rim is brightest where
+ * the sun shines and fades across the terminator because the tables say
+ * so. Moved out of the globe lab as a pure refactor.
  *
  * A full-screen pass drawn after the Earth: each pixel's ray is intersected
  * with the atmosphere's top and the ground analytically (in a frame where
@@ -90,9 +89,9 @@ uniform float uThickness;
 // The space pass's share of the SKY (F2b): 1 above the hand-over edge,
 // 1 - the ground sky's weight below it.
 uniform float uSkyShare;
-// Its share of the GROUND: 1 by default, the veil
-// kept below the hand-over (fading it there broke the hand-over's
-// continuity); the lab's atmoGround=0 fades it as the sky's, a comparison.
+// Its share of the GROUND: 1 by default, the veil kept below the hand-over
+// (fading it there broke the hand-over's continuity); the lab's
+// atmoGround=0 fades it as the sky's, a comparison.
 uniform float uGroundShare;
 // The drawn relief's depth (globe-scene-depth.ts), weighted by
 // uSceneDepthWeight: at 1 a ray ends at the relief and a relief pixel is
@@ -248,9 +247,9 @@ export interface GlobeAtmosphere {
    * lit by the same sun. `skyShare` (0-1, default 1) scales the light of
    * the rays that miss the ground: the ground sky takes over the sky's
    * pixels below the hand-over edge. `groundShare` (0-1, default 1)
-   * scales the veil over the ground the same way:
-   * the framework haze takes the ground below the edge. Nothing is drawn
-   * when both are 0. RangeError for a share or depth weight outside 0-1.
+   * scales the veil over the ground the same way: the framework haze
+   * takes the ground below the edge. Nothing is drawn when both are 0.
+   * RangeError for a share or depth weight outside 0-1.
    */
   render(camera: THREE.Camera, frame: GlobeAtmosphereFrame): void;
   /**

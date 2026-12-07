@@ -242,10 +242,10 @@ describe("a frame recentre in any direction (cloudVolumeRecentreShift)", () => {
   });
 });
 
-// WHY: the map's drift wraps at 360
-// degrees every 16 minutes, and the noise offset follows the drift: at the
-// wrap it jumped by R cos(lat) 2 pi / tile modulo the period (1.5-5.4
-// tiles). Read unwrapped, the drift moves the offset smoothly through it.
+// WHY: the map's drift wraps at 360 degrees every 16 minutes, and the
+// noise offset follows the drift: at the wrap it jumped by R cos(lat) 2 pi
+// / tile modulo the period (1.5-5.4 tiles). Read unwrapped, the drift
+// moves the offset smoothly through it.
 describe("the drift read unwrapped (unwrapDriftRad)", () => {
   it("continues the drift through its wrap, by the shortest way", () => {
     fc.assert(
@@ -282,9 +282,9 @@ describe("the drift read unwrapped (unwrapDriftRad)", () => {
   });
 });
 
-// WHY: the carried shift makes the noise
-// depend on the path the frame took. Documented, bounded: out to 100 km
-// along a line and back leaves a ground point's noise within 0.02 tile.
+// WHY: the carried shift makes the noise depend on the path the frame
+// took. Documented, bounded: out to 100 km along a line and back leaves
+// a ground point's noise within 0.02 tile.
 describe("a frame that goes out and comes back (cloudVolumeRecentreShift)", () => {
   it("returns a ground point's noise close to where it was", () => {
     const ellipsoid = WGS84_ELLIPSOID;
@@ -311,15 +311,14 @@ describe("a frame that goes out and comes back (cloudVolumeRecentreShift)", () =
   });
 });
 
-// WHY:
-// the live noise is anchored by ONE carried noise-plane position of the
-// frame's origin (km, float64, unwrapped) and the frame's rotation, moved
-// by every recentre and by the drift. The C1 carry above left a rotation
-// per recentre (270-480 m at 80-140 km near Bern) and a path dependence
-// (within 0.02 tile, about 480 m, out to 100 km and back). Carrying the
-// rotation too, a ground point keeps its plane position across a recentre
-// in any direction, and a path out and back, with the drift running
-// through its wrap, returns the anchor to where it started.
+// WHY: the live noise is anchored by ONE carried noise-plane position of
+// the frame's origin (km, float64, unwrapped) and the frame's rotation,
+// moved by every recentre and by the drift. The C1 carry above left a
+// rotation per recentre (270-480 m at 80-140 km near Bern) and a path
+// dependence (within 0.02 tile, about 480 m, out to 100 km and back).
+// Carrying the rotation too, a ground point keeps its plane position
+// across a recentre in any direction, and a path out and back, with the
+// drift running through its wrap, returns the anchor to where it started.
 describe("the live noise's anchor (cloudVolumeAnchorRecentre, cloudVolumeAnchorDrift)", () => {
   const ellipsoid = WGS84_ELLIPSOID;
   /** A ground point's horizontal place (km) in the frame at `target`. */
@@ -465,13 +464,13 @@ describe("the live noise's anchor (cloudVolumeAnchorRecentre, cloudVolumeAnchorD
   });
 });
 
-// WHY: the carry's hop
-// was the new origin's horizontal place in the old frame, the chord's
-// horizontal part (R sin(theta)), not the arc (R theta). Retracing 30 km
-// hops hides that (the same error each way); an excursion out in 20 km
-// recentres and back in one long hop does not: about 4 km off after
-// 1,000 km and 33 km after 2,000. The hop is now the azimuthal-equidistant
-// one (the arc along the first heading, the turn between the headings).
+// WHY: the carry's hop was the new origin's horizontal place in the old
+// frame, the chord's horizontal part (R sin(theta)), not the arc (R
+// theta). Retracing 30 km hops hides that (the same error each way); an
+// excursion out in 20 km recentres and back in one long hop does not:
+// about 4 km off after 1,000 km and 33 km after 2,000. The hop is now the
+// azimuthal-equidistant one (the arc along the first heading, the turn
+// between the headings).
 describe("a long excursion and one hop back (cloudVolumeAnchorRecentre)", () => {
   const ellipsoid = WGS84_ELLIPSOID;
   const R = 6_371;

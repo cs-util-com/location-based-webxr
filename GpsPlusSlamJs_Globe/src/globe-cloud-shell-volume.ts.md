@@ -11,9 +11,8 @@ with the altitude, so the "layers" are its parameter sets along the descent
 . Between two stations two fields of fixed cell scales are mixed with
 weights whose squares sum to 1: no opacity dip, but the pattern morphs from
 one field into the other over each band (a departure from a single field,
-judged by eye; a cell
-scale sliding with the altitude moved the clouds by tens of km per percent
-of descent). The pass itself is
+judged by eye; a cell scale sliding with the altitude moved the clouds by
+tens of km per percent of descent). The pass itself is
 `globe-cloud-shell-volume-pass.ts` (moved out of the globe lab).
 
 ## Public API
@@ -63,32 +62,31 @@ octaves, thicknessScale, noiseShare, aerial, cells, cellMix }`: the top set abov
   the opacity hold); RangeError outside 0-1.
 - `cloudShellStationsFor({ topKm, midKm, cellScale, thicknessScale,
 noiseShare, ceilingKm })`: the law's stations from a page's knobs: the
-  bottom (the slab's own set) at the
-  slab's ceiling or 30 km, whichever is higher; each station at least 1.5x
-  the one below, so the law and the shares never refuse the knobs.
-  RangeError for a knob that is not positive and finite.
+  bottom (the slab's own set) at the slab's ceiling or 30 km, whichever is
+  higher; each station at least 1.5x the one below, so the law and the
+  shares never refuse the knobs. RangeError for a knob that is not
+  positive and finite.
 - `cloudShellPixelWeight({ shellIn, slab, shellAlpha, slabAlpha })`: the
   shell's weight at one pixel in its mix with the slab: `shellIn` x
-  (1 - `slab` x r), r = min(1,
-  `slabAlpha` / `shellAlpha`), the share of the shell's cloud the slab
-  draws there (1 where the shell draws none). The hand-over's 1 - `slab`
-  where the two draw the same cloud; where the slab draws less (its fade
-  ring, beyond its disc, a clear patch) the shell fills it, so the mix's
-  alpha is never below the shell's. GLSL twin: the lab's composite.
-  RangeError for a share or alpha outside 0..1.
+  (1 - `slab` x r), r = min(1, `slabAlpha` / `shellAlpha`), the share of
+  the shell's cloud the slab draws there (1 where the shell draws none).
+  The hand-over's 1 - `slab` where the two draw the same cloud; where
+  the slab draws less (its fade ring, beyond its disc, a clear patch)
+  the shell fills it, so the mix's alpha is never below the shell's.
+  GLSL twin: the lab's composite. RangeError for a share or alpha
+  outside 0..1.
 - `cloudShellShadowStrengths({ strength, shellIn })`: `{ shell, mapFactor }`,
-  the shell's
-  own shadow at `strength` x `shellIn`, all the way to the ground (shadows
-  at every height: near the ground the shell's
-  field and deck are the slab's own, C4, so its shadow lies under the low
-  clouds too and theirs, `cloudShadowFrom=1`, is not needed), and the
-  factor on the blurry map shadow, 1 - `shellIn` (never both); `strength`
-  0 leaves the map shadow as it was. RangeError for a value outside 0..1.
-- `CLOUD_HIGH_LAYER`: the persistent high
-  layer's defaults: `altitudeKm` 9 (its middle over the ground),
-  `cellScale` 6, `offsetCells` [311, 211] (its own patch of the lattice),
-  `noiseShare` 0.3 (flat, translucent columns), `cover` 0.35 of the map's
-  (0.6 read as a veil over everything from 150 km), `thicknessScale` 1.
+  the shell's own shadow at `strength` x `shellIn`, all the way to the
+  ground (shadows at every height: near the ground the shell's field and
+  deck are the slab's own, C4, so its shadow lies under the low clouds too
+  and theirs, `cloudShadowFrom=1`, is not needed), and the factor on the
+  blurry map shadow, 1 - `shellIn` (never both); `strength` 0 leaves the
+  map shadow as it was. RangeError for a value outside 0..1.
+- `CLOUD_HIGH_LAYER`: the persistent high layer's defaults: `altitudeKm`
+  9 (its middle over the ground), `cellScale` 6, `offsetCells` [311, 211]
+  (its own patch of the lattice), `noiseShare` 0.3 (flat, translucent
+  columns), `cover` 0.35 of the map's (0.6 read as a veil over everything
+  from 150 km), `thicknessScale` 1.
 - `cloudLayerOver(front, back)`: premultiplied "over" of two `[r, g, b,
 a]`; the lab's composite puts the high layer in front from above and
   behind from below. RangeError for an alpha outside 0..1 or a value that

@@ -79,10 +79,10 @@ export function flatCloudShare(
     /** ... and the band it fades in over above it (km). */
     readonly shellBandKm?: number;
     /**
-     * The layer's own fade with the shell: whole down to
-     * `fromKm`, gone by `toKm`, so it overlaps the shell's fade-in above
-     * it (both drawn for a stretch, on purpose); null or absent: it gives up
-     * exactly what the shell takes.
+     * The layer's own fade with the shell: whole down to `fromKm`, gone by
+     * `toKm`, so it overlaps the shell's fade-in above it (both drawn for a
+     * stretch, on purpose); null or absent: it gives up exactly what the
+     * shell takes.
      */
     readonly flatOut?: {
       readonly fromKm: number;

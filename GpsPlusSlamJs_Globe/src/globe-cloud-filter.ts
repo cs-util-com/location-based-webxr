@@ -1,12 +1,12 @@
 /**
- * The cloud map's sampling: a
- * cubic B-spline over the map's texels in four bilinear taps (Sigg and
- * Hadwiger, GPU Gems 2 ch. 20), shared by every reader of the map (the
- * surface's paint and shadow, the shell, the volume's coverage) so they
- * agree where they meet. A bilinear read draws the texel grid at high
- * magnification: its value is a facet per texel, and the shading's
- * screen gradient of it is constant per texel, which the owner saw as
- * pixels at 3,000 km. The B-spline is smooth to its second derivative.
+ * The cloud map's sampling: a cubic B-spline over the map's texels in
+ * four bilinear taps (Sigg and Hadwiger, GPU Gems 2 ch. 20), shared by
+ * every reader of the map (the surface's paint and shadow, the shell,
+ * the volume's coverage) so they agree where they meet. A bilinear read
+ * draws the texel grid at high magnification: its value is a facet per
+ * texel, and the shading's screen gradient of it is constant per texel,
+ * which read as pixels at 3,000 km. The B-spline is smooth to
+ * its second derivative.
  */
 
 /**

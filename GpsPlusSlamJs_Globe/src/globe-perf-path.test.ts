@@ -1,12 +1,12 @@
 /**
- * Why this test matters: the
- * recorder's runs compare only if every run flies the same altitudes. The
- * time-driven path (a real phone) zooms at a constant speed in the
- * logarithm of the altitude, down and back up, with a settle at each end;
- * the frame-stepped path (SwiftShader) takes a fixed step per FRAME, so a
- * 300 ms frame and a 7 ms frame see the same sequence; and it holds at the
- * path's settle checkpoints. These laws are checked here, exactly, so a
- * run's altitudes are a function of time or frame index alone.
+ * Why this test matters: the recorder's runs compare only if every run
+ * flies the same altitudes. The time-driven path (a real phone) zooms at a
+ * constant speed in the logarithm of the altitude, down and back up, with
+ * a settle at each end; the frame-stepped path (SwiftShader) takes a fixed
+ * step per FRAME, so a 300 ms frame and a 7 ms frame see the same
+ * sequence; and it holds at the path's settle checkpoints. These laws are
+ * checked here, exactly, so a run's altitudes are a function of time or
+ * frame index alone.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -173,9 +173,8 @@ describe("perfWheelDeltaY, the controls-driven mode", () => {
 
 // Why: the frame-stepped path holds at PERF_E_CHECK_KM for its one E
 // change, which the recorder times as the cost of a height step. Outside
-// the exaggeration's ramp (1 above 2,000 km,
-// the near value from 20 km down) nothing would change there and the check
-// would time nothing.
+// the exaggeration's ramp (1 above 2,000 km, the near value from 20 km
+// down) nothing would change there and the check would time nothing.
 describe("PERF_E_CHECK_KM", () => {
   it("lies inside the exaggeration's ramp, where a small move changes E", () => {
     const m = PERF_E_CHECK_KM * 1000;

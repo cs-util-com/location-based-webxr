@@ -1,7 +1,7 @@
 /**
  * Why these tests matter: the pin's dive waits on the arrival prefetch.
- * Two things the viewer sees come from
- * here, and both fail silently if wrong:
+ * Two things the viewer sees come from here, and both fail silently if
+ * wrong:
  * - the status line beside the pin: it must say that the city's data is
  *   loading while it loads (tiles warmed of the total, and whether the cache
  *   was cold or warm), and say how it ended, or the slower cold flight reads

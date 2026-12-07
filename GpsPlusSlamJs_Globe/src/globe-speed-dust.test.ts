@@ -1,11 +1,11 @@
 /**
  * Why this test matters: the speed dust replaces a world-fixed dust that
- * clumped over the city when the camera
- * zoomed back out and gave no sense of speed. Its promises are exact and
- * cheap to hold here: a field that can never clump (a torus moved by
- * translation alone), nothing at all when the camera stops, streaks along
- * the motion that grow with the speed on a log scale, frame-rate
- * independence, and no spike when the camera teleports.
+ * clumped over the city when the camera zoomed back out and gave no sense
+ * of speed. Its promises are exact and cheap to hold here: a field that
+ * can never clump (a torus moved by translation alone), nothing at all
+ * when the camera stops, streaks along the motion that grow with the
+ * speed on a log scale, frame-rate independence, and no spike when the
+ * camera teleports.
  */
 import { describe, expect, it } from "vitest";
 
@@ -232,12 +232,12 @@ describe("the dust's opacity", () => {
     expect(speedDustOpacity(Number.NaN, 10_000 * KM)).toBe(0);
   });
 
-  // WHY (the feedback: "the speed lines at the start,
-  // while the Earth is still a whole sphere, are a bit too strong; make
-  // them more subtle"): far out the streaks fall to `farShare`, and only
-  // there. The whole globe fills a 50 degree view's height at about
-  // 8,700 km, so the dust keeps its full strength below `farFromM` and
-  // every look under it (the descent the owner liked) is unchanged.
+  // WHY (the feedback: "the speed lines at the start, while the Earth is
+  // still a whole sphere, are a bit too strong; make them more subtle"):
+  // far out the streaks fall to `farShare`, and only there. The whole
+  // globe fills a 50 degree view's height at about 8,700 km, so the dust
+  // keeps its full strength below `farFromM` and every look under it
+  // (the liked descent) is unchanged.
   it("is subtler far out, where the whole Earth is in view, and only there", () => {
     const { farFromM, farToM, farShare } = GLOBE_SPEED_DUST;
     expect(farShare).toBeGreaterThan(0);
@@ -279,10 +279,9 @@ describe("the dust's opacity", () => {
 });
 
 // WHY (the streaks are tuned in the lab's panel): the speed range and the
-// drift range are
-// knobs. Given, they replace the defaults; without them nothing changes;
-// a range that is not a positive, rising pair is refused rather than
-// drawing nonsense.
+// drift range are knobs. Given, they replace the defaults; without them
+// nothing changes; a range that is not a positive, rising pair is
+// refused rather than drawing nonsense.
 describe("the streaks' tunable ranges (D1b)", () => {
   it("maps a given speed range log-linearly, the default range unchanged", () => {
     const range = { loMps: 10_000, hiMps: 1_000_000 };
@@ -321,14 +320,13 @@ describe("the streaks' tunable ranges (D1b)", () => {
   });
 });
 
-// WHY: turning
-// the globe by hand made streaks pour sideways across the screen for 5-7 s
-// (the controls' spin momentum, all tangential). Under the user's controls
-// only the distance to the Earth makes streaks: motion around the centre
-// gives exactly nothing, motion toward it all of it, and a mostly-sideways
-// motion (a tilt) nothing either. And they stop within half a second of
-// the motion stopping: a release time constant of 50 ms (measured below,
-// with 40, 60 and 120 ms either side).
+// WHY: turning the globe by hand made streaks pour sideways across the
+// screen for 5-7 s (the controls' spin momentum, all tangential). Under
+// the user's controls only the distance to the Earth makes streaks: motion
+// around the centre gives exactly nothing, motion toward it all of it, and
+// a mostly-sideways motion (a tilt) nothing either. And they stop within
+// half a second of the motion stopping: a release time constant of 50 ms
+// (measured below, with 40, 60 and 120 ms either side).
 describe("the streaks by the distance only, with a short tail (DEC-R4-4)", () => {
   const R = 6_371_000;
   const at = (

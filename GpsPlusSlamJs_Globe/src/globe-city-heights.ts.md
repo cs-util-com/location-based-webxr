@@ -1,12 +1,11 @@
 # globe-city-heights.ts
 
 - Purpose: the heights the globe's city stands on are the relief's own
-  source at the relief's zoom.
-  The source comes with each load instead of a template fixed in the
-  worker: with a Mapterhorn relief the city otherwise stood on AWS heights,
-  up to 12 m apart in towns (the G0 spikes). Moved out of the globe lab
-  (`labs/globe/globe-city-heights.js`) as a pure refactor, so the
-  editor can show the full globe.
+  source at the relief's zoom. The source comes with each load instead of a
+  template fixed in the worker: with a Mapterhorn relief the city otherwise
+  stood on AWS heights, up to 12 m apart in towns (the G0 spikes). Moved
+  out of the globe lab (`labs/globe/globe-city-heights.js`) as a pure
+  refactor, so the editor can show the full globe.
 - Public API:
   - `CITY_HEIGHTS_ZOOM` `{ min: 1, max: 15 }` (frozen): the zooms the Osm
     library's reader takes.

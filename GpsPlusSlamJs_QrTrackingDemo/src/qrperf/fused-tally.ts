@@ -1,11 +1,10 @@
 /**
  * The `?qrperf` tally of the demo's fused QR pose: per lock, whether the
- * fused pose was stable, which rotation
- * it carried (joint or the averaged fallback), how well the views fit, how
- * far the joint rotation sat from today's averaged one - and the STABLE fused
- * pose's own jumps and wall elevation (what the overlay shows), the frame
- * changes the demo saw, and the motion detector's readings
- * (`motion-tally.ts`). See fused-tally.ts.md.
+ * fused pose was stable, which rotation it carried (joint or the averaged
+ * fallback), how well the views fit, how far the joint rotation sat from
+ * today's averaged one - and the STABLE fused pose's own jumps and wall
+ * elevation (what the overlay shows), the frame changes the demo saw, and the
+ * motion detector's readings (`motion-tally.ts`). See fused-tally.ts.md.
  */
 
 import {
@@ -39,9 +38,9 @@ export interface FusedTallySummary {
   locks: number;
   /**
    * Locks whose result's newest detection did not advance: the fused window
-   * did not read the new detection (a native frame of a
-   * code whose order is known). Counted apart and nothing else - they would
-   * add 0 deg jumps and duplicate motion readings.
+   * did not read the new detection (a native frame of a code whose order is
+   * known). Counted apart and nothing else - they would add 0 deg jumps and
+   * duplicate motion readings.
    */
   reReads: number;
   /**

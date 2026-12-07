@@ -1,12 +1,12 @@
 /**
- * Why this test matters: outside the
- * altitude band one carrier is neither drawn nor updated, but its tiles
- * stayed in its cache: the globe's 64 MB sat resident all the way down to
- * the hold, beside the relief's. Releasing a carrier's cache must unload
- * every tile it holds (each tile's own dispose callback runs, so its GPU
- * memory goes), even though the library unloads only part of its excess per
- * call and keeps a floor, and must leave the cache's own limits as they
- * were, so the carrier loads normally when it comes back.
+ * Why this test matters: outside the altitude band one carrier is neither
+ * drawn nor updated, but its tiles stayed in its cache: the globe's 64 MB
+ * sat resident all the way down to the hold, beside the relief's. Releasing
+ * a carrier's cache must unload every tile it holds (each tile's own
+ * dispose callback runs, so its GPU memory goes), even though the library
+ * unloads only part of its excess per call and keeps a floor, and must
+ * leave the cache's own limits as they were, so the carrier loads normally
+ * when it comes back.
  */
 import { LRUCache } from "3d-tiles-renderer";
 import { describe, expect, it } from "vitest";
@@ -53,11 +53,11 @@ describe("releaseTileCache", () => {
 });
 
 /**
- * Why: a release disposed every
- * tile in ONE frame; the frame-hitch recorder counted 188 globe disposals
- * in a single frame, a dispose burst on the GPU thread. The drain spreads
- * the same release over frames, at most `maxTiles` disposals a frame, and
- * can stop between frames when the carrier comes back into the band.
+ * Why: a release disposed every tile in ONE frame; the frame-hitch
+ * recorder counted 188 globe disposals in a single frame, a dispose burst
+ * on the GPU thread. The drain spreads the same release over frames, at
+ * most `maxTiles` disposals a frame, and can stop between frames when the
+ * carrier comes back into the band.
  */
 describe("drainTileCache", () => {
   function filled(count: number) {
@@ -114,10 +114,10 @@ describe("drainTileCache", () => {
     expect(cache.cachedBytes).toBe(24 * 2 ** 20);
   });
 
-  // Why: zooming out after a release, the globe had
-  // no tile left, so neither carrier could draw the widening view and the
-  // background showed. A carrier keeps its coarsest tiles (cheap) so it is
-  // ready again at once; `keep` names them, and they are never drained.
+  // Why: zooming out after a release, the globe had no tile left, so
+  // neither carrier could draw the widening view and the background
+  // showed. A carrier keeps its coarsest tiles (cheap) so it is ready
+  // again at once; `keep` names them, and they are never drained.
   it("never removes an item `keep` names, and counts only the others as left", () => {
     const { cache, disposed } = filled(40);
     const keep = (item: unknown) => (item as { id: number }).id < 5;

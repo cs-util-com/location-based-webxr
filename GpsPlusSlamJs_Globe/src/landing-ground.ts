@@ -1,13 +1,12 @@
 /**
  * The landing's ground, read EARLY: a landing is about 150 m above the
- * GROUND, so the
- * flight needs the ground's height at its target before it plans its
- * line. One Terrarium tile at z12 under the target, the relief's and the
- * city's own source and zoom (one height source), read
- * at link or fix time; with no source (`relief=0`), a failed or slow read,
- * the ellipsoid (0). Later the relief's own finest height may revise it,
- * only by more than `marginM` (`groundRevisionM`), through the flight's
- * replan path.
+ * GROUND, so the flight needs the ground's height at its target before it
+ * plans its line. One Terrarium tile at z12 under the target, the relief's
+ * and the city's own source and zoom (one height source), read at link or
+ * fix time; with no source (`relief=0`), a failed or slow read, the
+ * ellipsoid (0). Later the relief's own finest height may revise it, only
+ * by more than `marginM` (`groundRevisionM`), through the flight's replan
+ * path.
  *
  * Pure but for the source it is handed (the lab passes the Osm library's
  * `TerrariumProvider`; a test passes a fake): no decoding here.
@@ -57,8 +56,8 @@ export const LANDING_GROUND = Object.freeze({
   lowerPerHeight: 0.0125,
   /**
    * A read outside this range (m) is a decoding fault, not ground: the
-   * terrain plugin's own plausible heights.
-   * The Dead Sea shore is -430 m, Everest 8,849 m.
+   * terrain plugin's own plausible heights. The Dead Sea shore is -430
+   * m, Everest 8,849 m.
    */
   minPlausibleM: -500,
   maxPlausibleM: 9_000,
