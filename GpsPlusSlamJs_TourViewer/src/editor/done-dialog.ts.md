@@ -7,17 +7,16 @@ plan 2026-10-17-1816, W2, D18, D19): where the changes are, how the tour
 at its link is updated for the host it lives on, that a file at a shared
 link is public as soon as it is uploaded, and - while the file still
 carries the walk recording - that the walk goes public with it unless it
-is moved out. "Move the debug data out" is offered here (M2 of the
-debug-captures plan: the moved-out file is the debug bundle,
+is moved out. "Move the debug data out" is offered here (the moved-out file is the debug bundle,
 `debug-bundle.ts`, and every text names it as debug data); the page does
 the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
 
 ## Public API
 
 - `DRIVE_MOUNT_TIP_SHOWN` (false) - the switch for the Google-Drive-mount
-  tip. It stays off until the owner has checked that a write through
-  Drive for desktop keeps the Drive file id the printed code points at
-  (the plan's review #10, D18). The words and `#done-drive-tip` are in
+  tip. It stays off until a check confirms that a write through
+  Drive for desktop keeps the Drive file id the printed code points at.
+  The words and `#done-drive-tip` are in
   place and tested with the switch on; turning it on is this constant.
 - `DoneSaved`, `DoneFacts` - where the changes went (`in-place`,
   `downloaded`, `unchanged`, each with the file's name; `in-place` with
@@ -28,8 +27,7 @@ the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
   tour from a link or the sample asked for as it opened - said as "the
   file you chose when you opened the tour"), the host, whether
   the newest bytes carry the walk (`true`, `false`, or `"unknown"` when
-  the check failed: said as "may carry", never as none - the M4b milestone
-  review #9), the tip's switch, and, for a tour opened from its link,
+  the check failed: said as "may carry", never as none), the tip's switch, and, for a tour opened from its link,
   `hostedName`: the name of the file at that link (null when the link
   names none), which `update` says to rename the saved file to.
 - `doneWords(facts)` - the dialog's words: `where`, `update` (the host's
@@ -45,17 +43,15 @@ the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
   `downloaded` (the walk's zip was downloaded, the tour not yet rewritten;
   `confirm` is the second click's step), `walk-saved` (the walk is in the
   chosen file, and the tour, which has no file to write into, is
-  downloaded on the second click - the M4b fix re-review #2), `refused`
+  downloaded on the second click), `refused`
   (a reason in words) or
   `cancelled` (the walk's file was not saved).
-- `DoneFacts.debugLeftOut`, `DoneWords.debugSave` (M2 of the
-  debug-captures plan) - a save as a new file left the opened file's walk
+- `DoneFacts.debugLeftOut`, `DoneWords.debugSave` - a save as a new file left the opened file's walk
   out: while the newest bytes carry none (`carriesWalk: false`), the walk
   section says the copy leaves out the debug data and that the opened
   file still carries it, and offers "Save the debug data" in place of the
   move (never both). It says to save it BEFORE the copy is put in place:
-  the save reads the opened file, which the copy then overwrites (r901
-  review #1).
+  the save reads the opened file, which the copy then overwrites.
 - `debugSaveResultLine(outcome)` - what a save of the debug data came
   to, in words: the dialog's status line, and the toast the lean
   download's own "Save the debug data" ends with (`edit-main.ts`).
@@ -81,16 +77,16 @@ the move (`edit-main.ts`, `EditorSession.moveWalkOut`).
   it.
 - A second click while a move runs starts nothing. The click calls
   `moveWalk` (or the pending `confirm`) synchronously, so the page can
-  open the browser's save dialog inside it (review #2).
+  open the browser's save dialog inside it.
 - **While a move runs the dialog cannot be closed** (Esc and Close do
   nothing, Close is disabled): the move holds the page's save, and Share and
-  publish pressed meanwhile froze the tab (review #1). `close(true)` is the page's
+  publish pressed meanwhile froze the tab. `close(true)` is the page's
   own close when it drops the tour; it also forgets a pending confirm.
 - `downloaded` keeps the walk's words and turns the button into
   `MOVE_LABELS.confirm`: a started download is not a landed one, so the
   tour is rewritten only on that second click.
 - `moved` re-renders the dialog from its `saved`, so the first line and
-  the host's steps name what the tour file is now (review #10).
+  the host's steps name what the tour file is now.
 - An `open` clears the last move's line (unless a move still runs) and
   focuses the Close button; the page holds the rest of the page inert
   while the dialog shows (`page-inert.ts`).

@@ -2,8 +2,7 @@
  * Why these tests matter: the editor opens files anyone can make. A tour
  * must open with its manifest and codes; a Recorder or scan zip, a broken
  * tour.json and a file that is not a zip must each be refused with a
- * sentence the creator can act on, never shown as an empty map (M6 E1
- * plan review #8). Real zips, the viewer's real opener.
+ * sentence the creator can act on, never shown as an empty map. Real zips, the viewer's real opener.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -62,7 +61,7 @@ describe("openTourForEditing", () => {
   });
 
   it("names the details the reader dropped, so a save never loses them silently", async () => {
-    // Why (M4a review #6): a description or contact the format's reader
+    // Why: a description or contact the format's reader
     // drops (a hand-edited file) was simply gone from the next save, with
     // nothing said. The open now reports which ones, in the page's words.
     const file = await zipFile([
@@ -123,7 +122,7 @@ describe("openTourForEditing", () => {
     );
   });
 
-  it("names the stations whose description or card image the reader dropped, by their names, apart from the details (G2 build plan M1a)", async () => {
+  it("names the stations whose description or card image the reader dropped, by their names, apart from the details", async () => {
     // Why: a station's card image (format minor 2) whose photo or image
     // is gone, or a description or image a hand edit broke, is dropped by
     // the reader instead of failing the tour (Q14). It must be said like a

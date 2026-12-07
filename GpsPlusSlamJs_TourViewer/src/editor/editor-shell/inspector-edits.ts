@@ -481,7 +481,7 @@ export function inspectorEdit(input: {
   readonly value: string;
 }): InspectorEdit {
   const { selected, stations, field } = input;
-  // Typed text becomes NFC here, the editor's text input (B2a review 6);
+  // Typed text becomes NFC here, the editor's text input;
   // a number is unchanged by it.
   const value = inputText(input.value);
   if (selected.startsWith(STATION_PREFIX)) {

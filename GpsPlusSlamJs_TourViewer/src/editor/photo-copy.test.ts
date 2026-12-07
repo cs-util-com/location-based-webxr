@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createPhotoCopies, type PhotoCopy } from "./photo-copy.js";
 
 /**
- * Why these tests matter (the E2b-2 milestone review #3): after every save
+ * Why these tests matter: after every save
  * the card's photos read from a session over the bytes just written, and
  * opening that session starts a whole-archive check that hashes a listed
  * tour's entries again in the background - about 6 s per GiB, and nothing

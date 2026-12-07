@@ -10,7 +10,7 @@ the copy by default, so the opened file is then its only copy. "Save the
 debug data" reads that file when it runs (the page keeps a reference to
 it, not a copy: `EditorSession.debugData`), so the creator must save the
 debug data BEFORE putting the copy in the file's place. The toast says the
-debug-data step first and offers it as its action (r901 review #1: the
+debug-data step first and offers it as its action (the
 toast used to say "put it in place" first, which, followed, could lose the
 walk).
 

@@ -2,13 +2,13 @@
 
 ## Purpose
 
-The composition root of the desktop editor (`edit.html`, M6 E1): opens a
+The composition root of the desktop editor (`edit.html`): opens a
 tour (chosen, dropped, from a link, new, or the example), builds its model, shows it
-in the 3D view on the globe with the studio shell around it, and edits it (E2a);
-where the browser allows it, it saves the opened file in place (E2b-1,
-`save-target.ts`) - by itself too, a few seconds after a change (E2b-2,
-`gps-plus-slam-app-framework/storage/autosave`); and it keeps every edit since the opened file in this
-browser, offered back by the next open (E2c, `editor-draft.ts`).
+in the 3D view on the globe with the studio shell around it, and edits it;
+where the browser allows it, it saves the opened file in place
+(`save-target.ts`) - by itself too, a few seconds after a change
+(`gps-plus-slam-app-framework/storage/autosave`); and it keeps every edit since the opened file in this
+browser, offered back by the next open (`editor-draft.ts`).
 
 ## Behaviour
 
@@ -18,12 +18,11 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
 
 - The open dialog's "Choose…" is a button, so the chooser can be reached
   and opened from the keyboard (the label and its hidden input are not in
-  the tab order, PR #612 review).
+  the tab order).
 - Toasts last the Undo's 8 s, except the save's result, which says where
   to put the file and stays until it is closed.
 - A file dropped anywhere on the page is held: only the open dialog's
-  drop box opens it, so a stray drop never takes the open tour away (PR
-  #609 review).
+  drop box opens it, so a stray drop never takes the open tour away.
 
 - **Open: the start card** (`start-card.ts`, the store's `editorStart`
   slice). The open dialog asks two questions and opens with one button,
@@ -138,7 +137,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   length, for the specs.
 - **File > Open…** shows the dialog with Cancel (and Esc) back to
   the open tour; the open tour stays until the new file has opened, so a
-  refused file costs nothing (E1 review #4). A tour of an older format is
+  refused file costs nothing. A tour of an older format is
   refused in `#open-error` (`olderFormatRefusal`), and the draft this
   browser kept for its file is deleted (`EditorDraft.forget`); once one
   was, and the box still shows that refusal, it adds that its unsaved
@@ -150,7 +149,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
 - **Part of a draft that did not read** (`unreadDraft`) is said in a toast
   that stays until closed, once the tour shows, as the no-backup line is.
 - **Details the reader dropped** (a hand-edited description, contact or
-  cover; M4a review #6) are said in a toast that stays until closed
+  cover) are said in a toast that stays until closed
   (`droppedDetailsLine`): which ones, and that the next save writes the
   tour without them; station descriptions and card images the reader
   left out (format minor 2: a picture gone, or a value a hand edit broke)
@@ -164,7 +163,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   plain folders themselves take no toast: the editor keeps them and the
   next save writes them back.
 - **A failure latched during the open** (`integrityFailure()` right after
-  it) refuses the tour (E1 review #6).
+  it) refuses the tour.
 - **A late integrity failure** (`onIntegrityFailure`, the background
   whole-file check) closes the tour, hides it and shows
   `describeIntegrityError` in the modal.
@@ -175,7 +174,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   lists (a 3D model, a free long text), so an edit of a selected block
   keeps it selected (only models were kept before, and the long text's
   first saved pause deselected it, closing its writer).
-- **Editing (M6 E2a)** through `editor-session.ts`: the inspector's
+- **Editing** through `editor-session.ts`: the inspector's
   fields, the 3D view's gestures (below), Delete with an
   Undo toast for 8 s (the phone's hold, which holds autosave too). The toast names
   the item by its name, else by its own text, else by its kind's word
@@ -198,21 +197,20 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   (`unlockMade`): it was placed nowhere on site yet, so placing it is the
   next thing its creator does. Undoing and redoing its add keeps it
   unlocked; the lock is still view state only.
-- **In place (E2b-1).** "Choose…" and the drop box open the browser's
+- **In place.** "Choose…" and the drop box open the browser's
   file picker where it exists (else the file input), asking for write
   permission on that gesture. A granted file, held by this tab
   (`holdEditorLock`), is saved by writing it: the status reads "Saved to
   <name>". A tour opened to be written keeps its walk in EVERY save, from
   the open on - a download before "Edit here anyway" too, or that walk-less
-  build would later be written over the original (E2b plan review #1,
-  E2b-1 review #1) - and the walk switch is hidden. The file is checked before
+  build would later be written over the original - and the walk switch is hidden. The file is checked before
   the build and again before the write; a changed, moved or unwritable file
   is refused in a toast that keeps the changes and offers "Download
   instead", which turns the tour's saves into downloads (still keeping the
-  walk) - unless no save of the tour was built yet (delivered or not, PR #614
-  review): the rebuild then reads
+  walk) - unless no save of the tour was built yet (delivered or not):
+  the rebuild then reads
   the opened file, which no longer reads, so the toast says the edits
-  cannot be saved here (E2b-1 review #4). A save checks against the target
+  cannot be saved here. A save checks against the target
   it started with, even if one was attached while it was built. A refused permission, a dropped or input-chosen file, and a second
   tab on a file of the same name (told, with "Edit here anyway") save as
   downloads. A second click while the picker is open opens nothing. The
@@ -222,28 +220,26 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   on this page. Toasts about the file go when another tour is opened.
 - After any save the tour's photos read from the page's copy of what was
   written (a read-only session over it), never from the opened file, whose
-  bytes may have been replaced (E2b plan review #2, #5). The page does not
+  bytes may have been replaced. The page does not
   read the file back from disk: once something else rewrites it, a `File`
   read from it no longer reads. It is the editor session's own copy of the
   last build (`previous`) that lets "Download instead" still build; the
-  photos' copy shares those bytes (the review's memory point declined).
+  photos' copy shares those bytes, so it costs no second copy in memory.
   **Not covered:** a file changed on disk BEFORE the first save - even only
   touched, a new modified time with the same bytes, which Chromium's
   snapshot check on the opened `File` refuses - cannot be rebuilt: those
   edits cannot be saved, and the status says to open the file again; the
-  desktop's draft (E2c) keeps them: the toast says this browser keeps a
+  desktop's draft keeps them: the toast says this browser keeps a
   copy, offered back when the file is opened again - if the change on disk
   kept the tour's key (a tour built on a walk recording, or a listed tour)
-  and the edited notes (E2c plan review #9); until it is reopened the
+  and the edited notes; until it is reopened the
   status line says "N changes not saved - it cannot be saved here: open
-  the file again" (E2b-2 milestone review #8). Each save opens a session
+  the file again". Each save opens a session
   over the written copy, whose whole-archive check hashes a listed tour
-  again in the background (E2b-1 review #9); `photo-copy.ts` opens one
+  again in the background; `photo-copy.ts` opens one
   copy at a time, so those checks never overlap: while one runs, the
-  newest copy waits and replaces any copy waiting before it (E2b-2
-  milestone review #3).
-- **The debug layer** (`debug-capture-layer.ts`, M1 of the
-  debug-captures plan): once the tour is on screen, the camera captures
+  newest copy waits and replaces any copy waiting before it.
+- **The debug layer** (`debug-capture-layer.ts`): once the tour is on screen, the camera captures
   of `debugSource()` are placed (`debugCapturesOf`) and drawn as
   thumbnails, with "Reading the debug data..." and then how many it shows
   or why none (`#debug-status`). View's "Show debug data" (`#view-debug`,
@@ -279,8 +275,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
     will): debug data added beside the tour wins - the creator chose it -
     else the opened file when it carries a walk (`tourWalk`, its
     pictures from the copy the page reads now), else none.
-- **Add debug data…** (`addDebugData`, M2 step 5 of the debug-captures
-  plan; the panel shows it for every open tour; the browser's read-only
+- **Add debug data…** (`addDebugData`; the panel shows it for every open tour; the browser's read-only
   picker through `chooseScan`, else its file input, or a file dropped on
   the panel): a debug bundle or a plain Recorder zip, opened
   as any zip is (`openTourFile`: the archive caps; the picture cap for
@@ -315,7 +310,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   tour opened is closed unseen.
 - **Save** builds the tour (`keepScan` from File's "Keep the debug data
   in the tour file" checkbox item, shown only for a tour that carries a walk and
-  unticked at the open (M2 of the debug-captures plan, E2: the walk is
+  unticked at the open (the walk is
   saved apart); a file opened for writing keeps its walk in every save,
   a download included - `keepsWalk`, the switch hidden) and downloads it
   through the framework's `downloadZip` under the session's `savedName()`
@@ -328,10 +323,9 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   offers "Save the debug data" as the toast's action
   (`saveDebugFromToast`: the same `saveDebugData`, "Saving the debug
   data…" on its button meanwhile, the result in a toast): the save reads
-  the opened file, so the copy must not be put in its place first (r901
-  review #1). Save is on whenever a tour is open
+  the opened file, so the copy must not be put in its place first. Save is on whenever a tour is open
   and commits the inspector's typing (`shell.flush()`: a field or a long text typed in, not yet paused on) first ("Nothing to save" when there is
-  none - in the status line and, since plan 2026-10-15-0348 M0, in a toast:
+  none - in the status line and in a toast:
   the status line already read "No changes", so the swap alone looked like
   nothing happened); a save belongs to its tour and ends quietly if another was
   opened meanwhile; the walk switch hides once a save is built (a later
@@ -431,7 +425,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   (`keepStorage`, the framework's `requestPersistentStorage`) to keep
   this site's storage - the drafts of unsaved work - from being cleared
   to make room; a refusal changes nothing and is not shown.
-- **Autosave (M6 E2b-2, owner Q-E2-4).** While the tour is written in place
+- **Autosave.** While the tour is written in place
   (a target attached: `autosave.enable(true)`; off after "Download instead"
   and for every download-only tour), the page saves by itself
   `AUTOSAVE_DELAY_MS` (3 s) after the last committed change, at the latest
@@ -440,21 +434,20 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   not a measurement: every save rebuilds and rewrites the whole file).
   Such a tour is saved when Save is pressed, and the status line says
   "large tour: saved when you press Save", adding "your changes are kept in
-  this browser meanwhile" only when the draft backs up (E2b-2 milestone
-  review #3).
+  this browser meanwhile" only when the draft backs up.
   - **Held** while a delete's Undo is offered, a 3D gesture runs, an
     inspector field is being typed in, a save runs, or the open dialog
     shows or an open is busy (`editing()`, `saving`, `!modal.hidden`,
     `busy`: an autosave landing in the middle of an open moved the NEW
-    tour's draft, E2b-2 milestone review #1); the hold's end pokes it
+    tour's draft); the hold's end pokes it
     (the Undo offer's end, a gesture's end, an autosave's end, the
     dialog closing), and a hold that ends without a poke is looked at again
     once per delay (`gps-plus-slam-app-framework/storage/autosave`). An explicit save's end does not poke: its
     outcome reaches the autosave first, so a failed Save pauses it rather
-    than starting a second write at once (milestone review #5). An autosave commits nothing;
+    than starting a second write at once. An autosave commits nothing;
     an edit begun while it checked the file (an await before the session's
     snapshot) gives it back as `held`. A delete's Undo toast holds it for
-    its 8 s again (M4a review #2): W2 had dropped the hold, but a note an
+    its 8 s again: W2 had dropped the hold, but a note an
     undo brings back after the save that wrote its delete is not offered by
     a later open's draft, so that undo did not survive a closed tab; the
     delete now reaches the file only once its Undo lapsed. Ctrl+Z still
@@ -474,7 +467,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
     closed since does queue: an open keeps the slot's holder, so the page
     keeps whose Save runs, `explicitSaveOf`), and the claim's end runs it
     (`runQueuedSave`); the Save button is disabled while any save
-    runs, so only the key queues (E2b-2 milestone review #10). A queued
+    runs, so only the key queues. A queued
     Ctrl+S on a tour with unsaved work and no file to save into (no
     target, no opened handle) in a browser that asks where to save does
     not run (the browser allows that question only within the key press)
@@ -504,9 +497,9 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
     `writes().built` and `writes().landed` run as for Save (an edit made while it ran stays in the
     draft, carried along when a tour of notes alone moves its key), and each
     opens a session over the written copy (a listed tour is hashed again in
-    the background, E2b-1 review #9) - the delay and the max wait bound how
+    the background) - the delay and the max wait bound how
     often.
-- **The draft (M6 E2c).** Read inside the open, before the tour shows
+- **The draft.** Read inside the open, before the tour shows
   (`draft.open` over the session's file key, with the opened archive's
   entries by path (size and CRC-32), so a file the draft holds that the
   file on disk already carries at its path with its bytes is let go, and bytes an open's
@@ -545,14 +538,13 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   tour without an id, Q-I) takes the draft there (`moved`, the old
   namespace kept) - all
   through the tour's own `draft.writes()`, taken when the save started, so
-  a save of a closed tour moves nothing of the next (E2b-2 milestone
-  review #1). A tab
+  a save of a closed tour moves nothing of the next. A tab
   that keeps no backup (no storage, a failed write, another tab holding the
   tour) says so once, after the tour shows; for another tab it says how to
   get a backup (close that tab, open the tour again here). `body[data-draft]` is
   `writing` / `saved` / `off`: the e2e waits for `saved` before it closes a
   page (`page.close()` skips `beforeunload`).
-- **"This tour needs no GPS" (QR-first M1b-2), in Tour details:**
+- **"This tour needs no GPS", in Tour details:**
   `#details-no-gps` and its warnings' region `#details-no-gps-warnings`
   (`details-dialog.ts`'s `noGps`, lines drawn by `status-lines.ts`).
   The box opens as the session holds it, the warnings preview while
@@ -579,7 +571,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   says so too; a refusal stays in the dialog. Esc closes it; focus goes
   back to the name. The dialog sits above the toasts (a save's result toast
   stays until closed and covered its buttons). While it shows, the rest of
-  the page is `inert` (`page-inert.ts`, M4a review #12): Tab stays in the
+  the page is `inert` (`page-inert.ts`): Tab stays in the
   dialog. Opening another tour or losing this one closes it.
 - **Save a copy…** (File): the tour as it is now, written to a new file
   while the tour's own file and its unsaved state stay as they were
@@ -620,14 +612,13 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   rename the saved, dated file to it before uploading it over that file
   (the draft keeps no hosted name of its own), whether the newest bytes carry the
   walk (`walkEntries()`; a check that fails is `unknown`, said as "may
-  carry", never as "carries none" - the M4b milestone review #9), and the
+  carry", never as "carries none"), and the
   Drive-mount tip's switch (`DRIVE_MOUNT_TIP_SHOWN`, off). The rest of the
   page is `inert` while it shows; Esc and Close close it - but not while a
   move runs - and focus goes back to the File menu's button. It waits for saves with
   `savesSettled()`, which can never spin: a claim still set on an ended
   `saveEnd` stops the wait.
-- **Save the debug data** (`saveDebugData`, M2 of the debug-captures
-  plan): offered by Share and publish after a save as a new file left the walk out
+- **Save the debug data** (`saveDebugData`): offered by Share and publish after a save as a new file left the walk out
   (`debugLeftOut`: the opened file carried a walk - `openedWalk`, cleared
   by a move that landed and at a close -, it is not opened for writing,
   and the newest bytes carry none). The file is asked for IN the click
@@ -636,7 +627,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   there is no save dialog. It holds no save: nothing of the tour changes.
   The opened tour file itself chosen as its target is refused before
   anything is written (`isSameFile` against `openedFile`, the name and the
-  handle it was picked through; r901 review #5): the bundle would land
+  handle it was picked through): the bundle would land
   over the file it is read from. The file a first Save adopted is refused
   the same way (`target.isSame`): it is the tour's file then.
   The opened file is read when the save runs, not when the tour opened:
@@ -644,28 +635,27 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
   on disk is unchanged, so a copy put in its place first leaves nothing
   to read (`EditorSession.debugData`).
 - **Move the debug data out (D19)** (`moveWalk`; the walk written as the
-  debug bundle, `debug-bundle.ts`, since M2 of the debug-captures plan,
+  debug bundle, `debug-bundle.ts`,
   and the dialog's and the refusals' words name it as debug data): each
   step holds the page's
   one save slot (`claimSave("walk")`, which a save takes too, as
   `"explicit"` or `"auto"`: the save status names the holder and a new
   `saveEnd` is made for Share and publish to wait on; `walkMoving()` - the
   holder is the walk - keeps it disabled), and
-  the dialog cannot be closed meanwhile (the M4b milestone review #1).
+  the dialog cannot be closed meanwhile.
   **The walk's file is asked for IN the click** (`pickSaveFile`, before
   any await: Chromium opens its save dialog only within a few seconds of a
-  click, and the build takes longer - review #2). Then it checks the
+  click, and the build takes longer). Then it checks the
   in-place file is unchanged, builds the move (`moveWalkOut`), and:
   - the opened tour file itself chosen for the walk: refused before
-    anything is written (`SaveTarget.isSame`; the M4b fix re-review #1 -
+    anything is written (`SaveTarget.isSame`:
     the walk's zip over the tour left the tour nowhere);
   - with a chosen file: writes the walk's zip into it
     (`writeFileOrAbort`), then the tour - in place; a tour with no file
     to write into (a sample, a link, a file it may not write) returns
-    `walk-saved`, and its download waits for a second click (re-review
-    #2: after the walk's write the click's window has passed);
+    `walk-saved`, and its download waits for a second click (after the walk's write the click's window has passed);
   - a refusal after the dialog gave a file says nothing was written into
-    it and to delete it if the dialog created it empty (re-review #5);
+    it and to delete it if the dialog created it empty;
   - dismissed: nothing moved;
   - without a save dialog (or one the browser refused): downloads the
     walk and returns `downloaded` - the tour is rewritten only on a
@@ -676,11 +666,11 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
     landed between the clicks), and the move is committed only once both
     landed - so a failed write of either leaves the tour file, and the
     session's next save, carrying the walk. A failed tour write offers no
-    "Download instead" (review #6): the refusal is said in the dialog.
+    "Download instead": the refusal is said in the dialog.
     `deliver` counts a write that landed as arrived, whatever follows it
-    (the photos' copy; re-review #4).
+    (the photos' copy).
     The outcome carries where the changes are now (`doneSaved()`), so the
-    dialog's first line and steps follow (review #10).
+    dialog's first line and steps follow.
 - **Undo and redo (W2 of the tour editor plan 2026-10-17-1816).** Ctrl+Z
   undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac; by the key's letter,
   as Ctrl+S): one step of the session's edit stack (`editor.undo()` /
@@ -726,8 +716,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
       instead") or the status line's "Not saved: ..." for a build that
       failed; the status line leaves "Saving…" and counts the change as
       not saved.
-    - **Coalesced** (the r888 review's SHOULD-FIX 1, the coordinator's
-      decision): autosave writes about 3 s after each change, so nearly
+    - **Coalesced**: autosave writes about 3 s after each change, so nearly
       every undo starts at the file and crosses it. Written at once, a run
       of five undos was five rebuilds and five whole-file writes, and each
       undo that came while one rebuilt was refused. Now a run of steps is
@@ -915,7 +904,7 @@ browser, offered back by the next open (E2c, `editor-draft.ts`).
 - **The clipboard**, given to the shell as `clipboard`: `copy`, `cut`
   and `paste`, which the Edit menu's Copy, Cut and Paste call
   (`copySelection`, `cutSelection`, `pasteSelection`).
-- **The tree's station commands** (G2 M3b), given to the shell as
+- **The tree's station commands**, given to the shell as
   `stations` with a `say` (a toast), each one undo step that ends a
   delete's Undo offer, refreshes the views and tells autosave:
   - `add` (`addStationAt`) - a station under the camera ("+") or

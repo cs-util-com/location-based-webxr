@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop editor's in-place save (M6 E2b-1): a tour zip picked through
+The desktop editor's in-place save: a tour zip picked through
 the browser's file picker with write permission, written back over itself,
 never over a file something else changed. The mechanism is the framework's
 `gps-plus-slam-app-framework/storage/save-target` (moved there from this
@@ -20,17 +20,17 @@ the lock manager.
   (`scan-memory.ts`). `unavailable` as below: the page uses its file input.
 - `pickTourFile(win): Promise<PickOutcome>` - the framework's
   `pickWritableFile` for one `.zip` ("Tour file"): the permission asked
-  before the read (E2b plan review #8); `unavailable` (no picker, an
+  before the read; `unavailable` (no picker, an
   iframe's `SecurityError`, a `TypeError`: the page uses its file input);
   `cancelled` (dismissed, or a second picker refused while one is open,
-  `NotAllowedError`: no second dialog, E2b-1 review #5); `unreadable`
-  (picked, but gone before its read, PR #614 review); `picked` with
+  `NotAllowedError`: no second dialog); `unreadable`
+  (picked, but gone before its read); `picked` with
   `writable` false for a refused permission: the tour opens all the same
   and saves as a download.
 - `pickSaveFile(win, suggestedName): Promise<SaveFilePick>` - the
   framework's save dialog for a new `.zip` ("ZIP Archive"), opened BEFORE
-  the call returns: the caller calls it in the click (the M4b milestone
-  review #2). `cancelled` only for a dismissal (an error named
+  the call returns: the caller calls it in the click.
+  `cancelled` only for a dismissal (an error named
   `AbortError`, the framework's `classifyPickerRejection`); `unavailable`
   for no dialog or any other refusal: the caller downloads instead.
 - `releaseUnusedPick(pick): Promise<string | null>` - the framework's, with
@@ -45,7 +45,7 @@ the lock manager.
   directory: a sync client's touch is "same"), `maxBytes` defaulting to the
   open cap (`DEFAULT_ARCHIVE_LIMITS.maxArchiveBytes`; the rebuild stores
   entries uncompressed, so a deflated tour grows, and past the cap it would
-  open nowhere, E2b-1 review #2), and the tour's sentence for the cap: "The
+  open nowhere), and the tour's sentence for the cap: "The
   saved tour would be larger than a tour may be, so it was not written over
   the file." `check()`, `write(blob)` and `isSame(other)` are the
   framework's (writes through `writeFileOrAbort`; `InPlaceRefusal` with
@@ -54,9 +54,9 @@ the lock manager.
   `LockHold`: `granted`, `release`, `released`) on
   `gps-plus-slam/tour-viewer-editor/<name>`, through `holdLock` with
   `withoutLocks: "grant"`. `released` settles once the hold let go: the
-  page waits for it before opening the same file again (E2b-1 review #3).
-- `holdEditorDraftLock(locks, draftKey)` (M6 E2c) - the same hold on
-  `gps-plus-slam/tour-viewer-editor/draft/<key>` (E2c plan review #6).
+  page waits for it before opening the same file again.
+- `holdEditorDraftLock(locks, draftKey)` - the same hold on
+  `gps-plus-slam/tour-viewer-editor/draft/<key>`.
 - `adoptsSavedFile(win): boolean` - whether a tour without a file asks for
   one with the save dialog (as it opens from a link or the sample, else at
   its first Save) and then keeps saving into it: wherever both file

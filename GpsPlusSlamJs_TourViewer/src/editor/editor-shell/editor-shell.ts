@@ -18,7 +18,7 @@
  * (`dock-rule.ts`). The camera commands are the 3D view's
  * (`ShellView`); the shell never imports the 3D view's code.
  *
- * The tree's editing (M3b): "+" adds a station on the ground under the camera,
+ * The tree's editing: "+" adds a station on the ground under the camera,
  * the scene's ground menu one where it was pressed (the kit's `scene-menu.ts`); a
  * card's grip reorders by drag (`tree-drag.ts`), the inspector's Earlier
  * and Later by the keyboard; the inspector's Delete and "Move to a new

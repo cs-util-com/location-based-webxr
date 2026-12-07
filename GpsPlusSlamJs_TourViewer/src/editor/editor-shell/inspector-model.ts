@@ -798,7 +798,7 @@ function cardImages(
   owned: ReadonlySet<string>,
 ): { images: InspectorImage[]; imageId: string | null } {
   // Offered by the ASSET a picture shows (`i.image`), which is what a
-  // station's `image` names, and each asset once (B2a review 3).
+  // station's `image` names, and each asset once.
   const listed = new Set<string>();
   const once = (image: InspectorImage): InspectorImage[] => {
     if (listed.has(image.id)) return [];

@@ -63,8 +63,8 @@ describe("fetchTourFile", () => {
 
   // Why: every Drive link used to suggest the bare `tour.zip`, so a second
   // tour opened from Drive offered the first one's file, and Enter plus
-  // the system's "Replace?" wrote the original over an edited tour (r955
-  // review #1). A Drive link's file carries the start of its file id.
+  // the system's "Replace?" wrote the original over an edited tour.
+  // A Drive link's file carries the start of its file id.
   it("names a Drive link after the start of its file id, any other link without a .zip name tour.zip", async () => {
     const drive = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQ/view";
     const archive = fakeArchive(new Uint8Array([1]), drive);
@@ -147,7 +147,7 @@ describe("linkOpenErrorText", () => {
       new OpenRemoteArchiveError("blocked", "cors"),
       LINK,
     );
-    // One wording for one refusal (M1 review #6): the viewer's first
+    // One wording for one refusal: the viewer's first
     // sentence itself, not a copy that can drift from it.
     expect(text.split("\n")[0]).toBe(HOST_REFUSED_TEXT);
     // The viewer's "tap Open the downloaded file below" names a button

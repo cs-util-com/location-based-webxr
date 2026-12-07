@@ -5,7 +5,7 @@
  * `tour-host.ts`), that a file at a link is public at once, and, while the
  * file still carries the walk, that the walk goes public with it unless it
  * is moved out ("Move the debug data out", the page's `moveWalk`: the
- * debug bundle of M2 of the debug-captures plan) - or, once a save as a new
+ * debug bundle) - or, once a save as a new
  * file left it out, that the opened file still carries it ("Save the debug
  * data", the page's `saveDebugData`). The words are
  * pure (`doneWords`); the wiring takes structural elements, so its tests
@@ -24,7 +24,7 @@ import {
  * The Google-Drive-mount tip ("open the tour from your Drive folder, and
  * every save lands in Drive by itself") stays OFF until the owner has
  * checked that a write through Drive for desktop keeps the Drive file id
- * the printed code points at (the plan's review #10, D18). Turning it on
+ * the printed code points at. Turning it on
  * is this one switch: the words and the element are in place and tested.
  */
 export const DRIVE_MOUNT_TIP_SHOWN = false;
@@ -49,11 +49,10 @@ export interface DoneFacts {
   /** The host the update steps are for (the dialog's picker starts here). */
   readonly host: TourHost;
   /** The newest bytes still carry the walk recording; `unknown` when that
-   *  could not be checked (the M4b milestone review #9: said as "may"). */
+   *  could not be checked (said as "may"). */
   readonly carriesWalk: boolean | "unknown";
   /** A save as a new file left the opened file's walk out, and the opened
-   *  file can still give it ("Save the debug data", M2 of the
-   *  debug-captures plan): said only while the newest bytes carry none. */
+   *  file can still give it ("Save the debug data"): said only while the newest bytes carry none. */
   readonly debugLeftOut: boolean;
   /** The Drive-mount tip's switch (`DRIVE_MOUNT_TIP_SHOWN`). */
   readonly driveMountTip: boolean;
@@ -181,11 +180,10 @@ export function debugSaveResultLine(outcome: DebugSaveOutcome): string {
  *  refused in words, nothing moved because the walk's file was not saved
  *  (a dismissed save dialog), or - where the browser has no save dialog -
  *  the walk downloaded and the tour unchanged until `confirm` (a second
- *  click) takes it out: a download that started is not one that landed
- *  (the M4b milestone review #2); or the walk saved into the chosen file
+ *  click) takes it out: a download that started is not one that landed;
+ *  or the walk saved into the chosen file
  *  and the tour, which has no file to write into, downloaded only on a
- *  second click - a download needs a fresh click (the M4b fix re-review
- *  #2). */
+ *  second click - a download needs a fresh click. */
 export type WalkMoveOutcome =
   | {
       readonly kind: "moved";
@@ -259,7 +257,7 @@ export interface DoneDialog {
   open(facts: DoneFacts): void;
   /** Close, unless a move or a save of the debug data runs (its files are
    *  being written: the page
-   *  must not change under it, the M4b milestone review #1); `force`
+   *  must not change under it); `force`
    *  closes anyway, for a tour that is gone. */
   close(force?: boolean): void;
   isOpen(): boolean;
@@ -363,7 +361,7 @@ export function wireDoneDialog(deps: DoneDialogDeps): DoneDialog {
     moving = true;
     // The async-UI rule: in progress while the files are written, then
     // the durable end state - the move's result, or the button back. The
-    // dialog stays open meanwhile (review #1).
+    // dialog stays open meanwhile.
     dom.moveButton.disabled = true;
     dom.moveButton.textContent = MOVE_LABELS.moving;
     dom.close.disabled = true;
