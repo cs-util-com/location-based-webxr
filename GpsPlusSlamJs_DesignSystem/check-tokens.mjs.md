@@ -6,7 +6,7 @@
   `runCheckTokens()` call at the top of `shoot.mjs`, so screenshots still
   fail fast on the same problems. They used to live inside `shoot.mjs`
   alone, which made them run only when a human asked for screenshots -
-  i.e. never in a gate (adoption-plan review, 2026-08-27).
+  i.e. never in a gate.
 - Public API: `findProblems({ css, brief })` → the problem lines (pure;
   the root repo-config test `design-token-check-comments.test.js` reads
   it) and `runCheckTokens()` (the CLI body, called by `shoot.mjs`); the
@@ -40,8 +40,8 @@ outline-color: #ff0000;`, exit 1. Append `` `--phantom-token` `` to the
   `tests/repo-config/design-token-check-comments.test.js` imports
   `findProblems` and pins the comment handling in both directions (a `}`
   in a comment no longer hides the literals after it, a `{` no longer runs
-  the body into an exempt layer) plus the comment-only token definition
-  . This package carries no vitest of its own - its gate is
+  the body into an exempt layer) plus the comment-only token definition.
+  This package carries no vitest of its own - its gate is
   seconds-cheap on purpose - so the test lives at the root, where vitest
   already runs; the two checks are still negative-tested by hand on every
   round that touches them.

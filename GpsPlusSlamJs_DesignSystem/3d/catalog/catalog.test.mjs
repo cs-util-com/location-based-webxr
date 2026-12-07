@@ -7,7 +7,7 @@
  * entries with one id (the second is unreachable), a custom shader without
  * its own program cache key (every entry from that factory draws with the
  * first one's program), a grey sphere nobody can tell from its neighbour
- * (the owner asked for colour), and a label too long to read. The page
+ * (the spheres must show colour), and a label too long to read. The page
  * never reports these; this test does.
  */
 
@@ -54,7 +54,7 @@ describe("the catalog as shipped", () => {
 // roughness ramp, which floated beside the city as twelve unlabelled
 // spheres, is folded into the catalog as one labelled row. It must keep the
 // old spheres' exact colours and roughness steps (else it is not the ramp
-// the owner knew), fill exactly one row of twelve, and stay contiguous in
+// it replaces), fill exactly one row of twelve, and stay contiguous in
 // the catalog so the grid lays it out as a row (the page's smoke test
 // checks the row's positions).
 describe("the old roughness ramp", () => {
@@ -116,7 +116,7 @@ describe("validateCatalog", () => {
     assert.equal(problems.length, 4);
   });
 
-  // The owner's request: coloured spheres. Near-white reads as the old grey.
+  // The request: coloured spheres. Near-white reads as the old grey.
   it("refuses a missing or near-white base colour", () => {
     const problems = validateCatalog([
       entry({

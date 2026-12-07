@@ -1,6 +1,6 @@
 # leaks.mjs — what design.css would change on an app page
 
-- Purpose: the adoption plan's leak measurement as a tool. Before an app
+- Purpose: the adoption's leak measurement as a tool. Before an app
   vendors `design.css`, this shows every computed-style change the sheet
   would cause on the app's page as it is - the reset's box model, the base
   layer's type - so the pins (or the decision to skip a zero-pixel step)

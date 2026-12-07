@@ -50,7 +50,10 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 /**
  * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
  * relative; `pending` lists folders under it, relative to `path`, that a
- * later batch still has to clean.
+ * later batch still has to clean. An empty `pending` means zero hits for
+ * the shapes this guard matches, not that no pointer survives: a pointer
+ * with one word before its type, or a title wrapped over two lines, passes
+ * it, and is cleared by hand.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */

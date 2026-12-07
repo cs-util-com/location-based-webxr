@@ -39,11 +39,8 @@ unit-testable concerns:
 ## Examples
 
 ```ts
-const decision = decideTapPlacement({
-  hasGpsFix,
-  reticleVisible: reticle.visible,
-});
-if (decision.kind === "place") {
+const decision = decideTapPlacement({ hasGpsFix, reticleVisible: reticle.visible });
+if (decision.kind === 'place') {
   placeRootCube(getScene()!, reticle.getWorldPosition(new Vector3()));
 }
 ```

@@ -2,8 +2,7 @@
 // Copied from the demo apps' config (GpsPlusSlamJs_AnchorStarter/config/),
 // minus the HTML override: this package's CSS lives in .css files since the
 // 2026-08-27 split, and until this config existed nothing linted it at all -
-// the sheet the apps are about to vendor was checked by prettier only
-// (adoption-plan review, 2026-08-27).
+// the sheet the apps are about to vendor was checked by prettier only.
 export default {
   extends: ["stylelint-config-standard"],
   plugins: ["@carlosjeurissen/stylelint-csstree-validator"],

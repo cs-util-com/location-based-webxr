@@ -41,13 +41,13 @@ propagate to the caller (`formatStatus` validates its own inputs).
 
 ```ts
 const panel = createStatusPanel({
-  statusEl: document.getElementById("status")!,
+  statusEl: document.getElementById('status')!,
   getStatusText: () => formatStatus(currentStatusInput()),
 });
 store.subscribe(panel.refreshStatus);
 panel.refreshStatus();
 // On a tap before the first GPS fix:
-panel.showHint("waiting for GPS…"); // restores the status 1.5 s later
+panel.showHint('waiting for GPS…'); // restores the status 1.5 s later
 ```
 
 ## Tests

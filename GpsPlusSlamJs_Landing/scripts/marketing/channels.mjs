@@ -2,7 +2,7 @@
 /**
  * channels.mjs — the per-channel publishing rules, as data.
  *
- * Plan decision D3 requires the autonomy level to be "explicit, versioned
+ * The autonomy level must be "explicit, versioned
  * state the pipeline reads, not a property of the code": every channel starts
  * at review-everything, and each graduates to agent-published individually,
  * when the owner is satisfied with that channel's output. Graduating a channel

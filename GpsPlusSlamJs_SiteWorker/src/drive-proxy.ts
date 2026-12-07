@@ -63,7 +63,7 @@ function canonicalHeaderName(name: string): string {
 
 /** Dev servers only — production is same-origin with the worker and never
  *  needs CORS. Covers the repo's documented device-test flows too (vite
- *  `host: true` on the LAN, ngrok for HTTPS — milestone review, finding 2);
+ *  `host: true` on the LAN, ngrok for HTTPS);
  *  widening this costs nothing, because CORS was never the abuse guard
  *  (it binds browsers alone — the free-tier request cap is the bound).
  *  `GpsPlusSlamJs_AppFramework/src/utils/drive-proxy-url.ts` mirrors it. */
@@ -117,8 +117,7 @@ export async function handleDriveProxy(
   // is just Drive's HTML error page (bogus id → 404 page, non-public file →
   // sign-in page): the STATUS is the information, and it must pass through
   // unchanged — a 502 here would make a deleted Drive file unclassifiable
-  // as 'missing' downstream and served from the local cache forever
-  // (milestone review, finding 1).
+  // as 'missing' downstream and served from the local cache forever.
   if (upstream.ok && isHtml) {
     return jsonError(
       502,

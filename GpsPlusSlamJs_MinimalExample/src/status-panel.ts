@@ -35,7 +35,7 @@ export function createStatusPanel(deps: StatusPanelDeps): StatusPanel {
 
   // Skip the DOM write when the rendered text is unchanged (quality-review
   // F-12) — the store subscriber fires per action.
-  let lastStatusText = "";
+  let lastStatusText = '';
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   function refreshStatus(): void {
@@ -50,7 +50,7 @@ export function createStatusPanel(deps: StatusPanelDeps): StatusPanel {
     // The DOM no longer shows the last formatted status, so invalidate the
     // cache — otherwise the scheduled restore short-circuits on unchanged
     // status text and the hint sticks forever.
-    lastStatusText = "";
+    lastStatusText = '';
     if (hintTimer !== undefined) {
       clearTimeout(hintTimer);
     }

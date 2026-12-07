@@ -8,7 +8,7 @@
 
 /**
  * K from the research (8-24). The fade was the research's 25-70 m until the
- * owner found the labels appeared too close and asked for about twice the
+ * labels were found to appear too close; it is now about twice the
  * distance: 50-140 m. From the catalog
  * view every sphere is now inside 140 m, so K decides how many show there
  * (K was swept over 16, 24 and 41).

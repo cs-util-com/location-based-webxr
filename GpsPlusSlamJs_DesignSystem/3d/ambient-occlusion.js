@@ -23,7 +23,7 @@
 
 /**
  * The AO at the scene's metre scale (view-space metres, not pixels).
- * Chosen by the sweep in the record doc 2026-09-27 lookdev-gtao-results.
+ * Chosen by a sweep over radius and fade.
  */
 export const AO_PARAMS = Object.freeze({
   radius: 5,

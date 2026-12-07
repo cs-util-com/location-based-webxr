@@ -6,7 +6,7 @@ import { triggerDeploy } from "./trigger-deploy.mjs";
 // owner flipped a wiki page to published" and "it is live". Cloudflare builds
 // on pushes to the MAIN repo, and the blog lives in the WIKI repo — so
 // without this hook, publishing succeeds everywhere and changes nothing on
-// the site (plan decision D19). Every failure path therefore has to shout.
+// the site. Every failure path therefore has to shout.
 
 const HOOK = "https://api.cloudflare.com/client/v4/pages/webhooks/deploy/xyz";
 

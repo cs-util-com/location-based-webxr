@@ -1,7 +1,6 @@
 # vendor.mjs — copy design.css into the apps that adopted it
 
-- Purpose: the distribution mechanism of the design system (adoption plan
-  DEC-L2-3, option e): each adopting app holds a **verbatim copy** of
+- Purpose: the distribution mechanism of the design system: each adopting app holds a **verbatim copy** of
   `design.css` next to its `index.html` and links it; this script writes
   the copies. A copy, not a workspace dependency, because a dependency
   would make every catalog taste tweak run every consuming app's gate

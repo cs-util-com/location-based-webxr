@@ -219,7 +219,7 @@ describe("startDesktopSim", () => {
     expect(hud.update).toHaveBeenLastCalledWith(expect.closeTo(0.016, 3));
     expect(h.statuses.at(-1)).toContain(`targets ${SIM_WAYPOINTS.length}`);
     // The HUD's entrance readout reaches the status line through the fourth
-    // summarizeHudScene input — the one number the owner reads on device.
+    // summarizeHudScene input, the one number read on device.
     expect(hud.entranceStats).toHaveBeenCalled();
     expect(h.statuses.at(-1)).toContain("entrance 1 animating · 2 redraws");
     expect(h.renderer.render).toHaveBeenCalledTimes(2);

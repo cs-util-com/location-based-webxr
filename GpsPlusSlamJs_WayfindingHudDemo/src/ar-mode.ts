@@ -196,8 +196,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
   const unregisterFrameUpdate = registerXrFrameUpdate(() => {
     // First tracked frame: spawn the example targets around the user's
     // start pose so the HUD demonstrates itself immediately (ring ahead,
-    // arrows right + behind) — see ar-waypoints.ts and the demo plan's
-    // AR-onboarding revision. The init-time camera pose is not settled
+    // arrows right + behind); see ar-waypoints.ts. The init-time camera pose is not settled
     // yet, hence first-frame spawning rather than at startArMode.
     if (!examplesSpawned) {
       examplesSpawned = true;

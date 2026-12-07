@@ -35,7 +35,7 @@ export const MATERIAL_TYPES = [
 export const LABEL_MAX = 28;
 /**
  * A sphere's base colour must read as a colour, not as the old grey
- * swatches (the owner asked for coloured spheres): relative luminance at or
+ * swatches (coloured spheres were asked for): relative luminance at or
  * below this.
  */
 export const MAX_LUMINANCE = 0.85;

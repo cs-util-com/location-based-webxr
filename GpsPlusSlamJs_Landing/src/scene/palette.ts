@@ -6,7 +6,7 @@ import type { Theme } from "../theme";
  *
  * Every mesh in the scene carries a `userData.paletteRole`; applying a
  * palette re-colors the whole scene graph in one traversal, which is what
- * makes the theme toggle (and its animated cross-fade) cheap. The plan's
+ * makes the theme toggle (and its animated cross-fade) cheap. The
  * visual decision is encoded here: light = white/matte clay world, dark =
  * night world with glowing anchors (emissive accents). The fused-anchor
  * accent stays the brand red #ef4444 in both themes, matching the page

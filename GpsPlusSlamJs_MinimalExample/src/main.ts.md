@@ -20,7 +20,7 @@ integration over `createEnableGpsArController` + `registerXrFrameUpdate`.
   over its observable state via the pure `buttonView()` mapping
   (checking → unsupported/ready → starting → running/stopping/error).
 - On click, calls `controller.enable({ container, requestHitTest: true,
-isolationOptions, callbacks, onGpsPosition })` inside the user gesture so
+  isolationOptions, callbacks, onGpsPosition })` inside the user gesture so
   permission prompts are allowed. `isolationOptions` disables the camera/depth
   crash-surface flags (`enableCameraAccess`, `enableDepthSensingFeature`,
   `enableCameraTextureAcquisition` → `false`) since this example only places
@@ -62,7 +62,7 @@ isolationOptions, callbacks, onGpsPosition })` inside the user gesture so
   `#ar-root` (the AR container passed to `initAR`). Missing any throws at
   startup so misconfiguration is loud.
 - **Delta #1 — app-rendered button.** The framework owns the permission /
-  enter-AR _sequence_ (the controller), not the button DOM. The app styles and
+  enter-AR *sequence* (the controller), not the button DOM. The app styles and
   labels its own `<button>`.
 - **Delta #2 — parenting.** The reticle (and any placed content) is added under
   `getArWorldGroup()` (AR-local space), **not** the GPS-aligned scene root

@@ -46,8 +46,8 @@ export function catalogMaterial(entry) {
 
 /**
  * The spheres: a group named "catalog", one mesh per entry (named by its
- * id, the entry on `userData.entry`), casting shadows (the owner's report:
- * a floating sphere without a shadow reads as a defect) and receiving them,
+ * id, the entry on `userData.entry`), casting shadows (a
+ * floating sphere without a shadow reads as a defect) and receiving them,
  * so a sphere's shadow lands on its neighbours (as the old swatches did).
  * Both flags only matter while the renderer's shadow maps are on.
  */

@@ -43,8 +43,8 @@
     azimuth, and a visibility never ends at 30.000000000000004).
   - `rebuild` is true on the first frame after a start (a retarget too), on
     every `rebuildEvery`-th frame after it, and on the settling frame. The
-    page applies a look only on those frames; the count is FRAMES, as the
-    plan's sweep asked (every 1, 2, 4, 8 frames).
+    page applies a look only on those frames; the count is FRAMES, so a
+    sweep can step it (every 1, 2, 4, 8 frames).
   - A clock that runs backwards holds the glide at its start (t clamped to
     [0, 1]).
   - The page (lookdev.js) keeps `api.setPreset` and a link instant; only

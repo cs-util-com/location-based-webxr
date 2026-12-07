@@ -2,8 +2,8 @@
 /**
  * schedule.mjs — decides which approved items may be published right now.
  *
- * This is the safety-critical half of the publishing pipeline (plan decisions
- * D3, D7, D20). Two mistakes it exists to make impossible:
+ * This is the safety-critical half of the publishing pipeline. Two
+ * mistakes it exists to make impossible:
  *
  * - **Publishing something the owner has not approved.** Every channel starts
  *   at review-everything, and approval is a state carried on the item, so an

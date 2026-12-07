@@ -20,7 +20,7 @@ roofs, triangles }`
   canvas, which is how the "today" pictures were taken.
 - **Invariants:**
   - The scene's origin is the first vertex of the building's `target` outline,
-    the frame the findings doc's cameras are written in (x east, y up, z
+    the frame the cameras are written in (x east, y up, z
     south).
   - The drawing buffer is always 800 x 600 at pixel ratio 1, the size of the
     "today" pictures, so the two halves frame alike at any screen size.

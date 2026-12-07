@@ -2,8 +2,7 @@
  * The design system's two source-drift checks, as a gate stage.
  *
  * They started life inside shoot.mjs, which made them run only when a
- * human asked for screenshots - i.e. never in a gate (adoption-plan
- * review, 2026-08-27). Now they are a stage of the package's `pnpm test`
+ * human asked for screenshots - i.e. never in a gate. Now they are a stage of the package's `pnpm test`
  * and shoot.mjs calls `runCheckTokens()`, so the two entry points share ONE
  * implementation.
  *

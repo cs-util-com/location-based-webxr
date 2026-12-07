@@ -22,16 +22,16 @@ import {
   MeshStandardMaterial,
   type Object3D,
   type Vector3,
-} from "three";
+} from 'three';
 
 /** Outcome of a tap, given the current GPS + reticle state. */
 export type PlacementDecision =
   /** A GPS fix exists and a surface is under the screen centre — place now. */
-  | { readonly kind: "place" }
+  | { readonly kind: 'place' }
   /** No GPS fix yet — ignore the tap, show a "waiting for GPS…" hint. */
-  | { readonly kind: "waiting-for-gps" }
+  | { readonly kind: 'waiting-for-gps' }
   /** GPS is ready but no surface is under the reticle — nothing to place on. */
-  | { readonly kind: "no-surface" };
+  | { readonly kind: 'no-surface' };
 
 /** Inputs to the GPS gate at the moment of a tap. */
 export interface TapInput {
@@ -48,12 +48,12 @@ export interface TapInput {
  */
 export function decideTapPlacement(input: TapInput): PlacementDecision {
   if (!input.hasGpsFix) {
-    return { kind: "waiting-for-gps" };
+    return { kind: 'waiting-for-gps' };
   }
   if (!input.reticleVisible) {
-    return { kind: "no-surface" };
+    return { kind: 'no-surface' };
   }
-  return { kind: "place" };
+  return { kind: 'place' };
 }
 
 /**
@@ -62,7 +62,7 @@ export function decideTapPlacement(input: TapInput): PlacementDecision {
 export function createRootCube(): Mesh {
   return new Mesh(
     new BoxGeometry(0.2, 0.2, 0.2),
-    new MeshStandardMaterial({ color: 0xff7043 }),
+    new MeshStandardMaterial({ color: 0xff7043 })
   );
 }
 
