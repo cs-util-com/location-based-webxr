@@ -1,9 +1,7 @@
 # tour-manifest.ts
 
 **Purpose:** the schema, reader and writer of `tour.json` - what a creator
-placed in a tour. Since format version 4 (station blocks, design
-the station blocks model proposal design,
-the station blocks build plan)
+placed in a tour. Since format version 4 (station blocks)
 a tour is media ASSETS (`tour-assets.ts`) and STATIONS
 (`tour-stations.ts`). A station carries the exact geo pose (lat, lon,
 absolute altitude, rotation against north) and its BLOCKS

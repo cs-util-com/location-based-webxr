@@ -6,8 +6,8 @@ Solves one static QR code's **world rotation** jointly over several
 detections of it from different camera poses. A single frame of a small,
 near-frontal code barely constrains its tilt, and the mirror-flipped pose
 fits that frame almost as well as the truth. Views from different places,
-whose camera poses SLAM supplies, constrain both. (QR near-frontal pose plan
-2026-09-23-2314; the formulation was chosen by the prototype walk sweeps.)
+whose camera poses SLAM supplies, constrain both. (The formulation was chosen by the prototype walk
+sweeps.)
 
 ## Public API
 

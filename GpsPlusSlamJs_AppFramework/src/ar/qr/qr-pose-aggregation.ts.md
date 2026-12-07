@@ -5,8 +5,7 @@
 Pure, device-free, store-free robust aggregation of a **static** QR's pose over a
 short sliding window of detections, so the high-weight GPS vote and the debug
 overlay consume a _converged_ pose instead of a raw single-frame pose whose
-**rotation** can swing. Implements the sliding-window stabilization design in
-the qr pose stabilization sliding window followup.
+**rotation** can swing. It stabilizes the pose over a sliding window.
 
 ## Public API
 

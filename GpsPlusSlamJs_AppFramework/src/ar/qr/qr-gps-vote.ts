@@ -1,6 +1,5 @@
 /**
- * QR pose → synthetic GPS-vote bridge, from the QR-code detection &
- * tracking plan.
+ * QR pose → synthetic GPS-vote bridge.
  *
  * A detected QR is NOT a rigid re-anchor. Instead its solved pose is turned into
  * one (or, by default, four) synthetic GPS observation(s) and injected into the
@@ -13,8 +12,8 @@
  * exponent), so a 5 m vote weighs 0.85, a 3 m fix 0.90, and even a 0.05 m vote
  * only 1.0 - about 1.17x a 5 m fix. A code's pull on the alignment therefore
  * comes from how MANY votes it casts, how wide they are spread (`baselineM`)
- * and how recent they stay, never from a tiny accuracy (Tour Viewer authoring
- * plan 2026-09-28-0953). With the core's default hard outlier trim a
+ * and how recent they stay, never from a tiny accuracy.
+ * With the core's default hard outlier trim a
  * single bad detection is still rejectable as an outlier rather than
  * teleporting the scene.
  *

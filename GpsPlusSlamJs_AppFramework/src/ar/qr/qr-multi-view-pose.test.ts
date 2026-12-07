@@ -1,6 +1,6 @@
 /**
- * The production multi-view QR pose solve (QR near-frontal pose plan
- * 2026-09-23-2314; formulation `rotSharedFixedT`, chosen by the prototype sweeps).
+ * The production multi-view QR pose solve (formulation `rotSharedFixedT`,
+ * chosen by the prototype sweeps).
  *
  * Why these tests matter: one frame of a small, near-frontal code does not
  * contain its tilt, and its mirror flip fits it as well as the truth. Several

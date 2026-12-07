@@ -200,7 +200,7 @@ describe('createQrTrackingController', () => {
     expect((events[0] as { timestamp: number }).timestamp).toBeTypeOf('number');
   });
 
-  // Why this test matters (QR near-frontal pose plan): the fused QR
+  // Why this test matters: the fused QR
   // window re-solves every detection's corners jointly, which needs the
   // intrinsics of the exact buffer the corners came from. The controller has
   // them in detect(); the event must carry them, or every consumer falls
@@ -223,7 +223,7 @@ describe('createQrTrackingController', () => {
     expect(events[0]!.intrinsics).toEqual(perImage(image));
   });
 
-  // Why this test matters (QR near-frontal pose plan): the fused
+  // Why this test matters: the fused
   // window ignores a native-order frame of a code whose order is known, but
   // only if the source reaches it; the controller is where it would stop.
   it("carries the front end's corner-order source on the event", async () => {
@@ -511,7 +511,7 @@ describe('createQrTrackingController — the raw facts of the solve', () => {
 });
 
 /**
- * Why this test matters (QR perf plan 2026-09-23): isBusy is the camera
+ * Why this test matters: isBusy is the camera
  * source's wantsFrame veto. It stays true through the WHOLE detect - including
  * the first-sighting level fetch - so no frame is read back while it would be
  * dropped anyway.

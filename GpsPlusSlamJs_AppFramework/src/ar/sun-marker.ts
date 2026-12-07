@@ -1,5 +1,5 @@
 /**
- * The AR sun marker (plan 2026-09-24-0100): a virtual sun drawn
+ * The AR sun marker: a virtual sun drawn
  * over the real one, with a heading scale, so the alignment's heading error
  * can be read by eye.
  *

@@ -3,7 +3,7 @@
 ## Purpose
 
 Part of the experimental burst photo merge (see
-`docs/2026-12-06-0637-experimental-burst-photo-merge-plan.md`). The float
+`GpsPlusSlamJs_AppFramework/docs/2026-12-06-0637-experimental-burst-photo-merge-plan.md`). The float
 image type the merge works on and the few image operations it needs:
 conversion from and to RGBA, bilinear sampling, bicubic upscaling, crop,
 Gaussian blur and unsharp mask. Experimental: the API may change or go

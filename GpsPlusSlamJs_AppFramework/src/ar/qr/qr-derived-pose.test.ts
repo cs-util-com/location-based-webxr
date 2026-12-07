@@ -1,7 +1,7 @@
 /**
  * Tests for `qr-derived-pose.ts` — the derive-on-read layer.
  *
- * Why this matters: the recorder live-QR plan records the RAW detector output
+ * Why this matters: the recorder records the RAW detector output
  * (corners + camera pose + projection + frame size) and derives the metric size
  * and solved pose on read, so swapping the size/PnP algorithm and re-running a
  * recording yields a NEW result. These tests pin:

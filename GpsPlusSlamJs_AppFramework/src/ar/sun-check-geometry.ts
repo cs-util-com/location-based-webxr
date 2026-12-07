@@ -1,5 +1,5 @@
 /**
- * The pure geometry of the AR sun check (plan 2026-09-24-0100): where the
+ * The pure geometry of the AR sun check: where the
  * real sun is in the GPS world, where a camera's centre ray points, and how
  * far apart the two are, split into a HEADING and an ELEVATION error.
  *

@@ -14,8 +14,7 @@
  * They seed the module `arWorldGroup` through the REAL `initAR()` path
  * (mocked WebGLRenderer + navigator.xr — same pattern as
  * `webxr-session.session-end.test.ts`). Historically they injected a group
- * via the replay-mode `setArWorldGroup()` export, which was deleted by the
- * 2026-07-11 webxr-session surface-reduction plan (replay owns its
+ * via the replay-mode `setArWorldGroup()` export, which was deleted (replay owns its
  * scene in `replay-scene.ts` and no longer touches this module).
  *
  * @vitest-environment jsdom

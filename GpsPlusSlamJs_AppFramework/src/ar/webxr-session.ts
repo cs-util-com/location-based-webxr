@@ -547,12 +547,11 @@ function defaultArSessionHandle(): ArSessionHandle {
 }
 
 /**
- * The live session handle — the module's ONLY mutable since Stage 3. Always
+ * The live session handle, the module's ONLY mutable. Always
  * non-null: teardown REPLACES it with a fresh default handle, so
- * pre-init/post-teardown reads need no null checks. (The plan sketched making
- * it nullable at Stage 3; the always-non-null default-handle pattern proved
- * strictly simpler — same reset guarantee, zero null-guard churn at the ~40
- * read sites.)
+ * pre-init/post-teardown reads need no null checks. (A nullable handle
+ * would give the same reset guarantee; the always-non-null default handle
+ * is simpler, with no null guard at the ~40 read sites.)
  */
 let activeSession: ArSessionHandle = defaultArSessionHandle();
 
@@ -605,7 +604,7 @@ export function resetWebXRState(): void {
 // is no handle field to hang it on, so nothing else can record it.
 
 /**
- * Info passed to the session-end callback (2026-07-04 user feedback).
+ * Info passed to the session-end callback.
  * `requestedByApp` discriminates the app's own `endARSession()` from a
  * system-initiated end (e.g. the Android back gesture, which ends an
  * immersive XRSession directly — no popstate, no beforeunload, not
@@ -1078,7 +1077,7 @@ async function startArSession(
   // the system-initiated end (Android back gesture — fires 'end' directly)
   // and the app's own endARSession() (its session.end() fires the same
   // event). handleSessionEnded() runs the full teardown and notifies the
-  // host exactly once (2026-07-04 user feedback).
+  // host exactly once.
   xrSession.addEventListener('end', () => {
     handleSessionEnded();
   });
@@ -1090,7 +1089,7 @@ async function startArSession(
   // struct, so the old half-wired store/callbacks split (2026-07-10)
   // is structurally impossible now. Without the group we
   // keep the legacy no-op behaviour: `onXRFrame` never dispatches and no
-  // callbacks ever fire. See docs/2026-05-13-tracking-state-slice-port-plan.md.
+  // callbacks ever fire.
   const trackingStore = activeSession.tracking.store;
   if (trackingStore) {
     const store = trackingStore;
@@ -1251,7 +1250,7 @@ function subscribeToTrackingPhase(
         // 'tracking' is only entered via `poseReceived`, which always sets a
         // non-null `lastValidPose`. So LOST ⟹ lastValidPose !== null, and the
         // only remaining null-payload case is a genuine seamless recovery.
-        // See tracking-slice.ts (defensive branch) and the port plan doc.
+        // See tracking-slice.ts (defensive branch).
         log.info('Tracking recovered (same coordinate frame)');
         activeSession.tracking.onRecovered?.();
       }
@@ -1286,7 +1285,7 @@ function updateTrackingState(arPose: ARPose | null): void {
  * The one viewer pose read of the frame, handed to every frame callback.
  * Unguarded on purpose: in a live session three.js reads the same frame's
  * pose with the same space first, so a throw never reaches this read; see
- * docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
+ * GpsPlusSlamJs_AppFramework/docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md.
  */
 function readViewerPose(
   frame: XRFrame,
@@ -1350,8 +1349,7 @@ function runFrameCallbacks(
   // session started, so `elapsed` is a stamp to difference rather than a
   // session duration (see `frame-loop.ts.md`) — not from
   // `THREE.Clock` — so replay/test harnesses that drive `onXRFrame` with
-  // synthetic timestamps see deterministic ticks. See `frame-loop.ts.md`
-  // and `2026-05-13-ecs-migration-plan.md`.
+  // synthetic timestamps see deterministic ticks. See `frame-loop.ts.md`.
   const dt =
     activeSession.lastFrameTime === 0
       ? 0
@@ -1563,9 +1561,8 @@ export function getDepthInfoFromFrame(
 // These return the LIVE AR session's scene graph (set internally by initAR,
 // cleared by resetWebXRState) and are null at any other time — including
 // during desktop replay. The historical replay-mode injection
-// exports (setScene/setArWorldGroup/setCamera/setArPose/getArPose — see
-// docs/2026-02-19-replay-mode.md, now superseded on this point) were deleted
-// by the 2026-07-11 webxr-session surface-reduction plan: replay owns
+// exports (setScene/setArWorldGroup/setCamera/setArPose/getArPose) were deleted:
+// replay owns
 // its scene in replay-scene.ts and exposes it via getReplayState(); replay
 // consumers read those references instead of this module.
 // ---------------------------------------------------------------------------
@@ -1907,8 +1904,7 @@ export function rebindTrackingStore(store: TrackingSubscribableStore): void {
   // store on every Start Recording, and a subscription that was only torn
   // down left the host's onLost / onRestarted / onRecovered dormant for the
   // rest of the session (no restart recorded, no QR frame epoch, no
-  // alignment re-basing - 2026-07-11-1811-tracking-rebind-dormant-phase-
-  // subscription-followup.md). Without a live subscription (no session, or
+  // alignment re-basing). Without a live subscription (no session, or
   // no `tracking` group) there is nothing to move: `initAR` subscribes.
   // The new store's slice is not reset: the new subscription starts from
   // 'initializing', and an initializing -> tracking step fires no callback.

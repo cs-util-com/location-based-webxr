@@ -12,8 +12,6 @@
  * an intermediate WebGLRenderTarget (standard RGBA). This GPU draw call
  * forces conversion from the opaque format to a readable texture.
  * Then readRenderTargetPixels() successfully extracts the pixel data.
- *
- * See: docs/2026-02-06-bug-camera-frames-black.md
  */
 
 import * as THREE from 'three';

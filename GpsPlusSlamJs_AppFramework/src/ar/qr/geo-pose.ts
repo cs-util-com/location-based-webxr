@@ -5,8 +5,8 @@
  * the SAME shape - lat, lon, absolute altitude, a NUE unit quaternion and/or
  * a compass heading - and two copies of the heading/rotation consistency
  * rule would drift exactly where a wrong answer mis-places content
- * silently. Moved out of `qr-level.ts` for the guided-setup plan
- * (2026-09-08); the level's tests pin the messages, so the caller passes
+ * silently. Moved out of `qr-level.ts` so the
+ * tour manifest shares it; the level's tests pin the messages, so the caller passes
  * the document path the message names and the error to throw.
  */
 
@@ -65,7 +65,7 @@ export function parseGeoPose(
 }
 
 /**
- * The orientation half (6-DoF extension, QR-pose plan 2026-08-25):
+ * The orientation half (6-DoF extension):
  * `headingDeg` is optional WHEN a rotation is present - a floor/ceiling
  * code has no honest heading, and a filler read by a rotation-unaware
  * consumer would silently mis-place it. A pose with NEITHER cannot orient
