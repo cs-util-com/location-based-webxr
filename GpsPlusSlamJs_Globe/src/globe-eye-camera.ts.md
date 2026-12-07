@@ -35,8 +35,8 @@ peakM? })`: `eyeNearM` of the clearance capped by the height above
     decal pixels at 2 and 4 km; standard and reversed drew them all). Reversed
     depth gains precision only with a floating-point depth buffer (a render
     target with a `FloatType` depth texture, or a float default framebuffer,
-    which WebGL does not give): with the default 24-bit integer buffer G0
-    measured it equal to standard, and the shaders that read the scene's depth
+    which WebGL does not give): with the default 24-bit integer buffer it
+    measured equal to standard, and the shaders that read the scene's depth
     (the globe lab's cloud volume and space pass) assume standard. An app that
     renders into a float-depth target may pass `reversedDepthBuffer: true`
     itself; three needs `EXT_clip_control` for it (it falls back to standard

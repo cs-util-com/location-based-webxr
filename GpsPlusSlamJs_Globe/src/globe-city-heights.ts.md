@@ -3,7 +3,7 @@
 - Purpose: the heights the globe's city stands on are the relief's own
   source at the relief's zoom. The source comes with each load instead of a
   template fixed in the worker: with a Mapterhorn relief the city otherwise
-  stood on AWS heights, up to 12 m apart in towns (the G0 spikes). Moved
+  stood on AWS heights, up to 12 m apart in towns (measured). Moved
   out of the globe lab (`labs/globe/globe-city-heights.js`) as a pure
   refactor, so the editor can show the full globe.
 - Public API:
@@ -25,7 +25,7 @@
   - **The city does not read exactly what the relief draws**. With
     Mapterhorn the relief draws z14 where a national model exists (z12
     elsewhere), the city reads z12 everywhere. z12 is Copernicus GLO-30
-    resampled, z14 the national LiDAR model; the G0 spikes put AWS 5-11 m
+    resampled, z14 the national LiDAR model; measurements put AWS 5-11 m
     off the national models in towns, and z12 of Mapterhorn is not AWS, so
     the offset between the city's ground and the drawn ground at z14 is
     UNMEASURED. Measure it (city base heights against `finestElevationAt`

@@ -579,12 +579,12 @@ describe("planFlight and flightAt", () => {
     }
   });
 
-  // WHY: an earlier version required a start low and far away (a press
-  // after zooming in elsewhere) to climb before it crossed; the travel
-  // curve pans at its own altitude instead (one path family; it still never
-  // stops, and lands exactly). The worst case, the one CF1 tested its climb
-  // on: 60 degrees east at 2 km, a level pan of a sixth of the Earth (the
-  // documented limit: measured at 152 screen heights a second).
+  // WHY: an earlier version required a start low and far away (a press after
+  // zooming in elsewhere) to climb before it crossed; the travel curve pans at
+  // its own altitude instead (one path family; it still never stops, and lands
+  // exactly). The worst case, the one the old path tested its climb on: 60
+  // degrees east at 2 km, a level pan of a sixth of the Earth (the documented
+  // limit: measured at 152 screen heights a second).
   it("pans at its own altitude from a start low and far away", () => {
     const path = fly(awayFromBern(60), 2 * KM);
     let top = 0;

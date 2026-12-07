@@ -49,8 +49,8 @@ import { readTracked, trackedFiles } from './tracked-tree.js';
 
 /**
  * The cleaned paths. `path` is a folder (ending in `/`) or a file, repo-
- * relative; `pending` lists folders (or files) under it, relative to `path`, that a
- * later batch still has to clean.
+ * relative; `pending` lists folders (or files) under it, relative to `path`,
+ * that a later batch still has to clean.
  *
  * @type {readonly { path: string, pending: readonly string[] }[]}
  */

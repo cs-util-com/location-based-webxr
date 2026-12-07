@@ -9,7 +9,7 @@ import { PERF_PLACES, perfZoomDurationMs } from "./globe-perf-path.js";
 /** What a cell may vary, one at a time around the defaults. */
 export interface PerfFactors {
   readonly decadesPerS: number;
-  /** The controls' height adjustment (H5): 1 on, 0 off. */
+  /** The controls' height adjustment: 1 on, 0 off. */
   readonly adjustHeight: 0 | 1;
   readonly reliefCacheMiB: number;
   readonly parseJobs: number;
@@ -34,7 +34,7 @@ export interface PerfCell extends PerfFactors {
    * How the zoom is driven: `place` sets the camera on the path each
    * frame (runs compare); `controls` feeds the controls' own wheel input
    * on the same altitude law, so the zoom-point raycasts a pinch or a
-   * wheel costs (H5) are counted too.
+   * wheel costs are counted too.
    */
   readonly drive: "place" | "controls";
 }
@@ -158,11 +158,12 @@ export interface PerfOverheadRun {
 }
 
 /**
- * The recorder's own cost: the mean p50 and p95 of the runs with the hooks on minus those with them
- * off, against the spread (max - min) of the off runs, the noise floor. `pass` when both
- * differences stay within their spreads; `passAt` the same with the spread scaled by 0.5, 1 and 2
- * (the bound swept, the sweep rule of 2026-09-13). Null without two usable runs of each kind (a run
- * whose percentiles are null is not usable).
+ * The recorder's own cost: the mean p50 and p95 of the runs with the hooks on
+ * minus those with them off, against the spread (max - min) of the off runs,
+ * the noise floor. `pass` when both differences stay within their spreads;
+ * `passAt` the same with the spread scaled by 0.5, 1 and 2 (the bound swept,
+ * the sweep rule of 2026-09-13). Null without two usable runs of each kind (a
+ * run whose percentiles are null is not usable).
  */
 export function perfOverheadVerdict(runs: readonly PerfOverheadRun[]): {
   offSpread: { p50: number; p95: number };

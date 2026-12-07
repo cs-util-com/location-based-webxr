@@ -309,7 +309,7 @@ new link mid-flight. The design's own fix comes during the hold.
 - A moderate turn dips but never stalls (below half its median). Measured
   on the travel curve (2026-10-08), the lowest speed over the median, from
   a New York to Bern flight: Zurich 1.00 from 618 km, 0.86 from 87 km, 0.60
-  from 9.3 km; Rome 0.98 from 618 km, 0.56 from 87 km. (On CF1's van Wijk
+  from 9.3 km; Rome 0.98 from 618 km, 0.56 from 87 km. (On the van Wijk
   path: 0.79 for Zurich from 79 km, 0.81 for Rome from 609 km.)
 - A REVERSAL passes through a near-stop: Rome from 9.3 km drops to 0.10 of
   the median. It no longer climbs (the travel curve pans at its altitude;

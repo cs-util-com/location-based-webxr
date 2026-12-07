@@ -7,7 +7,7 @@
  * tile and upsampled to its size (the library refills each grid's border
  * from same-sized neighbours). One pyramid: no step between two sources at
  * a coverage border, which a second source at the same tile gave (AWS, +5
- * to +12 m off in towns, G0).
+ * to +12 m off in towns).
  *
  * @see globe-relief-fallback.ts.md
  */

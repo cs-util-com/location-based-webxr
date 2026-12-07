@@ -86,7 +86,7 @@ own cloud map so the swap from the cloud shell never plops.
     recentre in any direction, with any rotation already carried (within 5
     m for 30 km steps); a path of up to 8 hops out and back, the drift
     running through its wrap, returns the origin within 1 cm and the
-    rotation within 1e-9 rad (the C1 carry: 0.02 tile, about 480 m). A
+    rotation within 1e-9 rad (the earlier carry: 0.02 tile, about 480 m). A
     mutant ignoring the carried rotation fails both.
   - `cloudVolumeAnchorDrift(anchor, latRad, deltaDriftRad)`: the drift
     moves the clouds east by R cos(lat) times it, so the origin moves west

@@ -70,7 +70,7 @@ describe("createGlobeCloudShell", () => {
     expect(m.transparent).toBe(true);
     expect(m.depthWrite).toBe(false);
     expect(m.side).toBe(THREE.DoubleSide);
-    // v2 since the volume's hole (C2), v3 since the clouds' B-spline: a
+    // v2 since the volume's hole, v3 since the clouds' B-spline: a
     // changed shader needs a new key, or three may reuse the old
     // program.
     expect(m.customProgramCacheKey()).toBe(

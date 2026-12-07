@@ -310,7 +310,7 @@ describe("planTravel", () => {
   // the start, so every climb left straight up and turned sideways within
   // about a millisecond: a corner in the camera's motion that a replan's
   // join could not hide (14 of 138 climb replans jumped up to 28 % in
-  // velocity). The direction of travel (the CF1 measure's two parts) must
+  // velocity). The direction of travel (the measure's two parts) must
   // turn smoothly from the first instant.
   it("leaves a climb in a smooth direction, with no corner at its start", () => {
     const climbs = [

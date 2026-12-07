@@ -16,7 +16,7 @@
  * The PROD frame/depth source is the **on-device-verified layer** (checked
  * manually on a device, like the Recorder's live camera wiring): it uses the
  * framework's public **camera-frame RGBA** capture (initAR
- * `callbacks.cameraFrame` + `startCameraFrameCapture`, B2: top-left RGBA at the
+ * `callbacks.cameraFrame` + `startCameraFrameCapture`: top-left RGBA at the
  * detection cadence, no JPEG round-trip) and the depth capture callback. The
  * tested demo logic + the faked e2e do not depend on its runtime behaviour.
  * `startFrameSource` stays as the e2e frame-injection seam; in PROD its body
@@ -125,9 +125,9 @@ let qrFrameConsumer: ((frame: CapturedCameraFrame) => void) | null = null;
 const QR_DEPTH_CONFIG = { gridSize: 64, intervalMs: 250, rgb: false };
 
 /**
- * The PRE-fix front end for the `?qrperf=1&baseline=1` A/B run: the same
- * native detector, but the frame is copied once more per decode, exactly as
- * the framework did before the copy was removed. `onCopyMs` receives each copy's
+ * The PRE-fix front end for the `?qrperf=1&baseline=1` A/B run: the same native
+ * detector, but the frame is copied once more per decode, exactly as the
+ * framework did before the copy was removed. `onCopyMs` receives each copy's
  * duration, so the saving is measured directly. `null` without
  * `BarcodeDetector`.
  */

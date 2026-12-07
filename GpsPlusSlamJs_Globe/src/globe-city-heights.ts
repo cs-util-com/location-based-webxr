@@ -3,7 +3,7 @@
  * relief's zoom, so the city and the relief read the same numbers. The source
  * is the relief's, passed in the load message, rather than a template fixed
  * in the worker: with the Mapterhorn relief the city still stood on AWS
- * heights, up to 12 m apart in towns (the G0 spikes).
+ * heights, up to 12 m apart in towns (measured).
  *
  * Pure, no imports: the lab's city worker loads it through the worker view
  * (`/w/globe/`), and `globe-city.ts` checks a template with it. Moved out of

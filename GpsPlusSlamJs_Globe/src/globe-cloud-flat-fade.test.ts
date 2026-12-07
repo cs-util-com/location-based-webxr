@@ -2,7 +2,7 @@
  * Why this test matters: the owner (2026-10-07, on r793, flying into the
  * Alps): the flat cloud layer over the Earth "is still too visible at
  * 1,000 km and at 100 km; it should weaken much earlier and be gone at the
- * latest when the volumetric clouds are fully in". And the recorded C2
+ * latest when the volumetric clouds are fully in". And the recorded
  * invariant (`globe-cloud-volume.ts`): no altitude draws the clouds twice or
  * not at all, so the layer hands over to the volume through the volume's own
  * fade.

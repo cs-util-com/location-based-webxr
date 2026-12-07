@@ -74,7 +74,7 @@ The owner's decisions that this module puts into practice:
   the gate opens.
 - `pinLanding(pin, nowMs, landingM)`: a new landing (the target's height
   tile arrived and the floor rose) replans the flight to it while
-  approaching or descending (a CF2 replan; the gate is found again).
+  approaching or descending (a replan; the gate is found again).
   RangeError for a landing that is not positive.
 - `pinRetarget(pin, nowMs, target, groundM = pin.groundM)`: a new target
   while approaching, descending or landed: a new leg from the camera as it

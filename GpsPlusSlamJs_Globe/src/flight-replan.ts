@@ -5,24 +5,23 @@
  * a jump or a kink. Pure: a `Flight` value in, a new one out; frames
  * and cameras by time.
  *
- * A replan starts a new `flight-path` from the camera as it is (its
- * direction, altitude, view and tilt), at its current speed (ramping up to
- * a fresh flight's cruise if slower). The new path's first velocity
- * differs from the camera's in direction, so a JOIN adds the difference
- * back and lets it die out over `joinMs`: a correction d(t) = dv x
- * phi(t), phi(x) = x (1 - x/T)^3, with phi(0) = 0, phi'(0) = 1 and
- * phi(T) = phi'(T) = phi''(T) = 0, so position and velocity are
- * continuous at both ends and the acceleration at its end (a Hermite join). Its size follows the velocity
- * MISMATCH, small in the common case (a slow hold turning into a fast
- * flight); a cross-fade of the two flights followed how far they drifted
- * apart and dipped the speed by 14-26 % there (measured, CF3). A replan
- * within a join starts from the joined camera, so joins nest; the old
- * flight is never evaluated again.
+ * A replan starts a new `flight-path` from the camera as it is (its direction,
+ * altitude, view and tilt), at its current speed (ramping up to a fresh
+ * flight's cruise if slower). The new path's first velocity differs from the
+ * camera's in direction, so a JOIN adds the difference back and lets it die out
+ * over `joinMs`: a correction d(t) = dv x phi(t), phi(x) = x (1 - x/T)^3, with
+ * phi(0) = 0, phi'(0) = 1 and phi(T) = phi'(T) = phi''(T) = 0, so position and
+ * velocity are continuous at both ends and the acceleration at its end (a
+ * Hermite join). Its size follows the velocity MISMATCH, small in the common
+ * case (a slow hold turning into a fast flight); a cross-fade of the two
+ * flights followed how far they drifted apart and dipped the speed by 14-26 %
+ * there (measured, CF3). A replan within a join starts from the joined camera,
+ * so joins nest; the old flight is never evaluated again.
  *
  * `clearedLandingM` raises a landing until the camera, wherever the landing
- * reaches it (half a metre per metre), clears the ground under it: at 45 degrees the
- * camera lands about one landing altitude behind the target, over ground
- * the target's own height does not describe.
+ * reaches it (half a metre per metre), clears the ground under it: at 45
+ * degrees the camera lands about one landing altitude behind the target, over
+ * ground the target's own height does not describe.
  *
  * @see flight-replan.ts.md
  */

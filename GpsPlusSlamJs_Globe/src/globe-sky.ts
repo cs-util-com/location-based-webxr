@@ -4,7 +4,7 @@
  * shares only the view's rotation and field of view, so no far plane of
  * the globe's camera can clip the sky, and the sky neither tests nor
  * writes depth, so the Earth, drawn after it, covers it by draw order. The
- * same pass draws the stars (M3d), PROCEDURAL ones (`globe-stars.ts`: no
+ * same pass draws the stars, PROCEDURAL ones (`globe-stars.ts`: no
  * catalogue with a clear licence was found), and a faint Milky Way band
  * along the galactic plane, both turned into ECEF by the caller's
  * celestial rotation.

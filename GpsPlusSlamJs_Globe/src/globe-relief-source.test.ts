@@ -103,7 +103,7 @@ describe("reliefTerrainOptions", () => {
   // so an app cannot pair Mapterhorn's url with AWS's tile size, nor a
   // 512 px source with the 256 px cache budget (set up the obvious way,
   // Mapterhorn stalled again in a 64 MiB cache). The device class is the
-  // app's to name; there is no default (M3).
+  // app's to name; there is no default.
   it("gives createGlobeTerrain the source's url, zoom, tile size, fallback and cache budget", () => {
     const aws = awsTerrariumRelief(AWS);
     expect(reliefTerrainOptions(aws, "phone")).toEqual({

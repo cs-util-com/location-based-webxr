@@ -480,7 +480,7 @@ export function cloudShellPixelWeight(input: {
  * draws, at `strength` times its fade-in `shellIn`, all the way to the
  * ground (asked for 2026-10-14: shadows at every height). At its bottom
  * station the shell's field is the slab's own and its deck the slab's flat
- * one inside the disc (C4), so near the ground its shadow lies under the
+ * one inside the disc, so near the ground its shadow lies under the
  * low clouds too; the low clouds' own shadow (`cloudShadowFrom=1`) is not
  * needed and stays off, so nothing is drawn twice. And the factor on the
  * blurry map shadow, which steps back where the shell draws (never both).

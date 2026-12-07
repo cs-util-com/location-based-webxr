@@ -313,7 +313,7 @@ describe("a frame that goes out and comes back (cloudVolumeRecentreShift)", () =
 
 // WHY: the live noise is anchored by ONE carried noise-plane position of
 // the frame's origin (km, float64, unwrapped) and the frame's rotation,
-// moved by every recentre and by the drift. The C1 carry above left a
+// moved by every recentre and by the drift. The earlier carry above left a
 // rotation per recentre (270-480 m at 80-140 km near Bern) and a path
 // dependence (within 0.02 tile, about 480 m, out to 100 km and back).
 // Carrying the rotation too, a ground point keeps its plane position

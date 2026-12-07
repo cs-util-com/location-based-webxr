@@ -99,7 +99,7 @@ groundShare, sceneDepth, sceneDepthWeight })` - draws the
     position is converted to km on the CPU in double precision.
   - The terminator's crossing (thickness 6, 17.7 km a pixel): where the terminator meets the edge
     the limb turns violet, about 5 degrees of the edge wide, and dark (0-3 levels) from 5 degrees
-    into the night. Measured 2026-09-30 with the B2 weighting: 27/16/45 just inside, 46/35/56 just
+    into the night. Measured 2026-09-30 with the earlier weighting: 27/16/45 just inside, 46/35/56 just
     outside (violet index 11 and 11). Since the lowest-point weighting with Mie on its own scale
     height: 33/21/51 inside, 74/48/74 outside (violet 12 and 26, luminance up to 55), and the halo
     just before the crossing is whiter (142/148/179 at 40 degrees on the lit side, was 110/140/177).

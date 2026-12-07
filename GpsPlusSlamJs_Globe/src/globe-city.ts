@@ -3,7 +3,7 @@
  * Osm library alone (the lab's `globe-city-worker.js`), drawn through the
  * library's `osm-h3/three`, and placed on the globe's Earth-centred group by
  * `ecefFromCityAt` (the frame at the target, scaled from the library's ruler
- * to the true ellipsoid, R2), so a frame recentre moves nothing (R16). Moved
+ * to the true ellipsoid), so a frame recentre moves nothing. Moved
  * out of the globe lab as a pure refactor for the editor on the full globe;
  * the caller hands in the worker and the library's three.js entry, so this
  * package needs neither the lab's served routes nor the Osm library.

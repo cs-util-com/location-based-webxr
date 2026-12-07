@@ -43,8 +43,7 @@
     camera above its line and the replan turns the view by about 30-50 x
     (drop / height) degrees (165 m: 1.0 at 5 km, 3.5 at 2 km). At 1.25 %
     the turn stays at 0.4-0.6 degree; a lowering found later is not
-    applied, and the flight lands that much higher than 150 m (the swept
-    alternatives are in the R4b record).
+    applied, and the flight lands that much higher than 150 m.
 - Invariants & assumptions:
   - Pure but for the source it is handed: no decoding here (the Osm
     library's decoder is the one the relief's city and the arrival
@@ -66,7 +65,7 @@
     (`PIN_FLIGHT.raisePerHeight`). A late ground costs nothing (a replan
     while a link's flight is thousands of km up), so each try waits twice
     the slowest read measured (real Terrarium requests up to 3.4 s, AWS
-    z13 up to 7.9 s, R4c) and a failed, slow or implausible try is tried
+    z13 up to 7.9 s) and a failed, slow or implausible try is tried
     again after 2 s, then 4 s: at worst 54 s, within a link's minute of
     flight. Chosen over one long wait because a hung request is better
     asked again than waited on. What would change it: a pin's press, which

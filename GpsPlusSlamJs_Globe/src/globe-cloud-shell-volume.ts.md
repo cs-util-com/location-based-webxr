@@ -78,7 +78,7 @@ noiseShare, ceilingKm })`: the law's stations from a page's knobs: the
 - `cloudShellShadowStrengths({ strength, shellIn })`: `{ shell, mapFactor }`,
   the shell's own shadow at `strength` x `shellIn`, all the way to the
   ground (shadows at every height: near the ground the shell's field and
-  deck are the slab's own, C4, so its shadow lies under the low clouds too
+  deck are the slab's own, so its shadow lies under the low clouds too
   and theirs, `cloudShadowFrom=1`, is not needed), and the factor on the
   blurry map shadow, 1 - `shellIn` (never both); `strength` 0 leaves the
   map shadow as it was. RangeError for a value outside 0..1.

@@ -4,15 +4,15 @@
  * time in; the camera's view centre, altitude, pitch and up
  * (`flightAt`), or its position and rotation (`flightCamera`), out.
  *
- * THE CAMERA flies `flight-travel`'s curve (from the feedback "the camera must always look
- * in the direction of flight; it should END at 45 degrees" and "turn first,
- * then a curve, straight towards the Earth's centre, then bending"): along
- * the great circle to the target, turning high up while it looks down, then
- * diving straight down and bending into 45 degrees at the landing. Its path
- * length is the measure the flight is judged by (v = sqrt((d ln h/dt)^2 +
- * (ground speed / h)^2)), so at a constant ds/dt the camera's speed is
- * constant by it. It replaced van Wijk and Nuij's zoom-and-pan (CF1), whose
- * descent ends nearly vertical and so could not end at 45 degrees.
+ * THE CAMERA flies `flight-travel`'s curve (from the feedback "the camera must
+ * always look in the direction of flight; it should END at 45 degrees" and
+ * "turn first, then a curve, straight towards the Earth's centre, then
+ * bending"): along the great circle to the target, turning high up while it
+ * looks down, then diving straight down and bending into 45 degrees at the
+ * landing. Its path length is the measure the flight is judged by (v = sqrt((d
+ * ln h/dt)^2 + (ground speed / h)^2)), so at a constant ds/dt the camera's
+ * speed is constant by it. It replaced van Wijk and Nuij's zoom-and-pan (CF1),
+ * whose descent ends nearly vertical and so could not end at 45 degrees.
  *
  * THE CLOCK is the one exception to the constant speed: a ramp from the
  * start's speed over `rampMs`, and one settle over the last ln(settleFactor)
@@ -20,15 +20,15 @@
  * smoothstep in the speed. A path too short for that is a cubic Hermite
  * from the start's speed to rest.
  *
- * THE VIEW looks from the camera at a centre ahead of it along its course,
- * at the curve's pitch: for R1 straight down above the bend and the
- * camera's own direction of travel below it (never shallower than the
- * dive's own angle); for a meteor its line, looked along at every altitude
- * (F1b). It ends looking at the target at the law's landing angle (45 for
- * R1, the asked angle for a meteor). The course runs along the great circle to the target; a
- * target nearer than one landing keeps the start's heading. The start's own
- * pitch, heading (one roll, fixed when planned) and tilt blend out over the
- * first fifth, so the press never snaps the view.
+ * THE VIEW looks from the camera at a centre ahead of it along its course, at
+ * the curve's pitch: for R1 straight down above the bend and the camera's own
+ * direction of travel below it (never shallower than the dive's own angle); for
+ * a meteor its line, looked along at every altitude (F1b). It ends looking at
+ * the target at the law's landing angle (45 for R1, the asked angle for a
+ * meteor). The course runs along the great circle to the target; a target
+ * nearer than one landing keeps the start's heading. The start's own pitch,
+ * heading (one roll, fixed when planned) and tilt blend out over the first
+ * fifth, so the press never snaps the view.
  *
  * @see flight-path.ts.md
  */

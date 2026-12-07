@@ -76,7 +76,7 @@
   - A cache with room never reads stalled.
   - **`stalled` is a signal the app must ACT on, not only show**. A
     stalled relief draws a coarse tile under the camera while picking
-    still answers right (the G0 headline), so a line in a debug panel is
+    still answers right (measured), so a line in a debug panel is
     not enough for the editor: on `stalled` it should raise the cap
     within what the device allows (or lower the mesh level, or drop the
     OSM map), and say so when it cannot. The budget below only makes a

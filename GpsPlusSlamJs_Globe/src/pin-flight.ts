@@ -631,7 +631,7 @@ export function pinLanding(
 
 /**
  * The target's ground, read or revised: the flight replans over the
- * ellipsoid lifted to it (a CF2 replan, so never a jump; its beta kept
+ * ellipsoid lifted to it (a replan, so never a jump; its beta kept
  * unless a lowered ground needs a steeper line, `meteorTo`; the gate
  * found again), a RAISE only while the camera is far enough over the new
  * ground (`PIN_FLIGHT.raisePerHeight`; else nothing changes), landing
@@ -729,13 +729,13 @@ export function pinTouch(pin: PinFlight, nowMs: number): PinFlight {
 }
 
 /**
- * The data's time still to come, page ms (the prediction, narrowed by the pace):
- * the assumed time less what has passed. Partial progress is NOT
+ * The data's time still to come, page ms (the prediction, narrowed by the
+ * pace): the assumed time less what has passed. Partial progress is NOT
  * extrapolated: the progress is lumpy by design (each job weighted by its
- * bytes, one Overpass tile most of it), and following it predicted too
- * early, then too late. Measured over a 0.9 step that stalls: 3-15 s of
- * waiting at the gate when extrapolated, none without. The pace rises once
- * all of it is in (the gate opens).
+ * bytes, one Overpass tile most of it), and following it predicted too early,
+ * then too late. Measured over a 0.9 step that stalls: 3-15 s of waiting at the
+ * gate when extrapolated, none without. The pace rises once all of it is in
+ * (the gate opens).
  */
 function dataLeftMs(pin: PinFlight, nowMs: number): number {
   const since = Math.max(nowMs - pin.dataStartMs, 1);

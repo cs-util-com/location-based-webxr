@@ -453,12 +453,13 @@ function filesUnder(dir: string): { path: string; bytes: number }[] {
 }
 
 /**
- * The committed assets' budget: 13 MB, decimal (with NASA's 8,192 x 4,096 cloud map in
- * four pieces at WebP quality 75 plus its 1,024 preview, about 12.6 MB in all, the
- * pieces measured 3.98 MB). Every page load of the globe may fetch from here and the
- * deploy copies it whole, so growth past it is a decision, not a side effect of a
- * re-fetch. It measures the WORKING TREE's assets folder, not what is committed: an
- * untracked file there counts, which errs on the side of the budget.
+ * The committed assets' budget: 13 MB, decimal (with NASA's 8,192 x 4,096 cloud
+ * map in four pieces at WebP quality 75 plus its 1,024 preview, about 12.6 MB
+ * in all, the pieces measured 3.98 MB). Every page load of the globe may fetch
+ * from here and the deploy copies it whole, so growth past it is a decision,
+ * not a side effect of a re-fetch. It measures the WORKING TREE's assets
+ * folder, not what is committed: an untracked file there counts, which errs on
+ * the side of the budget.
  */
 const ASSETS_BUDGET_BYTES = 13_000_000;
 

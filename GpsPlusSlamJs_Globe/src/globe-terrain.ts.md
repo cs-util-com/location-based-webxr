@@ -98,7 +98,7 @@
     `reliefFallback()` its counts, null without it; `meshMaxLevel` the relief tree's deepest level,
     at most `GLOBE_TERRAIN.maxMeshLevel` 24: the library builds its tree to the overlay tiling's
     `maxLevel` when that is deeper than its own source levels, so the overlay the plugin reads
-    carries it, and the tree refines that deep only near the camera; the G0 spikes measured z14 at
+    carries it, and the tree refines that deep only near the camera; measurements put z14 at
     level 17, about 6.5 m between vertices, against the default level 15, 25.5 m;
     `reliefTerrainOptions(source, device)` from `globe-relief-source.ts` gives `url`, `maxZoom`,
     `tileDimension`, `ancestorFallback`, `device` and `cache` together; RangeError for a mesh level
@@ -107,8 +107,8 @@
     budget (with the old 64 MB default Mapterhorn stalled again however it was set up); `cache` the
     app's own `{ maxBytes, minBytes }` in its place; `reliefCache()` the cache's state from
     `watchReliefCache`: bytes used and allowed, its refusals and whether it is `stalled`, full and
-    turning tiles away, which the G0 spikes found happening silently with 512 px heights, and which
-    G2 must act on, not only show (`globe-relief-cache.ts.md`); RangeError for an impossible budget
+    turning tiles away, which measurements found happening silently with 512 px heights, and which
+    an app must act on, not only show (`globe-relief-cache.ts.md`); RangeError for an impossible budget
     or a missing or unknown device class, even with `cache` given) (the decoded heights its tiles
     release are kept within `keepHeightsBytes`, `GLOBE_TERRAIN.keepHeightsBytes` 16 MiB by default
     and 0 for none, so a return into the band finds them; `globe-height-keeper.ts`, decided
@@ -125,7 +125,7 @@
     (`globe-warm-material.ts`: the last one stays alive, so the relief's program outlives a
     release). The caller adds `tiles.group` to its scene, sets the camera and resolution and calls
     `tiles.update()`. RangeError for an empty url, a height scale that is not finite and at least 0,
-    or a `tileDimension` that is not a power of two from 1 to 4096 (G0 spikes 2026-10-17, Q1: a 512
+    or a `tileDimension` that is not a power of two from 1 to 4096 (measured 2026-10-17: a 512
     px Mapterhorn tile read as 256 px is a quarter of it per level); Error if the library stops
     exporting the plugin (0.5.3 ships it without typings, so it is read off the plugins entry at
     runtime). The tile meshes are found by `tileMeshes` from `globe-tile-meshes.ts` (one

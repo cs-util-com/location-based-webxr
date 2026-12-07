@@ -333,8 +333,8 @@ describe("the pin's flight", () => {
   });
 
   // WHY: the landing's floor is sampled when the target's height tile
-  // arrives, usually mid-flight; a raised landing replans the flight (a
-  // CF2 replan) and it lands exactly there, still without a stop.
+  // arrives, usually mid-flight; a raised landing replans the flight
+  // and it lands exactly there, still without a stop.
   it("lands at a landing raised mid-flight", () => {
     for (const raiseAt of [3_000, 8_000, 12_000]) {
       const pin = pressPin(

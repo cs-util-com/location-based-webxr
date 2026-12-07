@@ -6,7 +6,7 @@
   `osm-h3/three` (`cityObjects`), and places them on the globe's
   Earth-centred group through `ecefFromCityAt` (`globe-frame.ts`: the
   frame at the target, scaled from the library's ruler to the true
-  ellipsoid, R2). A frame recentre therefore moves nothing (R16). Moved
+  ellipsoid). A frame recentre therefore moves nothing. Moved
   out of the globe lab (`labs/globe/globe-city.js`) as a pure refactor,
   so the editor can show the full globe.
 - Public API: `createGlobeCity(options)` with `GlobeCityOptions`:
@@ -84,7 +84,7 @@
     (a flight stops pacing on it); once settled, the outer rings are the
     city's to stop;
   - `setFade(0..1)`: 0 hides the city, 1 draws it whole, between a
-    dithered share (`alphaHash`, R17: a transparent fade would reorder the
+    dithered share (`alphaHash`: a transparent fade would reorder the
     city against the relief and the clouds), times the city's own fade-in
     over `CITY_ARRIVAL_FADE_MS` (1.5 s) from its arrival. RangeError
     outside 0-1;
