@@ -4,8 +4,7 @@
  * `drawMapData` is the SINGLE Leaflet drawing routine rendered by BOTH map
  * consumers — the live/replay 3D overlay (`LeafletMapOverlay`) and the 2D
  * session-summary map (`createSummaryMap`). Centralising the drawing here is
- * Phase 3 of the map-system review and the fix for Findings 1 & 4 of the
- * unified-trajectory-map user feedback: previously each renderer drew the
+ * the fix for the two maps drifting apart: previously each renderer drew the
  * trajectory by hand and the two visibly diverged.
  *
  * It consumes the resolved {@link MapData} produced by `buildMapData` and adds,
@@ -22,9 +21,7 @@
  * layers. Reference-point markers are a RECORDER concept and are drawn by the
  * recorder-owned `ui/draw-ref-point-markers.ts` helper (called from both the
  * summary map and the live overlay wiring), so the two maps stay identical
- * while the framework remains ref-point-agnostic. See
- * the unified trajectory map phase3 plan
- * § Step 5.
+ * while the framework remains ref-point-agnostic.
  *
  * The caller owns map creation, tile layer, `fitBounds`, resize handling and
  * fullscreen — this module only draws data layers and reports the accumulated

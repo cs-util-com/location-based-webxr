@@ -3,13 +3,11 @@
  * the store's alignment selector to `arWorldGroup.matrix`.
  *
  * Why this test matters: this is the load-bearing fix for the GPS-anchor
- * frame-architecture bug
- * (the gps anchor frame architecture bug and plan
- * Slice 2 / Bug A). The two simpler apps (MinimalExample, AnchorStarter) never
- * applied alignment to `arWorldGroup`, leaving the camera pure-VIO and forcing
- * every GPS anchor to absorb the full alignment delta on each re-registration.
- * This helper makes "apply the alignment to `arWorldGroup`" a single,
- * impossible-to-forget framework call. The tests pin:
+ * frame-architecture bug. The two simpler apps (MinimalExample, AnchorStarter)
+ * never applied alignment to `arWorldGroup`, leaving the camera pure-VIO and
+ * forcing every GPS anchor to absorb the full alignment delta on each
+ * re-registration. This helper makes "apply the alignment to `arWorldGroup`" a
+ * single, impossible-to-forget framework call. The tests pin:
  * - an already-present alignment is adopted at enable time (apps that enable
  *   after the first fix still register the view),
  * - every dispatched alignment, large or small, lands exactly in the next

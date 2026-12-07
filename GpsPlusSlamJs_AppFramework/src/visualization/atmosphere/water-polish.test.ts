@@ -1,6 +1,5 @@
 /**
- * Tests for the water polish (round-3 plan 2026-09-27-0532, stream W;
- * DEC-FB3-9).
+ * Tests for the water polish.
  *
  * Why this file matters: the owner judges each trick ALONE against the
  * unpolished water, so a switch that leaks into another's shader, a typo

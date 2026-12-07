@@ -1,17 +1,15 @@
 /**
  * `createGpsAnchor` — GPS-anchored placement of a single `THREE.Object3D`.
  *
- * See the colocated sidecar (`gps-anchor.ts.md`) and the port plan at
- * the gps anchor port plan
- * for the full design, state machine, and test matrix.
+ * See the colocated sidecar (`gps-anchor.ts.md`) for the full design, state
+ * machine, and test matrix.
  *
- * This file implements sub-steps 2 (bootstrap phase), 3 (steady-state
- * `'snap-every-tick'` + distance-scaled threshold gate), and 4
- * (`'snap-when-offscreen'` mode gate, with a one-time initial-placement
- * exemption for `skipBootstrap` anchors). Floor-Y correction is sub-step
- * 6 and remains deferred. The `'mature-alignment'` start-up (owner decision
- * D33) fixes the point through the first mature alignment instead of a
- * median of samples.
+ * This file implements the bootstrap phase, the steady-state
+ * `'snap-every-tick'` mode with its distance-scaled threshold gate, and the
+ * `'snap-when-offscreen'` mode gate, with a one-time initial-placement
+ * exemption for `skipBootstrap` anchors. Floor-Y correction remains deferred.
+ * The `'mature-alignment'` start-up fixes the point through the first mature
+ * alignment instead of a median of samples.
  */
 import * as THREE from 'three';
 import {
@@ -409,19 +407,18 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * (`ar/deferred-anchors.ts`) commits it to `object3D.position` once the
    * delta reaches the threshold AND its gate allows it.
    *
-   * Gate (`'snap-when-offscreen'`): the set holds a correction while any
-   * part of the object is in view, at its current pose (this and the
-   * previous frame) or at the target pose, and lands it once none is,
-   * confirmed by a fresh traversal. A code-lock release lands it at once,
-   * and a frame switch (an odometry epoch change) lets it land in view while
-   * the set's window is open. The whole AR frame rides one
-   * `arWorldGroup.matrix` (`enableArWorldGroupAlignment`), so an alignment
-   * change moves the whole view together in one frame and needs no
-   * per-anchor on-screen snap. The one view-gate exception besides those
-   * events is the first placement of a `skipBootstrap` anchor (see
-   * `firstCommitPending`), which must escape the origin even while
-   * on-screen. `'snap-every-tick'` is never gated by the view. See
-   * the anchor starter cachehit jump investigation.
+   * Gate (`'snap-when-offscreen'`): the set holds a correction while any part
+   * of the object is in view, at its current pose (this and the previous frame)
+   * or at the target pose, and lands it once none is, confirmed by a fresh
+   * traversal. A code-lock release lands it at once, and a frame switch (an
+   * odometry epoch change) lets it land in view while the set's window is open.
+   * The whole AR frame rides one `arWorldGroup.matrix`
+   * (`enableArWorldGroupAlignment`), so an alignment change moves the whole
+   * view together in one frame and needs no per-anchor on-screen snap. The one
+   * view-gate exception besides those events is the first placement of a
+   * `skipBootstrap` anchor (see `firstCommitPending`), which must escape the
+   * origin even while on-screen. `'snap-every-tick'` is never gated by the
+   * view.
    *
    * Frame note: `arWorldGroup.matrix` carries the alignment target T, which
    * maps **AR-odometry NUE → GPS-world NUE**. `object3D.position` is a
@@ -438,13 +435,12 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * yet from the caller: an AR-local object cannot be placed without
    * knowing the AR↔NUE transform).
    */
-  // E-3 target cache (2026-07-10 quality review): the geo trig + 4×4
-  // inversion below depend only on (zeroRef, alignmentMatrix, gpsPoint) —
-  // all ~1 Hz reference identities — yet used to be recomputed every XR
-  // frame per anchor. `scratchTarget` keeps the last computed AR-local
-  // target while all three references are unchanged. (The declared-but-
-  // never-wired `targetPosRefreshRateInSec` option was removed in favour of
-  // this reference-keyed cache — no timer needed.)
+  // Target cache: the geo trig + 4×4 inversion below depend only on (zeroRef,
+  // alignmentMatrix, gpsPoint), all ~1 Hz reference identities, yet used to be
+  // recomputed every XR frame per anchor. `scratchTarget` keeps the last
+  // computed AR-local target while all three references are unchanged. (The
+  // declared-but-never-wired `targetPosRefreshRateInSec` option was removed in
+  // favour of this reference-keyed cache; no timer is needed.)
   let lastTargetZeroRef: unknown = null;
   let lastTargetAlignmentRef: unknown = null;
   let lastTargetGpsPointRef: unknown = null;
@@ -471,11 +467,10 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
     if (zero === null || zero === undefined) return null;
     const currentAlignment = options.getAlignmentMatrix();
 
-    // Without an alignment matrix we cannot map the GPS-world NUE target
-    // into `arWorldGroup`'s AR-local frame. Skip the commit and leave the
-    // object at its last local pose until an alignment exists. (Previously
-    // this path committed raw NUE, which placed the object in the wrong
-    // frame — see the alignment-frame bug doc referenced above.)
+    // Without an alignment matrix we cannot map the GPS-world NUE target into
+    // `arWorldGroup`'s AR-local frame. Skip the commit and leave the object at
+    // its last local pose until an alignment exists. (Previously this path
+    // committed raw NUE, which placed the object in the wrong frame.)
     if (currentAlignment === null || currentAlignment === undefined) {
       return null;
     }

@@ -1,6 +1,5 @@
 /**
- * Property tests for the F1 viewer-plane invariant of the CSS3D minimap
- * (2026-07-04 user feedback).
+ * Property tests for the viewer-plane invariant of the CSS3D minimap.
  *
  * Why these tests matter:
  * The map plane is parented to the CameraFollower — camera POSITION is

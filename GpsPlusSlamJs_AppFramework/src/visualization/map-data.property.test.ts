@@ -3,11 +3,9 @@
  *
  * The defining invariant of the unified map model is **D2**: for ANY alignment
  * matrix, the fused path equals `computeFusedPath` evaluated over ALL odometry
- * positions with that matrix. A single property captures this exactly and
- * would catch any regression that reintroduces per-event frozen fused points
- * (the live-map bug described in
- * the unified trajectory map user feedback
- * Finding 2). We use RIGID matrices (rotation + translation, unit scale),
+ * positions with that matrix. A single property captures this exactly and would
+ * catch any regression that reintroduces per-event frozen fused points (a
+ * live-map bug). We use RIGID matrices (rotation + translation, unit scale),
  * mirroring the real alignment matrix whose scale ≈ 1.
  */
 
@@ -92,13 +90,12 @@ describe('buildMapData — property: D2 fused path', () => {
 });
 
 describe('buildMapData — property: default userPosition is the fused tip (2026-07-06)', () => {
-  // Why this test matters: the blue dot must sit EXACTLY on the tip of the
-  // cyan fused polyline whenever an alignment exists — the fix reuses the
+  // Why this test matters: the blue dot must sit EXACTLY on the tip of the cyan
+  // fused polyline whenever an alignment exists; the fix reuses the
   // already-computed fusedPath instead of running a second odometry→GPS
   // conversion that could drift. Strict value equality over arbitrary rigid
   // matrices and odometry pins "no drift between dot and fused line", with a
-  // raw fix present to prove fused always wins over raw. See
-  // the recorder live map user dot fused pose user feedback.
+  // raw fix present to prove fused always wins over raw.
   it('equals fusedPath[last] for any rigid matrix and non-empty odometry', () => {
     fc.assert(
       fc.property(arbRigidAlignment, arbOdomNonEmpty, (matrix, odom) => {
