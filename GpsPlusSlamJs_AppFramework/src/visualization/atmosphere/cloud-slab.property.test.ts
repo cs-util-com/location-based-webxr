@@ -1,6 +1,5 @@
 /**
- * Property tests for the cloud slab's march interval and nodes (plan
- * 2026-09-24-1010 §11.4, §11.7; plan 2026-09-26-0549 §4).
+ * Property tests for the cloud slab's march interval and nodes.
  *
  * Why this file matters: the interval is computed analytically for every
  * pixel from a camera anywhere between the street and above the deck. A
@@ -66,10 +65,9 @@ describe('cloudSlabInterval, for any camera and direction', () => {
 });
 
 describe('cloudSlabNodes, for any length, jitter and share', () => {
-  // WHY (plan 2026-09-26-0549 §4, the restated jitter invariant): whatever
-  // the jitter and the spacing, the entry and the exit are nodes and the
-  // nodes never go backwards, so the segments tile the interval and the
-  // march integrates all of it.
+  // WHY (the jitter invariant): whatever the jitter and the spacing, the entry
+  // and the exit are nodes and the nodes never go backwards, so the segments
+  // tile the interval and the march integrates all of it.
   it('tiles the interval without gaps or overlaps', () => {
     fc.assert(
       fc.property(

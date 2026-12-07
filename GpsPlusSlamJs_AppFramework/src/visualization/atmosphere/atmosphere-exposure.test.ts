@@ -101,11 +101,10 @@ describe('autoExposure', () => {
     );
   });
 
-  // The light dialog (OsmDemo, plan 2026-09-24-2140) tunes the adaptation.
-  // WHY: the default must be the shipped curve, and a lower adaptation must
-  // do what the dialog promises: brighten where the light is above the
-  // reference (noon) and darken where it is below (twilight), crossing at
-  // the reference itself.
+  // The light dialog (OsmDemo) tunes the adaptation. WHY: the default must be
+  // the shipped curve, and a lower adaptation must do what the dialog promises:
+  // brighten where the light is above the reference (noon) and darken where it
+  // is below (twilight), crossing at the reference itself.
   it('takes the adaptation as a parameter, the default unchanged', () => {
     const ref = AUTO_EXPOSURE.referenceIlluminance;
     for (const e of [ref / 50, ref / 3, ref, ref * 4]) {

@@ -1,13 +1,12 @@
 /**
- * Cloud shadows on three.js's own lit materials (round-3 plan 2026-09-27-0532,
- * stream D; DEC-FB3-7): the direct light of every directional light is
- * dimmed by the cloud column its ray crosses on the way to the fragment
- * (`cloud-column.ts`), one noise read per light and pixel, no shadow map.
- * The shadows move with the clouds' drift and are the same from every
- * viewpoint: a ground point's shadow is its column toward the light, with
- * no weight for how much of that cloud the camera's sky draws (owner bug
- * report 2026-09-28: a view-weighted shadow vanished with a low sun and
- * came back when the camera moved toward the sun).
+ * Cloud shadows on three.js's own lit materials: the direct light of every
+ * directional light is dimmed by the cloud column its ray crosses on the way to
+ * the fragment (`cloud-column.ts`), one noise read per light and pixel, no
+ * shadow map. The shadows move with the clouds' drift and are the same from
+ * every viewpoint: a ground point's shadow is its column toward the light, with
+ * no weight for how much of that cloud the camera's sky draws: a view-weighted
+ * shadow vanished with a low sun and came back when the camera moved toward the
+ * sun.
  *
  * HOW. An `onBeforeCompile` patch, chained like the haze's
  * (`atmosphere-haze.ts`): just before the fragment's `void main() {` (after
@@ -88,10 +87,10 @@ ${MARKER}
 uniform sampler2D atmShadowCloudTexture;
 uniform float atmShadowCloudThreshold;
 uniform vec2 atmShadowCloudOffset;
-// The sky's hex switch (hex-tiling plan H1), copied at sync.
+// The sky's hex switch, copied at sync.
 uniform float atmShadowCloudHex;
-// The sky's live switch and lattice (round-3 plan N1), copied at sync; its
-// basis the sky's own object, so the shadows follow its anchor.
+// The sky's live switch and lattice, copied at sync; its basis the sky's own
+// object, so the shadows follow its anchor.
 uniform float atmShadowCloudLive;
 uniform sampler2D atmShadowCloudLattice;
 // The layer lifted by this (m: the volume's height, C3), and the global
@@ -176,9 +175,9 @@ export interface CloudShadowSource {
     readonly atmCloudTexture: THREE.IUniform<THREE.Texture>;
     readonly atmCloudThreshold: THREE.IUniform<number>;
     readonly atmCloudOffset: THREE.IUniform<THREE.Vector2>;
-    /** The hex switch (hex-tiling plan H1); absent: off. */
+    /** The hex switch; absent: off. */
     readonly atmCloudHex?: THREE.IUniform<number>;
-    /** The live switch, lattice and basis (round-3 plan N1); absent: off. */
+    /** The live switch, lattice and basis; absent: off. */
     readonly atmCloudLive?: THREE.IUniform<number>;
     readonly atmCloudLattice?: THREE.IUniform<THREE.Texture | null>;
     readonly atmCloudLiveBasis?: THREE.IUniform<THREE.Vector4[]>;
@@ -258,12 +257,11 @@ export class CloudShadow {
   }
 
   /**
-   * A coverage map and a disc for the shadows (globe volume-cloud plan
-   * 2026-10-05-0016, C3): the shadow falls from the clouds the map gives
-   * (the caller's chunk defining `atmCloudCoverageAt`,
+   * A coverage map and a disc for the shadows: the shadow falls from the clouds
+   * the map gives (the caller's chunk defining `atmCloudCoverageAt`,
    * `cloud-coverage.ts`), faded to clear at the disc around the camera, the
-   * same rule the cloud slab draws by. Both change the shader text, so they
-   * are fixed before the first patched material.
+   * same rule the cloud slab draws by. Both change the shader text, so they are
+   * fixed before the first patched material.
    *
    * @throws RangeError for a chunk without atmCloudCoverageAt, Error after
    *   the first patched material.
@@ -319,9 +317,8 @@ export class CloudShadow {
   }
 
   /**
-   * The disc's centre with `configureMap({ disc: true })` (volume-cloud plan
-   * §15): a world point (x, z), or the camera (null, the default). A
-   * uniform.
+   * The disc's centre with `configureMap({ disc: true })`: a world point (x,
+   * z), or the camera (null, the default). A uniform.
    *
    * @throws RangeError for a centre that is not finite.
    */
@@ -369,10 +366,9 @@ export class CloudShadow {
   }
 
   /**
-   * Patch one lit material; chains its existing onBeforeCompile and names
-   * the patch in the program cache key. Idempotent: ownership is kept in a
-   * WeakMap, not by comparing hooks (a later chaining patch, the haze, wraps
-   * this one; lessons-learned 2026-09-26).
+   * Patch one lit material; chains its existing onBeforeCompile and names the
+   * patch in the program cache key. Idempotent: ownership is kept in a WeakMap,
+   * not by comparing hooks (a later chaining patch, the haze, wraps this one).
    *
    * @throws TypeError for a material without three's light loop, Error for
    *   a material another CloudShadow owns.

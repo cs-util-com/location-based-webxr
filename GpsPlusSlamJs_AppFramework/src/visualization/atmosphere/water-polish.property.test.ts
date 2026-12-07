@@ -103,11 +103,10 @@ describe('water polish twins (properties)', () => {
     );
   });
 
-  // Blending two uncorrelated samples by weights that sum to 1 LOSES
-  // variance (at an even mix the ripples fall to 71 %), which read on the
-  // GPU as calmer water, not less repetition (exploration, 2026-09-28).
-  // The weights' squares sum to 1 instead, so the ripples keep their
-  // strength wherever the mask stands.
+  // Blending two uncorrelated samples by weights that sum to 1 LOSES variance
+  // (at an even mix the ripples fall to 71 %), which read on the GPU as calmer
+  // water, not less repetition. The weights' squares sum to 1 instead, so the
+  // ripples keep their strength wherever the mask stands.
   it('blends the two samples without losing their variance', () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 1, noNaN: true }), (mask) => {

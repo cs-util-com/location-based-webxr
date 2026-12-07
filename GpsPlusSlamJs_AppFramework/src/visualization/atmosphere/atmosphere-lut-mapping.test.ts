@@ -74,7 +74,7 @@ describe('transmittance LUT (Bruneton 2017 mapping)', () => {
   });
 });
 
-describe('sky-view LUT (Hillaire 2020 §5.3, horizon-concentrated latitude)', () => {
+describe('sky-view LUT (Hillaire 2020 section 5.3, horizon-concentrated latitude)', () => {
   const r = GROUND + 0.2;
 
   // The horizon sits exactly at v = 0.5, the boundary between the two middle

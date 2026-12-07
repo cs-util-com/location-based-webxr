@@ -1,6 +1,6 @@
 /**
  * Tests for the CPU fallback sky: the colours a device WITHOUT float render
- * targets gets instead of `SkyAtmosphere` (plan M3).
+ * targets gets instead of `SkyAtmosphere`.
  *
  * Why this file matters: the fallback runs exactly where nothing else can be
  * checked on a GPU (old phones), so its only evidence is here. A fallback that
@@ -112,10 +112,10 @@ describe('fallbackSky', () => {
     ).toThrow(RangeError);
   });
 
-  // WHY (OsmDemo light dialog, plan 2026-09-24-2140): the fallback must
-  // follow the same adaptation as the physical sky, or the dialog's slider
-  // does nothing on a device without float targets. At a low sun (dimmer
-  // than the reference) a lower adaptation lowers the exposure.
+  // WHY (OsmDemo light dialog): the fallback must follow the same adaptation as
+  // the physical sky, or the dialog's slider does nothing on a device without
+  // float targets. At a low sun (dimmer than the reference) a lower adaptation
+  // lowers the exposure.
   it('follows the auto-exposure adaptation', () => {
     const shipped = fallbackSky(sunAt(5), { visibilityKm: 60 });
     const lower = fallbackSky(sunAt(5), {

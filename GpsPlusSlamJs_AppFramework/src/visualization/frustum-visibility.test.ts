@@ -9,14 +9,13 @@ import {
 } from './frustum-visibility.js';
 
 /**
- * Why these tests matter:
- * The `GpsAnchor` `'snap-when-offscreen'` mode (Item 1 of the C# port plan)
- * gates pose commits on whether the anchored object is currently visible to
- * the camera. We want a single tested helper module that exposes three
- * predicates sharing a cached scratch `Frustum`/`Matrix4` so callers doing
- * many checks per frame only rebuild the frustum once. These tests pin
- * down the inside/outside boundary for points, spheres, and objects, plus
- * the documented `frustum?` injection for reusing a cached one.
+ * Why these tests matter: The `GpsAnchor` `'snap-when-offscreen'` mode (ported
+ * from the C# version) gates pose commits on whether the anchored object is
+ * currently visible to the camera. We want a single tested helper module that
+ * exposes three predicates sharing a cached scratch `Frustum`/`Matrix4` so
+ * callers doing many checks per frame only rebuild the frustum once. These
+ * tests pin down the inside/outside boundary for points, spheres, and objects,
+ * plus the documented `frustum?` injection for reusing a cached one.
  */
 
 function makeCamera(): THREE.PerspectiveCamera {

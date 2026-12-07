@@ -11,8 +11,7 @@
  * alignment-frame bug;
  * this helper centralises the conversion behind one tested, well-named seam.
  *
- * Design (see the plan
- * the nue to ar local helper plan):
+ * Design:
  *  - **Takes the explicit alignment matrix array**, NOT `Object3D.worldToLocal`.
  *    `worldToLocal` would read the live, mid-lerp `matrixWorld` and break
  *    replay determinism; the explicit target matrix keeps the result a pure

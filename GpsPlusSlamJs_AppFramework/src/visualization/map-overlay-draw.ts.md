@@ -51,9 +51,7 @@ boolean }`. `showUserPosition` defaults off; `showUserHeading` defaults on,
   zero-size wrapper centred on the dot and is rotated by CSS, so North (0°)
   points up. A `null`/absent/non-finite `userHeadingDeg` yields the dot alone
   (camera near-vertical, or before the first alignment solve). Accuracy circles
-  are stroke-only — see [accuracy-circles.ts.md](accuracy-circles.ts.md). Both
-  belong to Finding 2 / Finding 1 of
-  the map rings transparency and view direction user feedback.
+  are stroke-only; see [accuracy-circles.ts.md](accuracy-circles.ts.md).
 
 ## Examples
 

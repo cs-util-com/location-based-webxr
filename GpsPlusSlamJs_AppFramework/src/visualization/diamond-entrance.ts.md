@@ -2,14 +2,11 @@
 
 - Purpose: the diamond marker's build-up as a pure function of elapsed time,
   mirroring the design system's world-annotation entrance (`.diamond` in
-  `GpsPlusSlamJs_DesignSystem/design.css`: the outline draws over 800 ms,
-  the accent dot pops from 600 to 850 ms, reduced motion is complete at
-  once). It is THE seam between the HUD's clock and whatever draws the
-  marker - `(elapsedMs) → state`, never draw calls - so the canvas drawer,
-  a baked frame behind a progress shader or a sprite sheet can present the
-  same timeline. Plan:
-  the hud diamond entrance animation plan
-  (DEC-E1, §2, M1).
+  `GpsPlusSlamJs_DesignSystem/design.css`: the outline draws over 800 ms, the
+  accent dot pops from 600 to 850 ms, reduced motion is complete at once). It is
+  THE seam between the HUD's clock and whatever draws the marker -
+  `(elapsedMs) → state`, never draw calls - so the canvas drawer, a baked frame
+  behind a progress shader or a sprite sheet can present the same timeline.
 - Public API:
   - `DIAMOND_ENTRANCE` - frozen `{ outlineMs: 800, dotDelayMs: 600, dotMs:
 250, totalMs: 850, dashLength: 180 }`, the CSS tokens `--t-enter × 2`,

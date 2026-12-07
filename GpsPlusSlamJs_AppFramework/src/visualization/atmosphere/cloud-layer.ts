@@ -1,8 +1,7 @@
 /**
- * The cheap 2D cloud layer (plan 2026-09-23-0048, DEC-SKY-6): a seeded,
- * tileable noise texture projected onto a horizontal plane ~2 km up, turned
- * into density by the cloud cover, lit by the sun's transmitted colour in the
- * sky pass, faded out toward the horizon.
+ * The cheap 2D cloud layer: a seeded, tileable noise texture projected onto a
+ * horizontal plane ~2 km up, turned into density by the cloud cover, lit by the
+ * sun's transmitted colour in the sky pass, faded out toward the horizon.
  *
  * WHAT LIVES HERE: the pure parts, tested on the CPU. `cloudDensity` and
  * `cloudHorizonFade` have GLSL twins (`atmCloudDensity`,
@@ -33,7 +32,7 @@ export const CLOUD_TEXTURE_SIZE = 256;
 
 /**
  * The cloud layer's geometry, sampling and lighting constants. The GLSL
- * receives every one of them from here (plan §3: numbers live in TS).
+ * receives every one of them from here, so the numbers live in TS only.
  */
 export const CLOUD_LAYER = {
   altitudeKm: 2,

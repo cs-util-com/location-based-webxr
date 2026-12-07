@@ -13,33 +13,24 @@ must be expressed in the group's local frame by pre-multiplying with
 [`nueToArLocal`](frame-conversions.ts) helper. The component then decides
 when to commit the new pose using a configurable mode flag.
 
-See the alignment-frame bug doc for why the inverse is required and how
-the regression was found:
-the gps anchor alignment frame bug.
-
 This is the JS port of the C# `GpsAnchor` / `GpsAnchorForNonEcsGos`
 sibling pair, merged into one component because in the JS scene-graph
 world they only differ by the steady-state commit policy.
 
-For the design rationale, state machine, threshold formulas, and
-parenting rules see the dedicated port plan:
-the gps anchor port plan.
-
 ## Status
 
-This file currently implements **sub-steps 2 (bootstrap phase),
-3 (steady-state `'snap-every-tick'` + distance-scaled threshold gate),
-4 (`'snap-when-offscreen'` mode gate, with a one-time initial-placement
-exemption for `skipBootstrap` anchors), and 5 (re-bootstrap on external
-move)** of the port plan. Since the anchor set, the
-steady-state commit gate is not its own: the anchor is a position member of
-its `arWorldGroup`'s anchor set ([`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md)),
-which decides when its target lands. Floor-Y correction (sub-step 6) is not
-implemented. The `floorY`, `angleThresholdInDegrees` and
-`heightAboveGround` options that used to be accepted for it were never read
-and were removed 2026-09-04 (simplify loop; a MAJOR by semver, shipped in 1.24.0 - a MINOR by
-owner decision, in lock-step with `gps-plus-slam-js` 1.24.0): an accepted-but-ignored option is a promise the code does not
-keep, and no consumer passed any of the three.
+This file implements **the bootstrap phase, the steady-state `'snap-every-tick'`
+mode with its distance-scaled threshold gate, the `'snap-when-offscreen'` mode
+gate (with a one-time initial-placement exemption for `skipBootstrap` anchors),
+and re-bootstrap on external move**. The steady-state commit gate is not the
+anchor's own: the anchor is a position member of its `arWorldGroup`'s anchor set
+([`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md)), which decides when
+its target lands. Floor-Y correction is not implemented. The `floorY`,
+`angleThresholdInDegrees` and `heightAboveGround` options that used to be
+accepted for it were never read and are gone (a MAJOR by semver, shipped in
+1.24.0 as a MINOR, in lock-step with `gps-plus-slam-js` 1.24.0): an
+accepted-but-ignored option is a promise the code does not keep, and no consumer
+passed any of the three.
 
 ## Public API
 
@@ -168,35 +159,31 @@ object as an `@internal` testing seam in lieu of pumping the global
   `snap-when-offscreen`) decides _when_ a correction lands; the snap decides _how_
   (instantly). A previous per-anchor lerp (`lerpCorrections` /
   `correctionLerpRate`, D1′) was removed once the alignment was applied at
-  `arWorldGroup` — see
-  the gps anchor frame architecture bug and plan.
-- **`snap-when-offscreen` corrections land only out of view, at a release or
-  in a frame-switch window, and the first placement**: a correction above
-  the threshold is pending while any drawable part of the object (its
-  children included) is in view at its current pose, was in view in the
-  previous frame, or would be in view at its target pose; the anchor set
-  commits it once all three are false, so the user never sees a jump. A
-  code-lock release (`requestAnchorRelease('code-lock')`) commits it at once,
-  in view and below the threshold. A frame switch of a bound set (a new
-  frame epoch, or a camera step above 1 m) opens the set's window, in which
-  an above-threshold correction lands in view. The anchor takes no follow
-  phase: while the alignment is immature it defers like any other time. The
-  lone exception is the **one-time
+  `arWorldGroup`.
+- **`snap-when-offscreen` corrections land only out of view, at a release or in
+  a frame-switch window, and the first placement**: a correction above the
+  threshold is pending while any drawable part of the object (its children
+  included) is in view at its current pose, was in view in the previous frame,
+  or would be in view at its target pose; the anchor set commits it once all
+  three are false, so the user never sees a jump. A code-lock release
+  (`requestAnchorRelease('code-lock')`) commits it at once, in view and below
+  the threshold. A frame switch of a bound set (a new frame epoch, or a camera
+  step above 1 m) opens the set's window, in which an above-threshold correction
+  lands in view. The anchor takes no follow phase: while the alignment is
+  immature it defers like any other time. The lone exception is the **one-time
   initial placement** of a `skipBootstrap` anchor: it is `anchored` from frame
   one but its `object3D` sits at the AR origin ("inside the user") until its
   first commit, which must land even on-screen so the marker can leave the
   origin (the AnchorStarter `?show=` reveal). That exemption is consumed by the
   first committed correction and **never re-armed** (a re-bootstrap moves an
-  already-placed object). An object that starts within its threshold (or
-  the set's epsilon) of its first target, such as a cached pose a reload
-  restores, is placed already: the exemption ends at that first step,
-  without a commit, and its first real correction is gated.
-  The earlier **large-jump bypass** (which overrode the
-  frustum gate on a >2°/4 m/20 m alignment-matrix delta) was **removed**: now
-  that the whole frame rides one `arWorldGroup.matrix`, a large jump moves the
-  whole view together, landing in one frame, so a per-anchor on-screen snap only
-  manufactured the AnchorStarter cache-hit hard-jump — see
-  the anchor starter cachehit jump investigation.
+  already-placed object). An object that starts within its threshold (or the
+  set's epsilon) of its first target, such as a cached pose a reload restores,
+  is placed already: the exemption ends at that first step, without a commit,
+  and its first real correction is gated. The earlier **large-jump bypass**
+  (which overrode the frustum gate on a >2°/4 m/20 m alignment-matrix delta) was
+  **removed**: now that the whole frame rides one `arWorldGroup.matrix`, a large
+  jump moves the whole view together, landing in one frame, so a per-anchor
+  on-screen snap only manufactured the AnchorStarter cache-hit hard-jump.
 - **`snap-every-tick` is not gated by the view**: it commits every
   above-threshold correction at once, in view or not, as its name says; the
   anchor set only runs it. A difference within the set's
@@ -244,7 +231,7 @@ jump the world position is the NUE; without a binding the caller's alignment
 is used; nesting is refused in both directions.
 Coverage of `gps-anchor.test.ts`:
 
-- Bootstrap (sub-step 2):
+- Bootstrap:
   - Initial phase + `isFullyAnchored`.
   - `skipBootstrap: true` short-circuit.
   - 1 Hz sampling and median commit at the configured count.
@@ -256,7 +243,7 @@ Coverage of `gps-anchor.test.ts`:
   - Nested-anchor detection throws.
   - Sub-1 `secondsToAccumulateGpsPose` (`0`, `-1`) throws, and the
     failed construction does not leave the object3D registered.
-- Steady state — `'snap-every-tick'` (sub-step 3):
+- Steady state, `'snap-every-tick'` mode:
   - NUE target committed on the first tick after bootstrap.
   - No position writes while still in the bootstrap phase.
   - `setGpsPoint` triggers re-commit past the threshold gate.
@@ -264,14 +251,14 @@ Coverage of `gps-anchor.test.ts`:
   - Distance-scaled threshold: same delta commits up close, skips far
     away.
   - `null` `zeroRef` suppresses the commit.
-- Steady state — `'snap-when-offscreen'` (sub-step 4):
+- Steady state, `'snap-when-offscreen'` mode:
   - On-screen object: no commit even when threshold gate would allow
     — including when a large alignment-matrix jump arrives (regression
     for the AnchorStarter `?show=` cache-hit hard-jump).
   - First commit of a `skipBootstrap` anchor places it even while
     on-screen (the one-time initial-placement exemption).
   - Off-screen object: a later steady-state correction commits.
-- Re-bootstrap on external move (sub-step 5):
+- Re-bootstrap on external move:
   - No position writes while back in bootstrap; resumes with the
     new median target once re-anchored.
   - The on-screen initial-placement exemption is NOT re-armed after a
@@ -298,8 +285,6 @@ Coverage of `gps-anchor.test.ts`:
 
 ## Related docs
 
-- port plan -
-  full design, sub-step list, test matrix.
 - [`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md) - the anchor set
   the anchor joins: view gate, release, window, budget and log.
 - [`ar/anchor-visibility.ts`](../ar/anchor-visibility.ts.md) - the view test

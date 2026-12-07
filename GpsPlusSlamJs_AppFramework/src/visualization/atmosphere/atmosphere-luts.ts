@@ -3,8 +3,7 @@
  * and the readbacks. Deliberately THIN: every decision (when to render what,
  * which scale, what to dispose when) lives in `sky-atmosphere.ts`, which talks
  * to this through the {@link AtmosphereDevice} interface, so that bookkeeping
- * is testable without a GPU (lessons-learned: keep decision logic out of
- * device layers).
+ * is testable without a GPU (decision logic stays out of device layers).
  *
  * WHAT CAN ONLY BE CHECKED IN A BROWSER lives here: shader compilation, render
  * targets, readbacks. The look-dev page's smoke test exercises all of it,
