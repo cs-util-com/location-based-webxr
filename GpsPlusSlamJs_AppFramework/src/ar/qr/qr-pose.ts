@@ -1,5 +1,5 @@
 /**
- * QR pose math, from the QR-code detection & 3D-tracking plan.
+ * QR pose math.
  *
  * Pure, device-free, OpenCV-free transforms shared by every later phase:
  * - object-point builder for a centered planar square (the `solvePnP` model),

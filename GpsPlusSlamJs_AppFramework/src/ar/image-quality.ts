@@ -34,8 +34,7 @@ import { validateOptionFields } from '../utils/validate-option-fields.js';
  * rule (`score < k · median(recent)`) is metric-agnostic, so the same
  * `blurRelativeThreshold` slider drives either. Benchmarked against the
  * hand-labeled recording 2026-07-11 (variance-of-Laplacian best at "clearly
- * blurry vs rest", the energy ratio best at "sharp vs degraded") — see
- * the blur metric toggle plan.
+ * blurry vs rest", the energy ratio best at "sharp vs degraded").
  */
 /**
  * All valid blur-metric ids, the default (VoL) first — and **the source of
@@ -113,8 +112,8 @@ export interface QualityFilterConfig {
  * - **k = 0.8 rejects ~30 % of frames at ~0.98 precision** against the
  *   "degraded vs sharp" boundary — it almost never rejects a sharp frame — and
  *   catches 59 % of the clearly-blurry ones. k = 0.5 (the previous default) was
- *   safer still (precision 1.0) but caught only ~20 %, which the findings doc
- *   describes as fixing "little on its own". Above k ≈ 0.85 precision decays
+ *   safer still (precision 1.0) but caught only ~20 %, too few to
+ *   matter on its own. Above k ≈ 0.85 precision decays
  *   fast, which is why the gate is not pushed further.
  * - **The retry BENEFIT is unmeasured.** A replay only sees frames that were
  *   captured, so "30 % rejected" is known and "the replacement was sharper" is
@@ -172,7 +171,7 @@ export const QUALITY_FILTER_CONSTRAINTS = {
  * a persisted config, not merely a new default for new ones. `blurMetric` is membership-validated against {@link BLUR_METRIC_IDS}
  * with an explicit `'variance-of-laplacian'` fallback, because the field is
  * OPTIONAL — a config predating the metric toggle must resolve to the original
- * behavior (2026-07-12 blur-metric-toggle plan).
+ * behavior.
  */
 export function validateQualityFilterConfig(
   options: Partial<QualityFilterConfig> | null | undefined
@@ -304,8 +303,8 @@ export function meanLuminance(rgba: Uint8Array | Uint8ClampedArray): number {
  * normalized radial frequency ≥ `cutoff` (default 0.3), computed by FFT over
  * the centered largest power-of-two crop (needs ≥ 8×8, else returns 0).
  * In [0, 1]; higher ⇒ sharper. Unlike {@link sharpnessScore} it is invariant
- * to brightness shift AND contrast scale (it is a ratio). Ported from the
- * investigation benchmark (2026-07-12 toggle plan) where it won the
+ * to brightness shift AND contrast scale (it is a ratio). On a
+ * hand-labeled benchmark it won the
  * "sharp vs degraded" boundary (AUC 0.838 vs 0.750).
  *
  * Defensive contract identical to {@link sharpnessScore}: non-integer or

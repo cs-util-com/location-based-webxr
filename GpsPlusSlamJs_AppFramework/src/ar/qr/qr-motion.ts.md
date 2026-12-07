@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The QR motion detector (QR near-frontal pose plan 2026-09-23-2314):
+The QR motion detector:
 per code and INDEPENDENTLY, whether it is being MOVED and whether it is
 being TURNED - four states (still, moving, turning, moving + turning) - so
 the fused QR window keeps today's stability for a still code and follows a

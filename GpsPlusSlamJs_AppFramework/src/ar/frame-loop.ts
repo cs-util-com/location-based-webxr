@@ -5,10 +5,9 @@
  * `runFrameUpdates(dt, elapsed)` once per frame.
  *
  * Plain functions, not a class: there is exactly one frame loop per session
- * and singletons-of-singletons add no value. See
- * `2026-05-13-ecs-migration-plan.md` for the design rationale and the
- * rules new `FrameUpdate` bodies must follow (pure function of `dt` plus
- * selectors; no direct Redux dispatch from inside a tick).
+ * and singletons-of-singletons add no value. New `FrameUpdate` bodies
+ * must be a pure function of `dt` plus selectors, with no direct Redux
+ * dispatch from inside a tick.
  *
  * THE MECHANICS LIVE IN `createIsolatedRegistry`, not here. The snapshot
  * semantics (a register/unregister during a tick defers to the next frame, and

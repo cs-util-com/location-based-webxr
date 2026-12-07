@@ -165,7 +165,7 @@ describe('buildQrGpsVotes', () => {
   // anything but this stamp (the id prefix was the old convention the field
   // replaced). A listener that re-votes on every GPS fix - the Tour Viewer's
   // keep-alive - would otherwise feed on its own votes, and a recording
-  // could not separate the two (authoring plan 2026-09-28-0953).
+  // could not separate the two.
   it('stamps every payload, in every mode, with the synthetic-QR source', () => {
     const modes = [
       buildQrGpsVotes({ qrPoseWorld, sizeM, qrGeo, syntheticAccuracyM }),
@@ -266,7 +266,7 @@ describe('buildQrGpsVotes', () => {
   });
 });
 
-// Why these tests matter (QR-pose plan 2026-08-25):
+// Why these tests matter:
 // the vote geometry becomes rotation-aware, and the equivalence between the
 // legacy headingDeg path and a vertical-poster quaternion is the contract
 // that keeps every existing level file meaning what it always meant. The

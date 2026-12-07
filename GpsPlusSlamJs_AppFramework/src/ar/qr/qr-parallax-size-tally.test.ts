@@ -1,6 +1,5 @@
 /**
- * The parallax size tally and the measured-size offer (QR size consensus
- * plan).
+ * The parallax size tally and the measured-size offer.
  *
  * Why these tests matter: both the QR demo's report and the TourViewer's
  * print check count parallax sizes by ONE rule: a window read while

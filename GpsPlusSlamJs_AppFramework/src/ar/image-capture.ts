@@ -48,7 +48,7 @@ export interface ImageCaptureConfig {
    *  2 = half, 4 = quarter (default: 1). Consumed by the blit pipeline in
    *  `startImageCapture`, not by ImageCaptureManager's timing loop. Folded
    *  into this config so the whole user options section can flow through the
-   *  capture seam as one object (see the field-drop audit). */
+   *  capture seam as one object. */
   resolutionDivisor: number;
   /** Motion gate: skip motion-blurred frames by deferring a due capture until
    *  device motion settles (or `maxWaitMs` elapses). Mirrored in the persisted
@@ -179,8 +179,7 @@ export interface ImageCaptureCallbacks {
    * The manager itself NEVER touches pixels — the off-main-thread guarantee. The
    * callback MUST settle its promise; if it rejects, or does not settle within
    * `captureTimeoutMs`, the manager fails open (saves the frame) so a hung
-   * analyzer cannot deadlock the pipeline. See `image-quality.ts` and
-   * the image quality gate plan.
+   * analyzer cannot deadlock the pipeline. See `image-quality.ts`.
    */
   analyzeFrame?:
     ((frame: CapturedFrame) => Promise<FrameQualityVerdict>) | undefined;

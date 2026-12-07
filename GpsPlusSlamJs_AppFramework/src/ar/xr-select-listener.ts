@@ -1,7 +1,7 @@
 /**
  * Every WebXR `select` (a tap in AR the DOM overlay did not cancel) with
  * where it pointed, for an app that needs taps but no hit-test reticle -
- * the Tour Viewer's visitor tapping a pin (station blocks plan).
+ * the Tour Viewer's visitor tapping a pin.
  * The reticle driver (`hit-test-reticle-driver.ts`) hears its taps the
  * same way and reads the ray with the same `targetRayOf`.
  *

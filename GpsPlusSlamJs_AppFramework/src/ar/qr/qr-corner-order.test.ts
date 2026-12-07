@@ -1,9 +1,8 @@
 /**
- * Canonical corner order from the finder patterns (QR near-frontal pose plan
- * 2026-09-23-2314).
+ * Canonical corner order from the finder patterns.
  *
  * Why these tests matter: the test phone reports QR corners in IMAGE order
- * (QR summary, runs 3-6: shifted in every frame viewed at 90/180/270 deg),
+ * (over several device runs: shifted in every frame viewed at 90/180/270 deg),
  * which turns every solved pose by 90 or 180 deg about the code's normal and
  * no fit check can see it (a square is 4-fold symmetric). The frames here are
  * rendered at known poses with the synthetic renderer, and the detector's
@@ -141,8 +140,8 @@ describe('canonicalizeCorners', () => {
     expectSameCorners(out.corners, rounded(f.truthCorners));
   });
 
-  // Why this test matters: the phone's corners sit ~2 px from zxing's (QR
-  // summary, runs 4-8). The rule copes with 2 px either way on a small
+  // Why this test matters: the phone's corners sit ~2 px from zxing's
+  // (measured over several device runs). The rule copes with 2 px either way on a small
   // code; the opt-in sweep maps where it stops (3 px on codes under 4 px per
   // module), and a relaxed rule that passed a 3 px case measured WORSE across
   // the sweep (fewer confident, two wrong-confident), so it was reverted.

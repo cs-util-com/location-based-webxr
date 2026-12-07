@@ -1,6 +1,6 @@
 /**
  * The chained corner-order memory across its parameters (opt-in, not a
- * gate; QR near-frontal pose plan 2026-09-23-2314).
+ * gate).
  *
  * Run with `QR_SWEEP=1`:
  *   $env:QR_SWEEP='1'; pnpm run test:unit src/ar/qr/qr-corner-order.sweep.test.ts --disable-console-intercept

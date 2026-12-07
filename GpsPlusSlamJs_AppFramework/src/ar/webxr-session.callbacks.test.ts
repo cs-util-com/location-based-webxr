@@ -194,8 +194,7 @@ describe('initAR callbacks.tracking wiring', () => {
     expect(onRecovered).toHaveBeenCalledTimes(1);
   });
 
-  // Why this test matters (2026-07-11-1811-tracking-rebind-dormant-phase-
-  // subscription-followup.md; QR near-frontal pose plan): the
+  // Why this test matters: the
   // recorder swaps its store on every Start Recording. The rebind used to
   // tear the phase subscription down WITHOUT re-subscribing, so for the
   // rest of the session no onLost / onRestarted fired - no restart action

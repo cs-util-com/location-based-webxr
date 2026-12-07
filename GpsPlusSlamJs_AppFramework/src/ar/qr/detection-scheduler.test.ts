@@ -299,7 +299,7 @@ describe('createDetectionScheduler<T> generality', () => {
     expect(locked).toEqual([{ label: 'chair', confidence: 0.9 }]);
   });
 
-  // Why this test matters (QR near-frontal pose plan): an app
+  // Why this test matters: an app
   // ends its AR session while a detection is in flight; after dispose() the
   // late result must reach no callback (a lock would record a dead-frame
   // detection into the next session and pass its gates), and no new frame

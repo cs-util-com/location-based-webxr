@@ -1,5 +1,5 @@
 /**
- * Session-end hook tests (2026-07-04 user feedback).
+ * Session-end hook tests.
  *
  * Why these tests matter:
  * On Android Chrome the system back gesture ends an immersive XRSession

@@ -15,7 +15,7 @@ export const SCENE_NODE = {
   AMBIENT_LIGHT: 'ar-ambient-light',
   /**
    * The AR scene's directional shading light, fixed at (0, 10, 5); the sun
-   * shadow prototype drives it as the sun and restores it (plan 2026-09-23-2343).
+   * shadow prototype drives it as the sun and restores it.
    */
   SUN_LIGHT: 'ar-sun-light',
 } as const;

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Derive-on-read layer for QR detections (recorder live-QR plan: record raw, derive on read).
+Derive-on-read layer for QR detections (record raw, derive on read).
 Given the **raw** detector output per observation, recompute the metric **size** and the
 solved **world pose** on read — so swapping the size/PnP algorithm and re-running a
 recording yields a new result ("record raw, re-test"). Live and replay run the _same_
@@ -13,7 +13,7 @@ functions, differing only in the injected `resolveDepthAt`.
 - `interface RawQrObservation` — `{ text, corners (pixels, TL,TR,BR,BL), cameraPose (raw
 WebXR), projectionMatrix (col-major GL), imageWidth, imageHeight, timestamp, orderSource? }`. The
   authoritative recorded shape; carries **no depth**. `orderSource` (where the
-  corner order came from, QR near-frontal pose plan) lets a replay ignore
+  corner order came from) lets a replay ignore
   native-order frames of an ordered code; absent in recordings made before it.
 - `interface DeriveQrPoseDeps` — `{ resolveDepthAt(timestamp) → QrSizeDepthContext | null,
 solver: SolvePnpSquare, sizeOptions?, maxReprojectionErrorPx? }`.

@@ -1,7 +1,6 @@
 /**
- * QR detection controller — the THIN, geo-less RAW producer (from the
- * recorder live-QR plan, realized as "thin producer + shared derive-on-read
- * consumer").
+ * QR detection controller — the THIN, geo-less RAW producer (a "thin
+ * producer + shared derive-on-read consumer" split).
  *
  * Under the RAW model (record raw, derive on read) the record path collapses to
  * `detect → validateQuad → emit RAW observation`. There is NO size measure and
@@ -60,7 +59,7 @@ export interface QrDetectionControllerDeps {
 export interface QrDetectionController {
   /**
    * Offer the latest captured frame; throttled/coalesced internally. The
-   * record uses the frame's own capture pose and time (QR perf plan).
+   * record uses the frame's own capture pose and time.
    */
   offerFrame(frame: CapturedCameraFrame): void;
   /**
