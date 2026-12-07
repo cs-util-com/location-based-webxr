@@ -174,8 +174,8 @@ describe('coverage: a caster near the user keeps its shadow in the map', () => {
     return true;
   }
 
-  // The prototype's caster: the 1.5 m test pole, a few metres from the user
-  // (plan §7 finding 1). The DEFAULTS must hold at every sun from the
+  // The prototype's caster: the 1.5 m test pole, a few metres from the user.
+  // The DEFAULTS must hold at every sun from the
   // elevation floor up.
   it('holds for the test pole at the defaults, from the elevation floor up', () => {
     for (const el of [SUN_SHADOW.minSunElevationDeg, 20, 40, 70]) {

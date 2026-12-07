@@ -1,5 +1,5 @@
 /**
- * The water polish (round-3 plan 2026-09-27-0532, stream W; DEC-FB3-9): six
+ * The water polish: six
  * cheap shading tricks ON TOP of a wave set, each behind its own switch so
  * each can be judged alone against the unpolished water.
  *

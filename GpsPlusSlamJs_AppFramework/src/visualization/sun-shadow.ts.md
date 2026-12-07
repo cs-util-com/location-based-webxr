@@ -2,18 +2,16 @@
 
 ## Purpose
 
-The three.js half of the sun shadow (AR sun shadow prototype plan
-the ar sun shadow prototype plan,
-§3.2, M2). It drives a caller's `DirectionalLight` as the shadow-casting sun.
+The three.js half of the sun shadow. It drives a caller's `DirectionalLight` as the shadow-casting sun.
 The shadow map is re-rendered only when the pure rig
 ([`sun-shadow-rig.ts.md`](sun-shadow-rig.ts.md)) says so. The look-dev page
-uses it (M2, the S1 cost and look check); OsmDemo AR comes next (M3).
+uses it for the cost and look check, and so does OsmDemo AR.
 
 ## Public API
 
 - `enableSunShadows(renderer)`: `shadowMap.enabled`, PCF. Call it BEFORE
   the first frame that uses shadows. Switching mid-session recompiles every
-  lit material, which is a visible hitch in AR (exploration §5.3).
+  lit material, which is a visible hitch in AR.
 - `createSunShadow({ light, mapSize?, distanceM?, thresholds?, lightFollowsSun? })` returns a
   `SunShadow`. It makes `light` a caster with a manual map (`autoUpdate`
   off) of `mapSize`² texels (default 1024). `RangeError` for a map size that

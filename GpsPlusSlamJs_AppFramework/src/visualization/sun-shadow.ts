@@ -1,9 +1,8 @@
 /**
- * The three.js half of the sun shadow (AR sun shadow prototype plan
- * 2026-09-23-2343, §3.2, M2): drives a caller's `DirectionalLight` as the
- * shadow-casting sun, re-rendering its shadow map only when the pure rig
- * (`sun-shadow-rig.ts`) says so. Used by the look-dev page (M2) and OsmDemo
- * AR (M3).
+ * The three.js half of the sun shadow: drives a caller's `DirectionalLight` as
+ * the shadow-casting sun, re-rendering its shadow map only when the pure rig
+ * (`sun-shadow-rig.ts`) says so. Used by the look-dev page and OsmDemo
+ * AR.
  *
  * @see sun-shadow.ts.md
  */
@@ -82,8 +81,8 @@ export interface SunShadow {
 
 /**
  * Turn the renderer's shadow maps on. Call BEFORE the first frame that uses
- * them: switching mid-session recompiles every lit material (exploration
- * §5.3), a visible hitch in AR. Leaving it on costs nothing per frame while
+ * them: switching mid-session recompiles every lit material, a visible
+ * hitch in AR. Leaving it on costs nothing per frame while
  * no light casts (three skips the pass).
  */
 export function enableSunShadows(renderer: THREE.WebGLRenderer): void {

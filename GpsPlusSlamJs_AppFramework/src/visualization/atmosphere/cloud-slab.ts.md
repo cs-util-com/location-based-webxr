@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The cloud SLAB (plan
-the lookdev fly through cloud layer plan
-§11, amended by the review triage §12): the dome layer's clouds as a thin
+The cloud SLAB: the dome layer's clouds as a thin
 volume between 1.8 and 2.2 km, ray-marched per pixel, a third `cloudMode`
 to A/B against the sheet on the look-dev page. The noise sets each column's
 thickness, so the cover keeps meaning share of sky from the zenith, and a
@@ -25,9 +23,8 @@ it only in `cloudMode: 'slab'`.
   spacing's blend height above the top `uniformBlendM` 25 m, the in-segment
   light's series limit `lightSeriesX` 1e-2, `forwardKnownFactor` 5 (the
   forward glow fades out between 5x the early exit's transmittance and the
-  exit, τ 3.0 to 4.6), and `defaultSteps` 8 (the
-  owner saw no difference worth the cost against 16-32, round-2 plan
-  2026-09-26-2055 M2).
+  exit, τ 3.0 to 4.6), and `defaultSteps` 8 (no
+  difference worth the cost showed against 16-32).
 - `CLOUD_SLAB_STEPS`: the step counts the shader is built for, 8/16/24/32
   (the look-dev page offers 8 only; the others stay as the quality
   reference, 8 against 32 in the tests).
@@ -68,8 +65,8 @@ it only in `cloudMode: 'slab'`.
 - `cloudSlabRenderOrder(y)`: -1 at or below the base, +1 inside and above.
 - `cloudSlabFarWeight(horizontalM, reach = CLOUD_SLAB_REACH)`: the
   reach's far fade, as a weight; `RangeError` for a bad reach.
-- `CLOUD_SLAB_REACH`, `CloudSlabReach` and `assertCloudSlabReach(reach)`
-  (globe volume-cloud plan 2026-10-05-0016 §13, R1): how far out the slab
+- `CLOUD_SLAB_REACH`, `CloudSlabReach` and `assertCloudSlabReach(reach)`:
+  how far out the slab
   draws, `{ farStartM, farEndM }` horizontal from the camera; the default
   is the sheet's far fade (14 to 21 km), which the look-dev page's 30 km
   far plane and the mesh's 24 km radius were sized for. The check throws
@@ -89,8 +86,7 @@ it only in `cloudMode: 'slab'`.
   and viewport.
 - `setCloudSlabSteps(slab, steps)`: the step count, as a define (a new
   program); `RangeError` before any change for a count it is not built for.
-- **The coverage map and the disc** (globe volume-cloud plan
-  2026-10-05-0016, C1), both opt-in by defines, so without them the slab is
+- **The coverage map and the disc**, both opt-in by defines, so without them the slab is
   today's (a test pins the march unchanged under a constant threshold).
   The shared rule, its helpers and its GLSL live in
   [`cloud-coverage.ts.md`](cloud-coverage.ts.md) (the shadow uses the same,
@@ -107,11 +103,11 @@ it only in `cloudMode: 'slab'`.
   - `setCloudSlabRadius(slab, radiusM | null)`: the disc
     (`ATM_CLOUD_DISC`, `atmCoverDiscM`); a new program only when it is
     turned on or off.
-- `setCloudSlabDiscCentre(slab, { x, z } | null)` (volume-cloud plan
-  §15): the disc's centre, a world point or the camera (null, the
+- `setCloudSlabDiscCentre(slab, { x, z } | null)`: the
+  disc's centre, a world point or the camera (null, the
   default); a uniform, read only with the disc on.
-- `setCloudSlabAerial(slab, strength | null)` (globe round-5 plan
-  2026-10-12-0612 C3): how much of the aerial fade applies, the uniform
+- `setCloudSlabAerial(slab, strength | null)`: how
+  much of the aerial fade applies, the uniform
   `atmSlabAerial` (0 none: the clouds at their opacity at any distance; 1,
   the default and null: alpha x exp(-distance / `CLOUD_LAYER.aerialKm`) as
   before). For a page that mixes the slab with another drawer of the same
@@ -124,8 +120,8 @@ it only in `cloudMode: 'slab'`.
   restores the default and the scale 1. A uniform, never a new program.
   The globe lab sets it to the volume's disc; the look-dev page never
   calls it.
-- `setCloudSlabSceneDepth(slab, depth | null)` (globe F2 plan
-  2026-10-03-1922, F2c): the scene's depth texture, or none. With one, the
+- `setCloudSlabSceneDepth(slab, depth | null)`: the
+  scene's depth texture, or none. With one, the
   define `ATM_SLAB_SCENE_DEPTH` ends the march at the scene (its point
   through the same inverse projection as the ray; a depth of 1 is cleared)
   and the depth test is OFF; without one the slab is unchanged. Only the
@@ -155,13 +151,13 @@ it only in `cloudMode: 'slab'`.
 - **Draw order:** -1 from below, +1 from inside and above, one frame late
   (as for the sheet).
 - **The march reads the column at NODES and takes its top as linear
-  between them** (plan 2026-09-26-0549 §2 change 1): per segment the part
+  between them**: per segment the part
   under that top (the secant step), its exact height integral, and the
   light integrated over it in closed form. From above one sun reach per
   slice drew contour layers where a cloud top crossed a slice (the owner's
   report); measured at 8 steps the new march has 4-23x less layer bias than
   the old one from above at steep views; at 16 it stays within 1.15x of the
-  old 16 from below and inside (W2 M1 notes). The gate holds these claims on
+  old 16 from below and inside. The gate holds these claims on
   eight of the 31 measured poses (four of the ten from above, four of the 21
   from below and inside). Whoever changes the march or the slab shader runs
   all 31: `CLOUD_SLAB_FULL_GRID=1 pnpm run test:unit
@@ -194,7 +190,7 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
   column at the threshold is half opaque straight up and opacity rises with
   the noise; the share of columns above one half is the cover. Off zenith
   the path grows as 1/sin(e), so a low view reads cloudier than the sheet
-  at the same cover (plan §12 item 4; physically right).
+  at the same cover (physically right).
 - **The step count does not change a vertical ray's opacity**, because each
   step's optical depth is the exact height integral of its column. The
   drawn alpha carries the far and aerial weights, per sample, so it does
@@ -208,7 +204,7 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
   3-5° up, where the far fade has hidden the clouds, and the horizon
   shimmer read the same to two decimals, so it was not adopted. The slab
   has no domain warp to hoist out of the march.
-- **The noise is read through its footprint** (round-3 plan N1):
+- **The noise is read through its footprint**:
   `atmCloudNoiseFootprint` gets the larger of the pixel's and the step's
   footprint; the tile and hex take it as the level of detail above, the
   live noise fades each octave to its mean by it (`cloud-live-noise.ts`).

@@ -101,7 +101,7 @@ describe('autoExposure', () => {
     );
   });
 
-  // The light dialog (OsmDemo, plan 2026-09-24-2140) tunes the adaptation.
+  // The light dialog (OsmDemo) tunes the adaptation.
   // WHY: the default must be the shipped curve, and a lower adaptation must
   // do what the dialog promises: brighten where the light is above the
   // reference (noon) and darken where it is below (twilight), crossing at

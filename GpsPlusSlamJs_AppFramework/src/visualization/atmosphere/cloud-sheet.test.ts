@@ -34,7 +34,7 @@ describe('CLOUD_SHEET', () => {
   });
 
   // The look-dev scene's tallest content (ridges to 520 m) must stay below
-  // the sheet: the depth test's occlusion rests on it (plan §2).
+  // the sheet: the depth test's occlusion rests on it.
   it('sits well above the look-dev scene', () => {
     expect(CLOUD_SHEET.altitudeM).toBeGreaterThan(2 * 520);
   });

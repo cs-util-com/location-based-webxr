@@ -38,7 +38,7 @@ y)`, `onContextRestored(listener)`, `dispose()`; and two OPTIONAL members
   otherwise it tries `HALF_FLOAT`; `gl.getError()` decides, and a failure
   returns `null` (`readTexel`: NaN). Synchronous GPU stalls, once per sun
   change, never per frame.
-- **The asynchronous read** (globe F2 plan 2026-10-03-1922, F2b): the same
+- **The asynchronous read**: the same
   read types and `gl.getError()` rule, into a `PIXEL_PACK_BUFFER`, then a
   `fenceSync`; `ready()` is `getSyncParameter(SYNC_STATUS) === SIGNALED`, so
   the CPU never waits. `take()` copies the buffer out (`getBufferSubData`)

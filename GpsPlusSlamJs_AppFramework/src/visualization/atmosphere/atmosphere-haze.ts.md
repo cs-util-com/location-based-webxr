@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Sky-matched aerial perspective for three.js's own materials (plan DEC-SKY-5):
+Sky-matched aerial perspective for three.js's own materials:
 distant geometry fades toward the sky's colour in its own view direction,
 with the air's per-channel extinction, replacing the one-colour fog. An
 `onBeforeCompile` patch of three's fog chunks.
@@ -72,16 +72,16 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
   ridge meets the sky above it without a seam. The clamp height
   (`EARTH_ATMOSPHERE.horizonClampDirY`, 0.02) was swept: noon and hazy stay
   within ±15 % of the unclamped horizon; golden-hour anti-sun moves
-  −18 %…+42 %; a taste knob, parked for the owner (plan §13).
+  −18 %…+42 %; a taste knob, not yet tuned.
 - THE HAZE OWNS ITS UNIFORMS. Patched materials capture them for good; an
   atmosphere that is disposed and rebuilt needs only `sync`. (The first
   version borrowed the atmosphere's objects, which a rebuild would have left
   stale in every material.)
 - Mode `'atmosphere'` takes effect only after a `sync` supplied a LUT.
 - SELF-HEALING, because a later plain assignment of `onBeforeCompile`
-  drops the patch (three has one hook slot, so no API can prevent it; plan
-  §5's "an installer run after the haze does not remove it" is met this way
-  instead). The haze records the hook and key it installed; `apply` and
+  drops the patch (three has one hook slot, so no API can prevent it; the
+  rule that an installer run after the haze must not remove it is met this
+  way instead). The haze records the hook and key it installed; `apply` and
   `applyToObject` re-patch a material whose hook was replaced, chaining the
   new hook first and keying the program by the NEW hook's source (the
   haze's old key would otherwise make three reuse the stale program). An

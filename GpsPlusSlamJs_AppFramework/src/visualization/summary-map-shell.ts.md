@@ -40,8 +40,7 @@ forked.
   `fitPoints`), or Leaflet or `drawExtra` throwing all return null; a map
   that failed half way is removed.
 - **View**: without `fitPoints` the map centres on the final raw position
-  (else the final fused one). This is the Recorder's rule (user feedback
-  2026-06-02: fitting far-away prior reference points shrank the walk to a
+  (else the final fused one). This is the Recorder's rule (fitting far-away prior reference points shrank the walk to a
   dot). With `fitPoints` it frames them; that is the Tour Viewer's rule,
   whose codes and pins exist without any walk.
 - `SUMMARY_MAP_FIT_MAX_ZOOM` 18: one code and one pin a metre apart would

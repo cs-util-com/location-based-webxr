@@ -42,7 +42,7 @@ export type OnMesh = (positions: Float32Array, indices: Uint32Array) => void;
 
 /**
  * Timing/size stats for one completed mesh job — the freshness instrumentation
- * for the Phase-2 gate (see the plan's §"Next step"): `durationMs` is the
+ * a field walk reads: `durationMs` is the
  * wall-clock time from posting the job (including packing already done by then)
  * to receiving its geometry, i.e. the occluder's current refresh latency.
  * Failed jobs report nothing (they surface via

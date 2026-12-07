@@ -1,8 +1,7 @@
 /**
  * The ONE persistent-occluder wiring: the RecorderApp's live AR and replay
- * and the Tour Viewer's mesh cursor. Extracted 2026-07-04 in the RecorderApp
- * (code-health plan step 5) from two structurally identical ~40-line blocks;
- * lifted into the framework 2026-10-13 (Tour Viewer polish round M5a)
+ * and the Tour Viewer's mesh cursor. Extracted in the RecorderApp from
+ * two structurally identical ~40-line blocks; lifted into the framework
  * with plain options in place of the recorder's option group and the
  * worker supplied by the app (a `new Worker(new URL(...))` resolves against
  * the app's own source).
@@ -12,10 +11,10 @@
  * worker, and the grid-facing sink — and their teardown: `dispose()` releases
  * mesh + worker and turns the sink callbacks into no-ops, replacing the old
  * per-site "null two module variables and hope every path does it" pattern
- * (the source of several review findings).
+ * (the source of several defects).
  *
  * Meshing policy (unchanged from the two originals):
- * - Flat snapshot (Step 1.3, 2026-07-03 fps plan): cells go to the pack path
+ * - Flat snapshot: cells go to the pack path
  *   as the transferable Int32Array it ships anyway — no tuple intermediate.
  *   Snapshot + getCellPoint stay main-thread; only meshOccupiedCells runs in
  *   the worker, its geometry applied back here.

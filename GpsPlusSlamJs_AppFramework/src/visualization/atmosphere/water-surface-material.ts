@@ -1,6 +1,5 @@
 /**
- * The lightweight water surface (plan 2026-09-23-0048, M4; DEC-SKY-3, the
- * owner's words: "keep the water part very lightweight").
+ * The lightweight water surface.
  *
  * NOT A CUSTOM SHADER. A `MeshPhysicalMaterial` with water's index of
  * refraction (Schlick F0 0.02) gets the sky reflection from
@@ -243,7 +242,7 @@ export interface WaterSurfaceOptions {
   /**
    * GLSL that defines `vec2 waterSlopeAt(vec2 p, float t)` (world x/z in
    * metres, seconds), REPLACING the six built-in waves: the look-dev page's
-   * water candidates (programme plan 2026-09-26-0539, W6). It may declare
+   * water candidates. It may declare
    * its own helpers. Default: the built-in waves, whose TS twins the
    * tests check; a custom slope has no twin here.
    */

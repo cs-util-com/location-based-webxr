@@ -1,6 +1,5 @@
 /**
- * The cloud SHEET (plan 2026-09-24-1010-lookdev-fly-through-cloud-layer-plan,
- * DEC-SUN-16): the dome layer's clouds on a real horizontal plane ~2 km up,
+ * The cloud SHEET: the dome layer's clouds on a real horizontal plane ~2 km up,
  * so a camera can fly up to them, through them, and look down on them.
  *
  * The sheet carries the dome layer's pattern, cover and light (the same GLSL
@@ -118,7 +117,7 @@ void main() {
  * the camera and with horizontal distance (`cloudSheetFade`'s twin), and the
  * dome's aerial fade as alpha. Output like the sky: scene units, clamped,
  * then three's tone mapping and output colour space, so the sheet blends in
- * display space on the canvas (plan §2: soft edges differ slightly from the
+ * display space on the canvas (soft edges differ slightly from the
  * dome's linear mix).
  */
 export const CLOUD_SHEET_FRAGMENT_GLSL = /* glsl */ `

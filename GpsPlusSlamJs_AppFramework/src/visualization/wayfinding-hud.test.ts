@@ -3,11 +3,10 @@
  *
  * Why these tests matter:
  * These port the Prototype-2 `ar-wayfinding-hud.test.js` parity suite
- * (AR_Wayfinding_HUD_Component/Task 2, PR #194) onto the framework API per
- * the wayfinding hud framework graduation plan.
+ * (AR_Wayfinding_HUD_Component/Task 2) onto the framework API.
  * The prototype exposed imperative waypoint mutations (setWaypoints /
  * addWaypoint / removeWaypoint); the framework presenter polls a single
- * `getTargets` callback per frame (plan decision), so the prototype's
+ * `getTargets` callback per frame, so the prototype's
  * state-sync tests are ported as their getter-API equivalents: per-INDEX
  * state, trailing states disposed on shrink, fresh states created on grow.
  * Framework-specific lifecycle (frame-loop registration, session-disposer
@@ -44,8 +43,8 @@ function makeCamera(): THREE.PerspectiveCamera {
   return camera;
 }
 
-/** Normalize plain positions into the `WayfindingTarget` shape the clean-break
- * API takes (2026-07-20 per-target config plan) — tests stay terse. */
+/** Normalize plain positions into the `WayfindingTarget` shape the API
+ * takes, so tests stay terse. */
 function toTargets(
   targets: readonly (THREE.Vector3 | WayfindingTarget)[]
 ): WayfindingTarget[] {
@@ -442,7 +441,7 @@ describe('createWayfindingHud — target-count sync (getter-API port of the prot
   });
 });
 
-describe('createWayfindingHud — per-target configuration (2026-07-20 plan)', () => {
+describe('createWayfindingHud: per-target configuration', () => {
   // The presenter logs consumer bugs through log.error → console.error with
   // the '[WayfindingHud]' prefix; counting those calls asserts the
   // "log ONCE per offending key, never per frame" boundary contract.

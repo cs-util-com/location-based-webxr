@@ -1,7 +1,7 @@
 /**
  * A physically based sky for a three.js scene: the visible sky, the scene's
  * image-based light, the sun's colour, and the horizon colour for fog, all
- * from ONE atmosphere (Hillaire 2020; plan 2026-09-23-0048).
+ * from ONE atmosphere (Hillaire 2020).
  *
  * ONE SCALE FOR EVERYTHING NATURAL. The sky mesh, the baked environment map and
  * the sun light are all expressed in scene units by the same factor:
@@ -195,7 +195,7 @@ export interface SkyAtmosphereOptions {
    * only records the change, and `stepRebuild()`, called once a frame by a
    * page that renders every frame, does at most one stage of the rebuild
    * (the tables, the asynchronous read, the bake), so no frame carries a
-   * whole rebuild (globe F2 plan 2026-10-03-1922, F2b).
+   * whole rebuild.
    */
   readonly rebuild?: 'immediate' | 'staged';
 }
@@ -209,11 +209,10 @@ export type RebuildStage = 'luts' | 'waiting' | 'read' | 'bake' | 'idle';
 
 /**
  * The gain the environment is baked with, divided back out of
- * `scene.environmentIntensity` (real-sun plan 2026-09-23-2149, review
- * finding 6). The bake is exposure-free and sun-relative, and at civil
- * twilight (−6°) its values fall to ~1e-5, below the smallest NORMAL half
- * float (6.1e-5): a GPU may flush the half-float cube to zero there and the
- * dusk scene would get no environment light. A power of two, so the round
+ * `scene.environmentIntensity`. The bake is exposure-free and sun-relative, and
+ * at civil twilight (−6°) its values fall to ~1e-5, below the smallest NORMAL
+ * half float (6.1e-5): a GPU may flush the half-float cube to zero there and
+ * the dusk scene would get no environment light. A power of two, so the round
  * trip is exact; sized in `sky-atmosphere.test.ts` against both ends (the
  * twilight minimum stays normal, the noon Mie glow stays under
  * `ATMOSPHERE_MAX_SCENE_RADIANCE`). Measured there (60 km visibility): the
@@ -246,8 +245,7 @@ function liveBasisVectors(anchor: CloudNoiseAnchor): THREE.Vector4[] {
  * civil-dusk exposure below it, which keeps the exposure bounded (an
  * unguarded blue hour reaches ×5.6e5). It replaced a single illuminance
  * floor of 1e-3, which gave every set sun one exposure (a −3.2° sun's: a
- * −1° sun 3.5× over-exposed, civil dusk ~3 EV too dark; real-sun plan
- * 2026-09-23-2149, review finding 7).
+ * −1° sun 3.5× over-exposed, civil dusk ~3 EV too dark).
  */
 const READBACK_FAILED_MIN_SUN_Y = Math.sin((-6 * Math.PI) / 180);
 
@@ -366,8 +364,8 @@ export class SkyAtmosphere {
     atmCloudHex: { value: 0 },
     /**
      * 1: the live per-octave noise (`configure({ cloudNoise: 'live' })`,
-     * round-3 plan N1), its lattice (made at the first switch to live) and
-     * its per-octave basis (`setCloudNoiseAnchor`).
+     * `cloud-live-noise.ts`), its lattice (made at the first switch to live)
+     * and its per-octave basis (`setCloudNoiseAnchor`).
      */
     atmCloudLive: { value: 0 },
     atmCloudLattice: { value: null as THREE.Texture | null },
@@ -376,7 +374,7 @@ export class SkyAtmosphere {
     },
     /** The octaves' amplitudes (`configure({ cloudNoiseFineGain })`). */
     atmCloudLiveAmp: { value: cloudLiveAmplitudes() },
-    /** The octaves the slab's march reads at most (round-3 plan §19 item 5). */
+    /** The octaves the slab's march reads at most. */
     atmCloudLiveMarchOctaves: { value: CLOUD_LIVE_NOISE.marchOctaves },
     /** The disc's view of the clouds: the real threshold in every mode. */
     atmCloudSunThreshold: this.threshold,
@@ -399,8 +397,7 @@ export class SkyAtmosphere {
   /**
    * The VISIBLE sky's cloud threshold: the real one in dome mode, 2 (clear)
    * in sheet and slab mode, where the sheet or the slab draws the clouds. The bake keeps the real
-   * one either way, so the lighting does not change with the mode (plan
-   * 2026-09-24-1010 §2).
+   * one either way, so the lighting does not change with the mode.
    */
   private readonly visibleCloudThreshold = { value: 2 };
   private mode: CloudMode = 'dome';
@@ -763,7 +760,7 @@ export class SkyAtmosphere {
   setCloudNoiseAnchor(anchor: CloudNoiseAnchor): void {
     // Validates; into a kept array, the vectors written in place (the
     // shadows and every material hold these very objects): a caller sets
-    // the anchor every frame, so nothing is allocated (§19 item 8).
+    // the anchor every frame, so nothing is allocated.
     const basis = cloudLiveBasis(anchor, this.liveOptions, this.liveBasis);
     this.noiseAnchor.originKm[0] = anchor.originKm[0];
     this.noiseAnchor.originKm[1] = anchor.originKm[1];
@@ -917,13 +914,13 @@ export class SkyAtmosphere {
     /** The sun through clouds; the fields not given keep their value. */
     sunThroughClouds?: Partial<SunThroughClouds>;
     /**
-     * The big-shape octave hex-tiled (hex-tiling plan H1): no repeat at
+     * The big-shape octave hex-tiled: no repeat at
      * 24 km. A uniform (no new program), with the hex field's own cover
      * threshold; the bake follows, as for a cover change.
      */
     cloudHex?: boolean;
     /**
-     * Which noise the clouds read (round-3 plan N1): the baked tile (the
+     * Which noise the clouds read: the baked tile (the
      * default), its hex-tiled form, or the live per-octave noise, which
      * never repeats in view (`cloud-live-noise.ts`). A uniform (no new
      * program), each with its own cover threshold; the bake follows. Wins
@@ -931,7 +928,7 @@ export class SkyAtmosphere {
      */
     cloudNoise?: CloudNoiseMode;
     /**
-     * The live noise's fine gain (round-3 plan §19 item 2): the amplitude
+     * The live noise's fine gain: the amplitude
      * ratio from octave 2 on, in (0, 1), 0.5 by default (today's look);
      * higher draws more fine detail at the cloud edges, the spread and the
      * cover kept. A uniform; the bake follows in live mode.
@@ -1157,12 +1154,11 @@ export class SkyAtmosphere {
   }
 
   /**
-   * The scene's depth for the cloud slab (globe F2 plan 2026-10-03-1922,
-   * F2c), or null for none: the slab's march ends at the scene, so a ridge
-   * in front of a cloud hides it and a deck over a valley ends at the
-   * ground (`setCloudSlabSceneDepth`). Kept across modes and handed to a
-   * slab made later; the sheet and the dome have no march and ignore it.
-   * No GPU work.
+   * The scene's depth for the cloud slab, or null for none: the slab's march
+   * ends at the scene, so a ridge in front of a cloud hides it and a deck over
+   * a valley ends at the ground (`setCloudSlabSceneDepth`). Kept across modes
+   * and handed to a slab made later; the sheet and the dome have no march and
+   * ignore it. No GPU work.
    */
   setCloudSceneDepth(depth: THREE.Texture | null): void {
     this.sceneDepth = depth;
@@ -1173,8 +1169,8 @@ export class SkyAtmosphere {
 
   /**
    * A coverage map for the cloud slab, or none (null): the caller's GLSL
-   * defining `float atmCloudCoverageAt(vec2 xz)` and its uniforms (globe
-   * volume-cloud plan 2026-10-05-0016, C1; `setCloudSlabCoverage`). Kept
+   * defining `float atmCloudCoverageAt(vec2 xz)` and its uniforms
+   * (`setCloudSlabCoverage`). Kept
    * across modes and handed to a slab made later; the sheet and the dome
    * ignore it. No GPU work.
    *
@@ -1205,9 +1201,8 @@ export class SkyAtmosphere {
   }
 
   /**
-   * How far out the cloud slab draws (globe volume-cloud plan 2026-10-05-0016
-   * §13, R1; `setCloudSlabReach`), or the default (null). Kept across modes,
-   * like the disc. Validated before it is kept.
+   * How far out the cloud slab draws (`setCloudSlabReach`), or the default
+   * (null). Kept across modes, like the disc. Validated before it is kept.
    *
    * @throws RangeError for a reach that does not fade from 0 <= start < end.
    */
@@ -1220,8 +1215,8 @@ export class SkyAtmosphere {
   }
 
   /**
-   * How much of the cloud slab's aerial fade applies (globe round-5 plan
-   * 2026-10-12-0612 C3; `setCloudSlabAerial`), or all of it (null). Kept
+   * How much of the cloud slab's aerial fade applies
+   * (`setCloudSlabAerial`), or all of it (null). Kept
    * across modes, like the reach. Validated before it is kept.
    *
    * @throws RangeError for a strength outside 0..1.
@@ -1318,9 +1313,9 @@ export class SkyAtmosphere {
   }
 
   /**
-   * The cloud slab's disc centre (globe volume-cloud plan 2026-10-05-0016
-   * §15; `setCloudSlabDiscCentre`): a world point, or the camera (null, the
-   * default). Kept across modes, like the disc. Validated before it is kept.
+   * The cloud slab's disc centre (`setCloudSlabDiscCentre`): a world point, or
+   * the camera (null, the default). Kept across modes, like the disc. Validated
+   * before it is kept.
    *
    * @throws RangeError for a centre that is not finite.
    */

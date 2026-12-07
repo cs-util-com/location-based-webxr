@@ -19,8 +19,8 @@ implementation).
   (`HEX_COVER_THRESHOLDS`, `cloud-hex.ts`), the shader's
   `atmCoverThresholdsHex`: both are carried and the GLSL's
   `atmCloudThresholdAt(xz, threshold, cover, hex)` picks by its fourth
-  argument, so a live hex switch rewrites no table (hex-tiling plan H1).
-  With `'live'` (round-3 plan N1) the live field's
+  argument, so a live hex switch rewrites no table.
+  With `'live'` the live field's
   (`CLOUD_LIVE_COVER_THRESHOLDS`, `cloud-live-noise.ts`), the shader's
   `atmCoverThresholdsLive`. `noise` is a `CloudNoiseSwitch`: a
   `CloudNoiseMode` or the hex switch's boolean (true hex, false the tile).
@@ -36,13 +36,13 @@ implementation).
   (the local cover times `cover`, behind `ATM_CLOUD_COVERAGE`) or
   `threshold`, faded at the disc (`atmCoverDiscM`, behind `ATM_CLOUD_DISC`),
   centred on `atmCoverDiscCentre` (world x, z), or on the camera while its
-  z is 1 (the default; volume-cloud plan §15).
+  z is 1 (the default).
   Without either define it returns `threshold`.
 - `cloudCoverageUniforms()`: the uniforms the chunk declares, neutral (the
   table clear, a 1 m disc following the camera) until set; a fresh object
   each call.
-- `CloudDiscCentre` and `writeCloudDiscCentre(uniform, centre | null)`
-  (§15): writes a world point into the centre uniform, or turns it back to
+- `CloudDiscCentre` and `writeCloudDiscCentre(uniform, centre | null)`:
+  writes a world point into the centre uniform, or turns it back to
   the camera (null), so the slab and the shadow share one rule.
   RangeError for a centre that is not finite.
 - `withCloudCoverage(fragment, glsl)`: the fragment with the caller's chunk

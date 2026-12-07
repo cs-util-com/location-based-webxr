@@ -268,7 +268,7 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Debug styles (2026-07-02 debug-viz-styles plan): `setDebugStyle` composes a
+   * Debug styles: `setDebugStyle` composes a
    * small set of additive skins per style — matcap, depth-shaded (matcap-based
    * material with distance fade + fresnel rim), and a triangle wireframe. Every
    * style must preserve the occlusion invariant: the invisible depth-only mesh
@@ -444,7 +444,7 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Depth-shaded material (2026-07-02 debug-viz-styles plan): the matcap
+   * Depth-shaded material: the matcap
    * material extended via onBeforeCompile with a camera-distance fade (near =
    * bright cyan, far = dark desaturated blue) and a white fresnel rim on
    * silhouettes, so overlapping mesh layers read as separate shells. The GLSL
@@ -557,7 +557,7 @@ describe('OcclusionMesh', () => {
   });
 
   /**
-   * Debug visualization (2026-06-29 testing feedback): when on, a VISIBLE shiny
+   * Debug visualization: when on, a VISIBLE shiny
    * matcap "skin" is added so the operator can judge the meshed surface, while
    * the original invisible depth-only mesh is left untouched — so occlusion is
    * provably unchanged. (A single transparent material would render in three.js's

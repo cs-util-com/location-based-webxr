@@ -1,6 +1,5 @@
 /**
- * Tests for the lightweight water surface (plan 2026-09-23-0048, M4;
- * DEC-SKY-3: "keep the water part very lightweight").
+ * Tests for the lightweight water surface.
  *
  * Why this file matters: water is a mirror of the sky, so its errors show as
  * the SKY looking wrong on it. A surface that tilts on average reflects a
@@ -218,7 +217,7 @@ describe('WaterSurface (the material)', () => {
     ).toThrow(RangeError);
   });
 
-  // "Haze applied like any other material" (plan §4.2): the haze chains after
+  // Haze applied like any other material: the haze chains after
   // the water patch and both survive in one program.
   it('takes the atmosphere haze like any lit material', () => {
     const water = new WaterSurface();
@@ -230,8 +229,8 @@ describe('WaterSurface (the material)', () => {
   });
 });
 
-// WHY (W6 plan, the water candidates, programme plan 2026-09-26-0539): the
-// look-dev page lets the owner rate replacement wave sets on the pond. A
+// WHY (the water candidates): the
+// look-dev page offers replacement wave sets on the pond for rating. A
 // candidate supplies its own `waterSlopeAt`, which must REPLACE the six
 // built-in waves (not add to them), and must get its own shader program:
 // three shares programs between materials whose onBeforeCompile source is

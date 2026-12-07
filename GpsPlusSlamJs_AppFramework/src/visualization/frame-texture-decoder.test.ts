@@ -61,7 +61,7 @@ describe('decodeFrameTexture', () => {
     );
   });
 
-  // Why (D7-resolution, 2026-06-16 user feedback): a divisor > 1 must
+  // Why: a divisor > 1 must
   // re-sample the decoded bitmap to 1/divisor of each dimension before building
   // the texture, cutting per-tile GPU memory. We assert the resize createImage-
   // Bitmap call targets width/height = source / divisor, that the full-res

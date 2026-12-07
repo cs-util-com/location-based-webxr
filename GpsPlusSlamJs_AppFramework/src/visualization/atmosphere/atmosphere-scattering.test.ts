@@ -122,7 +122,7 @@ describe('multiScattering', () => {
   });
 
   // Multiple scattering is what keeps the sky lit after sunset (blue hour).
-  // Measured by a sweep (plan §5; visibility 20/80 km × sun +30°…−9° × view
+  // Measured by a sweep (visibility 20/80 km × sun +30°…−9° × view
   // zenith 0/60/85°): it adds 23–80 % by day and grows to 6–40× at −9°,
   // because single scattering then only reaches the thin upper air the sun
   // still lights directly. The claim tested is that SHAPE: without Ψ,

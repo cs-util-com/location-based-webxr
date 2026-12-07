@@ -1,6 +1,5 @@
 /**
- * AR shadows on the reconstructed room (W4 AR shadows plan 2026-09-26-0549,
- * M3; DEC-W4-1/2, programme DEC-PRG-6): drives one world-fixed casting light
+ * AR shadows on the reconstructed room: drives one world-fixed casting light
  * through the sun-shadow rig and makes the current `OcclusionMesh` receive,
  * AUTOMATICALLY, whenever the renderer's shadow map is on and a light casts.
  *
@@ -14,7 +13,7 @@ import type { ShadowReceiverOptions } from './shadow-receiver.js';
 import { createSunShadow, type SunShadow } from './sun-shadow.js';
 import { SUN_SHADOW, shadowOpacity, type Vec3 } from './sun-shadow-rig.js';
 
-/** Defaults; R and N are provisional until the M2 sweep (plan §6-§7). */
+/** Defaults; R and N are provisional until they are swept. */
 export const AR_SHADOWS = {
   /** Indoor half width R: 5 m gives 0.98 cm texels at N 1024. */
   halfWidthM: 5,

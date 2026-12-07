@@ -2,8 +2,7 @@
 
 ## Purpose
 
-Camera-frustum visibility predicates used by GPS-anchored components (Item 1
-of the csharp features not yet ported notes)
+Camera-frustum visibility predicates used by GPS-anchored components
 and any other caller that needs to know whether a world-space point, sphere,
 or `Object3D` is currently visible to a camera. `GpsAnchor`'s `'snap-when-offscreen'` mode used `isObjectInCameraFrustum`
 until it joined the anchor set (`../ar/deferred-anchors.ts`), whose view

@@ -1,7 +1,7 @@
 /**
  * Property-based tests for the wayfinding HUD presenter's id-keyed state.
  *
- * Why this test matters (2026-07-20 per-target config plan): per-target
+ * Why this test matters: per-target
  * hysteresis state is keyed by `id ?? index`. A consumer may rebuild and
  * reorder its getTargets() result every frame (sorting, filtering upstream,
  * fresh literals per call) — with stable ids the per-target state machine

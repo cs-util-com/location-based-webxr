@@ -2,8 +2,7 @@
  * Wayfinding placement seam — the pure math behind the wayfinding HUD.
  *
  * TypeScript port of the field-validated Prototype-2 `hud-placement.js`
- * (AR_Wayfinding_HUD_Component/Task 2, PR #194), per the graduation plan
- * the wayfinding hud framework graduation plan.
+ * (AR_Wayfinding_HUD_Component/Task 2).
  *
  * Computes, for one target and one camera, a view-model placement
  * (`hidden` | `circle` | `arrow`) on a HUD plane at `hudDistance` in front of
@@ -13,7 +12,7 @@
  *
  * The prototype's `getEvaluationCamera` (renderer.xr sub-camera resolution)
  * is deliberately NOT ported: callers pass the framework's logical
- * `getCamera()` camera instead (mono-camera decision, plan §decisions).
+ * `getCamera()` camera instead.
  */
 
 import * as THREE from 'three';

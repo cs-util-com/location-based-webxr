@@ -62,7 +62,7 @@ describe('addAccuracyCircles', () => {
     expect(circleCalls[0]!.options.radius).toBe(7);
   });
 
-  // Stroke-only contract (Finding 1, 2026-06-28-map-rings-transparency...).
+  // Stroke-only contract.
   // Leaflet composites overlapping semi-transparent SVG fills, so N stacked
   // filled circles reach ~1 - 0.88^N opacity and paint the basemap solid on
   // dense recordings. A fill-free outline never accumulates an opaque interior,

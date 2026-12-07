@@ -267,7 +267,7 @@ describe('LeafletMapOverlay', () => {
     vi.restoreAllMocks();
   });
 
-  describe('F1 viewer-plane invariant (2026-07-04 user feedback)', () => {
+  describe('viewer-plane invariant', () => {
     // Why this test matters: the map plane is parented to the CameraFollower,
     // which follows the camera POSITION but keeps IDENTITY rotation
     // (GPS-world-aligned). Two consequences the defaults must respect:
@@ -281,8 +281,7 @@ describe('LeafletMapOverlay', () => {
     // cannot move. A plane point d metres horizontally behind the camera and
     // |h| below it crosses whenever tan(pitch) < d/|h|, so the achievable
     // guarantee is: no corner crosses at any camera yaw / heading-up yaw for
-    // pitches ≥ the design pitch θ*. See the F1 spec in
-    // the ar clipping planes and lifecycle plan.
+    // pitches ≥ the design pitch θ*.
     it('defaults satisfy |zOff| + s/√2 + lag ≤ |h|·tan(θ*) for θ* = 51°', () => {
       // Follower position-lerp lag while walking (metres, conservative).
       const LAG_MARGIN_M = 0.5;
@@ -936,7 +935,7 @@ describe('LeafletMapOverlay', () => {
 
   describe('ref-point marker prominence (F5-A)', () => {
     /**
-     * Why this test matters (F5-A, 2026-06-16 user feedback): the field tester
+     * Why this test matters: a field tester
      * reported the in-AR minimap "showed the user but not the marker". The
      * markers were rendered but the 12 px dot was too small to notice on the
      * small CSS3D minimap. The marker is now drawn large enough to see; this
@@ -985,7 +984,6 @@ describe('LeafletMapOverlay', () => {
      * Why this test matters:
      * Leaflet divIcon className values that nothing consumes are leaky
      * abstractions — they could collide with host-app CSS rules.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 2 (P5).
      */
     it('divIcon markers do not set hardcoded CSS class names', async () => {
       const { readFileSync } = await import('node:fs');
@@ -1005,7 +1003,6 @@ describe('LeafletMapOverlay', () => {
      * shared `map-overlay-draw` module, so the overlay itself must NOT
      * re-introduce a hardcoded color, and the shared module must use the
      * VIS_COLORS token.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 4 (P6).
      */
     it('user marker uses VIS_COLORS instead of hardcoded color', async () => {
       const { readFileSync } = await import('node:fs');
@@ -1030,7 +1027,6 @@ describe('LeafletMapOverlay', () => {
      * The off-screen Leaflet container should be appended to an optional
      * offscreenRoot element rather than always to document.body. This
      * prevents DOM leakage in multi-instance/shadow-DOM scenarios.
-     * See: 2026-04-01-code-review-dom-hardcoding-audit.md, Finding 10 (P9).
      */
     it('appends off-screen container to offscreenRoot instead of body', () => {
       const customRoot = document.createElement('div');

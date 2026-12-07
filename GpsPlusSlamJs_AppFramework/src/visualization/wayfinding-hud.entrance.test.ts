@@ -9,8 +9,8 @@
  * uploading after it settled, or leaking a texture per target. Each of
  * those is pinned here through the seams the HUD exposes: the per-canvas
  * drawing calls (jsdom has no canvas backend, so a recording context stands
- * in), `entranceStats()` and the handle's lifecycle. DEC-E3 of the plan
- * (replay ONLY on a return through the distance gate) is the one a reviewer would otherwise
+ * in), `entranceStats()` and the handle's lifecycle. The rule "replay ONLY on
+ * a return through the distance gate" is the one a reader would otherwise
  * have to take on faith.
  *
  * @vitest-environment jsdom

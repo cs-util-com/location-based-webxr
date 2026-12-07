@@ -288,7 +288,7 @@ describe('GpsEventVisualizer', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Accuracy-aware raw-GPS ellipsoid (rec31 altitude-drop investigation §3)
+  // Accuracy-aware raw-GPS ellipsoid
   // ---------------------------------------------------------------------------
   // Why these tests matter:
   // - In replay mode we want the yellow sphere to encode GPS 1σ accuracy via
@@ -461,7 +461,7 @@ describe('GpsEventVisualizer', () => {
 
       const raw = findRaw();
       const mat = raw.material as THREE.MeshBasicMaterial;
-      // Picked from plan range 0.12–0.15.
+      // Picked from the range 0.12–0.15.
       expect(mat.opacity).toBeLessThan(0.16);
       expect(mat.opacity).toBeGreaterThan(0.1);
     });
@@ -755,7 +755,7 @@ describe('GpsEventVisualizer', () => {
     });
   });
 
-  describe('getRawMarkerWorldSizes (§3c bbox diagnostic)', () => {
+  describe('getRawMarkerWorldSizes (bbox diagnostic)', () => {
     /**
      * Why these tests matter: a test of accuracy-ellipsoid scaling
      * relies on this accessor to read back the world-space size of each
@@ -826,7 +826,7 @@ describe('GpsEventVisualizer', () => {
   describe('marker transparency', () => {
     /**
      * Why this test matters:
-     * User feedback (2026-01-27): Solid GPS markers obstruct AR camera view.
+     * Solid GPS markers obstruct AR camera view.
      * Markers should be semi-transparent to allow seeing the scene behind them.
      */
     it('creates raw GPS markers with 30% opacity', () => {

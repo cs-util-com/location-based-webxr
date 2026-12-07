@@ -4,8 +4,6 @@
 
 Creates a group of five colored cubes and text labels indicating cardinal directions (N, E, S, W) and Up, following the NUE convention (X=North, Y=Up, Z=East). Provides immediate visual feedback about GPS-world orientation in AR.
 
-Part of **Issue 8** from user feedback.
-
 ## Public API
 
 ### `createGpsCompassCubes(parent): GpsCompassCubes`

@@ -1,9 +1,9 @@
 /**
- * The sun-shadow rig (AR sun shadow prototype plan 2026-09-23-2343, M1):
+ * The sun-shadow rig:
  * where the shadow-casting sun light goes, when its shadow map must be
  * re-rendered, and how dark the shadow is drawn. Pure: no three.js.
  *
- * FRAME-AGNOSTIC (plan review finding 12): every vector is in the CALLER's
+ * FRAME-AGNOSTIC: every vector is in the CALLER's
  * scene frame with y up. The look-dev page passes x east / -z north, AR
  * passes NUE; each call site converts its sun direction.
  *
@@ -13,7 +13,7 @@
 /** A 3-vector in the caller's frame, y up. */
 export type Vec3 = readonly [number, number, number];
 
-/** The rig's defaults (plan §3.1, review findings 5, 10, 13, 14; M1 review). */
+/** The rig's defaults. */
 export const SUN_SHADOW = {
   /** Half the shadow camera's square, metres (R). */
   halfWidthM: 25,
@@ -239,7 +239,7 @@ export function shadowNeedsUpdate(
 
 /**
  * The display-space opacity that shows a shadow of linear transmittance `t`
- * over the camera image (exploration §6.3): `1 - t^(1/2.2)`.
+ * over the camera image: `1 - t^(1/2.2)`.
  *
  * @throws RangeError for `t` outside [0, 1].
  */

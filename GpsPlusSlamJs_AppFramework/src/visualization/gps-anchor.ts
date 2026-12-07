@@ -1,9 +1,8 @@
 /**
  * `createGpsAnchor` — GPS-anchored placement of a single `THREE.Object3D`.
  *
- * See the colocated sidecar (`gps-anchor.ts.md`) and the port plan at
- * the gps anchor port plan
- * for the full design, state machine, and test matrix.
+ * See the colocated sidecar (`gps-anchor.ts.md`) for the full design,
+ * state machine, and test matrix.
  *
  * This file implements sub-steps 2 (bootstrap phase), 3 (steady-state
  * `'snap-every-tick'` + distance-scaled threshold gate), and 4
@@ -420,8 +419,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * per-anchor on-screen snap. The one view-gate exception besides those
    * events is the first placement of a `skipBootstrap` anchor (see
    * `firstCommitPending`), which must escape the origin even while
-   * on-screen. `'snap-every-tick'` is never gated by the view. See
-   * the anchor starter cachehit jump investigation.
+   * on-screen. `'snap-every-tick'` is never gated by the view.
    *
    * Frame note: `arWorldGroup.matrix` carries the alignment target T, which
    * maps **AR-odometry NUE → GPS-world NUE**. `object3D.position` is a
@@ -438,7 +436,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
    * yet from the caller: an AR-local object cannot be placed without
    * knowing the AR↔NUE transform).
    */
-  // E-3 target cache (2026-07-10 quality review): the geo trig + 4×4
+  // Target cache: the geo trig + 4×4
   // inversion below depend only on (zeroRef, alignmentMatrix, gpsPoint) —
   // all ~1 Hz reference identities — yet used to be recomputed every XR
   // frame per anchor. `scratchTarget` keeps the last computed AR-local
@@ -475,7 +473,7 @@ export function createGpsAnchor(options: GpsAnchorOptions): GpsAnchor {
     // into `arWorldGroup`'s AR-local frame. Skip the commit and leave the
     // object at its last local pose until an alignment exists. (Previously
     // this path committed raw NUE, which placed the object in the wrong
-    // frame — see the alignment-frame bug doc referenced above.)
+    // frame.)
     if (currentAlignment === null || currentAlignment === undefined) {
       return null;
     }

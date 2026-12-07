@@ -4,7 +4,7 @@
  * RecorderApp into the framework (Tour Viewer polish round M5a) so
  * the Tour Viewer's mesh cursor and the recorder share it.
  *
- * Why these tests matter (code-health plan step 5): this factory replaced two
+ * Why these tests matter: this factory replaced two
  * structurally identical blocks in main.ts and replay-mode.ts that had drifted
  * once before (they had to be edited in lockstep). The tests pin the policy
  * BOTH sites now share — windowed vs unbounded snapshots, degrade-on-bad-pose,

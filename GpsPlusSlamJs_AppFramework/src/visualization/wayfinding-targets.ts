@@ -22,8 +22,7 @@ const log = createLogger('WayfindingHud');
 
 /**
  * One wayfinding target as returned by `WayfindingHudOptions.getTargets`
- * (2026-07-20 per-target config plan — clean break from the earlier
- * `Vector3[]` contract).
+ * (a clean break from the earlier `Vector3[]` contract).
  */
 export interface WayfindingTarget {
   /**

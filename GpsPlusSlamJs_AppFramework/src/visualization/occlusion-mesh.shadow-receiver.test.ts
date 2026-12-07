@@ -1,6 +1,5 @@
 /**
- * OcclusionMesh as a shadow RECEIVER (W4 AR shadows plan 2026-09-26-0549,
- * M1; the API of §2 as amended by the §6 triage).
+ * OcclusionMesh as a shadow RECEIVER.
  *
  * Why this file matters: in AR the reconstructed room is the only thing a
  * virtual object's shadow can fall on. The receiver is one more skin that
@@ -149,9 +148,9 @@ describe('OcclusionMesh shadow receiver: construction', () => {
 
 describe('OcclusionMesh shadow receiver: casting', () => {
   // three's shadow pass draws every visible mesh with castShadow, whatever
-  // its colorWrite (research §1). The occluder casting would put its own
-  // shadow on the receiver across the whole room (acne, the ridge of M2's
-  // A3). Asserted directly, as the review asked, on every node the occluder
+  // its colorWrite. The occluder casting would put its own
+  // shadow on the receiver across the whole room (acne). Asserted directly,
+  // on every node the occluder
   // adds, in every debug style, with and without a receiver.
   it('never casts from any node it owns, in any style', () => {
     for (const style of OCCLUDER_DEBUG_STYLES) {
@@ -321,8 +320,8 @@ describe('OcclusionMesh shadow receiver: life cycle', () => {
     occluder.dispose();
   });
 
-  // The session off switch hides the receiver without a recompile (review
-  // §6): the ShadowMaterial is cached across null and reused, so switching
+  // The session off switch hides the receiver without a recompile: the
+  // ShadowMaterial is cached across null and reused, so switching
   // back on compiles nothing new. `version` is three's needsUpdate counter.
   it('removes the node on null and reuses the cached material after', () => {
     const parent = new THREE.Group();
@@ -360,11 +359,11 @@ describe('OcclusionMesh shadow receiver: life cycle', () => {
   // Debug styles and the receiver are independent skins: switching styles
   // (which adds and removes the debug skins) never touches the receiver.
   //
-  // Also the evidence behind the r752 field report (2026-09-27: "no shadow
-  // until I switched the shader"): a style switch leaves the receiver's
+  // Also the evidence behind a field report ("no shadow until I switched
+  // the shader"): a style switch leaves the receiver's
   // node, material AND material version alone, so it cannot rebuild the
   // receiver's program, and a stale program cannot be what a skin change
-  // repaired (see the first-load race findings, 2026-09-27).
+  // repaired.
   it('survives every debug style switch unchanged', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent, {

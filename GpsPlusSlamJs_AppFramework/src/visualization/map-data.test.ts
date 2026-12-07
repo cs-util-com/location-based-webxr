@@ -2,12 +2,10 @@
  * Shared `MapData` builder — unit tests (TDD red-first).
  *
  * Why these tests matter: `buildMapData` is the single source of trajectory
- * data for BOTH the live/replay 3D Leaflet overlay and the 2D summary map
- * (decisions D1–D4 in
- * the unified trajectory map user feedback).
+ * data for BOTH the live/replay 3D Leaflet overlay and the 2D summary map.
  * Before this builder existed, the two maps were fed by separate code paths
- * and visibly diverged (feedback Findings 1–2). The defining contract is
- * D2: the fused path is ALWAYS recomputed from the latest alignment matrix
+ * and visibly diverged. The defining contract is
+ * this: the fused path is ALWAYS recomputed from the latest alignment matrix
  * via `computeFusedPath`, never frozen per-event — so the live fused polyline
  * "snaps" as alignment improves, exactly like the summary.
  */
@@ -138,11 +136,10 @@ describe('buildMapData', () => {
   });
 
   describe('userPosition', () => {
-    // Why: 2026-07-06 feedback — the blue live-map dot must track the FUSED
+    // Why: the blue live-map dot must track the FUSED
     // pose whenever an alignment exists; indoors the raw fix freezes while the
     // fused (cyan) path keeps moving. Default chain: explicit (incl. null) →
-    // last fusedPath point → last raw fix → null. See
-    // the recorder live map user dot fused pose user feedback.
+    // last fusedPath point → last raw fix → null.
     it('defaults to the LAST fused-path point when the fused path is non-empty', () => {
       const data = buildMapData({
         rawGpsPath: RAW,

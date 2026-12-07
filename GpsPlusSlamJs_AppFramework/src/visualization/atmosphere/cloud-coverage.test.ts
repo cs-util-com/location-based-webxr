@@ -1,6 +1,5 @@
 /**
- * Tests for the shared coverage map and disc (globe volume-cloud plan
- * 2026-10-05-0016, C1 and C3).
+ * Tests for the shared coverage map and disc.
  *
  * Why this file matters: the globe's clouds are one map; the volume near the
  * camera and its shadow on the ground must both put their clouds where the
@@ -82,8 +81,7 @@ describe('CLOUD_COVERAGE_GLSL', () => {
     expect(g).toContain('uniform float atmCoverThresholds[33];');
     expect(g).toContain('#ifdef ATM_CLOUD_DISC');
     expect(g).toContain('uniform float atmCoverDiscM;');
-    // (The fourth argument, the noise switch: the hex one came with
-    // hex-tiling plan H1, the live one with round-3 plan N1.)
+    // (The fourth argument is the noise switch: tile, hex or live.)
     expect(g).toContain(
       'float atmCloudThresholdAt(vec2 xz, float threshold, float cover, float noise)'
     );
@@ -114,8 +112,8 @@ describe('CLOUD_COVERAGE_GLSL', () => {
   });
 });
 
-// WHY (globe volume-cloud plan 2026-10-05-0016 §15): the owner, looking at
-// the horizon from 24 km, saw the volume only around the camera: the disc
+// WHY: seen from 24 km toward the horizon, the volume showed only around
+// the camera: the disc
 // was centred on it while the view's centre met the deck 130 km ahead. The
 // disc can now be centred anywhere (world x, z), and still follows the
 // camera by default (the look-dev page and every earlier caller).
@@ -130,7 +128,7 @@ describe('the disc centre', () => {
   });
 });
 
-describe('the hex-tiled field’s table (hex-tiling plan H1)', () => {
+describe('the hex-tiled field’s table', () => {
   // WHY (cold review findings 4 and 5): the hex field needs its own
   // thresholds (2.2-3.4 % too much cloud on today's), and a live switch
   // must not rewrite every copy: both tables are carried, the switch picks.
@@ -162,7 +160,7 @@ describe('the hex-tiled field’s table (hex-tiling plan H1)', () => {
   });
 });
 
-describe('the live field’s table (round-3 plan N1)', () => {
+describe('the live field’s table', () => {
   // WHY: the live noise has its own distribution, so its own thresholds
   // (cloud-live-noise.ts); the switch is a uniform, so all three tables
   // are carried and the mode picks one, still one table read a lookup.

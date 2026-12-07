@@ -13,17 +13,9 @@ must be expressed in the group's local frame by pre-multiplying with
 [`nueToArLocal`](frame-conversions.ts) helper. The component then decides
 when to commit the new pose using a configurable mode flag.
 
-See the alignment-frame bug doc for why the inverse is required and how
-the regression was found:
-the gps anchor alignment frame bug.
-
 This is the JS port of the C# `GpsAnchor` / `GpsAnchorForNonEcsGos`
 sibling pair, merged into one component because in the JS scene-graph
 world they only differ by the steady-state commit policy.
-
-For the design rationale, state machine, threshold formulas, and
-parenting rules see the dedicated port plan:
-the gps anchor port plan.
 
 ## Status
 
@@ -31,7 +23,7 @@ This file currently implements **sub-steps 2 (bootstrap phase),
 3 (steady-state `'snap-every-tick'` + distance-scaled threshold gate),
 4 (`'snap-when-offscreen'` mode gate, with a one-time initial-placement
 exemption for `skipBootstrap` anchors), and 5 (re-bootstrap on external
-move)** of the port plan. Since the anchor set, the
+move)** of the port. Since the anchor set, the
 steady-state commit gate is not its own: the anchor is a position member of
 its `arWorldGroup`'s anchor set ([`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md)),
 which decides when its target lands. Floor-Y correction (sub-step 6) is not
@@ -168,8 +160,7 @@ object as an `@internal` testing seam in lieu of pumping the global
   `snap-when-offscreen`) decides _when_ a correction lands; the snap decides _how_
   (instantly). A previous per-anchor lerp (`lerpCorrections` /
   `correctionLerpRate`, D1′) was removed once the alignment was applied at
-  `arWorldGroup` — see
-  the gps anchor frame architecture bug and plan.
+  `arWorldGroup`.
 - **`snap-when-offscreen` corrections land only out of view, at a release or
   in a frame-switch window, and the first placement**: a correction above
   the threshold is pending while any drawable part of the object (its
@@ -195,8 +186,7 @@ object as an `@internal` testing seam in lieu of pumping the global
   frustum gate on a >2°/4 m/20 m alignment-matrix delta) was **removed**: now
   that the whole frame rides one `arWorldGroup.matrix`, a large jump moves the
   whole view together, landing in one frame, so a per-anchor on-screen snap only
-  manufactured the AnchorStarter cache-hit hard-jump — see
-  the anchor starter cachehit jump investigation.
+  manufactured the AnchorStarter cache-hit hard-jump.
 - **`snap-every-tick` is not gated by the view**: it commits every
   above-threshold correction at once, in view or not, as its name says; the
   anchor set only runs it. A difference within the set's
@@ -298,8 +288,6 @@ Coverage of `gps-anchor.test.ts`:
 
 ## Related docs
 
-- port plan -
-  full design, sub-step list, test matrix.
 - [`ar/deferred-anchors.ts`](../ar/deferred-anchors.ts.md) - the anchor set
   the anchor joins: view gate, release, window, budget and log.
 - [`ar/anchor-visibility.ts`](../ar/anchor-visibility.ts.md) - the view test

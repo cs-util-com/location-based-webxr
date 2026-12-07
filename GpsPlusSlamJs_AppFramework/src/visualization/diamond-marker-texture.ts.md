@@ -4,9 +4,7 @@
   design system's diamond at one `DiamondEntranceState` into a canvas that
   a `THREE.CanvasTexture` uploads, so a HUD sprite can show the build-up.
   Geometry is the demo's `wayfinding-diamond.svg` verbatim (the catalog's
-  `.diamond`). Plan:
-  the hud diamond entrance animation plan
-  (M2).
+  `.diamond`).
 - Public API:
   - `createDiamondMarkerTexture({ size?, ink, accent, halo? }) →
 DiamondMarkerTexture` - `size` a positive integer (default 256, the
@@ -41,9 +39,9 @@ DiamondMarkerTexture` - `size` a positive integer (default 256, the
   - A null 2D context (jsdom) is tolerated: the texture exists, `apply`
     returns false, `dispose` is safe - the `text-sprite.ts` contract, and
     what the HUD's jsdom tests rely on.
-  - Cost: the plan's spike measured ≈ 0.04 ms per redraw at 256 px on
-    desktop Chromium (amortised, GPU-accelerated); the Quest number is the
-    owner's on-device read.
+  - Cost: a spike measured ≈ 0.04 ms per redraw at 256 px on
+    desktop Chromium (amortised, GPU-accelerated); the Quest number is read
+    on the device.
 - Example:
 
   ```ts

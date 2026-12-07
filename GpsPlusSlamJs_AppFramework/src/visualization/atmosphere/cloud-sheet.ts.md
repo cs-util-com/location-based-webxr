@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The fly-through cloud SHEET (plan
-the lookdev fly through cloud layer plan,
-owner decision DEC-SUN-16). It puts the dome layer's clouds on real geometry:
+The fly-through cloud SHEET. It puts the dome layer's clouds on real geometry:
 a horizontal disc 2 km up. A camera can then fly up to it, dissolve through
 it, and look down on it, which the sky-dome layer (`cloud-layer.ts`, drawn at
 infinity behind everything) cannot do. `SkyAtmosphere` owns the mesh and adds
@@ -91,7 +89,7 @@ existing callers.
 - **Not modelled:** thickness (flying through is a dissolve, not a
   whiteout). The sky and the haze stay those of the fixed 0.2 km observer,
   so from 3 km the sky above is the ground-level sky. The volume is the
-  plan's conditional M2.
+  cloud slab (`cloud-slab.ts`).
 
 ## Example
 

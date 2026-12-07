@@ -3,15 +3,14 @@
  * children.
  *
  * Framework graduation of the field-validated Prototype-2 `ARWayfindingHUD`
- * (AR_Wayfinding_HUD_Component/Task 2, PR #194), per
- * the wayfinding hud framework graduation plan.
+ * (AR_Wayfinding_HUD_Component/Task 2).
  * Each target gets an arrow/circle indicator pair plus a distance label,
  * driven per frame by the pure placement seam (`wayfinding-placement.ts`).
  *
- * Key deltas vs. the prototype (all recorded in the plan's decisions):
+ * Key deltas vs. the prototype:
  * - Targets come from a single `getTargets()` callback polled each frame —
- *   no imperative setWaypoints/addWaypoint/removeWaypoint API. Since the
- *   2026-07-20 per-target config plan the callback returns
+ *   no imperative setWaypoints/addWaypoint/removeWaypoint API. The
+ *   callback returns
  *   `WayfindingTarget[]` (position + optional id / per-target deadband /
  *   inactive-arrow opt-in); per-target state is keyed by `id ?? index`.
  * - The camera is an explicit required option and is NEVER reparented
@@ -62,8 +61,7 @@ export type { WayfindingTarget } from './wayfinding-targets.js';
  * (`diamond-marker-texture.ts`) from the pure timeline in
  * `diamond-entrance.ts`. Meant alongside `arrowSprite`: with a procedural
  * arrow the scene mixes a Sprite circle and a Mesh arrow. Mutually
- * exclusive with `circleSprite`. Plan:
- * the hud diamond entrance animation plan.
+ * exclusive with `circleSprite`.
  */
 export interface CircleEntranceOptions {
   /** The outline and dot-stroke colour — the sheet's `--ink`. */
@@ -560,7 +558,7 @@ export function createWayfindingHud(
   let circleGeometry: THREE.RingGeometry | null = null;
   let hudMaterial: THREE.MeshBasicMaterial | null = null;
 
-  // Per-target state keyed by `id ?? index` (2026-07-20 plan) — replaces the
+  // Per-target state keyed by `id ?? index`: replaces the
   // earlier grow/shrink array, so state follows ids through reorders.
   const states = new Map<string | number, TargetState>();
 

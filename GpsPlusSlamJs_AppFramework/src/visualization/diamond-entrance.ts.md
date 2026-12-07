@@ -7,9 +7,7 @@
   once). It is THE seam between the HUD's clock and whatever draws the
   marker - `(elapsedMs) → state`, never draw calls - so the canvas drawer,
   a baked frame behind a progress shader or a sprite sheet can present the
-  same timeline. Plan:
-  the hud diamond entrance animation plan
-  (DEC-E1, §2, M1).
+  same timeline.
 - Public API:
   - `DIAMOND_ENTRANCE` - frozen `{ outlineMs: 800, dotDelayMs: 600, dotMs:
 250, totalMs: 850, dashLength: 180 }`, the CSS tokens `--t-enter × 2`,

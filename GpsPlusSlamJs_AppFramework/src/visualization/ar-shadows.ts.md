@@ -1,7 +1,6 @@
 # ar-shadows.ts - AR shadows on the reconstructed room
 
-- Purpose: virtual objects cast shadows onto the real room in AR (W4 AR
-  shadows plan 2026-09-26-0549; DEC-W4-1/2; programme DEC-PRG-6). It drives
+- Purpose: virtual objects cast shadows onto the real room in AR. It drives
   one world-fixed casting light through the sun-shadow rig and makes the
   current `OcclusionMesh` receive, AUTOMATICALLY, whenever the renderer's
   shadow map is on and a light casts. A flat fallback plane receives while
@@ -34,8 +33,8 @@ opacity?, halfWidthM?, mapSize?, dynamicCasters? })` → `ArShadows`:
   - While inactive, the map is not rendered at all.
   - The light must be world-fixed and expressed in the room's frame.
     `SUN_LIGHT` sits in the scene root while the room hangs under
-    `arWorldGroup`, so a heading correction would swing the shadow (W4 plan
-    §8, a frame decision for the PhysicsDemo integration).
+    `arWorldGroup`, so a heading correction would swing the shadow (which
+    frame to use is left to the PhysicsDemo integration).
 - Example:
   `const shadows = createArShadows({ renderer, light, getOccluder: () => view.getOcclusionMesh(), dynamicCasters: true });`
   then `shadows.update({ centre, casterCount: balls.length })` each frame.

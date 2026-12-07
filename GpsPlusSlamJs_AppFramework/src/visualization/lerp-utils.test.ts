@@ -66,7 +66,7 @@ describe('lerp-utils', () => {
     });
   });
 
-  // Why this matters: the heading-up minimap (2026-06-29 plan) interpolates the
+  // Why this matters: the heading-up minimap interpolates the
   // map's yaw toward a ~1 Hz target every frame. A naive numeric lerp would spin
   // the "long way" across the 0°/360° seam (e.g. 350°→10° going down through
   // 180°). lerpAngleDeg must always take the shortest arc and stay in [0, 360).

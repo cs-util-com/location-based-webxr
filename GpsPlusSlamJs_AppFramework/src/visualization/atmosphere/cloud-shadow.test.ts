@@ -1,6 +1,5 @@
 /**
- * Tests for the cloud shadow patch (round-3 plan 2026-09-27-0532, stream D;
- * DEC-FB3-7).
+ * Tests for the cloud shadow patch.
  *
  * Why this file matters: the patch is injected into three.js's OWN lit
  * programs, where every failure is silent: a lost anchor leaves the scene
@@ -127,9 +126,8 @@ describe('CloudShadow.apply', () => {
   });
 
   // The haze chains on top by design (it is applied last), and it wraps this
-  // hook, so the ownership check must not compare hooks (lessons-learned,
-  // the contact crease): a re-apply after the haze is a no-op. In either
-  // order each patch's text appears exactly once.
+  // hook, so the ownership check must not compare hooks: a re-apply after the
+  // haze is a no-op. In either order each patch's text appears exactly once.
   it.each(['shadow first', 'haze first'] as const)(
     'composes with the haze (%s), each text once',
     (order) => {
@@ -296,7 +294,7 @@ describe('CloudShadow uniforms', () => {
   });
 });
 
-describe('CloudShadow with a coverage map, a disc and a lift (globe volume-cloud plan 2026-10-05-0016, C3)', () => {
+describe('CloudShadow with a coverage map, a disc and a lift', () => {
   const chunk = {
     glsl: 'uniform float uFlat;\nfloat atmCloudCoverageAt(vec2 xz) { return uFlat; }',
     uniforms: { uFlat: { value: 0.5 } },
@@ -346,7 +344,7 @@ describe('CloudShadow with a coverage map, a disc and a lift (globe volume-cloud
     expect(u['atmCoverDiscM']!.value).toBe(20_000);
     expect(u['atmShadowCover']!.value).toBe(0.5);
     expect(() => shadow.setDiscRadiusM(0)).toThrow(RangeError);
-    // The disc's centre (volume-cloud plan §15): a world point, or the camera.
+    // The disc's centre: a world point, or the camera.
     const centre = u['atmCoverDiscCentre']!.value as THREE.Vector3;
     shadow.setDiscCentre({ x: 5_000, z: 7_000 });
     expect(centre.toArray()).toEqual([5_000, 7_000, 0]);
@@ -371,7 +369,7 @@ describe('CloudShadow with a coverage map, a disc and a lift (globe volume-cloud
   });
 });
 
-describe('CloudShadow with the hex-tiled clouds (hex-tiling plan H1)', () => {
+describe('CloudShadow with the hex-tiled clouds', () => {
   // WHY: the shadow is the shadow of the clouds the sky draws, so it reads
   // the same hex-tiled field: the switch is copied at sync (as the cover's
   // threshold is), and the map's table comes in both versions.
@@ -408,7 +406,7 @@ describe('CloudShadow with the hex-tiled clouds (hex-tiling plan H1)', () => {
   });
 });
 
-describe('CloudShadow with the live noise (round-3 plan N1)', () => {
+describe('CloudShadow with the live noise', () => {
   // WHY: the shadow is the shadow of the clouds the sky draws, so with the
   // live noise on it reads the same live field: the switch and the lattice
   // are copied at sync (as the hex switch), and the per-octave basis is the
@@ -431,7 +429,7 @@ describe('CloudShadow with the live noise (round-3 plan N1)', () => {
       },
     };
     shadow.sync(source);
-    // The amplitudes are the sky's object too (the fine gain, §19 item 2).
+    // The amplitudes are the sky's object too (the fine gain).
     expect(shadow.uniforms.atmShadowCloudLiveAmp.value).toBe(
       source.cloudUniforms.atmCloudLiveAmp.value
     );

@@ -79,7 +79,4 @@
 - **Related:** `alignment-lerper.ts` (a smoothing primitive for apps that
   drive their own group; not used here),
   `ar/session-disposers.ts` (the teardown registry this binds to),
-  `gps-anchor.ts` (anchors ride this alignment), the plan at
-  the gps anchor frame architecture bug and plan
-  (Slice 2 / Bug A), and the disposal plan at
-  the arworldgroup alignment session scoped disposal notes.
+  and `gps-anchor.ts` (anchors ride this alignment).

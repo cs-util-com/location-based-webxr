@@ -255,7 +255,7 @@ describe('OccluderMeshDriver', () => {
   });
 
   it('reports a sync-path consumer onMesh throw via onError instead of swallowing it', () => {
-    // Why this test matters (code-health plan step 2): on the worker path a
+    // Why this test matters: on the worker path a
     // throwing onMesh at least surfaces as an uncaught error from
     // Worker.onmessage; on the SYNC path the throw was caught by post()'s
     // guard, hit failInFlight's stale check (handleResponse's finally had

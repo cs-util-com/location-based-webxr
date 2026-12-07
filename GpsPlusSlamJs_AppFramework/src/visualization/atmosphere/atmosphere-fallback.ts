@@ -1,5 +1,5 @@
 /**
- * The CPU fallback sky (plan M3): the colours a device WITHOUT float render
+ * The CPU fallback sky: the colours a device WITHOUT float render
  * targets gets instead of `SkyAtmosphere` — a zenith, a horizon, a lit-ground
  * colour, the sun light and the exposure, all from the same physical model
  * and on the same scale, so a caller can paint a background, a fog colour and

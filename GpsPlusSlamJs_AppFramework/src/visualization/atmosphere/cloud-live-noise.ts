@@ -1,9 +1,9 @@
 /**
- * The clouds' noise evaluated live, per octave (round-3 plan 2026-10-08-2345,
- * N1, DEC-R3-4): the value-noise fBm the baked 24 km tile holds, but each
- * octave with its own rotation, a slightly irrational lacunarity and its own
- * anchor, its lattice values from a 1,024^2 byte texture. Nothing repeats
- * within thousands of kilometres, so the owner's "carpet tiles" cannot show.
+ * The clouds' noise evaluated live, per octave: the value-noise fBm the baked
+ * 24 km tile holds, but each octave with its own rotation, a slightly
+ * irrational lacunarity and its own anchor, its lattice values from a 1,024^2
+ * byte texture. Nothing repeats within thousands of kilometres, so the reported
+ * "carpet tiles" cannot show.
  *
  * WHAT LIVES HERE: the constants, the lattice, the per-octave basis (the
  * anchoring, in float64), the CPU twin of the shader (`cloudLiveSample`), the
@@ -72,7 +72,7 @@ export const CLOUD_LIVE_NOISE = {
   /**
    * The anti-aliasing fade: an octave is whole while the footprint is at most
    * `aaStartRatio` of its cell and gone (its mean) from `aaEndRatio`
-   * cells. 4, not 1 (the N1 milestone review, round-3 plan §19 item 1):
+   * cells. 4, not 1:
    * swept 1 / 2 / 3 / 4 with the spread kept, the cover drawn holds to a
    * footprint of `aaEndRatio` base cells (6 / 12 / 18 / 24 km, at most
    * 0.02 off to 16 km at 4) and 4 has the least difference from the
@@ -94,7 +94,7 @@ export const CLOUD_LIVE_NOISE = {
   restoreSpread: true,
   maxSpreadGain: 4,
   /**
-   * The octaves the slab's march reads at most (round-3 plan §19 item 5):
+   * The octaves the slab's march reads at most:
    * the two finest (cells of 176 and 84 m) carry 0.09 % of the variance
    * but cost 7 % of the live volume pass (measured on SwiftShader, one page
    * load, the pass alone: the tile 722 ms, live with 7 octaves 802, with 5
@@ -362,8 +362,8 @@ export function cloudLiveBasis(
       `the noise anchor must be finite, got ${px}, ${py}, ${rot}`
     );
   }
-  // The cached octaves, written into `out`: no allocation a frame (§19
-  // item 8; a caller writes the anchor every frame).
+  // The cached octaves, written into `out`: no allocation a frame (a
+  // caller writes the anchor every frame).
   const { o, octaves } = resolvedField(options);
   const size = o.latticeSize;
   out.length = 4 * octaves.length;
@@ -598,7 +598,7 @@ export function liveCloudThreshold(cover: number): number {
 /**
  * The default lattice as a texture: one red byte a texel, repeating, linear
  * and without mipmaps (the shader reads it at level 0 and anti-aliases by
- * fading its octaves, plan §10 item 5).
+ * fading its octaves).
  */
 export function createCloudLiveLatticeTexture(): THREE.DataTexture {
   const size = CLOUD_LIVE_NOISE.latticeSize;

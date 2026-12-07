@@ -1,7 +1,5 @@
 /**
- * The AR shadows orchestrator's contract (W4 AR shadows plan
- * 2026-09-26-0549, M1 contract for the M3 module; DEC-W4-1/2, programme
- * DEC-PRG-6).
+ * The AR shadows orchestrator's contract.
  *
  * Why this file matters: reception is AUTOMATIC. The occlusion mesh receives
  * whenever the renderer's shadow map is on and a light casts, with no
@@ -193,7 +191,7 @@ describe('createArShadows: reception follows the rule', () => {
 });
 
 describe('createArShadows: the session off switch', () => {
-  // Review §6: off is `shadow.intensity = 0` plus a hidden receiver, never
+  // Off is `shadow.intensity = 0` plus a hidden receiver, never
   // `castShadow = false` (which changes the light hash and recompiles every
   // lit material). The receiver's material survives and is reused.
   it('switches off and on without touching castShadow or the material', () => {
@@ -285,7 +283,7 @@ describe('createArShadows: the shadow map cost', () => {
     shadows.dispose();
   });
 
-  // Plan §2: a remesh never re-renders the map (the mesh only receives).
+  // A remesh never re-renders the map (the mesh only receives).
   it('does not re-render the map for a remesh', () => {
     const parent = new THREE.Group();
     const occluder = new OcclusionMesh(parent);
@@ -361,7 +359,7 @@ describe('createArShadows: the shadow map cost', () => {
 });
 
 describe('createArShadows: the world-fixed light', () => {
-  // Review §6: the light keeps the direction it was found with; the shadow
+  // The light keeps the direction it was found with; the shadow
   // square follows the user, the direction never does (a camera-following
   // light swims and re-renders the map on every head turn).
   it('keeps the found direction while the square follows the user', () => {
@@ -395,7 +393,7 @@ describe('createArShadows: the world-fixed light', () => {
 });
 
 describe('createArShadows: the fallback plane', () => {
-  // Plan §2: the mesh receives when it has triangles, otherwise the flat
+  // The mesh receives when it has triangles, otherwise the flat
   // plane; never both, which would darken twice.
   it('shows the plane only while the mesh is empty', () => {
     const parent = new THREE.Group();

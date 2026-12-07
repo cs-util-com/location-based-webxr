@@ -31,18 +31,18 @@ fragment shaders, and the visible sky's vertex/fragment pair.
   fly-through sheet (`cloud-sheet.ts`) and the slab (`cloud-slab.ts`), so
   all three draw one pattern, cover and light. With the uniform
   `atmCloudHex` at 1 both reads take the first octave hex-tiled
-  (`CLOUD_HEX_GLSL`, included here; hex-tiling plan H1): `atmCloudNoise`
+  (`CLOUD_HEX_GLSL`, included here): `atmCloudNoise`
   through `atmCloudHexGrad` with the continuous uv's `dFdx`/`dFdy` (the
   cells' offsets jump at their edges, so implicit derivatives drew the
   lattice), `atmCloudNoiseLod` through `atmCloudHexLod`; the mean is
   `ATM_CLOUD_MEAN` (`CLOUD_HEX.textureMean`, the default texture's).
-  With the uniform `atmCloudLive` at 1 (round-3 plan N1; it wins over
+  With the uniform `atmCloudLive` at 1 (it wins over
   `atmCloudHex`) every read returns early with the live per-octave noise
   (`CLOUD_LIVE_NOISE_GLSL`, included here, `cloud-live-noise.ts`): from
   the lattice `atmCloudLattice`, the per-octave basis
   `atmCloudLiveBasis[7]` (the anchoring) and the amplitudes
   `atmCloudLiveAmp[7]` (the fine gain); the slab's footprint read takes at
-  most `atmCloudLiveMarchOctaves` octaves (5, round-3 plan §19 item 5),
+  most `atmCloudLiveMarchOctaves` octaves (5),
   every other read all 7, at the local point
   (uv - `atmCloudOffset`) x the tile. Its footprint: from the uv's screen
   derivatives in `atmCloudNoise`; exp2(lod) texels in `atmCloudNoiseLod`
@@ -67,7 +67,7 @@ fragment shaders, and the visible sky's vertex/fragment pair.
   cover arrives as the uniform `atmCloudThreshold`). With
   `atmCloudForward.x + .y > 0` the dome adds the forward glow through the column
   along the view, faded like its cloud (horizon fade × aerial).
-- The sun through clouds (round-3 plan 2026-09-27-0532, DEC-FB3-6): the
+- The sun through clouds: the
   disc is multiplied by `atmCloudDiscTransmittance(dir)` = e^(-k·τ·drawn),
   τ the column along the view read at its crossing of the 2 km middle, from
   the origin (`atmCloudAnchored` 0, the camera-centred dome) or from the

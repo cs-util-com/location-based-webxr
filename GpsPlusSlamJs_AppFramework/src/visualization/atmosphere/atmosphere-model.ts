@@ -10,15 +10,14 @@
  * - **The sun's colour is needed on the CPU**, for a `DirectionalLight`. It
  *   must be the same transmittance the sky shows, or the highlights would
  *   disagree with the sunset behind them.
- * - **Shaders fail silently** (lessons-learned: a compile error only logs).
+ * - **Shaders fail silently** (a compile error only logs).
  *   These functions are the oracle the look-dev page's parity readback
  *   compares the GPU against.
  *
  * THE MODEL is Hillaire 2020 ("A Scalable and Production Ready Sky and
  * Atmosphere Rendering Technique", Table 1) over Bruneton & Neyret 2008's
  * planet geometry: Rayleigh and Mie layers with exponential density, an ozone
- * layer with a tent profile. Implemented from the papers; no third-party code
- * (plan DEC-SKY-1).
+ * layer with a tent profile. Implemented from the papers; no third-party code.
  *
  * UNITS: kilometres for every length, per-kilometre for every coefficient.
  * Positions are radii from the planet's centre, directions are the cosine of

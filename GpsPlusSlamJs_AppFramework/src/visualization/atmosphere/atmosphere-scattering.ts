@@ -1,7 +1,7 @@
 /**
  * The CPU twin of the atmosphere's scattering passes: phase functions, the
- * multi-scattering term Ψ (Hillaire 2020 §5.5) and the sky march that fills
- * the sky-view LUT (§5.3).
+ * multi-scattering term Ψ (Hillaire 2020, section 5.5) and the sky march that
+ * fills the sky-view LUT (section 5.3).
  *
  * WHAT IT IS FOR. Not for rendering: the GPU does that from
  * `atmosphere-glsl.ts`, which mirrors these functions line for line. This
@@ -88,7 +88,7 @@ export interface MultiScattering {
 }
 
 /**
- * One multi-scattering LUT texel (Hillaire 2020 §5.5).
+ * One multi-scattering LUT texel (Hillaire 2020, section 5.5).
  *
  * From a point at radius `r`, march `sqrtDirections²` directions spread
  * uniformly over the sphere, accumulating the second-order luminance L2
@@ -182,7 +182,7 @@ export function multiScattering(
 
 /**
  * Sky radiance seen from radius `r` in a view direction, for a unit sun
- * (the sky-view LUT's content, Hillaire 2020 §5.3).
+ * (the sky-view LUT's content, Hillaire 2020, section 5.3).
  *
  * Marches to the top of the atmosphere, or to the ground below the horizon,
  * where the lit ground's own radiance is added (albedo / π). Steps use the

@@ -18,9 +18,7 @@
  * through the poses in between. An app that wants smoothing adds it above
  * this layer.
  *
- * See
- * the gps anchor frame architecture bug and plan
- * (Slice 2 / Bug A) and the colocated sidecar.
+ * See the colocated sidecar.
  */
 import type * as THREE from 'three';
 import { registerFrameUpdate } from '../ar/frame-loop.js';
@@ -72,8 +70,7 @@ export interface ArWorldGroupAlignmentHandle {
  * while a prior session is live, every restart passes through that flush. The
  * handle is still returned for callers that want to stop alignment mid-session,
  * and is idempotent + self-deregistering so a manual `dispose()` and the
- * teardown flush never double-run. See
- * the arworldgroup alignment session scoped disposal notes.
+ * teardown flush never double-run.
  *
  * Double-drive is still the caller's concern: the recorder owns its own lerper
  * and must NOT also call this (two drivers would fight over the same group). It does not
