@@ -179,6 +179,22 @@ describe('exposureGain', () => {
   });
 });
 
+describe('registerFrame on images smaller than 8 px', () => {
+  // Why this test matters: on an image under 8 px the window shrinks below
+  // 8, and the refinement handed that shrunken window to exposureGain,
+  // which refuses it, so a registration with minPeak 0 threw instead of
+  // placing the frame.
+  it('registers two textured 4 x 4 images without a throw', () => {
+    const ref = renderTexture(4, 4, ID);
+    const frame = renderTexture(4, 4, { dx: 0.3, dy: -0.2, rotationRad: 0 });
+    const r = registerFrame(ref, frame, null, { minPeak: 0 });
+    expect(r.method).toBe('image');
+    expect(
+      [r.transform.dx, r.transform.dy, r.gain].every(Number.isFinite)
+    ).toBe(true);
+  });
+});
+
 describe('registerFrame window size', () => {
   // Why this test matters: a NaN, zero or negative window would crop an
   // empty or nonsense window, and the merge would place frames from it

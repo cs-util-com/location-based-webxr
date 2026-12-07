@@ -87,7 +87,8 @@ export interface MergeBurstResult {
 /**
  * Rank frames by sharpness: the sharpest is the reference, the sharpest
  * `max(1, round(keepFraction * n))` are kept. A non-finite score ranks
- * last. Throws `RangeError` for an empty list.
+ * last. Throws `RangeError` for an empty list or a `keepFraction` outside
+ * (0, 1].
  */
 export function selectBurstFrames(
   sharpness: readonly number[],
@@ -95,6 +96,11 @@ export function selectBurstFrames(
 ): { reference: number; kept: number[] } {
   if (sharpness.length === 0) {
     throw new RangeError('selectBurstFrames: no frames');
+  }
+  if (!(keepFraction > 0 && keepFraction <= 1)) {
+    throw new RangeError(
+      `selectBurstFrames: keepFraction must be in (0, 1], got ${keepFraction}`
+    );
   }
   const score = (i: number) => {
     const s = sharpness[i]!;

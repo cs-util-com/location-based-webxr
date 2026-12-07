@@ -13,7 +13,8 @@ alone. The measured answer is in the findings doc next to the plan.
 - `selectBurstFrames(sharpness, keepFraction)` returns
   `{ reference, kept }`: the sharpest frame and the sharpest
   `max(1, round(keepFraction * n))` frames, sharpest first; non-finite
-  scores rank last; `RangeError` for an empty list.
+  scores rank last; `RangeError` for an empty list or a `keepFraction`
+  outside (0, 1] (NaN included), as `mergeBurst` refuses it.
 - `mergeBurst(frames, options)` returns
   `{ image, reference, kept, sharpness, frames, timingsMs }`.
   - `frames`: `{ image, seed? }[]`, one or three channels, one size;
@@ -67,7 +68,8 @@ alone. The measured answer is in the findings doc next to the plan.
 
 ## Tests
 
-- `burst-pipeline.test.ts` - selection order, more than 4 dB over the best
+- `burst-pipeline.test.ts` - selection order, the refused keep fractions,
+  more than 4 dB over the best
   single frame on 8 noisy frames, the sharp frame chosen as reference, the
   per-frame method of each registration mode, frames without a seed,
   injected-clock timings, channels and size, the error cases.
