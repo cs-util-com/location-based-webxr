@@ -55,10 +55,10 @@ the tour desktop editor and scan data design
     delete, undo and redo is backed up through (`editor-draft.ts`): the
     four `DraftObjectWrites`, whose delete sequence is `draft-actions.ts`'s
     as the phone runs it, plus `saveSettings` for the tour-level settings
-    (QR-first M1b-2) and the optional `settingsUnsaved` (a refused
-    settings write is written again at the next edit). The draft follows
-    the document's STATE, not the gesture: a listener on the store's `listenToDocument` runs
-    `followDocument` (`../tour-document-draft.ts`) after each edit, undo,
+    and the optional `settingsUnsaved` (a refused settings write is
+    written again at the next edit). The draft follows the document's
+    STATE, not the gesture: a listener on the store's `listenToDocument`
+    runs `followDocument` (`../tour-document-draft.ts`) after each edit, undo,
     redo or restore - per id whose standing against the saved file
     changed, the record, its tombstone, or their removal, and the settings
     record when it changed.

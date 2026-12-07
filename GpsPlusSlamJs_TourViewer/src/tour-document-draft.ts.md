@@ -151,7 +151,7 @@ const stop = store.listenToDocument({
   a redo of that delete (its tombstone written again, L1), a new object's
   undo (no tombstone), a photo's picture,
   the settings record with and without details, the station poses once a
-  station moved (review #1), the record written again by an edit that
+  station moved, the record written again by an edit that
   leaves it unchanged while `settingsUnsaved` says its last write did not
   land (and not when it landed or the draft has no such method), nothing
   for a save landing
