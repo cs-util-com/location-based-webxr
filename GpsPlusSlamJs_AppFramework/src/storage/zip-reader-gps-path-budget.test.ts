@@ -7,11 +7,12 @@
  * picker's GPS path read starts to return `[]`. These tests measure the
  * action bytes per hour from actions serialised as the Recorder writes
  * them (`JSON.stringify(packDepthAction(action))`, one stored entry each),
- * confirm on a zipped minute that those are the bytes the read inflates,
- * and pin the lengths `zip-reader.ts.md` states, swept over the depth
- * settings the Recorder allows.
+ * confirm on a zipped minute that those are the bytes the read charges
+ * to its budget, and pin the lengths `zip-reader.ts.md` states, swept over
+ * the depth settings the Recorder allows.
  *
- * The rates the estimate rests on: one GPS fix a second, an image every
+ * The rates the estimate rests on: one GPS fix a second (with the
+ * orientation sensor's reading, as on Chrome for Android), an image every
  * 2 s (the Recorder's default; each writes one `gpsData/add2dImage`
  * action), and a depth sample every `DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS`
  * on a `DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE` grid with colour, packed.
@@ -20,13 +21,20 @@
  */
 
 import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
-import { describe, expect, it } from 'vitest';
+import type {
+  Add2dImagePayload,
+  Matrix4,
+  RecordGpsEventPayload,
+} from 'gps-plus-slam-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE,
   DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS,
 } from '../ar/depth-sampler';
+import type { DepthPoint, DepthSample } from '../types/ar-types';
 import { DEFAULT_ARCHIVE_LIMITS, totalBytesAllowance } from './archive-limits';
+import { DecompressionBudget } from './capped-zip-entries';
 import {
   DEPTH_SAMPLE_ACTION_TYPE,
   packDepthAction,
@@ -44,13 +52,16 @@ const jitter = (i: number, scale: number): number =>
   Math.sin(i * 12.9898 + scale) * scale;
 
 function gpsAction(i: number): unknown {
+  const timestamp = 1_765_000_000_000 + i * GPS_INTERVAL_MS;
   return {
     type: 'gpsData/recordGpsEvent',
+    // As `buildRecordGpsEventPayload` writes it where the orientation
+    // sensor reads (Chrome on Android): every field, the orientation too.
     payload: {
       odomPosition: [jitter(i, 40.1), jitter(i, 1.7), jitter(i, 38.3)],
       odomRotation: [jitter(i, 0.3), jitter(i, 0.7), jitter(i, 0.2), 0.62],
       rawGpsPoint: {
-        id: `gps-${String(1_765_000_000_000 + i * GPS_INTERVAL_MS)}`,
+        id: `gps-${String(i + 1)}`,
         latitude: 48.137154 + jitter(i, 0.0011),
         longitude: 11.576124 + jitter(i, 0.0013),
         altitude: 519.3 + jitter(i, 3.1),
@@ -58,9 +69,15 @@ function gpsAction(i: number): unknown {
         altitudeAccuracy: 3.9 + Math.abs(jitter(i, 1.3)),
         heading: 180 + jitter(i, 170),
         speed: 1.2 + Math.abs(jitter(i, 0.4)),
-        timestamp: 1_765_000_000_000 + i * GPS_INTERVAL_MS,
+        timestamp,
       },
-    },
+      rawAbsoluteOrientation: {
+        quaternion: [jitter(i, 0.5), jitter(i, 0.4), jitter(i, 0.6), 0.48],
+        referenceFrame: 'device',
+        screenAngleDeg: 0,
+        sampleTimestamp: timestamp - 37,
+      },
+    } satisfies Required<RecordGpsEventPayload>,
   };
 }
 
@@ -75,12 +92,35 @@ function imageAction(i: number): unknown {
       capturedAt: 1_765_000_000_000 + i * IMAGE_INTERVAL_MS,
       width: 1920,
       height: 1440,
-    },
+    } satisfies Required<Add2dImagePayload>,
   };
 }
 
+/** A phone's projection matrix, each non-zero element jittered. */
+const projection = (i: number): Matrix4 => {
+  const p = (v: number, k: number): number => v + jitter(i + k, 1e-7);
+  return [
+    p(1.4979, 0),
+    0,
+    0,
+    0,
+    0,
+    p(1.9972, 5),
+    0,
+    0,
+    p(0.0021, 8),
+    p(-0.0043, 9),
+    p(-1.0002, 10),
+    -1,
+    0,
+    0,
+    p(-0.020002, 14),
+    0,
+  ];
+};
+
 function depthAction(i: number, grid: number): unknown {
-  const points = [];
+  const points: DepthPoint[] = [];
   for (let row = 0; row < grid; row++) {
     for (let col = 0; col < grid; col++) {
       points.push({
@@ -98,11 +138,8 @@ function depthAction(i: number, grid: number): unknown {
       cameraPos: [jitter(i, 40.1), jitter(i, 1.7), jitter(i, 38.3)],
       cameraRot: [jitter(i, 0.3), jitter(i, 0.7), jitter(i, 0.2), 0.62],
       points,
-      projectionMatrix: [
-        1.4979, 0, 0, 0, 0, 1.9972, 0, 0, 0.0021, -0.0043, -1.0002, -1, 0, 0,
-        -0.020002, 0,
-      ].map((v, k) => (v === 0 ? 0 : v + jitter(k, 1e-7))),
-    },
+      projectionMatrix: projection(i),
+    } satisfies Required<DepthSample>,
   };
 }
 
@@ -151,11 +188,17 @@ const hoursToCeiling = (depth: DepthSetting): number =>
   CEILING / bytesPerHour(depth).total;
 
 describe('the GPS path read of a long recording with depth on', () => {
-  it('inflates exactly the action bytes the estimate counts (one zipped minute)', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('charges its budget exactly the action bytes the estimate counts (one zipped minute)', async () => {
     // Why: the estimate below is only as good as the claim that the read
-    // charges each action's written JSON and nothing else. A minute at the
-    // default rates is zipped as the Recorder zips (stored), every fix is
-    // read back, and the action entries' bytes are the counted ones.
+    // charges each action's written JSON once and nothing else. A minute at
+    // the default rates is zipped as the Recorder zips (stored), every fix
+    // is read back, and the bytes charged to the read's one budget, summed
+    // over every read (an entry read twice counts twice), are the counted
+    // ones.
     const actions: unknown[] = [];
     for (let t = 0; t < 60_000; t += DEFAULT_DEPTH.intervalMs) {
       if (t % GPS_INTERVAL_MS === 0) actions.push(gpsAction(t / 1000));
@@ -176,7 +219,21 @@ describe('the GPS path read of a long recording with depth on', () => {
     }
     const zip = await writer.close();
 
+    const charge = vi.spyOn(DecompressionBudget.prototype, 'charge');
     const path = await loadGpsPathFromBlob(new Blob([zip]));
+
+    // `charge` reports a read's running count, which rises with every
+    // chunk (`byteCountingStream` skips empty ones); a count that does not
+    // rise starts a new read of that entry.
+    let charged = 0;
+    const last = new Map<number, number>();
+    for (const [offset, written] of charge.mock.calls) {
+      const before = last.get(offset) ?? 0;
+      charged += written > before ? written - before : written;
+      last.set(offset, written);
+    }
+    expect(new Set(charge.mock.contexts).size).toBe(1);
+    expect(charged).toBe(counted);
 
     expect(path).toHaveLength(60);
     // Stored entries: the archive holds the counted bytes plus headers, so
@@ -188,7 +245,7 @@ describe('the GPS path read of a long recording with depth on', () => {
   });
 
   it('is refused only after many hours at the default depth settings', () => {
-    // Why: at 5 packed 24 x 24 samples a second (about 102 MiB an hour)
+    // Why: at 5 packed 24 x 24 samples a second (about 103 MiB an hour)
     // the ceiling is about 20 hours away, past any walk; depth samples are
     // nearly all of it, so the GPS and image payloads' exact shape cannot
     // move the verdict.
@@ -220,13 +277,16 @@ describe('the GPS path read of a long recording with depth on', () => {
   });
 
   it('gives the per-action sizes and every row zip-reader.ts.md states', () => {
-    // Why: the sidecar states these numbers as measured; a payload that
-    // gains a field must fail here rather than leave the sidecar stale.
-    // Within 3 %: the sidecar rounds to one decimal (1.54 h reads 1.5).
+    // Why: the sidecar states these numbers as measured. These pins catch a
+    // change to the packed depth form, the depth defaults or the ceiling. A
+    // field the payload types gain is caught by the type check instead
+    // (each generator `satisfies` its `Required` payload type), and these
+    // numbers are then re-derived with it. Within 3 %: the sidecar rounds
+    // to one decimal (1.54 h reads 1.5).
     const near = (actual: number, stated: number): void => {
       expect(Math.abs(actual / stated - 1)).toBeLessThan(0.03);
     };
-    near(meanBytes(gpsAction, 20), 486);
+    near(meanBytes(gpsAction, 20), 658);
     near(meanBytes(imageAction, 20), 300);
     near(
       meanBytes((i) => depthAction(i, 24), 5),
@@ -238,27 +298,27 @@ describe('the GPS path read of a long recording with depth on', () => {
     );
     near(
       meanBytes((i) => depthAction(i, 24), 5, false),
-      44_600
+      44_700
     );
     const perHour = bytesPerHour(DEFAULT_DEPTH);
-    near(perHour.depth / perHour.total, 0.98);
-    near(bytesPerHour(DEFAULT_DEPTH).total / 2 ** 20, 102);
+    near(perHour.depth / perHour.total, 0.97);
+    near(bytesPerHour(DEFAULT_DEPTH).total / 2 ** 20, 103);
     near(bytesPerHour({ intervalMs: 100, grid: 64 }).total / 2 ** 20, 1_331);
     const stated: readonly (readonly [number, number, number])[] = [
       [24, 100, 10.1],
       [24, 200, 20],
       [24, 500, 48],
-      [24, 1000, 92],
-      [24, 5000, 331],
+      [24, 1000, 90],
+      [24, 5000, 302],
       [32, 100, 5.9],
-      [32, 200, 11.8],
+      [32, 200, 11.7],
       [48, 100, 2.7],
       [48, 200, 5.4],
-      [48, 500, 13.4],
+      [48, 500, 13.3],
       [64, 100, 1.5],
       [64, 200, 3.1],
-      [64, 500, 7.7],
-      [64, 1000, 15.2],
+      [64, 500, 7.6],
+      [64, 1000, 15.1],
     ];
     for (const [grid, intervalMs, hours] of stated) {
       near(hoursToCeiling({ intervalMs, grid }), hours);
