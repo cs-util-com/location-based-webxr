@@ -1766,59 +1766,67 @@ function handleDepthSampleCaptured(sample: DepthSample): void {
   recordingSessionHandlers.getPerfSampleWindow()?.depthSample();
 }
 
-function handleToggleMap(): void {
-  // Issue #14: Lazy map overlay creation - create on first toggle
-  if (!arSessionResources.mapOverlay) {
-    const scene = getScene();
-    const camera = getCamera();
-    if (!scene || !camera) {
-      log.warn('Map overlay not initialized - enter AR first');
-      showError('Enter AR session before using the map');
-      return;
-    }
-
-    arSessionResources.mapOverlay = new LeafletMapOverlay(scene, camera, {
-      mapParent: arSessionResources.cameraFollower?.object3D,
-      // Heading-up minimap rotation: live-only preference (default on), read
-      // here at overlay creation. Replay keeps north-up. See the 2026-06-29 plan.
-      headingUp: recordingOptions.visualization.headingUpMap,
-    });
-    // AR-scoped like everything else, but created HERE (first toggle), so the
-    // disposer registers here. `resetForNewRecording` also disposes it
-    // directly (mid-session soft reset); the null check makes that safe.
-    arSessionScope.add('Map overlay', () => {
-      arSessionResources.mapOverlay?.dispose();
-      arSessionResources.mapOverlay = null;
-    });
-    log.info('Map overlay created lazily on first toggle');
+/**
+ * The map overlay, created on the first toggle (it needs the AR scene and
+ * camera); null, with an error shown, before AR has started.
+ */
+function ensureMapOverlay(): LeafletMapOverlay | null {
+  if (arSessionResources.mapOverlay) return arSessionResources.mapOverlay;
+  const scene = getScene();
+  const camera = getCamera();
+  if (!scene || !camera) {
+    log.warn('Map overlay not initialized - enter AR first');
+    showError('Enter AR session before using the map');
+    return null;
   }
 
-  // Ensure map has GPS position before showing
+  const overlay = new LeafletMapOverlay(scene, camera, {
+    mapParent: arSessionResources.cameraFollower?.object3D,
+    // Heading-up minimap rotation: live-only preference (default on), read
+    // here at overlay creation. Replay keeps north-up.
+    headingUp: recordingOptions.visualization.headingUpMap,
+  });
+  arSessionResources.mapOverlay = overlay;
+  // AR-scoped like everything else, but created HERE (first toggle), so the
+  // disposer registers here. `resetForNewRecording` also disposes it
+  // directly (mid-session soft reset); the null check makes that safe.
+  arSessionScope.add('Map overlay', () => {
+    arSessionResources.mapOverlay?.dispose();
+    arSessionResources.mapOverlay = null;
+  });
+  log.info('Map overlay created lazily on first toggle');
+  return overlay;
+}
+
+/** Give the map the last GPS fix before it shows, when it has none yet. */
+function seedMapGpsPosition(overlay: LeafletMapOverlay): void {
   const state = store.getState();
   const lastGpsPoint = state.gpsData?.gpsEvents?.gpsPositions?.at(-1) ?? null;
-
-  if (lastGpsPoint && !arSessionResources.mapOverlay.getGpsPosition()) {
-    arSessionResources.mapOverlay.setGpsPosition(
-      lastGpsPoint.latitude,
-      lastGpsPoint.longitude
-    );
+  if (lastGpsPoint && !overlay.getGpsPosition()) {
+    overlay.setGpsPosition(lastGpsPoint.latitude, lastGpsPoint.longitude);
   }
+}
 
-  arSessionResources.mapOverlay.toggle();
-  if (arSessionResources.mapOverlay.isVisible()) {
-    // 2026-07-06 round-4 live-map fix: refresh AFTER toggle() — the overlay
-    // creates its inner Leaflet map only inside show(), so a refresh before
-    // toggle() always ran against a null map and drew nothing (green prior /
-    // red captured, same renderer as the summary map). Re-run on every
-    // re-show too: phases without store events (e.g. AR_READY has no GPS
-    // watch) would otherwise never trigger the wirer's subscriber.
-    arSessionResources.refPointViews?.refreshMapMarkers();
-    // The trajectory is not redrawn while the map is hidden; catch it up.
-    recordingSessionHandlers.refreshMap();
-  }
-  log.info(
-    `Map overlay ${arSessionResources.mapOverlay.isVisible() ? 'shown' : 'hidden'}`
-  );
+/**
+ * Redraw what the map shows once it is visible. It runs after toggle(): the
+ * overlay creates its inner Leaflet map only inside show(), so a refresh
+ * before it runs against no map and draws nothing. It runs on every re-show
+ * too: phases without store events (e.g. AR_READY has no GPS watch) would
+ * otherwise never trigger the wirer's subscriber.
+ */
+function refreshShownMap(): void {
+  arSessionResources.refPointViews?.refreshMapMarkers();
+  // The trajectory is not redrawn while the map is hidden; catch it up.
+  recordingSessionHandlers.refreshMap();
+}
+
+function handleToggleMap(): void {
+  const overlay = ensureMapOverlay();
+  if (!overlay) return;
+  seedMapGpsPosition(overlay);
+  overlay.toggle();
+  if (overlay.isVisible()) refreshShownMap();
+  log.info(`Map overlay ${overlay.isVisible() ? 'shown' : 'hidden'}`);
 }
 
 function handleMapZoomIn(): void {
