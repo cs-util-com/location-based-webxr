@@ -5,9 +5,12 @@
 The frame target, checked from a run's exact threshold counts: in a warm run of
 the scripted zoom on a phone, no frame over 50 ms and at most 5 over 33 ms;
 "a handful" is set to 5 and also reported at 3 and 10, so a run shows how
-close it is to the line. At 60 Hz, 33 ms is about two refresh periods (one
-dropped frame) and 50 ms about three (two dropped in a row, a visible
-stutter); 5 allows a handful of single drops per run.
+close it is to the line. The thresholds were set for a 60 Hz display: 33 ms
+sits just under two refresh periods (33.3 ms, one dropped frame), so one drop
+counts; 50 ms sits on three (50.0 ms, two dropped in a row), which the
+strictly-over count lets pass (the open question below). 5 allows a handful
+of single drops per run. At other refresh rates (the frame run calibrates
+the period) the same milliseconds span other numbers of periods.
 
 ## Public API
 

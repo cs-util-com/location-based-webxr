@@ -15,9 +15,11 @@ export interface FrameTarget {
 
 /**
  * In a warm run of the scripted zoom on a phone, no frame over 50 ms and at
- * most 5 over 33 ms. At 60 Hz, 33 ms is about two refresh periods (one
- * dropped frame) and 50 ms about three (two dropped in a row, a visible
- * stutter); 5 allows a handful of single drops per run.
+ * most 5 over 33 ms. The thresholds were set for a 60 Hz display: 33 ms sits
+ * just under two refresh periods (33.3 ms, one dropped frame), so one drop
+ * counts; 50 ms sits on three (50.0 ms, two dropped in a row), which the
+ * strictly-over count lets pass, the boundary the sidecar keeps as an open
+ * question. 5 allows a handful of single drops per run.
  */
 export const FRAME_TARGET: FrameTarget = {
   hardMs: 50,

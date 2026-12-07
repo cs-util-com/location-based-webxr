@@ -1,6 +1,7 @@
 # Process references left in `src/ar/`
 
-- **Status:** process labels done; dated design-doc names left (below).
+- **Status:** process labels done; doc names (dated and undated) and bare
+  plan pointers left (below).
   Comments, sidecars and test titles under `src/ar/` no longer carry finding
   numbers, milestone or polish-round names, decision codes, plan section signs
   or plan item, note and open-topic labels. Each fact stays in plain words;
@@ -41,7 +42,10 @@
     plan" (26 lines, most in `qr/`), "DOM hardcoding audit", "QR size
     consensus plan", "QR perf plan", "recorder live-QR plan", "QR-pose
     plan", "QR-size-accuracy plan" and "Tour Viewer station blocks plan".
-    Clearing the guard's matches alone would leave these lines behind, so
+    Three of these titles (QR perf, QR near-frontal pose and QR-pose) also
+    stand with their date right after "plan" on further lines; the guard
+    matches those, so they fall in the first count, and the 48 are the
+    lines without a date. Clearing the guard's matches alone would leave these lines behind, so
     `src/ar/` leaves the guard's `pending` list only once both counts are
     zero.
 
