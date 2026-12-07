@@ -65,6 +65,7 @@ Nothing is uploaded or stored.
   so the panel stays visible over the camera image.
 - `src/experimental-burst-lab/`:
   - `burst-lab-main.ts` (entry: three.js renderer, camera readback);
+  - `burst-lab-scene.ts` (the renderer's session start and cleanup);
   - `burst-lab-session.ts` (WebXR flow);
   - `burst-lab-page.ts` (DOM);
   - `burst-lab-burst.ts` (pure: crop, collect, merge, summary).
