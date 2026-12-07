@@ -1,5 +1,5 @@
 /**
- * The desktop editor's in-place save (M6 E2b-1): a tour file opened through
+ * The desktop editor's in-place save: a tour file opened through
  * the browser's file picker with write permission, written back where it
  * came from. The mechanism is the framework's
  * (`gps-plus-slam-app-framework/storage/save-target`); this module keeps
@@ -107,8 +107,8 @@ export function saveFinePrint(win: PickerWindow & SavePickerWindow): string {
 
 /**
  * Let the creator pick a tour zip, and ask to write it on the same gesture
- * (the framework's `pickWritableFile`: the permission FIRST, E2b plan
- * review #8; a refused second picker is a cancel, E2b-1 review #5).
+ * (the framework's `pickWritableFile`: the permission FIRST;
+ * a refused second picker is a cancel).
  * `unavailable` is a browser without the picker, or one that refuses it
  * (an iframe): the page then uses its file input.
  */
@@ -130,8 +130,8 @@ export function pickScanFile(win: PickerWindow): Promise<PickOutcome> {
  * Ask where a new zip goes with the browser's save dialog. Call it IN the
  * click, before any await: Chromium opens the dialog only within a few
  * seconds of a click, and a dialog asked for after a long build is refused
- * - which a plain download used to paper over (the M4b milestone review
- * #2). The dialog's own call happens before this returns.
+ * - which a plain download used to paper over.
+ * The dialog's own call happens before this returns.
  */
 export function pickSaveFile(
   win: SavePickerWindow,
@@ -168,7 +168,7 @@ export function createSaveTarget(
   opened: File,
   options: {
     /** The largest file written over the original: the open cap, so the
-     *  file stays one the pages can open (E2b-1 review #2). */
+     *  file stays one the pages can open. */
     readonly maxBytes?: number;
   } = {},
 ): Promise<SaveTarget> {
@@ -184,7 +184,7 @@ export function createSaveTarget(
 export type EditorLock = LockHold;
 
 /**
- * One editing tab per file name (E2b plan review #6): an exclusive Web Lock
+ * One editing tab per file name: an exclusive Web Lock
  * held until `release` (another tour opened) or until the page goes.
  * `granted: false` when another tab holds it. Without Web Locks, or when
  * the request fails, it grants: there is nothing to coordinate with, and
@@ -201,7 +201,7 @@ export function holdEditorLock(
 }
 
 /**
- * This tab's hold on a tour's DRAFT (M6 E2c, the E2c plan review #6): the
+ * This tab's hold on a tour's DRAFT: the
  * draft is keyed by the tour's content (`editor/editor-draft.ts`), the
  * in-place save's lock by the file's name, so each has its own; only the
  * holder writes the draft. Same contract as {@link holdEditorLock}.

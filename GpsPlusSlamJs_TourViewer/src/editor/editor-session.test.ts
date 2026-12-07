@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (M6 E2a): the desktop editor's edits are what a
+ * Why these tests matter: the desktop editor's edits are what a
  * Save writes. Each must reach the saved zip exactly as the phone's Finish
  * would write it - by the shared rules (`object-edits.ts`,
  * `finish-rebuild.ts`) - and an edit made while a save runs must wait for
@@ -672,7 +672,7 @@ describe("createEditorSession", () => {
     });
     editor.editText("a", "x");
     // The page names the debug data's file after it before any save ran (the
-    // r875 milestone review #6: the page reads the name here, not through
+    // page reads the name here, not through
     // the Finish's rule it may not import), so it must be the save's own.
     expect(editor.savedName()).toBe("tour.zip");
     expect((await editor.save({ keepScan: false })).filename).toBe(
@@ -818,8 +818,7 @@ describe("createEditorSession, edge cases", () => {
     await session.close();
   });
 
-  // Why (W2 of the tour editor plan, replacing E2a review #9's refusal):
-  // an undo after the save that wrote the delete used to be refused, so
+  // Why: an undo after the save that wrote the delete used to be refused, so
   // autosave had to wait out the Undo. It now brings the note back as a
   // change of its own, which the next save writes.
   it("brings a delete back after a save wrote it, as a change the next save writes", async () => {
@@ -839,7 +838,7 @@ describe("createEditorSession, edge cases", () => {
     await session.close();
   });
 
-  // Why (E2b plan review #2, DEC-A3; the third E2p review #6): a delete
+  // Why: a delete
   // made while a save runs is not that save's, and an undo while a save
   // runs would race the save's end over what the file carries - so it is
   // refused in words, and works once the save has ended, whichever save
@@ -944,11 +943,11 @@ function loggedDraft(): EditorSessionDraft & { calls: string[] } {
 
 const K = "local-file:00000000000000000000000000000001";
 
-describe("createEditorSession, the draft (M6 E2c)", () => {
+describe("createEditorSession, the draft", () => {
   // Why: the draft is only as good as the session's calls into it - an
   // edit not backed up is lost with the tab, and an undo of a delete of
   // an EDITED note must write its record again, or the edit is gone from
-  // the draft while it stays on screen (E2c plan review #11).
+  // the draft while it stays on screen.
   it("backs every edit, move, delete and undo up, the undo of an edited note's delete writing its record again", async () => {
     const { session, manifest } = await opened([pin("a", "Old"), pin("b")]);
     const draft = loggedDraft();
@@ -976,7 +975,7 @@ describe("createEditorSession, the draft (M6 E2c)", () => {
     await session.close();
   });
 
-  // Why (E2c plan review #7, #11): Restore puts the draft's work back by
+  // Why: Restore puts the draft's work back by
   // the session's own rules, all of it: an edit made while the offer
   // stood waits for the answer (`draft-edit-gate.ts`) and lands after the
   // restore, so none is outranked here. An id the file no longer carries
@@ -1015,7 +1014,7 @@ describe("createEditorSession, the draft (M6 E2c)", () => {
     await session.close();
   });
 
-  // Why (E2c plan review #5): the draft's key moves with an in-place
+  // Why: the draft's key moves with an in-place
   // save to the key of the bytes written, and must be the key a later
   // open of that file gives - computed the open's own way, without a
   // session over the bytes.
@@ -1039,7 +1038,7 @@ describe("createEditorSession, the draft (M6 E2c)", () => {
     await session.close();
   });
 
-  // Why (E2c plan review #11, decided here): a card can outlive its
+  // Why: a card can outlive its
   // object (a restore's deletion, a save), and an edit of an id the tour
   // no longer carries threw. It is refused in words and changes nothing.
   it("refuses an edit, a move and a delete of an id the tour no longer carries", async () => {
@@ -1055,7 +1054,7 @@ describe("createEditorSession, the draft (M6 E2c)", () => {
       kind: "refused",
       reason: NOT_IN_TOUR,
     });
-    // Said in the same words as an edit (PR #622 bot finding C): the
+    // Said in the same words as an edit: the
     // page must not toast "Deleted" with an Undo, or drop a move silently.
     expect(poseAt(editor, "zzz", 48.5, 9.0)).toEqual({
       kind: "refused",
@@ -1178,7 +1177,7 @@ describe("createEditorSession, the draft (M6 E2c)", () => {
   });
 });
 
-describe("createEditorSession, the tour's needs-no-GPS setting (QR-first M1b-2)", () => {
+describe("createEditorSession, the tour's needs-no-GPS setting", () => {
   // Why (owner Q-QF-1): "needs no GPS" is a tour-level edit like any
   // other - it is a pending change until a save writes it, the saved
   // tour.json carries `needsNoGps: true` (version 3, minor 0 since the
@@ -1248,7 +1247,7 @@ describe("createEditorSession, the tour's needs-no-GPS setting (QR-first M1b-2)"
   });
 
   it("a toggle made while a save runs waits for the next save", async () => {
-    // Why (E2a review #9's rule, for the setting): the save snapshots
+    // Why (for the setting): the save snapshots
     // before its first await; a change after that is the next save's,
     // never lost and never half in this one.
     const { session, manifest } = await opened([pin("a")]);
@@ -1353,7 +1352,7 @@ describe("createEditorSession, the tour's needs-no-GPS setting (QR-first M1b-2)"
         ],
       ]),
     });
-    // The station stands on the code: near enough (review 2 #3).
+    // The station stands on the code: near enough.
     expect(editor.noGpsCheck()).toEqual({
       farFromCodes: [],
       codesPlace: true,
@@ -1665,7 +1664,7 @@ describe("createEditorSession, the tour details (W2)", () => {
   });
 
   it("a draft's details naming a photo the tour no longer has restore without that cover, the rest kept", async () => {
-    // Why (M4a review #1): such a record was refused WHOLE - the
+    // Why: such a record was refused WHOLE - the
     // description and the contact were lost, and the page said nothing
     // was restored. A cover is cosmetic, as the format's reader treats it.
     const { session, manifest } = await opened([pin("a"), photo("f")]);
@@ -1695,7 +1694,7 @@ describe("createEditorSession, the tour details (W2)", () => {
   });
 
   it("a stored name longer than the field's limit does not block another detail's edit; a new long name is refused", async () => {
-    // Why (M4a review #10): a tour named elsewhere with more than 80
+    // Why: a tour named elsewhere with more than 80
     // characters could not have its description or contact changed at
     // all - the unchanged name failed the form's check.
     const long = "x".repeat(TOUR_TITLE_MAX_CHARS + 10);
@@ -1716,7 +1715,7 @@ describe("createEditorSession, the tour details (W2)", () => {
   });
 
   it("the walk-through: cover chosen, saved, its photo deleted, saved by itself, reopened - nothing false is offered", async () => {
-    // Why (M4a review #1): the settings record kept the cover of the
+    // Why: the settings record kept the cover of the
     // deleted photo, so every later open offered "Changed: the tour's
     // details (cover)", and its Restore then said nothing was restored.
     // The real draft over an in-memory store, the session's real saves.
@@ -1790,7 +1789,7 @@ describe("createEditorSession, the tour details (W2)", () => {
  * written by the next save - also when a save already wrote the step it
  * undoes. (A note brought back after a save wrote its delete is not
  * offered by a later open's draft, so the page still holds autosave while
- * a delete's Undo toast shows, M4a review #2.)
+ * a delete's Undo toast shows.)
  */
 describe("createEditorSession, undo and redo (W2)", () => {
   const form = (over: Partial<DetailsForm> = {}): DetailsForm => ({
@@ -1887,14 +1886,14 @@ describe("createEditorSession, undo and redo (W2)", () => {
     await session.close();
   });
 
-  // Why (the M5a milestone review M2): the save that wrote a delete also
+  // Why: the save that wrote a delete also
   // dropped the station it emptied; the undo must put the element back
   // into THAT station, under its id, not merge it into a neighbour within
   // R (all three stand on one spot here, so the old rule merged it into
   // the first) or start a station with a new id. And WHERE it stood: the
   // tour document's history holds the station frames (D29-D31), so the
   // undo brings the station back in its place in the order, not after the
-  // tour's own stations (the M5a review's recorded deviation, settled).
+  // tour's own stations.
   it("an undo after a save that dropped the emptied station puts the element back into that station, where it stood", async () => {
     const { session, manifest } = await opened([pin("a"), pin("b"), pin("c")]);
     const editor = createEditorSession({
@@ -1984,7 +1983,7 @@ describe("createEditorSession, undo and redo (W2)", () => {
   });
 
   it("delete, download, undo, redo: a reload of the opened file offers the delete again", async () => {
-    // Why (the r880 fix re-review, L1): a download clears nothing in the
+    // Why: a download clears nothing in the
     // draft, and a reload opens the OPENED file, which still holds the
     // note. The redo forgot the undo's record and left no tombstone, so the
     // reload brought the deleted note back with nothing offered.
@@ -2068,7 +2067,7 @@ describe("createEditorSession, undo and redo (W2)", () => {
   });
 
   it("a photo deleted after a save keeps its picture from the session's own last bytes when the page's copy does not read", async () => {
-    // Why (M4a review #5): right after the first in-place write the opened
+    // Why: right after the first in-place write the opened
     // file no longer reads, and the page may not have opened its copy of
     // the written bytes yet - the picture was lost, and the delete's undo
     // after the next save refused. The session holds those bytes itself.
@@ -2259,7 +2258,7 @@ describe("moving the walk out (W2, D19)", () => {
   }
 
   // (A test of the walk's own file name stood here: the moved-out file is
-  // the debug bundle since M2 of the debug-captures plan, named by
+  // the debug bundle, named by
   // `debugBundleFileName`, whose rule `debug-bundle.test.ts` pins.)
 
   it("puts the whole recording, byte for byte, into the walk's zip, and the tour carries none of the walk, also after the next save", async () => {
@@ -2274,11 +2273,11 @@ describe("moving the walk out (W2, D19)", () => {
     editor.editText("a", "Moved with the walk");
     const move = await editor.moveWalkOut();
     if (move.kind !== "ready") throw new Error(move.reason);
-    // Changed expectation (M2 of the debug-captures plan): the walk's own
+    // Changed expectation: the walk's own
     // zip (`tour-walk.zip`, with `about-this-walk.txt`) is the debug
     // bundle now, one format for both pages.
     expect(move.walk.filename).toBe("tour-debug.zip");
-    // The whole recording (the M4b milestone review #8), every frame
+    // The whole recording, every frame
     // included - and the bundle's identity and note.
     expect(await namesIn(move.walk.blob)).toEqual(
       [...recording, ...BUNDLE_ENTRIES].sort(),
@@ -2365,7 +2364,7 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("refuses to commit a move once another save landed after it was built", async () => {
-    // Why (the M4b milestone review #7): the move's tour was built from the
+    // Why: the move's tour was built from the
     // bytes before that save; taking it as the newest would drop what the
     // save wrote. The page says "move it again".
     const { session, manifest } = await walkTour();
@@ -2391,10 +2390,10 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("names the tour the debug data came from, in the bundle's identity and its note", async () => {
-    // Why (the M4b milestone review #8): a walk file on its own says
+    // Why: a walk file on its own says
     // nothing of the tour it belongs to; the note does - the tour's file,
-    // its name and, for a listed tour, its series - and since M2 of the
-    // debug-captures plan the bundle's identity says it to the editor too,
+    // its name and, for a listed tour, its series - and the
+    // bundle's identity says it to the editor too,
     // which compares it when the file is added back.
     const fixture = await buildListedTourFixture(
       {
@@ -2440,7 +2439,7 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("builds the debug data from the opened file, also after a save that left the walk out", async () => {
-    // Why (M2 of the debug-captures plan): after a walk-free
+    // Why: after a walk-free
     // save the newest bytes carry no walk, and the move refuses - but the
     // opened file still does, and "Save the debug data" keeps it apart.
     const { session, manifest, bytes } = await walkTour();
@@ -2488,7 +2487,7 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("names the tour an added debug data file is compared with, as its own bundle names it", async () => {
-    // Why (M2 step 5 of the debug-captures plan, Q-C): "Add debug data…"
+    // Why: "Add debug data…"
     // says whether the file is this tour's by comparing it with this tour;
     // the debug data this session saves must compare as its own, and a
     // title only edited, not saved, is not yet the file's.
@@ -2558,7 +2557,7 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("reads the opened file once for a move made before any save", async () => {
-    // Why (the M4b milestone review #11): the walk's zip and the tour are
+    // Why: the walk's zip and the tour are
     // built from the same bytes; a listed tour's whole-file check ran twice.
     const { session, manifest } = await walkTour();
     let reads = 0;
@@ -2581,7 +2580,7 @@ describe("moving the walk out (W2, D19)", () => {
   });
 
   it("moves out a walk none of whose frames the tour carries, and a lean save leaves it out too", async () => {
-    // Why (the M4b milestone review #3): such a walk was refused with "the
+    // Why: such a walk was refused with "the
     // recorded photos are placed by it" - photos the tour does not carry -
     // so it could never leave a tour file a creator hosts.
     const sample = new Blob([sampleRecordingBytes()]);
@@ -2657,7 +2656,7 @@ describe("createEditorSession, the tour document (D29-D31)", () => {
     await session.close();
   });
 
-  // Why (the r875 milestone review #4): the session read the STORE's
+  // Why: the session read the STORE's
   // document, so once another open replaced it, the old session's model,
   // counts and details were the new tour's - and a save of it could build
   // the old file's bytes around the new tour's manifest. It reads only its
@@ -2851,13 +2850,13 @@ describe("createEditorSession, the tour document (D29-D31)", () => {
 });
 
 /**
- * Why (the r875 milestone review #1): the draft kept the objects but not
+ * Why: the draft kept the objects but not
  * the station frames, so a station moved, the tab closed and the draft
  * restored came back as its items at the moved spots inside an UNMOVED
  * station - and the next save wrote them at new local offsets, breaking
  * D17's rigid move silently. The frames now ride in the settings record.
  */
-describe("createEditorSession, a moved station across a reload (review #1)", () => {
+describe("createEditorSession, a moved station across a reload", () => {
   it("a station moved, the tab closed, the draft restored: the save is the one before the reload", async () => {
     const { session, manifest } = await opened([pin("a"), pin("b")]);
     const stores = memoryDraftStores();

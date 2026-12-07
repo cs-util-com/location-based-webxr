@@ -100,7 +100,7 @@ export function wireDetailsDialog(deps: DetailsDialogDeps): DetailsDialog {
     event.preventDefault();
     if (dom.backdrop.hidden) return;
     const form: DetailsForm = {
-      // Typed text in NFC (B2a review 6).
+      // Typed text in NFC.
       name: inputText(dom.name.value),
       description: inputText(dom.description.value),
       cover: deps.chosenCover(),

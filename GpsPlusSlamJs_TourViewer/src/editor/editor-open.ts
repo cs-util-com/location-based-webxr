@@ -1,10 +1,10 @@
 /**
- * Opening a tour file in the desktop editor (M6 E1): the viewer's own
+ * Opening a tour file in the desktop editor: the viewer's own
  * `openTourFile` (its caps and integrity checks), then the manifest and
  * the codes, or the reason it cannot be edited, in the page's words
  * (`open-errors.ts`). A zip that carries neither a tour manifest nor a
  * code - a Recorder or scan zip - is refused as "not a tour file" rather
- * than shown as an empty map (M6 E1 plan review #8).
+ * than shown as an empty map.
  *
  * @see editor-open.ts.md
  */
@@ -78,7 +78,7 @@ const DETAIL_WORDS: Readonly<Record<TourDetailsField, string>> = {
 };
 
 /**
- * Said once a tour opened with details its reader dropped (M4a review #6):
+ * Said once a tour opened with details its reader dropped:
  * which ones, and that the next save writes the tour without them - never
  * a silent loss. Null when none was dropped.
  */

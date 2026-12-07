@@ -1,6 +1,5 @@
 /**
- * Why these tests matter (QR-first M1b-2; tour editor plan 2026-10-17-1816
- * D9, review 2 #3): a creator who marks a tour "needs no GPS" takes the
+ * Why these tests matter: a creator who marks a tour "needs no GPS" takes the
  * location question away from every visitor. Two things then go wrong
  * silently, and the editor is the only place that can say so before a
  * visitor finds out on site:
@@ -14,8 +13,8 @@
  *   stations ("I'm here" is gone);
  * - a tour none of whose codes can place it (no level with a printed size
  *   and a stored position) does not get the flag at all: the viewer asks
- *   for the location anyway (`visitor-screen.ts` `tourCodesUsable`, r857
- *   review #4). The rule is the viewer's own, never a copy.
+ *   for the location anyway (`visitor-screen.ts` `tourCodesUsable`). The rule
+ *   is the viewer's own, never a copy.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -138,7 +137,7 @@ describe("checkNoGps", () => {
     // never disagree. This compares `checkNoGps` with the very function it
     // calls, so it cannot catch a wrong rule - only a rewiring that stops
     // calling it, or a changed "unreadable" argument. The fixed cases
-    // above say what the rule IS (M1b-2 milestone review #7).
+    // above say what the rule IS.
     const qr = fc.record(
       {
         physicalSizeM: fc.double({ min: 0.05, max: 2, noNaN: true }),

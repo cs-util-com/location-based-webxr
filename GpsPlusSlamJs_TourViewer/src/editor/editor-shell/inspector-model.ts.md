@@ -42,7 +42,7 @@ origin?, groundAt? })` ->
     path, then the tour's other image assets - a captured photo's own
     asset is its photo's, never listed twice - each `{ id, path, label }`,
     `id` the ASSET id a station's `image` names: a picture is offered by
-    the image it shows, and each asset once, B2a review 3) and
+    the image it shows, and each asset once) and
     `imageId` (the one its card shows, or null), `foundRadiusM`,
     `activateRadiusM`, `outside` (how many of its items stand outside
     the found circle: `tour-problems.ts`'s `outsideItems`, the rule the

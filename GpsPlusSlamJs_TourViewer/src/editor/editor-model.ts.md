@@ -6,7 +6,7 @@ What the desktop editor (`/tour/edit.html`) shows of a tour, as data: its
 items (codes, pins, photos, stations) with their positions. Built on
 the summary's model (`summary-model.ts` `buildSummaryModel`) and the one
 naming rule (`object-describe.ts`), so a code and a note carry the same
-name on the phone and on the desktop (M6 E1 plan review #1, #3). Design:
+name on the phone and on the desktop. Design:
 the tour desktop editor and scan data design
 §9. Pure.
 
@@ -28,11 +28,11 @@ the tour desktop editor and scan data design
     "Pin", "Photo", "3D model") plus
     `codeDistanceLine`, a photo's `image` the path of its image asset), then the
     stations. The walk's debug camera captures are never items (they were
-    listed as "Recorded photo" until M1 of the debug-captures plan).
+    once listed as "Recorded photo").
   - `counts` per kind, `fitPoints` (every position, for framing), `title`
     (the manifest's, trimmed, else `fileName`).
 - Every manifest note is listed; one whose position cannot be drawn keeps
-  its row with `at: null` and "· no position" in its meta (E1 review #9).
+  its row with `at: null` and "· no position" in its meta.
 - A placed 3D model and a reading stand (a free long text) are not items
   here and counted as no kind: this model knows pins and photos only, and
   either shown as a note would be mislabelled (a stand was listed as a
@@ -68,7 +68,7 @@ the tour desktop editor and scan data design
   can write).
 - A position nobody can draw (non-finite, outside the globe) is not
   drawn: the summary's `readablePoint` decides. The item keeps its row with
-  `at: null` so it can still be found (E1 review #9) - a note ("· no
+  `at: null` so it can still be found - a note ("· no
   position") and a station
   whose position cannot be drawn.
 - The distance lines use the licensed library's geo maths, so a store must

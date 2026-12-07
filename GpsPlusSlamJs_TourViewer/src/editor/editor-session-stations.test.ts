@@ -1221,7 +1221,7 @@ describe("the station edits across a reload", () => {
   });
 
   it("a copied photo whose picture does not read is told as unread, not as replaced", async () => {
-    // Why (PR #876 review, note 8): such a copy was counted among the
+    // Why: such a copy was counted among the
     // records "replaced by a newer one in the tour file" and deleted, so
     // the author was told of an edit elsewhere that never happened and was
     // never told a part of the draft did not read.

@@ -2,15 +2,15 @@
 
 ## Purpose
 
-The desktop editor's open tour and its edits (M6 E2a): the phone's object
+The desktop editor's open tour and its edits: the phone's object
 rules (`object-edits.ts`) over the opened tour, and a Save built by the
 phone's own Finish rules (`finish-rebuild.ts`). Page-free: the page draws
 `model()`, calls the edits and downloads what `save()` returns.
 
 **The tour itself is not here** (D29-D31, root rule "App state lives in the
 Redux store"): the open tour, its edits, the history and the save status
-are the store's `tourDocument` slice (`../tour-document.ts`), shared with
-the phone's creator in a later milestone. The session is the page's facade
+are the store's `tourDocument` slice (`../tour-document.ts`), to be shared with
+the phone's creator. The session is the page's facade
 over it: it asks the document's own guards first (`objectFits`,
 `canPlace`, `canStep` - the reducers keep the same rules, so a refusal
 here is only the page's words for one) and checks what only the page can
@@ -43,7 +43,7 @@ the tour desktop editor and scan data design
     move of the walk asked of it after refuses ("Another tour was
     opened since"), and everything it reads (`model`, the counts, the
     details) is its own tour as it stood when replaced - never the new
-    one's (the r875 milestone review #4). "As it stood" follows the store
+    one's. "As it stood" follows the store
     (a listener on `listenToDocument` keeps the newest state of this open
     after every action that changed the document), so an edit or a landed
     save that no read followed is part of it. This relies on Redux
@@ -51,11 +51,11 @@ the tour desktop editor and scan data design
     the reducer, inside the dispatch (its `notifyListener` calls the
     effect before its first await): a read right after a dispatch never
     finds `last` behind.
-  - `draft` (M6 E2c) - the `EditorSessionDraft` every edit, move,
+  - `draft` - the `EditorSessionDraft` every edit, move,
     delete, undo and redo is backed up through (`editor-draft.ts`): the
     four `DraftObjectWrites`, whose delete sequence is `draft-actions.ts`'s
-    as the phone runs it, plus `saveSettings` for the tour-level settings
-    (QR-first M1b-2). The draft follows the document's STATE, not the
+    as the phone runs it, plus `saveSettings` for the tour-level settings.
+    The draft follows the document's STATE, not the
     gesture: a listener on the store's `listenToDocument` runs
     `followDocument` (`../tour-document-draft.ts`) after each edit, undo,
     redo or restore - per id whose standing against the saved file
@@ -66,7 +66,7 @@ the tour desktop editor and scan data design
     copy last written, since a save replaces the file. When it fails, the
     picture is read from the session's own last saved bytes
     (`zip-blob.ts`; right after an in-place write the page's copy may not
-    read yet, M4a review #5). A save waits for the pictures being read.
+    read yet). A save waits for the pictures being read.
   - `model()` - the `EditorModel` of the tour with the edits applied.
   - `moveChild(id, to)` refuses in words; an `unsaved` refusal names the
     item's kind ("Save the tour first: an audio added here can go into a
@@ -78,9 +78,9 @@ the tour desktop editor and scan data design
     differs from it (W2); `pendingIds()` - the notes
     with an edit or a move not yet saved; `savedName()` - the name every
     save of this open is written under (`finishedFileName`), which the page
-    names the walk's file after before a save ran (the r875 milestone
-    review #6: the page no longer imports the Finish's rules).
-  - `needsNoGps()` / `setNeedsNoGps(on)` (QR-first M1b-2, owner Q-QF-1) -
+    names the walk's file after before a save ran (the page does not import the
+    Finish's rules).
+  - `needsNoGps()` / `setNeedsNoGps(on)` -
     the tour's "needs no GPS" setting as it stands with the edits, and its
     edit: `changed` (backed up through `draft.saveSettings`) or
     `unchanged` (the same value: nothing written). A save writes it into
@@ -97,8 +97,7 @@ the tour desktop editor and scan data design
     the framework; the name by `checkTourTitle`, trimmed, at most
     `TOUR_TITLE_MAX_CHARS` = 80 characters counted as code points -
     a name kept as it stands passes whatever its length, so a tour named
-    longer elsewhere can still have its other details edited, M4a review
-    #10),
+    longer elsewhere can still have its other details edited),
     refused in plain words for what the format would drop (never its field
     names in quotes), `unchanged` for the same values, else `changed` and
     backed up through `draft.saveSettings` with the whole record. An
@@ -162,7 +161,7 @@ the tour desktop editor and scan data design
     save that writes the delete leaves it out of the file. For an id the
     tour no longer carries it changes nothing and returns the same
     `EditorRefusal` as `editText` and `move`, so the page shows no
-    "Deleted" toast and no Undo (finding C). The undo of a delete of an
+    "Deleted" toast and no Undo. The undo of a delete of an
     edited note writes the record to the draft again.
   - `place(object)` - a new object (`placed`): refused for an id the
     tour carries and for a spot further from its station than a tour can
@@ -189,7 +188,7 @@ the tour desktop editor and scan data design
       `unchanged` also when the document dropped the edit (its revision
       did not move): an edit of a station a delete emptied that leaves it
       with nothing of its own (its radius alone) is not listed, so no step
-      was taken. Known case, left for the inspector-editing milestone: a
+      was taken. Known case, left for the inspector's editing: a
       title cleared on such a station, while it is selected, takes it off
       the list under the selection - the edit is right (a reload agrees),
       but the inspector loses what it showed.
@@ -364,7 +363,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     200 steps are kept (`TOUR_HISTORY_LIMIT`). The history is the
     document's, over all of it - the station frames included - so an undo
     after a save that dropped an emptied station brings it back WHERE IT
-    STOOD in the order (the M5a review M2 deviation, settled).
+    STOOD in the order.
   - `revision()` (W2) - counts every edit, undo and redo: the page's
     delete toast runs its Undo only while its delete is still the newest
     step.
@@ -387,12 +386,12 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     the settings are applied (counted among `changed`), and the
     record's details likewise (each changed field counted;
     a cover naming no image of the tour - a photo deleted since - is
-    dropped and the rest restored, M4a review #1; other details the format
+    dropped and the rest restored; other details the format
     would drop leave them as they are); the record's station poses that
     differ from the tour's (`changedStations`; each such station counted; applied
     before the objects, so an item restores under the frame it was placed
-    under, and its reach is checked there - review #1 of the tour document
-    milestone); the stations edited there (the record's `frames`, at the
+    under, and its reach is checked there); the stations edited there (the
+    record's `frames`, at the
     opened file's poses, `order` and `deletedStations`: a station renamed,
     added, deleted, reordered or copied there; the stations it does not
     name keep the opened file's version; each station change counted,
@@ -419,8 +418,8 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     (`session.readWholeArchive()` under the session's budget) as a debug
     bundle (`buildDebugBundle`, the same identity as the move's), queued
     with the saves; refused in words for a file without a walk. For "Save
-    the debug data" after a save that left the walk out (M2 of the
-    debug-captures plan): the newest bytes then carry none.
+    the debug data" after a save that left the walk out: the newest bytes then
+    carry none.
     Changes nothing of the session. For a tour opened from a file the
     "opened bytes" are a reference to that file (a `File`), read when
     this runs: valid only while the file on disk is unchanged - a copy put
@@ -439,11 +438,11 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
     it was moved out, or when a save left it out.
   - `moveWalkOut()` - "Move the debug data out" (W2, D19), queued with
     the saves: a `WalkMove` with the debug bundle (`buildDebugBundle` of
-    `../debug-bundle.ts`, M2 of the debug-captures plan: the whole
+    `../debug-bundle.ts`: the whole
     recording of the newest bytes, every frame included, so it is a
     complete recording on its own - byte for byte, under its own paths,
     plus `debug-bundle.json` and the note naming the tour's file, its
-    title and, for a listed tour, its series; the M4b milestone review #8;
+    title and, for a listed tour, its series;
     named by `debugBundleFileName`, `castle.zip` -> `castle-debug.zip`;
     it replaced the walk's own zip, `castle-walk.zip` with
     `about-this-walk.txt`) and the tour
@@ -495,7 +494,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   session whose view the creator has not touched (`defaultViews`): every
   model read from the file, restored from a draft or copied counts as the
   creator's choice, so a reopen never hands a saved view back to the rule
-  (a review found that the old in-memory set of chosen views let a first note
+  (the old in-memory set of chosen views let a first note
   override a saved view after a reopen). A `view` edit - the chip already
   pressed included - takes the model out of the rule for good; an undo
   does not put it back.
@@ -557,7 +556,7 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 
 ## Invariants & assumptions
 
-- `find()` never throws (E2c plan review #11, decided): an id the tour no
+- `find()` never throws: an id the tour no
   longer carries - a card outliving its object - is refused in words.
 - A restore is one step to undo, the deletions it applied with it.
 - **An undo is an edit** (W2): a step is a snapshot of the edits' effect
@@ -568,13 +567,12 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
   back after a save wrote its delete is offered by a later open only when
   its record carries no `seen` base (`editor-draft.ts.md`), so such an undo
   may last only this tab; the page
-  therefore holds autosave while a delete's Undo toast is offered (M4a
-  review #2, correcting W2's "backed up by the draft").
+  therefore holds autosave while a delete's Undo toast is offered.
 - Undo and redo are refused while a save runs: the save's end moves the
   saved file the step is measured against.
 
 - Saves (and moves of the walk) run one after another: one called while
-  another runs starts when it ends (E2a review #9).
+  another runs starts when it ends.
 - The edits are snapshotted before the save's first await: an edit made
   while it runs stays for the next save, by content.
 - `filename` is `finishedFileName(session)` (the opened file's name, made
@@ -608,7 +606,7 @@ the emptied one dropped) and a draft offering one restored the same way, a
 new note NAMING a station too far away refused in words
 (`TOO_FAR_FROM_STATION`),
 and a saved zip keyed as opening it would (`tourFileKeyOfFile`). The
-"needs no GPS" setting (QR-first M1b-2): written at minor 2 when on and
+"needs no GPS" setting: written at minor 2 when on and
 left out when off (the raw `tour.json`), a toggle back being no change, a
 flagged tour opening on and keeping the flag through another edit's save, a
 toggle during a save waiting for the next, its draft writes, a restore
@@ -620,8 +618,8 @@ its photo; the whole record backed up once per change; a draft's details
 restored unless changed here; a draft naming a deleted cover restoring
 the rest; a long stored name not blocking other edits; the walk-through
 with the real draft (cover chosen, saved, its photo deleted, saved,
-reopened: no offer, M4a review #1); a deleted photo's picture read from
-the session's last bytes when the page's copy does not read (#5). Moving
+reopened: no offer); a deleted photo's picture read from
+the session's last bytes when the page's copy does not read. Moving
 the walk out (W2, D19): the walk's zip carrying the whole recording byte
 for byte (the frame a file's capture spots named too) and the note, and the tour none of the
 walk, also after the next save with `keepScan`; nothing changed before
@@ -639,8 +637,7 @@ when the picture could not be read; refused while a save runs; every step
 backed up in the draft; a cover coming back with its photo; a deleted
 placed model coming back across a save with its model file (the history
 keeps the asset); a restore as one step; an undo after a save that dropped the emptied station putting the
-note back into that station (the M5a milestone review M2,
-`tour-content.ts`).
+note back into that station (`tour-content.ts`).
 `editor-session-stations.test.ts` on real zips: each station edit one
 undo step, and each refusal in words changing nothing; an edit the document
 drops (the radius of a station a delete emptied) "unchanged"; the last station

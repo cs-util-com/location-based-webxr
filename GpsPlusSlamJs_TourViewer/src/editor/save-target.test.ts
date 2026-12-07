@@ -1,7 +1,7 @@
 /**
  * Why these tests matter: saving IN PLACE writes over the creator's only
- * copy of the tour (M6 E2b-1). The page must ask for write permission on
- * the open's own gesture (E2b plan review #8), must never overwrite a file
+ * copy of the tour. The page must ask for write permission on
+ * the open's own gesture, must never overwrite a file
  * something else changed meanwhile (#4) - and must not refuse a file a sync
  * client only touched - and must say a moved or deleted file apart from a
  * changed one. One tab per file is a lock that lets go again (#6).
@@ -113,7 +113,7 @@ describe("pickTourFile", () => {
     expect(outcome).toEqual({ kind: "cancelled" });
   });
 
-  // Why (E2b-1 review #5): a second click while the picker is open is
+  // Why: a second click while the picker is open is
   // refused with NotAllowedError; read as "no picker", it opened the file
   // input as well - a second dialog.
   it("treats a refused second picker as a cancel; only a blocked picker is unavailable", async () => {
@@ -133,7 +133,7 @@ describe("pickTourFile", () => {
     ).toEqual({ kind: "unavailable" });
   });
 
-  it("asks for write permission before it reads the file (review #8)", async () => {
+  it("asks for write permission before it reads the file", async () => {
     const { handle, state } = fakeHandle("zip bytes");
     const outcome = await pickTourFile({
       showOpenFilePicker: () => Promise.resolve([handle]),
@@ -144,7 +144,7 @@ describe("pickTourFile", () => {
     expect(await outcome.file.text()).toBe("zip bytes");
   });
 
-  // Why (PR #614 review): the file can go between the pick and its read
+  // Why: the file can go between the pick and its read
   // (moved, deleted, an unmounted volume); that is said, not thrown.
   it("says a picked file that can no longer be read, instead of throwing", async () => {
     const { handle, state } = fakeHandle("zip bytes");
@@ -178,7 +178,7 @@ describe("createSaveTarget", () => {
     expect(await target.check()).toBe("same");
   });
 
-  it("refuses to write over a file something else changed (review #4)", async () => {
+  it("refuses to write over a file something else changed", async () => {
     const { handle, state } = fakeHandle("version one");
     const target = await createSaveTarget(handle, await handle.getFile());
     state.bytes = "another program";
@@ -211,7 +211,7 @@ describe("createSaveTarget", () => {
     expect((err as InPlaceRefusal).kind).toBe("gone");
   });
 
-  // Why (E2b-1 review #2): the rebuild stores entries uncompressed, so a
+  // Why: the rebuild stores entries uncompressed, so a
   // deflated tour grows; written over the original past the open cap, it
   // would leave a file no page can open again.
   it("refuses to write a tour larger than a tour may be, and writes nothing", async () => {
@@ -252,7 +252,7 @@ describe("createSaveTarget", () => {
 });
 
 /**
- * Why (the M4b fix re-review #1): the walk's save dialog can be pointed at
+ * Why: the walk's save dialog can be pointed at
  * the opened tour file itself. The walk's zip then lands over the tour,
  * the tour's own write is refused as "changed", and the tour's content
  * exists nowhere. The page asks the target first, before anything is
@@ -309,7 +309,7 @@ describe("SaveTarget.isSame", () => {
 });
 
 describe("isSameFile", () => {
-  // Why (r901 review #5): "Save the debug data" reads the opened file, so
+  // Why: "Save the debug data" reads the opened file, so
   // a bundle written over it loses the walk from both. A file opened
   // without a handle (the file input, a drop) can only be told by its
   // name - which then decides, as for the move's target.
@@ -373,7 +373,7 @@ describe("holdEditorLock", () => {
     expect((await holdEditorLock(locks, "tour.zip")).granted).toBe(true);
   });
 
-  // Why (E2b-1 review #3): the same file opened again in the same tab
+  // Why: the same file opened again in the same tab
   // asked for its lock before the old hold had let go, and was told
   // another tab was editing it. `released` settles once it has.
   it("grants the name again once a released hold has let go", async () => {
@@ -384,7 +384,7 @@ describe("holdEditorLock", () => {
     expect((await holdEditorLock(locks, "tour.zip")).granted).toBe(true);
   });
 
-  // Why (E2c plan review #6): the draft is keyed by the tour's CONTENT,
+  // Why: the draft is keyed by the tour's CONTENT,
   // the in-place save's lock by the file's NAME; each has its own lock,
   // in the editor's family (the recordings' housekeeping never lists it).
   it("holds a draft key apart from a file name, in the editor's family", async () => {
@@ -442,7 +442,7 @@ describe("saveFinePrint", () => {
 });
 
 /**
- * Why (the M4b milestone review #2): the walk's file was asked for with
+ * Why: the walk's file was asked for with
  * the framework's download, after the move's build - by then Chromium's
  * click window had passed, the save dialog was refused, and the download
  * it fell back to counted as saved before the tour was rewritten without

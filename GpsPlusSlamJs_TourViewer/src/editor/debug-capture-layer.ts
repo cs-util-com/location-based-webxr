@@ -1,5 +1,5 @@
 /**
- * The desktop editor's debug layer (M1 of the debug-captures plan): the
+ * The desktop editor's debug layer: the
  * walk's camera captures, placed by the capture-time join
  * (`debug-captures.ts`) once the tour has opened, drawn as small
  * thumbnails on the globe. They are debug data - never the tour's content:
@@ -159,8 +159,8 @@ export function createDebugCaptureLayer<T>(
  * scratch canvas, re-encoded as a small JPEG and shown from a blob URL;
  * the bitmap and the canvas are freed at once. An image, not the canvas
  * itself: measured, a thousand canvases on the map made each frame of a
- * pan three times as long as a thousand images (the layer-cost results,
- * M1 of the debug-captures plan). The URL is the caller's to revoke
+ * pan three times as long as a thousand images (the layer-cost results).
+ * The URL is the caller's to revoke
  * (`revokeDebugThumbnail`). Call it only after `pictureProblem` passed.
  */
 export async function decodeDebugThumbnail(

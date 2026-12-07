@@ -1,6 +1,6 @@
 /**
- * The editor's "Add debug data…" words (M2 step 5 of the debug-captures
- * plan, Q-C): an added file is shown, never refused for being another
+ * The editor's "Add debug data…" words: an added file is shown, never refused
+ * for being another
  * tour's, and the line under the debug layer says whose it is and that it
  * is shown in place of the tour's own walk.
  *
@@ -70,7 +70,7 @@ describe("addedDebugLine", () => {
   });
 
   it("says the added file is shown in place of the tour's own walk", () => {
-    // Why (plan M2 step 5): the creator chose the added file, so it wins -
+    // Why: the creator chose the added file, so it wins -
     // and the line must say which one the map shows.
     expect(
       addedDebugLine({
@@ -101,7 +101,7 @@ describe("the add's other words", () => {
 });
 
 describe("the button while a file is added", () => {
-  // Why (r901 review #3, the async-UI rule): reading an added file can take
+  // Why (the async-UI rule): reading an added file can take
   // seconds, so the button says so and takes no second click meanwhile -
   // and it must come back, idle and enabled, on every path: a file shown,
   // a file refused in words, and a read that threw. A button left

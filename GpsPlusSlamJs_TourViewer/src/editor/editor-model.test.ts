@@ -1,8 +1,8 @@
 /**
  * Why these tests matter: the editor's rail and map are drawn from this
- * model (M6 E1). A code must carry the same name as on the phone (the
- * plan review's #1: zip order, `codeLabel`), a note the same title as in
- * the phone's list (#3, `object-describe.ts`), and every photo a visitor
+ * model. A code must carry the same name as on the phone (zip
+ * order, `codeLabel`), a note the same title as in
+ * the phone's list (`object-describe.ts`), and every photo a visitor
  * sees - placed ones and the walk's recorded ones (#9) - must be listed.
  * A position nobody can draw must not reach the map.
  */
@@ -181,7 +181,7 @@ describe("buildEditorModel", () => {
     expect(m.counts.station).toBe(2);
   });
 
-  it("marks a station standing at a code's point, so the map draws it beside the code (PR #609 review)", () => {
+  it("marks a station standing at a code's point, so the map draws it beside the code", () => {
     // Why: a station and a code drawn at the same point with the same size
     // hide one under the other, and only the rail could reach the station.
     // Version 3 has no code link (D9), but a creator still puts stations
@@ -213,9 +213,9 @@ describe("buildEditorModel", () => {
     expect(stations[1]?.at).toEqual({ lat: near.lat, lng: near.lon });
   });
 
-  it("keeps a note whose position cannot be drawn in the list, off the map (E1 review #9)", () => {
+  it("keeps a note whose position cannot be drawn in the list, off the map", () => {
     // Why: dropped from the list too, it could never be found - nor, from
-    // E2 on, deleted.
+    // the desktop editor, deleted.
     const m = buildEditorModel({
       manifest: manifest(),
       objects: [pin("bad", "Nowhere", 123)],

@@ -1,5 +1,5 @@
 /**
- * The desktop editor's open tour and its edits (M6 E2a): the shared rules
+ * The desktop editor's open tour and its edits: the shared rules
  * of the phone's object list (`object-edits.ts`) over the tour the page
  * opened, and a Save built by the phone's own Finish rules
  * (`finish-rebuild.ts`). Page-free: the page shows `model()`, calls the
@@ -348,8 +348,7 @@ export interface EditorSave {
   readonly filename: string;
   /** Entries visitors never read that the save left out. */
   readonly scanLeftOut: readonly string[];
-  /** The manifest the zip carries (the draft's `written` versions, M6
-   *  E2c). */
+  /** The manifest the zip carries (the draft's `written` versions). */
   readonly written: TourManifest;
   /** The bytes it wrote for each asset, by id: the draft spends a file it
    *  holds only when these are its bytes (`landed`). */
@@ -362,7 +361,7 @@ const NO_WALK = "This tour carries no walk recording to move out.";
 
 /**
  * A built move of the walk out of the tour (W2, D19): the debug bundle
- * (`debug-bundle.ts`, M2 of the debug-captures plan: the whole recording
+ * (`debug-bundle.ts`: the whole recording
  * of the newest bytes, byte for byte, under its own paths, with the
  * identity and the note naming the tour) and the tour without the walk,
  * with the pending edits. Nothing of the
@@ -376,8 +375,8 @@ interface WalkMove {
   readonly walk: { readonly blob: Blob; readonly filename: string };
   readonly save: EditorSave;
   /** No other save landed since the move was built: asked before the
-   *  tour is written, so a stale move writes nothing (the M4b milestone
-   *  review #2: the page's second click may come after an autosave). */
+   *  tour is written, so a stale move writes nothing (the
+   *  page's second click may come after an autosave). */
   current(): boolean;
   /** Make the walk-free tour the session's newest bytes, as a landed save
    *  does; throws when another save landed since the move was built.
@@ -386,7 +385,7 @@ interface WalkMove {
 }
 
 /** Said for an id the tour no longer carries (a restore or a save took
- *  it away while its card was open, M6 E2c review #11). */
+ *  it away while its card was open). */
 export const NOT_IN_TOUR = "That note is no longer in this tour.";
 
 /** Said for a placement of an id the tour already carries. */
@@ -415,7 +414,7 @@ function fitsAnswer(
 export const TOO_FAR_FROM_STATION = `It cannot go that far: a note must stay within ${String(TOUR_ITEM_MAX_OFFSET_M / 1000)} km of its station.`;
 
 /** An edit, move or delete of an id the tour no longer carries, said in
- *  words (`NOT_IN_TOUR`) by all three alike (PR #622 bot finding C). */
+ *  words (`NOT_IN_TOUR`) by all three alike. */
 interface EditorRefusal {
   readonly kind: "refused";
   readonly reason: string;
@@ -809,7 +808,7 @@ function stationName(frame: { readonly title?: string }): string {
 }
 
 /** Where the session backs its edits up: the objects' writes the phone
- *  shares (`draft-actions.ts`), and the tour's settings (QR-first M1b-2)
+ *  shares (`draft-actions.ts`), and the tour's settings
  *  with its details (W2). */
 export interface EditorSessionDraft extends DraftObjectWrites {
   saveSettings(settings: EditorTourSettings): Promise<boolean>;
@@ -850,7 +849,7 @@ export interface EditorSession {
   /** The tour as it stands with the edits, for the rail and the map. */
   model(): EditorModel;
   /** Edits and deletions not yet in a saved file, by content: a text
-   *  edited back to the tour's own is no change (E2a review #10). */
+   *  edited back to the tour's own is no change. */
   changeCount(): number;
   /** The ids of the notes with an edit or a move not yet saved. */
   pendingIds(): string[];
@@ -858,8 +857,7 @@ export interface EditorSession {
    *  file's, made safe (the Finish's rule). The page names the walk's
    *  file after it before a save ran. */
   savedName(): string;
-  /** The tour's "needs no GPS" setting as it stands with the edits
-   *  (QR-first M1b-2, owner Q-QF-1). */
+  /** The tour's "needs no GPS" setting as it stands with the edits. */
   needsNoGps(): boolean;
   /** Turn it on or off: one pending change while it differs from the
    *  saved file, none once it is back at the file's own value. */
@@ -1283,7 +1281,7 @@ export interface EditorSession {
    *  before it - an edit like any other, pending until saved and written
    *  to the draft. A note brought back after a save wrote its delete is
    *  not offered by a later open's draft, though (it places nothing new):
-   *  that undo lasts this tab (M4a review #2). Refused while a save runs. */
+   *  that undo lasts this tab. Refused while a save runs. */
   undo(): UndoOutcome;
   /** Take an undone edit again; a new edit drops what could be redone. */
   redo(): UndoOutcome;
@@ -1433,7 +1431,7 @@ export interface EditorSession {
     id: string,
     file: AssetSwap,
   ): Promise<EditorSwapped | EditorRefusal>;
-  /** Put a draft's work back by the session's own rules (M6 E2c): an
+  /** Put a draft's work back by the session's own rules: an
    *  object the tour carries gets the draft's version, a deletion its
    *  tombstone; live work on an id wins, and an id the tour no longer
    *  carries is skipped. The settings likewise: a change made here since
@@ -1442,7 +1440,7 @@ export interface EditorSession {
   restore(work: EditorRestore): { changed: number; deleted: number };
   /** Build the saved zip from the newest bytes; edits made while it runs
    *  wait for the next save. Saves run one after another: one called
-   *  while another runs starts when it ends (E2a review #9). */
+   *  while another runs starts when it ends. */
   save(options: {
     readonly keepScan: boolean;
     /** The page writes it over the opened file (D33's resave reads where
@@ -1461,15 +1459,15 @@ export interface EditorSession {
    *  refused, in words, when there is no walk. Bringing a walk back is a
    *  later feature. */
   moveWalkOut(): Promise<WalkMove | EditorRefusal>;
-  /** The debug data of the OPENED file as a debug bundle (M2 of the
-   *  debug-captures plan: "Save the debug data" after a save
-   *  that left the walk out - the newest bytes then carry none, and the
-   *  move refuses), queued with the saves; refused, in words, when the
-   *  opened file carries no walk. Changes nothing of the session. */
+  /** The debug data of the OPENED file as a debug bundle ("Save the debug
+   *  data" after a save that left the walk out - the newest bytes then
+   *  carry none, and the move refuses), queued with the saves; refused, in
+   *  words, when the opened file carries no walk. Changes nothing of the
+   *  session. */
   debugData(): Promise<DebugBundleBuilt>;
   /** The tour a debug bundle saved now names, and the one an added debug
-   *  data file is compared with (`bundleMatchesTour`, M2 step 5 of the
-   *  debug-captures plan): a listed tour's series, the title of the newest
+   *  data file is compared with (`bundleMatchesTour`): a listed tour's series,
+   *  the title of the newest
    *  written file (an edit not yet saved is not the file's), the file's
    *  name. */
   debugTour(): DebugBundleTour;
@@ -1482,7 +1480,7 @@ export function createEditorSession(input: {
   readonly levels: ReadonlyMap<string, QrLevel>;
   /** The file's name for the model's title (default: the session's). */
   readonly fileName?: string;
-  /** Where every edit, move, delete and undo is backed up (M6 E2c); none
+  /** Where every edit, move, delete and undo is backed up; none
    *  in a test that does not need it. */
   readonly draft?: EditorSessionDraft;
   /** Read a photo's picture by its entry (`content/<id>.jpg`) when it is
@@ -1603,8 +1601,7 @@ export function createEditorSession(input: {
 
   /** The document as this session reads it: the store's while this open
    *  is the newest, else as it stood when another open replaced it - a
-   *  replaced session never reads another tour (the r875 milestone review
-   *  #4). */
+   *  replaced session never reads another tour. */
   let last = doc();
   // Kept after every change of the document while this open is the newest
   // - an edit or a save's landing that no read of the session followed
@@ -1693,8 +1690,7 @@ export function createEditorSession(input: {
   }
 
   /** Undefined for an id the tour no longer carries, or a tour no longer
-   *  open: a page holding an older card gets a refusal, never a throw (E2c
-   *  plan review #11). */
+   *  open: a page holding an older card gets a refusal, never a throw. */
   function find(id: string): AuthoringObject | undefined {
     const state = mine();
     if (state === null) return undefined;
@@ -4405,23 +4401,23 @@ export function createEditorSession(input: {
     }
     // The rebuild below replaces the bytes a picture may be read from.
     await saves.picturesRead();
-    // The debug bundle is the whole recording (the M4b milestone review
-    // #8), so it is a complete recording on its own, and names the tour it
-    // came from (one format for both pages, M2 of the debug-captures plan).
+    // The debug bundle is the whole recording,
+    // so it is a complete recording on its own, and names the tour it
+    // came from (one format for both pages).
     const source = base === null ? await session.readWholeArchive() : base.blob;
     const bundle = await buildDebugBundle(
       source,
       debugTourOf(snap.manifest, snap.manifest.tourId),
       {
         // The opened file is untrusted: read under the session's budget, as
-        // the rebuild below reads it (K0 milestone review R1).
+        // the rebuild below reads it.
         ...(base === null ? { budget: session.budget } : {}),
       },
     );
     if (bundle.kind === "refused") {
       return { kind: "refused", reason: bundle.reason };
     }
-    // From the same bytes, read once (review #11).
+    // From the same bytes, read once.
     const finished = await saves.rebuild(
       snap,
       false,

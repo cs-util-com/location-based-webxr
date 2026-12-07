@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop editor's debug layer (M1 of the debug-captures plan): the
+The desktop editor's debug layer: the
 walk's camera captures - the frames a recording captured by itself -
 placed by the capture-time join (`debug-captures.ts`) once the tour has
 opened, and drawn as small thumbnails behind a "Show debug data"
@@ -29,11 +29,10 @@ save or the draft. The phone has no such layer
     `debug-layer-slice.ts`).
   - `deps.status(line)` - the layer's status line.
   - `deps.discard(picture)` - frees a thumbnail no marker took: one whose
-    decode ended after `stop()` (the page passes `revokeDebugThumbnail`;
-    debug-captures M1).
+    decode ended after `stop()` (the page passes `revokeDebugThumbnail`).
   - `DebugLayer.start()` - says `DEBUG_READING_LINE`, reads - saying
     `debugReadingLine(percent)` as the replay goes, once per whole percent
-    and never after `stop()` (its `onChunk`; r900 PR review: a long walk
+    and never after `stop()` (its `onChunk`: a long walk
     replays for seconds) - then draws
     one marker per capture, says `debugShownLine(n)`,
     and decodes a thumbnail per capture, one at a time, in capture order.
@@ -72,7 +71,7 @@ save or the draft. The phone has no such layer
   more than one full-size picture decoded at once; each thumbnail keeps
   only a small image (about 32 x 75 CSS pixels).
 - **Images, not canvases** (measured on the former 2D map, in the layer-cost
-  results, M1 of the debug-captures plan, headless Chromium on a desktop):
+  results, headless Chromium on a desktop):
   with 1035 thumbnails a pan frame took 133-150 ms at the median as
   canvases against 50 ms as images (33 ms with plain dots, 17 ms empty).
 - **Measured before decoded**: a picture over the tour's pixel cap, or

@@ -44,7 +44,7 @@ interface EditorItem {
   /** A photo's image: its content path inside the tour's folder. */
   readonly image?: string;
   /** A station standing at a code's point (within {@link ON_CODE_M}): the
-   *  map draws it beside the code, never under it (PR #609 review). */
+   *  map draws it beside the code, never under it. */
   readonly onCode?: true;
 }
 
@@ -121,7 +121,7 @@ export function buildEditorModel(input: {
     number: index + 1,
   }));
   // Every note is listed; one whose position cannot be drawn stays in the
-  // list without a mark, so it can still be found (E1 review #9). The
+  // list without a mark, so it can still be found. The
   // summary keeps only the drawable ones.
   const drawable = new Map(summary.objects.map((s) => [s.id, s]));
   // Pins and photos only: this model lists no other free block rather
