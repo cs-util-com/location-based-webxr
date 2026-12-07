@@ -1,7 +1,7 @@
 # XR frame loop: the one viewer pose read is not guarded - followup
 
-Status: done. `onXRFrame` now reads the viewer pose in `readViewerPose()`
-inside a `try`; a throw counts as tracking lost. Nothing is left open.
+Status: open, narrowed. The frame loop's own read is guarded now; the read
+that runs first in a live session is three.js's, and it is not.
 
 ## What was there
 
@@ -11,16 +11,17 @@ inside a `try`; a throw counts as tracking lost. Nothing is left open.
     render ran.
   - The frame callbacks (relocalization feed, revisit-correction feed, sun
     check) take `XrFrameContext.pose` and have no guard of their own, so this
-    read is the only place a throwing `getViewerPose` could be caught.
+    read is the only place in the framework a throwing `getViewerPose` could
+    be caught.
 - The WebXR spec lets `getViewerPose` throw `InvalidStateError` only for a
   frame that is not active or not animating. Inside the frame's own callback
   that should not happen, so this is a robustness question, not a known fault.
 
 ## What was done
 
-- The read is guarded: on a throw the frame has no pose (`null`), the
-  callbacks get `pose: null`, the frame still renders, and one warning is
-  logged per run of throwing frames.
+- The read is guarded, in `readViewerPose()`: on a throw the frame has no
+  pose (`null`), the callbacks get `pose: null`, the frame still renders, and
+  one warning is logged per run of throwing frames, at most five per session.
 - The decision: a throwing read counts as tracking lost for
   `updateTrackingState` (it dispatches `poseLost`, like a `null` pose) rather
   than skipping the frame's tracking update. A callback that gets
@@ -32,3 +33,21 @@ inside a `try`; a throw counts as tracking lost. Nothing is left open.
   one.
 - Tests: `src/ar/webxr-session.pose-read-guard.test.ts`. The reasoning is in
   the "Frame Loop" section of `src/ar/webxr-session.ts.md`.
+
+## What is left, and why
+
+- In a live session `onXRFrame` is not the first viewer pose read of the
+  frame. `renderer.setAnimationLoop(onXRFrame)` with `renderer.xr.enabled`
+  runs it from three.js's `WebXRManager.onAnimationFrame`, whose first
+  statement is `pose = frame.getViewerPose( customReferenceSpace ||
+referenceSpace )`, unguarded; it calls the loop callback only near its end
+  (read in `three` 0.185.1, `src/renderers/webxr/WebXRManager.js`).
+  `renderer.xr.getReferenceSpace()` returns that same space, so a frame whose
+  read throws throws inside three.js, and `onXRFrame` never runs for it.
+- So the guard covers a loop driven directly (tests, harnesses) and a
+  three.js that stops reading the pose first; it does not make a live frame
+  survive the spec's throw.
+- Catching three.js's read would mean wrapping the frame or the loop outside
+  three.js, which is a design choice with its own risks (three.js's state for
+  that frame would be half-updated). With no known occurrence of the throw,
+  it is left open here rather than built.

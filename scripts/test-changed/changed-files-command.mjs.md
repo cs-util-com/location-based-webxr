@@ -19,8 +19,9 @@
     does not know, runs whole.
   - `eslint` is deliberately not rewritten (r1125 review): its typed rules
     read across files, so a change in one file can raise an error in
-    another, and a `--max-warnings` budget (37 in the framework, 22 in the
-    Recorder) counts the whole package. A narrowed lint proved neither, and
+    another, and a `--max-warnings` budget (the framework's and the
+    Recorder's, set in `scripts/test-timing/projects.mjs`) counts the whole
+    package. A narrowed lint proved neither, and
     a dependent with no changed file of its own linted nothing at all.
   - Targets keep the scope: `.` owns everything, a glob owns what it matches
     (`*.html` does not cross folders), a plain word owns that file or

@@ -4,13 +4,16 @@
  * Why these tests matter: `onXRFrame` reads the viewer pose once per frame and
  * hands it to every `registerXrFrameUpdate` callback. None of those callbacks
  * (relocalization feed, revisit-correction feed, sun check) guards the read
- * itself, so a throw there is caught here or nowhere: unguarded, it ends the
- * frame before any callback or render runs, every frame it happens on. The
- * WebXR spec allows `InvalidStateError` from that call for a frame that is not
- * active or animating, so the loop must survive it.
+ * itself, so a throw from it is caught in `onXRFrame` or nowhere: unguarded,
+ * it ends the frame before any callback or render runs, every frame it
+ * happens on. The WebXR spec allows `InvalidStateError` from that call for a
+ * frame that is not active or animating.
  *
- * `onXRFrame` is taken from the mocked `renderer.setAnimationLoop` and driven
- * with hand-made XR frames, like webxr-session.camera-frame.test.ts.
+ * Scope: `onXRFrame` is taken from the mocked `renderer.setAnimationLoop` and
+ * driven directly with hand-made XR frames, like
+ * webxr-session.camera-frame.test.ts. In a live session three.js reads the
+ * same pose first, unguarded, so these tests pin the loop's own read, not
+ * three.js's.
  *
  * @vitest-environment jsdom
  */
@@ -205,6 +208,20 @@ describe('onXRFrame when the viewer pose read throws', () => {
     loop(1066, throwingFrame());
     loop(1083, throwingFrame());
     expect(poseReadWarnings()).toBe(2);
+  });
+
+  /**
+   * Why this test matters: the per-run latch resets on every good read, so a
+   * fault that alternates with good frames would start a new run each time
+   * and log once per throwing frame, the same flood the latch exists to
+   * stop. A session-wide cap bounds the log for any pattern of throws.
+   */
+  it('caps the warnings for the session when throws alternate with good reads', () => {
+    for (let i = 0; i < 20; i++) {
+      loop(1000 + 32 * i, throwingFrame());
+      loop(1016 + 32 * i, goodFrame());
+    }
+    expect(poseReadWarnings()).toBe(5);
   });
 
   /**

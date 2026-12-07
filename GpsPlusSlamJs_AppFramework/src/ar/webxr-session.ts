@@ -447,6 +447,8 @@ interface ArSessionHandle {
    * frames logs one warning, and the next successful read ends the run.
    */
   poseReadFailing: boolean;
+  /** Pose-read warnings logged this session, capped at POSE_READ_WARNING_LIMIT. */
+  poseReadWarningCount: number;
 }
 
 /**
@@ -544,6 +546,7 @@ function createArSessionHandle(
     cameraAccessLoggedOnce: false,
     getCameraTextureNullCount: 0,
     poseReadFailing: false,
+    poseReadWarningCount: 0,
   };
 }
 
@@ -625,6 +628,12 @@ export interface SessionEndInfo {
 const DEPTH_RGB_BLIT_CONFIG = { width: 256, height: 192 };
 
 const GET_CAMERA_TEXTURE_LOG_THRESHOLD = 5;
+
+/**
+ * Session cap on pose-read warnings: five show that a fault recurs, and a
+ * fault that alternates with good frames would otherwise log once per throw.
+ */
+const POSE_READ_WARNING_LIMIT = 5;
 
 /**
  * Dispose the JPEG blit pipeline and clear the cached camera texture.
@@ -1289,14 +1298,20 @@ function updateTrackingState(arPose: ARPose | null): void {
 }
 
 /**
- * The one viewer pose read of the frame, handed to every frame callback.
+ * The frame loop's viewer pose read, handed to every frame callback.
  *
  * A throw reads as no pose: the WebXR spec allows `InvalidStateError` here
  * for a frame that is not active or animating, and none of the frame
- * callbacks guards the read itself, so unguarded it would end the frame
- * before any callback or render. No pose is also the tracking-lost path for
- * `updateTrackingState`, so the tracking slice and the callbacks read the
- * frame the same way. One warning per run of throwing frames, not per frame.
+ * callbacks guards the read itself. No pose is also the tracking-lost path
+ * for `updateTrackingState`, so the tracking slice and the callbacks read the
+ * frame the same way. One warning per run of throwing frames, at most
+ * POSE_READ_WARNING_LIMIT per session.
+ *
+ * Scope: in a live session three.js's `WebXRManager` reads the same frame's
+ * viewer pose itself, with the same reference space and no guard, before it
+ * calls this loop, so a throw there never reaches this read. The guard
+ * covers a loop driven directly (tests, harnesses) and a three.js that stops
+ * reading the pose first.
  */
 function readViewerPose(
   frame: XRFrame,
@@ -1309,14 +1324,25 @@ function readViewerPose(
     activeSession.poseReadFailing = false;
     return pose;
   } catch (error) {
-    if (!activeSession.poseReadFailing) {
-      activeSession.poseReadFailing = true;
-      log.warn(
-        'getViewerPose threw; frames count as tracking lost until a read succeeds:',
-        error
-      );
-    }
+    warnPoseReadFailed(error);
     return null;
+  }
+}
+
+/** One warning per run of throwing reads, capped for the session. */
+function warnPoseReadFailed(error: unknown): void {
+  const startsRun = !activeSession.poseReadFailing;
+  activeSession.poseReadFailing = true;
+  if (
+    startsRun &&
+    activeSession.poseReadWarningCount < POSE_READ_WARNING_LIMIT
+  ) {
+    activeSession.poseReadWarningCount++;
+    log.warn(
+      `getViewerPose threw (warning ${activeSession.poseReadWarningCount}/${POSE_READ_WARNING_LIMIT}); ` +
+        'frames count as tracking lost until a read succeeds:',
+      error
+    );
   }
 }
 
@@ -1508,7 +1534,8 @@ function tickFrameCaptures(
 
   // Check if we need to capture a camera frame for CV. The source throttles to
   // the detection cadence, so the (more expensive, ~512²) blit runs ~8×/s — not
-  // every render frame. Must run after `latestCameraTexture` is set above.
+  // every render frame. Must run after `updateCameraTexture` has set
+  // `latestCameraTexture` for this frame; `onXRFrame` keeps that order.
   tickCameraFrameSources(time, arPose);
 }
 
