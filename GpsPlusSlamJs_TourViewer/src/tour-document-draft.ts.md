@@ -35,7 +35,9 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
   is in none of them, so a restore over a file changed on another device
   keeps that file's version of it, and its pose.
 - `TourDocumentDraft` - `DraftObjectWrites` (`draft-actions.ts`) plus
-  `saveSettings(record)` (the record whole), and `saveCodes(codes)` for
+  `saveSettings(record)` (the record whole), the optional
+  `settingsUnsaved()` (true while the last settings write of the open
+  tour did not land; absent reads as false), and `saveCodes(codes)` for
   a page that keeps a
   codes record (the phone's; the desktop measures no code and has none).
 - `TourCodesRecord` `{ level, levels }` (plan M3b) - the codes a draft
@@ -90,7 +92,11 @@ createdStations?, handMadeStations?, frames?, order?, deletedStations? }`
 - `followDocument(draft, before, after, pictureOf, hands?)` - issues, in
   order, each id's writes for its change of standing against the written
   file (an entry, a tombstone, or nothing), then the settings record when
-  it changed, then the codes record when it changed (only with a
+  it changed or when the draft says its last write did not land
+  (`settingsUnsaved`): a refused write is written again by the next edit
+  of any kind, so a station only the record holds (one a placement
+  started) is not left missing while later objects name it; then the
+  codes record when it changed (only with a
   `saveCodes` and `hands`, the code in hand before and after). Writes
   nothing when `before` and `after` belong to different opens
   (`generation`).
@@ -145,7 +151,10 @@ const stop = store.listenToDocument({
   a redo of that delete (its tombstone written again, L1), a new object's
   undo (no tombstone), a photo's picture,
   the settings record with and without details, the station poses once a
-  station moved (review #1), nothing for a save landing
+  station moved, the record written again by an edit that
+  leaves it unchanged while `settingsUnsaved` says its last write did not
+  land (and not when it landed or the draft has no such method), nothing
+  for a save landing
   or across an open; the created stations' frames written by a placement
   that starts one (none for one that joins), read back as they were, and
   a record whose frames do not read keeping the rest, and one broken frame

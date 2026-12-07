@@ -161,6 +161,8 @@ export interface CreatorDraft {
    *  True with no tour's draft open yet (nothing of the document can have
    *  changed before it: every edit waits from `present` on). */
   saveSettings(settings: TourSettingsRecord): Promise<boolean>;
+  /** Whether the last settings write of the open tour did not land. */
+  settingsUnsaved(): boolean;
   /**
    * The draft follows `tourUrl` (debug-captures plan, Q-I): the file a
    * Finish saved of a tour opened from a file opens under another key once
@@ -532,6 +534,12 @@ export function wireCreatorDraft(deps: {
   ctx.store.subscribe(drawOffer);
   /** Said once, not per placement: a creator mid-walk cannot act on it. */
   let warnedAboutPersistence = false;
+  /** Whether the last settings write of this open did not land. Its
+   *  writes settle in the order issued (one queue; a `follow` copies only
+   *  once the old key's writes landed, and later writes wait for the
+   *  copy), so the last to settle decides; a write of an earlier open
+   *  sets nothing (`presentEpoch`). */
+  let settingsUnsaved = false;
   /** The open tour's draft took the page's earlier work: its `present`
    *  continuation ran to its end. Until then that work waits in memory. */
   let caughtUp = false;
@@ -1729,6 +1737,7 @@ export function wireCreatorDraft(deps: {
       offered = null;
       draftStore = undefined;
       draftTourUrl = null;
+      settingsUnsaved = false;
       draftRejected = [];
       diskRejected = new Set();
     },
@@ -1816,10 +1825,17 @@ export function wireCreatorDraft(deps: {
         noteNoPersistence();
         return Promise.resolve(false);
       }
+      const open = presentEpoch;
       return writeSettings(store, tourUrl, settings).then((ok) => {
         if (!ok) noteNoPersistence();
+        // Only for the open that issued it: the same tour opened again is
+        // another open.
+        if (open === presentEpoch) {
+          settingsUnsaved = !ok;
+        }
         return ok;
       });
     },
+    settingsUnsaved: () => settingsUnsaved,
   };
 }

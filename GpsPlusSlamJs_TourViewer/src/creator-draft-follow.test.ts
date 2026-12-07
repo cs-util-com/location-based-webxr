@@ -1057,3 +1057,63 @@ describe("an object edited after Delete it claims its id wherever its write runs
     expect(ns.files(OLD).get(objectKey("b")) as string).toContain("edited b");
   });
 });
+
+describe("the phone draft's flag for a settings write that did not land", () => {
+  const settingsOnly = new RegExp(`^${SETTINGS_KEY}$`);
+
+  // Why: the flag makes the next edit write the record again. Kept past a
+  // close, it would send the next open's first edit to rewrite a record
+  // that open read and never failed to write.
+  it("is cleared by a close: the next open starts with nothing unsaved", async () => {
+    const ns = namespaces();
+    const { draft } = await wired(ns);
+    ns.failPutsOf = settingsOnly;
+    expect(await draft.saveSettings({ needsNoGps: true })).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+    ns.failPutsOf = null;
+    draft.reset();
+    draft.present(OLD);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+  });
+
+  // Why: the flag belongs to the open that issued the write. A refusal
+  // of the closed open's write, landing once the same tour is open again,
+  // is not this open's.
+  it("a write still running across a close and a reopen of the same tour does not set the new open's flag", async () => {
+    const ns = namespaces();
+    const { draft } = await wired(ns);
+    ns.holdPutsOf = settingsOnly;
+    const saved = draft.saveSettings({ needsNoGps: true });
+    await flush();
+    draft.reset();
+    draft.present(OLD);
+    await flush();
+    ns.releasePuts(false);
+    expect(await saved).toBe(false);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+  });
+
+  // Why: after a Finish the draft follows the saved file's key, and the
+  // record's queue with it. The flag holds no count of the writes: the
+  // copy waits for the old key's writes and a later write for the copy,
+  // so the newer, refused write settles last and the flag stays set.
+  it("an older write landing after a newer refused one leaves the flag set", async () => {
+    const ns = namespaces();
+    const { draft } = await wired(ns);
+    ns.holdPutsOf = settingsOnly;
+    const older = draft.saveSettings({ needsNoGps: true });
+    await flush();
+    ns.failIn.add(draftKeyForTour(NEW));
+    const moved = draft.follow(NEW);
+    await flush();
+    const newer = draft.saveSettings({ needsNoGps: false });
+    await flush();
+    ns.releasePuts(true);
+    await Promise.all([older, newer, moved]);
+    await flush();
+    expect(await newer).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+  });
+});

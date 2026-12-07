@@ -104,7 +104,9 @@ what)` dispatches them with the settle's codes as one
   never a tour's close, which empties the book and would wipe the closed
   tour's codes), with the hand read from the store's `creatorCodes` when
   it has one. Once per page (a second call throws: two drafts would write
-  everything twice).
+  everything twice). A settings record written again after a refusal
+  (`settingsUnsaved`) joins the next change's `backedUp`, so an undo can
+  read "not backed up" for a write that was not its own.
 - `stationPlacements()` - the AR anchors of the stations an object with
   an AR placement started, by station id (`StationPlacement`: the
   placement and the `item` it was started for), only stations the

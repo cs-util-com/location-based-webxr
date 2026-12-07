@@ -410,6 +410,7 @@ export function wireCreatorSetup(deps: {
   ctx.tourDocument.follow({
     ...draftObjectWrites(draft),
     saveSettings: (settings) => draft.saveSettings(settings),
+    settingsUnsaved: () => draft.settingsUnsaved(),
     saveCodes: (record) => draft.saveCodes(record),
   });
   /** The placed objects' previews and the earlier visits' frame
