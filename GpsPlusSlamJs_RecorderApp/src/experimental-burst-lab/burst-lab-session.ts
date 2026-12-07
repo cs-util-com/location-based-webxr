@@ -11,7 +11,10 @@
 import {
   createBurstCollector,
   cropGrab,
+  LAB_MERGE_BUDGET_BYTES,
+  labMergeBytes,
   runLabMerge,
+  withinLabBudget,
   type BurstCollector,
   type LabGrab,
 } from './burst-lab-burst';
@@ -232,6 +235,18 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     capture() {
       if (state !== 'running') return;
       const settings = deps.settings();
+      // The page offers only settings within the budget, but a browser
+      // can restore a form state it never offered.
+      if (!withinLabBudget(settings)) {
+        const mb = (bytes: number) => Math.round(bytes / 1e6);
+        view.status(
+          `${settings.frames} frames at ${settings.cropSize} px and ${settings.scale}x ` +
+            `need about ${mb(labMergeBytes(settings))} MB, over the lab's memory budget ` +
+            `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop or 1x.`,
+          'error'
+        );
+        return;
+      }
       collector = createBurstCollector(settings.frames);
       cropSize = settings.cropSize;
       misses = 0;

@@ -3,7 +3,10 @@ import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import {
   createBurstCollector,
   cropGrab,
+  LAB_MERGE_BUDGET_BYTES,
+  labMergeBytes,
   runLabMerge,
+  withinLabBudget,
   type LabFrame,
   type LabGrab,
 } from './burst-lab-burst';
@@ -177,6 +180,40 @@ describe('runLabMerge', () => {
   it('needs at least two frames', () => {
     expect(() => runLabMerge([noisyFrame(lcg(1), 0)], { scale: 1 })).toThrow(
       RangeError
+    );
+  });
+});
+
+describe('the lab memory budget', () => {
+  // Why this test matters: a 16-frame 768 px burst at 2x held about 300 MB
+  // in Node, enough to kill a phone tab mid-merge. The cap is measured over
+  // the whole settings grid; exactly the three largest combinations are
+  // over it, and every other one must stay selectable.
+  it('caps exactly the combinations whose buffers exceed the budget', () => {
+    expect(LAB_MERGE_BUDGET_BYTES).toBe(160e6);
+    const over: string[] = [];
+    for (const frames of [8, 16]) {
+      for (const cropSize of [256, 512, 768]) {
+        for (const scale of [1, 2]) {
+          if (!withinLabBudget({ frames, cropSize, scale })) {
+            over.push(`${frames}/${cropSize}/${scale}x`);
+          }
+        }
+      }
+    }
+    expect(over).toEqual(['8/768/2x', '16/768/1x', '16/768/2x']);
+  });
+
+  // Why this test matters: the model is what the cap trusts; it counts the
+  // float burst and luma per frame pixel and the drizzle buffers per
+  // output pixel, which the measured peaks track within about 40 MB.
+  it('counts the burst and the drizzle buffers', () => {
+    const c = 768;
+    expect(labMergeBytes({ frames: 16, cropSize: c, scale: 2 })).toBe(
+      16 * c * c * 16 + 2 * c * (2 * c) * 52
+    );
+    expect(labMergeBytes({ frames: 8, cropSize: 512, scale: 1 })).toBe(
+      8 * 512 * 512 * 16 + 512 * 512 * 52
     );
   });
 });

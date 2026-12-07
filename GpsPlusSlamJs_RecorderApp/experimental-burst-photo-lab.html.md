@@ -21,7 +21,9 @@ It is **linked from nothing** and is reached by typing its URL.
 1. Android Chrome with ARCore. Open the page and pick the settings:
    - frames: 8 or 16;
    - crop: the centre square merged, 256, 512 or 768 px;
-   - scale: 1x (denoise) or 2x (detail).
+   - scale: 1x (denoise) or 2x (detail);
+   - options over the merge's memory budget (160 MB of buffers) are
+     disabled: 8 frames at 768 px and 2x, and 16 frames at 768 px.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
    still.
 3. Press **Capture burst**. The page reads back that many camera images,

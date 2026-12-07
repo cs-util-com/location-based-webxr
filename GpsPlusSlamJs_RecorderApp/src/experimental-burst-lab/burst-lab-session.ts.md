@@ -23,6 +23,9 @@ the merge.
 ## Invariants
 
 - No readback before Capture: `grab` is called only while capturing.
+- Capture refuses settings over the memory budget with an error and keeps
+  AR running: the page never offers them, but a browser can restore a form
+  state it never offered.
 - The merge runs through `defer`, after the page has shown `merging`.
 - A failed start, a failed merge, 60 frames in a row without a camera image
   and a session that ends mid-burst each show an error and return to idle;

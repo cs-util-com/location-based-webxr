@@ -106,6 +106,32 @@ describe('the burst lab page', () => {
     expect(page.settings()).toEqual({ frames: 16, cropSize: 256, scale: 2 });
   });
 
+  // Why this test matters: the three largest combinations are over the
+  // merge's memory budget and could kill the tab on a phone. The page
+  // offers only options that stay within it given the other two settings,
+  // and frees them again when a smaller setting is picked.
+  it('disables the options that would exceed the memory budget', () => {
+    connect();
+    const disabled = () =>
+      ['bl-frames', 'bl-crop', 'bl-scale'].flatMap((id) =>
+        [...el<HTMLSelectElement>(id).options]
+          .filter((o) => o.disabled)
+          .map((o) => `${id}=${o.value}`)
+      );
+    expect(disabled()).toEqual([]);
+    const crop = el<HTMLSelectElement>('bl-crop');
+    crop.value = '768';
+    crop.dispatchEvent(new Event('change'));
+    expect(disabled()).toEqual(['bl-frames=16', 'bl-scale=2']);
+    crop.value = '512';
+    crop.dispatchEvent(new Event('change'));
+    expect(disabled()).toEqual([]);
+    const frames = el<HTMLSelectElement>('bl-frames');
+    frames.value = '16';
+    frames.dispatchEvent(new Event('change'));
+    expect(disabled()).toEqual(['bl-crop=768']);
+  });
+
   it('shows errors in the error tone and clears it again', () => {
     const { page } = connect();
     page.view.status('bad', 'error');

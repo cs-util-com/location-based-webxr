@@ -442,3 +442,21 @@ describe('the burst lab session against late browser events', () => {
     expect(h.states.at(-1)).toBe('capturing');
   });
 });
+
+describe('the burst lab session and the memory budget', () => {
+  // Why this test matters: the page disables over-budget options, but a
+  // browser can restore a form state the page never offered. A capture
+  // over the budget must be refused before any frame is read back, and AR
+  // keeps running so the operator can pick smaller settings.
+  it('refuses to capture a burst over the memory budget', async () => {
+    const h = harness({ settings: { frames: 16, cropSize: 768, scale: 2 } });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 3; i++) h.frame();
+    expect(h.grabs()).toBe(0);
+    expect(h.states.at(-1)).toBe('running');
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/memory budget/);
+  });
+});
