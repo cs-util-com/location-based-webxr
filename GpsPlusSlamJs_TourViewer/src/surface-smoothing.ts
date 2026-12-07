@@ -118,28 +118,36 @@ export function createSurfaceSmoother(
       position.lerp(target.position, smoothingAlpha(config.positionTauS, dtS));
       // The normal turns along the great circle toward the target: repeated
       // steps toward a held target stay on it, so they compose exactly. The
-      // axis is the cross product and the angle comes from atan2, both
-      // accurate up to about 1e-14 rad from opposite. Not three's
+      // angle comes from atan2, accurate to about 1e-16 rad all the way to
+      // opposite. The axis is the cross product, whose direction is lost in
+      // float noise within about 1e-14 rad of opposite. There any axis
+      // square to the normal will do, because every great circle through
+      // the normal passes that close to the target, but it must be square:
+      // noise with a part along the normal turns the ring on a cone, which
+      // lands differently for each step count. Not three's
       // `setFromUnitVectors`: below 1e-8 for 1 + cos (about 0.01 degrees
-      // from opposite) it turns about an arbitrary perpendicular axis, off
-      // the circle and sometimes away from the target.
+      // from opposite, where the circle is still well defined) it turns
+      // about an arbitrary axis, off the circle and sometimes away from the
+      // target.
       axis.crossVectors(normal, targetNormal);
       const sin = axis.length();
       const angle = Math.atan2(sin, normal.dot(targetNormal));
       if (sin > 0) {
-        // Normalised twice: within about 1e-154 rad of opposite the squared
-        // components underflow and `sin` is off by up to half; after the
-        // first division they are near 1, so the second length is exact.
-        axis.divideScalar(sin).normalize();
-      } else {
-        // Exactly opposite (or equal, where the angle is 0): no unique
-        // circle, so any axis perpendicular to the normal.
-        const nearX = Math.abs(normal.x) > 0.9;
-        axis
-          .set(nearX ? 0 : 1, nearX ? 1 : 0, 0)
-          .cross(normal)
-          .normalize();
+        // Dividing by `sin` before the final normalise also undoes a length
+        // whose squared components underflowed (about 1e-154 rad from
+        // opposite, off by up to half).
+        axis.divideScalar(sin);
+        axis.addScaledVector(normal, -axis.dot(normal));
       }
+      if (axis.length() < 0.5) {
+        // Exactly opposite or equal (angle 0), or a noise cross that lay
+        // along the normal; a usable cross is about 1 long here. Any axis
+        // square to the normal: 0.9 keeps the basis vector at least 0.44
+        // off the normal, so this cross is far from zero.
+        const nearX = Math.abs(normal.x) > 0.9;
+        axis.set(nearX ? 0 : 1, nearX ? 1 : 0, 0).cross(normal);
+      }
+      axis.normalize();
       turn.setFromAxisAngle(
         axis,
         angle * smoothingAlpha(config.normalTauS, dtS),

@@ -168,6 +168,40 @@ describe("createSurfaceSmoother", () => {
     expect(coarse.out.normal.angleTo(run(24).out.normal)).toBeLessThan(1e-6);
   });
 
+  it("turns about an axis square to the normal when the cross product is float noise", () => {
+    // Why: these two normals are opposite to within about 1e-85 rad, so
+    // their cross product is rounding noise, and its direction was 2e-4
+    // rad off square to the normal. The ring then turned on a cone, not a
+    // great circle, so 12 and 24 steps over the same 0.4 s ended 1e-5 rad
+    // apart (a near-opposite property draw found it).
+    const start = new Vector3(
+      -4.4097214584481006e-69,
+      0.0002729060158969225,
+      -0.9999999627611525,
+    );
+    const target = new Vector3(
+      4.409721458448101e-69,
+      -0.0002729060158969225,
+      0.9999999627611525,
+    );
+    const settle = (frames: number) => {
+      const s = createSurfaceSmoother({ snapRatio: 1e6 });
+      s.update(at(0, 0, 0, start), 1 / 60, 1);
+      let out = s.update(at(0, 0, 0, target), 0.4 / frames, 1)!;
+      for (let i = 1; i < frames; i += 1) {
+        out = s.update(at(0, 0, 0, target), 0.4 / frames, 1)!;
+      }
+      return out.normal;
+    };
+    const coarse = settle(12);
+    const fine = settle(24);
+    const apart = Math.atan2(
+      coarse.clone().cross(fine).length(),
+      coarse.dot(fine),
+    );
+    expect(apart).toBeLessThan(1e-9);
+  });
+
   it("snaps when the ring would glide to a different surface", () => {
     // A table edge at 1 m, the floor behind it at 2.5 m: 1.5 m of lag
     // against 0.3 x 2.5 m - the ring jumps instead of floating there.
