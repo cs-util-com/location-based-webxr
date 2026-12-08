@@ -11,7 +11,7 @@
  * re-bases the odometry. Both failures are silent — a grid nobody feeds
  * estimates nothing forever, and a grid nobody clears keeps cells from a dead
  * odometry frame, which produces a plausible-looking WRONG floor inside the
- * estimator's acceptance band (plan §2.4).
+ * estimator's acceptance band.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";

@@ -1,9 +1,8 @@
 /**
- * (Moved from OsmDemo's `arrival-progress.test.ts` with the module, round-4
- * plan 2026-10-11-0122 §5.)
+ * (Moved from OsmDemo's `arrival-progress.test.ts` with the module.)
  *
  * Why these tests matter: the globe's fly-in is paced by this number
- * (round-5 plan 2026-10-01-0945 §3.6; `flight-pace.ts` in the globe
+ * (`flight-pace.ts` in the globe
  * package). It must come from the real signals (jobs settled, cache hits)
  * and keep three promises the pacing relies on: it never falls (a falling
  * progress would ask the camera to slow down for nothing), it reaches 1

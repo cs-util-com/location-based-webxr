@@ -20,7 +20,7 @@ list (measured in Node: fine at 100 000 elements, `RangeError` from 125 000).
 
 - **The spread's answer, exactly.** The fold calls `Math.min` / `Math.max`
   pairwise, so NaN and signed zero behave as the variadic call did; call
-  sites switched from the spread keep their results bit for bit.
+  sites switched from the spread behave bit for bit as before.
 - Validation is the caller's: a call site that must refuse NaN or an empty
   list checks it, as it had to before.
 

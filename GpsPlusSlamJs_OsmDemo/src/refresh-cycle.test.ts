@@ -518,7 +518,7 @@ describe("createRefreshCycle — progressive scoring (W16, DEC-R2-30)", () => {
     // THE REQUIREMENT THAT SHAPES THE REST. The user waits for the first answer
     // and for nothing else, so progressive scoring must not make it later.
     // Starting at ring 0 to make the steps uniform would trade the thing people
-    // notice for the thing they do not — the plan says that fails review.
+    // notice for the thing they do not.
     const radii: number[] = [];
     const { refresh } = setup((_position, category, radius) => {
       radii.push(radius);
@@ -1167,7 +1167,7 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
   });
 });
 
-describe("the colour scheme (colour schemes plan 2026-11-10-0841)", () => {
+describe("the colour scheme", () => {
   it("sends what the getter answers at POST time, and nothing without a getter", async () => {
     // Why this test matters: AR's default (D9) is decided per request; a
     // value captured once would keep sending the choice after AR entry, and

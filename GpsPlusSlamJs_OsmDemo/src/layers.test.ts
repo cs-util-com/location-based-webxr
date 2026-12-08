@@ -37,16 +37,15 @@ describe("the layer set", () => {
       "areas",
       "buildings",
       "trees",
-      // The invented trees of mapped woods, orchards and rows (city objects
-      // plan 2026-11-07-2315 M2a): their own switch, on by default (the owner).
+      // The invented trees of mapped woods, orchards and rows: their own
+      // switch, on by default.
       "woods",
       // Mapped street lamps and bollards: on by default, not in AR.
       "furniture",
       "plates",
-      // The land-use tint in the ground (city objects plan 2026-11-07-2315
-      // M3, owner Q6): a switch in this list by the owner's choice, although
-      // it recolours the ground in place like the retired ramp did; it needs
-      // no lift and no data, and the height ramp hides it.
+      // The land-use tint in the ground: a switch in this list, although it
+      // recolours the ground in place like the retired ramp did; it needs no
+      // lift and no data, and the height ramp hides it.
       "tint",
       "roads",
       "poi",

@@ -2,7 +2,7 @@
  * The `L` variants — ported from `poi-markers-gallery (2)` (DEC-R6-30…33).
  *
  * Thirteen of the owner's 51 liked pairs come from this file, second only to
- * `D`, and it is the house style: the §4 rebuild already ported seven of its
+ * `D`, and it is the house style: the house-style rebuild already ported seven of its
  * models as the SHIPPED ones, which the registry re-exposes with
  * `fromShipped(kind, "L")` rather than building twice. **This file holds the
  * remaining ten**, the ones with no shipped counterpart.
@@ -51,7 +51,7 @@ import {
  * L's palette, in FULL and under the source's own names.
  *
  * The other ports declare only the colours they paint with; this one declares
- * all of it, because **L is the house style** — the §4 rebuild took the shipped
+ * all of it, because **L is the house style** — the house-style rebuild took the shipped
  * models from this same file, so this table is the authority the other five
  * palettes are checked against rather than a per-port subset.
  */
@@ -322,7 +322,7 @@ function doorQuad(
  *
  * The other three of the owner's thirteen — `amenity=bench`,
  * `tourism=information` and `historic=wayside_cross` — ARE the shipped models,
- * ported from this file by the §4 rebuild, and the registry re-exposes those
+ * ported from this file by the house-style rebuild, and the registry re-exposes those
  * rather than building them twice.
  */
 export const L_VARIANTS: ReadonlyMap<string, () => MeshData> = new Map<

@@ -486,7 +486,7 @@ describe("the automatic elevation offset", () => {
     // page-relative — a session entered thirty seconds after load sees its
     // first frame at `elapsed ≈ 30` — so a stamp that forgot to subtract would
     // report a number that grows with how long the tab has been open, which is
-    // exactly the trap `windowOpenedAtS` and the descent clock both document.
+    // exactly the trap `windowOpenedAtS` and the descent clock both note.
     const afterS = onEstimateEngaged.mock.calls[0]?.[0] as number;
     expect(afterS).toBeGreaterThan(0);
     expect(afterS).toBeLessThan(9);
@@ -978,7 +978,7 @@ describe("when AR cannot start", () => {
   });
 
   it("widens the camera's depth budget for the session", async () => {
-    // §2.3. The framework's 0.01 / 200 is both too near (~55 cm of depth
+    // The framework's 0.01 / 200 is both too near (~55 cm of depth
     // quantisation at 300 m) and too short (the demo builds a 2.8 km mesh).
     // Asserted here, not only in `ar-scene-environment.test.ts`, because that
     // file proves the function works while this one proves it is CALLED — the
@@ -990,15 +990,14 @@ describe("when AR cannot start", () => {
   });
 
   it("grades the session's renderer to match the desktop view", async () => {
-    // Also a wiring assertion rather than a behaviour one: `getRenderer()` is a
-    // framework accessor added for this, and forgetting to CALL it would leave
-    // AR at `NoToneMapping` at exposure 1.0 instead of the demo's grade.
-    // The grade itself is Khronos Neutral since plan 2026-09-23-2149 M3
-    // (DEC-SUN-9, and DEC-SUN-11: AR follows desktop), at 0.5 / 0.6: ACES
-    // divided the exposure by 0.6 and Neutral does not, so this keeps the
-    // value entering the curve (DEC-SUN-12); Neutral has no filmic shoulder,
-    // so AR mids and highlights render brighter than under ACES (a phone
-    // field-test item, plan 2026-09-23-2149 §10).
+    // Also a wiring assertion rather than a behaviour one: `getRenderer()` is
+    // a framework accessor added for this, and forgetting to CALL it would
+    // leave AR at `NoToneMapping` at exposure 1.0 instead of the demo's
+    // grade. The grade itself is Khronos Neutral (matching desktop), at 0.5 /
+    // 0.6: ACES divided the exposure by 0.6 and Neutral does not, so this
+    // keeps the value entering the curve; Neutral has no filmic shoulder, so
+    // AR mids and highlights render brighter than under ACES (verified on
+    // device).
     await startArMode(deps());
 
     expect(renderer.toneMapping).toBe(THREE.NeutralToneMapping);
@@ -1284,8 +1283,8 @@ describe("the AR readout's frame rate", () => {
     // THE DIFFERENCE THAT MATTERS ON A PHONE (r510 review). A single `1/dt`
     // spikes on GC, a worker message, the terrain field landing — so at a 2 Hz
     // readout the number would flicker between plausible and alarming with no
-    // way to tell a sustained drop from a hiccup. Telling those apart is
-    // exactly what §4's "is rendering the constraint?" question needs.
+    // way to tell a sustained drop from a hiccup. Telling those apart answers
+    // whether rendering is the constraint.
     //
     // Thirty frames of 1/60 s, then ONE slow 100 ms frame that crosses the
     // sample window. `1/dt` on that frame would read 10 fps; the average over
@@ -1317,9 +1316,8 @@ describe("the AR readout's frame rate", () => {
   });
 
   it("puts the alignment's vertical baseline on screen", () => {
-    // §4 predicts the Y-baseline jump and names `matrix[13]` as the term. The
-    // milestone is called "measure, then choose"; an instrument that could not
-    // see the axis its own prediction is about would have a hole in it.
+    // `matrix[13]` is the alignment's vertical baseline term, shown on screen
+    // so vertical jumps are directly observable.
     arWorldGroup.matrix.elements[13] = -0.37;
 
     return startArMode(deps({ container: document.body })).then(() => {
@@ -1617,9 +1615,8 @@ describe("the AR building shell", () => {
     expect(view.shellCalls.at(-1)).toBeUndefined();
   });
 
-  // Same pairing for the desktop sky's haze (plan 2026-09-23-0048, M3): stock
-  // fog while the session runs, the physical haze back after it, on either
-  // way out.
+  // Same pairing for the desktop sky's haze: stock fog while the session
+  // runs, the physical haze back after it, on either way out.
   it("puts the distance haze on stock fog for the session, and back", async () => {
     const view = fakeView();
     const mode = await startArMode(
@@ -2539,7 +2536,7 @@ describe("the AR entry fly-down (H5, Q5)", () => {
   });
 });
 
-describe("the AR sun shadow (?sunShadow=1, shadow plan 2026-09-23-2343 M3)", () => {
+describe("the AR sun shadow (?sunShadow=1)", () => {
   type FrameFn = (ctx: { dt: number; elapsed: number }) => void;
 
   /** The view with the shadow seams recorded. */

@@ -86,7 +86,7 @@ describe("category discovery — never hardcoded", () => {
   });
 
   it("picks up a NEW category with no code change", () => {
-    // The live-tuning loop §2.1 chose to keep: adding a column to the sheet must
+    // The live-tuning loop the design keeps: adding a column to the sheet must
     // add a category.
     const withNew = SHEET.replace(
       ",battleArea,walkable",

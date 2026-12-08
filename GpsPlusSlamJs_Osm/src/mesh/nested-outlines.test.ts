@@ -246,7 +246,7 @@ describe("nested outlines, synthetic", () => {
 });
 
 /**
- * The OTHER tower — F34, closed by §5.
+ * The OTHER tower, now drawn as a tall structure.
  *
  * The suite above deliberately left this half open: `way/645732603` ("Südturm")
  * carries `man_made=tower` with NO `building` tag, so `isBuilding` is false and

@@ -2,9 +2,7 @@
 
 ## Purpose
 
-OsmDemo's pieces of the AR sun shadow prototype (plan
-the ar sun shadow prototype plan,
-§10, M3):
+OsmDemo's pieces of the AR sun shadow prototype:
 
 - the `?sunShadow` switch;
 - which objects cast;
@@ -21,10 +19,9 @@ lives in `ar-mode.ts`.
 
 - `sunShadowEnabled(search)`: ON only for `1`, `on` or `true` (any case,
   trimmed). Absent, empty or any other value is OFF. That is the opposite
-  default to `?autoElevation`, on purpose (plan §7 item 17).
+  default to `?autoElevation`, on purpose.
 - `shadowCheckEnabled(search)`: the same rule for `?shadowCheck`, the
-  desktop shadow compile check (`BuildingView.enableShadowCheck`, plan §10
-  M3d). Each switch reads only its own parameter.
+  desktop shadow compile check (`BuildingView.enableShadowCheck`). Each switch reads only its own parameter.
 - `AR_SHADOW_CASTER`, `markArShadowCaster(object)`: the userData tag of an
   object that casts. It is set where the object is BUILT: ground POI pins
   (`mesh-layers.ts`), quest beacon meshes (`quest-beacon.ts`) and the pole.
@@ -32,7 +29,7 @@ lives in `ar-mode.ts`.
   are written by `city-shadows.ts` (its layer table: tagged meshes cast in
   the `ar` mode only, the plane receives in every mode).
 - `SHADOW_POLE`, `createShadowPole()`: the 1.5 m × 5 cm test caster, standing
-  on its base, tagged (plan §7 finding 1).
+  on its base, tagged.
 - `createShadowPlane(halfWidthM, opacity)`: a `ShadowMaterial` square that
   draws only the shadow. It never casts, has no fog, does not write depth,
   and has a negative polygon offset against the coplanar ground layers. It
@@ -43,8 +40,7 @@ lives in `ar-mode.ts`.
 
 - **Casting is decided at build time, never re-derived.** A roof-hosted pin,
   a tree, an X-ray shell or a cell is simply never tagged, so no later rule
-  can make it cast. Their real counterparts already cast the real shadows
-  (plan §2 Q1, §7 item 9).
+  can make it cast. Their real counterparts already cast the real shadows.
 - **The plane is the only receiver.** In AR everything else is either the
   camera image or an overlay.
 

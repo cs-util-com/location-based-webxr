@@ -18,7 +18,7 @@ colours on their way to a renderer that shades in linear light.
 - Inputs are clamped to 0..1; NaN and infinities read as 0, so a bad value
   never reaches a vertex buffer as NaN.
 - Used by `barrierColour` (mixing in linear light) and `linearChunkColours`
-  (converting building chunks), city objects plan 2026-11-07-2315 section 7.
+  (converting building chunks).
 
 ## Examples
 

@@ -77,8 +77,8 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
 
 ## What it deliberately is not
 
-- **Not an AR INSTRUMENT** — though there is now an AR mode, and the distinction
-  is the whole of §8.4. OSM footprints carry low-metre absolute error, plausibly
+- **Not an AR INSTRUMENT** - though there is now an AR mode, the distinction
+  is fundamental. OSM footprints carry low-metre absolute error, plausibly
   larger than the fusion error one would be measuring, so **if buildings look
   offset in AR that is not a fusion finding and no bug should be opened from
   it.** On a 2D map a mis-scored lawn is unambiguously a scoring fact; in AR it

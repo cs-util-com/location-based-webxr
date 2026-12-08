@@ -37,7 +37,7 @@ ellipsoidal frame a GNSS altitude lives in.
   covering 360 degrees, so a future regional grid cannot silently wrap.
 - **It is inert unless a consumer asks for it.** `ElevationProvider` defaults to
   `ZERO_GEOID`, which is correct for a relief-only view and a ~45 m trap for the
-  first absolute-height consumer — carried as follow-up F14.
+  first absolute-height consumer.
 
 ## Examples
 

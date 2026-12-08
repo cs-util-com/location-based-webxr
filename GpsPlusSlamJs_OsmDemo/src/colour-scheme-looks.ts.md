@@ -2,9 +2,8 @@
 
 ## Purpose
 
-The ten colour schemes beside today's look: nine drafts from the colour
-schemes plan and `URBAN`, the real-albedo grey ladder of the city look
-exploration of 2026-11-15 (direction A). They are drafts, rated on the phone through
+The ten colour schemes beside today's look: nine preset looks and `URBAN`, the
+real-albedo grey ladder. They are selectable through
 the `#colour-scheme` dropdown and the session tunes them. `colour-schemes.ts`
 puts them into the table after `today`.
 
@@ -76,7 +75,7 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
 
 ## Tests
 
-- `colour-schemes.test.ts`: the ten in plan order then `urban`, `golden`,
+- `colour-schemes.test.ts`: the ten schemes in order then `urban`, `golden`,
   `dusk` and `bluehour`, the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness

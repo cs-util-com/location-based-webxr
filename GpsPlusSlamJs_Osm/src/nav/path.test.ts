@@ -7,7 +7,7 @@
  * agent needs, and the design names traversal within a component as the missing
  * piece. These tests pin that traversal.
  *
- * The trap the implementation plan names explicitly is a fixture that makes the
+ * The trap to avoid is a fixture that makes the
  * thing under test constant: on a field where every cell is in scope, a path
  * search is indistinguishable from enumerating a straight line. So the load-
  * bearing cases here all have a BARRIER, and they assert the route is strictly

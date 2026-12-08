@@ -1,7 +1,7 @@
 /**
  * The colour of a drawn barrier: a muted colour per kind, a material colour
- * where one is tagged, and a tagged colour mixed in at half (city objects
- * plan 2026-11-07-2315 M1, the O1 quiet-greens look the owner chose).
+ * where one is tagged, and a tagged colour mixed in at half (the
+ * quiet-greens look).
  *
  * @see barrier-colours.ts.md
  */

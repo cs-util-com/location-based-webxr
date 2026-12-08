@@ -8,7 +8,7 @@
  *
  * NO GEOMETRY HERE, for the same reason as `trees.ts`: markers are numerous and
  * identical up to a transform, so they are what `InstancedMesh` exists for, and
- * emitting placements keeps this package free of `three` (plan §4.2). The
+ * emitting placements keeps this package free of `three`. The
  * consumer decides what a marker looks like.
  *
  * NO PER-TYPE ICONS, deliberately. The testing notes asked to see *that*
@@ -83,10 +83,10 @@ export interface PoiMarker {
   /** A short human label: the `name` tag, else the primary tag's value. */
   readonly label: string;
   /**
-   * Yaw about the vertical axis, radians in `[0, 2π)` (§4a, DEC-R6-18/R6-20).
+   * Yaw about the vertical axis, radians in `[0, 2π)`.
    *
-   * WHY IT IS HERE AND NOT IN THE VIEW. Until §4a the consumer placed markers
-   * by translation alone, so every bench in the city faced the same direction —
+   * WHY IT IS HERE AND NOT IN THE VIEW. Placed by translation alone, every
+   * bench in the city would face the same direction —
    * at street level a far louder repetition cue than any difference between two
    * models of the same kind. Deriving the yaw here rather than in
    * `mesh-layers.ts` keeps it a pure function of the feature key, testable

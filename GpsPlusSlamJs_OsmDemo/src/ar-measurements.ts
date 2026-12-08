@@ -1,13 +1,11 @@
 /**
  * What AR mode reports about itself — the numbers, formatted.
  *
- * **WHY MILESTONE 4 NEEDS AN INSTRUMENT BEFORE IT NEEDS A MEASUREMENT.** §4
- * makes four predictions ("GPS fix quality, not rendering, is the binding
- * constraint"; "the Y-baseline jump will be visible"; "nothing will z-fight";
- * "the alignment will look good enough to be pleasant and not good enough to
- * measure") and the plan is explicit that they are stated so they can be wrong
- * in public. None of them can be checked from a desk: they need a phone, in a
- * street, showing its own numbers.
+ * **WHY AN ON-SCREEN INSTRUMENT IS NEEDED.** Predictions about AR behaviour
+ * ("GPS fix quality, not rendering, is the binding constraint"; "the Y-baseline
+ * jump will be visible"; "nothing will z-fight"; "the alignment will look good
+ * enough to be pleasant and not good enough to measure") cannot be checked from
+ * a desk: they need a phone, in a street, showing its own numbers.
  *
  * The desktop status line already reports draw cost — and it reports
  * `BuildingView`'s renderer, which is **not the one AR draws with**. The
@@ -66,8 +64,8 @@ function pair(left: string, right: string): string[] {
 /** Everything the AR readout can show. Every field optional and independent. */
 export interface ArMeasurements {
   /**
-   * The AR sun shadow prototype's line (`?sunShadow=1`, shadow plan M3):
-   * its state or why it is off, and the frame times. Absent: no line.
+   * The AR sun shadow prototype's line (`?sunShadow=1`): its state or why it
+   * is off, and the frame times. Absent: no line.
    */
   readonly sunShadowLine?: string | undefined;
   /** From the AR renderer's `info.render` — NOT the desktop view's. */
@@ -79,8 +77,8 @@ export interface ArMeasurements {
    * `1/dt` spikes routinely on a phone — GC, a worker message, the terrain
    * field landing — so at a 2 Hz readout the reciprocal of one arbitrary frame
    * out of thirty flickers between plausible and alarming with no way to tell a
-   * sustained drop from a hiccup. Telling those apart is exactly what §4's "is
-   * rendering the constraint?" question needs.
+   * sustained drop from a hiccup. Telling those apart answers whether
+   * rendering is the constraint.
    */
   readonly fps?: number | undefined;
   /** The last fix's reported horizontal accuracy, metres. */
@@ -90,13 +88,10 @@ export interface ArMeasurements {
   /**
    * The alignment's vertical term — `arWorldGroup.matrix[13]`, metres.
    *
-   * **THE AXIS BOTH OPEN QUESTIONS LIVE ON** (r510 review). §4 predicts "the
-   * Y-baseline jump will be visible" and names this element as the term that
-   * causes it; §2.5 asks how the DEM relief and the session's own ground-plane
-   * estimate blend. Neither is answerable from a photograph, and neither was
-   * answerable at all until this number was on screen — a milestone called
-   * "measure, then choose" that could not see the axis its own predictions are
-   * about would have shipped an instrument with a hole in it.
+   * **THE AXIS BOTH VERTICAL QUESTIONS LIVE ON.** `matrix[13]` is the term
+   * that causes Y-baseline jumps, and it determines how DEM relief and the
+   * session's own ground-plane estimate blend. Neither is answerable from a
+   * photograph, so this number needs to be on screen.
    */
   readonly worldBaselineY?: number | undefined;
   /**
@@ -257,10 +252,9 @@ export interface ArMeasurements {
    * beside it that is not raw.
    *
    * **NOT the more trustworthy of the two, and the readout must not imply it
-   * is.** It inherits whatever the alignment does — `worldBaselineY` is on this
-   * readout precisely because the fourteenth-session plan predicted that term
-   * would visibly jump. Showing it is what makes the jump measurable; it is not
-   * a claim that it is steady.
+   * is.** It inherits whatever the alignment does - `worldBaselineY` is on this
+   * readout precisely because that term can visibly jump. Showing it is what
+   * makes the jump measurable; it is not a claim that it is steady.
    *
    * Absent until an alignment exists. `ar-mode.ts` guards on the world group's
    * matrix not being identity, exactly as `worldBaselineY` and
@@ -478,8 +472,7 @@ export function describeArMeasurements(
   ) {
     // NOT filtered on `>= 0`, unlike the others: this one is SIGNED and the
     // sign is the information. A baseline below zero means the alignment has
-    // put the world under the user, which is precisely the failure §4 predicts
-    // will be visible.
+    // put the world under the user, which is a visible vertical jump.
     //
     // Centimetres, because the question is whether it JUMPS. A metre of drift
     // over a walk is expected; ten centimetres between two glances is not, and

@@ -39,8 +39,7 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` �
   tile URLs, used by `createDemProvider` itself and by `city-data-plan.test.ts`,
   which holds the Osm library's `cityDataPlan` with these templates to what
   this provider actually requests (the globe's former arrival prefetch warmed
-  them, round-5 plan 2026-10-01-0945 §3.6, until round-4 plan
-  2026-10-11-0122 moved the city's data loading into the library).
+  them before city data loading moved into the library).
 
 - `DEM_SOURCE_ID` — `"mapterhorn+terrarium"`, the composed provider's
   `sourceId`. The worker reports it with every terrain result
@@ -61,8 +60,7 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` �
 
 ## Why the deadlines exist, and what each one bounds
 
-**The failure they were introduced for (2026-08-19 session, §1 of the
-twelfth-session feedback doc).** `fallbackProvider` asked the fallback only for
+**The failure they were introduced for.** `fallbackProvider` asked the fallback only for
 positions the primary returned `undefined` for. A primary that is **slow**
 rather than broken produces no such positions — so the fallback was not
 consulted at all, and a working source sat idle behind a stalled one. Measured
@@ -110,8 +108,8 @@ were written with the same `posts.set` as measured ones and then skipped by
 neighbours succeeded left thousands of posts holding a plausible, wrong height
 for the life of the page.
 
-**It is fixed, but not by `replacePosts`**, and the distinction matters because
-the plan claimed otherwise until its cold review. Mean-fill requires **both**
+**It is fixed, but not by `replacePosts`**, and the distinction matters.
+Mean-fill requires **both**
 sources to fail for a tile — and when both fail there is no better answer to
 upgrade from, so no upgrade ever revisits those posts. `terrain-field.ts` now
 tracks invented posts explicitly and re-requests them on a later pass, which is

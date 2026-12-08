@@ -2,7 +2,7 @@
  * Worker-boundary (structured clone) tests.
  *
  * Why these tests matter:
- * §4.2 requires every type crossing a worker boundary to be structured-cloneable,
+ * The design requires every type crossing a worker boundary to be structured-cloneable,
  * and until now nothing had actually posted one through a channel — the model
  * had a JSON round-trip test, which is a DIFFERENT guarantee and misses in both
  * directions:
@@ -144,7 +144,7 @@ describe("merge output crosses the boundary too", () => {
 
 describe("no class instances leak into the boundary types", () => {
   it("every value in a cloned tile is a plain object or primitive", async () => {
-    // The rule §4.2 states: plain objects and typed arrays, no class instances
+    // The rule: plain objects and typed arrays, no class instances
     // with methods, no closures. A class instance would survive neither
     // boundary and would JSON-round-trip into something that looks right and
     // has lost its behaviour.
@@ -172,7 +172,7 @@ function* walk(value: unknown): Generator<unknown> {
 
 describe("scored-chunk shaped data", () => {
   it("typed arrays survive both boundaries in the form we would use", async () => {
-    // §4.2 prefers Float32Array/Uint32Array for per-cell data so results
+    // The design prefers Float32Array/Uint32Array for per-cell data so results
     // transfer rather than copy. They clone fine; through JSON they become
     // objects, so a persisted chunk has to convert explicitly — asserted here so
     // the conversion is a known step rather than a surprise.

@@ -42,8 +42,8 @@ code; it is kept on purpose (owner decision 2026-10-05).
   are the two callers most likely to want the same tile at the same instant, and
   two implementations would each need their own de-dup, rate-limit handling and
   abort plumbing — one of which would get it wrong.
-- **`LatLng`, never `GpsCoord`.** The framework type would invert the dependency
-  §4.2 forbids. They are structurally identical, so a bridge passes one through.
+- **`LatLng`, never `GpsCoord`.** The framework type would invert the dependency:
+  this package must not depend on the framework. They are structurally identical, so a bridge passes one through.
 - **Deferred tiles are RETURNED by name.** A caller that cannot see what is
   missing cannot distinguish "nothing is mapped here" from "not fetched yet" —
   the ambiguity this package works to avoid. `deferred` is what to retry once

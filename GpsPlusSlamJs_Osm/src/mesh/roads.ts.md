@@ -2,10 +2,8 @@
 
 ## Purpose
 
-Road ribbons (W13, DEC-R2-12 / DEC-R2-13) — the hardest builder in round 2. One
-merged surface per way, draped on terrain. Since M4a of the city objects plan
-(the city objects and roofscape into library plan)
-each way is one mitred strip rather than a quad per segment plus a disc at every
+Road ribbons. One
+merged surface per way, draped on terrain. Each way is one mitred strip rather than a quad per segment plus a disc at every
 vertex, and the classes are stacked by a small lift so a carriageway covers a
 footway crossing it.
 
@@ -130,7 +128,7 @@ footway crossing it.
     written for O3's first answer, dropping the disc on near-straight vertices
     (`straightDeg`, a notch limit); the owner then chose the mitre strip, which
     has no such parameters because it leaves no notch to limit. O3's kerb lines
-    and their `kerbTaperM` are NOT ported: plan §3 left the kerb in the lab.
+    and their `kerbTaperM` are NOT ported: the kerb stays in the lab.
 - **Classes are stacked by a lift, not by draw order (M4a class order).** A way
   of rank r sits `rankStepM * (r + 0.4 * f)` above the ground, its strip and
   its discs alike, where f in [0, 1) is a 32-bit hash (FNV-1a) of the feature

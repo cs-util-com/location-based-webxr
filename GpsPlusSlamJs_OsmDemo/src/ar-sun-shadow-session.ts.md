@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The AR sun shadow prototype's session (plan
-the ar sun shadow prototype plan,
-§10, M3c; the M3 review fixes in §11.1): what `ar-mode.ts` runs once per XR
+The AR sun shadow prototype's session: what `ar-mode.ts` runs once per XR
 frame under `?sunShadow=1`. It owns:
 
 - the real sun;
@@ -65,7 +63,7 @@ is unit-tested without a WebXR session (no e2e can enter AR).
   happens when the shadow first comes on, and again at each off-to-on
   switch. The floor's hysteresis keeps that rare. Keeping the light casting
   for the whole session would compile once, but it breaks "the fixed light
-  back exactly"; that choice is parked for the owner (plan §11.1, M2).
+  back exactly"; that trade-off is left open for now.
 - **A frame that throws fails the session once and for good.** It gives
   the light back, hides the props, and reports `failed` with the message,
   instead of aborting the rest of the AR frame callback every frame.
@@ -78,7 +76,7 @@ is unit-tested without a WebXR session (no e2e can enter AR).
   - The caster offset is the composed offset, with the rig's 1 cm threshold.
     **While the elevation eases (1.5 m/s, about 2.5 cm a frame) that
     re-renders the map every frame.** It is recorded rather than fixed; the
-    real fix is new machinery and parked for the owner (plan §11.1, M3).
+    real fix requires new machinery and is deferred.
 - **The pole is placed ONCE**, 3 m ahead of the camera (north without a
   forward), when the shadow first comes on, on the DEM at that point (the
   DEM under the user when the sampler has nothing there).

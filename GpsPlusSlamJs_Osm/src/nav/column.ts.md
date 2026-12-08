@@ -95,7 +95,7 @@ over the same run. Mapped barriers refuse those, through `crossesObstacle`; an
   measured as the share of res-13 neighbour steps refused at Terrarium z13: 0.3
   refuses 16.8 % of the Heidelberg castle hill (this defect, milder), 1.0 admits
   9.5 % of the Cliffs of Moher, and 0.5 refuses 0.2–1.5 % of city steps against
-  18–26 % of genuine cliff steps. Full table in §6.2 of the plan.
+  18–26 % of genuine cliff steps.
 - `neighbourSpacingM(resolution) => number` — the run a grade is measured over.
   **The resolution's AVERAGE spacing** (`edgeLengthAvg × √3` = 7.088 m at res 13),
   not the exact distance between the two cells, because `columnsAdjacent` is the

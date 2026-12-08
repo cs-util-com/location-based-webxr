@@ -214,8 +214,7 @@ describe("DemoSnapshot.timings covers stages 1-5", () => {
   });
 
   it("gives SCORE and DERIVE the intervals that belong to them, not each other's", async () => {
-    // THE TEST THE PLAN MANDATES (§5, §8 milestone 2) AND THE FIRST CUT DID NOT
-    // WRITE. Without it, swapping the `scoreMs` and `deriveMs` assignments in
+    // Without this test, swapping the `scoreMs` and `deriveMs` assignments in
     // `update` left the whole suite green: the only assertion touching either
     // was `fetchMs + scoreMs + deriveMs <= pipelineMs`, which is symmetric in
     // the two.

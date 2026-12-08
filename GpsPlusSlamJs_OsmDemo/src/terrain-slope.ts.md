@@ -1,6 +1,6 @@
 # `terrain-slope.ts`
 
-**Purpose:** slope, aspect and isocline arithmetic for §2's ground treatment —
+**Purpose:** slope, aspect and isocline arithmetic for the ground treatment -
 the JS twin of what the fragment shader computes, so CI can check it.
 
 ## Public API

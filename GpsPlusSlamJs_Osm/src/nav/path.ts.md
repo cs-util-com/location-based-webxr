@@ -21,14 +21,14 @@ not flag it, because the package barrel is a knip entry.
 
 The design describes two rungs that read as contradictory:
 
-- **§5.3** — agents wander cell to cell over free `gridDisk` adjacency, and
+- **Free adjacency**: agents wander cell to cell over free `gridDisk` adjacency, and
   _"they will walk up the Tower walls, and that is the point"_.
-- **§5.4** — agents refuse steps that cross an obstacle or exceed the climb
+- **Obstacle-aware**: agents refuse steps that cross an obstacle or exceed the climb
   threshold, so the route goes **around** the wall.
 
 They are the same search with a different edge test. `canStep` defaults to
-admitting every neighbour (§5.3); pass B supplies one that resolves heights and
-refuses unclimbable steps (§5.4), and the identical search now detours.
+admitting every neighbour (free adjacency); pass B supplies one that resolves heights and
+refuses unclimbable steps (obstacle-aware), and the identical search now detours.
 
 **But this module is the FLAT case, and that is a real limit.** A state here is
 a bare cell, so `canStep` sees only cell strings and any predicate must resolve
@@ -118,7 +118,7 @@ what will make that need visible.
 ## Example
 
 ```ts
-// §5.3 — free adjacency: the agent will happily walk up a wall.
+// Free adjacency: the agent will happily walk up a wall.
 findPath(from, to, region.cells);
 
 // A SINGLE-VALUED height field — NOT the column model. `heightAt` returns one

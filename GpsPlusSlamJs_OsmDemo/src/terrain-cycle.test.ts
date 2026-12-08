@@ -431,10 +431,9 @@ describe("collecting the DEM race's better answer (N2)", () => {
    *
    * If this line is ever lost, nothing else fails. The map still shows terrain,
    * every provider test still passes, the worker still applies the better
-   * heights internally — and the user permanently sees the coarse ones. That is
-   * exactly the silent no-op the cold plan review flagged as this milestone's
-   * defining risk, which is why the trigger has its own tests rather than
-   * riding on the provider's.
+   * heights internally - and the user permanently sees the coarse ones. That
+   * silent no-op is the defining risk here, which is why the trigger has its
+   * own tests rather than riding on the provider's.
    */
 
   /** A worker that records which kinds it was asked for, in order. */

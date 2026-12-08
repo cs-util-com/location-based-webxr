@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Controls the land-use tint (city objects plan 2026-11-07-2315 M3) on the
+Controls the land-use tint on the
 demo's lit ground material: which build's tint is applied, whether it shows,
 and what colour the material carries without one. `building-view.ts` owns
 one instance.

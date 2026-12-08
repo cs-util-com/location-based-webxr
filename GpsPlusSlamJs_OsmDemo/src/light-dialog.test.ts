@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Tests for the light dialog (plan 2026-09-24-2140).
+ * Tests for the light dialog.
  *
  * Why this file matters: the owner tunes the noon by it. A slider that did
  * not reach the view, a Reset that left a value behind, a check that never

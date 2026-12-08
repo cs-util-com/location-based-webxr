@@ -2,11 +2,9 @@
 
 ## Purpose
 
-The light dialog's two readouts from an RGBA frame (plan
-the osm demo light settings dialog plan,
-DEC-LIGHT-3): the brightness of the lit buildings and roads, and the frame's
-mean chroma, whose difference with and without the heat grid is the
-DEC-R4-5 margin.
+The light dialog's two readouts from an RGBA frame: the brightness of the lit
+buildings and roads, and the frame's mean chroma, whose difference with and
+without the heat grid is the heat-ramp loudness margin.
 
 ## Public API
 
@@ -21,7 +19,7 @@ DEC-R4-5 margin.
 
 - The same measures as the e2e sweep's inline `litSurfaceLuma` and
   `meanChroma` (`playwright-tests/scene-3d.spec.js`). Those stay the
-  independent reference (plan §7 item 4); a parity e2e holds the dialog's
+  independent reference; a parity e2e holds the dialog's
   readout to them on the same frame.
 - Row order does not matter (both are means), so a `gl.readPixels` buffer
   (bottom row first) can be passed as it is.

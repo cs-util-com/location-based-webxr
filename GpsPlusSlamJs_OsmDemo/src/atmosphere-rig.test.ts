@@ -1,5 +1,5 @@
 /**
- * The desktop view's physical sky (plan 2026-09-23-0048, M3).
+ * The desktop view's physical sky.
  *
  * WHY THESE TESTS MATTER, AND WHY THEY ARE NOT ABOUT PIXELS. CI's unit stage
  * has no GPU; the look-dev page's smoke owns the pixels. What can go wrong
@@ -189,13 +189,12 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(sun.color.g).toBeCloseTo(0.8, 12);
   });
 
-  // THE GRADING CONTRACT. Khronos Neutral since plan 2026-09-23-2149 M3
-  // (DEC-SUN-9), at exposure 0.5 / 0.6: three's ACES divided the exposure by
-  // 0.6 before its curve and Neutral does not, so without the correction the
-  // whole frame, the heat grid included, would enter 0.74 EV darker
-  // (DEC-SUN-12 keeps the heat grid's brightness). The sky's natural light
-  // gets its own EV, chosen so the data layer stays the loudest thing on
-  // screen at every sun (measured in the e2e suite; see
+  // THE GRADING CONTRACT. Khronos Neutral at exposure 0.5 / 0.6: three's ACES
+  // divided the exposure by 0.6 before its curve and Neutral does not, so
+  // without the correction the whole frame, the heat grid included, would
+  // enter 0.74 EV darker (keeping the heat grid's brightness). The sky's
+  // natural light gets its own EV, chosen so the data layer stays the loudest
+  // thing on screen at every sun (measured in the e2e suite; see
   // NATURAL_LIGHT_COMPENSATION_EV). Here: the rig hands the sky exactly that
   // EV, and the tone-mapping exposure is untouched by it.
   it("applies the natural-light EV to the sky, leaving the tone mapping alone", () => {
@@ -211,13 +210,11 @@ describe("AtmosphereRig with the physical sky", () => {
     ).toBeLessThan(1);
   });
 
-  // THE OWNER'S LIGHT DEFAULTS (light dialog plan 2026-09-24-2140 §13-§15,
-  // DEC-LIGHT-9/10): picked in the dialog, the gain raised so June noon
-  // keeps its approved brightness, the adaptation raised so the 3.6°
-  // morning keeps the lit-city floor. Each was measured at every DEC-R4-5
-  // sun point; changing one re-opens that measurement.
-  // The sky light was re-measured in r1158 (1.4 -> 3, owner 2026-11-09: keep
-  // the linear building colours and raise the light; sweep in the constant).
+  // THE SHIPPED LIGHT DEFAULTS: the gain raised so June noon keeps its
+  // approved brightness, the adaptation raised so the 3.6° morning keeps the
+  // lit-city floor. Each was measured at every sun point; changing one
+  // re-opens that measurement. The sky light was raised from 1.4 to 3 for
+  // linear building colours.
   it("ships the owner's light defaults", () => {
     expect(NATURAL_LIGHT_COMPENSATION_EV).toBe(-3.15);
     expect(NATURAL_LIGHT_ADAPTATION).toBe(0.83);
@@ -225,10 +222,9 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(NOON_SURFACE_GAIN).toEqual({ max: 1.8, fromDeg: 18, fullDeg: 40 });
   });
 
-  // The noon brightening (plan 2026-09-24-0901; the ramp from DEC-LIGHT-9):
-  // the building and road colour factor is 1 up to an 18° sun (the boot,
-  // mornings, evenings and twilight keep their look), rises linearly, and
-  // is x1.8 from 40° up.
+  // The noon brightening: the building and road colour factor is 1 up to an
+  // 18° sun (the boot, mornings, evenings and twilight keep their look),
+  // rises linearly, and is x1.8 from 40° up.
   it("brightens the neutral surfaces only at a high sun", () => {
     const at = (deg: number) => surfaceGainAt((deg * Math.PI) / 180);
     expect(at(-6)).toBe(1);
@@ -244,9 +240,7 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(() => surfaceGainAt(Number.NaN)).toThrow(RangeError);
   });
 
-  // The owner's first look at the r718 preview: the physical sky without
-  // its clouds read as "the old sky" (plan 2026-09-24-0706). The rig turns
-  // the look-dev page's cloud layer on.
+  // The physical sky enables the look-dev page's cloud layer by default.
   it("turns the sky's clouds on", () => {
     const { sky } = rig();
     expect(sky.cloudCover).toBe(CLOUD_COVER);
@@ -286,7 +280,7 @@ describe("AtmosphereRig with the physical sky", () => {
   });
 });
 
-describe("AtmosphereRig.setExposure (light dialog, plan 2026-09-24-2140)", () => {
+describe("AtmosphereRig.setExposure (light dialog)", () => {
   // WHY (cold review H1): the sun light, the fog colour and the haze hold
   // COPIES of the sky's exposure; changing the EV or the adaptation on the
   // sky alone would leave the main light at the old exposure until the sun
@@ -783,9 +777,9 @@ describe("AtmosphereRig.setLight (one combined update)", () => {
   });
 
   // WHY: each setter configured or re-synced the sky on its own, so a step
-  // that moves the visibility AND the balance cost two rebuilds or a
-  // rebuild and a bake; the combined update configures once and re-reads
-  // the sky's copies once (time-of-day plan, one rebuild per update).
+  // that moves the visibility AND the balance cost two rebuilds or a rebuild
+  // and a bake; the combined update configures once and re-reads the sky's
+  // copies once (one rebuild per update).
   it("configures the sky once and re-reads it once", () => {
     const { view, sky } = rig();
     view.setSun(sunAt(25, 200));

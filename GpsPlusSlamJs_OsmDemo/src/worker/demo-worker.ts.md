@@ -42,8 +42,7 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   - **The store and the Overpass source are built in
     [`osm-tile-cache.ts`](../osm-tile-cache.ts.md)** (`openOsmStore`,
     `createOsmTileSource`), the one place the globe's arrival prefetch builds
-    them too, so the prefetch warms exactly the cache this worker reads
-    (round-5 plan 2026-10-01-0945 §3.6).
+    them too, so the prefetch warms exactly the cache this worker reads.
   - **A foreground download is posted as it starts.** The source's
     `onForegroundDownload` posts the `WorkerNotice` `downloadStarted`
     (`protocol.ts.md`) whenever a fetch someone waits on goes past the cache.
@@ -124,7 +123,7 @@ it sits behind.
 ## `workerTimings` — stages 6 and 7
 
 The `update` handler reports `terrainWaitMs`, `meshMs` and its own
-`workerTotalMs` beside the snapshot (click-path plan, milestone 3), plus
+`workerTotalMs` beside the snapshot, plus
 `prefetchMs` (queueing the neighbour ring) and `queueMs` (post-to-dispatch).
 
 - **Beside the snapshot, not on it.** `DemoPipeline.update` builds the snapshot
@@ -166,14 +165,14 @@ plateClip)`, the loaded tiles' boxes cut to the drawn ground. With no
   draws benches and bins. Built whatever the layer switch says (the switch
   filters at draw time); the mesh carries `furniture` (`City.furniture`).
 
-## The land-use tint (colour schemes plan 2026-11-10-0841 S3)
+## The land-use tint
 
 `buildCity` is asked for `groundTint: true` on every full pass, over the same
 window as the city; the page switches it with a uniform, so the layer switch
 never costs a rebuild. Its class buffer is copied, not transferred (the
 `colors` lesson in `transferablesOf`).
 
-## The colour scheme (colour schemes plan 2026-11-10-0841)
+## The colour scheme
 
 The `update` handler checks the request's scheme name against
 `colour-schemes.ts` before any work, hands it to the planner (part of the

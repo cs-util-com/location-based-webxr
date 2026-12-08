@@ -36,7 +36,7 @@
     cell in longitude.
   - Shrinking it is **not** a speed change — measured at −4 % to −29 % with
     zero retained cells altered, because the polygon cover costs per CALL rather
-    than per unit area. See the perf-loop plan doc for that separate target.
+    than per unit area.
 - **Without `restrictTo` there is a hard per-feature cell budget**
   (`MAX_CELLS_PER_FEATURE`, 1,000,000), and exceeding it records a
   `coverage-too-large` entry in `failed` rather than covering. Nothing bounds

@@ -8,7 +8,7 @@
  *
  * Every type here is **structured-cloneable**: plain objects and arrays only, no
  * class instances, no methods, no closures. This is a hard constraint — these
- * values cross a Web Worker boundary in the consumer's bridge (plan §4.2).
+ * values cross a Web Worker boundary in the consumer's bridge.
  *
  * @see osm-feature.ts.md
  */
@@ -18,7 +18,7 @@
  *
  * `lng`, not `longitude`: this package matches the app framework's `GpsCoord`
  * and h3-js, rather than the core library's `LatLong`. Adapters are explicit
- * rather than overloading the field name (plan §4.5).
+ * rather than overloading the field name.
  */
 export interface LatLng {
   readonly lat: number;

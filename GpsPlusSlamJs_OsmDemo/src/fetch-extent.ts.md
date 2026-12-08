@@ -10,7 +10,7 @@ the demo can draw it and put a number on it.
 - `fetchedWindow(tiles, clip): Bounds | undefined` - the union of the loaded
   tiles' `tileBounds`, cut to `clip` (the drawn ground); undefined when no tile
   is loaded or they do not overlap. The worker passes it to `buildCity` as the
-  build window (city objects plan 2026-11-07-2315 M2a), so invented trees stay
+  build window, so invented trees stay
   on fetched, drawn ground. Tested in `fetch-extent.test.ts` ("the build window").
 - `tileBounds(tile: string): Bounds` — the H3 cell's bounding box, i.e. exactly
   what `buildTileQuery` asks Overpass for.
@@ -44,10 +44,9 @@ the demo can draw it and put a number on it.
       tile _would_ be smaller per tile; but covering one res-7 tile's ground
       through res 8 takes seven of them, at 7 × 4.6 MB = **~32 MB against
       ~21 MB**. Finer tiles are worse on bytes as well as on request count.
-      - The measured version, which this line should have cited from the start:
-        the 2026-08-03 re-run's §4 finds time is dominated by server-side
-        execution rather than transfer, and that **finer tiles cost 3–8× more
-        for the same coverage** — so `FETCH_RES = 7` is validated, and if
+      - Measurements show time is dominated by server-side
+        execution rather than transfer, and that **finer tiles cost 3-8× more
+        for the same coverage** - so `FETCH_RES = 7` is validated, and if
         anything the data argues for going coarser.
     - A res-7 fetch is **~21 MB**, and **~15–90 s that does not replicate**; see
       `resolutions.ts` FETCH_RES for why latency here is never a single figure.

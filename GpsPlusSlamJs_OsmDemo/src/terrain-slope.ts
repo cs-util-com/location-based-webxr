@@ -1,6 +1,6 @@
 /**
- * Slope, aspect and normal-space isoclines — what §2's ground shader computes,
- * in JS so CI can run it.
+ * Slope, aspect and normal-space isoclines - what the ground slope shader
+ * computes, in JS so CI can run it.
  *
  * WHAT THE PROTOTYPE ACTUALLY DOES, because the idea is easy to misread. It does
  * NOT draw height contours. It draws lines of constant **steepness** — take the
@@ -9,12 +9,12 @@
  * because the lean never changes. On a curving hillside the lines cluster where
  * the curvature is highest, which is exactly where the shape is.
  *
- * WHY THAT ANSWERS R5-2 WHERE THE HEIGHT RAMP DOES NOT. The standing complaint
- * is that the terrain reads as flat. A height ramp recolours flat-looking ground
- * and leaves it looking flat in a different colour; contour lines of slope make
- * the SHAPE legible. And unlike the specular highlight DEC-R2-1 relies on, they
- * do not depend on where the sun is — which is what makes reversing DEC-R4-6 in
- * §1 survivable (see `sun-position.ts`).
+ * WHY THAT FIXES FLAT-LOOKING TERRAIN WHERE THE HEIGHT RAMP DOES NOT. The
+ * standing complaint is that the terrain reads as flat. A height ramp
+ * recolours flat-looking ground and leaves it looking flat in a different
+ * colour; contour lines of slope make the SHAPE legible. And unlike the
+ * flat-shaded specular highlight, they do not depend on where the sun is -
+ * which makes a physical sun survivable (see `sun-position.ts`).
  *
  * WHY THIS IS A PURE MODULE. jsdom cannot compile a shader and CI has no GPU, so
  * anything expressed only in GLSL is untestable — the same reason

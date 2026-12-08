@@ -45,7 +45,7 @@ they were connected, and four green gates passed all three.
   requirement rather than tidiness. The worker joins terrain and mesh on **exact
   lat/lng equality**, so an ungated `loadTerrain` on a newer position than the
   gated `refresh` leaves `needsTerrainFor` permanently true and every build
-  waits out the full 15 s terrain timeout (§2.6).
+  waits out the full 15 s terrain timeout.
 - **The gate reopens on `finally`, not `then`** — and the call is inside a
   `try`, because a `refetch` that throws SYNCHRONOUSLY would escape before that
   `finally` exists (r509 review). Either way a wedged gate means one failed

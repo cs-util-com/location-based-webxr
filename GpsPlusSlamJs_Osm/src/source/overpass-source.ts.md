@@ -3,7 +3,8 @@
 ## Purpose
 
 The Overpass client. The only module in the package that touches the network,
-and the home of every item of the plan's §5.3 network discipline.
+and the home of the network-discipline rules listed under "Invariants &
+assumptions" below.
 
 ## Public API
 
@@ -62,8 +63,7 @@ and the home of every item of the plan's §5.3 network discipline.
   which is why the list must stay short and be re-measured rather than trusted.
   - **The order came from a measurement with a shelf life.** All six known free
     global instances were timed on 2026-07-28 by
-    `scripts/benchmark-endpoints.mjs`; see
-    the overpass endpoint benchmark results.
+    `scripts/benchmark-endpoints.mjs`.
     One sample per host, one location, one time of day — re-run rather than
     trusting it indefinitely.
   - **It is three operators, not five entries of headroom.** `z.` and `lz4.` are

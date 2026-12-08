@@ -85,5 +85,3 @@ property it was built for and the one it had quietly lost.
   already documents this suite's load sensitivity.
 - [`scripts/test-timing/projects.mjs`](../../scripts/test-timing/projects.mjs) —
   where the 900 s ceiling and its derivation live.
-- `2026-08-07-simplify-loop-findings.md` (Areas 3–5b) — which levers for
-  shrinking this suite are already spent.

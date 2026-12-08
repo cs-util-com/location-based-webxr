@@ -2,8 +2,8 @@
  * Triangulation, including the differential harness against `earcut`.
  *
  * WHY THIS FILE MATTERS MOST OF THE MESH TESTS. Writing our own triangulator is
- * only defensible if we can show it is correct (plan §4.2.1), and hole-aware
- * ear clipping is named there as the pairing most likely to earn its keep
+ * only defensible if we can show it is correct, and hole-aware
+ * ear clipping is the pairing most likely to earn its keep
  * because it is a classic correctness sink. So this file does three things:
  *
  * 1. Pins the properties that must hold whatever the input — area is conserved,
@@ -297,7 +297,7 @@ describe("the progress guard", () => {
   });
 });
 
-describe("differential test against earcut (§4.2.1 comparison harness)", () => {
+describe("differential test against earcut (comparison harness)", () => {
   it("agrees with earcut on total area for generated polygons", async () => {
     // earcut is a devDependency and an ORACLE. It never ships — production
     // takes no runtime dependency but h3-js. A disagreement here is a bug in

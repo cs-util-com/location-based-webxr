@@ -16,13 +16,13 @@ import type { OsmFeature } from "../model/osm-feature.js";
  * Why this bench matters (2026-08-22 perf loop, OSM iteration 11). `poi-hosts-
  * cost.test.ts` already pins the growth SHAPE with counters, and deliberately
  * treats its wall clock as a smoke alarm rather than a budget — so nothing here
- * measured the cost itself. The 2026-08-21 mesh investigation timed the call
+ * measured the cost itself. A 2026-08-21 measurement timed the call
  * across scales by hand and found ~7 ns per pair; a stage-by-stage timing of the
  * whole `buildMesh` on 2026-08-22 then put it at **205 ms of a 1 185 ms build
  * (17.3 %)**, second only to `buildBuildings`.
  *
  * **THE CONSTANT IS TINY AND THE EXPONENT IS TWO, WHICH IS WHY THIS NEEDS A
- * BENCH AT MORE THAN ONE SCALE.** The 2026-08-21 investigation killed a
+ * BENCH AT MORE THAN ONE SCALE.** That measurement killed a
  * prediction that this explained a 9.5 s click precisely because it reasoned
  * from the exponent and got the constant wrong by ~20×. A single-scale number
  * would repeat that mistake from the other side: at k=1 this call is 5 ms and

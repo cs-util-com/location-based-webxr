@@ -8,8 +8,7 @@
  * along a `natural=tree_row` line. A guess must never be mistaken for data:
  * every placement says `cosmetic: true`, `buildCity` returns them in their own
  * field, never in `City.trees`, and they are never `OsmFeature`s, so
- * navigation and scoring cannot see them (city objects plan 2026-11-07-2315
- * section 4).
+ * navigation and scoring cannot see them.
  *
  * THE WOOD GRID IS ANCHORED GLOBALLY, in latitude and longitude, not to the
  * frame origin. OsmDemo re-anchors its frame as the user walks and the globe

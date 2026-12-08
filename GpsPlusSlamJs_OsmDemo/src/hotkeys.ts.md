@@ -23,7 +23,7 @@ independent stages cannot silently claim the same key.
   `<select>` (native type-to-jump is typing) or any `contenteditable`.
   **Except non-text inputs** (range, checkbox, radio, buttons, colour): they
   take no typed text, so a shortcut still works after the sun's time slider
-  or a layer checkbox took focus (plan 2026-09-24-0706).
+  or a layer checkbox took focus.
 - **Modified presses belong to the browser.** Ctrl/Meta/Alt combinations are
   ignored so `Ctrl+T` still opens a tab.
 - **A throwing handler is logged, not propagated.** An exception escaping a DOM
@@ -31,10 +31,8 @@ independent stages cannot silently claim the same key.
 
 ## Why it exists at all
 
-Before round 6 the demo had no hotkey infrastructure — the only `keydown`
-listener in `src/` was on the header-collapse button. §1 (time of day), §3 (look
-presets) and §6 (event clock) all need shortcuts, so the registry is built once
-in §1 and reused.
+Time of day, look presets and the event clock all need shortcuts, so a single
+shared registry prevents silent key collisions.
 
 ## Examples
 

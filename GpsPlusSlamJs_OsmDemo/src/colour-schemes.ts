@@ -1,7 +1,6 @@
 /**
- * The OSM demo's colour schemes (colour schemes plan 2026-11-10-0841): one
- * table, read by the page (ground, plates, trim, the dropdown) and by the
- * worker (the city's colours, D1).
+ * The OSM demo's colour schemes: one table, read by the page (ground, plates,
+ * trim, the dropdown) and by the worker (the city's colours).
  *
  * WHY THE NAME CROSSES THE WORKER BOUNDARY, NOT THE SCHEME. A name is small,
  * makes the build key deterministic, and the worker can never be handed an

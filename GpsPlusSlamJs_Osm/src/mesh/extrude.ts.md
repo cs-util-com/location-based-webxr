@@ -18,7 +18,7 @@ Footprint plus heights to a triangle mesh: walls, roof, and optionally a floor.
 ## Invariants & assumptions
 
 - **Output is plain typed arrays, never three.js objects.** The package must not
-  depend on `three` (§4.2); the consumer app turns these buffers into a
+  depend on `three`; the consumer app turns these buffers into a
   `BufferGeometry` and owns the `new Worker(...)` call — the same split the
   framework already uses for the occupancy mesher.
 - **Geometry is in local ENU metres.** See `enu.ts` for why degrees and
@@ -47,8 +47,8 @@ Footprint plus heights to a triangle mesh: walls, roof, and optionally a floor.
   could, and the demo substituted a roof-shape test that answers a different
   question. Extending rather than wrapping keeps `mergeMeshes` and every other
   `MeshData` consumer working unchanged.
-- **`roofVertices` is the roof's SURFACE, `[start, start + surfaceVertices)`**
-  (review finding 3, plan M2). The mesh is walls, then the roof, then the floor
+- **`roofVertices` is the roof's SURFACE, `[start, start + surfaceVertices)`**.
+  The mesh is walls, then the roof, then the floor
   of a floating part; `buildRoof` emits its own surfaces (slopes, caps, hips)
   before the vertical walls it brings with it (gables, the prism's sides) and
   reports how many surface vertices there are, so the range is exactly the

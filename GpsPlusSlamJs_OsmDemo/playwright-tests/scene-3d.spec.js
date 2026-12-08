@@ -52,9 +52,9 @@ test.describe("the 3D view", () => {
     await test.step("actually draws pixels, not just a canvas element", async () => {
       const canvas = page.locator("#scene canvas");
       await expect(canvas).toBeVisible();
-      // THE PHYSICAL SKY, not the fallback (plan 2026-09-23-0048, M3 review
-      // finding 4): every lighting claim in this suite, the DEC-R4-5 margin
-      // above all, was measured under it, and the fallback is silent.
+      // THE PHYSICAL SKY, not the fallback: every lighting claim in this suite,
+      // the heat-ramp loudness margin above all, was measured under it, and the
+      // fallback is silent.
       await expect(page.locator("#scene")).toHaveAttribute(
         "data-sky",
         "physical",
@@ -297,13 +297,13 @@ test.describe("the 3D view", () => {
           return { cool, bright };
         });
 
-      // THE SPAN, MEASURED RELATIVE TO THE FRAME ITSELF (§1 prerequisite).
+      // THE SPAN, MEASURED RELATIVE TO THE FRAME ITSELF.
       //
-      // `bright` above is an ABSOLUTE band (`r > 190 && g > 190 && b > 170`) and
-      // round 6 §1 adopts ACESFilmicToneMapping, which re-maps every colour in
-      // the scene. An absolute band is exactly the assertion that then goes red
-      // for the right reason and gets "fixed" by lowering the number until it
-      // passes again — which ends with a suite that cannot detect anything.
+      // `bright` above is an ABSOLUTE band (`r > 190 && g > 190 && b > 170`)
+      // and ACESFilmicToneMapping re-maps every colour in the scene. An
+      // absolute band is exactly the assertion that then goes red for the
+      // right reason and gets "fixed" by lowering the number until it passes
+      // again — which ends with a suite that cannot detect anything.
       //
       // The claim being made is "the ramp SPANS rather than washing out", and
       // that claim never depended on the top stop being at 190. Measuring the
@@ -337,7 +337,7 @@ test.describe("the 3D view", () => {
           return at(0.95) - at(0.05);
         });
 
-      // THE MAGENTA GUARD, STATED DIRECTLY (§1 prerequisite).
+      // THE MAGENTA GUARD, STATED DIRECTLY.
       //
       // The comment above explains that the first version of this test counted
       // saturation and would have passed on a ground rendered entirely in
@@ -368,8 +368,8 @@ test.describe("the 3D view", () => {
           return count;
         });
 
-      // THE RAMP IS NO LONGER THE DEFAULT (§2, DEC-R6-5 reversing DEC-R5-4), so
-      // it has to be selected before it can be asserted on pixels.
+      // THE RAMP IS NO LONGER THE DEFAULT, so it has to be selected before it
+      // can be asserted on pixels.
       //
       // The claim this step makes is unchanged and is still the valuable one —
       // "choosing the ramp actually reaches the screen", which is what R5-3 was
@@ -385,9 +385,9 @@ test.describe("the 3D view", () => {
       await expect
         .poll(async () => (await rampEnds()).bright, REPAINT)
         .toBeGreaterThan(500);
-      // The same claim, made without an absolute band so it survives §1's tone
-      // mapping. 40 luma of spread is far below what a working ramp produces and
-      // far above what a flat wash does.
+      // The same claim, made without an absolute band so it survives tone
+      // mapping. 40 luma of spread is far below what a working ramp produces
+      // and far above what a flat wash does.
       await expect.poll(rampSpan, REPAINT).toBeGreaterThan(40);
       // And it is a RAMP, not the no-data colour. A ground that failed to fetch
       // its DEM is entirely magenta, which the two bands above cannot see.
@@ -722,13 +722,13 @@ test.describe("the 3D view", () => {
 
       // THRESHOLD 8, NOT 24, AND THAT IS THE THIRD FORM OF THIS ASSERTION.
       //
-      // It counted saturated amber until W19 gave the fifty kinds muted material
-      // colours and the amber count went to ZERO with the markers drawn
-      // perfectly. It became a whole-frame difference count floored at 10, from
-      // a measurement of 29. Then §4 began rebuilding the models at their source
-      // dimensions — the bench 1.8 -> 1.36 m, the wayside cross 1.68 -> 1.26 m —
-      // and the count fell to 9, reproducibly. Thirty-two models remain, so a
-      // floor tuned to today's sizes would fail again on its own.
+      // It counted saturated amber until W19 gave the fifty kinds muted
+      // material colours and the amber count went to ZERO with the markers
+      // drawn perfectly. It became a whole-frame difference count floored at
+      // 10, from a measurement of 29. Rebuilding the models at their source
+      // dimensions — the bench 1.8 -> 1.36 m, the wayside cross 1.68 -> 1.26
+      // m — and the count fell to 9, reproducibly. Thirty-two models remain,
+      // so a floor tuned to today's sizes would fail again on its own.
       //
       // **The instrument was too blunt, not the signal too weak.** `threshold`
       // is the SUM of the three channel deltas, so 24 meant ~8 levels per
@@ -767,11 +767,11 @@ test.describe("the 3D view", () => {
     // one of the three that leaves the view somewhere else.
     //
     // AT THE GOLDEN HOUR THE SKY ASSERTION WAS CALIBRATED AT, pinned by
-    // `?time=` since the boot moved to the 20° afternoon (plan 2026-09-24-0706,
-    // DEC-SUN-13). Measured there at the top-left sample: 63,57,50, a pale
-    // hazy sky with a spread of 13, the same with or without clouds; the
-    // golden hour's warm sky is what the "chromatic, not a grey wash" claim
-    // below was calibrated against, so it keeps its threshold there.
+    // `?time=` since the boot moved to the 20° afternoon. Measured there at the
+    // top-left sample: 63,57,50, a pale hazy sky with a spread of 13, the same
+    // with or without clouds; the golden hour's warm sky is what the
+    // "chromatic, not a grey wash" claim below was calibrated against, so it
+    // keeps its threshold there.
     await stubNetwork(page);
     await page.goto(`${AT_FIXTURE}&time=17:36`);
     await waitForRefresh(page);
@@ -870,12 +870,12 @@ test.describe("the 3D view", () => {
       // And it is SKY-coloured rather than grey. This asserted `b > r + 20` — the
       // gradient is a desaturated blue, so blue led red by a clear margin.
       //
-      // THAT FORM CANNOT SURVIVE §1 (round 6, DEC-R6-3/R6-2), and it is worth
-      // saying why rather than just widening it. The sky becomes three's `Sky`
-      // shader driven by a real sun elevation, defaulting to a low golden-hour
-      // sun — at which point the sky is legitimately WARM and red leads blue.
-      // "Blue leads red" was never the claim; it was one time of day's version
-      // of the claim.
+      // THAT FORM CANNOT SURVIVE A PHYSICAL SKY, and it is worth saying why
+      // rather than just widening it. The sky becomes three's `Sky` shader
+      // driven by a real sun elevation, defaulting to a low golden-hour sun —
+      // at which point the sky is legitimately WARM and red leads blue. "Blue
+      // leads red" was never the claim; it was one time of day's version of
+      // the claim.
       //
       // What is actually being asserted is that the background is CHROMATIC
       // rather than the flat near-neutral it replaced. Channel spread says that
@@ -908,9 +908,9 @@ test.describe("the 3D view", () => {
       // the ground plane was compiled out by the shader outage from W20 until the
       // 2026-07-30 fix.
       //
-      // The practical consequence is that W24's height ramp, not this, is what
-      // answers "did the DEM load?". Whether DEC-R2-1 should change is the owner's
-      // call and is raised in the round-2 plan; nothing here presumes it.
+      // The practical consequence is that the height ramp, not this, is what
+      // answers "did the DEM load?". Whether the reflective ground should
+      // change is an open design question; nothing here presumes it.
       //
       // Sampled from a band low in the frame, where the ground fills the view,
       // rather than the whole canvas — otherwise the existing "dragging moves the
@@ -949,10 +949,10 @@ test.describe("the 3D view", () => {
       // including its centre. A drag starting there lands on the panel, so
       // MapControls never sees it and the camera does not move at all.
       //
-      // It passed anyway until §1 because the sun followed the camera: the
-      // damping settle alone changed the lighting enough to change the strip.
-      // With a physical sun (DEC-R6-3) an unmoved camera gives a byte-identical
-      // strip, so the test finally reported what was always true.
+      // It passed anyway while the sun followed the camera: the damping
+      // settle alone changed the lighting enough to change the strip. With a
+      // physical sun, an unmoved camera gives a byte-identical strip, so the
+      // test finally reported what was always true.
       const dragX = box.x + box.width * 0.25;
       const dragY = box.y + box.height / 2;
       await page.mouse.move(dragX, dragY);
@@ -1294,9 +1294,9 @@ async function underTheWorldSteps(page) {
 
     // AND THE GEOMETRY IS GONE. With the buildings and trees off here, what
     // is left over the sky-only baseline must be a 20th of what the buildings
-    // put over it. A ratio rather than zero (§1): a scattering sky carries a
-    // sun, and tone mapping can steepen a gradient enough to trip a step here
-    // and there between two boots. Proven to go red with the hide step removed.
+    // put over it. A ratio rather than zero: a scattering sky carries a sun,
+    // and tone mapping can steepen a gradient enough to trip a step here and
+    // there between two boots. Proven to go red with the hide step removed.
     await setting(page, "#layer-buildings", (c) => c.uncheck());
     await setting(page, "#layer-trees", (c) => c.uncheck());
     // The cosmetic woods (objects M2a) are trees too, and the fixture maps a wood.
@@ -1862,8 +1862,8 @@ const buildingPixelLuma = async (page) => {
 };
 
 /**
- * The time-of-day control and the constraint it is most likely to breach
- * (§1, DEC-R6-3, DEC-R6-4, DEC-R4-5).
+ * The time-of-day control and the constraint it is most likely to breach (the
+ * affordance heat ramp must stay the loudest thing on screen).
  *
  * TWO CLAIMS, AND THE SECOND IS THE IMPORTANT ONE.
  *
@@ -1877,25 +1877,23 @@ const buildingPixelLuma = async (page) => {
  * screenshots, which means it had never actually been enforced. This is the
  * durable form of it.
  *
- * THE SUN IS REAL SINCE plan 2026-09-23-2149 (M2): a place, a date (pinned
- * suite-wide to 23 Sep, see `SUN_PIN_DATE`) and a time, stepped through a
- * per-day stop list that is fine near the horizon. The DEC-R4-5 points are
- * booted by URL pin (`?time=`, apparent solar HH:MM) rather than reached by
- * counting key presses: a count ties the test to the step design, and it
- * already went wrong once (a focused <select> swallowed the keys and one sun
- * was "measured" four times).
+ * THE SUN IS REAL: a place, a date (pinned suite-wide to 23 Sep, see
+ * `SUN_PIN_DATE`) and a time, stepped through a per-day stop list that is
+ * fine near the horizon. The sun-sweep points are booted by URL pin (`?time=`,
+ * apparent solar HH:MM) rather than reached by counting key presses: a count
+ * ties the test to the step design, and it already went wrong once (a focused
+ * <select> swallowed the keys and one sun was "measured" four times).
  */
 test.describe("the time of day", () => {
   /**
    * DEC-R4-5 AT EVERY SUN THE USER CAN REACH: the evening golden hour, a 3.6°
    * morning, 24°, the September noon (38.9°), the JUNE noon (62.5°, the
-   * highest sun at the fixture; the margin falls as the sun rises, plan
-   * 2026-09-23-2149 review finding 5), and civil twilight at −2.9° and −5.9°.
-   * The labels are the elevations the pinned minutes actually give (M2 review
-   * finding 6, computed with the framework's solar position). The six daylight
-   * and civil-twilight points share two pages, three points each, reached
-   * through the time slider; the two points below civil dusk lie outside the
-   * slider's span and boot their own pages by URL pin.
+   * highest sun at the fixture; the margin falls as the sun rises), and civil
+   * twilight at −2.9° and −5.9°. The labels are the elevations the pinned
+   * minutes actually give (computed with the framework's solar position). The
+   * six daylight and civil-twilight points share two pages, three points
+   * each, reached through the time slider; the two points below civil dusk
+   * lie outside the slider's span and boot their own pages by URL pin.
    *
    * THE SLIDER LANDS 15-44 s AFTER EACH PINNED MINUTE. It has 1000 integer
    * steps across `daySpan` (civil dawn to civil dusk of the shown date), so a
@@ -1921,25 +1919,23 @@ test.describe("the time of day", () => {
    * **The wrong response to a red here is lowering the bound.** It is either
    * fixing the backdrop or re-judging the decision that made it so (the
    * natural-light EV in `atmosphere-rig.ts` is exactly that, measured). The
-   * one re-judgement so far changed the SCENE, not the bound: the owner
-   * relaxed the rule for wooded scenes (2026-11-08, city objects plan
-   * 2026-11-07-2315 section 17), so the check runs with the cosmetic woods
-   * off and the bound stays 5 (see `expectHeatRampLoudest`).
+   * one re-judgement so far changed the SCENE, not the bound: wooded scenes
+   * relax the rule, so the check runs with the cosmetic woods off and the
+   * bound stays 5 (see `expectHeatRampLoudest`).
    *
    * **AND THE CITY MUST STAY VISIBLE, because the margin alone rewards
-   * darkness** (real-sun plan 2026-09-23-2149 §10.1). A darker backdrop always
-   * raises the heat grid's margin, so the first Khronos Neutral retune chose
-   * −4.5 EV for a 150 % margin and turned the lit buildings near black; the
-   * luma recorded then was measured with the cells ON and could not show it.
-   * So each point also holds the LIT SURFACES (the warm, low-saturation
-   * pixels: buildings and roads; not the blue sky, not the cyan plates, which
-   * ignore the scene light), heat grid OFF, to at least HALF their brightness
-   * under the owner-approved ACES −2 EV look (measured 2026-09-24, below). It
-   * passes Neutral −2.75 at every point (~1.4× the floor) and fails −3.75 at
-   * every point. The owner's light defaults (−3.15 EV, adaptation 0.83, sky
-   * light 1.4, raised to 3 in r1158 for the linear building colours, gain 1.8 from 18° to 40°; light dialog plan 2026-09-24-2140
-   * §15) pass every point, the 3.6° morning with the least to spare (17.6
-   * against 16.8).
+   * darkness.** A darker backdrop always raises the heat grid's margin, so
+   * the first Khronos Neutral retune chose −4.5 EV for a 150 % margin and
+   * turned the lit buildings near black; the luma recorded then was measured
+   * with the cells ON and could not show it. So each point also holds the LIT
+   * SURFACES (the warm, low-saturation pixels: buildings and roads; not the
+   * blue sky, not the cyan plates, which ignore the scene light), heat grid
+   * OFF, to at least HALF their brightness under the baseline ACES −2 EV look
+   * (measured 2026-09-24, below). It passes Neutral −2.75 at every point
+   * (~1.4× the floor) and fails −3.75 at every point. The default light
+   * settings (−3.15 EV, adaptation 0.83, sky light 3 for linear building
+   * colours, gain 1.8 from 18° to 40°) pass every point, the 3.6° morning
+   * with the least to spare (17.6 against 16.8).
    */
   // Every row stays: the lit luma is not monotone in elevation (33.6 at 3.6°,
   // 96.8 at 24°, 75.1 at 38.9°), so no row is implied by its neighbours. The
@@ -2166,20 +2162,18 @@ async function expectHeatRampLoudest(
   minBuildingLuma = null,
 ) {
   const DEFAULT_MODE = "cpu-slope";
-  // THE SCENE THIS RULE IS ABOUT HAS NO COSMETIC WOODS. The owner relaxed
-  // DEC-R4-5 for wooded scenes ("Regel lockern", 2026-11-08, city objects plan
-  // 2026-11-07-2315 section 17): where a wood is mapped, the invented crowns
+  // THE SCENE THIS RULE IS ABOUT HAS NO COSMETIC WOODS. Wooded scenes relax
+  // the heat-ramp loudness rule: where a wood is mapped, the invented crowns
   // may outshine the heat grid. The fixture maps a wood, so the check runs with
   // the `woods` layer off; the bound itself is unchanged. The woods stay on by
   // default, so they are switched back on before returning.
   await setting(page, "#layer-woods", (c) => c.uncheck());
-  // THE LAND-USE TINT OFF TOO (colour schemes plan 2026-11-10-0841 section
-  // 4.3): `litSurfaceLuma` counts warm low-chroma pixels, and
-  // O2's commercial, park, farmland and sand colours pass that filter while
-  // today's ground fails it, so with the tint on this gate would partly
-  // measure ground against floors set for buildings and roads. Off, the
-  // ground is today's exactly, and no floor moves. The tint has its own e2e
-  // below in this file. On by default, so switched back on below.
+  // THE LAND-USE TINT OFF TOO: `litSurfaceLuma` counts warm low-chroma
+  // pixels, and O2's commercial, park, farmland and sand colours pass that
+  // filter while today's ground fails it, so with the tint on this gate would
+  // partly measure ground against floors set for buildings and roads. Off,
+  // the ground is today's exactly, and no floor moves. The tint has its own
+  // e2e below in this file. On by default, so switched back on below.
   await setting(page, "#layer-tint", (c) => c.uncheck());
   // The lit city first, heat grid off, in the default ground mode.
   await page.locator("#layer-cells").uncheck();
@@ -2213,17 +2207,17 @@ async function expectHeatRampLoudest(
 }
 
 /**
- * The affordance-tile look presets (§3, DEC-R6-9/10/22).
+ * The affordance-tile look presets.
  *
- * WHY THIS TEST EXISTS RATHER THAN A SCREENSHOT. §3 is an experiment, so what
- * can be asserted is not which look is right — that is what the owner decides by
- * looking — but that the experiment WORKS: the key cycles, each preset actually
- * changes the picture, and the default is the look that shipped.
+ * WHY THIS TEST EXISTS RATHER THAN A SCREENSHOT. The presets are an
+ * experiment, so what can be asserted is not which look is right - that is a
+ * visual judgement - but that the experiment WORKS: the key cycles, each
+ * preset actually changes the picture, and the default is the look that
+ * shipped.
  *
- * The last of those is the one that protects the round. DEC-R6-22 keeps the
- * losing branches alive until §6 has landed, because two axes are premised on
- * the wider heat radius. Until then a preset accidentally becoming the default
- * would ship an experiment, and nothing else would notice.
+ * The last of those is what protects the default: the losing branches stay
+ * alive until the heat radius widens, so a preset accidentally becoming the
+ * default would ship an experiment, and nothing else would notice.
  */
 async function tilePresetSteps(page) {
   // CELLS ON: they start OFF since DEC-R7b-6, and this test judges the GRID
@@ -2289,17 +2283,15 @@ test.describe("the NPC agent", () => {
   test("routes on a click, walks it, and lets the scene go quiet again", async ({
     page,
   }) => {
-    // ONE BOOT FOR THE WHOLE OF STAGE 4 (DEC-R11-18), and the reason is
-    // measured rather than stylistic. The e2e pyramid plan timed this suite's
-    // boot at ~4.8 s and found the e2e stage to be 93 % of this package's gate,
-    // and it named the exact pattern this stage was about to repeat: "rounds
-    // 7-10 each added a feature test with its own boot", which took the
-    // post-fusion suite from ~200 s back to ~547 s. DEC-R11-15 ships stage 4
-    // whole, so one test covering the whole of it is that decision's shape.
+    // ONE BOOT FOR THE WHOLE AGENT FLOW, and the reason is measured rather
+    // than stylistic. This suite's boot takes ~4.8 s and the e2e stage is 93
+    // % of this package's gate, so adding a separate boot per feature test
+    // multiplies total runtime. Covering the whole flow in one test keeps
+    // boot count down.
     //
     // THE FOUR STEPS, and why they have to share a boot: the control click is
     // what stops the walking assertions being satisfied by an agent that always
-    // takes the long way (the fixture trap the plan's §6 names), and the quiet
+    // takes the long way (avoiding a vacuous fixture), and the quiet
     // assertion is only meaningful against frames that were RISING a moment
     // earlier.
     await stubNetwork(page);
@@ -2438,7 +2430,7 @@ test.describe("the NPC agent", () => {
       // guarantee: the first attempt clicked what the older "buildings stay
       // unpickable" test uses and landed on open ground, drawing a route. A
       // browser test that silently clicks empty ground while claiming to click
-      // a building is exactly the vacuous assertion the plan's §6 warns about.
+      // a building would be a vacuous assertion.
       const before = await scene.getAttribute("data-route");
       // WHERE THE AGENT IS STANDING when the second order is given — the end of
       // the first route, since the step above waited for the walk to finish.
@@ -2620,8 +2612,7 @@ test.describe("the NPC agent", () => {
 });
 
 /**
- * The desktop shadow COMPILE CHECK (`?shadowCheck=1`, shadow plan
- * 2026-09-23-2343 §7 item 8, §10 M3d).
+ * The desktop shadow COMPILE CHECK (`?shadowCheck=1`).
  *
  * WHY THIS EXISTS. The AR sun shadow turns shadow maps on, and three then
  * recompiles EVERY lit material with `USE_SHADOWMAP`, the demo's patched
@@ -2711,11 +2702,10 @@ test.describe("with shadow maps on (?shadowCheck=1)", () => {
 });
 
 /**
- * THE LIGHT DIALOG (plan 2026-09-24-2140). The owner tunes the noon by it,
- * so each claim is a pixel claim at a pinned high sun (the boot sun is 20°,
- * where the gain is 1 whatever its maximum: plan §7 item 4), and the
- * dialog's readouts are held to the sweep's own independent measures on the
- * same frame.
+ * THE LIGHT DIALOG. Noon lighting is tuned through it, so each claim is a
+ * pixel claim at a pinned high sun (the boot sun is 20°, where the gain is 1
+ * whatever its maximum), and the dialog's readouts are held to the sweep's
+ * own independent measures on the same frame.
  */
 test.describe("the light dialog", () => {
   // `ao=off`: the light gates' approved lumas were set on the frame without
@@ -2744,16 +2734,16 @@ test.describe("the light dialog", () => {
     await waitForRefresh(page);
 
     await test.step("the heat ramp stays the loudest thing at the June noon (62.5°)", async () => {
-      // THE NOON BRIGHTENING (plan 2026-09-24-0901): at a sun above 45° the
-      // buildings and roads are lifted to the approved noon brightness, so this
-      // point must reach 95 % of it (a ×1.3 lift measured 59.6, short of 61.5).
+      // THE NOON BRIGHTENING: at a sun above 45° the buildings and roads are
+      // lifted to the approved noon brightness, so this point must reach 95 %
+      // of it (a ×1.3 lift measured 59.6, short of 61.5).
       await expectHeatRampLoudest(page, "the June noon (62.5°)", 64.7, 0.95);
     });
 
     await test.step("reads the same brightness and heat-grid margin as the sweep", async () => {
-      // WHY (plan §7 item 4): the dialog's readouts must equal the sweep's own
-      // measures on the same view, or the owner would tune by a number the gate
-      // does not use. The margin is compared in the default ground mode.
+      // WHY: the dialog's readouts must equal the sweep's own measures on the
+      // same view, or tuning would rely on a number the gate does not use.
+      // The margin is compared in the default ground mode.
       await page.locator("#layer-cells").uncheck();
       await settledChroma(page);
       const inlineLit = await litSurfaceLuma(page);
@@ -2848,13 +2838,12 @@ test.describe("the light dialog", () => {
       await settledChroma(page);
       await setting(page, "#light-open", (c) => c.click());
       await expect(page.locator("#light-gainMax")).toHaveValue("2");
-      // WHY (review, 2026-09-24): the sliders showing the values is not the
-      // claim; the VIEW must boot in the tuned look, or the dialog would show
-      // tuned values over the shipped look. The same brightness as before the
-      // reload: within 2, which is ten times the drift between page loads
-      // (measured 0.2 once, 2026-09-24) and a tenth of what the tuned look adds
-      // (about 20 at EV -2.25, plan §8), so any value from about 0.5 to 10
-      // gives the same verdict.
+      // WHY: the sliders showing the values is not the claim; the VIEW must
+      // boot in the tuned look, or the dialog would show tuned values over
+      // the shipped look. The same brightness as before the reload: within 2,
+      // which is ten times the drift between page loads (measured 0.2) and a
+      // tenth of what the tuned look adds (about 20 at EV -2.25), so any
+      // value from about 0.5 to 10 gives the same verdict.
       expect(Math.abs((await readoutLuma(page)) - tuned)).toBeLessThan(2);
       expect(tuned).toBeGreaterThan(base + 10);
       await expect(page.locator("#light-exposureEv")).toHaveValue("-2.25");

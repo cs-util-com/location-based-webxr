@@ -78,7 +78,7 @@ category-change test is the one that documents the unlooked-for win, and the
 drawn build only. "rebuilds after a full build whose reply the page never drew"
 pins the dropped-reply case.
 
-**"The saving §1.2 claims, as a number" is a MEASUREMENT that happens to be a
+**"The fixed-frame rebuild saving, as a number" is a MEASUREMENT that happens to be a
 regression guard.** The claim — a step no longer re-extrudes the city — shipped
 as an assertion because nobody could time it: the e2e stubs the network, so its
 fixture city is small and a full build there is cheap. But the saving is a
@@ -106,7 +106,7 @@ The reply SHAPE this feeds (`MeshUpdate`, a discriminated `full` | `regions`) is
 covered on the main-thread side by `refresh-cycle.test.ts` — that a
 regions-only pass merges into the held mesh rather than blanking the buildings.
 
-## The colour scheme (colour schemes plan 2026-11-10-0841, D1)
+## The colour scheme
 
 `MeshInputs.colourScheme` is part of the key: the city's colours are baked into
 its buffers, so a switch is a full rebuild and the passes after it are not.

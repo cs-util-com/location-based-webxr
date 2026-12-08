@@ -9,8 +9,8 @@ import { enuFrameAt } from "../../mesh/enu.js";
  * Invented roofs do not depend on where the frame is anchored.
  *
  * WHY THIS FILE MATTERS. The demo re-anchors its frame while the user walks,
- * the globe anchors one per delivery, and the obstacle index may plan in its
- * own. A roof is a fact about the ground, so the same features planned in two
+ * the globe anchors one per delivery, and the obstacle index may use a frame
+ * of its own. A roof is a fact about the ground, so the same features planned in two
  * frames must give the same roof: the same decision (roof or lid, its style,
  * its mesh's size) and the same heights. Before the planner worked in each
  * building's own coordinates, a shift of one centimetre changed ten roofs at

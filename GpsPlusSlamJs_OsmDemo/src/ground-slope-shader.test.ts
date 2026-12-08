@@ -132,7 +132,7 @@ describe("installGroundSlope", () => {
   });
 });
 
-describe("the slope colours (colour schemes plan 2026-11-10-0841 section 4.4)", () => {
+describe("the slope colours", () => {
   it("default to exactly the literals the shader carried", () => {
     // WHY: the default scheme must leave the default look unchanged; the
     // colours became uniforms only so other schemes can move them.

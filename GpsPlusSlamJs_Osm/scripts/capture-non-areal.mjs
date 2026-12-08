@@ -4,8 +4,8 @@
  *
  *   node scripts/capture-non-areal.mjs cologne-cathedral
  *
- * WHY THIS EXISTS, and it is the only way F32 can be answered. §0.3 of the
- * round-6 plan requires a DIFFERENTIAL test — score the corpus under the current
+ * WHY THIS EXISTS: it is the only way to tell whether the candidate query
+ * form loses data, which takes a DIFFERENTIAL test — score the corpus under the current
  * query's data and under the candidate form's, and enumerate every disagreement.
  * **That cannot be run against the existing fixtures, because they are already
  * in the candidate form**: `capture-fixtures.mjs` drops non-areal relations
@@ -33,8 +33,7 @@
  * whose members are unusable — dropping the key would take `elementCount` to
  * zero and make the differential's assertions pass vacuously.
  *
- * A capture script's own size estimate is a guess until a file exists. See
- * the diff weight audit.
+ * A capture script's own size estimate is a guess until a file exists.
  *
  * ONE REQUEST, ON DEMAND. It hits donated public infrastructure, so it is a
  * script and never a gate — the same rule `capture-fixtures.mjs` and

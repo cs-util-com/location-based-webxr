@@ -69,7 +69,7 @@ export function tileBounds(tile: string): Bounds {
  * The build window: the union of the loaded tiles' boxes (what Overpass was
  * asked for), cut to `clip` (the drawn ground). Undefined when no tile is
  * loaded or the two do not overlap: there is then no fetched ground to invent
- * anything on (city objects plan 2026-11-07-2315 section 4).
+ * anything on.
  */
 export function fetchedWindow(
   tiles: readonly string[],

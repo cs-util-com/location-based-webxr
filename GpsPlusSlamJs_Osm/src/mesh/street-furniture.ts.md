@@ -8,8 +8,7 @@ with its position, ground height, yaw, drawn height (lamps and bollards) and
 the list of what was guessed. Pure data, no three.js; the renderer is
 `../three/street-furniture.ts`. Port of the O3 street scene prototype's
 furniture
-(`GpsPlusSlamJs_DesignSystem/labs/city-look/o3-street-scene/street-objects.js`),
-city objects plan 2026-11-07-2315 M5.
+(`GpsPlusSlamJs_DesignSystem/labs/city-look/o3-street-scene/street-objects.js`).
 
 ## Public API
 

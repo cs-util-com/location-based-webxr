@@ -252,7 +252,7 @@ describe("the POI model contract", () => {
 
   it("stands every model ON the ground rather than through it", () => {
     // The hunting stand shipped with its cabin at base 0, sitting around its
-    // legs' feet — a hide at ground level (round-4 summary §2.3). Caught then by
+    // legs' feet — a hide at ground level. Caught then by
     // a height check; pinned here so it stays caught.
     for (const model of entries) {
       let lowest = Infinity;
@@ -266,7 +266,7 @@ describe("the POI model contract", () => {
 
   it("gives every model a colour in the packed 0xrrggbb range", () => {
     // A five-digit hex literal in the road palette parsed as a dark blue and
-    // would have rendered service roads near-black (round-4 summary §2.3). Same
+    // would have rendered service roads near-black. Same
     // literal, same trap, different table.
     for (const model of entries) {
       expect(model.colour).toBeGreaterThanOrEqual(0);

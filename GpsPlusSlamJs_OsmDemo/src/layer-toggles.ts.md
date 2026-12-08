@@ -186,7 +186,7 @@ is set and nothing happens.
 - Label "furniture": mapped street lamps and bollards (benches and bins stay
   with "poi"). Default on. In the "City look" section, not `world`.
 
-## Since S3 (colour schemes plan 2026-11-10-0841)
+## `tint` layer and lookup tables
 
 `groupOf` and `labelFor` read `Record<LayerKind, ...>` tables (exhaustive at
 compile time) instead of switches, which the new `tint` layer took over the

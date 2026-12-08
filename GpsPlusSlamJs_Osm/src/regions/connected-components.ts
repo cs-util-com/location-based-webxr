@@ -26,8 +26,8 @@ import { gridDisk } from "h3-js";
  *
  * Deterministic: components come back sorted by their lowest-sorting member, and
  * each component's cells are sorted. Without that the order would depend on the
- * caller's iteration order, and region identity (§region-identity) is derived
- * from component membership.
+ * caller's iteration order, and region identity is derived from component
+ * membership.
  *
  * @param minSize drop components smaller than this. Matches the reference's
  *   `minTileCount` (default 2): a single isolated cell above threshold is

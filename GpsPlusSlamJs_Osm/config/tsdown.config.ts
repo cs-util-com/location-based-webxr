@@ -75,7 +75,7 @@ const entryFiles = [
   "src/elevation/terrarium.ts",
   "src/elevation/opentopodata-provider.ts",
   "src/elevation/geoid.ts",
-  // The terrain height field (globe city plan 2026-10-05-0040 §14 L1).
+  // The terrain height field.
   "src/elevation/heightfield.ts",
   "src/elevation/terrain-field.ts",
   "src/elevation/terrain-window.ts",
@@ -90,7 +90,7 @@ const entryFiles = [
   "src/mesh/shell-rand.ts",
 
   // three/ - the city as three.js objects, its own entry so the core stays
-  // three-free (globe city plan 2026-10-05-0040 §14 L5).
+  // three-free.
   "src/three/index.ts",
   "src/three/city-objects.ts",
   "src/mesh/enu.ts",

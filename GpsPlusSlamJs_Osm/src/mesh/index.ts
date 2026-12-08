@@ -1,7 +1,7 @@
 /**
  * Mesh module — OSM features to renderable geometry, as plain typed arrays.
  *
- * Deliberately free of `three`: the package is pure data (plan §4.2), so the
+ * Deliberately free of `three`: the package is pure data, so the
  * consumer app turns these buffers into meshes and owns the renderer.
  */
 
@@ -208,8 +208,8 @@ export {
   treeClass,
   treeColour,
 } from "./trees.js";
-// The shared deterministic hash. It lived in `trees.ts` until §4a gave POI
-// markers the same variation; see `stable-jitter.ts` for why one copy matters.
+// The shared deterministic hash. It lived in `trees.ts` until POI
+// markers took the same variation; see `stable-jitter.ts` for why one copy matters.
 export {
   POI_SCALE_JITTER,
   stableHash,
@@ -218,8 +218,8 @@ export {
   unit,
 } from "./stable-jitter.js";
 
-// The city a renderer draws, assembled once for every consumer (globe city
-// plan 2026-10-05-0040 §14 L3; it was inline in OsmDemo's worker).
+// The city a renderer draws, assembled once for every consumer (it was
+// inline in OsmDemo's worker).
 export type {
   BuildCosmeticTreesOptions,
   CosmeticTreePlacement,

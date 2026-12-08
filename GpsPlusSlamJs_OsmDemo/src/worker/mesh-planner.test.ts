@@ -256,7 +256,7 @@ describe("needsFullBuild", () => {
   });
 });
 
-describe("the saving §1.2 claims, as a number", () => {
+describe("the fixed-frame rebuild saving, as a number", () => {
   /**
    * WHY THIS TEST MATTERS. "A step no longer re-extrudes the entire city" is the
    * strongest argument for the fixed-frame work that does not mention AR, and it
