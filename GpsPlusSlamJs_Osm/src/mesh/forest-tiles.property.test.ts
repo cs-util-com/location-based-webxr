@@ -95,13 +95,12 @@ function tilesOver(box: Bbox): string[] {
   return keys;
 }
 
-/** Every pair of `a` and `b` within `tolM`, matched one to one. */
-function sameMultiset(
+/** Every point of `a` matched to its own point of `b` within `tolM`. */
+function matchesInto(
   a: readonly EnuPoint[],
   b: readonly EnuPoint[],
   tolM: number,
 ): boolean {
-  if (a.length !== b.length) return false;
   const cells = new Map<string, number[]>();
   b.forEach((p, k) => {
     const id = `${Math.floor(p.x)}:${Math.floor(p.y)}`;
@@ -178,27 +177,27 @@ describe("forest tile seams", () => {
             at.lng >= window.west &&
             at.lng < window.east;
           const frame = enuFrameAt(centre);
-          // Compared a centimetre inside the window's edge: a stored tree
-          // may sit up to half a centimetre from where it was owned.
+          // A stored tree may sit up to a centimetre from where it was
+          // owned, so one sharp line would keep a tree on one side and drop
+          // its twin on the other. Each side's trees 2 cm inside the edge
+          // must each match their own tree anywhere on the other side.
           const inner = (p: EnuPoint) =>
-            Math.abs(p.x) < halfM - 0.01 && Math.abs(p.y) < halfM * 0.8 - 0.01;
+            Math.abs(p.x) < halfM - 0.02 && Math.abs(p.y) < halfM * 0.8 - 0.02;
           const whole = inventForestTrees(features, {
             box: window,
             owns: inWindow,
-          })
-            .map((t) => frame.toEnu(t.at))
-            .filter(inner);
+          }).map((t) => frame.toEnu(t.at));
           const fromTiles: EnuPoint[] = [];
           for (const key of tilesOver(window)) {
             const tile = tileOf(key, features);
             const n = tile.words.length / FOREST_TREE_WORDS;
             for (let k = 0; k < n; k++) {
-              const p = frame.toEnu(forestTreeLatLng(tile, k));
-              if (inner(p)) fromTiles.push(p);
+              fromTiles.push(frame.toEnu(forestTreeLatLng(tile, k)));
             }
           }
-          expect(whole.length).toBeGreaterThan(0);
-          expect(sameMultiset(whole, fromTiles, 0.01)).toBe(true);
+          expect(whole.filter(inner).length).toBeGreaterThan(0);
+          expect(matchesInto(whole.filter(inner), fromTiles, 0.01)).toBe(true);
+          expect(matchesInto(fromTiles.filter(inner), whole, 0.01)).toBe(true);
         },
       ),
       { numRuns: 12 },

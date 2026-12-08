@@ -62,12 +62,15 @@ InventedForestTree[]`: the trees an area owns, before packing (what a tile
   key), so any share of a run is a prefix that thins the wood evenly.
 - **Determinism**: features are de-duplicated by feature key and visited in
   key order; the same key and input give identical bytes in any input order.
-- **No scene frame**: building rings come from the building features in
+- **No scene frame**: building rings come from the building and
+  `building:part` features above ground (as the window builder's volumes), in
   lat/lng, road distances are measured in a frame at the tree, the row's
   mapped-tree clearance too; output is in the tile's frame.
 - **Readiness**: a road clears at most `FOREST_EXCLUSION_REACH_M` around its
   centre line (half width plus margin, capped), so a tile needs exactly the
-  fetch cells within that distance of its box.
+  fetch cells within that distance of its box. The box's longitudes are
+  wrapped into range first: the edge tiles grow past 180 deg, where H3 would
+  find no cell.
 - **Ground**: sampled at the stored (centimetre) position, so a re-height
   gives the value a fresh build would.
 - **Forms** (the reference forest look): conifers 4.5-7 m wide and 13-22 m
@@ -103,7 +106,7 @@ longest a mesh or terrain job may wait behind a tile in the worker.
 - This rests on one latitude (50 deg N) and one wood shape. A Mercator
   tile's ground area scales with cos(lat) squared, so a tile at 20 deg N
   holds about 2.1 times the trees of one at 50 deg N and takes about that
-  much longer; a 6 m orchard tile there would pass the budget, the case that
+  much longer; a 6 m orchard tile there would overrun the budget, the case that
   would argue for zoom 17 at low latitudes.
 
 ## Examples

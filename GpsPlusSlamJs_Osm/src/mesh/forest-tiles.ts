@@ -38,7 +38,8 @@ import { featureKey } from "../model/osm-feature.js";
 import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
 import { clipToBbox, type Bbox } from "../spatial/clip.js";
 import { FETCH_RES } from "../spatial/resolutions.js";
-import { isBuilding } from "./building-heights.js";
+import { isBelowSurface } from "../model/below-surface.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { ORCHARD_HEIGHT_M, cosmeticRank } from "./cosmetic-trees.js";
 import { ENU_METRES_PER_DEG_LAT, enuFrameAt, type EnuFrame } from "./enu.js";
 import {
@@ -300,6 +301,11 @@ function distanceToBox(frame: EnuFrame, centre: LatLng, b: Bbox): number {
   return Math.hypot(p.x, p.y);
 }
 
+/** A longitude wrapped into [-180, 180). */
+function wrapLng(lng: number): number {
+  return ((((lng + 180) % 360) + 360) % 360) - 180;
+}
+
 /** A tile's box grown by `growM` metres in the tile's frame, as corners. */
 function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
   const b = forestTileBounds(key);
@@ -319,12 +325,17 @@ function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
  */
 export function forestTileFetchCells(key: string): string[] {
   const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
+  // The edge tiles grow past +-180 deg, where H3 finds no cell; wrapped into
+  // range, a box whose east edge lies west of its west edge reads to H3 as
+  // one that crosses the antimeridian.
+  const west = wrapLng(sw.lng);
+  const east = wrapLng(ne.lng);
   const polygon = [
-    [sw.lat, sw.lng],
-    [sw.lat, ne.lng],
-    [ne.lat, ne.lng],
-    [ne.lat, sw.lng],
-    [sw.lat, sw.lng],
+    [sw.lat, west],
+    [sw.lat, east],
+    [ne.lat, east],
+    [ne.lat, west],
+    [sw.lat, west],
   ];
   return polygonToCellsExperimental(
     polygon,
@@ -562,9 +573,14 @@ function grownBox(frame: EnuFrame, box: Bbox, growM: number): Bbox {
   return { south: a.lat, west: a.lng, north: b.lat, east: b.lng };
 }
 
-/** The outer rings of every building, in `frame`. */
+/**
+ * The outer rings of every building and building part above ground, in
+ * `frame`: the outlines the window builder's volumes keep out of its woods.
+ */
 function buildingRings(all: readonly OsmFeature[], frame: EnuFrame) {
-  return all.filter(isBuilding).flatMap((f) => {
+  const above = (f: OsmFeature) =>
+    (isBuilding(f) || isBuildingPart(f)) && !isBelowSurface(f);
+  return all.filter(above).flatMap((f) => {
     const geometry = toGeometry(f);
     if (!geometry.ok) return [];
     return polygonsOf(geometry.geometry).flatMap((rings) =>

@@ -9,6 +9,7 @@ import {
   decodeForestTree,
   forestTreeCount,
   packForestTrees,
+  writeForestTree,
   type ForestTreeFields,
 } from "./forest-tile-pack.js";
 
@@ -151,5 +152,21 @@ describe("the forest tree record", () => {
     const { words, clamped } = packForestTrees([]);
     expect(words.length).toBe(0);
     expect(clamped).toBe(0);
+  });
+});
+
+describe("writeForestTree", () => {
+  it("leaves the record untouched when a field is rejected", () => {
+    // Why: reheighting rewrites records in place; a rejected write that
+    // stored half the words would leave a tree with a new position and an
+    // old rank, which no later check would notice.
+    const { words } = packForestTrees([tree()]);
+    const before = Array.from(words);
+    for (const bad of [{ rank: -1 }, { slot: 256 }, { dither: 1.5 }]) {
+      expect(() =>
+        writeForestTree(words, 0, tree({ x: -3, heightM: 9, ...bad })),
+      ).toThrow(RangeError);
+      expect(Array.from(words)).toEqual(before);
+    }
   });
 });

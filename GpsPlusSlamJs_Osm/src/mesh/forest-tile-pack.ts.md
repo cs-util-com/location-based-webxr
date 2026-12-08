@@ -17,7 +17,8 @@ attribute on the GPU): encode, decode, and rewrite the ground height.
 - `packForestTrees(trees) → { words, clamped }`: the records in order, and
   how many trees had their height or width clamped (each counted once).
 - `writeForestTree(words, index, tree) → boolean`: one record; true when it
-  clamped.
+  clamped. Every field is checked before the first store, so a rejected
+  write leaves the record as it was.
 - `decodeForestTree(words, index) → ForestTreeFields`.
 - `forestTreeGround(words, index)`, `setForestTreeGround(words, index,
 groundM)`: word 1 alone (a re-height touches nothing else).
@@ -56,6 +57,7 @@ setForestTreeGround(words, 0, 312.5);
 
 - `forest-tile-pack.test.ts`: record size, round trip, sign at the range
   ends, the exact bit layout, clamps counted once, every RangeError, index and
-  length errors, an empty pack.
+  length errors, an empty pack, a rejected write that leaves the record
+  untouched.
 - `forest-tile-pack.property.test.ts`: round trip within quantisation over
   random trees, clamped trees counted.

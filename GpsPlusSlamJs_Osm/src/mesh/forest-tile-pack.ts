@@ -118,6 +118,12 @@ export function writeForestTree(
   }
   const yaw =
     Math.round(((((tree.yawRad % TURN) + TURN) % TURN) / TURN) * 256) & 0xff;
+  // Every check runs before the first store, so a rejected write leaves the
+  // record as it was (reheighting rewrites records in place).
+  const colourSeed = byte(tree.colourSeed, "colourSeed");
+  const rank = byte(tree.rank, "rank");
+  const dither = byte(tree.dither, "dither");
+  const slot = byte(tree.slot, "slot");
   floatBits[0] = ground;
   const o = index * FOREST_TREE_WORDS;
   words[o] = ((xCm & 0xffff) | ((yCm & 0xffff) << 16)) >>> 0;
@@ -126,14 +132,9 @@ export function writeForestTree(
     (Math.min(255, Math.round(height * 10)) |
       (Math.min(255, Math.round(width * 20)) << 8) |
       (kind << 16) |
-      (byte(tree.colourSeed, "colourSeed") << 24)) >>>
+      (colourSeed << 24)) >>>
     0;
-  words[o + 3] =
-    (yaw |
-      (byte(tree.rank, "rank") << 8) |
-      (byte(tree.dither, "dither") << 16) |
-      (byte(tree.slot, "slot") << 24)) >>>
-    0;
+  words[o + 3] = (yaw | (rank << 8) | (dither << 16) | (slot << 24)) >>> 0;
   return height > FOREST_MAX_HEIGHT_M || width > FOREST_MAX_WIDTH_M;
 }
 

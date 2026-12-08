@@ -29,8 +29,8 @@ import { ORCHARD_HEIGHT_M } from "./cosmetic-trees.js";
  * matrices. Each rule here guards a way that goes wrong on screen: a tree on
  * a road or in a house, a tile that differs from its neighbour at the seam, a
  * tile built before the data around it arrived (and cached that way), an
- * orchard that loses its rows, a form or size that no longer reads as look
- * A's forest, or a key or option that silently produces garbage.
+ * orchard that loses its rows, a form or size that no longer reads as the
+ * reference forest look, or a key or option that silently produces garbage.
  */
 const BASE: LatLng = { lat: 50.0003, lng: 8.0004 };
 const KEY = forestTileKey(BASE.lat, BASE.lng);
@@ -232,6 +232,18 @@ describe("forestTileFetchCells", () => {
     expect(found).toBeDefined();
     expect(forestTileFetchCells(found!.key)).toContain(found!.cell);
   });
+
+  it("covers tiles whose grown box crosses the antimeridian", () => {
+    // Why: the westmost and eastmost tiles grow past +-180 deg; H3 returned no
+    // cell for such a box, so the tile waited for nothing and its cache key
+    // named no generation, and a later cell load never rebuilt it.
+    for (const key of ["16/0/21000", "16/65535/21000"]) {
+      const centre = forestTileCentre(key);
+      expect(forestTileFetchCells(key)).toContain(
+        latLngToCell(centre.lat, centre.lng, 7),
+      );
+    }
+  });
 });
 
 describe("forestTileTransform", () => {
@@ -319,6 +331,25 @@ describe("woods", () => {
       Math.abs(p.x) < 40 && Math.abs(p.y) < 40;
     expect(free.some((t) => inHouse(t.p))).toBe(true);
     expect(trees.some((t) => inHouse(t.p))).toBe(false);
+  });
+
+  it("keeps out of standalone building parts and ignores underground buildings", () => {
+    // Why: the window builder excludes trees with its built volumes, which
+    // include building:part outlines and leave out buildings below ground; a
+    // tile that disagreed would grow trees through a part or leave a hole in
+    // the wood over an underground garage.
+    const inBox = (p: { x: number; y: number }) =>
+      Math.abs(p.x) < 40 && Math.abs(p.y) < 40;
+    const forest = wood(square(-150, -150, 150, 150));
+    const part = way({ "building:part": "yes" }, square(-40, -40, 40, 40));
+    const garage = way(
+      { building: "yes", layer: "-1" },
+      square(-40, -40, 40, 40),
+    );
+    expect(treesOf(tileOf([forest, part])).some((t) => inBox(t.p))).toBe(false);
+    expect(treesOf(tileOf([forest, garage])).some((t) => inBox(t.p))).toBe(
+      true,
+    );
   });
 
   it("keeps a road's half width plus the margin clear, at margins 0, 1 and 2 m", () => {

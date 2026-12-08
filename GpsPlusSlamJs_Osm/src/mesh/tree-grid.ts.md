@@ -62,8 +62,14 @@ const blocked = treeExclusion(features, frame, window, buildingRings, {
   roadMarginM: 1,
   maxReachM: 20,
 });
+const planar = planarRings(rings);
 for (const spot of woodGridSpots(rings, "way/1", 0.006, new Set())) {
-  if (!blocked(spot.at)) plant(spot);
+  // The grid covers the rings' box; keep what lies inside the wood.
+  if (
+    insideByParity({ x: spot.at.lng, y: spot.at.lat }, planar) &&
+    !blocked(spot.at)
+  )
+    plant(spot);
 }
 ```
 

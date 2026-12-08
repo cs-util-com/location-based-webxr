@@ -33,12 +33,13 @@ import {
  * recorded); and the demo's 4.8 km window of tiles around each captured site
  * (most tiles there are empty: the captures are small).
  *
- * Means are in `forest-tiles.ts.md`; run with
+ * The tree counts and byte sizes are in `forest-tiles.ts.md`; times are local
+ * so none are recorded there. Run with
  * `pnpm run bench src/mesh/forest-tiles.bench.ts --reporter=verbose` to see
  * the tables and the size lines.
  */
 
-/** A fixed budget so the medians recorded in the sidecar stay comparable. */
+/** A fixed budget, so two runs on one machine stay comparable. */
 const BUDGET = { iterations: 20, warmupIterations: 3 } as const;
 
 const SITES = [
