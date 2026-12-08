@@ -41,6 +41,10 @@ minObservations=1, showCubes=true, showOcclusionMesh=true, refreshIntervalMs=250
   - `markerParent?: THREE.Group | null`: node the GPS event markers are
     parented under instead of `arWorldGroup`; `null` or absent keeps
     `arWorldGroup`.
+  - `onFusedPlaced?: (marker, capturedAt) => void`: handed to the GPS
+    marker scene source as its `onFusedPlaced`, as an app sets it live (for
+    example a drift correction that re-places the fused markers); absent
+    means no hook.
   - `mapOverlay?`: the map overlay the store-to-visuals bridge feeds
     (`StoreSubscriberDeps['mapOverlay']`); absent means no map.
   - `dispose()`: called once from the session's `dispose`.
@@ -110,7 +114,8 @@ session.dispose();
   folds into the grid and refreshes the cubes (with the sample's head pose);
   a given `timestampOf` paces the replay; `wireLayers` gets the scene before
   the bridge is wired, its marker parent (or `arWorldGroup` when it gives
-  none) and map overlay reach the session, its `dispose` runs once between
+  none), its fused-marker hook (absent when it gives none) and map overlay
+  reach the session, its `dispose` runs once between
   the marker source restore and the scene teardown, and a failing layer
   still tears the scene down; a start that fails after the layers (a failing
   occupancy setup) releases the layers, the marker source and the scene, and a
