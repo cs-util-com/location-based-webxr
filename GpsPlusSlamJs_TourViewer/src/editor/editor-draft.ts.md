@@ -195,12 +195,14 @@ the tour desktop editor and scan data design
   newer edit made elsewhere since (named, not covered).
 - **The editor places nothing new - but it copies**: a record of an id
   the file does not carry is offered back as a copy made here (`made`)
-  only when no file this browser opened showed the id (no `seen` base),
-  it names a station the file or the record knows, and, for a photo, the
-  draft holds its bytes (a copy's picture is in no file yet: it is
-  written with the record and offered in `pictures`). A copy whose
-  picture does not read is part of the draft that did not read
-  (`unreadDraft`), never counted as replaced, and goes.
+  when no file this browser opened showed the id (no `seen` base) and,
+  for a photo, the draft holds its bytes (a copy's picture is in no file
+  yet: it is written with the record and offered in `pictures`). When
+  the station it names is not in the file or the settings record (a tab
+  closed or a settings write refused before the record landed), restore
+  seats it by the station rule as the phone does, rather than dropping
+  it. A copy whose picture does not read is part of the draft that did
+  not read (`unreadDraft`), never counted as replaced, and goes.
   Any other such record counts as given way (said with the replaced
   ones), as before.
   The same rule also lets an object an undo re-added after an in-place

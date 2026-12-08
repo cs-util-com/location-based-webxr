@@ -946,6 +946,7 @@ export function wireCreatorDraft(deps: {
     if (from === undefined || fromUrl === null) return true;
     if (draftKeyForTour(tourUrl) === draftKeyForTour(fromUrl)) return true;
     const generation = ctx.openGeneration;
+    const open = presentEpoch;
     const opened = await deps.openDraftStore(draftKeyForTour(tourUrl));
     if (opened === undefined) return false;
     // Another tour opened, or the draft moved meanwhile: not this move's -
@@ -976,7 +977,11 @@ export function wireCreatorDraft(deps: {
             ? await from.getBlob(key)
             : await from.getText(key);
           // Listed but unreadable: not copied (the old namespace has it).
-          ok = data !== undefined && (await opened.put(key, data)) && ok;
+          const landed = data !== undefined && (await opened.put(key, data));
+          if (key === SETTINGS_KEY && !landed && open === presentEpoch) {
+            settingsUnsaved = true;
+          }
+          ok = landed && ok;
         }
         // A write that ran once the draft had moved claimed its rejection
         // in the old namespace's meta (`claimElsewhere`), not in this

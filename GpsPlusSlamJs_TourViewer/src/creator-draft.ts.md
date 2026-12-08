@@ -45,10 +45,15 @@ Split out of `creator-setup.ts` unchanged.
     edit lands before the draft is read, `draft-edit-gate.ts`), false
     where the tour has no store.
   - `settingsUnsaved()` - true while the last `saveSettings` write of
-    this open did not land (reset when the tour closes; a write of an
-    earlier open sets nothing). The open's writes settle in the order
-    issued (one queue, and `follow` copies only after the old key's
-    writes landed), so the last to settle decides. `creator-setup.ts`
+    this open did not land, or when `follow` failed to copy the settings
+    record to the new namespace within the same open (reset when the tour
+    closes; a write or copy of an earlier open sets nothing). The open's
+    writes settle in the order issued, so the last to settle decides:
+    `follow` calls `draftWrites.exclusive` synchronously right after
+    switching `draftStore`, and `saveSettings` queues its write on
+    `draftWrites` without an `await` before it, so every write issued
+    before `follow` lands before the copy and every write issued after
+    `follow` waits behind the copy and settles after it. `creator-setup.ts`
     hands it to `ctx.tourDocument.follow`, so `followDocument` writes the
     record again at the next edit. Kept in the draft, not the store: it
     says whether an imperative storage write landed, which no view shows
