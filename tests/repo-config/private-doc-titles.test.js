@@ -129,7 +129,7 @@ const TITLE = new RegExp(
 // A section of a standard ("RFC 4648 §10", "the W3C ... spec §3.1"), of the
 // licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
 // reference and stays.
-const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|\b(?:EULA|CLA)(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
+const SECTION = /\bplan §|(?<!(?:\b(?:RFC \d+|spec|(?:EULA|CLA)(?:\.md)?)|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
 // "plan 2026-03-02" or "plan 2026-03-11-0830"; a dated name standing alone
 // ("2026-03-09-1415 M2b", the title on the line before); or the date before
 // the title ("2026-03-30 rollout plan"), unless "the" leads it and the
@@ -264,11 +264,14 @@ describe('private document pointers', () => {
       expect(findDocPointers('// §Invariants.')).toEqual([]);
     });
 
-    // The licence exemption must anchor at a word boundary so a word that
-    // merely ends in "cla" or "eula" cannot hide a bare section pointer.
-    it('does not exempt words that only end in CLA or EULA before a section label', () => {
+    // Every keyword in the section exemption must anchor at a word boundary
+    // so a word that merely ends in "cla", "eula", "spec", or "rfc" cannot
+    // hide a bare section pointer.
+    it('does not exempt words that only end in an exempt keyword before a section label', () => {
       expect(findDocPointers('xyzcla §3')).toEqual(['§3']);
       expect(findDocPointers('fooeula §2')).toEqual(['§2']);
+      expect(findDocPointers('openapi_spec §3')).toEqual(['§3']);
+      expect(findDocPointers('XRFC 4648 §10')).toEqual(['§10']);
     });
 
     // A title is a pointer wherever it stands in the sentence, not only at

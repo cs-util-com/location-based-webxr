@@ -37,15 +37,22 @@
   - Rewrite each entry to state only the current technical justification for
     why the file stays in or out of the wall-clock guard.
 - Process, milestone, branch, and review labels left in root scripts and tests:
-  - `scripts/test-timing/projects.mjs` (lines 305-306: decision-date and
-    summary label; lines 758 and 763-764: pull-request and round labels).
-  - `scripts/test-timing/budget.mjs` (lines 5-6: pull-request and round
-    labels).
-  - `scripts/test-timing/chain-guard.mjs.md` (line 7: parenthetical
-    review-finding label).
-  - `tests/repo-config/wall-clock-assertions.test.js` (lines 116 and 120:
-    `MIGRATED` milestone tags).
-  - `scripts/test-changed/` and `scripts/test-timing/gate-lock*`: leftover
-    branch identifiers and review labels in comments.
+  - The shapes are the ones `tests/repo-config/process-labels.test.js`
+    defines: a pull request by number, a numbered review finding, a step tag
+    before "review", a work-branch number, and the word "milestone". A sweep
+    over `scripts/` and `tests/` finds them across about 25 files, including
+    `scripts/test-timing/projects.mjs`, `scripts/test-timing/budget.mjs`,
+    `scripts/test-timing/chain-guard.mjs.md`,
+    `scripts/test-timing/machine-slot.test.mjs`,
+    `scripts/test-timing/gate-lock*`, `scripts/test-changed/`,
+    `scripts/e2e/playwright-global-setup.mjs.md`, and in `tests/repo-config/`
+    the wall-clock, design-accent, deep-imports, qr-quiet-zone, hud-overlay,
+    changelog-covers-version, retracted-behaviour, design-token-check,
+    sidecar-title, and escape-html guards.
+  - The literal examples in `tests/repo-config/process-labels.test.js` and
+    `tests/repo-config/internal-references.test.js` are those guards' own
+    witnesses and stay.
   - Rewrite or remove each label so the surrounding comment states the
-    technical reason directly.
+    technical reason directly, then extend `CLEANED` in
+    `tests/repo-config/process-labels.test.js` to `scripts/` and `tests/` to
+    keep the sweep at zero.
