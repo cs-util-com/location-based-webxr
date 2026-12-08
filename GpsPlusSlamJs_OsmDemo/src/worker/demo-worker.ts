@@ -229,8 +229,8 @@ function heightAtEnu(point: { x: number; y: number }): number {
  * computations that agree today with nothing asserting they always will.
  */
 function meshOptions(centre: LatLng): CityGround {
-  // The library's derivation (globe city plan 2026-10-05-0040 §14 L3), so the
-  // globe's city and this demo's layers read the field the same way.
+  // The library's derivation, so the globe's city and this demo's layers read
+  // the field the same way.
   return cityGround(enuFrameAt(centre), fieldFor(terrain));
 }
 
@@ -307,11 +307,10 @@ function buildMesh(
   undergroundOutlines: readonly (readonly LatLng[])[] = [],
   /**
    * The fetch tiles loaded so far. Their boxes, cut to the drawn ground, are
-   * the build window: no tree is invented outside it (city objects plan
-   * 2026-11-07-2315 M2a).
+   * the build window: no tree is invented outside it.
    */
   loadedTiles: readonly string[] = [],
-  /** The colours to build in (colour schemes plan 2026-11-10-0841, D1). */
+  /** The colours to build in. */
   scheme: LookChoice = DEFAULT_COLOUR_SCHEME,
   /** Whether to rasterise the land-use ground tint (AR draws no ground). */
   groundTint = true,
@@ -331,23 +330,18 @@ function buildMesh(
   // unclipped rather than changed on speculation.
   const plateClip = clipBoxAround(centre, TERRAIN_EXTENT_M);
 
-  // THE CITY (buildings, the barriers drawn with them, trees) is the library's
-  // `buildCity` since 2026-10-06: the globe draws the same city (globe city
-  // plan 2026-10-05-0040 §14 L3). BARRIERS ARE DRAWN, and drawn WITH the
-  // buildings (DEC-R11-2, DEC-R11-11): `nav/obstacles.ts` has blocked agents
-  // with these since #259, and an NPC dodging geometry the viewer cannot see
-  // demonstrates nothing. No toggle: a wall is part of the built world. Each
-  // barrier kind has its own muted colour (`barrierColour`) since the city
-  // objects plan 2026-11-07-2315 M1 (the owner O1 choice), which replaced
-  // DEC-R11-11 "no distinct colour"; barriers still ride in the building
-  // chunks.
-  // THE ROADS too, since 2026-10-11 (round-4 plan 2026-10-11-0122 DEC-R4-7:
-  // the globe draws the same roads): PER-VERTEX terrain, like the plates (a
-  // road is a long surface, and one sample would cut into the hill at one
-  // end and float at the other), chunked and coloured by class and surface.
-  // THE WINDOW is the fetched tiles cut to the drawn ground: a forest
-  // relation reaches far past both, and a tree beyond the drawn terrain
-  // would stand on nothing. No overlap, no fetched ground: no woods.
+  // THE CITY (buildings, the barriers drawn with them, trees) uses the
+  // library's `buildCity` so the globe draws the same city. BARRIERS ARE
+  // DRAWN with the buildings: `nav/obstacles.ts` blocks agents with these,
+  // and an NPC dodging geometry the viewer cannot see demonstrates nothing.
+  // No toggle: a wall is part of the built world. Each barrier kind has its
+  // own muted colour (`barrierColour`); barriers ride in the building chunks.
+  // THE ROADS (shared with the globe): PER-VERTEX terrain, like the plates (a
+  // road is a long surface, and one sample would cut into the hill at one end
+  // and float at the other), chunked and coloured by class and surface. THE
+  // WINDOW is the fetched tiles cut to the drawn ground: a forest relation
+  // reaches far past both, and a tree beyond the drawn terrain would stand on
+  // nothing. No overlap, no fetched ground: no woods.
   const window = fetchedWindow(loadedTiles, plateClip);
   const city = buildCity(all, options, {
     window: window ?? plateClip,
@@ -359,13 +353,13 @@ function buildMesh(
     // ZEBRAS AND PEDESTRIAN AREAS ride in the road chunks: the layer
     // list's switch is a build choice, like the roofs.
     roads: { markings },
-    // THE LAND-USE TINT (city objects plan 2026-11-07-2315 M3): rasterised
-    // over the same window, so it ends where the city's data ends. Built on
-    // every desktop full pass whatever the layer switch says: the switch is a
-    // uniform on the page, and a rebuild per toggle would cost a full mesh
-    // step. Skipped in AR, which draws no ground plane: at the demo's window
-    // the tint is a ~4 MB class raster, ~85 ms here and ~20 ms of texel
-    // expansion on the page (`ground-tint.bench.ts`).
+    // THE LAND-USE TINT: rasterised over the same window, so it ends where
+    // the city's data ends. Built on every desktop full pass whatever the
+    // layer switch says: the switch is a uniform on the page, and a rebuild
+    // per toggle would cost a full mesh step. Skipped in AR, which draws no
+    // ground plane: at the demo's window the tint is a ~4 MB class raster,
+    // ~85 ms here and ~20 ms of texel expansion on the page
+    // (`ground-tint.bench.ts`).
     groundTint,
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
@@ -875,16 +869,15 @@ async function handle<K extends WorkerCallKind>(
         await terrainGate.waitFor(wantedField, signal);
       }
       const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
-      // THE RING, AFTER the visible work (W8, DEC-R2-6). Queued here rather than
-      // before the fetch loop because the user's own tile must never wait behind
-      // a background one — the public instances allocate ~2 slots per client.
-      // `replace` states the whole desired set, so moving away drops the tiles of
-      // the place left behind, including the one in flight.
-      // CLOCKED, though it is small and does not await. It is a TENTH thing
-      // this handler does, and the whole finding behind this plan is that an
-      // unenumerated step in this exact handler is what the residual exists to
-      // catch. Naming it now costs one clock; leaving it costs milestone 5 a
-      // session attributing a few stray milliseconds.
+      // THE RING, AFTER the visible work. Queued here rather than before the
+      // fetch loop because the user's own tile must never wait behind a
+      // background one — the public instances allocate ~2 slots
+      // per client. `replace` states the whole desired set, so moving away
+      // drops the tiles of the place left behind, including the one in
+      // flight. CLOCKED, though it is small and does not await. It is a TENTH
+      // thing this handler does, and any unenumerated step in this handler
+      // lands in the residual. Naming it now costs one clock and avoids
+      // chasing stray milliseconds later.
       const prefetchStart = nowMs();
       prefetch.replace(pipeline.neighbourTilesFor(position));
       const prefetchMs = Math.max(0, nowMs() - prefetchStart);

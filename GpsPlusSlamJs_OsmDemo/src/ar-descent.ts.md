@@ -43,9 +43,8 @@ glides in at `AUTO_APPLY_RATE_M_PER_S` (1.5 m/s), so a 10 m residual takes
 correction landed after the veil was gone and showed as late movement.
 
 ⚠️ **This makes the correction more likely to be hidden; it does not guarantee
-it.** Engagement time while standing still has never been measured, which is the
-open question in
-the ar entry gate fallback may be the normal path followup.
+it.** Engagement time while standing still has never been measured, so the
+fallback timer may be the normal path.
 
 **One clock still carries both halves of the effect**: `entryVeilAlpha` is a
 function of the same `elapsedS`, so the sphere and the fly-in cannot drift
@@ -144,8 +143,7 @@ a 1/60 s step, `if (t >= 1) return 0;` is **unreachable from the frame loop** �
 `1 - smoothstep(t)` underflows to exactly 0 a frame earlier, so the descent
 reports complete first. The branch is still correct and still needed for a
 caller that skips frames, and `ar-descent.test.ts` covers it directly. Do not
-read a surviving mutation on that line as a coverage gap; see
-the descent wiring test survives a stall mutation followup.
+read a surviving mutation on that line as a coverage gap.
 
 ## The entry gate (r543)
 

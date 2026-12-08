@@ -36,6 +36,7 @@ import {
   setCompassExperimentEnabled,
   setConsensusSolverComparisonEnabled,
   setCompassVoteWeight,
+  setRevisitAlignmentEnabled,
   type RootState as LibraryRootState,
 } from 'gps-plus-slam-js';
 import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-js/community-license-key';
@@ -172,6 +173,7 @@ export type SlamAppCompassOptions = Pick<
   | 'enableCompassExperiment'
   | 'enableConsensusSolverComparison'
   | 'compassVoteWeight'
+  | 'enableRevisitAlignment'
 >;
 
 /**
@@ -380,8 +382,18 @@ export interface SlamAppStoreOptions<
   compassVoteWeight?: number;
 
   /**
+   * Solve the alignment on the revisit-corrected odometry: dispatches the
+   * library's `setRevisitAlignmentEnabled(true)` once `gpsData` exists (the
+   * switch is a no-op before `setZeroPos`). Default `false`, the library's
+   * own default, so nothing is dispatched. Without a revisit correction in
+   * the store the solve is the same either way. The action persists into
+   * recordings, so a replay solves with the same switch.
+   */
+  enableRevisitAlignment?: boolean;
+
+  /**
    * Read the compass opt-ins each time they are applied (when `gpsData`
-   * appears), instead of the six fixed fields above, which it replaces when
+   * appears), instead of the seven fixed fields above, which it replaces when
    * given. For an app that records several sessions in one store: a setting
    * changed between two recordings then reaches the second one, as a store
    * built per recording would.
@@ -560,7 +572,7 @@ export function createSlamAppStore<
   // after the trigger unwinds, so the opt-in is a top-level dispatch persisted
   // AFTER setZeroPos — correct replay order by construction, no `queueMicrotask`
   // / re-entrancy guard to hand-maintain. See `slam-app-store-listener.ts`.
-  // The five boolean opt-ins share one shape — an options flag, the gpsData
+  // The six boolean opt-ins share one shape: an options flag, the gpsData
   // field that records it, and the library action that sets it — so they are
   // one table row each: adding a compass toggle means adding a row (plus its
   // option + doc above), not hand-rolling another push block. The vote weight
@@ -580,6 +592,8 @@ export function createSlamAppStore<
       enableCompassExperiment = false,
       enableConsensusSolverComparison = false,
       compassVoteWeight,
+      // Not a compass flag, but the same recorded opt-in; library default OFF.
+      enableRevisitAlignment = false,
     } = compass;
     const booleanOptInRows: ReadonlyArray<{
       enabled: boolean;
@@ -624,6 +638,11 @@ export function createSlamAppStore<
         enabled: enableConsensusSolverComparison,
         flag: 'consensusSolverComparisonEnabled',
         setFlag: setConsensusSolverComparisonEnabled,
+      },
+      {
+        enabled: enableRevisitAlignment,
+        flag: 'revisitAlignmentEnabled',
+        setFlag: setRevisitAlignmentEnabled,
       },
     ];
     // A row is dispatched when it is enabled OR when it must be recorded even at

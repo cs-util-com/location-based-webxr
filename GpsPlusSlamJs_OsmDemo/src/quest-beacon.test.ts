@@ -23,9 +23,9 @@ const placement = (over: Partial<Record<string, number>> = {}) => ({
 });
 
 describe("createQuestBeacons", () => {
-  // WHY (shadow plan M3): a quest beacon is a virtual object near the user,
-  // so every mesh of it casts the AR sun shadow; the tag is set here, where
-  // it is built, because `set` rebuilds the meshes wholesale.
+  // WHY: a quest beacon is a virtual object near the user, so every mesh of
+  // it casts the AR sun shadow; the tag is set here, where it is built,
+  // because `set` rebuilds the meshes wholesale.
   it("tags every beacon mesh as an AR shadow caster", () => {
     const beacons = createQuestBeacons();
     beacons.set([placement(), placement({ x: 50 })]);

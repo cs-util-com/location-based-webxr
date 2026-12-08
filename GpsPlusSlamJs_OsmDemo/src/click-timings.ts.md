@@ -136,18 +136,16 @@ they are not re-derived — **not as guidance.**
 
 ## Other corrections made after review
 
-- **Zeros are no longer dropped indiscriminately.** The nine stages §2
-  enumerates print even at zero; only the sub-splits of stages 1–2 drop. Two of
+- **Zeros are no longer dropped indiscriminately.** The nine primary stages
+  print even at zero; only the sub-splits of stages 1-2 drop. Two of
   those zeros are the answer: `parse` is genuinely 0 on a cache hit and
   `terrain-wait` is 0 on a widening ring, and those are exactly what
   discriminates the plan's competing predictions about which stage owns the
   wait.
 - **`reconciles` is false for a zero-wall pass.** An instrument that measured
   nothing must not report that its nothing adds up.
-- **`fetchUnattributedMs` was added**, because §10.2 of the plan justified
-  deferring the milestone-1 cache-probe gap on the grounds that `fetchMs` minus
-  the parts would expose it — and the first cut produced `fetchMs` and
-  subtracted nothing from it anywhere.
+- **`fetchUnattributedMs` was added**, because `fetchMs` minus the per-tile
+  parts exposes loop overhead and unattributed source work.
 - **`ClickStage.counted` decides what enters the total, and only the per-tile
   split of stages 1-2 is excluded.** Those seven are sums over tiles the loop
   now fetches two at a time: they are the right answer to "where did a tile's

@@ -1,16 +1,15 @@
 /**
- * The sun clock (plan 2026-09-23-2149, M2): where the real sun is, and how
- * the time control moves it.
+ * The sun clock: where the real sun is, and how the time control moves it.
  *
  * WHY THESE TESTS MATTER. The owner chose a REAL sun with a twilight-only
  * range, a skipped night, finer steps near the horizon and "show what the
  * real sun does" at the poles (DEC-SUN-1..8). Each of those is a rule a
  * plausible-looking bug would break silently: a step that lands at −9° shows
- * a black sky, a skip that lands mid-afternoon loses the dawn, a "forward then
- * back" that is not the identity makes the control feel broken, a polar night
- * that snaps backwards traps the day key. The stepping is a per-day ORDERED
- * STOP LIST (plan §7, finding 2), so the identity and the exact dusk landing
- * hold by construction; these tests hold them anyway.
+ * a black sky, a skip that lands mid-afternoon loses the dawn, a "forward
+ * then back" that is not the identity makes the control feel broken, a polar
+ * night that snaps backwards traps the day key. The stepping is a per-day
+ * ORDERED STOP LIST, so the identity and the exact dusk landing hold by
+ * construction; these tests hold them anyway.
  */
 import {
   apparentSolarTimeHours,
@@ -83,8 +82,8 @@ describe("booting", () => {
     expect(bootInstant(dec, COLOGNE)).toBe(solarNoon(dec, COLOGNE.lng));
   });
 
-  // DEC-SUN-6, a day whose sun never reaches 3.5° but has twilight: the
-  // highest sun of the day (plan §7, finding 3).
+  // A day whose sun never reaches 3.5° but has twilight: the highest sun of
+  // the day.
   it("boots at noon where the sun never reaches the boot height (Lapland, December)", () => {
     const date = { year: 2026, month: 12, day: 21 };
     const t = bootInstant(date, LAPLAND);
@@ -351,8 +350,8 @@ describe("stepping", () => {
 });
 
 describe("changing the date or the place keeps the phase", () => {
-  // The same elevation on the same limb (plan §7, finding 3): golden hour
-  // stays golden hour, a day later or across the world.
+  // The same elevation on the same limb: golden hour stays golden hour, a day
+  // later or across the world.
   it("keeps the boot phase on the next day", () => {
     const t = bootInstant(SEP_23, COLOGNE);
     const next = moveToDate(t, COLOGNE, { year: 2026, month: 9, day: 24 });

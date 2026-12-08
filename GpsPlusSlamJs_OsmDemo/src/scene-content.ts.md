@@ -23,10 +23,8 @@ independent readers previously concluded the opposite.)
 - the GPS-world frame is **NUE — X=North, Y=Up, Z=East** (`gpsMath.ts` returns
   `[north, up, east]`).
 
-So `NUE = (−z, y, x)`, a −90° yaw about Up. Plan §2.2 says this in capitals —
-"AXIS MAPPING IS REAL WORK AND MUST NOT BE ASSUMED" — and the milestone-0 commit
-documented the opposite in three places, which would have sent M1 to render the
-city 90° off _while telling the implementer not to look._ Caught in review.
+So `NUE = (−z, y, x)`, a −90° yaw about Up. Axis mapping must be stated,
+tested and derived once, otherwise the city renders 90° off.
 
 The reparent itself is free — three.js `add()` moves rather than copies. What is
 not free is that mapping, and knowing **which** objects have to move: an edit
@@ -74,13 +72,13 @@ fail on a valid `Object3D`.
   leaving AR hands the content back; a one-way seam would force a rebuild of a
   2.8 km mesh.
 - **What is IN and what is OUT is a decision, not an accident:**
-  - **In** — the drawn mesh layers (`drawMeshLayers` output) and the res-13 cell
-    mesh with its outlines. Exactly plan §2.8's list.
-  - **Out** — lights, the ground plane, the sun rig, the route line, the NPC
+  - **In** - the drawn mesh layers (`drawMeshLayers` output) and the res-13 cell
+    mesh with its outlines.
+  - **Out** - lights, the ground plane, the sun rig, the route line, the NPC
     agent, **and the underground diagnostic lines.** AR supplies its own
-    lighting, hides the ground plane by design, and §2.8 lists neither the NPC
-    nor the underground layer. The underground layer was briefly IN and was
-    taken out in review: its material **disables depth testing** so it can be
+    lighting, hides the ground plane by design, and neither the NPC nor the
+    underground layer belongs in AR content. The underground layer's material
+    **disables depth testing** so it can be
     seen through the terrain above it, and with no ground plane in AR it would
     paint across the passthrough. **Objects that stay behind stay behind on
     purpose.**

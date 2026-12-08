@@ -28,6 +28,11 @@ Deep import only: `gps-plus-slam-app-framework/ar/targets/nearby-position`
 - `odomNueOfWebXr({x, y, z})`: a WebXR position as odom-NUE
   (`webxrToNUE`), or null when missing or not finite. Every AR position the
   kernel sees goes through it, so one frame holds throughout.
+- `selectNearbyGpsEvents(state)`: the store's GPS series for `gpsEvents()`,
+  with the odometry from `selectOdometryPositions` (revisit-corrected while
+  the library's revisit alignment switch is on, so the gate judges the path
+  the alignment was solved on), or null before any. One object while
+  neither series changes, so the source does not rebuild per call.
 - Types: `NearbyGpsPoint`, `NearbyGpsEvents`, `NearbyPositionSourceOptions`,
   `NearbyPosition`, `NearbyPositionSource`.
 
@@ -65,7 +70,7 @@ Deep import only: `gps-plus-slam-app-framework/ar/targets/nearby-position`
 
 ```ts
 const source = createNearbyPositionSource({
-  gpsEvents: () => store.getState().gpsData.gpsEvents,
+  gpsEvents: () => selectNearbyGpsEvents(store.getState()),
   alignment: () => (alignmentReady() ? alignmentMatrix() : null),
   zero: () => store.getState().gpsData.zero,
   live: () => livePose(),
@@ -87,5 +92,7 @@ const position = source.position(Date.now());
   samples are handed over sorted and `newestFixAtMs` is the newest device
   time; when every device sample has a finite accuracy, every device fix in
   the window is handed over.
+- `../../state/corrected-odometry.test.ts`: `selectNearbyGpsEvents` pairs
+  the fixes with the corrected odometry, one object per state.
 - See also the gate that consumes it,
   [tracker-capture-gate.ts.md](tracker-capture-gate.ts.md).

@@ -1,5 +1,5 @@
 /**
- * WHY THESE TESTS MATTER (round 10 §3).
+ * WHY THESE TESTS MATTER.
  *
  * The cell array is the largest thing that crosses the worker boundary as plain
  * objects, and structured-cloning it measures 35 ms at the 488-chunk cap

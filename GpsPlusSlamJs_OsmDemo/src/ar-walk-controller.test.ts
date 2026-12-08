@@ -111,10 +111,10 @@ describe("startArWalk", () => {
   });
 
   it("does not start a second pass while the first is running", () => {
-    // §2.6's other half. `refresh` is `latestOnly`: a second call aborts the
-    // run in flight, so a fast walker crossing the threshold twice during one
-    // slow pass would abort the run that was about to publish — and the view
-    // would stay empty for as long as they kept walking.
+    // `refresh` is `latestOnly`: a second call aborts the run in flight, so a
+    // fast walker crossing the threshold twice during one slow pass would
+    // abort the run that was about to publish — and the view would stay empty
+    // for as long as they kept walking.
     const { refetch, calls } = pendingRefetch();
     const walk = startArWalk({
       origin: ORIGIN,
@@ -203,7 +203,7 @@ describe("startArWalk", () => {
   });
 
   it("KEEPS warning as the user goes further, rather than warning once", async () => {
-    // "Warn from 2 km and keep warning past 5 km" (§2.4), and the repetition is
+    // Warn from 2 km and keep warning past 5 km, and the repetition is
     // deliberate rather than sloppy: the number in the message is the thing the
     // user's decision turns on, and it is growing. A single toast at the 2 km
     // crossing is stale advice by 4 km — the placement is measurably worse and

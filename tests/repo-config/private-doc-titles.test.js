@@ -73,6 +73,7 @@ export const CLEANED = [
   { path: 'GpsPlusSlamJs_Landing/', pending: [] },
   { path: 'GpsPlusSlamJs_MinimalExample/', pending: [] },
   { path: 'GpsPlusSlamJs_Osm/', pending: [] },
+  { path: 'GpsPlusSlamJs_OsmDemo/', pending: [] },
   { path: 'GpsPlusSlamJs_PhysicsDemo/', pending: [] },
   { path: 'GpsPlusSlamJs_QrTrackingDemo/', pending: [] },
   { path: 'GpsPlusSlamJs_RecorderApp/src/recording/', pending: [] },

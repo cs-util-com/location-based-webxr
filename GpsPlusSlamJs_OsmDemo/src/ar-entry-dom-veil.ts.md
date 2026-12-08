@@ -48,7 +48,7 @@ that.
   **3 → 2 by DEC-M1**, and the second it lost moved into the hold below rather
   than being deleted.
 - `ENTRY_DOM_VEIL_HOLD_S = 2` — how long the veil stays fully opaque first.
-  **Lives in the GATE, not in the curve** (cold review of the DEC-M1 plan): a
+  **Lives in the GATE, not in the curve**: a
   draft that also gave `domVeilAlpha` a plateau composed to a 6 s black screen
   and put one number in two places that had to agree.
 - `ENTRY_READY_MAX_WAIT_S = 8` — the ceiling, after which the fade starts

@@ -23,7 +23,14 @@ import type {
   Quaternion,
   Vector3,
 } from 'gps-plus-slam-js';
-import { nueToWebXR, nueQuaternionToWebXR } from 'gps-plus-slam-js';
+import {
+  getCorrectedOdometryPositions,
+  nueToWebXR,
+  nueQuaternionToWebXR,
+} from 'gps-plus-slam-js';
+import { createLogger } from '../utils/logger';
+
+const log = createLogger('AppSelectors');
 
 // ---------------------------------------------------------------------------
 // Stable fallback constants — must be module-level to maintain referential
@@ -60,8 +67,41 @@ export const selectGpsPositions = (
 ): readonly GpsPoint[] =>
   state.gpsData?.gpsEvents?.gpsPositions ?? EMPTY_GPS_POSITIONS;
 
-/** Recorded odometry positions (AR-local space). */
+/** Whether the fallback below has been logged (once per session). */
+let correctionFailureLogged = false;
+
+/**
+ * Recorded odometry positions (AR-local space), as the alignment solve
+ * reads them: the library's revisit-corrected odometry
+ * (`getCorrectedOdometryPositions`), in the current raw frame, which is the
+ * stored array itself while the revisit alignment switch is off or no
+ * correction applies. The stored array when the library cannot answer
+ * (licence not activated), logged once as a warning.
+ */
 export const selectOdometryPositions = (
+  state: RootWithGpsData
+): readonly Vector3[] => {
+  const raw = state.gpsData?.gpsEvents?.odometryPositions;
+  if (raw === undefined) return EMPTY_ODOM_POSITIONS;
+  try {
+    return getCorrectedOdometryPositions(
+      state as Parameters<typeof getCorrectedOdometryPositions>[0]
+    );
+  } catch (err) {
+    if (!correctionFailureLogged) {
+      correctionFailureLogged = true;
+      log.warn('Odometry read uncorrected, the library threw:', err);
+    }
+    return raw;
+  }
+};
+
+/**
+ * The recorded odometry positions as stored, without the revisit
+ * correction: the frame of `selectOdometryRotations`, for a consumer that
+ * pairs a position with its rotation or pins it once where it is added.
+ */
+export const selectRawOdometryPositions = (
   state: RootWithGpsData
 ): readonly Vector3[] =>
   state.gpsData?.gpsEvents?.odometryPositions ?? EMPTY_ODOM_POSITIONS;

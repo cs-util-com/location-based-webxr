@@ -6,13 +6,14 @@ App-level selectors over the library slice state. Establishes a consistent `sele
 
 ## Public API
 
-| Symbol                    | Signature                                             | Returns                              |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------ |
-| `selectAlignmentMatrix`   | `(state: CombinedRootState) => Matrix4 \| null`       | 4×4 alignment matrix, or null        |
-| `selectGpsPositions`      | `(state: CombinedRootState) => readonly GpsPoint[]`   | Recorded GPS positions with metadata |
-| `selectOdometryPositions` | `(state: CombinedRootState) => readonly Vector3[]`    | Odometry positions (AR-local space)  |
-| `selectOdometryRotations` | `(state: CombinedRootState) => readonly Quaternion[]` | Odometry rotations (AR-local space)  |
-| `selectZeroReference`     | `(state: CombinedRootState) => LatLong \| null`       | GPS origin for coordinate conversion |
+| Symbol                       | Signature                                             | Returns                                                                            |
+| ---------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `selectAlignmentMatrix`      | `(state: CombinedRootState) => Matrix4 \| null`       | 4×4 alignment matrix, or null                                                      |
+| `selectGpsPositions`         | `(state: CombinedRootState) => readonly GpsPoint[]`   | Recorded GPS positions with metadata                                               |
+| `selectOdometryPositions`    | `(state: CombinedRootState) => readonly Vector3[]`    | Odometry positions (AR-local space), revisit-corrected as the alignment reads them |
+| `selectOdometryRotations`    | `(state: CombinedRootState) => readonly Quaternion[]` | Odometry rotations (AR-local space)                                                |
+| `selectRawOdometryPositions` | `(state: CombinedRootState) => readonly Vector3[]`    | Odometry positions as stored, without the revisit correction                       |
+| `selectZeroReference`        | `(state: CombinedRootState) => LatLong \| null`       | GPS origin for coordinate conversion                                               |
 
 `selectFrameTilesInWebXR` uses `state.gpsData` as the input dependency for `createSelector` memoization. If the `gpsData` reference hasn't changed between calls, the cached (mapped) array is returned without re-evaluating. The other selectors read one property and need no memo (removed 2026-09-04, simplify loop: a memo over a property read added a cache and a "memoized" label, not stability).
 
@@ -33,7 +34,13 @@ const matrix = selectAlignmentMatrix(store.getState()); // Matrix4 | null
 const positions = selectGpsPositions(store.getState()); // readonly GpsPoint[]
 ```
 
+`selectOdometryPositions` returns the library's `getCorrectedOdometryPositions`: the recorded positions moved by the revisit correction while the library's revisit alignment switch is on, else the stored array itself (memoised by the library, so reference-stable). It falls back to the stored array when the library throws (licence not activated), with one warning in the log per session (tag `AppSelectors`), and to the stable empty array without events.
+
+The corrected positions are in the current raw frame: each moved by `C_now^-1 C(t)` of its segment's correction, anchored at the latest correction's last node, so a pose read at or after that node is unchanged. A pose read before it, the newest included when the last node is later than the newest fix's pose time, is moved by the correction between the two (the test's fifth pose shows it). The rotations stay raw. The map's heading line, which pairs the newest position with the newest rotation, therefore carries a small heading mismatch: the yaw of `C_now^-1 C(t)` at the newest pose time, usually a fraction of a degree; one that pairs older positions with their rotations, or pins a position once where it is added (the fused GPS markers, the replayed pose), reads `selectRawOdometryPositions` instead.
+
 ## Tests
+
+`corrected-odometry.test.ts`: with the switch on and a correction, `selectOdometryPositions` is the corrected odometry; with it off, the stored array; with it on and no correction, the stored array itself, one object per state; with no correction the switch changes neither the alignment nor the odometry; a walk over two segments lands where the library's raw-frame map at each pose time puts it; the fused GPS markers and the replayed pose read the raw record. `app-selectors.warn.test.ts`: when the library throws, the raw record and one warning.
 
 Covered by `app-selectors.test.ts` (13 test cases):
 

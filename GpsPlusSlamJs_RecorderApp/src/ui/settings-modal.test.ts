@@ -1567,6 +1567,25 @@ describe('settings-modal', () => {
       ).toBe(true);
     });
 
+    it('the revisit alignment toggle defaults ON and persists an opt-out', () => {
+      // Why: the Recorder solves its alignment on the revisit-corrected
+      // odometry by default; an operator who switches it off for a test
+      // must find it off again, and the saved value is what the next
+      // recording's store reads.
+      initSettingsModal();
+      showSettingsModal();
+      const cb = document.getElementById(
+        'revisit-alignment-enabled'
+      ) as HTMLInputElement | null;
+      expect(cb).not.toBeNull();
+      expect(cb!.checked).toBe(true);
+
+      cb!.checked = false;
+      cb!.dispatchEvent(new Event('change'));
+      document.getElementById('btn-settings-save')?.click();
+      expect(loadRecordingOptions().revisitCorrection.alignment).toBe(false);
+    });
+
     it('populates compass-cold-start-override UNCHECKED from a saved OFF value (opt-out round-trip)', () => {
       // The recorder off-toggle: a persisted coldStartOverride:false must survive
       // load → populate as an unchecked box so the operator can disable Stage 0.

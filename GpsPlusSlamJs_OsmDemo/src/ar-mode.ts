@@ -201,8 +201,7 @@ export interface ArModeDeps {
    * that reaches an engaged state does so by walking.
    *
    * **Its ABSENCE is also a measurement**: a session where this never fires
-   * says the estimator never engaged, which is the outcome that followup
-   * considers most likely.
+   * says the estimator never engaged while standing still.
    *
    * Optional, so a caller that does not want to say anything is unchanged.
    */
@@ -304,12 +303,12 @@ export interface ArModeDeps {
     | "fixAgeMs"
   >;
   /**
-   * The automatic elevation offset (plan §2.6). **Presence IS the switch**:
-   * `main.ts` omits the whole group when the URL kill switch
-   * (`?autoElevation=off`) is set, and with it absent this module requests no
-   * depth sensing, builds no grid and ticks no estimator — the session is
-   * byte-identical to the pre-auto behaviour, which is what makes the kill
-   * switch a real field A/B rather than a UI flag.
+   * The automatic elevation offset. **Presence IS the switch**: `main.ts`
+   * omits the whole group when the URL kill switch (`?autoElevation=off`) is
+   * set, and with it absent this module requests no depth sensing, builds no
+   * grid and ticks no estimator — the session is byte-identical to the
+   * pre-auto behaviour, which is what makes the kill switch a real field A/B
+   * rather than a UI flag.
    *
    * `terrainHeightM` is the AR-DATUM-GATED DEM sampler (ellipsoidal DEM+N at
    * a point in the scene anchor's ENU), answering `undefined` while the held
@@ -323,12 +322,12 @@ export interface ArModeDeps {
       }
     | undefined;
   /**
-   * The AR sun shadow prototype (`?sunShadow=1`, plan 2026-09-23-2343 M3):
-   * a virtual shadow of a test pole and the quest beacons, in the real sun's
-   * direction, on the floor estimate. **Absent or false leaves the session
-   * as it was.** It needs `autoElevation` (the floor estimate and the gated
-   * DEM): without it the shadow does not start and the HUD reads
-   * "shadow: unavailable (auto elevation is off)".
+   * The AR sun shadow prototype (`?sunShadow=1`): a virtual shadow of a test
+   * pole and the quest beacons, in the real sun's direction, on the floor
+   * estimate. **Absent or false leaves the session as it was.** It needs
+   * `autoElevation` (the floor estimate and the gated DEM): without it the
+   * shadow does not start and the HUD reads "shadow: unavailable (auto
+   * elevation is off)".
    */
   readonly sunShadow?: boolean | undefined;
   /**
@@ -648,19 +647,19 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
       {
         tracking: {
           store: deps.store,
-          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN (2026-08-14 AR
-          // review, F4). The framework calls this on a `lost → tracking`
-          // transition that reset the origin; with no callback the payload is
-          // dropped and every pre-restart odometry position stays in a frame
-          // that no longer exists, so the solve mixes two incompatible frames.
+          // RE-BASE THE ODOMETRY WHEN ARCORE RESETS ITS ORIGIN. The framework
+          // calls this on a `lost → tracking` transition that reset the origin;
+          // with no callback the payload is dropped and every pre-restart
+          // odometry position stays in a frame that no longer exists, so the
+          // solve mixes two incompatible frames.
           //
           // It was harmless while no GPS events existed. It became load-bearing
           // the moment `gps-registration.ts` started feeding the coordinator,
           // and its failure mode is the worst kind: the city jumps once and
           // never re-converges, which reads exactly like a broken fusion.
           //
-          // THE GRID IS CLEARED IN THE SAME BREATH (plan §2.4): its cells are
-          // measured in the frame that just died, and stale cells produce a
+          // THE GRID IS CLEARED IN THE SAME BREATH: its cells are measured in
+          // the frame that just died, and stale cells produce a
           // plausible-looking WRONG floor inside the estimator's acceptance
           // band. THE ESTIMATOR IS RESET IN THE SAME BREATH TOO (cold-review
           // F2): its window holds samples measured in the same dead frame,
@@ -673,10 +672,10 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
             deps.store.dispatch(odometryTrackingRestarted(payload));
           },
         },
-        // DIRECT FOLD, NO STORE HOP (plan §2.6): the demo records nothing, so
-        // routing 576-point payloads through Redux at ~5 Hz would buy only
-        // dev-mode serializability checks. Present only with the pipeline —
-        // the framework creates its DepthSampler from this group's presence.
+        // DIRECT FOLD, NO STORE HOP: the demo records nothing, so routing
+        // 576-point payloads through Redux at ~5 Hz would buy only dev-mode
+        // serializability checks. Present only with the pipeline — the
+        // framework creates its DepthSampler from this group's presence.
         ...(depthPipeline === undefined
           ? {}
           : { depth: { onCaptured: depthPipeline.fold } }),
@@ -802,11 +801,11 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
         up: geometricOffset.up + offsetM,
       });
     };
-    // ONE CHANNEL, TWO CONTRIBUTORS (plan §2.6): the automatic offset and the
-    // manual trim share the nudge's `applyElevation` path, composed here and
-    // nowhere else. A null auto contributes ZERO, so with the estimator cold
-    // or the kill switch set the buttons behave exactly as they always did —
-    // the owner's escape hatch stays live whatever the estimator does.
+    // ONE CHANNEL, TWO CONTRIBUTORS: the automatic offset and the manual trim
+    // share the nudge's `applyElevation` path, composed here and nowhere
+    // else. A null auto contributes ZERO, so with the estimator cold or the
+    // kill switch set the buttons behave exactly as they always did: the
+    // manual escape hatch stays live whatever the estimator does.
     //
     // WHAT IS COMPOSED IS THE EASED, GATED AUTO VALUE, not the published one
     // (cold-review F4 for the ease, F1 for the gate — see the frame loop):
@@ -1064,10 +1063,10 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
     session.shell = createArBuildingMaterial();
     deps.buildingView.setArShellMaterial(session.shell.material);
 
-    // M2. Clears the background so the passthrough shows, widens the depth budget
-    // to 0.5 / 1000, adds fog ending exactly at that far plane, matches the demo's
-    // grading (Khronos Neutral since plan 2026-09-23-2149 M3), and pointedly
-    // does NOT set an environment map.
+    // Clears the background so the passthrough shows, widens the depth budget
+    // to 0.5 / 1000, adds fog ending exactly at that far plane, matches the
+    // demo's grading (Khronos Neutral), and pointedly does NOT set an
+    // environment map.
     //
     // THE RENDERER IS NOT IN THE GUARD ABOVE, deliberately: a missing camera
     // leaves the city clipping at 200 m, while a missing renderer only leaves it
@@ -1111,15 +1110,16 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
     // renderer that was not producing the frames.
     session.hud = createArHud(arStack);
     const renderer = getRenderer();
-    // FPS IS AVERAGED OVER THE WINDOW, not sampled from one frame (r510 review).
-    // A single `1/dt` spikes routinely on a phone — GC, a worker message, the
-    // terrain field landing — so at 2 Hz the readout would flicker between 60 and
-    // 22 with no way to tell a sustained drop from a hiccup. Counting frames and
-    // dividing by elapsed time is what makes the number answer §4's question.
-    // WHAT `createSceneHierarchy` LEAVES THE MATRIX AT until the fusion writes an
-    // alignment. Cloned from the instance rather than built from a `THREE.Matrix4`
-    // import: this module deliberately imports no three.js, and taken once here it
-    // costs the per-frame sampler nothing.
+    // FPS IS AVERAGED OVER THE WINDOW, not sampled from one frame. A single
+    // `1/dt` spikes routinely on a phone — GC, a worker message, the terrain
+    // field landing — so at 2 Hz the readout would
+    // flicker between 60 and 22 with no way to tell a sustained drop from a
+    // hiccup. Counting frames and dividing by elapsed time distinguishes
+    // sustained drops from hiccups. WHAT `createSceneHierarchy` LEAVES THE
+    // MATRIX AT until the fusion writes an alignment. Cloned from the
+    // instance rather than built from a `THREE.Matrix4` import: this module
+    // deliberately imports no three.js, and taken once here it costs the
+    // per-frame sampler nothing.
     const identityMatrix = arWorldGroup.matrix.clone().identity();
     let framesThisWindow = 0;
     // OPENED ON THE FIRST FRAME, NOT AT ZERO. `elapsed` is PAGE-relative — the
@@ -1373,7 +1373,7 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
         // — a session entered thirty seconds after load sees its first frame at
         // `elapsed ~= 30`, and an unsubtracted stamp would report a number that
         // grows with how long the tab has been open. Same trap the fps sampler
-        // and the descent clock both document.
+        // and the descent clock both note.
         if (latestAuto.engaged && !estimateEngagedReported) {
           estimateEngagedReported = true;
           deps.onEstimateEngaged?.(elapsed - (firstFrameS ?? elapsed));
@@ -1597,9 +1597,10 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
                   },
             fps,
             sunShadowLine,
-            // THE VERTICAL TERM §4 PREDICTS WILL JUMP. `arWorldGroup.matrix` is
-            // written directly by the alignment binding with `matrixAutoUpdate =
-            // false`, so element 13 is the live baseline rather than a stale copy.
+            // THE VERTICAL BASELINE TERM. `arWorldGroup.matrix` is written
+            // directly by the alignment binding with `matrixAutoUpdate =
+            // false`, so element 13 is the live baseline rather than a stale
+            // copy.
             //
             // UNDEFINED UNTIL AN ALIGNMENT EXISTS (r511 review).
             // `createSceneHierarchy` leaves the matrix at IDENTITY, whose element 13

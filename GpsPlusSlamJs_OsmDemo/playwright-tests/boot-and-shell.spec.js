@@ -865,21 +865,21 @@ test.describe("the phone layout", () => {
     });
 
     await test.step("the map buttons wear only the design system's chrome: no Leaflet bar around them, the glyph centred", async () => {
-      // WHY THIS TEST MATTERS (owner taste round 2026-09-04, plan §3). Both
-      // buttons are design-system atoms, but their Leaflet control wrappers
-      // still carried `leaflet-bar`, whose stylesheet is loaded unlayered from
-      // the CDN and beats the layered atoms: under `leaflet-touch` (which
-      // Leaflet 1.9 adds wherever PointerEvent exists — every modern browser,
-      // headless Chromium included) that is a 2 px dark border at a 4 px
-      // radius around a 44 px button with its own 14 px radius, the button
-      // anchored top-left inside a wrapper that is wider and taller than it.
-      // The owner saw "two rounded outlines, the pin too far left and up, a
-      // thin dark line underneath". Red before the fix at THIS viewport: the
-      // wrapper's border, the wrapper-vs-button box, the glyph's centre and
-      // the glyph's rendered width; the wrapper's box-shadow was already
-      // `none` under `leaflet-touch` and is asserted so nothing brings it
-      // back. The AR button is only present with XR support stubbed, so the
-      // stub is what makes its half mean anything.
+      // WHY THIS TEST MATTERS: both buttons are design-system atoms, but
+      // their Leaflet control wrappers still carried `leaflet-bar`, whose
+      // stylesheet is loaded unlayered from the CDN and beats the layered
+      // atoms: under `leaflet-touch` (which Leaflet 1.9 adds wherever
+      // PointerEvent exists — every modern browser, headless Chromium
+      // included) that is a 2 px dark border at a 4 px radius around a 44 px
+      // button with its own 14 px radius, the button anchored top-left inside
+      // a wrapper that is wider and taller than it. Visually that rendered as
+      // two rounded outlines, the pin too far left and up, and a thin dark
+      // line underneath. Red before the fix at THIS viewport: the wrapper's
+      // border, the wrapper-vs-button box, the glyph's centre and the glyph's
+      // rendered width; the wrapper's box-shadow was already `none` under
+      // `leaflet-touch` and is asserted so nothing brings it back. The AR
+      // button is only present with XR support stubbed, so the stub is what
+      // makes its half mean anything.
       await expect(page.locator("#enter-ar")).toBeVisible({ timeout: 10000 });
 
       for (const [wrapper, button] of [

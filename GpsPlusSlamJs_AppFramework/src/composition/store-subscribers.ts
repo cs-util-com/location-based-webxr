@@ -27,6 +27,7 @@ import {
   selectGpsPositions,
   selectOdometryPositions,
   selectOdometryRotations,
+  selectRawOdometryPositions,
   selectZeroReference,
 } from '../state/app-selectors';
 import { createLogger } from '../utils/logger';
@@ -322,7 +323,10 @@ export function wireStoreSubscribers(
           deps.gpsEventVisualizer.setZeroRef(zeroRef);
         }
 
-        const odomPositions = selectOdometryPositions(state);
+        // The raw record, not the corrected path: a marker is pinned once
+        // where it is added and the replayed pose pairs the position with
+        // its raw rotation, so both stay in the frame of the raw rotations.
+        const odomPositions = selectRawOdometryPositions(state);
         const odomRotations = selectOdometryRotations(state);
 
         // Add markers for any new GPS events

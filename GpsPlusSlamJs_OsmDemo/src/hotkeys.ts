@@ -1,13 +1,12 @@
 /**
  * Keyboard shortcuts, as one registry rather than as scattered listeners.
  *
- * WHY IT EXISTS (§1.4 step 5, §3.4). Before round 6 this demo had NO hotkey
- * infrastructure at all — the only `keydown` listener in `src/` was on the
- * header-collapse button. Three stages now want shortcuts: §1's time of day,
- * §3's look presets, §6's event clock. Three independent `addEventListener`
- * calls would give three chances to claim the same key, and a duplicate is
- * SILENT — both handlers run, or one shadows the other by registration order,
- * and the symptom is "the preset key sometimes moves the sun too".
+ * WHY IT EXISTS. Without a shared registry, multiple features needing shortcuts
+ * (time of day, look presets, event clock) would add independent
+ * `addEventListener` calls, giving multiple chances to claim the same key, and
+ * a duplicate is SILENT - both handlers run, or one shadows the other by
+ * registration order, and the symptom is "the preset key sometimes moves the
+ * sun too".
  *
  * ONE LISTENER, ONE TABLE. Registration fails loudly on a collision, which turns
  * an unattributable bug into a startup error.
@@ -44,7 +43,7 @@ const TYPING_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 /**
  * `<input>` types that take no typed text, so a key pressed on them is a
  * shortcut. Without this, dragging the sun's time slider or ticking a layer
- * swallowed "t" until the user clicked elsewhere (plan 2026-09-24-0706).
+ * swallowed "t" until the user clicked elsewhere.
  */
 const NON_TEXT_INPUTS = new Set([
   "range",

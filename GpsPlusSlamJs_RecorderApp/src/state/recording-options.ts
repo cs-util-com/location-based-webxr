@@ -168,6 +168,12 @@ export interface ArSpaceCorrectionOptions {
 export interface RevisitCorrectionOptions {
   /** Run the revisit correction worker in AR sessions. Default OFF. */
   enabled: boolean;
+  /**
+   * Solve the GPS alignment on the revisit-corrected odometry (the
+   * library's `setRevisitAlignmentEnabled`), applied at the next
+   * recording. Default ON; without a correction it changes nothing.
+   */
+  alignment: boolean;
 }
 
 /**
@@ -615,6 +621,9 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     // OFF by default: an experimental worker that re-places the frame
     // tiles when it recognises a revisited place.
     enabled: false,
+    // ON by default: the alignment follows the corrections the worker
+    // records; with the worker off there are none and nothing changes.
+    alignment: true,
   },
 };
 
@@ -778,6 +787,22 @@ export interface CompassStoreOptions {
   enableCompassExperiment?: boolean;
   enableConsensusSolverComparison?: boolean;
   compassVoteWeight?: number;
+  /** The library's revisit alignment switch (`revisitCorrection.alignment`). */
+  enableRevisitAlignment?: boolean;
+}
+
+/**
+ * The live store's recorded opt-ins from the recording options: the
+ * compass toggles ({@link compassStoreOptions}) and the revisit alignment
+ * switch. Read when a recording applies them.
+ */
+export function liveStoreOptions(
+  options: RecordingOptions
+): CompassStoreOptions {
+  return {
+    ...compassStoreOptions(options.compassDebug),
+    enableRevisitAlignment: options.revisitCorrection.alignment,
+  };
 }
 
 /**
@@ -1082,9 +1107,10 @@ export function validateArSpaceCorrectionOptions(
 }
 
 /**
- * Validate and normalize the revisit correction toggle. Boolean-or-default:
- * a missing, corrupted or pre-feature value falls back to the OFF default,
- * so only an explicit `true` switches the worker on.
+ * Validate and normalize the revisit correction toggles. Boolean-or-default:
+ * a missing, corrupted or pre-feature value falls back to the default, so
+ * only an explicit `true` switches the worker on and only an explicit
+ * `false` switches the alignment off.
  */
 export function validateRevisitCorrectionOptions(
   options: Partial<RevisitCorrectionOptions> = {}
@@ -1094,6 +1120,7 @@ export function validateRevisitCorrectionOptions(
     DEFAULT_RECORDING_OPTIONS.revisitCorrection,
     {
       enabled: { kind: 'bool' },
+      alignment: { kind: 'bool' },
     }
   );
 }

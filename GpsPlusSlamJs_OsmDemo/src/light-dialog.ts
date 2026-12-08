@@ -393,7 +393,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
       else applyField(field, input);
     });
     // The brightness on release, not on every drag event: each reading is a
-    // full-frame readback (plan §7 item 4).
+    // full-frame readback.
     input.addEventListener("change", () => {
       if (onRelease) applyField(field, input);
       brightness();

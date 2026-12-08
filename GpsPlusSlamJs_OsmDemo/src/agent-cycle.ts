@@ -52,7 +52,7 @@ export interface AgentCycleOptions {
    * Where the agent is standing, read at CLICK time.
    *
    * `undefined` before the first publish, when the demo has no position yet.
-   * Planning from a missing start would either throw inside the worker or plan
+   * Planning from a missing start would either throw inside the worker or route
    * from the equator, so the click is dropped instead.
    */
   readonly agentAt: () => LatLng | undefined;

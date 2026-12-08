@@ -29,7 +29,7 @@ import { terrariumPng } from "../../scripts/e2e/terrarium-png.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 
 /**
- * THE DATE THE WHOLE SUITE'S SUN IS COMPUTED FOR (plan 2026-09-23-2149, M2).
+ * THE DATE THE WHOLE SUITE'S SUN IS COMPUTED FOR.
  *
  * The sun is real since then: it depends on the date, so an unpinned suite
  * would be green in September and red in June (the boot sun's azimuth runs
@@ -701,14 +701,14 @@ export async function recordToasts(page) {
  * Counts the pixels of the 3D pane that sit on a HARD EDGE, and says where they
  * are — the palette-independent way of asking "is there geometry on screen?".
  *
- * WHAT IT USED TO DO, AND WHY THAT HAD TO CHANGE (§1, DEC-R6-2/R6-4). It matched
- * every pixel against the exact colour ramp of the old painted sky — zenith
- * (16,22,42) to horizon (92,108,140) — and counted the misses. That was exact
- * rather than heuristic, which was the right call while the sky was two
- * hard-coded colours. Round 6 replaced it with a scattering shader whose colours
- * change with the sun, and added ACES tone mapping on top, so NO pixel matches
- * the old ramp any more: the helper reported the entire canvas as non-sky and
- * four tests failed at once.
+ * WHAT IT USED TO DO, AND WHY THAT HAD TO CHANGE. It matched every pixel
+ * against the exact colour ramp of the old painted sky — zenith (16,22,42) to
+ * horizon (92,108,140) — and counted the misses. That was exact rather than
+ * heuristic, which was the right call while the sky was two hard-coded
+ * colours. The physical sky replaced it with a scattering shader whose
+ * colours change with the sun, and added ACES tone mapping on top, so NO
+ * pixel matches the old ramp any more: the helper reported the entire canvas
+ * as non-sky and four tests failed at once.
  *
  * WHY EDGES ARE THE RIGHT INVARIANT. The background — under any sky, at any time
  * of day, before or after tone mapping — is SMOOTH: it is a gradient, so

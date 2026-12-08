@@ -159,8 +159,13 @@ export interface RecorderStoreOptions {
    */
   compassVoteWeight?: number;
   /**
+   * The library's revisit alignment switch, sourced from
+   * `RecordingOptions.revisitCorrection.alignment`; absent means off.
+   */
+  enableRevisitAlignment?: boolean;
+  /**
    * Read the compass options each time they are applied, in place of the
-   * six fields above (the live store: one store records every session, and
+   * seven fields above (the live store: one store records every session, and
    * a settings change must reach the next recording).
    */
   readCompassOptions?: () => SlamAppCompassOptions;
@@ -206,6 +211,7 @@ export function createRecorderStore(
     enableCompassExperiment: options.enableCompassExperiment,
     enableConsensusSolverComparison: options.enableConsensusSolverComparison,
     compassVoteWeight: options.compassVoteWeight,
+    enableRevisitAlignment: options.enableRevisitAlignment,
     ...(options.readCompassOptions
       ? { readCompassOptions: options.readCompassOptions }
       : {}),

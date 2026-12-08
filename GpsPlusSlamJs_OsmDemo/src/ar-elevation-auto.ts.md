@@ -28,7 +28,7 @@ applied  = easedToward(target) + manualTrimM // composeElevationM, one place
 - **No extra geoid term:** in AR the terrain field is sampled with
   `absoluteDatum = −N` (`absoluteDatumFor`), so `heightAt` already returns
   ellipsoidal DEM+N — the same datum the baseline and the scene live in.
-- **Baseline decomposition (plan §2.3):** the estimator's window stores only
+- **Baseline decomposition:** the estimator's window stores only
   `hitYar − terrain`; the live baseline is re-added at read time. A baseline
   jump (one GPS fix re-owning the vertical solve) then moves camera and
   content **together instantly** instead of replaying through the smoother as
@@ -54,7 +54,7 @@ applied  = easedToward(target) + manualTrimM // composeElevationM, one place
   estimator itself rated as worthless. The estimator's own confidence-collapse
   freeze cannot stand in for the gate: it fires only once an output exists, so
   it would FREEZE the bad value rather than refuse it.
-- **Slope-correct sampling (plan §2.4):** the DEM is sampled per hit at the
+- **Slope-correct sampling:** the DEM is sampled per hit at the
   hit's own ENU, not once at the camera — on a hillside "the floor height" is
   position-dependent and the freshest cells sit metres ahead of the phone.
 

@@ -84,8 +84,8 @@ the Firefox and Safari format too; and `renderSafely` reports a view failure **w
 
 ## `onTimings` — the nine-stage breakdown
 
-Added 2026-08-11 (click-path plan, milestone 3). The cycle measures the two
-page-side stages and hands the composed breakdown to a callback.
+The cycle measures the two page-side stages and hands the composed breakdown to
+a callback.
 
 - **`roundTripMs`** around `worker.call` and **`drawMs`** around the
   `onMesh` + dispatch pair — both clocked wholly on this side. The worker
@@ -113,7 +113,7 @@ page-side stages and hands the composed breakdown to a callback.
   it was until the r504 review, that stage was unmeasurable everywhere while
   three documents claimed it was covered.
 
-## The colour scheme (colour schemes plan 2026-11-10-0841 section 4.4)
+## The colour scheme
 
 `RefreshCycleOptions.colourScheme?: () => string` is read at POST time, per
 ring, like the datum, and sent as `colourScheme`; `main.ts` answers the

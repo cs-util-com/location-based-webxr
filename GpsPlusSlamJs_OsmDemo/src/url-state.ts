@@ -16,23 +16,22 @@
  * meaning has moved. The accepted cost is that a shared link lands on the right
  * place with the default presentation.
  *
- * THE LIGHT SETTINGS WENT IN AS A DELIBERATE EXCEPTION (plan
- * 2026-09-24-2140, DEC-LIGHT-4): presentation state, which DEC-R12-5 keeps
- * out, but the owner asked for a tuned look to survive a reload and travel as
- * a link. Its value is keyed and versioned (`light-settings.ts`), so an old
- * link keeps meaning what it said, and it is absent while the look is the
- * shipped one.
+ * THE LIGHT SETTINGS WENT IN AS A DELIBERATE EXCEPTION: presentation state,
+ * which normally stays out, travels as a link so a tuned look survives a
+ * reload and can be shared. Its value is keyed and versioned
+ * (`light-settings.ts`), so an old link keeps meaning what it said, and it is
+ * absent while the look is the shipped one.
  *
  * THE CAMERA'S TARGET WENT IN LATER (DEC-R13-7), and the POSE still stays out.
  * DEC-R12-5 rejected a pose because one recorded against a scene anchor is
  * meaningless after a re-anchor; a target in lat/lng has no anchor in it, so
  * that objection does not reach this encoding.
  *
- * THE COLOUR SCHEME IS THE SECOND EXCEPTION (colour schemes plan
- * 2026-11-10-0841, D6), for the same reason as the light: the owner compares
- * looks on the phone and sends them as links. It is a name from a fixed
- * table, absent while the scheme is the default, and an unknown name in an
- * old link opens the default with one warning (`resolveColourScheme`).
+ * THE COLOUR SCHEME IS THE SECOND EXCEPTION, for the same reason as the
+ * light: looks can be compared on a phone and shared as links. It is a name
+ * from a fixed table, absent while the scheme is the default, and an unknown
+ * name in an old link opens the default with one warning
+ * (`resolveColourScheme`).
  *
  * READ-ONLY BOOT OVERRIDES are not exceptions: they seed a control when the
  * page loads, so a preview link can name a state, and nothing writes them

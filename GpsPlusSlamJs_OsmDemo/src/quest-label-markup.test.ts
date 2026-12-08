@@ -7,11 +7,8 @@
  * the first repaint and the constant's copy thereafter. The two are a pair with
  * nothing holding them together.
  *
- * The round-two plan claimed "a test already pins the markup against the
- * constant". Its cold review checked, and that was false: the existing test
- * asserts the pure function returns the constant and never reads the markup at
- * all. The only thing linking them was a comment. This is the guard that was
- * assumed to exist.
+ * Existing unit tests only assert the pure function returns the constant and
+ * never read `index.html`, so this guard pins the markup against the constant.
  *
  * The failure it catches is quiet by construction — a stale word in the markup
  * is visible for a few hundred milliseconds on load, which is exactly long

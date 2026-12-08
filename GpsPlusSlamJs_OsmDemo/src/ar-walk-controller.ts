@@ -15,7 +15,7 @@
  * That is a correctness requirement, not tidiness: the worker joins terrain and
  * mesh on EXACT lat/lng equality, so an ungated `loadTerrain` on a newer
  * position than the gated `refresh` leaves `needsTerrainFor` permanently true
- * and every build waits out the full 15 s terrain timeout (plan §2.6).
+ * and every build waits out the full 15 s terrain timeout.
  *
  * @see ar-walk-controller.ts.md
  */

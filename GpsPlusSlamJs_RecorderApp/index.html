@@ -1761,6 +1761,23 @@ No errors</pre>
                 sampling. Applies on the next session. After a session, the HUD
                 menu copies its log (Copy revisit correction log).
               </p>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="revisit-alignment-enabled"
+                  class="w-4 h-4 accent-blue-500"
+                />
+                <span class="text-sm text-gray-200"
+                  >Align GPS on the drift-corrected path (on by default)</span
+                >
+              </label>
+              <p class="text-[11px] text-gray-400">
+                With drift correction running, the map alignment uses the
+                corrected tracking path. Without a correction it changes
+                nothing. It switches the alignment only: placed frame tiles
+                follow drift corrections either way. Applies on the next
+                recording.
+              </p>
             </div>
           </div>
 

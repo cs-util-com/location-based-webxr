@@ -1,22 +1,19 @@
 /**
- * The light settings the owner tunes in the light dialog (plan
- * 2026-09-24-2140-osm-demo-light-settings-dialog-plan): the noon surface
- * gain's ramp, the sky light on buildings, the sky's auto-exposure
- * adaptation, the EV compensation, the haze's visibility and start
- * (`HAZE_VISIBILITY_KM`, `HAZE_START_RATIO`), and the haze veil's lightness,
- * tint and rise up the sky (`veil`, `tint`, `rise`; `haze-veil.ts`), and the
- * sky balance's cast (`skya`, `skyb`; `sky-balance.ts`). The
- * defaults ARE the shipped look, so
+ * The light settings tuned in the light dialog: the noon surface gain's ramp,
+ * the sky light on buildings, the sky's auto-exposure adaptation, the EV
+ * compensation, the haze's visibility and start (`HAZE_VISIBILITY_KM`,
+ * `HAZE_START_RATIO`), and the haze veil's lightness, tint and rise up the
+ * sky (`veil`, `tint`, `rise`; `haze-veil.ts`), and the sky balance's cast
+ * (`skya`, `skyb`; `sky-balance.ts`). The defaults ARE the shipped look, so
  * an untouched dialog changes nothing; the values travel in the URL
- * (`?light=v1:gain=1.8,ev=-2.5`, only the fields that differ) so a tuned
- * look can be shared and pasted back. This is a deliberate exception to
- * DEC-R12-5 (presentation state stays out of the URL): the owner asked for
- * it (plan 2026-09-24-2140, DEC-LIGHT-4), and the keyed, versioned form keeps
- * every value a link STATES. A field a link leaves out means today's
- * default, so a new default changes such a link: r1158 raised the sky light
- * on buildings from 1.4 to 3, and an old link without `sky` now opens at 3.
- * Deliberate (light-settings.ts.md, "Old links"): the linear building colours
- * of r1158 changed what 1.4 renders, so no value could keep such a link's look.
+ * (`?light=v1:gain=1.8,ev=-2.5`, only the fields that differ) so a tuned look
+ * can be shared and pasted back. Unlike other presentation state that stays
+ * out of the URL, the keyed, versioned form keeps every value a link STATES.
+ * A field a link leaves out means today's default, so a new default changes
+ * such a link: raising the sky light on buildings from 1.4 to 3 means an old
+ * link without `sky` now opens at 3. Deliberate (light-settings.ts.md, "Old
+ * links"): switching to linear building colours changed what 1.4 renders, so
+ * no value could keep such a link's look.
  *
  * @see light-settings.ts.md
  */
@@ -51,8 +48,8 @@ export interface LightSettings {
   /** A multiplier on the building materials' sky (environment) light. */
   readonly buildingSkyLight: number;
   /**
-   * The sky auto-exposure's adaptation (1 full). Measured (plan §8): lowering
-   * it barely changes noon and mostly darkens dawn and dusk.
+   * The sky auto-exposure's adaptation (1 full). Measured: lowering it barely
+   * changes noon and mostly darkens dawn and dusk.
    */
   readonly exposureAdaptation: number;
   /** The EV compensation on top of the auto-exposure. */

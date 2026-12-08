@@ -188,8 +188,8 @@ const LABELS: Readonly<Record<LayerKind, string>> = {
   areas: "areas",
   buildings: "buildings",
   trees: "trees",
-  // The invented trees of mapped woods, orchards and tree rows (city
-  // objects plan 2026-11-07-2315 M2a), apart from the mapped "trees".
+  // The invented trees of mapped woods, orchards and tree rows, apart from
+  // the mapped "trees".
   woods: "woods",
   // Mapped street lamps and bollards;
   // benches and bins stay with "poi", so nothing is drawn twice.

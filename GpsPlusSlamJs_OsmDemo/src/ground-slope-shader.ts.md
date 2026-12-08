@@ -1,6 +1,6 @@
 # `ground-slope-shader.ts`
 
-**Purpose:** patches §2's slope treatment — aspect tint, isoclines, rim light —
+**Purpose:** patches the slope treatment - aspect tint, isoclines, rim light -
 into `MeshStandardMaterial` via `onBeforeCompile`.
 
 ## Public API
@@ -57,7 +57,7 @@ uniforms.uSlope.value = 1; // no recompile
   material is marked for recompilation.
 - `terrain-slope.test.ts` covers the arithmetic this mirrors.
 
-## Colours (colour schemes plan 2026-11-10-0841, S3)
+## Colours
 
 - `GroundSlopeColours` `{cool, warm, isoline, rim}` are LINEAR rgb triples,
   uniforms `uSlopeCool`, `uSlopeWarm`, `uSlopeIsoline`, `uSlopeRim` since S3.
