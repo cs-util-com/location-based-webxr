@@ -100,7 +100,10 @@
     `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
     frame (relocalization, origin reset, tracking restart).
 - **Corrected odometry everywhere:** `selectOdometryPositions` returns the
-  revisit-corrected odometry, `selectNearbyGpsEvents`
+  revisit-corrected odometry (in the current raw frame; one warning in the
+  log when the library throws), `selectRawOdometryPositions` the record as
+  stored, which the fused GPS markers and the replayed pose read,
+  `selectNearbyGpsEvents`
   (`ar/targets/nearby-position`) pairs the fixes with it, a GPS event
   records its pose read time as `odomCapturedAt` (`ARPose.capturedAt`
   carries the XR frame time), and `createSlamAppStore` takes
