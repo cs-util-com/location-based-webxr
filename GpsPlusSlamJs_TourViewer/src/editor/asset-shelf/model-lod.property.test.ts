@@ -218,12 +218,13 @@ const randomChainProperty = fc.asyncProperty(
     freq: 2,
     nil: undefined,
   }),
-  checkChain,
+  (mesh, lodBudget, detailShare) => checkChain(mesh, lodBudget, detailShare),
 );
 
 const threeLevelChainProperty = fc.asyncProperty(
   threeLevelSpheres,
   fc.double({ min: 0.6, max: 1, noNaN: true }),
+  // lodBudget is unused once detailShare is given; 0.005 is a placeholder.
   (mesh, detailShare) => checkChain(mesh, 0.005, detailShare, 3),
 );
 
@@ -233,7 +234,7 @@ const replayChainProperty = fc.asyncProperty(
   fc.option(fc.double({ min: 0, max: 1, noNaN: true }), {
     nil: undefined,
   }),
-  checkChain,
+  (mesh, lodBudget, detailShare) => checkChain(mesh, lodBudget, detailShare),
 );
 
 describe("simplifyModel (property)", () => {
