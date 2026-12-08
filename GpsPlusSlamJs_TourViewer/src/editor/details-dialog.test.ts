@@ -1,11 +1,11 @@
 /**
- * Why these tests matter (tour editor plan 2026-10-17-1816, W2): the
- * tour's name, description, cover and contact had no place in the editor;
- * the dialog is that place. These pin what a creator relies on: it opens
- * with the details as they stand, Apply hands the whole form to the
- * session and closes with a result the page says (the async-UI rule's
- * final state, success AND refusal), a refusal keeps the dialog open with
- * what was typed and the reason, and Cancel applies nothing.
+ * Why these tests matter: the tour's name, description, cover and contact
+ * had no place in the editor; the dialog is that place. These pin what a
+ * creator relies on: it opens with the details as they stand, Apply hands
+ * the whole form to the session and closes with a result the page says (the
+ * async-UI rule's final state, success AND refusal), a refusal keeps the
+ * dialog open with what was typed and the reason, and Cancel applies
+ * nothing.
  */
 import { describe, expect, it, vi } from "vitest";
 

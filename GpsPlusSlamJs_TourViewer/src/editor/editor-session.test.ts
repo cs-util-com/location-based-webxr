@@ -496,10 +496,10 @@ describe("createEditorSession", () => {
     await session.close();
   });
 
-  // Why: a block's other text fields (a short text's description
-  // here) are edited through the same tour document as its caption: one
-  // undo step each, counted as a change, written by the save; a text
-  // over its cap is refused in words and changes nothing.
+  // Why: a block's other text fields (a short text's description here) are
+  // edited in the tour document just like its caption: one undo step each,
+  // counted as a change, written by the save; a text over its cap is
+  // refused in words and changes nothing.
   it("edits a short text's description as one step, saved, undone, and refuses one over its cap", async () => {
     const { session, manifest } = await opened([pin("a", "Old")]);
     const editor = createEditorSession({
@@ -1136,11 +1136,11 @@ describe("createEditorSession, the draft", () => {
 });
 
 describe("createEditorSession, the tour's needs-no-GPS setting", () => {
-  // Why (owner Q-QF-1): "needs no GPS" is a tour-level edit like any
-  // other - it is a pending change until a save writes it, the saved
-  // tour.json carries `needsNoGps: true` (version 3, minor 0 since the
-  // tour editor plan's W3), and turning it off writes the tour exactly as
-  // before (no field at all, false is never written).
+  // Why (owner Q-QF-1): "needs no GPS" is a tour-level edit like any other
+  // - it is a pending change until a save writes it, the saved tour.json
+  // carries `needsNoGps: true` (version 3, minor 0), and turning it off
+  // writes the tour exactly as before (no field at all, false is never
+  // written).
   it("writes needsNoGps: true when on, and leaves the field out when off", async () => {
     const { session, manifest } = await opened([pin("a")], { title: "T" });
     const editor = createEditorSession({
@@ -1320,14 +1320,14 @@ describe("createEditorSession, the tour's needs-no-GPS setting", () => {
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): the tour's name,
- * description, cover and contact are edited in the editor's "Tour
- * details" dialog. Each must be a pending change like a note's (counted,
- * backed up by the draft, saved by itself), reach `tour.json` by the
- * format's rules (minor 3), be refused in plain words when the format
- * would drop it, and an emptied field must REMOVE the detail - never keep
- * the old one silently. A cover follows its photo: deleting the photo
- * takes the cover with it, and undoing that brings it back.
+ * Why: the tour's name, description, cover and contact are edited in the
+ * editor's "Tour details" dialog. Each must be a pending change like a
+ * note's (counted, backed up by the draft, saved by itself), reach
+ * `tour.json` by the format's rules (minor 3), be refused in plain words
+ * when the format would drop it, and an emptied field must REMOVE the
+ * detail - never keep the old one silently. A cover follows its photo:
+ * deleting the photo takes the cover with it, and undoing that brings it
+ * back.
  */
 describe("createEditorSession, the tour details (W2)", () => {
   const form = (over: Partial<DetailsForm> = {}): DetailsForm => ({
@@ -1739,15 +1739,14 @@ describe("createEditorSession, the tour details (W2)", () => {
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): undo covered only a delete,
- * for 8 s, and was lost to any save. Ctrl+Z / Ctrl+Shift+Z now walk an
- * edit stack in the session, over every edit kind - a text, a move, a
- * delete, the "needs no GPS" setting, the tour details, a restore. An undo
- * is an edit like any other: pending until saved, written to the draft,
- * written by the next save - also when a save already wrote the step it
- * undoes. (A note brought back after a save wrote its delete is not
- * offered by a later open's draft, so the page still holds autosave while
- * a delete's Undo toast shows.)
+ * Why: undo covered only a delete, for 8 s, and was lost to any save.
+ * Ctrl+Z / Ctrl+Shift+Z now walk an edit stack in the session, over every
+ * edit kind - a text, a move, a delete, the "needs no GPS" setting, the
+ * tour details, a restore. An undo is an edit like any other: pending until
+ * saved, written to the draft, written by the next save - also when a save
+ * already wrote the step it undoes. (A note brought back after a save wrote
+ * its delete is not offered by a later open's draft, so the page still
+ * holds autosave while a delete's Undo toast shows.)
  */
 describe("createEditorSession, undo and redo (W2)", () => {
   const form = (over: Partial<DetailsForm> = {}): DetailsForm => ({

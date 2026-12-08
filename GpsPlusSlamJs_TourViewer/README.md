@@ -238,12 +238,3 @@ fails when that copy differs from it. A build's virtual modules (the
 build tools' runtime glue) belong to no package: the known ones are
 listed in `bundled-packages.ts` with the reason no licence ships for
 them, and an unknown one fails the test until someone decides.
-
-## Where the design lives
-
-The guided setup and the mandatory code are the guided-setup plan,
-which superseded the flows plan
-(the tour viewer creator and visitor flows plan)
-after the first on-phone session. Origin of the printed-QR story:
-the zip streaming transport production plan
-(§6).

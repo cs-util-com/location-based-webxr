@@ -23,9 +23,7 @@ a save runs, landed or failed. The session imports none of the shared
 rules itself (`config/.dependency-cruiser.cjs`). Its closure keeps
 imperative resources only - that handle and the one files table, every
 file's bytes by asset id: a photo's picture, a file brought in (Blobs are
-never state). Design:
-the tour desktop editor and scan data design
-§9 ("E2 as revised").
+never state).
 
 ## Public API
 
@@ -89,8 +87,8 @@ the tour desktop editor and scan data design
     writer puts at minor 2) or leaves the field out (false is never
     written). The phone's Finish keeps the flag the same way: the rebuild
     spreads the opened manifest (`finish-rebuild.ts`).
-  - `details()` / `setDetails(form, needsNoGps?)` / `coverChoices()` (W2 of the tour
-    editor plan 2026-10-17-1816) - the tour's name, description, cover and
+  - `details()` / `setDetails(form, needsNoGps?)` / `coverChoices()` - the
+    tour's name, description, cover and
     contact as a `DetailsForm` (`../tour-details-form.ts`), with the edits;
     their edit, all at once: checked by `checkDetailsForm` through the
     document's `detailsChange` (shared with the phone's rename)
@@ -350,7 +348,7 @@ the tour desktop editor and scan data design
       naming the station it made; refused for an id the tour lacks,
       and for an item in a folder (`folderRefusalLine("staysInStation")`,
       the tree's rule: a folder's item stays in its station).
-  - `undo()` / `redo()` (W2 of the tour editor plan 2026-10-17-1816) - one
+  - `undo()` / `redo()` - one
     step of the edit stack: `{ kind: "undone" | "redone", what }` (`what`
     names the step: `the text of "<label>"`, `the move of …`, `the delete
 of …`, `the "needs no GPS" setting`, `the tour details`, `the restored

@@ -518,10 +518,8 @@ wired into its logic: every interaction is faked.
   houses. Switches for view, density and shadows are in its notes;
   `window.__mapLook.sample(ms)` returns frame, CPU and GPU times.
 
-**Kept, the chosen and the unchosen** (decided 2026-10-11 evening): another
-developer may prefer a variant that was not chosen and ask their own
-coding agent to build that one. The verdicts are in the polish-round plan
-(private docs).
+**Kept, the chosen and the unchosen:** another developer may prefer a variant
+that was not chosen and ask their own coding agent to build that one.
 
 **What goes with them:** the `public/prototypes/` lines in the package's
 `.prettierignore` and `.stylelintignore`. Pages under `prototypes/` are skipped by folder in

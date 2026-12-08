@@ -131,9 +131,8 @@ export async function editorTour({
             },
           ]
         : []),
-      // Two more stations (tour editor plan review 2 #3): one named, 98 m
-      // from the nearest code, and one the rail calls by its number, 7 m
-      // from the first code.
+      // Two more stations: one named, 98 m from the nearest code, and one
+      // the rail calls by its number, 7 m from the first code.
       ...(farStation
         ? [
             {
@@ -308,7 +307,7 @@ export async function noSavePicker(page) {
 /**
  * A tour file in the page's origin-private file system, offered by a
  * stand-in for the browser's file picker: a real FileSystemFileHandle, so
- * the in-place write runs for real (E2b plan review #13).
+ * the in-place write runs for real.
  * @param {import("@playwright/test").Page} page
  * @param {Buffer} buffer
  * @param {string} name

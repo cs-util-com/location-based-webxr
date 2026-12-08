@@ -1,10 +1,9 @@
 /**
- * The desktop editor's "Tour details" dialog (tour editor plan
- * 2026-10-17-1816, W2): the tour's name, description, cover and contact,
- * opened from the name in the top bar. It edits nothing itself: Apply
- * hands the form to the editor session (`setDetails`), which checks it by
- * the format's own rules and makes it a pending change like any other
- * edit (autosave applies). A refusal stays in the dialog, in the
+ * The desktop editor's "Tour details" dialog: the tour's name, description,
+ * cover and contact, opened from the name in the top bar. It edits nothing
+ * itself: Apply hands the form to the editor session (`setDetails`), which
+ * checks it by the format's own rules and makes it a pending change like
+ * any other edit (autosave applies). A refusal stays in the dialog, in the
  * session's words.
  *
  * In the 3D view, which has no rail, the dialog also carries the tour's

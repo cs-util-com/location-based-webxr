@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The desktop editor's "Tour details" dialog (tour editor plan
-2026-10-17-1816, W2): the tour's name, description, cover and contact,
+The desktop editor's "Tour details" dialog: the tour's name, description,
+cover and contact,
 opened from the tour's name in the top bar (`edit.html` `#tour-name`). It
 edits nothing itself: Apply hands the whole form to the editor session
 (`EditorSession.setDetails`), which checks it by the format's rules

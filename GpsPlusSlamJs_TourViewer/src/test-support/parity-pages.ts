@@ -1,11 +1,10 @@
 /**
- * The parity contract's two pages (the tour editor plan: one document,
- * shared by both pages), shared by
- * the table (`tour-document-parity.test.ts`) and its property
+ * The parity contract's two pages (one document, shared by both pages),
+ * shared by the table (`tour-document-parity.test.ts`) and its property
  * (`tour-document-parity.property.test.ts`): the same operations driven
- * through the phone's page (`wireCreatorSetup`: its object list, draft
- * and Finish) and through the desktop editor's (`createEditorSession`
- * with `createEditorDraft`), and the tour both open.
+ * through the phone's page (`wireCreatorSetup`: its object list, draft and
+ * Finish) and through the desktop editor's (`createEditorSession` with
+ * `createEditorDraft`), and the tour both open.
  */
 import { finishErrorLine, finishRunning } from "../finish-status.js";
 import { setLevelTexts, setLevels, tourManifestIs } from "./open-tour.js";
@@ -125,8 +124,8 @@ export interface Page {
    *  the page's lists). */
   place(object: TourObject): Promise<void>;
   /** A new pin that starts its own station even within the automatic
-   *  radius of another (the tour editor plan; the
-   *  phone: its "New station here" chip, then a placement). */
+   *  radius of another (the phone: its "New station here" chip, then a
+   *  placement). */
   placeOwnStation(object: TourObject): Promise<void>;
   /** A note to `lat`/`lon`, height and facing kept (the phone: as its AR
    *  move leaves the page's lists). */
@@ -408,7 +407,7 @@ function phoneElement() {
 }
 
 /** What only the phone's page offers here: the file its last Finish
- *  made, the objects its document holds, the draft offer's words (empty
+ *  made, all objects its document holds, the draft offer's words (empty
  *  while it offers nothing) and the key its draft is kept under. */
 export interface PhonePage extends Page {
   lastFinished(): File;

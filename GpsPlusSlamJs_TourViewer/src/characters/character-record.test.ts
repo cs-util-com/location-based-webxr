@@ -49,7 +49,7 @@ describe("character-record", () => {
   });
 
   // Why: a character saved without a name gets the first free "Guide N".
-  it("finds the first free guide name", () => {
+  it("finds the first unused Guide N name", () => {
     expect(nextGuideName([])).toBe("Guide 1");
     expect(nextGuideName(["Guide 1", "Guide 3"])).toBe("Guide 2");
   });

@@ -119,10 +119,10 @@ test("the sample tour opens with its story's stations", async ({ page }) => {
 test("keeps no debug camera capture of a wrapped zip as a station or an object", async ({
   page,
 }) => {
-  // Why (M1 of the debug-captures plan): the frames a walk captured by
-  // itself are debug data, never the tour's: no object, and no station for
-  // the one only the capture kept. (This test also opened the walk's frame
-  // as a "Recorded photo" once, its path read under the tour's folder.)
+  // Why: the frames a walk captured by itself are debug data, never the
+  // tour's: no object, and no station for the one only the capture kept.
+  // (This test also opened the walk's frame as a "Recorded photo" once, its
+  // path read under the tour's folder.)
   await page.goto("/edit.html");
   await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
   await expect(page.locator("#view3d-failed")).toBeVisible();
@@ -135,10 +135,10 @@ test("keeps no debug camera capture of a wrapped zip as a station or an object",
 test("shows a walk's camera captures as debug data, behind a switch, never as the tour's", async ({
   page,
 }) => {
-  // Why (M1 of the debug-captures plan): the frames a recording captured
-  // by itself are debug data. The editor shows them after the open, never
-  // as the tour's (no station, nothing pending), and View's switch hides
-  // and shows them. How the globe draws them is editor3d-globe.spec.js's.
+  // Why: the frames a recording captured by itself are debug data. The
+  // editor shows them after the open, never as the tour's (no station,
+  // nothing pending), and View's switch hides and shows them. How the globe
+  // draws them is editor3d-globe.spec.js's.
   const recording = Buffer.from(
     await (
       await fetch("http://127.0.0.1:5197/ranges-ok/recording-tour.zip")
@@ -167,11 +167,10 @@ test("says why a walk shows no debug data, and shows no switch for a tour withou
   page,
 }) => {
   // Why (the async-UI rule): the debug layer's work ends in a final state
-  // the creator can read - here a walk whose stream places nothing. A
-  // tour without a walk has no debug data and no switch for it.
-  // Changed expectation (M2 step 5 of the debug-captures plan): such a
-  // tour's panel stays, offering "Add debug data…" alone - it used to be
-  // hidden, which left no place to add the debug data back.
+  // the creator can read - here a walk whose stream places nothing. A tour
+  // without a walk has no debug data and no switch for it. Such a tour's
+  // panel stays, offering "Add debug data…" alone - it used to be hidden,
+  // which left no place to add the debug data back.
   await page.goto("/edit.html");
   await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
   await expect(viewItem(page, "debug")).toHaveJSProperty("hidden", false);
@@ -244,12 +243,11 @@ async function addDebugFile(page, buffer, name) {
 test("adds the debug data back beside a tour from its own button, and forgets it at a reload", async ({
   page,
 }) => {
-  // Why (M2 step 5 of the debug-captures plan, Q-H): the debug data lives
-  // in a file of its own, and the editor shows it again when the creator
-  // adds that file - its captures shown, a line naming the file -
-  // without it ever becoming part of the tour: nothing pending, and a
-  // reload forgets it (keeping it would put the whole walk in the
-  // browser's storage).
+  // Why: the debug data lives in a file of its own, and the editor shows it
+  // again when the creator adds that file - its captures shown, a line
+  // naming the file - without it ever becoming part of the tour: nothing
+  // pending, and a reload forgets it (keeping it would put the whole walk
+  // in the browser's storage).
   await page.goto("/edit.html");
   await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
   await expect(page.locator("#tour-name")).toHaveText("Editor fixture");
@@ -414,10 +412,10 @@ test("File's Add debug data opens the same add as the panel's button", async ({
 test("says whose added debug data is - another tour's, or a plain recording - refuses a file that is none, and never saves it", async ({
   page,
 }) => {
-  // Why (Q-C of the debug-captures plan): a file saved from another tour
-  // is shown, never refused, but the line says so; a Recorder zip names no
-  // tour, so it is "a recording". A file without a recording is refused in
-  // words, the layer kept. No save carries any of it (E2).
+  // Why: a file saved from another tour is shown, never refused, but the
+  // line says so; a Recorder zip names no tour, so it is "a recording". A
+  // file without a recording is refused in words, the layer kept. No save
+  // carries any of it.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await openThroughChooser(page, await editorTour(), "editor-fixture.zip");
@@ -464,11 +462,10 @@ test("says whose added debug data is - another tour's, or a plain recording - re
 test("shows debug data dropped on its panel in place of the tour's own walk, and says so", async ({
   page,
 }) => {
-  // Why (M2 step 5 of the debug-captures plan): the creator chose the
-  // added file, so it wins over the walk the tour carries - here a walk
-  // whose stream places nothing, so only the added file can draw - and
-  // the line says which one is shown. A drop on the panel adds it as
-  // the button does.
+  // Why: the creator chose the added file, so it wins over the walk the
+  // tour carries - here a walk whose stream places nothing, so only the
+  // added file can draw - and the line says which one is shown. A drop on
+  // the panel adds it as the button does.
   await page.goto("/edit.html");
   await openThroughChooser(page, await wrappedTour(), "wrapped.zip");
   await expect(page.locator("#debug-status")).toContainText(
@@ -1084,9 +1081,9 @@ test("a copy leaves the tour's own save due: it says it saves a copy, keeps the 
 test("saves in place to the file it opened, and keeps the walk recording @pr", async ({
   page,
 }) => {
-  // Why (M6 E2b-1, E2b plan review #1): where the browser allows it, Save
-  // writes the opened file itself - and since that may be the creator's
-  // only copy of the walk, an in-place save never leaves the walk out.
+  // Why: where the browser allows it, Save writes the opened file itself -
+  // and since that may be the creator's only copy of the walk, an in-place
+  // save never leaves the walk out.
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
   await page.locator(".start-choice:has(#start-tour)").click();
@@ -1111,8 +1108,8 @@ test("saves in place to the file it opened, and keeps the walk recording @pr", a
 test("refuses to write over a file that changed meanwhile, and offers the download @pr", async ({
   page,
 }) => {
-  // Why (E2b plan review #4): another program's write must never be
-  // overwritten; the creator's changes stay, and a download saves them.
+  // Why: another program's write must never be overwritten; the creator's
+  // changes stay, and a download saves them.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
@@ -1153,8 +1150,8 @@ test("refuses to write over a file that changed meanwhile, and offers the downlo
 test("opens a file it may not write and saves it as a download", async ({
   page,
 }) => {
-  // Why (E2b plan review #8): a refused permission opens the tour all the
-  // same; Save then downloads, and the page says why.
+  // Why: a refused permission opens the tour all the same; Save then
+  // downloads, and the page says why.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await editorTour(), "editor-fixture.zip", {
@@ -1174,8 +1171,8 @@ test("opens a file it may not write and saves it as a download", async ({
 test("Ctrl+S saves, and the browser's own save never opens", async ({
   page,
 }) => {
-  // Why (E2b plan review #10): on this page Ctrl+S means the tour; the
-  // browser's "Save page as" would save the editor itself.
+  // Why: on this page Ctrl+S means the tour; the browser's "Save page as"
+  // would save the editor itself.
   await noSavePicker(page);
   await page.goto("/edit.html");
   // The page's keydown handler exists once its script is wired; a press
@@ -1207,8 +1204,8 @@ test("a second tab on a file of the same name saves a copy unless told to edit h
   page,
   context,
 }) => {
-  // Why (E2b plan review #6): two tabs writing one file would each
-  // overwrite the other's work; the second is told, and may still choose.
+  // Why: two tabs writing one file would each overwrite the other's work;
+  // the second is told, and may still choose.
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
   await page.locator(".start-choice:has(#start-tour)").click();
@@ -1232,12 +1229,12 @@ test("a second tab that edits anyway keeps the walk, in its copy and in place", 
   page,
   context,
 }) => {
-  // Why (E2b-1 review #1): the second tab saved a download without the
-  // walk, and "Edit here anyway" then wrote that walk-less build over the
-  // creator's only copy. A tour opened to be written keeps its walk from
-  // the start - in every save, a download included: since M2 of the
-  // debug-captures plan any other copy leaves the walk out by default, so
-  // this rule alone keeps it (seen red with the rule switched off).
+  // Why: the second tab saved a download without the walk, and "Edit here
+  // anyway" then wrote that walk-less build over the creator's only copy. A
+  // tour opened to be written keeps its walk from the start - in every
+  // save, a download included: any other copy leaves the walk out by
+  // default, so this rule alone keeps it (seen red with the rule switched
+  // off).
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
   await page.locator(".start-choice:has(#start-tour)").click();
@@ -1278,8 +1275,8 @@ test("a second tab that edits anyway keeps the walk, in its copy and in place", 
 test("a write that fails keeps the changes and offers the download", async ({
   page,
 }) => {
-  // Why (E2b-1 review #10): the page's failed-write path, not only the
-  // refusals the check makes.
+  // Why: the page's failed-write path, not only the refusals the check
+  // makes.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
@@ -1321,8 +1318,8 @@ test("a write that fails keeps the changes and offers the download", async ({
 test("the same file opened again in the same tab is still saved in place", async ({
   page,
 }) => {
-  // Why (E2b-1 review #3): the new lock was asked before the old hold let
-  // go, so the tab was told another tab was editing its own file.
+  // Why: the new lock was asked before the old hold let go, so the tab was
+  // told another tab was editing its own file.
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
   await page.locator(".start-choice:has(#start-tour)").click();
@@ -1901,7 +1898,7 @@ test("a resave waits while another tour is being chosen, and runs once that is c
   page,
 }) => {
   // Why: a resave landing while Open another reads a file would belong to
-  // neither tour cleanly (as for the autosave, E2b-2 milestone review #1).
+  // neither tour cleanly (as for the autosave).
   await fountainDeletedInPlace(page, { clock: true });
   await page.keyboard.press("Control+z");
   // The restore is a change not saved: Open another asks first.
@@ -1960,8 +1957,8 @@ test("Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, each said", async ({
 test("a write that fails pauses autosave until Save, with no write loop", async ({
   page,
 }) => {
-  // Why (E2b plan review #3): a disk that refuses must not be written
-  // again on every change; the creator is told, and Save starts it again.
+  // Why: a disk that refuses must not be written again on every change; the
+  // creator is told, and Save starts it again.
   await page.clock.install();
   await page.goto("/edit.html");
   await offerCountedOpfsFile(page, await editorTour(), "editor-fixture.zip");
@@ -1988,8 +1985,8 @@ test("a write that fails pauses autosave until Save, with no write loop", async 
     "1 change not saved - not saved by itself until you Save",
   );
   await page.clock.runFor(60_000);
-  // Still paused, read BEFORE the count (E2b-2 milestone review #11): a
-  // count read while an autosave was still starting would pass a loop.
+  // Still paused, read BEFORE the count: a count read while an autosave was
+  // still starting would pass a loop.
   await expect(page.locator("body")).toHaveAttribute("data-autosave", "paused");
   expect(await writes(page)).toBe(1);
   await save(page);
@@ -2013,10 +2010,10 @@ test("an edit made while an autosave writes is kept for the next one, and by the
   page,
   context,
 }) => {
-  // Why (M6 E2b-2 with E2c's draft): the write that lands clears what it
-  // carried, never the edit made while it ran - in this tour of notes
-  // alone the draft even moves to the written file's key, and must take
-  // that edit along. The status shows the save in progress meanwhile.
+  // Why: the write that lands clears what it carried, never an edit made
+  // while it ran - in this notes-only tour the draft even moves to the
+  // written file's key, and must take that edit along. The status shows the
+  // save in progress meanwhile.
   await page.addInitScript(() => {
     // @ts-expect-error - the editor's dev-only autosave timings: the second
     // autosave must not come before the tab is closed.
@@ -2073,15 +2070,16 @@ test("an edit made while an autosave writes is kept for the next one, and by the
 });
 
 // ---------------------------------------------------------------------------
-// The E2b-2 milestone review's findings on the page (#1, #3, #5, #6, #7).
+// Autosave edge cases on the page (open dialog, size cap, failed save, tour
+// switch).
 // ---------------------------------------------------------------------------
 
 test("autosave waits while another tour is being chosen, and goes on when that is cancelled", async ({
   page,
 }) => {
-  // Why (E2b-2 milestone review #1): an autosave that ran while the next
-  // tour was being opened landed in the middle of that open and moved the
-  // NEW tour's draft. The page holds autosave while the open dialog shows.
+  // Why: an autosave that ran while the next tour was being opened landed
+  // in the middle of that open and moved the NEW tour's draft. The page
+  // holds autosave while the open dialog shows.
   await page.clock.install();
   await page.goto("/edit.html");
   await offerCountedOpfsFile(page, await editorTour(), "editor-fixture.zip");
@@ -2108,11 +2106,11 @@ test("autosave waits while another tour is being chosen, and goes on when that i
 test("a large tour is saved when Save is pressed, and the status line says so", async ({
   page,
 }) => {
-  // Why (E2b-2 milestone review #3): every save rebuilds and rewrites the
-  // whole file, so on a large tour an autosave every few seconds costs
-  // gigabytes of writes (and sync-client uploads) per session. Above the
-  // cap autosave is off and the status says how the tour is saved. The cap
-  // is lowered here by the dev seam, so the fixture counts as large.
+  // Why: every save rebuilds and rewrites the whole file, so on a large
+  // tour an autosave every few seconds costs gigabytes of writes (and
+  // sync-client uploads) per session. Above the cap autosave is off and the
+  // status says how the tour is saved. The cap is lowered here by the dev
+  // seam, so the fixture counts as large.
   await page.addInitScript(() => {
     // @ts-expect-error - the editor's dev-only autosave cap.
     window.__tourEditorAutosave = { maxBytes: 1 };
@@ -2141,10 +2139,9 @@ test("a large tour is saved when Save is pressed, and the status line says so", 
 test("a Save that fails does not start an autosave at once", async ({
   page,
 }) => {
-  // Why (E2b-2 milestone review #5): the explicit save's end woke an
-  // autosave that fell due during it BEFORE autosave learned the save had
-  // failed - a second write, at once, into a file that had just refused
-  // one.
+  // Why: the explicit save's end woke an autosave that fell due during it
+  // BEFORE autosave learned the save had failed - a second write, at once,
+  // into a file that had just refused one.
   await page.clock.install();
   await page.goto("/edit.html");
   await offerCountedOpfsFile(page, await editorTour(), "editor-fixture.zip");
@@ -2182,19 +2179,17 @@ test("a Save that fails does not start an autosave at once", async ({
 });
 
 // (The test "the photos a save could not place are said once, also when
-// only autosave saves" stood here. Nothing places the walk's frames since
-// M1 of the debug-captures plan - they are debug data - so no save has
-// such a sentence to say; the autosave's quiet status line is pinned by
-// the autosave tests above.)
+// only autosave saves" stood here. Nothing places the walk's frames - they
+// are debug data - so no save has such a sentence to say; the autosave's
+// quiet status line is pinned by the autosave tests above.)
 
 test("a Ctrl+S pressed while the last tour's save still ran is not run later, unasked", async ({
   page,
 }) => {
-  // Why (E2b-2 milestone review #7): a save of the closed tour left
-  // "an autosave runs" set, so a Ctrl+S in the next tour was queued behind
-  // it - and since that save ended without a word, the queue stayed and
-  // fired after the next tour's own autosave, as an explicit save nobody
-  // asked for then.
+  // Why: a save of the closed tour left "an autosave runs" set, so a Ctrl+S
+  // in the next tour was queued behind it - and since that save ended
+  // without a word, the queue stayed and fired after the next tour's own
+  // autosave, as an explicit save nobody asked for then.
   await page.clock.install();
   await page.goto("/edit.html");
   await offerCountedOpfsFile(page, await editorTour(), "editor-fixture.zip");
@@ -2460,12 +2455,11 @@ test("the needs-no-GPS setting: saved in tour.json, shown on when reopened, left
   context,
 }) => {
   // Why (QR-first M1b-2, owner Q-QF-1): a creator marks a tour that the
-  // printed codes place, so its visitors are never asked for location.
-  // It is an edit like a note's: pending until saved, written as
-  // `needsNoGps: true` (the framework's writer), read back on
-  // the next open - and turned off, the field is gone, never `false`.
-  // While it is on, the stations farther than 40 m from every code are
-  // named (tour editor plan review 2 #3).
+  // printed codes place, so its visitors are never asked for location. It
+  // is an edit like a note's: pending until saved, written as `needsNoGps:
+  // true` (the framework's writer), read back on the next open - and turned
+  // off, the field is gone, never `false`. While it is on, the stations
+  // farther than 40 m from every code are named.
   await autosaveOutOfTheWay(page);
   await page.goto("/edit.html");
   await offerOpfsFile(
@@ -2482,8 +2476,8 @@ test("the needs-no-GPS setting: saved in tour.json, shown on when reopened, left
   const warnings = page.locator("#details-no-gps-warnings");
   await expect(setting).not.toBeChecked();
   await expect(warnings).toBeEmpty();
-  // The live region is empty, never `hidden` (M1b-2 milestone review #5):
-  // one shown and filled in the same task is commonly not announced.
+  // The live region is empty, never `hidden`: one shown and filled in the
+  // same task is commonly not announced.
   await expect(warnings).not.toHaveAttribute("hidden");
   await setting.check();
   await expect(warnings).toHaveText(
@@ -2559,12 +2553,11 @@ test("a changed needs-no-GPS setting survives a closed tab, and Restore brings i
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): the tour's name, description,
- * cover and contact had no place in the editor. The name in the top bar
- * opens them; Apply makes each changed field a pending change, saved into
- * `tour.json`, and an emptied name removes the title rather than
- * silently keeping it. A value the format would drop is refused in the
- * dialog, in words, and changes nothing.
+ * Why: the tour's name, description, cover and contact had no place in the
+ * editor. The name in the top bar opens them; Apply makes each changed
+ * field a pending change, saved into `tour.json`, and an emptied name
+ * removes the title rather than silently keeping it. A value the format
+ * would drop is refused in the dialog, in words, and changes nothing.
  */
 test("the tour's name opens its details: applied, saved into tour.json, and an emptied name removes the title", async ({
   page,
@@ -2700,8 +2693,8 @@ test("the open dialog's fine print says what Save does in this browser", async (
 
 // ---------------------------------------------------------------------------
 // "Done" (W2, D18, D19): where the changes are, how the tour at its link is
-// updated, and "Move the debug data out" (the walk, written as the debug
-// bundle since M2 of the debug-captures plan).
+// updated, and "Move the debug data out" (the walk, written as a debug
+// bundle).
 // ---------------------------------------------------------------------------
 
 test("Done saves what is pending, says where it is and how to update the tour, and moves the walk out into a file of its own @pr", async ({
@@ -2748,12 +2741,10 @@ test("Done saves what is pending, says where it is and how to update the tour, a
   const move = page.locator("#done-move");
   await move.click();
   const walkFile = await download;
-  // Changed expectation (M2 of the debug-captures plan): the walk's own
-  // zip and its about-this-walk.txt are the debug bundle now - its
-  // identity, its note and the name the phone gives it too.
+  // The walk's own zip and its about-this-walk.txt are the debug bundle -
+  // its identity, its note and the name the phone gives it too.
   expect(walkFile.suggestedFilename()).toBe("wrapped-debug.zip");
-  // The whole recording - every frame - and the note naming the tour (the
-  // M4b milestone review #8).
+  // The whole recording - every frame - and the note naming the tour.
   expect(await downloadedNames(walkFile)).toEqual([
     "about-this-debug-data.txt",
     "debug-bundle.json",
@@ -3061,10 +3052,10 @@ async function doneWithWrappedTour(page) {
 test("the walk's file is asked for on the click, so a long build cannot cost the save dialog, and the walk lands in the chosen file", async ({
   page,
 }) => {
-  // Why (the M4b milestone review #2): the dialog used to be opened after
-  // the move's build; Chromium refuses it then, the framework fell back to
-  // a download it could not check, and the tour was rewritten without the
-  // walk - which then existed nowhere if that download was cancelled.
+  // Why: the dialog used to be opened after the move's build; Chromium
+  // refuses it then, the framework fell back to a download it could not
+  // check, and the tour was rewritten without the walk - which then existed
+  // nowhere if that download was cancelled.
   await autosaveOutOfTheWay(page);
   await doneWithWrappedTour(page);
   await clickBoundSavePicker(page, "wrapped-debug.zip");
@@ -3099,9 +3090,9 @@ test("the walk's file is asked for on the click, so a long build cannot cost the
 test("Done stays shut and the dialog stays open while the walk is moved out", async ({
   page,
 }) => {
-  // Why (the M4b milestone review #1): closed mid-move (Escape, Close), the
-  // dialog let Done start while the move held the page's save; Done then
-  // waited on a promise that had long settled, and the tab froze.
+  // Why: closed mid-move (Escape, Close), the dialog let Done start while
+  // the move held the page's save; Done then waited on a promise that had
+  // long settled, and the tab froze.
   await autosaveOutOfTheWay(page);
   await doneWithWrappedTour(page);
   await clickBoundSavePicker(page, "wrapped-debug.zip", { hold: true });
@@ -3196,8 +3187,7 @@ test("the tour file itself is refused as the walk's file, before anything is wri
 
 /**
  * A tour carrying a walk opened from a file the page may not write, with
- * one edit saved as a lean download - the default (M2 of the
- * debug-captures plan) - and Done open on it.
+ * one edit saved as a lean download (the default) - and Done open on it.
  * @param {import("@playwright/test").Page} page
  */
 async function doneAfterLeanDownload(page) {
@@ -3223,10 +3213,10 @@ async function doneAfterLeanDownload(page) {
 test("after a lean download, Done offers to save the debug data from the opened file, and downloads it as the debug bundle", async ({
   page,
 }) => {
-  // Why (M2 of the debug-captures plan): the copy a creator
-  // keeps leaves the walk out by default, so the walk may be in the opened
-  // file only - Done says so and saves it apart, read from that file (the
-  // newest bytes carry none, and the move would refuse).
+  // Why: the copy a creator keeps leaves the walk out by default, so the
+  // walk may be in the opened file only - Done says so and saves it apart,
+  // read from that file (the newest bytes carry none, and the move would
+  // refuse).
   await doneAfterLeanDownload(page);
   await expect(page.locator("#done-walk-text")).toContainText(
     "wrapped.zip leaves out your debug data",

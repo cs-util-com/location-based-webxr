@@ -355,7 +355,7 @@ export function createPlanIo(d: PlanIoDeps): PlanIo {
       // Inside the try: a name that cannot be made ends the save as failed.
       const savedAt = Date.now();
       const name = zipNameOf(state(), savedAt);
-      // Right after a load the stored log and results may not be back yet.
+      // Right after a load, stored log and results may not be back yet.
       await fm.restore();
       // The counts the end view tells what the zip lacks by: from the
       // state packed here, with the results the restore brought back.

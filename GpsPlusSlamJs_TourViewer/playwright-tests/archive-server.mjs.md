@@ -25,7 +25,7 @@ tour (`public/samples/anchor-test-tour.zip`) for `anchor-test-tour.spec.js`.
 `/ranges-ok/no-gps-tour.zip` is the standard zip with
 its `tour.json` marked `needsNoGps` (owner decision Q-QF-1), for the ar-mode spec whose visitor is never asked for the location.
 `/ranges-ok/stations-tour.zip` is a tour
-with three stations in fixed order (tour kit plan K4, `stations.spec.js`):
+with three stations in fixed order (`stations.spec.js`):
 "The gate" on the fixture's printed code (a knight with a voice and a scene
 choice; the level's geo is where the fakes' armed pose puts the code under
 the seeded alignment, so its votes agree with the walk), "The well" 30 m
@@ -63,8 +63,8 @@ gate 28 m north, the well 82 N 34 E, the tower 170 N 48 W, the garden
 each a story of the prototype's lines advancing by themselves after 6 s
 (the fakes' timers); the printed code is the stations tour's. And
 `/api/drive-proxy?id=…` - the standard zip with ranges, on the Drive
-proxy's own path so the app treats it as a Drive tour without a Google host
-(Drive replace plan §5 #12): `id=e2e-drive` sends `content-disposition`
+proxy's own path so the app treats it as a Drive tour without a Google host:
+`id=e2e-drive` sends `content-disposition`
 with the file name "My tour.zip", any other id sends none (the fallback).
 `content-disposition` is in the exposed headers, because the app (port 5187) reads this server (port 5197) cross-origin.
 
@@ -96,7 +96,7 @@ contact but no station, and the fixture's code: a tour not finished yet
 whose visitor is told whom to ask and never asked for the code), `/ranges-ok/details-tour.zip` (a `tour.json` at minor 3 carrying
 its details - name, description, contact - and a cover that is its SECOND
 photo, 3 px wide against the first's 1 px, so a page that took the first
-photo is told apart: tour editor plan 2026-10-17-1816 W2), `/flip`, `/warm-gate`, and a CORS preflight handler.
+photo is told apart), `/flip`, `/warm-gate`, and a CORS preflight handler.
 
 ## Invariants & assumptions
 

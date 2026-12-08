@@ -67,7 +67,7 @@ the lock manager.
   tap grants the permission again), and a 200 MiB rewrite cut at 185 MiB
   by closing the tab leaving the old file whole. Not measured: a browser
   killed in the middle of a write.
-- `saveFinePrint(win)` (W2 of the tour editor plan 2026-10-17-1816) - the
+- `saveFinePrint(win)` - the
   open dialog's fine print about Save, true for this browser: where
   `showOpenFilePicker` exists (the framework's `storage/file-picker`, the
   check the setup page's line about the editor uses too), a chosen file is

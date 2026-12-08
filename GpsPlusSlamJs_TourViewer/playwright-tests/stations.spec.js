@@ -12,10 +12,10 @@ import {
 } from "./ar-fakes.js";
 
 /**
- * The visitor's stations (tour kit plan K4) end to end, through the AR
- * fakes: the station guide, the HUD's targets, the story panel with its
- * character, voice, choice and 3D model, the walk that finds a station by
- * GPS, and the labelled skip. The fixture tour (`archive-server.mjs`,
+ * The visitor's stations end to end, through the AR fakes: the station
+ * guide, the HUD's targets, the story panel with its character, voice,
+ * choice and 3D model, the walk that finds a station by GPS, and the
+ * labelled skip. The fixture tour (`archive-server.mjs`,
  * `/ranges-ok/stations-tour.zip`) has three stations in fixed order: "The
  * gate" at the printed code, "The well" 30 m north, "The tower" 300 m east.
  */
@@ -54,11 +54,11 @@ async function startTheTour(page) {
 test("a station tour: the visitor at the code finds the first station, its knight speaks and asks, a walk finds the next, the last is skipped @pr", async ({
   page,
 }) => {
-  // Why this test matters (tour kit plan K4): it is the castle example in
-  // miniature, through the real page - the scan gate, the station run, the
-  // HUD's targets, the story panel, the AR stage, the audio channel and the
-  // GLTF loader - so a wiring gap between any two of them fails here even
-  // when each module's own tests pass.
+  // Why this test matters: it is the castle example in miniature, through
+  // the real page - the scan gate, the station run, the HUD's targets, the
+  // story panel, the AR stage, the audio channel and the GLTF loader - so a
+  // wiring gap between any two of them fails here even when each module's
+  // own tests pass.
   await startTheTour(page);
   await standAt(page, 0, 0, 0);
   await lockFixtureCode(page);
@@ -83,9 +83,9 @@ test("a station tour: the visitor at the code finds the first station, its knigh
       ),
     )
     .toContain("station-stage:gate");
-  // A station is a pin (tour editor plan D9): the knight stands at the
-  // station's own spot and altitude (400 m), no longer on a ground guessed
-  // below a code (the code-only station is gone).
+  // A station is a pin: the knight stands at the station's own spot and
+  // altitude (400 m), no longer on a ground guessed below a code (the
+  // code-only station is gone).
   const feet = await page.evaluate(
     () =>
       /** @type {any} */ (window).__tourViewerTest.fakeScene.children.find(
@@ -171,8 +171,8 @@ test("a station tour: the visitor at the code finds the first station, its knigh
   await expect(page.getByTestId("scene-status")).toHaveText("");
   await page.getByTestId("scene-continue").click();
 
-  // The tower is far: skipped on demand, in two taps (§8 D5): "Can't get
-  // there?" opens the list on its row, whose confirm skips it.
+  // The tower is far: skipped on demand, in two taps: "Can't get there?"
+  // opens the list on its row, whose confirm skips it.
   await expect(line).toHaveText(
     /^At station 2 - take your time: The well\. Next: The tower, \d+ m$/,
   );
@@ -279,7 +279,7 @@ async function walkWithoutGps(page, north, east) {
   );
 }
 
-test("without location, a station is reached by its radius on the code-placed position (tour editor plan D16)", async ({
+test("without location, a station is reached by its radius on the code-placed position", async ({
   page,
 }) => {
   // Why this test matters: a visitor who declined location has no fix; the
@@ -355,12 +355,11 @@ function contentGroups(page) {
 test("only the present station's content stands in the scene: walking from the gate to the well fades the one out, then the other in", async ({
   page,
 }) => {
-  // Why this test matters (visitor plan 2026-10-18-2349 §3, M2): a long
-  // tour draws only the station the visitor stands at. The walk crosses
-  // from the gate's radius into the well's; a sampler in the page records
-  // every station group in the scene and its opacity, so a switch that
-  // mounts both at once, pops without a fade, or leaves the gate behind
-  // fails here through the real page.
+  // Why this test matters: a long tour draws only the station the visitor
+  // stands at. The walk crosses from the gate's radius into the well's; a
+  // sampler in the page records every station group in the scene and its
+  // opacity, so a switch that mounts both at once, pops without a fade, or
+  // leaves the gate behind fails here through the real page.
   await startTheTour(page);
   await standAt(page, 0, 0, 0);
   await lockFixtureCode(page);

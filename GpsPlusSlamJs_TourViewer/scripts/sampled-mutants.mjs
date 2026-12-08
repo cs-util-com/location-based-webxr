@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// A sampled mutation pass (code book refactor plan M1, M1 review #6): apply
-// each hand-made text mutant from a JSON list to its file, run the listed
-// unit tests, and report killed / survived per region. The original text is
-// restored from memory after every mutant and in a `finally`, never through
-// git. See sampled-mutants.mjs.md.
+// A sampled mutation pass: apply each hand-made text mutant from a JSON
+// list to its file, run the listed unit tests, and report killed / survived
+// per region. The original text is restored from memory after every mutant
+// and in a `finally`, never through git. See sampled-mutants.mjs.md.
 //
 //   node scripts/sampled-mutants.mjs scripts/fixtures/creator-setup.mutants.json
 import { execSync } from "node:child_process";

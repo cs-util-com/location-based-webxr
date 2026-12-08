@@ -82,16 +82,14 @@ export function adoptsSavedFile(win: PickerWindow & SavePickerWindow): boolean {
 }
 
 /**
- * The open dialog's fine print about Save, true for this browser (tour
- * editor plan 2026-10-17-1816, W2): where the file picker exists, a chosen
- * file is written in place (and saved by itself after a change); a tour
- * from a link or the sample asks where to save it as it opens (or at its
- * first Save) and is saved into that file from then on where the browser
- * adopts it
- * (`adoptsSavedFile`), else as a new copy; without the picker, Save
- * downloads a new copy. It opens with what leaves the computer: nothing of
- * the tour, but the map comes from OpenStreetMap (W6: "nothing is
- * uploaded" hid the tiles).
+ * The open dialog's fine print about Save, true for this browser: where the
+ * file picker exists, a chosen file is written in place (and saved by
+ * itself after a change); a tour from a link or the sample asks where to
+ * save it as it opens (or at its first Save) and is saved into that file
+ * from then on where the browser adopts it (`adoptsSavedFile`), else as a
+ * new copy; without the picker, Save downloads a new copy. It opens with
+ * what leaves the computer: nothing of the tour, but the map comes from
+ * OpenStreetMap (W6: "nothing is uploaded" hid the tiles).
  */
 export function saveFinePrint(win: PickerWindow & SavePickerWindow): string {
   const stays =

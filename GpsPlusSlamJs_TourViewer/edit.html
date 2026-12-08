@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tour editor</title>
     <!-- A link of the page, not an import of edit-main.ts: a module's CSS
-         arrives with the module, so the page painted unstyled until then
-         (tour editor plan 2026-10-17-1816, W1). -->
+         arrives with the module, so the page painted unstyled until then. -->
     <link rel="stylesheet" href="/src/editor/editor.css" />
     <!-- The 3D view's studio shell (editor-shell.ts): applied while the
          3D view shows. -->
@@ -853,10 +852,10 @@
               hidden
             />
           </label>
-          <!-- A hosted tour opens from its link (tour editor plan 2026-10-17-1816,
-               W1): fetched whole, then opened as a chosen file is
-               (editor-link.ts). type="text": the dialog says what is wrong
-               with a link, not the browser. Enter opens the editor. -->
+          <!-- A hosted tour opens from its link: fetched whole, then opened
+               as a chosen file is (editor-link.ts). type="text": the dialog
+               says what is wrong with a link, not the browser. Enter opens
+               the editor. -->
           <form class="link-open" id="link-form">
             <label class="link-label" for="link-input">Or paste its link</label>
             <div class="link-row">
@@ -932,9 +931,8 @@
       </div>
     </div>
 
-    <!-- The tour's details (W2 of the tour editor plan): opened from the
-         name in the top bar, applied to the editor session as one change of
-         each field (details-dialog.ts). -->
+    <!-- The tour's details: opened from the name in the top bar, applied to
+         the editor session as one change of each field (details-dialog.ts). -->
     <div class="backdrop" id="details-modal" hidden>
       <form
         class="modal details"
@@ -1011,11 +1009,10 @@
       </form>
     </div>
 
-    <!-- "Share and publish…" (W2 of the tour editor plan, D18, D19): where the changes
-         are, how the tour at its link is updated, that a file at a link is
-         public, and - while the file carries the walk - "Move the debug data out"
-         (done-dialog.ts). The Drive-mount tip is off until the owner's
-         check (DRIVE_MOUNT_TIP_SHOWN). -->
+    <!-- "Share and publish…": where the changes are, how the tour at its link
+         is updated, that a file at a link is public, and - while the file
+         carries the walk - "Move the debug data out" (done-dialog.ts). The
+         Drive-mount tip is off until verified (DRIVE_MOUNT_TIP_SHOWN). -->
     <div class="backdrop" id="done-modal" hidden>
       <div
         class="modal done"

@@ -19,9 +19,8 @@ and the codes, or the reason the file cannot be edited, worded by
     hand-edited description, contact or cover) and the
     stations whose description or card image it left out (format minor 2:
     a card image naming a picture the tour no longer has,
-    `station-image-gone`, or a value a hand edit broke, no cause; G2 build plan
-    the g2 3d editor build plan,
-    Q14) - `TourManifestDrop`s.
+    `station-image-gone`, or a value a hand edit broke, no cause) -
+    `TourManifestDrop`s.
   - `{ kind: "refused", reason }`:
     - `NOT_A_ZIP` for a name without `.zip` and a type other than
       `application/zip` (checked before any read);

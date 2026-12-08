@@ -3,14 +3,11 @@
 ## Purpose
 
 A sampled mutation pass: apply hand-made text mutants one at a time, run
-the given unit tests, and report which survive, per region (code book
-refactor plan
-the tour viewer code book refactor plan,
-M1 and its review #6). It exists because a full Stryker run over the
-3,600-line `creator-setup.ts` would take many hours, and because the split
-(M2) needs the SAME mutants re-applied afterwards: a mutant is a text
-replacement, so it still applies when the text moved into another module
-(only `file` changes).
+the given unit tests, and report which survive, per region. It exists
+because a full Stryker run over the 3,600-line `creator-setup.ts` would take
+many hours, and because a module split needs the SAME mutants re-applied
+afterwards: a mutant is a text replacement, so it still applies when the text
+moved into another module (only `file` changes).
 
 ## Usage
 

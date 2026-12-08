@@ -4,9 +4,8 @@ import { expect, test } from "@playwright/test";
 import { installTourViewerArFakes } from "./ar-fakes.js";
 
 /**
- * The way in (tour editor plan 2026-10-17-1816, W1): the first paint of
- * both pages, the "You already have a tour?" box, step 5 on a computer,
- * and the Android-only wording (D8).
+ * The way in: the first paint of both pages, the "You already have a tour?"
+ * box, step 5 on a computer, and the Android-only wording.
  *
  * Why these tests matter: the owner opened /tour and saw "an empty grey
  * page with an empty box" before the page settled. The page's light paper
@@ -163,12 +162,11 @@ test.describe("the first paint, before the page's module has run", () => {
 
 /**
  * Why these tests matter: a returning creator could not find the desktop
- * editor (reachable only by typing /tour/edit), and on a phone there was
- * no way back into a tour except through the six steps. The box sits BELOW
- * the map and the steps, so the first-time story stays first; which half
- * shows follows the page's AR check: a device without AR gets the editor,
- * a phone with AR opens a tour and asks "Play it, or continue setting it
- * up?" (plan 2026-10-15-0348, round 2).
+ * editor (reachable only by typing /tour/edit), and on a phone there was no
+ * way back into a tour except through the six steps. The box sits BELOW the
+ * map and the steps, so the first-time story stays first; which half shows
+ * follows the page's AR check: a device without AR gets the editor, a phone
+ * with AR opens a tour and asks "Play it, or continue setting it up?".
  */
 test.describe("a computer (no AR)", () => {
   // No fakes: headless Chromium has no WebXR, i.e. a computer.

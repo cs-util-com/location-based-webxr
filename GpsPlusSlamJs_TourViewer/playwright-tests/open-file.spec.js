@@ -2,13 +2,13 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Why these tests matter (tour kit plan K0, K-D1): a link only works when
- * its host lets browsers read the file. "Open a file" is the way around a
- * host that does not: the tour is downloaded, then opened from the device.
- * These specs drive the REAL file chooser (Playwright's `filechooser`
- * event), check the async-UI states on success and on failure, and check
- * that a host that blocks browsers - and only such a host, not an offline
- * phone - gets the "download the file" advice with its own button.
+ * Why these tests matter: a link only works when its host lets browsers
+ * read the file. "Open a file" is the way around a host that does not: the
+ * tour is downloaded, then opened from the device. These specs drive the
+ * REAL file chooser (Playwright's `filechooser` event), check the async-UI
+ * states on success and on failure, and check that a host that blocks
+ * browsers - and only such a host, not an offline phone - gets the
+ * "download the file" advice with its own button.
  */
 
 const ARCHIVE_HOST = "http://127.0.0.1:5197";

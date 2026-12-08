@@ -10,11 +10,10 @@ import {
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
- * The summary after Finish, end to end (authoring plan 2026-09-28-0953 §1
- * item 5, §3.3, milestone M3b; owner item 5: "a map with each code's
- * position and a clearly visible line for the direction it faces, the
- * placed objects, and the result of the final estimate, so the author can
- * judge whether to go back and scan more").
+ * The summary after Finish, end to end: a map with each code's position and
+ * a clearly visible line for the direction it faces, the placed objects,
+ * and the result of the final estimate, so the author can judge whether to
+ * go back and scan more").
  *
  * Why these tests matter: the unit tests prove the log, the verdict and
  * what the map is handed; only the composed page shows that a real Finish
@@ -158,8 +157,8 @@ test("Enlarge fills the screen with the map, and closing it shrinks it back", as
   await watchRequests(page);
   await openFixtureTour(page);
   await enterArAndMeasure(page);
-  // Something to write: Done on a visit that changed nothing just leaves
-  // (polish round M3 review #4), and the summary comes with a finish.
+  // Something to write: Done on a visit that changed nothing just leaves,
+  // and the summary comes with a finish.
   await placePin(page, "Gate");
   await finish(page);
   await expect(page.getByTestId("summary-map-status")).toHaveAttribute(
@@ -197,8 +196,8 @@ test("a map that cannot load says so, and the verdict stays", async ({
   await page.route("**/src/summary-map-view.ts*", (route) => route.abort());
   await openFixtureTour(page);
   await enterArAndMeasure(page);
-  // Something to write: Done on a visit that changed nothing just leaves
-  // (polish round M3 review #4), and the summary comes with a finish.
+  // Something to write: Done on a visit that changed nothing just leaves,
+  // and the summary comes with a finish.
   await placePin(page, "Gate");
   await finish(page);
   await expect(page.getByTestId("summary-map-status")).toHaveText(

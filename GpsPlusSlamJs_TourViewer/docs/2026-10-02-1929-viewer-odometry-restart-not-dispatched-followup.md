@@ -1,9 +1,7 @@
 # The Tour Viewer never tells the solver that WebXR reset its origin (follow-up)
 
-Filed by the M5c review follow-up (finding M4) of the Tour Viewer authoring
-plan, the tour viewer authoring recording anchoring and editing plan
-§3.6 and §7 (D20). Not fixed here: it needs a decision about the viewer's
-AR wiring and a field check, not a local patch.
+Not fixed yet: it needs a decision about the viewer's AR wiring and a field
+check, not a local patch.
 
 ## What is wrong
 
@@ -26,19 +24,18 @@ GpsPlusSlamJs_TourViewer/src` finds nothing outside tests). Its own
 ## Since 2026-10-13: the restart callback exists, for the mesh only
 
 The AR config now passes the framework's `tracking.onRestarted`
-(`ar-mode.ts` `onTrackingRestarted`, polish-round follow-up F11), which
-clears the mesh cursor's grid (a creator's default since 2026-10-15). It deliberately does NOT dispatch
+(`ar-mode.ts` `onTrackingRestarted`), which clears the mesh cursor's grid
+(a creator's default since 2026-10-15). It deliberately does NOT dispatch
 `odometryTrackingRestarted`: that is still this document's decision.
 Step 2 below needs more than a dispatch in that callback: `ar-mode.ts`
 drops the restart's payload and hands the app a `() => void`, so the
 payload must be forwarded; the guard
 `visit-alignment-picks.no-segments.test.ts` bans the action by name; and
-that guard's header asks for a segment notion in the alignment picks
-first (r837 review #5).
+that guard's header asks for a segment notion in the alignment picks first.
 
 ## What the moved-code check does about it today
 
-The check ends every pin at a frame change, and since M5c review M4 a reset
+The check ends every pin at a frame change, and a reset
 of the history that follows a frame change (the veto's own recovery, which
 re-feeds both frames' device fixes) ends every check instead of folding the
 old frame again (`moved-code-check.ts`). That only protects the check; the
@@ -63,7 +60,4 @@ solve itself still blends frames.
 - `GpsPlusSlamJs_TourViewer/src/viewer-vote-sink.ts.md` (the re-feed)
 - `GpsPlusSlamJs_TourViewer/src/viewer-placement.ts.md` (the veto)
 - `GpsPlusSlamJs_TourViewer/src/visit-alignment-picks.no-segments.test.ts`
-  (the guard that bans the restart action, narrowed for F11)
-- Follow-up F11 (the mesh cursor's restart hook):
-  the tour viewer m0c followups
-  in the `gps-plus-slam` repo
+  (the guard that bans the restart action)

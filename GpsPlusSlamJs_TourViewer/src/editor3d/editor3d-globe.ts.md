@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The desktop editor's 3D view on the whole globe (full-globe editor plan
-2026-10-27-1850, GV1b): the editor's only 3D view, loaded by a dynamic
+The desktop editor's 3D view on the whole globe: the editor's only 3D view,
+loaded by a dynamic
 import from `../editor/edit-main.ts` with the link's knobs
 (`../editor/globe-switch.ts`). The page's contract with it (`Editor3dDeps`,
 `Editor3dView`, `Editor3dStats`) is `editor3d-view.ts`.

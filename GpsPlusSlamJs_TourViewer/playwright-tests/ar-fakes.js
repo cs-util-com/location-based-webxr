@@ -55,9 +55,9 @@ export async function installTourViewerArFakes(page, options = {}) {
         alignmentCalls: [],
         stopCaptureCalls: 0,
         endARSessionCalls: 0,
-        /** The depth sampler of a recorded entry (authoring recording plan
-         *  2026-09-28-0953, D4): the configs it was started with, how often
-         *  it was stopped, and the initAR depth callback a spec feeds. */
+        /** The depth sampler of a recorded entry: the configs it was started
+         *  with, how often it was stopped, and the initAR depth callback a
+         *  spec feeds. */
         depthCaptureCalls: /** @type {unknown[]} */ ([]),
         stopDepthCalls: 0,
         depthCallback: /** @type {any} */ (null),
@@ -131,7 +131,7 @@ export async function installTourViewerArFakes(page, options = {}) {
          *  (none in the codes-only mode, QR-first M1b-1). */
         geolocationPermissionRequests: 0,
         /** What the controller's location request answers: a real phone
-         *  indoors answers `granted: null` (no fix), M1b-1 review #1. */
+         *  indoors answers `granted: null` (no fix). */
         controllerLocationResult: /** @type {any} */ ({
           supported: true,
           granted: true,
@@ -167,7 +167,7 @@ export async function installTourViewerArFakes(page, options = {}) {
         /** The mesh surfaces started, and how many were disposed. */
         meshSurfaces: 0,
         meshSurfaceDisposals: 0,
-        /** A tap in AR (authoring plan 2026-09-28-0953 M4): the XR select
+        /** A tap in AR: the XR select
          *  listener the app handed the reticle, what the fake camera ray
          *  "hits" (an object id, or null), and the ids it was offered. */
         xrSelect: /** @type {null | (() => void)} */ (null),
@@ -196,7 +196,7 @@ export async function installTourViewerArFakes(page, options = {}) {
         },
         /** Photos "encoded" by the fake (a 3-byte stand-in per capture). */
         encodedFrames: 0,
-        /** The stations' HUD (tour kit plan K4): the targets getter the
+        /** The stations' HUD: the targets getter the
          *  page handed the last HUD it started (the walk's two together),
          *  how many it started, and whether that one was disposed. */
         hud: /** @type {null | { getTargets: () => any[], disposed: boolean }} */ (
@@ -278,9 +278,9 @@ export async function installTourViewerArFakes(page, options = {}) {
        * The store's alignment right now (16 numbers, column-major), or the
        * identity before there is one. The real world group's matrix IS the
        * alignment (landed in one frame), and since the authoring settle
-       * (authoring plan 2026-09-28-0953 M2c) recomputes geo as
-       * `alignment · local`, a group that pretended to be the identity
-       * under a real alignment would move every settled pin by it.
+       * recomputes geo as `alignment · local`, a group that pretended to be
+       * the identity under a real alignment would move every settled pin by
+       * it.
        */
       function currentAlignment() {
         const m =
@@ -536,8 +536,8 @@ export async function installTourViewerArFakes(page, options = {}) {
           });
         },
         // Its own seam, recorded as such: a Drive tour must SAVE even on a
-        // phone that could share (Drive replace plan §5 #4), and a spec can
-        // only tell the routes apart by which seam ran.
+        // phone that could share, and a spec can only tell the routes apart
+        // by which seam ran.
         downloadZip: (blob, filename) => {
           test.downloads.push({ filename, blob, seam: "download" });
           return Promise.resolve(test.saveOutcome);
@@ -797,10 +797,10 @@ export async function forceTrackingReady(page) {
  * that place, edit or lay out the AR panel; it was copied into two of them.
  *
  * The fixes are the phone's own, so they are where the phone WAS: since a
- * station is reached by the phone's best position alone (tour editor plan
- * D16), the walk can reach one. By default it goes 15 m north, then 15 m
- * east; `southWest` walks 15 m south, then 15 m west instead, for a spec
- * whose station stands 15 m north of the zero.
+ * station is reached by the phone's best position alone, the walk can reach
+ * one. By default it goes 15 m north, then 15 m east; `southWest` walks 15
+ * m south, then 15 m west instead, for a spec whose station stands 15 m
+ * north of the zero.
  *
  * @param {import("@playwright/test").Page} page
  * @param {{ southWest?: boolean }} [options]
@@ -1050,8 +1050,8 @@ export async function tapFinish(page) {
  * `index`-th. The Finish button is disabled while the zip is rebuilt, so
  * waiting for it to leave that state is waiting for THIS rebuild - a second
  * Finish finds the first one's download button already live. It leaves it
- * enabled when work remains, or hidden when nothing is left to write
- * (code book plan M4d: an unchanged stored code is not work).
+ * enabled when work remains, or hidden when nothing is left to write (an
+ * unchanged stored code is not work).
  */
 export async function finishAndDownload(page, index) {
   const finish = page.getByTestId("setup-finish");

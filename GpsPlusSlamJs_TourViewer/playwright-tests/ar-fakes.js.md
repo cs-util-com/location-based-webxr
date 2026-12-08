@@ -28,7 +28,7 @@ camera, so `installTourViewerArFakes(page)` installs
   (`?nocache=1`, range streaming) and opens step 4; `enterArAndMeasure(page)`
   enters AR, arms the fixture code, seeds the alignment and measures it, so
   placement unlocks. Moved out of `object-editing.spec.js` when
-  `summary.spec.js` (authoring plan 2026-09-28-0953 M3b) needed the same
+  `summary.spec.js` needed the same
   steps.
 - Control surface `window.__tourViewerTest`: `initARCalls` (records
   `hasCameraFrame` + the isolation flags), `captureCalls` (a plain copy of
@@ -62,8 +62,8 @@ camera, so `installTourViewerArFakes(page)` installs
   query answers, what a location-only tap comes back with, how many taps
   were made); `geolocationPermissionRequests` (how often the controller
   asked for the location permission - none in the codes-only mode, QR-first
-  M1b-1) and `controllerLocationResult` (what that request answers; a phone
-  indoors answers `granted: null`, M1b-1 review #1); `pdfViewer` + `pdfTabs` (the option `{ pdfViewer: true }`
+  `controllerLocationResult` (what that request answers; a phone
+  indoors answers `granted: null`); `pdfViewer` + `pdfTabs` (the option `{ pdfViewer: true }`
   makes `openPdfTab` return a recording tab - the PDF's inline path, M0b -
   otherwise it returns null and the PDF is downloaded); `copied` (what
   `copyText` was given: step 6's Drive
@@ -84,8 +84,7 @@ camera, so `installTourViewerArFakes(page)` installs
   reticle and the JPEG encoder fakes; `createLabel` is deliberately NOT
   faked - Chromium has a canvas, so pin labels are the real text sprites,
   and a plain-object stand-in was refused by three's `Object3D.add` with
-  only a console error); a tap in AR (authoring plan
-  2026-09-28-0953 M4): `startHitTestReticle` keeps the app's select
+  only a console error); a tap in AR: `startHitTestReticle` keeps the app's select
   listener as `xrSelect`, `tapXr(selector?)` taps like the runtime does
   (with a null target ray, a screen-centre tap) -
   `beforexrselect` dispatched at the overlay element first, and NO select
@@ -95,7 +94,7 @@ camera, so `installTourViewerArFakes(page)` installs
   scene has no geometry, the real raycast is `object-pick.test.ts`'s);
   `timers` + `fireTimers()` are the scan
   gate's escape clock (the `schedule` seam), so a spec fires it
-  without waiting. The stations (tour kit plan K4): `createWayfindingHud`
+  without waiting. The stations: `createWayfindingHud`
   keeps every start in `huds` (`{ getTargets, look, disposed }`) and
   counts `hudStarts`; the walk starts two (the focus's look
   first), kept as `hudPair`, and `hud` reads the
@@ -103,8 +102,7 @@ camera, so `installTourViewerArFakes(page)` installs
   together, the focus's first; `disposed` once both are); `createAudioElement` returns a fake element
   that records every source it is asked to play in `audioPlays` and counts
   `audioElements`; `loadGlbModel` is NOT faked (the real GLTF loader
-  parses the fixture's minimal `.glb`). The troubleshooting recording's depth (authoring
-  recording plan 2026-09-28-0953, D4): `initARCalls` records `hasDepth`,
+  parses the fixture's minimal `.glb`). The troubleshooting recording's depth: `initARCalls` records `hasDepth`,
   `depthCaptureCalls` / `stopDepthCalls` count the depth seams (and, for
   the mesh cursor of polish round M5, `meshSurfaces` /
   `meshSurfaceDisposals` count the stand-in mesh surfaces and
@@ -113,8 +111,7 @@ camera, so `installTourViewerArFakes(page)` installs
   (`depthCallback`). The fake world group's `matrixWorld` and `worldToLocal`
   follow the store's alignment (the identity before one exists), as the real
   group's matrix does: the creator's placement reads the reticle's
-  odometry through it, and the authoring settle (authoring plan
-  2026-09-28-0953 M2c) maps that back through the alignment - an identity
+  odometry through it, and the authoring settle maps that back through the alignment - an identity
   group under a real alignment would move every settled pin by it.
 
 ## Invariants & assumptions
@@ -149,7 +146,7 @@ Consumed by `ar-mode.spec.js`, `ar-layout.spec.js` and
 `object-editing.spec.js`. Not a test file itself; the prod-inert
 guarantee it relies on is unit-tested in `src/seams.test.ts`.
 
-## The downloaded zip (shared since code book plan M6)
+## The downloaded zip
 
 - `readZip(bytes)` returns `{ names, json }`: every entry name, and each
   JSON entry's text.

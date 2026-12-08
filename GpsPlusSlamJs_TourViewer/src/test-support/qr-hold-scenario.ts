@@ -1,9 +1,8 @@
 /**
  * TEST ONLY (imported by `*.test.ts` files alone, never by the app):
- * synthetic visitor sessions for the QR-first M0 replay (plan
- * 2026-10-14-0445, §3 M0, §7 #3): a code scanned once, then a walk, with the
- * two candidate causes of a held code drifting off made explicit and
- * separately controllable -
+ * synthetic visitor sessions for the QR-hold replay: a code scanned once,
+ * then a walk, with the two candidate causes of a held code drifting off
+ * made explicit and separately controllable -
  *
  * - **GPS error** ({@link GpsErrorModel}): a constant bias plus a
  *   Gauss-Markov wander and white noise (the synthetic arms), or a REAL

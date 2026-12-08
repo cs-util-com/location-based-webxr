@@ -43,7 +43,7 @@ find what stands in the world, and it reads the facts of each from
   locked.
 - `PlaceScope` - `{ stationLocked?(id) }`: what the page knows and the
   tour does not.
-- `posedBlocks(station)` - the posed blocks of one station in document
+- `posedBlocks(station)` - all posed blocks of one station in document
   order, through every plain folder; story steps are not among them.
 - `PosedBlock` - `{ block, place }`: a posed block with its placeable,
   for the readers that need the block's own fields beside its place.

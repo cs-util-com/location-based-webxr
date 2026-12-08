@@ -141,7 +141,7 @@ describe("spot guide", () => {
             expect(v).toBeGreaterThanOrEqual(0);
             expect(v).toBeLessThanOrEqual(1);
           }
-          // The column marks the spot no brighter than either guide.
+          // The column marks that spot no brighter than either guide.
           expect(s.beam).toBeLessThanOrEqual(Math.min(s.decal, s.card));
         },
       ),

@@ -74,7 +74,7 @@ cannot reach.
   min a lane); rebalance it from the uploaded `playwright-report-tour-*`
   reports once they exist. The globe clouds spec (about 8-10 min an
   attempt) went to lane 1 and the globe buildings spec (about 5 min) to
-  lane 3 by the estimates of the 2026-11-04 e2e cost audit, so lane 1 is
+  lane 3 by the per-spec cost estimates, so lane 1 is
   the longest (about 35 min, up to about 55 with the clouds test retried).
 - **Rebalanced 2026-11-05** after a second round of test cuts, from
   the per-spec seconds of one local full run (`E2E_TIER=full`, `dom` at 3

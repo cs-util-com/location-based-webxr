@@ -98,7 +98,7 @@ async function openOffered(page) {
 // (a new context has an empty origin-private file system), and every page
 // is closed only after the draft says it is backed up (`data-draft` =
 // `saved`): `page.close()` skips `beforeunload`, so nothing else waits for
-// the draft's writes (E2c plan review #12).
+// the draft's writes.
 // ---------------------------------------------------------------------------
 
 test("edits survive a closed tab: the same file reopened offers them, and Restore brings them back @pr", async ({
@@ -220,8 +220,8 @@ test("Not now keeps the earlier edits for the next open, and Delete it throws th
   page,
   context,
 }) => {
-  // Why (E2c plan review #7): declining is not deleting - a mis-tap must
-  // not cost the work - and "Delete it" is the one way to drop it.
+  // Why: declining is not deleting - a mis-tap must not cost the work - and
+  // "Delete it" is the one way to drop it.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
@@ -335,9 +335,9 @@ test("a delivered download clears nothing: the original reopened still offers th
   page,
   context,
 }) => {
-  // Why (E2c plan review #2): "the download arrived" only means the
-  // browser started it, and whether the copy is ever put in place is not
-  // known - so the original file opened again still has its edits.
+  // Why: "the download arrived" only means the browser started it, and
+  // whether the copy is ever put in place is not known - so the original
+  // file opened again still has its edits.
   await noSavePicker(page);
   const buffer = await editorTour();
   await page.goto("/edit.html");
@@ -356,12 +356,11 @@ test("an edit after a download is offered by the downloaded file: the tour carri
   page,
   context,
 }) => {
-  // Why (debug-captures plan, Q-I): a tour of notes alone was keyed by its
-  // content, which every save rewrites - so the file a download made
-  // opened under another key and an edit made after the download was not
-  // offered by it. The first save writes the tour's own id; the file is
-  // keyed by it and the draft follows it there, while the original keeps
-  // what it offered.
+  // Why: a tour of notes alone was keyed by its content, which every save
+  // rewrites - so the file a download made opened under another key and an
+  // edit made after the download was not offered by it. The first save
+  // writes the tour's own id; the file is keyed by it and the draft follows
+  // it there, while the original keeps what it offered.
   await noSavePicker(page);
   const buffer = await editorTour();
   await page.goto("/edit.html");
@@ -389,12 +388,11 @@ test("a download of a tour that carries a walk leaves it out by default, and kee
   page,
   context,
 }) => {
-  // Why (M2 of the debug-captures plan, E2): the tour file people open
-  // does not carry the debug data unless the creator asks (a co-author's
-  // copy) - the walk is saved apart. The switch hides after a save, so the
-  // tick is tried on a second open of the same tour. Changed expectation:
-  // in M1 the switch started ticked whenever the file carried a walk, and
-  // only an untick left it out.
+  // Why: the tour file people open does not carry the debug data unless the
+  // creator asks (a co-author's copy) - the walk is saved apart. The switch
+  // hides after a save, so the tick is tried on a second open of the same
+  // tour. Changed expectation: in M1 the switch started ticked whenever the
+  // file carried a walk, and only an untick left it out.
   const tour = await wrappedTour({ pin: true });
   await noSavePicker(page);
   await page.goto("/edit.html");
@@ -446,18 +444,16 @@ test("a lean download of a recording tour: the original still offers, the lean c
   page,
   context,
 }) => {
-  // Why (E2c plan review #5): the copy without the walk has another key
-  // than the tour it came from. Since the tour carries its own id
-  // (debug-captures plan, Q-I) the draft follows the download to it and
-  // the copy, which holds the edit, offers nothing - while the original
-  // keeps its draft, since a download clears nothing.
+  // Why: the copy without the walk has another key than the tour it came
+  // from. Since the tour carries its own id, the draft follows the download
+  // to it and the copy, which holds the edit, offers nothing - while the
+  // original keeps its draft, since a download clears nothing.
   await noSavePicker(page);
   const original = await wrappedTour({ pin: true });
   await page.goto("/edit.html");
   await openFile(page, original, "wrapped.zip");
   await editText(page, WRAPPED_PIN, "In the lean copy");
-  // Lean by default (M2 of the debug-captures plan, E2). Changed: in M1
-  // the switch started ticked here and the test unticked it.
+  // Lean by default: the switch starts unticked.
   await expect(fileItem(page, "keepWalk")).toHaveJSProperty("hidden", false);
   await expect(fileItem(page, "keepWalk")).toHaveAttribute(
     "aria-checked",
@@ -485,9 +481,9 @@ test("a tour of notes alone saved in place and reopened keeps the edit made afte
   page,
   context,
 }) => {
-  // Why (E2c plan review #5): such a tour's key changes with every save;
-  // the draft follows the key of the bytes written, so the later edit is
-  // found by the next open of the saved file.
+  // Why: such a tour's key changes with every save; the draft follows the
+  // key of the bytes written, so the later edit is found by the next open
+  // of the saved file.
   await autosaveOutOfTheWay(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await editorTour(), "editor-fixture.zip");
@@ -517,10 +513,10 @@ test("a tour of notes alone saved in place and reopened keeps the edit made afte
 test("the changed-on-disk refusal points to the browser's copy, and the file opened again offers the edits", async ({
   page,
 }) => {
-  // Why (E2b-1's named gap, E2c plan review #9): another program wrote the
-  // file before the first save, so the page cannot rebuild - the draft
-  // still holds the edits, and a tour built on a walk recording keeps its
-  // key through that write, so opening it again offers them.
+  // Why: another program wrote the file before the first save, so the page
+  // cannot rebuild - the draft still holds the edits, and a tour built on a
+  // walk recording keeps its key through that write, so opening it again
+  // offers them.
   await autosaveOutOfTheWay(page);
   await page.goto("/edit.html");
   await offerOpfsFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
@@ -539,8 +535,8 @@ test("the changed-on-disk refusal points to the browser's copy, and the file ope
   await expect(
     page.locator(".toast", { hasText: "this browser keeps a copy of them" }),
   ).toBeVisible();
-  // Save cannot work here, so the status must not send the creator to it
-  // (E2b-2 milestone review #8): it says what the toast says.
+  // Save cannot work here, so the status must not send the creator to it: it
+  // says what the toast says.
   await expect(page.locator("#save-status")).toHaveText(
     "1 change not saved - it cannot be saved here: open the file again",
   );
@@ -564,9 +560,9 @@ test("a phone's draft and the editor's for one tour file stay apart", async ({
   page,
   context,
 }) => {
-  // Why (E2c plan review #3): the phone keys a file-opened tour by the
-  // same file key; sharing one namespace, each page's sweeps would take
-  // the other's records. The editor's namespace is its own.
+  // Why: the phone keys a file-opened tour by the same file key; sharing
+  // one namespace, each page's sweeps would take the other's records. The
+  // editor's namespace is its own.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
@@ -642,8 +638,8 @@ test("a second tab on the same tour keeps no backup and says so", async ({
   page,
   context,
 }) => {
-  // Why (E2c plan review #6): two tabs writing one draft would each sweep
-  // the other's records; only the tab holding the draft writes it.
+  // Why: two tabs writing one draft would each sweep the other's records;
+  // only the tab holding the draft writes it.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
@@ -712,9 +708,9 @@ test("an undo of a delete of an edited note keeps the edit for the next open", a
   page,
   context,
 }) => {
-  // Why (E2c plan review #11): the delete removed the edited record from
-  // the draft; its undo must write it again, or the edit is on screen and
-  // gone from the browser's copy. The undo is the page's own Ctrl+Z.
+  // Why: the delete removed the edited record from the draft; its undo must
+  // write it again, or the edit is on screen and gone from the browser's
+  // copy. The undo is the page's own Ctrl+Z.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
@@ -735,9 +731,9 @@ test("an undo of a delete of an edited note keeps the edit for the next open", a
 });
 
 test("a moved photo note survives a closed tab", async ({ page, context }) => {
-  // Why (E2c milestone review #1, confirmed data loss): a photo note's
-  // edit carries no bytes - they are in the opened file - and the read
-  // dropped a photo record without its bytes, so the move was lost.
+  // Why: a photo note's edit carries no bytes - they are in the opened file
+  // - and the read dropped a photo record without its bytes, so the move
+  // was lost.
   const buffer = await editorTour();
   await page.goto("/edit.html");
   await openFile(page, buffer, "editor-fixture.zip");
@@ -778,19 +774,15 @@ test("an edit after a download, with the downloaded copy put in place, is offere
   page,
   context,
 }) => {
-  // Why (E2c milestone review #4): each build adds its versions to the
-  // draft's `written` list. Without it the copy's own version of the note
-  // is one this browser never SAW in a file, so the later edit reads as
-  // "replaced by a newer one" and is dropped. The copy is known by the
-  // tour's own id (Q-I), walk or not.
+  // Why: each build adds its versions to the draft's `written` list.
+  // Without it the copy's own version of the note is one this browser never
+  // SAW in a file, so the later edit reads as "replaced by a newer one" and
+  // is dropped. The copy is known by the tour's own id (Q-I), walk or not.
   await noSavePicker(page);
   await page.goto("/edit.html");
   await openFile(page, await wrappedTour({ pin: true }), "wrapped.zip");
-  // Changed expectation: the walk was kept here (ticked by the creator,
-  // then by default in M1 of the debug-captures plan) because only that
-  // gave the copy the original's key. The tour carries its own id since
-  // Q-I, so the lean default copy - unticked since M2 - keeps the draft
-  // all the same.
+  // The tour carries its own id, so the lean default copy (unticked) keeps
+  // the draft all the same.
   await expect(fileItem(page, "keepWalk")).toHaveJSProperty("hidden", false);
   await expect(fileItem(page, "keepWalk")).toHaveAttribute(
     "aria-checked",

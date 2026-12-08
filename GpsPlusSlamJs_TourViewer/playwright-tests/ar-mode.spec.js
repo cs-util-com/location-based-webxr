@@ -161,10 +161,10 @@ async function enterAr(page) {
 test("the plain page is the creator's setup; a ?qr= launch is the visitor's screen @pr", async ({
   page,
 }) => {
-  // Why this test matters (guided-setup plan DEC-N1): the two pages share
-  // one HTML file, and a visitor scanning a printed code must never see the
-  // setup, nor a creator the consent screen. The mode is the launch
-  // parameter's presence and nothing else.
+  // Why this test matters: the two pages share one HTML file, and a visitor
+  // scanning a printed code must never see the setup, nor a creator the
+  // consent screen. The mode is the launch parameter's presence and nothing
+  // else.
   await page.goto("/");
   await expect(page.getByTestId("wizard")).toBeVisible();
   // The suite's creator has chosen a host (playwright.config.js), so the
@@ -202,12 +202,11 @@ test("the plain page is the creator's setup; a ?qr= launch is the visitor's scre
 test("a visitor who refuses the location starts the tour on codes alone: no location request, no GPS watch, no GPS escape, and a code places the tour (QR-first M1b-1) @pr", async ({
   page,
 }) => {
-  // Why this matters (QR-first plan 2026-10-14-0445 §7 #10, §8 Q-QF-1): a
-  // denial used to end at "allow location in your settings" with no way in,
-  // though the tour's printed codes place it on their own (M1). The page
-  // must start AR without the location permission or a GPS watch, say what
-  // a tour without location needs, offer no "Continue with GPS only", and
-  // let a code pass the gate.
+  // Why this matters: a denial used to end at "allow location in your
+  // settings" with no way in, though the tour's printed codes place it on
+  // their own. The page must start AR without the location permission or a
+  // GPS watch, say what a tour without location needs, offer no "Continue
+  // with GPS only", and let a code pass the gate.
   await page.addInitScript(() => {
     const t = /** @type {any} */ (window).__tourViewerTest;
     if (t) {
@@ -251,7 +250,7 @@ test("a visitor who refuses the location starts the tour on codes alone: no loca
   });
   await expect(page.getByTestId("scan-escape")).toBeHidden();
   // ...and the code places the tour on its own: the visitor's state reaches
-  // "placed", not only the gate (M1b-1 review #4).
+  // "placed", not only the gate.
   await lockFixtureCode(page);
   await expect
     .poll(
@@ -303,7 +302,7 @@ test("a visitor of a tour that needs no GPS is never asked for the location and 
   await lockFixtureCode(page);
 });
 
-test("a visitor who dismissed the location prompt is offered it once more before a codes-only start (M1b-1 review #3)", async ({
+test("a visitor who dismissed the location prompt is offered it once more before a codes-only start", async ({
   page,
 }) => {
   // Why this matters: Chrome reports a DISMISSED prompt as a denial while
@@ -339,7 +338,7 @@ test("a visitor who dismissed the location prompt is offered it once more before
   expect(fakes).toEqual({ locationRequests: 2, gpsWatch: false });
 });
 
-test("a visitor who allowed location but gets no fix starts AR with location (M2 review #1, M1b-1 review #1)", async ({
+test("a visitor who allowed location but gets no fix starts AR with location", async ({
   page,
 }) => {
   // Why this matters: indoors the permission is fine and the fix is not.
@@ -587,13 +586,13 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
   page,
   request,
 }) => {
-  // Why this matters (QR-pose plan M3): this drives the COMPOSED author
-  // pipeline — scripted device detect/solve, but the REAL tracking
-  // controller, the real qrDetected slice + stability gate, the real
-  // alignment solve fed through the store and the real serializer - and
-  // asserts the rebuilt zip carries a parseable level with a geo pose and
-  // tour.json. Frame-exactness is pinned by the unit tests; this proves the
-  // pieces are actually wired to each other.
+  // Why this matters: this drives the COMPOSED author pipeline — scripted
+  // device detect/solve, but the REAL tracking controller, the real
+  // qrDetected slice + stability gate, the real alignment solve fed through
+  // the store and the real serializer - and asserts the rebuilt zip carries
+  // a parseable level with a geo pose and tour.json. Frame-exactness is
+  // pinned by the unit tests; this proves the pieces are actually wired to
+  // each other.
   //
   // The hosted fixture already STORES this code's pose, so this is the
   // re-measure of a hosted tour: the stored level is kept (D10b). The first
@@ -710,20 +709,18 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
 
   // The hosted zip already stores this code's pose, so the new measurement
   // does NOT replace it: the stored pose stays the reference and the
-  // measurement only lines this visit up with it (authoring plan
-  // 2026-09-28-0953 D10b, M2c review #5). The panel says so and the finish
-  // button unlocks.
+  // measurement only lines this visit up with it. The panel says so and the
+  // finish button unlocks.
   await expect(page.getByTestId("setup-status")).toContainText(
     /saved position kept/i,
   );
   await expect(page.getByTestId("setup-status")).not.toContainText(/replaces/i);
   await expect(page.getByTestId("setup-finish")).toBeEnabled();
 
-  // PLACE CONTENT (guided-setup plan M4, DEC-N9): a pin at the reticle
-  // with a typed label, then a photo of the current frame. The reticle
-  // fake sits on a surface at a known NUE position; the encoder fake
-  // yields a 3-byte "JPEG". Both records land in tour.json, the photo's
-  // bytes as content/<id>.jpg.
+  // PLACE CONTENT: a pin at the reticle with a typed label, then a photo of
+  // the current frame. The reticle fake sits on a surface at a known NUE
+  // position; the encoder fake yields a 3-byte "JPEG". Both records land in
+  // tour.json, the photo's bytes as content/<id>.jpg.
   await expect(page.getByTestId("setup-pin")).toBeEnabled();
   // A cancelled pin leaves nothing behind (M4 review, minor).
   await page.getByTestId("setup-pin").click();
@@ -774,12 +771,11 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
     /point the phone at a surface/i,
   );
 
-  // FINISH (guided-setup plan M3, DEC-N6): the zip is rebuilt in the
-  // browser from the session's bytes, the AR session ends, and the Finish
-  // SAVES it by itself at the END of step 4 (field test 2, F4; owner
-  // decision D-F4a: a save behind a button was missed). The button left
-  // saves it again (D-F4b). The save that did not go through first
-  // (async-UI rule: the failure branch).
+  // FINISH: the zip is rebuilt in the browser from the session's bytes, the
+  // AR session ends, and the Finish SAVES it by itself at the END of step 4
+  // (a save behind a button was missed). The button left saves it again
+  // (D-F4b). The save that did not go through first (async-UI rule: the
+  // failure branch).
   await page.evaluate(() => {
     /** @type {any} */ (window).__tourViewerTest.saveOutcome = false;
   });
@@ -816,7 +812,7 @@ test("the creator measures the code, finishes, and downloads a rebuilt zip that 
     ),
   ).toEqual(["download", "download"]);
   // A tour NOT on Drive keeps the other hosts' text; the Drive steps are
-  // for Drive only (Drive replace plan §3 M3, milestone review #2).
+  // for Drive only.
   await expect(page.getByTestId("replace-help-generic")).toBeVisible();
   await expect(page.getByTestId("replace-help-drive")).toBeHidden();
 
@@ -1000,15 +996,14 @@ const PLAIN_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/plain-tour.zip";
 test("a first measurement of a code the tour does not store is minted into the rebuilt zip, and re-minted by the Finish @pr", async ({
   page,
 }) => {
-  // Why this matters (QR-pose plan M3; authoring plan 2026-09-28-0953 M2c):
-  // the previous test's tour already stores its code, so since D10b its
-  // measurement keeps that pose and never reaches the mint. Creating a
+  // Why this matters: the previous test's tour already stores its code, so
+  // its measurement keeps that pose and never reaches the mint. Creating a
   // tour's FIRST code is the main authoring path, and this is the only
   // place its composed pipeline is proven: the real mint conversion, the
   // Finish-time settle that re-mints the code from the whole visit's
   // alignment, and the serializer, down to the zip's bytes. A code of
-  // another tour measured into the open one is a reference for it (scan-
-  // to-open plan §13), so the fixture's code works for the plain tour.
+  // another tour measured into the open one is a reference for it, so the
+  // fixture's code works for the plain tour.
   await page.goto("/");
   await page.getByTestId("link-input").fill(PLAIN_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -1157,7 +1152,7 @@ function geoDistanceM(a, b) {
   return Math.hypot(dn, de);
 }
 
-test("two new codes 20 m apart, measured in one visit, both reach the zip with one Finish (code book plan M4e)", async ({
+test("two new codes 20 m apart, measured in one visit, both reach the zip with one Finish", async ({
   page,
 }) => {
   // Two measurements, two pins, a Finish and the zip read back: longer
@@ -1252,7 +1247,7 @@ test("two new codes 20 m apart, measured in one visit, both reach the zip with o
   ).toHaveCount(2);
 });
 
-test("a later visit adds a new code beside a stored one; the stored code's level is kept byte for byte (code book plan M4e)", async ({
+test("a later visit adds a new code beside a stored one; the stored code's level is kept byte for byte", async ({
   page,
 }) => {
   // Two measurements, two pins, a Finish and the zip read back: longer
@@ -1445,8 +1440,8 @@ test("a failed finish says so with priority and can be retried; the panel shows 
   );
   await enterAr(page);
   await measureWithGpsFirst(page);
-  // Something to write, so Done runs a finish (polish round M3 review
-  // #4: a visit that changed nothing just leaves).
+  // Something to write, so Done runs a finish (a visit that changed nothing
+  // just leaves).
   await page.getByTestId("setup-pin").click();
   await page.getByTestId("pin-label").fill("Kept through a failure");
   await page.getByTestId("pin-save").click();
@@ -1750,8 +1745,8 @@ test("a visitor reads one plain sentence per state, never the debug readout (UI 
           /** @type {any} */ (window).__tourViewerTest.emitFrames(1);
         });
         // The fakes send frames but no poses, so tracking quality decays to
-        // "lost", which the placed line now reports (U1 milestone review
-        // #7); a real session keeps reporting. Re-assert it is fine.
+        // "lost", which the placed line reports; a real session keeps
+        // reporting. Re-assert it is fine.
         await forceTrackingReady(page);
         return status.getAttribute("data-state");
       },
@@ -1888,11 +1883,12 @@ test("a re-entered session places the tour again once ITS tracking is ready (rev
 test("viewer mode relocalizes against the tour's level: budgeted votes, marker, the station's photos @pr", async ({
   page,
 }) => {
-  // Why this matters (QR-pose plan M4): the COMPOSED viewer loop — the
-  // the zip-carried level resolved for the DETECTED code, the REAL vote
-  // builder writing budgeted synthetic GPS events into the real store, and
-  // the visible payoff (glue marker + the station's pin and photos). The budget is the guardrail: without it every locked frame
-  // votes and a lingering visitor pins the alignment centroid.
+  // Why this matters: the COMPOSED viewer loop - the the zip-carried level
+  // resolved for the DETECTED code, the REAL vote builder writing budgeted
+  // synthetic GPS events into the real store, and the visible payoff (glue
+  // marker + the station's pin and photos). The budget is the guardrail:
+  // without it every locked frame votes and a lingering visitor pins the
+  // alignment centroid.
   const ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
   // three REFUSES a child that is not an Object3D, leaving only this
   // console error, so a pin label that never reached the scene graph left
@@ -2210,10 +2206,10 @@ test("without fakes the button reports AR unsupported instead of breaking the pa
 test("the setup remembers the step the creator reached, per hosted link (M6)", async ({
   page,
 }) => {
-  // Why this matters (guided-setup plan §2.7): a reload after the AR
-  // session, or a return from the print dialog, used to land on step 1
-  // with the link gone. The reached step is keyed by the hosted url, so a
-  // different tour starts at step 2 as before.
+  // Why this matters: a reload after the AR session, or a return from the
+  // print dialog, used to land on step 1 with the link gone. The reached
+  // step is keyed by the hosted url, so a different tour starts at step 2
+  // as before.
   const ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
   await page.goto("/");
   await page.getByTestId("link-input").fill(ARCHIVE);
@@ -2266,7 +2262,7 @@ test("a refused AR entry explains itself on the page, with no session to explain
   // toContainText read textContent and pass happily for an element inside a
   // collapsed <details>. The first version of this spec did exactly that
   // and would have passed while the message was invisible - the message
-  // this whole rule exists to keep on screen (M3 milestone review #2).
+  // this whole rule exists to keep on screen.
   await expect(page.getByTestId("setup-status")).toBeVisible();
   await expect(page.getByTestId("setup-status")).toContainText(
     /side length in centimetres/i,
@@ -2284,11 +2280,10 @@ test("a refused AR entry explains itself on the page, with no session to explain
 test("step 4 opens the tour its printed code names, and stays on step 4", async ({
   page,
 }) => {
-  // Why this matters (scan-to-open plan §2, owner decision): a creator
-  // walks to the poster with their phone, which has no tour open - the
-  // reached step is remembered per device. The printed code carries the
-  // tour's link, so reading it is enough; the paste form it replaced made
-  // them send themselves the link first.
+  // Why this matters: a creator walks to the poster with their phone, which
+  // has no tour open - the reached step is remembered per device. The
+  // printed code carries the tour's link, so reading it is enough; the
+  // paste form it replaced made them send themselves the link first.
   //
   // The trap this pins (M3 review #1): the open runs step 1's path, whose
   // default is "a tour opened, go to step 2" - which would collapse the
@@ -2322,10 +2317,10 @@ test("step 4 opens the tour its printed code names, and stays on step 4", async 
 test("a code whose tour cannot be opened says why, and one that names no tour says so", async ({
   page,
 }) => {
-  // Why this matters (plan §9 #5, #9): the panel is the only thing a
-  // creator at the poster can read (the error box is outside the AR
-  // overlay). A file not hosted yet is retried while the code stays in
-  // view; a code of some other kind is told apart from a broken tour.
+  // Why this matters: the panel is the only thing a creator at the poster
+  // can read (the error box is outside the AR overlay). A file not hosted
+  // yet is retried while the code stays in view; a code of some other kind
+  // is told apart from a broken tour.
   await page.goto("/");
   await enterAr(page);
   const missing = `https://gps.csutil.com/tour/?qr=${encodeURIComponent(
@@ -2386,12 +2381,12 @@ test("the print step builds a real PDF of numbered codes", async ({ page }) => {
   // itself when a budget on the path changes, and says "known slow" in one
   // word (PR #453 review).
   test.slow();
-  // Why this matters (second testing session, §4). The browser's print
-  // dialog owns the paper and a "fit to page" toggle that silently
-  // rescales, and a rescaled code measures the world wrong without ever
-  // failing. This drives the WHOLE path in a browser - the real payload
-  // builder once per poster, the real QR encoder, the hand-written PDF
-  // writer - and reads the produced bytes back in node.
+  // Why this matters: the browser's print dialog owns the paper and a "fit
+  // to page" toggle that silently rescales, and a rescaled code measures
+  // the world wrong without ever failing. This drives the WHOLE path in a
+  // browser - the real payload builder once per poster, the real QR
+  // encoder, the hand-written PDF writer - and reads the produced bytes
+  // back in node.
   //
   // Each poster must carry its OWN payload: two posters with the same
   // printed text are one code as far as the level lookup is concerned, so
@@ -2482,13 +2477,13 @@ test("the print step builds a real PDF of numbered codes", async ({ page }) => {
 test("a failed open puts the page back to having no tour, not to showing the old one", async ({
   page,
 }) => {
-  // Why this matters (M3 milestone review #3). Step 2 shows the tour link
-  // instead of asking for it, and step 4 stops offering to open a tour -
-  // both correct WHILE a tour is open. Nothing used to put either back, so
-  // after one successful open the page claimed a tour link for a tour it no
-  // longer had, for the rest of its life: printing before hosting became a
-  // one-shot per page load, and a creator whose second link failed had no
-  // field to correct it in without reloading.
+  // Why this matters: Step 2 shows the tour link instead of asking for it,
+  // and step 4 stops offering to open a tour - both correct WHILE a tour is
+  // open. Nothing used to put either back, so after one successful open the
+  // page claimed a tour link for a tour it no longer had, for the rest of
+  // its life: printing before hosting became a one-shot per page load, and
+  // a creator whose second link failed had no field to correct it in
+  // without reloading.
   await page.goto("/");
   await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -2531,12 +2526,12 @@ test("the PDF button shows it is working, says when nothing was saved, and conti
   // state to be ASSERTED, on both outcomes, and the PDF build is the
   // slowest thing the panel does - fifty QR encodes on one thread.
   //
-  // The numbering half is the sharper point (M4 milestone review #1): the
-  // PDF used to number 1..N and ignore the code-number field, so an author
-  // who printed code 2 from the page and also downloaded a 3-poster PDF
-  // ended up with two sheets carrying byte-identical text. Two posters
-  // with the same printed text are ONE code to the level lookup, and
-  // hanging them in two places gives one of the two positions at random.
+  // The numbering half is the sharper point: the PDF used to number 1..N
+  // and ignore the code-number field, so an author who printed code 2 from
+  // the page and also downloaded a 3-poster PDF ended up with two sheets
+  // carrying byte-identical text. Two posters with the same printed text
+  // are ONE code to the level lookup, and hanging them in two places gives
+  // one of the two positions at random.
   await page.goto("/");
   await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -2684,7 +2679,7 @@ test("a crash does not lose the walk: placed content survives a reload and lands
   expect(labels).toContain("The old gate");
 });
 
-test("Done says Saving… while the zip is written, and a tap on it then leaves AR while the save carries on (polish round M3 review #1, #11)", async ({
+test("Done says Saving… while the zip is written, and a tap on it then leaves AR while the save carries on", async ({
   page,
 }) => {
   // Why: the finish reads the whole hosted zip first, which can take
@@ -2729,7 +2724,7 @@ test("Done says Saving… while the zip is written, and a tap on it then leaves 
   });
 });
 
-test("Done on a visit that only measured the stored code leaves AR without writing the tour again (polish round M3 review #4)", async ({
+test("Done on a visit that only measured the stored code leaves AR without writing the tour again", async ({
   page,
 }) => {
   // Why: codes are measured on sight, and "a session with a code in
@@ -3286,9 +3281,9 @@ test("a measurement alone survives a crash - the draft is not deleted for having
   // judged "spent" and DELETED, sending the creator back to the wall.
   //
   // The tour must store no pose for the code: re-measuring a code the
-  // hosted zip already stores keeps that pose (authoring plan
-  // 2026-09-28-0953 D10b), so such a draft holds exactly what the hosted
-  // zip holds - it IS spent, and nothing is lost by deleting it.
+  // hosted zip already stores keeps that pose, so such a draft holds
+  // exactly what the hosted zip holds - it IS spent, and nothing is lost by
+  // deleting it.
   await page.goto("/?nocache=1");
   await page.getByTestId("link-input").fill(PLAIN_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -3454,8 +3449,7 @@ async function measureAndFinish(page, url) {
     },
   );
   await measureTheCode(page);
-  // Something to write: Done on a visit that changed nothing just leaves
-  // (polish round M3 review #4).
+  // Something to write: Done on a visit that changed nothing just leaves.
   await page.getByTestId("setup-pin").click();
   await page.getByTestId("pin-label").fill("Drive pin");
   await page.getByTestId("pin-save").click();
@@ -3469,12 +3463,12 @@ async function measureAndFinish(page, url) {
 test("a Drive tour saves the zip under the Drive file's name, with the Drive steps - even on a phone that could share", async ({
   page,
 }) => {
-  // Why this matters (Drive replace plan §2): on a phone the only way to put
-  // the rebuilt zip in place of a Drive file is the Drive WEBSITE's upload,
-  // which needs the zip in Downloads (so: save, never share) and offers
-  // "Replace existing file" only for the SAME name - which a Drive link does
-  // not carry, so it comes from the host's content-disposition. The fake
-  // records WHICH seam ran, so a share here would fail the test (§5 #4).
+  // Why this matters: on a phone the only way to put the rebuilt zip in
+  // place of a Drive file is the Drive WEBSITE's upload, which needs the
+  // zip in Downloads (so: save, never share) and offers "Replace existing
+  // file" only for the SAME name - which a Drive link does not carry, so it
+  // comes from the host's content-disposition. The fake records WHICH seam
+  // ran, so a share here would fail the test.
   await installTourViewerArFakes(page, {
     shareRoute: true,
     saveOutcome: false,
@@ -3531,8 +3525,8 @@ test("a Drive tour saves the zip under the Drive file's name, with the Drive ste
 test("a Drive tour whose host sends no name asks the creator to check it", async ({
   page,
 }) => {
-  // Plan §4: without the header the page can only guess the name from the
-  // link (tour.zip) - so the steps say to check the Drive file carries it,
+  // Without the header the page can only guess the name from the link
+  // (tour.zip) - so the steps say to check the Drive file carries it,
   // instead of risking a silent second copy.
   await measureAndFinish(page, DRIVE_ARCHIVE_UNNAMED);
   await expect(page.getByTestId("finish-status")).toContainText(
@@ -3571,17 +3565,16 @@ test("a delivered Finish asks once whether the file was uploaded, and a yes is n
 test("an opted-in authoring session is recorded across the finish and saved as its own zip, never inside the tour zip", async ({
   page,
 }) => {
-  // Why this matters (authoring recording plan 2026-09-28-0953, M1a): the
-  // owner's troubleshooting loop is "record the authoring, hand over the
-  // zip, replay it". This drives the composed page end to end - the real
-  // store with the recording's backend and gate, the real OPFS in the
-  // browser, the real creator setup dispatching its log actions - and
-  // reads the saved zip back in node. Three things it proves no unit test
-  // can: the switch, the marker and Save are wired to the recording that
-  // runs; the Finish (tapped inside AR, ending it) and the exit's reset
-  // after it are in the SAME numbered stream; and the tour zip the creator
-  // publishes carries no recording (the visitor's geo join would replay
-  // any `actions/` it found there).
+  // Why this matters: the troubleshooting loop is "record the authoring,
+  // hand over the zip, replay it". This drives the composed page end to end
+  // - the real store with the recording's backend and gate, the real OPFS
+  // in the browser, the real creator setup dispatching its log actions -
+  // and reads the saved zip back in node. Three things it proves no unit
+  // test can: the switch, the marker and Save are wired to the recording
+  // that runs; the Finish (tapped inside AR, ending it) and the exit's
+  // reset after it are in the SAME numbered stream; and the tour zip the
+  // creator publishes carries no recording (the visitor's geo join would
+  // replay any `actions/` it found there).
   await page.goto("/?nocache=1&debug=1");
   await page.getByTestId("link-input").fill(RANGES_ARCHIVE);
   await page.getByTestId("open-button").click();
@@ -3716,9 +3709,8 @@ test("an opted-in authoring session is recorded across the finish and saved as i
   expect(back[0]).toBeCloseTo(3, 6);
   expect(back[1]).toBeCloseTo(400.5, 6);
   expect(back[2]).toBeCloseTo(-2, 6);
-  // The visit the finish ended was settled first (authoring plan
-  // 2026-09-28-0953 M2c), and the settle is in the recording: the zip
-  // carries its geo, not the tap's.
+  // The visit the finish ended was settled first, and the settle is in the
+  // recording: the zip carries its geo, not the tap's.
   expect(types.indexOf("tourAuthoring/settled")).toBeGreaterThan(
     types.indexOf("tourAuthoring/objectPlaced"),
   );
@@ -3752,15 +3744,15 @@ test("the troubleshooting recording is offered to a creator only with ?debug=1 (
 test("a recording whose tab was killed is offered on the next open, saved from its own actions, and not offered again", async ({
   page,
 }) => {
-  // Why this matters (authoring recording plan 2026-09-28-0953, M1b): the
-  // recording of a field session that went wrong is most likely one whose
-  // tab the phone killed, and only this offer brings it back. The reload is
-  // the kill: nothing was saved, the folder holds the actions alone (no
-  // session.json), and the page that held its lock is gone. Proves on the
-  // real OPFS and Web Locks what no unit test can: the lock of a dead page
-  // is released, the new page finds the folder, rebuilds session.json from
-  // the recorded fixes, hands the zip over through the same seam, and the
-  // saved marker keeps it from being offered a second time.
+  // Why this matters: the recording of a field session that went wrong is
+  // most likely one whose tab the phone killed, and only this offer brings
+  // it back. The reload is the kill: nothing was saved, the folder holds
+  // the actions alone (no session.json), and the page that held its lock is
+  // gone. Proves on the real OPFS and Web Locks what no unit test can: the
+  // lock of a dead page is released, the new page finds the folder,
+  // rebuilds session.json from the recorded fixes, hands the zip over
+  // through the same seam, and the saved marker keeps it from being offered
+  // a second time.
   await page.goto("/?nocache=1&debug=1");
   await openMeasureStep(page);
   await expect(page.getByTestId("recording-block")).toHaveAttribute(
@@ -3840,13 +3832,12 @@ test("a recording whose tab was killed is offered on the next open, saved from i
 test("a visitor records only with ?debug=1 and the switch: the scan lock, its votes and the placement land in a tour-viewing zip", async ({
   page,
 }) => {
-  // Why this matters (authoring recording plan 2026-09-28-0953, M1b): a
-  // viewer session that placed the tour wrongly is the other half of the
-  // owner's troubleshooting loop. Proves through the composed page: a
-  // visitor without ?debug=1 sees no switch at all (nothing changes for
-  // visitors); with it, the same switch and privacy line as the creator's,
-  // and the recording holds the viewer's own log actions - which lock cast
-  // which votes, and which station's content was drawn - tagged
+  // Why this matters: a viewer session that placed the tour wrongly is the
+  // other half of the troubleshooting loop. Proves through the composed
+  // page: a visitor without ?debug=1 sees no switch at all (nothing changes
+  // for visitors); with it, the same switch and privacy line as the
+  // creator's, and the recording holds the viewer's own log actions - which
+  // lock cast which votes, and which station's content was drawn - tagged
   // tour-viewing for the Recorder's replay.
   const ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
   await openAsVisitor(page, ARCHIVE);
@@ -3974,8 +3965,7 @@ test("a visitor records only with ?debug=1 and the switch: the scan lock, its vo
 test("a code hung far from its saved spot is ignored after a minute of walking: the gate passes, the line says so, the tour follows GPS (D20, M5c)", async ({
   page,
 }) => {
-  // Why this matters (authoring plan 2026-09-28-0953 §3.6, §7j #4; owner
-  // decision 2026-10-02): a poster re-hung 40 m from its saved spot pins the
+  // Why this matters: a poster re-hung 40 m from its saved spot pins the
   // whole tour 40 m off while its votes hold. The viewer must notice it on
   // the visitor's own GPS, take the votes back so the tour follows GPS, and
   // tell the visitor in one plain sentence - never "Relocalized", never

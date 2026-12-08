@@ -7,14 +7,14 @@ import { E2E_QR_TEXT } from "./qr-fixture.mjs";
 /**
  * Why these tests matter: in a WebXR DOM overlay `#ar-root` IS the screen,
  * and nothing in it can be scrolled into view by a creator holding a phone
- * at a poster. A test on a phone found the print-size offer's
- * buttons below the bottom edge: the framework's AR canvas (window-sized,
- * inserted as `#ar-root`'s first child) sat in the page flow and pushed the
- * whole panel down a screen height. No test saw it because the AR fakes
- * inserted no canvas and nothing measured the overlay (TourViewer
- * scan-to-open plan §1, §5 #6). Every control the creator can see must lie
- * within one screen height of the overlay's top, in the tallest state the
- * panel reaches (the offer, the live readout, `?debug=1`), on small phones.
+ * at a poster. A test on a phone found the print-size offer's buttons below
+ * the bottom edge: the framework's AR canvas (window-sized, inserted as
+ * `#ar-root`'s first child) sat in the page flow and pushed the whole panel
+ * down a screen height. No test saw it because the AR fakes inserted no
+ * canvas and nothing measured the overlay. Every control the creator can
+ * see must lie within one screen height of the overlay's top, in the
+ * tallest state the panel reaches (the offer, the live readout,
+ * `?debug=1`), on small phones.
  */
 
 const RANGES_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
@@ -70,8 +70,7 @@ for (const viewport of PHONES) {
       await page.getByTestId("station-measure").click();
     }
     // The troubleshooting recording's marker is one more line inside the
-    // overlay (authoring recording plan 2026-09-28-0953, M1a) - part of the
-    // tallest state the panel reaches.
+    // overlay - part of the tallest state the panel reaches.
     await page.getByTestId("record-session").check();
     await expect(page.getByTestId("enter-ar")).toBeEnabled({ timeout: 10000 });
     await page.getByTestId("enter-ar").click();
@@ -104,9 +103,9 @@ for (const viewport of PHONES) {
   test(`every AR panel control fits a ${viewport.width}x${viewport.height} screen, with the longest scan-to-open note`, async ({
     page,
   }) => {
-    // Scan-to-open plan §9 #14: with no tour open the panel carries the
-    // code's status line, whose longest form is a file not hosted yet -
-    // one more line of text above the controls on a small phone.
+    // With no tour open the panel carries the code's status line, whose
+    // longest form is a file not hosted yet - one more line of text above
+    // the controls on a small phone.
     await page.setViewportSize(viewport);
     await installTourViewerArFakes(page);
     await page.goto("/?debug=1");
@@ -142,11 +141,11 @@ for (const viewport of PHONES) {
   test(`every AR panel control fits a ${viewport.width}x${viewport.height} screen, with an object selected by a tap`, async ({
     page,
   }) => {
-    // The editing state (authoring plan 2026-09-28-0953 M4; review #4): a
-    // hosted tour reopened, its stored code measured again, and the hosted
-    // pin selected by a tap on it - the selected row's Edit / Move /
-    // Delete / Done, the placement controls and the recording marker
-    // together. The previous layout test never reached this state.
+    // The editing state: a hosted tour reopened, its stored code measured
+    // again, and the hosted pin selected by a tap on it - the selected
+    // row's Edit / Move / Delete / Done, the placement controls and the
+    // recording marker together. The previous layout test never reached
+    // this state.
     await page.setViewportSize(viewport);
     await installTourViewerArFakes(page);
     await page.goto("/?debug=1");

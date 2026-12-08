@@ -271,7 +271,7 @@
       .setup-place-row {
         display: contents;
       }
-      /* The object list (authoring plan 2026-09-28-0953 M4): one row per
+      /* The object list: one row per
          object, its words over its buttons. Over the camera in AR, so the
          text wears the status line's halo. The selected row (a tap in AR)
          is marked by weight and an accent rule, never a border (the
@@ -355,12 +355,12 @@
       #replace-help-drive {
         white-space: pre-line;
       }
-      /* Who signed the open tour, the trust warnings, the linked tours
-         (tour kit plan K1): one line each, as textContent. */
+      /* Who signed the open tour, the trust warnings, the linked tours:
+         one line each, as textContent. */
       #tour-trust {
         white-space: pre-line;
       }
-      /* The summary after Finish (authoring plan 2026-09-28-0953 M3b):
+      /* The summary after Finish:
          one row per code, its verdict, the numbers folded away, then the
          map. Written by summary-panel.ts; the map's layers are Leaflet's
          (loaded only here, on demand). */
@@ -670,12 +670,11 @@
         overflow-wrap: anywhere;
       }
 
-      /* ===== "You already have a tour?" (tour editor plan 2026-10-17-1816,
-         W1) ===== Below the stage. Which half shows follows the AR check
-         (`data-ar-state` on #enter-ar, written by ar-entry.ts): none while
-         it runs, the editor without AR, the phone's open with it. The whole
-         section waits for the check too (PR #637 review): its heading over
-         two hidden halves read as an empty box. */
+      /* ===== "You already have a tour?" ===== Below the stage. Which half
+         shows follows the AR check (`data-ar-state` on #enter-ar, written by
+         ar-entry.ts): none while it runs, the editor without AR, the phone's
+         open with it. The whole section waits for the check too: its heading
+         over two hidden halves read as an empty box. */
       .have-tour {
         display: none;
         gap: var(--space-2);
@@ -2860,8 +2859,8 @@
          design system zeroes paragraph and list margins (the L5 lesson),
          so every gap of the prototype is restated here and pinned by
          playwright-tests/visitor-walk-layout.spec.js. The walk's own
-         colours are app-local tokens (plan §6 Q2); design.css's .radar,
-         .toast and .hint classes are not used (plan §1.2). */
+         colours are app-local tokens; design.css's .radar,
+         .toast and .hint classes are not used. */
       html {
         --walk-accent: #fb923c;
         --walk-accent-ink: #1f1105;
@@ -3217,7 +3216,7 @@
         }
       }
 
-      /* The direction arrows (M3, §1.5): turned to the station, hidden
+      /* The direction arrows: turned to the station, hidden
          without an angle (walk-sheet.ts setArrow). */
       .walk-arrow {
         flex: none;
@@ -3352,8 +3351,8 @@
       }
       /* The toast (the prototype's place, the framework's toast in the design
          system's toast look, restated here: design.css's .toast class is
-         not used, plan §1.2). Below the radar's top at the left; its right
-         edge clear of the radar (M3). */
+         not used). Below the radar's top at the left; its right
+         edge clear of the radar. */
       body[data-mode="visitor"][data-ar-active="true"] #walk-toast-root {
         position: fixed;
         top: calc(84px + env(safe-area-inset-top));
@@ -4330,8 +4329,7 @@
       body[data-mode="creator"][data-ar-active="true"] #setup-controls[hidden] {
         display: none;
       }
-      /* The open station (tour editor plan 2026-10-17-1816, W3 "AR
-         authoring"): one line just above the chips, in H1's dark card
+      /* The open station: one line just above the chips, in H1's dark card
          look, saying which station the creator is in. */
       body[data-mode="creator"][data-ar-active="true"] #creator-station {
         order: 5;
@@ -4544,9 +4542,9 @@
         height: 22px;
         flex: none;
       }
-      /* Step 5 on a computer (tour editor plan 2026-10-17-1816, W1): the
+      /* Step 5 on a computer: the
          #measure-desktop pointer replaces the disabled "AR not supported"
-         button, a dead end (review #9), and the AR lines that describe a
+         button, a dead end, and the AR lines that describe a
          session this device cannot start. Last in the sheet: these out-rank
          the visitor's and the HUD's rules for the same elements (stylelint
          no-descending-specificity). */
@@ -4771,7 +4769,7 @@
   </head>
   <body class="page">
     <script id="first-paint-mode">
-      // The first paint (tour editor plan 2026-10-17-1816, W1): the page's
+      // The first paint: the page's
       // CSS keys the light paper and the hidden header on body[data-mode],
       // and main.ts sets it only after its imports - until then the design
       // system's dark default, the plain header and step 5's empty card
@@ -4787,7 +4785,7 @@
     </script>
     <header>
       <h1>Tour Viewer</h1>
-      <!-- Two pages in one (guided-setup plan DEC-N1): the plain page is the
+      <!-- Two pages in one: the plain page is the
            creator's guided setup; a ?qr= launch (a scanned printed code, or
            the setup's "open as a visitor" link) is the visitor's screen.
            Everything marked .creator-only is hidden for a visitor. -->
@@ -4843,7 +4841,7 @@
           data-testid="visitor-subline"
           hidden
         ></p>
-        <!-- The tour's description (tour editor plan W2), when it has one. -->
+        <!-- The tour's description, when it has one. -->
         <p
           id="visitor-description"
           class="visitor-description"
@@ -6148,7 +6146,7 @@
                 </p>
                 <!-- The tour file is on this phone. The picker is
                  #file-input, outside the wizard, which the visitor's advice
-                 button uses too (tour kit plan K0). -->
+                 button uses too. -->
                 <div
                   id="start-file"
                   class="step-body"
@@ -6254,13 +6252,12 @@
                     data-testid="print-url-shown"
                     hidden
                   ></div>
-                  <!-- The tour's own name (tour editor plan 2026-10-17-1816,
-                   W2), apart from the poster's title: it shows the open
-                   tour's title, and a changed one is a change of the tour
-                   (saved by the next Finish); an emptied one removes the
-                   title (tour-name-field.ts). No maxlength: it counts UTF-16
-                   units, the format counts characters - the check says
-                   when a name is too long (plan §23 #8). -->
+                  <!-- The tour's own name, apart from the poster's title: it
+                   shows the open tour's title, and a changed one is a change of
+                   the tour (saved by the next Finish); an emptied one removes
+                   the title (tour-name-field.ts). No maxlength: it counts
+                   UTF-16 units, the format counts characters - the check says
+                   when a name is too long. -->
                   <div class="field tour-name-ask" id="tour-name-ask">
                     <label for="tour-name-input">Tour name</label>
                     <p id="tour-name-hint" class="field-hint hint--dim">
@@ -6484,8 +6481,7 @@
           </ol>
           <div id="error" class="prose" role="alert" data-testid="error"></div>
           <!-- Who to ask, under a visitor's error, when the tour names a
-           contact (tour editor plan 2026-10-17-1816, W2, D15;
-           tour-contact.ts). -->
+           contact (tour-contact.ts). -->
           <p
             id="error-contact"
             class="error-contact"
@@ -6499,7 +6495,7 @@
               target="_blank"
             ></a>
           </p>
-          <!-- Both modes (tour kit plan K0): the advice's button under a "host
+          <!-- Both modes: the advice's button under a "host
            blocks browsers" error, the line naming a file-opened tour, and
            the one file picker both "open a file" buttons click. -->
           <div id="file-advice" hidden data-testid="file-advice">
@@ -6575,8 +6571,7 @@
               saved to this phone, and the last step shows how to put it in
               place.
             </p>
-            <!-- Step 5 on a device without AR (tour editor plan 2026-10-17-1816,
-             W1, review #9): shown by the CSS once the AR check says
+            <!-- Step 5 on a device without AR: shown by the CSS once the AR check says
              "unsupported", in place of the disabled button. -->
             <div
               id="measure-desktop"
@@ -6592,18 +6587,16 @@
               </p>
               <a class="btn setup-primary" href="edit.html">Open the editor</a>
             </div>
-            <!-- The troubleshooting recording (authoring recording plan
-             2026-09-28-0953, M1a). OPT-IN and page-side: the switch arms it
+            <!-- The troubleshooting recording. OPT-IN and page-side: the switch arms it
              before AR starts (it then runs for the rest of the page's
              life, and the switch locks on), and Save hands the recording
              over as its own zip - never inside the tour zip. A creator's,
-             and a visitor's only with ?debug=1 (M1b): main.ts unhides it,
+             and a visitor's only with ?debug=1: main.ts unhides it,
              so it is not .creator-only. -->
-            <!-- What the published copy carries (scan-pass plan S1, S-D10),
-             chosen BEFORE AR (UI round 1, U2, review #6: the Finish's
-             rebuild reads it, so it cannot follow the Finish), shown only
-             for a tour that carries a walk; unticked (the default, debug
-             captures plan M2, E2), Finish leaves it out. -->
+            <!-- What the published copy carries, chosen BEFORE AR (the
+             Finish's rebuild reads it, so it cannot follow the Finish), shown
+             only for a tour that carries a walk; unticked by default, Finish
+             leaves it out. -->
             <label
               class="switch"
               id="keep-scan-row"
@@ -6721,7 +6714,7 @@
                 data-testid="recording-marker"
                 hidden
               ></p>
-              <!-- The ?debug=1 QR readout (main.ts shows it; plan §66). Never for
+              <!-- The ?debug=1 QR readout (main.ts shows it). Never for
                visitors without the flag. -->
               <pre id="ar-debug" data-testid="ar-debug" hidden></pre>
               <!-- The travelling box's field log, under the readout: a
@@ -6755,9 +6748,8 @@
                   Mark
                 </button>
               </p>
-              <!-- The visitor's safety line, before the start button (tour
-               editor plan 2026-10-17-1816, W6, D13); shown on the visitor's
-               start page only (the CSS above). -->
+              <!-- The visitor's safety line, before the start button; shown on
+               the visitor's start page only (the CSS above). -->
               <p
                 id="visitor-safety"
                 class="visitor-safety"
@@ -7390,7 +7382,7 @@
                   ></ul>
                 </div>
               </section>
-              <!-- The setup panel (guided-setup plan M3). Inside #ar-root on
+              <!-- The setup panel. Inside #ar-root on
                purpose: it must stay visible while the AR session composites
                the DOM overlay. Measure (save the code's position), then
                Finish (rebuild the zip and end the session).
@@ -7425,8 +7417,7 @@
                   ></button>
                 </div>
                 <div id="setup-status" data-testid="setup-status"></div>
-                <!-- The open station in AR (tour editor plan 2026-10-17-1816,
-                 W3 "AR authoring"): which station the creator stands in,
+                <!-- The open station in AR: which station the creator stands in,
                  written by creator-stations.ts on each camera frame. -->
                 <p
                   id="creator-station"
@@ -7478,8 +7469,7 @@
                       >Undo</span
                     >
                   </button>
-                  <!-- "New station here" (owner decision D8 of the editor
-                   round-2 plan): a toggle - the next pin or photo starts a
+                  <!-- "New station here": a toggle - the next pin or photo starts a
                    station of its own, even within the automatic radius of
                    another (creator-placement.ts). aria-pressed is its armed
                    state. FIRST, on its own line above the placement row:
@@ -7650,7 +7640,7 @@
                   Finish - rebuild the zip
                 </button>
                 <!-- The tour's objects with Edit text, Move to the reticle and
-                 Delete (authoring plan 2026-09-28-0953 §3.4, M4). OUTSIDE
+                 Delete. OUTSIDE
                  #setup-controls: listing, editing and deleting need no AR,
                  so it shows on the page too. LAST in the panel: in AR every
                  line over the camera pushes the controls above it down, and
@@ -7783,10 +7773,9 @@
                   Put it online and paste the link
                 </button>
               </section>
-              <!-- The debug data the Finish left out of the tour file
-               (debug-captures plan M2, E2): saved apart on a tap, above the
-               replace steps, from the bytes the Finish read
-               (creator-debug-save.ts). -->
+              <!-- The debug data the Finish left out of the tour file: saved
+               apart on a tap, above the replace steps, from the bytes the
+               Finish read (creator-debug-save.ts). -->
               <div id="debug-save" data-testid="debug-save" hidden>
                 <p
                   id="debug-save-text"
@@ -7809,8 +7798,7 @@
                   aria-live="polite"
                 ></p>
               </div>
-              <!-- The summary after Finish (authoring plan 2026-09-28-0953 §3.3,
-               M3b): each code's verdict, then a map of the visits, the
+              <!-- The summary after Finish: each code's verdict, then a map of the visits, the
                codes with their facing lines, and the pins and photos -
                so the creator can judge whether to scan more before
                uploading. Written by summary-panel.ts. -->
@@ -7855,7 +7843,7 @@
                   same folder. GitHub: commit it over the same path. OneDrive:
                   upload with the same name and choose "Replace".
                 </p>
-                <!-- A Drive tour's steps (Drive replace plan §2): written by
+                <!-- A Drive tour's steps: written by
                  creator-setup (driveReplaceSteps), one numbered line each,
                  with the zip's own name - the Drive app and "Manage
                  versions" cannot replace a file from a phone. -->
@@ -8085,13 +8073,13 @@
           // Site data blocked: a first visit's view, at the top.
         }
       </script>
-      <!-- "You already have a tour?" (tour editor plan 2026-10-17-1816, W1):
+      <!-- "You already have a tour?":
            BELOW the map and the six steps, so the first-time story stays
            first. Which half shows follows the AR check on #enter-ar
            (have-tour.ts.md): without AR (a computer) the editor, a phone
            with AR opens a tour from this device or from its link and then
-           asks "Play it, or continue setting it up?" (plan 2026-10-15-0348,
-           round 2) - through the page's one open path (archive-open.ts). -->
+           asks "Play it, or continue setting it up?" - through the page's one
+           open path (archive-open.ts). -->
       <section
         id="have-tour"
         class="creator-only have-tour"

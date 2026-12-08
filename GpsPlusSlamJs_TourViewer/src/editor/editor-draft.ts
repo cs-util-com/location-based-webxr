@@ -34,7 +34,7 @@
  * tab holding it writes, and any other tab says it keeps no backup.
  *
  * THE SETTINGS. The tour-level settings the editor changes
- * - "needs no GPS" and, since W2 of the tour editor plan, the tour's
+ * - "needs no GPS" and the tour's
  * details (name, description, cover, contact) - are ONE record (`settings`) beside the
  * objects', by the same rules: kept while the file on disk does not carry
  * it (or a build wrote the other value, the "built but never put in place"
@@ -503,9 +503,9 @@ export interface EditorTourDraft
     fileKey: string,
     wrote?: ReadonlyMap<string, Blob>,
   ): void;
-  /** A download landed whose bytes have `fileKey` (debug-captures plan,
-   *  Q-I: the first save of a tour without an id writes one): the draft
-   *  follows the key, carrying everything - nothing is spent, and the old
+  /** A download landed whose bytes have `fileKey` (the first save of a tour
+   *  without an id writes one): the draft follows the key, carrying
+   *  everything - nothing is spent, and the old
    *  namespace keeps what it holds. A no-op for the key it has. */
   moved(fileKey: string): void;
 }
