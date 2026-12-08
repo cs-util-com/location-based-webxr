@@ -160,6 +160,7 @@ function buildRecordingActions(): ReplayAction[] {
       name: 'Ref A',
       timestamp: T0 + 3_500,
       rawGpsPoint: {
+        id: 'ref-a-gps',
         latitude: ZERO.lat + 0.00005,
         longitude: ZERO.lon + 0.00005,
         altitude: 0,
@@ -235,11 +236,9 @@ function mockLoadedRecording(actions: ReplayAction[]): void {
       hasSidecarRefPoints: false,
       hasFusedObservations: false,
       hasSessionMeta: false,
-      hasFrames: true,
-      hasDepth: false,
-      odomCoordVersion: 5,
+      migrationApplied: false,
     },
-    finalState: () => ({}) as never,
+    getFinalState: vi.fn(),
   });
 }
 
