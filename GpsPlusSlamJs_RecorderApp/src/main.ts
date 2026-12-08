@@ -170,7 +170,7 @@ import {
   replaceScreenState,
   getCurrentScreen,
 } from './ui/navigation';
-import { createRecorderStore } from './state/recorder-store';
+import { createLiveRecorderStore } from './state/live-recorder-store';
 import { createMutableStorageBackend } from './storage/mutable-storage-backend';
 import { ScenarioWrappingStorageBackend } from './storage/scenario-storage';
 import {
@@ -221,7 +221,6 @@ import { createReplayHandlers } from './replay/replay-handlers';
 import { createRefPointHandlers } from './ref-points/ref-point-handlers';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import {
-  liveStoreOptions,
   loadRecordingOptions,
   type RecordingOptions,
 } from './state/recording-options';
@@ -258,14 +257,14 @@ const liveStorage = createMutableStorageBackend(
 // resets it (`resetSlamAppState`, keep-list in state/recorder-store.ts) and
 // the views attach again on its recording counter (`followRecordings`).
 // Replay runs on a store of its own and never touches this one.
-const store = createRecorderStore({
+const store = createLiveRecorderStore({
   onWriteFailure: handleWriteFailure,
   storageBackend: liveStorage,
   // The compass and revisit alignment opt-ins are read when a recording
   // applies them, so a settings change reaches the next recording. The
   // mapping (incl. the forward-the-weight-only-with-a-prior rule) lives in
-  // `liveStoreOptions`, where it is unit-tested.
-  readCompassOptions: () => liveStoreOptions(recordingOptions),
+  // `liveStoreOptions`; the store this builds is the one the tests build.
+  readRecordingOptions: () => recordingOptions,
 });
 // A release never deletes the folder this page is recording into.
 bindRecordingActive(() => isRecordingActive(store.getState(), false));

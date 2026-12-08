@@ -177,50 +177,80 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(registry.has(late)).toBe(true);
   });
 
-  // Why: the producer's own reset (a pose jump it saw) shows only as a new
-  // segment; content of the old one must freeze, not be re-placed by maps
-  // of another frame.
-  it('freezes objects of an older segment', () => {
+  // Why: the producer's own reset (a pose jump it saw) starts a new segment
+  // without moving the raw frame, and the alignment solve keeps mapping the
+  // finished segment's pairs by its correction chained to the open one. A
+  // tile of the finished segment must follow that map on every correction
+  // of the open segment, whether it was registered before or after the
+  // reset; frozen, it would drift off the corrected path with each one.
+  it('follows the chained map for a finished segment, registered before or after a client reset', () => {
     const { group, container, registry, store } = setup();
-    const joined = placedObject(container);
-    const recent = placedObject(container, 1);
-    registry.register(joined, 15_000);
+    store.dispatch(setRevisitAlignmentEnabled(true));
+    const early = placedObject(container);
+    const late = placedObject(container);
+    const before = rawPose(early, group);
+    registry.register(early, 15_000);
     store.dispatch(revisitCorrectionReceived(DRIFT));
-    registry.register(recent, 31_000);
-    const joinedPose = rawProbes(joined, group);
-    const recentPose = rawProbes(recent, group);
-    const next = correctionOf(
-      [
-        [40_000, 0, 0, 0, 0],
-        [50_000, 0.6, 0, 0.3, 5],
-      ],
-      { segment: 1, generation: 2 }
-    );
-    store.dispatch(revisitCorrectionReceived(next));
-    expect(registry.has(joined)).toBe(false);
-    expect(registry.has(recent)).toBe(false);
-    expect(probeDistance(joinedPose, rawProbes(joined, group))).toBe(0);
-    expect(probeDistance(recentPose, rawProbes(recent, group))).toBe(0);
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    registry.register(late, 15_000);
+    const first = rawProbes(early, group);
+    expect(probeDistance(first, rawProbes(late, group))).toBeLessThan(1e-9);
+    expect(
+      poseError(oracle(store, 15_000), 15_000, before, rawPose(early, group))
+    ).toBeLessThan(1e-9);
+
+    store.dispatch(revisitCorrectionReceived(OPEN_SEGMENT_LATER));
+    for (const tile of [early, late]) {
+      expect(registry.has(tile)).toBe(true);
+      expect(
+        poseError(oracle(store, 15_000), 15_000, before, rawPose(tile, group))
+      ).toBeLessThan(1e-9);
+    }
+    expect(probeDistance(first, rawProbes(early, group))).toBeGreaterThan(0.2);
+    expect(registry.lastApplied).toMatchObject({ segment: 1, moved: 2 });
   });
 
-  // Why: an object whose t1 lies before the first node has no map in the
-  // correction; it must stay put rather than take the first node's map.
-  it('freezes an object placed before the first node', () => {
+  // Why: the segment boundary is where the newest segment's own map and the
+  // library's chained lookup meet; a tile captured exactly at the open
+  // segment's start must land where the library maps that time.
+  it('places a tile captured exactly at the segment start by the library map', () => {
     const { group, container, registry, store } = setup();
-    const object = placedObject(container);
-    registry.register(object, 5_000);
-    const before = rawProbes(object, group);
+    store.dispatch(setRevisitAlignmentEnabled(true));
     store.dispatch(revisitCorrectionReceived(DRIFT));
-    expect(registry.has(object)).toBe(false);
-    expect(probeDistance(before, rawProbes(object, group))).toBe(0);
-    // Registered while that correction is in force: not taken at all.
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    store.dispatch(revisitCorrectionReceived(OPEN_SEGMENT_LATER));
+    const tile = placedObject(container);
+    const before = rawPose(tile, group);
+    registry.register(tile, 35_000);
+    expect(
+      poseError(oracle(store, 35_000), 35_000, before, rawPose(tile, group))
+    ).toBeLessThan(1e-6);
+    expect(registry.has(tile)).toBe(true);
+  });
+
+  // Why: the library maps a pose from before the first segment by that
+  // segment's map at its start, and the alignment is solved on it; a tile
+  // captured then must sit on the same corrected path, not stay raw.
+  it('places an object from before the first segment by its map', () => {
+    const { group, container, registry, store } = setup();
+    store.dispatch(setRevisitAlignmentEnabled(true));
+    const object = placedObject(container);
+    const before = rawPose(object, group);
     registry.register(object, 5_000);
-    expect(registry.has(object)).toBe(false);
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    expect(registry.has(object)).toBe(true);
+    expect(
+      poseError(oracle(store, 5_000), 5_000, before, rawPose(object, group))
+    ).toBeLessThan(1e-9);
+    // Registered while that correction is in force: placed and held.
+    const again = placedObject(container, 1);
+    registry.register(again, 5_000);
+    expect(registry.has(again)).toBe(true);
   });
 
   // Why: the recorder writes how many objects a switch re-placed into the
   // recording; the count must be the one of that correction: every object
-  // it placed, and not one placed before its first node (that one freezes).
+  // it placed, the one from before its first node too.
   it('says how many objects the last correction re-placed', () => {
     const { container, registry, store } = setup();
     expect(registry.lastApplied).toBeNull();
@@ -231,12 +261,13 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(registry.lastApplied).toEqual({
       generation: DRIFT.generation,
       segment: DRIFT.segment,
-      moved: 2,
+      moved: 3,
     });
   });
 
-  // Why: an object that follows a newer segment is kept as it is by an
-  // older segment's correction; the recording must not count it as moved.
+  // Why: a correction of an older segment after a newer one (never sent by
+  // the feed) must leave the newer placement as it is; the recording must
+  // not count it as moved.
   it('counts no object that a correction of an older segment leaves in place', () => {
     const { container, registry, store } = setup();
     registry.register(placedObject(container), 45_000);
@@ -372,15 +403,17 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(probeDistance(beforeProbes, rawProbes(tile, group))).toBeGreaterThan(
       0.5
     );
-    // A finished segment gets no later correction: the tile is not held.
-    expect(registry.has(tile)).toBe(false);
+    // Held: the open segment's next correction moves the chained map.
+    expect(registry.has(tile)).toBe(true);
   });
 
-  // Why: a relocalization moves the raw frame under the tile. With the
-  // AR-space correction hooked in, a later revisit correction must place
-  // the tile from its raw pose AND keep the jump: before, the tile froze
-  // at the relocalization and every later drift correction passed it by.
-  it('After a relocalization, a new correction re-places a tile with the jump still applied.', () => {
+  // Why: a relocalization moves the raw frame under the tile, and the live
+  // feed starts a new segment at every frame move, so the next correction
+  // is of a new segment. With the AR-space correction hooked in, that
+  // correction must place the tile from its raw pose by the chained map AND
+  // keep the jump: before, the tile froze at the relocalization and every
+  // later drift correction passed it by.
+  it('After a relocalization, the next segment re-places a tile with the jump still applied.', () => {
     const withJump = composedScene();
     const twin = composedScene();
     for (const s of [withJump, twin]) {
@@ -389,17 +422,9 @@ describe('createRevisitCorrectionRegistry', () => {
     }
     withJump.store.dispatch(relocalizationObserved(RELOCALIZATION));
     expect(withJump.revisit.has(withJump.tile)).toBe(true);
-    const second = correctionOf(
-      [
-        [10_000, 0, 0, 0, 0],
-        [20_000, 0.2, 0, 0.1, -2],
-        [30_000, 0.5, 0, 0.2, -3],
-        [40_000, 0.9, 0.1, 0.4, -6],
-      ],
-      { generation: 2 }
-    );
+    const twinFirst = rawProbes(twin.tile, twin.group);
     for (const s of [withJump, twin]) {
-      s.store.dispatch(revisitCorrectionReceived(second));
+      s.store.dispatch(revisitCorrectionReceived(AFTER_RELOCALIZATION));
     }
     // The twin saw no relocalization: its tile holds the revisit placement
     // alone. The same placement, put through the AR-space correction from
@@ -417,10 +442,14 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(
       probeDistance(got, rawProbes(twin.tile, twin.group))
     ).toBeGreaterThan(1);
-    // And the second correction did move it, from where the first had it.
+    // And the new segment did move it, by the library's chained map.
     expect(
-      replacementError(
-        second,
+      probeDistance(twinFirst, rawProbes(twin.tile, twin.group))
+    ).toBeGreaterThan(0.05);
+    twin.store.dispatch(setRevisitAlignmentEnabled(true));
+    expect(
+      poseError(
+        oracle(twin.store, 15_000),
         15_000,
         twin.before,
         rawPose(twin.tile, twin.group)
@@ -495,9 +524,9 @@ describe('createRevisitCorrectionRegistry', () => {
   });
 
   // Why: the recording's switch note counts what a correction moved; a tile
-  // that a later segment's correction places once by its finished segment
-  // was moved by it.
-  it('counts a tile placed once by a finished segment', () => {
+  // that a later segment's correction places by its finished segment was
+  // moved by it, and stays held for the next one.
+  it('counts and holds a tile placed by a finished segment', () => {
     const { group, container } = sceneWithContainer();
     const registry = createRevisitCorrectionRegistry({ group });
     const tile = placedObject(container);
@@ -509,7 +538,7 @@ describe('createRevisitCorrectionRegistry', () => {
     registry.attach(store);
     expect(registry.lastApplied).toMatchObject({ segment: 1, moved: 1 });
     expect(probeDistance(before, rawProbes(tile, group))).toBeGreaterThan(0.5);
-    expect(registry.has(tile)).toBe(false);
+    expect(registry.has(tile)).toBe(true);
   });
 });
 
@@ -521,6 +550,38 @@ const AFTER_CLIENT_RESET = correctionOf(
   ],
   { segment: 1, generation: 2, segmentStartT: 35_000 }
 );
+
+/** A later correction of the open segment 1: the drift grew. */
+const OPEN_SEGMENT_LATER = correctionOf(
+  [
+    [40_000, 0, 0, 0, 0],
+    [50_000, 0.6, 0, 0.3, 5],
+    [60_000, 1.4, 0.1, 0.9, 11],
+  ],
+  { segment: 1, generation: 3, segmentStartT: 35_000 }
+);
+
+/** The live feed's new segment after the relocalization at 24 s. */
+const AFTER_RELOCALIZATION = correctionOf(
+  [
+    [26_000, 0, 0, 0, 0],
+    [36_000, 0.4, 0, 0.3, 2],
+  ],
+  { segment: 1, generation: 2, segmentStartT: 24_000 }
+);
+
+/** The library's own raw-frame map at `t` (the switch must be on). */
+function oracle(
+  store: { getState(): unknown },
+  t: number
+): RevisitCorrectionTransform {
+  const f = getRevisitCorrectionInRawFrameAt(
+    store.getState() as Parameters<typeof getRevisitCorrectionInRawFrameAt>[0],
+    t
+  );
+  expect(f).not.toBeNull();
+  return f!;
+}
 
 /**
  * How far `after` is from `f(t1)` applied to `before`: origin distance plus

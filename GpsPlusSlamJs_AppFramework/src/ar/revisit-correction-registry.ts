@@ -18,16 +18,19 @@
  * never accumulate.
  *
  * Segments: a correction belongs to the producer's `segment`, which starts
- * at its `segmentStartT` (else its first node). An object joins the segment
- * of the first correction that starts at or before its `t1`. A correction of
- * a newer segment that starts after `t1`, a frame move in the store (a
+ * at its `segmentStartT` (else its first node). While no frame moves, every
+ * object follows the library's chained map on every correction, whatever
+ * segment holds its `t1`: a finished segment's correction chained to the
+ * later ones, and the first segment's for a `t1` before it, as the
+ * alignment solve maps its pairs, so objects stay on the corrected path
+ * when the open segment's correction changes. A frame move in the store (a
  * segmenting action or a reference-space reset) and a store swap FREEZE
  * objects: they keep their current local transform and are unregistered,
- * because their raw `x` lives in a frame that has moved or their segment
- * has finished. An object registered after its segment finished (a client
- * reset that moved no frame) is placed once by its segment's last
- * correction and not held. A correction older than the last reset is
- * ignored (one the store still holds after a frame move).
+ * because their raw `x` lives in a frame that has moved. After a frame
+ * move, a correction of a segment from before it is ignored (one the store
+ * still holds), and an object whose `t1` lies before the first segment
+ * after it is frozen: its pose belongs to the old frame. A correction of an
+ * older segment than one already applied leaves every object as it is.
  *
  * The registry writes the local transform like the app would, so it
  * composes with the AR-space correction registry (which keeps every
@@ -103,11 +106,11 @@ export interface RevisitCorrectionRegistry {
    * Register `object` (a descendant of the group) with its current local
    * transform as its raw pose at `t1` (capture clock, ms). Registering it
    * again restarts it from its current transform. When a correction is
-   * already in force, the object is placed at once; when that correction's
-   * segment starts after `t1`, the object is placed once by the finished
-   * segment that holds `t1`, or left as it is when none does, and not
-   * registered. The `onPlaced` hook is called once either way. Throws a `TypeError` for a non-object, a `RangeError` for
-   * a `t1` that is not finite or an object not under the group.
+   * already in force, the object is placed at once; when `t1` lies before
+   * every segment since the last frame move, it is left as it is and not
+   * registered. The `onPlaced` hook is called once either way. Throws a
+   * `TypeError` for a non-object, a `RangeError` for a `t1` that is not
+   * finite or an object not under the group.
    */
   register(object: THREE.Object3D, t1: number): void;
   /** Stop re-placing `object`; it keeps its current transform. */
@@ -118,8 +121,8 @@ export interface RevisitCorrectionRegistry {
   readonly size: number;
   /**
    * The last correction applied and how many objects it placed (those it
-   * froze, and those an older segment's correction left as they are, are
-   * not counted), or null before the first. Set inside the store
+   * froze are not counted; a correction of an older segment places none),
+   * or null before the first. Set inside the store
    * listener, so it is current when the correction's dispatch returns.
    */
   readonly lastApplied: RevisitAppliedCount | null;
@@ -172,11 +175,15 @@ interface InForce {
   /**
    * The library's map for a pose at `t` (null: none, place raw). From the
    * segment's start on it is this correction's own `C(t)`, built here once;
-   * before it, `getRevisitCorrectionAt` (a finished segment, chained).
+   * before it, `getRevisitCorrectionAt` (a finished segment chained to the
+   * later ones, or the first segment's map for a `t` before it).
    */
   readonly at: (t: number) => RevisitCorrectionTransform | null;
-  /** Whether a finished segment (not older than the last reset) holds `t`. */
-  readonly finishedHolds: (t: number) => boolean;
+  /**
+   * The earliest `t1` it places: the start of the first segment since the
+   * last frame move, or no bound when the frame never moved.
+   */
+  readonly earliest: number;
 }
 
 interface Entry {
@@ -184,8 +191,6 @@ interface Entry {
   readonly position: THREE.Vector3;
   readonly quaternion: THREE.Quaternion;
   readonly scale: THREE.Vector3;
-  /** The segment it joined, or null before its first correction. */
-  segment: number | null;
   readonly onRemoved: () => void;
 }
 
@@ -205,6 +210,10 @@ function inForce(
     state.gpsData?.revisitFinishedCorrections?.[source]?.filter(
       (f) => f.segment >= minSegment
     ) ?? [];
+  const earliest =
+    minSegment === 0
+      ? Number.NEGATIVE_INFINITY
+      : Math.min(segmentStart(correction), ...finished.map(segmentStart));
   return {
     correction,
     nowInverse: rigidAt(transform, times[times.length - 1]!).invert(),
@@ -216,7 +225,7 @@ function inForce(
       t >= segmentStart(correction)
         ? transform
         : getRevisitCorrectionAt(state as LibraryState, t, source),
-    finishedHolds: (t) => finished.some((f) => segmentStart(f) <= t),
+    earliest,
   };
 }
 
@@ -336,30 +345,15 @@ export function createRevisitCorrectionRegistry(options: {
   }
 
   /**
-   * Join or freeze `entry` for `c`, then place it: `placed`, `kept` (an
-   * older correction than the one it follows leaves it as it is), `settled`
-   * (placed once by the finished segment that holds its `t1`, not held) or
-   * `frozen`. An object of an older segment whose `t1` lies in `c`'s
-   * segment joins it.
+   * Place `entry` by `c` (`placed`), or `frozen` when its `t1` lies before
+   * every segment since the last frame move.
    */
   function follow(
     object: THREE.Object3D,
     entry: Entry,
     c: InForce
-  ): 'placed' | 'kept' | 'settled' | 'frozen' {
-    const segment = c.correction.segment;
-    if (entry.segment === null || entry.segment < segment) {
-      if (entry.t1 >= c.start) {
-        entry.segment = segment;
-      } else if (entry.segment === null && c.finishedHolds(entry.t1)) {
-        place(object, entry, c);
-        return 'settled';
-      } else {
-        return 'frozen';
-      }
-    } else if (entry.segment > segment) {
-      return 'kept';
-    }
+  ): 'placed' | 'frozen' {
+    if (entry.t1 < c.earliest) return 'frozen';
     place(object, entry, c);
     return 'placed';
   }
@@ -371,6 +365,15 @@ export function createRevisitCorrectionRegistry(options: {
     // A dropped correction (a session reset) moves nothing; a reset of the
     // frame has already frozen what it concerned.
     if (correction === null || correction.segment < minSegment) return;
+    if (correction.segment < maxSeenSegment) {
+      // Never produced by the feed: the newer segment's placement stands.
+      lastApplied = {
+        generation: correction.generation,
+        segment: correction.segment,
+        moved: 0,
+      };
+      return;
+    }
     const c = inForce(correction, state, source, minSegment);
     current = c;
     maxSeenSegment = Math.max(maxSeenSegment, correction.segment);
@@ -378,9 +381,8 @@ export function createRevisitCorrectionRegistry(options: {
     let moved = 0;
     for (const [object, entry] of [...entries]) {
       try {
-        const outcome = follow(object, entry, c);
-        if (outcome === 'placed' || outcome === 'settled') moved++;
-        if (outcome === 'settled' || outcome === 'frozen') unregister(object);
+        if (follow(object, entry, c) === 'placed') moved++;
+        else unregister(object);
       } catch (error) {
         // One broken object must not keep the others from their place.
         log.error(`re-placing one object failed; frozen: ${String(error)}`);
@@ -440,15 +442,12 @@ export function createRevisitCorrectionRegistry(options: {
         position: object.position.clone(),
         quaternion: object.quaternion.clone(),
         scale: object.scale.clone(),
-        segment: null,
         onRemoved: () => unregister(object, entry),
       };
       const outcome = current === null ? null : follow(object, entry, current);
       // The raw pose the app wrote is dated too when nothing was placed.
-      if (outcome !== 'placed' && outcome !== 'settled') {
-        placedHook(object, t1);
-      }
-      if (outcome === 'frozen' || outcome === 'settled') return;
+      if (outcome !== 'placed') placedHook(object, t1);
+      if (outcome === 'frozen') return;
       entries.set(object, entry);
       object.addEventListener('removed', entry.onRemoved);
     },

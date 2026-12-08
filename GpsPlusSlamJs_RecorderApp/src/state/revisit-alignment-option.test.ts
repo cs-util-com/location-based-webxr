@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { setZeroPos } from 'gps-plus-slam-app-framework/state';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
-import { createRecorderStore } from './recorder-store';
+import { createLiveRecorderStore } from './live-recorder-store';
 import {
   DEFAULT_RECORDING_OPTIONS,
   liveStoreOptions,
@@ -15,14 +15,15 @@ import {
 
 describe('revisit alignment in the RecorderApp', () => {
   // Why: the Recorder solves its alignment on the
-  // revisit-corrected odometry by default; a store built from the default
-  // options must carry the switch on, recorded with the session.
+  // revisit-corrected odometry by default; the live store, built as the page
+  // builds it, must carry the switch on from the default options, recorded
+  // with the session, and off once the toggle is off.
   it('the default store has it on, and the toggle switches it off', () => {
     expect(DEFAULT_RECORDING_OPTIONS.revisitCorrection.alignment).toBe(true);
     let options = validateRecordingOptions({});
-    const store = createRecorderStore({
+    const store = createLiveRecorderStore({
       storageBackend: new NullStorageBackend(),
-      readCompassOptions: () => liveStoreOptions(options),
+      readRecordingOptions: () => options,
     });
     store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
     expect(store.getState().gpsData?.revisitAlignmentEnabled).toBe(true);
@@ -31,9 +32,9 @@ describe('revisit alignment in the RecorderApp', () => {
       revisitCorrection: { enabled: false, alignment: false },
     });
     expect(liveStoreOptions(options).enableRevisitAlignment).toBe(false);
-    const off = createRecorderStore({
+    const off = createLiveRecorderStore({
       storageBackend: new NullStorageBackend(),
-      readCompassOptions: () => liveStoreOptions(options),
+      readRecordingOptions: () => options,
     });
     off.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
     expect(off.getState().gpsData?.revisitAlignmentEnabled).not.toBe(true);

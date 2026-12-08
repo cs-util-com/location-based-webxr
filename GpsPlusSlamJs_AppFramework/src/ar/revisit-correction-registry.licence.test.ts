@@ -51,6 +51,8 @@ describe('createRevisitCorrectionRegistry without an active licence', () => {
     };
     expect(() => listeners.forEach((l) => l())).not.toThrow();
     expect(probeDistance(raw, rawProbes(tile, group))).toBe(0);
+    // The raw pose is still dated once, so the AR-space registry tracks it.
+    expect(placed).toEqual([15_000]);
     registry.dispose();
   });
 });

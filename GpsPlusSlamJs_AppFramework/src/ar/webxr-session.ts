@@ -230,7 +230,8 @@ export function extractResetTransformData(
  * @returns ARPose with position and orientation, or null
  */
 export function extractPoseFromViewer(
-  pose: XRViewerPose | null
+  pose: XRViewerPose | null,
+  capturedAt?: number
 ): ARPose | null {
   if (!pose) {
     return null;
@@ -243,15 +244,17 @@ export function extractPoseFromViewer(
 
   const { position, orientation } = view.transform;
 
-  return {
-    position: { x: position.x, y: position.y, z: position.z },
-    orientation: {
-      x: orientation.x,
-      y: orientation.y,
-      z: orientation.z,
-      w: orientation.w,
-    },
+  const p = { x: position.x, y: position.y, z: position.z };
+  const q = {
+    x: orientation.x,
+    y: orientation.y,
+    z: orientation.z,
+    w: orientation.w,
   };
+  // One pose object per XR frame, dated where it is built.
+  return capturedAt === undefined
+    ? { position: p, orientation: q }
+    : { position: p, orientation: q, capturedAt };
 }
 
 // ------------------------- (end test-only exports) -------------------------
@@ -1312,7 +1315,9 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
   }
 
   const pose = readViewerPose(frame, referenceSpace);
-  const arPose = extractPoseFromViewer(pose);
+  // Dated with this frame's time (capture clock), so a GPS fix paired with
+  // it records when the pose was read; one object per frame.
+  const arPose = extractPoseFromViewer(pose, performance.timeOrigin + time);
 
   // Update tracking state manager
   updateTrackingState(arPose);
@@ -1320,12 +1325,8 @@ function onXRFrame(time: number, frame: XRFrame | undefined): void {
   runFrameCallbacks(time, frame, referenceSpace, pose);
 
   if (arPose) {
-    // Store the latest pose for getCurrentArPose(), dated with this frame's
-    // time so a GPS fix paired with it records when the pose was read.
-    activeSession.latestArPose = {
-      ...arPose,
-      capturedAt: performance.timeOrigin + time,
-    };
+    // Store the latest pose for getCurrentArPose().
+    activeSession.latestArPose = arPose;
   }
 
   updateCameraTexture(renderer, pose);

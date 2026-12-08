@@ -90,10 +90,14 @@
   - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
     (re-places registered scene objects from the store's correction; frozen
     by a frame move; `lastApplied` counts the objects the last correction
-    re-placed), `selectRevisitCorrection`. Each object is placed by the
-    correction of the segment its time falls in, a finished segment chained
-    to the later ones; an `onPlaced(object, t1)` hook runs once per write, so
-    an AR-space registry can re-apply a relocalization jump on top.
+    re-placed), `selectRevisitCorrection`. While no frame moves, every
+    object is placed on every correction by the library's map at its time
+    (`getRevisitCorrectionAt`): the open segment's own correction, a
+    finished segment's chained to the later ones, so objects of finished
+    segments follow each correction of the open one. It follows
+    corrections whatever the alignment switch. An `onPlaced(object, t1)`
+    hook runs once per write, so an AR-space registry can re-apply a
+    relocalization jump on top.
   - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
     worker file.
   - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
