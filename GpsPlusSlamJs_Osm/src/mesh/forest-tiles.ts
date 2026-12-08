@@ -52,7 +52,7 @@ import {
 } from "./forest-tile-pack.js";
 import { stableRotationY, unit } from "./stable-jitter.js";
 import {
-  ROW_MAPPED_TREE_CLEAR_M,
+  nearMappedTree,
   cosmeticTreeSource,
   insideByParity,
   orchardGridSpots,
@@ -275,10 +275,11 @@ export function forestTilesAround(centre: LatLng, radiusM: number): string[] {
   );
   const found: { key: string; d: number }[] = [];
   for (let y = north; y <= south; y++) {
+    // The polar cut depends on the row alone, so it is tested once per row.
+    if (Math.abs((rowLat(y) + rowLat(y + 1)) / 2) > FOREST_MAX_LAT) continue;
     for (let dx = -spanX; dx <= spanX; dx++) {
       const x = (((own.x + dx) % TILES) + TILES) % TILES;
       const b = boundsOf({ x, y });
-      if (Math.abs(centreOf(b).lat) > FOREST_MAX_LAT) continue;
       const d = distanceToBox(frame, centre, b);
       if (d <= radiusM) found.push({ key: `${FOREST_TILE_ZOOM}/${x}/${y}`, d });
     }
@@ -357,6 +358,13 @@ export function forestTileTransform(
  * The cache key of a tile: the tile key, every generation option (defaults
  * spelt out) and the load generation of each covering fetch cell (`-` for a
  * cell not loaded), so a changed option or a reloaded cell misses the cache.
+ *
+ * ONLY AN `ok` TILE MAY BE CACHED UNDER IT. The terrain window and the
+ * ground sampler are not in the key: an `outside-window` answer must be asked
+ * again when the window moves (it would otherwise pin the tile empty for
+ * good), and a newer terrain is applied with `reheightForestTile`, not by a
+ * cache miss. A `not-ready` answer is never cached either; its missing cell
+ * changes the key when it loads.
  */
 export function forestTileCacheKey(
   key: string,
@@ -575,14 +583,7 @@ function rowSpots(
 ): { at: LatLng; key: string }[] {
   const out: { at: LatLng; key: string }[] = [];
   for (const spot of treeRowSpots(geometry, key, opts.rowSpacingM)) {
-    if (!area.owns(spot.at)) continue;
-    // Measured in a frame anchored at the row tree, so no tile frame decides.
-    const local = enuFrameAt(spot.at);
-    const near = mapped.some((t) => {
-      const p = local.toEnu(t);
-      return Math.hypot(p.x, p.y) <= ROW_MAPPED_TREE_CLEAR_M;
-    });
-    if (!near) out.push(spot);
+    if (area.owns(spot.at) && !nearMappedTree(mapped, spot.at)) out.push(spot);
   }
   return out;
 }

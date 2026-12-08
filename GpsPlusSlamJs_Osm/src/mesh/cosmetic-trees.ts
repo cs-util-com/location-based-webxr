@@ -37,7 +37,7 @@ import {
   planarRings,
   polygonsOf,
   resolvedLeafClass,
-  ROW_MAPPED_TREE_CLEAR_M,
+  nearMappedTree,
   treeExclusion,
   treeRowSpots,
   woodGridSpots,
@@ -150,7 +150,7 @@ export function buildCosmeticTrees(
   });
   const mapped = all
     .filter(isTree)
-    .flatMap((f) => (f.type === "node" ? [frame.toEnu(f.position)] : []));
+    .flatMap((f) => (f.type === "node" ? [f.position] : []));
 
   // APPENDED ONE BY ONE, never `push(...list)`: a spread passes one
   // argument per element and throws `RangeError: Maximum call stack size
@@ -163,9 +163,7 @@ export function buildCosmeticTrees(
     const found =
       source.source === "tree_row"
         ? rowCandidates(source, geometry.geometry, window, (at) =>
-            mapped.some(
-              (t) => distance(t, frame.toEnu(at)) <= ROW_MAPPED_TREE_CLEAR_M,
-            ),
+            nearMappedTree(mapped, at),
           )
         : areaCandidates(source, geometry.geometry, {
             window,
@@ -242,13 +240,13 @@ function rowCandidates(
   { feature, key }: Source,
   geometry: OsmGeometry,
   window: Bbox,
-  nearMappedTree: (at: LatLng) => boolean,
+  nearMapped: (at: LatLng) => boolean,
 ): Candidate[] {
   const cls = treeClass(feature.tags);
   const out: Candidate[] = [];
   for (const position of treeRowSpots(geometry, key, TREE_ROW_SPACING_M)) {
     if (!inWindow(window, position.at)) continue;
-    if (nearMappedTree(position.at)) continue;
+    if (nearMapped(position.at)) continue;
     out.push({
       key: position.key,
       feature: key,
@@ -343,10 +341,6 @@ function inWindow(window: Bbox, p: LatLng): boolean {
     p.lng >= window.west &&
     p.lng <= window.east
   );
-}
-
-function distance(a: EnuPoint, b: EnuPoint): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 function variantOf(cls: Pick<TreeClass, "leafType">): TreeVariant {

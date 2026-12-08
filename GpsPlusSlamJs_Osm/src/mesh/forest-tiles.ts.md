@@ -27,7 +27,11 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   `frame`; `xScale = cos(frameLat) / cos(tileLat)`.
 - `forestTileCacheKey(key, options, generations) → string`: the key, every
   option (defaults spelt out) and the generation of each covering cell (`-`
-  when absent).
+  when absent). Only an `ok` tile may be cached under it: the terrain window
+  and `heightAt` are not in the key, so an `outside-window` answer is asked
+  again when the window moves, and a newer terrain is applied with
+  `reheightForestTile`. A `not-ready` answer heals itself (its missing cell
+  changes the key when it loads) but is not cached either.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
     order, repeats allowed), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
@@ -77,25 +81,30 @@ InventedForestTree[]`: the trees an area owns, before packing (what a tile
 
 ## Benchmark
 
-`forest-tiles.bench.ts` (`pnpm run bench src/mesh/forest-tiles.bench.ts
---reporter=verbose`), Windows dev box with other jobs running, mean ms of 20
-iterations. Budget: a fully wooded tile under 30 ms.
+`forest-tiles.bench.ts` measures it; run `pnpm run bench
+src/mesh/forest-tiles.bench.ts --reporter=verbose` to re-measure (times are
+local, so none are recorded here). The budget: a fully wooded tile under
+30 ms on a desktop, so a phone at about five times stays near 150 ms, the
+longest a mesh or terrain job may wait behind a tile in the worker.
 
-- One zoom-16 tile at 50 deg N, covered by a mixed wood with a track and ten
-  houses: 30/ha 451 trees 2.3 ms; 60/ha 917 trees (14.7 KB) 6.0 ms; 120/ha
-  1,820 trees 11.0 ms.
-- The same tile covered by an orchard: 6 m 4,222 trees (67.6 KB) 20.2 ms; 8 m
-  2,406 trees 12.0 ms; 10 m 1,510 trees 7.0 ms.
-- The full wood at 60/ha under other tilings (`inventForestTrees` alone):
-  zoom 15 2,158 trees 9.3 ms; zoom 16 917 trees 4.1 ms; zoom 17 225 trees
-  1.0 ms; an H3 res-8 cell 2,639 trees 20.7 ms (owned by `latLngToCell`).
-  Per tree the Web Mercator tiles cost about 4.3-4.6 us and the H3 cell about
-  7.8 us: the H3 ownership test is the difference, and Mercator tiles nest
-  into larger tiles exactly, which H3 res-8 cells do not in res-7 parents.
-- The demo's 4.8 km window of tiles around each captured site, every tile
-  given every feature of the capture: the woodland fixture 133 tiles, 35,786
-  trees, 522 ms; the old-town fixture 141 tiles, 879 trees, 320 ms; the
-  lakeside fixture 128 tiles, 200 trees, 239 ms.
+- What the data decides (not the machine): a zoom-16 tile at 50 deg N fully
+  covered by a mixed wood holds 451, 917 and 1,820 trees at 30, 60 and
+  120/ha (917 trees are 14.7 KB); covered by an orchard, 4,222, 2,406 and
+  1,510 trees at 6, 8 and 10 m (4,222 are 67.6 KB). An orchard tile is the
+  densest source, about 4.6 times a wood tile, and its time scales with its
+  trees.
+- At the time of writing the wood tile at 60/ha took about a fifth of the
+  budget and the 6 m orchard tile about two thirds.
+- Tiling, measured once on the same wood: per tree an H3 res-8 cell owned
+  by `latLngToCell` costs about 1.7 times a Web Mercator tile (the H3
+  ownership test is the difference), and Mercator tiles nest exactly into
+  larger tiles, which res-8 cells do not into res-7 parents. A 1.7 times gap
+  is unlikely to reverse.
+- This rests on one latitude (50 deg N) and one wood shape. A Mercator
+  tile's ground area scales with cos(lat) squared, so a tile at 20 deg N
+  holds about 2.1 times the trees of one at 50 deg N and takes about that
+  much longer; a 6 m orchard tile there would pass the budget, the case that
+  would argue for zoom 17 at low latitudes.
 
 ## Examples
 

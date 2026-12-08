@@ -37,6 +37,20 @@ import type { TreeClass } from "./trees.js";
 /** A row tree is dropped this close to a mapped tree, metres. */
 export const ROW_MAPPED_TREE_CLEAR_M = 4;
 
+/**
+ * True when a mapped tree among `mapped` stands within
+ * `ROW_MAPPED_TREE_CLEAR_M` of `at`, measured in a frame anchored at `at`,
+ * so no caller's frame decides a row tree right at the clearance (see
+ * `treeExclusion`).
+ */
+export function nearMappedTree(mapped: readonly LatLng[], at: LatLng): boolean {
+  const local = enuFrameAt(at);
+  return mapped.some((t) => {
+    const p = local.toEnu(t);
+    return Math.hypot(p.x, p.y) <= ROW_MAPPED_TREE_CLEAR_M;
+  });
+}
+
 /** Which kind of mapped feature implied an invented tree. */
 export type CosmeticTreeSource = "wood" | "orchard" | "tree_row";
 

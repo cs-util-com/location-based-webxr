@@ -14,7 +14,8 @@ places.
   `orchard` (`landuse=orchard`), `tree_row` (`natural=tree_row`), or
   undefined (nodes never are). Type `CosmeticTreeSource`.
 - `ROW_MAPPED_TREE_CLEAR_M` (4): a row tree is dropped this close to a mapped
-  `natural=tree`.
+  `natural=tree`; `nearMappedTree(mapped, at)` is that test, measured in a
+  frame anchored at `at`.
 - `TreeSpot { at, key, cell }`: one candidate; `key` is the source's feature
   key plus its cell (stable per tree), `cell` the grid cell.
 - `woodGridSpots(rings, key, densityPerM2, taken)`: one candidate per cell of
@@ -44,7 +45,8 @@ cos(row centre))` degrees wide, the tree at 0.15 + 0.7 times a hash of the
 - **Orchards and rows take their own frame** from their own first vertex (the
   unclipped outer ring's for an orchard, rows along its longest edge, jitter
   plus or minus 8 % of the spacing), for the same reason.
-- **Road distance is measured in a frame anchored at the tree**, not in
+- **Road and mapped-tree distances are measured in a frame anchored at the
+  tree**, not in
   `frame`: an equirectangular frame fixes its east scale at its origin, so two
   frames a kilometre apart disagree on a distance by about 0.02 %, and a tree
   at the clearance would stand in one tile's build and not in a neighbour's.
@@ -67,7 +69,10 @@ for (const spot of woodGridSpots(rings, "way/1", 0.006, new Set())) {
 
 ## Tests
 
-Through its two callers: `cosmetic-trees.test.ts`,
+`tree-grid.test.ts`: a tree a tenth of a millimetre either side of the road
+clearance and of the mapped-tree clearance gets the same verdict from a near
+frame and a frame 5 km north (both fail when measured in the caller's frame).
+Otherwise through its two callers: `cosmetic-trees.test.ts`,
 `cosmetic-trees.property.test.ts`, `forest-tiles.test.ts`,
 `forest-tiles.property.test.ts`, and the site tests
 `testdata/sites/site-cosmetic-trees.test.ts` (counts unchanged by the move)

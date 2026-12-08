@@ -51,7 +51,8 @@ cos(row centre))` degrees wide; the tree stands at 0.15 + 0.7 * hash of the
   Unknown leaf type becomes broadleaved; height 4.5 m jittered.
 - **Rows: every 8 m along each line, half a step in**, the whole line walked in
   a frame at its first vertex (indices do not depend on the window); a tree
-  within 4 m of a mapped `natural=tree` is dropped. Rows are NOT excluded from
+  within 4 m of a mapped `natural=tree` is dropped (`nearMappedTree`, measured
+  at the row tree). Rows are NOT excluded from
   roads or buildings (a mapped row stands along a road by definition; O1 did
   the same). A closed row (mapped as a ring) is walked along its ring.
 - **Exclusions (woods and orchards)**: inside an `excludeRings` ring, or within
