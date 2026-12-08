@@ -71,6 +71,27 @@ describe('datedFileName', () => {
       })
     );
   });
+
+  // Why: two prefixed exports in different local minutes must never collide
+  // even when the caller supplies the same base name.
+  it('differs for any two different local minutes with prefix placement', () => {
+    const minuteWall = (d: Date) =>
+      [
+        d.getFullYear(),
+        d.getMonth(),
+        d.getDate(),
+        d.getHours(),
+        d.getMinutes(),
+      ].join();
+    fc.assert(
+      fc.property(fc.string({ maxLength: 20 }), second, second, (n, a, b) => {
+        fc.pre(minuteWall(a) !== minuteWall(b));
+        expect(datedFileName(n, a, 'prefix')).not.toBe(
+          datedFileName(n, b, 'prefix')
+        );
+      })
+    );
+  });
 });
 
 /**

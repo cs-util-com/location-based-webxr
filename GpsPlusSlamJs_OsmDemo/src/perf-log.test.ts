@@ -12,8 +12,8 @@ import {
 } from "./perf-log.js";
 
 /**
- * The `?perf=1` "Copy perf log" report: what a phone tester pastes into a
- * chat so someone else can judge the woods governor without screenshots.
+ * The `?perf=1` perf log report: what a phone tester exports as a file so
+ * someone else can judge the woods governor without screenshots.
  * These pin the recorder's bounds and rules (only chained intervals are
  * frame times), the summary's numbers, and the report's privacy promise:
  * nothing of the URL but the three knobs.

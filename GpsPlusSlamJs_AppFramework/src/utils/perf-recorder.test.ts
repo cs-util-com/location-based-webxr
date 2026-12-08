@@ -33,6 +33,9 @@ function sampleInput(
   recorder.frame(16, true);
   recorder.frame(48, true);
   return {
+    title: 'Sample perf log',
+    privacyNote: 'Contains no location.',
+    format: 'sample-perf-log/1',
     nowMs: 1000,
     device: DEVICE,
     settings: {
@@ -120,6 +123,10 @@ describe('perf-recorder', () => {
     expect(report).toContain('== Summary ==');
     expect(report).toContain('== JSON ==');
     expect(reportJson(report)).toMatchObject({ format: 'globe-perf-log/1' });
+    // CRLF line endings (e.g. files saved on Windows) must parse the same as LF.
+    expect(reportJson(report.replace(/\n/g, '\r\n'))).toMatchObject({
+      format: 'globe-perf-log/1',
+    });
     expect(() => reportJson('missing marker')).toThrow();
   });
 });

@@ -305,12 +305,12 @@ export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
 }
 
 export interface PerfReportInput {
-  /** Report title line; defaults to `"OsmDemo perf log (woods governor)"`. */
-  readonly title?: string;
-  /** Privacy disclaimer line below the title. */
-  readonly privacyNote?: string;
-  /** Format identifier in the JSON block; defaults to `"osmdemo-perf-log/2"`. */
-  readonly format?: string;
+  /** Report title line (first line of the report). */
+  readonly title: string;
+  /** Privacy statement line below the title, describing what this caller filters. */
+  readonly privacyNote: string;
+  /** Format identifier in the JSON block (e.g. `"osmdemo-perf-log/2"`). */
+  readonly format: string;
   /** When the report is taken, ms from page start. */
   readonly nowMs: number;
   readonly device: PerfDevice;
@@ -339,10 +339,6 @@ export interface PerfReportInput {
   };
 }
 
-const DEFAULT_TITLE = 'OsmDemo perf log (woods governor)';
-const DEFAULT_PRIVACY_NOTE =
-  'Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform and perf knobs.';
-const DEFAULT_FORMAT = 'osmdemo-perf-log/2';
 const JSON_HEADING = '== JSON ==';
 
 /** A time to a tenth of a millisecond; null for an unknown or non-finite one. */
@@ -483,7 +479,7 @@ export function buildPerfReport(input: PerfReportInput): string {
   const summary = summarizeFrames(timeline);
   const cost = costText(now.drawCost);
   const json = {
-    format: input.format ?? DEFAULT_FORMAT,
+    format: input.format,
     nowMs: tenth(input.nowMs),
     summary: {
       frames: summary.frames,
@@ -539,8 +535,8 @@ export function buildPerfReport(input: PerfReportInput): string {
     },
   };
   return [
-    input.title ?? DEFAULT_TITLE,
-    input.privacyNote ?? DEFAULT_PRIVACY_NOTE,
+    input.title,
+    input.privacyNote,
     '',
     ...summaryLines(input, summary),
     '',

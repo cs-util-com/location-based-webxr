@@ -15,7 +15,7 @@ Pure, bounded frame-time perf recorder and report builder shared across apps (Os
   - `snapshot(): PerfTimeline`: returns immutable copies of all rings, drop counts, and running interval totals.
 - `sortedPercentile(sortedAsc, q)`: nearest-rank quantile via `percentileOfSorted`, or `undefined` when empty.
 - `summarizeFrames(timeline): FrameSummary`: computes `frames`, `retained`, `rawMeanMs`, `longGaps`, `p50Ms`, `p95Ms`, `p99Ms`, and `replayable`.
-- `buildPerfReport(input: PerfReportInput): string`: formats the multi-section report (`== Summary ==`, `== Readout ==`, `== Bursts ==`, `== Sun steps ==`, `== Device ==`, `== Settings ==`, `== JSON ==` followed by one JSON line). Optional `title`, `privacyNote`, and `format` fields let callers customise the header and schema tag.
+- `buildPerfReport(input: PerfReportInput): string`: formats the multi-section report (`== Summary ==`, `== Readout ==`, `== Bursts ==`, `== Sun steps ==`, `== Device ==`, `== Settings ==`, `== JSON ==` followed by one JSON line). Callers must supply `title`, `privacyNote`, and `format` so app-specific privacy claims and schema tags never leak across consumers.
 - `reportJson(report: string): unknown`: parses the trailing JSON line; normalises CRLF to LF; throws if the marker is missing or JSON is invalid.
 
 ## Invariants & assumptions
@@ -34,6 +34,9 @@ recorder.frame(0, false);
 recorder.drawn({ calls: 12, triangles: 3456 });
 recorder.frame(16, true);
 const report = buildPerfReport({
+  title: 'Example perf log',
+  privacyNote: 'Contains no location; only the perf knob.',
+  format: 'example-perf-log/1',
   nowMs: 1000,
   device,
   settings: { query: { perf: '1' }, governorOn: false, governor: {} },

@@ -20,7 +20,7 @@ Local-time date stamping for downloaded or shared file names. One formatter back
 
 - Local wall clock is intentional: users read downloaded filenames in their own time zone. Two opens in the same local second (or in a repeated daylight-saving hour) share a suffix stamp.
 - Only a trailing `.zip` (case-insensitive) is preserved after the suffix stamp; `.zip` earlier in the name (such as `a.zip.bak`) is treated as part of the stem.
-- Prefix placement never modifies `name`; it always prepends exactly 16 characters (`YYYY-MM-DD-HHMM-`).
+- Prefix placement never modifies `name`; it always prepends exactly 16 characters (`YYYY-MM-DD-HHMM-`). Because prefix stamps have minute granularity, callers that need sub-minute uniqueness include a short unique id in `name` (as OsmDemo does for perf logs).
 
 ## Examples
 

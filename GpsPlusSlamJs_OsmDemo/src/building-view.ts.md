@@ -760,15 +760,17 @@ field ask that raised the default was literally about zooming further out.
   the view also creates a bounded frame recorder, hands it to the woods meter
   (every frame and share change reach it), hands it each frame's draws and
   triangles right after the scene's render (`drawn`, the same capture as the
-  readout's, before the AO's renders reset the counters), and mounts a "Copy
-  perf log" button (`data-testid="perf-log-copy"`) under the readout. A
-  click builds the report from the recorder, the governor's state, whether
-  the governor may thin (`woodsAuto`, the knobs' `auto`), the readout line,
-  the last draw cost, the invented trees, the device (canvas, WebGL context)
-  and the three query knobs. Without `perfReadout` neither exists, so
-  nothing is recorded. `dispose()` removes the button.
+  readout's, before the AO's renders reset the counters), and mounts a file
+  export button (`data-testid="perf-log-export"`, "Share perf log" on a
+  coarse-pointer device with file sharing, "Download perf log" otherwise)
+  under the readout. A click builds the report from the recorder, the
+  governor's state, whether the governor may thin (`woodsAuto`, the knobs'
+  `auto`), the readout line, the last draw cost, the invented trees, the
+  device (canvas, WebGL context) and the three query knobs, and hands it off
+  as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
+  neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,
-  absence and frame time in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout"), and the copied log in the same describe.
+  absence and frame time in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout"), and the downloaded log in the same describe.
 
 ### Measuring the woods on a phone
 
@@ -776,17 +778,17 @@ Open the branch preview's OsmDemo at the place, with `&perf=1` added, drag
 and orbit for some seconds, then read the line: `frame` (smoothed
 counted-frame ms), `p95` (last 10 s), `woods N % (mode)`, the invented trees
 drawn, draws and triangles. Repeat with `&woodsauto=off` for the full woods,
-and with `&treeform=trunk` for the trunk form. After each run, tap "Copy perf
-log" and paste the text: it holds the newest 3000 frame intervals, 1000
-bursts with their draw cost and 500 share changes (it says how many older
-ones were dropped, and whether it is still whole enough to replay), the
-device and the knobs, and no location.
+and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
+log" (or "Download perf log" on desktop) to save the file: it holds the newest
+3000 frame intervals, 1000 bursts with their draw cost and 500 share changes
+(it says how many older ones were dropped, and whether it is still whole
+enough to replay), the device and the knobs, and no location.
 
 ### Measuring a sun step on a phone
 
 Open the time-of-day blend with `&perf=1` (for example with
 `&timelapse=60`, or by dragging the time slider), let the sun move for some
-seconds, then tap "Copy perf log". Its `== Sun steps ==` section splits
+seconds, then tap "Share perf log" (or "Download perf log"). Its `== Sun steps ==` section splits
 each step into the GPU wait before it (the frames still drawing) and the
 step itself, separately for sun-only steps and for steps whose visibility
 changed and rebuilt every sky table.
