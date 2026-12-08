@@ -1,6 +1,6 @@
 # No corpus site can exercise the slope rule — follow-up
 
-**Status:** filed. Surfaced by the measurement in §6.2 of
+**Status:** filed. Surfaced by the measurement in section 6.2 of
 [`2026-08-18-0659-nav-terrain-slope-vs-step-plan.md`](2026-08-18-0659-nav-terrain-slope-vs-step-plan.md).
 
 ## The gap
@@ -46,7 +46,7 @@ relief.
    property that actually matters and does not depend on any routing outcome.
 3. **Do nothing, and accept that the refusal half is guarded only synthetically.**
    Defensible: the synthetic plane does pin the arithmetic, and the risk is a
-   wrong CONSTANT rather than wrong code — which §6.2's measurement now covers
+   wrong CONSTANT rather than wrong code — which that plan's step measurement now covers
    out-of-band.
 
 Option 1 is the recommendation, and it is small: one tile, one loader, one test.

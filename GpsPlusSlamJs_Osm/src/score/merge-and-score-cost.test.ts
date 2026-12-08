@@ -191,7 +191,7 @@ describe("stage 4 — score, at real corpus density", () => {
     // local density by construction.
     //
     // Asserted as "it did the work", not as a duration — the number belongs to
-    // the machine and lives in the findings doc. What would break this is
+    // the machine. What would break this is
     // scoring silently covering nothing, which is the failure that makes every
     // timing figure meaningless.
     const index = new AffordanceIndex({ table: TABLE });

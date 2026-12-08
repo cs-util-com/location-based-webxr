@@ -86,7 +86,7 @@ radiusY?)` — `radiusY` squashes it along Y into an ellipsoid of revolution,
   no-op at best and a denormalisation at worst, and a denormalised normal shades
   wrong without changing any silhouette — an invisible defect.
 - **Every triangle is wound so its vertex order agrees with its own normal, and
-  this was WRONG from W16 until §4.** `box` and `prism` emitted every face
+  this was once WRONG.** `box` and `prism` emitted every face
   reversed, and through them so did `slabOnLegs`, `canopy`, `postWithHead` and
   `hut`'s roof slopes — which is all fifty models. The POI material is
   `FrontSide` (three's default; nothing overrides it for markers) and

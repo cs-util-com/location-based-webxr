@@ -1,9 +1,8 @@
 /**
- * What the affordance scores actually LOOK like, over the real corpus
- * (§6 step 0, DEC-R6-21).
+ * What the affordance scores actually LOOK like, over the real corpus.
  *
- * WHY THIS RUNS BEFORE ANY §6 CODE. Two questions were left open by the round-6
- * plan, and both are about MEANING rather than about a value, so neither is
+ * WHY THIS RUNS BEFORE ANY HEAT-MAP CODE. Two questions were left open, and
+ * both are about MEANING rather than about a value, so neither is
  * answerable from the armchair. **Both turned out to have answers opposite to
  * the ones the plan assumed**, which is the entire justification for doing the
  * measurement first.
@@ -146,7 +145,7 @@ function fractionAbove(sorted: number[], threshold: number): number {
 const COLOGNE = scoresFor("cologne-cathedral");
 const HEIDELBERG = scoresFor("heidelberg-altstadt");
 
-describe("the corpus score distribution (§6 step 0)", () => {
+describe("the corpus score distribution", () => {
   it("scores enough cells at both sites for the sample to mean anything", () => {
     // Guards the guard: a fixture that scored nothing would make every
     // assertion below vacuously true.

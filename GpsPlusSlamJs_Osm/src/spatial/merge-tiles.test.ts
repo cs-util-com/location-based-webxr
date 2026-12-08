@@ -145,7 +145,7 @@ describe("the winner is deterministic and order-independent", () => {
 describe("provenance survives the merge", () => {
   it("reports which tile each element came from, and when it was fetched", () => {
     // Without this, "the western half of this region is eight months old" is
-    // unanswerable — and §5.2's promise that fetchedAt is reachable from the
+    // unanswerable — and the promise that fetchedAt is reachable from the
     // public API stops holding as soon as more than one tile is involved.
     const merged = mergeTiles([
       tile("A", [way(1, { v: "old" }, 50.9)], OLD),
@@ -180,7 +180,7 @@ describe("a refetch of the SAME tile supersedes its own older copy", () => {
     //
     // Without this the merge would union a tile with its own stale copy, and a
     // demolished building could never disappear — defeating the entire point of
-    // §5.2's maxAgeMs refresh.
+    // the maxAgeMs refresh.
     const before = tile("A", [way(1, {}, 50.9), way(2, {}, 50.95)], OLD);
     const after = tile("A", [way(1, {}, 50.9)], NEW);
 

@@ -32,7 +32,7 @@ to the outer rings that contain them.
 - **Endpoint matching is exact** (see `positionsEqual` in `osm-feature.ts`).
 - **`isPointInRing` works in raw degrees.** Correct here because containment is
   purely topological — no distance or area is computed — so the degree
-  anisotropy that matters elsewhere (plan §4.5) is irrelevant. **The
+  anisotropy that matters elsewhere is irrelevant. **The
   antimeridian is not handled**; a multipolygon spanning it would need splitting
   first, and none exist at the scales this package works at.
 - **`signedRingArea` is in squared degrees and is only ever compared

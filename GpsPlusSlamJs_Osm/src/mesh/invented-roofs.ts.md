@@ -6,9 +6,7 @@ Invented roofs for the buildings the map says nothing about. The rules (who
 keeps the library volume, who is refused, the slopes, the gable share, the
 neighbourhood prior) live in [`roofscape-rules.ts`](roofscape-rules.ts.md);
 this file runs them over a whole set of footprints and turns each answer into
-a plan and a mesh. Design: the city plan
-(the city objects and roofscape into library plan,
-the invented roofscape) and the toggles plan.
+a plan and a mesh.
 
 ## Public API
 
@@ -165,7 +163,7 @@ The warm delivery more than doubles, so the globe builds with
   closure check removed it plans the gable, and the test fails; the house is
   asserted to wish for gables, so the pin cannot pass vacuously). Both
   pinned stars plan the same style and height (within 1 cm) in two frames
-  about half a kilometre apart, as the city and the obstacle index plan them.
+  about half a kilometre apart, as they are planned for the city and for the obstacle index.
 - `invented-roofs.property.test.ts`: drawn top at the planned top within the
   weld and never above it, the rise limit, two hand-written neighbourhoods
   that once failed a 0.5 mm closeness (pinned as literal houses, not as

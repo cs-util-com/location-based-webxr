@@ -18,7 +18,7 @@ import {
 /**
  * The three.js side of the city (`osm-h3/three`), moved from
  * OsmDemo's `mesh-layers.ts` when the globe became the library's second
- * consumer (globe city plan 2026-10-05-0040 §14 L5, the owner's D-K6). These
+ * consumer. These
  * pin what both apps draw: one coloured, single-sided, flat-shaded mesh per
  * building chunk carrying the shell attributes and the picking flag, one
  * instanced mesh per tree variant on shared resources, and a disposal that
@@ -218,7 +218,7 @@ describe("disposeCityObjects", () => {
   });
 });
 
-// WHY (round-4 plan 2026-10-11-0122 DEC-R4-7): the roads OsmDemo draws are
+// WHY: the roads OsmDemo draws are
 // the globe's too, so their three.js row moved here from OsmDemo's
 // `mesh-layers.ts`: white plus vertex colours (the palette is per vertex),
 // opaque (a vertex disc overlaps its quads; translucent, every junction
@@ -274,7 +274,7 @@ describe("roadObjects", () => {
   });
 });
 
-// WHY (city objects plan 2026-11-07-2315 M2a): invented trees are drawn in
+// WHY: invented trees are drawn in
 // their own instanced meshes, flagged `userData.cosmetic`, so an app can hide
 // them (OsmDemo's `woods` layer, AR) without touching the mapped trees, and
 // each mesh keeps the build's rank order, which is what a phone governor

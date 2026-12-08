@@ -465,7 +465,7 @@ describe("the roof approximation flag reaches a consumer", () => {
   });
 
   it("reports a gabled roof on an L-shape as exact, and a gambrel there as approximated", () => {
-    // BASELINE MOVED BY PLAN (M2 of the skeleton-roof plan, 2026-11-07): the
+    // BASELINE MOVED (the skeleton roof, 2026-11-07): the
     // L used to get the bounding rectangle's ridge, approximately placed. The
     // skeleton now gives it its real ridges with gables at both wing ends, so
     // it is the tagged shape and says so. A gambrel has no bent cross-section

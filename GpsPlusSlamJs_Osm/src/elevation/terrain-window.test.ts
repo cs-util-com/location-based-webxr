@@ -12,8 +12,8 @@ const EXTENT_M = 2400;
 
 describe("terrainWindowFor", () => {
   it("puts the grid in the SCENE's frame, not the user's", () => {
-    // WHY THIS TEST MATTERS. This is the regression guard for the defect §5A
-    // left behind: the buildings were moved into the fixed frame while the
+    // WHY THIS TEST MATTERS. This is the regression guard for a past defect:
+    // the buildings were moved into the fixed frame while the
     // heightfield was still sampled in a frame anchored on the user, so the
     // ground slid under the city by the step distance on every step. Nothing
     // detected it, because the walk test asserts on the frame origin that is

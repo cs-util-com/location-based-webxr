@@ -1,7 +1,7 @@
 # Terrain slope is not a step — plan
 
-**Status:** SHIPPED 2026-08-18. Owner decisions in §3; results, and the one
-departure from §2, in §6.
+**Status:** SHIPPED 2026-08-18. Decisions in section 3; results, and the one
+departure from section 2, in section 6.
 
 **Reported as:** the NPC in `GpsPlusSlamJs_OsmDemo` refuses every destination at
 `/osm/?clat=50.94005&clng=6.96252&cdist=58&lat=50.94016&lng=6.96243` — the
@@ -10,7 +10,7 @@ spot`, while the `walkable` heat map rates the whole area highly.
 
 Related documents:
 
-- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §7 — navigation is geometry _and_
+- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) section 7 — navigation is geometry _and_
   heat, and this defect lives entirely in the geometry half.
 - [`../src/nav/column.ts.md`](../src/nav/column.ts.md) — the column model and the
   step threshold this plan splits in two.
@@ -86,8 +86,8 @@ missing.
 
 Split the one comparison into the two questions it was conflating.
 
-> ⚠️ **§2 describes the plan as written; the shipped rule is a UNION of this
-> reading and the original absolute one.** See §6 for the case that forced it —
+> ⚠️ **Section 2 describes the plan as written; the shipped rule is a UNION of this
+> reading and the original absolute one.** See section 6 for the case that forced it —
 > a wall top and a terrace at the same height, which a decomposition-only rule
 > would have severed. Everything below still holds as the second arm.
 
@@ -116,7 +116,7 @@ search's hottest arithmetic path and this keeps it trig-free; and the error is
 bounded — real res-13 neighbours are 5.18–7.82 m apart worldwide against the
 model's 7.088 m, so the worst case is an effective gradient of 0.453 instead of
 0.5. **This paragraph claimed the error "errs permissive"; it does not** — see
-§6.2. A
+section 6.2. A
 same-cell step uses distance 0, so climbing onto a wall inside one cell is
 governed by the discontinuity rule alone — unchanged.
 
@@ -127,7 +127,7 @@ governed by the discontinuity rule alone — unchanged.
   would be, because the slope allowance never applies to the wall's own height.
 - **Water, buildings, barriers, gates, bridge passages.** All of that is
   `crossesObstacle`, which this plan does not touch.
-- **Cost and the heuristic.** Cost stays horizontal-only (owner decision, §3),
+- **Cost and the heuristic.** Cost stays horizontal-only (decided in section 3),
   so the heuristic remains a lower bound and needs no re-derivation.
 
 ---
@@ -176,7 +176,7 @@ governed by the discontinuity rule alone — unchanged.
 ## 6. Results (2026-08-18)
 
 **Shipped, and the reported case is fixed.** The same real-data reproduction as
-§1.1 — live Overpass extract, Terrarium tile 13/4254/2744, through
+section 1.1 — live Overpass extract, Terrarium tile 13/4254/2744, through
 `planRouteWithIndex` — now routes in all eight directions:
 
 ```
@@ -194,7 +194,7 @@ they were before, because that veto is `crossesObstacle` and not a height rule.
 ### What changed against the plan
 
 **The rule is a UNION of two readings, not a straight replacement** — this is the
-one substantive departure from §2 and it was forced by a case found while
+one substantive departure from section 2 and it was forced by a case found while
 re-deriving the arithmetic:
 
 > An agent on an 8 m wall top, stepping onto a terrace whose own ground is 8 m
@@ -292,11 +292,11 @@ building, a barrier, water.
 ⚠️ **An earlier draft of this paragraph read "`MAX_GROUND_GRADIENT` does not bind
 anywhere in the corpus" and called DEC-S2 under-determined. Both were wrong**, and
 they were wrong in the same way: a conclusion about individual STEPS inferred from
-a measurement of route OUTCOMES. See §6.2, which measures the steps.
+a measurement of route OUTCOMES. See section 6.2, which measures the steps.
 
 ### 6.2 Does the rail ever fire? — measured at the step, not the outcome
 
-§6.1's first draft concluded from equal route counts that the gradient limit
+Section 6.1's first draft concluded from equal route counts that the gradient limit
 never binds. **That does not follow**: a blocked step only changes an outcome when
 there is no way around it, and on open ground there almost always is. Measured
 directly instead — every res-13 cell within ~300 m of a point, each of its six
@@ -320,7 +320,7 @@ because they have relief the six shipped sites do not.
 **Three conclusions, and the third replaces DEC-S2's rationale.**
 
 - **The rail fires everywhere, including at the reported location** — 0.21 % of
-  steps at the Frankenwerft. The accurate version of §6.1's claim is the narrow
+  steps at the Frankenwerft. The accurate version of section 6.1's claim is the narrow
   one: it never changed whether a **destination** was reachable in that
   1 200-route sample, because the agent detours around the few blocked steps.
 - **It is load-bearing where cliffs exist.** A fifth to a quarter of all steps at
@@ -369,7 +369,7 @@ re-measured before being applied, and two came back worse than reported.
 - **The safety claim was scoped too widely.** "Can only add edges" is a property
   of the PREDICATE; a bounded search built on it can reach its cap sooner, and
   `planRouteWithIndex` reports a cap as `undefined`. Corrected everywhere it
-  appeared, with §6.1's 1 200-route zero-regression measurement as the empirical
+  appeared, with section 6.1's 1 200-route zero-regression measurement as the empirical
   bound.
 - **`agent-route.slope.test.ts` › "refuses a cliff" passed for the wrong reason** —
   its `undefined` came from the cap, not from a refusal, so it could not tell
@@ -385,10 +385,12 @@ re-measured before being applied, and two came back worse than reported.
 - **`column.ts.md`'s worked example still called the old signature**
   (`columnsAdjacent(foot, top, 10)`), in the very commit that changed it.
   Markdown is not type-checked, which is why the gate stayed green.
-- **§6 called the non-finite-`groundM` case a changed fixture.** It is a pure
+- **Section 6 called the non-finite-`groundM` case a changed fixture.** It is a pure
   addition — the field did not exist before — and describing it as changed made
   the diff look riskier than it is. Corrected above.
-- **The perf follow-up's headline numbers did not reproduce**, and its 14×
+- **The headline numbers of
+  [`2026-08-18-0745-column-adjacency-griddisk-cost-followup.md`](2026-08-18-0745-column-adjacency-griddisk-cost-followup.md)
+  did not reproduce**, and its 14×
   comparison was ~4× off. Re-measured over 1 200 distinct pairs and corrected in
   place, together with the end-to-end 35 % saving that actually decides whether
   the work is worth doing.
@@ -408,12 +410,12 @@ The consequence is still bounded and the constant still stands: the worst case i
 an effective gradient of `0.5 × 7.088/7.818 = 0.453`, which passes any street.
 What was wrong was the argument, not the number — a measurement taken at one
 latitude was written up as a property of the approximation. Corrected in
-`column.ts`, `column.ts.md` and §2, in place rather than by deletion, because the
+`column.ts`, `column.ts.md` and section 2, in place rather than by deletion, because the
 retracted sentence was the reason to believe the approximation was safe.
 
 ### 7.3 Left as reported
 
-- Plan §1.1 and §6's live-data reproductions are **unverifiable offline**, as the
+- The live-data reproductions of sections 1.1 and 6 are **unverifiable offline**, as the
   review notes: nothing in the repo captures the Overpass extract or the DEM tile.
   That is why the shipped guard is a synthetic plane. Accepted — capturing a
   fixture for one bug would add a multi-megabyte file to a package whose corpus

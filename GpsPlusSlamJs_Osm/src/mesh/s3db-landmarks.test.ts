@@ -160,7 +160,7 @@ describe("ridged roofs on the landmark extracts", () => {
     // non-rectangular footprint the roof reaches over courtyards and streets.
     // The extracts are trimmed to each landmark's own elements, so the worst
     // case of the census (Polizeipraesidium Muenchen relation/301240, 58 m) is
-    // not in them; this asks what remains. Swept in the findings doc at 0.25
+    // not in them; this asks what remains. Swept separately from 0.25
     // to 4 m.
     const slugs = [
       "dresden-frauenkirche",

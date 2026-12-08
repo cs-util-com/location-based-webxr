@@ -290,7 +290,7 @@ describe("site barriers", () => {
   });
 
   it("draws Heidelberg's barriers by kind at their kind's size, still obstacles", () => {
-    // WHY (city objects plan 2026-11-07-2315 M1). The kinds now carry their
+    // WHY. The kinds now carry their
     // own size and colour, so the count per kind is what the O1 lab drew from
     // this extract. Each drawn barrier keeps the height navigation indexes,
     // and the lowered fence (1.2 m) and retaining wall (1 m) stay obstacles:

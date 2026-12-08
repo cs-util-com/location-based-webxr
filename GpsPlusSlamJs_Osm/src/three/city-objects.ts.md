@@ -6,8 +6,7 @@ The city as three.js objects, behind the package's opt-in entry point
 `osm-h3/three`: building chunks as meshes, trees as instanced
 meshes, and a disposal that never frees shared resources. Moved from
 OsmDemo's `mesh-layers.ts` (its buildings and trees rows and its geometry
-wrapper) when the globe lab became the package's second consumer (globe city
-plan 2026-10-05-0040 §14 L5, the owner's D-K6). The package's core stays
+wrapper) when the globe lab became the package's second consumer. The package's core stays
 three-free; three.js is an optional peer, loaded only by this entry.
 
 ## Public API
@@ -32,8 +31,7 @@ three-free; three.js is an optional peer, loaded only by this entry.
   two levels by distance); an unknown form is a RangeError. Type `TreeForm`
   (`crown` | `trunk`), `TreeObjectOptions`.
 - `roadObjects(chunks)` → one mesh per road chunk (`buildCity` with
-  `roads`), OsmDemo's look moved here (round-4 plan 2026-10-11-0122
-  DEC-R4-7): white plus vertex colours, opaque (a vertex disc overlaps its
+  `roads`), OsmDemo's look moved here: white plus vertex colours, opaque (a vertex disc overlaps its
   quads; translucent, junctions double-blend), single-sided, flat,
   roughness 0.9, `userData.neutralSurface`; each carries
   `userData.cityLayer = "roads"` and lies at its ground (the lift off a
@@ -52,8 +50,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   so an app can hide the invented trees (OsmDemo's `woods` layer, AR)
   without touching the mapped ones. Instances keep the build's rank order
   within each form (`packInstances` preserves order), so drawing the first n
-  thins a wood evenly (city objects plan 2026-11-07-2315 M2a; the phone
-  governor of M2b).
+  thins a wood evenly (for the phone
+  governor).
 - `applyWoodsShare(objects, share)` → draws `share` of the invented trees
   among `objects`: `count = ceil(capacity x share)` on each crown-form
   cosmetic mesh (a rank prefix), the share handed to the sort of each
@@ -99,9 +97,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
   vertical, a (crown, height, crown) scale). Low segment counts on purpose
   (an AR overlay before a desktop scene; the flat low-polygon look is the
   house style).
-- **Crown-only forms, ported from the O1 quiet-greens lab** (city objects
-  plan 2026-11-07-2315 M1): a hull of revolution, 5 sides, poles at y 0 and
-  y 1, the crown tapering to the ground (no trunk, the owner default). Broad
+- **Crown-only forms, ported from the O1 quiet-greens lab**: a hull of revolution, 5 sides, poles at y 0 and
+  y 1, the crown tapering to the ground (no trunk, the default). Broad
   and neutral are 20 triangles, needle (a cone) 10. An `unknown` leaf type is
   the NEUTRAL form, a narrower plain egg, never the fir cone it was before
   (DEC-R4-10: no confident wrong shape). Radii are half the lab profile

@@ -49,8 +49,8 @@ describe("buildMatrixQuery", () => {
     // axis the FORM dimension went on to move.
     // If the form axis silently collapsed to one entry the run would be
     // 24 expensive cells re-measuring the axis that has no answer in it.
-    // FOUR SINCE F31. The combined form was added because §2.1 of the results
-    // doc reasons the two levers attack different things and should compose —
+    // FOUR FORMS. The combined form was added because the two levers attack
+    // different things and should compose —
     // clipping still prints a fragment of every giant relation touching the box,
     // while areal-only removes those relations from the result set entirely.
     expect([...QUERY_FORMS]).toEqual([
@@ -75,7 +75,7 @@ describe("buildMatrixQuery", () => {
   });
 
   it("clips the printed geometry to the tile's own bbox", () => {
-    // WHY: this is the lever the 2026-07-28 results doc names as highest-value —
+    // WHY: this is the highest-value lever —
     // `out geom(south,west,north,east)` emits only coordinates inside the box,
     // which is what would remove the giant-relation tail. Getting the argument
     // ORDER wrong would silently clip to somewhere else on earth and return an
@@ -463,9 +463,8 @@ describe("buildMatrixDocument", () => {
  *
  * BOTH COME FROM THE 2026-08-01 SWEEP'S OWN RESULTS rather than from taste.
  *
- * F31: `clipped` and `areal-only` each cut the res-7 payload substantially
- * (the previous `plain` form's 67.9 MB -> 30.3 and 21.1), and §2.1 of the
- * results doc reasons that they
+ * `clipped` and `areal-only` each cut the res-7 payload substantially
+ * (the previous `plain` form's 67.9 MB -> 30.3 and 21.1), and they
  * attack different things — clipping still PRINTS a fragment of every giant
  * relation that touches the box, while areal-only removes those relations from
  * the result set. If that reasoning holds, the combination should beat both, and
@@ -637,7 +636,7 @@ describe("keyCounts — the one-key probe dimension (N1, 2026-08-19)", () => {
 
   it("omits the key count entirely when only one arm is asked for", () => {
     // Every artefact written before 2026-08-19 has no key dimension, and the
-    // ids in them are cited by name in the results docs. A sweep that does not
+    // ids in them are cited by name in written results. A sweep that does not
     // use the dimension must keep producing the old ids.
     const [cell] = planCells({
       hosts: [{ url: "https://overpass-api.de/api/interpreter", note: "a" }],

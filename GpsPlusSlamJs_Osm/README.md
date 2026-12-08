@@ -11,8 +11,7 @@ This package is **pure data**. Its core has no dependency on Three.js, on
 Workers and rendering are all injected or done by the consumer. The one
 exception is opt-in: the `osm-h3/three` entry point turns a built
 city into three.js objects (three.js is an optional peer, loaded only by that
-entry), because two apps draw the same city (OsmDemo and the globe lab;
-globe city plan 2026-10-05-0040 §14).
+entry), because two apps draw the same city (OsmDemo and the globe lab).
 
 > **Status: the data layer is complete and not yet validated by eye.** Fetching,
 > caching, cross-session merging, the rule table, cell coverage, indexing,

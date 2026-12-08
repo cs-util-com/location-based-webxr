@@ -171,7 +171,7 @@ export const TERRAIN_EXTENT_M = 2400;
  * latitude. Sampling finer would interpolate detail the DEM never had;
  * sampling coarser would throw away detail already fetched. (Moved here from
  * OsmDemo's `building-view.ts`, which is three.js, so the field's two
- * numbers live together; globe city plan 2026-10-05-0040 §14 L1.)
+ * numbers live together.)
  */
 export const TERRAIN_SPACING_M = 12;
 

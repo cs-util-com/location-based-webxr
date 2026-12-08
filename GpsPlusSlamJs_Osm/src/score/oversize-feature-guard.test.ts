@@ -62,7 +62,6 @@
  * rather than of the batching. Not measured here — it needs a fixture holding
  * several adjacent fetch tiles, because `ensureScored` refuses any chunk whose
  * fetch tile is not held and a single-tile fixture therefore scores nothing.
- * See the follow-up doc.
  *
  * @see affordance-index.ts.md
  */
@@ -88,8 +87,7 @@ import type { OsmTileResult } from "../source/osm-data-source.js";
 const METRES_PER_DEGREE = 111_320;
 
 /**
- * Average area of one res-11 scoring chunk — **from H3, not derived** (r514
- * review, round 2).
+ * Average area of one res-11 scoring chunk — **from H3, not derived**.
  *
  * It used to be `AFFORDANCE_CELL_AREA_M2 * RES13_CELLS_PER_CHUNK`, and that made
  * the two assertions below one assertion wearing two hats: with the chunk area
@@ -176,7 +174,7 @@ describe("scoring a feature larger than the batch", () => {
     // what makes a 1 MB multipolygon affordable at all.
     expect(index.stats.geometryBuilt).toBe(1);
 
-    // THE ACTUAL CLAIM, and until the r514 review it was the one thing here
+    // THE ACTUAL CLAIM, and for a while it was the one thing here
     // that nothing checked. Every assertion above counts cells that were KEPT,
     // and kept cells are capped at 61 x 49 = 2 989 by construction — the
     // per-chunk filter in `distribute` enforces that with or without the clip.

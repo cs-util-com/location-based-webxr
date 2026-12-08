@@ -4,8 +4,8 @@
  * Five of the owner's 51 liked pairs come from this file, and it is the odd one
  * out of the six: **free-standing, with no plinth at all**, at a compressed
  * scale rather than a diorama one — a hotel is a 2.5 × 3.5 × 2.5 m box.
- * §4.1 of the round-6 plan noted that the owner picked from it anyway, which was
- * a small piece of evidence for DEC-R6-8's real-world-scale decision.
+ * Liked pairs came from it anyway, a small piece of evidence for keeping
+ * real-world scale.
  *
  * **NOTHING HAS TO BE STRIPPED**, which makes this the cleanest of the three
  * ports so far. What has to be converted is the `y` convention: G takes `y` as

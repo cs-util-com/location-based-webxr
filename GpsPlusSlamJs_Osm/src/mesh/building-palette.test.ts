@@ -11,8 +11,7 @@ import {
 import { rgbToLab } from "./cielab.js";
 
 /**
- * WHY THESE TESTS MATTER (city objects plan 2026-11-07-2315 M7). The owner
- * chose V2's look: untagged buildings in warm seeded tones, not the class
+ * WHY THESE TESTS MATTER. The city takes V2's look: untagged buildings in warm seeded tones, not the class
  * colours. A palette fails quietly: every house the same tone, a part striped
  * against its outline, a material tag overriding the palette against the
  * owner's Q3, a tagged colour lost. None throws, so each is asserted.

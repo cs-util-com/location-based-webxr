@@ -1,5 +1,5 @@
 /**
- * Per-instance POI variation: seeded yaw and scale (§4a, DEC-R6-18/R6-20).
+ * Per-instance POI variation: seeded yaw and scale.
  *
  * WHY THESE TESTS MATTER. Before this, every POI marker in the city was placed
  * by translation alone — so every bench faced exactly the same direction, every
@@ -135,7 +135,7 @@ describe("POI per-instance jitter", () => {
   it("uses the same hash the trees already use", () => {
     // `trees.ts` has done exactly this since W6 (`unit(key, "r")`). Sharing the
     // function rather than writing a second one is what stops two hashes
-    // drifting apart, and it is why §4a is a refactor rather than a feature.
+    // drifting apart, and it is why this variation is a refactor rather than a feature.
     const markers = buildPoiMarkers([node({ amenity: "bench" }, 42)], {
       frame: FRAME,
     });

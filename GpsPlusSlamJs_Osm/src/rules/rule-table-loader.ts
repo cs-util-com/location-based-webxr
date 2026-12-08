@@ -1,7 +1,7 @@
 /**
  * Loads the rule table: live CSV → persisted cache → checked-in snapshot.
  *
- * The runtime fetch is the shipped default by owner decision (§2.1) — the
+ * The runtime fetch is the shipped default by design — the
  * live-tuning loop is the point of the design. That decision is what makes the
  * drift guard below **not optional**: it is the only thing standing between a
  * bad edit to a publicly-editable Google Sheet and every downstream app's

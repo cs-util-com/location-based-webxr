@@ -5,11 +5,6 @@
 Geometry for the eleven kinds whose winning symbol came from source A, the
 largest of the five galleries in the stage-0c port (DEC-S15).
 
-**Source:** the poi symbol gallery a notes,
-checked in beside the plan. The previous round's ports cite a filename in a
-Downloads folder that no longer exists; twenty-nine shipped models have a
-provenance nobody can now open. That is the mistake this avoids.
-
 ## Public API
 
 - `A_SYMBOLS: ReadonlyMap<string, (b: MeshBuilder) => void>` — keyed by the

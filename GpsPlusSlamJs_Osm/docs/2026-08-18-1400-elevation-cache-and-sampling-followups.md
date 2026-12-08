@@ -1,9 +1,8 @@
 # Elevation cache & sampling — follow-ups from the DEM-composition review
 
-Filed 2026-08-18 after the cold review of the Mapterhorn/fallback/caching
-milestone (commits `38d2cf3d`, `4bb7432c`, `cf797bc3` + the review-fix
-commit). Each item is real, bounded, and deliberately NOT fixed in that
-milestone.
+Filed 2026-08-18 for the Mapterhorn/fallback/caching work (commits
+`38d2cf3d`, `4bb7432c`, `cf797bc3` and the fix commit after them). Each item
+is real, bounded, and deliberately NOT fixed in that work.
 
 1. **DEM tile cache eviction.** `createCachingTileFetch` is unbounded in v1
    (its docs now say so). The store exposes `delete`/`keys`; a key-prefix +

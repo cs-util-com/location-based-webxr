@@ -21,8 +21,8 @@ import {
  * design decisions. A road the same tone as the ground is invisible and reads as
  * a missing layer — that is not hypothetical, it is exactly what DEC-R2-13
  * measured: the first road colour moved 77 pixels out of 460 800. A palette that
- * drifted loud would compete with the affordance heat ramp, which §2 of the
- * round-4 plan makes an invariant. And a malformed `building:colour` that parsed
+ * drifted loud would compete with the affordance heat ramp, which must stay
+ * the loudest thing on screen. And a malformed `building:colour` that parsed
  * to black would render a building as a hole.
  *
  * None of those throw, and none are visible from one camera angle. So the
@@ -68,7 +68,7 @@ describe("buildingColour", () => {
   });
 
   it("keeps the whole palette inside one lightness band", () => {
-    // THE INVARIANT §2 OF THE PLAN NAMES: the heat ramp stays the loudest thing
+    // THE INVARIANT: the heat ramp stays the loudest thing
     // on screen. A skyline that spans black to white would read as a chart, and
     // R4-14 already warns the scene is close to too colourful.
     for (const colour of allBuildingColours()) {
@@ -148,7 +148,7 @@ describe("parseOsmColour", () => {
   });
 
   it("resolves the colour names the corpus uses, to their CSS values", () => {
-    // WHY (bug 8 of the 2026-11-07 findings): 511 of the corpus's 3 108 colour
+    // WHY: 511 of the corpus's 3 108 colour
     // values are names, `grey` alone 377 of them, and every one was dropped to
     // the class colour. The wiki allows basic names, so a mapper who typed
     // `red` said red.
@@ -278,8 +278,7 @@ describe("tag values that name Object.prototype members (review finding 5)", () 
 });
 
 /**
- * Separately mapped sidewalks (city objects plan 2026-11-07-2315 M4a, the
- * owner's O3 choice). WHY: a `footway=sidewalk` beside a carriageway is paved
+ * Separately mapped sidewalks (the O3 look). WHY: a `footway=sidewalk` beside a carriageway is paved
  * concrete, and in the footway tan it read as a dirt path along every street.
  * It stays in the warm pedestrian family (the class wins, DEC-R7b-4), lighter.
  * Only a mapped sidewalk way changes; `sidewalk=*` on a carriageway invents

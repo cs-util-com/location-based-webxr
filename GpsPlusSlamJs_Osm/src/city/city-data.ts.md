@@ -44,8 +44,7 @@ finished, abort() }`. Options: `source`, `heightFetch` (e.g.
       `buildCity`'s input (`cityGround` on the frame at the target).
       `window` is the union of the loaded tiles' Overpass boxes
       (`cellToBoundingBox`), the data actually fetched, and so
-      `buildCity`'s required `window` (city objects plan 2026-11-07-2315
-      section 4); it grows with each delivery. Nothing is delivered before
+      `buildCity`'s required `window`; it grows with each delivery. Nothing is delivered before
       a tile has loaded, so the window is never the empty union (+-Infinity,
       which buildCity refuses); a load whose every tile fails delivers
       nothing (r1158 review, pinned by a test).

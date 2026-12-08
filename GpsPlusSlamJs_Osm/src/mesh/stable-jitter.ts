@@ -1,10 +1,10 @@
 /**
  * Deterministic per-feature variation — the one hash every builder shares.
  *
- * WHY IT IS ITS OWN MODULE (§4a, DEC-R6-20). `stableHash` and `unit` were
+ * WHY IT IS ITS OWN MODULE. `stableHash` and `unit` were
  * written inside `trees.ts` for `natural=tree`, and W6 used them to stop a row
- * of untagged trees looking like a row of clones. §4a needs exactly the same
- * thing for POI markers. Two copies of a hash is two hashes that can drift, and
+ * of untagged trees looking like a row of clones. POI markers need exactly the same
+ * thing. Two copies of a hash is two hashes that can drift, and
  * the drift would be invisible: both would still look random.
  *
  * THE PROPERTY THAT MATTERS IS NOT RANDOMNESS, IT IS STABILITY. The demo

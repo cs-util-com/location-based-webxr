@@ -2,9 +2,9 @@
  * A city load's progress, 0 to 1, from its real signals: how many of the
  * plan's jobs (`city-data.ts`) have settled, as cache hits (`warm`), as
  * fetches, or as failures. Pure. Read every frame by the globe's flight
- * clock (round-5 plan 2026-10-01-0945 §3.6; the globe's `flight-pace.ts`).
- * Moved from OsmDemo's `arrival-progress.ts` with the city's data loading
- * (round-4 plan 2026-10-11-0122 §5): the library now loads a city's data for
+ * clock (the globe's `flight-pace.ts`).
+ * Moved from OsmDemo's `arrival-progress.ts` with the city's data loading:
+ * the library now loads a city's data for
  * every consumer, so it also says how far along that is.
  *
  * WHY A FAILURE COUNTS AS SETTLED. The progress answers "how much of the

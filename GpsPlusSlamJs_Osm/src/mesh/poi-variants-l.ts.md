@@ -15,7 +15,7 @@ Ten of the thirteen POI models the owner liked in `poi-markers-gallery (2)` —
 
 **The other three are the shipped models.** `amenity=bench`,
 `tourism=information` and `historic=wayside_cross` were ported from this same
-file by the §4 rebuild, so the registry re-exposes them with
+file by the house-style rebuild, so the registry re-exposes them with
 `fromShipped(kind, "L")` rather than building them twice — two copies of one
 model are two places for it to drift.
 

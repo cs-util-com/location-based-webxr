@@ -20,7 +20,7 @@ import {
 } from "./poi-primitives.js";
 
 /**
- * WHY THESE TESTS MATTER (§4, DEC-R6-11/R6-15). Our vocabulary had no quads, no
+ * WHY THESE TESTS MATTER. Our vocabulary had no quads, no
  * discs, no pyramids and no rounded solids, and those are exactly what the
  * prototypes use to get their detail — so 34 models are about to be rebuilt on
  * primitives that have never existed before. A primitive that is subtly wrong is
@@ -267,7 +267,7 @@ describe("sphere", () => {
     // Reusing the unit-sphere direction leaves every normal tilted toward the
     // poles, which shades a flattened canopy as though it were still round.
     // Nothing about the silhouette changes, so this is the failure mode that
-    // survives a screenshot review; §4's winding bug was the same shape of bug.
+    // survives a screenshot check; the old winding bug was the same shape of bug.
     const radiusY = 0.5;
     const mesh = composed((b) => sphere(b, 1, 0, 16, 8, 0, 0, radiusY));
     for (let i = 0; i < mesh.positions.length / 3; i++) {
@@ -335,7 +335,7 @@ describe("gable", () => {
   });
 
   it("winds every triangle to agree with its own normal", () => {
-    // THE INVARIANT §4's inversion bug broke across all fifty models. A gable
+    // THE INVARIANT the old inversion bug broke across all fifty models. A gable
     // is `FrontSide` + `flatShading` like everything else, so a reversed slope
     // draws the roof's underside: unchanged silhouette, wrong shading, and it
     // vanishes the moment culling is on. Only `hut`'s SLOPES were reversed and
@@ -522,7 +522,7 @@ describe("scaledToHeight", () => {
    * "above the plinth" regardless of what the thing really is. Its
    * `place_of_worship` is ~1.9 m where the shipped one is 12 m.
    *
-   * DEC-R6-8 keeps real-world scale, and §4 of this plan compares variants at
+   * Markers keep real-world scale, and the variant gallery compares them at
    * true size because that is part of what is being judged. Porting D's numbers
    * verbatim would put a 1.9 m church next to a 1.8 m human reference, which is
    * not a comparison of shapes — it is a comparison of one shape against a

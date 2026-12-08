@@ -20,15 +20,15 @@ import { buildRoads } from "../mesh/roads.js";
  * WHY THIS IS THE ONLY THING THAT CAN CLOSE F32, and why the sweep could not.
  * The 2026-08-03 sweep answered "which query form is cheapest" — decisively,
  * `areal-only` is 3.2x smaller than production's `plain` at res 7 for the same
- * latency. It said nothing about whether the cheap form is CORRECT. §0.3 of the
- * round-6 plan names the hazard exactly: `areal-only` drops route, waterway and
+ * latency. It said nothing about whether the cheap form is CORRECT. The hazard
+ * is exactly this: `areal-only` drops route, waterway and
  * power relations that currently arrive carrying scoring tags, and **the failure
  * mode is a score that changes silently — no error, no visible artefact.**
  *
  * WHY IT NEEDED A NEW CAPTURE. The existing fixture corpus CANNOT answer this,
  * because it is already in the candidate form: `capture-fixtures.mjs` drops
  * non-areal relations client-side, which is precisely what `areal-only` does
- * server-side. So every test, every score and §6 step 0's whole distribution
+ * server-side. So every test, every score and the whole score-distribution
  * measurement has always run on areal-only data, while production fetched
  * `plain`. **The two have disagreed all along and nothing compared them.**
  *
@@ -146,8 +146,8 @@ describe("areal-only vs plain, scored over the Cologne fixture", () => {
     "ENUMERATES every cell whose score the query form changes",
     { timeout: 120_000 },
     () => {
-      // THE ANSWER F32 NEEDS, and it is reported rather than merely asserted: §0.3
-      // requires "every disagreement enumerated by feature", so a legitimately
+      // THE ANSWER THE ADOPTION NEEDS, reported rather than merely asserted:
+      // every disagreement is enumerated by feature, so a legitimately
       // dropped route relation is separated from a scoring defect.
       const before = scoresBy(plain);
       const after = scoresBy(arealOnly);
@@ -186,7 +186,7 @@ describe("areal-only vs plain, scored over the Cologne fixture", () => {
         console.log(`    … and ${changed.length - 20} more`);
       }
 
-      // MEASURED AT ZERO, and asserted at zero, because §2 below establishes it
+      // MEASURED AT ZERO, and asserted at zero, because the check below establishes it
       // is zero STRUCTURALLY rather than by luck: the indexer already rejects the
       // same class of relation the query would omit. A future non-zero here means
       // that structural fact has changed and the adoption needs re-deciding.
@@ -203,7 +203,7 @@ describe("areal-only vs plain, scored over the Cologne fixture", () => {
     // these, whatever the query fetched.
     //
     // **The package therefore already does client-side exactly what `areal-only`
-    // does server-side.** §0.3 of the round-6 plan named the hazard as "drops
+    // does server-side.** The hazard was that it "drops
     // route, waterway and power relations that currently arrive carrying scoring
     // tags"; they arrive and are discarded on the next line. The 3.2x payload
     // difference is data fetched, parsed and thrown away.
