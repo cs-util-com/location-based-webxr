@@ -4,10 +4,10 @@
  * WHY THIS EXISTS. `BuildingView.render` was a branch per layer: one to
  * decide whether to draw it, and one ternary per counter to zero its
  * contribution when it was off. That is two edits in two places for every new
- * layer, and it had reached complexity 21 with three layers on the board. W12
- * (POI), W13 (roads), W14 (area slabs) and W15 (filled regions) are four
- * more, so the branchy form was going to be rewritten anyway - the table form
- * keeps complexity bounded as layers grow.
+ * layer, and it had reached complexity 21 with three layers on the board.
+ * POIs, roads, area slabs and filled regions are four more, so the branchy
+ * form was going to be rewritten anyway - the table form keeps complexity
+ * bounded as layers grow.
  *
  * WHAT THE TABLE BUYS BEYOND TIDINESS. The per-layer work was always the same four
  * steps — is it on, does it have anything, build it, count it — but written out
@@ -617,16 +617,17 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
           material,
           markers.length,
         );
-        // NO OFFSET FOR ANYTHING NOW. Every model is built with its base at y
-        // = 0 by contract, and the fallback is a model too rather than a cone
-        // centred on its origin - so the sampled ground height IS the answer
-        // for every marker in the scene. COMPOSE, NOT
-        // `makeTranslation`. This was a translation alone, which meant every
-        // bench in the city faced exactly the same direction — at street
-        // level a far louder repetition cue than any difference between two
-        // models of the same kind. The yaw and the scale are computed in the
-        // package from the feature key (`poi.ts`), so they are stable across
-        // the republish that happens on every move; this is only the
+        // NO OFFSET FOR ANYTHING NOW. Every model is built with its base at
+        // y = 0 by contract, and the fallback is a model too rather than a
+        // cone centred on its origin - so the sampled ground height IS the
+        // answer for every marker in the scene.
+        //
+        // COMPOSE, NOT `makeTranslation`. This was a translation alone, which
+        // meant every bench in the city faced exactly the same direction — at
+        // street level a far louder repetition cue than any difference between
+        // two models of the same kind. The yaw and the scale are computed in
+        // the package from the feature key (`poi.ts`), so they are stable
+        // across the republish that happens on every move; this is only the
         // application of them, exactly as the `trees` builder above already
         // does.
         const position = new THREE.Vector3();

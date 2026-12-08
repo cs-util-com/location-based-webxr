@@ -705,10 +705,10 @@ export async function recordToasts(page) {
  * against the exact colour ramp of the old painted sky — zenith (16,22,42) to
  * horizon (92,108,140) — and counted the misses. That was exact rather than
  * heuristic, which was the right call while the sky was two hard-coded
- * colours. Round 6 replaced it with a scattering shader whose colours change
- * with the sun, and added ACES tone mapping on top, so NO pixel matches the
- * old ramp any more: the helper reported the entire canvas as non-sky and
- * four tests failed at once.
+ * colours. The physical sky replaced it with a scattering shader whose
+ * colours change with the sun, and added ACES tone mapping on top, so NO
+ * pixel matches the old ramp any more: the helper reported the entire canvas
+ * as non-sky and four tests failed at once.
  *
  * WHY EDGES ARE THE RIGHT INVARIANT. The background — under any sky, at any time
  * of day, before or after tone mapping — is SMOOTH: it is a gradient, so

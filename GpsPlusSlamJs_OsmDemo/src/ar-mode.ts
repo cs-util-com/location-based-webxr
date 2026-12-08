@@ -1063,10 +1063,10 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
     session.shell = createArBuildingMaterial();
     deps.buildingView.setArShellMaterial(session.shell.material);
 
-    // M2. Clears the background so the passthrough shows, widens the depth
-    // budget to 0.5 / 1000, adds fog ending exactly at that far plane,
-    // matches the demo's grading (Khronos Neutral), and pointedly does NOT
-    // set an environment map.
+    // Clears the background so the passthrough shows, widens the depth budget
+    // to 0.5 / 1000, adds fog ending exactly at that far plane, matches the
+    // demo's grading (Khronos Neutral), and pointedly does NOT set an
+    // environment map.
     //
     // THE RENDERER IS NOT IN THE GUARD ABOVE, deliberately: a missing camera
     // leaves the city clipping at 200 m, while a missing renderer only leaves it

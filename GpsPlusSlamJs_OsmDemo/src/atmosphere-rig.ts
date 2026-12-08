@@ -92,11 +92,11 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  * brightness, so a brighter backdrop out-shouts the data. −2 kept ≥ 148 %
  * of the bound at every sun the old day reached.
  *
- * −3.15 is the shipped pick from the light dialog, together with {@link
- * NATURAL_LIGHT_ADAPTATION}, {@link BUILDING_SKY_LIGHT} and {@link
- * NOON_SURFACE_GAIN}; the four were measured together at every sun point
- * (lowest margin 6.08, the 3.6° morning 17.6 against its lit-city floor of
- * 16.8).
+ * −3.15 is the shipped pick from the light dialog, together with
+ * {@link NATURAL_LIGHT_ADAPTATION}, {@link BUILDING_SKY_LIGHT} and
+ * {@link NOON_SURFACE_GAIN}; the four were measured together at every sun
+ * point (lowest margin 6.08, the 3.6° morning 17.6 against its lit-city floor
+ * of 16.8).
  */
 export const NATURAL_LIGHT_COMPENSATION_EV = -3.15;
 

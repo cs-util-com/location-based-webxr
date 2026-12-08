@@ -1,11 +1,11 @@
 /**
  * Walking while AR is live — the gate, the warning, and the frozen anchor.
  *
- * WHY THIS IS ITS OWN MILESTONE. The demo has no GPS→position path today:
- * every position change comes from the map. Wiring the framework's GPS watch
- * in is "one line", and **that line starves the cycle**. `positionChanged`
- * fires `loadTerrain` and `refresh` on every change with no gate; `refresh`
- * is `latestOnly` and aborts the run in flight. At 1 Hz against a pass that
+ * WHY THIS IS ITS OWN MODULE. The demo has no GPS→position path today: every
+ * position change comes from the map. Wiring the framework's GPS watch in is
+ * "one line", and **that line starves the cycle**. `positionChanged` fires
+ * `loadTerrain` and `refresh` on every change with no gate; `refresh` is
+ * `latestOnly` and aborts the run in flight. At 1 Hz against a pass that
  * takes tens of seconds, no ring ever publishes and the AR view stays empty
  * forever — the failure mode being one of continuous, invisible work rather
  * than an error.

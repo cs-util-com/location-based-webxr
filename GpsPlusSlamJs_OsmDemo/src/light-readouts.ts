@@ -1,8 +1,8 @@
 /**
  * The light dialog's two readouts, from an RGBA frame: the brightness of the
  * lit surfaces and the frame's mean chroma, whose difference with and without
- * the heat grid is the heat-ramp loudness margin. The same measures as the e2e
- * sweep's inline `litSurfaceLuma` and `meanChroma`
+ * the heat grid is the heat-ramp loudness margin. The same measures as the
+ * e2e sweep's inline `litSurfaceLuma` and `meanChroma`
  * (`playwright-tests/scene-3d.spec.js`), which stay as the independent
  * reference; a parity e2e holds the two together.
  *

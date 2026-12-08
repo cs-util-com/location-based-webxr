@@ -42,11 +42,11 @@ import type { TransferableMesh } from "./worker/protocol.js";
  * cells a real fixture scores at `SCORE_DISK_MAX_RADIUS` — ~6 223 of them at
  * the current radius of 6 — because that is what scoring eventually covers.
  *
- * ⚠️ **THE RADIUS IS READ FROM THE CONSTANT NOW, AND USED TO BE THE LITERAL
- * 4.** That made this bench blind to exactly the change it is the instrument
- * for: raising the radius would have reported two identical numbers, which
- * reads as "the extra rings were free". A benchmark
- * that cannot see the change it is quoted for is worse than none, because the
+ * ⚠️ **THE RADIUS IS READ FROM THE CONSTANT NOW, AND USED TO BE THE
+ * LITERAL 4.** That made this bench blind to exactly the change it is the
+ * instrument for: raising the radius would have reported two identical
+ * numbers, which reads as "the extra rings were free". A benchmark that
+ * cannot see the change it is quoted for is worse than none, because the
  * number gets believed. An earlier iteration measured `regions/` over the
  * 931-cell radius-2 disk that the existing benches use and got a third of the
  * true cost, which is the mistake this file exists not to repeat.
