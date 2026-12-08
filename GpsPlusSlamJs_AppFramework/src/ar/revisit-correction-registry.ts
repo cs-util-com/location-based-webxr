@@ -1,8 +1,9 @@
 /**
  * The revisit correction registry: re-places session-placed scene objects
  * when a new revisit correction of the raw odometry arrives. It reads the
- * correction from the store only, so a replayed correction would place
- * content as live did; today only the RecorderApp's live session wires it.
+ * correction from the store only, so a replayed correction places content as
+ * live did; wired by both the RecorderApp's live session
+ * (`ar/wire-revisit-correction.ts`) and desktop replay (`replay/replay-mode.ts`).
  *
  * An object is registered with the time `t1` its raw pose belongs to (the
  * capture clock, epoch ms, as the correction's node times) and the local

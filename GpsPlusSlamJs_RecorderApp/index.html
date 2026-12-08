@@ -960,16 +960,22 @@ No errors</pre>
                 ></div>
 
                 <!-- Replay Options -->
-                <label class="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="replay-ignore-loop-closures"
-                    class="w-4 h-4 accent-blue-500"
-                  />
-                  <span class="text-sm text-gray-200"
-                    >Ignore loop closures</span
-                  >
-                </label>
+                <div class="space-y-1">
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      id="replay-ignore-loop-closures"
+                      class="w-4 h-4 accent-blue-500"
+                    />
+                    <span class="text-sm text-gray-200"
+                      >Ignore loop closures</span
+                    >
+                  </label>
+                  <p class="text-[11px] text-gray-400">
+                    Drops recorded revisit drift corrections at replay start;
+                    relocalizations still apply.
+                  </p>
+                </div>
               </div>
             </div>
             <!-- The site-wide legal notice and privacy page, which also

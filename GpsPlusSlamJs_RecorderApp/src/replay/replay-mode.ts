@@ -43,6 +43,7 @@ import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
+import { createRevisitTilePlacement } from '../ar/revisit-tile-placement';
 import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import {
   wireOccupancyStack,
@@ -447,7 +448,8 @@ function wireReplayRevisitRegistry(
   store: RecorderStore,
   arSpacePlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced']
 ): ReplayRevisitRegistryWiring {
-  let registry: ReturnType<typeof createRevisitCorrectionRegistry>;
+  let registry: ReturnType<typeof createRevisitCorrectionRegistry> | null =
+    null;
   try {
     registry = createRevisitCorrectionRegistry({
       group: arWorldGroup,
@@ -455,36 +457,14 @@ function wireReplayRevisitRegistry(
     });
     registry.attach(store);
   } catch (err) {
+    registry?.dispose();
     log.warn(
       'Revisit correction registry wiring skipped; replay continues without tile drift correction',
       err
     );
     return { onPlaced: arSpacePlaced, dispose: () => {} };
   }
-  let warned = false;
-  let disposed = false;
-  return {
-    onPlaced(object, capturedAt) {
-      if (disposed || capturedAt === undefined) {
-        arSpacePlaced?.(object, capturedAt);
-        return;
-      }
-      try {
-        registry.register(object, capturedAt);
-      } catch (err) {
-        if (!warned) {
-          warned = true;
-          log.warn(`frame tile not re-placed: ${String(err)}`);
-        }
-        arSpacePlaced?.(object, capturedAt);
-      }
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      registry.dispose();
-    },
-  };
+  return createRevisitTilePlacement(registry, arSpacePlaced);
 }
 
 /**

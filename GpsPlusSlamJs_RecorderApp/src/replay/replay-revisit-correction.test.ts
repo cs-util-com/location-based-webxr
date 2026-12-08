@@ -100,6 +100,7 @@ import {
 import { wireStoreSubscribers } from 'gps-plus-slam-app-framework/composition/store-subscribers';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
+import { createRevisitTilePlacement } from '../ar/revisit-tile-placement';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireRefPointSubscribers } from '../state/ref-point-subscribers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
@@ -294,18 +295,16 @@ describe('replay revisit drift correction', () => {
     });
     refPointVisualizer.setSceneSource(() => liveScene);
 
+    const liveTilePlacement = createRevisitTilePlacement(
+      liveRevisitRegistry,
+      liveArCorrection.onPlaced
+    );
     const unwireLiveTiles = wireFrameTileStack({
       arWorldGroup: liveArWorldGroup,
       store: liveStore,
       blobSource: () => Promise.resolve(new Blob([new Uint8Array(2048)])),
       divisor: 2,
-      onPlaced: (object, capturedAt) => {
-        if (capturedAt === undefined) {
-          liveArCorrection.onPlaced?.(object, capturedAt);
-          return;
-        }
-        liveRevisitRegistry.register(object, capturedAt);
-      },
+      onPlaced: liveTilePlacement.onPlaced,
     });
     const unsubLiveStore = wireStoreSubscribers(liveStore, {
       applyAlignmentMatrix: (matrix) => {
@@ -341,7 +340,7 @@ describe('replay revisit drift correction', () => {
     unsubLiveRefPoints();
     unsubLiveStore();
     unwireLiveTiles();
-    liveRevisitRegistry.dispose();
+    liveTilePlacement.dispose();
     liveArCorrection.dispose();
     gpsEventVisualizer.clearAll();
     gpsEventVisualizer.setSceneSource(null);

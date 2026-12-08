@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Re-places session-placed scene objects when a new revisit correction of the raw odometry arrives (the library's `revisitCorrectionReceived` action, read with `getRevisitCorrection`). It reads the correction from the store only, so a replayed correction places content exactly as its live session did (tested at the store and registry level). **Live only today:** only the RecorderApp's live AR session wires it; no replay path does yet.
+Re-places session-placed scene objects when a new revisit correction of the raw odometry arrives (the library's `revisitCorrectionReceived` action, read with `getRevisitCorrection`). It reads the correction from the store only, so a replayed correction places content exactly as its live session did. Wired by both the RecorderApp's live AR session (`GpsPlusSlamJs_RecorderApp/src/ar/wire-revisit-correction.ts`) and desktop replay (`GpsPlusSlamJs_RecorderApp/src/replay/replay-mode.ts`).
 
 ## Public API
 
