@@ -535,7 +535,7 @@ describe('gateBaseCommand (fast per-commit command)', () => {
 // Why this test matters: in the per-commit fast gate a CHANGED package's
 // unit stage runs only the tests related to the change (the related-unit
 // wrapper). That trade is only acceptable because every other run stays
-// whole: a dependent (no ref), the milestone run and a package's own
+// whole: a dependent (no ref), the full gate and a package's own
 // `pnpm test` (no skip switch) and CI (the GitHub runner). Each of those
 // must get the canonical command, byte for byte.
 describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
@@ -561,7 +561,7 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
     expect(gateBaseCommand(stage, { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: '' })).not.toContain(
       RELATED_UNIT_SCRIPT
     );
-    // The milestone run and a package's own gate: no skip switch.
+    // The full gate and a package's own gate: no skip switch.
     expect(gateBaseCommand(stage, { [UNIT_RELATED_ENV]: 'HEAD' })).toBe(stage.command);
     // CI.
     expect(gateBaseCommand(stage, { ...FAST, GITHUB_ACTIONS: 'true' })).not.toContain(
@@ -588,11 +588,11 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
 
 // Why this test matters: in the per-commit fast gate a package's format
 // stage checks only the changed files (changed-files-stage.mjs), and the
-// package-wide run moves to the milestone run, a package's own gate and CI.
+// package-wide run moves to the full gate, a package's own gate and CI.
 // If the wrapper leaked into those, a package-wide check would silently
 // shrink to the changed files there too. Lint is never narrowed: its typed
 // rules read across files and its --max-warnings budgets are package-wide,
-// and a dependent's diff narrowed its lint to no file at all (r1125 review).
+// and a dependent's diff narrowed its lint to no file at all.
 describe('gateBaseCommand (format on the changed files in the fast gate only)', () => {
   const FAST = { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: 'HEAD' };
   const stages = PROJECTS.flatMap((project) =>

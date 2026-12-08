@@ -391,10 +391,19 @@ describe('private document pointers', () => {
   });
 
   it('the cleaned paths carry no pointer to a document outside the tree', () => {
+    const tracked = trackedFiles();
+    // A renamed path or a typo would match no file and pass while it checks
+    // nothing, so each cleaned and exempt entry must still name tracked files.
+    for (const { path } of [...CLEANED, ...EXEMPT]) {
+      const matched = tracked.some((file) =>
+        path.endsWith('/') ? file.startsWith(path) : file === path
+      );
+      expect(matched, `${path} matches no tracked file`).toBe(true);
+    }
     // A hit names its file and line: state the reason in words, cut the
     // pointer when the sentence reads complete without it, or link the doc
     // when it is in this repository, by its path rather than such a title.
     const files = trackedFiles(...CLEANED.map(({ path }) => path));
-    expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
+    expect(scanCleaned(files, CLEANED, readTracked, tracked)).toEqual([]);
   });
 });
