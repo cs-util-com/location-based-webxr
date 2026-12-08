@@ -219,18 +219,26 @@ vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
 vi.mock(
   'gps-plus-slam-app-framework/visualization/leaflet-map-overlay',
   () => ({
-    // Stateful visibility so toggle → show → hide → show sequences behave
-    // like the real overlay (which persists its Leaflet map across hides).
+    // Stateful visibility and GPS position so toggle → show → hide → show
+    // sequences behave like the real overlay (which refuses to show without
+    // a GPS position and persists its Leaflet map across hides).
     // A regular function (not an arrow) so `new LeafletMapOverlay(...)` works.
     LeafletMapOverlay: vi.fn().mockImplementation(function () {
       let visible = false;
+      let gpsPosition: { lat: number; lng: number } | null = null;
       const instance = {
         isVisible: vi.fn(() => visible),
         toggle: vi.fn(() => {
-          visible = !visible;
+          if (visible) {
+            visible = false;
+          } else if (gpsPosition) {
+            visible = true;
+          }
         }),
-        setGpsPosition: vi.fn(),
-        getGpsPosition: vi.fn().mockReturnValue(null),
+        setGpsPosition: vi.fn((lat: number, lng: number) => {
+          gpsPosition = { lat, lng };
+        }),
+        getGpsPosition: vi.fn(() => gpsPosition),
         getLeafletMap: vi.fn().mockReturnValue(null),
         updatePosition: vi.fn(),
         dispose: vi.fn(),
@@ -309,6 +317,11 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     mockLeafletOverlayInstances.length = 0;
     mockStoreGetState.mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: {
+        gpsEvents: {
+          gpsPositions: [{ latitude: 47.37, longitude: 8.54 }],
+        },
+      },
     });
     resetMainState();
 
@@ -442,7 +455,6 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     );
 
     // Once the overlay already holds a position, a later toggle leaves it alone.
-    overlay.getGpsPosition.mockReturnValue({ lat: 47.37, lng: 8.54 });
     handleToggleMapForTesting();
     expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
   });
@@ -450,9 +462,10 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
   /**
    * Why this test matters:
    * Opening the map before any GPS fix has arrived must skip seeding
-   * cleanly and still toggle the overlay visible.
+   * cleanly and still invoke toggle(); because the overlay requires a GPS
+   * position to show, it stays hidden and does not trigger a refresh.
    */
-  it('first toggle with no GPS fix skips seeding and still toggles visible', async () => {
+  it('first toggle with no GPS fix skips seeding, calls toggle and stays hidden', async () => {
     mockStoreGetState.mockReturnValue({
       unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
       gpsData: { gpsEvents: { gpsPositions: [] } },
@@ -464,6 +477,7 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     const overlay = mockLeafletOverlayInstances[0]!;
     expect(overlay.setGpsPosition).not.toHaveBeenCalled();
     expect(overlay.toggle).toHaveBeenCalledTimes(1);
-    expect(overlay.isVisible()).toBe(true);
+    expect(overlay.isVisible()).toBe(false);
+    expect(mockRefreshMap).not.toHaveBeenCalled();
   });
 });
