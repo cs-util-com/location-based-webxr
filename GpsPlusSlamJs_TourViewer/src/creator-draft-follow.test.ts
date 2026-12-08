@@ -1138,6 +1138,40 @@ describe("the phone draft's flag for a settings write that did not land", () => 
     expect(draft.settingsUnsaved()).toBe(true);
   });
 
+  // Why: `opfs-draft-store.ts`'s `getText` returns `File.text()` without
+  // catching read errors, so a rejected settings read during `follow`
+  // aborted the loop before the flag was set. Catching read rejections
+  // keeps the copy going and sets `settingsUnsaved` so the next edit
+  // writes the settings record into the new namespace.
+  it("is set when reading the settings record rejects during follow", async () => {
+    const ns = namespaces();
+    const open = ns.open;
+    let rejectSettings = false;
+    const nsWithReject = Object.assign(ns, {
+      open: async (key: string) => {
+        const store = await open(key);
+        return {
+          ...store,
+          getText: (k: string) =>
+            rejectSettings && k === SETTINGS_KEY
+              ? Promise.reject(new Error("read failed"))
+              : store.getText(k),
+        };
+      },
+    });
+    const { draft } = await wired(nsWithReject);
+    expect(await draft.writeObject(pin("a", "edited"))).toBe(true);
+    expect(await draft.saveSettings({ needsNoGps: false })).toBe(true);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+    rejectSettings = true;
+    expect(await draft.follow(NEW)).toBe(false);
+    rejectSettings = false;
+    expect(ns.files(NEW).has(objectKey("a"))).toBe(true);
+    expect(ns.files(NEW).has(SETTINGS_KEY)).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+  });
+
   // Why: a failed settings copy in `follow` belongs to the open that
   // started it. If the tour closes and reopens before the copy finishes,
   // the closed open's failure must not set the new open's flag.
