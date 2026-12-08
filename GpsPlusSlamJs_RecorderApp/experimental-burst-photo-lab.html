@@ -2,10 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, user-scalable=no"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EXPERIMENTAL Burst Photo Lab</title>
     <style>
       :root {
@@ -108,26 +105,30 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .bl-pair {
+      .bl-view-controls {
         display: flex;
-        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: 6px;
       }
 
-      figure {
-        flex: 1;
-        min-width: 0;
-        margin: 0;
-      }
-
-      figcaption {
-        margin: 0 0 4px;
-        font-size: 12px;
+      .bl-viewer {
+        overflow: auto;
+        max-height: 70vh;
+        border: 1px solid #374151;
+        border-radius: 6px;
+        background: #111827;
       }
 
       canvas {
-        width: 100%;
+        display: block;
         image-rendering: pixelated;
         background: #111827;
+      }
+
+      canvas[hidden] {
+        display: none;
       }
     </style>
   </head>
@@ -138,14 +139,14 @@
         <div class="bl-intro">
           <p>
             Takes a burst of camera frames in AR, merges the sharpest of them
-            into one picture and shows it beside the sharpest single frame, with
-            the time the merge took on this phone. Android Chrome with ARCore
-            only. Nothing is uploaded or stored.
+            into one picture and lets you flip in place between the merge and
+            the sharpest single frame, with diagnostics and a local ZIP export.
+            Android Chrome with ARCore only. Nothing is uploaded.
           </p>
           <p>
             Press Start AR, aim at something with fine detail (text, fabric,
-            foliage) and hold the phone as still as you can, then press Capture
-            burst. AR ends when the burst is full and the merge runs.
+            foliage) and hold the phone steady, then press Capture burst. AR
+            ends when the burst is full and the merge runs.
           </p>
         </div>
         <label
@@ -170,6 +171,15 @@
             <option value="2">2x (detail)</option>
           </select>
         </label>
+        <label
+          >Frame spacing
+          <select id="bl-spacing">
+            <option value="0">0 ms (every frame)</option>
+            <option value="50">50 ms</option>
+            <option value="100" selected>100 ms</option>
+            <option value="200">200 ms</option>
+          </select>
+        </label>
         <div>
           <button id="bl-start" type="button" disabled>Start AR</button>
           <button id="bl-capture" type="button" disabled>Capture burst</button>
@@ -179,15 +189,23 @@
         </div>
         <div id="bl-results" class="bl-results" hidden>
           <ul id="bl-summary" class="bl-summary"></ul>
-          <div class="bl-pair">
-            <figure>
-              <figcaption>Sharpest single frame</figcaption>
-              <canvas id="bl-single" width="1" height="1"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Merged burst</figcaption>
-              <canvas id="bl-merged" width="1" height="1"></canvas>
-            </figure>
+          <div class="bl-view-controls">
+            <button id="bl-toggle-view" type="button">
+              Showing: Merged (show Single)
+            </button>
+            <label
+              >Zoom
+              <select id="bl-zoom">
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+                <option value="4">4x</option>
+              </select>
+            </label>
+            <button id="bl-save" type="button" disabled>Save burst</button>
+          </div>
+          <div id="bl-viewer" class="bl-viewer">
+            <canvas id="bl-merged" width="1" height="1"></canvas>
+            <canvas id="bl-single" width="1" height="1" hidden></canvas>
           </div>
         </div>
       </div>

@@ -71,10 +71,19 @@ Status: open. Filed 2026-12-06.
   module-level variable (unverified), so two overlapping sessions share
   it.
 - The viewport sets `user-scalable=no`, so the result cannot be zoomed.
-  Test: the page's viewport meta has no `user-scalable=no`.
+  Test: the page's viewport meta has no `user-scalable=no`. (Closed:
+  dropped from `experimental-burst-photo-lab.html`, covered by
+  `burst-lab-page.test.ts`.)
 - The summary says "N merged" for the selected frames, including unplaced
   ones at weight 0. Test: a result with one `none` frame reports one fewer
-  merged frame, or the label says selected.
+  merged frame, or the label says selected. (Closed: `formatPlacementLine`
+  in `burst-lab-burst.ts` reports placed frames as merged alongside the
+  selected count, covered by `burst-lab-burst.test.ts`.)
+- `encodeRgbaPng` uses uncompressed DEFLATE stored blocks inside a
+  store-mode ZIP, so a 16-frame 768 px 2x export is roughly 42 MB. Test:
+  compressing PNG scanlines (e.g. PNG Sub filter + `CompressionStream('deflate')`)
+  shrinks a realistic burst export several-fold while keeping a lossless
+  RGB round-trip.
 
 What closes it: each line is fixed with its test, or the experiment is
 removed.

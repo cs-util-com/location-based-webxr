@@ -1,7 +1,8 @@
 /**
  * DOM side of `experimental-burst-photo-lab.html` (EXPERIMENTAL): the
- * buttons, the settings, the status line and the result (two canvases and
- * the summary lines). Builds the view the session module talks to.
+ * buttons, the settings, the status line, the 1:1 scrollable result viewer
+ * with zoom and in-place single/merge toggle, and the Save burst button.
+ * Builds the view the session module talks to.
  *
  * Sidecar: `burst-lab-page.ts.md`.
  */
@@ -21,17 +22,20 @@ export interface LabSettings {
   readonly frames: number;
   readonly cropSize: number;
   readonly scale: number;
+  readonly spacingMs: number;
 }
 
 export interface BurstLabView {
   status(text: string, tone: 'info' | 'error'): void;
   setState(state: LabState): void;
   showResult(result: LabMergeResult): void;
+  setSaving(saving: boolean): void;
 }
 
 interface BurstLabControls {
   toggle(): Promise<void>;
   capture(): void;
+  save(): Promise<void>;
 }
 
 export interface BurstLabPage {
@@ -87,40 +91,87 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   const panel = byId(doc, 'bl-panel');
   const start = byId<HTMLButtonElement>(doc, 'bl-start');
   const capture = byId<HTMLButtonElement>(doc, 'bl-capture');
-  const selects = ['bl-frames', 'bl-crop', 'bl-scale'].map((id) =>
+  const budgetSelects = ['bl-frames', 'bl-crop', 'bl-scale'].map((id) =>
     byId<HTMLSelectElement>(doc, id)
   );
-  const [frames, crop, scale] = selects as [
+  const [frames, crop, scale] = budgetSelects as [
     HTMLSelectElement,
     HTMLSelectElement,
     HTMLSelectElement,
   ];
+  const spacing = byId<HTMLSelectElement>(doc, 'bl-spacing');
+  const allSelects = [...budgetSelects, spacing];
   const status = byId(doc, 'bl-status');
   const results = byId(doc, 'bl-results');
   const summary = byId(doc, 'bl-summary');
+  const toggleView = byId<HTMLButtonElement>(doc, 'bl-toggle-view');
+  const zoom = byId<HTMLSelectElement>(doc, 'bl-zoom');
+  const save = byId<HTMLButtonElement>(doc, 'bl-save');
   const single = byId<HTMLCanvasElement>(doc, 'bl-single');
   const merged = byId<HTMLCanvasElement>(doc, 'bl-merged');
+
+  let showing: 'merged' | 'single' = 'merged';
+  let hasResult = false;
+  let saving = false;
+  let busy = false;
+  let resultWidth = 0;
+  let resultHeight = 0;
 
   const settings = (): LabSettings => ({
     frames: Number(frames.value),
     cropSize: Number(crop.value),
     scale: Number(scale.value),
+    spacingMs: Number(spacing.value),
   });
-  const keys = ['frames', 'cropSize', 'scale'] as const;
+
+  const budgetKeys = ['frames', 'cropSize', 'scale'] as const;
   /** Offer only the options that keep the merge within its memory budget. */
   const applyBudget = () => {
     const current = settings();
-    selects.forEach((select, i) => {
+    budgetSelects.forEach((select, i) => {
       for (const option of select.options) {
         option.disabled = !withinLabBudget({
           ...current,
-          [keys[i]!]: Number(option.value),
+          [budgetKeys[i]!]: Number(option.value),
         });
       }
     });
   };
-  for (const select of selects) select.addEventListener('change', applyBudget);
+  for (const select of budgetSelects) {
+    select.addEventListener('change', applyBudget);
+  }
   applyBudget();
+
+  const applyZoom = () => {
+    if (resultWidth === 0 || resultHeight === 0) return;
+    const factor = Number(zoom.value) || 1;
+    const w = `${resultWidth * factor}px`;
+    const h = `${resultHeight * factor}px`;
+    single.style.width = w;
+    single.style.height = h;
+    merged.style.width = w;
+    merged.style.height = h;
+  };
+  zoom.addEventListener('change', applyZoom);
+
+  /** Both canvases share one CSS size, so the flip shows the same scene pixels in place. */
+  const applyShowing = () => {
+    merged.hidden = showing !== 'merged';
+    single.hidden = showing !== 'single';
+    toggleView.textContent =
+      showing === 'merged'
+        ? 'Showing: Merged (show Single)'
+        : 'Showing: Single (show Merged)';
+  };
+  toggleView.addEventListener('click', () => {
+    showing = showing === 'merged' ? 'single' : 'merged';
+    applyShowing();
+  });
+
+  const syncSaveButton = () => {
+    save.textContent = saving ? 'Saving...' : 'Save burst';
+    save.disabled = !hasResult || saving || busy;
+  };
 
   // A tap on the panel is a button press, not a select in the AR scene.
   panel.addEventListener('beforexrselect', (event) => event.preventDefault());
@@ -137,11 +188,18 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
       start.disabled = !startOn;
       capture.textContent = captureLabel;
       capture.disabled = !captureOn;
-      for (const select of selects) select.disabled = !settingsOn;
+      for (const select of allSelects) select.disabled = !settingsOn;
+      busy = state === 'capturing' || state === 'merging';
+      syncSaveButton();
     },
     showResult(result) {
       draw(single, result.single);
       draw(merged, result.merged);
+      resultWidth = result.merged.width;
+      resultHeight = result.merged.height;
+      applyZoom();
+      showing = 'merged';
+      applyShowing();
       summary.replaceChildren(
         ...result.lines.map((line) => {
           const item = doc.createElement('li');
@@ -149,7 +207,13 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
           return item;
         })
       );
+      hasResult = true;
+      syncSaveButton();
       results.hidden = false;
+    },
+    setSaving(next) {
+      saving = next;
+      syncSaveButton();
     },
   };
 
@@ -160,6 +224,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     connect(controls) {
       start.addEventListener('click', () => void controls.toggle());
       capture.addEventListener('click', () => controls.capture());
+      save.addEventListener('click', () => void controls.save());
     },
   };
 }

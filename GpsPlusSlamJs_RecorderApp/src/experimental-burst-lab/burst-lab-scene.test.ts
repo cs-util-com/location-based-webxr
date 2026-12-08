@@ -57,17 +57,17 @@ describe('the burst lab scene', () => {
   // it ends.
   it('runs the frame loop during the session and cleans up at its end', async () => {
     const f = fakes();
-    const frames: number[] = [];
-    const started = f.scene.start(f.session, (grab) => {
+    const frames: Array<number | undefined> = [];
+    const started = f.scene.start(f.session, (grab, timeMs) => {
       grab();
-      frames.push(1);
+      frames.push(timeMs);
     });
     f.resolveSession();
     await started;
     expect(f.style.display).toBe('');
     f.loop()?.(16, {} as XRFrame);
     expect(f.grabbed).toEqual([16]);
-    expect(frames).toHaveLength(1);
+    expect(frames).toEqual([16]);
     f.fireEnd();
     expect(f.loop()).toBeNull();
     expect(f.style.display).toBe('none');
