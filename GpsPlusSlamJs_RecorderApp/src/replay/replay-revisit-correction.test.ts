@@ -9,7 +9,15 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 import * as THREE from 'three';
 
 const { replaySceneRef } = vi.hoisted(() => ({
@@ -68,6 +76,17 @@ vi.mock('../storage/zip-frame-blob-source', () => ({
     .mockResolvedValue(() => Promise.resolve(new Blob([new Uint8Array(2048)]))),
 }));
 
+// Stats.js needs a canvas; the stub keeps the overlay's line API.
+vi.mock('gps-plus-slam-app-framework/visualization/perf-stats-overlay', () => ({
+  createPerfStatsOverlay: vi.fn(() => ({
+    dom: document.createElement('div'),
+    panelCount: 3,
+    update: vi.fn(),
+    setLine: vi.fn(),
+    dispose: vi.fn(),
+  })),
+}));
+
 vi.mock('../storage/recording-loader', () => ({
   loadRecording: vi.fn(),
 }));
@@ -105,13 +124,24 @@ import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireRefPointSubscribers } from '../state/ref-point-subscribers';
 import { refPointVisualizer } from '../visualization/ref-point-visualizer';
 import { addRefPointEntry } from '../state/ref-points-slice';
+import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import type { ReplayAction } from 'gps-plus-slam-app-framework/state/replay-engine';
+import { createPerfStatsOverlay } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
+import {
+  STORAGE_KEY,
+  loadRecordingOptions,
+  saveRecordingOptions,
+} from '../state/recording-options';
+import { selectLoopClosuresIgnored } from '../state/replay-notes-slice';
 
 const T0 = 1_750_000_000_000;
 const ZERO = { lat: 47.5, lon: 8.7 };
 const FAKE_ZIP = new Uint8Array([1, 2, 3]);
 
-/** Build a synthetic recording with GPS fixes, a frame tile, a ref point, and a drift correction. */
+/**
+ * Build a synthetic recording with GPS fixes, a relocalization, a frame tile,
+ * a marked ref point, and a drift correction.
+ */
 function buildRecordingActions(): ReplayAction[] {
   const gpsEvent = (
     id: string,
@@ -147,6 +177,16 @@ function buildRecordingActions(): ReplayAction[] {
       payload: true,
     },
     gpsEvent('gps-1', 1_000, 0.0, 0.0, [0, 0, 0]),
+    // A relocalization: a frame move. The marker before it is moved by the
+    // AR-space correction; the revisit feed starts a new segment here.
+    relocalizationObserved({
+      t: T0 + 1_500,
+      tLast: T0 + 1_467,
+      lastPose: { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] },
+      tPrev: null,
+      prevPose: null,
+      newPose: { position: [0.6, 1.5, -0.4], rotation: [0, 0, 0, 1] },
+    }),
     gpsEvent('gps-2', 2_000, 0.0001, 0.0, [11, 0, 0]),
     gpsEvent('gps-3', 3_000, 0.0001, 0.00015, [11, 0, 11]),
     add2dImage({
@@ -160,6 +200,11 @@ function buildRecordingActions(): ReplayAction[] {
       id: 'ref-a',
       name: 'Ref A',
       timestamp: T0 + 3_500,
+      // A live mark: its pose, read before the name picker, is placed by
+      // the alignment and the drift correction at its pose time.
+      position: [2, 0, -1],
+      rotation: [0, 0, 0, 1],
+      capturedAt: T0 + 2_600,
       rawGpsPoint: {
         id: 'ref-a-gps',
         latitude: ZERO.lat + 0.00005,
@@ -175,13 +220,13 @@ function buildRecordingActions(): ReplayAction[] {
       payload: {
         source: 'live',
         generation: 1,
-        segment: 0,
-        segmentStartT: T0 + 500,
+        segment: 1,
+        segmentStartT: T0 + 1_500,
         tSwitch: T0 + 10_000,
         jumpM: 1.8,
         edges: 3,
         keptEdges: 2,
-        nodeTimes: [T0 + 500, T0 + 10_000],
+        nodeTimes: [T0 + 1_500, T0 + 10_000],
         nodeMaps: [0, 0, 0, 0, 1.6, 0, -0.9, 5],
       },
     },
@@ -244,6 +289,12 @@ function mockLoadedRecording(actions: ReplayAction[]): void {
 }
 
 describe('replay revisit drift correction', () => {
+  // The library's action creators work only once a store was built through
+  // the framework (its licence check), so each test can run on its own.
+  beforeAll(() => {
+    createRecorderStore({ storageBackend: new NullStorageBackend() });
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     gpsEventVisualizer.clearAll();
@@ -260,9 +311,11 @@ describe('replay revisit drift correction', () => {
   });
 
   // Why this test matters: replay must reach the live result through the same
-  // store and registry logic so tiles, reference points and cyan markers land
-  // at the exact same world coordinates as a live session.
-  it('Replaying a recording with corrections re-places tiles, reference points and cyan markers exactly as live', async () => {
+  // store and registry logic, so the frame tile, the cyan fused markers and
+  // the marked reference point land where the live session put them; the
+  // run with the corrections ignored shows the correction moved each of them,
+  // so a replay that skipped one would fail here.
+  it('replays a relocalization and a drift correction: tiles, cyan markers and a marked ref point land where live put them', async () => {
     // --- 1. Live reference run ---
     const liveScene = new THREE.Scene();
     const liveArWorldGroup = new THREE.Group();
@@ -289,16 +342,20 @@ describe('replay revisit drift correction', () => {
     });
     liveRevisitRegistry.attach(liveStore);
 
-    gpsEventVisualizer.setSceneSource({
-      getScene: () => liveScene,
-      getArWorldGroup: () => liveArCorrection.arContent ?? liveArWorldGroup,
-    });
     refPointVisualizer.setSceneSource(() => liveScene);
 
     const liveTilePlacement = createRevisitTilePlacement(
       liveRevisitRegistry,
       liveArCorrection.onPlaced
     );
+    // As wire-ar-scene.ts does: the fused markers go into the AR-space
+    // correction's group and are handed to the revisit correction with their
+    // pose time, so a drift correction re-places them like the tiles.
+    gpsEventVisualizer.setSceneSource({
+      getScene: () => liveScene,
+      getArWorldGroup: () => liveArCorrection.arContent ?? liveArWorldGroup,
+      onFusedPlaced: liveTilePlacement.onPlaced,
+    });
     const unwireLiveTiles = wireFrameTileStack({
       arWorldGroup: liveArWorldGroup,
       store: liveStore,
@@ -395,6 +452,32 @@ describe('replay revisit drift correction', () => {
     }
 
     controller.dispose();
+    gpsEventVisualizer.clearAll();
+    refPointVisualizer.clearAll();
+
+    // --- 3. The same recording with the corrections ignored ---
+    mockLoadedRecording(actions);
+    const ignored = await startReplayMode(FAKE_ZIP, {
+      container: document.createElement('div'),
+      onProgress: vi.fn(),
+      onComplete: vi.fn(),
+      onError: vi.fn(),
+      ignoreLoopClosures: true,
+    });
+    await ignored.play(10_000);
+    await flushMicrotasks();
+    const uncorrected = collectSceneSnapshot(replaySceneRef.current!.scene);
+    ignored.dispose();
+
+    const moved = (a: THREE.Vector3[], b: THREE.Vector3[]): number =>
+      Math.max(...a.map((p, i) => p.distanceTo(b[i]!)));
+    expect(moved(liveSnapshot.tiles, uncorrected.tiles)).toBeGreaterThan(0.1);
+    expect(
+      moved(liveSnapshot.cyanMarkers, uncorrected.cyanMarkers)
+    ).toBeGreaterThan(0.1);
+    expect(
+      moved(liveSnapshot.refPoints, uncorrected.refPoints)
+    ).toBeGreaterThan(0.1);
   });
 
   // Why this test matters: the "Ignore loop closures" option must drop
@@ -457,5 +540,39 @@ describe('replay revisit drift correction', () => {
     ).toBeLessThan(1e-5);
 
     ignored.dispose();
+  });
+
+  // Why this test matters: with the option ticked the replay re-places
+  // nothing, which looks the same as a recording without corrections; the
+  // note in the replay store and the stats overlay's revisit row must say
+  // that the recorded corrections were dropped.
+  it('notes the ignored corrections in the replay store and on the stats row', async () => {
+    saveRecordingOptions({
+      ...loadRecordingOptions(),
+      visualization: {
+        ...loadRecordingOptions().visualization,
+        statsOverlay: true,
+      },
+    });
+    try {
+      mockLoadedRecording(buildRecordingActions());
+      const ignored = await startReplayMode(FAKE_ZIP, {
+        container: document.createElement('div'),
+        onProgress: vi.fn(),
+        onComplete: vi.fn(),
+        onError: vi.fn(),
+        ignoreLoopClosures: true,
+      });
+      expect(selectLoopClosuresIgnored(ignored.getStore().getState())).toBe(1);
+      const overlay = vi.mocked(createPerfStatsOverlay).mock.results[0]!
+        .value as ReturnType<typeof createPerfStatsOverlay>;
+      expect(overlay.setLine).toHaveBeenLastCalledWith(
+        'revisit: 1 recorded switch ignored'
+      );
+      ignored.dispose();
+      expect(overlay.setLine).toHaveBeenLastCalledWith(null);
+    } finally {
+      localStorage.removeItem(STORAGE_KEY);
+    }
   });
 });

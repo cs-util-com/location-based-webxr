@@ -15,13 +15,13 @@ Pure DOM manipulation module for the replay mode UI. Bridges the HTML elements i
 
 ### Scenario & Session
 
-| Function                      | Signature                                  | Description                                                                                                           |
-| ----------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `populateReplayScenarios`     | `(scenarios: string[]) => void`            | Fill scenario dropdown with folder names. Auto-selects and fires `onScenarioChange` when exactly one scenario exists. |
-| `populateReplaySessions`      | `(sessions: ReplaySessionEntry[]) => void` | Fill session list with clickable entries                                                                              |
-| `enableStartReplay`           | `() => void`                               | Enable the Start Replay button, hide hint                                                                             |
-| `disableStartReplay`          | `() => void`                               | Disable the Start Replay button                                                                                       |
-| `isIgnoreLoopClosuresChecked` | `() => boolean`                            | Read whether the "Ignore loop closures" replay checkbox is checked (false when absent)                                |
+| Function                      | Signature                                  | Description                                                                                                                                                 |
+| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `populateReplayScenarios`     | `(scenarios: string[]) => void`            | Fill scenario dropdown with folder names. Auto-selects and fires `onScenarioChange` when exactly one scenario exists.                                       |
+| `populateReplaySessions`      | `(sessions: ReplaySessionEntry[]) => void` | Fill session list with clickable entries                                                                                                                    |
+| `enableStartReplay`           | `() => void`                               | Enable the Start Replay button, hide hint                                                                                                                   |
+| `disableStartReplay`          | `() => void`                               | Disable the Start Replay button                                                                                                                             |
+| `isIgnoreLoopClosuresChecked` | `() => boolean`                            | Read whether the "Ignore loop closures" replay checkbox is checked (false when absent); read from the DOM at each replay start, a map-browser tour included |
 
 ### Playback Controls
 

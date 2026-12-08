@@ -82,6 +82,18 @@ describe('revisit stats row', () => {
   // Why: the row is instrumentation; a failing read must leave the line
   // out, never throw out of Enter AR or out of the dispatch that stored a
   // correction.
+  it('says how many recorded corrections a replay ignored', () => {
+    // Why: with "Ignore loop closures" ticked the row would otherwise show
+    // dashes, as for a recording without corrections; it must say why.
+    expect(revisitStatsRowText(null, 2)).toBe(
+      'revisit: 2 recorded switches ignored'
+    );
+    expect(revisitStatsRowText(null, 1)).toBe(
+      'revisit: 1 recorded switch ignored'
+    );
+    expect(revisitStatsRowText(null, 0)).toBe('revisit: switch -, jump - m');
+  });
+
   it('never throws out of the wiring or a notification', () => {
     let fail = true;
     const listeners: (() => void)[] = [];

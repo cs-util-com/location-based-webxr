@@ -44,8 +44,10 @@ describe('createRevisitTilePlacement', () => {
   });
 
   // Why this test matters: a tile rejected by the registry must not break
-  // rendering and must still reach arSpacePlaced.
-  it('falls back to arSpacePlaced when registry.register throws', () => {
+  // rendering and must still reach arSpacePlaced; the warning comes once per
+  // wiring, not once per tile, or a broken registry floods the log.
+  it('falls back to arSpacePlaced when registry.register throws, warning once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const arSpacePlaced = vi.fn();
     const registry = {
       register: vi.fn(() => {
@@ -62,6 +64,11 @@ describe('createRevisitTilePlacement', () => {
     expect(arSpacePlaced).toHaveBeenCalledTimes(2);
     expect(arSpacePlaced).toHaveBeenNthCalledWith(1, tile, 2000);
     expect(arSpacePlaced).toHaveBeenNthCalledWith(2, tile, 3000);
+    const warnings = warn.mock.calls.filter((args) =>
+      args.some((a) => String(a).includes('frame tile not re-placed'))
+    );
+    expect(warnings).toHaveLength(1);
+    warn.mockRestore();
   });
 
   // Why this test matters: dispose must be idempotent and stop further

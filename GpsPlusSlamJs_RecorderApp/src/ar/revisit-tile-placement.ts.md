@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Wraps a `RevisitCorrectionRegistry` and an optional AR-space placement hook (`arSpacePlaced`) into one `{ onPlaced, dispose }` contract shared by live AR (`ar/wire-revisit-correction.ts`) and desktop replay (`replay/replay-mode.ts`).
+Wraps a `RevisitCorrectionRegistry` and an optional AR-space placement hook (`arSpacePlaced`) into one `{ onPlaced, dispose }` contract shared by live AR (`ar/wire-revisit-correction.ts`) and desktop replay (`replay/replay-mode.ts`). Both hand it the frame tiles and the fused GPS markers.
 
 ## Public API
 
@@ -27,4 +27,4 @@ placement.dispose();
 
 ## Tests
 
-- Unit tests: [revisit-tile-placement.test.ts](revisit-tile-placement.test.ts) covering dated registration without double-calling `arSpacePlaced`, undated fallback, throw fallback with warn-once behaviour, and idempotent `dispose()` forwarding after teardown.
+- Unit tests: [revisit-tile-placement.test.ts](revisit-tile-placement.test.ts) covering dated registration without double-calling `arSpacePlaced`, undated fallback, throw fallback warning once for two rejected tiles, and idempotent `dispose()` forwarding after teardown.
