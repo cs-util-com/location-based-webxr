@@ -109,6 +109,7 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   every one of them fails silently and as something else when wrong.
 - `ar-mode.ts` — the WebXR session lifecycle. Tested against a mocked framework
   session; a real one needs a device.
+- `perf-log.ts`, `perf-log-panel.ts` - the `?perf=1` frame readout's log and file export button (shares on a coarse-pointer device with file sharing, downloads as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json` otherwise, built on the framework's `perf-recorder` and `shareOrDownloadBlob`).
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

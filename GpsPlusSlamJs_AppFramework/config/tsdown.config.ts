@@ -386,6 +386,11 @@ const entryFiles = [
   // The apps' ?debug=1 reader, deep-imported by the RecorderApp and the
   // TourViewer.
   'src/utils/debug-flag.ts',
+  // Local-time date stamping for downloaded/shared file names, deep-imported
+  // by TourViewer and OsmDemo.
+  'src/utils/dated-file-name.ts',
+  // Per-frame GPU draw-cost formatter, shared by perf-recorder and OsmDemo.
+  'src/utils/draw-cost.ts',
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
   'src/utils/drop-empty-file.ts',
@@ -523,6 +528,9 @@ const entryFiles = [
   // The device probe, deep-imported by OsmDemo's perf log and the
   // Recorder's diagnostics notes.
   'src/utils/perf-device.ts',
+  // Bounded frame-time perf recorder and report builder, deep-imported by
+  // OsmDemo and future consumers.
+  'src/utils/perf-recorder.ts',
   // Window frame statistics for the Recorder's perf samples.
   'src/utils/frame-histogram.ts',
   // Its text encoding: the Tour Viewer previews the poster text as the PDF

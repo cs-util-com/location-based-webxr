@@ -9,7 +9,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadBlob, PDF_FILE_TYPE, ZIP_FILE_TYPE } from './zip-export';
+import {
+  downloadBlob,
+  JSON_FILE_TYPE,
+  PDF_FILE_TYPE,
+  ZIP_FILE_TYPE,
+} from './zip-export';
 
 interface Stage {
   /** Every anchor the fallback clicked, by its download name. */
@@ -85,6 +90,26 @@ describe('downloadBlob', () => {
         {
           description: 'PDF Document',
           accept: { 'application/pdf': ['.pdf'] },
+        },
+      ],
+    });
+    expect(s.writable.close).toHaveBeenCalledTimes(1);
+    expect(s.clicked).toEqual([]);
+  });
+
+  // Why: JSON exports (such as perf logs) pass JSON_FILE_TYPE to the picker,
+  // so its description, MIME type and extension must reach showSaveFilePicker.
+  it('filters the save picker to JSON when given JSON_FILE_TYPE', async () => {
+    const { s, win } = pickedStage();
+    expect(await downloadBlob(blob, 'perf-log.json', JSON_FILE_TYPE)).toBe(
+      true
+    );
+    expect(win.showSaveFilePicker).toHaveBeenCalledWith({
+      suggestedName: 'perf-log.json',
+      types: [
+        {
+          description: 'JSON File',
+          accept: { 'application/json': ['.json'] },
         },
       ],
     });

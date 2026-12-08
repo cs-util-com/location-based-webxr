@@ -90,7 +90,7 @@ import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
 import { buildUndergroundLines } from "./underground-lines.js";
-import type { DrawCost } from "./draw-cost.js";
+import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { RENDER_ORDER } from "./layer-order.js";
 import {
   followerAt,
@@ -652,9 +652,9 @@ export class BuildingView {
   /** The `?perf=1` line, mounted only when asked for. */
   private readonly perfReadout: HTMLElement | undefined;
   /**
-   * The `?perf=1` "Copy perf log" button and the bounded frame log it
-   * copies (`perf-log.ts`); both absent without the knob, so nothing is
-   * recorded then.
+   * The `?perf=1` perf-log file button and the bounded frame log it exports
+   * (`perf-log.ts`); both absent without the knob, so nothing is recorded
+   * then.
    */
   private readonly perfLog: PerfLogPanel | undefined;
   /** The perf log's recorder, fed each frame's draw cost after its render. */
@@ -2175,7 +2175,7 @@ export class BuildingView {
     );
   }
 
-  /** The `?perf=1` log as copied: the session so far, built on each click. */
+  /** The `?perf=1` log as exported: the session so far, built on each click. */
   private perfLogReport(recorder: PerfRecorder): string {
     const state = this.woods.state();
     return buildPerfReport({

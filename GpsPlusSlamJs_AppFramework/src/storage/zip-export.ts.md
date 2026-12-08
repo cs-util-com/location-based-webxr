@@ -93,7 +93,7 @@ It was generalised when a second kind of file needed the same save path
 was the only zip-specific thing in it, and a second copy of the
 picker-then-anchor dance is exactly the duplication this repo keeps
 finding. `DownloadFileType` is `{ description, mimeType, extension }`;
-`PDF_FILE_TYPE` and `ZIP_FILE_TYPE` are both exported: the zip one was
+`JSON_FILE_TYPE`, `PDF_FILE_TYPE` and `ZIP_FILE_TYPE` are all exported: the zip one was
 private while `downloadZip` was its only caller, and stopped being so when
 `share-or-download.ts` and the recorder needed to name the type without
 going through `downloadZip`.

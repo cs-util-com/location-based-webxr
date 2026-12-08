@@ -70,6 +70,7 @@ export {
   syncToExternalZip,
   downloadBlob,
   downloadZip,
+  JSON_FILE_TYPE,
   PDF_FILE_TYPE,
   ZIP_FILE_TYPE,
   type DownloadFileType,

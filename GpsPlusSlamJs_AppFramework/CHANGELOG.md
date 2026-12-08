@@ -32,6 +32,20 @@
 
 ### Added
 
+- **`JSON_FILE_TYPE` from `storage`** (`storage/zip-export`): file type
+  descriptor (`application/json`, `.json`) alongside `ZIP_FILE_TYPE` and
+  `PDF_FILE_TYPE` for `shareOrDownloadBlob` and `prefersFileShare`.
+- **`utils/dated-file-name`** (deep import): `datedFileName` and
+  `undatedFileName`, local-time date stamping for downloaded or shared files
+  with `suffix` (default, `-YYYY-MM-DD-HHMMSS`) and `prefix`
+  (`YYYY-MM-DD-HHMM-`) placements.
+- **`utils/draw-cost`** (deep import): `DrawCost` and `describeDrawCost`,
+  formatting per-frame GPU draw-call and triangle counts while keeping
+  unmeasured frames distinct from zero-draw frames.
+- **`utils/perf-recorder`** (deep import): `createRing`, `createPerfRecorder`,
+  `sortedPercentile`, `summarizeFrames`, `buildPerfReport`, `reportJson`, and
+  their types for bounded frame-time recording and text-plus-JSON perf
+  reports.
 - **`ZIP_APPEND_DIRECTORY_LIMITS` from `storage/archive-limits`**: the
   directory caps of a recording's zip (200 000 entries, a 32 MiB
   directory), which the in-place append and every reader of a recording's

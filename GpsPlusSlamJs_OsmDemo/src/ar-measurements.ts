@@ -21,7 +21,10 @@
  * @see ar-measurements.ts.md
  */
 
-import { describeDrawCost, type DrawCost } from "./draw-cost.js";
+import {
+  describeDrawCost,
+  type DrawCost,
+} from "gps-plus-slam-app-framework/utils/draw-cost";
 
 /**
  * The widest a HUD line may be before it wraps on a 390 px phone.

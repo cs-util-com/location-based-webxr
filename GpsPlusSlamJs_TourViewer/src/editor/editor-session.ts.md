@@ -470,23 +470,6 @@ changes`; a label is cut at 40 characters (`truncated`, split-safe), a label-les
 - `copyFileName(name)` - a copy's file name: " copy" before a trailing
   `.zip` (any case), or at the end of a name without one
   ("tour.zip" -> "tour copy.zip").
-- `datedFileName(name, now)` - the name the save dialog suggests for a
-  tour opened from a link or the sample: `-YYYY-MM-DD-HHMMSS` (`now`, local
-  time) before a trailing `.zip` (any case), or at the end of a name
-  without one ("tour-1AbCdEfGhIjK.zip" -> "tour-1AbCdEfGhIjK-2026-10-07-090559.zip").
-  Reopening the same link must not suggest the file holding its edited
-  tour, a Replace away from writing the original over it. Two opens in the
-  same local second (or in the hour a daylight-saving change repeats)
-  still share a name.
-- `undatedFileName(name)` - the inverse: drops a trailing
-  `-YYYY-MM-DD-HHMMSS` (before `.zip`, any case, or at the end), with a
-  browser's ` (1)` after it (a download whose name was taken:
-  `castle-2026-10-07-090500 (1).zip` -> `castle.zip`), and returns any
-  other name unchanged. A stamp the creator typed is taken off too, which
-  is acceptable: Done offers the result only as a guess ("or whatever the
-  file at your link is called"). Done derives the name of the file at the
-  tour's link from a dated save with it, also after a reopen
-  (`editor-link.ts` `doneHostedName`).
 - `editModel(id, edit)` - one of a model's own edits (`model-edits.ts`:
   its view, a note, a section, its clip), one undo step named for the part
   and the model ("the title of note 2 of The arch"). Refused for an id that
@@ -655,12 +638,8 @@ for after refused, its reads its own tour), and a replaced session reading
 its tour as it stood when replaced, an edit no read followed included. The
 save thunk itself: `../tour-document-save.test.ts`. Save a copy: the
 copy carrying the edits under "<name> copy.zip" while the change count,
-the undo and the next save are as before; `copyFileName`'s and `datedFileName`'s cases; a
-copy asked for during a save waiting for it. `editor-session.property.test.ts`:
-`datedFileName` differs for any two local seconds and keeps the name and
-its ending around the date; `undatedFileName` undoes it for any name and
-leaves a name without the stamp as it is (`editor-session.test.ts` has its
-examples).
+the undo and the next save are as before; `copyFileName`'s cases; a
+copy asked for during a save waiting for it.
 
 `station-lock.property.test.ts` drives a real session with random command sequences (moves, radius, rename, delete, copy, reorder, item moves and poses, grounding, adds, and the lock itself; up to 30 at full length) and checks that no command changes a station's pose while it is locked, plus the refusal's words and the open edits.
 

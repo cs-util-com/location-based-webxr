@@ -307,34 +307,6 @@ export function copyFileName(name: string): string {
   return beforeZip(name, " copy");
 }
 
-/** The name the save dialog suggests for a tour opened from a link or the
- *  sample: `name` with `-YYYY-MM-DD-HHMMSS` (`now`, local time) before
- *  its `.zip` (any case), so reopening the same link never suggests the
- *  file that holds the edited tour - Enter, then Replace, would write the
- *  original over it. Two opens in the same local second still share a
- *  name (so do two in the hour a daylight-saving change repeats). */
-export function datedFileName(name: string, now: Date): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const time = `${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-  return beforeZip(name, `-${day}-${time}`);
-}
-
-/** The stamp `datedFileName` puts before a name's `.zip` (or at its end),
- *  and the ` (1)` a browser adds to a download whose name was taken. */
-const DATE_STAMP = /-\d{4}-\d{2}-\d{2}-\d{6}(?: \(\d+\))?(\.zip)?$/i;
-
-/** The inverse of `datedFileName`: `name` without its
- *  `-YYYY-MM-DD-HHMMSS` stamp (and a browser's ` (1)` after it) before
- *  the `.zip` (any case) or at its end; any other name as it is. A stamp
- *  the creator typed is taken off too: the name is only offered as a
- *  guess ("or whatever the file at your link is called"). Done names the
- *  hosted file by it when the tour was not opened from its link in this
- *  session (the dated save reopened, a draft restored after a reload). */
-export function undatedFileName(name: string): string {
-  return name.replace(DATE_STAMP, (_stamp, zip?: string) => zip ?? "");
-}
-
 /** `name` with `insert` before its `.zip` ending (any case), else at its
  *  end: a ".zip" that is not the end is part of the name. */
 function beforeZip(name: string, insert: string): string {
