@@ -5,8 +5,10 @@
 An on-phone lab page for the framework's EXPERIMENTAL burst photo merge
 (`GpsPlusSlamJs_AppFramework/src/ar/experimental-burst-photo/`). It takes a
 burst of camera frames in a WebXR AR session, merges them with the pose
-seeds, and shows the sharpest single frame and the merge side by side, with
-the time each stage took on the phone.
+seeds, shows diagnostics on whether the burst had distinct frames and
+sub-pixel shift diversity, lets the tester flip in place between the
+sharpest single frame and the merge at 1x, 2x or 4x pixels, and exports the
+burst as a local ZIP for offline inspection.
 
 It is **linked from nothing** and is reached by typing its URL.
 `src/experimental-burst-lab/burst-lab-isolation.test.ts` asserts that.
@@ -22,19 +24,65 @@ It is **linked from nothing** and is reached by typing its URL.
    - frames: 8 or 16;
    - crop: the centre square merged, 256, 512 or 768 px;
    - scale: 1x (denoise) or 2x (detail);
+   - frame spacing: 0 (every new camera image), 50, 100 (default) or
+     200 ms between kept frames. A burst of 16 at 100 ms spans about
+     1.6 s. Spacing trades natural hand motion (which gives the sub-pixel
+     shift diversity a 2x merge needs) against more motion blur and scene
+     change.
    - options over the merge's memory budget (160 MB of buffers) are
      disabled: 8 frames at 768 px and 2x, and 16 frames at 768 px.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
-   still.
-3. Press **Capture burst**. The page reads back that many camera images,
+   steady.
+3. Press **Capture burst**. The page reads back that many distinct camera
+   images (skipping duplicate camera images when XR runs faster than the
+   camera stream, and skipping GPU readbacks during the spacing interval),
    ends AR and merges them.
-4. The two pictures and three summary lines appear:
-   - the burst length, the crop and the readback time per frame;
-   - how many frames were merged, the reference frame, and how many were
-     placed by the image, by the pose alone, or not at all;
+4. The diagnostics and the 1:1 scrollable viewer appear:
+   - burst length, time span, mean and max gap between kept frames,
+     skipped duplicates, crop size and readback time per frame;
+   - how many frames were merged (placed with weight > 0) out of how many
+     were selected, the reference frame, and how many were placed by the
+     image, by the pose alone, or not at all;
+   - mean absolute luma difference of each placed frame to the reference
+     (min and max; near zero means the frames are copies);
+   - spread of the registered sub-pixel shifts in x and y (near zero means
+     the 2x merge cannot recover detail);
+   - variance-of-Laplacian sharpness of the single frame and the merge,
+     and the gain as a percentage;
    - the merge time on the phone, by stage.
+5. Use the toggle button to flip in place between **Merged** and **Single**
+   at the exact same scroll position, and **Zoom** (1x, 2x, 4x,
+   nearest-neighbour `image-rendering: pixelated`) or browser pinch-zoom to
+   inspect pixels.
+6. Press **Save burst** to share or download the burst ZIP.
 
-Nothing is uploaded or stored.
+Nothing is uploaded. The ZIP goes only where the tester sends it, and
+carries no GPS or location data (poses are in the AR session's `local`
+reference frame).
+
+## Export ZIP layout
+
+Built with the framework's store-mode ZIP packer (`storage/pack-files-as-zip.ts`)
+and handed to `storage/share-or-download.ts` as
+`burst-lab-YYYY-MM-DD_HH-MM-SSutc.zip`:
+
+- `burst.json`:
+  - `build`: build stamp (`commitHash`, `appVersion`, `libraryVersion`,
+    `frameworkVersion`, `buildTime`), or `null` when not injected;
+  - `settings`: `{ frames, cropSize, scale, spacingMs }`;
+  - `reference`: 0-based index of the reference (sharpest) frame;
+  - `skippedDuplicates`: number of duplicate camera frames skipped;
+  - `summary`: the summary lines shown on the page;
+  - `frames`: array in capture order, each with `index`, `file`, `timeMs`,
+    `readbackMs`, `pose` (`position`, `quaternion` in the AR `local` frame),
+    `intrinsics` (`fx`, `fy`, `cx`, `cy` of the crop), `method`
+    (`reference`, `image`, `seed`, `none` or `unselected`), and `shift`
+    (`{ dx, dy, rotationRad }` or `null` when unselected).
+- `single.png`: sharpest single frame (bicubic-upscaled to the merge's
+  size), lossless 8-bit RGB PNG.
+- `merged.png`: merged burst result, lossless 8-bit RGB PNG.
+- `frames/frame-00.png`, `frames/frame-01.png`, ...: every kept crop frame
+  as a lossless 8-bit RGB PNG, named by 0-based index matching `burst.json`.
 
 ## Limits (how WebXR bounds the gain)
 
@@ -66,19 +114,22 @@ Nothing is uploaded or stored.
 - `src/experimental-burst-lab/`:
   - `burst-lab-main.ts` (entry: three.js renderer, camera readback);
   - `burst-lab-scene.ts` (the renderer's session start and cleanup);
-  - `burst-lab-session.ts` (WebXR flow);
-  - `burst-lab-page.ts` (DOM);
-  - `burst-lab-burst.ts` (pure: crop, collect, merge, summary).
+  - `burst-lab-session.ts` (WebXR flow and export orchestration);
+  - `burst-lab-page.ts` (DOM: settings, 1:1 viewer, zoom, toggle, Save);
+  - `burst-lab-burst.ts` (pure: crop, spacing, duplicate check, merge,
+    diagnostics);
+  - `burst-lab-export.ts` (pure: lossless PNG encoder and ZIP builder).
 - A build entry in `config/vite.config.ts`.
 
 ## Invariants
 
 - Element ids are the contract with `burst-lab-page.ts`, whose jsdom test
   reads this file.
+- Viewport meta omits `user-scalable=no` so the result can be zoomed.
 - All CSS inline, no third-party host.
 
 ## Tests
 
 - `src/experimental-burst-lab/*.test.ts` (unit, jsdom against this markup,
-  session with fakes, isolation).
+  session with fakes, export ZIP round-trip, isolation).
 - No e2e: a WebXR AR session with camera access cannot run headless.

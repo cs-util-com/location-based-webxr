@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ShareOrDownloadResult } from 'gps-plus-slam-app-framework/storage';
 import type { LabGrab, LabMergeResult } from './burst-lab-burst';
 import type { LabSettings, LabState, BurstLabView } from './burst-lab-page';
 import {
@@ -8,12 +9,12 @@ import {
   type XrSystemLike,
 } from './burst-lab-session';
 
-/** A 16 x 16 textured grab, still pose. */
-function grab(timeMs: number): LabGrab {
+/** A 16 x 16 textured grab, still pose, slightly varied per index so consecutive grabs are not duplicates. */
+function grab(timeMs: number, variant = Math.round(timeMs)): LabGrab {
   const size = 16;
   const data = new Uint8ClampedArray(size * size * 4);
   for (let i = 0; i < size * size; i++) {
-    const v = 128 + 60 * Math.sin(i * 0.7) * Math.cos(i * 0.13);
+    const v = 128 + 60 * Math.sin(i * 0.7 + variant * 0.1) * Math.cos(i * 0.13);
     data.set([v, v, v, 255], i * 4);
   }
   return {
@@ -33,11 +34,14 @@ function harness(
     /** session.end() rejects without firing 'end'. */
     endRejects?: boolean;
     settings?: LabSettings;
+    exportOutcome?: ShareOrDownloadResult | Error;
   } = {}
 ) {
   const states: LabState[] = [];
   const statuses: Array<[string, 'info' | 'error']> = [];
   const results: LabMergeResult[] = [];
+  const savingStates: boolean[] = [];
+  const exported: Array<{ blob: Blob; filename: string }> = [];
   let showError: Error | null = null;
   const view: BurstLabView = {
     status: (text, tone) => statuses.push([text, tone]),
@@ -46,6 +50,7 @@ function harness(
       if (showError) throw showError;
       results.push(r);
     },
+    setSaving: (s) => savingStates.push(s),
   };
   const endListeners: Array<() => void> = [];
   let ended = 0;
@@ -75,7 +80,8 @@ function harness(
         : Promise.resolve(session);
     },
   };
-  let onFrame: ((grab: () => LabGrab | null) => void) | null = null;
+  let onFrame: ((grab: () => LabGrab | null, timeMs?: number) => void) | null =
+    null;
   const scene: LabScene = {
     start: (_s, cb) => {
       onFrame = cb;
@@ -91,20 +97,38 @@ function harness(
     overlayRoot,
     scene,
     view,
-    settings: () => options.settings ?? { frames: 4, cropSize: 16, scale: 1 },
+    settings: () =>
+      options.settings ?? { frames: 4, cropSize: 16, scale: 1, spacingMs: 0 },
     defer: (fn) => deferred.push(fn),
+    exportZip: (blob, filename) => {
+      exported.push({ blob, filename });
+      if (options.exportOutcome instanceof Error) {
+        return Promise.reject(options.exportOutcome);
+      }
+      return Promise.resolve(
+        options.exportOutcome ?? { route: 'download', delivered: true }
+      );
+    },
   });
   let grabs = 0;
-  const frame = (g: LabGrab | null = grab(grabs * 33)) =>
+  let tick = 0;
+  const frame = (
+    g: LabGrab | null = grab(tick * 33, tick),
+    timeMs: number | undefined = g?.timeMs ?? tick * 33
+  ) => {
+    tick++;
     onFrame?.(() => {
       grabs++;
       return g;
-    });
+    }, timeMs);
+  };
   return {
     lab,
     states,
     statuses,
     results,
+    savingStates,
+    exported,
     requests,
     overlayRoot,
     frame,
@@ -323,6 +347,7 @@ function liveHarness() {
     status: (text, tone) => statuses.push([text, tone]),
     setState: (s) => states.push(s),
     showResult: () => undefined,
+    setSaving: () => undefined,
   };
   const sessions: FakeSession[] = [];
   const xr: XrSystemLike = {
@@ -353,7 +378,7 @@ function liveHarness() {
     overlayRoot: {} as Element,
     scene,
     view,
-    settings: () => ({ frames: 4, cropSize: 16, scale: 1 }),
+    settings: () => ({ frames: 4, cropSize: 16, scale: 1, spacingMs: 0 }),
     defer: () => undefined,
   });
   return { lab, states, statuses, sessions, starts };
@@ -449,7 +474,9 @@ describe('the burst lab session and the memory budget', () => {
   // over the budget must be refused before any frame is read back, and AR
   // keeps running so the operator can pick smaller settings.
   it('refuses to capture a burst over the memory budget', async () => {
-    const h = harness({ settings: { frames: 16, cropSize: 768, scale: 2 } });
+    const h = harness({
+      settings: { frames: 16, cropSize: 768, scale: 2, spacingMs: 100 },
+    });
     await h.lab.toggle();
     h.lab.capture();
     for (let i = 0; i < 3; i++) h.frame();
@@ -458,5 +485,73 @@ describe('the burst lab session and the memory budget', () => {
     const [text, tone] = h.statuses.at(-1)!;
     expect(tone).toBe('error');
     expect(text).toMatch(/memory budget/);
+  });
+});
+
+describe('the burst lab session spacing, duplicates and export', () => {
+  // Why this test matters: reading back the camera on every XR frame while
+  // waiting for the spacing interval wastes GPU time; the session must skip
+  // calling grab() until the interval has elapsed.
+  it('skips GPU readbacks during the spacing interval and skips duplicates', async () => {
+    const h = harness({
+      settings: { frames: 3, cropSize: 16, scale: 1, spacingMs: 100 },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+
+    const f0 = grab(0, 1);
+    h.frame(f0, 0); // kept (1/3)
+    h.frame(grab(33, 2), 33); // skipped by spacing (no grab)
+    h.frame(grab(66, 3), 66); // skipped by spacing (no grab)
+    h.frame({ ...f0, timeMs: 100 }, 100); // grabbed, skipped as duplicate
+    h.frame(grab(116, 4), 116); // kept (2/3)
+    h.frame(grab(150, 5), 150); // skipped by spacing (no grab)
+    h.frame(grab(216, 6), 216); // kept (3/3) -> full
+
+    expect(h.grabs()).toBe(4); // 3 kept + 1 duplicate; 3 spacing frames skipped
+    expect(h.ended()).toBe(1);
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]!.lines.join('\n')).toContain('1 duplicates skipped');
+  });
+
+  // Why this test matters: Save burst packs the captured burst and hands it
+  // to shareOrDownloadBlob; the button must lock while saving and report
+  // share, download, cancelled and failure outcomes.
+  it('exports the last completed burst zip and reports the outcome', async () => {
+    const h = harness({
+      exportOutcome: { route: 'share', delivered: true },
+    });
+    await h.lab.save(); // no result yet -> no-op
+    expect(h.exported).toHaveLength(0);
+
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    h.runDeferred();
+
+    await h.lab.save();
+    expect(h.exported).toHaveLength(1);
+    expect(h.exported[0]!.filename).toMatch(/^burst-lab-.*\.zip$/);
+    expect(h.exported[0]!.blob.size).toBeGreaterThan(0);
+    expect(h.savingStates).toEqual([true, false]);
+    expect(h.statuses.at(-1)).toEqual([
+      'Burst zip handed to the share sheet.',
+      'info',
+    ]);
+
+    const failing = harness({
+      exportOutcome: new Error('disk full'),
+    });
+    await failing.lab.toggle();
+    failing.lab.capture();
+    for (let i = 0; i < 4; i++) failing.frame();
+    failing.runDeferred();
+    await failing.lab.save();
+    expect(failing.savingStates).toEqual([true, false]);
+    expect(failing.statuses.at(-1)).toEqual([
+      'Could not save burst: disk full',
+      'error',
+    ]);
   });
 });

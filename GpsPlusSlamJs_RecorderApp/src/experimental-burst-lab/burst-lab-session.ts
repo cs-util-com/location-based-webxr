@@ -1,13 +1,20 @@
 /**
  * WebXR side of `experimental-burst-photo-lab.html` (EXPERIMENTAL): checks
  * for AR, starts and stops the session with camera access, reads back the
- * burst after Capture, ends the session when it is full and runs the merge.
- * WebXR and the scene arrive through small interfaces, so all of it is
- * tested with fakes.
+ * burst after Capture (honouring frame spacing and skipping duplicate
+ * camera images), ends the session when it is full, runs the merge, and
+ * exports the last burst as a ZIP via the framework's share-or-download
+ * path. WebXR and the scene arrive through small interfaces, so all of it
+ * is tested with fakes.
  *
  * Sidecar: `burst-lab-session.ts.md`.
  */
 
+import {
+  shareOrDownloadBlob,
+  ZIP_FILE_TYPE,
+  type ShareOrDownloadResult,
+} from 'gps-plus-slam-app-framework/storage';
 import {
   createBurstCollector,
   cropGrab,
@@ -16,8 +23,14 @@ import {
   runLabMerge,
   withinLabBudget,
   type BurstCollector,
+  type LabFrame,
   type LabGrab,
 } from './burst-lab-burst';
+import {
+  buildBurstExportZip,
+  burstExportFilename,
+  type BurstExportInput,
+} from './burst-lab-export';
 import type { BurstLabView, LabSettings, LabState } from './burst-lab-page';
 
 export interface XrSessionLike {
@@ -43,7 +56,7 @@ export interface XrSystemLike {
 export interface LabScene {
   start(
     session: XrSessionLike,
-    onFrame: (grab: () => LabGrab | null) => void
+    onFrame: (grab: () => LabGrab | null, timeMs?: number) => void
   ): Promise<void>;
 }
 
@@ -55,6 +68,11 @@ export interface BurstLabDeps {
   readonly settings: () => LabSettings;
   /** Run after the page has painted the merging state (normally a timeout). */
   readonly defer: (fn: () => void) => void;
+  /** Hand the built ZIP blob to the share sheet or download (defaults to `shareOrDownloadBlob`). */
+  readonly exportZip?: (
+    blob: Blob,
+    filename: string
+  ) => Promise<ShareOrDownloadResult>;
 }
 
 export interface BurstLab {
@@ -63,6 +81,8 @@ export interface BurstLab {
   toggle(): Promise<void>;
   /** Start reading back the burst; only while AR runs. */
   capture(): void;
+  /** Pack and share/download the last completed burst as a ZIP. */
+  save(): Promise<void>;
 }
 
 /** Frames in a row without a camera image before the capture gives up. */
@@ -83,10 +103,16 @@ const sessionRefusal = (error: unknown) =>
 
 export function createBurstLab(deps: BurstLabDeps): BurstLab {
   const { view } = deps;
+  const exportZip =
+    deps.exportZip ??
+    ((blob: Blob, filename: string) =>
+      shareOrDownloadBlob(blob, filename, ZIP_FILE_TYPE));
   let state: LabState = 'checking';
   let session: XrSessionLike | null = null;
   let collector: BurstCollector | null = null;
-  let cropSize = 0;
+  let captureSettings: LabSettings | null = null;
+  let lastExport: BurstExportInput | null = null;
+  let saving = false;
   let misses = 0;
   /** Counts starts, so a late result of an older start leaves a newer one alone. */
   let starts = 0;
@@ -96,12 +122,22 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     view.setState(next);
   };
 
-  const merge = (settings: LabSettings) => {
-    const frames = collector?.frames ?? [];
-    collector = null;
+  const merge = (
+    settings: LabSettings,
+    frames: readonly LabFrame[],
+    skippedDuplicates: number
+  ) => {
     try {
-      view.showResult(runLabMerge(frames, { scale: settings.scale }));
-      view.status('Done. Compare the two pictures below.', 'info');
+      const result = runLabMerge(frames, {
+        scale: settings.scale,
+        skippedDuplicates,
+      });
+      view.showResult(result);
+      lastExport = { frames, settings, result };
+      view.status(
+        'Done. Flip between Merged and Single below, or Save burst.',
+        'info'
+      );
     } catch (error) {
       view.status(`The merge failed: ${message(error)}`, 'error');
     }
@@ -113,6 +149,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (state === 'merging') return;
     if (state === 'capturing') {
       collector = null;
+      captureSettings = null;
       view.status('AR ended before the burst was full; try again.', 'error');
     }
     setState('idle');
@@ -134,6 +171,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       // A merge already holds the frames and sets the state itself.
       if (state === 'merging') return;
       collector = null;
+      captureSettings = null;
       setState('idle');
       if (!quiet)
         view.status(`AR may already have ended: ${message(error)}`, 'error');
@@ -142,6 +180,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
 
   const giveUp = () => {
     collector = null;
+    captureSettings = null;
     setState('idle');
     view.status(
       'No camera image arrived: was camera access granted? AR ended.',
@@ -150,8 +189,9 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     void endSession(true);
   };
 
-  const onFrame = (grab: () => LabGrab | null) => {
-    if (!collector || state !== 'capturing') return;
+  const onFrame = (grab: () => LabGrab | null, timeMs?: number) => {
+    if (!collector || !captureSettings || state !== 'capturing') return;
+    if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
     const g = grab();
     if (!g) {
       misses += 1;
@@ -159,12 +199,16 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       return;
     }
     misses = 0;
-    if (!collector.add(cropGrab(g, cropSize))) return;
-    const settings = deps.settings();
+    if (!collector.add(cropGrab(g, captureSettings.cropSize))) return;
+    const settings = captureSettings;
+    const frames = [...collector.frames];
+    const skippedDuplicates = collector.skippedDuplicates;
+    collector = null;
+    captureSettings = null;
     setState('merging');
-    view.status(`Merging ${collector.frames.length} frames...`, 'info');
+    view.status(`Merging ${frames.length} frames...`, 'info');
     void endSession();
-    deps.defer(() => merge(settings));
+    deps.defer(() => merge(settings, frames, skippedDuplicates));
   };
 
   const start = async (xr: XrSystemLike) => {
@@ -247,11 +291,34 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         );
         return;
       }
-      collector = createBurstCollector(settings.frames);
-      cropSize = settings.cropSize;
+      collector = createBurstCollector(settings.frames, {
+        spacingMs: settings.spacingMs,
+      });
+      captureSettings = settings;
       misses = 0;
       setState('capturing');
-      view.status('Capturing: hold still...', 'info');
+      view.status('Capturing: hold steady...', 'info');
+    },
+    async save() {
+      if (!lastExport || saving) return;
+      saving = true;
+      view.setSaving(true);
+      try {
+        const blob = await buildBurstExportZip(lastExport);
+        const outcome = await exportZip(blob, burstExportFilename());
+        if (!outcome.delivered) {
+          view.status('Burst zip was not saved.', 'info');
+        } else if (outcome.route === 'share') {
+          view.status('Burst zip handed to the share sheet.', 'info');
+        } else {
+          view.status('Burst zip saved.', 'info');
+        }
+      } catch (error) {
+        view.status(`Could not save burst: ${message(error)}`, 'error');
+      } finally {
+        saving = false;
+        view.setSaving(false);
+      }
     },
   };
 }

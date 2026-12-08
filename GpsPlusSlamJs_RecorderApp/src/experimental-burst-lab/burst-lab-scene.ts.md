@@ -16,7 +16,9 @@ when the session ends.
   - `readback` (`LabReadback`): `grab(frame, space, timeMs)` and
     `release()`.
 - `start(session, onFrame)` resolves once the frame loop runs, or without
-  a loop when the session ended while `setSession` was pending.
+  a loop when the session ended while `setSession` was pending. Each XR
+  frame calls `onFrame(grab, timeMs)` so the session can skip GPU readbacks
+  during a frame-spacing wait.
 
 ### Error modes
 

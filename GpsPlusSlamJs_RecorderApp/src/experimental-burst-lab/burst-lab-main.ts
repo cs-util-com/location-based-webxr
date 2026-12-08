@@ -27,6 +27,13 @@ import {
   type XrSystemLike,
 } from './burst-lab-session';
 
+function cameraTimestampOf(
+  xrCamera: XRCameraLike | undefined
+): number | undefined {
+  const raw = (xrCamera as { timestamp?: unknown } | undefined)?.timestamp;
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+}
+
 function createScene(): LabScene {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.setPixelRatio(window.devicePixelRatio);
@@ -56,6 +63,7 @@ function createScene(): LabScene {
     const readbackMs = performance.now() - t0;
     if (!rgba) return null;
     const { position: p, orientation: q } = view.transform;
+    const cameraTimestamp = cameraTimestampOf(xrCamera);
     return {
       rgba,
       pose: { position: [p.x, p.y, p.z], rotation: [q.x, q.y, q.z, q.w] },
@@ -68,6 +76,7 @@ function createScene(): LabScene {
       ),
       timeMs,
       readbackMs,
+      ...(cameraTimestamp !== undefined ? { cameraTimestamp } : {}),
     };
   };
 

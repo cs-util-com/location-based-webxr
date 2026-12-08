@@ -12,8 +12,9 @@ readback, hands them to the scene module, and passes the scene,
 - Applies the Chromium projection-layer workaround before any session.
 - Per grab: the first view of the viewer pose, its camera texture
   (`acquireCameraTexture`), a full-size RGBA readback
-  (`CameraBlitCapture.captureToRgba`, timed), the view's pose and the
-  intrinsics from its projection matrix.
+  (`CameraBlitCapture.captureToRgba`, timed), the view's pose, the
+  intrinsics from its projection matrix, and `xrCamera.timestamp` when the
+  browser exposes a finite number.
 - The capture target is freed when the scene releases the readback at
   the session's end.
 

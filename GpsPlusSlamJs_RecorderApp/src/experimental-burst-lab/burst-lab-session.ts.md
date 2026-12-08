@@ -3,15 +3,18 @@
 ## Purpose
 
 The WebXR flow of the burst photo lab: check for AR, start and stop the
-session, read back the burst after Capture, end AR when it is full and run
-the merge.
+session, read back the burst after Capture (honouring frame spacing and
+skipping duplicate camera images), end AR when it is full, run the merge,
+and export the last completed burst as a ZIP via
+`storage/share-or-download.ts`.
 
 ## Public API
 
-- `createBurstLab(deps)` returns `{ checkSupport, toggle, capture }`.
+- `createBurstLab(deps)` returns `{ checkSupport, toggle, capture, save }`.
   - `deps`: `xr` (or undefined), `overlayRoot`, `scene` (starts the
-    session and calls `onFrame(grab)` per XR frame), `view`, `settings`
-    and `defer`.
+    session and calls `onFrame(grab, timeMs)` per XR frame), `view`,
+    `settings`, `defer`, and optional `exportZip` (defaults to
+    `shareOrDownloadBlob(blob, filename, ZIP_FILE_TYPE)`).
 - The session requires `camera-access` and `dom-overlay` (the panel as
   root): the Capture button lives in the panel, so a session without the
   overlay could not take a burst. A browser that cannot give both refuses
@@ -22,11 +25,18 @@ the merge.
 
 ## Invariants
 
-- No readback before Capture: `grab` is called only while capturing.
+- No readback before Capture, and no readback while `timeMs` is within the
+  configured `spacingMs` interval of the last kept frame: `grab` is called
+  only when capturing and `collector.readyFor(timeMs)` is true.
 - Capture refuses settings over the memory budget with an error and keeps
   AR running: the page never offers them, but a browser can restore a form
   state it never offered.
-- The merge runs through `defer`, after the page has shown `merging`.
+- The merge runs through `defer`, after the page has shown `merging`, using
+  the settings captured at the start of the burst and the collector's
+  `skippedDuplicates` count.
+- `save()` is a no-op before a merge succeeds or while another save is in
+  flight; it locks the Save button via `view.setSaving(true/false)` and
+  reports share, download, cancelled and error outcomes.
 - A failed start, a failed merge, 60 frames in a row without a camera image
   and a session that ends mid-burst each show an error and return to idle;
   a partial burst is never merged.
@@ -41,7 +51,7 @@ the merge.
 - AR that ends while the scene is still starting leaves the page idle: the
   start does not switch it to running when the scene start resolves.
 - A result the view cannot draw (no 2D canvas context) is a failed merge:
-  the error is shown, never "Done".
+  the error is shown, never "Done", and `lastExport` is not updated.
 - A `session.end()` that rejects fires no `end` event: the session is
   dropped. During a merge nothing else changes (the merge keeps its frames
   and sets the state); otherwise the page returns to idle and shows the
@@ -53,14 +63,14 @@ the merge.
 
 ## State
 
-The session, the burst collector and the lab state are WebXR handles and
-per-capture scratch, and live in the closure for the page's lifetime; the
-lab page has no Redux store (no document, no undo, one view). If the lab
-page outlives the experiment, the lab state moves into a small store; the
-follow-up is filed in
+The session, the burst collector, the last export payload and the lab state
+are WebXR handles and per-capture scratch, and live in the closure for the
+page's lifetime; the lab page has no Redux store (no document, no undo, one
+view). If the lab page outlives the experiment, the lab state moves into a
+small store; the follow-up is filed in
 [the burst lab store follow-up](../../docs/2026-12-06-1530-burst-lab-store-followup.md).
 
 ## Tests
 
-- `burst-lab-session.test.ts`, with a fake XR system, session and scene and
-  the real merge on tiny frames.
+- `burst-lab-session.test.ts`, with a fake XR system, session, scene and
+  export handler, and the real merge and ZIP builder on tiny frames.

@@ -184,6 +184,7 @@ const entryFiles = [
   'src/ar/experimental-burst-photo/burst-image.ts',
   'src/ar/experimental-burst-photo/burst-pipeline.ts',
   'src/ar/experimental-burst-photo/burst-pose-seed.ts',
+  'src/ar/experimental-burst-photo/burst-transform.ts',
 
   // core/ (curated re-export of gps-plus-slam-js for app consumers)
   'src/core/index.ts',

@@ -71,10 +71,14 @@ Status: open. Filed 2026-12-06.
   module-level variable (unverified), so two overlapping sessions share
   it.
 - The viewport sets `user-scalable=no`, so the result cannot be zoomed.
-  Test: the page's viewport meta has no `user-scalable=no`.
+  Test: the page's viewport meta has no `user-scalable=no`. (Closed:
+  dropped from `experimental-burst-photo-lab.html`, covered by
+  `burst-lab-page.test.ts`.)
 - The summary says "N merged" for the selected frames, including unplaced
   ones at weight 0. Test: a result with one `none` frame reports one fewer
-  merged frame, or the label says selected.
+  merged frame, or the label says selected. (Closed: `formatPlacementLine`
+  in `burst-lab-burst.ts` reports placed frames as merged alongside the
+  selected count, covered by `burst-lab-burst.test.ts`.)
 
 What closes it: each line is fixed with its test, or the experiment is
 removed.

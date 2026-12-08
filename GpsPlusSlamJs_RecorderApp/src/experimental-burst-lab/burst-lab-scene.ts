@@ -58,7 +58,8 @@ export function createLabScene(
       renderer.domElement.style.display = '';
       const space = renderer.xr.getReferenceSpace();
       renderer.setAnimationLoop((time, frame) => {
-        if (frame && space) onFrame(() => readback.grab(frame, space, time));
+        if (frame && space)
+          onFrame(() => readback.grab(frame, space, time), time);
         renderer.render();
       });
     },

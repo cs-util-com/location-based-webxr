@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import {
+  burstTimingStats,
   createBurstCollector,
   cropGrab,
+  formatPlacementLine,
+  frameDifferenceStats,
+  isDuplicateFrame,
   LAB_MERGE_BUDGET_BYTES,
   labMergeBytes,
   runLabMerge,
+  sharpnessComparison,
+  subpixelShiftSpread,
   withinLabBudget,
   type LabFrame,
   type LabGrab,
@@ -128,20 +134,255 @@ describe('cropGrab', () => {
   });
 });
 
+describe('isDuplicateFrame', () => {
+  const solidFrame = (
+    value: number,
+    timeMs: number,
+    cameraTimestamp?: number
+  ): LabFrame => {
+    const size = 8;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let i = 0; i < size * size; i++) {
+      data.set([value, value, value, 255], i * 4);
+    }
+    return cropGrab(
+      {
+        rgba: { data, width: size, height: size },
+        pose: STILL,
+        intrinsics: INTRINSICS,
+        timeMs,
+        readbackMs: 1,
+        ...(cameraTimestamp !== undefined ? { cameraTimestamp } : {}),
+      },
+      size
+    );
+  };
+
+  // Why this test matters: when WebXR provides a camera image timestamp,
+  // matching timestamps identify a repeated camera image directly without
+  // scanning pixels, while distinct timestamps mark a fresh image.
+  it('uses cameraTimestamp when both frames carry one', () => {
+    const a = solidFrame(100, 0, 1000);
+    const sameTs = solidFrame(200, 16, 1000);
+    const nextTs = solidFrame(100, 33, 1033);
+    expect(isDuplicateFrame(a, sameTs)).toBe(true);
+    expect(isDuplicateFrame(a, nextTs)).toBe(false);
+  });
+
+  // Why this test matters: Chrome WebXR currently exposes no camera
+  // timestamp, so duplicate grabs must be caught by comparing the crop's
+  // luma against the last kept frame.
+  it('falls back to near-exact luma match when cameraTimestamp is absent', () => {
+    const a = solidFrame(100, 0);
+    const copy = solidFrame(100, 16);
+    const distinct = solidFrame(105, 33);
+    expect(isDuplicateFrame(a, copy)).toBe(true);
+    expect(isDuplicateFrame(a, distinct)).toBe(false);
+  });
+});
+
 describe('createBurstCollector', () => {
+  const frameAt = (
+    timeMs: number,
+    luma: number,
+    cameraTimestamp?: number
+  ): LabFrame => {
+    const data = new Uint8ClampedArray(4 * 4 * 4);
+    for (let i = 0; i < 16; i++) data.set([luma, luma, luma, 255], i * 4);
+    return cropGrab(
+      {
+        rgba: { data, width: 4, height: 4 },
+        pose: STILL,
+        intrinsics: INTRINSICS,
+        timeMs,
+        readbackMs: 1,
+        ...(cameraTimestamp !== undefined ? { cameraTimestamp } : {}),
+      },
+      2
+    );
+  };
+
   // Why this test matters: the session ends when the burst is full; the
   // collector must say so exactly once and keep no frame beyond the count.
   it('reports full at the count and ignores later frames', () => {
     const collector = createBurstCollector(2);
-    const f = cropGrab(rampGrab(4, 4), 2);
-    expect(collector.add(f)).toBe(false);
-    expect(collector.add(f)).toBe(true);
-    expect(collector.add(f)).toBe(false);
+    expect(collector.add(frameAt(0, 10))).toBe(false);
+    expect(collector.add(frameAt(33, 40))).toBe(true);
+    expect(collector.add(frameAt(66, 80))).toBe(false);
     expect(collector.frames).toHaveLength(2);
+    expect(collector.skippedDuplicates).toBe(0);
   });
 
-  it('rejects a count below two', () => {
+  // Why this test matters: XR runs faster than the camera stream on many
+  // phones, so consecutive grabs can return the same camera image. Skipping
+  // and counting duplicates prevents a burst from filling with copies.
+  it('skips duplicate frames and counts them without filling the burst', () => {
+    const collector = createBurstCollector(3);
+    expect(collector.add(frameAt(0, 10))).toBe(false);
+    expect(collector.add(frameAt(16, 10))).toBe(false);
+    expect(collector.add(frameAt(33, 10))).toBe(false);
+    expect(collector.add(frameAt(50, 50))).toBe(false);
+    expect(collector.add(frameAt(66, 50))).toBe(false);
+    expect(collector.add(frameAt(83, 90))).toBe(true);
+    expect(collector.frames).toHaveLength(3);
+    expect(collector.frames.map((f) => f.timeMs)).toEqual([0, 50, 83]);
+    expect(collector.skippedDuplicates).toBe(3);
+  });
+
+  // Why this test matters: frame spacing spreads a burst over natural hand
+  // motion for sub-pixel diversity; frames arriving before the interval must
+  // be skipped without inflating the duplicate count, and readyFor lets the
+  // session avoid GPU readbacks during the wait.
+  it('enforces minimum spacing between kept frames', () => {
+    const collector = createBurstCollector(3, { spacingMs: 100 });
+    expect(collector.readyFor(0)).toBe(true);
+    expect(collector.add(frameAt(0, 10))).toBe(false);
+    expect(collector.readyFor(50)).toBe(false);
+    expect(collector.add(frameAt(50, 40))).toBe(false);
+    expect(collector.skippedDuplicates).toBe(0);
+    expect(collector.readyFor(100)).toBe(true);
+    // Duplicate right at 100 ms: skipped as duplicate, spacing stays satisfied.
+    expect(collector.add(frameAt(100, 10))).toBe(false);
+    expect(collector.skippedDuplicates).toBe(1);
+    expect(collector.readyFor(116)).toBe(true);
+    expect(collector.add(frameAt(116, 40))).toBe(false);
+    expect(collector.readyFor(200)).toBe(false);
+    expect(collector.readyFor(216)).toBe(true);
+    expect(collector.add(frameAt(216, 80))).toBe(true);
+    expect(collector.frames.map((f) => f.timeMs)).toEqual([0, 116, 216]);
+    expect(collector.skippedDuplicates).toBe(1);
+  });
+
+  it('rejects a count below two or a negative spacing', () => {
     expect(() => createBurstCollector(1)).toThrow(RangeError);
+    expect(() => createBurstCollector(2, { spacingMs: -1 })).toThrow(
+      RangeError
+    );
+    expect(() => createBurstCollector(2, { spacingMs: Number.NaN })).toThrow(
+      RangeError
+    );
+  });
+});
+
+describe('burst diagnostics', () => {
+  // Why this test matters: the timing summary tells a tester whether the
+  // burst actually spanned the requested spacing or finished in a few ms,
+  // and how many camera images were duplicates.
+  it('computes burst span, mean gap, max gap and skipped duplicates', () => {
+    const rng = lcg(3);
+    const times = [100, 200, 350, 450];
+    const frames = times.map((timeMs, i) => ({
+      ...noisyFrame(rng, i),
+      timeMs,
+    }));
+    const stats = burstTimingStats(frames, 5);
+    expect(stats).toEqual({
+      spanMs: 350,
+      meanGapMs: 350 / 3,
+      maxGapMs: 150,
+      skippedDuplicates: 5,
+    });
+  });
+
+  // Why this test matters: fractional pixel shifts wrap at integer
+  // boundaries (-0.01 and +0.01 are 0.02 px apart, not 0.98 px). Measuring
+  // circular spread prevents tiny jitter from looking like full diversity.
+  it('measures sub-pixel shift spread modulo 1 without wrap-around inflation', () => {
+    expect(
+      subpixelShiftSpread([
+        { dx: 0, dy: 0, rotationRad: 0 },
+        { dx: 0, dy: 0, rotationRad: 0 },
+      ])
+    ).toEqual({ spreadX: 0, spreadY: 0 });
+
+    const jitter = subpixelShiftSpread([
+      { dx: 0, dy: 0, rotationRad: 0 },
+      { dx: -0.01, dy: 0.01, rotationRad: 0 },
+      { dx: 0.01, dy: -0.01, rotationRad: 0 },
+    ]);
+    expect(jitter.spreadX).toBeCloseTo(0.02, 5);
+    expect(jitter.spreadY).toBeCloseTo(0.02, 5);
+
+    const diverse = subpixelShiftSpread([
+      { dx: 0, dy: 0, rotationRad: 0 },
+      { dx: 0.25, dy: 0.5, rotationRad: 0 },
+      { dx: 0.5, dy: 0, rotationRad: 0 },
+      { dx: 0.75, dy: 0.5, rotationRad: 0 },
+    ]);
+    expect(diverse.spreadX).toBeCloseTo(0.75, 5);
+    expect(diverse.spreadY).toBeCloseTo(0.5, 5);
+  });
+
+  // Why this test matters: a tester on a phone needs to tell identical
+  // camera copies (zero luma difference, zero shift spread) from genuinely
+  // distinct frames.
+  it('reports zero luma difference and zero shift spread for identical copies', () => {
+    const f0 = noisyFrame(lcg(11), 0);
+    const copies = Array.from({ length: 4 }, (_, i) => ({
+      ...f0,
+      timeMs: i * 100,
+    }));
+    const result = runLabMerge(copies, { scale: 2, skippedDuplicates: 2 });
+    expect(result.diagnostics.frameDiff.min).toBeCloseTo(0, 6);
+    expect(result.diagnostics.frameDiff.max).toBeCloseTo(0, 6);
+    expect(result.diagnostics.shiftSpread.spreadX).toBeCloseTo(0, 4);
+    expect(result.diagnostics.shiftSpread.spreadY).toBeCloseTo(0, 4);
+    const text = result.lines.join('\n');
+    expect(text).toContain('2 duplicates skipped');
+    expect(text).toContain('frame diff to ref (luma MAD): min 0.00, max 0.00');
+    expect(text).toContain('sub-pixel shift spread: x 0.00 px, y 0.00 px');
+    expect(text).toMatch(
+      /sharpness: single [\d.]+, merge [\d.]+ \([+-][\d.]+%\)/
+    );
+  });
+
+  // Why this test matters: frameDifferenceStats must measure luma MAD after
+  // placement and ignore unplaced frames so a failed registration does not
+  // distort the diagnostic.
+  it('computes min and max luma MAD over placed non-reference frames only', () => {
+    const base = noisyFrame(lcg(17), 0);
+    const diff = frameDifferenceStats([base, base], 0, [
+      {
+        index: 0,
+        method: 'reference',
+        transform: { dx: 0, dy: 0, rotationRad: 0 },
+        peak: 1,
+        gain: 1,
+      },
+      {
+        index: 1,
+        method: 'none',
+        transform: { dx: 5, dy: 5, rotationRad: 0 },
+        peak: 0,
+        gain: 1,
+      },
+    ]);
+    expect(diff).toEqual({ min: 0, max: 0, perFrame: [] });
+  });
+
+  // Why this test matters: sharpnessComparison uses the same Laplacian
+  // variance measure as frame selection and reports percentage gain safely
+  // even when single sharpness is zero.
+  it('computes sharpness comparison and percentage gain', () => {
+    const f = noisyFrame(lcg(21), 0);
+    const same = sharpnessComparison(f.image, f.image);
+    expect(same.single).toBeGreaterThan(0);
+    expect(same.merged).toBeCloseTo(same.single, 5);
+    expect(same.gainPct).toBeCloseTo(0, 5);
+  });
+
+  // Why this test matters: a frame that registration could not place gets
+  // weight 0 in drizzle and is not merged; reporting it in "N merged"
+  // overstated how many frames contributed.
+  it('counts only placed frames in the merged count when a frame is unplaced', () => {
+    const line = formatPlacementLine(
+      ['reference', 'image', 'seed', 'none'],
+      2,
+      0
+    );
+    expect(line).toBe(
+      '3 merged (4 selected) at 2x, reference frame 1; placed by image 1, by pose 1, unplaced 1'
+    );
   });
 });
 
@@ -174,7 +415,7 @@ describe('runLabMerge', () => {
     expect(text).toContain('4 frames over 99 ms');
     expect(text).toContain('readback 4.0 ms per frame');
     expect(text).toMatch(/merge \d+ ms on this device/);
-    expect(text).toContain('4 merged at 2x');
+    expect(text).toContain('4 merged (4 selected) at 2x');
   });
 
   it('needs at least two frames', () => {
