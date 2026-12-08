@@ -37,9 +37,8 @@
     cost 29 % of that stage (106.4 / 103.9 s against 74.2 / 74.8 s, two quiet
     runs each at 4 workers) against a 15 % bar set before measuring. CI, the
     full gate and every recorded run keep coverage. The Recorder keeps it in
-    every mode but the
-    related-only run below: its coverage thresholds gate, and a slice of the
-    suite cannot meet them.
+    every mode but the related-only run below: its coverage thresholds gate,
+    and a slice of the suite cannot meet them.
     - In the fast gate of a changed package or a dependent the import graph
       chose (`GATE_UNIT_RELATED_REF`, `UNIT_RELATED_ENV`, set as well;
       never on the runner) a vitest `test:unit` stage becomes
@@ -52,12 +51,13 @@
       ([changed-files-stage.mjs](../test-changed/changed-files-stage.mjs.md)).
       `lint` stays whole: its typed rules read across files and its
       `--max-warnings` budgets are package-wide.
-      A run without the ref, the milestone run and a package's own gate (no
+      A run without the ref, the full gate and a package's own gate (no
       skip switch) keep the command. Pinned by `projects.test.mjs`.
     - On the GitHub runner (`onGithubRunner` from `stage-args.mjs`, i.e.
       `GITHUB_ACTIONS` set, never plain `CI`) a Prettier stage's `--write`
-      becomes `--check`, same globs and options: `--write` rewrote the checkout and exited 0, so CI
-      had never checked formatting. Local gates (`CI=1`) keep writing.
+      becomes `--check`, same globs and options: `--write` rewrote the
+      checkout and exited 0, so CI had never checked formatting. Local gates
+      (`CI=1`) keep writing.
       Pinned by `projects.test.mjs`, "format stages check on the GitHub
       runner and write everywhere else".
   - ESLint concurrency: the framework's and the Tour Viewer's `lint` stages

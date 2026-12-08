@@ -7,11 +7,11 @@
   - **Undated names**, `YYYY-MM-DD-<topic>.md` (no time). A count over the
     tracked tree found 36 such names that no file in the tree carries, in 72
     files.
-  - **Bare dated stems**, `YYYY-MM-DD-HHMM` with no topic, often followed by
-    a section mark (`YYYY-MM-DD-HHMM` beside a section number). A count found 66 distinct
-    stems that start no file name in the tree, in 964 files. That count is an
-    upper bound: the same shape is also a session or recording time stamp,
-    which is data, not a pointer.
+  - **Bare dated stems**, `YYYY-MM-DD-HHMM` with no topic, often followed by a
+    section mark (the stem, a space, then `§` and a number). A count found 66
+    distinct stems that start no file name in the tree, in 964 files. That
+    count is an upper bound: the same shape is also a session or recording
+    time stamp, which is data, not a pointer.
 - Why it matters: a green guard reads as "no private doc pointer left", and a
   new pointer passes by dropping its topic or its time.
 

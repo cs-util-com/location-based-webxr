@@ -494,13 +494,13 @@ describe('every workspace package is gated', () => {
   );
 });
 
-// Why this test matters: coverage cost 29 % of the framework's unit stage (106.4 / 103.9 s with it, 74.2 /
-// 74.8 s without, two quiet runs each at 4 workers), against a 15 % bar set
-// before measuring. So the PER-COMMIT gate (GATE_SKIP_BROWSER_STAGES set)
-// runs it without coverage, while CI, the milestone run and every recorded
-// timing run keep the canonical command. The framework has no coverage
-// thresholds; the Recorder has (87/75/87/88), so it must keep coverage on
-// every run, and that is pinned here too.
+// Why this test matters: coverage cost 29 % of the framework's unit stage
+// (106.4 / 103.9 s with it, 74.2 / 74.8 s without, two quiet runs each at 4
+// workers), against a 15 % bar set before measuring. So the PER-COMMIT gate
+// (GATE_SKIP_BROWSER_STAGES set) runs it without coverage, while CI, the full
+// gate and every recorded timing run keep the canonical command. The
+// framework has no coverage thresholds; the Recorder has (87/75/87/88), so it
+// must keep coverage on every run, and that is pinned here too.
 describe('gateBaseCommand (fast per-commit command)', () => {
   const framework = getStage(getProject('GpsPlusSlamJs_AppFramework'), 'test:unit');
   const recorder = getStage(getProject('GpsPlusSlamJs_RecorderApp'), 'test:unit');

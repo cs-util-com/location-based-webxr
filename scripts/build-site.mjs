@@ -419,11 +419,11 @@ run('node', [
   distSite,
 ]);
 
-// The 3D look-dev page is not
-// a Vite app either: it is the design system's no-build page, assembled by
-// following its import graph through the same route table its dev server
-// uses. Deployed so a PR preview can be opened on a phone; not linked from
-// the landing page, because it is a developer tool, not a demo.
+// The 3D look-dev page is not a Vite app either: it is the design system's
+// no-build page, assembled by following its import graph through the same
+// route table its dev server uses. Deployed so a PR preview can be opened on
+// a phone; not linked from the landing page, because it is a developer tool,
+// not a demo.
 //
 // The globe's imagery is NOT copied into lookdev/: its pages ask for it at the
 // site root (`siteRootPrefixes`), where the copy below serves them and the

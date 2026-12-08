@@ -85,6 +85,20 @@ export const CLEANED = [
   { path: 'wrangler.toml.md', pending: [] },
 ];
 
+/**
+ * Files excluded from scanning, each with its reason. Kept to this guard
+ * file alone, whose header comments and unit tests intentionally carry
+ * literal examples of every pointer shape.
+ *
+ * @type {readonly { path: string, why: string }[]}
+ */
+export const EXEMPT = Object.freeze([
+  {
+    path: 'tests/repo-config/private-doc-titles.test.js',
+    why: 'header comments and unit tests carry literal examples of every pointer shape',
+  },
+]);
+
 const TYPES =
   'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide|doc|document';
 // The kinds that nearly always name a document, for a title of one
@@ -168,13 +182,16 @@ export function isCleaned(file, cleaned) {
  * @param {(path: string) => string} read
  * @param {readonly string[]} [tracked] every tracked path, to resolve doc
  *   names against; `files` when left out
+ * @param {readonly { path: string, why: string }[]} [exempt] files skipped by
+ *   exact repo-relative path; `EXEMPT` when left out
  * @returns {string[]}
  */
-export function scanCleaned(files, cleaned, read, tracked = files) {
+export function scanCleaned(files, cleaned, read, tracked = files, exempt = EXEMPT) {
   const known = new Set(tracked.map((path) => path.slice(path.lastIndexOf('/') + 1)));
+  const exemptPaths = new Set(exempt.map((entry) => entry.path));
   const hits = [];
   for (const file of files) {
-    if (!TEXT.test(file) || !isCleaned(file, cleaned)) continue;
+    if (!TEXT.test(file) || !isCleaned(file, cleaned) || exemptPaths.has(file)) continue;
     let text;
     try {
       text = read(file);
@@ -342,17 +359,35 @@ describe('private document pointers', () => {
         `Pkg/a.ts:1: docs/${missing} (not in the tree)`,
       ]);
     });
+
+    // Exemptions must be bounded and explicit so a whole-file skip cannot
+    // hide a real pointer added to a neighbouring file.
+    it('skips exempt files and scans their neighbours', () => {
+      const texts = {
+        'Pkg/guard.test.js': '// see the night mode dimmer plan\n',
+        'Pkg/other.test.js': '// see the night mode dimmer plan\n',
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      const exempt = [{ path: 'Pkg/guard.test.js', why: 'literal test examples' }];
+      expect(
+        scanCleaned(Object.keys(texts), cleaned, (file) => texts[file], Object.keys(texts), exempt)
+      ).toEqual(['Pkg/other.test.js:1: the night mode dimmer plan']);
+    });
+
+    // Only this guard file itself is exempt: its header comments and unit
+    // tests carry literal examples of every pointer shape.
+    it('exempts only this guard file', () => {
+      expect(EXEMPT.map((entry) => entry.path)).toEqual([
+        'tests/repo-config/private-doc-titles.test.js',
+      ]);
+    });
   });
 
   it('the cleaned paths carry no pointer to a document outside the tree', () => {
     // A hit names its file and line: state the reason in words, cut the
     // pointer when the sentence reads complete without it, or link the doc
     // when it is in this repository, by its path rather than such a title.
-    // Exclude this guard file itself: its header comments and unit tests
-    // intentionally carry literal examples of every pointer shape.
-    const files = trackedFiles(...CLEANED.map(({ path }) => path)).filter(
-      (file) => file !== 'tests/repo-config/private-doc-titles.test.js'
-    );
+    const files = trackedFiles(...CLEANED.map(({ path }) => path));
     expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
   });
 });

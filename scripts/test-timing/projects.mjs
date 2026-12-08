@@ -340,9 +340,9 @@ export const PROJECTS = [
     // a Playwright screenshot harness (an eyeball tool, not a test - see
     // shoot.mjs.md). The gate is seconds-cheap ON PURPOSE - this is a taste
     // instrument - but since design.css became the sheet the apps vendor,
-    // it is no longer format-only: stylelint
-    // over the two sheets, and the token-contract checks that used to run
-    // only when a human asked for screenshots.
+    // it is no longer format-only: stylelint over the two sheets, and the
+    // token-contract checks that used to run only when a human asked for
+    // screenshots.
     name: "GpsPlusSlamJs_DesignSystem",
     dir: "GpsPlusSlamJs_DesignSystem",
     chainNames: [],
@@ -487,11 +487,11 @@ export const PROJECTS = [
     ],
   },
   {
-    // The globe editor's generic blocks,
-    // modelled on the globe entry: TypeScript source with no build and no
-    // e2e. Its browser check is the Tour Viewer's editor e2e, which the
-    // served-by edge in scripts/test-changed/select.mjs runs in full on a
-    // kit change. One cycle root per entry the package exports.
+    // The globe editor's generic blocks, modelled on the globe entry:
+    // TypeScript source with no build and no e2e. Its browser check is the
+    // Tour Viewer's editor e2e, which the served-by edge in
+    // scripts/test-changed/select.mjs runs in full on a kit change. One
+    // cycle root per entry the package exports.
     name: "GpsPlusSlamJs_EditorKit",
     dir: "GpsPlusSlamJs_EditorKit",
     chainNames: ["test:core"],
@@ -965,7 +965,7 @@ export function gateStages(
  * source says so with `readsUpstreamSources` and is kept). NOT here:
  * `check:cycles`, because dpdm follows imports into the framework's dist; and
  * builds, lint, typecheck and unit tests, which see what the dependent
- * consumes. The changed packages, the milestone run, a package's own gate and
+ * consumes. The changed packages, the full gate, a package's own gate and
  * CI run every stage.
  */
 export const DEPENDENT_TRIM_STAGES = Object.freeze([
@@ -1000,11 +1000,12 @@ export function dependentTrimMode(env = {}) {
  * vitest unit stage runs through the related-unit wrapper, which runs only
  * the tests related to the change; never on the runner.
  *
- * ON THE GITHUB RUNNER a Prettier stage CHECKS instead of writing. `--write` there rewrote the checkout and
- * exited 0, so a badly formatted PR was never red. Keyed on `GITHUB_ACTIONS`
- * (`onGithubRunner`), never on `CI`: every local gate sets `CI=1`, and a local
- * format stage must keep fixing files. Only the mode flag changes, so the
- * runner checks exactly the files a local run formats.
+ * ON THE GITHUB RUNNER a Prettier stage CHECKS instead of writing. `--write`
+ * there rewrote the checkout and exited 0, so a badly formatted PR was never
+ * red. Keyed on `GITHUB_ACTIONS` (`onGithubRunner`), never on `CI`: every
+ * local gate sets `CI=1`, and a local format stage must keep fixing files.
+ * Only the mode flag changes, so the runner checks exactly the files a local
+ * run formats.
  *
  * @param {StageConfig} stage
  * @param {Record<string, string | undefined>} [env]
@@ -1024,7 +1025,7 @@ export function gateBaseCommand(stage, env = {}) {
   // A CHANGED package's unit stage in the per-commit gate: only the tests
   // related to the change (scripts/test-changed/related-unit.mjs). The ref is
   // set for the changed packages and the dependents the import graph reaches
-  // (select.mjs `gateCommands`); the milestone run and a package's own gate
+  // (select.mjs `gateCommands`); the full gate and a package's own gate
   // run the suite.
   const fastGate = skipBrowser && Boolean(env[UNIT_RELATED_ENV]);
   if (fastGate && stage.name === "test:unit" && stage.counts === "vitest") {
@@ -1032,7 +1033,7 @@ export function gateBaseCommand(stage, env = {}) {
   }
   // Format checks only the changed files in the per-commit gate
   // (scripts/test-changed/changed-files-stage.mjs); the package-wide run is
-  // the milestone run's, a package's own gate's and CI's. Lint always runs
+  // the full gate's, a package's own gate's and CI's. Lint always runs
   // whole: its typed rules read across files and its --max-warnings budgets
   // are package-wide, and a dependent's diff narrowed it to no file at all.
   if (fastGate && stage.name === "format") {

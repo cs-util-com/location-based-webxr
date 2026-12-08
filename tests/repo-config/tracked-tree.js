@@ -6,8 +6,7 @@
 // failed the suite: with a headless-Chromium 3D suite beside it, starting a
 // process took 0.4-3.6 s instead of ~0.1 s and reading ~1 700 files took
 // seconds, so guards blew vitest's 5 s timeout at random. The fix is to do
-// each piece of work
-// once per worker, never to raise a timeout.
+// each piece of work once per worker, never to raise a timeout.
 //
 // What it keeps IDENTICAL, on purpose:
 //

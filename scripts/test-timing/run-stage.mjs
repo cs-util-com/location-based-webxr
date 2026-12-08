@@ -555,11 +555,10 @@ export async function runStage(project, stageName, forwardedArgs) {
 
   const baseCommand = gateBaseCommand(stage, process.env);
   // A run on a stage's per-commit fast command (e.g. the framework's unit
-  // stage without --coverage) is NOT recorded: its
-  // duration is not comparable with the history of the canonical command.
-  // Nor is a run of a narrowable stage inside test:changed (the Tour
-  // Viewer's e2e cut to the changed area, or to nothing): it is not the full
-  // suite, whatever its command says.
+  // stage without --coverage) is NOT recorded: its duration is not comparable
+  // with the history of the canonical command. Nor is a run of a narrowable
+  // stage inside test:changed (the Tour Viewer's e2e cut to the changed area,
+  // or to nothing): it is not the full suite, whatever its command says.
   // Nor is a browser stage in the per-PR tier (E2E_TIER, scripts/e2e/tier.mjs):
   // it runs the tagged tests, not the suite; E2E_TIER=full records. Nor is a
   // root stage running a package's gate in that tier, so the root's total

@@ -166,7 +166,7 @@ const CANONICAL = [
     name: "glslFloat",
     rule: "shared",
     home: "GpsPlusSlamJs_AppFramework/src/utils/glsl-float.ts",
-    why: 'a GLSL float literal is a CONTRACT (always a "." or an exponent, no NaN): the private toFixed(4) copy in occlusion-mesh.ts wrote 1e-9 as "0.0000" and passed NaN into a shader, where three only logs and the material silently stops drawing. Unified 2026-09-23 (sky/atmosphere plan M2)',
+    why: 'a GLSL float literal is a CONTRACT (always a "." or an exponent, no NaN): the private toFixed(4) copy in occlusion-mesh.ts wrote 1e-9 as "0.0000" and passed NaN into a shader, where three only logs and the material silently stops drawing',
   },
   {
     name: "mulberry32",
@@ -196,13 +196,13 @@ const CANONICAL = [
     name: "nearestRankPercentile",
     rule: "shared",
     home: "GpsPlusSlamJs_AppFramework/src/utils/percentile.ts",
-    why: "the rank rule is a contract the frame recorder's pass/fail target rests on: three private copies (the sun check, OsmDemo's frame times, QrTrackingDemo's timings) differed at p = 0 and NaN p, and all took ceil(0.07 * 100) as rank 8 (globe zoom performance plan PERF-0, 2026-10-03)",
+    why: "the rank rule is a contract the frame recorder's pass/fail target rests on: three private copies (the sun check, OsmDemo's frame times, QrTrackingDemo's timings) differed at p = 0 and NaN p, and all took ceil(0.07 * 100) as rank 8",
   },
   {
     name: "createFrameTimes",
     rule: "shared",
     home: "GpsPlusSlamJs_AppFramework/src/utils/frame-times.ts",
-    why: "moved from OsmDemo so the AR sun shadow line and the globe lab's recorder read one ring; a second ring with its own rank rule would report a different p95 for the same frames (globe zoom performance plan PERF-0, 2026-10-03)",
+    why: "moved from OsmDemo so the AR sun shadow line and the globe lab's recorder read one ring; a second ring with its own rank rule would report a different p95 for the same frames",
   },
   {
     name: "percentile",

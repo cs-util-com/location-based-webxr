@@ -141,8 +141,9 @@ entirely after confirming they were only transitively pulled in.
 - **GpsPlusSlamJs_Globe** - `scripts/fetch-globe-assets.mjs` is an entry
   and `scripts/**/*.mjs` is in `project`: the script is run by hand (never
   by a build or a test), so nothing imports it, yet it is the only user of
-  the `sharp` devDependency (for WebP encoding) and of `src/water-alpha.ts` outside the tests. Without both
-  lines knip reports `sharp` as an unused devDependency.
+  the `sharp` devDependency (for WebP encoding) and of `src/water-alpha.ts`
+  outside the tests. Without both lines knip reports `sharp` as an unused
+  devDependency.
 - **GpsPlusSlamJs_EditorKit** - `includeEntryExports` is on for this
   workspace alone: the kit is private, so every export of its entries
   (`./chrome` today, found through its package `exports`) must have a
