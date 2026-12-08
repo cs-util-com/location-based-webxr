@@ -3,7 +3,7 @@
 ## Purpose
 
 A minimal RFC 4180 CSV reader. Written rather than depended on, because
-production code here has exactly one runtime dependency (§4.2) — but explicitly
+production code here has exactly one runtime dependency (`h3-js`) — but explicitly
 **not** as small as `split("\n").map(l => l.split(","))`.
 
 ## Public API

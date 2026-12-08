@@ -1,8 +1,7 @@
 /**
- * Road ribbons (W13, DEC-R2-12 / DEC-R2-13, joins since city objects M4a).
+ * Road ribbons.
  *
- * ONE CONTINUOUS STRIP PER WAY, WITH MITRE JOINS (owner decision 2026-11-09,
- * city objects plan 2026-11-07-2315 sections 18 and 22). This is the standard
+ * ONE CONTINUOUS STRIP PER WAY, WITH MITRE JOINS. This is the standard
  * way of stroking a polyline: at an interior point both edges meet at the
  * mitre point on the bisector of the two segment normals, so the strip has no
  * wedge on the outside of a turn and no overlap on the inside. Above a mitre

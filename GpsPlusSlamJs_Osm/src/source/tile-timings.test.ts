@@ -1,7 +1,7 @@
 /**
  * `OsmTileResult.timings` — the fetch/parse split, and the traps in it.
  *
- * Why these tests matter: the click-path stage-timing plan predicts that PARSE,
+ * Why these tests matter: the prediction is that PARSE,
  * not network, dominates a warm-cache click, and the only way to find out is to
  * time them apart. Every assertion here exists because getting one of these
  * wrong produces a breakdown that looks plausible and points at the wrong
@@ -78,7 +78,7 @@ function steppingClock(stepMs: number, start = 0) {
  * This is what makes attribution assertable. Charge 1000 ms inside
  * `response.text()` and only `transportMs` may move; charge it inside the
  * parser and only `parseMs` may. A start/stop pair straddling the wrong
- * `await` — the realistic bug, and the one plan §5 names — then fails loudly
+ * `await` — the realistic bug — then fails loudly
  * instead of producing three identical plausible numbers.
  */
 function advanceableClock(start = 0) {
@@ -167,7 +167,7 @@ describe("OverpassSource fills timings for a network delivery", () => {
     //    into the other would leave the other at zero.
     //
     // What neither pins is the two being SWAPPED. Recorded as a known gap
-    // rather than left implied — see the plan's §10.
+    // rather than left implied.
     const elements = Array.from({ length: 20_000 }, (_, i) => ({
       type: "node",
       id: i,

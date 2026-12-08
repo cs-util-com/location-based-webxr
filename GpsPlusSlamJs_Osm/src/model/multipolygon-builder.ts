@@ -337,7 +337,7 @@ export function isClosedRing(positions: readonly LatLng[]): boolean {
  *
  * Operates directly on lat/lng degrees. That is correct here because
  * containment is a purely topological question — no distance or area is
- * computed — so the degree anisotropy that matters elsewhere (plan §4.5) is
+ * computed — so the degree anisotropy that matters elsewhere is
  * irrelevant. The antimeridian is NOT handled; a multipolygon spanning it would
  * need splitting first, and none exist at the scales this package works at.
  */

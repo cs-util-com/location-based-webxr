@@ -229,8 +229,8 @@ export function buildTileQuery(
     // runs agreed on both figures to three significant figures.
     //
     // **AND IT IS PROVABLY A NO-OP ON OUTPUT**, which is the part that made it
-    // adoptable rather than merely attractive. §0.3 of the round-6 plan named
-    // the hazard as "drops route, waterway and power relations that currently
+    // adoptable rather than merely attractive. The known hazard
+    // was that it "drops route, waterway and power relations that currently
     // arrive carrying scoring tags" — but `buildFeatureIndex` ALREADY refuses
     // any relation whose `type` is not areal, so the scorer never saw one.
     // `areal-only-differential.test.ts` reconstructs the old payload from a
@@ -278,8 +278,7 @@ export function buildTileQuery(
     // statements,
     // `relation["type"="multipolygon"];relation["type"="boundary"];` — 34
     // statements, no regex, both index-usable. **Measure it on every pool
-    // endpoint before believing it.** See
-    // the overpass selector decomposition results.
+    // endpoint before believing it.**
     `(${keys.map((key) => `nw["${key}"];`).join("")}${keys
       .map((key) => `relation["${key}"]["type"~"^(multipolygon|boundary)$"];`)
       .join("")});`,

@@ -2,8 +2,8 @@
  * Rule-table loader tests.
  *
  * Why these tests matter:
- * The owner chose a runtime fetch from a publicly-editable Google Sheet as the
- * shipped default (§2.1), accepting the risk because the live-tuning loop is the
+ * The design chose a runtime fetch from a publicly-editable Google Sheet as
+ * the shipped default, accepting the risk because the live-tuning loop is the
  * point. That decision makes the drift guard load-bearing rather than
  * nice-to-have: the three-tier fallback bounds only the BROKEN failure (a sheet
  * that will not parse degrades to the snapshot), and says nothing about a

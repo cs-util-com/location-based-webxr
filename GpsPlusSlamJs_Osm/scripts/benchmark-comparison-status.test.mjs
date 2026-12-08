@@ -83,8 +83,7 @@ describe("status-gated comparison runner", () => {
 
   it("records the free-slot count beside every failure, so a fast 504 is attributable", async () => {
     // WHY THIS IS THE POINT OF THE WHOLE CHANGE: a 504 arriving in ~10 s with
-    // slots still free is a query killed on arrival, not queueing (2026-07-28
-    // §2). Without a reading at refusal time the two are indistinguishable, and
+    // slots still free is a query killed on arrival, not queueing. Without a reading at refusal time the two are indistinguishable, and
     // the wrong one gets written into the report.
     const h = harness({
       outcomes: [{ ok: false, status: "504 Gateway Timeout", bytes: 695 }],

@@ -1,20 +1,14 @@
 /**
  * The eleven symbols ported from prototype gallery A (stage 0c, batch A).
  *
- * SOURCE: the private docs,
- * checked in beside the plan so this file's provenance can be read rather than
- * guessed. The previous round's ports cite filenames in a Downloads folder that
- * no longer exists, which is the mistake this avoids.
- *
  * WHAT A SYMBOL IS HERE. Geometry only, at the source's own size and datum, with
  * its own colours. It is NOT a marker: `symbolModel` in `poi-models.ts` fits it
  * into the shared envelope and stands it on the shared column (DEC-S21). So
  * nothing here knows about 0.9 m, 2.5 m or the column — a symbol is drawn, and
  * sized somewhere else.
  *
- * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the cost §6c
- * of the variant plan measured, and it is why the port is batched by source file
- * rather than by kind:
+ * A'S CONVENTIONS, LEARNED ONCE AND APPLIED ELEVEN TIMES. This is the measured
+ * cost, and it is why the port is batched by source file rather than by kind:
  *
  *  - **`box(w, h, d)` is CENTRED on its placement `y`.** Ours takes a BASE, so
  *    every `y` below is the source's minus half its height. This is the single

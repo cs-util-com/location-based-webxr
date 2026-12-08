@@ -13,7 +13,7 @@
  * with its own height and `min_height`. A naive one-polygon extrusion gives a
  * box; the same extruder applied per part gives something recognisably
  * cathedral-shaped, with no landmark database anywhere. That is why
- * `building:part` support is first in the plan's ordering (§8, 24 % of buildings
+ * `building:part` support is first in the 3D work's ordering (24 % of buildings
  * in the census) rather than an advanced feature.
  *
  * @see building-heights.ts.md
@@ -50,7 +50,7 @@ export interface BuildingHeights {
 /**
  * Roof shapes this package can generate.
  *
- * A deliberate subset of OSM2World's 26. The ordering in the plan (§8) is by
+ * A deliberate subset of OSM2World's 26. The order of support is by
  * quality-per-effort: flat first, then the cheap parametric shapes, and only
  * then the ones needing a straight skeleton. `gabled` and `hipped` are here
  * because they are common; see `roof.ts` for exactly how far their support goes
@@ -250,7 +250,7 @@ export function resolveHeights(tags: OsmTags): BuildingHeights {
   if (tagged !== undefined && tagged > 0) {
     totalHeightM = tagged;
     // A `min_height` AT OR ABOVE the tagged height is a contradiction, and the
-    // tagged height wins (§5, DEC-R6-12). Measured on this code before the fix:
+    // tagged height wins. Measured on this code before the fix:
     // `height=10, min_height=100` produced minHeight 100 AND total 100 — a
     // zero-height volume floating a hundred metres up, with the one figure the
     // mapper certainly meant silently discarded.

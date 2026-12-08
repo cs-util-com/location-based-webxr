@@ -1,6 +1,6 @@
 /**
- * The seeded palette every building without a colour tag takes (city objects
- * plan 2026-11-07-2315 M7, the owner's choice of the V2 city look).
+ * The seeded palette every building without a colour tag takes (the V2
+ * city look).
  *
  * Walls in six warm plaster and sandstone tones, pitched roofs in five clay
  * tones and two slate greys, flat roofs in four bitumen and gravel greys. Each

@@ -4,13 +4,12 @@
  * cached Overpass source, and a loader that delivers the city after its
  * first ring and again as the rest arrives.
  *
- * WHY IT IS HERE (round-4 plan 2026-10-11-0122 §5, the owner's question "why
- * can our demo run different logic than the OSM demo?"). OsmDemo and the
- * globe lab each derived "which tiles" and "which heights" themselves: the
- * demo's arrival plan, the globe worker's working set, two source
- * constructions and two height definitions (z13 from two sources against z12
- * from one), and the globe's warm-up warmed heights its city never read
- * (validation finding F6). One plan, one loader and one source factory here
+ * WHY IT IS HERE: two consumers must not run different logic for the same
+ * city. OsmDemo and the globe lab each derived "which tiles" and "which
+ * heights" themselves: the demo's arrival plan, the globe worker's working
+ * set, two source constructions and two height definitions (z13 from two
+ * sources against z12 from one), and the globe's warm-up warmed heights its
+ * city never read. One plan, one loader and one source factory here
  * means a consumer's warm-up and its build ask for the same data by
  * construction, and the next consumer gets the same behaviour for free.
  *
@@ -29,7 +28,7 @@
  *   not the place's city for the session;
  * - NOTHING is delivered while any height is missing: the field fills a gap
  *   with the window's mean, which would stand buildings tens of metres
- *   (kilometres in the Alps) off the ground (r790 milestone review F5).
+ *   (kilometres in the Alps) off the ground.
  *
  * @see city-data.ts.md
  */
@@ -322,8 +321,7 @@ export interface CityData {
   readonly groundM: number;
   /**
    * The union of the loaded tiles' Overpass boxes: the data actually fetched,
-   * which is `buildCity`'s `window` (city objects plan 2026-11-07-2315
-   * section 4). Grows with each delivery.
+   * which is `buildCity`'s `window`. Grows with each delivery.
    */
   readonly window: Bbox;
   readonly tiles: {

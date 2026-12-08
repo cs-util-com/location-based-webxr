@@ -7,7 +7,7 @@ The typed OSM domain model: a **raw element graph**, not GeoJSON.
 ## Public API
 
 - `LatLng` — `{ lat, lng }`. Note `lng`, matching the app framework's `GpsCoord`
-  and h3-js, **not** the core library's `LatLong.longitude` (plan §4.5).
+  and h3-js, **not** the core library's `LatLong.longitude`.
 - `OsmTags` — `Readonly<Record<string, string>>`, raw and unnormalised.
 - `OsmNode` / `OsmWay` / `OsmRelation` / `OsmRelationMember`.
 - `OsmFeature` — the discriminated union over `type`.
@@ -43,7 +43,7 @@ The typed OSM domain model: a **raw element graph**, not GeoJSON.
 
 - **Everything here is structured-cloneable.** Plain objects and arrays only —
   no class instances, no methods, no closures, no `Map`/`Set` on the wire. These
-  values cross a Web Worker boundary in the consumer's bridge (plan §4.2), where
+  values cross a Web Worker boundary in the consumer's bridge, where
   a class instance would silently lose its methods or fail to post.
 - **Raw tags, never normalised.** The scoring rules key on the long tail
   (`surface=sand`, `wheelchair=yes`), so lowercasing or trimming here would

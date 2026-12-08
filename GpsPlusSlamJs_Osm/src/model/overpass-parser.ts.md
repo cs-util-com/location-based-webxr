@@ -74,7 +74,7 @@ Pro, 11th Gen Intel i7-1185G7 @ 3.00 GHz, 8 threads, Node 24.14.1).
 - **Tile scale (54 216 elements): 67–101 ms**, i.e. ~1.2–1.9 µs per element.
   The cost is linear; the only open question was ever the constant.
 
-**The perf-loop state doc predicted this would "dominate a real click". It does
+**An earlier perf note predicted this would "dominate a real click". It does
 not, and that prediction is retracted.** Against a mesh build that extrapolates
 to ~1.5 s, the parse is a few per cent. It was never measured above fixture
 scale before, which is exactly how a linear cost with a small constant acquires

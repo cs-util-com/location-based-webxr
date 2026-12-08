@@ -3,8 +3,7 @@
 ## Purpose
 
 The colour of a drawn barrier (wall, city wall, retaining wall, fence,
-hedge): the O1 quiet-greens look the owner chose (city objects plan
-2026-11-07-2315 M1).
+hedge): the quiet-greens look.
 
 **Supersedes DEC-R11-11 in part.** DEC-R11-11 drew barriers with no
 distinct colour (through `buildingColour`, so `0xc8ccd8` for every wall and
@@ -61,7 +60,7 @@ an independent computation, `building:colour`, and unparseable colours.
 most 56) and mid-light (luma 100 to 170); a tagged colour lands between base
 and tag per channel; any tag soup gives a deterministic 24-bit colour.
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `barrierColour(tags, colours?)` takes an optional `BarrierColours`;
   absent, `DEFAULT_BARRIER_COLOURS` (the two maps above).

@@ -64,7 +64,7 @@ describe("how much of the rule table the shipped filter can reach", () => {
   });
 
   it("names the filter keys that the rule table does not score on", () => {
-    // Expected and correct: the 3D work (§8) needs `building:part`, `height`,
+    // Expected and correct: the 3D work needs `building:part`, `height`,
     // `roof:shape` and friends, which no affordance rule scores. Asserted so
     // that a future reader does not "tidy them away" as dead entries.
     const unscored = OVERPASS_SELECT_KEYS.filter(

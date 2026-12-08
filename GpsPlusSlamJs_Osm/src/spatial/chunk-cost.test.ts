@@ -34,7 +34,7 @@
  *
  * **The dense-city case is at ~87 % of the 10 ms budget on a desktop.** A phone
  * is slower. That does not fail the gate, but it does settle an open question:
- * §4.2's Web Worker requirement is load-bearing rather than precautionary, and
+ * the Web Worker requirement is load-bearing rather than precautionary, and
  * there is no headroom to do this on the render thread.
  *
  * @see cell-coverage.ts.md
@@ -96,7 +96,7 @@ describe("indexing one res-11 working set stays inside the frame budget", () => 
       // any work at all, so the assertion could not distinguish a fast index
       // from a slow one. Worse, it could FAIL for the wrong reason — a coarse
       // timer quantises a short measurement to exactly 0, so the one machine
-      // that could trip it is a fast one. Removed under plan M4.
+      // that could trip it is a fast one. Removed for that reason.
       expect(index.byCell.size).toBeGreaterThan(0);
       expect(index.byCell.size).toBeLessThanOrEqual(cells.length);
       expect(indexEntryCount(index)).toBeGreaterThanOrEqual(index.byCell.size);

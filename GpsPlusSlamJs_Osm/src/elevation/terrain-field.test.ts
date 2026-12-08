@@ -415,7 +415,7 @@ describe("a superseded load", () => {
 /**
  * The ABSOLUTE elevation datum — what AR needs and desktop must not get.
  *
- * Why this matters, and it is the sharpest arithmetic in the AR plan: the demo
+ * Why this matters, and it is the sharpest arithmetic of the AR work: the demo
  * subtracts the height at the terrain window's CENTRE, so the surface is
  * relief and the datum cancels exactly under the user. AR cannot use that —
  * the window follows the user, so the datum moves mid-session and the whole
@@ -428,8 +428,8 @@ describe("a superseded load", () => {
  * undulation, negated, which turns an orthometric DEM height into an
  * ellipsoidal one.
  *
- * Plan §2.5. The plan's draft 3 wrote `− ellipsoidalAltitudeAtOrigin` on the
- * end of that and was wrong by ~98 m at Cologne; there is no origin term.
+ * There is no origin term: subtracting `ellipsoidalAltitudeAtOrigin` as well
+ * would be wrong by ~98 m at Cologne.
  */
 describe("the elevation datum, absolute for AR and relative for desktop", () => {
   it("defaults to the window centre, which is the desktop behaviour", async () => {

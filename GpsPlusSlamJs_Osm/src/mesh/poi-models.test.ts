@@ -128,7 +128,7 @@ describe("the POI model registry", () => {
   });
 
   it("winds every triangle of every model to agree with its own normal", () => {
-    // THE GUARD THAT WAS MISSING FOR ALL OF W16–§4, and its absence cost every
+    // THE GUARD THAT WAS MISSING FOR SO LONG, and its absence cost every
     // marker in the demo. `box` and `prism` emitted every face wound against
     // its own normal, so with the POI material at `FrontSide` — three's default,
     // and nothing overrides it for markers — what was drawn was each object's
@@ -179,7 +179,7 @@ describe("the POI model registry", () => {
   });
 
   it("keeps any per-face painting aligned to the geometry it paints", () => {
-    // §4's per-face painting is being introduced model by model, so at any
+    // Per-face painting is being introduced model by model, so at any
     // moment some entries carry a colour buffer and some do not. Both are
     // valid; a buffer that does not match its positions is not.
     //
@@ -268,7 +268,7 @@ describe("the POI model registry", () => {
   });
 });
 
-describe("the §4 rebuilt models", () => {
+describe("the rebuilt models", () => {
   /**
    * WHY THESE ARE PINNED INDIVIDUALLY when the registry contract already
    * iterates everything. The contract tests catch a model that is broken —
@@ -278,7 +278,7 @@ describe("the §4 rebuilt models", () => {
    *
    * So each rebuilt kind gets a few assertions about the thing it is supposed
    * to be, drawn from the source prototype's own dimensions. These are also the
-   * only place the port is checked against its source at all — §4.3's mapping
+   * only place the port is checked against its source at all — the port's mapping
    * says which prototype each kind came from, but nothing else compares the
    * result to it.
    */
@@ -339,7 +339,7 @@ describe("the §4 rebuilt models", () => {
 
   it("paints the bench's metal frame apart from its timber", () => {
     // THE WHOLE REASON DEC-R6-15 CHOSE THIS PROTOTYPE. A bench is a wooden seat
-    // in a metal frame, and until §4 our vocabulary could only say one colour
+    // in a metal frame, and until the rebuild our vocabulary could only say one colour
     // per model — so the frame and the slats were the same timber and the
     // detail the owner liked was not expressible at all.
     expect(poiModelFor("amenity=bench")?.mesh.colours).toBeDefined();

@@ -6,9 +6,6 @@ Geometry for the six kinds whose winner came from one of the three small
 sources: four from B (`school`, `post_office`, `bank`, `sports_centre`), one
 from D (`bar`) and one from E (`post_box`). Completes stage 0c's 27.
 
-**Sources:** `poi-symbol-gallery-b.html`, `-d.html`, `-e.html` under
-the private docs.
-
 ## Public API
 
 - `B_SYMBOLS`, `D_SYMBOLS`, `E_SYMBOLS` — one map per source, keyed by kind.

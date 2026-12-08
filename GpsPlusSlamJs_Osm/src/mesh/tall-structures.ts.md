@@ -1,7 +1,7 @@
 # `tall-structures.ts`
 
 **Purpose:** selects and heights tall `man_made` structures that carry no
-`building` tag, so they are extruded instead of silently missing (F34, §5).
+`building` tag, so they are extruded instead of silently missing.
 
 ## The case that named it
 

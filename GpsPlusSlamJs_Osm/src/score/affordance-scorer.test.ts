@@ -414,7 +414,7 @@ describe("thresholding", () => {
 
 describe("the known flaw, asserted so it stays known", () => {
   it("is UNBOUNDED — five mapped features outscore one identical surface", () => {
-    // Carried over deliberately (plan §2). This is a data-COMPLETENESS artefact,
+    // Carried over deliberately. This is a data-COMPLETENESS artefact,
     // not a real signal: the same physical ground scores higher where more
     // mappers have been. Consumers must threshold per category and must never
     // compare across categories. Asserted here so the flaw is visible in the

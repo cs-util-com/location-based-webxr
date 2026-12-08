@@ -11,8 +11,7 @@ import { enuFrameAt } from "./enu.js";
 /**
  * WHY THIS TEST MATTERS. It is the guard that every consumer which builds a
  * city WITHOUT a colour scheme (the Globe, the Tour Editor through it, the
- * labs) draws exactly the colours it drew before colour schemes existed (OSM
- * demo colour schemes plan 2026-11-10-0841 section 4.2). The digests were
+ * labs) draws exactly the colours it drew before colour schemes existed. The digests were
  * recorded at webxr main 7f1d01edd, BEFORE any scheme code was written, and
  * committed on their own so the history shows them passing on unchanged code.
  * A change to a colour table, the palette pick or the colour-space rule moves

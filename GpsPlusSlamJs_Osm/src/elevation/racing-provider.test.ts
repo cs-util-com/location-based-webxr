@@ -332,7 +332,7 @@ describe("the publish deadline — the bound the composition needs (F2)", () => 
    * That combination re-creates the exact bug this whole round removes: the gate
    * fires, the mesh is built flat, and the user sees no elevation. The first
    * version of this file shipped without the bound and asserted the opposite in
-   * four places, including the curated lessons-learned doc.
+   * four places, including a lessons-learned entry.
    */
 
   it("publishes an absence rather than waiting past the deadline", async () => {

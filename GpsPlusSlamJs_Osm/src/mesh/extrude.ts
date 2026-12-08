@@ -1,8 +1,8 @@
 /**
  * Footprint + heights → a triangle mesh, as plain typed arrays.
  *
- * WHY TYPED ARRAYS AND NOT THREE.JS OBJECTS. The plan forbids this package from
- * depending on `three` (§4.2) — it is pure data, consumable from Node, from a
+ * WHY TYPED ARRAYS AND NOT THREE.JS OBJECTS. This package must not
+ * depend on `three`: it is pure data, consumable from Node, from a
  * Worker and from the Investigation harness. So the output is exactly what a
  * `BufferGeometry` wants and nothing more: `Float32Array` positions and
  * normals, `Uint32Array` indices. The consumer app does the three lines that
@@ -10,7 +10,7 @@
  * the framework already uses for the occupancy mesher.
  *
  * `Float32Array` also means the result **transfers** across a worker boundary
- * rather than being copied, which §4.2 asks for explicitly and which matters at
+ * rather than being copied, which matters at
  * building counts.
  *
  * WHY THE MESH IS IN LOCAL METRES. See `enu.ts`: degrees are anisotropic (~36 %

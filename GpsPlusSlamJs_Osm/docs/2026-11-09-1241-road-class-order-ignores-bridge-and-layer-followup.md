@@ -1,17 +1,13 @@
 # Road class order ignores `bridge` and `layer` (follow-up)
 
-**Status: filed, NOT fixed (M4a review MINOR 5, r1164).** A footbridge over a
+**Status: filed, NOT fixed.** A footbridge over a
 primary road is now drawn UNDER the primary where the two overlap in plan view.
 
 **Related docs**
 
-- the osm bridge deck drawn at ground level followup
-  (primary repo) - the older and larger defect: every road ribbon, a bridge
+- An older and larger defect: every road ribbon, a bridge
   deck included, is draped on the ground, so a `layer=1` bridge sits at ground
   level. This follow-up is a consequence of it.
-- the city objects and roofscape into library plan
-  (primary repo) §23-24 - M4a (the mitre strip and the class lift) and its
-  review verdicts.
 - [`2026-08-17-2215-bridge-crossing-unwired-followup.md`](2026-08-17-2215-bridge-crossing-unwired-followup.md)
   - `isBridgeCrossing`, the routing side of bridges.
 - The builder: [`../src/mesh/roads.ts.md`](../src/mesh/roads.ts.md), "Classes
@@ -33,8 +29,7 @@ stably wrong in the other direction.
 
 ## Why it is not fixed in r1164
 
-- **The honest fix is the bridge deck itself**, which the 2026-08-08 follow-up
-  files: a `layer > 0` / `bridge=*` way raised to a deck height. That moves the
+- **The honest fix is the bridge deck itself**: a `layer > 0` / `bridge=*` way raised to a deck height. That moves the
   bridge above the road by metres and makes the class order irrelevant there.
   A millimetre rule here would be thrown away by it.
 - **A cheaper interim rule needs a decision**: let `layer` (and `bridge`)

@@ -157,7 +157,7 @@ export function chunkMeshes<T>(
    * of a floating part and the gable ends a roof brings with it (both outside
    * them) keep the wall colour, while an onion's lower, downward-facing half is
    * roof. Until 2026-11-07 it was "the normal points up", which drew half a
-   * copper onion in the wall colour, and until M2 of the skeleton-roof plan the
+   * copper onion in the wall colour, and until the skeleton roof the
    * gables were told apart by a normal epsilon.
    */
   roofOf?: (item: T) => RoofPaint | undefined,
@@ -437,10 +437,10 @@ export function decodeLookColours(
 }
 
 /**
- * The chunks with their vertex colours converted from sRGB to linear light
- * (city objects plan 2026-11-07-2315 section 7). Building chunks go through
+ * The chunks with their vertex colours converted from sRGB to linear light.
+ * Building chunks go through
  * it, because three.js shades in linear light and the palettes are sRGB; road
- * chunks do not, as the O3 picture the owner chose drew them raw.
+ * chunks do not, as the chosen O3 look drew them raw.
  *
  * Returns new chunks with a new `colors` array and leaves the input as it
  * was, so a second call cannot convert twice. A chunk without colours is

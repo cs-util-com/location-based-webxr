@@ -813,7 +813,7 @@ describe("a road tagged as a building passage opens the building it pierces (DEC
     // `passages` to a banded obstacle, parity will read an overlap as OUTSIDE
     // where `.some()` read it as inside.
     //
-    // FIXTURE REBUILT AFTER THE r504 REVIEW, WHICH SHOWED IT PROVED NOTHING.
+    // FIXTURE REBUILT ONCE IT TURNED OUT TO PROVE NOTHING.
     // The courtyard cells used to sit at `HOME.lat + STEP * 5`. `STEP` is
     // 0.000008° ≈ 0.89 m, so that is **4.45 m** from a passage running along
     // `HOME.lat` — inside `PASSAGE_CORRIDOR_M / 2` = 5 m. `runsAlongAPassage`

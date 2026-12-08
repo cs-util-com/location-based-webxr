@@ -29,8 +29,8 @@
  *
  * - `plain` — today's production query. The CONTROL: without it the other two
  *   have nothing to be a saving against.
- * - `clipped` — `out geom(bbox)`, which the 2026-07-28 results doc names as the
- *   highest-value lever: it prints only coordinates inside the box, which is
+ * - `clipped` — `out geom(bbox)`, the highest-value
+ *   lever: it prints only coordinates inside the box, which is
  *   what would remove the giant-relation tail.
  * - `areal-only` — the server-side analogue of what `capture-fixtures.mjs` does
  *   client-side. NOT "no relations": multipolygon and boundary relations are the
@@ -41,8 +41,8 @@ export const QUERY_FORMS = Object.freeze([
   "plain",
   "clipped",
   "areal-only",
-  // ADDED BY F31, and predicted by the sweep it follows rather than guessed at.
-  // §2.1 of the results doc reasons that the two levers attack DIFFERENT things:
+  // Predicted by the sweep before it rather than guessed at: the two levers
+  // attack DIFFERENT things:
   // clipping still PRINTS a clipped fragment of every giant relation that
   // touches the box, while areal-only removes those relations from the result
   // set entirely. If that is right the combination should beat both, and it is

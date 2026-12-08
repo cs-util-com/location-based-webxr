@@ -28,8 +28,8 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
 
 - **This file emits NO geometry.** Trees are numerous and identical up to a
   transform, which is exactly what `InstancedMesh` exists for — a few shared
-  geometries plus per-instance matrices draws a forest in one call. §8.2 calls
-  this the one part of the 3D work that is straightforwardly a win on mobile.
+  geometries plus per-instance matrices draws a forest in one call. This is
+  the one part of the 3D work that is straightforwardly a win on mobile.
   Keeping geometry out keeps the package free of `three` and keeps the
   interesting decisions (billboard vs. real geometry, LOD distance) with the
   renderer.
@@ -81,11 +81,10 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
   packing from `TreePlacement` must apply the reflection itself.
 - **Only `natural=tree` nodes.** `natural=wood`, `landuse=forest`,
   `landuse=orchard` and `natural=tree_row` imply trees nobody mapped one by
-  one; `cosmetic-trees.ts` invents those (city objects plan 2026-11-07-2315
-  M2a), as the same placement type flagged `cosmetic: true`, and `buildCity`
+  one; `cosmetic-trees.ts` invents those, as the same placement type flagged `cosmetic: true`, and `buildCity`
   keeps them in their own field.
-- **Colour per class, muted, deterministic** (city objects plan
-  2026-11-07-2315 M1, ported from the O1 quiet-greens lab the owner chose).
+- **Colour per class, muted, deterministic** (ported from the O1
+  quiet-greens lab).
   `TREE_PALETTE` is sRGB, chroma 19 to 40 (max minus min channel) against
   the old 62. A hash of the feature key (`unit(key, "l")`) moves lightness by
   up to plus or minus 8 percent. The colour rides on the placement and in
@@ -126,7 +125,7 @@ variant-grouped packing, and hash stability.
 `z ≈ −50` while its placement keeps `position.y ≈ +50`. That file is where every
 "which way is north" assertion in the package lives.
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `TreeKey` names the seven keys of `TREE_PALETTE`.
 - `treeColour(cls, key, jitter?, palette?)`: the palette is an optional

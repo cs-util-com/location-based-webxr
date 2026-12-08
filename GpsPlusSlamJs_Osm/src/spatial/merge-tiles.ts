@@ -63,14 +63,14 @@ export interface MergedTiles {
  * 3. **Absence is not deletion.** An element missing from a newer tile means
  *    nothing; it may simply lie outside that tile's bbox. Each tile is
  *    authoritative only within its own bbox, so a demolished building
- *    disappears when the tile that contained it is refetched (§5.2's
- *    `maxAgeMs`), never because a neighbour was refetched.
+ *    disappears when the tile that contained it is refetched (the
+ *    `maxAgeMs` refresh), never because a neighbour was refetched.
  * 4. **Provenance survives.** Every element keeps the tile and timestamp it
  *    actually came from.
  *
  * **On OSM `version`:** it would be the better discriminator, but plain
  * `out geom` does not return it — `out meta` does, and that could not be
- * measured to work (findings doc §4). `fetchedAt` ordering is right in the
+ * measured to work. `fetchedAt` ordering is right in the
  * overwhelming majority of cases (a newer fetch usually carries newer data) and
  * its one blind spot is a stale mirror serving old data under a new timestamp.
  * If `out meta geom` is ever cleared, add version as the primary key and demote
@@ -90,7 +90,7 @@ export function mergeTiles(tiles: readonly OsmTileResult[]): MergedTiles {
   //    one — including by omission. Without this, a refetch would UNION with
   //    its own stale copy and an element deleted from OSM could never
   //    disappear: a demolished building would persist forever, which is
-  //    precisely the case §5.2's `maxAgeMs` refresh exists to fix.
+  //    precisely the case the `maxAgeMs` refresh exists to fix.
   //
   //    Note this is the ONE place absence does mean deletion, and it is exactly
   //    the place where it is sound: within a single tile's own bbox.

@@ -628,9 +628,8 @@ function allHeights(mesh: MeshData): number[] {
 }
 
 /**
- * The mitre strip (city objects plan 2026-11-07-2315 M4a, owner decision
- * 2026-11-09 in its section 22). WHY THESE TESTS MATTER: a disc at every
- * vertex (DEC-R2-13) cost eight triangles per vertex, and dropping the disc
+ * The mitre strip. WHY THESE TESTS MATTER: a disc at every
+ * vertex cost eight triangles per vertex, and dropping the disc
  * at near-straight points left the sawtooth the owner rejected on the O3
  * lab. The strip has to keep DEC-R2-13's promise (no gap at any angle)
  * without either: the counts pin "two triangles a segment, one per bevel,

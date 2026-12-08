@@ -113,7 +113,7 @@ describe("buildAreaPlates clipTo", () => {
   });
 
   it("honours the box it is GIVEN, not some fixed extent of its own", () => {
-    // RENAMED after cold review. This was called a "vacuity check" and claimed
+    // RENAMED. This was called a "vacuity check" and claimed
     // to guard against the file passing while guarding nothing — which it never
     // did: if the fixture sat entirely inside the box, the first test's
     // `toBeLessThan` fails LOUDLY. There is no silent-pass mode here, so there

@@ -111,5 +111,3 @@ fast and empties the map.
 
 - [`ring-overlap.ts`](./ring-overlap.ts.md) / [`geometry-overlap.ts`](./geometry-overlap.ts.md)
   — the exact predicates this stands in front of.
-- the osm spatial index build cost plan
-  §13.1a (the 37× measurement) and §15.4 (why the obvious form is a no-op).

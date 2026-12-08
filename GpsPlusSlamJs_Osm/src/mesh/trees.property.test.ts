@@ -18,7 +18,7 @@ const chroma = (rgb: number): number => {
 /**
  * The highest chroma any tree colour may reach, sRGB max minus min channel.
  *
- * NOT the plan's 35: the O1 palette the owner chose carries the larch-type
+ * NOT 35: the chosen O1 palette carries the larch-type
  * green 0x80875f at chroma 40 and broadleaved/unknown 0x77845f at 37, and the
  * plus 8 percent lightness spread lifts the larch to 43. 45 is O1's own
  * measured ceiling (its report, the tint sweep) and stays far below today's

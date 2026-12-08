@@ -1,7 +1,7 @@
 /**
  * OpenTopoData point queries — the fallback, and deliberately a reluctant one.
  *
- * WHY IT IS HERE AT ALL. §7's raster path depends on an open-data S3 bucket
+ * WHY IT IS HERE AT ALL. The raster path depends on an open-data S3 bucket
  * with no SLA. If that bucket goes away, "no elevation anywhere" is a worse
  * answer than "elevation for region centroids", so a point provider earns its
  * place as a fallback.
