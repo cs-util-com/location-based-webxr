@@ -36,50 +36,42 @@ const wave = fc.record({
   fy: fc.double({ min: 0, max: 8, noNaN: true }),
 });
 
+function meshesUpTo(gridMax: number, depthMax: number): fc.Arbitrary<TestMesh> {
+  return fc.oneof(
+    fc
+      .tuple(
+        fc.integer({ min: 6, max: gridMax }),
+        fc.array(wave, { maxLength: 3 }),
+      )
+      .map(([n, waves]) =>
+        heightField(n, (u, v) =>
+          waves.reduce((h, w) => h + w.a * Math.sin(w.fx * u + w.fy * v), 0),
+        ),
+      ),
+    fc
+      .tuple(
+        fc.integer({ min: 2, max: depthMax }),
+        fc.array(wave, { maxLength: 2 }),
+      )
+      .map(([depth, waves]) =>
+        sphere(depth, 1, (x, y, z) =>
+          waves.reduce(
+            (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
+            0,
+          ),
+        ),
+      ),
+  );
+}
+
 /** Height fields up to 24x24 (1 152 triangles, enough for a two-step chain)
  *  and spheres up to depth 3 (512 triangles): depth-4 spheres (2 048
  *  triangles, already covered in model-lod.test.ts) dominate runtime
  *  without adding new chain shapes. */
-const randomMeshes: fc.Arbitrary<TestMesh> = fc.oneof(
-  fc
-    .tuple(fc.integer({ min: 6, max: 24 }), fc.array(wave, { maxLength: 3 }))
-    .map(([n, waves]) =>
-      heightField(n, (u, v) =>
-        waves.reduce((h, w) => h + w.a * Math.sin(w.fx * u + w.fy * v), 0),
-      ),
-    ),
-  fc
-    .tuple(fc.integer({ min: 2, max: 3 }), fc.array(wave, { maxLength: 2 }))
-    .map(([depth, waves]) =>
-      sphere(depth, 1, (x, y, z) =>
-        waves.reduce(
-          (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
-          0,
-        ),
-      ),
-    ),
-);
+const randomMeshes = meshesUpTo(24, 3);
 
 /** Original mesh arbitrary kept for the fixed rounding-edge replay seed. */
-const replayMeshes: fc.Arbitrary<TestMesh> = fc.oneof(
-  fc
-    .tuple(fc.integer({ min: 6, max: 20 }), fc.array(wave, { maxLength: 3 }))
-    .map(([n, waves]) =>
-      heightField(n, (u, v) =>
-        waves.reduce((h, w) => h + w.a * Math.sin(w.fx * u + w.fy * v), 0),
-      ),
-    ),
-  fc
-    .tuple(fc.integer({ min: 2, max: 4 }), fc.array(wave, { maxLength: 2 }))
-    .map(([depth, waves]) =>
-      sphere(depth, 1, (x, y, z) =>
-        waves.reduce(
-          (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
-          0,
-        ),
-      ),
-    ),
-);
+const replayMeshes = meshesUpTo(20, 4);
 
 function partsOf(bytes: Uint8Array): GlbParts {
   const read = readGlb(bytes);
@@ -232,8 +224,9 @@ describe("simplifyModel (property)", () => {
   // digits, and the stored error, rounded to four digits, came out above
   // that budget. It replays the shrunk case, so it holds the property's
   // statement of the stored error to what the code promises. A change to
-  // the arbitraries above moves what this seed draws: then find a seed
-  // that rounds above its budget again rather than drop the case.
+  // `replayMeshes` or `replayChainProperty` above moves what this seed
+  // draws: then find a seed that rounds above its budget again rather
+  // than drop the case.
   // The counter holds the replay to one case (a path with `:` already
   // replays one case, and a dry shrink stream would check nothing), and
   // the final assertions prove the case still sits on the rounding edge.
