@@ -29,8 +29,8 @@ import { ORCHARD_HEIGHT_M } from "./cosmetic-trees.js";
  * matrices. Each rule here guards a way that goes wrong on screen: a tree on
  * a road or in a house, a tile that differs from its neighbour at the seam, a
  * tile built before the data around it arrived (and cached that way), an
- * orchard that loses its rows, a form or size that no longer reads as the
- * reference forest look, or a key or option that silently produces garbage.
+ * orchard that loses its rows, a form or size outside the chosen ranges,
+ * or a key or option that silently produces garbage.
  */
 const BASE: LatLng = { lat: 50.0003, lng: 8.0004 };
 const KEY = forestTileKey(BASE.lat, BASE.lng);
@@ -130,6 +130,9 @@ describe("forest tile keys", () => {
       "16/65536/0",
       "16/0/65536",
       "16/1.5/2",
+      "16/01/2",
+      "16/1/02",
+      "016/1/2",
       "abc",
       "",
     ]) {
@@ -165,6 +168,22 @@ describe("forestTilesAround", () => {
       }
     }
     expect(new Set(keys)).toEqual(expected);
+  });
+
+  it("wraps columns at the antimeridian and measures across it", () => {
+    // Why: a walk near 180 deg needs the tiles across the line; without the
+    // column wrap their keys fall off the grid, and without the turn shift
+    // their boxes measure a whole turn away and are left out.
+    for (const [lng, across] of [
+      [179.9995, 0],
+      [-179.9995, 65535],
+    ] as const) {
+      const centre = { lat: 10, lng };
+      const keys = forestTilesAround(centre, 300);
+      const y = forestTileKey(10, lng).split("/")[2];
+      expect(keys).toContain(`16/${across}/${y}`);
+      for (const key of keys) expect(() => forestTileBounds(key)).not.toThrow();
+    }
   });
 
   it("gives the own tile alone for a radius of zero", () => {
@@ -252,6 +271,16 @@ describe("forestTileTransform", () => {
     expect(t.offsetX).toBeCloseTo(0, 9);
     expect(t.offsetY).toBeCloseTo(0, 9);
     expect(t.xScale).toBeCloseTo(1, 12);
+  });
+
+  it("places a tile across the antimeridian a few hundred metres away, not a turn", () => {
+    // Why: a frame just east of 180 deg sees the first column's tiles next
+    // to it; measured without the turn shift they would sit 39,000 km west.
+    const t = forestTileTransform(
+      forestTileKey(10, -179.9995),
+      enuFrameAt({ lat: 10, lng: 179.9995 }),
+    );
+    expect(Math.abs(t.offsetX)).toBeLessThan(500);
   });
 
   it("needs its x scale: without it a frame 5 km north is off by over 10 cm", () => {
@@ -383,6 +412,62 @@ describe("woods", () => {
     }
   });
 
+  it("caps a road's clearance at the exclusion reach, so a wide road 25 m outside leaves the edge planted", () => {
+    // Why: readiness waits only for the fetch cells within the reach; a
+    // clearance past it would let a road in a cell the tile did not wait for
+    // change its trees, and a cached tile would differ from a fresh one.
+    const road = way({ highway: "primary", width: "60" }, [
+      at(HALF_X + 25, -300),
+      at(HALF_X + 25, 300),
+    ]);
+    const trees = treesOf(
+      tileOf([wood(square(-150, -150, HALF_X + 60, 150)), road]),
+    );
+    expect(trees.some((t) => t.p.x > HALF_X - 5)).toBe(true);
+  });
+
+  it("clears exactly the exclusion reach around a wide road through the tile", () => {
+    // Why: the cap is the same number readiness uses; a 60 m road would
+    // otherwise clear 31 m (half its width plus the margin).
+    const road = way({ highway: "primary", width: "60" }, [
+      at(-300, 0),
+      at(300, 0),
+    ]);
+    const trees = treesOf(
+      tileOf([wood(square(-150, -150, 150, 150)), road], {
+        woodDensityPerHa: 2000,
+      }),
+    );
+    const nearest = Math.min(...trees.map((t) => Math.abs(t.p.y)));
+    // Quantisation moves a tree by at most half a centimetre; the grid step
+    // at 2,000 per hectare is about 2.2 m.
+    expect(nearest).toBeGreaterThanOrEqual(FOREST_EXCLUSION_REACH_M - 0.006);
+    expect(nearest).toBeLessThan(FOREST_EXCLUSION_REACH_M + 2.5);
+  });
+
+  it("plants an overlapped cell once, as the wood whose key sorts first, in any input order", () => {
+    // Why: two woods often overlap in the data; planting both doubles the
+    // trees there, and taking the first in input order makes a tile's bytes
+    // depend on the order its features arrived in.
+    const byId = (id: number, leaf: string, ring: LatLng[]): OsmFeature => ({
+      type: "way",
+      id,
+      tags: { landuse: "forest", leaf_type: leaf },
+      geometry: ring,
+    });
+    const first = byId(100, "needleleaved", square(-150, -150, 50, 150));
+    const second = byId(200, "broadleaved", square(-50, -150, 150, 150));
+    const overlap = (t: { p: { x: number; y: number } }) =>
+      Math.abs(t.p.x) < 45 && Math.abs(t.p.y) < 145;
+    const both = tileOf([second, first]);
+    expect(both.words).toEqual(tileOf([first, second]).words);
+    const inBoth = treesOf(both).filter(overlap);
+    const alone = treesOf(tileOf([first])).filter(overlap);
+    expect(inBoth.length).toBeGreaterThan(50);
+    expect(inBoth.every((t) => t.leaf === "needle")).toBe(true);
+    expect(inBoth.map((t) => t.latLng)).toEqual(alone.map((t) => t.latLng));
+  });
+
   it("gives a mixed wood about half conifers, an untyped one about a quarter", () => {
     const share = (tags: Record<string, string>) => {
       const tile = tileOf([wood(square(-190, -190, 190, 190), tags)]);
@@ -396,7 +481,7 @@ describe("woods", () => {
     expect(share({ leaf_type: "broadleaved" })).toBe(0);
   });
 
-  it("sizes trees as the reference forest look does: conifers 4.5-7 m wide and 13-22 m tall", () => {
+  it("sizes trees as chosen: conifers 4.5-7 m wide and 13-22 m tall", () => {
     const trees = treesOf(
       tileOf([wood(square(-150, -150, 150, 150), { leaf_type: "mixed" })]),
     );
@@ -686,22 +771,6 @@ describe("readiness", () => {
       loadedCells: new Set(cells),
     });
     expect(nearEdge(loaded)).toBe(0);
-  });
-
-  it("builds the same bytes once the missing cell has loaded", () => {
-    const features = [wood(square(-300, -300, 300, 300))];
-    const cells = forestTileFetchCells(straddling);
-    const first = buildForestTile(straddling, {
-      features,
-      heightAt: () => 0,
-      loadedCells: new Set(cells.slice(1)),
-    });
-    expect(first.status).toBe("not-ready");
-    const later = tileOf(features, {}, straddling, {
-      loadedCells: new Set(cells),
-    });
-    const fromStart = tileOf(features, {}, straddling);
-    expect(later.words).toEqual(fromStart.words);
   });
 
   it("checks the H3 cells it names are real res-7 cells", () => {

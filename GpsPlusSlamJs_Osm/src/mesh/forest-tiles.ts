@@ -111,8 +111,9 @@ export const DEFAULT_FOREST_TILE_OPTIONS: Required<ForestTileOptions> = {
 export interface ForestTileInput {
   /**
    * The features touching the tile's box grown by the exclusion reach:
-   * woods, orchards, rows, mapped trees, buildings and roads, in lat/lng.
-   * Order and repeats do not matter.
+   * woods, orchards, rows, mapped trees, roads, buildings, building parts
+   * and tall structures with a height (a mast, a chimney), in lat/lng. Order
+   * does not matter; a repeat must be an identical copy of its feature.
    */
   readonly features: Iterable<OsmFeature>;
   /** Ground height under a point, the consumer's datum, metres. */
@@ -174,16 +175,18 @@ const TILES = 2 ** FOREST_TILE_ZOOM;
 const MERCATOR_MAX_LAT = 85.0511287798066;
 /** `forestTilesAround` refuses a radius above this, metres. */
 const MAX_AROUND_RADIUS_M = 50_000;
-/** A broadleaf crown's diameter range, metres (the reference forest look). */
+// The sizes below are chosen to read as mature temperate trees at a walker's
+// distance: conifers tall and narrow, broadleaves about as tall as wide.
+/** A broadleaf crown's diameter range, metres. */
 const BROAD_WIDTH_M = [6.5, 10.5] as const;
-/** A broadleaf's height as a multiple of its crown's diameter (the reference forest look). */
+/** A broadleaf's height as a multiple of its crown's diameter. */
 const BROAD_HEIGHT_RATIO = [0.85, 1.2] as const;
-/** A conifer's width and height ranges, metres (the reference forest look). */
+/** A conifer's width and height ranges, metres. */
 const NEEDLE_WIDTH_M = [4.5, 7] as const;
 const NEEDLE_HEIGHT_M = [13, 22] as const;
-/** A row tree's size as a share of a wood tree's (the reference forest look). */
+/** A row tree's size as a share of a wood tree's. */
 const ROW_SCALE = 0.9;
-/** The share of conifers in a wood of unknown leaf type (the reference forest look). */
+/** The share of conifers in a wood of unknown leaf type (chosen). */
 const UNTYPED_NEEDLE_SHARE = 0.25;
 /** How far woods and orchards are clipped beyond the owned box, metres. */
 const CLIP_SLACK_M = 2;
@@ -213,7 +216,9 @@ function tileIndex(lat: number, lng: number): { x: number; y: number } {
 }
 
 function parseKey(key: string): { x: number; y: number } {
-  const match = /^(\d+)\/(\d+)\/(\d+)$/.exec(key);
+  // One spelling per tile: no leading zeros, so "16/01/2" is not a second
+  // cache key for "16/1/2".
+  const match = /^(0|[1-9]\d*)\/(0|[1-9]\d*)\/(0|[1-9]\d*)$/.exec(key);
   const x = Number(match?.[2]);
   const y = Number(match?.[3]);
   if (
@@ -329,6 +334,9 @@ function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
  * load generations its cache key names.
  */
 export function forestTileFetchCells(key: string): string[] {
+  // H3 is called directly, not through spatial/cell-coverage.ts `coverCells`:
+  // the box below is wrapped at the antimeridian for the edge tiles, and the
+  // tile's own rectangle is all that is needed, at one resolution.
   const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
   // The edge tiles grow past +-180 deg, where H3 finds no cell; wrapped into
   // range, a box whose east edge lies west of its west edge reads to H3 as
@@ -360,7 +368,10 @@ export function forestTileTransform(
   frame: EnuFrame,
 ): { offsetX: number; offsetY: number; xScale: number } {
   const centre = forestTileCentre(key);
-  const offset = frame.toEnu(centre);
+  // Shifted by whole turns to the side nearest the frame, as the columns of
+  // `forestTilesAround` wrap: a tile across the antimeridian is next door.
+  const shift = Math.round((frame.origin.lng - centre.lng) / 360) * 360;
+  const offset = frame.toEnu({ lat: centre.lat, lng: centre.lng + shift });
   return {
     offsetX: offset.x,
     offsetY: offset.y,
@@ -541,7 +552,11 @@ export function inventForestTrees(
     .map(({ tree }) => tree);
 }
 
-/** The first copy of each feature key, in key order. */
+/**
+ * The first copy of each feature key, in key order. Repeats must be identical
+ * copies (the same feature fetched by two cells): two different versions
+ * under one key would make the result depend on which arrived first.
+ */
 function uniqueByKey(features: Iterable<OsmFeature>): OsmFeature[] {
   const byKey = new Map<string, OsmFeature>();
   for (const f of features) {
@@ -652,7 +667,7 @@ function areaSpots(
   return out;
 }
 
-/** A tree's form and size from its source and key (the reference forest look). */
+/** A tree's form and size from its source and key, in the chosen sizes. */
 function treeAt(
   { source, cls: sourceClass }: Source,
   at: LatLng,

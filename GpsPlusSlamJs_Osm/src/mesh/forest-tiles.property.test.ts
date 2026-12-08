@@ -152,6 +152,15 @@ function sceneAround(
       tags: { natural: "tree" },
       position: p(0, -48),
     },
+    // A second wood over part of the first, of the other leaf type: an
+    // overlapped cell is planted once, by the wood whose key sorts first.
+    way(
+      {
+        landuse: "forest",
+        leaf_type: leaf === "needleleaved" ? "broadleaved" : "needleleaved",
+      },
+      star(p(160, -120), 260, spikes),
+    ),
   ];
 }
 
@@ -348,6 +357,8 @@ describe("forest tile bounds", () => {
           // Quantisation moves a tree by at most half a centimetre.
           expect(at.lat).toBeGreaterThan(b.south - 1e-7);
           expect(at.lat).toBeLessThan(b.north + 1e-7);
+          expect(at.lng).toBeGreaterThan(b.west - 1e-7);
+          expect(at.lng).toBeLessThan(b.east + 1e-7);
         }
       }),
       { numRuns: 15 },

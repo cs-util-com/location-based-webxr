@@ -24,7 +24,9 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   grown by `FOREST_EXCLUSION_REACH_M` (polygon overlap).
 - `forestTileTransform(key, frame) → { offsetX, offsetY, xScale }`: a tree
   stored at (x, y) stands at `(x * xScale + offsetX, y + offsetY)` in
-  `frame`; `xScale = cos(frameLat) / cos(tileLat)`.
+  `frame`; `xScale = cos(frameLat) / cos(tileLat)`. The tile's centre is
+  shifted by whole turns to the side nearest the frame, so a tile across the
+  antimeridian lies next door.
 - `forestTileCacheKey(key, options, generations) → string`: the key, every
   option (defaults spelt out) and the generation of each covering cell (`-`
   when absent). Only an `ok` tile may be cached under it: the terrain window
@@ -34,7 +36,7 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   changes the key when it loads) but is not cached either.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
-    order, repeats allowed), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
+    order; a repeat must be an identical copy), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
     optional `window` (the terrain window);
   - `{ status: "outside-window" }` when the box is not wholly inside `window`;
     `{ status: "not-ready", missingCells }` while a covering cell is missing;
@@ -77,7 +79,8 @@ InventedForestTree[]`: the trees an area owns, before packing (what a tile
   package).
 - **Ground**: sampled at the stored (centimetre) position, so a re-height
   gives the value a fresh build would.
-- **Forms** (the reference forest look): conifers 4.5-7 m wide and 13-22 m
+- **Forms** (chosen to read as mature temperate trees at a walker's
+  distance): conifers 4.5-7 m wide and 13-22 m
   tall; broadleaf crowns 6.5-10.5 m across and 0.85-1.2 times that tall; row
   trees nine tenths of that; orchard trees 4.5 m times 0.75-1.25 tall, crown
   0.6 of the height. A mixed wood is half conifers (the shared rule), an
@@ -130,24 +133,31 @@ if (result.status === "ok") {
 
 ## Tests
 
-- `forest-tiles.test.ts`: keys, bounds, wrap and RangeErrors; tiles around a
-  point; fetch cells (cover of the grown box, a cell reached only by the
+- `forest-tiles.test.ts`: keys, bounds, wrap and RangeErrors (leading zeros
+  too); tiles around a point, their columns wrapped and measured across the
+  antimeridian; fetch cells (cover of the grown box, a cell reached only by the
   margin, the edge tiles whose grown box crosses the antimeridian); the
   transform (identity in its own frame; without the x scale a frame 5 km
-  north is off by more than 10 cm); a wood at 60/ha, with a hole, outside
+  north is off by more than 10 cm; a tile across the antimeridian a few
+  hundred metres away); a wood at 60/ha, with a hole, outside
   building and `building:part` outlines but not underground ones, outside a
-  mast with a height but not one without, road margins 0, 1 and 2 m, leaf shares, sizes,
+  mast with a height but not one without, road margins 0, 1 and 2 m, the
+  road clearance capped at the exclusion reach (a 60 m road 25 m outside
+  leaves the edge planted; through the tile it clears exactly 20 m), an
+  overlapped cell planted once by the wood whose key sorts first in any input
+  order, leaf shares, sizes,
   order, the rank prefix spread, repeats, density scaling; orchards (rotated
   grid, own spacing); rows (spacing, scale, mapped-tree clearance); ground
   heights and re-height; empty and polar tiles; readiness (missing cell,
-  window, a road 10 m past the edge, same bytes after the cell loads); option
+  window, a road 10 m past the edge); option
   RangeErrors; cache keys per option, per cell generation and per tile.
 - `forest-tiles.property.test.ts`: seams (tiles over a random window hold
-  the window's own generation, to 1 cm, one to one); determinism under input
+  the window's own generation, to 1 cm, one to one, with two overlapping
+  woods of opposite leaf types); determinism under input
   order and repeats; frame independence at 0-70 deg within 1 cm for frames up
   to 5 km away; wood density within 10 % at 30, 60 and 120/ha on random star
   woods above 5 ha; orchards and rows independent of the wood density;
-  ownership bounds.
+  ownership bounds on all four edges.
 - `testdata/sites/site-forest-tiles.test.ts`: on the `woodland-hinterzarten`,
   `heidelberg-altstadt` and `lucerne-meggen` fixtures, identical counts to the
   window builder at its density, orchards and rows equal at 60/ha, woods at

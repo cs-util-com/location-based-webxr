@@ -4,7 +4,7 @@
 
 Invents the trees that a mapped wood (`landuse=forest`, `natural=wood`), an
 orchard (`landuse=orchard`) or a tree row (`natural=tree_row`) implies but does
-not map one by one, as `TreePlacement`s flagged `cosmetic: true`. Port of the O1
+not map one by one, as `TreePlacement`s flagged `cosmetic: true`. Port of the
 quiet-greens lab. Where a tree stands (the grids, the leaf rules, the
 exclusions) is decided in `tree-grid.ts`, shared with `forest-tiles.ts`.
 
