@@ -557,8 +557,8 @@ describe("the sun steps in the perf log", () => {
 });
 
 describe("reportJson", () => {
-  // A Windows clipboard returns CRLF; a pasted copy must still parse.
-  it("reads a copy with CRLF line ends", () => {
+  // Files saved or opened on Windows may carry CRLF line ends; reportJson must still parse them.
+  it("reads a report with CRLF line ends", () => {
     const report = buildPerfReport(input()).replace(/\n/g, "\r\n");
     expect(reportJson(report)).toMatchObject({ format: "osmdemo-perf-log/2" });
   });
