@@ -104,7 +104,6 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   const status = byId(doc, 'bl-status');
   const results = byId(doc, 'bl-results');
   const summary = byId(doc, 'bl-summary');
-  const viewer = byId(doc, 'bl-viewer');
   const toggleView = byId<HTMLButtonElement>(doc, 'bl-toggle-view');
   const zoom = byId<HTMLSelectElement>(doc, 'bl-zoom');
   const save = byId<HTMLButtonElement>(doc, 'bl-save');
@@ -155,16 +154,14 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   };
   zoom.addEventListener('change', applyZoom);
 
+  /** Both canvases share one CSS size, so the flip shows the same scene pixels in place. */
   const applyShowing = () => {
-    const { scrollLeft, scrollTop } = viewer;
     merged.hidden = showing !== 'merged';
     single.hidden = showing !== 'single';
     toggleView.textContent =
       showing === 'merged'
         ? 'Showing: Merged (show Single)'
         : 'Showing: Single (show Merged)';
-    viewer.scrollLeft = scrollLeft;
-    viewer.scrollTop = scrollTop;
   };
   toggleView.addEventListener('click', () => {
     showing = showing === 'merged' ? 'single' : 'merged';

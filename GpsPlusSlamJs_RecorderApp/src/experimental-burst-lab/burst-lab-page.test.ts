@@ -258,10 +258,11 @@ describe('the burst lab page', () => {
     expect([merged.style.width, merged.style.height]).toEqual(['16px', '16px']);
   });
 
-  // Why this test matters: flipping between single and merged in place at
-  // the exact same scroll position is how a small sharpness or noise
-  // difference becomes visible on a phone.
-  it('toggles between merged and single in place without losing scroll position', () => {
+  // Why this test matters: flipping between single and merged in place is
+  // how a small sharpness or noise difference becomes visible on a phone.
+  // Both pictures must keep the same CSS size at every zoom, so the flip
+  // shows the same scene pixels under the finger.
+  it('toggles between merged and single in place at the same size', () => {
     stubCanvas2d();
     const { page } = connect();
     page.view.showResult(fakeResult());
@@ -275,18 +276,23 @@ describe('the burst lab page', () => {
     expect(single.hidden).toBe(true);
     expect(toggle.textContent).toContain('Merged');
 
-    viewer.scrollLeft = 42;
-    viewer.scrollTop = 77;
+    const zoom = el<HTMLSelectElement>('bl-zoom');
+    zoom.value = '4';
+    zoom.dispatchEvent(new Event('change'));
     toggle.click();
     expect(merged.hidden).toBe(true);
     expect(single.hidden).toBe(false);
     expect(toggle.textContent).toContain('Single');
-    expect([viewer.scrollLeft, viewer.scrollTop]).toEqual([42, 77]);
+    expect(viewer.contains(single)).toBe(true);
+    expect([single.style.width, single.style.height]).toEqual([
+      merged.style.width,
+      merged.style.height,
+    ]);
+    expect(single.style.width).toBe('16px');
 
     toggle.click();
     expect(merged.hidden).toBe(false);
     expect(single.hidden).toBe(true);
-    expect([viewer.scrollLeft, viewer.scrollTop]).toEqual([42, 77]);
   });
 
   // Why this test matters: Save burst must be enabled only after a result
@@ -309,6 +315,24 @@ describe('the burst lab page', () => {
     page.view.setSaving(false);
     expect(save.disabled).toBe(false);
     expect(save.textContent).toBe('Save burst');
+  });
+
+  // Why this test matters: a new capture replaces nothing until its merge
+  // is done, but encoding the old burst while the camera is read back or
+  // the merge runs would stall both; Save stays locked in those states.
+  it('locks Save burst while capturing and merging', () => {
+    stubCanvas2d();
+    const { page } = connect();
+    page.view.showResult(fakeResult());
+    const save = el<HTMLButtonElement>('bl-save');
+    const look = (state: Parameters<typeof page.view.setState>[0]) => {
+      page.view.setState(state);
+      return save.disabled;
+    };
+    expect(look('running')).toBe(false);
+    expect(look('capturing')).toBe(true);
+    expect(look('merging')).toBe(true);
+    expect(look('idle')).toBe(false);
   });
 
   // Why this test matters: a browser that gives no 2D canvas context

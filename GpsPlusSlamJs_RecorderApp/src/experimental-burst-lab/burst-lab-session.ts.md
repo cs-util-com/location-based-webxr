@@ -35,11 +35,23 @@ and export the last completed burst as a ZIP via
   the settings captured at the start of the burst and the collector's
   `skippedDuplicates` count.
 - `save()` is a no-op before a merge succeeds or while another save is in
-  flight; it locks the Save button via `view.setSaving(true/false)` and
-  reports share, download, cancelled and error outcomes.
-- A failed start, a failed merge, 60 frames in a row without a camera image
-  and a session that ends mid-burst each show an error and return to idle;
-  a partial burst is never merged.
+  flight; it locks the Save button via `view.setSaving(true/false)`, yields
+  once through `defer` so `Saving...` paints before the synchronous PNG
+  encoding starts, and reports each outcome: `Burst zip handed to the share
+  sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
+  (cancelled) and `Could not save burst: ...` (error).
+- The last export keeps 8-bit RGBA copies of the frames (`exportFrameOf`),
+  not the float frames: those are three times larger and outside the
+  merge's memory budget. The copies stay until the next merge succeeds
+  (16 frames at 512 px hold about 17 MB), so Save keeps working while a new
+  burst is captured.
+- A failed start, a failed merge, more than 60 frames in a row without a
+  new camera image, and a session that ends mid-burst each show an error
+  and return to idle; a partial burst is never merged. A frame without a
+  new camera image is one without a grab (`No camera image arrived`) or
+  one the collector skips as a duplicate (`the camera image is not
+  changing`): Stop AR is disabled while capturing, so a camera stream that
+  stops advancing must end the capture itself.
 - A start that fails after the session was granted (the scene does not
   start) drops and ends that session, so no session stays open behind an
   idle page. The error and the idle state are shown first, and only the
@@ -73,4 +85,6 @@ small store; see
 ## Tests
 
 - `burst-lab-session.test.ts`, with a fake XR system, session, scene and
-  export handler, and the real merge and ZIP builder on tiny frames.
+  export handler, and the real merge and ZIP builder on tiny frames (a
+  pass-through spy on `buildBurstExportZip` shows that no PNG is encoded
+  before the deferred callback runs).

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShareOrDownloadResult } from 'gps-plus-slam-app-framework/storage';
+import { buildBurstExportZip } from './burst-lab-export';
 import type { LabGrab, LabMergeResult } from './burst-lab-burst';
 import type { LabSettings, LabState, BurstLabView } from './burst-lab-page';
 import {
@@ -8,6 +9,12 @@ import {
   type XrSessionLike,
   type XrSystemLike,
 } from './burst-lab-session';
+
+// A pass-through spy, so a test can see when the zip build starts.
+vi.mock('./burst-lab-export', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./burst-lab-export')>();
+  return { ...actual, buildBurstExportZip: vi.fn(actual.buildBurstExportZip) };
+});
 
 /** A 16 x 16 textured grab, still pose, slightly varied per index so consecutive grabs are not duplicates. */
 function grab(timeMs: number, variant = Math.round(timeMs)): LabGrab {
@@ -226,6 +233,10 @@ describe('the burst lab session', () => {
     await h.lab.toggle();
     h.frame();
     expect(h.grabs()).toBe(0);
+    expect(h.statuses.at(-1)).toEqual([
+      'Aim at fine detail, hold steady, then press Capture burst.',
+      'info',
+    ]);
     h.lab.capture();
     for (let i = 0; i < 6; i++) h.frame();
     expect(h.grabs()).toBe(4);
@@ -512,13 +523,35 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.ended()).toBe(1);
     h.runDeferred();
     expect(h.results).toHaveLength(1);
-    expect(h.results[0]!.lines.join('\n')).toContain('1 duplicates skipped');
+    expect(h.results[0]!.lines.join('\n')).toContain('1 duplicate skipped');
   });
 
-  // Why this test matters: Save burst packs the captured burst and hands it
-  // to shareOrDownloadBlob; the button must lock while saving and report
-  // share, download, cancelled and failure outcomes.
-  it('exports the last completed burst zip and reports the outcome', async () => {
+  // Why this test matters: if the camera image stops advancing, every grab
+  // is a duplicate and the burst never fills. Stop AR is disabled while
+  // capturing, so without a bound the page would be stuck in capturing;
+  // a duplicate counts as a frame without a new camera image.
+  it('gives up when the camera image stops advancing (all duplicates)', async () => {
+    const h = harness({
+      settings: { frames: 4, cropSize: 16, scale: 1, spacingMs: 0 },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    const frozen = grab(0, 1);
+    h.frame(frozen, 0);
+    for (let i = 1; i <= 61; i++) {
+      h.frame({ ...frozen, timeMs: i * 33 }, i * 33);
+    }
+    expect(h.ended()).toBe(1);
+    expect(h.states.at(-1)).toBe('idle');
+    expect(h.statuses.at(-1)?.[1]).toBe('error');
+    expect(h.statuses.at(-1)?.[0]).toMatch(/the camera image is not changing/);
+  });
+
+  // Why this test matters: Save burst encodes PNGs synchronously before the
+  // zip writer awaits; deferring lets the browser paint "Saving..." before
+  // packing starts. Each outcome (share, download, cancelled, failure) has
+  // its own message, and the button unlocks after every one.
+  it('defers packing so Saving paints, exports the zip, and reports the outcome', async () => {
     const h = harness({
       exportOutcome: { route: 'share', delivered: true },
     });
@@ -530,7 +563,16 @@ describe('the burst lab session spacing, duplicates and export', () => {
     for (let i = 0; i < 4; i++) h.frame();
     h.runDeferred();
 
-    await h.lab.save();
+    vi.mocked(buildBurstExportZip).mockClear();
+    const savingPromise = h.lab.save();
+    // Until the deferred callback runs, Saving... is shown and no PNG is encoded.
+    await settle();
+    expect(h.savingStates).toEqual([true]);
+    expect(buildBurstExportZip).not.toHaveBeenCalled();
+    expect(h.exported).toHaveLength(0);
+    h.runDeferred();
+    await savingPromise;
+
     expect(h.exported).toHaveLength(1);
     expect(h.exported[0]!.filename).toMatch(/^burst-lab-.*\.zip$/);
     expect(h.exported[0]!.blob.size).toBeGreaterThan(0);
@@ -540,6 +582,23 @@ describe('the burst lab session spacing, duplicates and export', () => {
       'info',
     ]);
 
+    for (const [outcome, text] of [
+      [{ route: 'download', delivered: true }, 'Burst zip saved.'],
+      [{ route: 'share', delivered: false }, 'Burst zip was not saved.'],
+    ] as const) {
+      const o = harness({ exportOutcome: outcome });
+      await o.lab.toggle();
+      o.lab.capture();
+      for (let i = 0; i < 4; i++) o.frame();
+      o.runDeferred();
+      const saved = o.lab.save();
+      o.runDeferred();
+      await saved;
+      expect(o.exported).toHaveLength(1);
+      expect(o.savingStates).toEqual([true, false]);
+      expect(o.statuses.at(-1)).toEqual([text, 'info']);
+    }
+
     const failing = harness({
       exportOutcome: new Error('disk full'),
     });
@@ -547,7 +606,9 @@ describe('the burst lab session spacing, duplicates and export', () => {
     failing.lab.capture();
     for (let i = 0; i < 4; i++) failing.frame();
     failing.runDeferred();
-    await failing.lab.save();
+    const failPromise = failing.lab.save();
+    failing.runDeferred();
+    await failPromise;
     expect(failing.savingStates).toEqual([true, false]);
     expect(failing.statuses.at(-1)).toEqual([
       'Could not save burst: disk full',

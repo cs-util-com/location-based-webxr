@@ -42,8 +42,6 @@ export interface LabGrab {
   readonly timeMs: number;
   /** Time the readback took in ms. */
   readonly readbackMs: number;
-  /** Optional WebXR camera image timestamp when the browser exposes one. */
-  readonly cameraTimestamp?: number;
 }
 
 /** One burst frame: the centre crop of a grab. */
@@ -55,7 +53,6 @@ export interface LabFrame {
   readonly intrinsics: CameraIntrinsics;
   readonly timeMs: number;
   readonly readbackMs: number;
-  readonly cameraTimestamp?: number;
 }
 
 /**
@@ -79,46 +76,48 @@ export function cropGrab(grab: LabGrab, size: number): LabFrame {
     intrinsics: { fx, fy, cx: cx - x0, cy: cy - y0 },
     timeMs: grab.timeMs,
     readbackMs: grab.readbackMs,
-    ...(grab.cameraTimestamp !== undefined
-      ? { cameraTimestamp: grab.cameraTimestamp }
-      : {}),
   };
 }
 
 /**
  * Mean absolute luma difference (0-255) at or below which two consecutive
- * crops without a camera timestamp are treated as the same camera image.
- * A real camera frame has sensor noise above 1 luma level; a repeated GPU
- * readback of the same texture has 0 (or at most tiny rounding).
+ * crops are treated as the same camera image. A repeated GPU readback of
+ * the same texture differs by 0 (or tiny rounding); a new camera frame is
+ * expected to differ by sensor noise of about 1 luma level or more.
+ * Provisional: not measured on a phone (see the sidecar for the
+ * measurement that settles it).
  */
 const DUPLICATE_LUMA_MAD = 0.5;
 
-/** Mean absolute Rec. 601 luma difference between two same-size crops. */
+/** Mean absolute Rec. 601 luma difference between two same-size crops without temporary buffers. */
 function cropLumaMad(a: FloatImage, b: FloatImage): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  const n = la.data.length;
+  const n = a.width * a.height;
+  if (n === 0) return 0;
+  const ad = a.data;
+  const bd = b.data;
   let sum = 0;
-  for (let i = 0; i < n; i++) {
-    sum += Math.abs(la.data[i]! - lb.data[i]!);
+  if (a.channels === 1) {
+    for (let i = 0; i < n; i++) {
+      sum += Math.abs(ad[i]! - bd[i]!);
+    }
+    return sum / n;
   }
-  return n > 0 ? sum / n : 0;
+  const c = a.channels;
+  for (let p = 0; p < n; p++) {
+    const o = p * c;
+    const la = 0.299 * ad[o]! + 0.587 * ad[o + 1]! + 0.114 * ad[o + 2]!;
+    const lb = 0.299 * bd[o]! + 0.587 * bd[o + 1]! + 0.114 * bd[o + 2]!;
+    sum += Math.abs(la - lb);
+  }
+  return sum / n;
 }
 
 /**
- * Whether `next` repeats `prev`'s camera image: equal finite
- * `cameraTimestamp` when both carry one, else a near-exact luma match of
- * the crop (`MAD <= 0.5` on the 0-255 scale).
+ * Whether `next` repeats `prev`'s camera image: a near-exact luma match
+ * of the crop (`MAD <= 0.5` on the 0-255 scale). WebXR exposes no camera
+ * image timestamp, so the pixels are the only evidence.
  */
 export function isDuplicateFrame(prev: LabFrame, next: LabFrame): boolean {
-  if (
-    prev.cameraTimestamp !== undefined &&
-    next.cameraTimestamp !== undefined &&
-    Number.isFinite(prev.cameraTimestamp) &&
-    Number.isFinite(next.cameraTimestamp)
-  ) {
-    return prev.cameraTimestamp === next.cameraTimestamp;
-  }
   if (
     prev.image.width !== next.image.width ||
     prev.image.height !== next.image.height ||
@@ -274,11 +273,12 @@ export interface FrameDifferenceStats {
   readonly max: number;
 }
 
-/** Mean absolute luma difference of one warped frame against `refLuma` on in-bounds pixels. */
+/** Mean absolute luma difference of one warped, exposure-matched frame against `refLuma` on in-bounds pixels. */
 function warpedLumaMad(
   refLuma: FloatImage,
   frameLuma: FloatImage,
-  transform: BurstTransform
+  transform: BurstTransform,
+  gain: number
 ): number | null {
   const { width: w, height: h } = refLuma;
   const cx = w / 2;
@@ -291,7 +291,7 @@ function warpedLumaMad(
       const [fx, fy] = applyTransform(inv, x + 0.5, y + 0.5, cx, cy);
       if (fx < 0.5 || fx > w - 0.5 || fy < 0.5 || fy > h - 0.5) continue;
       sum += Math.abs(
-        sampleBilinear(frameLuma, fx, fy) - refLuma.data[y * w + x]!
+        gain * sampleBilinear(frameLuma, fx, fy) - refLuma.data[y * w + x]!
       );
       count += 1;
     }
@@ -301,8 +301,9 @@ function warpedLumaMad(
 
 /**
  * Mean absolute luma difference of each placed non-reference frame against
- * the reference after applying its placement transform, over pixels that
- * fall inside the frame. Near zero means the burst holds copies.
+ * the reference after applying its placement transform and exposure gain,
+ * over pixels that fall inside the frame. Near zero means the burst holds
+ * copies.
  */
 export function frameDifferenceStats(
   frames: readonly LabFrame[],
@@ -318,7 +319,12 @@ export function frameDifferenceStats(
     if (info.method === 'reference' || info.method === 'none') continue;
     const frame = frames[info.index];
     if (!frame) continue;
-    const mad = warpedLumaMad(refLuma, luminance(frame.image), info.transform);
+    const mad = warpedLumaMad(
+      refLuma,
+      luminance(frame.image),
+      info.transform,
+      info.gain
+    );
     if (mad !== null) perFrame.push(mad);
   }
 
@@ -390,6 +396,23 @@ export function sharpnessComparison(
   const m = sharpnessScore(ml.data, ml.width, ml.height);
   const gainPct = s > 0 ? ((m - s) / s) * 100 : 0;
   return { single: s, merged: m, gainPct };
+}
+
+/** The frame-difference line; "no placed frame" keeps that case apart from zero-difference copies. */
+export function formatFrameDiffLine(diff: FrameDifferenceStats): string {
+  return diff.perFrame.length === 0
+    ? 'frame diff to ref (luma MAD): no placed frame'
+    : `frame diff to ref (luma MAD): min ${diff.min.toFixed(2)}, max ${diff.max.toFixed(2)}`;
+}
+
+/** The sub-pixel shift spread line; "n/a" below two placed frames keeps that case apart from zero spread. */
+export function formatShiftSpreadLine(
+  spread: SubpixelShiftSpread,
+  placedCount: number
+): string {
+  return placedCount < 2
+    ? 'sub-pixel shift spread: n/a (fewer than 2 placed frames)'
+    : `sub-pixel shift spread: x ${spread.spreadX.toFixed(2)} px, y ${spread.spreadY.toFixed(2)} px`;
 }
 
 /**
@@ -521,6 +544,7 @@ export function runLabMerge(
   });
 
   const gainSign = sharpness.gainPct >= 0 ? '+' : '';
+  const skipped = timing.skippedDuplicates;
   return {
     single: floatImageToRgba(singleFloat),
     merged: floatImageToRgba(result.image),
@@ -530,15 +554,15 @@ export function runLabMerge(
     lines: [
       `${frames.length} frames over ${ms(timing.spanMs)} ` +
         `(gaps: mean ${ms(timing.meanGapMs)}, max ${ms(timing.maxGapMs)}; ` +
-        `${timing.skippedDuplicates} duplicates skipped), ` +
+        `${skipped} duplicate${skipped === 1 ? '' : 's'} skipped), ` +
         `${first.image.width} px crop, readback ${readback.toFixed(1)} ms per frame`,
       formatPlacementLine(
         result.frames.map((f) => f.method),
         options.scale,
         result.reference
       ),
-      `frame diff to ref (luma MAD): min ${frameDiff.min.toFixed(2)}, max ${frameDiff.max.toFixed(2)}`,
-      `sub-pixel shift spread: x ${shiftSpread.spreadX.toFixed(2)} px, y ${shiftSpread.spreadY.toFixed(2)} px`,
+      formatFrameDiffLine(frameDiff),
+      formatShiftSpreadLine(shiftSpread, placedTransforms.length),
       `sharpness: single ${sharpness.single.toFixed(1)}, merge ${sharpness.merged.toFixed(1)} ` +
         `(${gainSign}${sharpness.gainPct.toFixed(1)}%)`,
       `merge ${ms(t.total)} on this device (select ${ms(t.select)}, register ${ms(t.register)}, ` +

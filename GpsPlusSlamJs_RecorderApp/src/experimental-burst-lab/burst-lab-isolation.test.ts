@@ -52,7 +52,7 @@ describe('the burst photo lab is isolated from the recorder', () => {
   });
 
   // Why this matters: the burst shows whatever the camera saw; it leaves
-  // the phone only if the user takes a screenshot.
+  // the phone only through Save burst, which the user sends.
   it('contains no way to send or store anything', () => {
     const strip = (s: string) =>
       s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

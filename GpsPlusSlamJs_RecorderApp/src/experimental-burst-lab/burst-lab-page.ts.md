@@ -4,7 +4,8 @@
 
 DOM side of `experimental-burst-photo-lab.html`: the Start AR and Capture
 burst buttons, the four settings (frames, crop, scale, frame spacing), the
-status line, the 1:1 scrollable result viewer (1x/2x/4x nearest-neighbour
+status line, the 1:1 scrollable result viewer (one image pixel per CSS
+pixel at zoom 1x, not per device pixel; 1x/2x/4x nearest-neighbour
 zoom and in-place single/merge toggle), the summary list, and the Save
 burst button.
 
@@ -32,11 +33,12 @@ burst button.
   stays hidden: two blank canvases would pass for a result. The session
   shows the throw as a failed merge.
 - Both canvases size to `pixelDimension * zoom` CSS pixels with
-  `image-rendering: pixelated`; toggling between merged and single flips
-  `hidden` in place while preserving `#bl-viewer`'s `scrollLeft` and
-  `scrollTop`.
-- Save burst stays disabled until a result exists, and locks with label
-  `Saving...` while an export is in flight.
+  `image-rendering: pixelated` ("1:1" means CSS pixels: a phone with a
+  device pixel ratio of 3 shows each image pixel on 3 x 3 screen pixels).
+  Toggling between merged and single flips `hidden` in place; both have
+  the same CSS size, so `#bl-viewer` shows the same scene pixels.
+- Save burst stays disabled until a result exists and while capturing or
+  merging, and locks with label `Saving...` while an export is in flight.
 
 ## Tests
 

@@ -4,7 +4,9 @@ import {
   burstTimingStats,
   createBurstCollector,
   cropGrab,
+  formatFrameDiffLine,
   formatPlacementLine,
+  formatShiftSpreadLine,
   frameDifferenceStats,
   isDuplicateFrame,
   LAB_MERGE_BUDGET_BYTES,
@@ -85,6 +87,30 @@ function noisyFrame(rng: () => number, index: number): LabFrame {
   );
 }
 
+/** A noiseless 64 x 64 crop of the scene, moved left by `shiftX` whole pixels. */
+function sceneFrame(shiftX: number): LabFrame {
+  const size = 64;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      for (let ch = 0; ch < 3; ch++) {
+        data[(y * size + x) * 4 + ch] = sceneValue(x + shiftX, y, ch);
+      }
+      data[(y * size + x) * 4 + 3] = 255;
+    }
+  }
+  return cropGrab(
+    {
+      rgba: { data, width: size, height: size },
+      pose: STILL,
+      intrinsics: { fx: 500, fy: 500, cx: 32, cy: 32 },
+      timeMs: 0,
+      readbackMs: 1,
+    },
+    size
+  );
+}
+
 function rmsAgainstScene(rgba: {
   data: ArrayLike<number>;
   width: number;
@@ -135,11 +161,7 @@ describe('cropGrab', () => {
 });
 
 describe('isDuplicateFrame', () => {
-  const solidFrame = (
-    value: number,
-    timeMs: number,
-    cameraTimestamp?: number
-  ): LabFrame => {
+  const solidFrame = (value: number, timeMs: number): LabFrame => {
     const size = 8;
     const data = new Uint8ClampedArray(size * size * 4);
     for (let i = 0; i < size * size; i++) {
@@ -152,41 +174,41 @@ describe('isDuplicateFrame', () => {
         intrinsics: INTRINSICS,
         timeMs,
         readbackMs: 1,
-        ...(cameraTimestamp !== undefined ? { cameraTimestamp } : {}),
       },
       size
     );
   };
 
-  // Why this test matters: when WebXR provides a camera image timestamp,
-  // matching timestamps identify a repeated camera image directly without
-  // scanning pixels, while distinct timestamps mark a fresh image.
-  it('uses cameraTimestamp when both frames carry one', () => {
-    const a = solidFrame(100, 0, 1000);
-    const sameTs = solidFrame(200, 16, 1000);
-    const nextTs = solidFrame(100, 33, 1033);
-    expect(isDuplicateFrame(a, sameTs)).toBe(true);
-    expect(isDuplicateFrame(a, nextTs)).toBe(false);
-  });
-
-  // Why this test matters: Chrome WebXR currently exposes no camera
-  // timestamp, so duplicate grabs must be caught by comparing the crop's
-  // luma against the last kept frame.
-  it('falls back to near-exact luma match when cameraTimestamp is absent', () => {
+  // Why this test matters: WebXR exposes no camera image timestamp, so a
+  // repeated camera image is caught only by comparing the crop's luma
+  // against the last kept frame.
+  it('treats a near-exact luma match as a duplicate', () => {
     const a = solidFrame(100, 0);
     const copy = solidFrame(100, 16);
     const distinct = solidFrame(105, 33);
     expect(isDuplicateFrame(a, copy)).toBe(true);
     expect(isDuplicateFrame(a, distinct)).toBe(false);
   });
+
+  // Why this test matters: the 0.5 luma threshold is the whole duplicate
+  // rule. A real camera frame differs from the last by sensor noise of
+  // about 1 luma level or more, so a mean difference of 1 must count as a
+  // new image, and 0.5 (half the pixels one level apart) as a repeat.
+  it('puts the duplicate threshold between a 0.5 and a 1 luma difference', () => {
+    const a = solidFrame(100, 0);
+    expect(isDuplicateFrame(a, solidFrame(101, 33))).toBe(false);
+    const halfOff = solidFrame(100, 33);
+    const data = Float32Array.from(halfOff.image.data);
+    for (let p = 0; p < data.length / 3; p += 2) {
+      data.fill(101, p * 3, p * 3 + 3);
+    }
+    const halfStep: LabFrame = { ...halfOff, image: { ...halfOff.image, data } };
+    expect(isDuplicateFrame(a, halfStep)).toBe(true);
+  });
 });
 
 describe('createBurstCollector', () => {
-  const frameAt = (
-    timeMs: number,
-    luma: number,
-    cameraTimestamp?: number
-  ): LabFrame => {
+  const frameAt = (timeMs: number, luma: number): LabFrame => {
     const data = new Uint8ClampedArray(4 * 4 * 4);
     for (let i = 0; i < 16; i++) data.set([luma, luma, luma, 255], i * 4);
     return cropGrab(
@@ -196,7 +218,6 @@ describe('createBurstCollector', () => {
         intrinsics: INTRINSICS,
         timeMs,
         readbackMs: 1,
-        ...(cameraTimestamp !== undefined ? { cameraTimestamp } : {}),
       },
       2
     );
@@ -253,6 +274,9 @@ describe('createBurstCollector', () => {
     expect(collector.skippedDuplicates).toBe(1);
   });
 
+  // Why this test matters: a burst of one frame has nothing to merge, and a
+  // negative or NaN spacing would make readyFor() always true or always
+  // false; both must fail at the start, not as a stuck capture.
   it('rejects a count below two or a negative spacing', () => {
     expect(() => createBurstCollector(1)).toThrow(RangeError);
     expect(() => createBurstCollector(2, { spacingMs: -1 })).toThrow(
@@ -323,6 +347,7 @@ describe('burst diagnostics', () => {
       timeMs: i * 100,
     }));
     const result = runLabMerge(copies, { scale: 2, skippedDuplicates: 2 });
+    expect(result.diagnostics.frameDiff.perFrame).toHaveLength(3);
     expect(result.diagnostics.frameDiff.min).toBeCloseTo(0, 6);
     expect(result.diagnostics.frameDiff.max).toBeCloseTo(0, 6);
     expect(result.diagnostics.shiftSpread.spreadX).toBeCloseTo(0, 4);
@@ -337,10 +362,36 @@ describe('burst diagnostics', () => {
   });
 
   // Why this test matters: frameDifferenceStats must measure luma MAD after
-  // placement and ignore unplaced frames so a failed registration does not
-  // distort the diagnostic.
-  it('computes min and max luma MAD over placed non-reference frames only', () => {
+  // placement and exposure gain (matching drizzle) and ignore unplaced
+  // frames so auto-exposure drift or failed registration does not distort it.
+  it('applies exposure gain and ignores unplaced frames in luma MAD', () => {
     const base = noisyFrame(lcg(17), 0);
+    const halfBright: LabFrame = {
+      ...base,
+      image: {
+        ...base.image,
+        data: base.image.data.map((v) => v * 0.5),
+      },
+    };
+    const gainMatched = frameDifferenceStats([base, halfBright], 0, [
+      {
+        index: 0,
+        method: 'reference',
+        transform: { dx: 0, dy: 0, rotationRad: 0 },
+        peak: 1,
+        gain: 1,
+      },
+      {
+        index: 1,
+        method: 'image',
+        transform: { dx: 0, dy: 0, rotationRad: 0 },
+        peak: 1,
+        gain: 2,
+      },
+    ]);
+    expect(gainMatched.min).toBeCloseTo(0, 5);
+    expect(gainMatched.max).toBeCloseTo(0, 5);
+
     const diff = frameDifferenceStats([base, base], 0, [
       {
         index: 0,
@@ -360,6 +411,52 @@ describe('burst diagnostics', () => {
     expect(diff).toEqual({ min: 0, max: 0, perFrame: [] });
   });
 
+  // Why this test matters: the difference is measured after placement. A
+  // frame that shows the scene one whole pixel to the left is a copy once
+  // placed with its registered shift, and far from one with the shift's
+  // sign flipped; a measure that ignored the transform would see neither.
+  it('measures the luma difference after applying the placement shift', () => {
+    const ref = sceneFrame(0);
+    const shifted = sceneFrame(1);
+    const placed = (dx: number) =>
+      frameDifferenceStats([ref, shifted], 0, [
+        {
+          index: 0,
+          method: 'reference',
+          transform: { dx: 0, dy: 0, rotationRad: 0 },
+          peak: 1,
+          gain: 1,
+        },
+        {
+          index: 1,
+          method: 'image',
+          transform: { dx, dy: 0, rotationRad: 0 },
+          peak: 1,
+          gain: 1,
+        },
+      ]);
+    expect(placed(1).max).toBeLessThan(1e-3);
+    expect(placed(-1).min).toBeGreaterThan(5);
+  });
+
+  // Why this test matters: when no non-reference frame was placed, printing
+  // "min 0.00, max 0.00" or "x 0.00 px, y 0.00 px" is indistinguishable from
+  // identical camera copies; the summary must state that no other frame was placed.
+  it('distinguishes no placed frames from zero-difference copies in summary lines', () => {
+    expect(formatFrameDiffLine({ perFrame: [], min: 0, max: 0 })).toBe(
+      'frame diff to ref (luma MAD): no placed frame'
+    );
+    expect(formatShiftSpreadLine({ spreadX: 0, spreadY: 0 }, 1)).toBe(
+      'sub-pixel shift spread: n/a (fewer than 2 placed frames)'
+    );
+    expect(formatFrameDiffLine({ perFrame: [0], min: 0, max: 0 })).toBe(
+      'frame diff to ref (luma MAD): min 0.00, max 0.00'
+    );
+    expect(formatShiftSpreadLine({ spreadX: 0, spreadY: 0 }, 2)).toBe(
+      'sub-pixel shift spread: x 0.00 px, y 0.00 px'
+    );
+  });
+
   // Why this test matters: sharpnessComparison uses the same Laplacian
   // variance measure as frame selection and reports percentage gain safely
   // even when single sharpness is zero.
@@ -369,6 +466,23 @@ describe('burst diagnostics', () => {
     expect(same.single).toBeGreaterThan(0);
     expect(same.merged).toBeCloseTo(same.single, 5);
     expect(same.gainPct).toBeCloseTo(0, 5);
+  });
+
+  // Why this test matters: a flat crop (a white wall) has zero Laplacian
+  // variance; the gain must read 0 %, not Infinity or NaN, so the summary
+  // line stays a number.
+  it('reports a 0 % gain when the single frame has zero sharpness', () => {
+    const flat = {
+      data: new Float32Array(8 * 8 * 3).fill(90),
+      width: 8,
+      height: 8,
+      channels: 3,
+    } as const;
+    const textured = noisyFrame(lcg(23), 0).image;
+    const result = sharpnessComparison(flat, textured);
+    expect(result.single).toBe(0);
+    expect(result.merged).toBeGreaterThan(0);
+    expect(result.gainPct).toBe(0);
   });
 
   // Why this test matters: a frame that registration could not place gets
@@ -416,6 +530,17 @@ describe('runLabMerge', () => {
     expect(text).toContain('readback 4.0 ms per frame');
     expect(text).toMatch(/merge \d+ ms on this device/);
     expect(text).toContain('4 merged (4 selected) at 2x');
+  });
+
+  // Why this test matters: the timing line is read on a phone; "1
+  // duplicates skipped" reads as a slip and hides the count.
+  it('writes one skipped duplicate in the singular', () => {
+    const rng = lcg(13);
+    const frames = Array.from({ length: 2 }, (_, i) => noisyFrame(rng, i));
+    const one = runLabMerge(frames, { scale: 1, skippedDuplicates: 1 });
+    expect(one.lines[0]).toContain('; 1 duplicate skipped)');
+    const two = runLabMerge(frames, { scale: 1, skippedDuplicates: 2 });
+    expect(two.lines[0]).toContain('; 2 duplicates skipped)');
   });
 
   it('needs at least two frames', () => {

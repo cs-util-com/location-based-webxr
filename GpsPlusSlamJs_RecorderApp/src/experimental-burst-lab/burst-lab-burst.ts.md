@@ -11,10 +11,16 @@ diagnostic summary lines.
 
 - `cropGrab(grab, size)` - the centre square of `size` (clamped to the
   shorter edge) as an RGB float image, the intrinsics moved to the crop,
-  carrying `timeMs`, `readbackMs` and optional `cameraTimestamp`.
-- `isDuplicateFrame(prev, next)` - true when both carry a finite
-  `cameraTimestamp` and they match, else when the mean absolute Rec. 601
-  luma difference of the crop is at most `0.5` (0-255 scale).
+  carrying `timeMs` and `readbackMs`.
+- `isDuplicateFrame(prev, next)` - true when the mean absolute Rec. 601
+  luma difference of the two crops is at most `0.5` (0-255 scale). WebXR
+  exposes no camera image timestamp, so the pixels are the only evidence.
+  - The threshold is provisional, not measured on a phone: a repeated GPU
+    readback differs by 0, and a new camera frame is assumed to differ by
+    sensor noise of about 1 luma level or more. What settles it: the
+    consecutive-frame luma MAD of a still scene with the phone on a
+    tripod, per test phone; the threshold must sit well below the
+    smallest of those.
 - `createBurstCollector(count, { spacingMs = 0 })` - collects `count`
   distinct frames (at least two):
   - `readyFor(timeMs)` is true when the burst is not full and either no
@@ -32,8 +38,13 @@ diagnostic summary lines.
   largest inter-frame gap, and skipped duplicate count.
 - `frameDifferenceStats(frames, reference, placed)` - mean absolute luma
   difference of each placed non-reference frame to the reference after
-  applying its placement transform (in-bounds pixels only), min and max.
-  Near zero means the burst holds copies.
+  applying its placement transform and exposure gain (in-bounds pixels
+  only), min and max. Near zero means the burst holds copies.
+- `formatFrameDiffLine(diff)` and `formatShiftSpreadLine(spread, placedCount)` -
+  format those two diagnostics. With no placed non-reference frame the
+  first prints `no placed frame`, and with fewer than two placed frames
+  the second prints `n/a (fewer than 2 placed frames)`, so neither case
+  reads like identical copies (`0.00`).
 - `subpixelShiftSpread(transforms)` - spread of the fractional parts of
   `dx` and `dy`, measured as the smallest covering arc on `[0, 1)` so
   shifts across an integer boundary (`-0.01` and `+0.01`) report a small
@@ -41,7 +52,11 @@ diagnostic summary lines.
   sub-pixel detail.
 - `sharpnessComparison(single, merged)` - variance-of-Laplacian sharpness
   (the same measure frame selection uses) of the upscaled single frame and
-  the merge, plus percentage gain.
+  the merge, plus percentage gain (`0` when the single frame's sharpness
+  is `0`).
+  - Noise raises the variance of the Laplacian too, so a 1x denoise that
+    works can read as a sharpness loss: compare the pictures, not only the
+    number.
 - `formatPlacementLine(methods, scale, reference)` - formats the placement
   summary line counting only placed frames (`method !== 'none'`, weight > 0)
   as merged alongside the selected count.
@@ -52,7 +67,8 @@ diagnostic summary lines.
     sweep shows 2x needs them all);
   - `single` is the sharpest frame, bicubic-upscaled to the merge's size;
   - `frames` records the placement outcome per input frame in capture order;
-  - `lines` give timing/gaps/duplicates/crop/readback, placed vs selected
+  - `lines` give timing/gaps/duplicates (`1 duplicate skipped`, else
+    `N duplicates skipped`)/crop/readback, placed vs selected
     counts and methods, frame luma MAD to reference, sub-pixel shift spread,
     sharpness comparison, and merge time by stage.
   - Throws `RangeError` for fewer than two frames.
@@ -79,8 +95,11 @@ diagnostic summary lines.
 ## Tests
 
 - `burst-lab-burst.test.ts`: the crop and its intrinsics, the clamp,
-  duplicate detection (timestamp and luma fallback), the spacing filter,
-  timing/gap stats, sub-pixel shift spread across integer boundaries,
-  frame difference and copies case, sharpness comparison, placed vs
-  unplaced merged count, a noisy still burst merging closer to the scene
+  duplicate detection and its threshold boundary (a 0.5 luma MAD repeats,
+  1 is new), the spacing filter and its argument checks, timing/gap stats,
+  sub-pixel shift spread across integer boundaries, frame difference after
+  the placement shift and the exposure gain, the copies case (three placed
+  frames at zero difference) and the "no placed frame" lines, sharpness
+  comparison including a zero-sharpness single frame, the singular
+  duplicate count, placed vs unplaced merged count, a noisy still burst merging closer to the scene
   than one frame, and the memory budget over the whole settings grid.

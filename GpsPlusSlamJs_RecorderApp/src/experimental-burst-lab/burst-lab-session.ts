@@ -29,6 +29,7 @@ import {
 import {
   buildBurstExportZip,
   burstExportFilename,
+  exportFrameOf,
   type BurstExportInput,
 } from './burst-lab-export';
 import type { BurstLabView, LabSettings, LabState } from './burst-lab-page';
@@ -85,7 +86,10 @@ export interface BurstLab {
   save(): Promise<void>;
 }
 
-/** Frames in a row without a camera image before the capture gives up. */
+/**
+ * Frames in a row without a new camera image (none, or a duplicate of the
+ * last kept one) before the capture gives up.
+ */
 const MAX_MISSES = 60;
 
 const message = (error: unknown) =>
@@ -133,7 +137,9 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         skippedDuplicates,
       });
       view.showResult(result);
-      lastExport = { frames, settings, result };
+      // 8-bit copies: the float frames are three times larger and are not
+      // counted in the merge's memory budget.
+      lastExport = { frames: frames.map(exportFrameOf), settings, result };
       view.status(
         'Done. Flip between Merged and Single below, or Save burst.',
         'info'
@@ -178,15 +184,29 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     }
   };
 
-  const giveUp = () => {
+  const giveUp = (reason: string) => {
     collector = null;
     captureSettings = null;
     setState('idle');
-    view.status(
-      'No camera image arrived: was camera access granted? AR ended.',
-      'error'
-    );
+    view.status(reason, 'error');
     void endSession(true);
+  };
+
+  const finishBurst = (active: BurstCollector, settings: LabSettings) => {
+    const frames = [...active.frames];
+    const skippedDuplicates = active.skippedDuplicates;
+    collector = null;
+    captureSettings = null;
+    setState('merging');
+    view.status(`Merging ${frames.length} frames...`, 'info');
+    void endSession();
+    deps.defer(() => merge(settings, frames, skippedDuplicates));
+  };
+
+  /** Count a frame without a new camera image; past the limit, give up with `reason`. */
+  const miss = (reason: string) => {
+    misses += 1;
+    if (misses > MAX_MISSES) giveUp(reason);
   };
 
   const onFrame = (grab: () => LabGrab | null, timeMs?: number) => {
@@ -194,21 +214,19 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
     const g = grab();
     if (!g) {
-      misses += 1;
-      if (misses > MAX_MISSES) giveUp();
+      miss('No camera image arrived: was camera access granted? AR ended.');
+      return;
+    }
+    const duplicatesBefore = collector.skippedDuplicates;
+    const full = collector.add(cropGrab(g, captureSettings.cropSize));
+    if (collector.skippedDuplicates > duplicatesBefore) {
+      miss(
+        'No new camera image: the camera image is not changing. AR ended.'
+      );
       return;
     }
     misses = 0;
-    if (!collector.add(cropGrab(g, captureSettings.cropSize))) return;
-    const settings = captureSettings;
-    const frames = [...collector.frames];
-    const skippedDuplicates = collector.skippedDuplicates;
-    collector = null;
-    captureSettings = null;
-    setState('merging');
-    view.status(`Merging ${frames.length} frames...`, 'info');
-    void endSession();
-    deps.defer(() => merge(settings, frames, skippedDuplicates));
+    if (full) finishBurst(collector, captureSettings);
   };
 
   const start = async (xr: XrSystemLike) => {
@@ -250,7 +268,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (session !== s) return;
     setState('running');
     view.status(
-      'Aim at fine detail, hold still, then press Capture burst.',
+      'Aim at fine detail, hold steady, then press Capture burst.',
       'info'
     );
   };
@@ -304,6 +322,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       saving = true;
       view.setSaving(true);
       try {
+        // Yield once so "Saving..." paints before synchronous PNG encoding runs.
+        await new Promise<void>((resolve) => deps.defer(resolve));
         const blob = await buildBurstExportZip(lastExport);
         const outcome = await exportZip(blob, burstExportFilename());
         if (!outcome.delivered) {

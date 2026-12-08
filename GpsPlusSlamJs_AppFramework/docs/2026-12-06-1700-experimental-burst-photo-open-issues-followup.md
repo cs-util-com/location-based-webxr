@@ -79,6 +79,11 @@ Status: open. Filed 2026-12-06.
   merged frame, or the label says selected. (Closed: `formatPlacementLine`
   in `burst-lab-burst.ts` reports placed frames as merged alongside the
   selected count, covered by `burst-lab-burst.test.ts`.)
+- `encodeRgbaPng` uses uncompressed DEFLATE stored blocks inside a
+  store-mode ZIP, so a 16-frame 768 px 2x export is roughly 42 MB. Test:
+  compressing PNG scanlines (e.g. PNG Sub filter + `CompressionStream('deflate')`)
+  shrinks a realistic burst export several-fold while keeping a lossless
+  RGB round-trip.
 
 What closes it: each line is fixed with its test, or the experiment is
 removed.

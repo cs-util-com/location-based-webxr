@@ -12,9 +12,13 @@ RGB PNG encoder.
 - `encodeRgbaPng(rgba)` - encodes top-left RGBA pixels into a lossless
   8-bit RGB PNG using uncompressed DEFLATE blocks (deterministic,
   synchronous, works in Node and browsers without canvas).
+- `exportFrameOf(frame)` - an 8-bit RGBA copy of a `LabFrame` with its
+  pose, intrinsics, `timeMs` and `readbackMs` (`BurstExportFrame`), a
+  third of the float frame's bytes; the session keeps these for Save.
 - `burstExportFilename(now = new Date())` - returns
   `burst-lab-YYYY-MM-DD_HH-MM-SSutc.zip`.
-- `buildBurstExportZip({ frames, settings, result, build })` - returns a
+- `buildBurstExportZip({ frames, settings, result, build })` (`frames` as
+  `BurstExportFrame`s) - returns a
   `Promise<Blob>` (`application/zip`) containing:
   - `burst.json`:
     - `build`: build stamp from `getBuildInfo()` (or `null` when not
@@ -23,13 +27,16 @@ RGB PNG encoder.
     - `reference`: 0-based index of the reference frame;
     - `skippedDuplicates`: count of skipped duplicate camera frames;
     - `summary`: the summary lines shown on the page;
-    - `frames`: per kept frame `{ index, file, timeMs, readbackMs, pose: { position, quaternion }, intrinsics, method, shift }`.
+    - `frames`: per kept frame `{ index, file, timeMs, readbackMs, pose: { position, quaternion }, intrinsics, method, shift, peak, gain }`; `peak` (registration peak) and `gain` (the exposure gain the merge applied) are `null` for an unselected frame.
   - `single.png`: sharpest frame (bicubic-upscaled to the merge's size).
   - `merged.png`: merged result.
   - `frames/frame-00.png`, `frames/frame-01.png`, ...: every kept crop
     frame as a lossless PNG, indexed 0-based to match `burst.json`.
 
 ## Invariants
+
+- PNG chunk checksums come from the framework's one CRC-32,
+  `gps-plus-slam-app-framework/utils/crc32`.
 
 - Nothing is uploaded or persisted locally; the caller hands the returned
   `Blob` to `storage/share-or-download.ts`.
@@ -41,4 +48,8 @@ RGB PNG encoder.
 - `burst-lab-export.test.ts`: PNG header and lossless pixel round-trip
   (small and multi-DEFLATE-block images), full ZIP round-trip via
   `@zip.js/zip.js` verifying every entry name, dimensions, `burst.json`
-  fields, absence of location data, and UTC filename formatting.
+  fields (`peak` and `gain` per frame included), absence of location
+  data, the 8-bit frame copy, and UTC filename formatting.
+- `burst-lab-export.property.test.ts`: deterministic `fast-check` RGB
+  round-trip and independent PNG chunk CRC-32 verification across random
+  dimensions and the 65535-byte DEFLATE block boundary.

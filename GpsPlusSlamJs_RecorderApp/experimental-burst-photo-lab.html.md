@@ -43,18 +43,24 @@ It is **linked from nothing** and is reached by typing its URL.
    - how many frames were merged (placed with weight > 0) out of how many
      were selected, the reference frame, and how many were placed by the
      image, by the pose alone, or not at all;
-   - mean absolute luma difference of each placed frame to the reference
-     (min and max; near zero means the frames are copies);
+   - mean absolute luma difference of each placed frame to the reference,
+     after its placement and exposure gain (min and max; near zero means
+     the frames are copies; `no placed frame` when registration placed
+     none);
    - spread of the registered sub-pixel shifts in x and y (near zero means
-     the 2x merge cannot recover detail);
+     the 2x merge cannot recover detail; `n/a` below two placed frames);
    - variance-of-Laplacian sharpness of the single frame and the merge,
-     and the gain as a percentage;
+     and the gain as a percentage (noise raises it too, so a 1x denoise
+     can read as a loss);
    - the merge time on the phone, by stage.
 5. Use the toggle button to flip in place between **Merged** and **Single**
-   at the exact same scroll position, and **Zoom** (1x, 2x, 4x,
+   at the same scroll position, and **Zoom** (1x, 2x, 4x,
    nearest-neighbour `image-rendering: pixelated`) or browser pinch-zoom to
-   inspect pixels.
-6. Press **Save burst** to share or download the burst ZIP.
+   inspect pixels. 1:1 means one image pixel per CSS pixel, not per device
+   pixel.
+6. Press **Save burst** to share or download the burst ZIP. Open: Save
+   while an AR session runs (the share sheet over the immersive session)
+   is not yet verified on a phone.
 
 Nothing is uploaded. The ZIP goes only where the tester sends it, and
 carries no GPS or location data (poses are in the AR session's `local`
@@ -76,8 +82,10 @@ and handed to `storage/share-or-download.ts` as
   - `frames`: array in capture order, each with `index`, `file`, `timeMs`,
     `readbackMs`, `pose` (`position`, `quaternion` in the AR `local` frame),
     `intrinsics` (`fx`, `fy`, `cx`, `cy` of the crop), `method`
-    (`reference`, `image`, `seed`, `none` or `unselected`), and `shift`
-    (`{ dx, dy, rotationRad }` or `null` when unselected).
+    (`reference`, `image`, `seed`, `none` or `unselected`), `shift`
+    (`{ dx, dy, rotationRad }`), `peak` (registration peak) and `gain`
+    (the exposure gain the merge applied); the last three are `null` when
+    unselected.
 - `single.png`: sharpest single frame (bicubic-upscaled to the merge's
   size), lossless 8-bit RGB PNG.
 - `merged.png`: merged burst result, lossless 8-bit RGB PNG.

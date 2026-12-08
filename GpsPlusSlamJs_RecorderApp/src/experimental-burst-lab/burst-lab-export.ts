@@ -12,7 +12,10 @@ import {
   type RgbaPixels,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
 import type { BurstTransform } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-transform';
-import type { CameraIntrinsics } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
+import type {
+  CameraIntrinsics,
+  Pose,
+} from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
 import {
   packFilesAsZip,
@@ -22,6 +25,7 @@ import {
   getBuildInfo,
   type BuildInfo,
 } from 'gps-plus-slam-app-framework/utils/build-info';
+import { crc32 } from 'gps-plus-slam-app-framework/utils/crc32';
 import type {
   LabFrame,
   LabMergeResult,
@@ -47,6 +51,10 @@ interface BurstExportFrameEntry {
   readonly intrinsics: CameraIntrinsics;
   readonly method: PlacementMethod | 'unselected';
   readonly shift: BurstTransform | null;
+  /** Registration peak, or `null` when the frame was not selected. */
+  readonly peak: number | null;
+  /** Exposure gain the merge applied, or `null` when not selected. */
+  readonly gain: number | null;
 }
 
 export interface BurstExportJson {
@@ -58,8 +66,28 @@ export interface BurstExportJson {
   readonly frames: readonly BurstExportFrameEntry[];
 }
 
+/** One kept frame as the export holds it: 8-bit RGBA and its metadata. */
+export interface BurstExportFrame {
+  readonly rgba: RgbaPixels;
+  readonly pose: Pose;
+  readonly intrinsics: CameraIntrinsics;
+  readonly timeMs: number;
+  readonly readbackMs: number;
+}
+
+/** An 8-bit RGBA copy of a burst frame (a third of the float frame's bytes). */
+export function exportFrameOf(frame: LabFrame): BurstExportFrame {
+  return {
+    rgba: floatImageToRgba(frame.image),
+    pose: frame.pose,
+    intrinsics: frame.intrinsics,
+    timeMs: frame.timeMs,
+    readbackMs: frame.readbackMs,
+  };
+}
+
 export interface BurstExportInput {
-  readonly frames: readonly LabFrame[];
+  readonly frames: readonly BurstExportFrame[];
   readonly settings: BurstExportSettings;
   readonly result: LabMergeResult;
   /** Override build metadata (defaults to `getBuildInfo()` or `null` in dev/tests). */
@@ -76,27 +104,6 @@ const PNG_SIGNATURE = Uint8Array.of(
   0x1a,
   0x0a
 );
-
-/** Standard IEEE 802.3 CRC-32 lookup table for PNG chunks. */
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function adler32(bytes: Uint8Array): number {
   let s1 = 1;
@@ -238,6 +245,8 @@ export async function buildBurstExportZip(
       intrinsics: frame.intrinsics,
       method: rec?.method ?? 'unselected',
       shift: rec?.transform ?? null,
+      peak: rec?.peak ?? null,
+      gain: rec?.gain ?? null,
     };
   });
 
@@ -256,7 +265,7 @@ export async function buildBurstExportZip(
     { path: 'merged.png', data: encodeRgbaPng(result.merged) },
     ...frames.map((frame, index) => ({
       path: frameFilename(index),
-      data: encodeRgbaPng(floatImageToRgba(frame.image)),
+      data: encodeRgbaPng(frame.rgba),
     })),
   ];
 

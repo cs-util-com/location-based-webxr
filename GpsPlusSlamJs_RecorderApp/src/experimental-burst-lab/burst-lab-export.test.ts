@@ -15,6 +15,7 @@ import {
   buildBurstExportZip,
   burstExportFilename,
   encodeRgbaPng,
+  exportFrameOf,
   type BurstExportJson,
 } from './burst-lab-export';
 
@@ -139,7 +140,7 @@ describe('buildBurstExportZip', () => {
     };
 
     const blob = await buildBurstExportZip({
-      frames,
+      frames: frames.map(exportFrameOf),
       settings,
       result,
       build,
@@ -182,6 +183,11 @@ describe('buildBurstExportZip', () => {
       intrinsics: { fx: 500, fy: 500, cx: 8, cy: 8 },
     });
     expect(meta.frames[0]!.shift).not.toBeNull();
+    meta.frames.forEach((entry, i) => {
+      expect(entry.gain).toBe(result.frames[i]!.gain);
+      expect(entry.peak).toBe(result.frames[i]!.peak);
+    });
+    expect(typeof meta.frames[1]!.gain).toBe('number');
     // Privacy invariant: no GPS/location fields are ever written.
     expect(jsonText).not.toMatch(/latitude|longitude|gps/i);
 
@@ -211,6 +217,26 @@ describe('buildBurstExportZip', () => {
     });
 
     await reader.close();
+  });
+
+  // Why this test matters: the page keeps the last burst for Save after
+  // the merge. Float RGB frames take 12 bytes a pixel and sit outside the
+  // merge's memory budget; the kept copy is 8-bit RGBA (4 bytes), carries
+  // the metadata burst.json needs, and holds no reference to the float image.
+  it('keeps an 8-bit copy of a frame for the export', () => {
+    const frame = syntheticFrame(2, 16);
+    const kept = exportFrameOf(frame);
+    expect(kept.rgba.data).toBeInstanceOf(Uint8ClampedArray);
+    expect(kept.rgba.data.length).toBe(16 * 16 * 4);
+    expect([kept.rgba.width, kept.rgba.height]).toEqual([16, 16]);
+    expect(Array.from(kept.rgba.data.subarray(0, 4))).toEqual([14, 22, 6, 255]);
+    expect(kept).toEqual({
+      rgba: kept.rgba,
+      pose: frame.pose,
+      intrinsics: frame.intrinsics,
+      timeMs: frame.timeMs,
+      readbackMs: frame.readbackMs,
+    });
   });
 
   // Why this test matters: deterministic UTC filenames avoid collisions when
