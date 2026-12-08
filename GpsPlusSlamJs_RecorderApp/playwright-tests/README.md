@@ -170,8 +170,3 @@ void import('./ui/hud').then(({ newFunction, ...others }) => {
 ```
 
 3. Use it in tests with proper waiting for async initialization
-
-## Related Documentation
-
-- the e2e test problems notes - Pattern analysis and refactoring history
-- the implementation progress notes - Development log

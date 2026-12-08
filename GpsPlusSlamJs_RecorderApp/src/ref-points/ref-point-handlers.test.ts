@@ -280,12 +280,11 @@ function populateKnownAnchor(
 }
 
 /**
- * Step 5.7 helpers: query the V2 dispatch stream for ref-point markings.
+ * Helpers that query the V2 dispatch stream for ref-point markings.
  *
  * Production source-of-truth is the `refPoints/addRefPointEntry` action.
- * These helpers replace the previous `mockMarkReferencePoint.mock.calls`
- * lookups (the parallel `gpsData/markReferencePoint` dispatch was dropped
- * in Step 5.7 of the 2026-05-27 slice-collapse plan).
+ * These helpers read the V2 dispatches directly rather than the removed
+ * `gpsData/markReferencePoint` action.
  */
 interface V2EntryPayload {
   id: string;
@@ -618,11 +617,9 @@ describe('handleMarkRefPoint — picker integration', () => {
   });
 
   // Why: The raw WebXR AR pose (odomPosition/odomRotation) is the
-  // load-bearing input the investigation harness recomputes alignment
-  // from. The dispatch site previously discarded it (underscore-prefixed
-  // params); this asserts it now reaches the addRefPointEntry payload
-  // verbatim in the raw WebXR frame (NOT webxrToNUE-converted). See
-  // 2026-05-29-investigation-harness-refpoint-source-migration-plan.md §E.
+  // load-bearing input needed to recompute alignment from scratch. This
+  // asserts it reaches the addRefPointEntry payload verbatim in the raw WebXR
+  // frame (NOT webxrToNUE-converted).
   it('should carry the raw WebXR AR pose on the dispatched payload', async () => {
     const handle = createMockScenarioHandle();
     mockGetCurrentScenarioHandle.mockReturnValue(handle);
@@ -709,17 +706,10 @@ describe('handleMarkRefPoint — picker integration', () => {
 describe('handleMarkRefPoint — Step 5.4 matcher source', () => {
   /**
    * Why this test matters:
-   * Step 5.4 of the 2026-05-27 slice-collapse plan switches the H3
-   * proximity matcher from `selectCachedKnownRefPoints(state.refPoints)`
-   * to `selectKnownAnchorsByCell(state.refPoints)`. After the swap, a
-   * known anchor stored only in `refPoints` (i.e. no entry in the
-   * legacy `importedRefPoints` field) must still trigger the
-   * re-observation path and propagate its human-readable name through
-   * to the persisted observation.
-   *
-   * Before the handler change this test fails (matcher sees an empty
-   * legacy list → no nearby match → picker is shown). After the change
-   * it passes.
+   * The H3 proximity matcher reads `selectKnownAnchorsByCell(state.refPoints)`.
+   * A known anchor stored only in `refPoints` (with no entry in the legacy
+   * `importedRefPoints` field) must still trigger the re-observation path and
+   * propagate its human-readable name through to the persisted observation.
    */
   it('re-observes via refPoints anchor when legacy importedRefPoints is empty', async () => {
     vi.clearAllMocks();
@@ -842,10 +832,9 @@ describe('handleMarkRefPoint — full flow', () => {
     expect(name).toBe('bench');
   });
 
-  // Why: The ref point must be visualized in the 3D scene. After Finding 5
-  // (2026-04-30 plan) the visualization is driven by the Redux slice; the
-  // call site dispatches addCurrentRefPointMark and the visualizer is
-  // wired as a subscription consumer.
+  // Why: The ref point must be visualized in the 3D scene via the Redux slice;
+  // the call site dispatches to the store and the visualizer is wired as a
+  // subscription consumer.
   it('should dispatch ref point to the store for visualization', async () => {
     await handlers.handleMarkRefPoint();
 
@@ -877,11 +866,11 @@ describe('handleMarkRefPoint — full flow', () => {
     expectCurrentRefPointDispatched(mockStore);
   });
 
-  // Why (Step 5.7 of 2026-05-27 slice-collapse plan): the dispatched V2
-  // `addRefPointEntry` action must carry the fused-at-mark-time `gpsPoint`
-  // snapshot (`RawGpsPoint` shape) when the live alignment matrix is in
-  // effect. When the recorder has no alignment yet, the payload omits the
-  // field and downstream consumers fall back to `rawGpsPoint`.
+  // Why: the dispatched V2 `addRefPointEntry` action must carry the
+  // fused-at-mark-time `gpsPoint` snapshot (`RawGpsPoint` shape) when the live
+  // alignment matrix is in effect. When the recorder has no alignment yet, the
+  // payload omits the field and downstream consumers fall back to
+  // `rawGpsPoint`.
   it('should carry fused gpsPoint on V2 payload when alignmentMatrix is present', async () => {
     const matrix = new Array(16).fill(0) as number[];
     matrix[0] = matrix[5] = matrix[10] = matrix[15] = 1;
@@ -914,17 +903,14 @@ describe('handleMarkRefPoint — full flow', () => {
 // ============================================================================
 
 describe('handleMarkRefPoint — recording ends mid-flow (stop-window race)', () => {
-  // Why these tests matter: root cause of the 2026-07-11 zip-1 lost "A3"
-  // action (indoor-loop enablement, sidecar cross-check §3.5 of the
-  // implementation summary). The new-point picker can stay open across
-  // Stop (user stop or system session end); the persistence middleware
-  // gates `actions/` writes on `recording.isRecording`, so a post-stop
-  // dispatch silently never reaches the recording while the ungated OPFS
-  // sidecar write succeeds and the toast claimed plain success. The
-  // handler must detect the ended recording, skip the dead dispatch, keep
-  // the durable scenario-level observation, and tell the truth in the
-  // toast (UI-feedback rule: the final state must reflect the durable end
-  // state — which here is "scenario only, not in the recording").
+  // Why these tests matter: the new-point picker can stay open across Stop
+  // (user stop or system session end); the persistence middleware gates
+  // `actions/` writes on `recording.isRecording`, so a post-stop dispatch
+  // silently never reaches the recording while the ungated OPFS sidecar write
+  // succeeds and a plain success toast would be misleading. The handler must
+  // detect the ended recording, skip the dead dispatch, keep the durable
+  // scenario-level observation, and tell the truth in the toast ("scenario
+  // only, not in the recording").
   let handlers: RefPointHandlers;
   let mockStore: RecorderStore;
 
@@ -988,12 +974,11 @@ describe('handleMarkRefPoint — recording ends mid-flow (stop-window race)', ()
     expect(lastToast[1]).toMatchObject({ severity: 'warning' });
   });
 
-  // WHY (DEC-AFK24-6, follow-up 2026-09-24-1130): Stop flushes, then exports
-  // the zip for seconds, and only then ends the session, so
-  // `recording.isRecording` is still true while the zip is being written.
-  // A ref point confirmed in that window passed the old guard and was
-  // dispatched after the export had listed `actions/`: missing from the
-  // zip, with a plain success toast. The stop window counts as ended.
+  // Why: Stop flushes, then exports the zip for seconds, and only then ends
+  // the session, so `recording.isRecording` is still true while the zip is
+  // being written. A ref point confirmed in that window would be dispatched
+  // after the export had listed `actions/`: missing from the zip, with a plain
+  // success toast. The stop window counts as ended.
   it('stop in progress: the recording is still flagged, but the point goes to the scenario only, with the warning', async () => {
     let stopping = false;
     const stopHandlers = createRefPointHandlers(
@@ -1315,11 +1300,10 @@ describe('buildRefPointObservation (via handleMarkRefPoint)', () => {
 // ============================================================================
 
 describe('handleMarkRefPoint — H3-based ID', () => {
-  // Why: The naming bug (docs/2026-03-08-ref-point-naming-investigation.md)
-  // showed that user-entered names are unreliable on mobile. The ref point ID
-  // must be the H3 resolution-11 hex index computed from the GPS at capture
-  // time, NOT the string the user typed in the picker. The picker-returned
-  // name becomes optional display metadata only.
+  // Why: user-entered names are unreliable on mobile. The ref point ID must be
+  // the H3 resolution-11 hex index computed from the GPS at capture time, NOT
+  // the string the user typed in the picker. The picker-returned name becomes
+  // optional display metadata only.
 
   let handlers: RefPointHandlers;
   let mockStore: RecorderStore;
@@ -1412,7 +1396,6 @@ describe('handleMarkRefPoint — H3-based ID', () => {
  * The live ref point button needs to reactively show the name of a nearby
  * known ref point as the user walks. checkNearbyRefPoint is the bridge
  * between the GPS subscription and the button label update.
- * See: docs/2026-03-21-live-ref-point-button-plan.md, Change B.
  */
 describe('checkNearbyRefPoint', () => {
   let handlers: RefPointHandlers;
@@ -1741,10 +1724,9 @@ describe('buildRefPointObservation — fusedGpsPoint', () => {
 /**
  * Why these tests matter: the red sphere shown immediately after marking
  * must sit at the same spot where a future session's green sphere will
- * appear. The saved observation already carries fusedGpsPoint (§7 of
- * 2026-04-24-refpoint-positioning-investigation.md), and the loader now
- * prefers fused — so the in-session visualizer must match. Otherwise the
- * red sphere jumps position the next time the scenario is opened.
+ * appear. The saved observation already carries fusedGpsPoint, and the loader
+ * prefers fused, so the in-session visualizer must match. Otherwise the red
+ * sphere jumps position the next time the scenario is opened.
  */
 describe('visualizeRefPoint — prefers fused GPS', () => {
   const IDENTITY_MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -1816,7 +1798,6 @@ describe('visualizeRefPoint — prefers fused GPS', () => {
  * The secondary "+" button should only appear when the user is in a
  * neighboring H3 cell (gridDisk match, different center cell) of a known
  * ref point. isNeighborCell drives the visibility of this button.
- * See: docs/2026-04-18-ref-point-proximity-button-improvements.md, Part B.
  */
 describe('checkNearbyRefPoint — isNeighborCell', () => {
   let handlers: RefPointHandlers;
@@ -1890,7 +1871,6 @@ describe('checkNearbyRefPoint — isNeighborCell', () => {
  * The "+" button calls handleMarkRefPoint({ forceNew: true }) to bypass
  * the re-observation fast-path and show the picker for a new ref point
  * even when the user is near a known one.
- * See: docs/2026-04-18-ref-point-proximity-button-improvements.md, Part B.
  */
 describe('handleMarkRefPoint — forceNew', () => {
   // Why: When forceNew is true and re-observation would normally
@@ -1967,16 +1947,10 @@ describe('handleMarkRefPoint — forceNew', () => {
 /**
  * Why these tests matter
  * ----------------------
- * Field test 2026-04-29 — Finding 3 in
- * the ref points user feedback: pressing
- * the capture button gives no visible feedback when the press lands on the
- * single-click re-observation branch (no picker is shown, so the user has no
- * confirmation that anything happened).
- *
- * Decision: show a toast **only** on the re-observation branch. The
- * picker-driven path (new ref point) already has implicit feedback via the
- * picker UI. The toast must fire after the on-disk persistence has settled
- * so it reflects the durable end state.
+ * Pressing the capture button on the single-click re-observation branch opens
+ * no picker, so without a toast the user has no visible confirmation that
+ * anything happened. The toast must fire after the on-disk persistence has
+ * settled so it reflects the durable end state.
  */
 describe('handleMarkRefPoint — re-observation toast feedback', () => {
   function setupReObservationFixture() {
@@ -2033,11 +2007,10 @@ describe('handleMarkRefPoint — re-observation toast feedback', () => {
     expect(callOrder).toEqual(['save', 'toast']);
   });
 
-  // D4/F4-B (2026-06-16 user feedback): the picker-driven new-ref-point path
-  // previously relied solely on the picker closing for feedback, which the field
-  // tester reported as "no indicator that a marker was actually set". It now
-  // confirms with a "Marked '<name>'" toast after the durable OPFS write, plus a
-  // transient "Saving…" in-progress toast and an error toast on write failure.
+  // The picker-driven new-ref-point path cannot rely solely on the picker
+  // closing as confirmation that a marker was saved. It confirms with a
+  // "Marked '<name>'" toast after the durable OPFS write, plus a transient
+  // "Saving…" in-progress toast and an error toast on write failure.
   function setupNewPointFixture(pickerName = 'New Point') {
     vi.clearAllMocks();
     mockIsRefPointPickerVisible.mockReturnValue(false);
@@ -2128,7 +2101,7 @@ describe('handleMarkRefPoint — re-observation toast feedback', () => {
 });
 
 // ============================================================================
-// Step 5.2 + 5.7 (2026-05-27 slice-collapse plan): refPoints dispatch
+// refPoints dispatch
 // ============================================================================
 
 /**
@@ -2137,11 +2110,10 @@ describe('handleMarkRefPoint — re-observation toast feedback', () => {
  * `timestamp`, `rawGpsPoint`, and the picker/imported `name`. When an
  * alignment matrix is in effect at mark-time the entry's `gpsPoint`
  * snapshot carries the fused lat/lon; otherwise it is omitted
- * (consumers fall back to `rawGpsPoint`). Step 5.7 dropped the
- * previously-parallel `gpsData/markReferencePoint` dispatch — the V2
- * action is now the sole source of truth.
+ * (consumers fall back to `rawGpsPoint`). The V2 `refPoints` action is the
+ * sole source of truth (no parallel `gpsData/markReferencePoint` dispatch).
  */
-describe('handleMarkRefPoint — refPoints dispatch (Step 5.2 / 5.7)', () => {
+describe('handleMarkRefPoint - refPoints dispatch', () => {
   function findV2Dispatch(
     store: RecorderStore
   ): { type: string; payload: unknown } | undefined {
@@ -2268,8 +2240,8 @@ describe('handleMarkRefPoint — refPoints dispatch (Step 5.2 / 5.7)', () => {
 });
 
 // ============================================================================
-// D5 (2026-07-05 folder-import feedback, Finding 5): neighbor-cell
-// re-observations must append to the MATCHED definition, not create a sibling.
+// Neighbor-cell re-observations must append to the MATCHED definition, not
+// create a sibling.
 //
 // Why these tests matter: the proximity matcher deliberately tolerates
 // gridDisk neighbor cells, but the persist path used the user's CURRENT cell

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Playwright `window.testHooks` surface plus the map-browser fixture builders, extracted from `main.ts` (2026-07-11 lifecycle-scope plan, step 3) so the production entry file carries no fixture scaffolding. Playwright tests call real app functions through these hooks instead of simulating DOM changes.
+The Playwright `window.testHooks` surface plus the map-browser fixture builders, kept separate from `main.ts` so the production entry file carries no fixture scaffolding. Playwright tests call real app functions through these hooks instead of simulating DOM changes.
 
 ## Public API
 

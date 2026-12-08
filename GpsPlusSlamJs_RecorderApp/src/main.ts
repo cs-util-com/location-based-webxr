@@ -232,8 +232,7 @@ import { listFormatter } from 'gps-plus-slam-app-framework/utils/list-formatter'
 const log = createLogger('Recorder');
 
 /**
- * Handle write failure by showing toast notification.
- * User Feedback Issue #1 Part B: Real-time feedback on write failures.
+ * Handle write failure by showing a toast notification for real-time feedback.
  */
 function handleWriteFailure(error: Error): void {
   log.warn('Write failure detected:', error.message);
@@ -277,14 +276,13 @@ let debugWheel: DebugWheel | null = null;
 // The HUD's overflow menu, mounted once at init (its open state is
 // transient UI, kept inside it).
 let hudMenu: HudOverflowMenu | null = null;
-/** The AR sun check (sun-overlay plan M3), `?debug=1` only, like the wheel. */
+/** The AR sun check, `?debug=1` only, like the wheel. */
 let sunCheckUi: SunCheckUi | null = null;
 
 // Every AR-session-scoped resource registers its teardown here at its
-// creation site (see utils/ar-session-scope.ts and the 2026-07-11
-// lifecycle-scope plan doc). Entering AR again and `resetMainState` both
-// simply dispose the scope — teardown bookkeeping lives in the scope,
-// written once per resource.
+// creation site (see utils/ar-session-scope.ts). Entering AR again and
+// `resetMainState` both simply dispose the scope: teardown bookkeeping lives
+// in the scope, written once per resource.
 const arSessionScope = createArSessionScope();
 
 // The resources that scope tears down, as one record instead of seven module
@@ -461,8 +459,7 @@ const folderManager = createFolderManager({
 });
 
 /**
- * Terminal outcome of the eager folder-import ref-point indexing pass
- * (D2/D3, 2026-07-05 folder-import feedback):
+ * Terminal outcome of the eager folder-import ref-point indexing pass:
  * - success → drive the progress bar's durable ✓ end state; when new points
  *   were written, additionally announce it with an info toast. The toast
  *   mounts in the #app overlay, so a user who entered AR mid-index (the pass
@@ -720,10 +717,9 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
  * - Logger subscribers and buffer
  *
  * Resets:
- * - AR/WebXR session (ended — the setup screen requires Enter AR again, and
+ * - AR/WebXR session (ended: the setup screen requires Enter AR again, and
  *   initAR() throws on a live session, so a preserved session would make the
- *   first Enter AR after the reset fail; see
- *   the soft reset end AR session plan)
+ *   first Enter AR after the reset fail)
  * - Store (reset for the new session; the keep-list survives)
  * - Session/scenario names
  * - Sync manager, trackers, map overlay
@@ -732,7 +728,7 @@ async function leaveSummary(via: 'button' | 'back'): Promise<void> {
  * - HUD state (shows setup modal, clears save location status)
  * - Session summary panel (hidden)
  *
- * Issue 4 (2026-02-06 user feedback): Retain read permission on new recording.
+ * Retains read permission on new recording.
  */
 export async function resetForNewRecording(): Promise<void> {
   log.info('Soft reset: starting new recording...');
@@ -1018,7 +1014,7 @@ async function main(): Promise<void> {
 
   // Every slider on the page, the settings modal's and the ones built at
   // runtime (the HUD debug wheel): a vertical swipe that starts on one
-  // scrolls instead of editing it (2026-07-27 feedback, 2026-09-30 report).
+  // scrolls instead of editing it.
   guardSlidersIn(document);
 
   // The device-info note's UA-CH values resolve async; start now so a
@@ -1187,8 +1183,8 @@ async function main(): Promise<void> {
   // Initialize toast notification system (Issue #1 Part B)
   initToast();
 
-  // Auto-initialize OPFS storage (Issue 1a - 2026-01-27 user feedback)
-  // This replaces the confusing "Select folder" button that did nothing after OPFS migration
+  // Auto-initialize OPFS storage so the setup modal starts ready without a
+  // manual folder-pick step.
   try {
     const scenarios = await initStorage();
     folderManager.setCachedOpfsScenarios(scenarios);
@@ -1208,8 +1204,7 @@ async function main(): Promise<void> {
 
   // Subscribe to out-of-band permission changes so a user flipping
   // location/camera in browser settings is reflected in the setup modal
-  // without requiring a page reload. See
-  // docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md (Issue 2).
+  // without requiring a page reload.
   subscribePermissionChanges((result) => {
     updatePermissionStatus(result);
     if (result.allMandatoryReady) {
@@ -1219,14 +1214,14 @@ async function main(): Promise<void> {
 
   // Update status based on permission state
   if (!initialPermissions.webxr.supported) {
-    // Desktop browser: WebXR not available. Switch to replay mode
-    // instead of showing a dead-end error (replay-mode design doc, Issue 1).
-    stopGpsWatch(); // Clean up any GPS warm-up watch (Bug 5)
+    // Desktop browser: WebXR not available. Switch to replay mode instead of
+    // showing a dead-end error.
+    stopGpsWatch(); // Clean up any GPS warm-up watch
     replayHandlers.setIsReplayMode(true);
     switchToReplayMode();
-    // D1 (2026-06-16 user feedback, Finding 1): explain *why* recording is
-    // unavailable on this platform (typically iOS, which lacks immersive-ar)
-    // instead of silently landing on the replay screen with no guidance.
+    // Explain *why* recording is unavailable on this platform (typically iOS,
+    // which lacks immersive-ar) instead of silently landing on the replay
+    // screen with no guidance.
     showUnsupportedPlatformNotice();
     initReplayUI({
       onScenarioChange: (name: string) =>
@@ -1301,11 +1296,11 @@ async function handleRequestPermissions(): Promise<void> {
       }
     }
 
-    // Issue 4 (2026-02-27 user feedback): Start GPS warm-up as soon as
-    // geolocation permission is confirmed. This primes the GPS hardware
-    // so that waitForZeroReference resolves faster when recording starts.
-    // startGpsWatch is idempotent, so calling it again in handleStartRecording
-    // with the real handler safely replaces this warm-up watch.
+    // Start GPS warm-up as soon as geolocation permission is confirmed. This
+    // primes the GPS hardware so waitForZeroReference resolves faster when
+    // recording starts. startGpsWatch is idempotent, so calling it again in
+    // handleStartRecording with the real handler safely replaces this warm-up
+    // watch.
     if (result.geolocation.granted) {
       log.info('Geolocation granted — starting GPS warm-up watch');
       startGpsWatch(() => {
@@ -1737,9 +1732,9 @@ function handleImageCaptured(image: CapturedImage): void {
       screenRotation: image.screenRotation,
       capturedAt: image.timestamp,
       // Persist the encoded pixel dimensions so the frame-tile visualizer can
-      // render each tile at its true aspect ratio (D1 of the 2026-06-13
-      // frame-tile feedback). Field-by-field rebuild per the payload-rebuild
-      // field-drop audit — undefined for captures that lack dimensions.
+      // render each tile at its true aspect ratio; undefined for captures that
+      // lack dimensions. The payload is listed field by field, never spread,
+      // so adding a field to `CapturedImage` cannot silently leak into it.
       width: image.width,
       height: image.height,
     })
@@ -1972,7 +1967,6 @@ export function setReplayModeForTesting(value: boolean): void {
 /**
  * Exported for testing purposes.
  * Wraps handleBackDuringRecording to test the back-button confirmation flow.
- * Issue 5 (2026-02-27 user feedback).
  */
 export function leaveSummaryForTesting(via: 'button' | 'back'): Promise<void> {
   return leaveSummary(via);

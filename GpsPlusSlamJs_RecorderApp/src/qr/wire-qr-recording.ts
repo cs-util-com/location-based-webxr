@@ -11,22 +11,21 @@
  *    (re-attaching at each new recording, the store reset at `Start Recording`) that renders the
  *    derived axis+cube under `arWorldGroup`.
  *
- * **Clock domain (load-bearing — plan open topic A):** a detection's timestamp is
- * its frame's capture time, EPOCH ms (`performance.timeOrigin + xrTime`, stamped by
- * the framework since QR perf plan M4) - the SAME clock the recorded depth stream
- * uses (`DepthSample.timestamp = performance.timeOrigin + frameTs`,
+ * **Clock domain (load-bearing):** a detection's timestamp is its frame's
+ * capture time, EPOCH ms (`performance.timeOrigin + xrTime`, stamped by the
+ * framework) - the SAME clock the recorded depth stream uses
+ * (`DepthSample.timestamp = performance.timeOrigin + frameTs`,
  * depth-sampler.ts), so the derive-on-read size as-of join
- * (`depth.ts <= detection.ts`) pairs each detection with the right depth sample. Using `performance.now()` (relative)
- * here was a bug: it never satisfies the join, so the size — and the debug cube —
- * never resolve.
+ * (`depth.ts <= detection.ts`) pairs each detection with the right depth
+ * sample. Using `performance.now()` (relative) here never satisfies the join,
+ * so the size and debug cube never resolve.
  *
- * Camera POSE comes WITH each captured frame (the framework pairs the pixels with
- * the pose of the XR frame they were captured in - QR perf plan 2026-09-23, M4),
- * so it is neither stale to the 1 Hz depth cadence nor read after the async
- * decode; PROJECTION (PnP intrinsics) still
- * comes from the latest depth sample (the only per-frame projection source today;
- * a fresher per-frame projection is open topic F). The producer's
- * `imageWidth/Height` come from the detector-frame buffer (the RGBA capture).
+ * Camera POSE comes WITH each captured frame (the framework pairs the pixels
+ * with the pose of the XR frame they were captured in), so it is neither stale
+ * to the 1 Hz depth cadence nor read after the async decode; PROJECTION (PnP
+ * intrinsics) still comes from the latest depth sample (the only per-frame
+ * projection source today). The producer's `imageWidth/Height` come from the
+ * detector-frame buffer (the RGBA capture).
  *
  * The frame SOURCE is the single cadence owner (`startCameraFrameCapture({
  * intervalMs })`); the producer runs `minIntervalMs: 0` and detects every
@@ -89,8 +88,7 @@ import { createQrFusedVotes } from './qr-fused-votes';
 const DEFAULT_ASSET_PREFIX =
   'https://raw.githubusercontent.com/cs-util-com/GeoTales/refs/heads/main/';
 
-/** Vote shape, carried over from the shipped viewer unchanged — the reasons
- *  those numbers are what they are live in the QR-pose plan's M4. */
+/** Vote shape, carried over from the shipped viewer unchanged. */
 const VOTE_ACCURACY_M = 5;
 const VOTE_BASELINE_M = 2;
 const VOTE_COUNT = 4;
@@ -193,9 +191,8 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
    * code's error into every new `qr/<id>.json`.
    */
   const voteBudget = createQrVoteBudget();
-  // The votes ride the FUSED pose (QR near-frontal pose plan §71-§72, b6a;
-  // the owner's call, §66): a code votes only once the joint rotation over
-  // its recent detections is stable, at that rotation. Evaluated per
+  // The votes ride the FUSED pose: a code votes only once the joint rotation
+  // over its recent detections is stable, at that rotation. Evaluated per
   // recorded detection, so a replay rebuilds the same gate.
   const fusedVotes = createQrFusedVotes({
     getQrState: () => store.getState(),
@@ -259,9 +256,8 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
       solvePose: (input) => solveQrPose({ ...input, solver: pnpSolver }),
       fetchLevel: async (text) => {
         const level = await levelSource.fetchLevel(text);
-        // The fused trackers need the printed size (plan §72 #1). Only a
-        // level with geo votes, so a geo-less one (debug, trigger) is never
-        // solved (plan §75 #2).
+        // The fused trackers need the printed size. Only a level with geo
+        // votes, so a geo-less one (debug, trigger) is never solved.
         fusedVotes.noteLevelSize(
           text,
           level.qr.geo ? level.qr.physicalSizeM : undefined
@@ -313,7 +309,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
             projectionMatrix,
             imageWidth: raw.imageWidth,
             imageHeight: raw.imageHeight,
-            // Kept so a replay can ignore native-order frames (plan §60).
+            // Kept so a replay can ignore native-order frames.
             ...(raw.orderSource ? { orderSource: raw.orderSource } : {}),
           })
         );
@@ -440,7 +436,7 @@ export function wireQrRecording(options: WireQrRecordingOptions): () => void {
     stopCameraFrameCapture();
     disposeLevelSource?.();
     // dispose, not reset: a decode or level fetch in flight must reach no
-    // callback after the session ended (QR near-frontal pose plan §61).
+    // callback after the session ended.
     frameSink?.dispose();
     setProducer(null);
     options.setSightingFeeder?.(null);

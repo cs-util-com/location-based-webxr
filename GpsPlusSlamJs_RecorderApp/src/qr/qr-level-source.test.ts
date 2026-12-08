@@ -515,9 +515,8 @@ describe('createQrLevelSource — reading a real archive', () => {
   });
 });
 
-// Added after the M-B…M-G review (blocker 5). `qrCodeIsOurs` says the LAUNCH
-// url is ours; it does not say the payload inside it is, and the decoder
-// returns a full-URL payload verbatim.
+// `qrCodeIsOurs` says the LAUNCH url is ours; it does not say the payload
+// inside it is, and the decoder returns a full-URL payload verbatim.
 describe('createQrLevelSource — the payload names the fetch host', () => {
   it('refuses a payload pointing at someone else, on our own launch URL', async () => {
     // A sticker reading `https://ours.example/?qr=https://evil.example/x.zip`
@@ -800,9 +799,8 @@ describe('createQrLevelSource — the payload names the fetch host', () => {
   });
 });
 
-// The three mechanisms the M-B…M-G review found built-but-unproven. Each is
-// documented as protective, and a mechanism nobody exercises is worse than an
-// absent one: the docs then assert a guarantee nobody has.
+// Each protective mechanism below is documented as a guarantee and must be
+// exercised directly so it cannot regress silently.
 describe('createQrLevelSource — the mechanisms that bound a bad sticker', () => {
   it('tells the controller to cache only a real level', async () => {
     // The tracking controller has its own cache. If it caches the geo-less

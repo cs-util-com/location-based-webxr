@@ -75,8 +75,7 @@ combination crashes on the target build.
 
 ## Tests
 
-No automated tests — this is a manual, on-device reproducer (a real Android
+No automated tests: this is a manual, on-device reproducer (a real Android
 device with the target Chrome build and AR support is required; desktop/CI
-cannot enter `immersive-ar`). Verification is the on-device crash/no-crash
-observation logged in
-the camera access crash regression chrome 148 notes.
+cannot enter `immersive-ar`). Verification is an on-device crash/no-crash
+check against the target Chrome build.

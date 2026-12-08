@@ -14,8 +14,6 @@
  *   ReplayEngine.play().
  * - R7: Error handling wired through to UI callbacks.
  * - Lifecycle: dispose cleans up scene + engine + subscribers.
- *
- * @see docs/2026-02-19-replay-mode.md Iteration 6
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -139,14 +137,12 @@ vi.mock('../visualization/wire-frame-tile-subscribers', () => ({
 // an enabled stats overlay's rAF loop breaks runAllTimers-based tests.
 const { mockReplayRecordingOptions } = vi.hoisted(() => ({
   mockReplayRecordingOptions: {
-    // 500 ms ≠ the visualizer's hardcoded 1000 ms fallback — proves the
-    // throttle is sourced from depth.intervalMs (2026-06-22 cube
-    // cadence/locality plan §2).
+    // 500 ms ≠ the visualizer's hardcoded 1000 ms fallback: proves the
+    // throttle is sourced from depth.intervalMs.
     depth: { enabled: true, intervalMs: 500 },
     occupancy: { cellSizeM: 0.15, minConfidence: 3 },
     frameTileDisplay: { divisor: 2, maxTiles: 100 },
-    // Stats overlay defaults OFF (Step 0 of the 2026-07-03 long-session fps
-    // plan); the dedicated tests below flip it on.
+    // Stats overlay defaults OFF; the dedicated tests below flip it on.
     visualization: { statsOverlay: false },
     arSpaceCorrection: { applyEnabled: true },
   },
@@ -329,10 +325,10 @@ describe('replay-mode', () => {
   });
 
   it('creates the replay store with compass opt-ins disabled (replay-fidelity)', async () => {
-    // Why (PR #128 review): only ENABLED compass opt-ins are persisted as
-    // actions (the framework's listener middleware dispatches them after the
-    // first setZeroPos). A recording captured with cold-start override OFF — e.g.
-    // a §6a field-calibration capture — therefore has NO opt-in action in its
+    // Why: only ENABLED compass opt-ins are persisted as actions (the
+    // framework's listener middleware dispatches them after the first
+    // setZeroPos). A recording captured with cold-start override OFF - e.g. a
+    // compass-calibration capture - therefore has NO opt-in action in its
     // stream. If the replay store re-derives the opt-in from the framework
     // default (override defaults ON), replay incorrectly ENABLES the override the
     // session was recorded WITHOUT. Replay's source of truth is the recorded
@@ -427,7 +423,7 @@ describe('replay-mode', () => {
     expect(refSpy).toHaveBeenLastCalledWith(null);
   });
 
-  // --- Perf stats overlay (2026-07-03 long-session fps plan, Step 0) ---
+  // --- Perf stats overlay ---
 
   it('does NOT mount the stats overlay by default (visualization.statsOverlay off)', async () => {
     const config = makeConfig();
@@ -641,8 +637,8 @@ describe('replay-mode', () => {
   });
 
   it('wires the ref-point map-marker subscriber for the replay map (shared renderer, late binding)', async () => {
-    // Why (2026-07-05 live-map feedback): replay's minimap must render the
-    // refPoints state through the SAME module as the live and summary maps.
+    // Why: replay's minimap must render the refPoints state through the SAME
+    // module as the live and summary maps.
     // The replayed startSession action carries the ORIGINAL session's start
     // time, so its captures render red and imported points green.
     const config = makeConfig();
@@ -791,10 +787,10 @@ describe('replay-mode', () => {
   // --- F3.5c: frame-tile visualizer wiring ---
 
   it('wires frame-tile subscribers against the replay AR-world group (F3.5c)', async () => {
-    // Why (F3.5): add2dImage actions from the recording must surface as
-    // textured planes in the replay scene. The visualizer must be parented
-    // under arWorldGroup (NOT the scene root) so the raw-WebXR tile poses
-    // ride the alignment × WEBXR_TO_NUE chain — see the frame-check doc.
+    // Why: add2dImage actions from the recording must surface as textured
+    // planes in the replay scene. The visualizer must be parented under
+    // arWorldGroup (NOT the scene root) so the raw-WebXR tile poses ride the
+    // alignment × WEBXR_TO_NUE chain.
     const { wireFrameTileSubscribers } =
       await import('../visualization/wire-frame-tile-subscribers');
     const { createZipFrameBlobSource } =
@@ -812,11 +808,11 @@ describe('replay-mode', () => {
     expect(opts.store).toBe(controller.getStore());
   });
 
-  it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage, Step 4)', async () => {
-    // Why (2026-07-03 fps plan, Step 4 — live-only decision): in replay the
-    // tiles audit coverage of the WHOLE recorded path, so the FIFO cap that
-    // bounds live sessions must never reach the replay constructor — no
-    // options argument at all, regardless of the stored maxTiles setting.
+  it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage)', async () => {
+    // Why: in replay the tiles audit coverage of the WHOLE recorded path, so
+    // the FIFO cap that bounds live sessions must never reach the replay
+    // constructor - no options argument at all, regardless of the stored
+    // maxTiles setting.
     mockReplayRecordingOptions.frameTileDisplay = { divisor: 2, maxTiles: 5 };
     const config = makeConfig();
     await startReplayMode(fakeZipData, config);
@@ -914,10 +910,10 @@ describe('replay-mode', () => {
   // --- Occupancy cube refresh cadence (Issue A) ---
 
   it('wires the occupancy cube refresh throttle from depth.intervalMs (Issue A)', async () => {
-    // Why (2026-06-22 cube cadence/locality plan §2): replay must coalesce the
-    // cube-refresh burst to the user's current depth.intervalMs, not a fixed
-    // 1 s. The mock returns 500 ms (≠ the visualizer's 1000 ms fallback), so a
-    // call site that drops refreshIntervalMs would regress this assertion.
+    // Why: replay must coalesce the cube-refresh burst to the user's current
+    // depth.intervalMs, not a fixed 1 s. The mock returns 500 ms (≠ the
+    // visualizer's 1000 ms fallback), so a call site that drops
+    // refreshIntervalMs would regress this assertion.
     const config = makeConfig();
     await startReplayMode(fakeZipData, config);
 
@@ -927,12 +923,12 @@ describe('replay-mode', () => {
   });
 
   it('builds the replay grid with confidence-guarded carving at the minConfidence floor', async () => {
-    // Why (2026-07-16 synthetic-scene investigation): replay must reconstruct
-    // with the same guard as live — a voxel solid enough to be rendered
-    // (count ≥ occupancy.minConfidence) can no longer be erased by a single
-    // deeper reading (silhouette churn / occluded-background destruction).
-    // The mocked options carry minConfidence 3, so the REAL grid instance
-    // handed to the subscriber wiring must expose that threshold.
+    // Why: replay must reconstruct with the same guard as live: a voxel solid
+    // enough to be rendered (count ≥ occupancy.minConfidence) cannot be erased
+    // by a single deeper reading (preventing silhouette churn and
+    // occluded-background loss). The mocked options carry minConfidence 3, so
+    // the REAL grid instance handed to the subscriber wiring must expose that
+    // threshold.
     const config = makeConfig();
     await startReplayMode(fakeZipData, config);
 

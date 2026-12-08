@@ -450,7 +450,7 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
       expect(mockWireFrameTileSubscribers).toHaveBeenCalledTimes(1);
     });
 
-    it('passes the LIVE-only frameTileDisplay.maxTiles cap to the visualizer (Step 4, 2026-07-03 fps plan)', async () => {
+    it('passes the LIVE-only frameTileDisplay.maxTiles cap to the visualizer', async () => {
       // Why: the FIFO tile cap is a live-session bound; the replay wiring
       // deliberately omits it (asserted in replay-mode.test.ts). This pins
       // that the live constructor actually receives the stored setting.
@@ -582,7 +582,7 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
     });
   });
 
-  describe('statsOverlay toggle (Step 0 of the 2026-07-03 long-session fps plan)', () => {
+  describe('statsOverlay toggle', () => {
     it('does NOT mount the stats overlay by default (off — debug tool)', async () => {
       await handleEnterARForTesting();
 

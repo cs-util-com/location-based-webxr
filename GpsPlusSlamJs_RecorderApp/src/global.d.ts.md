@@ -34,5 +34,4 @@ These are declared as optional globals because unit tests may intentionally omit
 
 ## Related
 
-- The framework's `utils/build-info.ts` (the reader) and `scripts/build-metadata-define.mjs` (the define block), moved there from this app on 2026-09-28
-- the zip debug metadata plan
+- The framework's `utils/build-info.ts` (the reader) and `scripts/build-metadata-define.mjs` (the define block)

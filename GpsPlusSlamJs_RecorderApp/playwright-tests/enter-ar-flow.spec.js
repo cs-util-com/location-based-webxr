@@ -16,11 +16,10 @@ import {
  * Enter AR Flow Tests
  *
  * These tests verify the complete flow from setup modal to entering AR mode,
- * addressing user feedback about unclear button states and missing visual hints.
+ * including button states and visual hints for required actions.
  *
- * Why this test matters: Users reported confusion about why the "Enter AR"
- * button wasn't clickable and lacked feedback about required actions.
- * See docs/2026-01-23-user-feedback.md for full context.
+ * Why this test matters: the "Enter AR" button must stay disabled until
+ * prerequisites are met and explain what is still required.
  */
 
 // A boot in recording mode: the app ready, the scenario section open.
@@ -31,11 +30,11 @@ async function openSetup(page) {
   // Ensure all testHooks are available before any test runs.
   // This replaces per-test waitForFunction calls for individual hooks.
   await waitForTestHooks(page);
-  // D6 item 3 (2026-06-16 user feedback): scenario/session controls now live in
-  // a collapsed <details id="scenario-section">. These flow tests drive the
-  // scenario dropdown + new-scenario name input, so open the section up front to
-  // keep those elements actionable (the dropdown is the focus here, not the
-  // collapse behaviour — that is covered in setup-modal.spec.js).
+  // Scenario/session controls live in a collapsed <details id="scenario-section">.
+  // These flow tests drive the scenario dropdown + new-scenario name input, so
+  // open the section up front to keep those elements actionable (the dropdown is
+  // the focus here, not the collapse behaviour - that is covered in
+  // setup-modal.spec.js).
   await page.evaluate(() => {
     const section = document.getElementById('scenario-section');
     if (section) section.open = true;
@@ -67,15 +66,15 @@ test.describe('Permission Verification', () => {
       await expect(page.locator('#perm-gps')).toBeVisible();
       await expect(page.locator('#perm-camera')).toBeVisible();
 
-      // D3 (2026-06-19 round-2 feedback): the Compass/orientation row was removed
-      // — it is permanently granted (non-actionable) on every Android device that
-      // can record. Assert it is GONE so the dead row can't silently come back.
+      // The Compass/orientation row is omitted: it is permanently granted
+      // (non-actionable) on every Android device that can record. Assert it is
+      // GONE so the dead row can't silently come back.
       await expect(page.locator('#perm-orientation')).toHaveCount(0);
     });
 
     await test.step('File Storage comes first', async () => {
-      // Why this test matters: User Feedback Issue #1 - File storage should be
-      // the first permission shown since it's the most common failure point.
+      // Why this test matters: File storage should be the first permission
+      // shown since it is the most common failure point.
       const permSection = page.locator('#permission-section .bg-gray-700\\/50');
       const firstPermRow = permSection.locator('> div').first();
       await expect(firstPermRow).toHaveAttribute('id', 'perm-filestorage');
@@ -83,9 +82,9 @@ test.describe('Permission Verification', () => {
     });
 
     await test.step('the WebXR row says AR + Depth Sensing', async () => {
-      // Why this test matters: User feedback indicated confusion about the
-      // "3D map of surroundings" permission appearing after clicking Enter AR.
-      // The label now clarifies that depth sensing is part of the AR permission.
+      // Why this test matters: the browser's "3D map of surroundings" prompt
+      // appears when entering AR, so the label must clarify that depth sensing
+      // is part of the AR permission.
       await expect(page.locator('#perm-webxr')).toContainText(
         'AR + Depth Sensing'
       );
@@ -102,8 +101,8 @@ test.describe('Permission Verification', () => {
     });
 
     await test.step('File Storage is denied when the folder is read-only', async () => {
-      // Why this test matters: User Feedback Issue #1 - When write verification
-      // fails (read-only folder), we need to show a clear error message.
+      // Why this test matters: When write verification fails (read-only
+      // folder), the UI must show a clear error message.
       await page.evaluate(() => {
         window.testHooks.updatePermissionStatus({
           webxr: { supported: true, granted: true },
@@ -127,8 +126,8 @@ test.describe('Permission Verification', () => {
     });
 
     await test.step('File Storage is granted with a writable folder', async () => {
-      // Why this test matters: User Feedback Issue #1 - After successful folder
-      // selection with verified write access, status should show granted.
+      // Why this test matters: After successful folder selection with verified
+      // write access, status should show granted.
       // After the denied step, or the Ready of the step before it would pass
       // this without the update doing anything.
       await page.evaluate(() => {
@@ -201,11 +200,10 @@ test.describe('With Permissions Granted', () => {
     const hint = page.locator('#enter-ar-hint');
 
     await test.step('enabled by default with the prefilled name', async () => {
-      // Why this test matters: UX feedback 2026-05-03 — when a folder has no
-      // existing scenarios, the user should be able to tap "Enter AR" without
-      // typing because `index.html` prefills the new-scenario-name input with
-      // the canonical default scenario name. See
-      // docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md.
+      // Why this test matters: when a folder has no existing scenarios, the
+      // user should be able to tap "Enter AR" without typing because
+      // `index.html` prefills the new-scenario-name input with the canonical
+      // default scenario name.
       await callRealPopulateScenarios(page, []);
       await expect(nameInput).toHaveValue('Default Scenario');
       await expect(enterButton).toBeEnabled();
@@ -261,9 +259,8 @@ test.describe('With Permissions Granted', () => {
     page,
   }) => {
     // Why this test matters: Verifies the happy path - user can actually
-    // proceed to AR mode after completing the required steps. The new scenario
-    // was a reported pain point in user feedback.
-    // See docs/2026-01-23-user-feedback.md
+    // proceed to AR mode after completing the required steps, both for a new
+    // scenario and for an existing one.
     const scenarioSelect = page.locator('#scenario-select');
     const enterButton = page.locator('#btn-enter-ar');
     const setupModal = page.locator('#setup-modal');
@@ -314,7 +311,6 @@ test.describe('With Permissions Granted', () => {
         // the dropdown auto-selects "__new__" but the input section stays hidden because
         // no change event fires. This leaves users stuck - they can see "+ Create new scenario"
         // is selected but have no way to enter a name.
-        // See docs/2026-01-23-user-feedback.md for user reports of this issue.
 
         // Simulate folder selection with NO existing scenarios (empty array)
         await callRealPopulateScenarios(page, []);

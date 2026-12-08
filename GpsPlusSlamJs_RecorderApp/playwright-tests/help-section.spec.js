@@ -1,7 +1,7 @@
 import { test, expect } from './e2e-test.js';
 
 /**
- * Help Section Tests (Issue 2 - User Feedback 2026-01-27)
+ * Help Section Tests
  *
  * Tests the collapsible "What is this?" help section on the setup screen.
  * The help section explains key concepts: app purpose, scenarios, sessions,
@@ -62,22 +62,22 @@ test.describe('Help Section', () => {
       // synchronized AR + GPS data …" spans several source lines.
       await expect(helpContent).toContainText(/record[\s\S]*AR[\s\S]*GPS/i);
 
-      // D1 (2026-06-19 round-2 feedback): the Purpose copy now foregrounds the
-      // concrete artifact — the ZIP's COLMAP folder structure — rather than the
-      // abstract "build 3D reconstructions". Assert the COLMAP linkage survives so
-      // the wording can't silently regress to the old generic framing. Kept loose
-      // (`/COLMAP/i`) so the exact phrasing ("COLMAP folder structure" /
-      // "COLMAP-conform") can be tuned without churning the test.
+      // The Purpose copy foregrounds the concrete artifact - the ZIP's COLMAP
+      // folder structure - rather than an abstract "build 3D reconstructions".
+      // Assert the COLMAP linkage survives so the wording can't silently
+      // regress to generic framing. Kept loose (`/COLMAP/i`) so the exact
+      // phrasing ("COLMAP folder structure" / "COLMAP-conform") can be tuned
+      // without churning the test.
       await expect(helpContent).toContainText(/COLMAP/i);
 
       // Should explain what Reference Points are
       await expect(helpContent).toContainText(/reference point/i);
     });
 
-    // D6 item 3 (2026-06-16 user feedback): the Scenario/Session explanations were
-    // moved OUT of the top "What is this app?" help and into the self-contained
-    // (collapsed) scenario/session section, so the manual no longer dominates the
-    // first viewport. The explanations must still exist — just in their new home.
+    // The Scenario/Session explanations live in the self-contained (collapsed)
+    // scenario/session section rather than the top "What is this app?" help,
+    // so the manual does not dominate the first viewport. The explanations
+    // must still exist in that section.
     await test.step('scenario and session are explained in their own section', async () => {
       const scenarioSection = page.locator('#scenario-section');
       // toContainText reads textContent, so it works even while collapsed.

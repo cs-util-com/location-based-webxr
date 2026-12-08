@@ -56,9 +56,8 @@ the merge.
 The session, the burst collector and the lab state are WebXR handles and
 per-capture scratch, and live in the closure for the page's lifetime; the
 lab page has no Redux store (no document, no undo, one view). If the lab
-page outlives the experiment, the lab state moves into a small store; the
-follow-up is filed in
-[the burst lab store follow-up](../../docs/2026-12-06-1530-burst-lab-store-followup.md).
+page outlives the experiment, the lab state moves into a small store; see
+[burst-lab store follow-up](../../docs/2026-12-06-1530-burst-lab-store-followup.md).
 
 ## Tests
 
