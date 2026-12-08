@@ -146,7 +146,7 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
   // (start / at a new recording). Lets a settled grid skip the O(cells) refresh.
   let lastRenderedRevision: number | null = null;
   // Camera position at the last successful render — the second half of the
-  // settled-skip guard when `refreshOnCameraMoveM` is set (Step 2).
+  // settled-skip guard when `refreshOnCameraMoveM` is set.
   let lastRenderedPose: ViewerPose | null = null;
   let pendingRefresh: ReturnType<typeof setTimeout> | null = null;
   // The most recent depth sample's head pose (raw WebXR), forwarded to the
@@ -184,7 +184,7 @@ export function wireOccupancyGridSubscribers<TGrid extends OccupancyGridSink>(
     // With camera-relative windows (`refreshOnCameraMoveM`), the skip
     // additionally requires the camera to have stayed within ε of the
     // last-rendered position — otherwise walking back into settled geometry
-    // would never re-window the consumers (Step 2 revision-guard fix).
+    // would never re-window the consumers.
     const revision = grid.getRevision?.();
     if (
       revision !== undefined &&

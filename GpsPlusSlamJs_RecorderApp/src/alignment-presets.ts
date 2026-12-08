@@ -12,21 +12,20 @@
  * fixes count less). Shipped 250 is the short end of the searched range;
  * recency 100 and 25 are flatter penalties, i.e. longer memory; "no recency"
  * weighs every fix the same and is the longest of all. The labels say the
- * direction because the first draft had it inverted (owner question,
- * 2026-09-02 22:20).
+ * direction because the first draft had it inverted.
  *
  * WHERE THE NUMBERS COME FROM. The first three candidates beat the shipped
  * config on every rotation axis at equal position within noise in an offline
  * sweep. A wider search confirmed the first two as its only survivors and
  * added the FIELD-JUDGEMENT block: rows that are calmer within a walk than
- * anything surviving, and that failed the search's cross-session guardrail by the amount in their label
- * (two walks of the same street agree that much less about where distant
- * content points than under shipped, on one building). Read together the
- * table is monotone: the longer the memory, the calmer the yaw within a walk
- * and the more two walks disagree, because a long-memory solve keeps its
- * earlier fixes as ballast. Whether that trade is worth it is exactly what the
- * wheel exists to let the owner see. Nothing here is a promotion - the shipped
- * config stays the default.
+ * anything surviving, and that failed the search's cross-session guardrail by
+ * the amount in their label (two walks of the same street agree that much less
+ * about where distant content points than under shipped, on one building).
+ * Read together the table is monotone: the longer the memory, the calmer the
+ * yaw within a walk and the more two walks disagree, because a long-memory
+ * solve keeps its earlier fixes as ballast. Whether that trade is worth it is
+ * exactly what the wheel exists to judge in the field. Nothing here is a
+ * promotion - the shipped config stays the default.
  */
 
 import type { AlignmentOverrides } from 'gps-plus-slam-app-framework/state';

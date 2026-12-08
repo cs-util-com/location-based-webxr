@@ -112,10 +112,10 @@
 
       <!-- Controls Overlay -->
       <div id="controls">
-        <!-- Ref-point proximity hint: makes the "📍 Capture '<name>'"        -->
-        <!-- relabel read as a location confirmation. Hidden until near a    -->
-        <!-- location confirmation. Hidden until near a known point;        -->
-        <!-- populated by updateRefPointHint() on each GPS update.          -->
+        <!-- Ref-point proximity hint: makes the "📍 Capture '<name>'"      -->
+        <!-- relabel read as a location confirmation. Hidden until near a  -->
+        <!-- known point; populated by updateRefPointHint() on each GPS    -->
+        <!-- update.                                                       -->
         <div
           id="ref-point-hint"
           role="status"
@@ -573,7 +573,6 @@ No errors</pre>
 
             <!-- ============================================================ -->
             <!-- Unsupported-platform notice. Hidden by default; revealed by  -->
-            <!-- showUnsupportedPlatformNotice() when immersive-ar WebXR is   -->
             <!-- showUnsupportedPlatformNotice() when immersive-ar WebXR is   -->
             <!-- unavailable so the user understands *why* recording is off   -->
             <!-- (instead of a silent drop into replay mode) and how to fix   -->
@@ -1059,9 +1058,10 @@ No errors</pre>
                   >Capture images during recording</span
                 >
               </label>
-              <!-- Blurry-frame motion gate. Defers a due capture while the      -->
-              <!-- grabs the first calm frame, so the export has sharper frames  -->
-              <!-- for photogrammetry / Gaussian-splat reconstruction.          -->
+              <!-- Blurry-frame motion gate. Defers a due capture while the  -->
+              <!-- device is moving too fast and grabs the first calm frame, -->
+              <!-- so the export has sharper frames for photogrammetry /     -->
+              <!-- Gaussian-splat reconstruction.                            -->
               <label class="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"

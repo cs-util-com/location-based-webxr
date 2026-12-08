@@ -2110,11 +2110,10 @@ describe('handleMarkRefPoint — re-observation toast feedback', () => {
  * `timestamp`, `rawGpsPoint`, and the picker/imported `name`. When an
  * alignment matrix is in effect at mark-time the entry's `gpsPoint`
  * snapshot carries the fused lat/lon; otherwise it is omitted
- * (consumers fall back to `rawGpsPoint`). Step 5.7 dropped the
- * previously-parallel `gpsData/markReferencePoint` dispatch — the V2
- * action is now the sole source of truth.
+ * (consumers fall back to `rawGpsPoint`). The V2 `refPoints` action is the
+ * sole source of truth (no parallel `gpsData/markReferencePoint` dispatch).
  */
-describe('handleMarkRefPoint — refPoints dispatch (Step 5.2 / 5.7)', () => {
+describe('handleMarkRefPoint - refPoints dispatch', () => {
   function findV2Dispatch(
     store: RecorderStore
   ): { type: string; payload: unknown } | undefined {

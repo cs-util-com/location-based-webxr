@@ -1734,7 +1734,8 @@ function handleImageCaptured(image: CapturedImage): void {
       capturedAt: image.timestamp,
       // Persist the encoded pixel dimensions so the frame-tile visualizer can
       // render each tile at its true aspect ratio; undefined for captures that
-      // lack dimensions.
+      // lack dimensions. The payload is listed field by field, never spread,
+      // so adding a field to `CapturedImage` cannot silently leak into it.
       width: image.width,
       height: image.height,
     })

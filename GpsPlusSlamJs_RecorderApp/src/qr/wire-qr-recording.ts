@@ -88,7 +88,7 @@ import { createQrFusedVotes } from './qr-fused-votes';
 const DEFAULT_ASSET_PREFIX =
   'https://raw.githubusercontent.com/cs-util-com/GeoTales/refs/heads/main/';
 
-/** Vote shape, matching the shipped viewer (5 m accuracy, 2 m baseline, 4 votes). */
+/** Vote shape, carried over from the shipped viewer unchanged. */
 const VOTE_ACCURACY_M = 5;
 const VOTE_BASELINE_M = 2;
 const VOTE_COUNT = 4;

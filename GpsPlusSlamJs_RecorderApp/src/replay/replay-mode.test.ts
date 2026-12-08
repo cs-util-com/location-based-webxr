@@ -808,7 +808,7 @@ describe('replay-mode', () => {
     expect(opts.store).toBe(controller.getStore());
   });
 
-  it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage, Step 4)', async () => {
+  it('constructs the replay frame-tile visualizer WITHOUT a tile cap (full-path coverage)', async () => {
     // Why: in replay the tiles audit coverage of the WHOLE recorded path, so
     // the FIFO cap that bounds live sessions must never reach the replay
     // constructor - no options argument at all, regardless of the stored
