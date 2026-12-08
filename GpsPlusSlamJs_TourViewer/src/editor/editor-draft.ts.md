@@ -207,7 +207,7 @@ the tour desktop editor and scan data design
   ones), as before.
   The same rule also lets an object an undo re-added after an in-place
   save wrote its delete through, when its record carries no `seen` base
-  (it was never edited before that delete): no test pins that case yet.
+  (pinned in `editor-session.test.ts`).
 - **A photo note's record has no bytes**: they are
   in the file the editor opened, and the rebuild keeps that entry, so the
   draft is read with `readDraft(store, { photoBytesRequired: false })` - the
