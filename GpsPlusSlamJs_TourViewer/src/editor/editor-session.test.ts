@@ -1884,12 +1884,13 @@ describe("createEditorSession, undo and redo (W2)", () => {
     await session.close();
   });
 
-  it("delete, save in place, undo: a resave is due, and the file it writes keeps the note through a reload (D33)", async () => {
-    // Why (D33): the open drops every draft record of an id the file on
-    // disk lacks. A delete written in place and then undone was therefore
-    // lost on a reload - the disk lacked the note, the draft's record went
-    // with it. The undo now says a resave is due; the page writes in place
-    // at once, and the file it writes holds the note again.
+  it("delete, save in place, undo: a resave is due, the draft offers the note, and the resave keeps it in the file", async () => {
+    // Why: after an in-place save wrote a delete through, an undo brings
+    // the note back only in memory and in the draft (offered at reload,
+    // since its record has no `seen` base and unknown-station objects are
+    // seated on restore), while the file on disk still lacks it. The undo
+    // says a resave is due so the page writes in place at once and the
+    // file holds the note again.
     const { session, manifest } = await opened([pin("a"), pin("b")]);
     const drafts = memoryDraftStores();
     const draftOf = () =>
@@ -1920,13 +1921,13 @@ describe("createEditorSession, undo and redo (W2)", () => {
     );
     expect(editor.undo().kind).toBe("undone");
     expect(doc().save.resave).toBe(true);
-    // The loss the resave exists for: a reload of the file as it stands
-    // now (without b) neither shows b nor offers it.
+    // Before the resave lands, the file on disk lacks b, while the draft
+    // keeps it and offers it at reload.
     await draft.idle();
     draft.close();
     const lost = draftOf();
     const before = await lost.open(K, await carried(first.blob));
-    expect(before.offer?.objects.map((o) => o.id) ?? []).not.toContain("b");
+    expect(before.offer?.objects.map((o) => o.id) ?? []).toContain("b");
     expect((await carried(first.blob)).objects.map((o) => o.id)).toEqual(["a"]);
     lost.close();
     // The page's resave: the save path, written in place.

@@ -1098,8 +1098,9 @@ describe("the phone draft's flag for a settings write that did not land", () => 
   // Why: after a Finish the draft follows the saved file's key, and the
   // record's queue with it. The flag holds no count of the writes: the
   // copy waits for the old key's writes and a later write for the copy,
-  // so the newer, refused write settles last and the flag stays set.
-  it("an older write landing after a newer refused one leaves the flag set", async () => {
+  // so the older write lands first, the newer refused write settles last,
+  // and the flag stays set.
+  it("an older write held across a key move lands before a newer refused one, leaving the flag set", async () => {
     const ns = namespaces();
     const { draft } = await wired(ns);
     ns.holdPutsOf = settingsOnly;
@@ -1113,7 +1114,114 @@ describe("the phone draft's flag for a settings write that did not land", () => 
     ns.releasePuts(true);
     await Promise.all([older, newer, moved]);
     await flush();
+    expect(await older).toBe(true);
     expect(await newer).toBe(false);
     expect(draft.settingsUnsaved()).toBe(true);
+  });
+
+  // Why: `follow` keeps copying after one file fails. When the object
+  // records copy to the new key and the settings record does not, the
+  // flag must turn true so the next edit writes the settings record into
+  // the new namespace.
+  it("is set when follow fails to copy the settings record to the new key", async () => {
+    const ns = namespaces();
+    const { draft } = await wired(ns);
+    expect(await draft.writeObject(pin("a", "edited"))).toBe(true);
+    expect(await draft.saveSettings({ needsNoGps: false })).toBe(true);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+    ns.failPutsOf = settingsOnly;
+    expect(await draft.follow(NEW)).toBe(false);
+    ns.failPutsOf = null;
+    expect(ns.files(NEW).has(objectKey("a"))).toBe(true);
+    expect(ns.files(NEW).has(SETTINGS_KEY)).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+  });
+
+  // Why: `opfs-draft-store.ts`'s `getText` returns `File.text()` without
+  // catching read errors; without the catch, a rejected read would leave
+  // the loop before the flag is set. Catching read failures keeps the copy
+  // going and sets `settingsUnsaved` so the next edit writes the settings
+  // record into the new namespace.
+  it("is set when reading the settings record rejects during follow", async () => {
+    const ns = namespaces();
+    const open = ns.open;
+    let rejectSettings = false;
+    const nsWithReject = Object.assign(ns, {
+      open: async (key: string) => {
+        const store = await open(key);
+        return {
+          ...store,
+          getText: (k: string) =>
+            rejectSettings && k === SETTINGS_KEY
+              ? Promise.reject(new Error("read failed"))
+              : store.getText(k),
+        };
+      },
+    });
+    const { draft } = await wired(nsWithReject);
+    expect(await draft.writeObject(pin("a", "edited"))).toBe(true);
+    expect(await draft.saveSettings({ needsNoGps: false })).toBe(true);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+    rejectSettings = true;
+    expect(await draft.follow(NEW)).toBe(false);
+    rejectSettings = false;
+    expect(ns.files(NEW).has(objectKey("a"))).toBe(true);
+    expect(ns.files(NEW).has(SETTINGS_KEY)).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+  });
+
+  // Why: a store whose `put` rejects during `follow` (rather than
+  // resolving false) would leave the copy loop before `settingsUnsaved`
+  // is set without the catch around `put`; catching write failures keeps
+  // the copy going and flags the settings record for retry on the next edit.
+  it("is set when writing the settings record rejects during follow", async () => {
+    const ns = namespaces();
+    const open = ns.open;
+    let rejectPut = false;
+    const nsWithReject = Object.assign(ns, {
+      open: async (key: string) => {
+        const store = await open(key);
+        return {
+          ...store,
+          put: (k: string, data: string | Blob) =>
+            rejectPut && k === SETTINGS_KEY
+              ? Promise.reject(new Error("write failed"))
+              : store.put(k, data),
+        };
+      },
+    });
+    const { draft } = await wired(nsWithReject);
+    expect(await draft.writeObject(pin("a", "edited"))).toBe(true);
+    expect(await draft.saveSettings({ needsNoGps: false })).toBe(true);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
+    rejectPut = true;
+    expect(await draft.follow(NEW)).toBe(false);
+    rejectPut = false;
+    expect(ns.files(NEW).has(objectKey("a"))).toBe(true);
+    expect(ns.files(NEW).has(SETTINGS_KEY)).toBe(false);
+    expect(draft.settingsUnsaved()).toBe(true);
+  });
+
+  // Why: a failed settings copy in `follow` belongs to the open that
+  // started it. If the tour closes and reopens before the copy finishes,
+  // the closed open's failure must not set the new open's flag.
+  it("a failed settings copy in follow after a close and reopen does not set the new open's flag", async () => {
+    const ns = namespaces();
+    const { draft } = await wired(ns);
+    expect(await draft.saveSettings({ needsNoGps: false })).toBe(true);
+    await flush();
+    ns.holdPutsOf = settingsOnly;
+    const moved = draft.follow(NEW);
+    await flush();
+    draft.reset();
+    draft.present(OLD);
+    await flush();
+    ns.releasePuts(false);
+    expect(await moved).toBe(false);
+    await flush();
+    expect(draft.settingsUnsaved()).toBe(false);
   });
 });

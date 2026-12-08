@@ -534,11 +534,12 @@ export function wireCreatorDraft(deps: {
   ctx.store.subscribe(drawOffer);
   /** Said once, not per placement: a creator mid-walk cannot act on it. */
   let warnedAboutPersistence = false;
-  /** Whether the last settings write of this open did not land. Its
-   *  writes settle in the order issued (one queue; a `follow` copies only
-   *  once the old key's writes landed, and later writes wait for the
-   *  copy), so the last to settle decides; a write of an earlier open
-   *  sets nothing (`presentEpoch`). */
+  /** Whether the last settings write of this open did not land, or
+   *  `follow` failed to copy the settings record into the new namespace
+   *  within this open. Its writes settle in the order issued (one queue; a
+   *  `follow` copies only once the old key's writes landed, and later
+   *  writes wait for the copy), so the last to settle decides; a write or
+   *  copy of an earlier open sets nothing (`presentEpoch`). */
   let settingsUnsaved = false;
   /** The open tour's draft took the page's earlier work: its `present`
    *  continuation ran to its end. Until then that work waits in memory. */
@@ -946,6 +947,7 @@ export function wireCreatorDraft(deps: {
     if (from === undefined || fromUrl === null) return true;
     if (draftKeyForTour(tourUrl) === draftKeyForTour(fromUrl)) return true;
     const generation = ctx.openGeneration;
+    const open = presentEpoch;
     const opened = await deps.openDraftStore(draftKeyForTour(tourUrl));
     if (opened === undefined) return false;
     // Another tour opened, or the draft moved meanwhile: not this move's -
@@ -972,11 +974,27 @@ export function wireCreatorDraft(deps: {
         let ok = true;
         for (const key of await from.keys()) {
           if (key === META_KEY) continue;
-          const data = key.startsWith(photoKey(""))
-            ? await from.getBlob(key)
-            : await from.getText(key);
+          let data: string | Blob | undefined;
+          try {
+            data = key.startsWith(photoKey(""))
+              ? await from.getBlob(key)
+              : await from.getText(key);
+          } catch {
+            data = undefined;
+          }
           // Listed but unreadable: not copied (the old namespace has it).
-          ok = data !== undefined && (await opened.put(key, data)) && ok;
+          let landed = false;
+          if (data !== undefined) {
+            try {
+              landed = await opened.put(key, data);
+            } catch {
+              landed = false;
+            }
+          }
+          if (key === SETTINGS_KEY && !landed && open === presentEpoch) {
+            settingsUnsaved = true;
+          }
+          ok = landed && ok;
         }
         // A write that ran once the draft had moved claimed its rejection
         // in the old namespace's meta (`claimElsewhere`), not in this

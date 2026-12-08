@@ -1552,21 +1552,16 @@ export function createEditorDraft(deps: EditorDraftDeps): EditorDraft {
             hostedHome.get(o.id) !== o.station,
         ),
       ];
-      // A record of an id the file does not carry is a copy made here (no
-      // file this browser opened showed it: no `seen` base) in a station
-      // the file or the record knows, offered with its picture; any other
-      // is a note deleted elsewhere, given way to like a replaced one.
-      const knownStations = new Set([
-        ...manifest.stations.map((st) => st.id),
-        ...(storedSettings?.frames ?? []).map((f) => f.id),
-        ...(storedSettings?.createdStations ?? []).map((f) => f.id),
-      ]);
+      // A record of an id the file does not carry is a placement or copy
+      // made here (no file this browser opened showed it: no `seen` base),
+      // offered with its picture; any other is a note deleted elsewhere,
+      // given way to like a replaced one. When its station is missing (a
+      // tab closed or a write refused before the settings record landed),
+      // restore seats it by the station rule as the phone does.
       const madeHere = notHosted.filter(
         (o) =>
           hosted.key(o.id) === undefined &&
-          (stored.draft.bases?.get(o.id)?.seen.length ?? 0) === 0 &&
-          o.station !== undefined &&
-          knownStations.has(o.station),
+          (stored.draft.bases?.get(o.id)?.seen.length ?? 0) === 0,
       );
       const made = madeHere.filter(
         (o) =>

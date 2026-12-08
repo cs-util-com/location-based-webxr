@@ -193,19 +193,29 @@ the tour desktop editor and scan data design
   (`createdStations`), and without the offer the reload put the object
   back into the station it had left. **A deletion has no base**: a restored deletion deletes a
   newer edit made elsewhere since (named, not covered).
-- **The editor places nothing new - but it copies**: a record of an id
+- **The editor places and copies**: a record of an id
   the file does not carry is offered back as a copy made here (`made`)
-  only when no file this browser opened showed the id (no `seen` base),
-  it names a station the file or the record knows, and, for a photo, the
-  draft holds its bytes (a copy's picture is in no file yet: it is
-  written with the record and offered in `pictures`). A copy whose
-  picture does not read is part of the draft that did not read
-  (`unreadDraft`), never counted as replaced, and goes.
-  Any other such record counts as given way (said with the replaced
-  ones), as before.
-  The same rule also lets an object an undo re-added after an in-place
-  save wrote its delete through, when its record carries no `seen` base
-  (it was never edited before that delete): no test pins that case yet.
+  when no file this browser opened showed the id (no `seen` base) and,
+  for a photo, the draft holds its bytes (a copy's picture is in no file
+  yet: it is written with the record and offered in `pictures`). When
+  the station it names is not in the file or the settings record (a tab
+  closed or a settings write refused before the record landed), restore
+  seats it by the station rule as the phone does, rather than dropping
+  it (`draft-shared-behaviour.test.ts`: "a placement whose object record
+  landed before a crash dropped the settings record still comes back",
+  "a placement whose settings write was refused and the tab closed at
+  once still comes back"). What this gives up: a note made here that
+  this browser never saw in an opened file, later deleted elsewhere with
+  its station, is now offered back with a new station instead of counted
+  as replaced; an offer the user can decline ("Delete it") is worth more
+  than a silent irreversible delete, and the phone already does this. A
+  picture record with no `seen` base and no bytes (including one whose
+  station is unknown) is reported as part of the draft that did not read
+  (`unreadDraft`) instead of counted as replaced, and goes. Any other
+  such record counts as given way (said with the replaced ones), as
+  before. The same rule also lets an object an undo re-added after an
+  in-place save wrote its delete through, when its record carries no
+  `seen` base (pinned in `editor-session.test.ts`).
 - **A photo note's record has no bytes**: they are
   in the file the editor opened, and the rebuild keeps that entry, so the
   draft is read with `readDraft(store, { photoBytesRequired: false })` - the

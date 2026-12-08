@@ -1068,6 +1068,50 @@ describe.each(PAGES)("the %s page's draft", (name, open) => {
     expect(entriesOf(next.shape())).toEqual(entriesOf(left));
   }, 60_000);
 
+  // Why: object records and the settings record write through separate
+  // queues. When the tab closes after a new placement's object record
+  // landed and before the settings record landed, the next open finds an
+  // object whose station no record knows: it must still come back (its
+  // station minted from its pose), never be dropped silently.
+  it("a placement whose object record landed before a crash dropped the settings record still comes back", async () => {
+    const { browser, page } = await freshPage(open);
+    browser.crashAfter = 1;
+    const id = await page.place(0);
+    const left = page.shape();
+    expect(page.space().has(`object:${id}`), "the object record landed").toBe(
+      true,
+    );
+    expect(
+      page.space().has(SETTINGS_KEY),
+      "the settings record did not land",
+    ).toBe(false);
+    const next = await reopen(open, browser, page);
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect(holds(next, id)).toBe(true);
+    expect(entriesOf(next.shape())).toEqual(entriesOf(left));
+  }, 60_000);
+
+  // Why: when a placement starts a station while the settings write is
+  // refused and the tab closes before any next edit can retry it, the
+  // object record still landed without its station's record. The next
+  // open must offer and restore it by the same rule on both pages.
+  it("a placement whose settings write was refused and the tab closed at once still comes back", async () => {
+    const { browser, page } = await freshPage(open);
+    browser.failPutsOf = new RegExp(`^${SETTINGS_KEY}$`);
+    const id = await page.place(0);
+    browser.failPutsOf = null;
+    expect(page.saidNotKept()).toBe(true);
+    expect(page.space().has(`object:${id}`)).toBe(true);
+    expect(page.space().has(SETTINGS_KEY)).toBe(false);
+    const left = page.shape();
+    const next = await reopen(open, browser, page);
+    expect(next.offer()).not.toBe("");
+    await next.restore();
+    expect(holds(next, id)).toBe(true);
+    expect(entriesOf(next.shape())).toEqual(entriesOf(left));
+  }, 60_000);
+
   // Why: a moved station is held by the settings record (the station
   // poses), not by any object's record; without it a reopen would put
   // the station back where the file has it, its items with it.
