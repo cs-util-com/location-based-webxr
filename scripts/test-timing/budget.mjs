@@ -9,9 +9,8 @@
  *
  * By the time it was measured, every lever for clawing it back was gone: the
  * shared-page conversion returned ~42 s on the one file whose tests barely
- * mutate state, and the other three measured or screened out under the bar
- * (`2026-08-07-simplify-loop-findings.md`, Areas 3-5b). So prevention is the
- * only thing left, and a budget is prevention.
+ * mutate state, and the other three measured or screened out under the bar.
+ * So prevention is the only thing left, and a budget is prevention.
  *
  * WHY A CEILING RATHER THAN A DELTA. The timing tool already flags a stage that
  * is slower than its own median, and that flag is exactly what five days of

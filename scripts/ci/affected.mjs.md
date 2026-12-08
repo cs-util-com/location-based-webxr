@@ -90,7 +90,7 @@
     `workspacePackages`) and `CI_SERVED_BY`, to a fixed point; the
     `CI_READ_BY` readers of the closure that it does not hold add their root
     stage (a reader without one forces the whole set);
-  - the closure's root stages, plus the stage of each doc-only package (its
+  - the closure's root stages, plus the stage of each docs-only package (its
     format check reads that markdown), pick the scripts of the multi-package
     jobs; a laned job (`dir` set: the Tour Viewer's and OsmDemo's browser
     lanes) runs when its package is in the closure, never for doc-only

@@ -138,4 +138,4 @@ GATE_ALLOW_CONCURRENT=1 pnpm test
 - `cascade-freshness.mjs` — the other half of the "was this tree actually gated"
   question: this module says *one run at a time*, that one says *a run happened
   against this commit*.
-- Root `CLAUDE.md` → "THE COMMIT GATE" — what a gate run is and when it is required.
+- [AGENTS.md](../../AGENTS.md#the-commit-gate) - what a gate run is and when it is required.

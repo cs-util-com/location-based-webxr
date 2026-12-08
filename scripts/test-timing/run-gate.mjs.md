@@ -16,7 +16,7 @@
 - Invariants & assumptions:
   - **One queue for the machine, first.** Before the tree lock, the gate
     takes the machine-wide slot `C:\gps\.e2e-slots\gate`; see
-    [machine-slot.mjs](machine-slot.mjs.md) (gate-speed plan 2026-10-04, G1).
+    [machine-slot.mjs](machine-slot.mjs.md).
     It QUEUES behind another session's gate, sweep or browser suite, printing
     who holds it and its place in the queue; nested runs inherit
     `GATE_MACHINE_SLOT_TOKEN` and re-enter. It queues as `fast` (ahead of
@@ -68,4 +68,4 @@
 - Tests: `chain-guard.test.mjs` covers the drift warnings;
   `projects.test.mjs` enforces that each project's `test` script points
   here. The orchestration shell itself is pilot-verified by consecutive gate
-  runs (see plan Phase A acceptance).
+  runs.

@@ -304,8 +304,8 @@ const totalMs = Math.round(performance.now() - gateStart);
 // ~700 s, `HISTORY_LIMIT` is 10, so ten dependent runs would evict every
 // genuine cascade total from the artefact. The next full run would then flag
 // itself 🔺 slower by ~500 % against a median built from partial runs, and
-// every flag in between is noise. The 2026-08-09 gate-cost decision (§4)
-// permits a LABELLED discontinuity in this artefact and forbids a silent one;
+// every flag in between is noise. Only a LABELLED discontinuity is permitted
+// in this artefact, never a silent one;
 // this is silent by construction, so the row is simply not written. Per-stage
 // rows are unaffected — same command, same work, comparable to their history.
 if (allRecorded && !skipBrowser) {

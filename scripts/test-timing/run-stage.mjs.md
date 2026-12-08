@@ -32,7 +32,7 @@
     local `CI=1` is recorded). A run on a stage's per-commit
     `fastGateCommand` (`gateBaseCommand` in `projects.mjs`) is not
     recorded either: its duration is not comparable with the canonical
-    command's history (gate-speed plan 2026-10-04, G4). Nor is a run of a
+    command's history. Nor is a run of a
     `narrowable` stage inside `test:changed` (`narrowedStageRun` in
     `scripts/e2e/project-runs.mjs`; the Tour Viewer's e2e, which may run
     only the changed area's specs, or none); it prints one line saying so.

@@ -6,8 +6,7 @@
 // the HUD demo's SVG sprite assets (an SVG file cannot use `var()`). Those
 // are exactly the copies nobody looks at when the token is re-tuned, so
 // this guard holds every one of them to `--accent` (and the SVG strokes to
-// `--ink`) in the canonical design.css. Owner taste round 2026-09-04,
-// DEC-T2 / DEC-T4 of the UI taste round plan.
+// `--ink`) in the canonical design.css.
 //
 // Since 2026-09-06 the same file guards two more copies that a stylesheet
 // cannot reach: the framework's diamond ENTRANCE timeline and easing (TS
@@ -105,7 +104,7 @@ describe('every literal copy of a design-system value equals its source', () => 
   });
 
   it("the framework's entrance timeline and easing are the sheet's tokens, and its drawing geometry is the asset's", () => {
-    // Why: the HUD's diamond entrance (2026-09-05 plan) mirrors the CSS
+    // Why: the HUD's diamond entrance mirrors the CSS
     // build-up in TypeScript constants a stylesheet cannot reach —
     // `DIAMOND_ENTRANCE` (800 = --t-enter × 2, 600 = --t-enter × 1.5,
     // 250 = --t-state, dash 180) and `EASE_OUT` (--ease-out's control

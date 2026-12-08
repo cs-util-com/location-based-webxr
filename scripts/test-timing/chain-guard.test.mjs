@@ -142,11 +142,11 @@ describe('expandChain', () => {
     expect(expandChain(scripts, 'odd')).toEqual(['eslint .', 'lint']);
   });
 
-  // Why this test matters: the guard must never take the gate down (module
-  // contract, plan §4). Without cycle tracking, two chain scripts that
-  // accidentally reference each other made expandChain recurse forever and
-  // throw RangeError (maximum call stack size exceeded) — found via PR #518
-  // review. The back-reference is dropped; all other leaves still surface.
+  // Why this test matters: the guard must never take the gate down. Without
+  // cycle tracking, two chain scripts that accidentally reference each other
+  // made expandChain recurse forever and throw RangeError (maximum call stack
+  // size exceeded). The back-reference is dropped; all other leaves still
+  // surface.
   it('terminates on circular chain references instead of overflowing the stack', () => {
     const scripts = {
       'test:core': 'pnpm run check:all && pnpm run lint',

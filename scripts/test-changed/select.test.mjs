@@ -1,6 +1,6 @@
 // Why this test matters: test:changed is allowed to SKIP gates, so a wrong
 // selection silently under-tests an iteration. Each case here encodes one of
-// the plan's Phase B.2 guard rails; a regression in any of them reopens a
+// the load-bearing guard rails; a regression in any of them reopens a
 // documented footgun (root-file blindness, untracked-file blindness, or the
 // generated-timings-file feedback loop).
 import path from 'node:path';
@@ -163,7 +163,7 @@ describe('gateCommands', () => {
     expect(commands[3].env).toEqual({ [ENV]: '1' });
   });
 
-  // Why this test matters (stale-dist follow-up 2026-09-28-1910, option 1):
+  // Why this test matters:
   // the Tour Viewer, AnchorStarter and the other demo apps resolve the
   // framework through its package `exports`, i.e. through `dist`, and their
   // own `build:framework` stage comes AFTER `typecheck` and `test:unit`. On a
@@ -379,13 +379,12 @@ describe('gateCommands: dependent trim in the fast gate', () => {
   });
 });
 
-// WHY (globe plan 2026-09-26-0539 §8, "the lab smoke must run on a
-// globe-only commit"): the design system does not DEPEND on the globe
+// Why: the design system does not DEPEND on the globe
 // package, it SERVES it through its routes, so pnpm's graph never selects
 // it and a globe change would skip the only browser check the globe has.
 // The served-by edge adds it, in full. Deliberately for the globe only: the
 // framework and OsmDemo are served too, but adding them would put the design
-// system's ~11 min e2e on every framework commit (an owner decision, filed).
+// system's ~11 min e2e on every framework commit.
 describe('the served-by edge', () => {
   const SERVED = [...DIRS, 'GpsPlusSlamJs_Globe', 'GpsPlusSlamJs_DesignSystem'];
   it('selects the design system with any globe change', () => {
@@ -411,9 +410,9 @@ describe('the served-by edge', () => {
     ).toEqual({ mode: 'packages', packages: ['GpsPlusSlamJs_RecorderApp'] });
   });
 
-  // WHY (globe editor plan GV5, finding 9): the Tour Viewer DEPENDS on the
+  // Why: the Tour Viewer DEPENDS on the
   // editor kit, so pnpm selects it on a kit change, but only as a dependent,
-  // whose browser stages are dropped (DEC-G2). Its editor e2e is the kit's
+  // whose browser stages are dropped. Its editor e2e is the kit's
   // only browser check, so the edge selects it as a changed package, in full.
   it('selects the Tour Viewer, in full, with any editor kit change', () => {
     expect(

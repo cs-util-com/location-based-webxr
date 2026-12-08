@@ -5,9 +5,8 @@
 // again and again. Under machine load that repeated work, not any assertion,
 // failed the suite: with a headless-Chromium 3D suite beside it, starting a
 // process took 0.4-3.6 s instead of ~0.1 s and reading ~1 700 files took
-// seconds, so guards blew vitest's 5 s timeout at random (load findings
-// 2026-09-28; follow-up 2026-09-28-1913). The fix is to do each piece of work
-// once per worker, never to raise a timeout.
+// seconds, so guards blew vitest's 5 s timeout at random. The fix is to do
+// each piece of work once per worker, never to raise a timeout.
 //
 // What it keeps IDENTICAL, on purpose:
 //
@@ -19,8 +18,8 @@
 //    second matcher to drift from the first.
 //  - **Tracked files only.** A new, untracked file is still invisible to every
 //    guard that lists through here, exactly as before (see
-//    `duplicate-helpers.test.js`, "An UNTRACKED file is invisible", and the
-//    2026-09-23 follow-up on guards blind to new files). This helper does not
+//    `duplicate-helpers.test.js`, "An UNTRACKED file is invisible"). This
+//    helper does not
 //    change that property and must not quietly "fix" it.
 //  - **Read errors.** `read(path)` throws what `readFileSync` threw, on every
 //    call, so a guard's "tracked but deleted in the working tree" handling

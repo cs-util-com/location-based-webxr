@@ -31,13 +31,13 @@ import { onGithubRunner } from "./stage-args.mjs";
  *   forwarded args) ONLY when a run is filtered by forwarded args; full-suite
  *   and CI runs never see them.
  * @property {string} [filteredRunCommand] - cheaper base command substituted
- *   ONLY on filtered runs (e.g. test:unit without --coverage — speedup plan
- *   C.1); recorded full-suite and CI runs always use `command`.
+ *   ONLY on filtered runs (e.g. test:unit without --coverage); recorded
+ *   full-suite and CI runs always use `command`.
  * @property {string} [fastGateCommand] - cheaper base command for the
  *   PER-COMMIT gate only (`GATE_SKIP_BROWSER_STAGES` set, see
- *   `gateBaseCommand`); CI, the milestone run and every recorded run keep
- *   `command`. The framework's unit stage drops `--coverage` this way
- *   (gate-speed plan 2026-10-04, G4).
+ *   `gateBaseCommand`); CI, a `test:changed` run without the skip switch,
+ *   and every recorded run keep `command`. The framework's unit stage drops
+ *   `--coverage` this way.
  * @property {boolean} [readsUpstreamSources] - true for a stage that reads
  *   another workspace package's SOURCE files; a dependent then keeps it in the
  *   per-commit gate (see `DEPENDENT_TRIM_STAGES`)
@@ -73,8 +73,8 @@ import { onGithubRunner } from "./stage-args.mjs";
 export const TOTAL_STAGE = "total";
 
 /** Shared build:framework stage: skips the (identical) framework build when
- * dist/ is already fresh — the cascade otherwise rebuilds it once per
- * consumer package (speedup plan C.2). wrapperScript false: the package.json
+ * dist/ is already fresh - the cascade otherwise rebuilds it once per
+ * consumer package. wrapperScript false: the package.json
  * build:framework script stays a RAW unconditional build because dev flows
  * and Playwright webServer `pnpm run dev` spawns call it and must neither
  * record timing rows nor inherit the skip. */
@@ -106,7 +106,7 @@ const BUILD_OSM_STAGE = Object.freeze({
 
 /** Format command shared by the app packages (framework differs). */
 // Every format command here runs Prettier with `--cache --cache-strategy
-// content` (gate-speed plan 2026-10-04, G5): a file whose content it already
+// content`: a file whose content it already
 // formatted is skipped, keyed on a hash of the content, never on mtimes.
 // Measured warm: framework 14.8 / 16.4 s -> 2.7 / 2.6 s, Recorder 8.0 /
 // 7.3 s -> 1.9 / 1.8 s; the first, cold run costs about the same as before.
@@ -124,7 +124,7 @@ const APP_FORMAT_COMMAND =
  * The stage set shared verbatim by the four uniform demo apps (AnchorStarter,
  * QrTrackingDemo, PhysicsDemo, WayfindingHudDemo): identical package.json
  * chains, no coverage on unit tests, framework build split into its own
- * stage row before e2e (speedup plan Phase A.2).
+ * stage row before e2e.
  *
  * @param {string[]} [extraCycleRoots] - additional dpdm entry points, for
  *   packages whose graph has a root the app entry cannot reach. A module worker
@@ -220,9 +220,7 @@ function packageGateStage(scriptName, packageName) {
 export const PROJECTS = [
   {
     // The workspace-root cascade: one duration row per package gate plus the
-    // root repo-config tests. Includes PhysicsDemo and WayfindingHudDemo —
-    // previously missing from the root chain entirely (speedup plan §1.1,
-    // decided 2026-07-21).
+    // root repo-config tests. Includes PhysicsDemo and WayfindingHudDemo.
     name: "location-based-webxr",
     dir: ".",
     chainNames: [],
@@ -237,10 +235,10 @@ export const PROJECTS = [
       // library with no framework dependency, so a break here is never caused
       // by an app and should surface before the slow app gates run.
       packageGateStage("test:osm", "osm-h3"),
-      // The globe intro's private package (W7, plan 2026-09-26-0539 §7.1):
+      // The globe intro's private package:
       // pure TypeScript with no workspace dependency, like osm.
       packageGateStage("test:globe", "gps-plus-slam-globe"),
-      // The globe editor's generic blocks (the globe editor plan's GV5): a
+      // The globe editor's generic blocks: a
       // private source package the Tour Viewer bundles, so a break here is
       // never caused by an app and surfaces before the app gates.
       packageGateStage("test:editor-kit", "gps-plus-slam-editor-kit"),
@@ -325,16 +323,16 @@ export const PROJECTS = [
         name: "test:unit",
         command: "vitest run --coverage --config=config/vitest.config.ts",
         counts: "vitest",
-        // Filtered single-file TDD runs skip coverage collection (speedup
-        // plan C.1): repo-wide coverage of a one-file run is meaningless
-        // and expensive. Full-suite and CI runs keep `command`.
+        // Filtered single-file TDD runs skip coverage collection: repo-wide
+        // coverage of a one-file run is meaningless and expensive. Full-suite
+        // and CI runs keep `command`.
         filteredRunCommand: "vitest run --config=config/vitest.config.ts",
-        // The per-commit gate skips it too (gate-speed plan 2026-10-04, G4 /
-        // TS-2): coverage cost 29 % of this stage (106.4 / 103.9 s against
-        // 74.2 / 74.8 s, two quiet runs each at 4 workers) against a 15 %
-        // bar set before measuring, and the framework has no coverage
-        // thresholds. CI and the milestone run keep `command`. NOT for the
-        // Recorder, whose thresholds gate.
+        // The per-commit gate skips it too: coverage cost 29 % of this stage
+        // (106.4 / 103.9 s against 74.2 / 74.8 s, two quiet runs each at 4
+        // workers) against a 15 % bar set before measuring, and the framework
+        // has no coverage thresholds. CI and a `test:changed` run without the
+        // skip switch keep `command`. NOT for the Recorder, whose thresholds
+        // gate.
         fastGateCommand: "vitest run --config=config/vitest.config.ts",
       },
     ],
@@ -343,11 +341,10 @@ export const PROJECTS = [
     // Static, no-build design playground: one hand-iterated HTML file plus
     // a Playwright screenshot harness (an eyeball tool, not a test - see
     // shoot.mjs.md). The gate is seconds-cheap ON PURPOSE - this is a taste
-    // instrument - but since design.css became the sheet the apps vendor
-    // (adoption plan M1, 2026-09-02) it is no longer format-only: stylelint
-    // over the two sheets, and the token-contract checks that used to run
-    // only when a human asked for screenshots. Its decision log lives in
-    // the private docs design-system plans.
+    // instrument - but since design.css became the sheet the apps vendor,
+    // it is no longer format-only: stylelint over the two sheets, and the
+    // token-contract checks that used to run only when a human asked for
+    // screenshots.
     name: "GpsPlusSlamJs_DesignSystem",
     dir: "GpsPlusSlamJs_DesignSystem",
     chainNames: [],
@@ -380,13 +377,13 @@ export const PROJECTS = [
         command: "node check-tokens.mjs",
         counts: null,
       },
-      // The 3D look-dev page (plan 2026-09-23-0048): the dev server's route
+      // The 3D look-dev page: the dev server's route
       // table, under Node's own runner (the package has no vitest and needs
       // none for pure .mjs), then the page's WebGL smoke. The smoke is the
       // only place the framework's atmosphere shaders are compiled and
       // checked, so it is a real stage, not an eyeball tool like shoot.mjs.
-      // `labs/**`: the lab pages' pure modules (terrain plan 2026-09-27-0605
-      // §9, finding 1); without it their unit tests would never run.
+      // `labs/**`: the lab pages' pure modules; without it their unit tests
+      // would never run.
       // `--import ./test-route-loader.mjs`: a lab module may import another
       // package's source by its page path (`/globe/sky-level.js`, the one
       // sky level both labs read); the loader resolves it through the dev
@@ -443,13 +440,13 @@ export const PROJECTS = [
         name: "test:unit",
         command: "vitest run --coverage --config=config/vitest.config.ts",
         counts: "vitest",
-        // Filtered single-file TDD runs skip coverage (speedup plan C.1).
+        // Filtered single-file TDD runs skip coverage.
         filteredRunCommand: "vitest run --config=config/vitest.config.ts",
       },
     ],
   },
   {
-    // The globe intro's code (W7 phase 1, plan 2026-09-26-0539 §7.1),
+    // The globe intro's code,
     // modelled on the osm entry: no build and no e2e; its browser check is
     // the design system's globe lab smoke, which the served-by edge in
     // scripts/test-changed/select.mjs selects on a globe change.
@@ -492,11 +489,11 @@ export const PROJECTS = [
     ],
   },
   {
-    // The globe editor's generic blocks (the globe editor plan's GV5),
-    // modelled on the globe entry: TypeScript source with no build and no
-    // e2e. Its browser check is the Tour Viewer's editor e2e, which the
-    // served-by edge in scripts/test-changed/select.mjs runs in full on a
-    // kit change. One cycle root per entry the package exports.
+    // The globe editor's generic blocks, modelled on the globe entry:
+    // TypeScript source with no build and no e2e. Its browser check is the
+    // Tour Viewer's editor e2e, which the served-by edge in
+    // scripts/test-changed/select.mjs runs in full on a kit change. One
+    // cycle root per entry the package exports.
     name: "GpsPlusSlamJs_EditorKit",
     dir: "GpsPlusSlamJs_EditorKit",
     chainNames: ["test:core"],
@@ -584,15 +581,15 @@ export const PROJECTS = [
         name: "test:unit",
         command: "vitest run --coverage --config=config/vitest.config.ts",
         counts: "vitest",
-        // Filtered single-file TDD runs skip coverage collection (speedup
-        // plan C.1); dropping --coverage also drops the config's global
+        // Filtered single-file TDD runs skip coverage collection; dropping
+        // --coverage also drops the config's global
         // thresholds. Full-suite and CI runs keep `command`.
         filteredRunCommand: "vitest run --config=config/vitest.config.ts",
       },
       BUILD_FRAMEWORK_STAGE,
       {
         // The historical `pnpm exec playwright --version` install-probe was
-        // removed from the timed path (speedup plan C.2): with the build
+        // removed from the timed path: with the build
         // split into its own stage the probe was pure overhead, and a
         // missing browser still fails loudly inside playwright itself.
         name: "test:e2e",
@@ -665,7 +662,7 @@ export const PROJECTS = [
     ],
   },
   {
-    // The Cloudflare site worker (drive-proxy plan, 2026-08-26). Wrangler
+    // The Cloudflare site worker. Wrangler
     // bundles src/site-worker.ts at deploy; the gate here only has to prove
     // the TypeScript and the handler behaviour, so the MinimalExample shape
     // (format + typecheck + vitest, no build) is exactly enough.
@@ -766,7 +763,7 @@ export const PROJECTS = [
         // ~547 s serial in five days after PR #244 fused 66 tests to 45 to buy
         // that time, because rounds 7-10 each added a feature test with its own
         // app boot. Nothing was watching, and by the time it was measured every
-        // lever for recovering it was spent (findings 2026-08-07, Areas 3-5b).
+        // lever for recovering it was spent.
         //
         // 900 s is the recorded MEDIAN (690.1 s) plus ~30 %. Loose on purpose:
         // this suite is contention-bound — its own Playwright config records a
@@ -970,8 +967,8 @@ export function gateStages(
  * source says so with `readsUpstreamSources` and is kept). NOT here:
  * `check:cycles`, because dpdm follows imports into the framework's dist; and
  * builds, lint, typecheck and unit tests, which see what the dependent
- * consumes. The changed packages, the milestone run, a package's own gate and
- * CI run every stage.
+ * consumes. The changed packages, a `test:changed` run without the skip
+ * switch, a package's own gate and CI run every stage.
  */
 export const DEPENDENT_TRIM_STAGES = Object.freeze([
   "format",
@@ -1005,11 +1002,12 @@ export function dependentTrimMode(env = {}) {
  * vitest unit stage runs through the related-unit wrapper, which runs only
  * the tests related to the change; never on the runner.
  *
- * ON THE GITHUB RUNNER a Prettier stage CHECKS instead of writing. `--write` there rewrote the checkout and
- * exited 0, so a badly formatted PR was never red. Keyed on `GITHUB_ACTIONS`
- * (`onGithubRunner`), never on `CI`: every local gate sets `CI=1`, and a local
- * format stage must keep fixing files. Only the mode flag changes, so the
- * runner checks exactly the files a local run formats.
+ * ON THE GITHUB RUNNER a Prettier stage CHECKS instead of writing. `--write`
+ * there rewrote the checkout and exited 0, so a badly formatted PR was never
+ * red. Keyed on `GITHUB_ACTIONS` (`onGithubRunner`), never on `CI`: every
+ * local gate sets `CI=1`, and a local format stage must keep fixing files.
+ * Only the mode flag changes, so the runner checks exactly the files a local
+ * run formats.
  *
  * @param {StageConfig} stage
  * @param {Record<string, string | undefined>} [env]
@@ -1029,15 +1027,16 @@ export function gateBaseCommand(stage, env = {}) {
   // A CHANGED package's unit stage in the per-commit gate: only the tests
   // related to the change (scripts/test-changed/related-unit.mjs). The ref is
   // set for the changed packages and the dependents the import graph reaches
-  // (select.mjs `gateCommands`); the milestone run and a package's own gate
-  // run the suite.
+  // (select.mjs `gateCommands`); a `test:changed` run without the skip switch
+  // and a package's own gate run the suite.
   const fastGate = skipBrowser && Boolean(env[UNIT_RELATED_ENV]);
   if (fastGate && stage.name === "test:unit" && stage.counts === "vitest") {
     return `node ${RELATED_UNIT_SCRIPT} ${command}`;
   }
   // Format checks only the changed files in the per-commit gate
   // (scripts/test-changed/changed-files-stage.mjs); the package-wide run is
-  // the milestone run's, a package's own gate's and CI's. Lint always runs
+  // for a `test:changed` run without the skip switch, a package's own gate,
+  // and CI. Lint always runs
   // whole: its typed rules read across files and its --max-warnings budgets
   // are package-wide, and a dependent's diff narrowed it to no file at all.
   if (fastGate && stage.name === "format") {
