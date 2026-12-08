@@ -1,7 +1,8 @@
 /**
  * The GPS EXTENT of a session so far: the largest horizontal distance
  * between two of its device fixes, kept up to date as the store's GPS list
- * grows.
+ * grows. Given the odometry of the same fixes, it is bounded by how far the
+ * device itself moved: the smaller of that and the odometry extent.
  *
  * WHY IT EXISTS. An alignment's yaw is unobservable until the GPS fixes it
  * rests on span a baseline, and its fix COUNT says nothing about that: a
@@ -12,6 +13,14 @@
  * minted level (`qr-mint-level.ts`). Measured on the start-at-code sweep
  * (`ar/qr/qr-anchor-mint.start-at-code.test.ts`, `extent`): heading 41
  * degrees p50 below 5 m of extent, 7.3 at 5-10 m, 3.5 at 10-15 m.
+ *
+ * WHY THE ODOMETRY BOUNDS IT. One far-off fix inflates the GPS extent on
+ * its own: a cold-start fix is often 20 m off at 30 m reported accuracy, so
+ * the GPS fixes can span 40 m while the device has moved under 10 m, and an
+ * alignment counted mature then freezes anchors at the cold-start error.
+ * The yaw needs both a GPS baseline and the device to have walked it, so
+ * the bound is the smaller of the two extents. The extent, not the path
+ * length: pacing back and forth grows a path without a baseline.
  *
  * Noise is included on purpose (the measurement bins by it): at 5 m GPS
  * accuracy a phone standing still already spans 3-5 m.
@@ -28,14 +37,24 @@ export interface GpsExtentPoint {
   readonly source?: string;
 }
 
+/** An odometry position, NUE metres in the odometry frame (x north, z east). */
+export type GpsExtentOdometry = ArrayLike<number>;
+
 export interface GpsExtentTracker {
   /**
    * The extent (m) of `points`, folding only the fixes added since the last
-   * call. A list that is shorter than the last one, or starts with another
-   * fix, is a new list (a store swap or a tracking restart) and is folded
-   * from scratch.
+   * call. With `odometry` (the store's stored odometry positions,
+   * index-parallel to `points`), the smaller of that and the extent of the
+   * same device fixes' odometry. A list that is shorter than the last one,
+   * or starts with another fix, is a new list (a store swap or a tracking
+   * restart) and is folded from scratch. Pass `odometry` on every call of
+   * one tracker or on none: a fix folded without it never gets its odometry
+   * folded later.
    */
-  update(points: readonly GpsExtentPoint[]): number;
+  update(
+    points: readonly GpsExtentPoint[],
+    odometry?: readonly GpsExtentOdometry[]
+  ): number;
 }
 
 /** The horizontal (north, east) of a fix that counts, or `null`: device
@@ -47,18 +66,50 @@ function horizontalOf(p: GpsExtentPoint): [number, number] | null {
   if (gpsPointSourceOf(p) !== GPS_POINT_SOURCE_DEVICE) return null;
   const coordinates = p.coordinates as
     GpsExtentPoint['coordinates'] | undefined;
-  if (!Array.isArray(coordinates)) return null;
-  const n = coordinates[0];
-  const e = coordinates[2];
-  return Number.isFinite(n) && Number.isFinite(e) ? [n, e] : null;
+  return horizontalOfVector(coordinates);
+}
+
+/** The finite (north, east) of an NUE vector, or `null`. */
+function horizontalOfVector(
+  v: GpsExtentOdometry | undefined
+): [number, number] | null {
+  if (v === undefined || v === null || typeof v.length !== 'number') {
+    return null;
+  }
+  const n = v[0];
+  const e = v[2];
+  return Number.isFinite(n) && Number.isFinite(e)
+    ? [n as number, e as number]
+    : null;
+}
+
+/** The largest distance between two of a growing set of points. */
+function createSpan(): {
+  add(ne: [number, number]): void;
+  readonly value: number;
+} {
+  const seen: [number, number][] = [];
+  let value = 0;
+  return {
+    add(ne) {
+      for (const [sn, se] of seen) {
+        const d = Math.hypot(ne[0] - sn, ne[1] - se);
+        if (d > value) value = d;
+      }
+      seen.push(ne);
+    },
+    get value() {
+      return value;
+    },
+  };
 }
 
 export function createGpsExtentTracker(): GpsExtentTracker {
-  /** Horizontal (north, east) of every device fix folded so far. */
-  let seen: [number, number][] = [];
+  /** Device fixes folded so far, and their odometry. */
+  let gps = createSpan();
+  let odom = createSpan();
   let folded = 0;
   let first: { id: string; timestamp: number } | null = null;
-  let extent = 0;
 
   /** Is `points` the list folded so far, grown or not? */
   function sameList(points: readonly GpsExtentPoint[]): boolean {
@@ -68,23 +119,21 @@ export function createGpsExtentTracker(): GpsExtentTracker {
     return head?.id === first.id && head.timestamp === first.timestamp;
   }
 
-  function fold(p: GpsExtentPoint): void {
+  function fold(p: GpsExtentPoint, o: GpsExtentOdometry | undefined): void {
     const ne = horizontalOf(p);
     if (ne === null) return;
-    for (const [sn, se] of seen) {
-      const d = Math.hypot(ne[0] - sn, ne[1] - se);
-      if (d > extent) extent = d;
-    }
-    seen.push(ne);
+    gps.add(ne);
+    const one = horizontalOfVector(o);
+    if (one !== null) odom.add(one);
   }
 
   return {
-    update(points) {
+    update(points, odometry) {
       if (!sameList(points)) {
-        seen = [];
+        gps = createSpan();
+        odom = createSpan();
         folded = 0;
         first = null;
-        extent = 0;
       }
       const head = points[0];
       if (first === null && head !== undefined) {
@@ -92,10 +141,12 @@ export function createGpsExtentTracker(): GpsExtentTracker {
       }
       for (let i = folded; i < points.length; i += 1) {
         const p = points[i];
-        if (p !== undefined) fold(p);
+        if (p !== undefined) fold(p, odometry?.[i]);
       }
       folded = points.length;
-      return extent;
+      return odometry === undefined
+        ? gps.value
+        : Math.min(gps.value, odom.value);
     },
   };
 }

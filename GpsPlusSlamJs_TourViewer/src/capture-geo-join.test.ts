@@ -14,8 +14,12 @@ import {
   computeCaptureGeoJoin,
   createCapturePickTracker,
   type CaptureWorldPose,
+  type PickTrackerState,
   type ReplayedJoinState,
 } from "./capture-geo-join";
+
+/** A replayed state both the join and the pick tracker read. */
+type JoinAndPickState = ReplayedJoinState & PickTrackerState;
 
 // Activates the library's gated math (fusedGpsFromOdom) — the documented
 // test path this suite already uses elsewhere.
@@ -47,7 +51,7 @@ function baseState(overrides?: {
     : never;
   pairCount?: number;
   alignmentRotation?: readonly [number, number, number, number];
-}): ReplayedJoinState {
+}): JoinAndPickState {
   return {
     gpsData: {
       zero: { lat: 47.5, lon: 8.7 },
@@ -56,6 +60,7 @@ function baseState(overrides?: {
         alignmentMatrix: overrides?.matrix ?? translation(2, 0, 3),
         alignmentRotation: overrides?.alignmentRotation ?? [0, 0, 0, 1],
         gpsAccuracyMedian: 4.2,
+        odometryPositions: [],
       },
       odometryPath: {
         points: overrides?.points ?? [
@@ -424,6 +429,7 @@ describe("createCapturePickTracker - each photo through the first settled alignm
                 alignmentMatrix: matrix,
                 alignmentRotation: [0, 0, 0, 1] as const,
                 gpsAccuracyMedian: 4,
+                odometryPositions: [],
               },
               odometryPath: { points: [] },
             },
@@ -755,7 +761,7 @@ describe("computeCaptureGeoJoin - across a relocalization", () => {
     // only after the jump, so the photo's pick is a post-jump moment whose
     // matrix is still the epoch-0 fit.
     const fit = baseState({ points: [early] });
-    const afterJump: ReplayedJoinState = {
+    const afterJump: JoinAndPickState = {
       ...fit,
       arSpaceCorrection: { observations: [jump] },
     };

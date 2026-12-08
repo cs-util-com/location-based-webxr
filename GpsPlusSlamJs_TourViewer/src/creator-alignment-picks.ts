@@ -11,6 +11,7 @@
 
 import type { MintAlignmentInfo } from "gps-plus-slam-app-framework/ar/qr/qr-mint-level";
 import { createGpsExtentTracker } from "gps-plus-slam-app-framework/state/gps-extent-tracker";
+import { selectRawOdometryPositions } from "gps-plus-slam-app-framework/state/app-selectors";
 import {
   selectAlignmentMatrix,
   selectGpsPositions,
@@ -42,7 +43,8 @@ export interface CreatorAlignmentPicks {
   noteSighting(sighting: CodeSighting): void;
   /** The picks so far (`visit-alignment-picks.ts`). */
   picks(): ReturnType<VisitAlignmentTracker["picks"]>;
-  /** The session's GPS extent over these fixes (the D31 marker). */
+  /** The session's GPS extent over these fixes (the D31 marker), bounded
+   *  by the store's odometry of them like the picks' maturity. */
   gpsExtent(
     positions: Parameters<
       ReturnType<typeof createGpsExtentTracker>["update"]
@@ -97,7 +99,10 @@ export function wireCreatorAlignmentPicks(deps: {
     alignmentPicks.noteAlignment({
       alignmentMatrix,
       zero,
-      gpsExtentM: gpsExtent.update(positions),
+      gpsExtentM: gpsExtent.update(
+        positions,
+        selectRawOdometryPositions(state),
+      ),
       walkedM: walkedDistance.update({
         gpsPositions: positions,
         odometryPositions: selectOdometryPositions(state),
@@ -137,7 +142,11 @@ export function wireCreatorAlignmentPicks(deps: {
       alignmentPicks.noteSighting(sighting, Date.now());
     },
     picks: () => alignmentPicks.picks(),
-    gpsExtent: (positions) => gpsExtent.update(positions),
+    gpsExtent: (positions) =>
+      gpsExtent.update(
+        positions,
+        selectRawOdometryPositions(arStore.getState()),
+      ),
     reset: resetAlignmentPicks,
     forgetCode: (levelId) => {
       alignmentPicks.forgetCode(levelId);

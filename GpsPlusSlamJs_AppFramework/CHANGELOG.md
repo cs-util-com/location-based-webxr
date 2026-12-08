@@ -202,6 +202,16 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **Alignment maturity counts how far the device moved, not only how far the
+  GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?)`
+  takes the store's odometry of the same fixes (index-parallel, raw
+  `selectRawOdometryPositions`); given, it returns the smaller of the GPS
+  extent and the odometry extent of the device fixes. The AR parent
+  target's `isMature()` feeds it, so one far-off first fix with the device
+  standing still no longer ends the follow phase. On a walk whose first
+  fix was far off, maturity now comes later (once the device itself has
+  walked the 40 m floor). Called without `odometry`, `update` is unchanged.
+
 - **Needs `gps-plus-slam-js` 1.29.0 or later**: the dependency range is
   raised to `^1.29.0`. The library's 1.27.0 ships
   `gps-plus-slam-js/revisit-worker`, which the revisit correction feed uses;

@@ -54,6 +54,7 @@ import { wireArSpaceCorrection } from './wire-ar-space-correction';
 import { wireRevisitCorrection } from './wire-revisit-correction';
 import { wireRevisitStatsRow } from './revisit-stats-row';
 import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-extent-tracker';
+import { selectRawOdometryPositions } from 'gps-plus-slam-app-framework/state/app-selectors';
 
 /**
  * Byte cap of the live frame-blob cache. The tile wirer processes frames
@@ -327,7 +328,11 @@ export function wireArScene({
           alignmentMatrix: selectAlignmentMatrix(state),
           zero: selectZeroReference(state),
           alignmentSampleCount: gpsPositions.length,
-          gpsExtentM: gpsExtent.update(gpsPositions),
+          // Bounded by the device's own movement (its odometry extent).
+          gpsExtentM: gpsExtent.update(
+            gpsPositions,
+            selectRawOdometryPositions(state)
+          ),
         };
       },
       // A code whose level is missing, unreachable or not ours must SAY so

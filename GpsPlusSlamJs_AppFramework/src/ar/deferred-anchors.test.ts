@@ -78,7 +78,12 @@ function makeStore(opts: { extentM: number; epochSlice?: boolean }) {
   const build = () => ({
     gpsData: {
       zero: { lat: 47, lon: 8 },
-      gpsEvents: { alignmentMatrix: alignment, gpsPositions: positions },
+      gpsEvents: {
+        alignmentMatrix: alignment,
+        gpsPositions: positions,
+        // The device walked to each fix: maturity is bounded by its extent.
+        odometryPositions: positions.map((p) => p.coordinates),
+      },
     },
     ...(opts.epochSlice === false ? {} : { qrDetected: { frameEpoch: epoch } }),
   });

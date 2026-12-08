@@ -1209,9 +1209,10 @@ describe(
      */
     async function twoCodesThenNextVisit() {
       const a = authoring();
-      // A GPS extent of 59 m (every pick mature at its own moment), and an
-      // odometry that stands still at A, then walks 20 m before B: each
-      // note is tied to the code it was placed beside (D2).
+      // A GPS extent of 59 m, and an odometry that stands still at A, then
+      // walks 20 m before B (under the maturity floor, which the device's
+      // own extent bounds; the tie does not depend on it): each note is
+      // tied to the code it was placed beside (D2).
       const fixes = Array.from({ length: 60 }, (_, i) => ({
         id: `fix-${String(i)}`,
         timestamp: 1_000 + i * 1000,
@@ -1315,9 +1316,10 @@ describe(
 
     it("draws each earlier note through the code nearest it that this visit sighted", async () => {
       const a = authoring();
-      // A GPS extent of 59 m (every pick mature at its own moment), and an
-      // odometry that stands still at A, then walks 20 m before B: each
-      // note is tied to the code it was placed beside (D2).
+      // A GPS extent of 59 m, and an odometry that stands still at A, then
+      // walks 20 m before B (under the maturity floor, which the device's
+      // own extent bounds; the tie does not depend on it): each note is
+      // tied to the code it was placed beside (D2).
       const fixes = Array.from({ length: 60 }, (_, i) => ({
         id: `fix-${String(i)}`,
         timestamp: 1_000 + i * 1000,
@@ -3279,7 +3281,12 @@ describe(
         latitude: ZERO.lat,
         longitude: ZERO.lon,
       }));
-      return { fixes, odometry: fixes.map(() => [0, 0, 0]) };
+      // The device walks the same line: the extent is bounded by how far
+      // the device itself moved, so a still device would never count.
+      return {
+        fixes,
+        odometry: fixes.map((_, i) => [(spanM * i) / Math.max(1, n - 1), 0, 0]),
+      };
     }
 
     /**
@@ -4780,6 +4787,25 @@ describe(
       ).toBeLessThan(1e-3);
     });
 
+    it("does not count GPS fixes spread over 100 m as mature while the device stood still", async () => {
+      // Why: one far-off fix spreads the GPS fixes over tens of metres while
+      // the device has not moved, and that alignment's yaw is noise. Counted
+      // mature, a pin would be fixed through it for good; the device's own
+      // odometry extent bounds the maturity, so the pin waits for the end.
+      const a = authoring();
+      const spread = walkSpanning(100);
+      a.setWalk({
+        fixes: spread.fixes,
+        odometry: spread.odometry.map(() => [0, 0, 0]),
+      });
+      await a.mint();
+      await a.placePin("Gate", [2, 0, -1]);
+      a.setAlignment(drifted);
+      a.endVisit();
+      const log = a.settledLogs().at(-1)!.payload;
+      expect(log.objects[0]!.usedAlignment).toEqual(drifted);
+    });
+
     it("falls back to the end alignment when the session never matures", async () => {
       const a = authoring();
       a.setWalk(walkSpanning(30));
@@ -5117,7 +5143,9 @@ describe(
         latitude: ZERO.lat,
         longitude: ZERO.lon,
       }));
-      a.setWalk({ fixes, odometry: fixes.map(() => [0, 0, 0]) });
+      // The device walks the line too: maturity is bounded by its own
+      // odometry extent.
+      a.setWalk({ fixes, odometry: fixes.map((_, i) => [i, 0, 0]) });
       const atA = yawAlignment(0, [0, 400, 0]);
       a.setAlignment(atA);
       a.setZero(ZERO);
@@ -5165,8 +5193,9 @@ describe(
       );
 
       a.beginVisit();
-      // Walked distances must be known for the nearest-code rule; a GPS
-      // extent of 59 m makes every pick mature at its own moment.
+      // Walked distances must be known for the nearest-code rule. The GPS
+      // spans 59 m with the device standing still, so no pick is mature
+      // (the device's own extent bounds it); the tie does not depend on it.
       const fixes = Array.from({ length: 60 }, (_, i) => ({
         id: `fix-${String(i)}`,
         timestamp: 1_000 + i * 1000,

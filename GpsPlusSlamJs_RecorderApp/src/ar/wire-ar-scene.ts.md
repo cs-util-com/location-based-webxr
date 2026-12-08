@@ -61,7 +61,9 @@ camera follower) construct directly and will propagate a throw to
 - **The QR block reads the alignment live, with the GPS extent.** Its
   `readAlignment` returns the store's alignment matrix, zero, GPS fix count
   and the session's GPS extent (a `createGpsExtentTracker` per QR wiring,
-  incremental, starting over by itself on a new GPS list). The extent is what
+  incremental, starting over by itself on a new GPS list), bounded by the
+  extent of the same fixes' raw odometry, so a far-off first fix with the
+  device standing still does not count as walked metres. The extent is what
   the sighting feeder needs to tell when an alignment is mature enough to
   mint a code through (40 m since D34; D28 revised); without it every code would fall
   back to the alignment at save.

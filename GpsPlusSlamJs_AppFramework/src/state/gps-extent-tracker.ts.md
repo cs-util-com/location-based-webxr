@@ -3,8 +3,9 @@
 ## Purpose
 
 One-line: the GPS EXTENT of a session so far - the largest horizontal
-distance between two of its device fixes - kept up to date incrementally as
-the store's GPS list grows.
+distance between two of its device fixes, bounded by how far the device
+itself moved between those fixes when their odometry is given - kept up to
+date incrementally as the store's GPS list grows.
 
 An alignment's yaw is unobservable until its fixes span a baseline, and the
 fix COUNT does not say whether they do (a phone standing still for a minute
@@ -15,19 +16,56 @@ of a minted level (`../ar/qr/qr-mint-level.ts`). The GPS anchor's
 `'mature-alignment'` start-up and the Tour Viewer's authoring settle read it
 for the same floor (D33).
 
+Why the odometry bound: the GPS extent alone counts a jump of the first fix
+as walked metres. A first fix 45 m off the true spot reads as 45 m of
+extent with the device standing still, so the floor passed and the
+alignment was fixed with a yaw of pure noise. The odometry of the same
+fixes (where SLAM put the device at each fix) cannot be moved by a GPS
+error, so the extent fed to the floor is the SMALLER of the two: a session
+is mature only when the fixes AND the device both span the floor.
+
+Why the extent of the odometry and not its path length: walking in a
+circle or back and forth adds path but no baseline, and a baseline is what
+makes the yaw observable. The extent is the same measure on both sides, so
+the two numbers are comparable.
+
+Why the floor stays at 40 m: the floor was measured on simulated walks that
+bin by the GPS extent noise included. On a real walk the device extent and
+the GPS extent of the same fixes differ by that noise share (3-5 m at 5 m
+accuracy), well inside the swept range where 40 m and 80 m gave the same
+positions; it only differs a lot when the GPS jumps, which is the case this
+bound removes.
+
 ## Public API
 
 - `createGpsExtentTracker(): GpsExtentTracker`
-- `tracker.update(points): number` - the extent (m) of `points`, folding only
-  the fixes added since the last call.
+- `tracker.update(points, odometry?): number` - the extent (m) of `points`,
+  folding only the fixes added since the last call.
   - `points` are store `GpsPoint`s, or anything with `id`, `timestamp`,
     `coordinates` (NUE metres, x north, y up, z east) and an optional
     `source`.
-- `GpsExtentPoint` - that input shape.
+  - `odometry` (optional) is index-parallel to `points`: the device
+    position at each fix (the store's raw `odometryPositions`, NUE
+    metres). Given, the result is the smaller of the GPS extent and the
+    extent of the device fixes' odometry. Absent, it is the GPS extent
+    alone (the measurement sweeps that set the floor).
+  - Pass `odometry` on every call of one tracker or on none: a fix folded
+    without it never gets its odometry folded later.
+- `GpsExtentPoint` - that input shape; `GpsExtentOdometry` - the odometry
+  input (`ArrayLike<number>` per fix).
 
 ## Invariants & assumptions
 
 - **Horizontal only.** Height is no baseline for yaw.
+- **Bounded by the device.** With odometry the result never exceeds either
+  extent (property test). The raw stored odometry is folded: a frame change
+  moves it rigidly (yaw and translation), which keeps every horizontal
+  distance, so an incremental fold stays true; a loop closure re-registers
+  it in place by a small amount, which the fold does not revisit.
+- **Odometry of device fixes only, bad entries skipped.** A synthetic fix's
+  odometry is not folded; a missing entry, or one with a non-finite north
+  or east, is skipped like a bad fix. An odometry list shorter than the GPS
+  list (none yet) gives a device extent of 0: never mature on GPS alone.
 - **Device fixes only.** A synthetic QR vote (`source: 'synthetic-qr'`) is a
   re-projection of an older code's anchor, not a walk; an unrecognised stamp
   is never rounded to device (`gpsPointSourceOf`). The same rule as the
@@ -53,13 +91,22 @@ for the same floor (D33).
 ```ts
 const extent = createGpsExtentTracker();
 // on every read of the alignment:
-const gpsExtentM = extent.update(selectGpsPositions(store.getState()));
+const state = store.getState();
+const gpsExtentM = extent.update(
+  selectGpsPositions(state),
+  selectRawOdometryPositions(state)
+);
 ```
 
 ## Tests
 
 - `gps-extent-tracker.test.ts` - horizontal distance with height ignored,
   device-only, incremental folding, starting over on a shrunk or replaced
-  list, a non-finite coordinate skipped, a fix without coordinates skipped.
+  list, a non-finite coordinate skipped, a fix without coordinates skipped;
+  with odometry, the smaller of the two extents; odometry of device fixes
+  only, bad positions skipped.
 - `gps-extent-tracker.property.test.ts` - equals the brute-force extent after
-  every growing prefix of random lists with synthetic points mixed in.
+  every growing prefix of random lists with synthetic points mixed in; with
+  odometry, equals the smaller of the two brute-force extents.
+- Callers: `../ar/ar-parent-target.test.ts` (not mature on a far first fix
+  while the device moved under 10 m; a property over odometry inside 20 m).

@@ -36,7 +36,10 @@ walked after.
   measurement, the swept range and the values that reverse it.
 - `AlignmentMoment` - `{ alignmentMatrix, zero, gpsExtentM? }`: the alignment
   as it stands at one moment (column-major odometry-NUE -> GPS-world NUE, the
-  GPS zero, the session extent from `gps-extent-tracker.ts`).
+  GPS zero, the session extent from `gps-extent-tracker.ts`). The live
+  callers feed the extent bounded by the device's own odometry extent, so a
+  jump of the first GPS fix does not count as walked metres; the floor is
+  unchanged (`gps-extent-tracker.ts.md` says why).
 - `MatureAlignmentPick<A>` - `{ alignment, mature }`.
 - `isUsableAlignment(a)` - a matrix and a zero.
 - `isMatureAlignment(a, floorM = 40)` - usable, and a finite extent at or

@@ -34,8 +34,9 @@ up).
     without the slice or for a non-number.
   - `isMature()`: `isMatureAlignment` over the session's GPS extent of
     device fixes only (synthetic code votes span tens of metres per lock and
-    would end the follow phase early); sticky once true, through a data
-    reset too.
+    would end the follow phase early), bounded by the extent of those
+    fixes' raw odometry (a far first fix with the device standing still is
+    not mature); sticky once true, through a data reset too.
   - `sessionElapsedS(elapsedS)`: seconds since the first `tick`; 0 for a
     non-finite input.
   - `tick(elapsedS)`: starts the session clock on its first call and

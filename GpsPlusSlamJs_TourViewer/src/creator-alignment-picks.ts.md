@@ -30,7 +30,8 @@ code, this is where they will live.
     own pick per code since M4c-2), at the tap's
     moment (the caller syncs first, once the level's id has resolved).
   - `picks()` - the picks so far; `gpsExtent(positions)` - the session's GPS
-    extent (40 m maturity, D34; the D31 marker of a re-minted code).
+    extent bounded by the device's odometry extent (40 m maturity, D34; the
+    D31 marker of a re-minted code).
   - `reset()` - a new visit's picks start empty.
   - `forgetCode(levelId)` - a size adoption: that code's measurement pick
     of this visit goes and its sightings are marked `otherSize` (kept for
@@ -49,4 +50,5 @@ code, this is where they will live.
 
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (each
 object settled through its own moment's pick, the measured code's pick, the
-end-alignment fallback). The tracker itself: `visit-alignment-picks.test.ts`.
+end-alignment fallback; GPS fixes spread over 100 m with the device standing
+still are not mature). The tracker itself: `visit-alignment-picks.test.ts`.
