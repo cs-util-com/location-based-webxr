@@ -60,7 +60,7 @@ again after each store reset.
   - `dialogClosed()`.
   - `spaceChecked(freeBytes | null)`.
   - `sheetClosed()`: only once every card is decided; the cards then leave.
-- `selectUnfinishedSheet(state)`: the slice, or its initial state.
+- `selectUnfinishedSheet(state)`: the slice from a state that carries `unfinishedSheet`.
 - `selectStartBlock(sheet)`: why the next recording waits: `checking` until a load answers after the store is built or reset, `undecided` while the last load failed or a card is undecided, null when it may start.
 - `selectSpaceShortfall(sheet)`: computes `{ freeBytes, neededBytes, includesRewrite }` (or null) from `sheet.freeBytes` and the undecided cards via `spaceBeforeStart`, so the needed figure and whether a rewrite is included always come from one state.
 - `isUndecided(card)`: whether the card is `open`, `writing` or `deleting`. `isBusy(card)`: whether it is `writing` or `deleting`.

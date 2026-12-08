@@ -852,11 +852,11 @@ export const {
 } = unfinishedSheetSlice.actions;
 export const unfinishedSheetReducer = unfinishedSheetSlice.reducer;
 
-/** The slice, or its initial state when a store does not carry it. */
+/** The unfinished-sheet slice of a store state. */
 export function selectUnfinishedSheet(state: {
-  unfinishedSheet?: UnfinishedSheetState;
+  readonly unfinishedSheet: UnfinishedSheetState;
 }): UnfinishedSheetState {
-  return state.unfinishedSheet ?? initialState;
+  return state.unfinishedSheet;
 }
 
 /** Why the next recording waits: `checking` until the first load answers,

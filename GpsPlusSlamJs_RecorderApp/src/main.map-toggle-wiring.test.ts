@@ -18,27 +18,31 @@ import './test-utils/main-module-stubs';
 
 // ---------- hoisted mocks (need to be available before vi.mock factories) ----------
 
-const { mockGetScene, mockGetCamera, mockLeafletOverlayInstances } = vi.hoisted(
-  () => {
-    const mockScene = { name: 'scene' };
-    const mockCamera = { name: 'camera' };
-    return {
-      mockGetScene: vi.fn().mockReturnValue(mockScene),
-      mockGetCamera: vi.fn().mockReturnValue(mockCamera),
-      // Every LeafletMapOverlay the module under test constructs, so tests
-      // can assert against the exact instance handleToggleMap used.
-      mockLeafletOverlayInstances: [] as Array<{
-        isVisible: ReturnType<typeof vi.fn>;
-        toggle: ReturnType<typeof vi.fn>;
-        setGpsPosition: ReturnType<typeof vi.fn>;
-        getGpsPosition: ReturnType<typeof vi.fn>;
-        getLeafletMap: ReturnType<typeof vi.fn>;
-        updatePosition: ReturnType<typeof vi.fn>;
-        dispose: ReturnType<typeof vi.fn>;
-      }>,
-    };
-  }
-);
+const {
+  mockGetScene,
+  mockGetCamera,
+  mockLeafletOverlayInstances,
+  mockStoreGetState,
+} = vi.hoisted(() => {
+  const mockScene = { name: 'scene' };
+  const mockCamera = { name: 'camera' };
+  return {
+    mockGetScene: vi.fn().mockReturnValue(mockScene),
+    mockGetCamera: vi.fn().mockReturnValue(mockCamera),
+    mockStoreGetState: vi.fn<() => Record<string, unknown>>(),
+    // Every LeafletMapOverlay the module under test constructs, so tests
+    // can assert against the exact instance handleToggleMap used.
+    mockLeafletOverlayInstances: [] as Array<{
+      isVisible: ReturnType<typeof vi.fn<() => boolean>>;
+      toggle: ReturnType<typeof vi.fn>;
+      setGpsPosition: ReturnType<typeof vi.fn>;
+      getGpsPosition: ReturnType<typeof vi.fn>;
+      getLeafletMap: ReturnType<typeof vi.fn>;
+      updatePosition: ReturnType<typeof vi.fn>;
+      dispose: ReturnType<typeof vi.fn>;
+    }>,
+  };
+});
 
 // ---------- mocks for all main.ts dependencies ----------
 
@@ -141,9 +145,7 @@ vi.mock('./state/recorder-store', () => ({
   createRecorderStore: vi.fn().mockReturnValue({
     dispatch: vi.fn(),
     // Nothing incomplete: Enter AR is not blocked.
-    getState: vi.fn().mockReturnValue({
-      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
-    }),
+    getState: mockStoreGetState,
     subscribe: vi.fn().mockReturnValue(() => {}),
   }),
   startSession: vi.fn(),
@@ -301,6 +303,9 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLeafletOverlayInstances.length = 0;
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+    });
     resetMainState();
 
     document.body.innerHTML = `
@@ -399,5 +404,58 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
       'Enter AR session before using the map'
     );
     expect(mockLeafletOverlayInstances).toHaveLength(0);
+  });
+
+  /**
+   * Why this test matters:
+   * The map overlay is created lazily on the first toggle, after GPS fixes
+   * may already be in the store. Seeding the overlay with the latest fix
+   * before toggle() centers the minimap right away instead of waiting for
+   * the next GPS tick, and once the overlay has a position it is not
+   * overwritten on later toggles.
+   */
+  it('first toggle with a known GPS fix seeds the overlay before toggling', async () => {
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: {
+        gpsEvents: {
+          gpsPositions: [
+            { latitude: 47.1, longitude: 8.2 },
+            { latitude: 47.37, longitude: 8.54 },
+          ],
+        },
+      },
+    });
+    await handleEnterARForTesting();
+
+    handleToggleMapForTesting();
+
+    const overlay = mockLeafletOverlayInstances[0]!;
+    expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
+    expect(overlay.setGpsPosition).toHaveBeenCalledWith(47.37, 8.54);
+    expect(
+      overlay.setGpsPosition.mock.invocationCallOrder[0]!
+    ).toBeLessThan(overlay.toggle.mock.invocationCallOrder[0]!);
+
+    // Once the overlay already holds a position, a later toggle leaves it alone.
+    overlay.getGpsPosition.mockReturnValue({ lat: 47.37, lng: 8.54 });
+    handleToggleMapForTesting();
+    expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Why this test matters:
+   * Opening the map before any GPS fix has arrived must skip seeding
+   * cleanly and still toggle the overlay visible.
+   */
+  it('first toggle with no GPS fix skips seeding and still toggles visible', async () => {
+    await handleEnterARForTesting();
+
+    handleToggleMapForTesting();
+
+    const overlay = mockLeafletOverlayInstances[0]!;
+    expect(overlay.setGpsPosition).not.toHaveBeenCalled();
+    expect(overlay.toggle).toHaveBeenCalledTimes(1);
+    expect(overlay.isVisible()).toBe(true);
   });
 });
