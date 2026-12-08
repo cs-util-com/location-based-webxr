@@ -105,6 +105,18 @@ const initialState: RefPointsState = {
 // Slice
 // ---------------------------------------------------------------------------
 
+/**
+ * The frame a pose belongs to: the count less the moves since the pose.
+ * A difference that is not a whole number >= 0 (an edited recording, a
+ * store reset while the picker was open) gives -1, a frame never current,
+ * so the entry shows as recorded instead of matching a later frame.
+ */
+function poseFrame(frameMoves: number, sinceMoves: unknown): number {
+  return Number.isInteger(sinceMoves) && (sinceMoves as number) >= 0
+    ? frameMoves - (sinceMoves as number)
+    : -1;
+}
+
 const refPointsSlice = createSlice({
   name: 'refPoints',
   initialState,
@@ -117,7 +129,7 @@ const refPointsSlice = createSlice({
       const { frameMovesSincePose = 0, ...entry } = action.payload;
       state.entries.push({
         ...entry,
-        frame: (state.frameMoves ?? 0) - frameMovesSincePose,
+        frame: poseFrame(state.frameMoves ?? 0, frameMovesSincePose),
       } as (typeof state.entries)[number]);
     },
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {

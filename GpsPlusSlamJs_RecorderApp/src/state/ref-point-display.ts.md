@@ -31,9 +31,11 @@ as the AR content does.
   `f = selectRevisitCorrectionInRawFrameAt(state, t)`, where `t` is the
   entry's `capturedAt`. With the alignment switch off `f` is null and the
   raw pose is used, since the alignment is then solved on the raw pairs.
-  A mark recorded before `capturedAt` existed is placed by its raw pose
-  too: its only time is the save after the name picker, and correcting by
-  it could map the pose by a later part of the path.
+  A mark recorded before `capturedAt` existed is mapped by its save time
+  (`timestamp`), seconds after the pose: the closest time it has. Its raw
+  pose would be the worst choice, since `f` is the identity at or after the
+  last correction node, so the raw pose equals mapping by the latest time
+  of all; an early mark would sit metres off the corrected path.
 - **Shown as recorded** (the entry itself, `gpsPoint` else `rawGpsPoint`):
   - an entry without `position` (an imported point, a legacy mark);
   - an entry whose `frame` differs from `refPoints.frameMoves`: its pose
@@ -47,7 +49,7 @@ as the AR content does.
     verbatim from the recording, and Leaflet throws on NaN out of the store
     notification;
   - an entry that throws while placed (each entry is placed in its own
-    `try`, with one `warn` per failure), so it cannot take the others or
+    `try`, with one `warn` per entry id for the selector's lifetime, not one per input change), so it cannot take the others or
     the notification down.
 - **The store keeps the snapshot.** `gpsPoint` in the slice stays the
   fused place at the mark (what the recording holds); only the returned
@@ -76,14 +78,17 @@ visualizer.syncRefPoints(shown);
 
 - [ref-point-display.test.ts](ref-point-display.test.ts): a marked point
   sits at the alignment times its corrected pose after a correction (and
-  the slice keeps the snapshot); the raw pose with the switch off and for a
-  mark without `capturedAt`; an imported point stays at its GPS place; a
+  the slice keeps the snapshot); the raw pose with the switch off; a mark
+  without `capturedAt` mapped by its save time; an imported point stays at its GPS place; a
   mark from before an origin reset, or carrying an earlier frame, shows
   its snapshot; a mark at a recorded GPS pair sits where the alignment
   puts the library's corrected odometry for that pair
   (`selectOdometryPositions`, an oracle that shares no code with it); the same array while nothing read changed; a
   mark leaves the library state untouched; an entry whose pose, time or
-  place is not finite, or that throws while placed, shows as recorded.
+  place is not finite, or that throws while placed, shows as recorded, with
+  one warning per entry; a mark recorded through the live store after an
+  origin reset shows at the same place when its persisted actions (through
+  JSON) are replayed into a fresh store.
 - [ref-point-display.property.test.ts](ref-point-display.property.test.ts):
   over random alignments, poses, capture times and corrections (switch on
   and off), the shown place equals an oracle built from the library alone

@@ -89,6 +89,23 @@ describe('refPoints slice — reducer', () => {
     expect(state.entries[0]).not.toHaveProperty('frameMovesSincePose');
   });
 
+  // Why: a difference that is not a whole number >= 0 (an edited
+  // recording, or a store reset while the picker was open, giving 0 - k)
+  // would stamp a future frame that a later frame move then makes current,
+  // placing an old pose by a new alignment. It is stamped -1, never current.
+  it('addRefPointEntry stamps -1 for a frame move difference that is not a whole number >= 0', () => {
+    for (const bad of [-1, 0.5, Number.NaN, '1' as unknown as number]) {
+      let state = refPointsReducer(undefined, { type: '@@INIT' });
+      state = refPointsReducer(
+        state,
+        addRefPointEntry({ ...baseEntry, frameMovesSincePose: bad })
+      );
+      expect(state.entries[0]!.frame).toBe(-1);
+      state = refPointsReducer(state, { type: 'tracking/originReset' });
+      expect(state.entries[0]!.frame).not.toBe(state.frameMoves);
+    }
+  });
+
   // Why: a replay does not see every live frame move (an origin reset is
   // not recorded), so a count recorded live would not match the replay's.
   // A mark made after an origin reset must be in the current frame in the

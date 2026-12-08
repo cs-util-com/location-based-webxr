@@ -8,8 +8,8 @@
  * map for its time: `getAlignmentMatrix(state) · webxrToNUE(f.correctPosition(t, p))`
  * with `f` the map the alignment solve applies to a pair at `t`
  * (`selectRevisitCorrectionInRawFrameAt`, null with the alignment switch
- * off, when the raw pose is used; the raw pose too for a mark recorded
- * without `capturedAt`, whose only time is the save after the picker). So the point stays on the spot the user
+ * off, when the raw pose is used; a mark recorded without `capturedAt` is
+ * mapped by its save time, the closest time it has). So the point stays on the spot the user
  * marked while the alignment and the drift correction change, as the AR
  * content does.
  *
@@ -64,28 +64,24 @@ function isFiniteVec3(value: unknown): value is Vector3 {
 function livePose(
   entry: RefPointEntry,
   frameMoves: number
-): { position: Vector3; t: number | undefined } | null {
+): { position: Vector3; t: number } | null {
   const position = entry.position;
-  const t = entry.capturedAt;
-  if (!isFiniteVec3(position)) return null;
-  if (t !== undefined && !Number.isFinite(t)) return null;
+  // A mark recorded before `capturedAt` existed has only its save time,
+  // seconds after the pose read: the closest time there is. The raw pose
+  // would be worse, since the map is the identity only at or after the
+  // last correction node, i.e. it maps by the latest time possible.
+  const t = entry.capturedAt ?? entry.timestamp;
+  if (!isFiniteVec3(position) || !Number.isFinite(t)) return null;
   if ((entry.frame ?? 0) !== frameMoves) return null;
   return { position, t };
 }
 
-/**
- * The pose moved by the revisit map for its time, or the raw pose with the
- * alignment switch off. A mark without its pose's read time (recorded
- * before `capturedAt`) only has the time it was saved, after the name
- * picker: correcting by that time could map the pose by a later part of
- * the path, so its raw pose is used.
- */
+/** The pose moved by the revisit map for its time, or the raw pose with the alignment switch off. */
 function correctedPose(
   state: RootWithRefPointDisplay,
   position: Vector3,
-  t: number | undefined
+  t: number
 ): Vector3 {
-  if (t === undefined) return position;
   const f = selectRevisitCorrectionInRawFrameAt(state, t);
   return f === null ? position : f.correctPosition(t, position);
 }
@@ -123,17 +119,22 @@ function displayed(
  * `displayed`, isolated per entry: an entry that throws while placed is
  * shown as recorded, so it cannot take the others, or the store
  * notification that reads them, down with it (the revisit registry's own
- * rule for the same library calls).
+ * rule for the same library calls). Warned once per entry id (`warned`),
+ * since the place is derived again on every alignment change.
  */
 function displayedOrRecorded(
   entry: RefPointEntry,
   state: RootWithRefPointDisplay,
-  frameMoves: number
+  frameMoves: number,
+  warned: Set<string>
 ): RefPointEntry {
   try {
     return displayed(entry, state, frameMoves);
   } catch (error) {
-    log.warn(`ref point ${entry.id} shown as recorded: ${String(error)}`);
+    if (!warned.has(entry.id)) {
+      warned.add(entry.id);
+      log.warn(`ref point ${entry.id} shown as recorded: ${String(error)}`);
+    }
     return entry;
   }
 }
@@ -165,6 +166,7 @@ export function createRefPointDisplaySelector(): (
 ) => readonly RefPointEntry[] {
   let lastInputs: Inputs | null = null;
   let lastOutput: readonly RefPointEntry[] = [];
+  const warned = new Set<string>();
   return (state) => {
     const inputs = inputsOf(state);
     if (
@@ -178,7 +180,7 @@ export function createRefPointDisplaySelector(): (
     const frameMoves = state.refPoints.frameMoves ?? 0;
     let changed = false;
     const shown = entries.map((entry) => {
-      const next = displayedOrRecorded(entry, state, frameMoves);
+      const next = displayedOrRecorded(entry, state, frameMoves, warned);
       if (next !== entry) changed = true;
       return next;
     });

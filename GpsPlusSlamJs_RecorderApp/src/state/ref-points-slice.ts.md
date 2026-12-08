@@ -55,7 +55,9 @@ collapses the two.
   not see every live frame move (an origin reset is not recorded), so a
   live count would not match the replay's, while the stamp from the
   replay's own count does. `frameMovesSincePose` is never stored; an
-  action without it (a recording from before the field) means 0. A pose
+  action without it (a recording from before the field) means 0. A
+  difference that is not a whole number >= 0 (an edited recording, a store
+  reset while the picker is open) stamps `frame: -1`, which never matches. A pose
   whose `frame` differs from `frameMoves` belongs to an odometry frame
   that no longer exists (`ref-point-display.ts`).
 - The slice never feeds the alignment: the library's reducers do not
@@ -67,7 +69,9 @@ collapses the two.
   cases (`addRefPointEntry`, `setImportedRefPointEntries`,
   `resetRefPoints`), the `frame` stamp counting the frame moves seen
   before an entry less the moves since its pose, and a mark after an
-  origin reset in the current frame live and in the replay alike, and action-type namespace assertions.
+  origin reset in the current frame live and in the replay alike, the -1
+  stamp for a difference that is not a whole number >= 0, and action-type
+  namespace assertions.
 - [ref-point-display.test.ts](ref-point-display.test.ts): the `frame`
   stamp seen through the display place (a mark before an origin reset
   shows its snapshot).

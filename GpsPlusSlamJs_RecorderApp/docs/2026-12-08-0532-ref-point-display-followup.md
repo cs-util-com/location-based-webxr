@@ -2,7 +2,7 @@
 
 Status: open. Filed 2026-12-08.
 
-Two points left open when the reference points started to follow the
+Three points left open when the reference points started to follow the
 alignment and the revisit drift correction (`src/state/ref-point-display.ts`).
 
 ## The fused snapshot is taken after the name picker
@@ -30,3 +30,14 @@ redraw on each alignment solve may show in the frame time.
 What closes it: a measurement at a few hundred points (the live map redraw
 per alignment change), and either a note that it fits the frame budget or a
 change that redraws only the points that moved.
+
+## The add action's payload type
+
+`addRefPointEntry` takes a `RefPointEntry` with an optional
+`frameMovesSincePose`, and the reducer stamps `frame` itself. The stored
+type so carries a field that is never stored, and a caller can pass a
+`frame` the reducer overwrites.
+
+What closes it: a separate payload type,
+`Omit<RefPointEntry, 'frame'> & { frameMovesSincePose?: number }`, with
+`frameMovesSincePose` taken off `RefPointEntry`.

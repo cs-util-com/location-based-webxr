@@ -2,7 +2,7 @@
  * Where a reference point is shown: the current alignment times its
  * corrected AR pose for a live mark, its recorded GPS place otherwise.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildRecordGpsEventPayload,
   originReset,
@@ -15,6 +15,12 @@ import { fusedGpsFromOdom } from 'gps-plus-slam-app-framework/utils/fused-path';
 import { selectRevisitCorrectionInRawFrameAt } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import { correctionOf } from 'gps-plus-slam-app-framework/test-utils/revisit-correction-fixtures';
 import { NullStorageBackend } from 'gps-plus-slam-app-framework/storage/null-storage-backend';
+import type { StorageBackend } from 'gps-plus-slam-app-framework/storage/storage-backend';
+import {
+  endSession,
+  startSession,
+} from 'gps-plus-slam-app-framework/state/recording-slice';
+import { relocalizationObserved } from 'gps-plus-slam-app-framework/state/ar-space-correction-slice';
 import { createLiveRecorderStore } from './live-recorder-store';
 import { validateRecordingOptions } from './recording-options';
 import {
@@ -193,20 +199,26 @@ describe('ref point display place', () => {
   });
 
   // Why: a mark recorded before `capturedAt` existed has only its save
-  // time, taken after the name picker closed; correcting the pose by that
-  // time could map it by a later part of the path. It is placed by its raw
-  // pose instead, still at the current alignment.
-  it('places a mark without its pose time by the raw pose', () => {
+  // time, seconds after the pose read: the closest time there is. The raw
+  // pose would be the worst choice, since the map is the identity only at
+  // or after the last node, so it maps by the latest time possible; an
+  // early first-lap mark would sit metres off the corrected path.
+  it('maps a mark without its pose time by its save time', () => {
     const store = liveStore();
     store.dispatch(mark({ capturedAt: undefined, timestamp: 15_000 }));
     store.dispatch({
       type: 'gpsData/revisitCorrectionReceived',
       payload: DRIFT,
     });
-    const shown = createRefPointDisplaySelector()(aligned(store.getState()));
-    const want = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    const state = aligned(store.getState());
+    const shown = createRefPointDisplaySelector()(state);
+    const want = expected(state, 15_000, POSE);
     expect(shown[0]!.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
     expect(shown[0]!.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
+    const raw = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    expect(Math.abs(shown[0]!.gpsPoint!.latitude - raw.lat)).toBeGreaterThan(
+      1e-7
+    );
   });
 
   // Why: an oracle that shares no code with the placement. The library
@@ -250,7 +262,8 @@ describe('ref point display place', () => {
       type: 'gpsData/revisitCorrectionReceived',
       payload: DRIFT,
     });
-    // The pair at 15 s lies between two nodes, the one at 20 s on one.
+    // The pairs are at 10, 20, 30 and 40 s; the one at 20 s sits on the
+    // middle correction node (nodes at 10, 20 and 30 s).
     const i = 1;
     store.dispatch(mark({ capturedAt: 20_000, position: poses[i]! }));
     const state = aligned(store.getState());
@@ -337,6 +350,122 @@ describe('ref point display place', () => {
     const shown = createRefPointDisplaySelector()(withBad);
     expect(shown[0]).toBe(throwing);
     expect(shown[1]!.gpsPoint).not.toEqual(SNAPSHOT);
+  });
+
+  // Why: the place is derived again on every alignment change (about once
+  // a second); one broken entry must not flood the log and the error
+  // reporter with the same warning.
+  it('warns once per entry that throws while placed', () => {
+    const store = liveStore();
+    store.dispatch(mark({ id: 'good' }));
+    const state = aligned(store.getState());
+    const good = state.refPoints.entries[0]!;
+    const throwing = Object.defineProperty({ ...good, id: 'bad' }, 'position', {
+      get() {
+        throw new Error('bad pose');
+      },
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const select = createRefPointDisplaySelector();
+      for (let k = 0; k < 3; k++) {
+        const alignment = [...ALIGNMENT] as unknown as Matrix4;
+        select({
+          ...state,
+          gpsData: {
+            ...state.gpsData!,
+            gpsEvents: {
+              ...state.gpsData!.gpsEvents,
+              alignmentMatrix: alignment,
+            },
+          },
+          refPoints: { ...state.refPoints, entries: [throwing, good] },
+        });
+      }
+      const ours = warn.mock.calls.filter((args) =>
+        args.some((a) => String(a).includes('ref point bad shown as recorded'))
+      );
+      expect(ours).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  // Why: a recording does not hold every live frame move (an origin reset
+  // is not recorded), so the frame a mark is stamped with must come out
+  // the same in a replay of what was written as in the live session. A
+  // mark made after an origin reset that a recorded frame move follows is
+  // placed by its pose live and in the replay, at the same place.
+  it('a recorded mark after an origin reset shows at the same place in its replay', async () => {
+    const written: unknown[] = [];
+    const backend: StorageBackend = {
+      createSession: () => Promise.resolve({ sessionName: 's' }),
+      listSessions: () => Promise.resolve([]),
+      writeAction: (action) => {
+        written.push(JSON.parse(JSON.stringify(action)));
+        return Promise.resolve();
+      },
+      writeFrame: () => Promise.resolve(),
+      writeSessionMetadata: () => Promise.resolve(),
+    };
+    const options = () =>
+      validateRecordingOptions({
+        revisitCorrection: { enabled: true, alignment: true },
+      });
+    const live = createLiveRecorderStore({
+      storageBackend: backend,
+      readRecordingOptions: options,
+    });
+    live.dispatch(
+      startSession({ contextTag: 'park', sessionName: 'r', startTime: 1_000 })
+    );
+    live.dispatch(setZeroPos(ZERO));
+    live.dispatch(originReset(null));
+    live.dispatch(
+      relocalizationObserved({
+        t: 9_000,
+        tLast: 8_967,
+        lastPose: { position: [0, 1.5, 0], rotation: [0, 0, 0, 1] },
+        tPrev: null,
+        prevPose: null,
+        newPose: { position: [2, 1.5, -3], rotation: [0, 0, 0, 1] },
+      })
+    );
+    live.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    live.dispatch(mark());
+    live.dispatch(endSession());
+    await live.flushPendingActionWrites();
+
+    const types = written.map((a) => (a as { type: string }).type);
+    expect(types).not.toContain('tracking/originReset');
+    expect(types).toContain('refPoints/addRefPointEntry');
+
+    const replay = createLiveRecorderStore({
+      storageBackend: new NullStorageBackend(),
+      readRecordingOptions: options,
+    });
+    for (const action of written) replay.dispatch(action as { type: string });
+
+    const liveState = live.getState();
+    const replayState = replay.getState();
+    expect(liveState.refPoints.frameMoves).toBe(2);
+    expect(replayState.refPoints.frameMoves).toBe(1);
+    const liveShown = createRefPointDisplaySelector()(aligned(liveState))[0]!;
+    const replayShown = createRefPointDisplaySelector()(
+      aligned(replayState)
+    )[0]!;
+    expect(liveShown.gpsPoint).not.toEqual(SNAPSHOT);
+    expect(replayShown.gpsPoint?.latitude).toBeCloseTo(
+      liveShown.gpsPoint!.latitude,
+      12
+    );
+    expect(replayShown.gpsPoint?.longitude).toBeCloseTo(
+      liveShown.gpsPoint!.longitude,
+      12
+    );
   });
 
   // Why: reference points are ground truth to check the alignment against;
