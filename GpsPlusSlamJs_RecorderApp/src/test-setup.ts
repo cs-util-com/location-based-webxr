@@ -18,8 +18,7 @@
  * `arrayBuffer` to prove the scanner never loads a recording whole.
  */
 // A module, not a script: `isolatedModules` rejects a global script file.
-// (A Node 26 storage shim lived here between r657 and r659; Vitest 5's jsdom
-// environment restores the storage globals itself - harness-majors plan M1.)
+// (Vitest 5's jsdom environment restores the storage globals itself.)
 export {};
 
 if (

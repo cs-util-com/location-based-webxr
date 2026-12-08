@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`. Mirrors the library harness, per the 2026-07-09 bench-infra plan.
+Dedicated Vitest configuration for running benchmarks (`*.bench.ts` files) via `vitest bench`. Kept separate from the main test config (`vitest.config.ts`) so benchmarks never run during `pnpm test`, mirroring the library harness.
 
 ## Public API (config exports)
 
 - `resolve.alias['gps-plus-slam-app-framework']` — maps the framework to the sibling source tree, matching the main test config.
 - `test.benchmark.include` — globs for benchmark files (`src/**/*.bench.ts`).
-- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, and nothing read the old JSON (harness-majors plan M1b, 2026-09-07).
+- No results file: Vitest 5 dropped `benchmark.outputJson`; a bench that needs a persisted result passes `writeResult` itself, since nothing read the old JSON.
 
 ## Invariants & assumptions
 
@@ -26,8 +26,7 @@ pnpm bench:watch     # interactive watch mode
 
 ## Related
 
-- [vitest.config.ts.md](vitest.config.ts.md) — main test config
-- the bench infra plan - the plan this harness implements
+- [vitest.config.ts.md](vitest.config.ts.md) - main test config
 
 ## Tests
 

@@ -15,7 +15,7 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   - `options.qr` — `{ enabled, intervalMs, captureSize }` (caller gates on `enabled`).
   - `options.setProducer(producer | null)` — receives the producer so the
     initAR `callbacks.cameraFrame.onFrame` (wired at Enter-AR) can forward frames to it.
-  - returns a `dispose()` that stops capture, disposes/clears the producer (a decode or level fetch in flight then reaches no callback, QR near-frontal pose plan §61), detaches
+  - returns a `dispose()` that stops capture, disposes/clears the producer (a decode or level fetch in flight then reaches no callback), detaches
     the debug subscriber + recording-counter listener, and disposes the viz.
 
 ## Invariants & assumptions
@@ -26,30 +26,29 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   derive-on-read size as-of join (`depth.ts ≤ detection.ts`) pairs each detection
   with the right depth sample. Stamping `performance.now()` (relative) was the
   original "no debug cube" bug: it never satisfies the join.
-  - Since QR perf plan 2026-09-23, M4 the RAW record's `timestamp` is the frame's
-    `capturedAtMs` (`performance.timeOrigin + xrTime`, set by the framework), in
-    both modes. No clock override is passed to the producer any more (M4 review
-    finding 7): its scheduler never throttles at `minIntervalMs: 0`.
+  - The RAW record's `timestamp` is the frame's `capturedAtMs`
+    (`performance.timeOrigin + xrTime`, set by the framework), in both modes.
+    No clock override is passed to the producer: its scheduler never throttles
+    at `minIntervalMs: 0`.
 - **Single cadence owner:** `startCameraFrameCapture({ intervalMs })` throttles;
   the producer runs `minIntervalMs: 0`.
-- **Busy veto (QR perf plan 2026-09-23, M3):** both modes pass
-  `wantsFrame: () => !producer.isBusy()`, so no frame is read back from the GPU
-  while a detect - in level mode including the first-sighting level fetch (up
-  to 15 s) - is in flight; the scheduler would drop it anyway. The HUD row therefore
-  does not depend on camera frames alone: `onQrStateChanged` fires from the
-  rAF-coalesced store listener below, so a raw detection recorded during a level
-  fetch shows at once (review finding 6, 2026-09-23). A never-busy producer (no
-  detector: the always-null detect) keeps capturing every interval, so the
-  per-frame refresh - and the "scanning" row - still runs.
+- **Busy veto:** both modes pass `wantsFrame: () => !producer.isBusy()`, so no
+  frame is read back from the GPU while a detect - in level mode including the
+  first-sighting level fetch (up to 15 s) - is in flight; the scheduler would
+  drop it anyway. The HUD row therefore does not depend on camera frames alone:
+  `onQrStateChanged` fires from the rAF-coalesced store listener below, so a
+  raw detection recorded during a level fetch shows at once. A never-busy
+  producer (no detector: the always-null detect) keeps capturing every
+  interval, so the per-frame refresh - and the "scanning" row - still runs.
 - **rAF-coalesced viz updates (F3, perf-degradation fix):** per-store-action
   `debug.update()` calls are coalesced to at most one per animation frame (the
   store bursts depth + GPS + ~8 Hz QR); the initial wire + each new recording update
   synchronously for immediacy. The pending frame is cancelled on dispose.
-- **Camera pose** comes WITH each captured frame (`CapturedCameraFrame.cameraPose`,
-  QR perf plan 2026-09-23, M4): the framework pairs the pixels with the pose of the
-  XR frame they were captured in, so it is neither stale to the 1 Hz depth nor read
-  after the async decode. This module passes no pose reader to either producer; the
-  former Option A `getCurrentArPose()` read and its ARPose→Pose copy are gone.
+- **Camera pose** comes WITH each captured frame
+  (`CapturedCameraFrame.cameraPose`): the framework pairs the pixels with the
+  pose of the XR frame they were captured in, so it is neither stale to the 1 Hz
+  depth nor read after the async decode. This module passes no pose reader to
+  either producer.
   `QrFrameSink.offerFrame(frame: CapturedCameraFrame)` (in
   `ar/ar-session-resources.ts`) is what `main.ts`'s `cameraFrame.onFrame` forwards
   to. **Projection** still comes from
@@ -94,19 +93,17 @@ the WS-5 **consumer** (debug axis+cube). `main.ts` calls it once in `handleEnter
   store. **Only one producer runs.** Running both would decode every camera
   frame twice on the AR frame path, which is why the framework's detection
   event carries the raw corners and camera pose. The votes ride the FUSED
-  pose (`qr-fused-votes.ts`, QR near-frontal pose plan §71-§72, b6a): a
-  code votes only once the joint rotation over its recent detections is
-  stable, at the level's printed size, evaluated after each recorded raw
-  detection; before b6a they rode each lock's single-frame solve.
+  pose (`qr-fused-votes.ts`): a code votes only once the joint rotation over
+  its recent detections is stable, at the level's printed size, evaluated after
+  each recorded raw detection, instead of at each lock's single-frame solve.
   `dispatchVotes` answers whether the batch was cast: `false` with no code
   named yet, without a session zero, or once the code's budget is spent;
   `true` after dispatching. Only a cast batch makes the controller release
   the deferred anchors (`requestAnchorRelease('code-lock')`).
 
-Both modes record each detection's corner-order source (`orderSource`,
-QR near-frontal pose plan §60, b4b-2) when the front end gives one, so a
-replay can apply the fused window's native-frame rule; recordings made
-before this carry none.
+Both modes record each detection's corner-order source (`orderSource`) when the
+front end gives one, so a replay can apply the fused window's native-frame
+rule; older recordings carry none.
 
 The raw record rides `onRawDetection` — the validated DECODE — not
 `onDetection`, which fires on a locked, solved pose and therefore needs a
@@ -143,4 +140,4 @@ stream so the as-of size join can pair them.)
 
 - `onCaptureTiming?`: passed to `startCameraFrameCapture` in both modes,
   so each capture's blit, readback and copy time reaches the perf samples.
-- `onDebugObjectPlaced?`: forwarded to the debug controller as `onObjectPlaced`, so the QR axis and cube are dated for the AR-space content correction.
+- `onDebugObjectPlaced?`: forwarded to the debug controller as `onObjectPlaced`, so the QR axis and cube are dated for the corrections: `wire-ar-scene.ts` passes the revisit correction's hook when it is on (which hands every write on to the AR-space correction), else the AR-space correction's.

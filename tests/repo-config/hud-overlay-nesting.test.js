@@ -14,10 +14,8 @@
 // the only thing that catches the regression before the field.
 //
 // A new app added to this repo should be appended to APP_OVERLAY_CONTRACTS so
-// it inherits the same protection. See
-// the cross app alignment smoothing hud stacking and recorder setup ux user feedback
-// (Finding 3 / Decision D3) and the AppFramework README "DOM-Overlay / HUD
-// stacking convention".
+// it inherits the same protection. See the AppFramework README "DOM-Overlay /
+// HUD stacking convention".
 //
 // Coverage limits: this checks the *authored* DOM in index.html, not the live
 // rendered DOM after the app boots. It assumes apps do not reparent their
@@ -89,12 +87,12 @@ const APP_OVERLAY_CONTRACTS = [
       'setup-panel',
       'size-offer',
       'scan-escape',
-      // The visitor walk in AR (W4 build plan M2): over the camera, so in
+      // The visitor walk in AR: over the camera, so in
       // the overlay.
       'walk-sheet',
       'walk-coach',
       'walk-toast-root',
-      // The radar and its precision chip (W4 build plan M3).
+      // The radar and its precision chip.
       'walk-radar-wrap',
       'walk-radar',
       'walk-precision',

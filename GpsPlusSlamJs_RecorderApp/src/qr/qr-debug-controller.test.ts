@@ -172,7 +172,61 @@ describe('createQrDebugController', () => {
     observations = [...observations, { text: 'm', timestamp: 900 }];
     controller.update();
     controller.update();
-    expect(views[0]!.capturedAts).toEqual([500, 900, 900]);
+    // The third tick draws nothing new: same pose, size and time.
+    expect(views[0]!.capturedAts).toEqual([500, 900]);
+  });
+
+  it('does not redraw a placement that did not change', () => {
+    // Why this test matters: the controller runs on every store change, and
+    // a redraw rewrites the raw pose and hands the objects to the placement
+    // hook again. After a frame move the drift correction has frozen the
+    // corrected cube and holds no correction any more, so a redraw of the
+    // same placement would put the cube back on its uncorrected pose. The
+    // deriver may hand out a fresh but equal object (a newest observation
+    // whose depth never resolves is solved again on every tick), so the
+    // check is on the values drawn, not the object.
+    const views: ReturnType<typeof fakeView>[] = [];
+    let placement: DerivedQrPlacement = { pose, sizeM: 0.2 };
+    let observations = [{ text: 'm', timestamp: 500 }];
+    const controller = createQrDebugController({
+      getState: () => makeState(['m']),
+      getArWorldGroup: () => fakeArGroup,
+      createView: () => {
+        const v = fakeView();
+        views.push(v);
+        return v.view;
+      },
+      selectObservations: () => observations as unknown as RawQrObservation[],
+      deriver: fakeDeriver(() => ({
+        pose: {
+          position: [...placement.pose.position],
+          rotation: [...placement.pose.rotation],
+        },
+        sizeM: placement.sizeM,
+      })),
+    });
+    controller.update();
+    controller.update();
+    controller.update();
+    expect(views[0]!.capturedAts).toEqual([500]);
+    // A new placement (a new sighting, or depth that made it sizeable) is drawn.
+    observations = [...observations, { text: 'm', timestamp: 900 }];
+    placement = { pose, sizeM: 0.21 };
+    controller.update();
+    expect(views[0]!.capturedAts).toEqual([500, 900]);
+    // Depth of an older observation arriving later moves the size, and with
+    // it the pose, while the newest time stays: each change alone is drawn.
+    placement = { pose, sizeM: 0.22 };
+    controller.update();
+    placement = {
+      pose: { position: [1, 2, 3.01], rotation: [0, 0, 0, 1] },
+      sizeM: 0.22,
+    };
+    controller.update();
+    expect(views[0]!.updates.map(([, s]) => s)).toEqual([
+      0.2, 0.21, 0.22, 0.22,
+    ]);
+    expect(views[0]!.updates[3]![0].position).toEqual([1, 2, 3.01]);
   });
 
   it('the default view reports its rewritten objects through onObjectPlaced', () => {

@@ -5,7 +5,7 @@
 - Purpose: pure builders for the machine fingerprint and human-readable label stored in `docs/test-timings.md`, which a run on main publishes as an artifact. The raw hostname must never appear there (a privacy leak): both builders replace it with the first 8 hex chars of its sha256.
 - Public API:
   - `anonymizeHostname(hostname)` → 8 lowercase hex chars (`sha256(hostname).slice(0, 8)`). Deterministic, so same-machine history comparison keeps working across runs.
-  - `machineFingerprint(hostname, cpuModel, cores)` → `host-hash|cpu-slug|cores` (plan §5; the cpu slug is `[^a-zA-Z0-9]+`→`-`, trimmed, max 40 chars).
+  - `machineFingerprint(hostname, cpuModel, cores)` → `host-hash|cpu-slug|cores` (the cpu slug is `[^a-zA-Z0-9]+`→`-`, trimmed, max 40 chars).
   - `machineLabel(hostname, cpuModel, cores)` → `host-hash (cpuModel, N threads)` for the md header — same hash as the fingerprint so header and JSON entries stay correlatable.
 - Invariants & assumptions:
   - The host slot of both outputs is exactly the hash — never the input (property-tested). CPU model and core count stay readable by design: they carry the "are these seconds comparable?" signal, and a CPU model is not personally identifying.

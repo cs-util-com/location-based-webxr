@@ -1,7 +1,7 @@
 # build-workspace-package-if-stale.mjs — conditional library build for gates
 
 - Purpose: builds a workspace LIBRARY package's `dist/` unless it is already
-  demonstrably fresh (speedup plan Phase C.2). Replaces the unconditional
+  demonstrably fresh. Replaces the unconditional
   `pnpm --filter <pkg> run build` in the consumer packages' build stages; the
   full cascade otherwise builds the identical library up to six times.
 - Public API:
@@ -19,8 +19,7 @@
     only when every dist file is STRICTLY newer than every input file
     (`src/`, `config/`, `package.json`, and every root `tsconfig*.json`
     and `tsdown.config.*`: tsdown builds with `tsconfig.app.json`, so a
-    change there changes `dist`; added 2026-10-04, gate-speed plan,
-    milestone review R8). A wasted build costs ~4 s; a stale
+    change there changes `dist`). A wasted build costs ~4 s; a stale
     dist breaks e2e confusingly.
   - Inputs deliberately over-approximate (all of `src/` and `config/`, not
     just what tsdown consumes) — over-approximation only causes extra

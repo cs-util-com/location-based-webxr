@@ -126,8 +126,9 @@ export interface CreatePassFactoryInput {
  * untimed preamble. The returned function applies one fix.
  *
  * @throws Error for an unknown arm id; RangeError for a fix index outside the
- *   recording. Both mean the caller and this plan disagree about what is being
- *   measured, which would otherwise surface as a silently wrong column.
+ *   recording. Both mean the caller and this replay schedule disagree about
+ *   what is being measured, which would otherwise surface as a silently wrong
+ *   column.
  */
 export function createPassFactory(
   input: CreatePassFactoryInput

@@ -2,9 +2,7 @@
  * COLMAP ZIP Export Contributor
  *
  * Recorder-side {@link ZipExportContributor} that derives a COLMAP `sparse/0/`
- * model from the LIVE recording state and writes it into the exported ZIP
- * (export plan Iter 3,
- * the colmap export plan).
+ * model from the LIVE recording state and writes it into the exported ZIP.
  *
  * It owns the `sparse/` subdir and writes `0/cameras.txt`, `0/images.txt`,
  * `0/points3D.txt`. The images themselves already sit in the ZIP's `images/`
@@ -89,8 +87,7 @@ export interface ColmapZipContributorDeps {
    * depth noise, in particular the **behind-surface** phantoms free-space
    * carving can never clear (no ray traverses occluded space). Omitted →
    * floor 1 (unfiltered/legacy) so callers that predate the setting are
-   * unchanged. See
-   * the occupancy grid behind surface noise plan.
+   * unchanged.
    */
   getMinConfidence?: () => number;
 }

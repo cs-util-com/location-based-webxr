@@ -28,14 +28,9 @@ None.
   `arrayBuffer` on a File INSTANCE to prove the scenario scanner never loads
   a recording whole — a polyfill that called `this.arrayBuffer()` would trip
   that spy and invert the test's meaning.
-- **No storage shim any more.** Node 26 makes the global `localStorage`
-  accessor throw without `--localstorage-file`, and vitest 4's jsdom
-  environment then left it undefined (the six help-section persistence tests
-  in `src/ui/hud.test.ts` were the first CI red under 26, PR #431); a
-  JSDOM-based shim lived here from r657 to r659. Vitest 5's jsdom environment
-  restores the storage globals itself - proven by running `hud.test.ts`
-  under Node 26.8.1 with the shim disabled (128 green) - so the shim is gone
-  (harness-majors plan M1).
+- **No storage shim.** Node 26 makes the global `localStorage` accessor throw
+  without `--localstorage-file`, and Vitest 5's jsdom environment restores the
+  storage globals itself, so no shim is needed here.
 - **Test-only:** excluded from `tsconfig.app.json` and from coverage; never
   imported by production code (browsers need no polyfill).
 - **When it can go:** the moment jsdom ships `Blob.prototype.stream`, or the

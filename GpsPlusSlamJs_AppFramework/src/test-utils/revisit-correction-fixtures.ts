@@ -147,6 +147,39 @@ export function replacementError(
   );
 }
 
+/**
+ * Where the library's documented raw-frame map puts a raw WebXR point
+ * captured at `t`, for one segment's correction: `C_last^-1 C(t) p`, with
+ * `C` the library's `revisitCorrectionTransform` and `C_last` its map at the
+ * last node, inverted from probe points (a rigid map: the origin's image is
+ * the shift, the axes' images less it the rotation's columns). An oracle
+ * for content placed by `getRevisitCorrectionInRawFrameAt` that shares no
+ * code with it.
+ */
+export function libraryRawFramePosition(
+  correction: RevisitCorrection,
+  t: number,
+  p: readonly [number, number, number]
+): [number, number, number] {
+  const tr = revisitCorrectionTransform(correction);
+  const tLast = correction.nodeTimes[correction.nodeTimes.length - 1]!;
+  const shift = tr.correctPosition(tLast, [0, 0, 0]);
+  const axes = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ].map((e) => {
+    const image = tr.correctPosition(tLast, e as [number, number, number]);
+    return [0, 1, 2].map((i) => image[i]! - shift[i]!);
+  });
+  const c = tr.correctPosition(t, [...p]);
+  const d = [0, 1, 2].map((i) => c[i]! - shift[i]!);
+  // The inverse of a rotation is its transpose: component i is axis i . d.
+  return axes.map(
+    (axis) => axis[0]! * d[0]! + axis[1]! * d[1]! + axis[2]! * d[2]!
+  ) as [number, number, number];
+}
+
 /** The largest probe distance between two probe sets. */
 export function probeDistance(
   a: readonly (readonly [number, number, number])[],

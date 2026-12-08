@@ -52,6 +52,7 @@ import { setOccupancyGrid } from '../state/occupancy-grid-provider';
 import { wireQrRecording } from '../qr/wire-qr-recording';
 import { wireArSpaceCorrection } from './wire-ar-space-correction';
 import { wireRevisitCorrection } from './wire-revisit-correction';
+import { wireRevisitStatsRow } from './revisit-stats-row';
 import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-extent-tracker';
 
 /**
@@ -116,12 +117,11 @@ export function wireArScene({
   });
 
   // Live debug-overlay visibility (recording-options `visualization`, read
-  // ONCE here at Enter-AR — toggling mid-session applies on the next
-  // Enter-AR, not retroactively; replay is never gated). Finding B / DB-2 of
-  // the frame tile legacy aspect and live toggle followup.
+  // ONCE here at Enter-AR - toggling mid-session applies on the next
+  // Enter-AR, not retroactively; replay is never gated).
   const viz = options.visualization;
 
-  // Perf stats overlay (Step 0 of the 2026-07-03 long-session fps plan).
+  // Perf stats overlay.
   // Mounted into the #app dom-overlay root so it composites over the AR
   // view; advanced once per XR frame in the `callbacks.onFrame` tick.
   scope.wire('Stats overlay', viz.statsOverlay, () => {
@@ -158,7 +158,8 @@ export function wireArScene({
   // Revisit correction (`revisitCorrection.enabled`, default off, read once
   // here): a worker recognises revisited places in the captures and
   // corrects the drift of the raw odometry; each correction is recorded and
-  // the frame tiles placed before it are re-placed. `main.ts` hands it the
+  // the frame tiles, cyan GPS markers and QR debug objects placed before it
+  // are re-placed. `main.ts` hands it the
   // captures and depth samples through `resources.revisitCorrection`.
   scope.wire('Revisit correction', options.revisitCorrection.enabled, () => {
     resources.revisitCorrection = wireRevisitCorrection({
@@ -172,14 +173,30 @@ export function wireArScene({
       resources.revisitCorrection = null;
     };
   });
+
+  // The stats overlay's "revisit: switch G, jump J m" row, with the overlay
+  // and the revisit correction both on: the latest stored correction, read
+  // next to the frame time its re-placement costs.
+  const statsOverlay = resources.statsOverlay;
+  if (statsOverlay !== null) {
+    scope.wire('Revisit stats row', options.revisitCorrection.enabled, () =>
+      wireRevisitStatsRow(store, statsOverlay)
+    );
+  }
   // Both corrections see each tile; either may be off. The revisit
   // correction hands every write it makes to the AR-space hook, so a
   // relocalization stays applied on top of a later drift correction.
   const tilePlaced = resources.revisitCorrection?.onPlaced ?? onPlaced;
-  if (arContent !== null) {
+  // The cyan GPS markers: in `arContent` when the AR-space correction is
+  // on, and handed to the revisit correction with their pose time when it
+  // is on, so a drift correction re-places them like the tiles.
+  const revisitPlaced = resources.revisitCorrection?.onPlaced;
+  if (arContent !== null || revisitPlaced !== undefined) {
+    const markerGroup = arContent ?? arWorldGroup;
     gpsEventVisualizer.setSceneSource({
       getScene,
-      getArWorldGroup: () => arContent,
+      getArWorldGroup: () => markerGroup,
+      ...(revisitPlaced ? { onFusedPlaced: revisitPlaced } : {}),
     });
     scope.add('GPS marker content group', () =>
       gpsEventVisualizer.setSceneSource(null)
@@ -248,8 +265,8 @@ export function wireArScene({
     });
     // Publish the single live grid so non-visualizer consumers (the COLMAP
     // ZIP contributor, future floor/nav-mesh builders) can read it without a
-    // one-off reference — the provider is the ONLY cross-module handle to
-    // the grid; the teardown clears it back to null LAST (COLMAP plan Q2).
+    // one-off reference - the provider is the ONLY cross-module handle to
+    // the grid; the teardown clears it back to null LAST.
     setOccupancyGrid(stack.grid);
     return () => {
       stack.dispose();
@@ -324,7 +341,8 @@ export function wireArScene({
       setSightingFeeder: (feeder) => {
         resources.qrSightingFeeder = feeder;
       },
-      ...(onPlaced ? { onDebugObjectPlaced: onPlaced } : {}),
+      // The debug cube is re-dated at each sighting: both corrections see it.
+      ...(tilePlaced ? { onDebugObjectPlaced: tilePlaced } : {}),
       ...(onQrCaptureTiming ? { onCaptureTiming: onQrCaptureTiming } : {}),
     });
     return () => {

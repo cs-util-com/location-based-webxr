@@ -13,6 +13,8 @@
  * @vitest-environment jsdom
  */
 
+import { validateLicenseKey } from 'gps-plus-slam-app-framework/core';
+import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 interface MarkerLayer {
@@ -46,9 +48,13 @@ import {
   refPointEntriesToMarkerData,
   wireRefPointMapMarkers,
 } from './ref-point-map-markers';
+import L from 'leaflet';
 import type { RefPointEntry } from '../state/ref-points-slice';
 import type { RecorderStore } from '../state/recorder-store';
 import { VIS_COLORS } from 'gps-plus-slam-app-framework/visualization/vis-colors';
+
+// The display selector reads the library's revisit map (a licensed export).
+validateLicenseKey(COMMUNITY_LICENSE_KEY);
 
 const PRIOR_COLOR = VIS_COLORS.PRIOR_REF_POINT.css;
 const CURRENT_COLOR = VIS_COLORS.CURRENT_REF_POINT.css;
@@ -94,6 +100,17 @@ function createFakeStore(initialEntries: RefPointEntry[]) {
     },
     touchUnrelated() {
       state = { ...state };
+      listeners.forEach((fn) => fn());
+    },
+    /** A new alignment in force (a GPS fix's solve), entries unchanged. */
+    setAlignment(alignmentMatrix: number[]) {
+      state = {
+        ...state,
+        gpsData: {
+          zero: { lat: 49, lon: 8 },
+          gpsEvents: { alignmentMatrix },
+        },
+      } as typeof state;
       listeners.forEach((fn) => fn());
     },
     get listenerCount() {
@@ -172,6 +189,38 @@ describe('wireRefPointMapMarkers', () => {
 
     expect(createdLayers).toHaveLength(1);
     expect(createdLayers[0]!.remove).not.toHaveBeenCalled();
+  });
+
+  // Why: a live mark is shown at the current alignment times its AR pose,
+  // so the dot must follow each new alignment (and drift correction) while
+  // the entries themselves stay the same array.
+  it('re-renders a live mark when the alignment changes, at its new place', () => {
+    const mark = entry('cell-a', 2000, {
+      capturedAt: 1990,
+      position: [3, 0, -4],
+      frame: 0,
+    });
+    const fake = createFakeStore([mark]);
+    wireRefPointMapMarkers(fake.store, {
+      getMap: () => mapStub,
+      getStartTime: () => 1000,
+    });
+    expect(createdLayers).toHaveLength(1);
+
+    fake.setAlignment([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    expect(createdLayers).toHaveLength(2);
+    expect(createdLayers[0]!.remove).toHaveBeenCalledTimes(1);
+    const shifted = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
+    fake.setAlignment(shifted);
+    expect(createdLayers).toHaveLength(3);
+    const lats = vi
+      .mocked(L.marker)
+      .mock.calls.slice(-2)
+      .map((c) => (c[0] as [number, number])[0]);
+    // 10 m further north between the two alignments.
+    expect((lats[1]! - lats[0]!) * 111_195).toBeCloseTo(10, 1);
+    fake.touchUnrelated();
+    expect(createdLayers).toHaveLength(3);
   });
 
   it('re-classifies when the session start time changes (green before start → red after)', () => {

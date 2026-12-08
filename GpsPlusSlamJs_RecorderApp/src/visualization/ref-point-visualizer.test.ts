@@ -115,13 +115,12 @@ describe('RefPointVisualizer', () => {
     });
 
     /**
-     * Why this test matters (D5, 2026-06-16 user feedback): the field tester
-     * "barely saw" the ref-point marker amid the compass + point-cloud cubes.
-     * The decision keeps those cubes ON and instead makes the ref-point marker
-     * the ONLY sphere that grows — to double the `syncGpsAnchoredMeshes`
-     * default radius (0.1 → 0.2) — while the other GPS-anchored debug spheres
-     * halve. Lock the *rendered geometry radius* (not just the opts literal) so
-     * a future refactor of `REF_POINT_OPTS` can't silently drop it.
+     * Why this test matters: the ref-point marker must stay spottable amid
+     * compass and point-cloud cubes, so it grows to double the
+     * `syncGpsAnchoredMeshes` default radius (0.1 -> 0.2) while the other
+     * GPS-anchored debug spheres halve. Lock the *rendered geometry radius*
+     * (not just the opts literal) so a refactor of `REF_POINT_OPTS` cannot
+     * silently drop it.
      */
     it('renders the ref-point marker at the doubled 0.2 m radius so it stays spottable', () => {
       visualizer.setZeroRef({ lat: 48.8566, lon: 2.3522 });
@@ -275,8 +274,7 @@ describe('RefPointVisualizer', () => {
      * the **latest live observation supersedes the historical centroid**
      * (last-occurrence-wins), because the fresh fused fix is the better
      * estimate. This test pins that rule for the same-id-within-one-list
-     * case; without it the behaviour was implicit and untested
-     * (2026-05-29-refpoint-single-sphere-vs-multi-sphere-review.md §3.3).
+     * case; without it the behaviour would be implicit and untested.
      */
     it('renders one sphere at the LAST entry position when entries share an id', async () => {
       const { calcRelativeCoordsInMeters } =
@@ -312,9 +310,8 @@ describe('RefPointVisualizer', () => {
      * across successive `syncRefPoints` calls (the real subscriber path —
      * each store mutation triggers a fresh call). Re-observing a cell
      * moves its existing sphere to the latest position in place; the mesh
-     * instance is preserved (no insert animation re-fires) but its
-     * coordinates track the newest live tap. Pins
-     * 2026-05-29-refpoint-single-sphere-vs-multi-sphere-review.md §3.3.
+     * instance is preserved (no insert animation re-fires) while its
+     * coordinates track the newest live tap.
      */
     it('moves an existing sphere to the latest position on re-observation', async () => {
       const { calcRelativeCoordsInMeters } =

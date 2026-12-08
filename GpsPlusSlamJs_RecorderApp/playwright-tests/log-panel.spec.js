@@ -7,10 +7,8 @@ import { test, expect } from './e2e-test.js';
  * the status area. The session summary's way to the panel is held in
  * session-summary.spec.js.
  *
- * Why this test matters: User feedback Issue #5 requested a way to view
- * detailed logs during field testing to verify everything is working.
- *
- * See docs/2026-01-25-user-feedback.md Issue #5 for context.
+ * Why this test matters: field testing needs a way to view detailed logs
+ * on-device to verify recording and tracking are working.
  */
 
 test.describe('Log Panel', () => {

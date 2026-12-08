@@ -450,13 +450,12 @@ describe('Tracking-quality HUD subscription cleanup', () => {
 
 /**
  * Why these tests matter:
- * Round-3 feedback (2026-07-05): the ref-point view wirers (3D spheres +
- * live-map markers) used to be session-scoped, so a folder import finishing
- * before the first recording filled the store with no view subscribed. They
- * are now AR-scoped and attached again at each new recording
- * (ui/ref-point-view-wiring.ts):
- * wired at Enter AR, disposed before re-wiring on a second entry and on
- * resetMainState, mirroring the tracking-quality subscription lifecycle.
+ * The ref-point view wirers (3D spheres + live-map markers) are AR-scoped and
+ * attached again at each new recording (`ui/ref-point-view-wiring.ts`), rather
+ * than session-scoped, so a folder import finishing before the first recording
+ * is not missed by views that had not subscribed yet: wired at Enter AR,
+ * disposed before re-wiring on a second entry and on resetMainState, mirroring
+ * the tracking-quality subscription lifecycle.
  */
 describe('Ref-point view wiring lifecycle (AR-scoped)', () => {
   beforeEach(() => {

@@ -20,8 +20,7 @@ export function anonymizeHostname(hostname) {
 }
 
 /**
- * Pure fingerprint builder: `host-hash|cpu-slug|logical-cores` (plan §5;
- * hostname hashed since 2026-07-10, followups doc §4).
+ * Pure fingerprint builder: `host-hash|cpu-slug|logical-cores` (hostname hashed).
  * @param {string} hostname
  * @param {string} cpuModel
  * @param {number} cores

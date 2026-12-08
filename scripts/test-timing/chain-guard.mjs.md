@@ -2,7 +2,7 @@
 
 # chain-guard.mjs — stages.mjs ↔ package.json drift detection
 
-- Purpose: after the timing rewiring, the gate is defined in two places — `stages.mjs` (run by `run-gate.mjs`, mirrored by the md rows) and the package.json `&&` chains (`test:core`, `check:all`) developers still run directly. This module detects drift between them; `run-gate.mjs` prints its findings as warnings on every `pnpm test`. Warnings only — the guard never fails the gate (plan §4).
+- Purpose: after the timing rewiring, the gate is defined in two places - `stages.mjs` (run by `run-gate.mjs`, mirrored by the md rows) and the package.json `&&` chains (`test:core`, `check:all`) developers still run directly. This module detects drift between them; `run-gate.mjs` prints its findings as warnings on every `pnpm test`. Warnings only - the guard never fails the gate.
 - Public API:
   - `expandChain(scripts, name, visited?)` → `string[]`: splits a chain script on `&&` and flattens nested `pnpm run <x>` references to leaf script names; raw command members are returned verbatim. Each chain script is expanded at most once per call (`visited` recursion guard), so circular chain references are dropped instead of overflowing the stack — a malformed package.json degrades to warnings, never a crash (PR #518 review finding).
   - `checkChainDrift(scripts, stageNames, chainNames = ['test:core', 'check:all'])` → `string[]` warnings:

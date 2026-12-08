@@ -1,6 +1,5 @@
 /**
- * The recorder's level mode votes on the fused pose (QR near-frontal pose
- * plan §71-§72, b6a): the wiring seams.
+ * The recorder's level mode votes on the fused pose: the wiring seams.
  *
  * Why these tests matter: the fused-vote module is tested on its own
  * (`qr-fused-votes.test.ts`); what can still go wrong is the plumbing. The
@@ -154,8 +153,8 @@ describe('wireQrRecording level mode votes on the fused pose (b6a)', () => {
     expect(fusedVotes.noteLevelSize).toHaveBeenCalledWith('code-a', 0.25);
   });
 
-  // Plan §75 #2: a geo-less level (debug, trigger) never votes, so its code
-  // must not be solved on every detection all session.
+  // A geo-less level (debug, trigger) never votes, so its code must not be
+  // solved on every detection all session.
   it('passes no size for a level without geo', async () => {
     levelGeo.current = false;
     const { config } = wire();
@@ -167,8 +166,8 @@ describe('wireQrRecording level mode votes on the fused pose (b6a)', () => {
     const { config, store } = wire();
     (config.onRawDetection as (r: unknown) => void)(RAW);
     expect(fusedVotes.onRecorded).toHaveBeenCalledWith('code-a');
-    // After the record (plan §75 #3): evaluating first would read a window
-    // without this detection.
+    // After the record: evaluating first would read a window without this
+    // detection.
     expect(store.dispatch.mock.invocationCallOrder[0]!).toBeLessThan(
       fusedVotes.onRecorded.mock.invocationCallOrder[0]!
     );

@@ -7,6 +7,11 @@ and the `RefPointVisualizer`. Subscribes to the recorder-side slice
 `state.refPoints.entries`, which is the single source of truth
 for ref points in the recorder.
 
+The entries are read as shown (`selectRefPointDisplayEntries`,
+`ref-point-display.ts`): a live mark sits at the current alignment times
+its corrected AR pose, so the spheres follow a new alignment or drift
+correction.
+
 ## Public API
 
 - `wireRefPointSubscribers(store, visualizer): () => void`
@@ -20,10 +25,12 @@ for ref points in the recorder.
 - Performs an initial `syncRefPoints` call on attach so existing entries
   render immediately (e.g. imported via the OPFS sidecar fast-path
   before the subscriber attached).
-- Subsequent calls fire **iff** `selectRefPointEntries` returns a new
-  array reference. The memoised selector returns the same reference when
-  `state.refPoints` is unchanged, so unrelated state mutations don't
-  trigger re-renders.
+- Subsequent calls fire **iff** `selectRefPointDisplayEntries` returns a
+  new array reference. It returns the same reference while the entries,
+  the frame count, the alignment, the zero and the stored revisit
+  corrections are unchanged, so unrelated state mutations (every recorded
+  pose) don't trigger re-renders, and a new alignment with the same
+  entries does.
 - The visualizer owns the id-based diff and decides which inserts to
   animate; this wirer just forwards the full selector result.
 - **Zero reference (single source of truth):** the store is the
@@ -45,10 +52,12 @@ for ref points in the recorder.
   selector-result change, no-op when result reference is unchanged,
   null-visualizer no-op, and unsubscribe detaches. Zero-reference reactivity:
   pushes store zero on attach, skips when the store has none, re-pushes on a
-  changed zero, and does not re-push when the zero is unchanged.
+  changed zero, and does not re-push when the zero is unchanged. A live
+  mark is synced again at its new place when only the alignment changes.
 
 ## Related docs
 
 - `recorder-store.ts.md`
 - `ref-points-slice.ts.md`
+- `ref-point-display.ts.md`
 - `ref-point-visualizer.ts.md`

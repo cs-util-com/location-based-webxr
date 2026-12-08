@@ -14,13 +14,13 @@ Visualizes GPS events as 3D markers during recording and replay. Shows three typ
 
 - `GpsEventVisualizer` — class that manages GPS event marker visualization.
 - `GpsEventAccuracy` — optional `{ horizontal?: number; vertical?: number }` hint used by `addGpsEvent` to render the raw-GPS marker as a non-uniform-scaled ellipsoid (replay mode).
-- `GpsMarkerSceneSource` — `{ getScene: () => THREE.Scene | null; getArWorldGroup: () => THREE.Group | null }`: where the visualizer resolves its scene graph from (see `setSceneSource`).
+- `GpsMarkerSceneSource`: `{ getScene: () => THREE.Scene | null; getArWorldGroup: () => THREE.Group | null; onFusedPlaced?: (marker, capturedAt) => void }`: where the visualizer resolves its scene graph from (see `setSceneSource`). `onFusedPlaced` is called after each fused marker is added, with the time its odometry pose was read, only when `addGpsEvent` got a finite `capturedAt`; the RecorderApp registers the marker with its revisit correction there, so a drift correction re-places it (a marker before the correction's last node moves, one after it stays). A throwing hook is logged; the marker stays.
 
 ### GpsEventVisualizer Class
 
 - `setZeroRef(zero: LatLong): void` - record that a GPS origin exists. This is a **readiness gate only**: `addGpsEvent` refuses to add markers until a zero is set. It is **NOT** used for any coordinate math - `gpsCoords` arrive already converted to metres-from-origin by the library reducer (`rawGpsPointToGpsPoint` → `calcRelativeCoordsInMeters`), frozen at record time. Consequently a stale or changed zero on this visualizer can **not** offset existing markers (contrast `RefPointVisualizer`, whose `zeroRef` IS load-bearing for lat/lon → metres conversion).
 - `getZeroRef(): LatLong | null` — return the readiness-gate value (null until set).
-- `addGpsEvent(gpsCoords: [x,y,z], odomPos: [x,y,z], accuracy?: GpsEventAccuracy): void` — add markers for a GPS event.
+- `addGpsEvent(gpsCoords: [x,y,z], odomPos: [x,y,z], accuracy?: GpsEventAccuracy, capturedAt?: number): void`: add markers for a GPS event. `capturedAt` is when the odometry pose was read (capture clock, ms), handed to the scene source's `onFusedPlaced` with the fused marker.
   - When `accuracy` is omitted (recording mode), the yellow raw-GPS marker is a fixed 4 cm sphere at opacity 0.3 (legacy behaviour, all existing call sites unchanged).
   - When **both** `accuracy.horizontal` and `accuracy.vertical` are positive numbers, the yellow marker becomes a unit-sphere scaled to `(h, v, h)` metres at opacity 0.13 with `renderOrder = -1` so cyan/red markers stay visible inside it.
   - Half-populated, non-positive, non-finite (`NaN`/`Infinity`), or explicit `null` accuracy falls back to the legacy fixed sphere (defensive — same policy as `preview-map.ts`). `Infinity` is rejected explicitly because scaling a mesh by `Infinity` corrupts its world matrix and can crash rendering. `null` is rejected via a `== null` guard because — although the parameter type forbids it — a non-TS caller (or a nullable API response) could pass it, and destructuring `null` would throw a `TypeError`.

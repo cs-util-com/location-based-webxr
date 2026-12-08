@@ -95,7 +95,7 @@ export function createRefPointHandlers(
   // --- State ---
   // Only markRefPointInProgress remains as closure state (transient concurrency guard).
   // Ref-point entries live in the `refPoints` slice (the single source of
-  // truth after 5.7a-3 Option C of the 2026-05-27 slice-collapse plan).
+  // truth).
   let markRefPointInProgress = false;
 
   /** Per-H3-cell cooldown to prevent accidental duplicate re-observations (Aachen audit Issue 3). */
@@ -110,8 +110,7 @@ export function createRefPointHandlers(
    * below is subject to. Missing slice ⇒ false, exactly like the gate, so
    * this predicts whether a dispatched action would reach the recording's
    * `actions/`. The stop window counts as ended: the zip is being exported
-   * while the flag is still true, so a dispatch there can miss it
-   * (DEC-AFK24-6; follow-up 2026-09-24-1130).
+   * while the flag is still true, so a dispatch there can miss it.
    */
   function isRecordingActive(): boolean {
     return isRecordingActiveNow(
@@ -163,6 +162,11 @@ export function createRefPointHandlers(
     return obs;
   }
 
+  /** The odometry frame moves the `refPoints` slice has seen so far. */
+  function currentFrameMoves(): number {
+    return deps.getStore().getState().refPoints.frameMoves ?? 0;
+  }
+
   function dispatchRefPointAction(
     refPointId: string,
     refPointName: string,
@@ -170,6 +174,8 @@ export function createRefPointHandlers(
     odomRotation: Quaternion,
     gpsPoint: GpsPoint,
     timestamp: number,
+    capturedAt: number,
+    poseFrame: number,
     fusedGpsPoint:
       { latitude: number; longitude: number; altitude?: number } | undefined
   ): void {
@@ -183,12 +189,11 @@ export function createRefPointHandlers(
       ...rawGpsPoint
     } = gpsPoint;
 
-    // Single source of truth: the flat `refPoints` slice. Step 5.7 of
-    // the 2026-05-27 slice-collapse plan dropped the parallel
-    // `gpsData/markReferencePoint` dispatch; the library no longer
-    // tracks ref points. Carries the fused lat/lon (+altitude) snapshot
-    // in `RawGpsPoint` shape when an alignment matrix was in effect at
-    // mark-time, and the user/imported display name when known.
+    // Single source of truth: the flat `refPoints` slice (the library no
+    // longer tracks ref points in a parallel `gpsData/markReferencePoint`
+    // dispatch). Carries the fused lat/lon (+altitude) snapshot in
+    // `RawGpsPoint` shape when an alignment matrix was in effect at mark-time,
+    // and the user/imported display name when known.
     const fusedRaw: RawGpsPoint | undefined = fusedGpsPoint
       ? {
           ...rawGpsPoint,
@@ -198,14 +203,14 @@ export function createRefPointHandlers(
         }
       : undefined;
     // The raw WebXR AR pose (`odomPosition`/`odomRotation`) is the
-    // load-bearing input the investigation harness needs to recompute
-    // alignment from scratch for parameter sweeps. Without it, every new
-    // recording is silently useless for sweeps. See
-    // 2026-05-29-investigation-harness-refpoint-source-migration-plan.md §E.
+    // load-bearing input needed to recompute alignment from scratch for
+    // parameter sweeps. Without it, a recording cannot be used for sweeps.
     deps.getStore().dispatch(
       addRefPointEntry({
         id: refPointId,
         timestamp,
+        capturedAt,
+        frameMovesSincePose: currentFrameMoves() - poseFrame,
         name: refPointName,
         rawGpsPoint,
         position: odomPosition,
@@ -273,6 +278,12 @@ export function createRefPointHandlers(
       }
 
       const { arPose, lastGpsPoint } = validated;
+      // When the pose was read: the XR frame's time, else now, before the
+      // picker below is awaited. A drift correction places the point by it.
+      const capturedAt = arPose.capturedAt ?? Date.now();
+      // The odometry frame the pose belongs to, read with it: a frame move
+      // while the picker is open must not stamp the pose with the new frame.
+      const poseFrame = currentFrameMoves();
 
       // Compute H3 index for the current GPS position
       const currentH3 = gpsToH3(lastGpsPoint.latitude, lastGpsPoint.longitude);
@@ -366,12 +377,10 @@ export function createRefPointHandlers(
       }
 
       // The recording can end while this flow awaits (the new-point picker
-      // can stay open across Stop or a system session end) — root cause of
-      // the 2026-07-11 zip-1 lost "A3" action (indoor-loop enablement,
-      // implementation summary §3.5): the persistence middleware drops
-      // post-stop dispatches, so the action can never reach the recording,
-      // while the OPFS write below still succeeds and the toast claimed
-      // plain success. Skip the dead dispatch, keep the durable
+      // can stay open across Stop or a system session end): the persistence
+      // middleware drops post-stop dispatches, so the action can never reach
+      // the recording, while the OPFS write below still succeeds and the toast
+      // would claim plain success. Skip the dead dispatch, keep the durable
       // scenario-level observation, and tell the truth in the toast.
       const recordingActive = isRecordingActive();
       if (recordingActive) {
@@ -382,6 +391,8 @@ export function createRefPointHandlers(
           odomRotation,
           lastGpsPoint,
           timestamp,
+          capturedAt,
+          poseFrame,
           fusedGpsPoint
         );
       } else {
@@ -395,11 +406,11 @@ export function createRefPointHandlers(
       // Persist to disk
       let persistOk = true;
       if (scenarioHandle) {
-        // In-progress feedback for the new-ref-point path (D4/F4-B, 2026-06-16
-        // user feedback): the picker has closed and the durable OPFS write is
-        // now awaited, so surface a transient "Saving…" toast that the final
-        // confirmation / error toast then replaces. The re-observe path stays a
-        // quiet single tap (its result toast fires below).
+        // In-progress confirmation for the new-ref-point path: the picker has
+        // closed and the durable OPFS write is now awaited, so surface a
+        // transient "Saving…" toast that the final confirmation / error toast
+        // then replaces. The re-observe path stays a quiet single tap (its
+        // result toast fires below).
         if (isNewPoint) {
           showToast(`Saving "${refPointName}"…`, { severity: 'info' });
         }

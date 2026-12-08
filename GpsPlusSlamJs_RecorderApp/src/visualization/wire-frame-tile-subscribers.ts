@@ -7,10 +7,8 @@
  * frames, decodes the blob into a `THREE.Texture` via the injected
  * `decodeTexture`, and hands it to `visualizer.addTile`.
  *
- * Per Step 3 of the 2026-05-27 slice-collapse plan the data source is
- * the framework's memoized `selectFrameTilesInWebXR` selector over
- * `state.gpsData.odometryPath.points`, not the legacy `framesInScene`
- * slice (which is a dead mirror to be removed in Step 5).
+ * The data source is the framework's memoized `selectFrameTilesInWebXR`
+ * selector over `state.gpsData.odometryPath.points`.
  *
  * The recorder records every session in one store and resets it between
  * them; the wirer follows the recording counter (`followRecordings`), so

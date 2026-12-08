@@ -123,6 +123,24 @@ export interface QrDebugController {
   dispose(): void;
 }
 
+/** The values a view draws, in a fixed order (a missing size or time as NaN). */
+function drawnValues(
+  placement: DerivedQrPlacement,
+  capturedAt: number | undefined
+): number[] {
+  return [
+    ...placement.pose.position,
+    ...placement.pose.rotation,
+    placement.sizeM ?? Number.NaN,
+    capturedAt ?? Number.NaN,
+  ];
+}
+
+/** Equal element by element, a NaN equal to a NaN. */
+function sameValues(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+}
+
 export function createQrDebugController(
   deps: QrDebugControllerDeps
 ): QrDebugController {
@@ -150,14 +168,23 @@ export function createQrDebugController(
   const deriver = deps.deriver ?? createIncrementalQrPlacement(deriveDeps);
 
   const views = new Map<string, QrDebugView>();
+  /**
+   * What each view last drew (pose, size, time). The same values are not
+   * drawn again: a rewrite restores the raw pose and re-dates it, which
+   * would undo a drift correction frozen onto the objects by a frame move
+   * since. Compared by value, since the deriver can hand out a fresh but
+   * equal placement (a newest observation whose depth never resolves is
+   * solved again on every call).
+   */
+  const drawn = new Map<string, readonly number[]>();
   let lastSample: DepthSample | null = null;
   /** Newest reported detection timestamp per marker — the once-per-detection gate. */
   const lastReported = new Map<string, number>();
 
-  // F-8 (2026-07-10 quality review): `selectQrRawObservations` rebuilds an
-  // O(history) array per marker per rAF tick. The qrDetected slice is
-  // immutable-append, so a marker's `detections` reference is a sound cache
-  // key — reuse the mapped observations while it is unchanged.
+  // `selectQrRawObservations` rebuilds an O(history) array per marker per rAF
+  // tick. The qrDetected slice is immutable-append, so a marker's `detections`
+  // reference is a sound cache key: reuse the mapped observations while it is
+  // unchanged.
   const observationCache = new Map<
     string,
     { detections: unknown; observations: ReturnType<typeof selectObservations> }
@@ -197,6 +224,7 @@ export function createQrDebugController(
       if (!(text in markers)) {
         views.get(text)!.dispose();
         views.delete(text);
+        drawn.delete(text);
         deriver.reset(text);
         observationCache.delete(text);
       }
@@ -228,6 +256,10 @@ export function createQrDebugController(
         view = createView(parent);
         views.set(text, view);
       }
+      const values = drawnValues(placement, newest);
+      const last = drawn.get(text);
+      if (last !== undefined && sameValues(last, values)) continue;
+      drawn.set(text, values);
       // The pose is solved from the newest observation, so its capture time
       // dates the pose (the correction re-dates the rewritten objects).
       view.update(placement.pose, placement.sizeM, newest);
@@ -239,6 +271,7 @@ export function createQrDebugController(
     dispose(): void {
       for (const view of views.values()) view.dispose();
       views.clear();
+      drawn.clear();
       observationCache.clear();
       lastReported.clear();
       resolver.reset();

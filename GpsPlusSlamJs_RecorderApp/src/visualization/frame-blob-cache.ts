@@ -2,13 +2,9 @@
  * `FrameBlobCache` — an LRU, byte-capped cache for captured frame JPEG
  * blobs held in memory during a live recording session.
  *
- * Background — Step 7 of the
- * the collapse refpoint and frame slices plan
- * and review §E: `main.ts` previously kept every captured frame blob in
- * a plain `Map` that was only emptied on `resetMainState`. Long outdoor
- * sessions accumulated all JPEG bytes in RAM. This cache bounds that
- * growth by evicting the least-recently-used entries once a configurable
- * byte cap is exceeded.
+ * Long outdoor sessions would accumulate every captured JPEG in RAM in an
+ * unbounded map. This cache bounds that growth by evicting the
+ * least-recently-used entries once a configurable byte cap is exceeded.
  *
  * Eviction is safe for the frame-tile pipeline because the wirer
  * processes frames tail-first and never re-reads a blob once its tile is

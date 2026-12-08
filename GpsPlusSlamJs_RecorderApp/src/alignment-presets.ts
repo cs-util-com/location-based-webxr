@@ -1,6 +1,5 @@
 /**
- * The alignment presets the in-recording settings wheel switches between
- * (2026-09-02, rotation-first search plan D8/M3/M5).
+ * The alignment presets the in-recording settings wheel switches between.
  *
  * Each preset is a whole candidate config in the library's PUBLIC override
  * names, applied through `setAlignmentOverrides` - one dispatch replaces the
@@ -13,23 +12,20 @@
  * fixes count less). Shipped 250 is the short end of the searched range;
  * recency 100 and 25 are flatter penalties, i.e. longer memory; "no recency"
  * weighs every fix the same and is the longest of all. The labels say the
- * direction because the first draft had it inverted (owner question,
- * 2026-09-02 22:20).
+ * direction because the first draft had it inverted.
  *
- * WHERE THE NUMBERS COME FROM. The first three candidates are the
- * rotation-first scorecard's non-dominated set (private repo, findings F3,
- * 2026-09-01): each beat the shipped config on every rotation axis at equal
- * position within noise. The full search (stage 2, 2026-09-02, findings G3)
- * confirmed the first two as its only survivors and added the FIELD-JUDGEMENT
- * block: rows that are calmer within a walk than anything surviving, and that
- * failed the search's cross-session guardrail by the amount in their label
- * (two walks of the same street agree that much less about where distant
- * content points than under shipped, on one building). Read together the
- * table is monotone: the longer the memory, the calmer the yaw within a walk
- * and the more two walks disagree, because a long-memory solve keeps its
- * earlier fixes as ballast. Whether that trade is worth it is exactly what the
- * wheel exists to let the owner see. Nothing here is a promotion - the shipped
- * config stays the default.
+ * WHERE THE NUMBERS COME FROM. The first three candidates beat the shipped
+ * config on every rotation axis at equal position within noise in an offline
+ * sweep. A wider search confirmed the first two as its only survivors and
+ * added the FIELD-JUDGEMENT block: rows that are calmer within a walk than
+ * anything surviving, and that failed the search's cross-session guardrail by
+ * the amount in their label (two walks of the same street agree that much less
+ * about where distant content points than under shipped, on one building).
+ * Read together the table is monotone: the longer the memory, the calmer the
+ * yaw within a walk and the more two walks disagree, because a long-memory
+ * solve keeps its earlier fixes as ballast. Whether that trade is worth it is
+ * exactly what the wheel exists to judge in the field. Nothing here is a
+ * promotion - the shipped config stays the default.
  */
 
 import type { AlignmentOverrides } from 'gps-plus-slam-app-framework/state';
@@ -104,8 +100,8 @@ export const ALIGNMENT_PRESETS: readonly AlignmentPreset[] = [
   // The robust-solver arm: its calmest stage-1 cell (rotSS 0.205 against
   // shipped 0.197 on the 91-recording subset, inside noise; never among the
   // 30 calmest, so it did not reach stage 2). Here so the wheel's heading-penalty box has a
-  // preset that makes it act - the compass-guided variant the owner asked for
-  // regardless of the offline score (plan D6).
+  // preset that makes it act - a compass-guided variant kept for field checks
+  // regardless of the offline score.
   {
     id: 'f50-robust-exp1',
     label: 'recency 50, robust solver, accuracy 1 (enables heading penalty)',

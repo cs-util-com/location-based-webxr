@@ -3,11 +3,8 @@
 ## Purpose
 
 Recorder-side `ZipExportContributor` that derives a COLMAP `sparse/0/` model
-from the live recording state and writes it into the exported ZIP. The
-integration seam tying together Iter 1 (conversions), Iter 2 (serializers) and
-Iter 2.5 (grid accessor). See
-the colmap export plan
-Iter 3.
+from the live recording state and writes it into the exported ZIP, tying
+together conversions, serializers and the shared occupancy-grid accessor.
 
 ## Public API
 
@@ -61,9 +58,8 @@ Iter 3.
 - **Confidence floor:** only cells observed `≥ getMinConfidence()` times are
   exported (`getOccupiedCells(minConfidence)`). This is the same
   `occupancy.minConfidence` lever the voxel view uses, applied here so
-  single-frame depth noise — in particular **behind-surface** phantoms that
-  free-space carving can never clear — is kept out of the reconstruction. See
-  the occupancy grid behind surface noise plan.
+  single-frame depth noise - in particular **behind-surface** phantoms that
+  free-space carving can never clear - is kept out of the reconstruction.
 - **World frame:** points are run through `webxrToColmapWorldPoint` (the
   `G = diag(1,−1,−1)` world basis change — negate Y,Z) before `points3D`, the
   SAME `G` folded into the camera extrinsics by `webxrToColmapPose`. This flips

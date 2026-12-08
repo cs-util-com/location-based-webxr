@@ -34,7 +34,7 @@ code outside `main.ts` can create and tear them down.
     while it is on; `main.ts` hands it each captured image and depth sample.
 - `QrFrameSink` - the frame-consuming surface both QR controllers share:
   `offerFrame(frame: CapturedCameraFrame)` (pixels paired with their capture
-  pose and time by the framework, QR perf plan 2026-09-23 M4) and `reset()`.
+  pose and time by the framework) and `reset()`.
 - `createArSessionResources(): ArSessionResources` — a record with every slot
   `null`. No error modes; it is a plain object literal.
 

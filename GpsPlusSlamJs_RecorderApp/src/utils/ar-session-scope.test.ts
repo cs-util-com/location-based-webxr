@@ -2,13 +2,12 @@
  * Tests for ar-session-scope — the disposer registry that owns teardown of
  * AR-session-scoped resources in main.ts.
  *
- * Why these tests matter: main.ts used to hand-maintain every resource's
- * teardown in up to four places (declaration, dispose-first guard,
- * creation, resetMainState), and the enter/reset symmetry drifted more
- * than once (see the 2026-07-11 lifecycle-scope plan doc). The registry
- * makes teardown a single registration at the creation site — these tests
- * pin the semantics main.ts relies on: reverse-order disposal, one-shot
- * disposers, error isolation, and wire()'s gate/warn/auto-register shape.
+ * Why these tests matter: keeping every resource's teardown in multiple places
+ * (declaration, dispose-first guard, creation, resetMainState) lets enter and
+ * reset symmetry drift. The registry makes teardown a single registration at
+ * the creation site: these tests pin the semantics main.ts relies on
+ * (reverse-order disposal, one-shot disposers, error isolation, and wire()'s
+ * gate/warn/auto-register shape).
  */
 
 import { describe, it, expect, vi } from 'vitest';
