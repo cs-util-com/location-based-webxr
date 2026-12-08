@@ -18,9 +18,9 @@ import {
  * with, and proper flow is critical for a good user experience.
  */
 
-// D6 item 3 (2026-06-16 user feedback): the scenario/session controls now live
-// in a collapsed <details id="scenario-section">. Open it so the <select> is
-// actionable for tests that interact with the dropdown.
+// The scenario/session controls live in a collapsed
+// <details id="scenario-section">. Open it so the <select> is actionable for
+// tests that interact with the dropdown.
 async function expandScenarioSection(page) {
   await page.evaluate(() => {
     const section = document.getElementById('scenario-section');
@@ -72,10 +72,9 @@ test.describe('Setup Modal Flow', () => {
       expect(text).not.toBe('');
     });
 
-    // D6 item 1 (2026-06-16 user feedback): the Required Permissions section is
-    // the upfront action on the setup screen — it must render ABOVE the storage,
-    // scenario and notes blocks (it used to be the last block). Codifies the
-    // structural reorder so it can't silently regress.
+    // The Required Permissions section is the upfront action on the setup
+    // screen: it must render ABOVE the storage, scenario and notes blocks.
+    // Codifies this ordering so it cannot silently regress.
     await test.step('permissions render above storage', async () => {
       const permSection = page.locator('#permission-section');
       const storageSetup = page.locator('#storage-setup');
@@ -95,9 +94,9 @@ test.describe('Setup Modal Flow', () => {
       await expect(enterButton).toContainText('Enter AR');
     });
 
-    // D6 item 3 (2026-06-16 user feedback): the scenario/session controls are
-    // tucked into a self-contained <details> that is COLLAPSED by default so the
-    // first viewport shows the real actions, not advanced grouping config.
+    // The scenario/session controls are tucked into a self-contained <details>
+    // that is COLLAPSED by default so the first viewport shows the primary
+    // actions, not advanced grouping config.
     await test.step('the scenario section starts collapsed', async () => {
       const section = page.locator('#scenario-section');
       await expect(section).toBeVisible(); // the <summary> chevron is shown
@@ -108,10 +107,9 @@ test.describe('Setup Modal Flow', () => {
       await expect(page.locator('#scenario-select')).toBeHidden();
     });
 
-    // D2 (2026-06-19 round-2 feedback): session notes is an optional,
-    // session-level field, so it now lives INSIDE the collapsed scenario/session
-    // <details> — hidden by default, revealed only when the user expands the
-    // section.
+    // Session notes is an optional, session-level field, so it lives INSIDE
+    // the collapsed scenario/session <details>: hidden by default, revealed
+    // only when the user expands the section.
     await test.step('expanding reveals the dropdown and the session notes', async () => {
       const notes = page.locator('#session-notes');
       // Inside the collapsed <details> → not visible on first paint.
@@ -141,10 +139,10 @@ test.describe('Setup Modal Flow', () => {
   test('the storage steps: the blocker said once, the folder step optional, its progress bar, and a click that cannot crash @pr', async ({
     page,
   }) => {
-    // D6 item 8 (2026-06-16 user feedback): the "choose a save location" blocker
-    // is stated ONCE, on the disabled Enter AR button's hint — NOT duplicated in
-    // #save-status. So #save-status starts empty (it is a pure path-status line)
-    // and the single authoritative blocker lives in #enter-ar-hint.
+    // The "choose a save location" blocker is stated ONCE, on the disabled
+    // Enter AR button's hint - NOT duplicated in #save-status. So #save-status
+    // starts empty (a pure path-status line) and the single authoritative
+    // blocker lives in #enter-ar-hint.
     await test.step('the save-location blocker is on the Enter AR hint only', async () => {
       await expect(page.locator('#folder-status')).toContainText(
         'No folder selected'
@@ -169,12 +167,11 @@ test.describe('Setup Modal Flow', () => {
       await expect(openFolderBtn).toBeHidden(); // collapsed by default
     });
 
-    // D2 (2026-07-05 folder-import feedback): the eager ref-point indexing pass
-    // drives a determinate progress bar (+ text label) inside the folder-import
-    // section. Playwright cannot exercise the real File System Access API, so
-    // the bar states are driven via the same testHooks the app wires
-    // (setFolderImportProgress) — asserting the transitional AND the durable
-    // end state per the CLAUDE.md async-UX rule.
+    // The eager ref-point indexing pass drives a determinate progress bar (+
+    // text label) inside the folder-import section. Playwright cannot exercise
+    // the real File System Access API, so the bar states are driven via the
+    // same testHooks the app wires (setFolderImportProgress), asserting both
+    // the transitional and the durable end state.
     await test.step('the progress bar shows in-progress and durable end states', async () => {
       const progress = page.getByTestId('folder-import-progress');
       // Hidden while idle.
@@ -273,12 +270,10 @@ test.describe('Scenario Dropdown Interaction', () => {
   });
 });
 
-// D4 (2026-06-19 round-2 feedback, Finding 4): the setup modal splits into a
-// scrollable content area (#setup-scroll) + a pinned CTA footer, so the primary
-// action (Enter AR) stays visible without scrolling — users were missing it
-// below the fold on short screens. These assert the structural/transitional
-// contract per the UI-feedback rule; the dominant-CTA *styling* is a visual
-// concern checked on-device.
+// The setup modal splits into a scrollable content area (#setup-scroll) + a
+// pinned CTA footer, so the primary action (Enter AR) stays visible without
+// scrolling on short screens. These assert the structural/transitional
+// contract; the dominant-CTA styling is a visual concern checked on-device.
 test.describe('Pinned Enter AR footer', () => {
   test('Enter AR and its hint stay in the pinned footer, in the viewport on a short screen @pr', async ({
     page,

@@ -6,9 +6,6 @@ Recorder-side `RefPointVisualizer` that renders the flat `refPoints` slice
 entries through the pure-function `syncGpsAnchoredMeshes` reconciler via the
 single `syncRefPoints` pipeline. Holds one `Map<id, THREE.Mesh>` between
 calls plus the `zeroRef` and the cached `lastRefPoints`; no other state.
-(The legacy two-colour prior/current API was removed 2026-07-10,
-quality-review D-1, completing Step 5 of the 2026-05-27 slice-collapse plan —
-production had used only `setZeroRef` + `syncRefPoints`.)
 
 ## Public API
 
@@ -19,9 +16,9 @@ production had used only `setZeroRef` + `syncRefPoints`.)
     as the zero reference arrives instead of waiting for the next store
     mutation. This makes the visualizer self-healing rather than
     dependent on subscriber ordering.
-  - **`syncRefPoints(entries: readonly RefPointEntry[])`** — unified
+  - **`syncRefPoints(entries: readonly RefPointEntry[])`** - unified
     entry point for the recorder's flat `selectRefPointEntries`
-    selector (Step 5.3 of the 2026-05-27 slice-collapse plan). Reads
+    selector. Reads
     `id` plus `gpsPoint ?? rawGpsPoint` (latitude/longitude/altitude)
     per entry; the fused snapshot is preferred when present, otherwise
     the raw GPS sample is used. Renders all entries in a single colour

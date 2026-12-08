@@ -500,7 +500,7 @@ body {
   pointer-events: auto;
 }
 
-/* --- Emoji-as-icon normalization [VISUAL] (D6 item 6, 2026-06-16 feedback) ---
+/* --- Emoji-as-icon normalization [VISUAL] ---
    Emoji are deliberately kept as iconography in the setup/permission UI (no
    icon-font dependency, fits the no-build workflow). Their intrinsic glyph size
    and baseline vary across devices/Android versions, which reads as a prototype.
@@ -527,7 +527,7 @@ body {
   background: #00ffff;
 }
 
-/* --- Range sliders in scrollable panels [BEHAVIORAL] (2026-07-27 feedback) ---
+/* --- Range sliders in scrollable panels [BEHAVIORAL] ---
    The settings panel scrolls vertically and its full-width sliders sit right
    under the swiping finger. `pan-y` tells the browser that vertical panning
    belongs to the scroll container, so a downward swipe scrolls (and the slider

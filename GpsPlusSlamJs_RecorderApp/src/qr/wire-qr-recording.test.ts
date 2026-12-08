@@ -263,8 +263,8 @@ describe('wireQrRecording', () => {
     // points pin the alignment centroid to the poster - and this alignment is
     // what `qr-anchor-mint` mints every OTHER code against, so the pinned
     // centroid propagates one code's error into every new `qr/<id>.json`.
-    // The TourViewer capped this in its own M4 review; the recorder wired the
-    // same controller with no cap at all.
+    // TourViewer caps the same controller; the recorder must cap it too so one
+    // code cannot pin the alignment centroid.
     const store = makeStore(null, { lat: 50.1, lon: 8.2 });
     const ref = store;
     wireQrRecording({
@@ -332,12 +332,11 @@ describe('wireQrRecording', () => {
   });
 
   it('lets the frame stamp the record and the frame source own the cadence', () => {
-    // Why this test matters: since QR perf plan M4 the record's timestamp is the
-    // FRAME's epoch capture time (performance.timeOrigin + xrTime, the depth
-    // stream's clock - see captured-camera-frame.test.ts), which is what the
-    // as-of size join keys on. A clock override on the producer would only
-    // drive its scheduler, which never throttles at minIntervalMs 0, so none is
-    // passed (M4 review finding 7).
+    // Why this test matters: the record's timestamp is the FRAME's epoch
+    // capture time (performance.timeOrigin + xrTime, the depth stream's clock -
+    // see captured-camera-frame.test.ts), which is what the as-of size join
+    // keys on. A clock override on the producer would only drive its scheduler,
+    // which never throttles at minIntervalMs 0, so none is passed.
     const ref = makeStore();
     wireQrRecording({
       store: ref as never,
@@ -370,9 +369,9 @@ describe('wireQrRecording', () => {
   });
 
   /**
-   * Why this test matters (QR perf plan 2026-09-23, M3): while the producer is
-   * still detecting, a captured frame would be read back from the GPU, copied
-   * and dropped. The capture veto must follow the producer's busy state.
+   * Why this test matters: while the producer is still detecting, a captured
+   * frame would be read back from the GPU, copied and dropped. The capture
+   * veto must follow the producer's busy state.
    */
   it('vetoes captures while the RAW producer is busy', () => {
     const ref = makeStore();
@@ -409,12 +408,12 @@ describe('wireQrRecording', () => {
   });
 
   it('leaves the camera pose to each captured frame; projection still comes from the depth sample', () => {
-    // Why this test matters (QR perf plan 2026-09-23, M4): the pose a detection
-    // is solved against must be the camera pose of the frame its pixels came
-    // from. The framework now pairs every captured frame with that pose, so the
-    // Recorder must NOT hand the producer a "pose now" reader (the old Option A
-    // read happened after the async decode and trailed the pixels). The
-    // projection is per-session and still comes from the depth sample.
+    // Why this test matters: the pose a detection is solved against must be
+    // the camera pose of the frame its pixels came from. The framework pairs
+    // every captured frame with that pose, so the Recorder must NOT hand the
+    // producer a "pose now" reader (reading after the async decode trails the
+    // pixels). The projection is per-session and still comes from the depth
+    // sample.
     const sample = {
       timestamp: 5,
       cameraPos: [1, 2, 3],
@@ -496,10 +495,10 @@ describe('wireQrRecording', () => {
   });
 
   /**
-   * Why this test matters (QR perf plan 2026-09-23, M3 review finding 6): the
-   * capture veto pauses camera frames while a detect - in level mode a level
-   * fetch of up to 15 s - is in flight, and the HUD's QR row used to refresh
-   * only per camera frame. A recorded detection is a STORE change, so the row
+   * Why this test matters: the capture veto pauses camera frames while a
+   * detect - in level mode a level fetch of up to 15 s - is in flight, and
+   * refreshing the HUD's QR row only per camera frame would miss updates
+   * during that window. A recorded detection is a STORE change, so the row
    * must follow the store (coalesced per animation frame) instead.
    */
   it('refreshes the QR state on store changes, once per animation frame', () => {
@@ -764,10 +763,10 @@ describe('wireQrRecording — the level-consuming callbacks', () => {
     );
   });
 
-  // Why this test matters (QR near-frontal pose plan §60, b4b-2): the fused
-  // window ignores a native-order frame of a code whose order is known, but
-  // a replay can apply that rule only if the recording kept each
-  // detection's order source. Old recordings cannot be backfilled.
+  // Why this test matters: the fused window ignores a native-order frame of a
+  // code whose order is known, and a replay can apply that rule only if the
+  // recording kept each detection's order source. Old recordings cannot be
+  // backfilled.
   it('keeps the corner-order source in the recorded observation', () => {
     const { store, config } = wireWithLevels(depthSample);
     const onRawDetection = config.onRawDetection as (e: unknown) => void;
@@ -931,9 +930,8 @@ describe('wireQrRecording — level mode seams', () => {
   });
 });
 
-// Two seams the M-B…M-G review found built but not proven wired. Both are
-// one-line delegations, which is exactly why nothing noticed: the code reads
-// as obviously correct and does nothing until something calls it.
+// Two one-line delegations that make the level path work; each must be proven
+// wired because a missing delegation silently breaks caching or minting.
 describe('wireQrRecording — the delegations that make the level path work', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1034,8 +1032,8 @@ describe('wireQrRecording — teardown in level-consuming mode', () => {
     // awaiting its level fetch (a network round trip) must not dispatch
     // detections or UNGATED votes into whatever store is current after the
     // AR session ended. reset() cannot stop it - the pending decode sets its
-    // lock state again afterwards; dispose() can (QR near-frontal pose plan
-    // §61). stopCameraFrameCapture() stops new frames only.
+    // lock state again afterwards; dispose() can. stopCameraFrameCapture()
+    // stops new frames only.
     const ref = makeStore();
     const dispose = wireQrRecording({
       store: ref as never,

@@ -154,10 +154,10 @@ export function createQrDebugController(
   /** Newest reported detection timestamp per marker — the once-per-detection gate. */
   const lastReported = new Map<string, number>();
 
-  // F-8 (2026-07-10 quality review): `selectQrRawObservations` rebuilds an
-  // O(history) array per marker per rAF tick. The qrDetected slice is
-  // immutable-append, so a marker's `detections` reference is a sound cache
-  // key — reuse the mapped observations while it is unchanged.
+  // `selectQrRawObservations` rebuilds an O(history) array per marker per rAF
+  // tick. The qrDetected slice is immutable-append, so a marker's `detections`
+  // reference is a sound cache key: reuse the mapped observations while it is
+  // unchanged.
   const observationCache = new Map<
     string,
     { detections: unknown; observations: ReturnType<typeof selectObservations> }

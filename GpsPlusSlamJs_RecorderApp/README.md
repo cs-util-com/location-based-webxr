@@ -306,8 +306,6 @@ When `isWebXRSupported()` returns `false` (desktop browsers **and iOS**, where b
 
 To avoid leaving mobile users confused about why recording is unavailable, a prominent **unsupported-platform notice** (`#unsupported-platform-notice`, revealed by `showUnsupportedPlatformNotice()`) explains the cause (the browser lacks the AR camera tracking the recorder needs - notably iOS) and the fix (open the app in **Chrome on Android** with ARCore), while making clear that replay still works on the current device. **Recording is supported only on Chromium-based browsers on Android with WebXR `immersive-ar` (ARCore).**
 
-For the full design investigation, code analysis, and alternatives considered, see the replay mode notes.
-
 ### Design Decisions
 
 | Area                | Decision                                                    | Key Detail                                                                                                      |

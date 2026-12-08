@@ -1,7 +1,7 @@
 /**
  * The recorder's sun check: the HUD
  * line, the safety reminder, the Mark button with its in-progress state, and
- * the last three results, over the framework's `startSunCheck` controller.
+ * a 3-item result history, over the framework's `startSunCheck` controller.
  *
  * The toggle is the debug wheel's; the check itself needs a live AR scene,
  * so it runs only while the toggle is on AND the UI is attached (between
@@ -54,7 +54,7 @@ export interface SunCheckUi {
   dispose(): void;
 }
 
-/** The first-enable note (owner default Q11; plan §4.3). */
+/** The first-enable safety note. */
 export const SUN_SAFETY_NOTE =
   'Never look at the sun directly or through any optics. Compare on the ' +
   'screen only. Hold the phone at eye height between your eyes and the sun, ' +
@@ -67,8 +67,8 @@ const HISTORY_LENGTH = 3;
 /** Below this an error reads "on true" rather than inventing a side. */
 const ON_TRUE_DEG = 0.05;
 /**
- * Below this apparent elevation refraction dominates the error budget (plan
- * §5, owner default Q5/Q6: the useful window starts at 5°): a warning.
+ * Below this apparent elevation refraction dominates the error budget (the
+ * useful window starts at 5°), so the result carries a warning.
  */
 const LOW_SUN_DEG = 5;
 
@@ -200,7 +200,7 @@ export function createSunCheckUi(deps: SunCheckUiDeps): SunCheckUi {
   const panel = document.createElement('div');
   panel.id = 'sun-check';
   // Bottom of the screen: instructions at the top edge would pull the gaze
-  // up toward the sun (plan §4.3).
+  // up toward the sun.
   panel.className =
     'fixed left-2 right-2 bottom-40 z-[60] rounded-xl bg-black/75 text-white text-xs p-2 space-y-1';
   const status = document.createElement('div');

@@ -112,10 +112,10 @@
 
       <!-- Controls Overlay -->
       <div id="controls">
-        <!-- Ref-point proximity hint (D3, 2026-06-16 user feedback,        -->
-        <!-- Finding 3): makes the "📍 Capture '<name>'" relabel read as a  -->
-        <!-- location confirmation. Hidden until near a known point;        -->
-        <!-- populated by updateRefPointHint() on each GPS update.          -->
+        <!-- Ref-point proximity hint: makes the "📍 Capture '<name>'"      -->
+        <!-- relabel read as a location confirmation. Hidden until near a  -->
+        <!-- known point; populated by updateRefPointHint() on each GPS    -->
+        <!-- update.                                                       -->
         <div
           id="ref-point-hint"
           role="status"
@@ -309,7 +309,7 @@
         </div>
       </div>
 
-      <!-- Color legend for replay 3D view (Issue 2, 2026-03-21 feedback) -->
+      <!-- Color legend for replay 3D view -->
       <div
         id="replay-legend"
         class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 bg-black/60 rounded-lg px-3 py-1.5 flex gap-4 text-xs text-white"
@@ -401,7 +401,7 @@
               </div>
               <div class="text-xs text-gray-400">Failed Writes</div>
             </div>
-            <!-- ZIP Stats (Issue #3, 2026-02-06 user feedback) -->
+            <!-- ZIP Stats -->
             <div class="bg-gray-700/50 rounded-lg p-3 text-center">
               <div
                 class="text-2xl font-bold text-orange-400"
@@ -445,7 +445,7 @@
             </div>
           </div>
 
-          <!-- GPS Path Map (User Feedback Issue #4, 2026-01-27) -->
+          <!-- GPS Path Map -->
           <div class="bg-gray-700/50 rounded-lg p-3 mb-4">
             <h2 class="text-sm font-medium text-gray-300 mb-2">
               🗺️ Recorded Path
@@ -572,8 +572,7 @@ No errors</pre>
             </div>
 
             <!-- ============================================================ -->
-            <!-- Unsupported-platform notice (D1, 2026-06-16 user feedback,   -->
-            <!-- Finding 1). Hidden by default; revealed by                   -->
+            <!-- Unsupported-platform notice. Hidden by default; revealed by  -->
             <!-- showUnsupportedPlatformNotice() when immersive-ar WebXR is   -->
             <!-- unavailable so the user understands *why* recording is off   -->
             <!-- (instead of a silent drop into replay mode) and how to fix   -->
@@ -611,7 +610,7 @@ No errors</pre>
               role="status"
             ></p>
 
-            <!-- Collapsible Help Section (Issue 2 - User Feedback 2026-01-27) -->
+            <!-- Collapsible Help Section -->
             <details id="help-section" class="mb-4" open>
               <summary
                 class="cursor-pointer text-sm text-blue-400 hover:text-blue-300 flex items-center gap-1 select-none"
@@ -644,16 +643,16 @@ No errors</pre>
 
             <div class="space-y-4">
               <!-- ============================================================ -->
-              <!-- Permission Status Section — moved to the TOP of the setup    -->
-              <!-- flow (D6 item 1, 2026-06-16 user feedback). Permissions are  -->
-              <!-- the upfront gating action; storage / scenario / notes follow.-->
+              <!-- Permission Status Section - at the TOP of the setup flow.    -->
+              <!-- Permissions are the upfront gating action; storage,          -->
+              <!-- scenario and notes follow.                                   -->
               <!-- ============================================================ -->
               <div id="permission-section" class="space-y-2">
                 <label class="block text-sm text-gray-400 mb-1"
                   >Required Permissions</label
                 >
                 <div class="bg-gray-700/50 rounded-lg p-3 space-y-2">
-                  <!-- File Storage Status (shown first per user feedback Issue #1) -->
+                  <!-- File Storage Status (shown first) -->
                   <div
                     id="perm-filestorage"
                     class="flex items-center justify-between text-sm"
@@ -701,14 +700,13 @@ No errors</pre>
                       >Checking...</span
                     >
                   </div>
-                  <!-- Compass/orientation row removed (D3, 2026-06-19 round-2
-                     feedback): on every Android Chrome device — the only
-                     platform that can record — DeviceOrientationEvent needs no
-                     permission, so the row was permanently green and never
-                     actionable. Orientation is still requested by the framework
-                     (a no-op on Android) and still used for tracking; we just
-                     stop showing a non-actionable "permission". -->
-                  <!-- Geolocation Status (requested LAST — D6 item 2) -->
+                  <!-- Compass/orientation row omitted: on every Android Chrome
+                     device (the only platform that can record),
+                     DeviceOrientationEvent needs no permission, so the row
+                     would always be green and never actionable. Orientation is
+                     still requested by the framework (a no-op on Android) and
+                     still used for tracking. -->
+                  <!-- Geolocation Status (requested LAST) -->
                   <div
                     id="perm-gps"
                     class="flex items-center justify-between text-sm"
@@ -802,10 +800,10 @@ No errors</pre>
                     >
                       ❌ No folder selected
                     </p>
-                    <!-- D2 (2026-07-05): determinate progress for the eager
-                       ref-point indexing pass that starts when the folder is
-                       granted. Text label above a small bar; driven by
-                       hud.setFolderImportProgress (hidden when idle). -->
+                    <!-- Determinate progress for the eager ref-point indexing
+                       pass that starts when the folder is granted. Text label
+                       above a small bar; driven by hud.setFolderImportProgress
+                       (hidden when idle). -->
                     <div
                       id="folder-import-progress"
                       data-testid="folder-import-progress"
@@ -834,14 +832,11 @@ No errors</pre>
               </div>
 
               <!-- ============================================================ -->
-              <!-- Scenario & session controls — collapsed by default (D6      -->
-              <!-- item 3, 2026-06-16 user feedback). Most recordings use the  -->
-              <!-- default/first scenario, so this is tucked out of the way    -->
-              <!-- with its own explanation (the "Scenario"/"Session"          -->
-              <!-- paragraphs were moved here from "What is this app?"). The    -->
-              <!-- scenario <select> change handler and the D5 folder           -->
-              <!-- auto-expand are unaffected — that lives in the separate      -->
-              <!-- #folder-import-section above.                                -->
+              <!-- Scenario & session controls - collapsed by default. Most     -->
+              <!-- recordings use the default/first scenario, so this is tucked -->
+              <!-- out of the way with its own explanation. The scenario        -->
+              <!-- <select> change handler and folder auto-expand are           -->
+              <!-- unaffected; that lives in #folder-import-section above.      -->
               <!-- ============================================================ -->
               <details
                 id="scenario-section"
@@ -895,12 +890,12 @@ No errors</pre>
                     />
                   </div>
 
-                  <!-- Notes (D2, 2026-06-19 round-2 feedback): moved INSIDE the
-                     collapsed scenario/session <details> so this optional,
-                     session-level field is hidden by default with the rest of
-                     the advanced grouping config, instead of always-visible
-                     above Enter AR. Rendered as a plain sub-section (no nested
-                     card) to match the Scenario <select> block above it. -->
+                  <!-- Notes: inside the collapsed scenario/session <details> so
+                     this optional, session-level field is hidden by default
+                     with the rest of the advanced grouping config, instead of
+                     always-visible above Enter AR. Rendered as a plain
+                     sub-section (no nested card) to match the Scenario
+                     <select> block above it. -->
                   <div>
                     <label class="block text-sm text-gray-400 mb-1"
                       >Session Notes (optional)</label
@@ -918,8 +913,7 @@ No errors</pre>
 
               <!-- ========================================== -->
               <!-- Replay Setup (hidden by default, shown     -->
-              <!-- when WebXR is not supported — Issue 1      -->
-              <!-- replay-mode design doc 2026-02-19)         -->
+              <!-- when WebXR is not supported)               -->
               <!-- ========================================== -->
               <div id="replay-setup" class="hidden space-y-4">
                 <!-- Replay Scenario Selection -->
@@ -953,7 +947,7 @@ No errors</pre>
                   </div>
                 </div>
 
-                <!-- GPS Path Preview Map (Issue #1, 2026-03-23 user feedback) -->
+                <!-- GPS Path Preview Map -->
                 <div
                   id="replay-preview-map"
                   class="hidden h-48 rounded-lg overflow-hidden"
@@ -970,11 +964,11 @@ No errors</pre>
           </div>
           <!-- /#setup-scroll -->
 
-          <!-- Pinned CTA footer (D4 + D6 item 9, 2026-06-19 round-2 feedback):
-               the primary action stays visible without scrolling the modal.
-               Record path shows Enter AR; switchToReplayMode() swaps in Start
-               Replay for the WebXR-unsupported path. Both hints live here too so
-               the "why disabled" copy travels with its button. -->
+          <!-- Pinned CTA footer: the primary action stays visible without
+               scrolling the modal. Record path shows Enter AR;
+               switchToReplayMode() swaps in Start Replay for the
+               WebXR-unsupported path. Both hints live here too so the "why
+               disabled" copy travels with its button. -->
           <div
             class="flex-shrink-0 border-t border-gray-700 bg-gray-800 rounded-b-xl p-4 space-y-2"
           >
@@ -1064,10 +1058,10 @@ No errors</pre>
                   >Capture images during recording</span
                 >
               </label>
-              <!-- Blurry-frame motion gate (2026-06-23 motion-gating plan).    -->
-              <!-- Defers a due capture while the device is moving too fast and  -->
-              <!-- grabs the first calm frame, so the export has sharper frames  -->
-              <!-- for photogrammetry / Gaussian-splat reconstruction.          -->
+              <!-- Blurry-frame motion gate. Defers a due capture while the  -->
+              <!-- device is moving too fast and grabs the first calm frame, -->
+              <!-- so the export has sharper frames for photogrammetry /     -->
+              <!-- Gaussian-splat reconstruction.                            -->
               <label class="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1119,10 +1113,10 @@ No errors</pre>
                   >Skip blurry/black frames (image)</span
                 >
               </label>
-              <!-- Blur metric (2026-07-12 toggle plan): which sharpness score -->
-              <!-- the gate's relative rule runs on. VoL is the shipped        -->
-              <!-- default; the FFT energy ratio won "sharp vs degraded" in    -->
-              <!-- the offline benchmark and is exposed for on-device A/B.     -->
+              <!-- Blur metric: which sharpness score the gate's relative rule -->
+              <!-- runs on. VoL is the shipped default; the FFT energy ratio   -->
+              <!-- won "sharp vs degraded" in the offline benchmark and is     -->
+              <!-- exposed for on-device A/B.                                  -->
               <div class="space-y-1">
                 <div class="flex justify-between text-xs text-gray-400">
                   <span>Blur metric</span>
@@ -1206,10 +1200,10 @@ No errors</pre>
                   class="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
               </div>
-              <!-- Frame-tile DISPLAY resolution (D7-resolution, 2026-06-16    -->
-              <!-- user feedback). Distinct from the capture "Resolution"      -->
-              <!-- slider above: this only downscales the in-AR/replay tile    -->
-              <!-- texture to save GPU memory; the saved JPEG is unchanged.    -->
+              <!-- Frame-tile DISPLAY resolution. Distinct from the capture    -->
+              <!-- "Resolution" slider above: this only downscales the         -->
+              <!-- in-AR/replay tile texture to save GPU memory; the saved     -->
+              <!-- JPEG is unchanged.                                          -->
               <div class="space-y-1">
                 <div class="flex justify-between text-xs text-gray-400">
                   <span>Display resolution (AR tiles)</span>
@@ -1475,9 +1469,9 @@ No errors</pre>
                   >Detect &amp; record QR codes (RAW)</span
                 >
               </label>
-              <!-- Moved here from Depth Sampling (2026-09-08): the one control
-                   that CONSUMES printed codes belongs with the detection
-                   controls it depends on (Tour Viewer feedback F4). -->
+              <!-- Grouped with QR detection rather than Depth Sampling: the one
+                   control that CONSUMES printed codes belongs with the
+                   detection controls it depends on. -->
               <label class="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1638,7 +1632,7 @@ No errors</pre>
                 (with only Stage 0 on it barely acts). Vote weight scales the
                 Stage C / experiment vote — 0.1 measured best (2026-07-19 weight
                 census). Calibration rule: Stage 0 AND the experiment toggles
-                must all be OFF for §6a compass-calibration recordings.
+                must all be OFF for compass-calibration recordings.
               </p>
               <label class="flex items-center gap-2 cursor-pointer">
                 <input

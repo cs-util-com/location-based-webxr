@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Integration tests for the occupancy-grid cube wiring in live AR mode
- * (main.ts) — 2026-06-11 depth occupancy-grid port plan, Iter 5.
+ * (main.ts).
  *
  * Why these tests matter:
  * handleEnterAR must create the OccupancyGrid + OccupancyCubesVisualizer
@@ -469,11 +469,10 @@ describe('Occupancy-grid cube wiring in live AR', () => {
 
     expect(mockOccupancyGridCtor).toHaveBeenCalledTimes(1);
     // Voxel size flows from the recorder setting (occupancy.cellSizeM) into the
-    // grid constructor — 2026-06-13 occupancy-grid-settings review, item 1.
-    // Confidence-guarded carving is tied to the SAME noise floor the renderers
-    // use (occupancy.minConfidence): any voxel solid enough to be shown can no
-    // longer be erased by one deeper reading (2026-07-16 synthetic-scene
-    // investigation — eliminates silhouette churn + occluded-background loss).
+    // grid constructor. Confidence-guarded carving is tied to the SAME noise
+    // floor the renderers use (occupancy.minConfidence): any voxel solid enough
+    // to be shown cannot be erased by one deeper reading, preventing silhouette
+    // churn and occluded-background loss.
     expect(mockOccupancyGridCtor).toHaveBeenCalledWith({
       cellSizeM: 0.15,
       carveConfidenceThreshold: 3,
@@ -484,8 +483,7 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     // real world when they ride the alignment matrix like the camera does
     // (port plan Iter 7 reparenting fix).
     // arWorldGroup as parent, plus the noise filter forwarded from the
-    // recorder setting (occupancy.minConfidence → visualizer.minObservations,
-    // 2026-06-22 behind-surface-noise plan).
+    // recorder setting (occupancy.minConfidence → visualizer.minObservations).
     expect(mockVisualizerCtor).toHaveBeenCalledWith(mockGetArWorldGroup(), {
       minObservations: 3,
     });
@@ -507,20 +505,19 @@ describe('Occupancy-grid cube wiring in live AR', () => {
     // shipped default is now ON — see recording-options.ts — but the wiring keys
     // off the raw flag, which this mock leaves unset.)
     expect(options.occluder).toBeUndefined();
-    // Issue A (2026-06-22 cube cadence/locality plan §2): the cube-refresh
-    // throttle is wired from depth.intervalMs (500 ms in the mock), not the
-    // visualizer's hardcoded 1000 ms fallback. This pins the one thing that
-    // can silently regress — the call site dropping the option again.
+    // The cube-refresh throttle is wired from depth.intervalMs (500 ms in the
+    // mock), not the visualizer's hardcoded 1000 ms fallback. This pins the one
+    // thing that can silently regress: the call site dropping the option again.
     expect(options.refreshIntervalMs).toBe(500);
   });
 
-  describe('windowed persistent occluder (Step 2, 2026-07-03 fps plan)', () => {
-    // Why these tests matter: the camera-local occluder window is the plan's
-    // structural fix for the O(total-cells) snapshot+pack cost. The sink
-    // main.ts hands the wirer must snapshot getOccupiedCellsWithinFlat
-    // around the pose when occluderRadiusM > 0 and degrade to the unbounded
-    // flat snapshot otherwise — and the wirer must get the camera-move ε so
-    // a settled grid still re-windows when the user walks.
+  describe('windowed persistent occluder', () => {
+    // Why these tests matter: the camera-local occluder window avoids the
+    // O(total-cells) snapshot+pack cost. The sink main.ts hands the wirer must
+    // snapshot getOccupiedCellsWithinFlat around the pose when
+    // occluderRadiusM > 0 and degrade to the unbounded flat snapshot otherwise,
+    // and the wirer must get the camera-move ε so a settled grid still
+    // re-windows when the user walks.
 
     function makeFakeGrid() {
       const flatWindow = new Int32Array([1, 2, 3]);

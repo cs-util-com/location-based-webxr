@@ -4,14 +4,13 @@
  * `handleToggleMap` (main.ts).
  *
  * Why these tests matter:
- * The 2026-07-06 round-4 live-map feedback found the AR minimap stayed empty
- * for a whole recording while the summary map showed the same store state.
- * Root cause: `handleToggleMap` refreshed the ref-point map markers BEFORE
- * `mapOverlay.toggle()` — but the overlay creates its inner Leaflet map only
- * inside `show()`, so the refresh always ran against a null map. These tests
- * pin the corrected ordering (refresh AFTER toggle, whenever the map ends up
- * visible) including the re-show path, which matters in store-event-free
- * phases (AR_READY has no GPS watch, so the wirer's subscriber never fires).
+ * `handleToggleMap` must refresh the ref-point map markers AFTER
+ * `mapOverlay.toggle()`, because the overlay creates its inner Leaflet map
+ * only inside `show()`; refreshing before `toggle()` ran against a null map
+ * and left the AR minimap empty for a whole recording. These tests pin the
+ * ordering (refresh AFTER toggle, whenever the map ends up visible) including
+ * the re-show path, which matters in store-event-free phases (AR_READY has no
+ * GPS watch, so the wirer's subscriber never fires).
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';

@@ -84,7 +84,7 @@ describe('createSunSightingRecorder', () => {
     expect(store.dispatched).toEqual([
       recordDiagnostic({
         kind: SUN_SIGHTING_KIND,
-        // The envelope's time is the DISPATCH (the replay engine paces notes
+        // The envelope's time is the DISPATCH (replay paces diagnostic entries
         // by it); the Mark's middle frame stays in detail.atMs.
         atMs: 1_700_000_002_000,
         detail: { ...s },

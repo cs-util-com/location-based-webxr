@@ -309,9 +309,9 @@ describe('main.ts replay mode wiring', () => {
         expect.stringContaining('Replay Mode')
       );
 
-      // D1 (2026-06-16 user feedback, Finding 1): the prominent unsupported-platform
-      // notice must be revealed so the user understands *why* recording is off
-      // (typically iOS) instead of a silent drop into replay mode.
+      // The prominent unsupported-platform notice must be revealed so the user
+      // understands *why* recording is off (typically iOS) instead of a silent
+      // drop into replay mode.
       expect(showUnsupportedPlatformNotice).toHaveBeenCalled();
 
       // Bug 5 (SPA audit): GPS warm-up watch must be stopped when entering

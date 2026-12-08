@@ -3,10 +3,8 @@
 ## Purpose
 
 Logs an accepted sun-check Mark into the running recording, as a
-`diagnostics/note` of kind `sun-sighting` (sun-overlay plan
-the ar sun overlay heading check plan
-§6.3). With the notes in the recording, the Investigation can later re-derive
-the heading error offline for any solver preset (M5).
+`diagnostics/note` of kind `sun-sighting`. With these entries in the recording,
+the heading error can be re-derived offline for any solver preset.
 
 ## Public API
 
