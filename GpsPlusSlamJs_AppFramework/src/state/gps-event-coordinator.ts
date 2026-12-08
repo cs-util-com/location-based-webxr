@@ -189,10 +189,16 @@ export function buildRecordGpsEventPayload(
   // The live odometry-restart orientation snapshot reads the cached
   // orientation via getLastDeviceOrientation instead.
   const rawAbsoluteOrientation = toRawAbsoluteOrientation(absoluteOrientation);
+  const odomCapturedAt = arPose.capturedAt;
   return {
     odomPosition: extractOdomPosition(arPose),
     odomRotation: extractOdomRotation(arPose),
     rawGpsPoint: buildRawGpsPoint(gpsPosition, deviceOrientation),
+    // The frame time of the pose read; the revisit correction maps the pose
+    // by it. Omitted when unknown: the library then uses the fix time.
+    ...(typeof odomCapturedAt === 'number' && Number.isFinite(odomCapturedAt)
+      ? { odomCapturedAt }
+      : {}),
     // OMITTED when there was no reading, for the same reason as the fields in
     // `buildRawGpsPoint` above.
     ...(rawAbsoluteOrientation === undefined ? {} : { rawAbsoluteOrientation }),

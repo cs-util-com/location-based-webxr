@@ -412,6 +412,50 @@ describe('wireRevisitCorrection', () => {
     expect(() => w.onPlaced!(new THREE.Object3D())).not.toThrow();
   });
 
+  // Why: a frame tile is held by both corrections. The AR-space hook must
+  // see every write the revisit correction makes (and the app's own first
+  // write), each exactly once, or a relocalization is lost or applied twice;
+  // a tile the revisit correction cannot take must still reach it.
+  it('hands every tile write to the AR-space hook exactly once', () => {
+    const worker = fakeWorker();
+    const arWorldGroup = new THREE.Group();
+    const arSpacePlaced = vi.fn();
+    wiring = wireRevisitCorrection({
+      arWorldGroup,
+      store: recordingStore(),
+      enabled: true,
+      licenseKey: 'test-key',
+      createWorker: () => worker,
+      arSpacePlaced,
+    });
+    worker.emit({ type: 'ready' });
+    const tile = new THREE.Object3D();
+    arWorldGroup.add(tile);
+    wiring.onPlaced!(tile, T0 + 1_000);
+    expect(arSpacePlaced.mock.calls).toEqual([[tile, T0 + 1_000]]);
+    worker.emit({
+      type: 'correction',
+      correction: wire([
+        [T0 + 500, 0, 0, 0, 0],
+        [T0 + 20_000, 0.8, 0, -0.4, 4],
+      ]),
+    });
+    expect(arSpacePlaced.mock.calls).toEqual([
+      [tile, T0 + 1_000],
+      [tile, T0 + 1_000],
+    ]);
+    // Without a capture time, or not under the group: the hook alone.
+    const undated = new THREE.Object3D();
+    arWorldGroup.add(undated);
+    wiring.onPlaced!(undated);
+    const stray = new THREE.Object3D();
+    wiring.onPlaced!(stray, T0);
+    expect(arSpacePlaced.mock.calls.slice(2)).toEqual([
+      [undated, undefined],
+      [stray, T0],
+    ]);
+  });
+
   describe('recording notes', () => {
     /** The switch at T_SWITCH, on the capture clock (the fake Date). */
     const T_SWITCH = T0 + 20_000;
