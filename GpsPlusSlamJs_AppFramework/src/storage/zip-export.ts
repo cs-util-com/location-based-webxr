@@ -508,6 +508,13 @@ export const PDF_FILE_TYPE: DownloadFileType = {
   extension: '.pdf',
 };
 
+/** A JSON data file - app reports and perf logs. */
+export const JSON_FILE_TYPE: DownloadFileType = {
+  description: 'JSON File',
+  mimeType: 'application/json',
+  extension: '.json',
+};
+
 /** A rejection's message for a log line; a non-error is stringified. */
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

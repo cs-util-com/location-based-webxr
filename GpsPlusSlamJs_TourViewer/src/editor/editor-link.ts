@@ -24,7 +24,7 @@ import {
   readArchiveInSlices,
   zipNameOf,
 } from "../tour-session.js";
-import { undatedFileName } from "./editor-session.js";
+import { undatedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
 
 /** What the editor's link open needs of the transport; injected in tests. */
 type OpenArchive = (

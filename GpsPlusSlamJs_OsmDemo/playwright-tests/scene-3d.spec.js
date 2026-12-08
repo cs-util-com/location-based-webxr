@@ -9,6 +9,7 @@
  * reasoning for why the whole suite is offline.
  */
 
+import { readFile } from "node:fs/promises";
 import { test, expect } from "./e2e-test.js";
 
 import {
@@ -1742,7 +1743,7 @@ test.describe("the city-look section", () => {
     // assertion stay as they were (the readout's own describe boots with the
     // knob). Asserted on this boot because it is one without any knob.
     await expect(page.getByTestId("perf-readout")).toHaveCount(0);
-    await expect(page.getByTestId("perf-log-copy")).toHaveCount(0);
+    await expect(page.getByTestId("perf-log-export")).toHaveCount(0);
     const section = page.locator("#layer-group-look");
     await page.locator("#settings-open").click();
     await expect(section).toBeVisible();
@@ -3215,33 +3216,38 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     await expect(readout).toContainText("woods 100 % (off)");
   });
 
-  // WHY THIS TEST MATTERS: the copied log is how a phone's measurement
-  // reaches someone else, so the button must exist with `perf=1`, its copy
-  // must carry every section and a JSON block that parses, and it must not
-  // carry the place the link opened at. Its absence without the knob is
-  // asserted on the city-look test's boot, beside the readout's.
-  test("perf=1 copies a perf log with every section and no location", async ({
+  // WHY THIS TEST MATTERS: the exported perf log file is how a device's
+  // measurement reaches someone else, so the button must exist with `perf=1`,
+  // its download must use the dated JSON file name and carry every section and
+  // a JSON block that parses, and it must not carry the place the link opened
+  // at. Its absence without the knob is asserted on the city-look test's boot,
+  // beside the readout's.
+  test("perf=1 downloads a perf log with every section and no location", async ({
     page,
-    context,
   }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(() => {
+      // The save picker is taken away so the download takes the <a download>
+      // fallback that Playwright captures via waitForEvent("download").
+      delete window.showSaveFilePicker;
+    });
     await stubNetwork(page);
     await page.goto(`/?lat=${50.9231}&lng=${6.9445}&perf=1`);
     await waitForRefresh(page);
-    const button = page.getByTestId("perf-log-copy");
-    await expect(button).toHaveText("Copy perf log");
+    const button = page.getByTestId("perf-log-export");
+    await expect(button).toHaveText("Download perf log");
+    const downloadPromise = page.waitForEvent("download");
     await button.click();
-    // The clipboard's content is the outcome; the "Copied" label returns to
-    // idle after 2.5 s, so asserting it would race that reset on a slow run.
-    const readClipboard = () =>
-      page.evaluate(() => navigator.clipboard.readText());
-    await expect.poll(readClipboard, REPAINT).toContain("== JSON ==");
-    // A Windows clipboard hands the text back with CRLF line ends.
-    const report = (await readClipboard()).replace(/\r\n/g, "\n");
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(
+      /^\d{4}-\d{2}-\d{2}-\d{4}-osmdemo-perf-log-[a-z0-9-]+\.json$/,
+    );
+    const filePath = await download.path();
+    if (filePath === null) throw new Error("download has no local path");
+    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
     // Kept with the run, so a desktop sample of the log is at hand.
-    await test.info().attach("perf-log.txt", {
+    await test.info().attach(download.suggestedFilename(), {
       body: report,
-      contentType: "text/plain",
+      contentType: "application/json",
     });
     for (const heading of [
       "== Summary ==",
