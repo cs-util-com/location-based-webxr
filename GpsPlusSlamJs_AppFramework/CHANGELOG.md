@@ -90,12 +90,22 @@
   - **`ar/revisit-correction-registry`**: `createRevisitCorrectionRegistry`
     (re-places registered scene objects from the store's correction; frozen
     by a frame move; `lastApplied` counts the objects the last correction
-    re-placed), `selectRevisitCorrection`.
+    re-placed), `selectRevisitCorrection`. Each object is placed by the
+    correction of the segment its time falls in, a finished segment chained
+    to the later ones; an `onPlaced(object, t1)` hook runs once per write, so
+    an AR-space registry can re-apply a relocalization jump on top.
   - **`ar/revisit-worker`**: `runRevisitWorker`, for an app's module
     worker file.
   - **`state/odometry-frame-slice`**: `odometryFrameReducer`,
     `selectOdometryFrameMoves`: a counter of the moves of the raw odometry
     frame (relocalization, origin reset, tracking restart).
+- **Corrected odometry everywhere:** `selectOdometryPositions` returns the
+  revisit-corrected odometry, `selectNearbyGpsEvents`
+  (`ar/targets/nearby-position`) pairs the fixes with it, a GPS event
+  records its pose read time as `odomCapturedAt` (`ARPose.capturedAt`
+  carries the XR frame time), and `createSlamAppStore` takes
+  `enableRevisitAlignment` (default off) to dispatch the library's
+  `setRevisitAlignmentEnabled(true)` once `gpsData` exists.
 - **`storage/repair-session-folder`**: `repairSessionFolder`,
   `earlierTagOr`, `type SessionRepair`. Makes a killed recording's folder
   whole before its zip: drops the empty action, image and `session.json`
@@ -176,9 +186,11 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   camera is pitched or rolled no longer has its alignment pulled off the
   compass; its 1.29.0 adds the revisit alignment switch (off by default), the
   optional pose read time `odomCapturedAt` on a GPS event, and the selectors
-  that place content by a corrected past pose. No framework code uses a
-  symbol that is new in the library's 1.29.0: the higher floor is there
-  so apps on this release can switch the corrected alignment on.
+  that place content by a corrected past pose. The floor is required:
+  framework code uses these 1.29.0 symbols (`odomCapturedAt`,
+  `setRevisitAlignmentEnabled`, `getCorrectedOdometryPositions`,
+  `getRevisitCorrectionAt`, `revisitFinishedCorrections` and
+  `segmentStartT`).
 - **Moved modules, old paths kept:** the WebXR support probe moved to
   `sensors/webxr-support-probe`, and `alignment-maturity` and
   `position-precision` moved to `utils/`. The old deep paths

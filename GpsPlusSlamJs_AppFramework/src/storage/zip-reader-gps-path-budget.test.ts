@@ -83,8 +83,8 @@ function gpsAction(i: number): unknown {
         sampleTimestamp: timestamp - 37,
       } satisfies Required<RawAbsoluteOrientation>,
       // The pose read time on the capture clock, as a fractional millisecond
-      // value (the widest number the field takes). Counted whether or not
-      // `buildRecordGpsEventPayload` fills it, so the budget holds either way.
+      // value (the widest number the field takes), as the builder fills it
+      // from the XR frame time of the pose read.
       odomCapturedAt: timestamp - 61 + jitter(i, 8),
     } satisfies Required<RecordGpsEventPayload>,
   };

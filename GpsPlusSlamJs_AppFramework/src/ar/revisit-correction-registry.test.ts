@@ -360,7 +360,7 @@ describe('createRevisitCorrectionRegistry', () => {
     // The oracle: the library's own map for a pose at 15 s, in the raw frame.
     store.dispatch(setRevisitAlignmentEnabled(true));
     const f = getRevisitCorrectionInRawFrameAt(
-      store.getState() as Parameters<
+      store.getState() as unknown as Parameters<
         typeof getRevisitCorrectionInRawFrameAt
       >[0],
       15_000
