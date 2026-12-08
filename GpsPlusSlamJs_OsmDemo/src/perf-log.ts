@@ -41,10 +41,8 @@ export function createPerfRecorder(
   return createFrameworkPerfRecorder(limits, gapMs);
 }
 
-const KNOBS = ["woodsauto", "treeform", "perf"] as const;
-
 export type QueryKnobs = Readonly<
-  Record<(typeof KNOBS)[number], string | null>
+  Record<"woodsauto" | "treeform" | "perf", string | null>
 >;
 
 /**
