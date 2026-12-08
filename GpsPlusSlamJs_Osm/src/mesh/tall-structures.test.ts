@@ -1,5 +1,5 @@
 /**
- * Non-building tall structures — F34, closed by §5 step 3.
+ * Non-building tall structures.
  *
  * WHAT THIS IS ABOUT. Cologne Cathedral has two 157 m towers and only one of
  * them draws. The fixture says exactly why:
@@ -12,7 +12,7 @@
  * failed fetch rather than as a tagging distinction — and the general case is
  * chimneys, masts, silos and storage tanks, none of which draw either.
  *
- * **THIS IS OUR OWN DESIGN, NOT A PORT.** §5.2 checked streets-gl and it has no
+ * **THIS IS OUR OWN DESIGN, NOT A PORT.** streets-gl was checked and it has no
  * `man_made` branch at all, so its Südturm is missing too. No reference supplies
  * the tag list or the height conventions, which is why the list is small and
  * explicit and why the tests below spend most of their effort on what must NOT

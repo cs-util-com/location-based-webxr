@@ -78,7 +78,7 @@ export interface CorpusSite {
    * is ~114 m across the flats and Cologne Cathedral's footprint is 144 x 86 m —
    * so the one site the corpus exists for does not fit in the resolution the
    * rest of the corpus uses, and capturing it at res 10 would produce an extract
-   * that clips the building whose clipping is under investigation.
+   * that clips the very building whose clipping is being investigated.
    */
   readonly captureRes: number;
 }

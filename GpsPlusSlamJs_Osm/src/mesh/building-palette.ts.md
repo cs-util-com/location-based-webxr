@@ -97,7 +97,7 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   a pitched tag drawn as a prism taking a flat grey, and "Heidelberg under
   the seeded palette").
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `seededBuildingColours(..., colours?)` and `allPaletteColours(colours?)`
   take an optional `PaletteColours`; absent, `DEFAULT_PALETTE_COLOURS` (the

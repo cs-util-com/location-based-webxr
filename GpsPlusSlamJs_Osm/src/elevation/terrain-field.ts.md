@@ -1,7 +1,7 @@
 # `terrain-field.ts`
 
-> **In the Osm library since 2026-10-06** (moved from OsmDemo, globe city plan
-> 2026-10-05-0040 §14 L1: the globe's city is the library's second consumer,
+> **In the Osm library since 2026-10-06** (moved from OsmDemo:
+> the globe's city is the library's second consumer,
 > so the height field it shares with OsmDemo lives here). "The demo" and "the
 > worker" below are OsmDemo, its first consumer; tests named below that are
 > not in this folder (`far-field.test.ts`, `heightfield.plane.test.ts`, the
@@ -50,7 +50,7 @@ pixel grid, fetched once each and reused as the user moves.
   `{ origin, reach }` - the square of integer lattice pixels `ensureAround`
   covers (`reach` = `ceil(radiusM / metres per pixel) + 1`, `origin` the
   nearest pixel). `ensureAround` uses it, and so does the globe's arrival
-  prefetch (`arrival-plan.ts`, round-5 plan 2026-10-01-0945 §3.6), which must
+  prefetch (`arrival-plan.ts`), which must
   fetch exactly the DEM tiles a fresh field asks for.
 
 ## Invariants & assumptions

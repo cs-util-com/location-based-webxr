@@ -248,7 +248,7 @@ describe("narrow phase — polygonsOverlap over the broad phase's survivors", ()
     const candidates = assertHits(label, broadPhase(query));
     const queryPolygon = [query];
     // Reported alongside the candidate count because the RATIO is the number
-    // §13.2 turns on: the predicate costs a flat ~0.3 µs per candidate, so the
+    // that matters: the predicate costs a flat ~0.3 µs per candidate, so the
     // only lever on query cost is how many of them the broad phase lets past.
     const overlapping = candidates.filter((i) => {
       const item = FEATURES[i];

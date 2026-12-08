@@ -49,7 +49,7 @@ coloured.
   where per-feature colour meets per-chunk batching.
 - **No `colourOf` means no colour buffer** — bytes and a shader define bought for
   nothing.
-- **`roofOf` paints a feature's roof** (bug 8, review finding 3, plan M2):
+- **`roofOf` paints a feature's roof** (bug 8):
   every vertex in one of the item's `vertexRanges` takes the roof colour,
   every other vertex the wall colour, whatever it faces. The ranges are the
   roof SURFACE `extrudeBuilding` reports (`buildRoof`'s `surfaceVertices`), so
@@ -63,11 +63,11 @@ coloured.
   and `undefined` for an item leaves it one colour.
 
 - **`chunkMeshes` writes raw sRGB (byte / 255); `linearChunkColours` is the
-  one conversion** (city objects plan 2026-11-07-2315 section 7). Building
+  one conversion**. Building
   chunks go through it in `buildCity`, as the O1 and V2 labs built their
   colours through `THREE.Color`; road chunks and OsmDemo's plates stay raw
-  (the O3 picture the owner chose drew roads raw; unifying plates, ground
-  and POI is filed in [the colour-space follow-up](../../docs/2026-11-08-0107-city-colour-space-unification-followup.md)).
+  (the chosen O3 look drew roads raw; unifying plates, ground
+  and POI is filed in [a follow-up](../../docs/2026-11-08-0107-city-colour-space-unification-followup.md)).
   The conversion reads each value back to its byte and looks it up in a
   256-entry table, so it costs one rounding per channel, not a power.
 

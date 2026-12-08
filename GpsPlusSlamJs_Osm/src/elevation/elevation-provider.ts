@@ -1,9 +1,9 @@
 /**
  * The elevation seam.
  *
- * WHY A SEAM RATHER THAN A FUNCTION. The plan's §7 recommends Terrarium raster
- * tiles and that recommendation is the least externally-validated part of the
- * whole plan — it is explicitly gated on a DEM survey that has not landed. So
+ * WHY A SEAM RATHER THAN A FUNCTION. Terrarium raster tiles
+ * are the chosen source, and that choice is the least externally-validated
+ * part of the design, with no DEM survey behind it. So
  * the one thing that must be right today is the shape of the boundary, because
  * everything downstream (region elevation, the AR bridge) is written against it
  * and the provider behind it is expected to change.

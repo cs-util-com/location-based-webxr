@@ -1,7 +1,7 @@
 # `geo-event.ts`
 
 **Purpose:** the pure half of the `GeoEvent` port — deterministic timed spawn
-points on the heat map (§6, DEC-R6-14). Ported from
+points on the heat map. Ported from
 `GpsPlusSlamCs/Algorithms/GeoEvent.cs`.
 
 ## Public API

@@ -13,9 +13,8 @@ the r1171 change; no step value fixes it.
   decision and its numbers on the real code (r1171)", the drape bullet.
 - [`2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md`](2026-11-09-1241-road-class-order-ignores-bridge-and-layer-followup.md)
   - the other way the class order is wrong today.
-- the city objects and roofscape into library plan
-  (primary repo) - M4a and the owner's depth decision (5 mm step, discs at
-  their strip's height).
+- The depth rule this builds on: a 5 mm step per class, discs at their
+  strip's height.
 
 ## What was measured
 

@@ -5,7 +5,7 @@
 
 ## Why this exists
 
-This is the piece that was missing when review on #257 found that pass A
+This is the piece that was missing when it turned out that pass A
 "collapses the column model back to 2D". The collapse had **two** causes, and
 both have to be answered or the model is still flat:
 

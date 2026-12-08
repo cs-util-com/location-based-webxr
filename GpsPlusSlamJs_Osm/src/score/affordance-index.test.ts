@@ -270,7 +270,7 @@ describe("a tile arriving late", () => {
      * EVERY chunk scored afterwards names it, so refetching it drops the whole
      * chunk cache regardless of geography. That is precisely the "prefetched a
      * route" case the overlap test exists to protect, reached from the other
-     * side — and a refetch of a held tile is the normal path, since §5.2's
+     * side — and a refetch of a held tile is the normal path, since the
      * `maxAgeMs` refresh re-fetches tiles the index already has.
      */
     const index = newIndex();
@@ -1014,7 +1014,7 @@ describe("scoresByCell reflects every mutation immediately (W9, round 10)", () =
 });
 
 /**
- * WHY THESE TESTS MATTER (DEC-R7b-10, round 9 §3). The lazy store is about to
+ * WHY THESE TESTS MATTER. The lazy store is about to
  * let algorithms read cells that were never scored, and today an unscored cell
  * and a genuinely empty one give the SAME answer: the multiplicative identity.
  * `resolutions.ts:207` already names the consequence — "an unfetched cell scores
@@ -1089,7 +1089,7 @@ describe("cellState — telling 'nothing here' from 'not looked yet'", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER (round 9 §4, DEC-R9-10/11). `update` is the only way to
+ * WHY THESE TESTS MATTER. `update` is the only way to
  * make a cell exist — "move the user here and score a whole disc" — and it also
  * evicts. The geo-event climb needs cells around a candidate that may be 600 m
  * from the user, which is precisely what `update` would evict on its next call:

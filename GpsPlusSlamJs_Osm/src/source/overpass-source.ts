@@ -2,11 +2,12 @@
  * The Overpass client.
  *
  * This is the only module in the package that touches the network, and it
- * carries every item of the plan's §5.3 "network discipline" list. That list is
- * not defensive polish: the public Overpass servers are donated infrastructure
- * with a global capacity of roughly 1,000,000 requests/day shared by every
- * OSM-based application in the world, and a library that ships to phones is a
- * per-user network dependency in the field.
+ * carries every network-discipline rule listed under "Invariants & assumptions"
+ * in `overpass-source.ts.md`. Those rules are not defensive polish: the public
+ * Overpass servers are donated infrastructure with a global capacity of roughly
+ * 1,000,000 requests/day shared by every OSM-based application in the world,
+ * and a library that ships to phones is a per-user network dependency in the
+ * field.
  *
  * `fetch`, the clock, the sleeper and the RNG are all injected, so the entire
  * policy is tested offline and deterministically — no real timers, no real
@@ -85,8 +86,7 @@ function operatorOutcomeFor(status: number): OperatorOutcome {
  *
  * Ordered from a measurement, not a guess. All six known free global instances
  * were timed on one identical res-7 Cologne tile on 2026-07-28 21:43 UTC
- * (`scripts/benchmark-endpoints.mjs`; results in
- * the overpass endpoint benchmark results):
+ * (`scripts/benchmark-endpoints.mjs`):
  *
  * - `lz4.overpass-api.de` — 200 OK, 27.6 s
  * - `maps.mail.ru` (VK Maps) — 200 OK, 22.9 s
@@ -328,7 +328,7 @@ const DEFAULT_MAX_CONCURRENT = 2;
  * That is the price of making a pool entry reachable at all, and it is paid
  * only on the fully-refusing path — a permanent failure still escapes the loop
  * immediately, and any success ends it. It is recorded here rather than
- * defended, because the results doc's own finding is that 504s are the normal
+ * defended, because the endpoint benchmark found that 504s are the normal
  * path (25 % of attempts), so this is not a corner case. **The follow-up worth
  * taking:** once every distinct operator has refused, the remaining entries are
  * near-certainly futile, and stopping there would recover both the request and
@@ -345,9 +345,7 @@ const DEFAULT_MAX_RETRIES = 4;
  *
  * **FROM A MEASUREMENT, AND DELIBERATELY COARSER THAN IT.** The run is
  * `docs/overpass-sweep-2026-08-19-arealonly-res78.json` — 24 cells, the
- * `areal-only` form production actually sends, two resolutions, two rounds —
- * written up in
- * the overpass endpoint and resolution remeasure results.
+ * `areal-only` form production actually sends, two resolutions, two rounds.
  * Successes only, median seconds:
  *
  * - **fossgis** — res 7: 27.7 (n=4), res 8: 21.6 (n=5). Answered **9 of 11**.
@@ -1030,7 +1028,7 @@ export class OverpassSource implements OsmDataSource {
   /**
    * ONE attempt at ONE endpoint: dispatch, classify, record.
    *
-   * EXTRACTED SO IT CAN BE RUN TWICE AT ONCE (racing plan, M1). The retry loop
+   * EXTRACTED SO IT CAN BE RUN TWICE AT ONCE (for the endpoint race). The retry loop
    * above carries a decade of reasons per branch — the attempt log that must
    * not over-count, the rate-limit penalty, the abort/permanent/retryable
    * three-way split, the health tally — and racing two operators duplicates
@@ -1346,7 +1344,7 @@ export class OverpassSource implements OsmDataSource {
   ): Promise<OsmTileResult> {
     // READ AS TEXT, THEN PARSE, rather than `response.json()` — the one
     // production change the fetch/parse split costs. `.json()` does both in one
-    // opaque step, and the two are the terms the click-path plan needs told
+    // opaque step, and the two are the terms a click-path breakdown needs told
     // apart: V8 decoding ~21 MB of text is a different cost from
     // `parseOverpassJson` walking the elements, and a single number covering
     // both ranks them together and names neither.

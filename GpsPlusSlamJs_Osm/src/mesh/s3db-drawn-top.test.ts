@@ -17,7 +17,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
  * totalHeightM + rise`), and consumers stand markers on it (OsmDemo's POI
  * hosts). When a roof builder gives up and draws a lower roof, the number and
  * the mesh disagree and a marker floats over the roof - up to 14 m on the Ulm
- * Minster choir. The PR 862 milestone review found 28 volumes more than 0.5 m
+ * Minster choir. A check found 28 volumes more than 0.5 m
  * short (none on main); measuring the number from the mesh instead would make
  * this check pass by definition, so the number stays the tagged top and the
  * mesh has to reach it.

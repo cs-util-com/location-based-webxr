@@ -3,9 +3,7 @@
 ## Purpose
 
 Mapped pedestrian areas (any `highway=*` with `area=yes`: squares, plazas)
-as surfaces draped on the terrain (city objects plan
-the city objects and roofscape into library plan,
-M4b). `isRoad` leaves these to the area builders and the plates refuse every
+as surfaces draped on the terrain. `isRoad` leaves these to the area builders and the plates refuse every
 highway, so before this builder nothing drew the ground a person stands on
 in an old town.
 

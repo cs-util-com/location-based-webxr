@@ -21,8 +21,8 @@ scoring engine consumes; contains no scoring logic itself.
 
 - **Categories are DISCOVERED, never hardcoded.** A column is a category iff it
   is not blacklisted and at least one row gives it a numeric value. This is what
-  lets the sheet grow a category with no code change — the live-tuning loop §2.1
-  chose to keep.
+  lets the sheet grow a category with no code change — the live-tuning loop the
+  design keeps.
   - `Count` is blacklisted **by name** rather than left to the numeric test. It
     is not numeric today (`"6 109 792\n30.12%"`), but a formatting change could
     make it parse, and a usage-count column silently becoming a scoring category

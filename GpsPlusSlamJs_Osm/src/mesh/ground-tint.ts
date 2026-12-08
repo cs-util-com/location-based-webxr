@@ -1,8 +1,8 @@
 /**
  * The land-use ground tint: which mapped area paints which class into the
  * ground, in which muted colour, in which order, rasterised into a class
- * index over the build window (city objects plan 2026-11-07-2315 M3, a port
- * of the O2 painted-ground prototype the owner chose).
+ * index over the build window (a port
+ * of the O2 painted-ground prototype).
  *
  * A PURE RASTERISER, not `OffscreenCanvas`: it runs in both workers and in
  * node tests, and it is deterministic (the same features paint the same

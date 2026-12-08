@@ -76,8 +76,8 @@ export {
   toOrthometric,
 } from "./geoid.js";
 
-// The terrain height field (moved from OsmDemo with the globe city's library
-// validation, globe city plan 2026-10-05-0040 §14 L1): a window of posts
+// The terrain height field (moved from OsmDemo when the globe's city
+// became its second consumer): a window of posts
 // sampled from a provider around a frame, read in ENU metres.
 export type {
   Heightfield,

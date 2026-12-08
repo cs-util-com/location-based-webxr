@@ -203,10 +203,10 @@ describe("chunkMeshes — per-feature colours (W22/W23)", () => {
 describe("chunkMeshes - roof colours (bug 8, review finding 3)", () => {
   // WHY THESE TESTS MATTER. `roof:colour` was read nowhere and a chunk held one
   // colour per feature, so a red-tiled roof on white walls drew all white.
-  // BASELINE MOVED BY PLAN (review finding 3, 2026-11-07): the roof was told
+  // BASELINE MOVED (2026-11-07): the roof was told
   // apart by an upward normal, which left an onion's downward-facing lower
   // half in the wall colour. It is now the item's roof vertex ranges, and
-  // every vertex in them: since M2 of the skeleton-roof plan the ranges hold
+  // every vertex in them: since the skeleton roof the ranges hold
   // only the roof's own surfaces (gables follow outside them), so no normal
   // epsilon decides what is roof. These pin that rule on a cube whose whole
   // mesh is declared roof (every face paints, sides included), that a vertex
@@ -430,7 +430,7 @@ describe("chunkMeshes shell attributes", () => {
 });
 
 describe("linearChunkColours", () => {
-  // WHY THIS MATTERS (city objects plan 2026-11-07-2315 section 7). three.js
+  // WHY THIS MATTERS. three.js
   // shades in linear light; the palettes are sRGB. The O1 and V2 labs built
   // their colours through THREE.Color, which converts, while the library wrote
   // raw bytes, so tagged buildings drew lighter and greyer than the lab's own

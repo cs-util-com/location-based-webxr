@@ -2,7 +2,7 @@
  * Differential test: our geometry conversion vs. `osmtogeojson`.
  *
  * Why this test matters:
- * The plan's §4.2.1 comparison harness exists so that "we wrote our own" is an
+ * This comparison harness exists so that "we wrote our own" is an
  * evidence-backed claim rather than an assertion. `osmtogeojson` is
  * overpass-turbo's converter — continuously exercised against real Overpass
  * output for a decade — so where it and we disagree, one of us has a bug and
@@ -19,7 +19,6 @@
  *    all not to test against it.
  *
  * @see osm-geometry.ts.md
- * @see the osm h3 affordance index plan
  */
 
 import { describe, it, expect } from "vitest";
@@ -59,7 +58,7 @@ function toGeoJsonKind(geometry: OsmGeometry): string {
  * looked exactly like a bug in our stitcher and was not.
  *
  * This is the first thing the comparison harness bought us, and it is recorded
- * here rather than only in the findings doc because the next person to add a
+ * here because the next person to add a
  * case to this file needs to know before they debug the same ghost.
  */
 function theirKinds(payload: unknown): Map<string, string> {

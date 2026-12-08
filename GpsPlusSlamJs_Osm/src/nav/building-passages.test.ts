@@ -95,7 +95,7 @@ describe("passageLines", () => {
     expect(openings[0]).toEqual([]);
   });
 
-  it("ignores an ordinary road crossing the footprint in plan", () => {
+  it("ignores an ordinary road crossing the footprint on the map", () => {
     // THE WHOLE POINT OF KEYING ON THE TAG. A road crossing a building outline
     // on the map is normally running above or below it, and cutting a hole for
     // every such crossing is the rule DEC-R12-1 measured and rejected — it would

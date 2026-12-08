@@ -78,7 +78,7 @@ export interface AreaLoadResult {
  * Loads every fetch tile within `radiusMetres` of `center`.
  *
  * `LatLng`, not the framework's `GpsCoord`: this package must not depend on the
- * framework (§4.2). The two are structurally identical, so a bridge passes one
+ * framework. The two are structurally identical, so a bridge passes one
  * straight through.
  */
 export function ensureAreaLoaded(
@@ -97,7 +97,7 @@ export function ensureAreaLoaded(
  * Loads the tiles the scoring working set needs for a user at `position`.
  *
  * The movement trigger. Derives its tiles from the chunks about to be scored
- * (§4.4) rather than from a fixed ring, so coverage is exact rather than
+ * rather than from a fixed ring, so coverage is exact rather than
  * estimated: 1 tile in a fetch cell's interior, 2 near an edge, 3 near a vertex.
  *
  * COVERS THE WIDEST SCORED DISK (W4), because this API has no notion of
@@ -193,7 +193,7 @@ function fetchOne(
  * containing it.
  *
  * Rings are added until the ring's inner edge is beyond the radius. Deliberately
- * generous — over-fetching is the stated preference (§2.3), and a prefetch that
+ * generous — over-fetching is the stated preference, and a prefetch that
  * came up one tile short at the edge of a downloaded area would be discovered
  * by a user standing in a field with no signal.
  */

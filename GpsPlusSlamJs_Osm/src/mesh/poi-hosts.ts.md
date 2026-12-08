@@ -49,9 +49,7 @@ put it there is worth not repeating.**
   this bullet named.** It used to read: _"the loop still visits every pair, so
   the shape is still O(markers × candidates) … making it linear needs either a
   broad-phase index over candidates or clipping the mesh input to the rendered
-  extent"_ (see
-  the osm demo mesh cost plan
-  §4.1b/§4.2). `host-grid.ts` is that index.
+  extent"_. `host-grid.ts` is that index.
   - **Pairs reached at nine copies: 5 331 420 → 1 754**, and 9× the input now
     costs **11×** the pairs rather than 81×.
   - **The stage went 205.4 → 18.3 ms** in the demo's whole mesh build, from
@@ -111,7 +109,7 @@ put it there is worth not repeating.**
   on a 60 m hospital roof is invisible from the orbit camera; an unclamped scale
   puts a ten-metre knife and fork on a stadium. **The bounds are a guess and the
   most likely thing to look wrong first** — cheap to change, worth looking at
-  specifically in the first review.
+  specifically in a visual check.
 - **`footprintAnchor` uses the VERTEX mean, not the area centroid**, with a
   stated bias: a curved frontage traced with many points pulls the anchor toward
   the dense side. It stays on the roof for any convex-ish building, and for the

@@ -9,10 +9,10 @@ import { buildObstacleIndex } from "../../nav/obstacles.js";
  * WHAT `buildObstacleIndex` COSTS, measured rather than guessed (DEC-G7).
  *
  * WHY THIS FILE EXISTS. Stage 4 had to decide WHERE the index is built.
- * DEC-R11-16 chose "in the worker, once per publish, in the same pass as the mesh
- * builders" and explicitly left the publish-path cost to be measured before
- * wiring (stage-3 follow-ups §4). This is that measurement, and it decided the
- * question in favour of DEC-R11-19: the index is built **lazily, on the first
+ * The first choice was "in the worker, once per publish, in the same pass as
+ * the mesh builders", with the publish-path cost left to be measured before
+ * wiring. This is that measurement, and it decided the question the other
+ * way: the index is built **lazily, on the first
  * route request**, because the sweep is hundreds of milliseconds per publish on
  * a corpus extract and a session where nobody orders a route would pay all of it
  * for nothing.
@@ -154,7 +154,7 @@ describe("what the obstacle index costs", () => {
     // their own run.
     for (const id of MEASURED_SITES) {
       const entry = measurementFor(id);
-      // FINITE, NOT POSITIVE. `> 0` was removed under plan M4: it is the same
+      // FINITE, NOT POSITIVE. `> 0` was removed: it is the same
       // shape this repo already rejected elsewhere, it cannot tell a fast build
       // from a slow one, and a coarse timer quantises a short measurement to
       // exactly 0 — so the only machine it could fail on is a fast one. Finite

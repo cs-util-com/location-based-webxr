@@ -70,5 +70,5 @@ if (!result.ok) {
   multipolygon shapes compared against `osmtogeojson`. **Note:** `osmtogeojson`
   mutates the payload it is given (it rewrites `member.ref` to `"_fullGeom<id>"`),
   so the harness deep-clones before calling it. That mutation cost an hour of
-  false debugging and is now documented in both the test and the findings doc.
+  false debugging and is now documented in the test.
 - `multipolygon-builder.property.test.ts` — the ring algebra.

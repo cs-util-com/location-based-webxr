@@ -40,7 +40,7 @@ production query in `src/source/overpass-query.ts` is the union form.
 So a full-size capture is now possible, and what stops it is size: a res-7 tile
 is ~21 MB, the merge tests want a **second overlapping one**, and this corpus is
 4.8 MB today. That decision (gzip the fixtures / regenerate on demand / check in
-raw) is open — see the plan's §10.
+raw) is open.
 
 **DECIDED 2026-08-04, and the answer is "none of those three".** The corpus stays
 checked in and uncompressed, every payload is **minified** (`.prettierignore`
@@ -93,7 +93,7 @@ shipped production query in `src/source/overpass-query.ts` is therefore a
 one trailing `out`, which returns each element exactly once.
 
 **The 32-key list is the only Overpass filter in this repo that has ever fetched
-real data.** The plan's §5.1 once printed a 24-key subset of it and the "67.7 %
+real data.** An earlier draft once printed a 24-key subset of it and the "67.7 %
 of rule-table rows" figure was computed for a 23-key list — both narrower than
 what ships. Measured against the shipped 32 keys: **75.2 %** of the rule table's
 467 scoring rules are reachable, and **zero elements dropped by the filter across
@@ -138,11 +138,11 @@ element. A building matched on `building` still arrives with its
     tile happens to hold.
 - **`building-block`** — Cologne Altstadt, dense block.
   - 242 elements (114 nodes, 124 ways, 4 relations), 1.70 MB.
-  - **This is the S3DB census that gates the plan's §8.**
+  - **This is the S3DB census behind the 3D work.**
 
-## S3DB census — the §8 gate, retired
+## S3DB census: the 3D gate, retired
 
-> **The gate was retired, not triggered** (owner decision, plan §2.2). The
+> **The gate was retired, not triggered**. The
 > numbers below did come in low, and the 3D work — roofs and the straight
 > skeleton included — **stays in the plan** regardless: low current tag coverage
 > is an argument about how much of today's map benefits, not about whether the
@@ -150,11 +150,11 @@ element. A building matched on `building` still arrives with its
 > start using the data when mappers add it. What the census does decide is the
 > **ordering** of the 3D iterations: `building:part` + `min_height` first (24 %,
 > best quality/effort ratio), flat extrusion next, cheap roof shapes after,
-> straight skeleton last. See plan §8 and Iteration 9+.
+> straight skeleton last.
 
 The plan originally made this a decision gate: _"If the third and fourth counts
 are near zero in the areas we actually target, the entire roof-geometry pipeline
-in §8 is dead weight."_
+is dead weight."_
 
 - **`building-block`** (Cologne Altstadt — one of the best-mapped areas in
   Germany, i.e. close to a best case):
@@ -169,7 +169,7 @@ in §8 is dead weight."_
 **Reading:** the roof-geometry pipeline applies to roughly **12 % of buildings
 even in a best case**, and to **0 %** in two of the four areas. This document
 originally concluded from that the straight-skeleton work for gabled/hipped roofs
-(§8.3's hardest algorithm, and the one with the GPL-licence trap) is not
+(the hardest roof algorithm, and the one with the GPL-licence trap) is not
 justified — **that recommendation was overruled**; see the box above. The
 licence discipline around `straight-skeleton` v3 is therefore a live constraint,
 not a hypothetical one.
@@ -254,8 +254,8 @@ differential rather than argued about. Its only consumer is
   an orchard, 2 tree rows, 126 mapped trees), the scene of the O1 quiet-greens
   lab the owner chose.
 - **Not in `CORPUS_SITES`**: the place table feeds the demo's location picker
-  and every corpus-wide test; this file serves the cosmetic-trees tests only
-  (city objects plan 2026-11-07-2315 M2a), loaded by `loadSite` directly.
+  and every corpus-wide test; this file serves the cosmetic-trees tests only,
+  loaded by `loadSite` directly.
 - **Its two forest relations (112835, 67504) reach far outside the box**, which
   is what the build window test needs: their invented trees must stay inside
   the capture's `bbox`.
@@ -272,7 +272,7 @@ differential rather than argued about. Its only consumer is
   query form, nothing removed.
 - **Not in `CORPUS_SITES`**: together with Heidelberg they are the three scenes
   the owner judged the O3 street lab on, so they pin the road mesh's triangle
-  counts (`site-roads.test.ts`, city objects plan 2026-11-07-2315 M4a), loaded by
+  counts (`site-roads.test.ts`), loaded by
   `loadSite` directly.
 
 ## `sites/lucerne-reuss.json` - the water scene of the land-use tint
@@ -287,5 +287,4 @@ differential rather than argued about. Its only consumer is
 - **Not in `CORPUS_SITES`**: O2 judged the painted ground at Meggen and here
   (water about 25 percent of the box), so its coverage floor pins
   `ground-tint.test.ts`; `colour-identity.test.ts` holds its colours, its
-  digest computed from the 7f1d01edd source (OSM demo colour schemes plan
-  2026-11-10-0841, S2).
+  digest computed from the 7f1d01edd source.

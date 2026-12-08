@@ -20,10 +20,10 @@
  *   "scores" would be two colour languages saying different things in the same
  *   hues.
  *
- * THE PALETTE IS MUTED, and that is a constraint rather than taste. R4-14 warns
- * the scene is already close to too colourful, and §2 of the round-4 plan makes
- * it an invariant: **the heat ramp stays the loudest thing on screen.** These are
- * desaturated material tones, not category codes.
+ * THE PALETTE IS MUTED, and that is a constraint rather than taste. The
+ * scene is already close to too colourful, and this is an invariant: **the heat
+ * ramp stays the loudest thing on screen.** These are desaturated material
+ * tones, not category codes.
  *
  * ROADS KEEP THEIR MEASURED CONTRAST. DEC-R2-13 lightened the road material to
  * `0x8b909c` after measuring that a darker asphalt grey landed within a few
@@ -294,13 +294,13 @@ export function parseOsmColour(raw: string | undefined): Rgb | undefined {
  * — an explicit colour is a statement about THIS building, a material is a
  * statement about its construction, and a class is a statement about its use.
  *
- * A PART'S OWN TAGS WIN OVER ITS OUTLINE'S (bug 8 of the 2026-11-07 findings,
- * accepted recommendation). Simple 3D Buildings lets the colour and material tags sit on
- * both, and a part that carries one is a mapper saying this part differs: the
- * copper spire on a stone tower. Only when the part says nothing does it take
- * its outline's colour, which keeps an untagged cathedral one colour rather
- * than striped by whichever part happened to carry a tag. The class is always
- * the outline's: `building:part=*` describes the shape, not the use.
+ * A PART'S OWN TAGS WIN OVER ITS OUTLINE'S. Simple 3D Buildings lets the
+ * colour and material tags sit on both, and a part that carries one is a
+ * mapper saying this part differs: the copper spire on a stone tower. Only
+ * when the part says nothing does it take its outline's colour, which keeps
+ * an untagged cathedral one colour rather than striped by whichever part
+ * happened to carry a tag. The class is always the outline's:
+ * `building:part=*` describes the shape, not the use.
  */
 export function buildingColour(tags: OsmTags, outline?: OsmTags): Rgb {
   const own =
@@ -409,8 +409,7 @@ export interface RoadColours {
 /**
  * A separately mapped sidewalk (`highway=footway` + `footway=sidewalk`):
  * paved concrete, so lighter than the footway tan, still warm, inside the
- * pedestrian family (the class wins, DEC-R7b-4). O3's tone, chosen by the
- * owner (city objects plan 2026-11-07-2315 M4a). Nothing is invented from
+ * pedestrian family (the class wins). O3's tone. Nothing is invented from
  * `sidewalk=*` on a carriageway.
  */
 const SIDEWALK_RGB: Rgb = 0xc6b49c;

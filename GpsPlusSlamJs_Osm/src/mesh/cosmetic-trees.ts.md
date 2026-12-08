@@ -5,7 +5,7 @@
 Invents the trees that a mapped wood (`landuse=forest`, `natural=wood`), an
 orchard (`landuse=orchard`) or a tree row (`natural=tree_row`) implies but does
 not map one by one, as `TreePlacement`s flagged `cosmetic: true`. Port of the O1
-quiet-greens lab the owner chose (city objects plan 2026-11-07-2315 M2a).
+quiet-greens lab.
 
 ## Public API
 
@@ -105,7 +105,7 @@ const trees = buildCosmeticTrees(features, {
   relations' trees inside the window, the mapped trees unchanged, and the
   obstacle index and cell scores byte-identical with the switch on and off.
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `BuildCosmeticTreesOptions.treePalette`: the crown palette (a scheme's
   `trees`), default `TREE_PALETTE`, read through `treeColour`.

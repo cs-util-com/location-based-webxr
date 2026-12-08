@@ -43,7 +43,7 @@ fetches gets scored with new tags against an old outline. It also never consults
 - **A refetch of the SAME tile supersedes its own older copy entirely.** This is
   the one place absence means deletion, and it is sound because a tile covers a
   fixed bbox. Without it, a refresh would union with its own stale copy and a
-  demolished building could never disappear — defeating §5.2's `maxAgeMs`.
+  demolished building could never disappear — defeating the `maxAgeMs` refresh.
   - This was a real bug, found by the order-independence property test.
   - Same tile id, same `fetchedAt`, different content is a contradictory input.
     It cannot be resolved correctly, only deterministically: prefer the richer
@@ -51,7 +51,7 @@ fetches gets scored with new tags against an old outline. It also never consults
 - **Absence is not deletion ACROSS tiles.** An element missing from a different
   newer tile means nothing — it may simply lie outside that tile's bbox.
 - **Provenance survives**, so "the western half of this region is eight months
-  old" is answerable and §5.2's `fetchedAt` promise keeps holding once more than
+  old" is answerable and the `fetchedAt` promise keeps holding once more than
   one tile is involved.
 - **`oldestFetchedAt` is the honest staleness** of the merged set: it is only as
   fresh as its stalest contributing tile.
@@ -62,7 +62,7 @@ fetches gets scored with new tags against an old outline. It also never consults
 
 `version` would be the better discriminator, but plain `out geom` does not
 return it. `out meta geom` does, and could not be measured to work — two 504s,
-then the run was rate-limited out (findings doc §4). `fetchedAt` ordering is
+then the run was rate-limited out. `fetchedAt` ordering is
 right in the overwhelming majority of cases; its blind spot is a stale mirror
 serving old data under a new timestamp. **If `out meta geom` is ever cleared,
 add `version` as the primary key and demote `fetchedAt` to the tie-break** — the

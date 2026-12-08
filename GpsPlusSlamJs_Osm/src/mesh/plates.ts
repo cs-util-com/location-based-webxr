@@ -1,7 +1,7 @@
 /**
  * Ground plates: the flat areas that are neither buildings nor roads.
  *
- * WHY THEY EXIST. The round-2 feedback asked for them by name — _"Genauso alles an
+ * WHY THEY EXIST. User feedback asked for them by name — _"Genauso alles an
  * Flächen, die so existieren, sowas wie ich Parkplatzfläche oder sowas … sollte man
  * auch alles wirklich als echte 3D-Geometrien rendern, so dass da die als flache
  * Platten quasi im 3D-Raum hängen."_ Car parks, pitches, landuse, water: every
@@ -21,8 +21,8 @@
  * change was made to remove. So plates drape.
  *
  * WHY IT DOES NOT DEPEND ON `three`. Same as every other builder here: the package
- * emits `Float32Array` positions and normals plus `Uint32Array` indices and stops
- * (plan §4.2), which is also what lets the whole build run in a Worker and transfer
+ * emits `Float32Array` positions and normals plus `Uint32Array` indices and stops,
+ * which is also what lets the whole build run in a Worker and transfer
  * rather than copy.
  *
  * @see plates.ts.md

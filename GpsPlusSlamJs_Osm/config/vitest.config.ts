@@ -16,8 +16,8 @@ export default defineConfig({
     ],
     globals: true,
     // Pure-data package: no DOM, no jsdom. Anything that needs a browser API
-    // (OPFS, Worker) lives in the consumer's bridge, not here — see the plan's
-    // §4.2 dependency rules.
+    // (OPFS, Worker) lives in the consumer's bridge, not here: the package takes no
+    // browser dependency.
     environment: "node",
     // `scripts/**` is here for ONE reason and it is worth stating, because the
     // package is otherwise strictly `src`-only: `scripts/benchmark-matrix.mjs`
@@ -46,7 +46,7 @@ export default defineConfig({
     // at risk is not "the heavy suites" — it is every test doing real work.
     // 22 property tests live in this package alone (37 more in the framework),
     // so per-suite opt-in cannot converge: each run tips a file the last one did
-    // not, and the red gate that results is indistinguishable from a real one.
+    // not, and the resulting red gate is indistinguishable from a real one.
     // That is the actual cost being paid, and it is worse than the 25 extra
     // seconds a hang now takes to surface.
     //
