@@ -166,8 +166,9 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | `replay-setup`           | `div`    | `replay-ui.ts`                         | `.hidden` toggled                               |
 | `replay-scenario-select` | `select` | `replay-ui.ts`                         | `<option>` elements appended dynamically        |
 | `replay-session-list`    | `div`    | `replay-ui.ts`                         | Child `<div>` elements appended per session     |
-| `replay-preview-map`     | `div`    | `replay-handlers.ts`, `preview-map.ts` | `.hidden` toggled; Leaflet map initialized here |
-| `btn-start-replay`       | `button` | `replay-ui.ts`                         | Click starts replay playback                    |
+| `replay-preview-map`          | `div`              | `replay-handlers.ts`, `preview-map.ts` | `.hidden` toggled; Leaflet map initialized here                |
+| `replay-ignore-loop-closures` | `input` (checkbox) | `replay-ui.ts`                         | `.checked` read at replay start to drop revisit corrections    |
+| `btn-start-replay`            | `button`           | `replay-ui.ts`                         | Click starts replay playback                                   |
 | `replay-hint`            | `p`      | `replay-ui.ts`                         | `.textContent` set to hint messages             |
 
 #### Reference Point Picker

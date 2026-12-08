@@ -8,13 +8,14 @@ The single entry point for desktop replay mode. Loads actions from a zip file, c
 
 ### `startReplayMode(zipData, config): Promise<ReplayModeController>`
 
-| Parameter           | Type                       | Description                         |
-| ------------------- | -------------------------- | ----------------------------------- |
-| `zipData`           | `Uint8Array`               | Raw zip file bytes                  |
-| `config.container`  | `HTMLElement`              | DOM element for the Three.js canvas |
-| `config.onProgress` | `(current, total) => void` | Progress callback                   |
-| `config.onComplete` | `() => void`               | Completion callback                 |
-| `config.onError`    | `(index, error) => void`   | Per-action error callback (R7)      |
+| Parameter                   | Type                       | Description                                                            |
+| --------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| `zipData`                   | `Uint8Array`               | Raw zip file bytes                                                     |
+| `config.container`          | `HTMLElement`              | DOM element for the Three.js canvas                                    |
+| `config.onProgress`         | `(current, total) => void` | Progress callback                                                      |
+| `config.onComplete`         | `() => void`               | Completion callback                                                    |
+| `config.onError`            | `(index, error) => void`   | Per-action error callback (R7)                                         |
+| `config.ignoreLoopClosures` | `boolean \| undefined`     | When true, drops recorded `gpsData/revisitCorrectionReceived` at start |
 
 ### `ReplayModeController`
 
@@ -53,6 +54,7 @@ The single entry point for desktop replay mode. Loads actions from a zip file, c
 - **Ref-point markers are store-driven, not proxied** (2026-07-05 live-map feedback): `wireRefPointMapMarkers` ([ui/ref-point-map-markers.ts](../ui/ref-point-map-markers.ts.md)) renders the replay store's `refPoints` state onto the overlay's Leaflet map (`getLeafletMap()`, late-bound via `setMapOverlay`, which refreshes) through the SAME renderer as the live and summary maps. The replayed `startSession` action carries the original session's start time, so its captures render red and imported sidecar points green. Torn down in `dispose()`.
 
 - **AR-space content correction.** Replay wires the same `wireArSpaceCorrection` as the live session, on the replay store and `arSpaceCorrection.applyEnabled`: fused GPS markers go into its `arContent` group and frame tiles report through its `onPlaced`. `dispose` disposes it after restoring the marker scene source and before the replay scene is torn down. Known limit: a replay opened during live AR restores the default marker source on dispose, so live fused markers go straight under `arWorldGroup` (uncorrected) until the next Enter AR.
+- **Revisit drift correction and "Ignore loop closures".** Replay wires the framework's `createRevisitCorrectionRegistry` in `wireRecorderLayers` (best-effort, attached to the replay store, delegating `onPlaced` to the AR-space correction hook so relocalizations compose on top). Recorded `gpsData/revisitCorrectionReceived` actions re-dispatch through the same store and registry logic as live, re-placing frame tiles and updating alignment. When `config.ignoreLoopClosures` is `true`, `gpsData/revisitCorrectionReceived` actions are filtered out before the engine starts, so nothing is re-placed and alignment equals an uncorrected replay. `dispose` releases the revisit registry before the AR-space correction.
 
 ## Examples
 
@@ -99,3 +101,4 @@ controller.dispose();
   - `setMapOverlay` proxy delegation, null clearing, forwarding of `render` (MapData), and the ref-point map-marker wiring (late-binding `getLeafletMap`, refresh on attach, unsubscribe on dispose)
 
 - The AR content correction is wired with the replay store and setting, markers go into `arContent`, tiles get `onPlaced`, and dispose releases it.
+- Integration tests: [replay-revisit-correction.test.ts](replay-revisit-correction.test.ts) covering live vs replay parity for tiles, reference points, and cyan markers with revisit corrections, and verifying that `ignoreLoopClosures: true` drops `gpsData/revisitCorrectionReceived` so nothing is re-placed and alignment matches an uncorrected replay.

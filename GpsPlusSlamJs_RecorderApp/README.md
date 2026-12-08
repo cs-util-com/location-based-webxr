@@ -328,7 +328,7 @@ For the full design investigation, code analysis, and alternatives considered, s
 | Store       | `OpfsStorageBackend`                         | `NullStorageBackend`                          |
 | Actions     | GPS sensor + AR pose callbacks               | Zip → `loadActionsFromZip()` → timed dispatch |
 
-All existing store subscribers (alignment matrix, `GpsEventVisualizer`, `RefPointVisualizer`) work unchanged — they react to dispatched actions identically in both modes.
+All existing store subscribers (alignment matrix, `GpsEventVisualizer`, `RefPointVisualizer`) work unchanged — they react to dispatched actions identically in both modes. Replay also wires the revisit correction registry in `wireRecorderLayers` so recorded `gpsData/revisitCorrectionReceived` actions re-place frame tiles and update alignment exactly as in live mode. Checking **Ignore loop closures** in the replay setup drops recorded `gpsData/revisitCorrectionReceived` actions at replay start so the session replays without loop-closure corrections.
 
 ### Future Enhancement
 

@@ -43,6 +43,7 @@ import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
+import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import {
   wireOccupancyStack,
   type OccupancyStackHandle,
@@ -53,6 +54,9 @@ import {
 } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 
 const log = createLogger('ReplayMode');
+
+/** Action type dropped at replay start when "Ignore loop closures" is on. */
+const REVISIT_CORRECTION_ACTION_TYPE = 'gpsData/revisitCorrectionReceived';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -67,6 +71,8 @@ interface ReplayModeConfig {
   onComplete: () => void;
   /** Called when a dispatch error occurs: (message) */
   onError: (actionIndex: number, error: Error) => void;
+  /** Drop recorded `gpsData/revisitCorrectionReceived` actions at replay start. Default false. */
+  ignoreLoopClosures?: boolean;
 }
 
 /**
@@ -126,8 +132,15 @@ export async function startReplayMode(
   // current schema, and exposes a memoised final state — replay only needs
   // the migrated action list, which it forwards to the ReplayEngine.
   const recording = await loadRecording(zipData);
-  const actions: ReplayAction[] = recording.actions.map((e) => e.action);
-  log.info(`Loaded ${actions.length} actions from zip`);
+  const allActions: ReplayAction[] = recording.actions.map((e) => e.action);
+  const actions: ReplayAction[] = config.ignoreLoopClosures
+    ? allActions.filter((a) => a.type !== REVISIT_CORRECTION_ACTION_TYPE)
+    : allActions;
+  log.info(
+    config.ignoreLoopClosures
+      ? `Loaded ${actions.length} actions from zip (ignored ${allActions.length - actions.length} loop-closure corrections)`
+      : `Loaded ${actions.length} actions from zip`
+  );
 
   // Create store with NullStorageBackend (no persistence side effects).
   //
@@ -357,6 +370,7 @@ function wireRecorderLayers(
 ): ReplaySessionLayers {
   const { store } = deps;
   let correction: ReturnType<typeof wireArSpaceCorrection> | null = null;
+  let revisit: ReplayRevisitRegistryWiring | null = null;
   let disposeFrameTiles: (() => void) | null = null;
   let occupancyStack: OccupancyStackHandle | null = null;
   let stats: { dispose(): void } | null = null;
@@ -369,6 +383,7 @@ function wireRecorderLayers(
     () => occupancyStack?.dispose(),
     () => stats?.dispose(),
     () => refPointVisualizer.setSceneSource(null),
+    () => revisit?.dispose(),
     () => correction?.dispose(),
   ];
 
@@ -384,13 +399,23 @@ function wireRecorderLayers(
       enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
     });
 
+    // Revisit drift correction registry, the same re-placement as live:
+    // recorded `gpsData/revisitCorrectionReceived` actions re-place the
+    // frame tiles placed before them, and every write still reaches the
+    // AR-space correction hook so relocalizations compose on top.
+    revisit = wireReplayRevisitRegistry(
+      scene.arWorldGroup,
+      store,
+      correction.onPlaced
+    );
+
     // The replay scene OWNS its scene graph, so the scene-reading singleton
     // visualizers must be pointed at the replay references explicitly (the
     // session does this for the GPS event markers, parented under
     // markerParent).
     refPointVisualizer.setSceneSource(() => scene.scene);
 
-    disposeFrameTiles = wireReplayFrameTiles(scene, deps, correction.onPlaced);
+    disposeFrameTiles = wireReplayFrameTiles(scene, deps, revisit.onPlaced);
     occupancyStack = wireReplayOccupancy(scene, store);
     stats = mountStatsOverlay(deps.container);
   } catch (err) {
@@ -402,6 +427,62 @@ function wireRecorderLayers(
     mapOverlay: deps.mapOverlay,
     dispose(): void {
       runAllThenThrow(releaseSteps());
+    },
+  };
+}
+
+interface ReplayRevisitRegistryWiring {
+  readonly onPlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced'];
+  dispose(): void;
+}
+
+/**
+ * Revisit correction registry for replay: follows `gpsData/revisitCorrectionReceived`
+ * actions re-dispatched into the replay store and re-places frame tiles just as
+ * live does. Best-effort: on a wiring failure, logs a warning and falls back
+ * to `arSpacePlaced` directly.
+ */
+function wireReplayRevisitRegistry(
+  arWorldGroup: ReplaySceneHandles['arWorldGroup'],
+  store: RecorderStore,
+  arSpacePlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced']
+): ReplayRevisitRegistryWiring {
+  let registry: ReturnType<typeof createRevisitCorrectionRegistry>;
+  try {
+    registry = createRevisitCorrectionRegistry({
+      group: arWorldGroup,
+      ...(arSpacePlaced ? { onPlaced: arSpacePlaced } : {}),
+    });
+    registry.attach(store);
+  } catch (err) {
+    log.warn(
+      'Revisit correction registry wiring skipped; replay continues without tile drift correction',
+      err
+    );
+    return { onPlaced: arSpacePlaced, dispose: () => {} };
+  }
+  let warned = false;
+  let disposed = false;
+  return {
+    onPlaced(object, capturedAt) {
+      if (disposed || capturedAt === undefined) {
+        arSpacePlaced?.(object, capturedAt);
+        return;
+      }
+      try {
+        registry.register(object, capturedAt);
+      } catch (err) {
+        if (!warned) {
+          warned = true;
+          log.warn(`frame tile not re-placed: ${String(err)}`);
+        }
+        arSpacePlaced?.(object, capturedAt);
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      registry.dispose();
     },
   };
 }

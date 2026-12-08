@@ -300,6 +300,12 @@ export function disableStartReplay(): void {
   }
 }
 
+/** Whether the "Ignore loop closures" replay option is checked. */
+export function isIgnoreLoopClosuresChecked(): boolean {
+  const checkbox = el('replay-ignore-loop-closures') as HTMLInputElement | null;
+  return checkbox?.checked ?? false;
+}
+
 // ─── Playback controls ───────────────────────────────────────
 
 /** Show replay playback controls, color legend, and hide recording controls. */
