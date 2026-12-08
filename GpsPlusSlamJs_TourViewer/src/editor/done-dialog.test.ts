@@ -1,14 +1,13 @@
 /**
- * Why these tests matter:
- * "Done" is where a creator leaves the editor, and the only place that
- * tells them what is left to do: where the changes are, how the tour at
- * its link is updated (per host), that a file at a link is public at once,
- * and - when the file still carries the walk - that the walk goes public
- * with it unless it is moved out. These pin the words for each case, that
- * the Drive-mount tip stays off until a check of the mount while
- * its switch still works, and the move's states for the async-UI rule:
- * in progress, then moved, refused or cancelled, the button back to idle
- * on every path but success.
+ * Why these tests matter: "Done" is where a creator leaves the editor, and
+ * the only place that tells them what is left to do: where the changes are,
+ * how the tour at its link is updated (per host), that a file at a link is
+ * public at once, and - when the file still carries the walk - that the
+ * walk goes public with it unless it is moved out. These pin the words for
+ * each case, that the Drive-mount tip stays off until a check of the mount
+ * while its switch still works, and the move's states for the async-UI
+ * rule: in progress, then moved, refused or cancelled, the button back to
+ * idle on every path but success.
  */
 import { describe, expect, it, vi } from "vitest";
 

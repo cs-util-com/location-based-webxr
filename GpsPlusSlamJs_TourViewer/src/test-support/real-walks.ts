@@ -3,9 +3,9 @@
  * D20 real-walk cache and its reference-point helpers, shared by
  * `code-displacement.recordings.test.ts` (which builds the cache and owns
  * every sweep over it) and the QR-hold replay's GPS-noise arm
- * (`qr-hold-replay.recordings.test.ts`), so both
- * read the same 42 reference points the same way. Moved here unchanged
- * from the D20 file; its header documents the cache and the collision rule.
+ * (`qr-hold-replay.recordings.test.ts`), so both read the same 42 reference
+ * points the same way. Moved here unchanged from the D20 file; its header
+ * documents the cache and the collision rule.
  */
 import fs from "node:fs";
 import os from "node:os";

@@ -131,9 +131,8 @@ export async function editorTour({
             },
           ]
         : []),
-      // Two more stations: one named, 98 m
-      // from the nearest code, and one the rail calls by its number, 7 m
-      // from the first code.
+      // Two more stations: one named, 98 m from the nearest code, and one
+      // the rail calls by its number, 7 m from the first code.
       ...(farStation
         ? [
             {

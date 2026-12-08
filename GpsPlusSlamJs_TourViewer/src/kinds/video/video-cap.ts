@@ -1,10 +1,10 @@
 /**
- * The play cap of free videos: at most
- * `VIDEO_PLAY_CAP` play at once, and at most one with its sound. The
- * first to start play; a later start waits, in the order it asked, until
- * one of them stops (paused, left, ended, gone). The newest start with
- * sound takes the sound, and the one heard before is muted where it is;
- * should the browser then keep the new one muted, the sound goes back.
+ * The play cap of free videos: at most `VIDEO_PLAY_CAP` play at once, and
+ * at most one with its sound. The first to start play; a later start waits,
+ * in the order it asked, until one of them stops (paused, left, ended,
+ * gone). The newest start with sound takes the sound, and the one heard
+ * before is muted where it is; should the browser then keep the new one
+ * muted, the sound goes back.
  *
  * `capStep` is the rule, pure; `videoCap` is the page's cap, which keeps
  * the rule's state and tells each video (a seat) when it may play, has

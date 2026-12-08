@@ -56,8 +56,8 @@ export async function installTourViewerArFakes(page, options = {}) {
         stopCaptureCalls: 0,
         endARSessionCalls: 0,
         /** The depth sampler of a recorded entry: the configs it was started
-         *  with, how often
-         *  it was stopped, and the initAR depth callback a spec feeds. */
+         *  with, how often it was stopped, and the initAR depth callback a
+         *  spec feeds. */
         depthCaptureCalls: /** @type {unknown[]} */ ([]),
         stopDepthCalls: 0,
         depthCallback: /** @type {any} */ (null),
@@ -278,9 +278,9 @@ export async function installTourViewerArFakes(page, options = {}) {
        * The store's alignment right now (16 numbers, column-major), or the
        * identity before there is one. The real world group's matrix IS the
        * alignment (landed in one frame), and since the authoring settle
-       * recomputes geo as
-       * `alignment · local`, a group that pretended to be the identity
-       * under a real alignment would move every settled pin by it.
+       * recomputes geo as `alignment · local`, a group that pretended to be
+       * the identity under a real alignment would move every settled pin by
+       * it.
        */
       function currentAlignment() {
         const m =
@@ -536,8 +536,8 @@ export async function installTourViewerArFakes(page, options = {}) {
           });
         },
         // Its own seam, recorded as such: a Drive tour must SAVE even on a
-        // phone that could share, and a spec can
-        // only tell the routes apart by which seam ran.
+        // phone that could share, and a spec can only tell the routes apart
+        // by which seam ran.
         downloadZip: (blob, filename) => {
           test.downloads.push({ filename, blob, seam: "download" });
           return Promise.resolve(test.saveOutcome);
@@ -798,9 +798,9 @@ export async function forceTrackingReady(page) {
  *
  * The fixes are the phone's own, so they are where the phone WAS: since a
  * station is reached by the phone's best position alone, the walk can reach
- * one. By default it goes 15 m north, then 15 m
- * east; `southWest` walks 15 m south, then 15 m west instead, for a spec
- * whose station stands 15 m north of the zero.
+ * one. By default it goes 15 m north, then 15 m east; `southWest` walks 15
+ * m south, then 15 m west instead, for a spec whose station stands 15 m
+ * north of the zero.
  *
  * @param {import("@playwright/test").Page} page
  * @param {{ southWest?: boolean }} [options]
@@ -1050,8 +1050,8 @@ export async function tapFinish(page) {
  * `index`-th. The Finish button is disabled while the zip is rebuilt, so
  * waiting for it to leave that state is waiting for THIS rebuild - a second
  * Finish finds the first one's download button already live. It leaves it
- * enabled when work remains, or hidden when nothing is left to write
- * (an unchanged stored code is not work).
+ * enabled when work remains, or hidden when nothing is left to write (an
+ * unchanged stored code is not work).
  */
 export async function finishAndDownload(page, index) {
   const finish = page.getByTestId("setup-finish");

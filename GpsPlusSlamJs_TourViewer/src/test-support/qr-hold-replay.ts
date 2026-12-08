@@ -1,31 +1,31 @@
 /**
  * TEST ONLY (imported by `*.test.ts` files alone, never by the app): the
- * QR-hold replay instrument. It answers one question first - when a held code and
- * the alignment part ways, is it because GPS PULLS the alignment off the
- * kept pose, or because the kept pose, frozen at the last lock, stops
- * matching odometry that drifted? - and gives the alignment levers their knobs.
+ * QR-hold replay instrument. It answers one question first - when a held
+ * code and the alignment part ways, is it because GPS PULLS the alignment
+ * off the kept pose, or because the kept pose, frozen at the last lock,
+ * stops matching odometry that drifted? - and gives the alignment levers
+ * their knobs.
  *
  * Three parts:
  *
  * - **Geometry and metrics.** A code placed through an alignment
  *   ({@link codeInWorld}) and read from its stored geo ({@link codeAtGeo}),
  *   both through the production vote geometry (`localPlaneOffset`, the
- *   double-precision quaternion rotation), so "zero" means "the votes agree".
- *   {@link resightingSplit} splits the honest end-to-end residual at a
- *   re-sighting into PULL (the alignment against the kept pose: only GPS, or
- *   another vote, can make it non-zero) and DRIFT (the fresh pose against
- *   the kept one, in odometry: no GPS involved). Exactly: total = pull + the
- *   alignment's turn of the drift (property-tested). The plain "code
- *   residual" is `pull` at a moment with no fresh pose: a
- *   diagnostic only, because the keep-alive re-votes the very pose it is
- *   measured against.
+ *   double-precision quaternion rotation), so "zero" means "the votes
+ *   agree". {@link resightingSplit} splits the honest end-to-end residual
+ *   at a re-sighting into PULL (the alignment against the kept pose: only
+ *   GPS, or another vote, can make it non-zero) and DRIFT (the fresh pose
+ *   against the kept one, in odometry: no GPS involved). Exactly: total =
+ *   pull + the alignment's turn of the drift (property-tested). The plain
+ *   "code residual" is `pull` at a moment with no fresh pose: a diagnostic
+ *   only, because the keep-alive re-votes the very pose it is measured
+ *   against.
  * - **Knobs.** {@link VotePathKnobs}: the keep-alive's hold and fade (time,
- *   or distance measured from the kept pose:
- *   {@link createDistanceHold}), votes per lock and per fix, ring radius,
- *   synthetic accuracy, the accuracy exponent (global, from the zero on),
- *   the soft trim, the compass (off, or biased:
- *   {@link withCompassBias}), GPS on or ignored, and whether a re-sighting's
- *   own votes are withheld (the witness rule).
+ *   or distance measured from the kept pose: {@link createDistanceHold}),
+ *   votes per lock and per fix, ring radius, synthetic accuracy, the
+ *   accuracy exponent (global, from the zero on), the soft trim, the
+ *   compass (off, or biased: {@link withCompassBias}), GPS on or ignored,
+ *   and whether a re-sighting's own votes are withheld (the witness rule).
  * - **The engine.** {@link replayVotePath} drives one ordered list of
  *   {@link ReplayEvent}s - from a recording ({@link parseViewerRecording}) or
  *   a synthetic scenario - through the viewer's own vote path: the

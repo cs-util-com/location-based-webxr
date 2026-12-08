@@ -120,8 +120,8 @@ describe("one run or save at a time, properties", () => {
           expect(z.phase !== "preparing" || m <= measureProgress(s).total).toBe(
             true,
           );
-          // Every result held in a zip still belongs to this plan, so
-          // the results done since never count below zero.
+          // Every result held in a zip still belongs to this plan, so the
+          // results done since never count below zero.
           expect(
             z.phase !== "preparing" ||
               z.doneKeys.length <= measureProgress(s).done,

@@ -74,20 +74,19 @@ test("the list edits a hosted pin on the page - no AR needed - and the Finish wr
 test("the tour's name typed in step 3 is the title the Finish writes", async ({
   page,
 }) => {
-  // Why: the name is a change of the
-  // tour document, handed over when the field is left. A Finish started
-  // while the name is still in its field (a tap that never blurs it, or a
-  // key) fires no "change", so the Finish commits the field itself
-  // (`main.ts`'s `beforeFinish`). The unit tests prove the rename and that
-  // hook's call; only the composed page shows the typed name reaching the
-  // written tour through it. The name must reach the Finish WITHOUT its
-  // "change": with one, the test passes with the hook removed (the r880
-  // fix re-review, L4). The wizard keeps one step open at a time, so the
-  // field (step 3) and the Finish (step 4) are never visible together, and
-  // switching steps by hand leaves the field. So the Finish is clicked as
-  // a creator clicks it, in an open step 4, and the field holds a name
-  // typed and never committed: its "input" events, no "change" - the
-  // state a Finish that starts before the field's change finds.
+  // Why: the name is a change of the tour document, handed over when the
+  // field is left. A Finish started while the name is still in its field (a
+  // tap that never blurs it, or a key) fires no "change", so the Finish
+  // commits the field itself (`main.ts`'s `beforeFinish`). The unit tests
+  // prove the rename and that hook's call; only the composed page shows the
+  // typed name reaching the written tour through it. The name must reach
+  // the Finish WITHOUT its "change": with one, the test passes with the
+  // hook removed. The wizard keeps one step open at a time, so the field
+  // (step 3) and the Finish (step 4) are never visible together, and
+  // switching steps by hand leaves the field. So the Finish is clicked as a
+  // creator clicks it, in an open step 4, and the field holds a name typed
+  // and never committed: its "input" events, no "change" - the state a
+  // Finish that starts before the field's change finds.
   test.setTimeout(90_000);
   await openTour(page);
   await row(page, "Fixture pin").getByTestId("object-edit").click();

@@ -208,10 +208,10 @@ test("a tour.json carrying debug camera captures takes no cover from them", asyn
 test("five taps on the tour's name reload the page to record this visit", async ({
   page,
 }) => {
-  // Why: a visitor who scanned a printed code with
-  // any QR app had no way to turn the troubleshooting recording on, so a
-  // field test could not be recorded. Five quick taps on the name
-  // ask for it; the count itself (four taps, slow taps) is unit-tested.
+  // Why: a visitor who scanned a printed code with any QR app had no way to
+  // turn the troubleshooting recording on, so a field test could not be
+  // recorded. Five quick taps on the name ask for it; the count itself
+  // (four taps, slow taps) is unit-tested.
   await openAsNewVisitor(page, SAMPLE);
   await expect(page.locator("body")).toHaveAttribute(
     "data-tour-open",
@@ -232,11 +232,10 @@ test("five taps on the tour's name reload the page to record this visit", async 
 test("a tour's details: its name in the tab, its description, the cover it chose, and its contact under an error", async ({
   page,
 }) => {
-  // Why: a creator sets
-  // these in the editor. The visitor must see the cover they chose (here
-  // the SECOND photo, 3 px wide - the first is 1 px), the description, the
-  // tour's name as the page's title (what a shared link shows), and, when
-  // something goes wrong, who to ask.
+  // Why: a creator sets these in the editor. The visitor must see the cover
+  // they chose (here the SECOND photo, 3 px wide - the first is 1 px), the
+  // description, the tour's name as the page's title (what a shared link
+  // shows), and, when something goes wrong, who to ask.
   await openAsNewVisitor(
     page,
     "http://127.0.0.1:5197/ranges-ok/details-tour.zip",

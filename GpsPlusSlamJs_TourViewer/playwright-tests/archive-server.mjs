@@ -21,15 +21,14 @@
  *   (`/warm-gate?state=hold` / `?state=release`) — the deterministic
  *   in-flight-warm window the clear-cache-during-warm spec needs.
  * - `/no-cors/tour.zip` - the archive WITHOUT CORS headers: a host that
- *   blocks browsers, which the "download the file and open it here"
- *   advice exists for.
+ *   blocks browsers, which the "download the file and open it here" advice
+ *   exists for.
  * - `/ranges-ok/no-gps-tour.zip` - the default tour with its `tour.json`
- *   marked `needsNoGps`: its
- *   visitor is never asked for the location.
+ *   marked `needsNoGps`: its visitor is never asked for the location.
  * - `/ranges-ok/details-tour.zip` - a tour carrying its details: a name, a
- *   description, a
- *   contact, and a cover that is its SECOND photo (3 px wide; the first is
- *   1 px), so a page that took the first photo is told apart.
+ *   description, a contact, and a cover that is its SECOND photo (3 px
+ *   wide; the first is 1 px), so a page that took the first photo is told
+ *   apart.
  * - `/ranges-ok/unfinished-tour.zip` - a tour not finished yet: a name,
  *   a contact and the fixture's code, no station.
  * - `/ranges-ok/stations-tour.zip` - a tour with three stations (tour
@@ -142,8 +141,8 @@ async function buildZip({ withLevel = true, needsNoGps = false } = {}) {
       );
     }
   }
-  // An authored QR level: the viewer spec relocalizes
-  // against it. Geo sits ~13 m from the spec's zero reference.
+  // An authored QR level: the viewer spec relocalizes against it. Geo sits
+  // ~13 m from the spec's zero reference.
   if (withLevel) {
     await writer.add(
       await e2eQrLevelEntryName(),
@@ -168,8 +167,8 @@ async function buildZip({ withLevel = true, needsNoGps = false } = {}) {
       ),
     );
   }
-  // A placed pin: the creator's finish must write
-  // it back, and a visitor places it.
+  // A placed pin: the creator's finish must write it back, and a visitor
+  // places it.
   if (withLevel) {
     await writer.add(
       "tour.json",
@@ -275,20 +274,18 @@ const DEG_PER_M_LAT = 8.9832e-6;
 const DEG_PER_M_LON = 1.32966e-5;
 
 /**
- * The stations tour: fixed order; "The gate" at the
- * fixture's printed code (2 m north, 1 m east: the lock that passes the
- * scan gate places the visitor inside its radius - a lock is no arrival of
- * its own), "The well" 30 m north (found by
- * walking), "The tower" 300 m east (skipped). The gate and the well each
- * hold one pin, so the e2e suite can see which station's content stands in
- * the scene (only the present one's).
- * `withCode: false`: the same tour without its printed code (no level),
- * so nothing but walking gives the guide a heading.
- * `worldBlocks: true`: the gate also stands a captured photo, a picture
- * of the knight image and a placed arch in the world.
- * `narrated: true` (with `longText`): the long text is narrated, with a
- * voice that plays (four seconds of silence) and a read-along that fits,
- * and a narration circle stands at the gate with the same voice.
+ * The stations tour: fixed order; "The gate" at the fixture's printed code
+ * (2 m north, 1 m east: the lock that passes the scan gate places the
+ * visitor inside its radius - a lock is no arrival of its own), "The well"
+ * 30 m north (found by walking), "The tower" 300 m east (skipped). The gate
+ * and the well each hold one pin, so the e2e suite can see which station's
+ * content stands in the scene (only the present one's). `withCode: false`:
+ * the same tour without its printed code (no level), so nothing but walking
+ * gives the guide a heading. `worldBlocks: true`: the gate also stands a
+ * captured photo, a picture of the knight image and a placed arch in the
+ * world. `narrated: true` (with `longText`): the long text is narrated,
+ * with a voice that plays (four seconds of silence) and a read-along that
+ * fits, and a narration circle stands at the gate with the same voice.
  */
 async function buildStationsZip({
   withCode = true,
@@ -1247,8 +1244,8 @@ createServer((req, res) => {
     return;
   }
   if (url.pathname === "/no-cors/tour.zip") {
-    // A host that blocks browsers: the archive is there,
-    // but no answer carries CORS headers, so the browser refuses the read.
+    // A host that blocks browsers: the archive is there, but no answer
+    // carries CORS headers, so the browser refuses the read.
     res
       .writeHead(200, { "content-length": String(zipBytes.length) })
       .end(req.method === "HEAD" ? undefined : Buffer.from(zipBytes));

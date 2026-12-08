@@ -1,11 +1,10 @@
 /**
  * The parity contract's two pages (one document, shared by both pages),
- * shared by
- * the table (`tour-document-parity.test.ts`) and its property
+ * shared by the table (`tour-document-parity.test.ts`) and its property
  * (`tour-document-parity.property.test.ts`): the same operations driven
- * through the phone's page (`wireCreatorSetup`: its object list, draft
- * and Finish) and through the desktop editor's (`createEditorSession`
- * with `createEditorDraft`), and the tour both open.
+ * through the phone's page (`wireCreatorSetup`: its object list, draft and
+ * Finish) and through the desktop editor's (`createEditorSession` with
+ * `createEditorDraft`), and the tour both open.
  */
 import { finishErrorLine, finishRunning } from "../finish-status.js";
 import { setLevelTexts, setLevels, tourManifestIs } from "./open-tour.js";

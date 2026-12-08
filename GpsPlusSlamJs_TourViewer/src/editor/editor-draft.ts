@@ -504,8 +504,8 @@ export interface EditorTourDraft
     wrote?: ReadonlyMap<string, Blob>,
   ): void;
   /** A download landed whose bytes have `fileKey` (the first save of a tour
-   *  without an id writes one): the draft
-   *  follows the key, carrying everything - nothing is spent, and the old
+   *  without an id writes one): the draft follows the key, carrying
+   *  everything - nothing is spent, and the old
    *  namespace keeps what it holds. A no-op for the key it has. */
   moved(fileKey: string): void;
 }

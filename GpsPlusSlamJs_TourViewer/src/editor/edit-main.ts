@@ -4088,10 +4088,10 @@ function startNew(scan: File | null): void {
 }
 
 /**
- * A hosted tour, from its link: the
- * viewer's transport fetches it whole, then it opens as a chosen file does
- * (no file handle: Save downloads the new copy), with the held scan
- * beside it. Where to save it is asked first, in the click.
+ * A hosted tour, from its link: the viewer's transport fetches it whole,
+ * then it opens as a chosen file does (no file handle: Save downloads the
+ * new copy), with the held scan beside it. Where to save it is asked first,
+ * in the click.
  */
 function openLink(link: string, scan: File | null): void {
   const pick = askOpenSaveFile(linkFileName(link));

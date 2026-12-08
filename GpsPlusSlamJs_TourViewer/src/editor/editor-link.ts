@@ -1,10 +1,9 @@
 /**
  * The editor opens a tour from its link: the hosted zip is fetched whole
- * through the viewer's own
- * transport (the framework's `openRemoteArchive`: the Drive proxy, the
- * transport cap, the refusal causes) and handed to the editor's one open
- * path as a File, so a linked tour is opened, checked and saved exactly as
- * a chosen file is.
+ * through the viewer's own transport (the framework's `openRemoteArchive`:
+ * the Drive proxy, the transport cap, the refusal causes) and handed to the
+ * editor's one open path as a File, so a linked tour is opened, checked and
+ * saved exactly as a chosen file is.
  *
  * @see editor-link.ts.md
  */

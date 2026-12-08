@@ -207,11 +207,10 @@ test("clear cache empties the store and the next open goes to the network again"
 test("without a cache store the Storage section is hidden, not just its button", async ({
   page,
 }) => {
-  // Why this matters: the section's sentence
-  // explains a cache; under ?nocache=1 that sentence would describe a
-  // feature that is off.
-  // It lives in the card's one Settings disclosure, which on the link
-  // step holds nothing else: no cache, no disclosure.
+  // Why this matters: the section's sentence explains a cache; under
+  // ?nocache=1 that sentence would describe a feature that is off. It lives
+  // in the card's one Settings disclosure, which on the link step holds
+  // nothing else: no cache, no disclosure.
   await page.goto("/?nocache=1&debug=1");
   await expect(page.getByTestId("setup-settings")).toBeHidden();
   await expect(page.getByTestId("storage-panel")).toBeHidden();

@@ -103,12 +103,12 @@ export function droppedDetailsLine(
 
 /**
  * Said once a tour opened with station descriptions or card images its
- * reader dropped (format minor 2): a
- * card image whose photo or image asset is gone, or a value a hand edit
- * broke. Which stations, by the names the rail shows (`stationTitle`
- * against `manifest`, never the random id), and that the next save writes
- * them without - never a silent loss. Apart from the details' line, since
- * neither is a tour detail. Null when none was dropped.
+ * reader dropped (format minor 2): a card image whose photo or image asset
+ * is gone, or a value a hand edit broke. Which stations, by the names the
+ * rail shows (`stationTitle` against `manifest`, never the random id), and
+ * that the next save writes them without - never a silent loss. Apart from
+ * the details' line, since neither is a tour detail. Null when none was
+ * dropped.
  */
 export function droppedStationFieldsLine(
   dropped: readonly TourManifestDrop[],

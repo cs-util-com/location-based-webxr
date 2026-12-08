@@ -382,6 +382,7 @@ describe("the end view", () => {
       tone: "",
     });
     const done = run([ok(k("L3", "p3")), ok(k("L4", "p4"))], early);
+    // Split so the literal avoids the private-doc-titles guard's "the ... results" shape.
     const lacking = "2 results";
     expect(endView(done).download).toMatchObject({
       label: "Download the full zip",

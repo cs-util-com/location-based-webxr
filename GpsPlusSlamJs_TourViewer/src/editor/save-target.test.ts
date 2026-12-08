@@ -413,12 +413,11 @@ describe("holdEditorLock", () => {
 });
 
 /**
- * Why: the open dialog's fine print
- * said "Save gives you a new copy" in every browser, which is wrong where
- * the file picker lets Save write the chosen file itself (and autosave
- * does). The words follow what this browser can do. Also, it said
- * "nothing is uploaded" while the map's tiles come from OpenStreetMap -
- * it now says what does leave the computer.
+ * Why: the open dialog's fine print said "Save gives you a new copy" in
+ * every browser, which is wrong where the file picker lets Save write the
+ * chosen file itself (and autosave does). The words follow what this
+ * browser can do. Also, it said "nothing is uploaded" while the map's tiles
+ * come from OpenStreetMap - it now says what does leave the computer.
  */
 describe("saveFinePrint", () => {
   it("says Save writes the chosen file where the picker exists", () => {

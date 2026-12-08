@@ -26,11 +26,10 @@ test.beforeEach(async ({ context }) => {
 test("Save with nothing changed says so in a toast, and saves nothing", async ({
   page,
 }) => {
-  // Why: pressing Save on the
-  // sample and "nothing happened" - the status line already read "No
-  // changes", and Save only swapped it for "Nothing to save" in the same
-  // spot. A click needs an answer the creator sees (root CLAUDE.md, async
-  // feedback).
+  // Why: pressing Save on the sample and "nothing happened" - the status
+  // line already read "No changes", and Save only swapped it for "Nothing
+  // to save" in the same spot. A click needs an answer the creator sees
+  // (root CLAUDE.md, async feedback).
   await page.goto("/edit.html");
   await expect(page.locator("body")).toHaveAttribute("data-editor", "ready");
   await page.locator(".start-choice:has(#start-example)").click();

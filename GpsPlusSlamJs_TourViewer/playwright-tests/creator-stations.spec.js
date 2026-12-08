@@ -17,8 +17,8 @@ import { stationBlocks } from "./tour-fixture.mjs";
  * the unit tests prove the rule and the words, but only the composed page
  * shows that the line over the camera, the ring on the ground, the
  * placement's note and the written tour all tell the same story - a pin
- * inside the open station joins it, leaving its radius closes it, and a
- * pin placed with no station open starts one, which the Finish writes.
+ * inside the open station joins it, leaving its radius closes it, and a pin
+ * placed with no station open starts one, which the Finish writes.
  *
  * The fixture tour holds one station, its pin about 10 m north of the
  * fakes' zero (archive-server.mjs); R is 25 m.
@@ -161,13 +161,12 @@ test("the creator's open station is named and ringed; a pin inside joins it, lea
 test("'New station here' makes the next pin start its own station within the radius; the Finish writes it apart (D8)", async ({
   page,
 }) => {
-  // Why: places closer than
-  // about 40 m cannot be separated by any automatic radius. Only the
-  // composed page shows the chip's armed state, the line, the placement's
-  // note and the written tour telling the same story: a pin 5 m from the
-  // fixture station's anchor starts Station 2 when armed, the arm is
-  // one-shot, survives a cancelled label input, and the Finish writes the
-  // new station anchored at that pin.
+  // Why: places closer than about 40 m cannot be separated by any automatic
+  // radius. Only the composed page shows the chip's armed state, the line,
+  // the placement's note and the written tour telling the same story: a pin
+  // 5 m from the fixture station's anchor starts Station 2 when armed, the
+  // arm is one-shot, survives a cancelled label input, and the Finish
+  // writes the new station anchored at that pin.
   await openFixtureTour(page);
   await enterArAndMeasure(page);
   const chip = page.getByTestId("creator-station");
@@ -371,11 +370,11 @@ test("a recording without tour.json is a tour from the open: a fresh pin's stati
 test("a Finish leaves the walk out of the tour file, and the Done step saves it apart as the debug data on a tap", async ({
   page,
 }) => {
-  // Why: the tour file people
-  // open does not carry the walk by default, and the file at the link may
-  // be the creator's only copy - so the Done step offers it as a file of
-  // its own, above the replace steps, behind a button (a second automatic
-  // download may be blocked), built from the bytes the Finish read.
+  // Why: the tour file people open does not carry the walk by default, and
+  // the file at the link may be the creator's only copy - so the Done step
+  // offers it as a file of its own, above the replace steps, behind a
+  // button (a second automatic download may be blocked), built from the
+  // bytes the Finish read.
   await openRecording(page);
   await enterArAndMeasure(page);
   await stand(page, 10, 0);

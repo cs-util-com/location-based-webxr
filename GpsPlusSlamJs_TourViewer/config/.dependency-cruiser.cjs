@@ -93,10 +93,9 @@ module.exports = {
     },
 
     // The walk's camera captures are debug data, shown only in the desktop
-    // editor's debug layer (`src/editor/debug-capture-layer.ts`): no phone or
-    // visitor module places them, so
-    // none reaches the join that does - neither its entry
-    // (`debug-captures.ts`) nor the join underneath it
+    // editor's debug layer (`src/editor/debug-capture-layer.ts`): no phone
+    // or visitor module places them, so none reaches the join that does -
+    // neither its entry (`debug-captures.ts`) nor the join underneath it
     // (`capture-geo-join.ts`), which only that entry imports (a phone
     // module importing the join directly passed the rule before it named
     // both).
@@ -111,17 +110,16 @@ module.exports = {
     },
 
     // The tour a creator edits has ONE copy: the tour document
-    // (`tour-document.ts`). Its rules - the object edits, the
-    // Finish's manifest, the stations' content, the objects a written file
-    // holds and how a change applies to them (`authoring-draft.ts`'s
-    // `hostedObjects`, `applyObjectChanges`; a rule is per module, so the
-    // draft's other rules are protected with them and the draft's own modules
-    // are named) - are applied by its
-    // reducers, so a page that imported them directly could keep a second
-    // copy that means something else (the split that earned the root rule
-    // "App state lives in the Redux store"). Only the document, the shared
-    // pure modules themselves and tests may import them; every other
-    // importer is named below with its reason.
+    // (`tour-document.ts`). Its rules - the object edits, the Finish's
+    // manifest, the stations' content, the objects a written file holds and
+    // how a change applies to them (`authoring-draft.ts`'s `hostedObjects`,
+    // `applyObjectChanges`; a rule is per module, so the draft's other
+    // rules are protected with them and the draft's own modules are named)
+    // - are applied by its reducers, so a page that imported them directly
+    // could keep a second copy that means something else (the split that
+    // earned the root rule "App state lives in the Redux store"). Only the
+    // document, the shared pure modules themselves and tests may import
+    // them; every other importer is named below with its reason.
     {
       name: "document-rules-through-tour-document",
       severity: "error",

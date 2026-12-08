@@ -1,9 +1,9 @@
 /**
- * What a real walk's GPS error looks like, in the two numbers the moved-code
- * measurements' synthetic model used (recalibrated on real recordings):
- * a first-order Gauss-Markov error per axis, stationary sigma and time
- * constant tau. Plus the compass comparison's one geometric kernel: which
- * bearing an alignment gives the AR frame's north axis.
+ * What a real walk's GPS error looks like, in the two numbers the
+ * moved-code measurements' synthetic model used (recalibrated on real
+ * recordings): a first-order Gauss-Markov error per axis, stationary sigma
+ * and time constant tau. Plus the compass comparison's one geometric
+ * kernel: which bearing an alignment gives the AR frame's north axis.
  *
  * Both kernels are MEASUREMENT ONLY, so the module lives with the test
  * support: the opt-in recording sweep

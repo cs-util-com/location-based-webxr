@@ -1,12 +1,12 @@
 /**
- * Why these tests matter: the inspector
- * learns a field set per block kind - a short text's description, a
- * picture's title, caption and alt text, a model's title - each capped by
- * the format's own rule (`TOUR_BLOCK_TEXT_RULES`) and counted by the
- * format's own count (`tourTextCount`), so the counter beside a field, the
- * editor's refusal and the file's reader never disagree. A field emptied
- * leaves the block without it (they are all optional), and a field the
- * kind does not have writes nothing.
+ * Why these tests matter: the inspector learns a field set per block kind -
+ * a short text's description, a picture's title, caption and alt text, a
+ * model's title - each capped by the format's own rule
+ * (`TOUR_BLOCK_TEXT_RULES`) and counted by the format's own count
+ * (`tourTextCount`), so the counter beside a field, the editor's refusal
+ * and the file's reader never disagree. A field emptied leaves the block
+ * without it (they are all optional), and a field the kind does not have
+ * writes nothing.
  */
 import fc from "fast-check";
 import type { TourObject } from "gps-plus-slam-app-framework/ar/tour-manifest";

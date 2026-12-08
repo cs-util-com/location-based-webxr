@@ -10,10 +10,10 @@ import {
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
- * The summary after Finish, end to end: a map with each code's
- * position and a clearly visible line for the direction it faces, the
- * placed objects, and the result of the final estimate, so the author can
- * judge whether to go back and scan more").
+ * The summary after Finish, end to end: a map with each code's position and
+ * a clearly visible line for the direction it faces, the placed objects,
+ * and the result of the final estimate, so the author can judge whether to
+ * go back and scan more").
  *
  * Why these tests matter: the unit tests prove the log, the verdict and
  * what the map is handed; only the composed page shows that a real Finish
