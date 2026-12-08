@@ -1,6 +1,6 @@
 /**
- * The single "your content here" extension seam (Finding 6 of the planning
- * doc). A new developer swaps the body of `createAnchorMarker()` for their own
+ * The single "your content here" extension seam. A new
+ * developer swaps the body of `createAnchorMarker()` for their own
  * `THREE.Object3D` and the rest of the app keeps working unchanged: the
  * framework wiring in `main.ts` anchors *whatever* object this returns to
  * the persisted GPS coordinate.
@@ -36,7 +36,7 @@ export interface MarkerOptions {
 /**
  * Build the marker that gets pinned to the saved GPS anchor.
  *
- * The `ui` selects one of four simple, distinct styles (D1.1 §6); `scale` and
+ * The `ui` selects one of four simple, distinct styles; `scale` and
  * `rotationDeg` are applied to the returned group. Replace the per-style
  * geometry with your own content — the only contract is "return one
  * `Object3D`".

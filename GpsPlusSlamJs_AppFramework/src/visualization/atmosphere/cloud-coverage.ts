@@ -1,8 +1,7 @@
 /**
- * The clouds from a coverage map, and a disc around the camera (globe
- * volume-cloud plan 2026-10-05-0016, C1 and C3), shared by the cloud slab
- * and the cloud shadow so the shadow falls from exactly the clouds the slab
- * draws (one implementation).
+ * The clouds from a coverage map, and a disc around the camera, shared by the
+ * cloud slab and the cloud shadow so the shadow falls from exactly the clouds
+ * the slab draws (one implementation).
  *
  * One per-position threshold carries both: the map's local cover becomes
  * the column's noise threshold through the noise's own quantiles (the rule
@@ -63,9 +62,9 @@ export interface CloudCoverage {
  * `atmCoverThresholds`. With `hex` (or true), the hex-tiled field's
  * (`HEX_COVER_THRESHOLDS`, `cloud-hex.ts`), the shader's
  * `atmCoverThresholdsHex`; with `live`, the live field's
- * (`CLOUD_LIVE_COVER_THRESHOLDS`, `cloud-live-noise.ts`, round-3 plan N1),
- * the shader's `atmCoverThresholdsLive`: all three are carried, the
- * switch picks, so a live switch rewrites no copy.
+ * (`CLOUD_LIVE_COVER_THRESHOLDS`, `cloud-live-noise.ts`), the shader's
+ * `atmCoverThresholdsLive`: all three are carried, the switch picks, so a live
+ * switch rewrites no copy.
  */
 export function cloudCoverThresholds(
   noise: CloudNoiseSwitch = false
@@ -147,8 +146,7 @@ const COVERAGE_CHUNK = '// atm-cloud-coverage-chunk';
 export const CLOUD_COVERAGE_GLSL = /* glsl */ `
 #ifdef ATM_CLOUD_COVERAGE
 uniform float atmCoverThresholds[33];
-// The hex-tiled field's table (hex-tiling plan H1) and the live field's
-// (round-3 plan N1), picked by the noise switch.
+// The hex-tiled field's table and the live field's, picked by the noise switch.
 uniform float atmCoverThresholdsHex[33];
 uniform float atmCoverThresholdsLive[33];
 ${COVERAGE_CHUNK}
@@ -234,9 +232,8 @@ export interface CloudDiscCentre {
 }
 
 /**
- * Writes a disc centre into the chunk's `atmCoverDiscCentre` uniform (globe
- * volume-cloud plan 2026-10-05-0016 §15): the world point, or the camera
- * (null), so the slab and the shadow agree on it.
+ * Writes a disc centre into the chunk's `atmCoverDiscCentre` uniform: the world
+ * point, or the camera (null), so the slab and the shadow agree on it.
  *
  * @throws RangeError for a centre that is not finite.
  */

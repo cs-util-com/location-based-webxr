@@ -3,8 +3,8 @@ import fc from "fast-check";
 import { handleDriveProxy, type FetchLike } from "./drive-proxy";
 
 /**
- * Why this test matters (drive-proxy plan Rev 2): the id validator is
- * deliberately LOOSE (ids are opaque values, PR #357 review), so the
+ * Why this test matters: the id validator is
+ * deliberately LOOSE (ids are opaque values), so the
  * injection guard is encodeURIComponent alone. This property proves, for
  * arbitrary ids, that the guard holds: whatever the id contains, the
  * upstream URL either was never fetched (a 400) or carries the id as ONE

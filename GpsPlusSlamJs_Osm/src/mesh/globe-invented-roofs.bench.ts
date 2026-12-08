@@ -14,8 +14,8 @@ import { enuFrameAt, type EnuFrame } from "./enu.js";
  * stands in for the store's read) and `buildCity` ARE the delivery.
  *
  * Why this bench matters: the globe builds with the library's defaults, so
- * invented roofs are on there unless it says otherwise, and the city plan's
- * rule is mechanical: if the warm delivery more than doubles with roofs on,
+ * invented roofs are on there unless it says otherwise, and the rule is
+ * mechanical: if the warm delivery more than doubles with roofs on,
  * the globe passes `inventedRoofs: false`. The cold delivery hides the cost
  * behind the network; a revisit (the Tour Editor's normal case) does not.
  *

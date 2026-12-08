@@ -35,7 +35,7 @@ surfaces. The layer the feedback asked for as _"flache Platten quasi im 3D-Raum"
 - **`forcedEars` is forwarded, not dropped.** It is the triangulator's honesty
   flag, in the same family as `roofIsApproximate`. Swallowing it would make the
   count under-report how much of the real planet is malformed.
-- **No `three`.** `Float32Array` out, like every builder here (plan §4.2), which is
+- **No `three`.** `Float32Array` out, like every builder here, which is
   also what lets the whole build run in a Worker and transfer rather than copy.
 
 ## Examples

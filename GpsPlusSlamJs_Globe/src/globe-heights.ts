@@ -1,6 +1,5 @@
 /**
- * Heights between a GPS fix and the globe's drawn ground (tour editor plan
- * 2026-10-17-1816 §13, "Heights"; G0 spikes Q1): the globe draws the
+ * Heights between a GPS fix and the globe's drawn ground: the globe draws the
  * relief's ORTHOMETRIC heights over the ellipsoid, a phone's GPS altitude
  * is ELLIPSOIDAL, and the two differ by the geoid's undulation N (about
  * 46-50 m in central Europe). Pure.

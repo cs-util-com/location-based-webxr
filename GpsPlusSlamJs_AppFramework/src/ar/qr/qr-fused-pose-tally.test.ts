@@ -1,5 +1,5 @@
 /**
- * The lock counts of a fused QR pose stream (QR near-frontal pose plan).
+ * The lock counts of a fused QR pose stream.
  *
  * Why these tests matter: the QR demo's `?qrperf` report and the
  * TourViewer's debug readout both say why a code was not stable, and the

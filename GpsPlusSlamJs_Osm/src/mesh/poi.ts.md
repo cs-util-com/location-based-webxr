@@ -24,7 +24,7 @@ it.
 
 - **No geometry is emitted, only placements.** Markers are numerous and identical
   up to a transform, so they are what `InstancedMesh` exists for, and stopping at
-  placements keeps the package free of `three` (plan §4.2).
+  placements keeps the package free of `three`.
 - **No per-type icons.** The testing notes asked to see _that_ something is there
   and be able to ask what it is; they did not ask for a playground pictogram. An
   icon set is a large amount of art plus a taxonomy decision, and can be added

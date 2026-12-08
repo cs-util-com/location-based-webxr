@@ -1,5 +1,5 @@
 /**
- * The AR shadows pixel page (W4 AR shadows plan 2026-09-26-0549, M2): the
+ * The AR shadows pixel page: the
  * framework's real OcclusionMesh receiver and `createArShadows` rig over a
  * synthetic room, with probes placed by the analytic oracle.
  *

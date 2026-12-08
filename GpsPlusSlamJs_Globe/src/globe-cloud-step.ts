@@ -1,11 +1,11 @@
 /**
- * The globe's clouds, frame by frame (editor-on-the-full-globe plan,
- * clouds part b): who draws the clouds at the camera's altitude (the flat
- * layer, the slab, the spherical volume), the two volumes' per-frame
- * update, and their drawing after the Earth. Moved out of the globe lab as
- * a pure refactor: the calls, their order and their conditions are the
- * lab's. The lab still owns the globe's own writes (the shell's share, the
- * map's shadow) and passes what it measures.
+ * The globe's clouds, frame by frame: who draws the clouds at the
+ * camera's altitude (the flat layer, the slab, the spherical volume), the
+ * two volumes' per-frame update, and their drawing after the Earth. Moved
+ * out of the globe lab as a pure refactor: the calls, their order and
+ * their conditions are the lab's. The lab still owns the globe's own
+ * writes (the shell's share, the map's shadow) and passes what it
+ * measures.
  *
  * @see globe-cloud-step.ts.md
  */
@@ -70,9 +70,9 @@ export interface GlobeCloudKnobs extends CloudShellLawKnobs {
 }
 
 /**
- * The spherical cloud volume's law from the knobs (round-4 plan R4d): the
- * module's `cloudShellStationsFor`, the bottom station (the slab's own
- * set) at the slab's ceiling or above it (R4d review, findings 9 and 11).
+ * The spherical cloud volume's law from the knobs: the module's
+ * `cloudShellStationsFor`, the bottom station (the slab's own set) at
+ * the slab's ceiling or above it.
  *
  * @throws RangeError for a knob `cloudShellStationsFor` refuses.
  */
@@ -90,10 +90,10 @@ export function cloudShellStationsFromKnobs(
 }
 
 /**
- * The noise's cascade at `altitudeKm` (round-5 plan 2026-10-12-0612 C2):
- * from the top of the shell's fade-in down to its bottom station (the
- * slab's set at the slab's ceiling), `cloudShellFields` morphs, the top
- * field at `cloudShellCell`.
+ * The noise's cascade at `altitudeKm`: from the top of the shell's
+ * fade-in down to its bottom station (the slab's set at the slab's
+ * ceiling), `cloudShellFields` morphs, the top field at
+ * `cloudShellCell`.
  *
  * @throws RangeError for knobs the stations or the cascade refuse.
  */
@@ -143,8 +143,8 @@ function flatOutBand(
 /**
  * Whether the knobs ask for the spherical volume (R4d), which takes the
  * clouds over from its top down. It reads the live field only, and meets
- * the slab without a seam only where the slab reads it too (R4d review):
- * with the tile or hex noise the old layers draw, as before.
+ * the slab without a seam only where the slab reads it too: with the
+ * tile or hex noise the old layers draw, as before.
  */
 const shellWanted = (p: GlobeCloudKnobs, framed: boolean) =>
   p.cloudShellVolume === 1 && p.cloudNoise === "live" && framed;
@@ -356,8 +356,8 @@ export function createGlobeCloudStep({
       fadeKm: p.cloudVolumeFadeKm,
       cover: p.cloudVolumeCover,
       shellHeightM: frame.deck.heightM(),
-      // The disc where the view meets the deck (§15); variant 1 keeps it
-      // on the camera, where the shell's hole is.
+      // The disc where the view meets the deck; variant 1 keeps it on
+      // the camera, where the shell's hole is.
       view: frame.view,
       maxAheadM: p.cloudVolume === 1 ? 0 : CLOUD_VOLUME.maxAheadKm * 1000,
       mixed: shares !== null,
@@ -378,7 +378,7 @@ export function createGlobeCloudStep({
       const shellOn =
         volumeOn && shellVolume !== null && shellWanted(p, framed);
       // The top as the stations keep it, so the shares never refuse the
-      // knobs (R4d review, finding 11).
+      // knobs.
       const topKm = shellOn
         ? (cloudShellStationsFromKnobs(p)[0]?.altitudeKm ?? 0)
         : 0;
@@ -438,14 +438,14 @@ export function createGlobeCloudStep({
       const s = shellVolume?.state();
       if (!s || !shellVolume) return null;
       // The shell's composite weight is its fade-in alone: its grid is
-      // already weighted per pixel by the slab's disc (R4d review, finding 1).
+      // already weighted per pixel by the slab's disc.
       return {
         weight: s.share,
         slabWeight: s.slabWeight,
         shell: s.share > 0 ? shellVolume.alphaGrid(nx, ny) : null,
-        // The high layer's own drawing (round-5 plan §11, A).
+        // The high layer's own drawing.
         high: s.high ? shellVolume.alphaGrid(nx, ny, "high") : null,
-        // The shell's ground shadow, drawn on its own (cloud-shadows M1).
+        // The shell's ground shadow, drawn on its own.
         shadow: s.share > 0 ? shellVolume.alphaGrid(nx, ny, "shadow") : null,
         slab:
           s.slabWeight > 0 && cloudVolume && cloudVolume.state().share > 0

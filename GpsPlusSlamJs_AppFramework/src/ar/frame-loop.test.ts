@@ -12,7 +12,7 @@ import {
  * The frame-loop registry is the single mechanism through which periodic
  * components (alignment-lerper, camera-follower, future GpsAnchor steady-
  * state loop) plug into the WebXR session's `onXRFrame`. The contract
- * documented in `2026-05-13-ecs-migration-plan.md` says:
+ * it relies on:
  *
  *  - `registerFrameUpdate` is idempotent (Set dedup).
  *  - Unregister actually removes the callback.

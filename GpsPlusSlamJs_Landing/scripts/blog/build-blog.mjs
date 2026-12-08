@@ -4,8 +4,8 @@
  * build-blog.mjs — renders the project wiki into `dist-site/blog/`.
  *
  * The wiki (https://github.com/cs-util-com/location-based-webxr/wiki) is where
- * posts are authored and where the owner flips one from draft to published
- * (plan decisions D6 and D14). This script is the only thing that turns that
+ * posts are authored and flipped from draft to published.
+ * This script is the only thing that turns that
  * flip into HTML on gps.csutil.com.
  *
  * Two failure modes are deliberately loud, because both are silent by nature:
@@ -13,7 +13,7 @@
  * - **No wiki, or an unreadable one.** Emitting an empty `/blog/` would
  *   deploy over a working one and unpublish every article at once, with a
  *   green build. So a missing directory, or one with no markdown in it, is a
- *   hard error (plan decision D19's corollary).
+ *   hard error.
  * - **A draft leaking out.** The parser, the renderer and the sitemap builder
  *   each refuse drafts independently; this script filters them once more and
  *   logs why each was withheld.

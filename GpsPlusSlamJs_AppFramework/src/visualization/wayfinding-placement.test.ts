@@ -1,15 +1,12 @@
 /**
  * Parity tests for the wayfinding placement seam.
  *
- * Why these tests matter:
- * These are the ports of the field-validated Prototype-2 `hud-placement.js`
- * unit tests (AR_Wayfinding_HUD_Component/Task 2, PR #194) and pin the ported
- * behavior BEFORE any refactoring liberties — see
- * the wayfinding hud framework graduation plan.
- * One prototype test is intentionally NOT ported: `getEvaluationCamera`
- * (prefers-the-XR-sub-camera) — that renderer-dependent path was dropped by
- * the plan's mono-`getCamera()` decision; callers pass the framework's
- * logical camera explicitly instead.
+ * Why these tests matter: These are the ports of the field-validated
+ * Prototype-2 `hud-placement.js` unit tests and pin the ported behavior BEFORE
+ * any refactoring liberties. One prototype test is intentionally NOT ported:
+ * `getEvaluationCamera` (prefers-the-XR-sub-camera), that renderer-dependent
+ * path was dropped by the mono-`getCamera()` decision; callers pass the
+ * framework's logical camera explicitly instead.
  */
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
@@ -101,11 +98,11 @@ describe('computeTargetPlacement', () => {
   });
 
   // Why this test matters: distanceMin/distanceMax form a hysteresis deadband
-  // (see the Prototype-2 plan "HUD config"). A hidden target must not
-  // reactivate until it is at least distanceMax away, while an already-visible
-  // target (circle or arrow) stays visible all the way down to distanceMin.
-  // Without this, distanceMax is silently ignored and indicators flicker at
-  // the distanceMin boundary.
+  // (the Prototype-2 "HUD config"). A hidden target must not reactivate until
+  // it is at least distanceMax away, while an already-visible target (circle or
+  // arrow) stays visible all the way down to distanceMin. Without this,
+  // distanceMax is silently ignored and indicators flicker at the distanceMin
+  // boundary.
   it('applies distanceMin/distanceMax hysteresis for on-screen targets', () => {
     const camera = makeCamera();
     const base = {

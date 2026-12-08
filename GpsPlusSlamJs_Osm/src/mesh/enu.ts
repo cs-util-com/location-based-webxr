@@ -31,8 +31,7 @@ import type { LatLng } from "../model/osm-feature.js";
 /**
  * Metres per degree of latitude: the polar circumference over 360.
  *
- * ONE RULER WITH THE AR CORE (globe city plan 2026-10-05-0040 §14, the
- * owner's D-K7). AR places the phone with `gps-plus-slam-js`'s
+ * ONE RULER WITH THE AR CORE. AR places the phone with `gps-plus-slam-js`'s
  * `calcRelativeCoordsInMeters`, which uses exactly these two numbers, and
  * the city with this frame; they must agree or every building stands off
  * the phone's position by the difference. This was 111,320 for both axes

@@ -4,7 +4,7 @@
  *
  * WHY A SUBPATH. The package's core is pure data with no three.js (its
  * builders return typed arrays). When the globe lab became its second
- * consumer (globe city plan 2026-10-05-0040 §14 L5, the owner's D-K6), the
+ * consumer, the
  * three.js conversion OsmDemo's `mesh-layers.ts` held for buildings and trees
  * was the part both apps needed, so it moved here, behind
  * `osm-h3/three`, with three.js an optional peer: a consumer of
@@ -382,8 +382,8 @@ export function setTreeLookWeights(
 
 /**
  * One mesh per road chunk (`buildCity` with `roads`), as OsmDemo settled
- * the look (moved from its `mesh-layers.ts`, round-4 plan 2026-10-11-0122
- * DEC-R4-7, so the globe draws the same roads):
+ * the look (moved from its `mesh-layers.ts`, so the globe draws the same
+ * roads):
  * - WHITE plus VERTEX COLOURS: the class and surface palette is per vertex,
  *   every colour of it contrast-checked against the ground
  *   (`feature-colours.test.ts`).

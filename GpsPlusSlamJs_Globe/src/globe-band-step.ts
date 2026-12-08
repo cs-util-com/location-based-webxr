@@ -1,7 +1,7 @@
 /**
- * The altitude band's per-frame step (one-scene plan §3; round-6 plan
- * G6-1), moved out of the globe lab: the relief's share of the pixels and
- * the release of a carrier that left the band.
+ * The altitude band's per-frame step, moved out of the globe lab: the
+ * relief's share of the pixels and the release of a carrier that left
+ * the band.
  *
  * - `createBandShare`: the altitude's target share (`carrierShareAt`, or a
  *   fixed share), gated by the carriers' readiness (`nextDrawnShare`,
@@ -202,9 +202,9 @@ export interface BandRelease {
 }
 
 /**
- * The release of a carrier out of the band (review 2026-10-03-1835 major 4:
- * outside the band the inactive carrier's tiles are unloaded, not only left
- * undrawn). The globe is out at a share of 1, the relief at 0.
+ * The release of a carrier out of the band: outside the band the inactive
+ * carrier's tiles are unloaded, not only left undrawn. The globe is out at
+ * a share of 1, the relief at 0.
  */
 export function createBandRelease(options: BandReleaseOptions): BandRelease {
   const { log, mark } = options;

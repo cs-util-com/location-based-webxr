@@ -8,7 +8,7 @@ cloud deck by the sun's cosine. The slab lights its clouds with one zenith
 (the ground sky's sky-view table, for one sun); the shell spans the
 terminator, so each sample reads this table at its own sun. No three.js.
 Moved out of the globe lab (`labs/globe/globe-cloud-shell-light.js`) as a
-pure refactor (editor-on-the-full-globe plan, clouds part b).
+pure refactor for the editor on the full globe.
 
 ## Public API
 

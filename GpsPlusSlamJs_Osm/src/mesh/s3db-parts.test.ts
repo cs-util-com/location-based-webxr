@@ -505,7 +505,7 @@ describe("colour of a building:part", () => {
     // floor of a floating part (outside it) keep the wall colour.
     const RED = "1,0,0";
     // The colour buffer is a Float32Array, so the channel is the float32 value;
-    // building chunks are linear light (city objects plan 2026-11-07-2315 s7).
+    // building chunks are linear light.
     const G = Math.fround(srgbToLinear(0x80 / 255));
     const GREY = `${G},${G},${G}`;
 

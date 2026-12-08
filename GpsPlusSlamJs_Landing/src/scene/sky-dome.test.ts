@@ -92,7 +92,7 @@ describe("buildSkyDome — structure", () => {
 
   it("is deterministic: two builds produce identical cloud banks (golden-hour restyle)", () => {
     // The dusk clouds are LCG-placed like the stars — a nondeterministic
-    // bank would defeat the shoot-script screenshot review.
+    // bank would defeat the shoot-script screenshot comparison.
     const bank = (sky: ReturnType<typeof buildSkyDome>) =>
       sky
         .getObjectByName(SKY_NODE.clouds)!
@@ -153,7 +153,7 @@ describe("applySkyPalette — per-palette accents and gradient", () => {
   });
 
   it("compresses the warm horizon zone via sky.horizonFalloff (dusk: blue from mid-sky up)", () => {
-    // User feedback (2026-07-20): with the default full-height gradient
+    // User feedback: with the default full-height gradient
     // the og-card/fusion framing shows only low elevations, where the
     // warm horizon color dominates — the blue zenith never appeared in
     // shot. `horizonFalloff` scales the gradient so the transition

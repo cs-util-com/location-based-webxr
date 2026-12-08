@@ -38,14 +38,13 @@ y)`, `onContextRestored(listener)`, `dispose()`; and two OPTIONAL members
   otherwise it tries `HALF_FLOAT`; `gl.getError()` decides, and a failure
   returns `null` (`readTexel`: NaN). Synchronous GPU stalls, once per sun
   change, never per frame.
-- **The asynchronous read** (globe F2 plan 2026-10-03-1922, F2b): the same
-  read types and `gl.getError()` rule, into a `PIXEL_PACK_BUFFER`, then a
-  `fenceSync`; `ready()` is `getSyncParameter(SYNC_STATUS) === SIGNALED`, so
-  the CPU never waits. `take()` copies the buffer out (`getBufferSubData`)
-  and releases the buffer and the fence; `cancel()` releases them unread.
-  A failed `readPixels` makes the read ready at once, and `take()` returns
-  `null`. Not three's `readRenderTargetPixelsAsync`, for the half-float
-  reason above.
+- **The asynchronous read**: the same read types and `gl.getError()` rule, into
+  a `PIXEL_PACK_BUFFER`, then a `fenceSync`; `ready()` is
+  `getSyncParameter(SYNC_STATUS) === SIGNALED`, so the CPU never waits. `take()`
+  copies the buffer out (`getBufferSubData`) and releases the buffer and the
+  fence; `cancel()` releases them unread. A failed `readPixels` makes the read
+  ready at once, and `take()` returns `null`. Not three's
+  `readRenderTargetPixelsAsync`, for the half-float reason above.
 - **The reused bake**: PMREM allocates its ping-pong target only in an
   allocating call, so the first `bakeEnvironmentReused` lets it allocate,
   and every later one passes that target back to `fromCubemap`.

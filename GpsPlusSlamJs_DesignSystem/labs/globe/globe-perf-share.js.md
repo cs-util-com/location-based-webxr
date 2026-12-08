@@ -1,6 +1,6 @@
 # labs/globe/globe-perf-share.js - getting the recorder's export off a phone
 
-- Purpose: globe zoom frame-hitch plan 2026-10-03-2017 §4.1, DEC-PERF-1. The
+- Purpose: the
   sweep runs on a phone and its export is pasted into a chat: Copy
   (the clipboard, from the button's tap), Download (a `.json` file), and a
   selectable box as the last resort when either refuses.

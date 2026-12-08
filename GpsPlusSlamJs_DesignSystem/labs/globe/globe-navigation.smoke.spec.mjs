@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The globe lab's navigation (round-2 plan 2026-09-26-2055 M3 a, b, g;
- * round-3 plan 2026-09-27-0532 §4 E): touch and mouse on the globe with
+ * The globe lab's navigation: touch and mouse on the globe with
  * the tile library's own controls, the camera's single owner, and the clip
  * planes that follow the altitude.
  *
@@ -12,7 +11,7 @@
  * never follows the camera (a fixed 64 km near plane clips a close view to
  * black). Only a real pointer on the canvas and the camera's own numbers
  * can show either. Kept out of the other globe specs so the streams merge
- * in small pieces (round-3 plan §4).
+ * in small pieces.
  */
 import { expect, test } from "@playwright/test";
 
@@ -143,13 +142,13 @@ test("a drag turns the globe and takes the camera; replay gives it back", async 
   expect(errors).toEqual([]);
 });
 
-// WHY (round-2 plan §1: "zoom in, to try the tile loading"): the wheel
+// WHY (zoom in, to try the tile loading): the wheel
 // takes the camera and zooms in; close to the ground (below 50 km) the
 // planes follow it: the near plane is the clip planes' fraction (0.3) of
 // the height over the ground and well under the altitude, and the ground
 // under the centre is drawn, not clipped to the black of space. Tiles of
 // the finest committed level, which the fitted view never needs, load.
-// Since F2a (M4, plan 2026-10-03-1922) the lab's own planes replace the
+// The lab's own planes replace the
 // library's for every camera owner; the library kept its near within
 // 1 km this low, and that absolute bound described its planes, not these.
 test("a wheel zooms in close to the ground, unclipped, and the finest level loads", async ({
@@ -175,7 +174,7 @@ test("a wheel zooms in close to the ground, unclipped, and the finest level load
   expect(state.near / state.altitudeM).toBeCloseTo(0.3, 2);
   expect(state.near).toBeLessThan(state.altitudeM * 0.5);
   // The fitted view needs no level 4 at the default target (globe sky
-  // results §3.1); close up it must load some.
+  // measurements); close up it must load some.
   expect(fitted.tileRequestsByLevel[4]).toBe(0);
   await page.waitForFunction(
     () => window.__globeLab.state().tileRequestsByLevel[4] > 0,
@@ -386,9 +385,9 @@ async function bootWithGps(page, context, extra) {
   return bootArrived(page, extra ? `${VIEW}&${extra}` : VIEW);
 }
 
-// WHY (round-2 DEC-FB2-2/3, M3g): a granted position turns the globe and
+// WHY: a granted position turns the globe and
 // dives there; the planes follow the dive down.
-// WHY (globe city plan 2026-10-05-0040 §12.5 C6, the owner's D-K3): the
+// WHY: the
 // dive ends in the globe's own city, held `landKm` (2 km) up over the fix,
 // and the page never leaves. It replaces "a granted position dives there
 // and hands over to the city", which checked the OsmDemo link the page
@@ -454,7 +453,7 @@ async function applyHashKeepingView(page, extra) {
   );
 }
 
-// WHY (round-2 M3g, §5): the dive holds at the landing altitude over the
+// WHY: the dive holds at the landing altitude over the
 // fix (`landKm`, here 50 km), and the pin is idle again; a press on the
 // globe during a dive stops it and leaves the camera to the controls.
 test("the dive lands on the fix at the landing altitude, and a touch stops a dive", async ({
@@ -526,7 +525,7 @@ test("the dive lands on the fix at the landing altitude, and a touch stops a div
 
 /**
  * Records any navigation to OsmDemo (answered 204 No Content, "stay on this
- * page"). Since the page hand-over was removed (§12.5 C6) there must never
+ * page"). Since the page hand-over was removed there must never
  * be one; the tests that use this assert the list stays empty.
  */
 async function catchHandOver(page) {
@@ -602,6 +601,6 @@ test("a press, a hidden page and a new target each stop a flight, and the page s
 });
 
 // "a night hand-over carries no time, and the pin is idle again back from
-// the city" was deleted with the page hand-over (§12.5 C6): no link carries
+// the city" was deleted with the page hand-over: no link carries
 // a time any more, and the page never leaves, so there is no Back from a
 // city to come back from. The landing's own test is the granted dive above.

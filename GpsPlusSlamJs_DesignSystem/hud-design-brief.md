@@ -22,8 +22,6 @@ which defeats the point.
 Optionally attach reference screenshots to the chat before sending. The prompt
 tells the model what to do with them.
 
-Related: the plan this came from lives in the private docs repo.
-
 ---
 
 ## §A - The five direction cards

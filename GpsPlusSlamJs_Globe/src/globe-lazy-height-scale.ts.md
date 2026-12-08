@@ -8,9 +8,7 @@ terrain plugin (`TerrainRGBMeshPlugin._updateHeightScale`, 3d-tiles-renderer
 of `heightScale`: a new `EllipsoidRegion` and `OBB` per node, and the tree is
 never pruned. The frame-hitch recorder counted 6,614 nodes at the first E step
 of one descent and 19,926 at the last; at 5-14 us a node that is one long
-frame per step (perf plan
-the globe zoom frame hitches performance plan
-H1, PERF-2b option A, DEC-PERF-4).
+frame per step.
 
 ## Public API
 

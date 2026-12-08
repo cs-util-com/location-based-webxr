@@ -1,13 +1,12 @@
 /**
- * The globe's atmosphere seen from space (round-4 plan 2026-09-28-2105
- * DEC-GL4-4): the lit limb's bright band just inside the Earth's edge, the
- * soft blue halo a little way out into space, and the blue veil over the
- * day side, all from ONE ray march through the framework's physical
- * atmosphere. It reuses the framework's transmittance and multi-scattering
- * tables (which depend on neither the camera nor the sun), so nothing here
- * is tuned per effect: the rim is brightest where the sun shines and fades
- * across the terminator because the tables say so. Moved out of the globe
- * lab as a pure refactor.
+ * The globe's atmosphere seen from space: the lit limb's bright band just
+ * inside the Earth's edge, the soft blue halo a little way out into space,
+ * and the blue veil over the day side, all from ONE ray march through the
+ * framework's physical atmosphere. It reuses the framework's transmittance
+ * and multi-scattering tables (which depend on neither the camera nor the
+ * sun), so nothing here is tuned per effect: the rim is brightest where
+ * the sun shines and fades across the terminator because the tables say
+ * so. Moved out of the globe lab as a pure refactor.
  *
  * A full-screen pass drawn after the Earth: each pixel's ray is intersected
  * with the atmosphere's top and the ground analytically (in a frame where
@@ -69,15 +68,14 @@ void main() {
  * exponential layer of scale height H it is about n0 H Ch(R / H, mu), with
  * Chapman's function Ch(x, mu) about sqrt(pi x / 2) at mu = 0 and 1 / mu
  * for a steep ray, so at the limb a k times thicker shell holds only
- * 1 / sqrt(k) of it (review B2). Each ray's steps are therefore weighted
- * by `grazingCompensation` (the frame module): Ch(R / H, mu) /
- * Ch(R / (k H), mu), normalised to 1 straight down, with mu the ray's
- * zenith cosine at its LOWEST point in the air (the limb's tangent point,
- * the ground hit, or, from inside the shell, the camera when the ray
- * climbs: review M1). Rayleigh and Mie are weighted each with its own
- * scale height (review m3). About sqrt(k) at the limb, 1 for a vertical
- * ray and at k = 1, so the limb's colour does not change with k
- * (DEC-GL4-11), only its width.
+ * 1 / sqrt(k) of it. Each ray's steps are therefore weighted by
+ * `grazingCompensation` (the frame module): Ch(R / H, mu) / Ch(R / (k H),
+ * mu), normalised to 1 straight down, with mu the ray's zenith cosine at
+ * its LOWEST point in the air (the limb's tangent point, the ground hit,
+ * or, from inside the shell, the camera when the ray climbs). Rayleigh
+ * and Mie are weighted each with its own scale height. About sqrt(k) at
+ * the limb, 1 for a vertical ray and at k = 1, so the limb's colour does
+ * not change with k, only its width.
  */
 const FRAGMENT = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}
@@ -90,11 +88,11 @@ uniform float uThickness;
 // The space pass's share of the SKY (F2b): 1 above the hand-over edge,
 // 1 - the ground sky's weight below it.
 uniform float uSkyShare;
-// Its share of the GROUND (volume-cloud plan §17): 1 by default, the veil
-// kept below the hand-over (fading it there broke the hand-over's
-// continuity); the lab's atmoGround=0 fades it as the sky's, a comparison.
+// Its share of the GROUND: 1 by default, the veil kept below the hand-over
+// (fading it there broke the hand-over's continuity); the lab's
+// atmoGround=0 fades it as the sky's, a comparison.
 uniform float uGroundShare;
-// The drawn relief's depth (§17, globe-scene-depth.ts), weighted by
+// The drawn relief's depth (globe-scene-depth.ts), weighted by
 // uSceneDepthWeight: at 1 a ray ends at the relief and a relief pixel is
 // ground, never sky. Without it the rays end at the ellipsoid, and relief
 // standing above its limb was treated as sky (whose share is 0 below the
@@ -247,15 +245,15 @@ export interface GlobeAtmosphere {
    * `sunIntensity` the Earth's sun light's, so the air and the ground are
    * lit by the same sun. `skyShare` (0-1, default 1) scales the light of
    * the rays that miss the ground: the ground sky takes over the sky's
-   * pixels below the hand-over edge (F2b). `groundShare` (0-1, default 1)
-   * scales the veil over the ground the same way (volume-cloud plan §17):
-   * the framework haze takes the ground below the edge. Nothing is drawn
-   * when both are 0. RangeError for a share or depth weight outside 0-1.
+   * pixels below the hand-over edge. `groundShare` (0-1, default 1)
+   * scales the veil over the ground the same way: the framework haze
+   * takes the ground below the edge. Nothing is drawn when both are 0.
+   * RangeError for a share or depth weight outside 0-1.
    */
   render(camera: THREE.Camera, frame: GlobeAtmosphereFrame): void;
   /**
-   * The sun's transmittance table (the spherical cloud volume's sun, round-4
-   * plan R4d), drawn on first use; null where the pass is unsupported.
+   * The sun's transmittance table (the spherical cloud volume's sun),
+   * drawn on first use; null where the pass is unsupported.
    */
   transmittance(): THREE.Texture | null;
   dispose(): void;
@@ -344,7 +342,7 @@ export function createGlobeAtmosphere(
   const ecefFromWorld = new THREE.Matrix4();
   const rotation = new THREE.Matrix3();
   const cameraEcef = new THREE.Vector3();
-  /** The drawn relief's depth, only when drawn this frame (§17). */
+  /** The drawn relief's depth, only when drawn this frame. */
   const setDepth = (sceneDepth: SceneDepth | null, weight: number) => {
     const depth = sceneDepth?.fresh === true ? sceneDepth : null;
     uniforms.uSceneDepthWeight.value = depth ? weight : 0;

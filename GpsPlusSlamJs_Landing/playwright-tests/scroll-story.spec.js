@@ -101,7 +101,7 @@ test("boots with a canvas or the static floor, the snippet open, every chapter a
     ),
   ).toBeLessThan(0.1);
   // The DOCUMENT must never scroll — #story is the page's only scroller
-  // (keeps the mobile URL bar stationary; round-1 feedback F1b).
+  // (keeps the mobile URL bar stationary).
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   // The canvas layer must cover at least the full (large) viewport so a
   // collapsing mobile browser bar can never expose a black band (R2) —

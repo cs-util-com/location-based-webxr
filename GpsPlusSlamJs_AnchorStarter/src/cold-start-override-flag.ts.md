@@ -19,9 +19,8 @@ opt OUT without a rebuild via `?coldStartOverride=0`. The value is passed to
   `main.ts` passes `window.location.search`.
 - Default behaviour (no param) is ON ⇒ matches the framework default (Stage 0 is
   a field-validated default-on feature). Pass `?coldStartOverride=0` to disable —
-  e.g. when collecting §6a field-calibration recordings so the captured compass
-  behaviour is unmodified. See
-  the stage0 field collection and enablement notes.
+  e.g. when collecting compass calibration recordings so the captured compass
+  behaviour is unmodified.
 
 ## Examples
 

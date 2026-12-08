@@ -30,7 +30,7 @@ unit-testable concerns:
 ## Invariants & assumptions
 
 - The cube is **always** parented to the scene root, never `arWorldGroup` — the
-  drift is intentional. Do not "fix" this without reading the plan doc.
+  drift is intentional, so do not "fix" it.
 - `placeRootCube` takes a **world** position. The caller computes it from the
   reticle (`reticle.getWorldPosition(...)`), whose world transform is current
   from the last rendered frame.

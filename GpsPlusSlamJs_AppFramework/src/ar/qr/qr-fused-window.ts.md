@@ -4,8 +4,7 @@
 
 Which recent detections of one code may be combined: the entry shape and
 the window selection shared by the fused QR pose (`qr-fused-pose.ts`) and
-the motion detector (`qr-motion.ts`). (QR near-frontal pose plan
-2026-09-23-2314.) Its own module so both can use it
+the motion detector (`qr-motion.ts`). Its own module so both can use it
 without importing each other.
 
 ## Public API
@@ -17,7 +16,7 @@ rawPose?, orderSource? }`. `timestamp` is ms on the producer's own clock (only
   when the producer solved one; `orderSource` where the corner order came
   from (`finder` / `memory` / `native`), absent when the producer does
   not say.
-- `ignoreNativeWhenOrdered(entries, gapMs)` (QR near-frontal pose plan):
+- `ignoreNativeWhenOrdered(entries, gapMs)`:
   the entries without the `native` ones of the RUN ending at the
   newest entry (same epoch, no step over `gapMs`) when that run holds a
   `finder` or `memory` entry - a code's detector-order frames are 90/180

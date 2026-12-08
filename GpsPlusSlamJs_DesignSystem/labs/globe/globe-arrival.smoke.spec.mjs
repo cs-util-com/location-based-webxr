@@ -1,11 +1,11 @@
 // @ts-check
 /**
- * The pin's arrival prefetch in the globe lab (round-5 plan 2026-10-01-0945
- * §3.6 step 1): at "pin", the lab starts the city's own load lazily (its
- * worker and the Osm library load only then; round-4 plan 2026-10-11-0122
- * §5: the warm-up and the city's build are one load), shows how far it got,
- * and paces the dive by it (`/globe/flight-pace.js`), within the 30 s cap
- * (DEC-GL5-6). The relief is on (its synthetic heights, made in the page):
+ * The pin's arrival prefetch in the globe lab:
+ * at "pin", the lab starts the city's own load lazily (its
+ * worker and the Osm library load only then; the warm-up and the city's
+ * build are one load), shows how far it got,
+ * and paces the dive by it (`/globe/flight-pace.js`), within the 30 s cap.
+ * The relief is on (its synthetic heights, made in the page):
  * the city, and with it the load, exists only where the relief does.
  *
  * Why this file matters: every part of this fails quietly in a browser
@@ -206,7 +206,7 @@ test("stopping the flight aborts the prefetch and says so", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (the city plan 2026-10-05-0040, K0): a link that names a place warms
+// WHY: a link that names a place warms
 // its city data from load, while the globe still turns, not only from the
 // pin's press, so a direct link to Zurich lands warm. With prefetch=0 it
 // waits, as every other smoke does by pinning cityWarm=0.

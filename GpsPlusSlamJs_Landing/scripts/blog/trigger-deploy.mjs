@@ -2,7 +2,7 @@
 /**
  * trigger-deploy.mjs — asks Cloudflare to rebuild and redeploy the site.
  *
- * Why this exists at all (plan decision D19, found by the plan review):
+ * Why this exists at all:
  * Cloudflare's Git integration builds on pushes to the **main** repository,
  * but blog posts live in the **wiki** repository. Flipping a wiki page to
  * `status: published` therefore produces no push, no build and no deploy —
@@ -63,7 +63,7 @@ export async function triggerDeploy({ hookUrl, fetchImpl = fetch }) {
     // so passing the cause's message through verbatim leaks the credential
     // into exactly the logs that get pasted into issues.
     //
-    // AND THE CAUSE IS A REDACTED CLONE, not the raw error (PR #332 review):
+    // AND THE CAUSE IS A REDACTED CLONE, not the raw error:
     // Node prints the whole cause chain — for an uncaught exception and for
     // `console.error(err)` — and this module's real call sites let the error
     // escape, so a raw `{ cause }` printed the unredacted message right under
@@ -76,8 +76,7 @@ export async function triggerDeploy({ hookUrl, fetchImpl = fetch }) {
       scrubbedCause.stack = redact(cause.stack, hookUrl);
     }
     // Deliberate rule break: the caught error's message and stack embed the
-    // secret hook URL, so the cause is a scrubbed clone, not the original
-    // (PR #332 review).
+    // secret hook URL, so the cause is a scrubbed clone, not the original.
     /* eslint-disable preserve-caught-error */
     throw new Error(
       `triggerDeploy: deploy hook request failed: ${redact(detail, hookUrl)}`,

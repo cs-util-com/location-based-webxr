@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { routeRequest, type SiteWorkerEnv } from "./site-worker";
 
 /**
- * Why these tests matter (drive-proxy plan Rev 2, review finding 1): adding
+ * Why these tests matter: adding
  * a `main` script makes the worker the fallback for EVERY request that
  * matches no static asset — not just the /api/ route. The asset-delegation
  * tests are the proof that the site's serving behaviour (including its 404
@@ -91,7 +91,7 @@ describe("routeRequest", () => {
     expect(assetCalls.length).toBe(0);
   });
 
-  it("the API 404 carries CORS for an allowlisted dev origin (PR #369 review)", async () => {
+  it("the API 404 carries CORS for an allowlisted dev origin", async () => {
     // Without it, a typo'd route fetched from a dev server shows up as an
     // opaque CORS failure — the readable JSON error was unreachable for
     // exactly the caller class that cannot just curl the route.

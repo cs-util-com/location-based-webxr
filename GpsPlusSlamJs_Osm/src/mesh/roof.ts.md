@@ -156,7 +156,7 @@ Roof geometry above the eaves, in the plan's own order of quality-per-effort.
   box / skeleton / approximate skeleton / box-fallback / prism:
   - **Overhang limit:** 0.5 m 377 / 78 / 22 (+1 hipped) / 23 / 3; **1 m
     (kept)** 379 / 77 / 13 / 33 / 2; 2 m 380 / 76 / 10 / 36 / 2. 1 m is the
-    low end of OSM's own footprint error (§8.4); a lower limit sends more
+    low end of OSM's own footprint error; a lower limit sends more
     roofs to the prism and the hipped rung, a higher one lets a box roof hang
     a full storey's depth over the street.
   - **`isRectangular`'s area tolerance, which now picks box or skeleton:**

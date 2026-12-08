@@ -1,10 +1,9 @@
 /**
- * The relief's height sources (tour editor plan 2026-10-17-1816 §13, G1
- * step 2; G0 spikes Q1): what each source is (its tile size, its deepest
- * zoom, the zoom it covers the whole planet at, its credits), whether a
- * tile it answers 404 for is drawn from its nearest ancestor (Mapterhorn,
- * where its fine zooms do not exist), and the arithmetic from a vertex
- * spacing to the relief tree's level.
+ * The relief's height sources: what each source is (its tile size, its
+ * deepest zoom, the zoom it covers the whole planet at, its credits),
+ * whether a tile it answers 404 for is drawn from its nearest ancestor
+ * (Mapterhorn, where its fine zooms do not exist), and the arithmetic
+ * from a vertex spacing to the relief tree's level.
  *
  * - AWS Terrarium (Mapzen terrain tiles): 256 px, the globe's z12; biased
  *   +5 to +11 m in towns at z12 and z14 alike.
@@ -50,8 +49,8 @@ export const RELIEF_SOURCES = Object.freeze({
 
 /**
  * The line of the source Mapterhorn draws from wherever no national model
- * exists (G1 review L1): Copernicus GLO-30, credited as its producers
- * word it in Mapterhorn's own attribution list
+ * exists: Copernicus GLO-30, credited as its producers word it in
+ * Mapterhorn's own attribution list
  * (download.mapterhorn.com/attribution.json, read 2026-10-18). The
  * national models (about 150) are listed on the page Mapterhorn's credit
  * links; which of them a view draws depends on where it is.
@@ -154,9 +153,9 @@ export function awsTerrariumRelief(
  * The Mapterhorn relief, z14 where a national model exists; where it
  * answers 404 (z13 and finer outside national coverage, the deep ocean)
  * the tile is drawn from its nearest ancestor in Mapterhorn itself: one
- * pyramid, so no step between two sources (G1 review M2;
- * AWS at the same tile was +5 to +12 m off in towns, G0). Credited with
- * Copernicus GLO-30 beside its own line.
+ * pyramid, so no step between two sources (AWS at the same tile was +5
+ * to +12 m off in towns). Credited with Copernicus GLO-30 beside its
+ * own line.
  */
 export function mapterhornRelief(c: ReliefSourceConstants): GlobeReliefSource {
   checkConstants(c, "the Mapterhorn relief");
@@ -174,8 +173,8 @@ export function reliefCredits(source: GlobeReliefSource): GlobeCredit[] {
 /**
  * `createGlobeTerrain`'s options for a source on a `device`: its url,
  * zoom, tile size, fallback and the cache budget for its tile size
- * (`reliefCacheBudget`; G1 review M1: a 512 px source in the 256 px
- * budget stalls). RangeError for a missing or unknown device class.
+ * (`reliefCacheBudget`: a 512 px source in the 256 px budget stalls).
+ * RangeError for a missing or unknown device class.
  */
 export function reliefTerrainOptions(
   source: GlobeReliefSource,

@@ -205,7 +205,7 @@ describe("building passages across the corpus (DEC-R12-3)", () => {
 
     // RE-BASELINED 2026-11-07 FOR A RULE CHANGE, NOT FOR OSM RE-TAGGING: an
     // outline its parts cover under 90 % is now drawn, so it is solid too
-    // (`part-coverage.ts`, bug 5 of the 2026-11-07 geometry findings). The
+    // (`part-coverage.ts`). The
     // sites that moved are the ones with half-filled outlines: Tokyo's station
     // complexes, Tower Bridge's towers, Cologne's station hall.
     expect(opened).toEqual({

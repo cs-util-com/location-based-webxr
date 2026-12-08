@@ -32,10 +32,10 @@ source to trust is chosen after field logs show which one is biased.
   turn signal is the size-free check; the move signal needs a size). A
   refused estimate (no scale) is counted in `refused`, likewise kept out.
 - **Conflict is symmetric:** the larger of the two sizes over the smaller
-  above 1.25 (plan §7: 2x-class misprints, above the ~5 % bias floor and the
+  above 1.25 (2x-class misprints, above the ~5 % bias floor and the
   tracker's own scale error).
-- The depth range covers only `estimated` readings: test E on r744 showed it
-  drifting 15.4-18.6 cm while "estimated" (pose plan §79).
+- The depth range covers only `estimated` readings: test E showed it
+  drifting 15.4-18.6 cm while "estimated".
 - The ratio needs an `estimated` depth size; otherwise `null`, no conflict.
 
 ## Tests

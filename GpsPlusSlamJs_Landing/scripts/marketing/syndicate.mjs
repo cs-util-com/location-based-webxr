@@ -12,12 +12,12 @@
  *
  * - **The canonical link is not optional.** Syndicated copies exist to send
  *   readers and crawlers back to `gps.csutil.com`; a copy that loses its
- *   canonical link competes with the original instead (plan decision D6).
+ *   canonical link competes with the original instead.
  * - **Refuse rather than truncate.** A marketing post silently cut mid-
  *   sentence is worse than one that failed to send, because the failure is
  *   visible and the truncation is not.
  *
- * Platform facts that shaped this (verified 2026-08-20, see the plan's §2b):
+ * Platform facts that shaped this (verified 2026-08-20):
  * Medium stopped issuing API tokens to new integrations, so it is a manual
  * import; dev.to accepts `canonical_url` on article creation; X has no free
  * API tier for new developers, so the composer is prefilled and a human
@@ -114,7 +114,7 @@ export function devToArticle(post, { origin }) {
 /**
  * A prefilled X composer URL. The human presses Post — X sanctions API
  * posting and prohibits browser automation, so this is the free route that
- * does not risk the account (plan decision D17).
+ * does not risk the account.
  *
  * @param {{ text: string, url: string }} input
  * @returns {string}

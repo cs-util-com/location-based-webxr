@@ -2,9 +2,7 @@
 
 ## Purpose
 
-Zebra crossings from the map (city objects plan
-the city objects and roofscape into library plan,
-M4b; the O3 lab's look, chosen by the owner). Stripes run along every
+Zebra crossings from the map (the O3 lab's look). Stripes run along every
 zebra-marked crossing way, and across the road under every zebra-marked
 crossing node that no striped way passes through. Nothing is invented: a
 crossing the map does not call a zebra gets no paint, and a node on no car

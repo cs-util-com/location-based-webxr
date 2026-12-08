@@ -2,7 +2,7 @@
  * A minimal RFC 4180 CSV reader.
  *
  * Written rather than taken as a dependency because production code here has
- * exactly one runtime dependency (`h3-js`, §4.2), and because the requirement is
+ * exactly one runtime dependency (`h3-js`), and because the requirement is
  * genuinely small — but **not** as small as `split("\n").map(l => l.split(","))`,
  * which is the implementation this module exists to avoid.
  *

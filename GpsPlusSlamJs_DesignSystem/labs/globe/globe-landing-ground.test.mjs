@@ -1,6 +1,6 @@
 /**
- * The landing's ground read (round-4 plan 2026-10-11-0122 DEC-R4-1, §6
- * item 3): the globe's `readLandingGroundM` over the Osm library's
+ * The landing's ground read:
+ * the globe's `readLandingGroundM` over the Osm library's
  * `TerrariumProvider`, the pair the globe lab wires, on a synthetic tile.
  *
  * Why this file matters: each module is tested alone (the decoder in the

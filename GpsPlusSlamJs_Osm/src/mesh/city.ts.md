@@ -6,10 +6,9 @@ The city a renderer draws, from OSM features and a ground: buildings (parts in
 place of their outlines, with the barriers drawn among them), coloured per
 feature, merged per chunk for culling and carrying the shell attributes; and
 the trees. It was assembled inline in OsmDemo's worker until the globe lab
-became this package's second consumer (globe city plan 2026-10-05-0040 §14
-L3, the owner's D-K5: the globe uses the library's public API only). On
-request it builds the roads and paths too (round-4 plan 2026-10-11-0122
-DEC-R4-7: the globe draws what OsmDemo draws). Plates, region slabs, POI
+became this package's second consumer (the globe uses the library's public
+API only). On request it builds the roads and paths too (the globe draws
+what OsmDemo draws). Plates, region slabs, POI
 markers and the cell grid stay with OsmDemo, which builds them around this on
 the same ground.
 
@@ -27,7 +26,7 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   over every building built, `withinM` or not. A count only: the errors stay
   in the build (a consumer that wants them passes `onFallback` to
   `buildBuildings`). `window` (a lat/lng
-  `Bbox`) is REQUIRED (city objects plan 2026-11-07-2315 section 4): the
+  `Bbox`) is REQUIRED: the
   bounding box of the data the caller fetched; everything invented from a
   relation (the cosmetic trees today) stays inside it. RangeError without it.
   `cosmeticTrees` are `buildCosmeticTrees`' placements (woods, orchards,
@@ -53,8 +52,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   taken at the mean of their mesh centroids, so the window's edge no longer cuts
   a modelled cathedral in half. The reason for the window: a height field
   covers a window and clamps its edge heights outward beyond it, so a
-  building outside would stand on made-up ground (globe city plan
-  2026-10-05-0040 §12.4 R12). RangeError for a `withinM` that is not a
+  building outside would stand on made-up ground.
+  RangeError for a `withinM` that is not a
   positive number.
   - **Buildings outside `withinM` are still planned**, then dropped. This is
     deliberate: their walls are the shared walls and the neighbourhood of
@@ -71,7 +70,7 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   NIT 4: it threw a TypeError). OsmDemo chunked and coloured them inline
   in its worker until 2026-10-11.
 - `roads` may instead be a `CityRoadOptions` object, `{ rankStepM?,
-mitreLimit? }` (city objects plan 2026-11-07-2315 M4a, review MINOR 4):
+mitreLimit? }`:
   roads are built, with `buildRoads`'s look options passed through, so an
   audit or a before/after page can switch the class lift off (`rankStepM:
 0`) or bevel every turn (`mitreLimit: 1`). `{}` and `true` take the
@@ -94,7 +93,7 @@ mitreLimit? }` (city objects plan 2026-11-07-2315 M4a, review MINOR 4):
   under the road, a square over a road crossing it). Off every road both
   take the ground. Flat ground skips the index: the two agree there.
 - `buildCity(features, ground, { palette })` picks the colours of a
-  building without colour tags (city objects plan 2026-11-07-2315 M7):
+  building without colour tags:
   `"seeded"` (default) the warm palette of `building-palette.ts`, picked from
   the building's key (a part: its outline's), the roof from the clay and
   slate tones when the ladder DREW a sloped roof and the greys when it drew
@@ -124,14 +123,12 @@ mitreLimit? }` (city objects plan 2026-11-07-2315 M4a, review MINOR 4):
   roof block, not the upward faces; review finding 3). A barrier has no roof
   block.
 - **A barrier takes `barrierColour`**, its kind's muted colour, a tagged
-  material's, and a tagged colour mixed in at half (city objects plan
-  2026-11-07-2315 M1); a building takes `buildingColour`.
-- **Building chunk colours are linear, road chunk colours raw** (that plan's
-  section 7): three.js shades in linear light, and the labs the owner chose
+  material's, and a tagged colour mixed in at half; a building takes `buildingColour`.
+- **Building chunk colours are linear, road chunk colours raw**:
+  three.js shades in linear light, and the chosen labs
   built building and barrier colours through `THREE.Color` while O3 drew
   roads raw. The conversion wraps the whole `chunkMeshes` call, so roof
-  colours are converted with the walls (skeleton roof plan 2026-11-07-2130
-  section 9 item 3). The AR shell reads the vertex colour inside its own
+  colours are converted with the walls. The AR shell reads the vertex colour inside its own
   shader, so the conversion also moves its cyan mix slightly.
 - **The shell phase is stable across rebuilds** (`shellRandFor`, from each
   feature's first vertex), so the AR shell does not re-randomise when a tile
@@ -180,7 +177,7 @@ drawn as flat lids and so grey; no stray
 colour anywhere). OsmDemo's worker tests and browser suite cover the same assembly in
 use.
 
-## Colour schemes (OSM demo colour schemes plan 2026-11-10-0841)
+## Colour schemes
 
 - `CityOptions.colours?: CityColourScheme` (`colour-scheme.ts`): absent,
   `DEFAULT_CITY_COLOUR_SCHEME`; present, validated at this boundary

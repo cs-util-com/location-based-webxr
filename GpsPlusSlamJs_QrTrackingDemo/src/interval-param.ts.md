@@ -4,8 +4,7 @@
 
 Reads the optional `?interval=<ms>` URL override for the QR capture interval,
 so a field test can measure a faster or slower detection rate on a real device
-without a rebuild and without changing the default (QR near-frontal pose plan
-2026-09-23-2314, M1).
+without a rebuild and without changing the default.
 
 ## Public API
 

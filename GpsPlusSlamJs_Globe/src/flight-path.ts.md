@@ -32,8 +32,8 @@ The constants, frozen:
 - `startBlendShare`: 0.2.
 - `radiusM`: 6,371 km.
 
-The pitch law and its constants (DEC-CF-2's shallow entry, retired by the
-owner's round-2 "look where it flies") live in `flight-travel.ts`.
+The pitch law and its constants (the shallow entry, retired for "look
+where it flies") live in `flight-travel.ts`.
 
 ### `planFlight(ellipsoid, start, target, options)`
 
@@ -59,7 +59,7 @@ settleLength?, viewLandingM?, rampMs?, rampFromShare?, brake? }`.
   - `settleLength` (geodesic length, at most the path's): the settle's
     length, given instead of the one from `settleFactor`. A replan towards
     the same destination keeps its old flight's settle with it, so the
-    settle starts where it would have (CF3 review finding 3).
+    settle starts where it would have.
   - `brake`: brake from `startSpeed` to rest over the whole flight (a
     cubic Hermite), no cruise: a replan in the final settle.
 - RangeError for any of:
@@ -140,19 +140,18 @@ target 45 degrees down):
 It replaced van Wijk and Nuij's zoom-and-pan (CF1): its descent ends nearly
 vertical (its geodesics are circles meeting the ground at right angles), so
 it could not end at 45 degrees, and its view tilted to the shallow entry
-long before the camera did (the owner's round-2 point 1). The camera, not
-its view's centre, flies it: the CF1 milestone review measured a
-centre-flown path sliding the camera backwards at up to 137 km/s. The
+long before the camera did. The camera, not its view's centre, flies it:
+a centre-flown path slid the camera backwards at up to 137 km/s. The
 curve's share is not clamped: a back-off is a negative share, and clamped
 it stood still and only descended (found in R1).
 
 The camera moves in the course's plane, from the start's point in it by
 the curve's SIGNED angle about the course's normal. An unsigned arc to an
 end behind the start (the pin's ordinary press over its own fix: the end
-lies one landing behind the target) flew the whole dive backwards (the R1
-milestone review, finding 1). A start within one landing of the target can
-lie off the plane, which runs along its own heading there; that offset
-fades out with the curve's residual, so both ends stay exact.
+lies one landing behind the target) flew the whole dive backwards. A
+start within one landing of the target can lie off the plane, which runs
+along its own heading there; that offset fades out with the curve's
+residual, so both ends stay exact.
 
 The course's normal is made exactly perpendicular to the target, in every
 branch. From a start a hair off the target's antipode the cross product is
@@ -185,13 +184,12 @@ degrees).
 - The heading is the course along the great circle to the target, taken at
   the camera.
   - A target nearer than one landing keeps the start's heading. A start
-    1 m north of the target used to roll the view 180 degrees (CF1 review
-    finding 5).
+    1 m north of the target used to roll the view 180 degrees.
 - The heading blends from the start's up through a single roll, fixed when
   the path is planned.
   - It was recomputed every frame from a cross product of two near-opposite
     vectors. That product was rounding noise, its sign flipped, and the view
-    turned by up to 179 degrees in one frame (finding 1).
+    turned by up to 179 degrees in one frame.
 - The view's centre is ahead of the camera along the heading, at the
   curve's pitch (`pitchAt`).
   - Its altitude is measured over the surface under the centre, as
@@ -202,8 +200,7 @@ degrees).
   - The pitch blends the start's OFFSET from the curve's (`startLawDeg`,
     its pitch at the start), so a replan whose start already follows
     the law keeps turning with it. Blending the start's pitch itself held
-    it fixed and froze the view's turn at every replan (CF3 review
-    finding 5).
+    it fixed and froze the view's turn at every replan.
 
 ## Invariants
 
@@ -319,13 +316,13 @@ the travel curve and kept on the path (`path.meteorDeg`,
 angle). `retargetFlight` keeps both unless its caller passes others, so a
 landing raise never changes the law mid-flight.
 
-## The target at its ground (round-4 plan 2026-10-11-0122 DEC-R4-1)
+## The target at its ground
 
 The owner lands about 150 m above the GROUND. A flight treated its target
 as a point on the ellipsoid, so a landing "ground + 150 above the
 ellipsoid" looked at sea level under the ground: at beta 30 over Lucerne's
 435 m the view met the ground about 750 m short, and above about 840 m of
-ground the target left the frame (the cold review, §6 item 2).
+ground the target left the frame.
 
 - `planFlight`'s option `groundM` (default 0, >= 0) is the target's
   ground above the ellipsoid. The path flies over

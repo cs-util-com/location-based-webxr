@@ -1,6 +1,6 @@
 # labs/globe/globe-perf-recorder.js - the frame-hitch recorder's per-frame core
 
-- Purpose: globe zoom frame-hitch plan 2026-10-03-2017 §4.1 (PERF-1). Turns
+- Purpose: turns
   the lab's frame starts and ends into frame intervals, joins the events
   marked in each frame to it, and keeps the count-only factors per run and
   the idle calibration's intervals. The whole-run statistics, the

@@ -83,12 +83,12 @@ function main(): void {
 
   // The entrance is inert without image indicators (the procedural ring has
   // no build-up), so its switch is disabled until they are on — a live switch
-  // that rebuilds the HUD for no visible effect misleads (M4 milestone review).
+  // that rebuilds the HUD for no visible effect misleads.
   // The markup starts it DISABLED too, so the window between first paint and
-  // the XR probe resolving has no live switch either (PR #430 review).
+  // the XR probe resolving has no live switch either.
   // Declared ABOVE `writeSliders`, its first caller: a `const` below it only
   // worked because the first call came from an async callback, and a
-  // synchronous boot-time call would have hit the TDZ (PR #431 review).
+  // synchronous boot-time call would have hit the TDZ.
   const syncEntranceSwitch = (): void => {
     entranceAnimation.disabled = !imageIndicators.checked;
   };
@@ -107,8 +107,8 @@ function main(): void {
     // `input` keeps the number under the thumb live; the HUD is re-created on
     // `change` (the drag's release), not per pixel of the drag — with the
     // entrance on, each re-creation allocated four 256² canvases and their
-    // textures and restarted every entrance, dozens of times per drag
-    // (2026-09-06 follow-up). Playwright's `fill()` fires both events.
+    // textures and restarted every entrance, dozens of times per drag.
+    // Playwright's `fill()` fires both events.
     slider.addEventListener("input", () => {
       refreshOutputs();
     });

@@ -1,5 +1,5 @@
 /**
- * Why this test matters (owner feedback round 2, plan 2026-09-26-2055 M1):
+ * Why this test matters:
  * the owner saw no shadow on the phone, and the desktop replay cannot tell
  * which of the remaining causes it was. The status line says, on the phone,
  * how many balls came to rest (a resting ball is where a shadow is seen) and
@@ -26,7 +26,7 @@ const at = (x: number, y: number, z: number) => ({
 });
 
 describe("createBallStatus", () => {
-  // One still step is a bounce's apex, not rest (M1 review): resting needs
+  // One still step is a bounce's apex, not rest: resting needs
   // STILL_STEPS still steps in a row.
   it("counts a ball as resting only after it stayed still for STILL_STEPS steps", () => {
     const status = createBallStatus();

@@ -23,8 +23,6 @@
  * join once shipped. The unit tests pin the direction by bearing, not
  * by matrix components, because component assertions on a near-identity
  * rotation are what let the original bug through.
- *
- * SEE the recorder qr anchor authoring plan.
  */
 
 import { Matrix4, Quaternion as ThreeQuaternion, Vector3 } from 'three';

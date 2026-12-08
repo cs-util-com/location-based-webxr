@@ -2,7 +2,7 @@
  * The approach on the camera: one frame of the intro, the dive or the pin
  * flight placed on the lab's camera. The field of view is the page's
  * throughout, so nothing here touches it. Moved out of the globe lab as a
- * pure refactor (editor-on-the-full-globe plan, the approach slice).
+ * pure refactor for the editor on the full globe.
  *
  * @see globe-approach-camera.ts.md
  */

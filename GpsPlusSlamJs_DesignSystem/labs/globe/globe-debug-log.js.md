@@ -1,7 +1,7 @@
 # globe-debug-log.js
 
-- Purpose: the globe lab's event log and its export for the Debug panel
-  (round-6 plan 2026-10-04-1050 G6-0, DEC-G6-6). The owner reports in audio
+- Purpose: the globe lab's event log and its export for the Debug panel.
+  A tester reports in audio
   what the phone showed and pastes this export, so a report can be checked
   against what the page did.
 - Public API:

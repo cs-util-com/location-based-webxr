@@ -2,14 +2,12 @@
 
 - Purpose: show the framework's `SkyAtmosphere` over a stand-in world, with
   presets, sliders, a tone-map A/B, the haze and the cloud layer, and camera
-  views, so a look can be judged before it goes into an app (plan
-  2026-09-23-0048).
+  views, so a look can be judged before it goes into an app.
 - Public API: none as a module (it is the page's entry). Its test surface
   is `window.__lookdev`:
   - `ready` (true after the first frame; false again while the WebGL
     context is lost), `error` (first page error, or null);
-  - THE PRESET GLIDE (round-3 plan 2026-09-27-0532, feedback 1;
-    [preset-glide.js](preset-glide.js.md)): `glideToPreset(id)` is what the
+  - THE PRESET GLIDE ([preset-glide.js](preset-glide.js.md)): `glideToPreset(id)` is what the
     preset BUTTONS do (a 5 s eased glide of every preset value; a click
     mid-glide retargets from where the scene is); `pinGlideClock(ms | null)`
     pins its clock and `glideTick()` runs one glide frame (the paused loop
@@ -24,9 +22,9 @@ rebuildEvery, holdsShadows, shadows }`), `setGlideRebuildEvery(k)` and
     (`aloft`: 2.15 km, just above the sheet; `inside`: 2 km, level, in the
     middle of the slab; `above`: 3.2 km, looking down at the city),
     `setCloudMode("dome" | "sheet" | "slab")` (the fly-through sheet and
-    the ray-marched slab, plan 2026-09-24-1010; the slab runs at 8 steps,
-    the framework's default and the only count the page offers since the
-    owner's round 2, `cloudSlabDefine()` reads it back), and the
+    the ray-marched slab; the slab runs at 8 steps,
+    the framework's default and the only count the page offers,
+    `cloudSlabDefine()` reads it back), and the
     cloud tests' hooks, which act on whichever cloud mesh exists (their
     sheet-era names are kept so the M1 e2e reads unchanged)
     `setCloudOffset(u, v)` (pins the drift so pixels repeat),
@@ -47,8 +45,7 @@ catalogReceives }`: whether every mesh of each part casts, the catalog
     waves or a candidate id from `water-candidates.js`, `"P50"` the default
     since the owner rated it best; a new WaterSurface
     per set, hazed, keeping the wave clock) and `waterCandidates()` (the ids,
-    today's first); the water polish (round-3 plan 2026-09-27-0532, stream
-    W, DEC-FB3-9; framework
+    today's first); the water polish (framework
     [water-polish.ts](../../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/water-polish.ts.md)),
     ONE SWITCH AND HASH KEY PER TRICK on top of the wave set:
     `setWaterPolish({ lostVariance?, sunSize?, fresnelDamp?, antiTiling?,
@@ -75,8 +72,8 @@ roughness }`: `materials` are the catalog ids of a varied city's meshes,
     or the plain meshes' names; `instances` the lots drawn, summed over the
     meshes) and `drawCalls()` (renders one frame and returns its draw
     calls);
-    `setVaried(bool, count?)` (the city's VARIED MATERIALS, round-3 plan
-    2026-09-27-0532 DEC-FB3-3, on by default with 12: one InstancedMesh per
+    `setVaried(bool, count?)` (the city's VARIED MATERIALS, on by default
+    with 12: one InstancedMesh per
     catalog material from the pool `city-materials.js` defines (the
     physically based categories; today the 24 standard entries, the ramp
     row excluded, since the catalog has no physical entry yet), half
@@ -104,8 +101,8 @@ roughness }`: `materials` are the catalog ids of a varied city's meshes,
     cost sweep: map size, PCF radius, bias, R, every-frame renders) and
     `shadowFlags()`,
     `setHaze(bool)`, `setCloudCover(0…1)`, `setTier("phone" | "desktop")`;
-  - the material catalog (W5 plan 2026-09-26-0549; on by default since
-    round 3): `setCatalog(bool)`, `compileScene()` (compiles every
+  - the material catalog (on by default): `setCatalog(bool)`,
+    `compileScene()` (compiles every
     material, drawn or not; returns the program count), `catalogInfo()`
     (`{ entries, spheres, visibleLabels, labelIds, programs }`, the labels
     as of the last frame), `catalogSpheres()` (`[{ id, x, y, z }]`, empty
@@ -118,8 +115,8 @@ roughness }`: `materials` are the catalog ids of a varied city's meshes,
     the phone tier): with it off, the desktop pipeline must draw exactly
     the phone picture;
   - `setSceneMsaa(bool)` — the composer's scene-target MSAA (desktop tier);
-  - `setAo(bool)`: screen-space ambient occlusion (round-3 plan
-    2026-09-27-0532, stream C; [ambient-occlusion.js](ambient-occlusion.js.md)):
+  - `setAo(bool)`: screen-space ambient occlusion
+    ([ambient-occlusion.js](ambient-occlusion.js.md)):
     a switch on either tier, drawn on the desktop tier only (the phone
     tier's plate says so and offers the tier switch); `setAoParams({ params,
 denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
@@ -131,7 +128,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     toward the sun); `stats().aoActive` says whether it draws; on Oculus
     Browser the AO is refused (see the sidecar) and the readout says so;
   - `setSunThroughClouds({ disc?, aureole?, silver? })`: the sun through
-    clouds (round-3 plan 2026-09-27-0532, stream D, DEC-FB3-6; framework
+    clouds (framework
     [cloud-sun.ts](../../GpsPlusSlamJs_AppFramework/src/visualization/atmosphere/cloud-sun.ts.md)),
     ONE SWITCH AND HASH KEY PER EFFECT (the owner's requirement): the disc
     dims behind a cloud (k = 4, `sunDisc`), the aureole (`sunAureole`),
@@ -156,7 +153,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     same from every viewpoint), and
     `groundAt([[u, v], …])` the ground (or street) world points under
     canvas points (null where something else is hit first);
-  - **Hex-tiled clouds** (hex-tiling plan 2026-10-07-0919, H2): one
+  - **Hex-tiled clouds**: one
     switch and hash key (`cloudHex`, the panel's "Clouds without a
     repeating pattern"), off by default and pinned off in every smoke:
     `atmosphere.configure({ cloudHex })`, so the sky, the sheet, the slab
@@ -204,11 +201,11 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     preset: both exposures and both exposure-free horizon colours. The
     fallback's only GPU oracle.
 - Invariants & assumptions:
-  - State lives in the URL hash (`#preset=…&tone=…&tier=…&cloudMode=…&shadows=0|1&city=…&pitch=42|31|20&water=C0|P50&catalog=0|1&varied=0|1&materials=1…&finish=mixed|shiny|matte&ao=0|1&sunDisc=0|1&sunAureole=0|1&sunSilver=0|1&cloudShadows=0|1&sunLightDim=0|1&waterRough=0|1&waterSun=0|1&waterFresnel=0|1&waterTiles=0|1&waterGusts=0|1&waterBody=0|1&godRays=0|1&cloudHex=0|1`; defaults since round 2, plan
-    2026-09-26-2055 M2: the densest city, `city=100000&pitch=20`, about
-    42,000 buildings, and `water=P50`; since round 3, plan 2026-09-27-0532
-    DEC-FB3-5: `shadows=1`, `catalog=1` and `cloudMode=slab`; DEC-FB3-3:
-    `varied=1&materials=12&finish=mixed`; stream D: `sunDisc=1&sunAureole=1&sunSilver=1&cloudShadows=1&sunLightDim=0`; stream W: `waterRough=1&waterSun=1&waterFresnel=0&waterTiles=0&waterGusts=1&waterBody=0`; stream G: `godRays=0`; hex-tiling H2: `cloudHex=0`), so a
+  - State lives in the URL hash (`#preset=…&tone=…&tier=…&cloudMode=…&shadows=0|1&city=…&pitch=42|31|20&water=C0|P50&catalog=0|1&varied=0|1&materials=1…&finish=mixed|shiny|matte&ao=0|1&sunDisc=0|1&sunAureole=0|1&sunSilver=0|1&cloudShadows=0|1&sunLightDim=0|1&waterRough=0|1&waterSun=0|1&waterFresnel=0|1&waterTiles=0|1&waterGusts=0|1&waterBody=0|1&godRays=0|1&cloudHex=0|1`; defaults:
+    the densest city, `city=100000&pitch=20`, about
+    42,000 buildings, and `water=P50`;
+    `shadows=1`, `catalog=1` and `cloudMode=slab`;
+    `varied=1&materials=12&finish=mixed`; `sunDisc=1&sunAureole=1&sunSilver=1&cloudShadows=1&sunLightDim=0`; `waterRough=1&waterSun=1&waterFresnel=0&waterTiles=0&waterGusts=1&waterBody=0`; `godRays=0`; `cloudHex=0`), so a
     screenshot or phone link reproduces a view; a hash change on an open
     page re-applies it (the page's own writes use `replaceState`, which
     fires no `hashchange`). A key the hash does NOT name keeps its CURRENT
@@ -224,7 +221,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     A/B switch until M3, when OsmDemo adopted this same sky model. Its
     GRADING differs: OsmDemo is a data view, Khronos Neutral at exposure
     0.5 / 0.6 with −2.75 EV on natural light (measured against DEC-R4-5's
-    margin and the lit city's brightness; real-sun plan 2026-09-23-2149 M3;
+    margin and the lit city's brightness;
     it was ACES at 0.5 with −2 EV before). The page reproduces it with tone
     `neutral` and the exposure slider at −3 EV (exactly 2^−3.01).
   - The atmosphere view uses a 30 km far plane (the ridges reach 9 km) and a
@@ -250,7 +247,7 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
     written when the glide settles: `applyLook` writes none while a glide
     runs. The shadow configuration is HELD for the whole glide (on when
     either end casts), so crossing the 2° floor compiles no program
-    mid-glide (round-3 plan §8 finding 6). Held below the floor, the maps
+    mid-glide. Held below the floor, the maps
     follow the TRUE sun down to 0.1° (it still lights the scene there);
     below 0.1° they render from a sun at 0.1°, same azimuth, because the
     rig refuses a sun at or below the horizon, where the setting disc's
@@ -288,11 +285,10 @@ denoise, resolutionScale })` is the sweep's handle; `setAoExclusions(bool)`
   - The tiers agree exactly away from edges; AT edges they cannot: the
     composer resolves MSAA in HDR before tone mapping, the canvas after.
   - The GPU timer is re-created after a context restore.
-  - Sun ELEVATION and AZIMUTH sliders instead of the plan's single
+  - Sun ELEVATION and AZIMUTH sliders instead of a single
     time-of-day slider: a superset (every sun position is reachable,
-    twilight included, with no date or place needed); recorded as a
-    deviation in the plan. OsmDemo now shows the REAL sun for its place and
-    date (`sun-clock.ts`, plan 2026-09-23-2149).
+    twilight included, with no date or place needed). OsmDemo now shows the REAL sun for its place and
+    date (`sun-clock.ts`).
 - Examples: `pnpm run serve` → `/3d/#preset=blueHour&tone=aces`.
 - Tests: `lookdev.smoke.spec.mjs` (removed; in git history), `preset-glide.smoke.spec.mjs` (removed; in git history) (the
   preset glide, and its on-demand cost and stepping sweep), `lookdev-tidy.smoke.spec.mjs` (removed; in git history) (the

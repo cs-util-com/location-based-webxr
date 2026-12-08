@@ -11,13 +11,11 @@
     Does **not** charge when it returns `false`.
   - `spentFor(text)` — batches already spent, for status lines.
   - `isSpent(text)` — whether the code is at THIS budget's cap; the
-    TourViewer and the recorder skip the fused-pose solve for it (QR
-    near-frontal pose plan).
+    TourViewer and the recorder skip the fused-pose solve for it.
   - `reset()` — forget every code (store swap, session end).
   - `forget(text)` - forget one code, so its next lock may vote again while
     the others keep their spend; a code never charged is a no-op. The Tour
-    Viewer re-arms a code whose kept pose outlived its hold (authoring plan
-    2026-09-28-0953).
+    Viewer re-arms a code whose kept pose outlived its hold.
 
 ## Invariants & assumptions
 

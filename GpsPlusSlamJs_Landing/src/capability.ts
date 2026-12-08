@@ -1,5 +1,5 @@
 /**
- * Capability detection → quality tier (the plan's "full experience
+ * Capability detection → quality tier (the "full experience
  * everywhere, tiered quality" fallback ladder).
  *
  * The ladder, top to bottom:

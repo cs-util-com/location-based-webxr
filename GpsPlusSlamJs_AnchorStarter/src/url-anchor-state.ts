@@ -26,7 +26,7 @@
  * are dropped rather than poisoning their valid neighbours, and it never throws.
  */
 
-/** The visualization styles an anchor can request (D1.1 §6). */
+/** The visualization styles an anchor can request. */
 export const ANCHOR_VISUALIZATIONS = [1, 2, 3, 4] as const;
 /**
  * - `1` giant 3D map pin (default)

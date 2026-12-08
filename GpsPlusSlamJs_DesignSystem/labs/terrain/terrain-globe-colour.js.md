@@ -1,7 +1,6 @@
 # terrain-globe-colour.js: the relief coloured from the globe imagery
 
-- Purpose: the owner's core idea (feedback 2026-10-01-0936 §4; globe
-  round-5 plan 2026-10-01-0945 §3.3): colour the relief from the Blue
+- Purpose: colour the relief from the Blue
   Marble pixels the globe already shows, blended with the heights, so the
   relief looks detailed although only heights are fetched. Two approaches
   as lab styles, plus the measuring tools the comparison page reports with.
@@ -50,8 +49,8 @@ blockPx, bands, minCount, fit, cv }`: the in-sample error and the
     fold's ramp colours none of the other's land, and the other's ramp has
     no land of it to be judged on). RangeError when a fold is empty. The
     cross-validated error is the honest number: narrow bands always fit
-    their own pixels better. One-pixel folds LEAK (review 2026-10-01-1650
-    m2): neighbouring imagery pixels are alike, and a narrow band's pixels
+    their own pixels better. One-pixel folds LEAK:
+    neighbouring imagery pixels are alike, and a narrow band's pixels
     lie along a contour, so every judged pixel has fitted neighbours on the
     same contour; blocks of 4 or 16 pixels keep most neighbours in one
     fold (a unit test shows the leak on synthetic autocorrelated imagery).

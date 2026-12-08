@@ -28,7 +28,7 @@ Timed geo-events appear at places two strangers can both find without their
 devices ever talking to each other.
 
 Everything after the initial download is designed to work **offline**, because
-the user walks into the woods and loses signal. The limits of that are §6.
+the user walks into the woods and loses signal. The limits of that are in section 6.
 
 ---
 
@@ -220,7 +220,7 @@ flowchart LR
 
 This is the flow the library offers a consumer. No app in this workspace calls
 `ensureAreaLoaded` or `ensureWorkingSetLoaded` today; the OSM demo loads per
-pass with its own loop (§4).
+pass with its own loop (section 4).
 
 The rules that make this honest:
 
@@ -353,7 +353,7 @@ long-lived keys.
 
 - Building on the package: the README's "Using it" section is the end-to-end code
   path in ~30 lines.
-- Changing scoring behaviour: `rules/` and `score/`, then re-read §9.
+- Changing scoring behaviour: `rules/` and `score/`, then re-read section 9.
 - Adding a consumer: read
   [`refresh-cycle.ts.md`](../GpsPlusSlamJs_OsmDemo/src/refresh-cycle.ts.md) 🟦 for
   the coalescing and failure-classification patterns before writing your own —

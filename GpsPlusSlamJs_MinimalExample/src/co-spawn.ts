@@ -16,7 +16,7 @@
  * position under `scene`; the marker via the AR-local equivalent under
  * `arWorldGroup`). The live `createGpsAnchor` wiring (store-bound alignment
  * getters, GPS seed) stays in main.ts because it needs the running store; that
- * part is verified on-device. `ANCHOR_MODE` pins the plan's required
+ * part is verified on-device. `ANCHOR_MODE` pins the required
  * `snap-when-offscreen` behaviour so a future edit can't silently change it.
  */
 import {
@@ -31,8 +31,8 @@ import type { GpsAnchorMode } from 'gps-plus-slam-app-framework/visualization';
 import { placeRootCube } from './placement.js';
 
 /**
- * The anchor mode the example uses. `snap-when-offscreen` is required by the
- * plan: it keeps the teaching "jump" out of the user's view (the anchor only
+ * The anchor mode the example uses. `snap-when-offscreen` is required: it
+ * keeps the teaching "jump" out of the user's view (the anchor only
  * corrects to the GPS median while off-screen).
  */
 export const ANCHOR_MODE: GpsAnchorMode = 'snap-when-offscreen';

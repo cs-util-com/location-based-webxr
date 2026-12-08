@@ -1,7 +1,7 @@
 /**
- * The EPSG:4326 XYZ tile pyramid the globe's imagery is cut to (globe plan
- * 2026-09-26-0539 §7.4): the layout of 3d-tiles-renderer's 4326 tiling with
- * a `{y}` URL template, so the committed tiles line up with the ellipsoid.
+ * The EPSG:4326 XYZ tile pyramid the globe's imagery is cut to: the
+ * layout of 3d-tiles-renderer's 4326 tiling with a `{y}` URL template, so
+ * the committed tiles line up with the ellipsoid.
  *
  * Level z has 2·2^z columns and 2^z rows of (180 / 2^z)-degree tiles;
  * x counts east from 180°W, y counts SOUTH from 90°N (the library flips y

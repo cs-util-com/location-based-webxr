@@ -38,7 +38,7 @@ if (!/^[1-9]\d{3,4}$/.test(PORT)) {
 }
 
 /**
- * Two tiers (plan 2026-10-04-1002, DEC-DSE-1/2). By default only the fast
+ * Two tiers. By default only the fast
  * tier runs (`*.fast.spec.mjs`: every page boots, compiles and draws,
  * minutes). The measurements (`*.smoke.spec.mjs`: looks, costs, sweeps,
  * hours on SwiftShader) run with `DS_E2E_TIER=full`, or when a smoke spec

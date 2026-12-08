@@ -113,7 +113,7 @@ const STONE_MID = 0x6e7b85;
  * The house accents (`MUSTARD`, `COPPER`, `WATER_BRIGHT`) were REMOVED when the
  * gallery verdict was adopted (DEC-R7b-2).
  *
- * They existed for the §4 rebuild's post box, memorial and drinking fountain —
+ * They existed for the house-style rebuild's post box, memorial and drinking fountain —
  * three models the owner then replaced with `B` and `D` ports, which carry their
  * own colours through `adopted()`. Nothing referenced them afterwards. Noted
  * rather than silently deleted because the rule that put them here still stands:
@@ -122,19 +122,19 @@ const STONE_MID = 0x6e7b85;
  */
 
 /**
- * The material palette, REPOINTED AT THE HOUSE VALUES (§4, DEC-R6-27).
+ * The material palette, REPOINTED AT THE HOUSE VALUES.
  *
  * These names are ours and the values are now `poi-markers-gallery (2)`'s. The
  * rename rather than a redesign is the point: our constants were already the
  * same materials by name — timber, steel, stone, water — so pointing each at
  * its house equivalent moves all FIFTY models onto one palette in one edit,
- * including the sixteen §4.3 leaves alone geometrically.
+ * including the sixteen the rebuild leaves alone geometrically.
  *
  * **WHY ALL FIFTY AND NOT JUST THE REBUILT 34.** DEC-R6-11 rejected copying
  * each model from its own source precisely to avoid "five palettes and five
  * primitive libraries in one scene", and leaving sixteen kinds on the old
  * constants would have reintroduced two of them for the whole duration of the
- * rebuild — in the gallery that §4.6 says is the surface for judging every
+ * rebuild — in the gallery that is the surface for judging every
  * model against its source.
  *
  * **Accepted cost:** the sixteen untouched kinds change colour without
@@ -351,10 +351,10 @@ function models(): PoiModel[] {
     }),
     // 2 — a pitch: a flat playing surface with a goal at one end.
     adopted("leisure=pitch", PAINT_GREEN, M_VARIANTS, 2.4200000762939453),
-    // 3 — THE BENCH the notes name, REBUILT IN THE HOUSE STYLE (§4, DEC-R6-15).
+    // 3 — THE BENCH the notes name, REBUILT IN THE HOUSE STYLE.
     //
     // SOURCE: `poi-markers-gallery (2)`'s `k_bench`, which the owner rated
-    // "nice details, best version so far" — the only kind in §4.3 with a stated
+    // "nice details, best version so far" — the only kind in the rebuild list with a stated
     // winner, and the model to study first when learning the vocabulary.
     //
     // WHAT WAS STRIPPED: its `plinth(p, 1.56, 0.62)` and the `PL_H` offset on
@@ -388,7 +388,7 @@ function models(): PoiModel[] {
     // 9 — a park: a tree over a lawn.
     adopted("leisure=park", PAINT_GREEN, H_VARIANTS, 4.559999942779541),
     // 10 — an information board on two posts.
-    // REBUILT (§4). SOURCE: `k_information`, and **the first model to use the
+    // REBUILT. SOURCE: `k_information`, and **the first model to use the
     // rotation DEC-R6-26 added** — its whole board is `rx: -0.14`, and an
     // information board that is not tilted back is a fence panel.
     //
@@ -402,8 +402,8 @@ function models(): PoiModel[] {
     // 12 — a playground: a slide platform with a ladder.
     adopted("leisure=playground", PAINT_BLUE, D_VARIANTS, 2.7200000286102295),
     // 13 — THE WASTE BASKET the notes name: a tapered bin on a post.
-    // REBUILT (§4, DEC-R6-15/28). SOURCE: `k_waste_basket`. §4.3 lists this
-    // under G; DEC-R6-28 takes the house file's version because it has one.
+    // REBUILT. SOURCE: `k_waste_basket`. The rebuild list has this
+    // under G; the house file's version is taken because it has one.
     //
     // NOTE THE ARGUMENT ORDER, which is the trap in every `cyl` port: three's
     // `CylinderGeometry(radiusTop, radiusBottom, ...)` puts the TOP first and
@@ -431,18 +431,18 @@ function models(): PoiModel[] {
     // 23 — a pharmacy: a shopfront with a cross above it.
     symbolFrom("amenity=pharmacy", PAINT_RED, A_SYMBOLS),
     // 24 — a post box: a rounded pillar with a slot hood.
-    // REBUILT (§4). SOURCE: `k_post_box`. §4.3 lists it under B; DEC-R6-28
-    // takes the house file's, which has one.
+    // REBUILT. SOURCE: `k_post_box`. The rebuild list has it under B; the
+    // house file's is taken, which has one.
     symbolFrom("amenity=post_box", PAINT_RED, E_SYMBOLS),
     // 25 — a memorial: a plinth carrying a stele.
-    // REBUILT (§4). SOURCE: `k_memorial`. A stepped base, a stele, an inscribed
+    // REBUILT. SOURCE: `k_memorial`. A stepped base, a stele, an inscribed
     // plate and a verdigris cap — where the old model was three plain boxes.
     adopted("historic=memorial", STONE, D_VARIANTS, 1.1200000047683716),
     // 26 — a kindergarten: a low bright block with a pitched roof.
     symbolFrom("amenity=kindergarten", PAINT_BLUE, C_SYMBOLS),
     // 27 — drinking water: a fountain bowl on a column.
-    // REBUILT (§4). SOURCE: `k_drinking_water`. §4.3 lists it under D (as the
-    // typo'd `drinking_walter`); DEC-R6-28 takes the house file's version.
+    // REBUILT. SOURCE: `k_drinking_water`. The rebuild list has it under D (as
+    // the typo'd `drinking_walter`); the house file's version is taken.
     adopted("amenity=drinking_water", STONE, D_VARIANTS, 1.024999976158142),
     // 28 — a picnic table: a table slab with a bench each side.
     propFrom("leisure=picnic_table", TIMBER, C_PROPS),
@@ -489,15 +489,15 @@ function models(): PoiModel[] {
     // 44 — a guest house: a house with a dormer.
     symbolFrom("tourism=guest_house", PAINT_GREEN, A_SYMBOLS),
     // 45 — a wayside cross: a cross on a stepped base.
-    // REBUILT IN THE HOUSE STYLE (§4, DEC-R6-15).
+    // REBUILT IN THE HOUSE STYLE.
     //
-    // SOURCE: `poi-markers-gallery (2)`'s `k_wayside_cross`. §4.3 lists this
-    // kind under D and L; DEC-R6-15 resolves the tie to L, whose vocabulary is
+    // SOURCE: `poi-markers-gallery (2)`'s `k_wayside_cross`. The rebuild list has
+    // this kind under D and L; the tie goes to L, whose vocabulary is
     // the one being adopted.
     //
     // Plinth stripped and every `y` converted from the source's box CENTRE to
     // our BASE. This one ports EXACTLY — it is pure boxes with no rotated
-    // parts, which is why it went in the first batch (see §14.16).
+    // parts, which is why it went in the first batch.
     //
     // The stepped base and the two-tone stone are the detail the old model had
     // none of: it was four boxes in one colour, which reads as a signpost.
@@ -535,8 +535,8 @@ function models(): PoiModel[] {
 }
 
 /**
- * Kinds whose orientation is MEANINGFUL, so §4a's per-instance yaw must not
- * touch them (DEC-R6-18).
+ * Kinds whose orientation is MEANINGFUL, so the per-instance yaw must not
+ * touch them.
  *
  * Every entry is a flat ground marking — a painted bay, a playing surface, a
  * pool, a ramp mouth. These read as aligned to something real (a kerb, a
@@ -545,8 +545,8 @@ function models(): PoiModel[] {
  *
  * AN OPT-OUT LIST RATHER THAN A PER-MODEL FLAG, and the trade is worth stating
  * because the plan asked for the opposite. A required field on all fifty models
- * would force each author to decide, which is the stronger design — but §4 is
- * about to rewrite thirty-four of those models, so fifty new declarations would
+ * would force each author to decide, which is the stronger design — but thirty-four of those
+ * models were being rewritten, so fifty new declarations would
  * be written twice. The guard instead is a test: every kind named here must
  * exist in {@link POI_MODELS}, so a typo fails rather than silently leaving a
  * car park spinning.

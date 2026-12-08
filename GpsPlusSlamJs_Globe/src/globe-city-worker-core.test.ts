@@ -183,9 +183,9 @@ describe("createCityWorkerCore", () => {
       tiles: { loaded: 4, missing: ["t"] },
       groundM: 515.5,
     });
-    // The build window is the delivery's (city objects plan 2026-11-07-2315
-    // section 4); the cosmetic woods stay off on the globe until M2b wires
-    // them, so the worker builds nothing it would not draw.
+    // The build window is the delivery's; the cosmetic woods stay off on
+    // the globe, which does not draw them, so the worker builds nothing it
+    // would not draw.
     expect(f.built).toEqual([
       {
         withinM: 3000,
@@ -202,9 +202,9 @@ describe("createCityWorkerCore", () => {
       },
     ]);
     // The Tour Editor builds through this core and has no land-use tint and
-    // no colour scheme (owner; OSM demo colour schemes plan 2026-11-10-0841
-    // D10). toEqual ignores an undefined key, so the absence is pinned by
-    // name: the editor neither pays for a raster nor changes colour.
+    // no colour scheme. toEqual ignores an undefined key, so the absence
+    // is pinned by name: the editor neither pays for a raster nor
+    // changes colour.
     expect(f.built[0]).not.toHaveProperty("groundTint");
     expect(f.built[0]).not.toHaveProperty("colours");
     load.firstPass.resolve({ outcome: "settled" });

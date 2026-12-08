@@ -82,6 +82,10 @@ function gpsAction(i: number): unknown {
         screenAngleDeg: 0,
         sampleTimestamp: timestamp - 37,
       } satisfies Required<RawAbsoluteOrientation>,
+      // The pose read time on the capture clock, as a fractional millisecond
+      // value (the widest number the field takes). Counted whether or not
+      // `buildRecordGpsEventPayload` fills it, so the budget holds either way.
+      odomCapturedAt: timestamp - 61 + jitter(i, 8),
     } satisfies Required<RecordGpsEventPayload>,
   };
 }
@@ -293,7 +297,7 @@ describe('the GPS path read of a long recording with depth on', () => {
     const near = (actual: number, stated: number): void => {
       expect(Math.abs(actual / stated - 1)).toBeLessThan(0.03);
     };
-    near(meanBytes(gpsAction, 20), 658);
+    near(meanBytes(gpsAction, 20), 693);
     near(meanBytes(imageAction, 20), 300);
     near(
       meanBytes((i) => depthAction(i, 24), 5),

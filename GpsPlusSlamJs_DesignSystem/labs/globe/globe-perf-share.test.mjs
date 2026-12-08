@@ -1,6 +1,5 @@
 /**
- * Tests for getting the recorder's export off a phone (globe zoom
- * frame-hitch plan 2026-10-03-2017 §4.1, DEC-PERF-1).
+ * Tests for getting the recorder's export off a phone.
  *
  * Why this file matters: the sweep runs on a phone and its export is
  * pasted into a chat. iOS Safari refuses the clipboard outside a tap, an

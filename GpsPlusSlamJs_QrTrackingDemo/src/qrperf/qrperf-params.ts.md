@@ -14,7 +14,7 @@ Parses the `?qrperf` URL switch that turns on the QR pipeline performance instru
 
 - **Default is off**, and off changes nothing in the demo (every hook is skipped in `main.ts`).
 - Unknown values never guess: a typo cannot start a ~400 KB zxing download.
-- `baseline` marks the same-build pre-fix A/B run (plan DEC-Q7); the pre-fix behaviour it selects arrives with M3.
+- `baseline` marks the same-build pre-fix A/B run.
 
 ## Examples
 

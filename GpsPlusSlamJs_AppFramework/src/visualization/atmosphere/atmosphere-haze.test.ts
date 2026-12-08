@@ -2,8 +2,7 @@
  * Tests for the atmosphere haze patch.
  *
  * Why this file matters: the haze is injected into three.js's OWN material
- * programs via onBeforeCompile, which fails in three silent ways (plan review
- * findings 1 and 2):
+ * programs via onBeforeCompile, which fails in three silent ways:
  *
  * - a patch that no longer finds its anchor in a newer three simply does not
  *   apply, and the scene loses its haze without an error;

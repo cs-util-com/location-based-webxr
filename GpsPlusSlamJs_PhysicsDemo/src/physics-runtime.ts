@@ -45,7 +45,7 @@ function readTrimesh(
 }
 
 export interface PhysicsRuntimeOptions {
-  /** Min delay between collider rebuilds (ms). Default 500 (coalesce, design §6). */
+  /** Min delay between collider rebuilds (ms). Default 500 (coalesce). */
   readonly colliderRebuildMs?: number;
   /** Called after each step with the current ball + collider-box counts. */
   readonly onStats?: (ballCount: number, colliderShapeCount: number) => void;
@@ -111,7 +111,7 @@ export function createPhysicsRuntime(
           // Only a successful rebuild consumes the throttle window: a null
           // read (mesh still empty) is a cheap attribute check, and counting
           // it would delay the FIRST collider by up to colliderRebuildMs
-          // after geometry appears (PR #195 review).
+          // after geometry appears.
           lastRebuild = nowMs;
         }
       }

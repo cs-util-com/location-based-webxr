@@ -1,5 +1,5 @@
 /**
- * The QR motion detector (QR near-frontal pose plan 2026-09-23-2314):
+ * The QR motion detector:
  * per code and INDEPENDENTLY, whether it is being moved and whether it is
  * being turned, from a joint solve over its last few detections - in world
  * coordinates, so a camera walking around a still code reads "still".

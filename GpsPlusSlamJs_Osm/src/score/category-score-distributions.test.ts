@@ -2,10 +2,10 @@
  * What every category's scores look like — the evidence for a shared heat cap.
  *
  * WHY THIS EXISTS. `corpus-score-distribution.test.ts` measured `walkable` and
- * only `walkable`, and the heat-scale plan then chose a fixed colour ceiling of
- * 1e4 from it (DEC-H5). **A cap chosen from one category is the same mistake as
- * one chosen from one place** — which that plan already made once and caught, so
- * DEC-H9 made this measurement a precondition of the colour work.
+ * only `walkable`, and a fixed colour ceiling of 1e4 was then chosen from it.
+ * **A cap chosen from one category is the same mistake as one chosen from one
+ * place**, a mistake already made once and caught, so this measurement became a
+ * precondition of the colour work.
  *
  * ## The answer: ONE shared cap at 1e4, no per-category table
  *

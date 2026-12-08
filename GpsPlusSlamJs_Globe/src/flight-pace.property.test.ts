@@ -4,7 +4,7 @@
  * progress history (rising in steps at random times, sometimes never
  * arriving, sometimes falling back), random frame steps (a 4 ms frame, a
  * 2 s stall of a hidden tab) and random parameters inside their ranges must
- * all keep the round-5 plan's pacing contract (§3.6, DEC-GL5-6):
+ * all keep the pacing contract:
  * - monotone and bounded: s never decreases and stays in [0, 1];
  * - it always ends, by the cap;
  * - it never ends before the warm minimum;

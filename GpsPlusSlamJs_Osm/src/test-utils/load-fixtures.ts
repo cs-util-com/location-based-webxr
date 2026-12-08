@@ -48,7 +48,7 @@ export interface CapturedFixture extends OsmFixture {
   readonly capturedFrom: string;
   readonly rawBytes: number;
   readonly elementCount: number;
-  /** The census that gates the plan's §8 3D work. */
+  /** The S3DB tag census behind the 3D building work. */
   readonly s3dbCensus: {
     readonly buildings: number;
     readonly parts: number;

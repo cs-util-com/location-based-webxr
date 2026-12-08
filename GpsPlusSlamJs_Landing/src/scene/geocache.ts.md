@@ -4,9 +4,8 @@
 
 The most on-brand hidden egg (geocaching = the genre's ancestor): a
 palm-sized low-poly chest on the castle vignette's disc. A genuine click
-(via the §2 egg plumbing) pops the lid and raises a tiny amber "signal"
-pin; clicking again hides it. Fully hidden — no hints, no tracking
-(catalog E3/E4).
+(via the shared egg plumbing) pops the lid and raises a tiny amber "signal"
+pin; clicking again hides it. Fully hidden - no hints, no tracking.
 
 ## Public API
 

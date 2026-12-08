@@ -86,8 +86,7 @@ the derived fetch-coverage function the movement trigger uses.
 
 ## History
 
-`FETCH_RES` was 8 until 2026-07-28. It was raised to 7 by owner decision (plan
-§2.3, §5.1.1) on the principle of over-fetching rather than under-fetching:
+`FETCH_RES` was 8 until 2026-07-28. It was raised to 7 on the principle of over-fetching rather than under-fetching:
 bytes and storage are cheap, Overpass requests are not. One res-7 cell covers
 what a 7-tile ring of res-8 cells covered, so the movement trigger issues **one**
 request per move instead of seven, and moves are ~7× rarer.

@@ -384,7 +384,7 @@ describe("the roof shapes we do not generate", () => {
 
 describe("dome", () => {
   it("is round in profile, not a pyramid", () => {
-    // BUG, and a DOCUMENTED simplification (roof.ts.md, §8.4 of the OSM plan):
+    // BUG, and a DOCUMENTED simplification (roof.ts.md):
     // the sidecar argues a pyramid is indistinguishable at walking distance.
     // That reasoning was about shallow roofs. On the Dresden Frauenkirche and
     // the Berlin Cathedral the dome IS the landmark and a pyramid reads as

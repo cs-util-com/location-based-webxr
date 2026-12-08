@@ -3,8 +3,7 @@
 ## Purpose
 
 A virtual sun drawn over the real one, with a heading scale, so the AR
-alignment's heading error can be read by eye (see
-the ar sun overlay heading check plan).
+alignment's heading error can be read by eye.
 Owns no clock and no store; `ar/sun-check.ts` drives it.
 
 ## Public API

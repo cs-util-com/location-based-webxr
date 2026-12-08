@@ -1,5 +1,5 @@
 /**
- * The AR sun marker (plan 2026-09-24-0100).
+ * The AR sun marker.
  *
  * WHY THESE TESTS MATTER. The marker is a measuring instrument drawn over
  * the real sun, so what matters is geometry, not looks: rings at their TRUE

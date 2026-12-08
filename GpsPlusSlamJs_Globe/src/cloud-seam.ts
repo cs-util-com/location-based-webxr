@@ -1,10 +1,9 @@
 /**
- * The cloud map's date-line seam (round-3 plan 2026-10-08-2345 §16, §18):
- * NASA's `cloud_combined_8192.tif` does not wrap, its left and right edge
- * columns were never made to match, so the globe drew a line down the date
- * line. The fetch script eases both edges to their per-row average before
- * it cuts the map into pieces, and the committed pieces are judged by the
- * same measure the script logs.
+ * The cloud map's date-line seam: NASA's `cloud_combined_8192.tif` does
+ * not wrap, its left and right edge columns were never made to match, so
+ * the globe drew a line down the date line. The fetch script eases both
+ * edges to their per-row average before it cuts the map into pieces, and
+ * the committed pieces are judged by the same measure the script logs.
  *
  * @see cloud-seam.ts.md
  */

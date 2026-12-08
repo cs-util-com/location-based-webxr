@@ -133,7 +133,7 @@ export interface SceneControllerOptions {
   readonly onContextRestored?: () => void;
 }
 
-/** What a pointer click on the 3D world hit (easter-egg catalog §2).
+/** What a pointer click on the 3D world hit.
  * Not exported — callers consume it structurally via `clickAt`'s
  * return type (knip keeps the export surface minimal). */
 interface EggClickResult {
@@ -145,7 +145,7 @@ interface EggClickResult {
 export interface SceneController {
   readonly stage: StoryStage;
   /**
-   * Egg plumbing (§2): hit-test a genuine click (already drag-filtered
+   * Egg plumbing: hit-test a genuine click (already drag-filtered
    * by the caller) against the registered egg targets and trigger the
    * hit egg. Returns what happened, or null on a miss.
    */
@@ -268,7 +268,7 @@ export function createSceneController(
     shadowCam.bottom = -38;
     // Mutating the bounds does nothing until the projection is rebuilt —
     // without this call the shadow camera keeps its default ±5 box and
-    // clips every shadow beyond ~5 units (PR #189 review, test-pinned).
+    // clips every shadow beyond ~5 units (test-pinned).
     shadowCam.updateProjectionMatrix();
   }
   const sky = buildSkyDome();
@@ -402,7 +402,7 @@ export function createSceneController(
   let displayedProgress = 0;
   let pageVisible = true;
   let lastTickMs: number | null = null;
-  // Egg targets (§2 plumbing): resolved once — hit-testing is limited
+  // Egg targets: resolved once - hit-testing is limited
   // to these registered objects, never the whole scene.
   const geocache = world.getObjectByName(GEOCACHE_NAME) ?? null;
   const castle = world.getObjectByName(VIGNETTE_NODE.castle) ?? null;

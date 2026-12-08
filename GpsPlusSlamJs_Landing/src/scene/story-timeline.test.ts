@@ -52,7 +52,7 @@ describe("buildStoryTimeline", () => {
     stage = makeStage();
   });
 
-  // Why this test matters: PR #191 review (gemini, "high") claimed the QR
+  // Why this test matters: a review once claimed the QR
   // accuracy ring stays invisible because "opacity" is tweened on the Mesh
   // rather than its material. Empirically the in-project anime.js timeline
   // DOES drive the material (0.85 at the beat's peak, no dead expando on the

@@ -4,7 +4,7 @@
 `alt`, a NUE unit-quaternion `rotation` and/or a compass `headingDeg`),
 shared by the printed code's level file (`qr-level.ts`) and the tour
 manifest (`../tour-manifest.ts`). Extracted from `qr-level.ts`'s private
-`parseGeo` for the guided-setup plan (2026-09-08) so the two documents
+`parseGeo` so the two documents
 cannot drift on the heading/rotation consistency rule.
 
 ## Public API

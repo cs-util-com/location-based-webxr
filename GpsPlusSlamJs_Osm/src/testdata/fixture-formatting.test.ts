@@ -19,8 +19,7 @@ const TESTDATA_DIR = dirname(fileURLToPath(import.meta.url));
  *
  * The bill: `sites/cologne-cathedral.non-areal.json` was written at 24.9 MB on
  * one line and committed at 41.4 MB across 1 128 493 lines, which alone was
- * 66.6 % of PR #249's diff. See
- * the diff weight audit.
+ * 66.6 % of one pull request's diff.
  *
  * This asserts the OUTCOME rather than the config, so it catches any cause —
  * a deleted ignore entry, a new format stage, a hand-edited fixture, or a

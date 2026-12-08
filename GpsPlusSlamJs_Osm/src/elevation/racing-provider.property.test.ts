@@ -136,8 +136,8 @@ describe("racingProvider, over arbitrary answers and arrival orders", () => {
   });
 
   it("only ever upgrades TO the preferred source, and only from usable data", async () => {
-    // THE GUARD ON THE GUARD, added after the milestone review predicted this
-    // exact hole and found it. `delivered` is empty on every run where the
+    // THE GUARD ON THE GUARD, added after this exact hole
+    // was predicted and found. `delivered` is empty on every run where the
     // preferred arm won, failed, or answered with holes, and nothing below
     // required it to be non-empty on ANY run — so deleting the whole upgrade
     // feature from the provider left this property green. It is the only new

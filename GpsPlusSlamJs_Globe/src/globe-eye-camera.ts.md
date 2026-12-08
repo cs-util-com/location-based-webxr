@@ -31,17 +31,16 @@ peakM? })`: `eyeNearM` of the clearance capped by the height above
 - Invariants & assumptions:
   - The mode never touches `GLOBE_FLIGHT`: an app switches the clearance
     it enforces, the controls' limits and the plane rule together.
-  - Depth: standard by default (G1 review L4), never logarithmic (G0:
-    logarithmic lost decal pixels at 2 and 4 km; standard and reversed
-    drew them all). Reversed depth gains precision only with a
-    floating-point depth buffer (a render target with a `FloatType` depth
-    texture, or a float default framebuffer, which WebGL does not give):
-    with the default 24-bit integer buffer G0 measured it equal to
-    standard, and the shaders that read the scene's depth (the globe
-    lab's cloud volume and space pass) assume standard. An app that renders into
-    a float-depth target may pass `reversedDepthBuffer: true` itself;
-    three needs `EXT_clip_control` for it (it falls back to standard with
-    a console warning), and `renderer.capabilities.reversedDepthBuffer`
+  - Depth: standard by default, never logarithmic (a spike: logarithmic lost
+    decal pixels at 2 and 4 km; standard and reversed drew them all). Reversed
+    depth gains precision only with a floating-point depth buffer (a render
+    target with a `FloatType` depth texture, or a float default framebuffer,
+    which WebGL does not give): with the default 24-bit integer buffer it
+    measured equal to standard, and the shaders that read the scene's depth
+    (the globe lab's cloud volume and space pass) assume standard. An app that
+    renders into a float-depth target may pass `reversedDepthBuffer: true`
+    itself; three needs `EXT_clip_control` for it (it falls back to standard
+    with a console warning), and `renderer.capabilities.reversedDepthBuffer`
     says which one it got.
   - The near plane is never below 0.1 m (G0's 0.05-0.1 m range), so the
     depth range stays finite at the feet; the controls' own

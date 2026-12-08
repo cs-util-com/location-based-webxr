@@ -137,7 +137,7 @@ export function startDesktopSim(deps: DesktopSimDeps): DesktopSim {
   scene.background = new THREE.Color(0x222222);
   scene.add(new THREE.GridHelper(50, 50));
 
-  // WayfindingTarget shape (2026-07-20 per-target config plan): stable ids
+  // WayfindingTarget shape: stable ids
   // key the HUD's per-target hysteresis state.
   const targets = SIM_WAYPOINTS.map((waypoint) => ({
     id: waypoint.id,

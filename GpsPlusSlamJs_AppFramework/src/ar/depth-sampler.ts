@@ -175,7 +175,7 @@ export function wrapXRDepthInfo(
  * occupancy mesh (the Recorder, the PhysicsDemo) — the depth-side counterpart
  * of `DEFAULT_OCCUPANCY_CELL_SIZE_M`/`DEFAULT_OCCUPANCY_MIN_OBSERVATIONS`
  * (occupancy-grid.ts): one framework-level source of truth so both apps build
- * the mesh at the same speed (2026-07-16 field feedback: the demo relied on
+ * the mesh at the same speed (the demo once relied on
  * the conservative fallback below — 16×16 @ 1 Hz, 8× fewer points/s than the
  * recorder — and reconstructed visibly slower).
  *

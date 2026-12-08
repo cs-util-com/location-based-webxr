@@ -1,8 +1,8 @@
 /**
- * Sky-matched aerial perspective for three.js's own materials (plan
- * 2026-09-23-0048, DEC-SKY-5): distant geometry fades toward the sky's colour
- * IN ITS OWN VIEW DIRECTION (warm toward the sun, blue away from it), with the
- * air's per-channel extinction, replacing the one-colour fog.
+ * Sky-matched aerial perspective for three.js's own materials: distant geometry
+ * fades toward the sky's colour IN ITS OWN VIEW DIRECTION (warm toward the sun,
+ * blue away from it), with the air's per-channel extinction, replacing the
+ * one-colour fog.
  *
  * HOW. An `onBeforeCompile` patch of three's fog chunks, applied per material:
  *
@@ -18,7 +18,7 @@
  * carrying near/far: the fade still COMPLETES at the far plane (OsmDemo's
  * `setFarPlane` invariant), onto the same sky that is drawn behind the clip.
  *
- * THE THREE SILENT FAILURES THIS FILE GUARDS (plan review findings 1 and 2):
+ * THE THREE SILENT FAILURES THIS FILE GUARDS:
  *
  * - **Missing anchors throw `HazeAnchorError`** at compile time rather than
  *   leaving a haze-less material.

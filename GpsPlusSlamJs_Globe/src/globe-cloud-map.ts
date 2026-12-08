@@ -1,12 +1,11 @@
 /**
- * The globe's cloud map in two stages (round-3 plan 2026-10-08-2345 §18,
- * DEC-R3-13..16): a small preview loaded with the first look, then NASA's
- * full 8,192 x 4,096 map, fetched in four pieces in the background and
- * drawn into ONE one-channel texture on the GPU as they arrive, which
- * replaces the preview for every reader at once. A device that cannot
- * hold 8,192 but can hold 4,096 gets the same pieces decoded at half size.
- * Each decoded piece is freed as soon as it is drawn; after a WebGL context loss the preview
- * shows again and the full map is rebuilt from the pieces.
+ * The globe's cloud map in two stages: a small preview loaded with the first
+ * look, then NASA's full 8,192 x 4,096 map, fetched in four pieces in the
+ * background and drawn into ONE one-channel texture on the GPU as they arrive,
+ * which replaces the preview for every reader at once. A device that cannot
+ * hold 8,192 but can hold 4,096 gets the same pieces decoded at half size. Each
+ * decoded piece is freed as soon as it is drawn; after a WebGL context loss the
+ * preview shows again and the full map is rebuilt from the pieces.
  *
  * @see globe-cloud-map.ts.md
  */
@@ -63,7 +62,7 @@ function mipLevels(width: number, height: number) {
  * mip level, sized by empty `mipmaps` descriptors with `dataReady` false
  * (three then allocates the levels and uploads nothing; with
  * `generateMipmaps` on instead, three r185 also builds the mipmaps of the
- * empty map, a wasted pass over 44.7 MB: M1b review, item 3), filled by
+ * empty map, a wasted pass over 44.7 MB), filled by
  * `copyTextureToTexture` (texSubImage2D of the piece's own image, so a
  * piece never becomes a texture of its own on the GPU), the mipmaps built
  * once, on the last piece's copy.
@@ -173,9 +172,8 @@ export interface GlobeCloudMap {
   /**
    * For the global maps' counter: `done` once the preview has settled
    * (the full map is its own stage, in `state()`, so the loading label
-   * does not wait for its 4 MB, nor come back after a context loss: M1b
-   * review, item 7); `failed` when nothing is drawn (no preview, and no
-   * full map).
+   * does not wait for its 4 MB, nor come back after a context loss);
+   * `failed` when nothing is drawn (no preview, and no full map).
    */
   settled(): { done: boolean; failed: boolean };
   state(): GlobeCloudMapState;
@@ -200,16 +198,16 @@ function configure(texture: THREE.Texture): THREE.Texture {
 }
 
 /**
- * Pieces held at once, loading or decoded and waiting to be drawn (M1b
- * review): two keeps the next one coming while one is drawn, and bounds
- * the decoded RGBA in memory to two pieces (about 64 MiB) instead of four
- * (about 134 MB, on every load and every restore).
+ * Pieces held at once, loading or decoded and waiting to be drawn: two
+ * keeps the next one coming while one is drawn, and bounds the decoded
+ * RGBA in memory to two pieces (about 64 MiB) instead of four (about 134
+ * MB, on every load and every restore).
  */
 const MAX_HELD = 2;
 /**
- * The waits before a failed piece is asked for again, ms (M1b review,
- * item 4): a dropped connection on a phone should not cost the sharp
- * clouds for the whole session. Two retries, then the preview stays.
+ * The waits before a failed piece is asked for again, ms: a dropped
+ * connection on a phone should not cost the sharp clouds for the whole
+ * session. Two retries, then the preview stays.
  */
 const RETRY_BACKOFF_MS = [1_000, 4_000] as const;
 
@@ -289,7 +287,7 @@ export function createGlobeCloudMap(
           };
     // A loader may answer inside its own call (an injected seam: a cache, a
     // fake); its answer then waits until the texture is held, so it frees
-    // what it should (the PR #581 review).
+    // what it should.
     const early: { answer: (() => void) | null; returned: boolean } = {
       answer: null,
       returned: false,
@@ -373,8 +371,8 @@ export function createGlobeCloudMap(
   /**
    * Once the preview has settled and the device is known: the full size if
    * it holds it; half (the same pieces decoded at half size, zero extra
-   * bytes: M1b review, item 5) if it holds that and the loader can resize;
-   * else the preview stays.
+   * bytes) if it holds that and the loader can resize; else the preview
+   * stays.
    */
   const start = (renderer: THREE.WebGLRenderer) => {
     const max = (renderer as { capabilities?: { maxTextureSize?: number } })

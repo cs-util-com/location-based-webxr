@@ -21,7 +21,7 @@ QR_HANDOFF_MIN_VIEWPORT_WIDTH` (768).
 
 ## Invariants & assumptions
 
-- **Runtime generation is deliberate** (v2 doc §3.3 decision): the QR
+- **Runtime generation is deliberate**: the QR
   encodes `location.href`, so preview/staging origins produce correct
   codes without a rebuild. Do not "simplify" to a build-time static SVG.
 - **Device-class heuristic:** fine pointer AND ≥768 px. A wide landscape

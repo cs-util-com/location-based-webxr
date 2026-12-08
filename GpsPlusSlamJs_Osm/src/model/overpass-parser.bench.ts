@@ -7,7 +7,7 @@ import { loadSite } from "../test-utils/load-fixtures.js";
  * and the first thing a click pays for.
  *
  * Why this bench matters (2026-08-30 perf loop, OSM iteration 12). The parser
- * sat in the state doc's "measured AT FIXTURE SCALE only" list with an explicit
+ * sat on a "measured AT FIXTURE SCALE only" list with an explicit
  * prediction beside it: *"predicted to dominate a real click once measured at
  * tile scale"*. Nothing had ever measured it there. A fixture is 421–2 259
  * elements; the parse of one is a couple of milliseconds and looks free, which

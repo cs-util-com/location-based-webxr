@@ -18,7 +18,7 @@ mismatch does not error, it shifts or folds the sky.
   Bruneton 2017: `v = rho / H`, `u` interpolates the distance to the top
   between straight up (0) and grazing (1).
 - `skyViewUvToParams(r, u, v)` / `skyViewParamsToUv(r, zenith, dAzimuth)` —
-  Hillaire 2020 §5.3: the horizon is exactly `v = 0.5`, rows crowd toward it
+  Hillaire 2020, section 5.3: the horizon is exactly `v = 0.5`, rows crowd toward it
   quadratically; `u²` crowds columns toward the sun.
 - `multiScatteringUvToParams(u, v)` / `multiScatteringParamsToUv(mu, r)` —
   linear in sun cos-zenith (−1…1), QUADRATIC in altitude

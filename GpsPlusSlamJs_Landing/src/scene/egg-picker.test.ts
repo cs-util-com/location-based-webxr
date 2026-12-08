@@ -1,6 +1,6 @@
 /**
  * Why these tests matter: the egg picker is the shared foundation for
- * every click egg (catalog §2). It must hit-test ONLY registered targets
+ * every click egg. It must hit-test ONLY registered targets
  * (never the whole scene), map a hit child mesh back to the registered
  * root's name, and reject drags — a false positive here would fire eggs
  * while the visitor merely scrolls.

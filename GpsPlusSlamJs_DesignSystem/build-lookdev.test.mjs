@@ -34,7 +34,7 @@ function fixture(files) {
   return root;
 }
 
-// WHY (programme plan 2026-09-26-0539, DEC-PRG-2): prototypes are published
+// WHY: prototypes are published
 // as small lab pages beside the main page. Several workstreams add labs in
 // parallel, so the builder DISCOVERS them from the folder rather than from a
 // list each of them would have to edit.
@@ -57,7 +57,7 @@ describe("discoverEntries", () => {
     }
   });
 
-  // City look plan 2026-11-07-0631: a lab can hold a gallery of pages, one
+  // A lab can hold a gallery of pages, one
   // folder each, added by parallel agents; a folder's page is found the same
   // way, and a folder without one (fixtures) is no page.
   it("lists a page in a lab's subfolder after the lab's own pages", () => {
@@ -81,7 +81,7 @@ describe("discoverEntries", () => {
     }
   });
 
-  // Globe round-5 §3.3: a lab can carry a second page (the terrain lab's
+  // A lab can carry a second page (the terrain lab's
   // colour comparison, compare.html) that must reach the preview too.
   it("lists a lab's further pages after its index page, sorted", () => {
     const root = fixture({
@@ -235,8 +235,7 @@ describe("buildLookdev", () => {
   });
 });
 
-// WHY (globe editor feedback plan 2026-11-01-0745, cold review 14; the
-// full-globe editor plan's "one copy of /globe-assets/ at the site root"):
+// WHY (one copy of /globe-assets/ at the site root):
 // the site build ships the globe's imagery once at its root, for the Tour
 // Viewer's editor and the labs alike. A prefix the caller serves at the root
 // must therefore be neither copied under the base (a second 12.6 MB copy)
@@ -294,12 +293,12 @@ describe("buildLookdev with a prefix served at the site root", () => {
   });
 });
 
-// WHY (globe plan 2026-09-26-0539 §7.1, W7 M0): the globe lab serves a new
+// WHY: the globe lab serves a new
 // package's source, its vendored library and its imagery through new routes.
 // Three things a crawl alone cannot do, each a blank or broken phone page if
 // missed: rebase EVERY route's prefix (not a hard-coded list), copy runtime
 // assets that are fetched rather than imported, and ship a library's
-// LICENSE beside its chunks (Apache-2.0 §4(a): the chunks carry no header).
+// LICENSE beside its chunks (Apache-2.0 section 4(a): the chunks carry no header).
 describe("buildLookdev with custom routes", () => {
   let root;
   let extra;
@@ -382,7 +381,7 @@ describe("buildLookdev with custom routes", () => {
   });
 });
 
-// WHY (terrain plan 2026-09-27-0605 §9, review finding 3): the terrain lab
+// WHY: the terrain lab
 // decodes tiles in a module Worker. A Worker is not an `import`, so the
 // crawl never saw it, and the preview served the page without its worker:
 // a 404 that shows as an endless "Computing relief" on the phone. Import
@@ -487,7 +486,7 @@ describe("buildLookdev with a module Worker", () => {
   });
 });
 
-// WHY (globe city plan 2026-10-05-0040 §12.4 R1): a worker whose modules
+// WHY: a worker whose modules
 // import packages by bare name loads through the worker view (`/w/`), and the
 // deploy must emit that view exactly as the dev server serves it: the
 // worker and its whole graph under /w/, every specifier a URL in the view,
@@ -550,7 +549,7 @@ describe("buildLookdev with a worker in the worker view", () => {
   });
 });
 
-// WHY (globe plan 2026-09-26-0539 §8, the builder review points): the real
+// WHY: the real
 // globe lab must deploy as a CLOSED graph (the library's hashed chunks are
 // found by the crawl, not listed anywhere), with the library's LICENSE
 // beside them, and the globe package's TypeScript stripped and rebased.
@@ -568,7 +567,7 @@ describe("buildLookdev with the real globe lab", () => {
       "labs/globe/index.html",
       "labs/globe/globe-lab.js",
       "globe/globe-surface.js",
-      // The approach, moved out of the lab (editor-on-the-full-globe plan):
+      // The approach, moved out of the lab:
       // reached only through the lab's imports.
       "globe/globe-approach.js",
       "globe/globe-approach-camera.js",
@@ -588,7 +587,7 @@ describe("buildLookdev with the real globe lab", () => {
     assert.ok(chunks.length >= 2, `hashed chunks crawled: ${chunks}`);
   });
 
-  // WHY (globe city plan 2026-10-05-0040 §12.5 C4): the city's worker is
+  // WHY: the city's worker is
   // reached by `new Worker`, through the worker view, and its library graph
   // only through it; the three.js entry by a dynamic import. A missed one is
   // a preview whose city never builds, while every local smoke passes.
@@ -603,7 +602,7 @@ describe("buildLookdev with the real globe lab", () => {
       "w/osm-lib/index.js",
       "w/osm-lib/mesh/city.js",
       "w/osm-lib/elevation/terrain-field.js",
-      // The city's data loading (round-4 plan 2026-10-11-0122 §5): the
+      // The city's data loading: the
       // warm-up and the build are one load in the worker.
       "w/osm-lib/city/city-data.js",
       "w/osm-lib/city/city-progress.js",
@@ -640,7 +639,7 @@ describe("buildLookdev with the real globe lab", () => {
   });
 });
 
-// WHY (terrain plan 2026-09-27-0605 §9 findings 2 and 3): the real terrain
+// WHY: the real terrain
 // lab deploys as a CLOSED graph: its worker (reached by `new Worker`, not an
 // import), the Osm library through `/osm-lib/` (its height field too, since
 // 2026-10-06) and OsmDemo's terrain texture through `/osm/`, all stripped and
@@ -671,7 +670,7 @@ describe("buildLookdev with the real terrain lab", () => {
       "osm/terrain-texture.js",
       // Style C's far field (T2): the globe's source registry and the
       // imagery it names (the Blue Ridge's level-5 tile, the level it
-      // reads since review 2026-10-01 m7).
+      // reads).
       "labs/terrain/terrain-far-field.js",
       "labs/terrain/terrain-styles.js",
       "globe/globe-sources.js",
@@ -709,7 +708,7 @@ describe("buildLookdev with the real terrain lab", () => {
   });
 });
 
-// WHY (round-5 plan 2026-10-01-0945 §3.6, its milestone review): the
+// WHY: the
 // arrival prefetch's graph (the Osm library, about 1.1 MB of source, and
 // h3-js, 0.55 MB) must load at the pin press, not at the globe's boot. So
 // the lab loads it with a dynamic `import("...")`, which the deploy must
@@ -802,7 +801,7 @@ describe("buildLookdev and dynamic imports", () => {
     assert.ok(!files.some((f) => f.includes("types-only")));
   });
 
-  // WHY (frame-hitch plan 2026-10-03-2017, PERF-1): a static-import scan
+  // WHY: a static-import scan
   // over comments read the framework's prose 'and "The export"; DEC-...'
   // as an `export "..."` and failed the whole build on a specifier that is
   // a sentence. Comments are not code for the static scan either.

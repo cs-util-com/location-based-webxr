@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MeshBuilder } from "./mesh-data.js";
 
 /**
- * WHY THESE TESTS MATTER (§4, DEC-R6-11/R6-15). Per-face painting is the
+ * WHY THESE TESTS MATTER. Per-face painting is the
  * capability our primitive vocabulary most lacks — it is how the prototypes get
  * a bench with a different-coloured seat from one box — and it is being added to
  * a builder that every other mesh in the package already runs through.
@@ -22,7 +22,7 @@ import { MeshBuilder } from "./mesh-data.js";
  */
 describe("MeshBuilder transforms", () => {
   /**
-   * WHY THIS EXISTS (§4, DEC-R6-26). The house style places parts with a full
+   * WHY THIS EXISTS. The house style places parts with a full
    * transform — `Parts.push` composes a `Matrix4` from position AND rotation —
    * and 13 of its 52 builders use one. The tilts are structural rather than
    * decorative: an information board that is not tilted is a fence panel, and a
@@ -36,7 +36,7 @@ describe("MeshBuilder transforms", () => {
    *
    * The other half is NORMALS. A rotated part whose normals were not rotated
    * with it is lit as though it were still axis-aligned — the same class of
-   * silent wrongness as the winding inversion §4 just fixed, and invisible in
+   * silent wrongness as the old winding inversion, and invisible in
    * every count-based assertion.
    */
   const cube = (builder: MeshBuilder): void => {

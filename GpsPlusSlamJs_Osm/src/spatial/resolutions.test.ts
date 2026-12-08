@@ -103,7 +103,7 @@ describe("the constants match h3-js grid metrics", () => {
   // means this test cannot itself go stale the way a copied table does.
   //
   // This matters beyond bookkeeping: "how far across is a fetch tile" drives
-  // the terrain-tile budget in the plan's §7.
+  // the terrain-tile budget.
   const edgeFromArea = (res: number) =>
     Math.sqrt((2 * getHexagonAreaAvg(res, UNITS.m2)) / (3 * Math.sqrt(3)));
 
@@ -127,7 +127,7 @@ describe("the constants match h3-js grid metrics", () => {
   );
 
   it("a res-7 tile is 2.81 km across with a 1218 m inradius — the border-band arithmetic", () => {
-    // The border case (plan §5.1.1) is quantified from these two numbers: the
+    // The border case is quantified from these two numbers: the
     // score working set reaches ~128 m, and the share of a hexagon within 128 m
     // of its boundary is 1 - ((r - 128) / r)^2 with r the inradius. At res 7
     // that is ~20%; at res 8 it was ~48%. Pinned because the decision to keep a
@@ -309,7 +309,7 @@ describe("scoreWorkingSet — progressive radii (W16, DEC-R2-30)", () => {
 });
 
 /**
- * WHY THIS RUNG EXISTS (round 9 §2). A geo-event is quantised to a tile so that
+ * WHY THIS RUNG EXISTS. A geo-event is quantised to a tile so that
  * two devices standing in the same place compute the same event with no network
  * between them. The tile is the agreement.
  */

@@ -43,7 +43,7 @@ info() }`:
     keeps it disabled; a different composer (or none) drops it.
   - `sync(composer, true)` THROWS (and leaves the pass off) when the
     composer's enabled passes swap an odd number of times a frame (the
-    invariant below, review 2026-09-29 A1). The page calls it on every
+    invariant below). The page calls it on every
     tier or look change, so a new swapping pass fails loudly there.
   - `configure` merges values into the live pass and any later one
     (a refused value changes nothing) and returns the merged set.
@@ -91,7 +91,7 @@ info() }`:
 - The rays are added in HDR before tone mapping, so in DISPLAY units a
   hue-preserving tone mapper (Khronos Neutral) can map a brighter HDR
   pixel of a new hue to a slightly smaller sum of RGB; the smokes count
-  darker pixels in luminance with a tolerance (results record).
+  darker pixels in luminance with a tolerance.
 - The pass refuses to be the composer's last pass: it adds into a buffer
   that must still reach the screen.
 - On a browser that renders multisampled targets through

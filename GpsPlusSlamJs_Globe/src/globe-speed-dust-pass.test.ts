@@ -219,7 +219,7 @@ describe("createSpeedDustPass", () => {
 
   // Why: the panel's knobs come from a pasted link; crossed ranges or
   // values out of range fall back to the defaults instead of throwing on
-  // every frame (the lab's F1b/D1b review).
+  // every frame.
   it("falls back to the defaults for knobs that are not a rising pair or in range", () => {
     const { renderer } = fakeRenderer();
     const pass = createSpeedDustPass();

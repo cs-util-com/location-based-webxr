@@ -1,10 +1,10 @@
 // @ts-check
 /**
- * The relief by default (F2 plan 2026-10-03-1922 F2a, DEC-GL5-15).
+ * The relief by default.
  *
  * Why this file matters: since F2a every viewer gets the relief without
  * asking for it (`#relief=0` keeps the old globe). The owner decided the
- * globe's look above the band stays unchanged (DEC-GL5-14), so the default
+ * globe's look above the band stays unchanged, so the default
  * page, held in orbit over the Alps, must draw the same frame as
  * `relief=0` there, and it must boot without errors. Its cost is stated:
  * the boot to the settled orbit with and without the relief, each in its

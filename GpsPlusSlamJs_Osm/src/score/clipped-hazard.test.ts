@@ -10,10 +10,10 @@ import type { OsmFeature, OsmWay } from "../model/osm-feature.js";
  * How exposed are we to the `clipped` form's hazard? (F32's remaining half.)
  *
  * WHY THIS MATTERS NOW. `areal-only` is adopted and is 3.2x cheaper, but its
- * res7:res9 ratio is unmeasured — and §0.2 says the number that decides whether
- * §6's wider heat radius is affordable is whether payload tracks AREA.
+ * res7:res9 ratio is unmeasured, and what decides whether
+ * a wider heat radius is affordable is whether payload tracks AREA.
  * `clipped-areal` is the only form measured to do that (21.0x), so it is the
- * remaining prize. Its blocker is this hazard, from §0.3:
+ * remaining prize. Its blocker is this hazard:
  *
  * > a closed way clipped at a tile boundary is no longer closed. `toGeometry`
  * > decides area-vs-line by closure, so a landuse polygon crossing the boundary

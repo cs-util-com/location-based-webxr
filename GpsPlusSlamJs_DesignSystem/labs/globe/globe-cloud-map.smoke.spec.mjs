@@ -1,7 +1,7 @@
 /**
- * The cloud map (round-3 plan 2026-10-08-2345 M1; the owner on r805: the
- * clouds "pixelated already at 3,000 km"). The map is NASA's 8,192 x 4,096
- * since §18 (built from four pieces after a preview:
+ * The cloud map (a smaller map showed the clouds pixelated already at
+ * 3,000 km). The map is NASA's 8,192 x 4,096
+ * (built from four pieces after a preview:
  * `globe-cloud-map-8k.smoke.spec.mjs`), sent to the GPU as one channel,
  * and decoded off the main thread where the browser can.
  */
@@ -57,8 +57,8 @@ async function readView(page, hash) {
   return { errors, ...read };
 }
 
-// WHY: the map the owner asked to be sharper must be the one the GPU has
-// (8,192 wide since §18, not a preview or an older map a stale cache or
+// WHY: the sharp map must be the one the GPU has
+// (8,192 wide, not a preview or an older map a stale cache or
 // registry would give), held as one channel (32 MB, not 128, on a phone),
 // and decoded off the main thread. And the off-thread path must draw what
 // the image element drew: a decoder that ignored "flip the rows" would
@@ -188,8 +188,8 @@ async function costRatio(page, hash) {
   return median(ms[1]) / median(ms[0]);
 }
 
-// WHY: the owner's report itself (M1, re-measured after the milestone
-// review's finding 3). Over the clouds, along the texels' long side
+// WHY: the reported artefact itself (re-measured after a fix). Over the
+// clouds, along the texels' long side
 // (columns), the clouds read through the B-spline must bend in fewer
 // spikes than the bilinear read wherever the map is magnified, 1,000 and
 // 1,500 km (1,000 km is this 1280-pixel view's match for the owner's
@@ -270,7 +270,7 @@ test("the clouds through the B-spline show less of the texel grid where the map 
   }
 });
 
-// WHY (M1 milestone review, findings 1 and 5): the volume reads the map
+// WHY: the volume reads the map
 // through the B-spline in its march, and a relief tile's program carries
 // the filter twice (the surface's and the volume shadow's): with the
 // relief on, at 12 km over overcast Norway, the page must draw without a

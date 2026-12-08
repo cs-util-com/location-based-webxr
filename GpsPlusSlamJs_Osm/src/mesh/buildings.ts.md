@@ -72,10 +72,10 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
   - **`roofIsApproximate` is the real flag from `buildRoof`, not a proxy.**
     Substituting "is the shape gabled or hipped?" is a _different_ claim: a
     gabled roof on an actual rectangle is exact, and that is the common case
-    §8's approximation trade rests on — so the proxy over-reports every time.
+    the roof approximation trade rests on — so the proxy over-reports every time.
     The demo counted it that way, which meant the counter that exists to check
     the census against real data was measuring something else.
-  - **What it counts since plan M2** (the skeleton roof): a ridged roof is
+  - **What it counts since the skeleton roof**: a ridged roof is
     exact when it is the tagged shape over the real outline, which a skeleton
     now draws for every footprint, so an L-shaped gabled house is exact. It is
     approximate for gambrel and round off a rectangle (drawn as plain
@@ -145,7 +145,7 @@ parentFeature?, rings }` with rings as `x = lng, y = lat`.
   `building:part` polygons, each with its own height and `min_height`. A naive
   one-polygon extrusion gives a box; the same extruder applied per part gives
   something recognisably cathedral-shaped, with no landmark database anywhere.
-  That is why parts are first in the plan's ordering (§8, 24 % of buildings in
+  That is why parts are first in the 3D work's ordering (24 % of buildings in
   the census) rather than an advanced feature.
 - **A building whose parts FILL it is not extruded itself** — the parts replace
   it. Drawing both is the single most visible S3DB mistake: every detailed

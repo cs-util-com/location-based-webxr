@@ -1,8 +1,7 @@
 /**
- * The band's hand-over gated by readiness (round-6 plan 2026-10-04-1050
- * G6-1, DEC-G6-2). The altitude gives the target share of pixels the relief
- * draws (`carrierShareAt`); the drawn share moves toward it only as far as
- * the carriers allow:
+ * The band's hand-over gated by readiness. The altitude gives the target
+ * share of pixels the relief draws (`carrierShareAt`); the drawn share
+ * moves toward it only as far as the carriers allow:
  * - while both carriers are ready, the share moves toward the target at
  *   most `sharePerS` a second, so the cross-fade never pops;
  * - while only one is ready, it takes every pixel at once: a hole is worse

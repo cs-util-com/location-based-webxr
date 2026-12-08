@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The globe lab (globe plan 2026-09-26-0539 §7.8, M0-M4).
+ * The globe lab.
  *
  * Why this file matters: M0 retires the biggest unknown of the globe intro:
  * 3d-tiles-renderer under an import map, served no-build, on SwiftShader.
@@ -150,7 +150,7 @@ test("the globe boots, draws a lit Earth, and stays on this machine", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (owner decision DEC-PRG-14, globe plan §9): when a tile cannot load,
+// WHY: when a tile cannot load,
 // its PARENT stays drawn over that area; the library alone would leave a
 // hole, because it counts a failed child as ready. The recorded pnpm patch
 // (patches/3d-tiles-renderer@0.5.3.patch) makes a failed child count as not
@@ -229,7 +229,7 @@ function angleDeg(a, b) {
 }
 
 /**
- * How close to the target the centre must land (globe plan §7.8, M2): 0.25°
+ * How close to the target the centre must land: 0.25°
  * is about 28 km, 2 px at the phone scale, the visual requirement. The gate
  * asserts 0.01° instead: measured 0.0008° for every target (all of it the
  * measuring ray's own offset), and a camera on the geodetic normal instead
@@ -240,7 +240,7 @@ function angleDeg(a, b) {
 const CENTRE_TOLERANCE_DEG = 0.01;
 const CENTRE_SWEEP_DEG = [0.01, 0.1, 0.25, 0.5];
 
-// WHY (globe plan §7.8, M2): the intro ends with the viewer's place at the
+// WHY: the intro ends with the viewer's place at the
 // centre of the screen. The unit tests prove the camera math; this proves
 // it through the library's own frame (a ray against the drawn tiles,
 // converted by the tiles' ellipsoid), for the awkward places too: the
@@ -300,7 +300,7 @@ test("turns to any target and holds it at the centre", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-// WHY (globe plan §7.5, DEC-PRG-10; round-5 plan 2026-10-01-0945 §3.1):
+// WHY:
 // with no target in the URL the page asks the permission state, never
 // prompting; without a granted permission no position can come, so it
 // falls back to OsmDemo's opening frame without waiting the spin out
@@ -382,7 +382,7 @@ async function viewAt(page, lat, lng, extra) {
 const readAt = (page, points) =>
   page.evaluate((p) => window.__globeLab.readPixels(p), points);
 
-// WHY (globe plan §7.3, §7.8 M3): the Earth is lit by the real sun of the
+// WHY: the Earth is lit by the real sun of the
 // instant, and three terms ride on it: night lights on the dark side, a
 // glint on smooth water, clouds. Each check below is also run once with its
 // own term switched off through the hash, and must then FAIL: that is what
@@ -480,7 +480,7 @@ test("the real sun: a lit day side, night lights, and a water glint", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (globe plan §7.3): the longitude wraps at 180°, and a texture read
+// WHY: the longitude wraps at 180°, and a texture read
 // there with the raw derivative picks the coarsest mip, drawing a 1-px line
 // down the Pacific. The line shows only where a 2x2 pixel quad straddles
 // 180°: centred ON 180° it falls on a quad boundary and the image is the
@@ -535,7 +535,7 @@ test("no seam at the 180° line", async ({ page }) => {
   expect(ratio).toBeLessThan(M3.seamRatio);
 });
 
-// WHY (the async-feedback rule, globe plan §7.8): the global maps load
+// WHY (the async-feedback rule): the global maps load
 // beside the tiles, the clouds being the largest single file. One that
 // cannot load must say so in the error box, the loading label must still
 // end, and the globe must still draw (the map reads as empty: no clouds).
@@ -580,7 +580,7 @@ test("a global map that fails to load is reported, and the globe still draws", a
   ).toEqual([]);
 });
 
-// WHY (globe plan §7.8, M4): every tunable sits on the plate and in the
+// WHY: every tunable sits on the plate and in the
 // hash, so a sweep link reproduces a view. Each control is driven once: it
 // must write its key, the page must apply it without an error, and changing
 // the time or the tuning must NOT restart the intro (only a new target or
@@ -614,8 +614,8 @@ test("every control on the plate writes the hash and applies", async ({
       "cloudWindMps",
       "cloudOpacity",
       "diveMs",
-      // The speed streaks (round 3, D1/D1b) and the flight's speed-up
-      // (round 3 §20, DEC-R4-3): every knob the owner tunes by link.
+      // The speed streaks and the flight's speed-up: every knob a tester
+      // tunes by link.
       "dust",
       "dustColor",
       "dustCount",
@@ -668,7 +668,7 @@ test("every control on the plate writes the hash and applies", async ({
   // the pass at its sliders' tops (64 samples, thickness 10, strength 4):
   // 0.64-0.69 animation frames a second on the CPU rasteriser, and every
   // wait below polls per frame, so the test ran 3.8-4.3 min against its
-  // 3 min bound while the Now click itself took 4-8 s (2026-09-30).
+  // 3 min bound while the Now click itself took 4-8 s.
   const ordered = [...keys.filter((k) => k !== "atmo"), "atmo"];
   for (const key of ordered) {
     // A select's first option that differs from its value; a slider's top.
@@ -741,7 +741,7 @@ test("every control on the plate writes the hash and applies", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (globe plan §7.2, M4 review): the pixel-ratio cap decides how sharp
+// WHY: the pixel-ratio cap decides how sharp
 // the tiles refine on a phone, and a DPR-1 test browser cannot see the cap
 // act at all (min(1, cap) is 1). So a DPR-2 context: the default cap of 2
 // renders at 2, and the plate's lower cap takes effect.

@@ -1,7 +1,6 @@
 # City colour space: unify plates, ground and POI (follow-up)
 
-Filed by milestone M1 of the city objects plan 2026-11-07-2315 (section 7,
-the colour-space rule). Related sidecars:
+Filed for the city's colour-space rule. Related sidecars:
 [chunk-meshes.ts.md](../src/mesh/chunk-meshes.ts.md),
 [city.ts.md](../src/mesh/city.ts.md),
 [srgb.ts.md](../src/mesh/srgb.ts.md),
@@ -53,8 +52,8 @@ the colour-space rule). Related sidecars:
     colours it was mixed with. M7's palette
     changes every building colour again, so the re-tune, if any, waits for M7.
 - **Three of Heidelberg's ten tagged fence ways are not drawn** (nor indexed;
-  unchanged by M1, pinned in `site-barriers.test.ts`). The M1 review found
-  them: 3-node stubs with a gate in the middle, consumed by `splitAtGates`,
+  unchanged, pinned in `site-barriers.test.ts`). They are
+  3-node stubs with a gate in the middle, consumed by `splitAtGates`,
   the same on `main`. Decide whether a stub on each side of a gate should
   still draw before M2 adds more barrier-like objects.
 
@@ -92,7 +91,7 @@ that spec only): 12 passed, 1 flaky, 1 failed.
 
 ## The shade floor in OsmDemo is missed by the light, not the colours
 
-The plan's floor (M1): at the street camera with the default sun, the shaded
+The floor: at the street camera with the default sun, the shaded
 side of a hedge and a crown underside read at least 40 of 255 in sRGB luma;
 if missed, the fix is a lighter foot gradient and top band in the vertex
 colours. Measured 2026-11-08 (M1 review fix) in OsmDemo on r1135, Heidelberg

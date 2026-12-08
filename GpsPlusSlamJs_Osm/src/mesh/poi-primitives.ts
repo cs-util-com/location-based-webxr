@@ -46,7 +46,7 @@ const UNPAINTED = 0xffffff;
 /**
  * A box, base at `y = base`, centred on the origin in `x`/`z`.
  *
- * `faces` paints individual sides (§4, DEC-R6-15). **Passing it at all means
+ * `faces` paints individual sides. **Passing it at all means
  * taking control of every face**: the ones not named are explicitly set to
  * white rather than left carrying whatever colour was last painted into the
  * builder. That is what makes `{ top: SEAT }` mean "the top, and nothing else"
@@ -82,7 +82,7 @@ export function box(
       builder.vertex(x, y, z, nx, ny, nz),
     );
     const [a, b, c, d] = indices as [number, number, number, number];
-    // REVERSED, AND THIS WAS A BUG UNTIL §4. The corner lists below read
+    // REVERSED, AND THIS WAS ONCE A BUG. The corner lists below read
     // clockwise when seen from OUTSIDE the box, so emitting them in order wound
     // every face against its own normal — see the winding suite in
     // `poi-primitives.test.ts` for what that did to all fifty markers. The

@@ -18,28 +18,25 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   First call renders all three LUTs; later calls only the sky view; an
   unchanged sun does nothing.
 - `setVisibilityKm(km)` — rebuilds every LUT.
-- `observerAltitudeKm` (getter) and `setObserverAltitudeKm(km)` (globe F2
-  plan 2026-10-03-1922, F2b) — the observer's height in [0, 100) km;
-  re-renders the sky view and re-bakes (the transmittance and
-  multi-scattering tables cover every height), rescales (the sun-relative
-  unit is the reference sun's transmittance from the observer); an
-  unchanged height is free; synchronous like `setSun` unless staged;
-  `RangeError` before any change. The haze follows through its `sync()`.
+- `observerAltitudeKm` (getter) and `setObserverAltitudeKm(km)`: the observer's
+  height in [0, 100) km; re-renders the sky view and re-bakes (the transmittance
+  and multi-scattering tables cover every height), rescales (the sun-relative
+  unit is the reference sun's transmittance from the observer); an unchanged
+  height is free; synchronous like `setSun` unless staged; `RangeError` before
+  any change. The haze follows through its `sync()`.
 - `setCloudCoverage({ glsl, uniforms } | null)` and
-  `setCloudDiscRadius(radiusM | null)` (globe volume-cloud plan
-  2026-10-05-0016, C1): the slab's coverage map and disc around the camera
-  (`cloud-slab.ts.md`), kept across modes and handed to a slab made later
-  like the scene depth; the radius validated before it is kept.
-- `setCloudDiscCentre({ x, z } | null)` (volume-cloud plan §15): the slab
-  disc's centre in the world, or the camera (null, the default), kept
-  across modes like the disc; validated before it is kept.
-- `setCloudAerial(strength | null)` (globe round-5 plan C3): the slab's
-  aerial strength (`setCloudSlabAerial`), kept across modes like the reach,
-  validated before it is kept.
-- `setCloudReach(reach | null)` (volume-cloud plan §13, R1): how far out
-  the slab draws (`setCloudSlabReach`), kept across modes and handed to a
-  slab made later like the disc; validated before it is kept; null the
-  default.
+  `setCloudDiscRadius(radiusM | null)`: the slab's coverage map and disc around
+  the camera (`cloud-slab.ts.md`), kept across modes and handed to a slab made
+  later like the scene depth; the radius validated before it is kept.
+- `setCloudDiscCentre({ x, z } | null)`: the slab disc's centre in the world, or
+  the camera (null, the default), kept across modes like the disc; validated
+  before it is kept.
+- `setCloudAerial(strength | null)`: the slab's aerial strength
+  (`setCloudSlabAerial`), kept across modes like the reach, validated before it
+  is kept.
+- `setCloudReach(reach | null)`: how far out the slab draws
+  (`setCloudSlabReach`), kept across modes and handed to a slab made later like
+  the disc; validated before it is kept; null the default.
 - `setCloudSceneDepth(depth | null)` (F2c): the scene's depth for the slab,
   kept across modes and handed to a slab made later; the sheet and the
   dome ignore it; no GPU work (`cloud-slab.ts.md`).
@@ -94,12 +91,11 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   auto-exposure's adaptation (default 0.75), recomputed at the last
   illuminance; no GPU work; `RangeError` outside [0, 1] before any change.
   The caller re-reads anything that copied the exposure (OsmDemo's rig does).
-- `setClouds({ cover })` — 0…1, the share of sky clouded (a quantile
-  threshold, `cloud-layer.ts`); re-bakes the environment only (the LUTs do
-  not depend on clouds); unchanged cover is free. Cover does NOT dim the
-  sun light itself (parked for the owner, plan §13); the cloud shadow patch
-  ([`cloud-shadow.ts.md`](cloud-shadow.ts.md)) dims it per pixel in the lit
-  materials instead (round-3 DEC-FB3-7).
+- `setClouds({ cover })`: 0…1, the share of sky clouded (a quantile threshold,
+  `cloud-layer.ts`); re-bakes the environment only (the LUTs do not depend on
+  clouds); unchanged cover is free. Cover does NOT dim the sun light itself; the
+  cloud shadow patch ([`cloud-shadow.ts.md`](cloud-shadow.ts.md)) dims it per
+  pixel in the lit materials instead.
 - `cloudMode` (getter) and `configure({ cloudMode: 'dome' | 'sheet' | 'slab' })`: where the
   clouds are drawn. `'dome'` (the default) is the sky's own layer and adds
   nothing to the scene. `'sheet'` adds the fly-through sheet
@@ -117,23 +113,20 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
     cost knob. It is validated first, kept across modes, applied to a live
     slab as a new program and to a later slab at creation. No re-bake.
 - `configure({ sunThroughClouds: { discExponent?, aureole?, silverLining? } })`
-  and the getter `sunThroughClouds` (round-3 plan 2026-09-27-0532,
-  DEC-FB3-6, [`cloud-sun.ts.md`](cloud-sun.ts.md)), one knob per effect
-  (the owner's requirement): the disc behind a cloud keeps T^k of itself
-  (`discExponent` k); thin cloud glows a few degrees around the sun
-  (`aureole`, the narrow lobe's strength) and thin backlit edges brighten
-  further out (`silverLining`, the broad lobe's), on the dome and the
-  slab. All 0 (OFF) by default, so no app's sky changes unasked; the
-  look-dev page uses 4, 1 and 1. A field not given keeps its value; each
-  must be finite and ≥ 0, and an unknown key (a misspelling, the first
-  cut's `forward`) is refused (`RangeError` before any change). No knob
-  re-bakes: the bake has no disc, and its own lobes are zero, so the glow
-  never reaches the scene's image-based light (in the bake it had lit the
-  ground +17 levels at noon; round-3 review, finding 4). The other
-  uniforms are shared with the bake, the sheet and the slab.
-  The disc reads the REAL threshold in every mode (`atmCloudSunThreshold`,
-  the same object as the bake's) and the visible sky's own
-  `atmCloudAnchored` (0 in dome mode, 1 in sheet and slab mode; the bake
+  and the getter `sunThroughClouds` ([`cloud-sun.ts.md`](cloud-sun.ts.md)), one
+  knob per effect: the disc behind a cloud keeps T^k of itself (`discExponent`
+  k); thin cloud glows a few degrees around the sun (`aureole`, the narrow
+  lobe's strength) and thin backlit edges brighten further out (`silverLining`,
+  the broad lobe's), on the dome and the slab. All 0 (OFF) by default, so no
+  app's sky changes unasked; the look-dev page uses 4, 1 and 1. A field not
+  given keeps its value; each must be finite and ≥ 0, and an unknown key (a
+  misspelling, the first cut's `forward`) is refused (`RangeError` before any
+  change). No knob re-bakes: the bake has no disc, and its own lobes are zero,
+  so the glow never reaches the scene's image-based light (in the bake it had
+  lit the ground +17 levels at noon). The other uniforms are shared with the
+  bake, the sheet and the slab. The disc reads the REAL threshold in every mode
+  (`atmCloudSunThreshold`, the same object as the bake's) and the visible sky's
+  own `atmCloudAnchored` (0 in dome mode, 1 in sheet and slab mode; the bake
   keeps 0).
 - `cloudTransmittanceToward([x, y, z], viewer = point)`: the share of the
   sun reaching a world point through the clouds the sky draws for a camera
@@ -150,22 +143,20 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   both arguments validated (finite, seconds ≥ 0). The offset wraps at
   `CLOUD_NOISE_PERIOD_TILES` (13), where the hex-tiled field repeats, not
   at one tile.
-- `configure({ cloudHex })`: the big-shape octave hex-tiled (hex-tiling
-  plan H1): the shared `atmCloudHex` uniform (sky, bake, slab; no new
-  program), the cover's threshold from the hex field's own table
-  (`hexCloudThreshold`), the bake following as for a cover change, and the
-  CPU twins (`cloudTransmittanceToward`, `cloudShadowToward`) reading the
-  hex field. A `CloudShadow` follows at its next `sync`. RangeError for a
-  value that is not a boolean. Since round-3 plan N1 the same as
-  `cloudNoise` 'hex' (true) or 'tile' (false).
-- `configure({ cloudNoise })` and the `cloudNoise` getter (round-3 plan
-  N1): 'tile' (the default), 'hex' or 'live', the per-octave live noise
-  that never repeats in view (`cloud-live-noise.ts.md`). Uniforms only
-  (`atmCloudHex`, `atmCloudLive`; no new program), each mode's own
-  cover threshold, the bake following, the CPU twins reading the same
-  field. The lattice texture (1 MB) is made at the first switch to live
-  and freed by `dispose`. `cloudNoise` wins over `cloudHex`. RangeError
-  for an unknown mode.
+- `configure({ cloudHex })`: the big-shape octave hex-tiled: the shared
+  `atmCloudHex` uniform (sky, bake, slab; no new program), the cover's threshold
+  from the hex field's own table (`hexCloudThreshold`), the bake following as
+  for a cover change, and the CPU twins (`cloudTransmittanceToward`,
+  `cloudShadowToward`) reading the hex field. A `CloudShadow` follows at its
+  next `sync`. RangeError for a value that is not a boolean. Since the live
+  noise came, the same as `cloudNoise` 'hex' (true) or 'tile' (false).
+- `configure({ cloudNoise })` and the `cloudNoise` getter: 'tile' (the default),
+  'hex' or 'live', the per-octave live noise that never repeats in view
+  (`cloud-live-noise.ts.md`). Uniforms only (`atmCloudHex`, `atmCloudLive`; no
+  new program), each mode's own cover threshold, the bake following, the CPU
+  twins reading the same field. The lattice texture (1 MB) is made at the first
+  switch to live and freed by `dispose`. `cloudNoise` wins over `cloudHex`.
+  RangeError for an unknown mode.
 - `setCloudNoiseAnchor({ originKm, rotationRad })` and the
   `cloudNoiseAnchor` getter (a copy): where the scene's origin lies on
   the live noise's plane (km, float64, unwrapped) and the scene's rotation
@@ -174,14 +165,14 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   moves the offset (the wind along x, 0.35 of it along z, turned by the
   rotation). RangeError for a non-finite anchor. The tile and hex modes
   ignore it.
-- `configure({ cloudNoiseFineGain })` and the `cloudNoiseFineGain`
-  getter (round-3 plan §19 item 2): the live noise's amplitude ratio from
-  octave 2 on, in (0, 1), 0.5 by default; the amplitudes written in place
-  into `atmCloudLiveAmp` (no new program), the CPU twins following, the
-  bake too in live mode. RangeError outside (0, 1). `atmCloudLiveMarchOctaves`
-  (in `cloudUniforms`, 5 by default: `CLOUD_LIVE_NOISE.marchOctaves`) is
-  the octaves the slab's march reads at most; `setCloudNoiseAnchor` writes
-  the basis into kept objects (no allocation a frame).
+- `configure({ cloudNoiseFineGain })` and the `cloudNoiseFineGain` getter: the
+  live noise's amplitude ratio from octave 2 on, in (0, 1), 0.5 by default; the
+  amplitudes written in place into `atmCloudLiveAmp` (no new program), the CPU
+  twins following, the bake too in live mode. RangeError outside (0, 1).
+  `atmCloudLiveMarchOctaves` (in `cloudUniforms`, 5 by default:
+  `CLOUD_LIVE_NOISE.marchOctaves`) is the octaves the slab's march reads at
+  most; `setCloudNoiseAnchor` writes the basis into kept objects (no allocation
+  a frame).
 - `applySunLight(light)` — colour (chroma) and intensity
   (`sunIntensity × exposure × model intensity`).
 - `horizonColour()` — the sky at the drawn horizon (dir.y =
@@ -215,20 +206,19 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   WITHOUT the sun disc; `scene.environmentIntensity` applies exposure once.
   The first draft baked exposure in as well, which squared it on every lit
   surface; a test pins the fix.
-- **The bake carries `ENVIRONMENT_BAKE_GAIN` (1024) and neither the
-  exposure nor `sunIntensity`**; `environmentIntensity` is
-  `sunIntensity × exposure ÷ gain`, so the gain's half-float window holds for
-  any intensity (M3 review finding 7) and a lit surface receives bake ×
-  intensity = `radianceToScene`. **The environment texture is therefore in
-  gain units**: three applies `environmentIntensity` only to Standard,
-  Lambert and Phong materials with no `envMap` of their own, so a consumer
-  that uses the texture directly (a `material.envMap`, a `scene.background`)
-  would render it 1024× too bright. No such consumer exists today (real-sun plan 2026-09-23-2149, review finding 6):
-  exposure-free twilight values (6.8e-6 at −6°) sit below the smallest
-  normal half float (6.1e-5), which a GPU may flush to zero in the
+- **The bake carries `ENVIRONMENT_BAKE_GAIN` (1024) and neither the exposure nor
+  `sunIntensity`**; `environmentIntensity` is `sunIntensity × exposure ÷ gain`,
+  so the gain's half-float window holds for any intensity and a lit surface
+  receives bake × intensity = `radianceToScene`. **The environment texture is
+  therefore in gain units**: three applies `environmentIntensity` only to
+  Standard, Lambert and Phong materials with no `envMap` of their own, so a
+  consumer that uses the texture directly (a `material.envMap`, a
+  `scene.background`) would render it 1024× too bright. No such consumer exists
+  today. Why the gain: exposure-free twilight values (6.8e-6 at −6°) sit below
+  the smallest normal half float (6.1e-5), which a GPU may flush to zero in the
   half-float cube. Measured headroom: 113× above that at −6°, 52× below
-  `ATMOSPHERE_MAX_SCENE_RADIANCE` for the glow next to a 10° sun; any gain
-  from ~36 to ~53 000 passes both.
+  `ATMOSPHERE_MAX_SCENE_RADIANCE` for the glow next to a 10° sun; any gain from
+  ~36 to ~53 000 passes both.
 - **A failed sky-view readback** takes the sky illuminance from
   `skyIlluminanceCpu` (the fallback sky's estimate) for a sun no lower than
   −6°, so the exposure is right at every sun down to civil dusk and held at

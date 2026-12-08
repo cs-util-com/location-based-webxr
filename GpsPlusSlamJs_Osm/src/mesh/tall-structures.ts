@@ -1,5 +1,5 @@
 /**
- * Tall structures that are not tagged as buildings — F34, §5.
+ * Tall structures that are not tagged as buildings.
  *
  * THE CASE THAT NAMED THIS FILE. Cologne Cathedral has two 157 m towers and only
  * one of them draws:
@@ -12,8 +12,8 @@
  * distinction, and the general case — chimneys, masts, silos, storage tanks,
  * water towers — is the same gap at smaller scale.
  *
- * **THIS IS NOT A PORT, AND THAT IS WORTH KNOWING BEFORE TRUSTING IT.** §5.2 of
- * the round-6 plan read streets-gl in full: its `OSMAreaQualifierFactory` has no
+ * **THIS IS NOT A PORT, AND THAT IS WORTH KNOWING BEFORE TRUSTING IT.** streets-gl
+ * was read in full: its `OSMAreaQualifierFactory` has no
  * `man_made` branch, so its Südturm is missing too. Nothing external supplies
  * the tag list or the height conventions here — which is why the list is short
  * and closed, and why most of the tests are about what must NOT be drawn.

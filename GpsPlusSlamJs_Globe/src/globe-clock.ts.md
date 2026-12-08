@@ -1,7 +1,6 @@
 # globe-clock.ts - the globe's one clock
 
-- Purpose: round-2 plan 2026-09-26-2055 M3f and round-3 plan 2026-09-27-0532
-  §4 F. The scene's instant, which everything on the globe that moves with
+- Purpose: the scene's instant, which everything on the globe that moves with
   time reads: the sun, the cloud drift, and (stream E) the dive's hand-over,
   which passes "the globe's time" on. Pinnable from the hash, so a link
   reproduces a scene exactly.
@@ -22,11 +21,10 @@ timeAt(monoMs), driftTimeAt(monoMs) }`. `epochMs` (`Date.now()`) is "now" for an
     `driftTimeAt(mono) = start + (mono - monoMs) * min(scale, 1)` (rate 1
     when the scale is 0): the time the clouds drift on, so a fast clock does
     not strobe them (at 600x the drift per real second equals the 1x rate);
-    a pinned, stopped clock's drift runs in real time (round-5 plan
-    2026-10-12-0612 C1: every `time=` link froze the cloud carpet; a link
-    pins the sun, not the clouds; `cloudDrift=0` stills them). A speed change
-    starts a new clock from the current instant (the lab writes `time=`),
-    so the clouds jump once there.
+    a pinned, stopped clock's drift runs in real time (otherwise every
+    `time=` link froze the cloud carpet; a link pins the sun, not the clouds;
+    `cloudDrift=0` stills them). A speed change starts a new clock from the
+    current instant (the lab writes `time=`), so the clouds jump once there.
   - `sameGlobeClockSetting(a, b)` - whether a hash change needs a new clock.
 - Invariants & assumptions: a pinned clock with no scale returns its pin for
   every reading, so pixel probes that pin `time=` never drift. RangeError

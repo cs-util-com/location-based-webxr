@@ -126,8 +126,8 @@ describe("applyGroundTint", () => {
   // compile. A rebuild drops one tint and applies the next under the same key,
   // so the program compiled for the first tint is reused: before this was
   // fixed it sampled the first tint, freed (a null texture), and the ground
-  // went dark after every rebuild (colour schemes plan 2026-11-10-0841, the
-  // switch e2e). The uniforms bound at the first compile must carry the
+  // went dark after every rebuild (caught by the scheme-switch
+  // e2e). The uniforms bound at the first compile must carry the
   // current tint.
   it("feeds a later tint to the program compiled for an earlier one", () => {
     const material = new THREE.MeshStandardMaterial();

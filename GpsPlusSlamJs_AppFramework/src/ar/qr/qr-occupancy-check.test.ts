@@ -3,7 +3,7 @@
  *
  * Why this test matters: this is the geometry oracle that catches a wrong
  * encoded QR size (which moves the solved center off the real surface). The
- * synthetic grids below encode the three verdicts the plan names — on a wall
+ * synthetic grids below encode the three verdicts — on a wall
  * (plausible), floating in mid-air, and behind/inside geometry — plus the
  * grid-absent escape hatch that must never block detection.
  */

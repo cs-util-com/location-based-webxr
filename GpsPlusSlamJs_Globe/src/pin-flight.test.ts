@@ -1,8 +1,8 @@
 /**
  * Why this test matters: the pin's flight from the press to the landing
- * (continuous-flight plan 2026-10-07-0941, CF3) must start at the press,
- * never land on a guess, never arrive before its data, and still never
- * stop in between. The owner's decisions, each a test here:
+ * must start at the press, never land on a guess, never arrive before
+ * its data, and still never stop in between. The decisions, each a test
+ * here:
  * - DEC-CF-4b: without a target the flight starts at once but holds above
  *   about 2,000 km, over where it already looks (no sideways guess); a fix
  *   flies on to it; a failure ends at the hold;
@@ -178,9 +178,9 @@ describe("the pin's flight", () => {
     // hundred km behind its view, never a continent away.
     expect(drift).toBeLessThan(600 * KM);
     // And it moves from the press: no hovering in place. The hold is slow
-    // by design (DEC-FR2-9: its pace is about the stretch a fix then sets,
-    // 0.15, so the fix never brakes); 10 s in it is clearly lower (measured
-    // about 15 %).
+    // by design (its pace is about the stretch a fix then sets, 0.15, so
+    // the fix never brakes); 10 s in it is clearly lower (measured about 15
+    // %).
     expect(samples[600]?.h ?? Infinity).toBeLessThan(0.9 * 10_100 * KM);
   });
 
@@ -227,8 +227,7 @@ describe("the pin's flight", () => {
   // arriving mid-flight, the fix after the press, the speed measured from
   // the press to the settle. The fix during the hold is the design's own
   // replan (DEC-CF-4b), from a hold over New York to Bern, Tokyo, Sydney
-  // (near-antipodal) and New York itself (CF2 review finding 2 asked for far
-  // places).
+  // (near-antipodal) and New York itself (far places included).
   it("flies one continuous flight when the fix and the data come during it", () => {
     const cases = [
       { fixAt: 0, readyAt: 2_000, place: BERN, name: "Bern" },
@@ -281,10 +280,10 @@ describe("the pin's flight", () => {
       const w = vs.slice(0, end).filter((s) => s.t >= fixAt + 1_000);
       const v = w.map((s) => s.v);
       // (a) at 0.3, from a second after the data is in: before it, the
-      // pace is the stretch, slow by design (DEC-CF-3b; DEC-FR2-9 starts a
-      // link at it, about 0.14, where it used to start at 0.5), and one
-      // acceleration out of it is not a stall. (b) and (c) still judge the
-      // whole window, the slow part included.
+      // pace is the stretch, slow by design (a link starts at it, about
+      // 0.14, where it used to start at 0.5), and one acceleration out of
+      // it is not a stall. (b) and (c) still judge the whole window, the
+      // slow part included.
       const released = w.filter((s) => s.t >= readyAt + 1_000).map((s) => s.v);
       expect(noStall(released, 0.3), tag).toBe(true);
       expect(noStopAndGo(v, 0.2), tag).toBe(true);
@@ -333,10 +332,9 @@ describe("the pin's flight", () => {
     expect(low(b).map((x) => x.h)).toEqual(low(a).map((x) => x.h));
   });
 
-  // WHY (cold review finding 11, CF4): the landing's floor is sampled
-  // when the target's height tile arrives, usually mid-flight; a raised
-  // landing replans the flight (a CF2 replan) and it lands exactly there,
-  // still without a stop.
+  // WHY: the landing's floor is sampled when the target's height tile
+  // arrives, usually mid-flight; a raised landing replans the flight
+  // and it lands exactly there, still without a stop.
   it("lands at a landing raised mid-flight", () => {
     for (const raiseAt of [3_000, 8_000, 12_000]) {
       const pin = pressPin(
@@ -403,8 +401,8 @@ describe("the pin's flight", () => {
     expect(samples.at(-1)?.t).toBeCloseTo(40_000, -2);
   });
 
-  // WHY (cold review finding 8): the camera moves from the press on, so a
-  // touch must cancel in every moving phase.
+  // WHY: the camera moves from the press on, so a touch must cancel in
+  // every moving phase.
   it("is cancelled by a touch in every moving phase", () => {
     const cases: [string, (t: number, p: PinFlight) => PinFlight][] = [
       ["holding", (_t, p) => p],
@@ -458,7 +456,7 @@ describe("the pin's flight", () => {
   });
 });
 
-describe("the pin's flight, CF3 milestone review", () => {
+describe("the pin's flight while it waits for data", () => {
   const fixAndData = (dataMs: number, kind: "linear" | "step") => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -477,12 +475,11 @@ describe("the pin's flight, CF3 milestone review", () => {
     });
   };
 
-  // WHY (DEC-CF-6, owner 2026-10-07, after review finding 1: with cold
-  // data, 15-90 s on a first visit, the gate stopped the camera at about
-  // 110 km): the flight predicts from the download's progress how long the
-  // data still needs and stretches the high stretch to meet it at the
-  // gate, so the camera does not wait there, and still never goes below
-  // the commit altitude before its data.
+  // WHY (with cold data, 15-90 s on a first visit, the gate stopped the
+  // camera at about 110 km): the flight predicts from the download's
+  // progress how long the data still needs and stretches the high stretch
+  // to meet it at the gate, so the camera does not wait there, and still
+  // never goes below the commit altitude before its data.
   it("stretches the high stretch to meet slow data at the gate, without waiting", () => {
     for (const dataMs of [15_000, 30_000, 45_000]) {
       const { pin, samples } = fixAndData(dataMs, "linear");
@@ -520,8 +517,8 @@ describe("the pin's flight, CF3 milestone review", () => {
     );
   });
 
-  // WHY (review finding 6): a failed position leaves the hold moving; a
-  // touch must still give the camera to the controls.
+  // WHY: a failed position leaves the hold moving; a touch must still
+  // give the camera to the controls.
   it("is cancelled by a touch after a failure while the hold still moves", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -539,9 +536,9 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(pinFrame(touched, 4_100).camera).toBeNull();
   });
 
-  // WHY (review finding 7): a press already below the commit altitude with
-  // cold data froze the camera (the gate sat at its start); the gate only
-  // stands where the path comes down through the commit altitude.
+  // WHY: a press already below the commit altitude with cold data froze
+  // the camera (the gate sat at its start); the gate only stands where
+  // the path comes down through the commit altitude.
   it("moves from a press below the commit altitude, data or not", () => {
     for (const km of [50, 99]) {
       const pin = pressPin(
@@ -556,9 +553,9 @@ describe("the pin's flight, CF3 milestone review", () => {
     }
   });
 
-  // WHY (PR #560 review): a short flight that never comes down through the
-  // commit altitude has no gate, so nothing waits for its data; it must
-  // report its landing when it lands, not at the 60 s cap.
+  // WHY: a short flight that never comes down through the commit
+  // altitude has no gate, so nothing waits for its data; it must report
+  // its landing when it lands, not at the 60 s cap.
   it("reports the landing of a flight without a gate when it lands", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -572,9 +569,9 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(landedAt).toBeLessThan(20_000);
   });
 
-  // WHY (PR #560 R0 review): a landing raised above the commit altitude
-  // leaves the new path without a gate, so the flight is released at once,
-  // not one frame later.
+  // WHY: a landing raised above the commit altitude leaves the new path
+  // without a gate, so the flight is released at once, not one frame
+  // later.
   it("is released at once when a new landing removes the gate", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -588,8 +585,8 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(raised.phase).toBe("descending");
   });
 
-  // WHY (review finding 8: the rate lag, the clamp at the gate and the
-  // gate's ease had no test that could fail).
+  // WHY: the rate lag, the clamp at the gate and the gate's ease need a
+  // test that can fail.
   it("raises the rate gradually at release, and never passes a closed gate in one long frame", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -614,9 +611,9 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(next.rate).toBeLessThan(0.5);
   });
 
-  // WHY (review finding 8, mutant M1): once the data is in, the flight is
-  // not paced any more; a descent left at the cold pace would take twice as
-  // long and still pass every other test.
+  // WHY: once the data is in, the flight is not paced any more; a descent
+  // left at the cold pace would take twice as long and still pass every
+  // other test.
   it("flies at full pace once its data is in", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -631,8 +628,8 @@ describe("the pin's flight, CF3 milestone review", () => {
     const { pin: end, samples } = run(pin, 3 * pathMs);
     expect(end.phase).toBe("landed");
     const landedAt = samples.find((s) => s.phase === "landed")?.t ?? Infinity;
-    // Data already in: nothing to pace, so it starts at full pace (the R2
-    // review: it started at the stretch, about 0.13, and eased up).
+    // Data already in: nothing to pace, so it starts at full pace (it once
+    // started at the stretch, about 0.13, and eased up).
     expect(landedAt).toBeLessThan(pathMs + 300);
   });
 
@@ -659,8 +656,8 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(worst).toBeLessThan(0.1);
   });
 
-  // WHY (review finding 9): progress reported during the hold belongs to no
-  // target; the fix starts its own data.
+  // WHY: progress reported during the hold belongs to no target; the
+  // fix starts its own data.
   it("starts the fix's data from nothing", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -678,8 +675,8 @@ describe("the pin's flight, CF3 milestone review", () => {
     expect(fixed.phase).toBe("approaching");
   });
 
-  // WHY (review finding 10): a tilted camera holds over where it looks,
-  // not over its own nadir thousands of km away.
+  // WHY: a tilted camera holds over where it looks, not over its own
+  // nadir thousands of km away.
   it("holds over where a tilted camera looks", () => {
     const pose = orbitPose(WGS84_ELLIPSOID, NEW_YORK);
     const tilted = obliqueCamera(WGS84_ELLIPSOID, pose, 9_000 * KM, 70);
@@ -713,14 +710,13 @@ describe("the pin's flight, CF3 milestone review", () => {
   });
 });
 
-describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9)", () => {
-  // WHY (round-2 plan 2026-10-07-2350 §8): the owner saw "fast, then a
-  // stop, then slow". Measured in the browser: the rate fell from the cold
-  // 0.5 to 0.14 within a second, then followed the data's lumpy progress
-  // (an Overpass tile weighs 21 MB against 0.2 MB for a height tile), up to
-  // 0.78 and down to 0.27. The pace must start where it will stay and only
-  // rise while it approaches; only the gate's ease, for data later than
-  // predicted, may slow it.
+describe("the pin's pace never slows while it approaches", () => {
+  // WHY: the flight looked "fast, then a stop, then slow". Measured in the
+  // browser: the rate fell from the cold 0.5 to 0.14 within a second, then
+  // followed the data's lumpy progress (an Overpass tile weighs 21 MB
+  // against 0.2 MB for a height tile), up to 0.78 and down to 0.27. The
+  // pace must start where it will stay and only rise while it approaches;
+  // only the gate's ease, for data later than predicted, may slow it.
   const profiles: Record<string, (x: number) => number> = {
     "all at once": (x) => (x >= 1 ? 1 : 0),
     "0.9 then a stall": (x) => (x >= 1 ? 1 : x >= 0.6 ? 0.9 : 0),
@@ -758,11 +754,11 @@ describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9
     expect(failures).toEqual([]);
   });
 
-  // WHY (R2 milestone review): with the floor, a camera paced for data
-  // assumed to take `assumedDataMs` reached the gate before the 60 s cap
-  // and stopped there for about 5.5 s when the data took longer; paced for
-  // the cap, it never waits at the gate for data within it, and later data
-  // is released by the cap itself (DEC-CF-5).
+  // WHY: with the floor, a camera paced for data assumed to take
+  // `assumedDataMs` reached the gate before the 60 s cap and stopped there
+  // for about 5.5 s when the data took longer; paced for the cap, it never
+  // waits at the gate for data within it, and later data is released by
+  // the cap itself.
   it("never waits at the gate, whatever the data takes", () => {
     const failures: string[] = [];
     for (const startKm of [65_000, 10_100]) {
@@ -806,8 +802,8 @@ describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9
     expect(failures).toEqual([]);
   });
 
-  // WHY (R2 milestone review): after a failure nothing is left to wait for;
-  // the slow hold (0.15) crept on for about 90 s under the failure's text.
+  // WHY: after a failure nothing is left to wait for; the slow hold (0.15)
+  // crept on for about 90 s under the failure's text.
   it("finishes a failed hold at full pace", () => {
     const pin = pressPin(
       WGS84_ELLIPSOID,
@@ -822,11 +818,11 @@ describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9
     expect(at25).toBeLessThan(PIN_FLIGHT.holdM * 1.01);
   });
 
-  // WHY (R2 milestone review, finding 2): at a far fix from a low hold the
-  // replan's own path speed dipped (from 10,100 km, Tokyo and Sydney to
-  // 0.57-0.85 of the speed before; from 3,000 km as low as 0.18). On the
-  // round-2 travel curve the turn is a self-similar part of the path, so
-  // the fix only bends it: the speed holds at a fix from any hold altitude.
+  // WHY: at a far fix from a low hold the replan's own path speed dipped
+  // (from 10,100 km, Tokyo and Sydney to 0.57-0.85 of the speed before;
+  // from 3,000 km as low as 0.18). On the current travel curve the turn is
+  // a self-similar part of the path, so the fix only bends it: the speed
+  // holds at a fix from any hold altitude.
   it("keeps its speed at a fix during the hold, near or far, high or low", () => {
     const failures: string[] = [];
     for (const startKm of [10_100, 5_000, 3_000]) {
@@ -859,9 +855,9 @@ describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9
     expect(failures).toEqual([]);
   });
 
-  // WHY (DEC-FR2-9): the pin's own press holds until the fix; the hold's
-  // pace must not be faster than the stretch the fix then sets, or the fix
-  // reads as a brake.
+  // WHY: the pin's own press holds until the fix; the hold's pace must not
+  // be faster than the stretch the fix then sets, or the fix reads as a
+  // brake.
   it("never dips when the fix comes during the hold, whatever the data", () => {
     const failures: string[] = [];
     for (const fixAt of [1_500, 5_000, 12_000]) {
@@ -891,9 +887,8 @@ describe("the pin's pace never slows while it approaches (round-2 plan DEC-FR2-9
   });
 });
 
-// WHY (round-3 plan 2026-10-08-2345 F1, the second plan review): a link
-// (a target known at the press, started on the meteor's line) flies the
-// meteor the owner asked for; a press over its own place has no room for
+// WHY: a link (a target known at the press, started on the meteor's line)
+// flies the asked-for meteor; a press over its own place has no room for
 // the line's 3,000-odd km of sweep, so it fits the flattest line that its
 // arc allows and never backs off beyond R1's own dive; a landing raise
 // keeps the beta it chose.
@@ -958,9 +953,9 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
     expect(backward * R).toBeLessThan(25 * KM);
   });
 
-  // WHY (the milestone review, finding 7): every pacing test ran on R1's
-  // path; a meteor link's path is thousands of km longer. It must still
-  // start at its pace and never stop and go high up.
+  // WHY: every pacing test ran on R1's path; a meteor link's path is
+  // thousands of km longer. It must still start at its pace and never
+  // stop and go high up.
   it("paces a meteor link without stop and go", () => {
     const sweepDeg =
       (meteorDiveArcRad(65_000 * KM, 2 * KM, 45) * 180) / Math.PI;
@@ -990,18 +985,16 @@ describe("the pin's meteor (meteorDeg, pressMeteor)", () => {
   });
 });
 
-// WHY (round-3 plan 2026-10-08-2345 F1b; the owner on r807: "a continuous
-// direction; the camera must never bend abruptly, a continuous motion
-// matters most", DEC-R3-8..10): a meteor link starts ON its straight line,
+// WHY ("a continuous direction; the camera must never bend abruptly, a
+// continuous motion matters most"): a meteor link starts ON its straight line,
 // looking along it, and flies it down to the landing at its entry angle.
 // Looking along a straight line, the view's direction in space never
 // changes: every sample of the flight's camera must look the same way as
 // the first, within a tenth of a degree, for several entry angles and
 // landings, from both sides of the target (toward the equator and toward
-// the pole: on WGS84 the ground's radius differs, and the plan review found
-// a start placed by the start's own radius 0.2-0.5 degrees off its line,
-// hidden on one side by the old 0.5-degree bound and steepening beta on the
-// other).
+// the pole: on WGS84 the ground's radius differs, and a check found a start
+// placed by the start's own radius 0.2-0.5 degrees off its line, hidden on
+// one side by the old 0.5-degree bound and steepening beta on the other).
 describe("a meteor link looks along one straight line (F1b)", () => {
   const forward = (q: THREE.Quaternion) =>
     new THREE.Vector3(0, 0, -1).applyQuaternion(q);
@@ -1047,12 +1040,12 @@ describe("a meteor link looks along one straight line (F1b)", () => {
   }
 });
 
-// WHY (the F1b milestone review, finding 1): the start stood over its own
-// ground at the start altitude, but the path measures that altitude over
-// the target's ground, 20 km apart on WGS84 between the equator side and
-// a high-latitude target; a lower start could not absorb it and turned the
-// view 0.4-3.9 degrees. Swept over the start altitude, the target's
-// latitude, both sides, two entry angles and a high landing.
+// WHY: the start stood over its own ground at the start altitude, but the
+// path measures that altitude over the target's ground, 20 km apart on
+// WGS84 between the equator side and a high-latitude target; a lower start
+// could not absorb it and turned the view 0.4-3.9 degrees. Swept over the
+// start altitude, the target's latitude, both sides, two entry angles and
+// a high landing.
 describe("a meteor link looks along its line from any start altitude and latitude", () => {
   const forward = (q: THREE.Quaternion) =>
     new THREE.Vector3(0, 0, -1).applyQuaternion(q);
@@ -1100,10 +1093,10 @@ describe("a meteor link looks along its line from any start altitude and latitud
   }
 });
 
-// WHY (the F1b milestone review, finding 7): right over a pole, "north" is
-// undefined; the start's side fell to a zero vector and put the camera
-// 40,312 km from the centre. It stands at its altitude over the pole's
-// ground, on its line, from either pole.
+// WHY: right over a pole, "north" is undefined; the start's side fell
+// to a zero vector and put the camera 40,312 km from the centre. It
+// stands at its altitude over the pole's ground, on its line, from
+// either pole.
 describe("a meteor link from right over a pole", () => {
   for (const lat of [90, -90]) {
     it(`stands at its altitude over the ground at ${lat}`, () => {
@@ -1151,9 +1144,9 @@ describe("a press lands at the asked angle, whatever line it fits (DEC-R3-12)", 
         expect(path.meteorDeg).toBeGreaterThanOrEqual(asked);
         expect(path.endPitchDeg).toBeCloseTo(asked, 6);
         // On the approach, not only at the end (which returns endPitchDeg
-        // by construction, the milestone review): a frame before the end
-        // the view is at the asked angle, and over the last tenth of the
-        // flight it never turns more than half a degree in a 60 Hz frame.
+        // by construction): a frame before the end the view is at the
+        // asked angle, and over the last tenth of the flight it never
+        // turns more than half a degree in a 60 Hz frame.
         const before = flightAt(path, path.durationMs - DT);
         expect(Math.abs(before.pitchDeg - asked)).toBeLessThan(0.5);
         let worst = 0;

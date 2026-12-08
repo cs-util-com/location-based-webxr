@@ -4,9 +4,8 @@ The continuous flight's curve: from the camera's altitude down to the
 landing, along one great circle, turning first and diving after, with the
 view looking where the camera goes.
 
-DEC-FR2-1 and DEC-FR2-2 as revised by its cold review (R1). `flight-path.ts`
-flies it; it replaced van Wijk and Nuij's zoom-and-pan, whose descent ends
-nearly vertical and so could not end at 45 degrees.
+`flight-path.ts` flies it; it replaced van Wijk and Nuij's zoom-and-pan,
+whose descent ends nearly vertical and so could not end at 45 degrees.
 
 ## Purpose
 
@@ -27,13 +26,12 @@ towards the Earth's centre first, then bending".
   - `marginPerTurn` 0.1, `endMarginEFolds` 0.01, `maxMarginEFolds` 0.5: a
     start must lie above its turn's end by e-folds in proportion to the turn
     it has left (its sideways distance over its altitude, x 0.1), between
-    0.01 and 0.5, else the next end down (the R1 re-review's sweep: 0.5 and
-    at most 2 spilled big turns below the bend for starts up to 739 km, the
-    view 70-89 degrees off the travel there). A big turn from just above the bend
-    crammed into a sliver of descent turned into the dive at a corner (the
-    speed read 0.79 there); none at all stalled a start a hair above the
-    bend in a window of 1e-15; a fixed 0.5 snapped the view at the bend
-    (the R1 milestone review). Along an existing curve the turn left at a
+    0.01 and 0.5, else the next end down (a sweep: 0.5 and at most 2 spilled big
+    turns below the bend for starts up to 739 km, the view 70-89 degrees off the
+    travel there). A big turn from just above the bend crammed into a sliver of
+    descent turned into the dive at a corner (the speed read 0.79 there); none at
+    all stalled a start a hair above the bend in a window of 1e-15; a fixed 0.5
+    snapped the view at the bend. Along an existing curve the turn left at a
     replan is tiny, so a replan finds the same end;
   - `horizonMarginDeg` 5;
   - `samples` 1,024 table intervals, half of them inside the residual's
@@ -49,9 +47,9 @@ towards the Earth's centre first, then bending".
     (ground / h)^2, ground on the mean radius);
   - `at(s)`: `{ share, angle, residualLeft, h }`: the share of `arcRad`
     travelled, the SIGNED ground angle travelled along the course (the
-    camera turns by it: R1 milestone review finding 1), the share of the
-    residual still to fly (the caller fades a start's offset from the
-    course's plane with it), and the altitude;
+    camera turns by it), the share of the residual still to fly (the
+    caller fades a start's offset from the course's plane with it), and
+    the altitude;
   - `pitchAt(s)`: the view's pitch, degrees;
   - `diveArcRad`: the dive's own ground track from the start (or the bend)
     down.
@@ -84,8 +82,8 @@ towards the Earth's centre first, then bending".
   motion came at its lowest altitude; a smoothstep, whose slope is 0 at the
   start, left straight up and turned sideways within about a millisecond, a
   corner a replan's join could not hide (14 of 138 climb replans jumped up
-  to 28 % in velocity; R4/R5 milestone review, 2026-10-08). Linear has no
-  corner at the start, and the clock's settle brakes its end.
+  to 28 % in velocity). Linear has no corner at the start, and the
+  clock's settle brakes its end.
 - **The view.**
   - Above the bend: straight down (the turn the owner asked for first).
   - Below it, descending: the camera's actual direction of travel, the
@@ -95,8 +93,8 @@ towards the Earth's centre first, then bending".
     look behind it). In the dive itself travel and law agree; where the
     camera still moves sideways (a turn below the bend, a residual low
     down, a nearly level replan at the end) a view on the travel looked at
-    the horizon and snapped at the end (the R1 milestone review: up to 75
-    degrees in a frame at the bend, 38.6 at a late replan).
+    the horizon and snapped at the end (up to 75 degrees in a frame at
+    the bend, 38.6 at a late replan).
   - A climb and a level pan look by the law of their altitude (45 degrees
     at a landing), so the flight ends without a snap.
 - **The table** has half its knots inside the residual's window, so a short
@@ -144,7 +142,7 @@ Each one is tested (`flight-travel.test.ts`).
   `flight-path.property.test.ts`, `flight-replan.test.ts` and
   `pin-flight.test.ts`.
 
-## The meteor (round-3 plan 2026-10-08-2345, F1 and F1b)
+## The meteor
 
 The owner on r805: "very steep, then 45 rather late; like a meteor"; on
 r807: "a continuous direction, never bending abruptly", with his decisions
@@ -157,12 +155,12 @@ different landing angle (a press that fitted a steeper line than asked,
 landing at the asked angle: DEC-R3-12; R1 in a meteor press) keeps the line
 above the bend and below it adds the landing angle's difference from beta,
 fading in toward the landing: continuous at the bend and continuous in
-beta (the F1b milestone review: the line and its eased form used to
-differ by a jump at exactly the asked beta, so the fit's beta + 1e-4 flew
-a bend; a property test now holds the law and the sweep continuous
-there). `planTravel` takes `meteorDeg` and `meteorLandDeg`: a meteor
-looks along its travel at every altitude with no horizon floor (DEC-R3-10;
-R1 looks straight down above the bend and keeps the floor).
+beta (the line and its eased form used to differ by a jump at exactly the
+asked beta, so the fit's beta + 1e-4 flew a bend; a property test now
+holds the law and the sweep continuous there). `planTravel` takes
+`meteorDeg` and `meteorLandDeg`: a meteor looks along its travel at every
+altitude with no horizon floor (R1 looks straight down above the bend
+and keeps the floor).
 
 - `meteorDiveArcRad(h0, landing, beta, landDeg?)`: the ground arc the law
   sweeps from h0 to the landing (Simpson in ln h): about 41.4 degrees from

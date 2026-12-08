@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The globe's building blocks for the 3D tour editor (tour editor plan
- * 2026-10-17-1816 §13, milestone G1), in the globe lab: what the G0 spikes
+ * The globe's building blocks for the 3D tour editor,
+ * in the globe lab: what the G0 spikes
  * found missing or broken, held on the real page.
  *
  * Why this file matters: each block is unit-tested in the Globe package,
@@ -168,7 +168,7 @@ async function routeHeightHosts(context, page) {
   return seen;
 }
 
-// WHY (G0 spikes 2026-10-17, Q1 and "Coverage"; G1 review M2 and L1): the
+// WHY: the
 // 3D editor draws Mapterhorn (512 px, national LiDAR at z13-14), which
 // answers 404 outside national coverage. Without a fallback a 404 tile
 // fails and the library keeps its coarser ancestor drawn over the whole
@@ -642,7 +642,7 @@ test("OSM tiles: none by default; near the camera only, z15 and finer, under the
   // is about 850 m across here, so its centre is at most ~900 m off.
   expect(farthest).toBeLessThan(300 + 900);
   // The policy's ceiling, held as a statement more than a test: at about
-  // 18 requests a run this cannot fail (G1 review L7). What would catch
+  // 18 requests a run this cannot fail. What would catch
   // a request storm is the sliding-minute ceiling's own unit tests
   // (`globe-osm-overlay.test.ts`).
   expect(worstMinute(eye.seen.map((t) => t.t))).toBeLessThanOrEqual(150);

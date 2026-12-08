@@ -1,8 +1,7 @@
 /**
- * Releasing a carrier's tile cache when the carrier leaves the frame
- * (review 2026-10-03-1835 major 4): outside the altitude band one carrier
- * is neither drawn nor updated, and its tiles would otherwise stay
- * resident beside the other's.
+ * Releasing a carrier's tile cache when the carrier leaves the frame:
+ * outside the altitude band one carrier is neither drawn nor updated,
+ * and its tiles would otherwise stay resident beside the other's.
  *
  * @see globe-tile-cache.ts.md
  */
@@ -40,12 +39,11 @@ export interface TileCacheDrainStep {
 /**
  * Removes at most `maxTiles` items from `cache`, the ones the library would
  * unload first, and returns what it freed. Called once a frame it spreads a
- * release over frames (perf plan 2026-10-03-2017 H4: one frame disposed
- * 188 tiles); the caller stops calling when the carrier is back, and the
- * rest stay loaded. The cache's limits are never touched. Items `keep`
- * names are never removed (a carrier's coarsest tiles, so it can draw
- * again at once; round-6 plan G6-1). RangeError unless `maxTiles` is a
- * positive integer.
+ * release over frames (one frame once disposed 188 tiles); the caller
+ * stops calling when the carrier is back, and the rest stay loaded. The
+ * cache's limits are never touched. Items `keep` names are never
+ * removed (a carrier's coarsest tiles, so it can draw again at once).
+ * RangeError unless `maxTiles` is a positive integer.
  */
 export function drainTileCache(
   cache: TileCache,

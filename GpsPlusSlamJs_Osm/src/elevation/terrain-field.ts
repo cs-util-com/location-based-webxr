@@ -86,8 +86,8 @@ interface SampleGridOptions {
   /**
    * Reference heights to the ELLIPSOID instead of to the window centre.
    *
-   * **AR mode's datum, and the reason it cannot reuse the default** (plan
-   * §2.5). The default subtracts the height under the user so the surface is
+   * **AR mode's datum, and the reason it cannot reuse the default.**
+   * The default subtracts the height under the user so the surface is
    * relief — correct for a desktop view, and impossible for AR, because the
    * window follows the user and the datum would move mid-session, shifting the
    * whole scene's Y baseline every time the terrain recentres.
@@ -205,8 +205,7 @@ function nearestPixel(
  * The square of lattice posts `ensureAround(centre, radiusM)` covers: every
  * integer pixel within `reach` of `origin` on both axes.
  *
- * Exported for the globe's arrival prefetch (round-5 plan 2026-10-01-0945
- * §3.6), which must fetch exactly the DEM tiles a fresh field asks for
+ * Exported for the globe's arrival prefetch, which must fetch exactly the DEM tiles a fresh field asks for
  * here; one formula, so the two cannot drift.
  */
 export function latticeWindow(
@@ -255,7 +254,7 @@ function noField(
  * elevation one, which is a much more expensive place to go looking. That
  * warning is `geoid.ts`'s, and it is why this package pays for a function
  * instead of a minus sign at the call site. (Moved here from OsmDemo's
- * `ar-origin.ts` with the field, globe city plan 2026-10-05-0040 §14 L1.)
+ * `ar-origin.ts` with the field.)
  *
  * ⚠️ **THIS FUNCTION IS HALF OF A HANDSHAKE, and the other half is untested.**
  * Converting the DEM to ellipsoidal is only correct because the frame it has to

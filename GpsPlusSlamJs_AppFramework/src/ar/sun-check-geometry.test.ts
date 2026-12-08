@@ -1,10 +1,10 @@
 /**
- * The AR sun check's geometry (plan 2026-09-24-0100): known
+ * The AR sun check's geometry: known
  * answers and edges. The properties are in `sun-check-geometry.property.test.ts`.
  *
  * WHY THESE TESTS MATTER. The check exists to MEASURE a heading error, so a
  * sign or a factor wrong here produces a confident, wrong number that looks
- * exactly like a real one. The draft plan already carried one such error (a
+ * exactly like a real one. An early draft already carried one such error (a
  * tangent basis that mirrored every heading tick).
  * The first version of the known-answer test was itself circular (it
  * aimed the camera at the vector it then projected), so

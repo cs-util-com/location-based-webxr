@@ -40,7 +40,7 @@ import {
 
 /**
  * Why these tests matter: the globe's city and its warm-up used to ask for
- * different data (round-4 plan 2026-10-11-0122 §5; validation finding F6:
+ * different data (in one case
  * the warm-up fetched z13 heights from two sources, the city read z12 from
  * one, so the city's heights were never warm). `cityDataPlan` is now the one
  * answer to "which tiles and which heights", and `loadCityData` loads exactly
@@ -420,7 +420,7 @@ describe("loadCityData", () => {
     expect(delivered[1]?.features.length).toBe(plan.overpassTiles.length);
   });
 
-  // WHY (city objects plan 2026-11-07-2315 section 4): buildCity needs the
+  // WHY: buildCity needs the
   // window of the data actually fetched, so nothing invented (woods, tint, the
   // roof prior) reads a relation far outside it. Each delivery carries the
   // union of its loaded tiles' Overpass boxes, growing with the rings.

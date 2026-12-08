@@ -1,6 +1,5 @@
 /**
- * Tests for the cloud column's straight-line reading (round-3 plan
- * 2026-09-27-0532, stream D).
+ * Tests for the cloud column's straight-line reading.
  *
  * Why this file matters: the sun disc behind a cloud, the cloud shadows on
  * the ground and the slab must agree on where the cloud is and how thick it

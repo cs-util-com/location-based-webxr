@@ -5,7 +5,7 @@
  * table declares, under whatever category names this table declares. The game
  * vocabulary that the C# reference hard-coded (`walkable`, `battleArea`,
  * `questGiver`, …) becomes just one possible table, which is the whole point of
- * §2's "generic engine + pluggable rule table" decision.
+ * the "generic engine + pluggable rule table" design.
  *
  * @see rule-table.ts.md
  */
@@ -66,7 +66,10 @@ const NEVER_CATEGORIES = new Set([
 
 /** Ported from `OsmRules.EnsureFieldNamesValid`. */
 const MAX_FIELD_NAME_LENGTH = 40;
-/** Ported from the plan's §Iteration 3 validation list. */
+/**
+ * Over this length a column is recorded as skipped rather than taken as a
+ * category (`discoverCategories`).
+ */
 const MAX_CATEGORY_NAME_LENGTH = 20;
 
 /**
@@ -88,7 +91,7 @@ const THRESHOLD_ROW_ID = "__threshold__";
  * Category discovery, ported from `OsmRules`: a column is a category iff it is
  * not blacklisted **and** its value parses as a number. That is why the table
  * can grow a category without any code change — which is the live-tuning loop
- * §2.1 chose to keep.
+ * the design keeps.
  *
  * @throws if the CSV cannot be parsed at all, or if it yields no categories —
  *   a table with no categories scores nothing, and returning it would present

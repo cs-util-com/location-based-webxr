@@ -21,9 +21,9 @@
  *   so it survives every move. This is `OsmGeoSpatialIndexer`'s
  *   `geometryLookup`/`envelopeLookup` pair, which is the reference's single
  *   best performance idea.
- * - **Scored chunks**, keyed by res-11 cell. The plan already names the res-11
+ * - **Scored chunks**, keyed by res-11 cell. The design already names the res-11
  *   chunk as "the unit of scoring, of caching of computed scores, and of cache
- *   eviction" (§4.4) and nothing had ever written one.
+ *   eviction" and nothing had ever written one.
  *
  * WHAT IT DELIBERATELY DOES NOT OWN. Fetching. `acceptTile` is push-only: the
  * caller decides when to hit the network, and this class only reacts. That
@@ -179,7 +179,7 @@ export interface ScoredChunk {
 }
 
 /**
- * What is known about one cell (round 9 §3, DEC-R7b-10).
+ * What is known about one cell.
  *
  * THREE STATES BECAUSE TWO WERE A BUG. Every other read on this class answers an
  * unscored cell with the multiplicative identity — the same answer a genuinely
@@ -251,7 +251,7 @@ export class AffordanceIndex {
   private readonly chunks = new Map<string, ScoredChunk>();
 
   /**
-   * Chunks an in-flight algorithm has asked not to be evicted (round 9 §4).
+   * Chunks an in-flight algorithm has asked not to be evicted.
    *
    * Held rather than counted, because eviction needs to test membership. Always
    * emptied by the `finally` in {@link withPinned}, so a thrown algorithm cannot
@@ -612,7 +612,7 @@ export class AffordanceIndex {
   }
 
   /**
-   * Scores the chunks these cells fall in, and nothing else (round 9 §4).
+   * Scores the chunks these cells fall in, and nothing else.
    *
    * WHY A SECOND WRITE PATH EXISTS. `update` is "move the user here and score a
    * whole disc", and it also evicts. An algorithm that reads around a point 600 m
@@ -1004,9 +1004,8 @@ export class AffordanceIndex {
    * no `dependencies` block.
    *
    * The ~21,800 this used to quote is RETRACTED (2026-08-09) — see
-   * `resolutions.ts` FETCH_RES, which withdraws the 21,847-element figure, and
-   * the osm spatial index build cost plan
-   * §14.4 for the three methods that bracket the replacement. The bracket is an
+   * `resolutions.ts` FETCH_RES, which withdraws the 21,847-element figure. The
+   * replacement is bracketed three ways, and the bracket is an
    * ESTIMATE: no fixture contains a full res-7 tile.
    */
   private scoreChunks(
@@ -1157,7 +1156,7 @@ export class AffordanceIndex {
     if (centre === undefined) return;
 
     const candidates = [...this.chunks.keys()]
-      // PINNED CHUNKS ARE NOT CANDIDATES (round 9 §4, DEC-R9-11). An algorithm
+      // PINNED CHUNKS ARE NOT CANDIDATES. An algorithm
       // reading around a point far from the user holds exactly the chunks this
       // sort puts first, and the demo calls `update` three times per action — so
       // without the exemption they would be scored, evicted and re-scored on

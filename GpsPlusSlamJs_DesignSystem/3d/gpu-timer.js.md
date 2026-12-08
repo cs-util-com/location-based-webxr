@@ -1,8 +1,8 @@
 # gpu-timer.js — GPU frame time for the look-dev readout
 
 - Purpose: time each frame on the GPU with
-  `EXT_disjoint_timer_query_webgl2`, for the page's cost readout (plan
-  2026-09-23-0048, DEC-SKY-9: the base tier must fit a mid-range phone, and
+  `EXT_disjoint_timer_query_webgl2`, for the page's cost readout (the base
+  tier must fit a mid-range phone, and
   frame time on the CPU says little about the GPU).
 - Public API: `createGpuTimer(gl)` → `{ supported, begin(), end(), poll() }`.
   - `begin()` / `end()` bracket one frame's draw calls; `poll()` collects

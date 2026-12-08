@@ -1,13 +1,11 @@
 /**
- * A city colour scheme: every colour `buildCity` paints, in one value (OSM
- * demo colour schemes plan 2026-11-10-0841 section 4.1). A consumer passes
+ * A city colour scheme: every colour `buildCity` paints, in one value. A consumer passes
  * one as `CityOptions.colours`; without one the city is drawn in
  * `DEFAULT_CITY_COLOUR_SCHEME`, which is built FROM the existing colour
  * tables (not a copy of them), so a city without a scheme is byte-identical
  * to one built before schemes existed (`colour-identity.test.ts`).
  *
- * COLOUR SPACE, the trap a scheme author meets (city objects plan
- * 2026-11-07-2315 section 7): every colour here is written as sRGB hex, but
+ * COLOUR SPACE, the trap a scheme author meets: every colour here is written as sRGB hex, but
  * the layers land in their buffers by two different rules. Building chunks
  * (walls, roofs, barriers) are converted to linear light; ROAD chunks stay
  * raw bytes / 255, so a road hex renders lighter than the same hex on a wall,

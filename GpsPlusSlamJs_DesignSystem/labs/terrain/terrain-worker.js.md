@@ -1,7 +1,6 @@
 # terrain-worker.js: decode, mosaic, resample, precompute
 
-- Purpose: the terrain lab's module Worker (terrain plan 2026-09-27-0605 §4
-  "Data" and "Precompute", §9 findings 3-5 and 14). It turns the tile bytes
+- Purpose: the terrain lab's module Worker. It turns the tile bytes
   the page fetched into the grids the shader reads.
 - Pipeline, all reused where the repo already had it:
   - decode each tile with the Osm library's `browserPngDecoder` (colour
@@ -29,7 +28,7 @@ reliefMs, fields }`, the fields transferred (`height`, `gx`, `gy`,
     `{ type: "svf", id, svf, ms }` when `svf.directions > 0` and there is
     data; or `{ type: "error", id, message }`.
 - Invariants & assumptions:
-  - It never fetches (plan §9 finding 4): a worker's requests would escape
+  - It never fetches: a worker's requests would escape
     the smoke's routing and make "no request leaves" pass vacuously.
   - Route URLs only, never bare specifiers: import maps do not apply in a
     worker. The deploy crawl refuses a bare one (`build-lookdev.mjs`), and

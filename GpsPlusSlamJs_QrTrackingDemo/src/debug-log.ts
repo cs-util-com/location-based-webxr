@@ -1,9 +1,9 @@
 /**
  * Debug log for the QR-tracking demo — a tiny bounded line buffer + formatters
  * so the HUD can show *when* detections happen and how fast they follow one
- * another. This is the on-device tuning aid (Note 2.6 of the on-device follow-up):
- * the per-lock Δt makes the real detection cadence visible so the throttle and
- * the accumulator thresholds can be tuned against actual hardware.
+ * another. This is the on-device tuning aid: the per-lock Δt makes the real
+ * detection cadence visible so the throttle and the accumulator thresholds can
+ * be tuned against actual hardware.
  *
  * Pure + bounded so it's unit-testable and can't leak. No DOM here; `main.ts`
  * renders `lines` into a `<pre>`.

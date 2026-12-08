@@ -1,6 +1,5 @@
 /**
- * The ground under a ray, from the relief's SAMPLED heights (tour editor
- * plan 2026-10-17-1816 §13, "Picking and dragging"; G0 spikes Q2): a march
+ * The ground under a ray, from the relief's SAMPLED heights: a march
  * along the ray, each step one height sample and never longer than the
  * height measured there allows, then bisection on the step where the ray
  * goes from above the ground to below it. 10-20 times

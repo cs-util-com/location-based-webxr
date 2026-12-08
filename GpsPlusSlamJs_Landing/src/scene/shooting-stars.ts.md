@@ -32,8 +32,7 @@ light/mono skip it.
 - **Trail orientation:** the trail mesh sits at local −Z; `updateShootingStar`
   `lookAt`s ahead along the constant travel direction (a non-camera Object3D
   faces its target with +Z), so the trail streams out behind the head
-  (test-pinned; the original pure Z-roll left it sideways along world Z —
-  PR #193 review).
+  (test-pinned; the original pure Z-roll left it sideways along world Z).
 - **Continuous-render gate:** driven next to the particles/satellites,
   so a hidden tab or a non-particle tier never animates it. The head +
   trail use a fixed white `MeshBasicMaterial` (a sky effect, not

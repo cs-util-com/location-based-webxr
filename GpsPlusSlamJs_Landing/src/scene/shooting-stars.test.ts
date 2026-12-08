@@ -66,7 +66,7 @@ describe("shooting stars", () => {
   // time)" — but a pure Z-roll cannot orient anything along a travel
   // direction that lies in the XY plane, so the 4.5-long trail lay
   // sideways along world Z (foreshortened to nearly nothing on screen)
-  // instead of streaming behind the head (PR #193 review, gemini).
+  // instead of streaming behind the head.
   it("orients the trail behind the head along the travel direction", () => {
     const group = buildShootingStar();
     const start = firstActiveTime();

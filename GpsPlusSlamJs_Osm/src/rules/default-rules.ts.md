@@ -19,7 +19,7 @@ bottom tier, and the only one that works with no network and no cache.
 ## Invariants & assumptions
 
 - **It is a snapshot, not a default.** The rule table is fetched at runtime by
-  owner decision (plan §2.1); this exists so a first run offline, a rate-limited
+  design; this exists so a first run offline, a rate-limited
   sheet or a bad edit still produces a working table.
 - **It must stay parseable by the CURRENT parser.** It goes through
   `parseRuleTable` at load, so a parser change that would reject it fails a test

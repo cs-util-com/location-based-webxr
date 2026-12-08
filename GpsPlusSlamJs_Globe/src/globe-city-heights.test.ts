@@ -1,6 +1,5 @@
 /**
- * The city's heights follow the relief's source (tour editor plan
- * 2026-10-17-1816 §13, G1 step 1d), moved out of the globe lab.
+ * The city's heights follow the relief's source, moved out of the globe lab.
  *
  * Why this test matters: the city worker read a height template fixed in
  * its own code (AWS Terrarium), so with the Mapterhorn relief the city

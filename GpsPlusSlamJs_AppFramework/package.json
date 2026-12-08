@@ -60,7 +60,7 @@
   "dependencies": {
     "@reduxjs/toolkit": "^2.12.0",
     "gl-matrix": "3.4.4",
-    "gps-plus-slam-js": "^1.28.0",
+    "gps-plus-slam-js": "^1.29.0",
     "redux": "^5.0.1"
   },
   "peerDependencies": {

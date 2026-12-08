@@ -1,7 +1,6 @@
 /**
- * Screen-space ambient occlusion for the look-dev page's DESKTOP tier
- * (round-3 plan 2026-09-27-0532 stream C; round-2 plan 2026-09-26-2055
- * M2e): three's own `GTAOPass`, with the page's three changes.
+ * Screen-space ambient occlusion for the look-dev page's DESKTOP tier:
+ * three's own `GTAOPass`, with the page's three changes.
  *
  * - The sky, the clouds and everything else that is transparent or writes
  *   no depth stays out of the AO's normal/depth pass. three hides only
@@ -24,7 +23,7 @@
 
 /**
  * The AO at the scene's metre scale (view-space metres, not pixels).
- * Chosen by the sweep in the record doc 2026-09-27 lookdev-gtao-results.
+ * Chosen by a sweep over radius and fade.
  */
 export const AO_PARAMS = Object.freeze({
   radius: 5,
@@ -48,7 +47,7 @@ export const AO_PARAMS = Object.freeze({
  * `intensity`), faded out with view depth, read from the pass's own depth
  * target. Metre-scale AO is below a few pixels in the hazed distance, and
  * there it was measured darkening whole facades and the ground-ridge line
- * at 2.5 km (record doc), where the haze, not occlusion, sets the colour.
+ * at 2.5 km, where the haze, not occlusion, sets the colour.
  */
 const FADE_BLEND_FRAGMENT = /* glsl */ `
 uniform float intensity;
@@ -99,8 +98,8 @@ export function hiddenFromAoNormals(object) {
 }
 
 /**
- * The seed of the AO's denoise noise (review follow-up 2026-09-30, the AO
- * far-city flake). three's `GTAOPass` builds that noise with
+ * The seed of the AO's denoise noise (it fixes a flaky far-city AO
+ * reading). three's `GTAOPass` builds that noise with
  * `new SimplexNoise()`, whose permutation table comes from Math.random, so
  * the AO's look changed with every page load (the far-city smoke read
  * 0.365-0.571 levels across loads). Any integer gives the same kind of

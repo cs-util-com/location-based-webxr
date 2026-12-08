@@ -2,9 +2,7 @@
 
 ## Purpose
 
-One counting rule for a QR code's size from parallax (QR size consensus plan
-the qr size consensus plan,
-), shared by the QR demo's `?qrperf` report and the
+One counting rule for a QR code's size from parallax, shared by the QR demo's `?qrperf` report and the
 TourViewer's print check, and the rule for offering a measured size
 in place of a typed one.
 

@@ -54,8 +54,7 @@
     <script>
       // Printed QR codes carry the BARE host (gps.csutil.com/?qr=…) so the
       // densest QR encodings stay available — a path in the printed base
-      // would forfeit them forever (owner decision ZD-9, zip-streaming
-      // transport plan 2026-08-25). The landing owns `/` and forwards the
+      // would forfeit them forever. The landing owns `/` and forwards the
       // payload untouched to the TourViewer, which implements the ?qr=
       // dispatch contract.
       (function () {
@@ -149,7 +148,7 @@
 
         color-scheme: dark;
       }
-      /* Golden-hour restyle (2026-07-19): dusk went from vaporwave purple
+      /* Golden-hour restyle: dusk went from vaporwave purple
          to a cinematic teal-and-orange grade — deep teal-green base, warm
          cream text, copper panel edges, dusk-only crimson accent (retuned
          within the red family; :root keeps #ef4444 for the other themes)
@@ -245,7 +244,7 @@
         /* The DOCUMENT never scrolls — <main> is the scroller (below).
            This keeps the mobile browser bar stationary and prevents the
            URL-bar collapse/expand viewport resizes that would remap
-           scroll progress mid-gesture (round-1 feedback F1b/F3). */
+           scroll progress mid-gesture. */
         overflow: hidden;
         background: var(--bg);
         color: var(--text);
@@ -1279,7 +1278,7 @@ world.add(marker);               <span class="c">// marker: any three.js Object3
           <!-- Order (round-14 R14-18): two demos first (Anchor Starter,
                QR-Tracking), then the two "App" examples (Minimal Example
                App, Recorder App). Anchor Starter stays first — the demo
-               we most want people to open. The Physics Demo (2026-07-15)
+               we most want people to open. The Physics Demo
                sits after QR-Tracking — it replays a recorded walk and drops
                physics balls on the reconstructed mesh (the developer harness). -->
           <div class="demo-grid">

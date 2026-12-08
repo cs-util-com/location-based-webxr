@@ -23,7 +23,7 @@ import { metresToDegrees } from "./clip.js";
  * Edge 1406.5 m, area 5.161 km², 2.81 km across, inradius (centre to edge
  * midpoint) 1218 m.
  *
- * RAISED FROM 8 TO 7 on 2026-07-28 (owner decision, plan §2.3 / §5.1.1): fetch
+ * RAISED FROM 8 TO 7 on 2026-07-28: fetch
  * and cache too much around the user rather than too little, because bytes are
  * cheap and Overpass requests are not. One res-7 cell covers what a 7-tile ring
  * of res-8 cells covered, so this is one request per move instead of seven —
@@ -47,8 +47,7 @@ import { metresToDegrees } from "./clip.js";
  * That finding has a consequence beyond this constant, recorded here because
  * this comment is where the next person will look: **asking Overpass for less
  * ground does not make it answer sooner.** Any plan whose speed-up is "fetch a
- * smaller area" is already refuted; see
- * the overpass endpoint and resolution remeasure results.
+ * smaller area" is already refuted.
  *
  * **A res-7 tile is ~21 MB of decompressed JSON.** That figure — not the
  * request — is the number to design against; it is why parsing belongs in a
@@ -59,7 +58,7 @@ import { metresToDegrees } from "./clip.js";
  * **LATENCY IS A RANGE, DELIBERATELY NOT A MEDIAN: ~15–90 s, and it does not
  * replicate.** The four successful `areal-only` res-7 fetches in
  * `docs/overpass-matrix-sweep.json` are 15.1 / 32.9 / 82.9 / 91.1 s, alongside
- * two 504s — and the 2026-08-03 re-run's own §2b records medians 4.6x the
+ * two 504s — and the 2026-08-03 re-run recorded medians 4.6x the
  * morning's on identical work, concluding that **"the bytes replicate to three
  * significant figures; the timings do not replicate at all"**. Design for the
  * 90 s end. A single latency quoted here is quoting noise.
@@ -84,13 +83,9 @@ import { metresToDegrees } from "./clip.js";
  *   distribution better than it did.
  *   **A correction sourced from another comment is not a correction.**
  *
- * See the overpass matrix sweep results
- * §1 for the per-form byte table — it has no latency column at all, and that
- * absence is what the third retraction above turned on —
- * the overpass matrix sweep rerun results
- * §2b for the non-replication finding, and
- * the osm demo click path stage timing plan
- * §8 for why a stale figure here is a defect rather than untidiness: this
+ * The per-form byte table behind these figures has no latency column at all,
+ * and that absence is what the third retraction above turned on. A stale
+ * figure here is a defect rather than untidiness: this
  * comment is the most quotable source for the number, so a plan written from it
  * inherits whatever it says.
  *
@@ -229,7 +224,7 @@ export function toFetchTile(cell: string): string {
 }
 
 /**
- * The tile a geo-event is quantised to (round 9 §2, DEC-R9-4).
+ * The tile a geo-event is quantised to.
  *
  * EVERY DEVICE IN THE SAME TILE AT THE SAME QUARTER-HOUR COMPUTES THE SAME
  * EVENT, with no network between them. That is the whole feature, and the tile

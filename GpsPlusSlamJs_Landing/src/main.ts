@@ -7,7 +7,7 @@
  * controller — created AFTER the scene so a single `applyTheme` call
  * reaches both the DOM and the 3D palette (see main.ts.md). Every step
  * degrades gracefully — the DOM copy must stand alone when WebGL or
- * motion is unavailable (see the plan doc's "Fallbacks" decision).
+ * motion is unavailable.
  */
 import {
   applyCtaDeviceClaim,
@@ -144,7 +144,7 @@ function markActiveChapter(
 }
 
 /**
- * Easter-egg click glue (catalog §2): forward genuine clicks (no drag,
+ * Easter-egg click glue: forward genuine clicks (no drag,
  * not on interactive elements or copy panels) to the scene's egg
  * plumbing as NDC, and surface egg feedback through the toast. Scroll
  * mode only — under reduced motion the eggs stay static (guardrail:
