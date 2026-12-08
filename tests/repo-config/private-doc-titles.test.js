@@ -82,7 +82,34 @@ export const CLEANED = [
   },
   { path: 'GpsPlusSlamJs_SiteWorker/', pending: [] },
   { path: 'GpsPlusSlamJs_WayfindingHudDemo/', pending: [] },
+  { path: '.github/', pending: [] },
+  { path: 'docs/', pending: [] },
+  { path: 'scripts/', pending: [] },
+  { path: 'tests/', pending: [] },
+  { path: 'AGENTS.md', pending: [] },
+  { path: 'CLAUDE.md', pending: [] },
+  { path: 'CONTRIBUTING.md', pending: [] },
+  { path: 'README.md', pending: [] },
+  { path: 'knip.json.md', pending: [] },
+  { path: 'tsconfig.demo-base.json.md', pending: [] },
+  { path: 'vitest.config.js', pending: [] },
+  { path: 'vitest.config.js.md', pending: [] },
+  { path: 'wrangler.toml.md', pending: [] },
 ];
+
+/**
+ * Files excluded from scanning, each with its reason. Kept to this guard
+ * file alone, whose header comments and unit tests intentionally carry
+ * literal examples of every pointer shape.
+ *
+ * @type {readonly { path: string, why: string }[]}
+ */
+export const EXEMPT = Object.freeze([
+  {
+    path: 'tests/repo-config/private-doc-titles.test.js',
+    why: 'header comments and unit tests carry literal examples of every pointer shape',
+  },
+]);
 
 const TYPES =
   'plan|followup|follow-up|findings|review|notes|feedback|results|audit|summary|survey|investigation|guide|doc|document';
@@ -102,7 +129,7 @@ const TITLE = new RegExp(
 // A section of a standard ("RFC 4648 §10", "the W3C ... spec §3.1"), of the
 // licence or of a file in the tree ("`gps-event-markers.ts` §3") is a real
 // reference and stays.
-const SECTION = /\bplan §|(?<!(?:RFC \d+|spec|EULA(?:\.md)?|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
+const SECTION = /\bplan §|(?<!(?:\b(?:RFC \d+|spec|(?:EULA|CLA)(?:\.md)?)|\.(?:ts|md|js|mjs)`?) )§\s?\d+(?:\.\d+)*[a-z]?/gi;
 // "plan 2026-03-02" or "plan 2026-03-11-0830"; a dated name standing alone
 // ("2026-03-09-1415 M2b", the title on the line before); or the date before
 // the title ("2026-03-30 rollout plan"), unless "the" leads it and the
@@ -167,13 +194,16 @@ export function isCleaned(file, cleaned) {
  * @param {(path: string) => string} read
  * @param {readonly string[]} [tracked] every tracked path, to resolve doc
  *   names against; `files` when left out
+ * @param {readonly { path: string, why: string }[]} [exempt] files skipped by
+ *   exact repo-relative path; `EXEMPT` when left out
  * @returns {string[]}
  */
-export function scanCleaned(files, cleaned, read, tracked = files) {
+export function scanCleaned(files, cleaned, read, tracked = files, exempt = EXEMPT) {
   const known = new Set(tracked.map((path) => path.slice(path.lastIndexOf('/') + 1)));
+  const exemptPaths = new Set(exempt.map((entry) => entry.path));
   const hits = [];
   for (const file of files) {
-    if (!TEXT.test(file) || !isCleaned(file, cleaned)) continue;
+    if (!TEXT.test(file) || !isCleaned(file, cleaned) || exemptPaths.has(file)) continue;
     let text;
     try {
       text = read(file);
@@ -229,8 +259,19 @@ describe('private document pointers', () => {
       expect(findDocPointers("'tracking-quality field recordings (§3)',")).toEqual(['§3']);
       expect(findDocPointers('Vectors are RFC 4648 §10 with padding stripped')).toEqual([]);
       expect(findDocPointers('per the W3C DeviceOrientation spec §3.1.')).toEqual([]);
+      expect(findDocPointers('see [CLA §8](CLA.md#8)')).toEqual([]);
       expect(findDocPointers('(see `gps-event-markers.ts` §3).')).toEqual([]);
       expect(findDocPointers('// §Invariants.')).toEqual([]);
+    });
+
+    // Every keyword in the section exemption must anchor at a word boundary
+    // so a word that merely ends in "cla", "eula", "spec", or "rfc" cannot
+    // hide a bare section pointer.
+    it('does not exempt words that only end in an exempt keyword before a section label', () => {
+      expect(findDocPointers('xyzcla §3')).toEqual(['§3']);
+      expect(findDocPointers('fooeula §2')).toEqual(['§2']);
+      expect(findDocPointers('openapi_spec §3')).toEqual(['§3']);
+      expect(findDocPointers('XRFC 4648 §10')).toEqual(['§10']);
     });
 
     // A title is a pointer wherever it stands in the sentence, not only at
@@ -340,13 +381,48 @@ describe('private document pointers', () => {
         `Pkg/a.ts:1: docs/${missing} (not in the tree)`,
       ]);
     });
+
+    // Exemptions must be bounded and explicit so a whole-file skip cannot
+    // hide a real pointer added to a neighbouring file.
+    it('skips exempt files and scans their neighbours', () => {
+      const texts = {
+        'Pkg/guard.test.js': '// see the night mode dimmer plan\n',
+        'Pkg/other.test.js': '// see the night mode dimmer plan\n',
+      };
+      const cleaned = [{ path: 'Pkg/', pending: [] }];
+      const exempt = [{ path: 'Pkg/guard.test.js', why: 'literal test examples' }];
+      expect(
+        scanCleaned(Object.keys(texts), cleaned, (file) => texts[file], Object.keys(texts), exempt)
+      ).toEqual(['Pkg/other.test.js:1: the night mode dimmer plan']);
+    });
+
+    // Only this guard file itself is exempt: its header comments and unit
+    // tests carry literal examples of every pointer shape.
+    it('exempts only this guard file', () => {
+      expect(EXEMPT.map((entry) => entry.path)).toEqual([
+        'tests/repo-config/private-doc-titles.test.js',
+      ]);
+    });
   });
 
-  it('the cleaned paths carry no pointer to a document outside the tree', () => {
-    // A hit names its file and line: state the reason in words, cut the
-    // pointer when the sentence reads complete without it, or link the doc
-    // when it is in this repository, by its path rather than such a title.
-    const files = trackedFiles(...CLEANED.map(({ path }) => path));
-    expect(scanCleaned(files, CLEANED, readTracked, trackedFiles())).toEqual([]);
-  });
+  // Reads every text file under CLEANED: several seconds on a quiet machine,
+  // so Vitest's default 5 s timeout is too tight under parallel gate load.
+  it(
+    'the cleaned paths carry no pointer to a document outside the tree',
+    () => {
+      const tracked = trackedFiles();
+      // A renamed path or a typo would match no file and pass while it checks
+      // nothing, so each cleaned and exempt entry must still name tracked files.
+      for (const { path } of [...CLEANED, ...EXEMPT]) {
+        const matched = tracked.some((file) => isCleaned(file, [{ path, pending: [] }]));
+        expect(matched, `${path} matches no tracked file`).toBe(true);
+      }
+      // A hit names its file and line: state the reason in words, cut the
+      // pointer when the sentence reads complete without it, or link the doc
+      // when it is in this repository, by its path rather than such a title.
+      const files = trackedFiles(...CLEANED.map(({ path }) => path));
+      expect(scanCleaned(files, CLEANED, readTracked, tracked)).toEqual([]);
+    },
+    30_000
+  );
 });

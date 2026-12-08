@@ -114,6 +114,12 @@ test.describe('Replay Mode — Desktop Browser', () => {
       const scenarioSelect = page.locator('#replay-scenario-select');
       await expect(scenarioSelect).toBeVisible();
       await expect(scenarioSelect).toBeDisabled();
+
+      // Why: verifies the "Ignore loop closures" replay option is visible in
+      // replay setup and defaults off so replay matches live by default.
+      const ignoreLoopClosures = page.locator('#replay-ignore-loop-closures');
+      await expect(ignoreLoopClosures).toBeVisible();
+      await expect(ignoreLoopClosures).not.toBeChecked();
     });
 
     await test.step('the console stayed clean', async () => {

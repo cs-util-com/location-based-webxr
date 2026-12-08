@@ -43,7 +43,7 @@ const SRC_SPEC_RE = /(?:^|\/)src\/(?:.*\/)?[^/]+\.spec\.(?:[cm]?[jt]sx?)$/;
 const SPEC_RE =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bvi\.(?:mock|doMock|unmock|importActual|importMock)\s*\(\s*|\brequire\s*\(\s*|\bnew\s+URL\s*\(\s*|import\.meta\.resolve\s*\(\s*)(["'`])([^"'`\n]+)\1/g;
 const GLOB_RE = /import\.meta\.glob\s*(?:<[^>]*>)?\s*\(\s*(\[[^\]]*\]|["'`][^"'`]+["'`])/g;
-// The one source of these patterns: related-tests.mjs (the in-package plan) reads them too.
+// The one source of these patterns: related-tests.mjs (in-package selection) reads them too.
 /** Any file read (`fs` or `fetch`); a reader also names the file it reads. */
 export const FS_READ_RE = /\breadFileSync\b|\breadFile\s*\(|\breaddirSync\b|\bcreateReadStream\b|\bfs\.promises\b|\bfetch\s*\(/;
 /** A whole-tree walk. An `import.meta.glob` is none here: its folder edge says exactly what it loads. */

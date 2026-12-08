@@ -1,7 +1,7 @@
 // Why this test matters: a run on main publishes docs/test-timings.md as an
 // artifact and years of it are in the git history, so whatever the
 // fingerprint/label builders emit is public. The raw hostname
-// must never appear there (privacy leak, followups doc §4) — only its short
+// must never appear there (privacy leak) - only its short
 // sha256 prefix — while cpu model and core count stay readable. These tests
 // pin the exact hash-prefix format so the one-time history migration
 // (MSI → f936c64e) keeps matching future recordings on the same machine.

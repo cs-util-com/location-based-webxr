@@ -1,5 +1,5 @@
 /**
- * WHY (globe plan 2026-09-26-0539 §7.1): the globe lab maps `three` to the
+ * Why: the globe lab maps `three` to the
  * FRAMEWORK's copy, and 3d-tiles-renderer's bare `three` resolves through the
  * same map, so the page runs exactly one three. The globe package still
  * type-checks and unit-tests against its OWN copy. If the two drift, the

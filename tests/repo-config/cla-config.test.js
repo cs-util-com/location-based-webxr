@@ -8,8 +8,7 @@
 // would post a sentence the bot does not recognize, and signatures would never
 // be recorded. We cannot detect that with a live PR test until the first
 // external contribution arrives, so this static check is the only safety net
-// we have until then. See §10.2 step 6 of
-// docs/2026-03-30-separate-public-repo-plan.md (private repo).
+// we have until then.
 //
 // Coverage limits: this test does NOT verify the bot actually posts comments,
 // the workflow's `pull_request_target` permissions are correct, the action can

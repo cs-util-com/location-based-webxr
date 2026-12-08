@@ -19,9 +19,6 @@
 // allowlist entry. It enforces exactly one thing: that the set is enumerated,
 // so the next addition is a reviewed decision rather than a habit, and so the
 // list can be worked down deliberately.
-//
-// the wall clock bounds out of the gate plan
-// (closed repo). Argument: ...-0847-wall-clock-assertions-in-the-unit-gate-followup.md
 
 import { describe, it, expect } from 'vitest';
 
@@ -52,7 +49,7 @@ const NUMERIC_ASSERTION =
  * review. Adding one WITHOUT a reason fails below.
  */
 const ALLOWLIST = new Map([
-  // --- Deliberate discriminators with large margins (plan option 6) ---
+  // --- Deliberate discriminators with large margins ---
   [
     'GpsPlusSlamJs_Osm/src/mesh/plates.test.ts',
     'Absolute budget with ~250x headroom: unclipped 2881 ms vs clipped ~2 ms against a 500 ms bound. Both designs measured; documented in-file.',
@@ -113,7 +110,7 @@ const ALLOWLIST = new Map([
     'Lower bound on a duration the test deliberately burned (spin to now()+20 ms). Load can only make the measured value larger, so the assertion cannot flake.',
   ],
 
-  // --- Migrated 2026-08-20 (plan M2/M3), and the verdicts still pending ---
+  // --- Migrated entries and admitted discriminators ---
   [
     'GpsPlusSlamJs_Osm/src/elevation/terrarium.test.ts',
     'MIGRATED (M2): the absolute bound is replaced by the GAP between the two callers settle times. A shared budget releases both on one deadline (gap ~0); a per-caller budget settles the second ~200 ms later. Scheduler lateness moves both stamps equally and cancels.',
@@ -124,15 +121,15 @@ const ALLOWLIST = new Map([
   ],
   [
     'GpsPlusSlamJs_Osm/src/mesh/poi-hosts-cost.test.ts',
-    'ADMITTED (plan M4). Both halves of the bar are now met with numbers. Headroom: the 2026-08-21 mesh investigation timed this call at 5/10/34/118 ms across k=1..4 on a quiet machine, so the 5 s ceiling sits ~147x above the value it guards. And the design it rejects is measured, not hypothetical: pairsConsidered is pinned by a count above, which leaves a constant-factor regression inside containsPoint as the one failure no count can see.',
+    'ADMITTED. Both halves of the bar are now met with numbers. Headroom: timing checks measured this call at 5/10/34/118 ms across k=1..4 on a quiet machine, so the 5 s ceiling sits ~147x above the value it guards. And the design it rejects is measured, not hypothetical: pairsConsidered is pinned by a count above, which leaves a constant-factor regression inside containsPoint as the one failure no count can see.',
   ],
   [
     'GpsPlusSlamJs_Osm/src/spatial/chunk-cost.test.ts',
-    'RESOLVED (plan M4) by DELETING the assertion, which makes the comment true. `expect(perChunk).toBeGreaterThan(0)` could not tell a fast index from a slow one - any work at all elapses more than zero - and could only FAIL on a fast machine, where a coarse timer quantises a short measurement to exactly 0. The per-chunk figure is still reported.',
+    'RESOLVED by DELETING the assertion, which makes the comment true. `expect(perChunk).toBeGreaterThan(0)` could not tell a fast index from a slow one - any work at all elapses more than zero - and could only FAIL on a fast machine, where a coarse timer quantises a short measurement to exactly 0. The per-chunk figure is still reported.',
   ],
   [
     'GpsPlusSlamJs_Osm/src/testdata/sites/site-obstacle-index-cost.test.ts',
-    'RESOLVED (plan M4) by DELETING the `> 0` half, for the reason merge-and-score-cost was rejected: it distinguishes nothing and can only fail on a fast machine whose coarse timer reports 0. The `Number.isFinite` half stays - it catches a broken clock or a measurement that never ran, which is what would make the header figures meaningless.',
+    'RESOLVED by DELETING the `> 0` half, for the reason merge-and-score-cost was rejected: it distinguishes nothing and can only fail on a fast machine whose coarse timer reports 0. The `Number.isFinite` half stays - it catches a broken clock or a measurement that never ran, which is what would make the header figures meaningless.',
   ],
 
   // --- Clock arithmetic present, but the assertions are not on it ---
@@ -266,8 +263,8 @@ describe('wall-clock assertions are enumerated, not habitual', () => {
     expect(
       unlisted,
       'A test whose verdict depends on machine speed was added without a decision.\n' +
-        'Either restate the claim without a clock (see the plan for the five\n' +
-        'alternatives), or add it to ALLOWLIST here with the reason it must stay.\n' +
+        'Either restate the claim without a clock, or add it to ALLOWLIST here\n' +
+        'with the reason it must stay.\n' +
         'Widening an existing bound is not one of the alternatives.\n' +
         `Unlisted:\n  ${unlisted.join('\n  ')}`
     ).toEqual([]);

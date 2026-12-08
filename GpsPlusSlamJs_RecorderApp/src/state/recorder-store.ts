@@ -67,6 +67,10 @@ import {
   recordingCounterReducer,
   type RecordingCounterState,
 } from './recording-counter';
+import {
+  replayNotesReducer,
+  type ReplayNotesState,
+} from './replay-notes-slice';
 
 // --- Recorder-owned types ---
 
@@ -87,6 +91,7 @@ export interface CombinedRootState extends LibraryRootState {
   sessionExport: SessionExportState;
   unfinishedSheet: UnfinishedSheetState;
   recordingCounter: RecordingCounterState;
+  replayNotes: ReplayNotesState;
 }
 
 /**
@@ -194,6 +199,7 @@ export const RECORDER_KEEP_ON_RESET = [
   'unfinishedSheet',
   'qrDetected',
   'recordingCounter',
+  'replayNotes',
 ] as const;
 
 /**
@@ -246,6 +252,9 @@ export function createRecorderStore(
       // Counts the resets of the live store; the views that keep state of
       // their own compare it to know a new recording started.
       recordingCounter: recordingCounterReducer,
+      // What a replay changed in the recording it plays (the dropped
+      // corrections); only a replay dispatches into it, never persisted.
+      replayNotes: replayNotesReducer,
     },
   });
 

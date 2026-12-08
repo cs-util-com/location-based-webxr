@@ -35,11 +35,12 @@ the recorder app drop direct core dep plan
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
 - `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency?, enableCompassExperiment?, enableConsensusSolverComparison?, compassVoteWeight?, enableRevisitAlignment? }`, forwarded by name to `createSlamAppStore`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
-  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
+  `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`, `replayNotes`.
 - `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:
   `scenario`, `routing`, `unfinishedSheet`, `qrDetected` (which
   clears its own markers on the reset and keeps its history cap) and
-  `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md)).
+  `recordingCounter` (see [recording-counter.ts](recording-counter.ts.md))
+  and `replayNotes` (see [replay-notes-slice.ts](replay-notes-slice.ts.md)).
   `tracking` is not kept: it starts each recording at `initializing`, as a
   new store did, so a tracking loss or origin reset from the last recording
   never makes the next recording's first pose a restart.

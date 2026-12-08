@@ -130,6 +130,5 @@ assertion, out-of-library paths never being judged, mixed separator/case
 matching, the `exports` string shorthand and subpath/condition walking, the
 bypass, and each fail-open path.
 
-Additionally verified live on 2026-08-16 against a running dev server whose
-library was rebuilt underneath it — see the plan doc
-the stale dev server guard plan.
+Additionally verified live against a running dev server whose
+library was rebuilt underneath it.

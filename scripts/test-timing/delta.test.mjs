@@ -1,7 +1,7 @@
 // Why this test matters: the delta/flag logic IS the product — a wrong flag
 // either spams false regressions (agents learn to ignore it) or hides real
 // ones. The both-thresholds rule (>20% AND >2s) and same-machine comparison
-// are the two noise defenses agreed in the plan (§2, §5).
+// are the two noise defenses.
 import { describe, it, expect } from 'vitest';
 import { computeDelta } from './delta.mjs';
 

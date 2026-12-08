@@ -22,6 +22,7 @@ import {
   updateCameraModeButton,
   enableStartReplay,
   disableStartReplay,
+  isIgnoreLoopClosuresChecked,
   type ReplayUICallbacks,
 } from './replay-ui';
 
@@ -55,6 +56,10 @@ function createReplayHtmlFixture(): string {
         <div id="replay-session-list">
           <p>Select a scenario</p>
         </div>
+        <label>
+          <input type="checkbox" id="replay-ignore-loop-closures" />
+          <span>Ignore loop closures</span>
+        </label>
       </div>
 
       <!-- Pinned CTA footer (D4): record + replay CTAs share one footer. The
@@ -585,6 +590,26 @@ describe('replay-ui', () => {
       enableStartReplay();
       const hint = document.getElementById('replay-hint')!;
       expect(hint.classList.contains('hidden')).toBe(true);
+    });
+  });
+
+  describe('isIgnoreLoopClosuresChecked', () => {
+    // Why this test matters: the replay handler reads this checkbox at replay
+    // start to decide whether to drop recorded revisit corrections.
+    it('returns false by default and true when checked', () => {
+      expect(isIgnoreLoopClosuresChecked()).toBe(false);
+      const checkbox = document.getElementById(
+        'replay-ignore-loop-closures'
+      ) as HTMLInputElement;
+      checkbox.checked = true;
+      expect(isIgnoreLoopClosuresChecked()).toBe(true);
+    });
+
+    // Why this test matters: missing DOM elements must fail safe to false
+    // rather than throwing during replay start.
+    it('returns false when the checkbox element is absent', () => {
+      document.getElementById('replay-ignore-loop-closures')?.remove();
+      expect(isIgnoreLoopClosuresChecked()).toBe(false);
     });
   });
 

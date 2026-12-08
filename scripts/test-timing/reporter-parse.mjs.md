@@ -2,7 +2,7 @@
 
 # reporter-parse.mjs — runner JSON → exact test counts
 
-- Purpose: extracts `{ passed, failed, skipped, todo }` from the JSON reporter output of vitest and playwright — machine-readable counts, never stdout scraping (plan §2).
+- Purpose: extracts `{ passed, failed, skipped, todo }` from the JSON reporter output of vitest and playwright - machine-readable counts, never stdout scraping.
 - Public API:
   - `parseVitestCounts(jsonText)` → `TestCounts`. Maps the jest-compatible fields: `numPassedTests`→passed, `numFailedTests`→failed, `numPendingTests`→skipped, `numTodoTests`→todo.
   - `parsePlaywrightCounts(jsonText)` → `TestCounts`. Maps `stats.expected`(+`stats.flaky`)→passed (flaky passed on retry), `stats.unexpected`→failed, `stats.skipped`→skipped; todo is always 0.

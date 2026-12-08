@@ -10,12 +10,16 @@ frame time its re-placement costs.
 
 ## Public API
 
-- `revisitStatsRowText(correction | null): string`: the row's text;
-  `revisit: switch -, jump - m` when no correction is stored, and `-` for
-  a jump that is not a finite number.
+- `revisitStatsRowText(correction | null, ignored = 0): string`: the row's
+  text; `revisit: switch -, jump - m` when no correction is stored, and `-`
+  for a jump that is not a finite number. With `ignored > 0` (a replay that
+  dropped the recorded corrections) it reads `revisit: N recorded switches
+ignored` (`switch` for one).
 - `wireRevisitStatsRow(store, overlay): () => void`: sets the overlay's
   line (`PerfStatsOverlayHandle.setLine`) now and on each change of the
-  stored correction; the returned stop unsubscribes and removes the line.
+  stored correction or of the replay's ignored count
+  (`selectLoopClosuresIgnored`); the returned stop unsubscribes and removes
+  the line.
 
 ## Invariants & assumptions
 
@@ -28,7 +32,8 @@ frame time its re-placement costs.
   (a throw there would stop the other subscribers): a failed read of the
   stored correction removes the line and warns once.
 - Wired by `wire-ar-scene.ts` only with the stats overlay and the revisit
-  correction both on.
+  correction both on, and by `replay/replay-mode.ts` with the stats overlay
+  on (a replay follows the recorded corrections whatever the setting).
 
 ## Examples
 
@@ -42,10 +47,12 @@ stop();
 
 - `revisit-stats-row.test.ts`: the row follows each stored correction,
   ignores unrelated dispatches and clears on stop; the text with and
-  without a correction and with a missing jump; a store whose read throws
+  without a correction and with a missing jump; the ignored count; a store whose read throws
   neither breaks the wiring nor a notification.
 - `main.visualization-toggles-wiring.test.ts`: wired only with the revisit
   correction on, stopped on re-enter.
+- `replay/replay-revisit-correction.test.ts`: the replay row says the
+  ignored corrections and is cleared on dispose.
 
 ## Related docs
 

@@ -43,6 +43,10 @@ import { loadRecordingOptions } from '../state/recording-options';
 import { createZipFrameBlobSource } from '../storage/zip-frame-blob-source';
 import { wireFrameTileStack } from '../visualization/frame-tile-stack';
 import { wireArSpaceCorrection } from '../ar/wire-ar-space-correction';
+import { createRevisitTilePlacement } from '../ar/revisit-tile-placement';
+import { wireRevisitStatsRow } from '../ar/revisit-stats-row';
+import { loopClosuresIgnored } from '../state/replay-notes-slice';
+import { createRevisitCorrectionRegistry } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import {
   wireOccupancyStack,
   type OccupancyStackHandle,
@@ -53,6 +57,9 @@ import {
 } from 'gps-plus-slam-app-framework/visualization/perf-stats-overlay';
 
 const log = createLogger('ReplayMode');
+
+/** Action type dropped at replay start when "Ignore loop closures" is on. */
+const REVISIT_CORRECTION_ACTION_TYPE = 'gpsData/revisitCorrectionReceived';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -67,6 +74,8 @@ interface ReplayModeConfig {
   onComplete: () => void;
   /** Called when a dispatch error occurs: (message) */
   onError: (actionIndex: number, error: Error) => void;
+  /** Drop recorded `gpsData/revisitCorrectionReceived` actions at replay start. Default false. */
+  ignoreLoopClosures?: boolean;
 }
 
 /**
@@ -126,8 +135,16 @@ export async function startReplayMode(
   // current schema, and exposes a memoised final state — replay only needs
   // the migrated action list, which it forwards to the ReplayEngine.
   const recording = await loadRecording(zipData);
-  const actions: ReplayAction[] = recording.actions.map((e) => e.action);
-  log.info(`Loaded ${actions.length} actions from zip`);
+  const allActions: ReplayAction[] = recording.actions.map((e) => e.action);
+  const actions: ReplayAction[] = config.ignoreLoopClosures
+    ? allActions.filter((a) => a.type !== REVISIT_CORRECTION_ACTION_TYPE)
+    : allActions;
+  const ignoredCount = allActions.length - actions.length;
+  log.info(
+    config.ignoreLoopClosures
+      ? `Loaded ${actions.length} actions from zip (ignored ${ignoredCount} loop-closure corrections)`
+      : `Loaded ${actions.length} actions from zip`
+  );
 
   // Create store with NullStorageBackend (no persistence side effects).
   //
@@ -154,6 +171,11 @@ export async function startReplayMode(
     enableCompassRotationPrior: false,
     enableCompassWebXRConsistency: false,
   });
+
+  // The note that the corrections were dropped, so the stats row can say
+  // why the replay re-places nothing.
+  if (config.ignoreLoopClosures)
+    store.dispatch(loopClosuresIgnored(ignoredCount));
 
   // Frame tile bytes come from the zip's frames/ entries. Read before the
   // session starts, because the session wires the layers synchronously. A
@@ -358,18 +380,25 @@ function wireRecorderLayers(
 ): ReplaySessionLayers {
   const { store } = deps;
   let correction: ReturnType<typeof wireArSpaceCorrection> | null = null;
+  let revisit: ReplayRevisitRegistryWiring | null = null;
   let disposeFrameTiles: (() => void) | null = null;
   let occupancyStack: OccupancyStackHandle | null = null;
   let stats: { dispose(): void } | null = null;
   // Every layer is released even when an earlier one throws. The ref point
   // scene source goes back to the live default BEFORE the session tears the
   // replay scene down, so no visualizer can parent a marker into a disposed
-  // scene, and a later live AR session gets the default wiring back.
+  // scene, and a later live AR session gets the default wiring back. The
+  // ref point meshes are cleared first, while the source is still this
+  // scene: a kept mesh would be reused by the next replay's diff and stay in
+  // this disposed scene, so a second replay of the same recording would
+  // show no ref points.
   const releaseSteps = (): Array<() => void> => [
     () => disposeFrameTiles?.(),
     () => occupancyStack?.dispose(),
     () => stats?.dispose(),
+    () => refPointVisualizer.clearAll(),
     () => refPointVisualizer.setSceneSource(null),
+    () => revisit?.dispose(),
     () => correction?.dispose(),
   ];
 
@@ -385,26 +414,76 @@ function wireRecorderLayers(
       enabled: loadRecordingOptions().arSpaceCorrection.applyEnabled,
     });
 
+    // Revisit drift correction registry, the same re-placement as live:
+    // recorded `gpsData/revisitCorrectionReceived` actions re-place the
+    // frame tiles placed before them, and every write still reaches the
+    // AR-space correction hook so relocalizations compose on top.
+    revisit = wireReplayRevisitRegistry(
+      scene.arWorldGroup,
+      store,
+      correction.onPlaced
+    );
+
     // The replay scene OWNS its scene graph, so the scene-reading singleton
     // visualizers must be pointed at the replay references explicitly (the
     // session does this for the GPS event markers, parented under
     // markerParent).
     refPointVisualizer.setSceneSource(() => scene.scene);
 
-    disposeFrameTiles = wireReplayFrameTiles(scene, deps, correction.onPlaced);
+    disposeFrameTiles = wireReplayFrameTiles(scene, deps, revisit.onPlaced);
     occupancyStack = wireReplayOccupancy(scene, store);
-    stats = mountStatsOverlay(deps.container);
+    stats = mountStatsOverlay(deps.container, store);
   } catch (err) {
     releaseThenRethrow(err, releaseSteps());
   }
 
+  // The fused markers go to the revisit correction with their pose time, as
+  // live (wire-ar-scene.ts), so a recorded drift correction re-places them
+  // like the tiles.
+  const fusedPlaced = revisit.onPlaced;
   return {
     markerParent: correction.arContent,
+    ...(fusedPlaced ? { onFusedPlaced: fusedPlaced } : {}),
     mapOverlay: deps.mapOverlay,
     dispose(): void {
       runAllThenThrow(releaseSteps());
     },
   };
+}
+
+interface ReplayRevisitRegistryWiring {
+  readonly onPlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced'];
+  dispose(): void;
+}
+
+/**
+ * Revisit correction registry for replay: follows `gpsData/revisitCorrectionReceived`
+ * actions re-dispatched into the replay store and re-places frame tiles just as
+ * live does. Best-effort: on a wiring failure, logs a warning and falls back
+ * to `arSpacePlaced` directly.
+ */
+function wireReplayRevisitRegistry(
+  arWorldGroup: ReplaySceneHandles['arWorldGroup'],
+  store: RecorderStore,
+  arSpacePlaced: ReturnType<typeof wireArSpaceCorrection>['onPlaced']
+): ReplayRevisitRegistryWiring {
+  let registry: ReturnType<typeof createRevisitCorrectionRegistry> | null =
+    null;
+  try {
+    registry = createRevisitCorrectionRegistry({
+      group: arWorldGroup,
+      ...(arSpacePlaced ? { onPlaced: arSpacePlaced } : {}),
+    });
+    registry.attach(store);
+  } catch (err) {
+    registry?.dispose();
+    log.warn(
+      'Revisit correction registry wiring skipped; replay continues without tile drift correction',
+      err
+    );
+    return { onPlaced: arSpacePlaced, dispose: () => {} };
+  }
+  return createRevisitTilePlacement(registry, arSpacePlaced);
 }
 
 /**
@@ -482,12 +561,19 @@ function wireReplayOccupancy(
  * frame, so the measured cadence equals the replay render cadence.
  * Best-effort like the other layers.
  */
-function mountStatsOverlay(container: HTMLElement): { dispose(): void } {
+function mountStatsOverlay(
+  container: HTMLElement,
+  store: RecorderStore
+): { dispose(): void } {
   let statsOverlay: PerfStatsOverlayHandle | null = null;
   let statsRafId: number | null = null;
+  let unwireRevisitRow: (() => void) | null = null;
   try {
     if (loadRecordingOptions().visualization.statsOverlay) {
       statsOverlay = createPerfStatsOverlay(container);
+      // The live revisit row: the recorded correction the replay applied,
+      // or how many it ignored ("Ignore loop closures").
+      unwireRevisitRow = wireRevisitStatsRow(store, statsOverlay);
       const statsTick = (): void => {
         statsOverlay?.update();
         statsRafId = requestAnimationFrame(statsTick);
@@ -503,6 +589,8 @@ function mountStatsOverlay(container: HTMLElement): { dispose(): void } {
         cancelAnimationFrame(statsRafId);
         statsRafId = null;
       }
+      unwireRevisitRow?.();
+      unwireRevisitRow = null;
       statsOverlay?.dispose();
     },
   };

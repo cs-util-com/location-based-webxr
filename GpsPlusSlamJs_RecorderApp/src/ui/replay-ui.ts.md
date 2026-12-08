@@ -15,12 +15,13 @@ Pure DOM manipulation module for the replay mode UI. Bridges the HTML elements i
 
 ### Scenario & Session
 
-| Function                  | Signature                                  | Description                                                                                                           |
-| ------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `populateReplayScenarios` | `(scenarios: string[]) => void`            | Fill scenario dropdown with folder names. Auto-selects and fires `onScenarioChange` when exactly one scenario exists. |
-| `populateReplaySessions`  | `(sessions: ReplaySessionEntry[]) => void` | Fill session list with clickable entries                                                                              |
-| `enableStartReplay`       | `() => void`                               | Enable the Start Replay button, hide hint                                                                             |
-| `disableStartReplay`      | `() => void`                               | Disable the Start Replay button                                                                                       |
+| Function                      | Signature                                  | Description                                                                                                                                                 |
+| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `populateReplayScenarios`     | `(scenarios: string[]) => void`            | Fill scenario dropdown with folder names. Auto-selects and fires `onScenarioChange` when exactly one scenario exists.                                       |
+| `populateReplaySessions`      | `(sessions: ReplaySessionEntry[]) => void` | Fill session list with clickable entries                                                                                                                    |
+| `enableStartReplay`           | `() => void`                               | Enable the Start Replay button, hide hint                                                                                                                   |
+| `disableStartReplay`          | `() => void`                               | Disable the Start Replay button                                                                                                                             |
+| `isIgnoreLoopClosuresChecked` | `() => boolean`                            | Read whether the "Ignore loop closures" replay checkbox is checked (false when absent); read from the DOM at each replay start, a map-browser tour included |
 
 ### Playback Controls
 
@@ -48,7 +49,7 @@ Pure DOM manipulation module for the replay mode UI. Bridges the HTML elements i
 
 ## Required HTML Element IDs
 
-- Setup: `setup-title`, `btn-open-folder`, `btn-choose-save`, `save-status`, `permission-section`, `btn-enter-ar`, `enter-ar-hint`, `webxr-warning`, `btn-settings`, `session-notes`, `new-scenario-section`, `scenario-select`, `replay-setup`, `replay-scenario-select`, `replay-session-list`, `btn-start-replay`, `replay-hint`
+- Setup: `setup-title`, `btn-open-folder`, `btn-choose-save`, `save-status`, `permission-section`, `btn-enter-ar`, `enter-ar-hint`, `webxr-warning`, `btn-settings`, `session-notes`, `new-scenario-section`, `scenario-select`, `replay-setup`, `replay-scenario-select`, `replay-session-list`, `replay-ignore-loop-closures`, `btn-start-replay`, `replay-hint`
 - Speed presets: `.replay-live-speed[data-replay-speed]` (values: 0.1, 0.2, 0.5, 1, 2, 5, 10)
 - Playback: `replay-controls`, `controls`, `btn-replay-play-pause`, `replay-progress`, `btn-camera-toggle`, `btn-map-toggle-replay`, `btn-map-zoom-in-replay`, `btn-map-zoom-out-replay`
 - Legend: `replay-legend` (shown/hidden alongside `replay-controls`)

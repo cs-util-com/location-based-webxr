@@ -72,6 +72,7 @@ vi.mock('../ui/replay-ui', () => ({
   showReplayControls: vi.fn(),
   updatePlayPauseButton: vi.fn(),
   updateCameraModeButton: vi.fn(),
+  isIgnoreLoopClosuresChecked: vi.fn(() => false),
 }));
 
 vi.mock('../ui/hud', () => ({
@@ -552,6 +553,33 @@ describe('handleStartReplay', () => {
       expect.any(Uint8Array),
       expect.objectContaining({
         container: document.getElementById('app'),
+        ignoreLoopClosures: false,
+      })
+    );
+  });
+
+  // Why: checking "Ignore loop closures" in the replay setup must be forwarded
+  // to startReplayMode so loop-closure actions are dropped at replay start.
+  it('should forward ignoreLoopClosures when the checkbox is checked', async () => {
+    const { isIgnoreLoopClosuresChecked } = await import('../ui/replay-ui');
+    vi.mocked(isIgnoreLoopClosuresChecked).mockReturnValueOnce(true);
+
+    const session = createMockSessionEntry('test.zip');
+    const folderHandle = createMockFolderHandle();
+    vi.mocked(getReadFolderHandle).mockReturnValue(folderHandle);
+    vi.mocked(
+      folderHandle.getDirectoryHandle as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(createMockFolderHandle());
+    vi.mocked(listSessionZipsInScenario).mockResolvedValue([session]);
+
+    await handlers.handleReplayScenarioChange('S');
+    await handlers.handleReplaySessionSelect(0);
+    await handlers.handleStartReplay(1);
+
+    expect(mockStartReplayMode).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      expect.objectContaining({
+        ignoreLoopClosures: true,
       })
     );
   });

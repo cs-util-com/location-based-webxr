@@ -22,6 +22,7 @@ import {
   showReplayControls,
   updatePlayPauseButton,
   updateCameraModeButton,
+  isIgnoreLoopClosuresChecked,
 } from '../ui/replay-ui.js';
 import { showError, updateStatus } from '../ui/hud.js';
 import { showToast, TOAST_DURATION_ERROR } from '../ui/toast.js';
@@ -217,6 +218,7 @@ export function createReplayHandlers(): ReplayHandlers {
       // Initialize replay via orchestrator (R6, R7, R8)
       replayController = await startReplayMode(zipData, {
         container,
+        ignoreLoopClosures: isIgnoreLoopClosuresChecked(),
         onProgress: (current: number, total: number) => {
           updateReplayProgress(current, total);
         },

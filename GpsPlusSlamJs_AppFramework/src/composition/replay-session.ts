@@ -127,6 +127,12 @@ export interface ReplaySessionLayers {
    * relocalization). `null` or absent keeps `arWorldGroup`.
    */
   readonly markerParent?: THREE.Group | null;
+  /**
+   * Called with each new fused GPS marker and its pose time, as the live
+   * scene source's `onFusedPlaced` (for example to register it with a drift
+   * correction that re-places it). Absent: no hook.
+   */
+  readonly onFusedPlaced?: (marker: THREE.Object3D, capturedAt: number) => void;
   /** Map overlay the store-to-visuals bridge feeds (see `StoreSubscriberDeps`). */
   readonly mapOverlay?: StoreSubscriberDeps['mapOverlay'];
   /**
@@ -284,6 +290,7 @@ function wireSessionCore(
   gpsEventVisualizer.setSceneSource({
     getScene: () => scene.scene,
     getArWorldGroup: () => layers.markerParent,
+    ...(layers.onFusedPlaced ? { onFusedPlaced: layers.onFusedPlaced } : {}),
   });
 
   // Shared state→visuals bridge. Each alignment lands exactly, in the frame it
@@ -370,6 +377,7 @@ function releaseSteps(layers: WiredLayers): Array<() => void> {
 /** An app's layers with their defaults filled in. */
 interface WiredLayers {
   readonly markerParent: THREE.Group;
+  readonly onFusedPlaced: ReplaySessionLayers['onFusedPlaced'];
   readonly mapOverlay: NonNullable<StoreSubscriberDeps['mapOverlay']> | null;
   dispose(): void;
 }
@@ -384,7 +392,12 @@ function wireConsumerLayers(
   scene: ReplaySceneHandles
 ): WiredLayers {
   if (!wireLayers) {
-    return { markerParent: scene.arWorldGroup, mapOverlay: null, dispose() {} };
+    return {
+      markerParent: scene.arWorldGroup,
+      onFusedPlaced: undefined,
+      mapOverlay: null,
+      dispose() {},
+    };
   }
   let layers: ReplaySessionLayers;
   try {
@@ -394,6 +407,7 @@ function wireConsumerLayers(
   }
   return {
     markerParent: layers.markerParent ?? scene.arWorldGroup,
+    onFusedPlaced: layers.onFusedPlaced,
     mapOverlay: layers.mapOverlay ?? null,
     dispose: () => layers.dispose(),
   };
