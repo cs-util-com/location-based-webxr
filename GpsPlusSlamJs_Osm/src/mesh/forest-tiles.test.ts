@@ -352,6 +352,21 @@ describe("woods", () => {
     );
   });
 
+  it("keeps out of a tall structure the city extrudes, not one it does not", () => {
+    // Why: a mast with a height is a solid in the city, and a tile that
+    // planted in its footprint would grow trees through it; without a height
+    // the city draws nothing there, so the wood stays.
+    const inBox = (p: { x: number; y: number }) =>
+      Math.abs(p.x) < 40 && Math.abs(p.y) < 40;
+    const forest = wood(square(-150, -150, 150, 150));
+    const mast = (tags: Record<string, string>) =>
+      way({ man_made: "mast", ...tags }, square(-40, -40, 40, 40));
+    const tall = treesOf(tileOf([forest, mast({ height: "80" })]));
+    const flat = treesOf(tileOf([forest, mast({})]));
+    expect(tall.some((t) => inBox(t.p))).toBe(false);
+    expect(flat.some((t) => inBox(t.p))).toBe(true);
+  });
+
   it("keeps a road's half width plus the margin clear, at margins 0, 1 and 2 m", () => {
     const road = way({ highway: "residential", width: "6" }, [
       at(-200, 20),

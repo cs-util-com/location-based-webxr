@@ -62,15 +62,19 @@ InventedForestTree[]`: the trees an area owns, before packing (what a tile
   key), so any share of a run is a prefix that thins the wood evenly.
 - **Determinism**: features are de-duplicated by feature key and visited in
   key order; the same key and input give identical bytes in any input order.
-- **No scene frame**: building rings come from the building and
-  `building:part` features above ground (as the window builder's volumes), in
-  lat/lng, road distances are measured in a frame at the tree, the row's
+- **No scene frame**: exclusion rings come from the buildings, building
+  parts and tall structures with a height above ground (the solids the city
+  extrudes; an outline its parts fill is kept whole, where the window builder
+  keeps only the parts), in lat/lng, road distances are measured in a frame at the tree, the row's
   mapped-tree clearance too; output is in the tile's frame.
 - **Readiness**: a road clears at most `FOREST_EXCLUSION_REACH_M` around its
   centre line (half width plus margin, capped), so a tile needs exactly the
   fetch cells within that distance of its box. The box's longitudes are
   wrapped into range first: the edge tiles grow past 180 deg, where H3 would
-  find no cell.
+  find no cell. The wrap is for the fetch cells only: generation treats
+  longitude linearly, so features across the antimeridian do not reach an
+  edge tile's trees (the antimeridian is not handled, as elsewhere in the
+  package).
 - **Ground**: sampled at the stored (centimetre) position, so a re-height
   gives the value a fresh build would.
 - **Forms** (the reference forest look): conifers 4.5-7 m wide and 13-22 m
@@ -128,9 +132,11 @@ if (result.status === "ok") {
 
 - `forest-tiles.test.ts`: keys, bounds, wrap and RangeErrors; tiles around a
   point; fetch cells (cover of the grown box, a cell reached only by the
-  margin); the transform (identity in its own frame; without the x scale a
-  frame 5 km north is off by more than 10 cm); a wood at 60/ha, with a hole,
-  outside building rings, road margins 0, 1 and 2 m, leaf shares, sizes,
+  margin, the edge tiles whose grown box crosses the antimeridian); the
+  transform (identity in its own frame; without the x scale a frame 5 km
+  north is off by more than 10 cm); a wood at 60/ha, with a hole, outside
+  building and `building:part` outlines but not underground ones, outside a
+  mast with a height but not one without, road margins 0, 1 and 2 m, leaf shares, sizes,
   order, the rank prefix spread, repeats, density scaling; orchards (rotated
   grid, own spacing); rows (spacing, scale, mapped-tree clearance); ground
   heights and re-height; empty and polar tiles; readiness (missing cell,

@@ -28,6 +28,10 @@
  * building rings too), every distance is measured in a frame anchored at the
  * tile or at the tree, and the output is in the tile's own frame.
  *
+ * The antimeridian is not handled: an edge tile waits for the fetch cells
+ * across it, but generation treats longitude linearly, so features over the
+ * line do not reach its trees.
+ *
  * @see forest-tiles.ts.md
  */
 
@@ -41,6 +45,7 @@ import { FETCH_RES } from "../spatial/resolutions.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { ORCHARD_HEIGHT_M, cosmeticRank } from "./cosmetic-trees.js";
+import { isTallStructure, tallStructureHeightM } from "./tall-structures.js";
 import { ENU_METRES_PER_DEG_LAT, enuFrameAt, type EnuFrame } from "./enu.js";
 import {
   forestTreeCount,
@@ -574,12 +579,17 @@ function grownBox(frame: EnuFrame, box: Bbox, growM: number): Bbox {
 }
 
 /**
- * The outer rings of every building and building part above ground, in
- * `frame`: the outlines the window builder's volumes keep out of its woods.
+ * The outer rings of every building, building part and tall structure with a
+ * height (a mast, a chimney) above ground, in `frame`: the solids the city
+ * extrudes. Unlike the window builder's volumes, an outline its parts fill is
+ * kept whole (the parts cover most of it anyway).
  */
 function buildingRings(all: readonly OsmFeature[], frame: EnuFrame) {
   const above = (f: OsmFeature) =>
-    (isBuilding(f) || isBuildingPart(f)) && !isBelowSurface(f);
+    (isBuilding(f) ||
+      isBuildingPart(f) ||
+      (isTallStructure(f) && tallStructureHeightM(f) !== undefined)) &&
+    !isBelowSurface(f);
   return all.filter(above).flatMap((f) => {
     const geometry = toGeometry(f);
     if (!geometry.ok) return [];
