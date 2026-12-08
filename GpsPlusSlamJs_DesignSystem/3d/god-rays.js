@@ -18,8 +18,7 @@
  */
 
 /**
- * The shipped look (see the results record, 2026-09-28 lookdev god rays,
- * for the sweeps behind each value).
+ * The shipped look, each value picked from a sweep.
  *
  * - `samples`: taps along each ray (the grain; the brightness is
  *   normalised, see `rayWeights`).
@@ -456,7 +455,7 @@ function godRaysPassClass({ THREE, Pass, FullScreenQuad }) {
  * passes swap an ODD number of times a frame throws, with the pass left
  * off: three keeps its read and write buffers across frames, so the
  * RenderPass would draw into renderTarget2 only every other frame and the
- * mask would read a cleared depth in between (review 2026-09-29 A1).
+ * mask would read a cleared depth in between.
  */
 export function createGodRays({
   THREE,

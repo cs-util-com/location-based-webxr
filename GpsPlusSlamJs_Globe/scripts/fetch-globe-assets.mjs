@@ -1,21 +1,18 @@
-// Fetches the globe's imagery into assets/ (globe plan 2026-09-26-0539
-// §7.4; owner decision DEC-PRG-12: about 2 MB of NASA imagery committed;
-// round-2 plan 2026-09-26-2055 DEC-FB2-4 added level 4; round-4 plan
-// 2026-09-28-2105 DEC-GL4-3 level 5).
-// Run by hand, never in CI: `node scripts/fetch-globe-assets.mjs [--force]`.
+// Fetches the globe's imagery into assets/ (about 2 MB of NASA imagery,
+// committed, down to level 5). Run by hand, never in CI:
+// `node scripts/fetch-globe-assets.mjs [--force]`.
 //
-// Round 4 (plan 2026-09-28-2105 DEC-GL4-3/6/9/10): everything is WebP,
-// encoded ONCE from a lossless source (GIBS's PNG renders, the cloud map's
-// TIFF), never by re-encoding a JPEG. Each imagery tile's ALPHA is the MODIS
-// water mask cut to the same tile, kept only where the imagery shows dark
-// sea (src/water-alpha.ts; land opaque, water transparent, the colour under
-// it kept; the alpha is lossless), so the glint follows the imagery's own
-// coastline at the imagery's resolution. GIBS cuts and reprojects every
-// tile server-side; every download is checked by its header (type and size)
-// and every written file again. The downloads are kept in .fetch-cache/
-// (gitignored), so a re-encode needs no network. Idempotent: existing files
-// are kept unless --force. Writes assets/PROVENANCE.md with every source,
-// its licence and the counts.
+// Everything is WebP, encoded ONCE from a lossless source (GIBS's PNG
+// renders, the cloud map's TIFF), never by re-encoding a JPEG. Each imagery
+// tile's ALPHA is the MODIS water mask cut to the same tile, kept only where
+// the imagery shows dark sea (src/water-alpha.ts; land opaque, water
+// transparent, the colour under it kept; the alpha is lossless), so the
+// glint follows the imagery's own coastline at the imagery's resolution.
+// GIBS cuts and reprojects every tile server-side; every download is checked
+// by its header (type and size) and every written file again. The downloads
+// are kept in .fetch-cache/ (gitignored), so a re-encode needs no network.
+// Idempotent: existing files are kept unless --force. Writes
+// assets/PROVENANCE.md with every source, its licence and the counts.
 //
 // @see fetch-globe-assets.mjs.md
 
@@ -52,19 +49,18 @@ const CONCURRENCY = 4;
 const RETRIES = 3;
 const TILE = 256;
 /**
- * The WebP quality of the imagery tiles and the two global maps (round-4
- * plan DEC-GL4-3/10): chosen from a sweep of 55-80 against GIBS's lossless
- * PNG renders, bytes against a difference metric, under the 10 MB budget
- * (DEC-GL4-9); the round-4 results record has the table. The tiles' alpha
- * (the water mask) is always lossless.
+ * The WebP quality of the imagery tiles and the two global maps: chosen
+ * from a sweep of 55-80 against GIBS's lossless PNG renders, bytes against
+ * a difference metric, under the 10 MB budget. The tiles' alpha (the
+ * water mask) is always lossless.
  */
 const WEBP_QUALITY = 75;
 /**
- * How far in from each edge the cloud map's date-line seam is eased (round-3
- * plan 2026-10-08-2345 §16), columns of the 8,192 map (about 78 km at the
- * equator). Swept 8, 16 and 32: each closes the wrap (the encoded pieces'
- * wrap about 4.2 mean, 27-30 largest, against 6.4 and 100 typical) and
- * none adds a jump past the source's own inside its band.
+ * How far in from each edge the cloud map's date-line seam is eased, in
+ * columns of the 8,192 map (about 78 km at the equator). Swept 8, 16 and
+ * 32: each closes the wrap (the encoded pieces' wrap about 4.2 mean,
+ * 27-30 largest, against 6.4 and 100 typical) and none adds a jump past
+ * the source's own inside its band.
  */
 const SEAM_COLUMNS = 16;
 /** The clouds' preview, shown until the full map is in (DEC-R3-15). */
@@ -132,12 +128,12 @@ const jobs = [
 ];
 
 /**
- * The clouds (round-3 plan 2026-10-08-2345 §18, DEC-R3-13..15; the owner:
- * "pixelated already at 3,000 km"): NASA's 8192 x 4096 release at full
- * resolution, its date-line seam eased (`SEAM_COLUMNS`), cut into the
- * registry's four 4096 x 2048 pieces (each under the repo's 2 MiB file
- * ceiling), and a 1024 x 512 preview resampled (Lanczos) from the same
- * eased map. One download makes five files, so it is not a `jobs` entry.
+ * The clouds (a coarser map looks "pixelated already at 3,000 km"):
+ * NASA's 8192 x 4096 release at full resolution, its date-line seam
+ * eased (`SEAM_COLUMNS`), cut into the registry's four 4096 x 2048
+ * pieces (each under the repo's 2 MiB file ceiling), and a 1024 x 512
+ * preview resampled (Lanczos) from the same eased map. One download
+ * makes five files, so it is not a `jobs` entry.
  */
 const CLOUDS = globeSource("clouds");
 const cloudJob = {
@@ -386,11 +382,9 @@ writeFileSync(
   join(ASSETS, "PROVENANCE.md"),
   `# Globe imagery provenance
 
-Written by \`scripts/fetch-globe-assets.mjs\` (globe plan 2026-09-26-0539
-§7.4). Fetched: ${fetchedOn}. All sources are NASA, public domain; the
+Written by \`scripts/fetch-globe-assets.mjs\`. Fetched: ${fetchedOn}. All sources are NASA, public domain; the
 globe's credits line names each. Every file is WebP at quality
-${WEBP_QUALITY}, encoded once from a lossless source (round-4 plan
-2026-09-28-2105 DEC-GL4-10).
+${WEBP_QUALITY}, encoded once from a lossless source.
 
 - \`blue-marble-4326/{z}/{x}/{y}.webp\`: NASA Earth Observatory, Blue Marble:
   Next Generation, via NASA GIBS (WMS \`BlueMarble_NextGeneration\` as PNG,

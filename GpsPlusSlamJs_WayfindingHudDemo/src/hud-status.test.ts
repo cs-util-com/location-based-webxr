@@ -146,8 +146,8 @@ describe("formatHudStatus", () => {
 });
 
 describe("the entrance readout", () => {
-  // Why these tests matter: the readout is the owner's on-device cost
-  // number (the HUD diamond entrance plan, M4) — the one place a Quest
+  // Why these tests matter: the readout is the on-device cost
+  // number, the one place a Quest
   // frame's redraw cost becomes visible. The per-frame trio appears only
   // while an entrance runs; the accumulated pair STAYS once one has run (it
   // is read after the entrance); both carry the stats verbatim.
@@ -171,7 +171,7 @@ describe("the entrance readout", () => {
 
   it("prints the per-frame trio while an entrance animates or redrew, keeps the accumulated pair once settled, and nothing if none ever ran", () => {
     // The accumulated total and the peak are what clear the browser clock's
-    // 100 µs floor on a desktop (owner decision, 2026-09-06).
+    // 100 µs floor on a desktop.
     const summary = summarizeHudScene(children, at, targets, {
       redraws: 2,
       drawMs: 0.0412,
@@ -184,7 +184,7 @@ describe("the entrance readout", () => {
         " · entrance 1 animating · 2 redraws · 0.04 ms · last entrance 0.61 ms · peak 0.09 ms",
     );
     // Settled: the per-frame trio goes quiet, the accumulated pair STAYS —
-    // it is the number read on the headset after the entrance (PR #423).
+    // it is the number read on the headset after the entrance.
     const settled = summarizeHudScene(children, at, targets, {
       redraws: 0,
       drawMs: 0,

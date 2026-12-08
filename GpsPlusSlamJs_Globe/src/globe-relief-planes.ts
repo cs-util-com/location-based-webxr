@@ -1,13 +1,13 @@
 /**
- * The relief's part of the camera's clip planes (F2 plan F2a, M4), moved
- * out of the globe lab: the drawn ground at the camera's ground point and
- * on a ring of eight points as far out as the camera stands above that
- * ground (ground farther out is farther than the ground below anyway), the
- * distance to the nearest of them (`reliefClearanceM`: a ridge beside the
- * camera counts its horizontal distance however high it stands), and the
- * highest real peak times the relief's exaggeration. The first rule, the
- * height above the HIGHEST ground nearby, floored the near plane at 1 m
- * under a ridge (F2a's browser run, 2026-10-05).
+ * The relief's part of the camera's clip planes, moved out of the globe
+ * lab: the drawn ground at the camera's ground point and on a ring of
+ * eight points as far out as the camera stands above that ground (ground
+ * farther out is farther than the ground below anyway), the distance to
+ * the nearest of them (`reliefClearanceM`: a ridge beside the camera
+ * counts its horizontal distance however high it stands), and the highest
+ * real peak times the relief's exaggeration. The first rule, the height
+ * above the HIGHEST ground nearby, floored the near plane at 1 m under a
+ * ridge (F2a's browser run, 2026-10-05).
  *
  * @see globe-relief-planes.ts.md
  */

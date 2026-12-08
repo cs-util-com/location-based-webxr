@@ -2,13 +2,11 @@
 
 ## Purpose
 
-The pure half of the AR sun shadow prototype (plan
-the ar sun shadow prototype plan,
-M1). It decides where the shadow-casting sun light goes and its orthographic
-shadow camera, when the shadow map must be re-rendered (the phone's cost
-lives there), how dark the shadow is drawn over the camera image, and below
-which sun it is off. No three.js; the three.js part and the OsmDemo AR wiring
-are the plan's M2 and M3.
+The pure half of the AR sun shadow prototype. It decides where the
+shadow-casting sun light goes and its orthographic shadow camera, when the
+shadow map must be re-rendered (the phone's cost lives there), how dark the
+shadow is drawn over the camera image, and below which sun it is off. No
+three.js; the three.js part is `sun-shadow.ts`, which OsmDemo AR wires up.
 
 ## Public API
 
@@ -51,9 +49,9 @@ are the plan's M2 and M3.
 
 ## Invariants & assumptions
 
-- **Frame-agnostic, y up** (plan review finding 12). Each call site converts
-  its own sun direction: NUE in AR (the framework's `sunDirectionNue` feeds
-  in as is, tested), and x east / −z north on the look-dev page.
+- **Frame-agnostic, y up**. Each call site converts its own sun direction: NUE
+  in AR (the framework's `sunDirectionNue` feeds in as is, tested), and x east /
+  −z north on the look-dev page.
 - **The camera is three.js's own.** The pose was checked by building a real
   `DirectionalLight` and projecting points through `shadow.matrix`.
   - Every point within R of the centre is inside the map: a sphere, not the

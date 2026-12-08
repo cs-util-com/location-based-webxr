@@ -1,7 +1,5 @@
 /**
- * Tests for the terrain lab's place, field and hash parameters (terrain plan
- * 2026-09-27-0605 §4 "The control plate and the hash", DEC-TR-3/4, §9
- * findings 9, 14 and 20).
+ * Tests for the terrain lab's place, field and hash parameters.
  *
  * Why this file matters: the hash is the lab's one state, so a link the
  * owner sends reproduces a view. A malformed or out-of-range value must read
@@ -31,7 +29,7 @@ import { SKY_FILL } from "./terrain-sun.js";
 import { TERRAIN_STYLES } from "./terrain-styles.js";
 
 describe("the Appalachians place", () => {
-  // DEC-TR-3 and plan §9 finding 8: the Blue Ridge, a 256 km region at z8.
+  // The Blue Ridge, a 256 km region at z8.
   it("is a 256 km square over the Blue Ridge at z8", () => {
     const p = TERRAIN_PLACES.appalachians;
     assert.deepEqual(p.centre, { lat: 37.9, lng: -79.2 });
@@ -41,7 +39,7 @@ describe("the Appalachians place", () => {
 });
 
 describe("the Alps place", () => {
-  // DEC-TR-3 and plan §5 T2 (style B's snow is checked on the Alps): the
+  // Style B's snow is checked on the Alps: the
   // same 256 km square at z8, centred on z8 tile 134/90 so the region and
   // its padding fit in 3 x 3 tiles (the pipeline test checks the set).
   it("is a 256 km square over the central Alps at z8", () => {
@@ -81,7 +79,7 @@ describe("placeFor and the GPS place", () => {
     assert.equal(placeFor(GPS_PLACE, { lat: Number.NaN, lng: 1 }), null);
     assert.equal(placeFor("moon", null), null);
   });
-  // Plan §9 finding 20: the hash says place=gps, never coordinates.
+  // The hash says place=gps, never coordinates.
   it("reads place=gps from the hash without a note", () => {
     const p = readTerrainParams("place=gps");
     assert.equal(p.place, "gps");
@@ -100,7 +98,7 @@ describe("fieldSpec", () => {
     assert.equal((spec.extentM * 2) / (spec.side - 1), FIELD.spacingM);
   });
 
-  // Plan §9 finding 14: the padding ring is at least the sky-view search
+  // The padding ring is at least the sky-view search
   // radius, or the march reads past the data and the region's edge darkens.
   // The march is FIELD.svfSteps, the one value the lab runs: the hash sets
   // the directions only (32 steps would need 16 km of padding).
@@ -198,10 +196,10 @@ describe("readTerrainParams", () => {
     assert.equal(readTerrainParams("place=germany").place, "germany");
   });
 
-  // DEC-GL5-5 (globe round-5 plan 2026-10-01-0945 §8): the owner's look
+  // The tuned look
   // values, shadow 0.8, slope gain 1.6 and exaggeration 3, are the lab's
-  // defaults for EVERY style, so every style opens as the owner tuned it.
-  it("opens every style at the owner's look values (DEC-GL5-5)", () => {
+  // defaults for EVERY style, so every style opens as it was tuned.
+  it("opens every style at the tuned look values", () => {
     assert.deepEqual(LOOK_DEFAULTS, { shadow: 0.8, shade: 1.6, exag: 3 });
     for (const id of Object.keys(TERRAIN_STYLES)) {
       const p = readTerrainParams(`style=${id}`);
@@ -225,7 +223,7 @@ describe("readTerrainParams", () => {
     );
   });
 
-  // Review 2026-10-01-1650 nit: the relief's sun follows the globe lab's
+  // The relief's sun follows the globe lab's
   // `sunIntensity` key (same name, range and default), so a link tuned
   // there lights both alike.
   it("reads the globe lab's sunIntensity key, default the globe's 5", () => {
@@ -237,7 +235,7 @@ describe("readTerrainParams", () => {
     );
   });
 
-  // Review 2026-10-01-1650 M1: a measurement read from pixels must not
+  // A measurement read from pixels must not
   // change with the viewer's screen, so `dpr` pins the drawing buffer's
   // pixel ratio; with no key the device's applies, capped at 2.
   it("pins the pixel ratio with dpr, else follows the device capped at 2", () => {
@@ -251,7 +249,7 @@ describe("readTerrainParams", () => {
     assert.equal(pixelRatioFor(0, 0), 1);
   });
 
-  // Globe round-5 §3.3: the sun is a choice beside the map lights. Each
+  // The sun is a choice beside the map lights. Each
   // style has its own default (the map styles keep their lights, so every
   // committed view is unchanged); a `light` key overrides it for any style.
   it("uses the style's own light unless the hash sets one", () => {
@@ -272,7 +270,7 @@ describe("readTerrainParams", () => {
     assert.equal(STYLE_LIGHT["globe-classes"], 1);
   });
 
-  // Globe round-5 §3.3: the imagery is fetched for the far field and for
+  // The imagery is fetched for the far field and for
   // every style coloured from it, and for nothing else.
   it("loads the globe's imagery for the far field and the imagery styles only", () => {
     assert.equal(readTerrainParams("").imageryOn, false);
@@ -319,7 +317,7 @@ describe("readTerrainParams", () => {
     assert.equal(readTerrainParams("detail=1.5").detail, 0.5);
   });
 
-  // Plan §9 finding 11: the far field is off by default (style A matches
+  // The far field is off by default (style A matches
   // the screenshots), style C is "far field on", any style can switch it.
   it("turns the far field on for style C or far=1 only", () => {
     assert.equal(readTerrainParams("").farOn, false);

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Clicking the teal dot-person (via the §2 plumbing) makes it do a quick
+Clicking the teal dot-person (via `egg-picker.ts`) makes it do a quick
 two-beat hop — crouch → jump with a flip-suggesting yaw spin → settle
 bounce (~700 ms) — tying to the "jump-and-run parkour" copy line.
 

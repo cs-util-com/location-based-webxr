@@ -1,5 +1,5 @@
 /**
- * The look-dev page's stand-in world (plan 2026-09-23-0048, DEC-SKY-7): the
+ * The look-dev page's stand-in world: the
  * four things a sky has to be judged against.
  *
  * - A CITY BLOCK of extruded buildings, like the demos' OSM output: this is
@@ -95,7 +95,7 @@ function cityBlock() {
 }
 
 /**
- * The dense city's lot pitches (programme plan 2026-09-26-0539, W1 M3): the
+ * The dense city's lot pitches: the
  * block's own 42 m, and two denser grids for the performance sweep. The fill
  * is allocated per pitch, so the count a hash names always fits.
  */
@@ -110,7 +110,7 @@ const DENSE_OUTER_M = 2350;
  * DENSE_OUTER_M, ordered by radius, as InstancedMeshes, one per material:
  *
  * - by default two, concrete (a per-building colour) and glass towers;
- * - with `materials` (round-3 plan 2026-09-27-0532, DEC-FB3-3), one per
+ * - with `materials`, one per
  *   given material, each lot wearing one of them by its seed (towers stay
  *   taller, in the lot's material).
  *
@@ -122,7 +122,7 @@ const DENSE_OUTER_M = 2350;
  * THE BOUNDS ARE MEASURED ONCE, AT THE FULL ALLOCATION, and never again: an
  * InstancedMesh computes its bounding sphere over `count` instances the first
  * time it is culled and then keeps it, so a sphere measured at a small count
- * would cull the whole fill in any view that misses the centre (W1 plan §4).
+ * would cull the whole fill in any view that misses the centre.
  */
 export function denseCity(pitch = DENSE_PITCHES[0], { materials = null } = {}) {
   const lots = [];
@@ -267,8 +267,8 @@ function ridges() {
 }
 
 /**
- * The height the pond (and the page's material catalog) float at (owner
- * feedback 2026-09-26, W1 plan M4): above the city, so a ring full of
+ * The height the pond (and the page's material catalog) float at: above
+ * the city, so a ring full of
  * buildings never hides them, and below the scene-top bound the atmosphere
  * tests hold.
  */
@@ -279,8 +279,8 @@ export const POND = { x: 120, z: -40, rx: 110, rz: 70 };
 function lake() {
   const mesh = new THREE.Mesh(
     new THREE.CircleGeometry(1, 64),
-    // A placeholder the page replaces with the framework's WaterSurface
-    // (plan M4); kept dark and glossy so the scene still reads without it.
+    // A placeholder the page replaces with the framework's WaterSurface;
+    // kept dark and glossy so the scene still reads without it.
     new THREE.MeshStandardMaterial({ color: 0x1d3b4a, roughness: 0.06 }),
   );
   mesh.rotation.x = -Math.PI / 2;
@@ -292,7 +292,7 @@ function lake() {
 
 /**
  * A shallow closed basin under the floating pond: from below it reads as a
- * slab, not as the back face of a sky mirror (W1 plan §4). Its top sits just
+ * slab, not as the back face of a sky mirror. Its top sits just
  * under the water.
  */
 function basin() {
@@ -341,7 +341,7 @@ function markers() {
  * buildings in some modes, sprite labels, route lines). The haze patches
  * every fog-capable family, and a shader compile error in any of them only
  * logs, so each family must be drawn here where the smoke's console check
- * can see it (M2 review, finding 6).
+ * can see it.
  */
 function materialFamilies() {
   const group = new THREE.Group();

@@ -1,7 +1,7 @@
 /**
  * The worker view (`/w/`, serve-routes.mjs) in a real browser worker.
  *
- * WHY (globe city plan 2026-10-05-0040 §12.4 R1): the globe's city is built
+ * WHY: the globe's city is built
  * in a worker from the Osm library, whose modules import `h3-js` by its bare
  * name. Import maps do not apply inside a worker, so through the plain route
  * the library cannot load there at all; the unit tests prove the rewrite as

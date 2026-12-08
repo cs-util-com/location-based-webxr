@@ -279,11 +279,11 @@ describe("GatedOsmOverlay", () => {
     vi.restoreAllMocks();
   });
 
-  // Why (G1 review L6): a fetch waiting for the ceiling with a signal that
-  // was aborted before the wait began must give up at once (the abort
-  // event had already fired, so a listener added then never ran and the
-  // wait ran its full minute), and a finished wait must not leave its
-  // listener on the tile's signal.
+  // Why: a fetch waiting for the ceiling with a signal that was aborted
+  // before the wait began must give up at once (the abort event had
+  // already fired, so a listener added then never ran and the wait ran
+  // its full minute), and a finished wait must not leave its listener
+  // on the tile's signal.
   it("gives up a ceiling wait at once for an aborted signal, and cleans up its listener", async () => {
     let t = 0;
     const overlay = new GatedOsmOverlay({
@@ -494,11 +494,11 @@ describe("createGlobeOsmOverlay's gain", () => {
 });
 
 describe("createGlobeOsmOverlay's update", () => {
-  // Why (G1 review L2): the hysteresis and the ramp must be what the
-  // frame loop runs, not only what the helpers compute: a camera hovering
-  // at 190 m keeps the state it had, and the shader switch ramps over
-  // 0.3 s instead of jumping. Driven through the factory with a fake of
-  // the relief's tiles (the plugin is never initialised in Node).
+  // Why: the hysteresis and the ramp must be what the frame loop runs,
+  // not only what the helpers compute: a camera hovering at 190 m keeps
+  // the state it had, and the shader switch ramps over 0.3 s instead of
+  // jumping. Driven through the factory with a fake of the relief's tiles
+  // (the plugin is never initialised in Node).
   it("holds its state in the band and ramps the shader switch", () => {
     const osm = createGlobeOsmOverlay({
       url: TEMPLATE,

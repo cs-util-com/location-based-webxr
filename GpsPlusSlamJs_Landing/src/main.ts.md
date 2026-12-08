@@ -46,9 +46,9 @@ None (side-effect entry module loaded by `index.html`).
   scroller to the chapter's measured top (smooth in scroll mode,
   instant under reduced motion).
 - "Jump to the demos" (R17b) targets the CTA chapter's measured top via
-  the same metrics (round-10 R10-2) — scrolling to `scrollHeight`
+  the same metrics - scrolling to `scrollHeight`
   overshot into the FAQ once it existed below the demos hub.
-- Easter-egg click glue (catalog §2, scroll mode ONLY — reduced motion
+- Easter-egg click glue (scroll mode ONLY - reduced motion
   keeps eggs static): pointerdown/up on the scroller, drag-filtered via
   `isGenuineClick`, skipped on interactive elements and copy panels,
   forwarded to `scene.clickAt` as NDC; egg feedback surfaces through
@@ -64,6 +64,6 @@ No unit tests (thin impure glue; all logic lives in the imported tested
 modules). The Playwright smoke suite (`playwright-tests/scroll-story.spec.js`)
 exercises this wiring end-to-end in a real browser: boot + chapter
 activation without console errors, canvas-or-floor, navigation, theme
-persistence, reduced motion. The remaining coverage is the manual pass per
-the plan's verification section: desktop Chrome/Firefox, Android phone,
+persistence, reduced motion. The remaining coverage is a manual pass:
+desktop Chrome/Firefox, Android phone,
 both themes, no-WebGL (WebGL disabled via browser flag).

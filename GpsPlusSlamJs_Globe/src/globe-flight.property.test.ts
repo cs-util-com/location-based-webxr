@@ -1,13 +1,13 @@
 /**
  * Why this test matters: the relief's exaggeration law decides how high
  * every mountain is drawn, and the clearance, the clip planes and the cloud
- * shell's height all read it. With the third band (city plan 2026-10-05-0040
- * K1) it rises from 1 to the near value on the way down from orbit and then
- * eases to the ground value near the ground. The properties, for any near
- * and ground values the lab accepts: E stays between 1 and the near value;
- * below the band it IS the ground value; above it the law is the default
- * one; and inside the band it never rises as the camera descends, so the
- * mountains shrink smoothly and never pump.
+ * shell's height all read it. With the third band it rises from 1 to the
+ * near value on the way down from orbit and then eases to the ground value
+ * near the ground. The properties, for any near and ground values the lab
+ * accepts: E stays between 1 and the near value; below the band it IS the
+ * ground value; above it the law is the default one; and inside the band
+ * it never rises as the camera descends, so the mountains shrink smoothly
+ * and never pump.
  */
 
 import fc from "fast-check";

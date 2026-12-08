@@ -1,8 +1,8 @@
 /**
- * The camera's controls (globe plan §7.5), moved out of the globe lab: the
- * library's `GlobeControls` on the canvas, with the clip planes fitted from
- * the drawn ground (F2 plan F2a, M4) or, in first person, from the nearest
- * item (G1 5). The camera has ONE owner at a time:
+ * The camera's controls, moved out of the globe lab: the library's
+ * `GlobeControls` on the canvas, with the clip planes fitted from the drawn
+ * ground or, in first person, from the nearest item. The camera has
+ * ONE owner at a time:
  * - the intro (spin, turn, hold) while it drives: it sets the pose, then
  *   `followIntro` fits the planes and keeps the controls' up direction in
  *   step, so the press that takes the camera finds the Earth under it;

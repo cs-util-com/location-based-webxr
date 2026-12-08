@@ -36,7 +36,7 @@ function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
 
 function main(): void {
   // Every slider on the page: a vertical swipe that starts on one scrolls the
-  // panel instead of editing it (2026-07-27 recorder field feedback, the same
+  // panel instead of editing it (first seen in the recorder, the same
   // bug class; generalised to every demo page 2026-09-30).
   guardSlidersIn(document);
   const app = requireEl("app");
@@ -64,16 +64,16 @@ function main(): void {
   document.addEventListener("visibilitychange", () =>
     pageVisibility.observe(document.visibilityState),
   );
-  // The Shadows switch (round-2 plan M1), shared by AR and the replay.
+  // The Shadows switch, shared by AR and the replay.
   const shadowToggle = requireEl<HTMLInputElement>("shadows-toggle");
-  // AR shadows from the thrown balls, on unless `?shadows=0` (W4 plan §11).
+  // AR shadows from the thrown balls, on unless `?shadows=0`.
   const shadows = shadowsEnabledFromSearch(window.location.search);
-  // The shadow pixel e2e's hook (round-2 plan M1); off in normal use.
+  // The shadow pixel e2e's hook; off in normal use.
   const shadowProbe =
     new URLSearchParams(window.location.search).get("shadowProbe") === "1";
   const replayControls = requireEl("replay-controls");
 
-  // Always-on FPS / memory panel (user feedback #4): mounted into the dom-overlay
+  // Always-on FPS / memory panel: mounted into the dom-overlay
   // layer so it composites over both the desktop scene and the AR camera feed. It
   // is driven per-frame from whichever loop is active (desktop rAF / AR XR frame).
   const perfStats = createPerfStatsOverlay(overlay);
@@ -138,7 +138,7 @@ function main(): void {
   };
 
   // Tear down the previous replay before a new one so a reload can never stack
-  // orphaned rAF loops / physics worlds / WebGL contexts (PR #197 review). Both
+  // orphaned rAF loops / physics worlds / WebGL contexts. Both
   // teardowns are idempotent, so this is safe with no active replay.
   const disposePreviousReplay = (): void => {
     disposeReplayPhysics?.();

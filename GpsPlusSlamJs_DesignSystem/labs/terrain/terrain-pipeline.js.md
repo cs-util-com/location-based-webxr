@@ -1,7 +1,6 @@
 # terrain-pipeline.js: decoded tiles to the metric grid
 
-- Purpose: the terrain lab's data chain (terrain plan 2026-09-27-0605 §4
-  "Data", §9 finding 5): stitch the decoded Terrarium tiles
+- Purpose: the terrain lab's data chain: stitch the decoded Terrarium tiles
   (`terrain-mosaic.js`), resample them onto the ENU grid with OsmDemo's
   `buildHeightfieldData`, make the grid datum-relative with OsmDemo's
   `terrainTextureFrom`, and mark the posts that had no data.
@@ -33,12 +32,11 @@ terrainTextureFrom }`, injected: the worker passes the served modules
       east or west of its true place; nothing is off along the centre row;
     - north-south: 111 320 m per degree against the WGS84 meridian's
       110 995 m at 37.9° N, 0.29 % too long, 375 m at the region's edge;
-    - the Earth's curvature is ignored too (a 256 km square sags 1.3 km,
-      plan §4).
+    - the Earth's curvature is ignored too (a 256 km square sags 1.3 km).
     - For the lab these are invisible; for a blend with imagery sampled on
       the ellipsoid (style C), a feature near a corner can be misregistered
       by about 2 km: a fifth of a Blue Marble level-3 pixel (about 10 km,
-      research §3, unverified) and about half a level-4 one. Compare against the imagery's pixel before
+      unverified) and about half a level-4 one. Compare against the imagery's pixel before
       choosing C's tolerance.
 - Tests: `terrain-pipeline.test.mjs` runs the real modules (TypeScript
   loaded through a resolve hook that maps `./x.js` to `./x.ts`) on synthetic

@@ -1,8 +1,8 @@
 # terrain-camera.js: poses, presets and the fly-in
 
 - Purpose: the terrain lab's camera as altitude, tilt and heading around the
-  region's centre (terrain plan 2026-09-27-0605 §4 "Camera presets", §9
-  finding 10). Altitude, because the auto exaggeration reads it.
+  region's centre, with its presets and scripted fly-in. Altitude, because
+  the auto exaggeration reads it.
 - Public API:
   - `CAMERA_PRESETS`: `top` (580 km up, straight down: W = 250 km),
     `oblique` (170 km, 60°: the diorama framing), `low` (20 km, 70°).
@@ -16,8 +16,8 @@
     altitude geometric, tilt linear, heading the short way round.
   - `flyInPoseAtAltitude(altitudeM)`: the same path's pose where it passes
     an altitude (progress log-even), beyond its ends the end's tilt and
-    heading at that altitude: the comparison page's captures (globe
-    round-5 §3.3). RangeError for a non-positive altitude.
+    heading at that altitude, for the comparison page's captures.
+    RangeError for a non-positive altitude.
   - `poseHashValues(pose)` -> `{ alt, tilt, head }`: the pose at the
     hash's resolution (whole metres, 0.01°; heading in [0, 360)).
   - `SETTLE` `{ angleDeg: 0.005, altitudeShare: 1e-4 }` and
@@ -53,8 +53,7 @@
     - Why frames: three damps per UPDATE, so the settle is a number of
       frames, and its wall time is that number times the machine's frame
       cost. The drag smoke asserts this bound instead of a wall-clock wait,
-      which failed on CI once the lab's frames grew (findings
-      2026-10-03-2254 #3).
+      which failed on CI once the lab's frames grew.
     - Worked example: the smoke's 60 x 12 px drag at the oblique preset's
       60° turns 30° of heading and 6° of tilt on a 720 px canvas; the bound
       is 113 frames (heading-dominated; 116 at 600 px, 105 at 1080 px).

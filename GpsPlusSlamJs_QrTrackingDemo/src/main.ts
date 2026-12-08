@@ -16,7 +16,7 @@
  * `hud-view`, `demo-store`, `demo-controller`); the axis+cube overlay is the
  * shared framework `ar/qr/qr-debug-view` (same view the Recorder renders). This
  * file is verified manually via `pnpm dev` on an AR
- * device (the §5 on-device gate) and through the faked Playwright e2e.
+ * device and through the faked Playwright e2e.
  */
 
 import {
@@ -64,14 +64,13 @@ import {
 } from "./debug-log.js";
 
 /**
- * Detection cadence (ms between captures) — ~8 Hz, within the plan §9 5–10 Hz
- * target. NOT per-frame: a phone renders ~30–60 fps and blitting + detecting
- * every frame would waste CPU/GPU/battery. This is the SINGLE cadence knob — it
- * drives the framework `CameraFrameSource` (the one throttle, Option A); the
- * controller then detects every delivered frame (`minIntervalMs: 0`).
- * `?interval=<ms>` overrides it for field measurements (QR near-frontal pose
- * plan, M1); the default and the bounds are the framework's, shared with the
- * Recorder.
+ * Detection cadence (ms between captures): ~8 Hz, within a 5–10 Hz target. NOT
+ * per-frame: a phone renders ~30–60 fps and blitting + detecting every frame
+ * would waste CPU/GPU/battery. This is the SINGLE cadence knob: it drives the
+ * framework `CameraFrameSource` (the one throttle, Option A); the controller
+ * then detects every delivered frame (`minIntervalMs: 0`). `?interval=<ms>`
+ * overrides it for field measurements; the default and the bounds are the
+ * framework's, shared with the Recorder.
  */
 const DETECT_INTERVAL_MS =
   parseIntervalParam(location.search) ?? DEFAULT_QR_CAPTURE_INTERVAL_MS;
@@ -103,10 +102,10 @@ const dom = {
 
 let store: QrDemoStore | null = null;
 /**
- * The fused QR pose per payload (M3b b5); one per page, trackers per code.
- * With `?qrperf`, each NEW evaluation's cost is timed (plan §30): the HUD's
- * render evaluates first, so a stopwatch around a later read would time a
- * cache hit.
+ * The fused QR pose per payload; one per page, trackers per code. With
+ * `?qrperf`, each NEW evaluation's cost is timed: the HUD's render
+ * evaluates first, so a stopwatch around a later read would time a cache
+ * hit.
  */
 const fusedPose = createFusedQrPoseSource({
   entriesOf: (text) =>
@@ -118,7 +117,7 @@ let perf: MountedQrPerf | null = null;
 let view: QrDebugView | null = null;
 /**
  * The active code's last ~2 s of positions, drawn in its motion mode's
- * colour (plan §26); cleared on a restart or another code.
+ * colour; cleared on a restart or another code.
  */
 const trail = createMotionTrail();
 let trailView: MotionTrailView | null = null;
@@ -211,16 +210,16 @@ async function startAr(): Promise<void> {
 
   view = createQrDebugView(group);
   trailView = createMotionTrailView(group);
-  // `?qrperf` (plan 2026-09-23 M2): opt-in stage timings; null when off, and
-  // then every hook below is exactly the un-instrumented pipeline.
+  // `?qrperf`: opt-in stage timings; null when off, and then every hook
+  // below is exactly the un-instrumented pipeline.
   const perfParams = parseQrPerfParams(window.location.search);
   perf = mountQrPerf(
     perfParams,
     { log: dom.qrperfLog, copy: dom.qrperfCopy },
     DETECT_INTERVAL_MS,
   );
-  // `baseline=1` reproduces the pre-M3 pipeline in the same build (plan
-  // DEC-Q7): a full pixel copy per decode, and a capture every interval.
+  // `baseline=1` reproduces the pre-fix pipeline in the same build: a
+  // full pixel copy per decode, and a capture every interval.
   const baseDetect = seams.createDetect(
     perfParams.baseline
       ? {
@@ -267,10 +266,10 @@ async function startAr(): Promise<void> {
       // which withheld even the axis while the depth size was still converging.
       view?.update(pose, sizeM);
     },
-    // The overlay shows the FUSED pose (the joint rotation over the window,
-    // QR near-frontal pose plan M3b b5) once its gate opens; the controller
-    // falls back to the raw frame pose until then. Reads the slice AFTER
-    // recordDetection has fed the current frame in.
+    // The overlay shows the FUSED pose (the joint rotation over the window)
+    // once its gate opens; the controller falls back to the raw frame
+    // pose until then. Reads the slice AFTER recordDetection has fed the
+    // current frame in.
     resolveStablePose: (text) => {
       if (!store) return null;
       const pose = fusedPose.resolve(text);
@@ -278,15 +277,15 @@ async function startAr(): Promise<void> {
       const last = fusedPose.last(text);
       if (perf && last) {
         // The size state goes with it: the switch log shows whether a
-        // "moving" came while the size was still converging (plan §30).
+        // "moving" came while the size was still converging.
         const size = selectQrSize(store.getState(), text);
         const depth = size
           ? { status: size.status, estimateM: size.estimateM }
           : undefined;
         perf.instrument.onFused(last, depth);
-        // The size section (QR size consensus plan S2, log only): parallax
-        // assumes a still code, so a turning one is counted, not measured -
-        // the turn signal is the size-free check (plan §8).
+        // The size section (log only): parallax assumes a still code, so a
+        // turning one is counted, not measured - the turn signal is the
+        // size-free check.
         const turning = last.motion?.state.includes("turning") ?? false;
         perf.instrument.onSize({
           parallax: turning

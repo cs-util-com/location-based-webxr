@@ -21,12 +21,11 @@
  *
  * RADIANCE SCALE: the scattering LUTs store radiance for a sun of illuminance
  * {@link ATMOSPHERE_RADIANCE_SCALE} rather than 1. Twilight radiance for a
- * unit sun is ~1e-6…1e-5 at a sun of −4…−6° (measured in the multi-scattering
- * sweep recorded in the private plan's §10), inside half-float's subnormal
+ * unit sun is ~1e-6…1e-5 at a sun of −4…−6°, inside half-float's subnormal
  * range (< 6.1e-5), where it would band; ×1000 lifts it to 1e-3…1e-2, normal
- * floats, while the brightest Mie glow stays far below half-float's 65504.
- * Deep twilight near −9° (~1e-8) still lands at ~1e-5, subnormal: accepted,
- * because the sky there is effectively black.
+ * floats, while the brightest Mie glow stays far below half-float's 65504. Deep
+ * twilight near −9° (~1e-8) still lands at ~1e-5, subnormal: accepted, because
+ * the sky there is effectively black.
  *
  * GLSL dialect: three.js "GLSL1-style" ShaderMaterial (`gl_FragColor`,
  * `texture2D`), which three maps onto WebGL2's GLSL ES 3.0.
@@ -285,7 +284,9 @@ void main() {
 }
 `;
 
-/** Multi-scattering LUT (Hillaire §5.5): Ψ = L2 / (1 − f_ms), radiance-scaled. */
+/** Multi-scattering LUT (Hillaire 2020, section 5.5): Ψ = L2 / (1 − f_ms),
+ * radiance-scaled.
+ */
 export const MULTI_SCATTERING_LUT_FRAGMENT_GLSL = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}
 uniform sampler2D atmTransmittanceLut;
@@ -351,7 +352,9 @@ void main() {
 }
 `;
 
-/** Sky-view LUT (Hillaire §5.3): sky radiance for the current sun, radiance-scaled. */
+/** Sky-view LUT (Hillaire 2020, section 5.3): sky radiance for the current sun,
+ * radiance-scaled.
+ */
 export const SKY_VIEW_LUT_FRAGMENT_GLSL = /* glsl */ `
 ${ATMOSPHERE_COMMON_GLSL}
 uniform sampler2D atmTransmittanceLut;
@@ -426,11 +429,11 @@ uniform sampler2D atmCloudTexture;
 uniform float atmCloudCover;
 uniform float atmCloudThreshold;
 uniform vec2 atmCloudOffset;
-// 1: the big-shape octave hex-tiled (hex-tiling plan H1), 0: as before.
+// 1: the big-shape octave hex-tiled, 0: as before.
 uniform float atmCloudHex;
-// 1: the live per-octave noise (round-3 plan N1, cloud-live-noise.ts), its
-// lattice and its per-octave basis (the anchoring, written from float64 on
-// the CPU); it wins over atmCloudHex.
+// 1: the live per-octave noise (cloud-live-noise.ts), its lattice and its
+// per-octave basis (the anchoring, written from float64 on the CPU); it wins
+// over atmCloudHex.
 uniform float atmCloudLive;
 uniform sampler2D atmCloudLattice;
 const float ATM_CLOUD_MEAN = ${glslFloat(CLOUD_HEX.textureMean)};

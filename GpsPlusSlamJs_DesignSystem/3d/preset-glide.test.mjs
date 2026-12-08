@@ -1,6 +1,5 @@
 /**
- * The look presets' glide (round-3 plan 2026-09-27-0532, feedback 1 and
- * §8 finding 8), under Node's own runner.
+ * The look presets' glide, under Node's own runner.
  *
  * Why this test matters: the owner asked that the presets stop jumping and
  * glide over about 5 s, so one can step through the modes. What makes a
@@ -90,7 +89,7 @@ describe("presetLook", () => {
 describe("shortestArcDeg", () => {
   it("turns the short way round, across north as well", () => {
     // Golden hour to dawn: 265° to 75° is 170° clockwise through north,
-    // not 190° back through the south (round-3 plan §8 finding 8).
+    // not 190° back through the south.
     assert.equal(shortestArcDeg(265, 75), 170);
     assert.equal(shortestArcDeg(75, 265), -170);
     assert.equal(shortestArcDeg(265, 180), -85);
@@ -152,8 +151,7 @@ describe("createPresetGlide", () => {
 
   it("eases: a quarter of the time moves the look by less than a quarter", () => {
     // A half-way sample cannot see missing easing (any symmetric curve,
-    // linear included, is half-way at half time): t = 0.25 can (round-3
-    // plan §8 finding 8).
+    // linear included, is half-way at half time): t = 0.25 can.
     const glide = glideFrom(GOLDEN, NOON);
     const step = glide.tick(1000 + 0.25 * GLIDE_MS);
     const linear = 5 + 0.25 * (58 - 5);
@@ -194,7 +192,7 @@ describe("createPresetGlide", () => {
 
   it("retargets from the current state, not from the old start", () => {
     // A new click mid-glide turns toward the new target from where the
-    // scene is (round-3 plan §2).
+    // scene is.
     const glide = glideFrom(GOLDEN, NOON);
     const mid = glide.tick(1000 + 0.5 * GLIDE_MS).look;
     glide.start({

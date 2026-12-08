@@ -1,6 +1,7 @@
 # globe-warm-material.ts - keeping a carrier's program warm
 
-- Purpose: frame-hitch review 2026-10-03-2017, H4 together with H2.
+- Purpose: keep a carrier's shader program warm across a release, so the
+  way back has no frame hitch.
   - three deletes a shader program when the last material using it is
     disposed.
   - A carrier whose every tile was unloaded therefore compiled its program

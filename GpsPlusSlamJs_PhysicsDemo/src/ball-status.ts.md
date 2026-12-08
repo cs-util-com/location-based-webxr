@@ -1,6 +1,6 @@
 # ball-status.ts - the balls' state for the status line
 
-- Purpose: owner feedback round 2 (plan 2026-09-26-2055, M1). The owner saw
+- Purpose: a tester saw
   no shadow on the phone, and the desktop replay cannot tell which of the
   remaining causes it was: the stats line now says, on the phone, how many
   balls came to rest (a resting ball is where a shadow is seen) and how

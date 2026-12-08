@@ -24,8 +24,8 @@ framework (`cloud-column.ts`, `cloud-sun.ts`).
     for a sun at or below the horizon or a clear sky.
   - `shadowAt(atmosphere, point)` → the share of the sun reaching a world
     point through the clouds, the same from every viewpoint: the cloud
-    shadow patch's CPU twin (`SkyAtmosphere.cloudShadowToward`; owner bug
-    report 2026-09-28, the shadows no longer depend on the camera).
+    shadow patch's CPU twin (`SkyAtmosphere.cloudShadowToward`; the
+    shadows no longer depend on the camera).
 
 ## Invariants & assumptions
 

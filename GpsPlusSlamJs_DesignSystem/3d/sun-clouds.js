@@ -1,6 +1,6 @@
 /**
- * The look-dev page's sun-through-clouds policy and probes (round-3 plan
- * 2026-09-27-0532, stream D): the disc exponent the page opens with, and
+ * The look-dev page's sun-through-clouds policy and probes: the disc
+ * exponent the page opens with, and
  * where the framework's CPU twins put the clouds, so a smoke test can pick
  * a sky with a cloud of a known thickness in front of the sun, or over a
  * ground point, and measure the shader against the no-effect baseline at
@@ -22,8 +22,7 @@ import {
 /**
  * The disc's extinction exponent the page opens with (the framework's
  * default is 0, off): a disc behind a column of optical depth ~3 merges
- * into the cloud. Page policy, not a framework constant (round-3 review,
- * finding 9).
+ * into the cloud. Page policy, not a framework constant.
  */
 export const PAGE_DISC_EXPONENT = 4;
 

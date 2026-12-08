@@ -1,5 +1,5 @@
 /**
- * Why this test matters: the shadow pixel probe (round-2 plan M1) is what
+ * Why this test matters: the shadow pixel probe is what
  * finally measures a VISIBLE shadow, so its own geometry must be right, or
  * a green probe would prove nothing: the ball has to land on the FLOOR (not
  * a wall or a table top), the probe has to wait until it truly rests, and it

@@ -5,8 +5,8 @@
  * continuous flight (`fly`, `aim`, `followGround`: `/globe/pin-flight.ts`,
  * landing `landAglM` above the place's ground, replanned as that ground is
  * read and as the relief revises it). Moved out of the globe lab's pin as a
- * pure refactor (editor-on-the-full-globe plan, the approach slice); the
- * pin's button, its phases and its lines stay in the lab.
+ * pure refactor for the editor on the full globe; the pin's button, its
+ * phases and its lines stay in the lab.
  *
  * @see globe-landing-flight.ts.md
  */

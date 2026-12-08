@@ -1,24 +1,22 @@
 /**
- * The ONE persistent-occluder wiring: the RecorderApp's live AR and replay
- * and the Tour Viewer's mesh cursor. Extracted 2026-07-04 in the RecorderApp
- * (code-health plan step 5) from two structurally identical ~40-line blocks;
- * lifted into the framework 2026-10-13 (Tour Viewer polish round M5a)
- * with plain options in place of the recorder's option group and the
- * worker supplied by the app (a `new Worker(new URL(...))` resolves against
- * the app's own source).
+ * The ONE persistent-occluder wiring: the RecorderApp's live AR and replay and
+ * the Tour Viewer's mesh cursor. Extracted in the RecorderApp from two
+ * structurally identical ~40-line blocks; lifted into the framework with plain
+ * options in place of the recorder's option group and the worker supplied by
+ * the app (a `new Worker(new URL(...))` resolves against the app's own source).
  *
  * Owns the trio of resources the occluder needs — the depth-only
  * {@link OcclusionMesh} under the caller's scene group, the off-thread mesh
  * worker, and the grid-facing sink — and their teardown: `dispose()` releases
  * mesh + worker and turns the sink callbacks into no-ops, replacing the old
- * per-site "null two module variables and hope every path does it" pattern
- * (the source of several review findings).
+ * per-site "null two module variables and hope every path does it" pattern (the
+ * source of several defects).
  *
  * Meshing policy (unchanged from the two originals):
- * - Flat snapshot (Step 1.3, 2026-07-03 fps plan): cells go to the pack path
- *   as the transferable Int32Array it ships anyway — no tuple intermediate.
- *   Snapshot + getCellPoint stay main-thread; only meshOccupiedCells runs in
- *   the worker, its geometry applied back here.
+ * - Flat snapshot: cells go to the pack path as the transferable Int32Array it
+ *   ships anyway, no tuple intermediate. Snapshot + getCellPoint stay
+ *   main-thread; only meshOccupiedCells runs in the worker, its geometry
+ *   applied back here.
  * - Camera-local window (Step 2): when `radiusM > 0` and the pose is
  *   usable, each re-mesh reads only the cells within the radius; unbounded
  *   fallback otherwise (a tracking-glitch pose must degrade gracefully, never

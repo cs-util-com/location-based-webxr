@@ -12,8 +12,8 @@
       written by `pnpm run vendor` there and held byte-identical by
       tests/repo-config/design-css-copies.test.js - never edit it here. It
       is linked before the <style> block so its @layer order is fixed first;
-      the rules below are unlayered and therefore win every conflict (the
-      adoption plan's L1 contract) - which is why there are so few of them.
+      the rules below are unlayered and therefore win every conflict - which
+      is why there are so few of them.
     -->
     <link rel="stylesheet" href="/design.css" />
     <style>
@@ -25,9 +25,9 @@
          overlay's stacking, and three behavioural rules: the sliders'
          touch-action, the status text's line breaks (a formatting contract
          of the status string) and the instruction list's indent (lists
-         have no atom - adoption plan §7). Everything visible is the design
+         have no atom). Everything visible is the design
          system's - the atoms and the start / bottom compositions in
-         design.css (adoption plan M5). A rule that styles an element here
+         design.css. A rule that styles an element here
          would win over the system silently, so none is added lightly. */
       html,
       body {

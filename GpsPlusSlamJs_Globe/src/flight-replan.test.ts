@@ -1,18 +1,17 @@
 /**
  * Why this test matters: the flight's target and landing are often not
- * final at the press (continuous-flight plan 2026-10-07-0941, CF2): the
- * device's fix arrives after it, the landing altitude rises once the
- * target's height tile loads, and a link can name a new place. A replan
- * that jumped, or bent with a kink, is exactly the "odd transition" the
- * owner reported. So:
+ * final at the press: the device's fix arrives after it, the landing
+ * altitude rises once the target's height tile loads, and a link can
+ * name a new place. A replan that jumped, or bent with a kink, is
+ * exactly the "odd transition" that was reported. So:
  * - a replan starts exactly at the camera's current frame, and its speed
  *   and direction change without a jump (finite differences across it);
  * - the "never stops" criterion still holds across a replan;
  * - the replanned flight lands exactly at the new target and altitude;
  * - replans can follow each other, even within a blend;
  * - the landing is raised until the camera's whole final approach clears
- *   the ground under it (cold review finding 11: the camera sits behind
- *   the target, over ground the target's own height does not describe).
+ *   the ground under it (the camera sits behind the target, over ground
+ *   the target's own height does not describe).
  */
 
 import { describe, expect, it } from "vitest";
@@ -209,9 +208,9 @@ describe("retargetFlight", () => {
       );
       const pos = (t: number) =>
         flightCameraAt(pick(flight, replanned)(t), t).position;
-      // At the replan, and where the join ends (CF2 review finding 3: at
-      // the replan the two coincide, so any join shape is continuous there;
-      // only its end can show a wrong one).
+      // At the replan, and where the join ends (at the replan the two
+      // coincide, so any join shape is continuous there; only its end can
+      // show a wrong one).
       for (const at of [atMs, atMs + FLIGHT_REPLAN.joinMs]) {
         const before = cameraVelocity(pos, at - 2);
         const after = cameraVelocity(pos, at + 2);
@@ -296,8 +295,8 @@ describe("retargetFlight", () => {
       for (let t = atMs; t < replanned.endsAtMs; t += 50) {
         top = Math.max(top, flightFrameAt(replanned, t).altitudeM);
       }
-      // No replan climbs: the travel curve pans at its altitude (round-2
-      // R1; van Wijk's geodesic climbed for a reversal).
+      // No replan climbs: the travel curve pans at its altitude (van
+      // Wijk's geodesic climbed for a reversal).
       const turnedAt = flightFrameAt(first, atMs).altitudeM;
       expect(top, tag).toBeLessThanOrEqual(turnedAt * (1 + 1e-6));
       expect(noStall(w, 0.5), tag).toBe(!reversal);
@@ -307,16 +306,16 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY (CF2 review finding 1): a replan to the SAME target and landing
-  // must leave the flight as it was, at any moment: in the press's ramp a
-  // replan copied the instant speed and the flight crawled to the 60 s cap;
-  // in the final settle it cruised at the settle's speed and settled again
-  // (and dipped up to 7.6 m below a 1 km landing, measured). Checked from
-  // the ramp to the last half second.
+  // WHY: a replan to the SAME target and landing must leave the flight as
+  // it was, at any moment: in the press's ramp a replan copied the instant
+  // speed and the flight crawled to the 60 s cap; in the final settle it
+  // cruised at the settle's speed and settled again (and dipped up to 7.6 m
+  // below a 1 km landing, measured). Checked from the ramp to the last half
+  // second.
   it("leaves the flight unchanged when nothing changes, at any moment", () => {
     const bad: string[] = [];
-    // Every 350 ms across the flight, and its last moments (CF3 review
-    // finding 3: a sparse list skipped the failing 8.8-11.6 s window).
+    // Every 350 ms across the flight, and its last moments (a sparse
+    // list skipped the failing 8.8-11.6 s window).
     const moments = [
       ...Array.from({ length: 43 }, (_, i) => 100 + i * 350),
       14_900,
@@ -353,11 +352,11 @@ describe("retargetFlight", () => {
     expect(bad).toEqual([]);
   });
 
-  // WHY (R1 milestone review, finding 2): the travel curve's turn is
-  // self-similar, so a replan that changes nothing flies on along the very
-  // same curve: at every altitude over the same ground. Its band margin
-  // broke that between the bend and 1.65 x it (0.8-2.5 % of the altitude
-  // apart), which the timing test above, at 5 %, let through.
+  // WHY: the travel curve's turn is self-similar, so a replan that changes
+  // nothing flies on along the very same curve: at every altitude over the
+  // same ground. Its band margin broke that between the bend and 1.65 x it
+  // (0.8-2.5 % of the altitude apart), which the timing test above, at 5
+  // %, let through.
   it("flies on along the same curve when nothing changes, from any altitude", () => {
     const bad: string[] = [];
     const first = flyFrom(NEW_YORK, BERN);
@@ -366,12 +365,11 @@ describe("retargetFlight", () => {
       if (worst > 2e-3)
         bad.push(`from ${km} km: ${(worst * 100).toFixed(2)} %`);
     }
-    // And from a start a few hundred km up (R1 re-review finding 2: a
-    // replan's own turn left chose a lower end, and the flight went up to
-    // 7,778 % of the altitude off its curve). Measured 0.11-0.26 %, and
-    // 1.43 % for a replan at 8 km: inside the velocity join (up to 50 m at
-    // 3.6 km, gone when it ends), a small velocity mismatch filed for a
-    // look (the plan, §9).
+    // And from a start a few hundred km up (a replan's own turn left chose
+    // a lower end, and the flight went up to 7,778 % of the altitude off
+    // its curve). Measured 0.11-0.26 %, and 1.43 % for a replan at 8 km:
+    // inside the velocity join (up to 50 m at 3.6 km, gone when it ends),
+    // a small velocity mismatch filed for a look.
     const low = startFlight(
       WGS84_ELLIPSOID,
       orbitStart(NEW_YORK, 500 * KM),
@@ -388,10 +386,10 @@ describe("retargetFlight", () => {
     expect(bad).toEqual([]);
   });
 
-  // WHY (R1 milestone review, finding 3): a replan in a flight's last
-  // moments starts within metres of the landing's altitude; its nearly
-  // level travel put the view at the horizon floor for most of the new
-  // flight and snapped it 38.6 degrees at the end.
+  // WHY: a replan in a flight's last moments starts within metres of
+  // the landing's altitude; its nearly level travel put the view at the
+  // horizon floor for most of the new flight and snapped it 38.6
+  // degrees at the end.
   it("never snaps the view after a replan in the last moments", () => {
     const first = flyFrom(NEW_YORK, BERN);
     for (const to of [ROME, ZURICH]) {
@@ -417,9 +415,9 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY (CF3 review finding 2): a fix late in the hold (its settle) must
-  // fly on at a normal pace: braking on applies only to the SAME
-  // destination; a new one crawled for up to 60 s.
+  // WHY: a fix late in the hold (its settle) must fly on at a normal
+  // pace: braking on applies only to the SAME destination; a new one
+  // crawled for up to 60 s.
   it("flies a new place at a normal pace even from the old flight's settle", () => {
     const hold = startFlight(
       WGS84_ELLIPSOID,
@@ -448,10 +446,10 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY (CF3 review finding 5): the view's pitch blended from the start to
-  // the law with a weight whose slope is 0 at the start, so every replan
-  // froze the view's turn (14 deg/s to 0) for a moment. The new path
-  // carries the turn on.
+  // WHY: the view's pitch blended from the start to the law with a
+  // weight whose slope is 0 at the start, so every replan froze the
+  // view's turn (14 deg/s to 0) for a moment. The new path carries the
+  // turn on.
   it("keeps the view turning across a replan", () => {
     const rate = (flight: Flight, t: number) =>
       flightCameraAt(flight, t + 5).quaternion.angleTo(
@@ -475,9 +473,9 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY (CF3 review finding 8, J1): the join's shape x (1 - x/T)^3 is
-  // claimed C2 at its end; the squared form left an acceleration jump of
-  // 2 dv / T there that no test saw.
+  // WHY: the join's shape x (1 - x/T)^3 is claimed C2 at its end; the
+  // squared form left an acceleration jump of 2 dv / T there that no
+  // test saw.
   it("ends its join without a jump in the acceleration", () => {
     const first = flyFrom(NEW_YORK, BERN);
     const replanned = retargetFlight(
@@ -501,9 +499,9 @@ describe("retargetFlight", () => {
     expect(after.clone().sub(before).length() / scale).toBeLessThan(0.1);
   });
 
-  // WHY (CF3 review finding 8, J2): a replan in a flight's last moments
-  // brakes over a few milliseconds; a join longer than that held the
-  // landed camera below its landing (measured 1.6 %).
+  // WHY: a replan in a flight's last moments brakes over a few
+  // milliseconds; a join longer than that held the landed camera below
+  // its landing (measured 1.6 %).
   it("never lets a join outlive its flight", () => {
     const first = flyFrom(NEW_YORK, BERN);
     for (const left of [200, 20, 2]) {
@@ -531,8 +529,8 @@ describe("retargetFlight", () => {
   // above the landing to a place 100 m to 10 km away, in the last few
   // percent of a flight, carried the old descent into a nearly level path:
   // up to 0.65 m under a 1 km landing and 1.8 m under a 5 km one (1.3 um
-  // at the property's 300 samples; R4/R5 milestone review). The landing
-  // is the lowest the camera may go, so the join must respect it.
+  // at the property's 300 samples). The landing is the lowest the
+  // camera may go, so the join must respect it.
   it("never lets a join take the camera below its landing", () => {
     const failures: string[] = [];
     for (const shiftDeg of [0.005, 0.01, 0.05]) {
@@ -574,10 +572,10 @@ describe("retargetFlight", () => {
     expect(failures).toEqual([]);
   });
 
-  // WHY (R4/R5 milestone review): a landing raised over the camera (a
-  // late height tile over mountains) is a climb replan. A join floor at
-  // the replan's own altitude stopped the camera's descent dead there
-  // (radial velocity -0.457 to 0 m/ms), a jump of the whole speed.
+  // WHY: a landing raised over the camera (a late height tile over
+  // mountains) is a climb replan. A join floor at the replan's own
+  // altitude stopped the camera's descent dead there (radial velocity
+  // -0.457 to 0 m/ms), a jump of the whole speed.
   it("joins a climb to a raised landing without a jump in the velocity", () => {
     const pose = orbitPose(WGS84_ELLIPSOID, BERN);
     const cam = obliqueCamera(WGS84_ELLIPSOID, pose, 40_000 * KM, 90);
@@ -615,9 +613,9 @@ describe("retargetFlight", () => {
     }
   });
 
-  // WHY (the milestone review, finding 6): a replan keeps the flight's
-  // beta, in its timing as well as its path: a caller that omits it must get
-  // the same flight as one that passes it.
+  // WHY: a replan keeps the flight's beta, in its timing as well as its
+  // path: a caller that omits it must get the same flight as one that passes
+  // it.
   it("keeps the meteor's beta in a replan's timing too", () => {
     const pose = orbitPose(WGS84_ELLIPSOID, { lat: 20, lng: 7.4 });
     const cam = obliqueCamera(WGS84_ELLIPSOID, pose, 20_000 * KM, 90);
@@ -1309,8 +1307,8 @@ describe("a replan's duration", () => {
 
   // The options a replan computes itself (its duration, its start speed,
   // its ramp and whether it brakes). A caller in plain JavaScript can
-  // still pass one: the replan must not plan with it anywhere, not even
-  // to measure the new path. Each carries a value `planFlight` refuses,
+  // still pass one: no replan may plan with it anywhere, not even to
+  // measure the new path. Each carries a value `planFlight` refuses,
   // which that measuring threw for. (`brake` has no such value: nothing
   // validates it and the measuring never reads it, so a case for it could
   // not fail; the type test below covers it.)
@@ -1377,9 +1375,9 @@ describe("clearedLandingM", () => {
     return km > 1 && km < 8 ? 3_000 : 500;
   }
 
-  // WHY (cold review finding 11): at 45 degrees the camera lands about one
-  // landing altitude behind the target, here over the ring, which the
-  // target's own height (500 m) does not describe.
+  // WHY: at 45 degrees the camera lands about one landing altitude
+  // behind the target, here over the ring, which the target's own
+  // height (500 m) does not describe.
   it("raises the landing until the camera's final approach clears the ground", () => {
     const start = orbitStart(ZURICH, 10_100 * KM);
     const target = orbitPose(WGS84_ELLIPSOID, BERN);
@@ -1410,17 +1408,16 @@ describe("clearedLandingM", () => {
     expect(worst).toBeGreaterThanOrEqual(FLIGHT_REPLAN.clearanceM - 1);
   });
 
-  // WHY (CF2 review finding 4): a shortfall the landing cannot change (a
-  // start already too low over a plateau) was added again every round: a
-  // start at 2,000 m over a 1,800 m plateau got a 2,600 m landing where
-  // 2,100 m clears it.
-  // CF2 review finding 4: a start already too low over its own ground was
-  // added again every round. Two starts: at the landing's own altitude over
-  // a 1,800 m plateau (a level pan on the travel curve), and a descent from
-  // 10 km whose first stretch sits too low over a ridge (9,800 m under the
-  // start only) that the landing cannot move. Round-2 R1: on the travel
-  // curve a landing scales the whole descent a little, and before the
-  // final-approach rule these read 3,752 m and 6,020 m.
+  // WHY: a shortfall the landing cannot change (a start already too low
+  // over a plateau) was added again every round: a start at 2,000 m over a
+  // 1,800 m plateau got a 2,600 m landing where 2,100 m clears it. A start
+  // already too low over its own ground was added again every round. Two
+  // starts: at the landing's own altitude over a 1,800 m plateau (a level
+  // pan on the travel curve), and a descent from 10 km whose first stretch
+  // sits too low over a ridge (9,800 m under the start only) that the
+  // landing cannot move. On the travel curve a landing scales the whole
+  // descent a little, and before the final-approach rule these read 3,752 m
+  // and 6,020 m.
   it("raises only for ground the landing can clear", () => {
     const zurich = orbitPose(WGS84_ELLIPSOID, ZURICH).direction;
     // The plateau stands the clearance under 2,100 m, so the need is 2,100 m
@@ -1458,11 +1455,11 @@ describe("clearedLandingM", () => {
     }
   });
 
-  // WHY (R1 milestone review, finding 5): ground just before the dive is
-  // what the landing must clear; a final-approach window (the dive's own
-  // track) ignored ridges 9-12 km out and left the camera inside them.
-  // A ridge 100 m under the planned path, at 5-40 km from the landing
-  // point, must be cleared by about the full clearance.
+  // WHY: ground just before the dive is what the landing must clear; a
+  // final-approach window (the dive's own track) ignored ridges 9-12 km
+  // out and left the camera inside them. A ridge 100 m under the planned
+  // path, at 5-40 km from the landing point, must be cleared by about
+  // the full clearance.
   it("clears a ridge anywhere on the approach", () => {
     const bad: string[] = [];
     for (const startKm of [5, 10]) {

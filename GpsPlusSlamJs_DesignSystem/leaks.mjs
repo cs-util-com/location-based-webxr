@@ -1,7 +1,7 @@
 /**
  * What would design.css change on an app page that does not link it yet?
  *
- * The adoption plan's "vendor it, delete nothing" step is only pixel-zero
+ * The "vendor it, delete nothing" adoption step is only pixel-zero
  * where the app pins everything the sheet's reset and base layers touch;
  * wherever it leaves a browser default, a layered rule lands (the pilot
  * had three such leaks, the QR demo 29). Guessing which is how the third
@@ -66,7 +66,7 @@ const snap = () =>
       const cs = getComputedStyle(el);
       // keyed by DOM PATH, not by tag+classes: repeated elements (button.btn,
       // div.row) would otherwise collapse into one record and the tool would
-      // sample one of them instead of all (PR #409 review). The descriptor is
+      // sample one of them instead of all. The descriptor is
       // appended for the reader.
       const pathOf = (node) => {
         const parts = [];

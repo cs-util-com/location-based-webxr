@@ -1,6 +1,6 @@
 /**
- * The terrain lab's style `globe-classes` (C2; globe round-5 plan
- * 2026-10-01-0945 §3.3): the globe imagery's colour picks weights over
+ * The terrain lab's style `globe-classes` (C2): the globe imagery's
+ * colour picks weights over
  * land-cover classes (forest, grass, rock, snow, and water from the
  * imagery's own water mask), and each class takes its detail from the
  * relief: within one 2.45 km imagery pixel the snow goes to the posts above

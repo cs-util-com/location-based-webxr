@@ -1,6 +1,6 @@
 # leaks.mjs — what design.css would change on an app page
 
-- Purpose: the adoption plan's leak measurement as a tool. Before an app
+- Purpose: the adoption's leak measurement as a tool. Before an app
   vendors `design.css`, this shows every computed-style change the sheet
   would cause on the app's page as it is - the reset's box model, the base
   layer's type - so the pins (or the decision to skip a zero-pixel step)
@@ -14,7 +14,7 @@
 - Invariants & assumptions:
   - Injects the sheet LAST via `addStyleTag`; because the app's CSS is
     unlayered it wins every conflict regardless of order, so this equals
-    linking the sheet first (the plan's L1 contract).
+    linking the sheet first.
   - Compares a fixed property list (type, colour, box model, spacing,
     radius, display) plus the element's box size, at a 390px viewport,
     before any interaction - hidden states (an opened panel) are not

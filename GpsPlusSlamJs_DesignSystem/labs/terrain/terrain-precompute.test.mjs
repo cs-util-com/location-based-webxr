@@ -1,11 +1,10 @@
 /**
- * Tests for the terrain lab's per-region precompute (terrain plan
- * 2026-09-27-0605 §4 "Precompute", §9 findings 13 and 14).
+ * Tests for the terrain lab's per-region precompute.
  *
  * Why this file matters: the shader never re-derives a slope. It reads the
  * gradient, the local relief and the sky view from textures this module
- * fills, because half floats are too coarse to difference at 500 m posts
- * (research §4.3). So an error here is an error in every pixel's shade and
+ * fills, because half floats are too coarse to difference at 500 m posts.
+ * So an error here is an error in every pixel's shade and
  * every relief-driven green, with nothing downstream able to notice.
  */
 import { strict as assert } from "node:assert";
@@ -115,7 +114,7 @@ describe("skyView", () => {
 });
 
 describe("packTerrain", () => {
-  // The RGBA8 encodings are specified (plan §9 finding 13): the relief spread
+  // The RGBA8 encodings are specified: the relief spread
   // up to 1000 m, the small relief signed about 128 at 2 m a step, the sky
   // view 0-1, and validity in alpha. Decoding with AUX_ENCODING (what the
   // shader uses) must round-trip within one step.

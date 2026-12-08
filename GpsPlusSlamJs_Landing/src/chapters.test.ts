@@ -8,8 +8,7 @@ import { CHAPTERS, CHAPTER_COUNT, sectionElementId } from "./chapters";
 // that a loud failure instead.
 describe("chapters", () => {
   it("defines the seven v1 chapters in the agreed narrative order", () => {
-    // Order is a product decision from the plan doc ("Proposed chapter
-    // order"): the dive comes after the fusion proof on purpose.
+    // Order is a product decision: the dive comes after the fusion proof on purpose.
     expect(CHAPTERS.map((c) => c.id)).toEqual([
       "hero",
       "qr",

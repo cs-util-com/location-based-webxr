@@ -1,22 +1,20 @@
 /**
- * The terrain lab's mesh and its one shader for every style (terrain plan
- * 2026-09-27-0605 §4 "Mesh", "Shading" and "Styles"; research 2026-09-27-0600
- * §6, §7.1).
+ * The terrain lab's mesh and its one shader for every style.
  *
  * - ONE grid over the drawn region (not the padding), a vertex every
  *   `meshStepPosts` posts; the vertex shader lifts it by the datum-relative
- *   height times `uExag`. E enters the HEIGHT only, never the shading normal
- *   (plan §9 finding 20), so exaggeration lifts the land without darkening it.
+ *   height times `uExag`. E enters the HEIGHT only, never the shading
+ *   normal, so exaggeration lifts the land without darkening it.
  * - The fragment shader shades per pixel from the precomputed textures, which
  *   are finer than the mesh: that is where the fine ridge texture comes from.
- * - ONE SHADER WITH A SWITCH (plan §4): `uStyle` picks A "Pastel atlas" (0),
+ * - ONE SHADER WITH A SWITCH: `uStyle` picks A "Pastel atlas" (0),
  *   B "Natural colour" (1), D "Swiss classic" (2) or E "Clay" (3); style C
  *   is A plus the far field. Each branch mirrors its tested reference line
  *   for line: `terrain-style.js` (A), `terrain-styles.js` (B, D, E).
  * - The far field (style C, or any style with it on) mixes the globe's
  *   imagery, through three's own Neutral tone mapping chunk, under the near
  *   style by `uNearW` (`terrain-far-field.js`).
- * - Half floats only (plan §9 finding 13): RGBA16F data, RGBA8 aux, LUTs and
+ * - Half floats only: RGBA16F data, RGBA8 aux, LUTs and
  *   far field, all filterable in core WebGL2, so there is no extension risk.
  * - Colours are sRGB throughout and written as they are: no tone mapping and
  *   no colour-space conversion, as a printed map. The smoke holds a rendered
@@ -338,7 +336,7 @@ vec3 globeAlbedo(float h, vec2 grad, float small, float spread, float svf, float
 
 // terrain-globe-colour.js bandRampColour (through its LUT) under the sun
 // term, as the globe lights its pixels; style B until the drawn region's
-// ramp exists (no imagery yet, or it failed: review 2026-10-01-1650 m6).
+// ramp exists (no imagery yet, or it failed).
 vec3 globeBands(float h, vec2 grad, float small, float spread, float svf, float vis) {
   if (uBandsOn < 0.5) return natural(h, grad, small, spread, svf, vis);
   vec3 base = h <= 0.0 && uBandSeaOn > 0.5
@@ -491,8 +489,7 @@ void main() {
     if (f.a > 0.5) {
       // Lit as the globe lights it (farColour): its diffuse term at its
       // sun's intensity, straight from above, or by the sun itself with
-      // light 1, through the cloud-shadow seat as every direct term
-      // (review 2026-10-01-1650 m4).
+      // light 1, through the cloud-shadow seat as every direct term.
       float farLight = uLightMode == 1 ? sunDirect(vec3(0.0, 0.0, 1.0), vis) : 1.0;
       vec3 lin = sRGBTransferEOTF(vec4(f.rgb, 1.0)).rgb
         * uSunIntensity * farLight / 3.141592653589793;

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The sky fill on the globe (DEC-GL5-11; review 2026-10-03-1835 major 2).
+ * The sky fill on the globe.
  *
  * Why this file matters: the relief takes the sky's fill at a low sun, and
  * the globe's own surface takes it only as far as the relief has the
@@ -109,7 +109,7 @@ test("the globe's look at dusk is the approved one above the band, relief off or
       }
       await loaded(page);
       const s = await page.evaluate(() => window.__globeLab.state());
-      // The cost of the compiled-in band (review 2026-10-03-1835 minor 10):
+      // The cost of the compiled-in band:
       // the frame time with the relief's page against the plain globe.
       const ms =
         (await page.evaluate(() => window.__globeLab.timeFrames(10))) / 10;

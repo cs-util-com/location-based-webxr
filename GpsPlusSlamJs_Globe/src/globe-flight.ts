@@ -1,8 +1,7 @@
 /**
- * The oblique flight's laws (round-5 plan 2026-10-01-0945 §3.5; one-scene
- * plan 2026-09-28-2140 §3.3-§3.4; F1): the view's depression by altitude,
- * the relief's exaggeration by altitude, the clearance over the
- * exaggerated ground, and the frame metric the plan sweeps. Pure.
+ * The oblique flight's laws: the view's depression by altitude, the
+ * relief's exaggeration by altitude, the clearance over the exaggerated
+ * ground, and the frame metric. Pure.
  *
  * @see globe-flight.ts.md
  */
@@ -13,24 +12,23 @@ export const GLOBE_FLIGHT = Object.freeze({
   pitchHighM: 5_000_000,
   /** By this the pitch has eased to `pitchLowDeg`. */
   pitchLowM: 1_000_000,
-  /** The low pitch: the plan's default of its 30-60 degree sweep. */
+  /** The low pitch: the middle of its 30-60 degree sweep. */
   pitchLowDeg: 45,
   /** E is 1 above this (globe scale). */
   exaggerationFarM: 2_000_000,
   /** E is the near value at and below this. */
   exaggerationNearM: 20_000,
   /**
-   * The near-ground E: 1, true heights at every altitude (the owner's D-K1,
-   * city plan 2026-10-05-0040 §11: the city's buildings stand on the real
-   * ground). It was 3 (DEC-GL5-5); the law and its `near` option stay, so
-   * a link can still ask for the exaggerated relief.
+   * The near-ground E: 1, true heights at every altitude (the city's
+   * buildings stand on the real ground). The law and its `near` option
+   * stay, so a link can still ask for the exaggerated relief.
    */
   exaggerationNear: 1,
   /** E moves in these steps, so the tile tree is not re-traversed each frame. */
   exaggerationStep: 0.1,
   /**
-   * The third band (city plan 2026-10-05-0040 K1), only with a `ground`
-   * value: E is the near value at and above this...
+   * The third band, only with a `ground` value: E is the near value at
+   * and above this...
    */
   groundBandTopM: 8_000,
   /** ...and the ground value at and below this, smoothstep in the log between. */
@@ -38,12 +36,11 @@ export const GLOBE_FLIGHT = Object.freeze({
   /**
    * The least height over the exaggerated ground, m: the lab's per-frame
    * lift (whoever owns the camera, so also the controls' floor) and the
-   * replan's raise (`FLIGHT_REPLAN.clearanceM`). 100 since round 4
-   * (2026-10-11-0122 DEC-R4-1): it was 300, which lifted every landing the
-   * owner asked for (about 150 m above the ground). It is over the drawn
-   * RELIEF only: buildings are not counted (at the floor the near plane is
-   * 30 m, `GLOBE_CLIP.nearFraction` of it, so a tower more than about 70 m
-   * tall straight below can be clipped).
+   * replan's raise (`FLIGHT_REPLAN.clearanceM`). 100, under a landing
+   * about 150 m above the ground: 300 lifted every such landing. It is
+   * over the drawn RELIEF only: buildings are not counted (at the floor
+   * the near plane is 30 m, `GLOBE_CLIP.nearFraction` of it, so a tower
+   * more than about 70 m tall straight below can be clipped).
    */
   clearanceM: 100,
   /** The Earth's mean radius for the frame metric. */
@@ -56,10 +53,10 @@ export const GLOBE_FLIGHT = Object.freeze({
   horizonMarginDeg: 5,
   /**
    * The band where the relief's tiles take over from the globe's own
-   * surface (one-scene plan §3.2): the globe alone above `bandHighM`, the
-   * relief alone at and below `bandLowM`, a dithered cross-fade between.
-   * E leaves 1 (its first 0.1 step) near 1,300 km, inside the band, so the
-   * relief is flat while the globe still draws.
+   * surface: the globe alone above `bandHighM`, the relief alone at and
+   * below `bandLowM`, a dithered cross-fade between. E leaves 1 (its first
+   * 0.1 step) near 1,300 km, inside the band, so the relief is flat while
+   * the globe still draws.
    */
   bandHighM: 2_000_000,
   bandLowM: 1_200_000,
@@ -155,8 +152,8 @@ export function exaggerationAt(
 /**
  * The least altitude the camera may have over ground of `groundM` (m above
  * the ellipsoid) drawn at exaggeration `e`: the exaggerated ground (the sea
- * at 0) plus `clearanceM` (one-scene plan §3.4). RangeError for an
- * exaggeration below 1 or a negative clearance.
+ * at 0) plus `clearanceM`. RangeError for an exaggeration below 1 or a
+ * negative clearance.
  */
 export function minimumAltitudeM(
   groundM: number,
@@ -173,11 +170,11 @@ export function minimumAltitudeM(
 }
 
 /**
- * The plan's frame metric for a camera looking at the target from
- * `altitudeM` with depression `pitchDeg` and vertical field of view
- * `fovYDeg`, against the horizon's dip, acos(R / (R + h)):
- * `targetVisible` when the view's centre (the target) looks below the
- * horizon, `groundAtTop` when the top ray does too.
+ * The frame metric for a camera looking at the target from `altitudeM`
+ * with depression `pitchDeg` and vertical field of view `fovYDeg`,
+ * against the horizon's dip, acos(R / (R + h)): `targetVisible` when
+ * the view's centre (the target) looks below the horizon, `groundAtTop`
+ * when the top ray does too.
  */
 export function frameCheck(input: {
   altitudeM: number;
@@ -224,8 +221,8 @@ export function carrierShareAt(
  * The camera's altitude (m) raised, if need be, to the clearance over the
  * DRAWN ground under it: `displacedGroundM` is the relief's height there as
  * drawn (already exaggerated; the sea at 0), null where no relief is
- * loaded, which leaves the altitude alone. Applied every frame (one-scene
- * plan §3.4). RangeError for a non-finite altitude or ground, or a negative
+ * loaded, which leaves the altitude alone. Applied every frame.
+ * RangeError for a non-finite altitude or ground, or a negative
  * clearance.
  */
 export function clearedAltitudeM(
@@ -249,10 +246,9 @@ export function clearedAltitudeM(
 }
 
 /**
- * The city's share of its fade at `altM` (globe city plan 2026-10-05-0040
- * §12.5 C4): 0 at and above `topM`, 1 at and below two thirds of it,
- * smoothstep between. RangeError for a non-finite altitude or a `topM` that
- * is not positive.
+ * The city's share of its fade at `altM`: 0 at and above `topM`, 1 at and
+ * below two thirds of it, smoothstep between. RangeError for a non-finite
+ * altitude or a `topM` that is not positive.
  */
 export function cityShareAt(altM: number, topM: number): number {
   if (!Number.isFinite(altM)) {

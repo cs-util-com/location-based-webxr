@@ -2,7 +2,7 @@
 
 - Purpose: assemble the deployable `/lookdev/` tree from the no-build page,
   so a PR preview (`https://<branch>-gps-plus-slam.csutil.workers.dev/lookdev/`)
-  can be opened on a phone (plan 2026-09-23-0048, DEC-SKY-2).
+  can be opened on a phone.
 - Public API:
   - `buildLookdev({ outDir, base, packageRoot?, routes?, entries?,
 followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths relative to `outDir`. `base`
@@ -27,7 +27,7 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
     gallery's `v0-today/index.html`).
 - How it works:
   - for every page from `discoverEntries` (the main page and the lab
-    pages, programme plan 2026-09-26-0539 DEC-PRG-2): reads it and its
+    pages): reads it and its
     import map (none is fine for a page without mapped imports);
   - copies the stylesheets each page links (`<link rel="stylesheet">`,
     external font sheets skipped);
@@ -35,14 +35,14 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
     script, resolving relative, absolute and import-mapped ones, through
     `serve-routes.mjs`'s `defaultRoutes` (the SAME table the dev server
     uses), stripping TypeScript with `module.stripTypeScriptTypes`;
-  - follows module WORKERS too (terrain plan 2026-09-27-0605 §9, finding
-    3): `new Worker(new URL("x", import.meta.url), …)` resolved against
+  - follows module WORKERS too:
+    `new Worker(new URL("x", import.meta.url), …)` resolved against
     the naming module, `new Worker("x")` against the PAGE (the browser's
     rule for a string). A worker's graph is crawled with NO import map,
     because import maps do not apply inside a worker: a bare specifier
     there fails the build with that reason instead of 404ing on a phone.
-    A worker in the WORKER VIEW (`/w/…`, `serve-routes.mjs`; globe city
-    plan 2026-10-05-0040 §12.4 R1) is loaded through `workerModule` as the
+    A worker in the WORKER VIEW (`/w/…`, `serve-routes.mjs`) is loaded
+    through `workerModule` as the
     dev server serves it, so its bare names resolve through
     `workerImports` (default `WORKER_IMPORTS`) and its whole graph is
     emitted under `w/`, rebased like any route (`w` is one of the
@@ -57,21 +57,21 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
     comments (a JSDoc `{import("x").T}` is a type, not an import; not under
     `/vendor/`: 3d-tiles-renderer's chunks import optional packages no
     route serves), resolved with the page's import map, so a module a lab
-    loads lazily is shipped (the globe's arrival prefetch at the pin press,
-    round-5 plan 2026-10-01-0945 §3.6). On today's pages it adds no file;
+    loads lazily is shipped (the globe's arrival prefetch at the pin
+    press). On today's pages it adds no file;
   - scans our own sources for STATIC imports outside comments too (prose
     such as `and "The export"; DEC-...` once read as `export "..."` and
     failed the build); a vendored library is scanned as it is, since its
     strings (shader source) may hold comment markers that are not comments;
   - rewrites the page's absolute route prefixes to sit under `base`; the
     prefixes come from the route table (each route's first path segment),
-    so a new route needs no second list (W7 globe plan M0);
+    so a new route needs no second list;
   - copies a `copyAll` route's whole directory, binary-safe and without
     following links, when an emitted page or module references its prefix
     (fetched assets, e.g. imagery tiles, are invisible to the crawl); an
     unreferenced `copyAll` route copies nothing;
   - emits a route's `notice` file (e.g. `LICENSE`) whenever anything from
-    that route is emitted (Apache-2.0 §4(a) for vendored chunks without a
+    that route is emitted (Apache-2.0 section 4(a) for vendored chunks without a
     header);
   - writes an `index.html` that lists every page by its `<title>`, with
     relative links. It used to redirect to `3d/`, which would hide the labs.

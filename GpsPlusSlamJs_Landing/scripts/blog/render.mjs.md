@@ -30,7 +30,7 @@ through it on the way out, so there is nothing for a caller to do.
 - **Metadata is always escaped; post bodies are sanitised by construction.**
   This bullet used to say bodies were "passed through deliberately" on the
   strength of "a repository only the owner can push to" — a claim the code
-  retracted (PR #330 review): wiki push access is a repo _setting_, not a
+  retracted: wiki push access is a repo _setting_, not a
   default, so raw HTML in an already-published page could ship straight into
   the site. `render.mjs` now DROPS raw HTML blocks/inlines and
   scheme-allowlists link and image URLs; anything that needs `<video>` or a

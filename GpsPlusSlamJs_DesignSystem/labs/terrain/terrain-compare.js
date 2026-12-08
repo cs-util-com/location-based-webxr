@@ -1,6 +1,6 @@
 /**
- * The terrain lab's comparison of the relief colour approaches (globe
- * round-5 plan 2026-10-01-0945 §3.3 "Judged end to end"): the variants, the
+ * The terrain lab's comparison of the relief colour approaches, judged end
+ * to end: the variants, the
  * capture plan along the lab's fly-in onto the Alps, and the metrics the
  * comparison page logs per variant. The numbers are LOGGED, not asserted,
  * until the owner picks; `globe-albedo` is the provisional default.
@@ -59,7 +59,7 @@ export const COMPARE_VARIANTS = [
   },
 ];
 
-/** The capture plan (plan §3.3) and the hand-over altitude it compares at (the globe's page hand-over, 150 km, until the globe city plan 2026-10-05-0040 §12.5 C6 removed it). */
+/** The capture plan and the hand-over altitude it compares at (the globe page's former hand-over, 150 km). */
 export const COMPARE_PLAN = Object.freeze({
   place: "alps",
   altitudesKm: Object.freeze([300, 100, 30, 10]),
@@ -96,7 +96,7 @@ export const COMPARE_PLAN = Object.freeze({
    * reference. At and below 300 km (`farLow`) the far field's weight is 0,
    * so it changes no capture of a near style. `dpr` 1 pins the drawing
    * buffer to the frame's CSS size: the contrast is read from pixels, so
-   * the pixel ratio is part of the measurement (review 2026-10-01-1650 M1).
+   * the pixel ratio is part of the measurement.
    */
   shared: Object.freeze({ light: 1, tau: 0, svf: 8, far: 1, dpr: 1 }),
 });
@@ -181,7 +181,7 @@ export function groundPixelsPerM({ altitudeM, tiltDeg }, heightPx, fovDeg) {
 /**
  * The contrast grid's step for a pose: the plan's step, widened (to a whole
  * 100 m) until neighbouring posts are `minPostPx` drawing pixels apart
- * along the view, the shorter direction (review 2026-10-01-1650 M1: at
+ * along the view, the shorter direction (at
  * 300 km in an 800 x 500 frame 1 km is 0.74 px along the view, so 1 km
  * posts read the same pixels and the spread measured the frame).
  */
@@ -237,7 +237,7 @@ export function linearMeanSrgb(colours) {
 }
 
 /**
- * The rows repeated at every sky floor of a sweep (DEC-GL5-11): each row's
+ * The rows repeated at every sky floor of a sweep: each row's
  * hash gains `sky`, its id `@sky<floor>` and its label the floor; its own
  * altitudes are kept. No floors keeps the rows as they are. RangeError for
  * a floor outside 0-1 (the lab would read it as its default, silently).

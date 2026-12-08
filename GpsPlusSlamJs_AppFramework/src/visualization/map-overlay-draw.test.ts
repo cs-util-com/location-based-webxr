@@ -3,14 +3,12 @@
  *
  * Why this test matters: `drawMapData` is the SINGLE drawing routine that both
  * the live/replay 3D overlay and the 2D session-summary map will render
- * through (Phase 3 of the map-system review / unified-trajectory-map plan). It
- * must reproduce the exact layer set the summary map drew by hand — raw
- * polyline + per-event accuracy circles, fused polyline, and the
+ * through. It must reproduce the exact layer set the summary map drew by hand:
+ * raw polyline + per-event accuracy circles, fused polyline, and the
  * alignment-snapshot polyline — and accumulate a bounds box over every drawn
  * coordinate. Reference-point markers are deliberately NOT drawn here (they are
  * a recorder concept, drawn by `ui/draw-ref-point-markers.ts`). These tests pin
- * that contract so the two renderers cannot silently diverge again (see the
- * user-feedback doc, Findings 1 & 4).
+ * that contract so the two renderers cannot silently diverge again.
  *
  * @vitest-environment node
  */

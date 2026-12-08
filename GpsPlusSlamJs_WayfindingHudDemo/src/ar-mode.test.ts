@@ -255,9 +255,9 @@ describe("startArMode", () => {
   });
 
   it("passes the HUD's entrance readout into the per-frame status line", async () => {
-    // Why: this is the line the owner reads on the headset to judge the
+    // Why: this is the line read on the headset to judge the
     // entrance's cost, and nothing else exercises the AR host's wiring of
-    // the fourth summarizeHudScene input (M4 milestone review, 2026-09-06).
+    // the fourth summarizeHudScene input.
     const deps = makeDeps();
     const mode = await startArMode(deps);
     runXrFrame(makeFrameContext());

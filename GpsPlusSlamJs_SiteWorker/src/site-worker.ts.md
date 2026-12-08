@@ -14,7 +14,7 @@ assets-only deployment it replaced.
   `handleModelMirror` (`model-mirror.ts`); any other `/api/*` → JSON `404`
   (never the site's HTML 404 — the prefix is reserved for worker routes),
   carrying the dev-origin CORS headers so the error body is readable from
-  a dev server instead of an opaque CORS failure (PR #369 review);
+  a dev server instead of an opaque CORS failure;
   everything else → `env.ASSETS.fetch(request)` verbatim.
 - `SiteWorkerEnv` — the minimal env shape (`ASSETS` binding); declared
   locally instead of pulling `@cloudflare/workers-types` for one method.
@@ -26,7 +26,7 @@ assets-only deployment it replaced.
 - **With `main` present, Cloudflare invokes the worker for EVERY request
   matching no static asset** — not only `run_worker_first` routes. The
   assets delegation is therefore load-bearing for the whole site's 404
-  surface (plan Rev 2, review finding 1), and its test asserts the SAME
+  surface, and its test asserts the SAME
   request object goes in and the SAME response object comes out.
 - `run_worker_first = ["/api/*"]` in `wrangler.toml` sends API routes here
   before asset matching; the `/S/` QR short-link rewrite joins this

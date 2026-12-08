@@ -84,11 +84,11 @@ describe("the Globe sky passes' shader programs", () => {
     }).toEqual({
       groundSky: {
         count: 3,
-        hash: "f8cebb0372bc710b9fc46d4dde7c3bd90f62355858c174f9b15442d19f49adab",
+        hash: "5417b33dd5258cf476c654ae36c74f1b5d786a6d5815a6c2e994cd8ced5d8bc5",
       },
       atmosphere: {
         count: 1,
-        hash: "16a15cd4b56fdf68075217e7b5022e434a4abbfae5bc2a02fc8b9d8ed8bee924",
+        hash: "b36921ac7cd602b1fb77cd842fa364c22d0f6e6641a54eca8debb04cb51858cd",
       },
     });
   });

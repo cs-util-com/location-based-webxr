@@ -3,9 +3,7 @@
 The globe editor's generic building blocks, taken out of the Tour Viewer's
 editor so a second editor can be built from them. Today it holds the shell
 chrome; the touch gestures, the 3D scene's blocks and the globe's come as
-they move. Design: the private repo's
-the editor on the full globe plan,
-"GV5 steps".
+they move.
 
 ## Entries
 

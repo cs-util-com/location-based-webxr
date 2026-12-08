@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The clip planes over the drawn relief (F2 plan 2026-10-03-1922 F2a, M4).
+ * The clip planes over the drawn relief.
  *
  * Why this file matters: the relief stands up to 3x its real height above
  * the ellipsoid, and the near plane used to be a fraction of the height
@@ -31,11 +31,10 @@ const TARGET = { latitude: 46.545, longitude: 9.125 };
  * `bandFill=0`: round 6's stencil fill draws the globe into every pixel the
  * relief leaves, so a clipped relief showed the globe, never the clear
  * colour, and the first run read 0 background even for the positive
- * control (2026-10-05). Without the fill a clipped ground is magenta.
+ * control. Without the fill a clipped ground is magenta.
  */
 // `reliefNear=3`: measured with the ridge drawn at E 3 (6.6 km), so the 5 km
-// hold exercises the failure; at the default E 1 it would not (r790
-// milestone review F1).
+// hold exercises the failure; at the default E 1 it would not.
 const BASE =
   "spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&stars=0&milkyWay=0&atmo=0&space=0&sky=0&relief=1&reliefHeights=synthetic&detail=0&holeColor=1&bandFill=0&reliefNear=3";
 /** The bounds' sweep factors (the owner's rule: a one-value verdict is provisional). */

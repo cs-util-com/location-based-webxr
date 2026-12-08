@@ -108,7 +108,7 @@ export function updateShootingStar(
   // Orient the trail along travel: look AHEAD along the (constant) travel
   // direction so the −z trail streams out behind the head. A non-camera
   // Object3D faces its lookAt target with +Z. (The previous pure Z-roll
-  // left the trail lying sideways along world Z — PR #193 review.)
+  // left the trail lying sideways along world Z.)
   group.lookAt(x - side * CROSS_SPAN, y - 8, z);
   const material = group.userData.starMaterial as MeshBasicMaterial;
   // Fade out over the last third of the streak.

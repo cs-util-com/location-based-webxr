@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStatusPanel, type StatusElementLike } from './status-panel.js';
 
 // Why these tests matter: the status panel combines a DOM-write-skipping
-// equality cache (quality-review F-12) with a transient hint that overwrites
-// the same element. PR #177 review (coderabbit) found the interaction bug:
+// equality cache with a transient hint that overwrites
+// the same element. The interaction bug these tests pin:
 // `showHint` bypassed the cache, so the scheduled restore short-circuited on
 // unchanged status text and the hint stuck forever. These tests pin both the
 // cache behavior and the hint restore for the changed AND unchanged cases.
@@ -56,7 +56,7 @@ describe('createStatusPanel', () => {
     expect(statusEl.textContent).toBe(statusText);
   });
 
-  it('restores an UNCHANGED status after the hint delay (the PR #177 stuck-hint bug)', () => {
+  it('restores an UNCHANGED status after the hint delay (the stuck-hint bug)', () => {
     // The common real-world case: the user taps before the first GPS fix, the
     // "waiting for GPS…" hint shows, and nothing updates the store meanwhile —
     // the restore must still replace the hint even though the formatted status

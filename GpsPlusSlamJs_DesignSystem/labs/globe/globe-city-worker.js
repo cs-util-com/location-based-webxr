@@ -1,14 +1,13 @@
 /**
  * The globe's city, loaded and built off the main thread from the Osm
- * library's public API only (globe city plan 2026-10-05-0040 §14, the
- * owner's D-K5: the city validates that the library serves a second app as
+ * library's public API only (the city validates that the library serves a second app as
  * it serves OsmDemo).
  *
  * Loaded through the design system's worker view (`/w/`, serve-routes.mjs),
  * because the library's modules import packages by name and import maps do
  * not apply inside a worker.
  *
- * ONE LOAD AT A TIME (round-4 plan 2026-10-11-0122 §5): `{ kind: "load", id,
+ * ONE LOAD AT A TIME: `{ kind: "load", id,
  * target, zoom, heightsUrl? }` starts the library's `loadCityData` for the
  * place, on the library's `cityDataPlan` with the relief's own heights (the
  * relief's source `heightsUrl` at the relief's zoom, R13; AWS Terrarium when
@@ -105,8 +104,7 @@ async function start(id, target, heights, firstRings) {
       const city = buildCity(data.features, data.ground, {
         withinM: TERRAIN_EXTENT_M,
         roads: true,
-        // The fetched data's box (city objects plan 2026-11-07-2315 section
-        // 4); the cosmetic woods stay off on the globe until objects M2b.
+        // The fetched data's box; the cosmetic woods stay off on the globe.
         window: data.window,
         cosmeticTrees: false,
         // As the Globe package's worker core: no furniture is drawn, and

@@ -47,7 +47,7 @@ describe("createPhysicsSession", () => {
     physics.dispose();
   });
 
-  // The thrown balls are the AR shadows' casters (W4 plan §11); three draws
+  // The thrown balls are the AR shadows' casters; three draws
   // no shadow for a mesh whose castShadow is false, whatever the light does.
   it("spawns balls that cast shadows", () => {
     const physics = createPhysicsWorld();

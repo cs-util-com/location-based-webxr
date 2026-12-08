@@ -3,8 +3,8 @@
  *
  * Why this test matters:
  * A native range input inside a panel the user swipes past is a touch trap —
- * on a phone the value follows the finger during a scroll (recorder field
- * feedback 2026-07-27, same bug class here). The fix has two halves: the
+ * on a phone the value follows the finger during a scroll (seen first in
+ * the recorder, same bug class here). The fix has two halves: the
  * framework's page-wide slider guard, `guardSlidersIn(document)` (fully
  * tested there, installed once in `main.ts` since 2026-09-30), and this
  * `touch-action: pan-y` rule, which lets the page scroll instead of the slider

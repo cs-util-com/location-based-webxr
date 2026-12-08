@@ -1,6 +1,6 @@
 /**
- * Keeping the focus inside a modal dialog of the desktop editor (M4a
- * review #12): while a dialog shows, the rest of the page is `inert` -
+ * Keeping the focus inside a modal dialog of the desktop editor: while a
+ * dialog shows, the rest of the page is `inert` -
  * not focusable, not clickable, hidden from assistive technology - so Tab
  * cycles within the dialog (and the browser's own controls) instead of
  * walking into the map and the rail behind it. The page's dialogs are

@@ -1,6 +1,6 @@
 /**
- * The terrain lab's tile set and mosaic (terrain plan 2026-09-27-0605 §4
- * "Data", §9 findings 5 and 15): which Terrarium tiles a region needs, and
+ * The terrain lab's tile set and mosaic: which Terrarium tiles a region
+ * needs, and
  * one seamless elevation raster stitched from them.
  *
  * WHY A MOSAIC, not the Osm library's per-tile `TerrariumProvider`: that
@@ -10,7 +10,7 @@
  * straight line across every ridge. Stitched first, a sample interpolates
  * across the boundary like anywhere else.
  *
- * Dependency-free on purpose (plan §9 finding 1): the Web Mercator maths is
+ * Dependency-free on purpose: the Web Mercator maths is
  * the Osm library's `toWorldPixel`, INJECTED by the worker, so this file runs
  * under `node --test` and the formula exists once.
  *

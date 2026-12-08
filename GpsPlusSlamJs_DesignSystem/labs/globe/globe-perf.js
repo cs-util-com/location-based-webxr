@@ -1,8 +1,7 @@
 /**
- * The globe lab's frame-hitch recorder (globe zoom frame-hitch plan
- * 2026-10-03-2017 §4, PERF-1), loaded only with `#perf=1`: the overlay (Run,
- * Copy, Download, the summary), the two paths that fly the camera (§4.2),
- * the in-page sweep (§4.4), the events of §4.1 marked per frame, the idle
+ * The globe lab's frame-hitch recorder, loaded only with `#perf=1`: the
+ * overlay (Run, Copy, Download, the summary), the two paths that fly the
+ * camera, the in-page sweep, the events marked per frame, the idle
  * refresh calibration and the export. Without `#perf=1` the page never
  * imports this module, so it does no extra work.
  *
@@ -57,15 +56,15 @@ import {
 
 /** The recorder's own constants. */
 export const GLOBE_PERF = Object.freeze({
-  /** The idle calibration's length (ms, §4.1). */
+  /** The idle calibration's length (ms). */
   calibrateMs: 2_000,
   /** Frames a settle must hold before it counts. */
   settleFrames: 10,
   /** A move to a new place may settle this long before its run (ms). */
   moveSettleMs: 30_000,
-  /** The full sweep's pause between its halves (ms, §4.4: heat). */
+  /** The full sweep's pause between its halves (ms: heat). */
   pauseMs: 60_000,
-  /** The E change at the held checkpoint (§4.2). */
+  /** The E change at the held checkpoint. */
   eCheckStep: 0.1,
   /** At most this many long-animation-frame durations in the export. */
   loafKept: 200,
@@ -234,7 +233,7 @@ export function createGlobePerf(lab) {
   let lastPrograms = lab.renderer.info.programs?.length ?? 0;
   let lastTextures = lab.renderer.info.memory.textures;
   let lastGeometries = lab.renderer.info.memory.geometries;
-  /** Per-run peaks of what §4.1 lists per carrier (cache MiB, pending). */
+  /** Per-run peaks per carrier (cache MiB, pending). */
   let peaks = null;
   const loafDurations = [];
 
@@ -279,7 +278,7 @@ export function createGlobePerf(lab) {
    */
   let deviceSnapshot = device();
   // Memory pressure on a phone (H6), a page that leaves the screen, a
-  // touch anywhere but on the recorder's panel (§4.2: the run is not
+  // touch anywhere but on the recorder's panel (the run is not
   // touched) and a resize void the run in progress (a turn of the phone
   // changes the viewport, so it fires `resize` too).
   // A run voided on its last frame keeps why (`voidedBy`): the frame's
@@ -330,7 +329,7 @@ export function createGlobePerf(lab) {
   const settleTimeoutMs = () => lab.params().perfSettleS * 1000;
 
   /**
-   * The counts taken at a checkpoint (§4.3: decided on counts), at the
+   * The counts taken at a checkpoint, at the
    * path's altitude `targetM`. The camera's own altitude above the
    * ellipsoid is beside it: below the pitch law's 90 degrees the camera
    * stands back from the point it looks at, over ground of another radius
@@ -361,7 +360,7 @@ export function createGlobePerf(lab) {
   };
 
   /**
-   * The display's refresh interval (§4.1), from 2 s of frames with the
+   * The display's refresh interval, from 2 s of frames with the
    * lab's frame doing no work (`lab.setPaused`), so it measures the display
    * and not the scene, snapped to a display rate (`snapRefreshInterval`;
    * a measurement that fits none is flagged in the export). The first
@@ -410,7 +409,7 @@ export function createGlobePerf(lab) {
       ...run,
       cell,
       index: started.index,
-      // Heat (§4.1): a later run on a warmer phone.
+      // Heat: a later run on a warmer phone.
       sincePageLoadMs: Math.round(started.at - pageStart),
       voided,
       voidedBy: [...voidedBy],
@@ -430,7 +429,7 @@ export function createGlobePerf(lab) {
     keep("running");
   };
 
-  /** One time-driven run (§4.2), at the cell's speed. */
+  /** One time-driven run, at the cell's speed. */
   async function runZoom(cell, label) {
     const place = placeOf(cell.place);
     lab.setFactors(cell);
@@ -452,7 +451,7 @@ export function createGlobePerf(lab) {
     driver = { place, altitudeM: PERF_PATH.fromM };
   }
 
-  /** The frame-stepped path (§4.2): counts only, never milliseconds. */
+  /** The frame-stepped path: counts only, never milliseconds. */
   async function runSteps(cell, label) {
     const place = placeOf(cell.place);
     lab.setFactors(cell);
@@ -466,8 +465,8 @@ export function createGlobePerf(lab) {
     for (let i = 0; i < path.length; i++) {
       const step = path[i];
       const prev = path[i - 1];
-      // The one E change, at the held 1,000 km on the way down (§4.2: H1's
-      // load wave with nothing else moving).
+      // The one E change, at the held 1,000 km on the way down (its load
+      // wave with nothing else moving).
       if (
         eCheck === null &&
         lab.terrain &&
@@ -680,7 +679,7 @@ export function createGlobePerf(lab) {
   }
 
   /**
-   * Who and what ran (§4.1, DEC-PERF-1): strings, numbers, booleans. Read
+   * Who and what ran: strings, numbers, booleans. Read
    * at load and once after the calibration (`deviceSnapshot`): read after
    * a lost context it names no GPU.
    */
@@ -710,7 +709,7 @@ export function createGlobePerf(lab) {
         })),
     );
 
-  /** The export: the framework's, plus the lab's counts per run (§4.3). */
+  /** The export: the framework's, plus the lab's counts per run. */
   function exportText() {
     const base = buildFrameExport({
       device: deviceSnapshot,
@@ -783,7 +782,7 @@ export function createGlobePerf(lab) {
       link: location.hash,
     });
 
-  // ---- The overlay (§4.1: usable at phone width, DEC-PERF-1) ----
+  // ---- The overlay (usable at phone width) ----
   const params = lab.params();
   const sweep = params.perfSweep;
   const stepped = params.perfStep === 1;
@@ -1145,7 +1144,7 @@ export function createGlobePerf(lab) {
       watchdog.frame(now);
       if (rec.running() && hooksOn) {
         // The relief's preprocessed nodes, on a frame after the E step, so
-        // the walk never lands in the step's own frame (§4.1).
+        // the walk never lands in the step's own frame.
         if (nodesWalkPending && lab.terrain) {
           nodesWalkPending = false;
           let nodes = 0;
@@ -1226,7 +1225,7 @@ export function createGlobePerf(lab) {
       /**
        * Drops the page's graphics as a device would (`WEBGL_lose_context`
        * through three's `forceContextLoss`): the smoke's and a desktop
-       * check's way to prove the sweep stops and keeps its results.
+       * check's way to prove that a sweep stops and keeps what it measured.
        */
       forceContextLoss: () => lab.renderer.forceContextLoss(),
     },

@@ -1,9 +1,8 @@
 /**
- * Style A, "Pastel atlas" (terrain plan 2026-09-27-0605 §4 "Styles"; the
- * stops and parameters are research 2026-09-27-0600 §6.1's designs, a
+ * Style A, "Pastel atlas" (the stops and parameters are designs, a
  * starting point to tune by eye, not a measurement): a cream-to-green height
  * ramp, a green driven by LOCAL relief (the screenshots' greens are probably
- * forest, which tracks rugged land, not height: research §2.4), soft
+ * forest, which tracks rugged land, not height), soft
  * multidirectional shading with cool shadows, and a pale blue sea.
  *
  * The shader (`terrain-material.js`) mirrors these functions line for line;
@@ -13,7 +12,7 @@
  * @see terrain-style.js.md
  */
 
-/** Style A's colours and defaults (research §6.1). */
+/** Style A's colours and defaults. */
 export const PASTEL_ATLAS = Object.freeze({
   /** [height m, sRGB hex], rising. */
   land: Object.freeze([
@@ -49,7 +48,7 @@ export const PASTEL_ATLAS = Object.freeze({
 });
 
 /**
- * The hatch drawn where a post had no data (plan §9 finding 15): two
+ * The hatch drawn where a post had no data: two
  * mauves no height, sea or shade of this style can produce.
  */
 export const NO_DATA_COLOURS = Object.freeze(["#C9A7C7", "#EFE3EE"]);
@@ -130,7 +129,7 @@ export function waterColour(style, heightM) {
 const DEG = Math.PI / 180;
 
 /**
- * The multidirectional shade (Mark 1992, as research §2.2 states it): four
+ * The multidirectional shade (Mark 1992): four
  * lights at `LIGHT_AZIMUTHS_DEG`, each weighted by sin²(aspect - azimuth),
  * the weights summing to 2, times 0.5. Each light's term is normalised by
  * its own height (`dot(n, L) / L.z`), so FLAT GROUND IS EXACTLY 1 and the

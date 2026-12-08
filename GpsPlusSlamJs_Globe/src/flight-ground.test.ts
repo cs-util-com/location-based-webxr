@@ -1,14 +1,13 @@
 /**
- * Why this test matters: the owner asked to land about 150 m above the
- * GROUND, not above sea level (round-4 plan 2026-10-11-0122 DEC-R4-1). The
- * flight treated its target as a point on the ellipsoid, so with the
- * ground at g a landing "g + 150 above the ellipsoid" looked at sea level
- * under the ground: at beta 30 over Lucerne's 435 m the view met the
- * ground about 750 m short, and above about 840 m of ground the target
- * left the frame (the cold review, §6 item 2). The target is now lifted to
- * its ground (radius rs + g): the look-back, the law's landing and the
- * log-altitude law measure the 150 m from there. Swept over the ground
- * (0, 435, 1,000, 2,000 m) and the entry angle (20, 30, 45), the owner's
+ * Why this test matters: a landing is about 150 m above the GROUND, not
+ * above sea level. The flight treated its target as a point on the
+ * ellipsoid, so with the ground at g a landing "g + 150 above the
+ * ellipsoid" looked at sea level under the ground: at beta 30 over
+ * Lucerne's 435 m the view met the ground about 750 m short, and above
+ * about 840 m of ground the target left the frame. The target is now
+ * lifted to its ground (radius rs + g): the look-back, the law's landing
+ * and the log-altitude law measure the 150 m from there. Swept over the
+ * ground (0, 435, 1,000, 2,000 m) and the entry angle (20, 30, 45), the
  * rule: a verdict from one value is provisional.
  */
 
@@ -146,8 +145,8 @@ describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
         expect(Math.abs(height - (g + LANDING_M))).toBeLessThan(
           beta >= 30 ? 1 : 1.5,
         );
-        // The view's ray meets the target at its ground (the review's
-        // failure: 750 m short at 435 m and beta 30).
+        // The view's ray meets the target at its ground (the failure was
+        // 750 m short at 435 m and beta 30).
         expect(
           missM(end.position, forward(end.quaternion), groundPoint(g)),
         ).toBeLessThan(1);
@@ -193,7 +192,7 @@ describe("a link lands 150 m above its ground (DEC-R4-1)", () => {
   }
 
   // WHY: before the lift the same link aimed at sea level: the positive
-  // control that the tests above can see the failure the review measured.
+  // control that the tests above can see the measured failure.
   it("aimed under the ground without the lift (the positive control)", () => {
     const start = meteorLinkStart(
       WGS84_ELLIPSOID,
@@ -348,16 +347,16 @@ function revised(
   };
 }
 
-// WHY (the cold review, §6 item 3): a late raise turns the view; the ground
-// is read early so a revision is rare, and when the relief's own height
-// differs by more than the margin it goes through the replan path, never a
-// jump. Raise and lower (by 435, 165, 30 and 35 m), at four altitudes, two
-// entry angles: the view turns by at most 0.35 degree between two 60 Hz
-// frames (measured 0.17), the camera's step never jumps (at most 1.05 x
-// the frame before; measured 0.993, a braking flight), and it lands at the
-// revised ground + 150, looking at the target. The whole turn is measured
-// too: a raise turns nothing, a lowering turns the view by at most twice
-// the straight line's own turn (see below).
+// WHY: a late raise turns the view; the ground is read early so a revision
+// is rare, and when the relief's own height differs by more than the
+// margin it goes through the replan path, never a jump. Raise and lower
+// (by 435, 165, 30 and 35 m), at four altitudes, two entry angles: the
+// view turns by at most 0.35 degree between two 60 Hz frames (measured
+// 0.17), the camera's step never jumps (at most 1.05 x the frame before;
+// measured 0.993, a braking flight), and it lands at the revised ground +
+// 150, looking at the target. The whole turn is measured too: a raise
+// turns nothing, a lowering turns the view by at most twice the straight
+// line's own turn (see below).
 describe("a revised ground replans, raise or lower, without a jump", () => {
   for (const beta of [30, 45]) {
     for (const [fromM, toM] of [
@@ -395,21 +394,20 @@ describe("a revised ground replans, raise or lower, without a jump", () => {
   }
 });
 
-// WHY (the R4b milestone review, finding 1): a late RAISE found the camera
-// at or under the new ground, or within the landing above it (a failed or
-// slow early read, then the relief's tile when the camera is already low):
-// the replanned path started 1 m over the lifted surface instead of at the
-// camera, and the view flipped by 135-180 degrees in one frame. Raised
-// more than about 8 x the camera's height over the new ground, the camera
-// also jumped (its step 1.2-11 x the frame before: a nearly level path
-// from a camera that was diving). A raise is now applied only while the
-// camera is at least the landing over the new ground AND the raise is at
-// most PIN_FLIGHT.raisePerHeight (6) x that height; otherwise the per-frame
-// clearance keeps the camera over the drawn ground. Swept at new ground +
-// -50 / 0 / 20 / 60 / 170 / 300 / 600 / 1,000 m (the camera crosses each
-// a frame late, so none sits on a threshold), beta 20 / 30 / 45, grounds 435,
-// 2,000 and 4,000 m (the probe: 2,000 m was clean from 250 m over it, 4,000
-// m not yet at 280).
+// WHY: a late RAISE found the camera at or under the new ground, or within
+// the landing above it (a failed or slow early read, then the relief's tile
+// when the camera is already low): the replanned path started 1 m over the
+// lifted surface instead of at the camera, and the view flipped by 135-180
+// degrees in one frame. Raised more than about 8 x the camera's height over
+// the new ground, the camera also jumped (its step 1.2-11 x the frame before:
+// a nearly level path from a camera that was diving). A raise is now applied
+// only while the camera is at least the landing over the new ground AND the
+// raise is at most PIN_FLIGHT.raisePerHeight (6) x that height; otherwise the
+// per-frame clearance keeps the camera over the drawn ground. Swept at new
+// ground + -50 / 0 / 20 / 60 / 170 / 300 / 600 / 1,000 m (the camera crosses
+// each a frame late, so none sits on a threshold), beta 20 / 30 / 45, grounds
+// 435, 2,000 and 4,000 m (the probe: 2,000 m was clean from 250 m over it,
+// 4,000 m not yet at 280).
 describe("a late raise near the new ground never flips or jumps the view", () => {
   for (const g of [435, 2_000, 4_000]) {
     for (const beta of [20, 30, 45]) {

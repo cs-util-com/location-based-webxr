@@ -1,6 +1,5 @@
 /**
- * The `?qrperf` fused tally's pose-quality part (QR near-frontal pose plan
- * §25).
+ * The `?qrperf` fused tally's pose-quality part.
  *
  * Why these tests matter: field test A could not say whether the fused pose
  * the overlay shows is steadier, or closer to vertical on a wall, than the
@@ -27,8 +26,8 @@ function tilted(elevDeg: number, over: Partial<QrFusedPose> = {}): QrFusedPose {
     averagedRotationDeltaDeg: 1,
     frameEpoch: 0,
     oldestTimestamp: 0,
-    // NaN: no window time, so no lock reads as a re-read (plan §55 #3);
-    // the re-read tests set it.
+    // NaN: no window time, so no lock reads as a re-read; the re-read
+    // tests set it.
     newestTimestamp: Number.NaN,
     motion: null,
     edgePx: null,
@@ -67,9 +66,9 @@ describe("createFusedTally pose quality", () => {
 });
 
 describe("createFusedTally frame changes", () => {
-  // Why this test matters (field test C, plan §25): whether the demo saw a
-  // restart could not be read from the JSON. Counting the fused results'
-  // epoch moving on answers it; a jump never pairs across a frame change.
+  // Why this test matters (field test C): whether the demo saw a restart
+  // could not be read from the JSON. Counting the fused results' epoch
+  // moving on answers it; a jump never pairs across a frame change.
   it("counts frame changes and does not pair jumps across them", () => {
     const t = createFusedTally();
     t.add(tilted(0), 0);
@@ -83,7 +82,7 @@ describe("createFusedTally frame changes", () => {
   });
 });
 
-describe("createFusedTally motion (plan §26)", () => {
+describe("createFusedTally motion", () => {
   // Why this test matters: the motion thresholds are provisional until a
   // phone measures them. Tests A (still wall code) and E (hand-held) must
   // report how often each mode was shown, how often it switched, and the
@@ -133,7 +132,7 @@ describe("createFusedTally motion (plan §26)", () => {
     });
     // The signals are tallied over STILL readings only: they are what the
     // thresholds must sit above, and a hand-held run's motion would
-    // otherwise read as noise (milestone review 2026-09-25).
+    // otherwise read as noise.
     expect(m.turnSignalP50Px).toBe(1);
     expect(m.turnSignalP95Px).toBe(2);
     expect(m.moveSignalP95Cm).toBeCloseTo(2, 6);
@@ -148,8 +147,8 @@ describe("createFusedTally motion (plan §26)", () => {
   });
 });
 
-describe("createFusedTally for the phone repeat (plan §30)", () => {
-  // Why these tests matter: the owner's repeat of tests A and E must answer
+describe("createFusedTally for the phone repeat", () => {
+  // Why these tests matter: a phone repeat of tests A and E must answer
   // two open decisions from the pasted JSON alone - may the demo switch
   // into "moving" after 2 detections instead of 4, and does the converging
   // size estimate read as motion - and show the overlay's position
@@ -228,10 +227,10 @@ describe("createFusedTally for the phone repeat (plan §30)", () => {
     });
   });
 
-  // Milestone review 2026-09-25 #8: the detector takes no step on a
-  // reading without a signal (`offsetM` null), so a run of 4 candidates
-  // with one such reading inside still confirms; ending the run there made
-  // the tally report two short runs the rule never saw.
+  // The detector takes no step on a reading without a signal (`offsetM`
+  // null), so a run of 4 candidates with one such reading inside still
+  // confirms; ending the run there made the tally report two short runs
+  // the rule never saw.
   it("skips a no-signal reading inside a run, as the detector does", () => {
     const t = createFusedTally();
     t.add(reading({ movingCandidate: true }), 0);
@@ -250,7 +249,7 @@ describe("createFusedTally for the phone repeat (plan §30)", () => {
 
   // Each confirmed switch, with when it happened and the size state then:
   // a "moving" right after the code is first seen, while the size is
-  // still being measured, is the size-convergence risk (plan §28 #4).
+  // still being measured, is the size-convergence risk.
   it("logs each confirmed switch with its timing and the size state", () => {
     const t = createFusedTally();
     t.add(reading({}), 1000, { status: "measuring", estimateM: 0.2 });
@@ -340,7 +339,7 @@ describe("createFusedTally for the phone repeat (plan §30)", () => {
   });
 });
 
-describe("createFusedTally fit population (b5 review #5)", () => {
+describe("createFusedTally fit population", () => {
   // While a code moves, the fused window is cut to ONE view, whose fit is
   // its own reprojection error and whose joint-vs-averaged angle is ~0;
   // early windows have 1-4 views. Pooling them would make test E's fit
@@ -365,9 +364,9 @@ describe("createFusedTally fit population (b5 review #5)", () => {
   });
 });
 
-describe("createFusedTally why not stable, by size (plan §34 R2)", () => {
-  // Test A on r731 was stable on 68 % of locks and the JSON could not say
-  // why, nor how large the code was on screen.
+describe("createFusedTally why not stable, by size", () => {
+  // Test A was stable on 68 % of locks and the JSON could not say why,
+  // nor how large the code was on screen.
   it("counts the not-stable reasons", () => {
     const t = createFusedTally();
     t.add(tilted(0, { notStableReason: null }), 0);
@@ -411,7 +410,7 @@ describe("createFusedTally why not stable, by size (plan §34 R2)", () => {
   });
 });
 
-describe("createFusedTally motion signals by size and during motion (plan §34 R2)", () => {
+describe("createFusedTally motion signals by size and during motion", () => {
   // Test E1 could not show why the mode held for 20 s: nothing was
   // tallied while moving. And the turn signal is judged against a pixel
   // threshold, so it is shown per size band.
@@ -463,7 +462,7 @@ describe("createFusedTally motion signals by size and during motion (plan §34 R
   });
 });
 
-describe("createFusedTally re-reads (plan §55 #3)", () => {
+describe("createFusedTally re-reads", () => {
   // Why this test matters: since b4a a native frame of an ordered code is
   // not read, so its lock hands back a result whose newest detection did
   // not advance. Counting it again would add a 0 deg jump, a duplicate
@@ -491,8 +490,8 @@ describe("createFusedTally re-reads (plan §55 #3)", () => {
     expect(t.summary().locks).toBe(4);
   });
 
-  // Review §57 #6: a wall-clock step back must not turn real locks into
-  // re-reads; a re-read hands back the SAME newest detection.
+  // A wall-clock step back must not turn real locks into re-reads; a
+  // re-read hands back the SAME newest detection.
   it("takes only an equal newest timestamp for a re-read, not an older one", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 200 }), 100);
@@ -501,8 +500,8 @@ describe("createFusedTally re-reads (plan §55 #3)", () => {
     expect(t.summary().locks).toBe(2);
   });
 
-  // Review §57 #2: `reReads` sees only a native NEWEST entry; natives
-  // dropped from inside a window show in the locks whose run had any.
+  // `reReads` sees only a native NEWEST entry; natives dropped from
+  // inside a window show in the locks whose run had any.
   it("counts the locks whose run had native entries ignored", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 100, nativeIgnored: 0 }), 100);
@@ -520,11 +519,11 @@ describe("createFusedTally re-reads (plan §55 #3)", () => {
   });
 });
 
-describe("createFusedTally report lines (plan §67 #8)", () => {
+describe("createFusedTally report lines", () => {
   // Why this test matters: the lock counts moved into the framework's
-  // `createFusedPoseTally` (plan §66). This pins the count lines
-  // character for character, so the delegation cannot change a report the
-  // owner compares across builds.
+  // `createFusedPoseTally`. This pins the count lines character for
+  // character, so the delegation cannot change a report that is
+  // compared across builds.
   it("renders the count lines exactly", () => {
     const t = createFusedTally();
     t.add(tilted(0, { newestTimestamp: 100 }), 0);
