@@ -202,8 +202,7 @@ resolves under its app's base so a misrouted asset fails the deploy instead of
 # THE COMMIT GATE (since 2026-08-15): changed packages' gates in full,
 # their dependents without the browser stages, + repo-config. An Osm
 # change costs ~132 s this way against ~13.6 min for the full closure.
-# Canonical rule: root CLAUDE.md of the sibling gps-plus-slam repo,
-# section "THE COMMIT GATE".
+# Canonical rule: AGENTS.md, section "The commit gate".
 pnpm run test:changed
 
 # The whole cascade — every package's full gate incl. E2E, ~23 min.

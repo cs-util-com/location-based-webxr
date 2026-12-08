@@ -497,10 +497,11 @@ describe('every workspace package is gated', () => {
 // Why this test matters: coverage cost 29 % of the framework's unit stage
 // (106.4 / 103.9 s with it, 74.2 / 74.8 s without, two quiet runs each at 4
 // workers), against a 15 % bar set before measuring. So the PER-COMMIT gate
-// (GATE_SKIP_BROWSER_STAGES set) runs it without coverage, while CI, the full
-// gate and every recorded timing run keep the canonical command. The
-// framework has no coverage thresholds; the Recorder has (87/75/87/88), so it
-// must keep coverage on every run, and that is pinned here too.
+// (GATE_SKIP_BROWSER_STAGES set) runs it without coverage, while CI, a
+// `test:changed` run without the skip switch, and every recorded timing run
+// keep the canonical command. The framework has no coverage thresholds; the
+// Recorder has (87/75/87/88), so it must keep coverage on every run, and
+// that is pinned here too.
 describe('gateBaseCommand (fast per-commit command)', () => {
   const framework = getStage(getProject('GpsPlusSlamJs_AppFramework'), 'test:unit');
   const recorder = getStage(getProject('GpsPlusSlamJs_RecorderApp'), 'test:unit');
@@ -535,8 +536,8 @@ describe('gateBaseCommand (fast per-commit command)', () => {
 // Why this test matters: in the per-commit fast gate a CHANGED package's
 // unit stage runs only the tests related to the change (the related-unit
 // wrapper). That trade is only acceptable because every other run stays
-// whole: a dependent (no ref), the full gate and a package's own
-// `pnpm test` (no skip switch) and CI (the GitHub runner). Each of those
+// whole: a dependent (no ref), a `test:changed` run without the skip switch,
+// a package's own `pnpm test` and CI (the GitHub runner). Each of those
 // must get the canonical command, byte for byte.
 describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
   const FAST = { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: 'HEAD' };
@@ -561,7 +562,7 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
     expect(gateBaseCommand(stage, { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: '' })).not.toContain(
       RELATED_UNIT_SCRIPT
     );
-    // The full gate and a package's own gate: no skip switch.
+    // A `test:changed` run without the skip switch and a package's own gate.
     expect(gateBaseCommand(stage, { [UNIT_RELATED_ENV]: 'HEAD' })).toBe(stage.command);
     // CI.
     expect(gateBaseCommand(stage, { ...FAST, GITHUB_ACTIONS: 'true' })).not.toContain(
@@ -588,9 +589,9 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
 
 // Why this test matters: in the per-commit fast gate a package's format
 // stage checks only the changed files (changed-files-stage.mjs), and the
-// package-wide run moves to the full gate, a package's own gate and CI.
-// If the wrapper leaked into those, a package-wide check would silently
-// shrink to the changed files there too. Lint is never narrowed: its typed
+// package-wide run moves to a `test:changed` run without the skip switch, a
+// package's own gate, and CI. If the wrapper leaked into those, a
+// package-wide check would silently shrink to the changed files there too. Lint is never narrowed: its typed
 // rules read across files and its --max-warnings budgets are package-wide,
 // and a dependent's diff narrowed its lint to no file at all.
 describe('gateBaseCommand (format on the changed files in the fast gate only)', () => {

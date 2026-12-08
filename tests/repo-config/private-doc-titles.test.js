@@ -395,9 +395,7 @@ describe('private document pointers', () => {
     // A renamed path or a typo would match no file and pass while it checks
     // nothing, so each cleaned and exempt entry must still name tracked files.
     for (const { path } of [...CLEANED, ...EXEMPT]) {
-      const matched = tracked.some((file) =>
-        path.endsWith('/') ? file.startsWith(path) : file === path
-      );
+      const matched = tracked.some((file) => isCleaned(file, [{ path, pending: [] }]));
       expect(matched, `${path} matches no tracked file`).toBe(true);
     }
     // A hit names its file and line: state the reason in words, cut the

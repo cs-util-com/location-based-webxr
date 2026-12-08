@@ -35,8 +35,9 @@ import { onGithubRunner } from "./stage-args.mjs";
  *   full-suite and CI runs always use `command`.
  * @property {string} [fastGateCommand] - cheaper base command for the
  *   PER-COMMIT gate only (`GATE_SKIP_BROWSER_STAGES` set, see
- *   `gateBaseCommand`); CI, the full gate and every recorded run keep
- *   `command`. The framework's unit stage drops `--coverage` this way.
+ *   `gateBaseCommand`); CI, a `test:changed` run without the skip switch,
+ *   and every recorded run keep `command`. The framework's unit stage drops
+ *   `--coverage` this way.
  * @property {boolean} [readsUpstreamSources] - true for a stage that reads
  *   another workspace package's SOURCE files; a dependent then keeps it in the
  *   per-commit gate (see `DEPENDENT_TRIM_STAGES`)
@@ -329,8 +330,9 @@ export const PROJECTS = [
         // The per-commit gate skips it too: coverage cost 29 % of this stage
         // (106.4 / 103.9 s against 74.2 / 74.8 s, two quiet runs each at 4
         // workers) against a 15 % bar set before measuring, and the framework
-        // has no coverage thresholds. CI and the full gate keep `command`.
-        // NOT for the Recorder, whose thresholds gate.
+        // has no coverage thresholds. CI and a `test:changed` run without the
+        // skip switch keep `command`. NOT for the Recorder, whose thresholds
+        // gate.
         fastGateCommand: "vitest run --config=config/vitest.config.ts",
       },
     ],
@@ -965,8 +967,8 @@ export function gateStages(
  * source says so with `readsUpstreamSources` and is kept). NOT here:
  * `check:cycles`, because dpdm follows imports into the framework's dist; and
  * builds, lint, typecheck and unit tests, which see what the dependent
- * consumes. The changed packages, the full gate, a package's own gate and
- * CI run every stage.
+ * consumes. The changed packages, a `test:changed` run without the skip
+ * switch, a package's own gate and CI run every stage.
  */
 export const DEPENDENT_TRIM_STAGES = Object.freeze([
   "format",
@@ -1025,15 +1027,16 @@ export function gateBaseCommand(stage, env = {}) {
   // A CHANGED package's unit stage in the per-commit gate: only the tests
   // related to the change (scripts/test-changed/related-unit.mjs). The ref is
   // set for the changed packages and the dependents the import graph reaches
-  // (select.mjs `gateCommands`); the full gate and a package's own gate
-  // run the suite.
+  // (select.mjs `gateCommands`); a `test:changed` run without the skip switch
+  // and a package's own gate run the suite.
   const fastGate = skipBrowser && Boolean(env[UNIT_RELATED_ENV]);
   if (fastGate && stage.name === "test:unit" && stage.counts === "vitest") {
     return `node ${RELATED_UNIT_SCRIPT} ${command}`;
   }
   // Format checks only the changed files in the per-commit gate
   // (scripts/test-changed/changed-files-stage.mjs); the package-wide run is
-  // the full gate's, a package's own gate's and CI's. Lint always runs
+  // for a `test:changed` run without the skip switch, a package's own gate,
+  // and CI. Lint always runs
   // whole: its typed rules read across files and its --max-warnings budgets
   // are package-wide, and a dependent's diff narrowed it to no file at all.
   if (fastGate && stage.name === "format") {
