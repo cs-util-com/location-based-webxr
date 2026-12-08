@@ -202,8 +202,26 @@ describe('isDuplicateFrame', () => {
     for (let p = 0; p < data.length / 3; p += 2) {
       data.fill(101, p * 3, p * 3 + 3);
     }
-    const halfStep: LabFrame = { ...halfOff, image: { ...halfOff.image, data } };
+    const halfStep: LabFrame = {
+      ...halfOff,
+      image: { ...halfOff.image, data },
+    };
     expect(isDuplicateFrame(a, halfStep)).toBe(true);
+  });
+
+  // Why this test matters: an image of fewer than three channels has no
+  // colour to weight, so its luma is channel 0 (as `luminance` reads it).
+  // Weighting it as RGB reads across pixels and past the end, which turns
+  // the measure into NaN and lets a repeated image pass as new.
+  it('reads the luma of a two-channel image from channel 0', () => {
+    const twoChannel = (second: number): LabFrame => {
+      const frame = solidFrame(100, 0);
+      const n = frame.image.width * frame.image.height;
+      const data = new Float32Array(n * 2);
+      for (let p = 0; p < n; p++) data.set([100, second], p * 2);
+      return { ...frame, image: { ...frame.image, channels: 2, data } };
+    };
+    expect(isDuplicateFrame(twoChannel(0), twoChannel(200))).toBe(true);
   });
 });
 

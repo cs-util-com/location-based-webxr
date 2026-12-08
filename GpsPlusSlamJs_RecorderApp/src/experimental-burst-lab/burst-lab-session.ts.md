@@ -38,7 +38,7 @@ and export the last completed burst as a ZIP via
   flight; it locks the Save button via `view.setSaving(true/false)`, yields
   once through `defer` so `Saving...` paints before the synchronous PNG
   encoding starts, and reports each outcome: `Burst zip handed to the share
-  sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
+sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   (cancelled) and `Could not save burst: ...` (error).
 - The last export keeps 8-bit RGBA copies of the frames (`exportFrameOf`),
   not the float frames: those are three times larger and outside the
@@ -50,7 +50,7 @@ and export the last completed burst as a ZIP via
   and return to idle; a partial burst is never merged. A frame without a
   new camera image is one without a grab (`No camera image arrived`) or
   one the collector skips as a duplicate (`the camera image is not
-  changing`): Stop AR is disabled while capturing, so a camera stream that
+changing`): Stop AR is disabled while capturing, so a camera stream that
   stops advancing must end the capture itself.
 - A start that fails after the session was granted (the scene does not
   start) drops and ends that session, so no session stays open behind an

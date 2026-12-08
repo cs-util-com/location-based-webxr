@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ShareOrDownloadResult } from 'gps-plus-slam-app-framework/storage';
 import { buildBurstExportZip } from './burst-lab-export';
+import type * as BurstLabExport from './burst-lab-export';
 import type { LabGrab, LabMergeResult } from './burst-lab-burst';
 import type { LabSettings, LabState, BurstLabView } from './burst-lab-page';
 import {
@@ -12,7 +13,7 @@ import {
 
 // A pass-through spy, so a test can see when the zip build starts.
 vi.mock('./burst-lab-export', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./burst-lab-export')>();
+  const actual = await importOriginal<typeof BurstLabExport>();
   return { ...actual, buildBurstExportZip: vi.fn(actual.buildBurstExportZip) };
 });
 

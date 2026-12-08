@@ -96,9 +96,11 @@ function cropLumaMad(a: FloatImage, b: FloatImage): number {
   const ad = a.data;
   const bd = b.data;
   let sum = 0;
-  if (a.channels === 1) {
-    for (let i = 0; i < n; i++) {
-      sum += Math.abs(ad[i]! - bd[i]!);
+  if (a.channels < 3) {
+    // Like `luminance`: below three channels the luma is channel 0.
+    const c1 = a.channels;
+    for (let p = 0; p < n; p++) {
+      sum += Math.abs(ad[p * c1]! - bd[p * c1]!);
     }
     return sum / n;
   }

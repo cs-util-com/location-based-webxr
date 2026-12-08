@@ -220,9 +220,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     const duplicatesBefore = collector.skippedDuplicates;
     const full = collector.add(cropGrab(g, captureSettings.cropSize));
     if (collector.skippedDuplicates > duplicatesBefore) {
-      miss(
-        'No new camera image: the camera image is not changing. AR ended.'
-      );
+      miss('No new camera image: the camera image is not changing. AR ended.');
       return;
     }
     misses = 0;

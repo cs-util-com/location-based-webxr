@@ -123,11 +123,7 @@ describe('encodeRgbaPng properties', () => {
           const stride = 1 + width * 3;
           expect(raw.length).toBe(height * stride);
           // Spot-check first and last pixel to confirm full decode integrity.
-          expect([raw[1], raw[2], raw[3]]).toEqual([
-            data[0],
-            data[1],
-            data[2],
-          ]);
+          expect([raw[1], raw[2], raw[3]]).toEqual([data[0], data[1], data[2]]);
           const lastRow = (height - 1) * stride;
           const lastPx = (width * height - 1) * 4;
           const lastCol = lastRow + 1 + (width - 1) * 3;
