@@ -13,7 +13,7 @@ import {
  * to end by enter-ar-flow.spec.js.
  *
  * Why this test matters: a hook that goes missing silently hangs every spec
- * that waits for it. See docs/2026-01-23-e2e-test-problems.md for background.
+ * that waits for it.
  */
 
 test.describe('Hook coverage guard', () => {

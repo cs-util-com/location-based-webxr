@@ -1,18 +1,16 @@
 /**
- * Tests for `FrameTileVisualizer` — F3.3 of
- * the tracking quality regression and replay gaps user feedback.
+ * Tests for `FrameTileVisualizer`.
  *
  * Texture decoding is deliberately not exercised here: the class
  * accepts a pre-built `THREE.Texture` so tests run cleanly under
  * jsdom (no `createImageBitmap`). The decode + broken-frame filter
- * live in `wireFrameTileSubscribers` (F3.4).
+ * live in `wireFrameTileSubscribers`.
  *
- * Coordinate frame (2026-06-13 fix,
- * the frame tile visualizer frame check followup):
+ * Coordinate frame:
  * `selectFrameTilesInWebXR` emits **raw WebXR** poses, so the
  * visualizer hangs tiles off a `WEBXR_TO_NUE` basis node under the
- * AR-space node (arWorldGroup) — the camera's `alignment × WEBXR_TO_NUE`
- * chain — NOT the scene root. The world-pose test below asserts this
+ * AR-space node (arWorldGroup) - the camera's `alignment × WEBXR_TO_NUE`
+ * chain - NOT the scene root. The world-pose test below asserts this
  * under a *non-trivial* alignment, because (per lessons-learned)
  * identity fixtures hide a missing basis change.
  */
@@ -235,11 +233,11 @@ describe('FrameTileVisualizer', () => {
     ]);
   });
 
-  // Why (Finding A / DA-1 of 2026-06-14 follow-up): legacy recordings predate the
-  // persisted width/height fields, so frame.width/height are undefined. The
-  // decoded texture's `.image` (an ImageBitmap in production) still carries the
-  // true pixel dimensions — fall back to those so legacy tiles are aspect-correct
-  // instead of square. Precedence: persisted → bitmap → square.
+  // Why: legacy recordings predate the persisted width/height fields, so
+  // frame.width/height are undefined. The decoded texture's `.image` (an
+  // ImageBitmap in production) still carries the true pixel dimensions: fall
+  // back to those so legacy tiles are aspect-correct instead of square.
+  // Precedence: persisted -> bitmap -> square.
   it('falls back to the decoded texture.image dimensions when persisted dims are absent (DA-1)', () => {
     const viz = new FrameTileVisualizer(arSpaceNode, { sizeMeters: 0.2 });
     const bitmapTex = new THREE.Texture();
@@ -341,7 +339,7 @@ describe('FrameTileVisualizer', () => {
     expect(findTile(arSpaceNode, 'frames/after-clear.jpg').parent).toBe(basis);
   });
 
-  // --- maxTiles FIFO cap (Step 4 of the 2026-07-03 long-session fps plan) ---
+  // --- maxTiles FIFO cap ---
   // Why these tests matter: each tile is one draw call + one GPU texture,
   // added forever on a long live walk (112–145 frames in the 2026-07-02
   // corpus). The cap must evict OLDEST-first (keep the recent-path

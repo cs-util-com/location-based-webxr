@@ -602,7 +602,7 @@ describe('wireRevisitCorrection', () => {
 
     // Why: a field log must show the switches, resets and skips between
     // the app's other lines; the check lines are many (one per capture)
-    // and already in the recording as notes, so they stay out of it.
+    // and already stored as diagnostic entries, so they stay out of it.
     it('A switch line reaches the session log; a check line does not', () => {
       const { worker } = setup(recordingStore(), () => Date.now());
       const collector = createSessionLogCollector();

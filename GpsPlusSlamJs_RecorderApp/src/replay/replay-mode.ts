@@ -74,7 +74,7 @@ interface ReplayModeConfig {
  * GPS updates to. Declared structurally (instead of importing the concrete
  * type) so replay mode stays decoupled from the live recorder map.
  * `getLeafletMap` hands the underlying Leaflet map to the store-driven
- * ref-point marker wirer (2026-07-05 live-map feedback).
+ * ref-point marker wirer.
  */
 interface ReplayMapOverlay {
   setGpsPosition: (lat: number, lon: number) => void;
@@ -134,8 +134,9 @@ export async function startReplayMode(
   // Compass opt-ins are DISABLED for replay: the framework would otherwise
   // re-derive them from its defaults (cold-start override defaults ON) and
   // auto-dispatch `setColdStartOverrideEnabled(true)` on the first replayed
-  // `setZeroPos`, enabling an override a §6a calibration capture was recorded
-  // WITHOUT. Replay's source of truth is the recorded action stream alone: a
+  // `setZeroPos`, enabling an override a compass-calibration capture was
+  // recorded WITHOUT. Replay's source of truth is the recorded action stream
+  // alone: a
   // session recorded WITH the override on carries the
   // `setColdStartOverrideEnabled(true)` action, which replay re-applies AFTER the
   // `false` below (the framework's opt-in fires on the first `setZeroPos`, the

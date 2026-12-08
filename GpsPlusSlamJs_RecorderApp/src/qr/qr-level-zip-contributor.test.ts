@@ -110,10 +110,10 @@ describe('createQrLevelZipContributor', () => {
   });
 
   it('closes the visit in progress before minting', async () => {
-    // Why this test matters (cold review finding 11): under recency weighting
-    // the LAST visit counts most, and stopping a recording right after a final
-    // scan leaves that burst open. Without the flush it would be discarded -
-    // the best evidence in the session, silently dropped.
+    // Why this test matters: under recency weighting the LAST visit counts
+    // most, and stopping a recording right after a final scan leaves that burst
+    // open. Without the flush it would be discarded - the best evidence in the
+    // session, silently dropped.
     const accumulator = createQrSightingAccumulator();
     accumulator.observe({
       text: OURS,
@@ -308,14 +308,14 @@ describe('createQrLevelZipContributor - the heading of a code seen as the record
 
 describe('createQrLevelZipContributor - a code seen before a tracking restart', () => {
   it('places it through the alignment its segment closed with, not the immature one it was seen with', async () => {
-    // Why this test matters (milestone review M1, 2026-10-02): a code scanned
-    // as the recording started is seen through an alignment with no walk
-    // behind it. If tracking then restarts, the session alignment at save
-    // describes another odometry frame, so the mint falls back for that
-    // code; the newest snapshot of its OWN is the immature one, and the
-    // start-at-code defect comes back. The feeder must keep the alignment
-    // its segment closed with - read BEFORE the restart reaches the store,
-    // whose reducer wipes the alignment - and hand that to the mint.
+    // Why this test matters: a code scanned as the recording started is seen
+    // through an alignment with no walk behind it. If tracking then restarts,
+    // the session alignment at save describes another odometry frame, so the
+    // mint falls back for that code; the newest snapshot of its OWN is the
+    // immature one, and the start-at-code defect comes back. The feeder must
+    // keep the alignment its segment closed with - read BEFORE the restart
+    // reaches the store, whose reducer wipes the alignment - and hand that to
+    // the mint.
     const immature: Matrix4 = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1];
     const walked: Matrix4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 12, 0, -7, 1];
     const zero = { lat: 48, lon: 11 };
@@ -361,11 +361,11 @@ describe('createQrLevelZipContributor - a code seen before a tracking restart', 
 
 describe('createQrLevelZipContributor - a code left behind (D28 revised)', () => {
   it('mints it through the first mature alignment after its sighting, not the one at save', async () => {
-    // Why this test matters (milestone review H1): through the alignment at
-    // save, a code seen after the walk matured and then walked away from
-    // inherits all SLAM drift of the walk after it (8.6 m p50 at 500 m with
-    // 1 % and 1 degree per 100 m). The save must hand the mint the alignment
-    // the feeder froze at the first mature one at or after the sighting.
+    // Why this test matters: through the alignment at save, a code seen after
+    // the walk matured and then walked away from inherits all SLAM drift of the
+    // walk after it (8.6 m p50 at 500 m with 1 % and 1 degree per 100 m). The
+    // save must hand the mint the alignment the feeder froze at the first
+    // mature one at or after the sighting.
     const atSighting: Matrix4 = [
       1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 5, 1,
     ];

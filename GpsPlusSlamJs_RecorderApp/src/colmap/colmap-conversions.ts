@@ -55,8 +55,7 @@ const WEBXR_TO_COLMAP_CAM = new THREE.Matrix4().makeScale(1, -1, -1);
  * Y-down gravity while our world is WebXR Y-up. The SAME `G` is applied to the
  * camera extrinsics here and to exported points via {@link webxrToColmapWorldPoint},
  * so cameras and points stay registered (a surface point still projects to the
- * pixel its camera saw). See follow-up Item B:
- * the colmap export followup plan.
+ * pixel its camera saw).
  */
 const WEBXR_TO_COLMAP_WORLD = new THREE.Matrix4().makeScale(1, -1, -1);
 

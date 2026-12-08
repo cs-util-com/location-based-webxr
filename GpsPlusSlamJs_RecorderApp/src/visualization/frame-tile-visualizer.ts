@@ -18,11 +18,8 @@
  * `basisChangeNode`), itself a child of the injected **AR-space node**
  * (`arWorldGroup`, which receives the alignment matrix). Parenting at
  * the scene root instead leaves tiles East/North axis-swapped and
- * detached from alignment — see
- * the frame tile visualizer frame check followup
- * and the hit-test-reticle / occupancy-cube entries in lessons-learned.
- * (Step 5.7a-2 deleted the legacy `framesInScene` slice +
- * `add-2d-image-listener` mirror — the selector is now the sole source.)
+ * detached from alignment (see the hit-test-reticle / occupancy-cube
+ * entries in lessons-learned). `selectFrameTilesInWebXR` is the sole source.
  *
  * The AR-space node is injected explicitly (no `getArWorldGroup()` call)
  * so the class stays unit-testable and obeys the P3 rule used by
@@ -45,10 +42,7 @@ import { WEBXR_TO_NUE } from 'gps-plus-slam-app-framework/ar/webxr-nue-basis';
 /**
  * Pose-carrying frame descriptor consumed by the visualizer. Matches
  * the shape produced by `selectFrameTilesInWebXR` (one
- * `ArImageCapture` per captured frame). Previously imported from the
- * recorder-local `framesInScene` slice, which was deleted in Step
- * 5.7a-2 of the slice-collapse plan; the selector is now the sole
- * source.
+ * `ArImageCapture` per captured frame), which is the sole source.
  */
 type FrameTile = ArImageCapture;
 
@@ -63,22 +57,18 @@ export interface FrameTileVisualizerOptions {
    * image shape (the longer edge equals this value, the shorter edge is
    * `sizeMeters × shorter/longer`). Frames without persisted dimensions
    * (legacy recordings) fall back to a square `sizeMeters × sizeMeters`
-   * tile. Defaults to 0.1 m (10 cm) — halved from 0.2 (D7, 2026-06-16 user
-   * feedback) so the floating captured-frame tiles are "less in your face"
-   * (the field tester read a tile spawning at the pose as the camera "zooming
-   * in"). Plane-size only — this does NOT reduce per-tile texture memory; the
-   * separate display-resolution divisor (Slice 4b) does.
+   * tile. Defaults to 0.1 m (10 cm) so floating captured-frame tiles do not
+   * feel like the camera is zooming in. Plane-size only: this does NOT reduce
+   * per-tile texture memory; the separate display-resolution divisor does.
    */
   readonly sizeMeters?: number;
   /**
-   * FIFO cap on rendered tiles (Step 4 of the 2026-07-03 long-session fps
-   * plan): adding a tile over the cap removes + disposes the OLDEST, bounding
-   * draw calls / GPU texture memory / scene-graph size for arbitrarily long
-   * sessions while keeping the recent-path breadcrumb. `0`, omitted, or any
-   * non-finite/negative value = unlimited (the legacy behaviour) — the replay
-   * wiring relies on that to keep full-path coverage auditing uncapped
-   * (live-only cap, 2026-07-03 interview decision; the live wiring passes
-   * `frameTileDisplay.maxTiles`).
+   * FIFO cap on rendered tiles: adding a tile over the cap removes + disposes
+   * the OLDEST, bounding draw calls / GPU texture memory / scene-graph size
+   * for arbitrarily long sessions while keeping the recent-path breadcrumb.
+   * `0`, omitted, or any non-finite/negative value = unlimited (the replay
+   * wiring relies on that to keep full-path coverage auditing uncapped; the
+   * live wiring passes `frameTileDisplay.maxTiles`).
    */
   readonly maxTiles?: number;
   /**
@@ -163,12 +153,11 @@ export class FrameTileVisualizer {
     });
     const mesh = new THREE.Mesh(SHARED_GEOMETRY, material);
     // Non-uniform scale to the frame's aspect ratio so a non-square JPEG is
-    // not stretched onto a square plane (Finding 1 / D1). The longer edge is
-    // sizeMeters. Dimension precedence (DA-1, 2026-06-14 follow-up):
-    // persisted frame.width/height → decoded texture.image dimensions →
-    // square. The bitmap fallback closes the legacy-recording gap (records
-    // predating the persisted fields) without a schema change; persisted dims
-    // stay authoritative where present.
+    // not stretched onto a square plane. The longer edge is sizeMeters.
+    // Dimension precedence: persisted frame.width/height -> decoded
+    // texture.image dimensions -> square. The bitmap fallback closes the
+    // legacy-recording gap (records predating the persisted fields) without a
+    // schema change; persisted dims stay authoritative where present.
     const width = frame.width ?? bitmapDim(texture, 'width');
     const height = frame.height ?? bitmapDim(texture, 'height');
     const { x: scaleX, y: scaleY } = tileScaleXY(
@@ -188,10 +177,9 @@ export class FrameTileVisualizer {
     this.basisNode.add(mesh);
     this.tiles.set(frame.imageFile, mesh);
     this.onPlaced?.(mesh, frame.capturedAt);
-    // FIFO cap (Step 4, 2026-07-03 fps plan): evict oldest-first so draw
-    // calls / GPU textures stay bounded while the recent path keeps its
-    // breadcrumb. `while` (not `if`) so a lowered cap on a reused instance
-    // still converges.
+    // FIFO cap: evict oldest-first so draw calls / GPU textures stay bounded
+    // while the recent path keeps its breadcrumb. `while` (not `if`) so a
+    // lowered cap on a reused instance still converges.
     while (this.tiles.size > this.maxTiles) {
       const oldest = this.tiles.entries().next().value;
       if (!oldest) break; // unreachable: size > cap ≥ 1 implies an entry

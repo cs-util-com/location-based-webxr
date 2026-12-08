@@ -3,9 +3,9 @@
  *
  * Why this test file matters:
  * The WebXR→COLMAP coordinate conversion is the single highest-risk piece of
- * the COLMAP export (plan §2.3/§6 — a sign error mirrors or flips the whole
- * scene). These properties pin the EXACT convention across the full space of
- * poses, the way identity-only example tests cannot:
+ * the COLMAP export (a sign error mirrors or flips the whole scene). These
+ * properties pin the EXACT convention across the full space of poses, the way
+ * identity-only example tests cannot:
  *  - pose: a world point's COLMAP camera coordinates must equal the
  *    basis-changed WebXR view coordinates of the same point, for any pose.
  * (The intrinsics' tests moved with `pinholeFromProjection` to the framework,

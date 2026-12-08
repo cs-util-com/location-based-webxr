@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The alignment presets the in-recording settings wheel switches between (2026-09-02, rotation-first search plan D8 / M3 / M5). Each is a whole candidate config in the library's PUBLIC override names; the wheel dispatches it through `setAlignmentOverrides`, which replaces the previous preset entirely.
+The alignment presets the in-recording settings wheel switches between. Each is a whole candidate config in the library's PUBLIC override names; the wheel dispatches it through `setAlignmentOverrides`, which replaces the previous preset entirely.
 
 ## Public API
 
@@ -16,7 +16,7 @@ The alignment presets the in-recording settings wheel switches between (2026-09-
 
 The question it asks the tester is **not "which feels steadiest"** — a frozen alignment feels beautifully steady, which is exactly how this failure mode hides. It is **"after a long walk, does the content still sit on the right spot"**. `w45` is present as the deliberately bad rung, because a ladder with no bad rung cannot calibrate the eye against the numbers.
 
-- The ROBUST-SOLVER arm (recency 50, robust solver, accuracy 1): its calmest stage-1 cell, inside noise of shipped; present so the wheel's heading-penalty box has a preset under which it acts (plan D6).
+- The ROBUST-SOLVER arm (recency 50, robust solver, accuracy 1): its calmest cell, inside noise of shipped; present so the wheel's heading-penalty box has a preset under which it acts.
 
 **Removed 2026-09-12** — `f100`, `f100-exp075`, `f25-exp075`, `calm-ret04`, `calm-none-exp075`, `f25-none-exp1`, `f25-thr7-ret04-exp1`. All seven came from the 2026-09-01/02 rotation-first scorecard, whose accuracy-exponent axis is now known to be confounded: the kernel ADDS the accuracy and age terms, so raising `gpsAccuracyExponent` also squashes the recency span, and those presets were never testing accuracy. Each also varied two or three knobs at once, so a field impression could not be attributed to any of them. Recordings store the override PAYLOAD rather than the preset id, so nothing recorded with them is affected — but `seedWheelSettings` reverse-matches overrides to a preset, so replaying such a recording now shows `shipped` in the wheel. The replay is byte-identical; the readback LABEL is what lies.
 

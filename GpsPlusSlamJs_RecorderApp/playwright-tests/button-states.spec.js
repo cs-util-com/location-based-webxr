@@ -18,9 +18,9 @@ test('the HUD sits at the top, the controls at the bottom, with a labelled Mark 
   await page.locator('#btn-start').waitFor({ state: 'attached' });
 
   /**
-   * Why this step matters (User feedback 2026-01-27 Issue #5):
-   * Users found the "📍" emoji-only button unclear. Adding text
-   * label "Mark Point" improves discoverability like the Stop button.
+   * Why this step matters:
+   * An emoji-only "📍" button is unclear on its own. Adding the text
+   * label "Mark Point" makes it discoverable like the Stop button.
    */
   await test.step('the reference point button has a text label', async () => {
     const refButton = page.locator('#btn-ref-point');

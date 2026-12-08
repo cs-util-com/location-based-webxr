@@ -25,11 +25,11 @@ describe('html-fixtures', () => {
   describe('production HTML invariants — Issue 4 (log panel visibility & mobile usability)', () => {
     /**
      * Why these tests matter:
-     * User feedback 2026-02-26 reported that (a) the log panel opens behind the
-     * summary screen (z-40 < z-50), (b) the close button is unreachable on
-     * mobile (hidden behind Android status bar, too small tap target), and (c)
-     * there's no visual hint that the status bar is interactive. These tests
-     * codify the structural invariants so the bugs cannot regress.
+     * The log panel must open above the summary screen (z-index > 50), its
+     * close button must stay reachable with at least a 44px tap target on
+     * mobile, and the status bar must carry a visual hint that it is
+     * interactive. These tests codify those structural invariants so they
+     * cannot regress.
      */
 
     it('log-panel z-index should be higher than session-summary-panel z-50', () => {
@@ -99,9 +99,9 @@ describe('html-fixtures', () => {
     });
 
     it('range inputs should declare touch-action: pan-y for panel scrolling', () => {
-      // Why: user feedback 2026-07-27 — swiping the scrollable settings panel
-      // dragged whatever slider sat under the finger. `pan-y` hands vertical
-      // panning back to the scroll container (and makes the browser cancel the
+      // Why: swiping the scrollable settings panel would otherwise drag
+      // whatever slider sat under the finger. `pan-y` hands vertical panning
+      // back to the scroll container (and makes the browser cancel the
       // slider's gesture); the framework's utils/slider-scroll-guard protects
       // the value itself. Losing this rule brings the "cannot scroll the panel"
       // half of the bug straight back.

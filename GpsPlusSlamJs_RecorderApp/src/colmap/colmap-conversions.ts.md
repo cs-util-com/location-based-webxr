@@ -4,11 +4,7 @@
 
 Pure math turning the recorder's persisted **WebXR** data into the conventions
 COLMAP's `sparse/0/` text files expect. The single tested seam owning the
-axis/sign conventions for the COLMAP export (mirrors `depth-unprojection.ts`).
-
-Part of the COLMAP/3DGS export — see
-the colmap export plan
-§2.3 (Iter 1).
+axis/sign conventions for the COLMAP/3DGS export (mirrors `depth-unprojection.ts`).
 
 ## Public API
 

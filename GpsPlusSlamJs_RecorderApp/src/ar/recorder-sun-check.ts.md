@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The recorder's glue for the AR sun check (sun-overlay plan
-the ar sun overlay heading check plan
-M3). It builds the `SunCheckUi` (`sun-check-ui.ts`) over the framework
+The recorder's glue for the AR sun check. It builds the `SunCheckUi` (`sun-check-ui.ts`) over the framework
 controller, with the recorder's store handle and note recorder, and ties it to
 the AR session's life. `main.ts` only creates it (with `?debug=1`) and
 attaches it after Enter-AR.
