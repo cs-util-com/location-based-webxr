@@ -127,6 +127,54 @@ describe('createPerfStatsOverlay', () => {
     expect(container.remove).toHaveBeenCalledTimes(1); // idempotent
   });
 
+  // Why: a feature reads its live figure at a glance in AR next to the
+  // framerate (the revisit correction's switch and jump), so the overlay
+  // carries one text line under the panels: shown, updated in place,
+  // removed on null, and gone with the overlay.
+  it('setLine() shows one text line under the panels, updates it and removes it', () => {
+    const made: ReturnType<typeof makeFakeContainer>[] = [];
+    const handle = createPerfStatsOverlay(
+      { appendChild: (c: unknown) => c } as unknown as HTMLElement,
+      {
+        memorySupported: false,
+        statsFactory: () => makeFakeStats(),
+        createContainer: () => {
+          const c = makeFakeContainer();
+          made.push(c);
+          return c;
+        },
+      }
+    );
+    const container = made[0]!;
+    expect(container.appended).toHaveLength(2);
+
+    handle.setLine('revisit: switch 1, jump 0.42 m');
+    expect(made).toHaveLength(2);
+    const line = made[1]!;
+    expect(container.appended).toEqual([
+      expect.anything(),
+      expect.anything(),
+      line,
+    ]);
+    expect(line.textContent).toBe('revisit: switch 1, jump 0.42 m');
+    // The row wraps the line below the panels.
+    expect(container.style.cssText).toContain('flex-wrap:wrap');
+    expect(line.style.cssText).toContain('flex-basis:100%');
+
+    handle.setLine('revisit: switch 2, jump 0.10 m');
+    expect(made).toHaveLength(2);
+    expect(line.textContent).toBe('revisit: switch 2, jump 0.10 m');
+
+    handle.setLine(null);
+    expect(line.remove).toHaveBeenCalledTimes(1);
+    handle.setLine('again');
+    expect(made).toHaveLength(3);
+
+    handle.dispose();
+    handle.setLine('after dispose');
+    expect(made).toHaveLength(3);
+  });
+
   it('rejects a detached/invalid parent', () => {
     expect(() =>
       createPerfStatsOverlay(null as unknown as HTMLElement, {

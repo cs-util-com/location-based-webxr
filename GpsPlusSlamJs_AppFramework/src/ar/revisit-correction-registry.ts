@@ -52,10 +52,13 @@ import * as THREE from 'three';
 import {
   getRevisitCorrection,
   getRevisitCorrectionAt,
+  getRevisitCorrectionInRawFrameAt,
   revisitCorrectionTransform,
   type RevisitCorrection,
   type RevisitCorrectionTransform,
 } from 'gps-plus-slam-js';
+
+export type { RevisitCorrectionTransform } from 'gps-plus-slam-js';
 import { parentToGroupOf } from './ar-space-correction-registry';
 import { WEBXR_TO_NUE } from './webxr-nue-basis';
 import {
@@ -92,6 +95,23 @@ export function selectRevisitCorrection(
 }
 
 type LibraryState = Parameters<typeof getRevisitCorrection>[0];
+
+/**
+ * The library's map for a raw pose captured at `t` by `source` (`'live'` by
+ * default), in the current raw frame (`getRevisitCorrectionInRawFrameAt`):
+ * the map the alignment solve applies to a pair at `t`. Follows the
+ * alignment switch: null when it is off, without a correction or for a `t`
+ * that is not finite; the raw pose is placed then. For content placed by
+ * the alignment on read (a reference point's display place), not for the
+ * registry's own placement, which follows corrections whatever the switch.
+ */
+export function selectRevisitCorrectionInRawFrameAt(
+  state: RootWithRevisitCorrection,
+  t: number,
+  source = 'live'
+): RevisitCorrectionTransform | null {
+  return getRevisitCorrectionInRawFrameAt(state as LibraryState, t, source);
+}
 
 /** The store surface the registry reads. */
 interface RevisitCorrectionStore {
