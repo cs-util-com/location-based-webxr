@@ -123,6 +123,24 @@ export interface QrDebugController {
   dispose(): void;
 }
 
+/** The values a view draws, in a fixed order (a missing size or time as NaN). */
+function drawnValues(
+  placement: DerivedQrPlacement,
+  capturedAt: number | undefined
+): number[] {
+  return [
+    ...placement.pose.position,
+    ...placement.pose.rotation,
+    placement.sizeM ?? Number.NaN,
+    capturedAt ?? Number.NaN,
+  ];
+}
+
+/** Equal element by element, a NaN equal to a NaN. */
+function sameValues(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+}
+
 export function createQrDebugController(
   deps: QrDebugControllerDeps
 ): QrDebugController {
@@ -151,12 +169,14 @@ export function createQrDebugController(
 
   const views = new Map<string, QrDebugView>();
   /**
-   * The placement each view last drew. The deriver hands back the same
-   * object while nothing new was folded, and it is not drawn again: a
-   * rewrite restores the raw pose and re-dates it, which would undo a drift
-   * correction frozen onto the objects by a frame move since.
+   * What each view last drew (pose, size, time). The same values are not
+   * drawn again: a rewrite restores the raw pose and re-dates it, which
+   * would undo a drift correction frozen onto the objects by a frame move
+   * since. Compared by value, since the deriver can hand out a fresh but
+   * equal placement (a newest observation whose depth never resolves is
+   * solved again on every call).
    */
-  const drawn = new Map<string, unknown>();
+  const drawn = new Map<string, readonly number[]>();
   let lastSample: DepthSample | null = null;
   /** Newest reported detection timestamp per marker — the once-per-detection gate. */
   const lastReported = new Map<string, number>();
@@ -235,10 +255,11 @@ export function createQrDebugController(
       if (!view) {
         view = createView(parent);
         views.set(text, view);
-      } else if (drawn.get(text) === placement) {
-        continue;
       }
-      drawn.set(text, placement);
+      const values = drawnValues(placement, newest);
+      const last = drawn.get(text);
+      if (last !== undefined && sameValues(last, values)) continue;
+      drawn.set(text, values);
       // The pose is solved from the newest observation, so its capture time
       // dates the pose (the correction re-dates the rewritten objects).
       view.update(placement.pose, placement.sizeM, newest);

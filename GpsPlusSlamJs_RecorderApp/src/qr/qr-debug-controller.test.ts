@@ -172,7 +172,8 @@ describe('createQrDebugController', () => {
     observations = [...observations, { text: 'm', timestamp: 900 }];
     controller.update();
     controller.update();
-    expect(views[0]!.capturedAts).toEqual([500, 900, 900]);
+    // The third tick draws nothing new: same pose, size and time.
+    expect(views[0]!.capturedAts).toEqual([500, 900]);
   });
 
   it('does not redraw a placement that did not change', () => {
@@ -181,7 +182,9 @@ describe('createQrDebugController', () => {
     // hook again. After a frame move the drift correction has frozen the
     // corrected cube and holds no correction any more, so a redraw of the
     // same placement would put the cube back on its uncorrected pose. The
-    // deriver returns the same object while nothing new was folded.
+    // deriver may hand out a fresh but equal object (a newest observation
+    // whose depth never resolves is solved again on every tick), so the
+    // check is on the values drawn, not the object.
     const views: ReturnType<typeof fakeView>[] = [];
     let placement: DerivedQrPlacement = { pose, sizeM: 0.2 };
     let observations = [{ text: 'm', timestamp: 500 }];
@@ -194,7 +197,13 @@ describe('createQrDebugController', () => {
         return v.view;
       },
       selectObservations: () => observations as unknown as RawQrObservation[],
-      deriver: fakeDeriver(() => placement),
+      deriver: fakeDeriver(() => ({
+        pose: {
+          position: [...placement.pose.position],
+          rotation: [...placement.pose.rotation],
+        },
+        sizeM: placement.sizeM,
+      })),
     });
     controller.update();
     controller.update();

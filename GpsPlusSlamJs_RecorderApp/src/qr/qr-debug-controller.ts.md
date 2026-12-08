@@ -41,9 +41,11 @@ maintainer's re-test goal, visualised).
   marker (O(1)/detection) and memoizes when nothing new arrived — NOT
   `selectDerivedQrPlacement` (O(history) per store action), which ramped the
   recorder framerate down on device. See open topic D.
-- **Drawn once per placement:** a view is updated only when the deriver
-  hands out a new placement (it returns the same object while nothing new
-  was folded). A redraw rewrites the raw pose and hands the objects to the
+- **Drawn once per placement:** a view is updated only when the pose, the
+  size or the capture time it would draw differs from what it drew last,
+  compared by value (the deriver can hand out a fresh but equal placement:
+  a newest observation whose depth never resolves is solved again on every
+  call). A redraw rewrites the raw pose and hands the objects to the
   placement hook again; after a frame move the revisit correction has
   frozen the corrected objects and holds no correction, so a redraw of the
   same placement would put them back on their uncorrected pose.
@@ -60,7 +62,7 @@ maintainer's re-test goal, visualised).
   injected (covered by the framework tests).
 
 - The capture time handed to `view.update` is the newest observation's, and the default view reports its placed objects through `onObjectPlaced`.
-- A placement that did not change is not drawn again; a new one is.
+- A placement equal in value to the last drawn (also a fresh object) is not drawn again; a new one is.
 
 ## Related
 
