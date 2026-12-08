@@ -215,6 +215,37 @@ describe('startReplaySession', () => {
     session.dispose();
   });
 
+  it("hands each fused marker to the layers' onFusedPlaced", () => {
+    // Why: an app re-places content placed before a drift correction (the
+    // revisit correction) through this hook; without it the fused markers
+    // of a replay stay where they were put while live they move.
+    const onFusedPlaced = vi.fn();
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({ onFusedPlaced, dispose: vi.fn() }),
+    });
+    const source = setSceneSourceSpy.mock.calls[0]![0]!;
+    expect(source.onFusedPlaced).toBe(onFusedPlaced);
+    session.dispose();
+  });
+
+  it('gives the GPS markers no fused hook when the layers give none', () => {
+    // Why: a scene source with an undefined hook key is not the same as
+    // none under exactOptionalPropertyTypes, and the visualizer skips the
+    // hook call only when it is absent.
+    const setSceneSourceSpy = vi.spyOn(gpsEventVisualizer, 'setSceneSource');
+    const session = startReplaySession({
+      actions: [],
+      container,
+      wireLayers: () => ({ dispose: vi.fn() }),
+    });
+    const source = setSceneSourceSpy.mock.calls[0]![0]!;
+    expect('onFusedPlaced' in source).toBe(false);
+    session.dispose();
+  });
+
   it('parents the GPS markers under arWorldGroup when the layers give no marker parent', () => {
     // Why: a layer that corrects content may be switched off and give no
     // group; the markers must then fall back to the aligned world group.

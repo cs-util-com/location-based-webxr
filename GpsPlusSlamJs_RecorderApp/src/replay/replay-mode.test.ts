@@ -171,6 +171,8 @@ vi.mock('gps-plus-slam-app-framework/visualization/perf-stats-overlay', () => ({
     dom: {} as HTMLElement,
     panelCount: 3,
     update: vi.fn(),
+    // The revisit row writes its line on the overlay.
+    setLine: vi.fn(),
     dispose: vi.fn(),
   })),
 }));

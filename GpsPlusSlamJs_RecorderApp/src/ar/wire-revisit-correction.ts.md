@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The RecorderApp's revisit correction for one live AR session. It runs the framework's revisit correction feed ([revisit-correction-feed.ts.md](../../../GpsPlusSlamJs_AppFramework/src/ar/revisit-correction-feed.ts.md)) on the library's worker. The feed takes the session's captures, depth samples and render poses, and records each correction into the store as `revisitCorrectionReceived`. The framework's revisit correction registry then re-places the frame tiles placed before the correction. Built once per Enter AR by [wire-ar-scene.ts](wire-ar-scene.ts.md); off by default. Live only: no replay path wires it. Needs `gps-plus-slam-js` 1.27.0 or later (the release with the `gps-plus-slam-js/revisit-worker` entry), which the framework's dependency range requires.
+The RecorderApp's revisit correction for one live AR session. It runs the framework's revisit correction feed ([revisit-correction-feed.ts.md](../../../GpsPlusSlamJs_AppFramework/src/ar/revisit-correction-feed.ts.md)) on the library's worker. The feed takes the session's captures, depth samples and render poses, and records each correction into the store as `revisitCorrectionReceived`. The worker feed is live-only; the framework's revisit correction registry (which re-places the frame tiles placed before the correction via `revisit-tile-placement.ts`) is wired both here for live AR and in [replay-mode.ts](../replay/replay-mode.ts.md) for desktop replay. Built once per Enter AR by [wire-ar-scene.ts](wire-ar-scene.ts.md); off by default. Needs `gps-plus-slam-js` 1.27.0 or later (the release with the `gps-plus-slam-js/revisit-worker` entry), which the framework's dependency range requires.
 
 ## Public API
 

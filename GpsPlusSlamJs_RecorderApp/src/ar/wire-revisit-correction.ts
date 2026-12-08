@@ -64,6 +64,7 @@ import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
 import { round1 } from '../recording/perf-sample-window';
 import { followRecordings } from '../state/recording-counter';
 import type { RecorderStore } from '../state/recorder-store';
+import { createRevisitTilePlacement } from './revisit-tile-placement';
 
 const log = createLogger('RevisitCorrection');
 
@@ -400,28 +401,11 @@ export function wireRevisitCorrection({
     return () => {};
   });
 
+  const tilePlacement = createRevisitTilePlacement(registry, arSpacePlaced);
   const recentDepth: DepthSample[] = [];
-  let warned = false;
   let disposed = false;
   return {
-    onPlaced(object, capturedAt) {
-      if (disposed || capturedAt === undefined) {
-        arSpacePlaced?.(object, capturedAt);
-        return;
-      }
-      try {
-        // Calls the AR-space hook itself, once.
-        registry.register(object, capturedAt);
-      } catch (error) {
-        // A tile that cannot be re-placed is still drawn where it was put,
-        // and still corrected for a relocalization.
-        if (!warned) {
-          warned = true;
-          log.warn(`frame tile not re-placed: ${String(error)}`);
-        }
-        arSpacePlaced?.(object, capturedAt);
-      }
-    },
+    onPlaced: tilePlacement.onPlaced,
     onCapture(image) {
       if (disposed) return;
       feed.offerCapture(image, {
@@ -463,7 +447,7 @@ export function wireRevisitCorrection({
       frames.length = 0;
       stopFollowing();
       feed.dispose();
-      registry.dispose();
+      tilePlacement.dispose();
       recentDepth.length = 0;
     },
   };
