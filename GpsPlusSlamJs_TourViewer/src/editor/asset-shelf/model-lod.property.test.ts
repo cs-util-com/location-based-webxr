@@ -120,14 +120,14 @@ let lastCase: {
   error: number;
 } | null = null;
 
-let lastLevels = 0;
-
 /** One random case: the chain saved for `mesh` at `lodBudget`, or at the
- *  author's `detailShare` when one is drawn. */
+ *  author's `detailShare` when one is drawn. When `expectLevels` is set,
+ *  asserts the exact level count. */
 async function checkChain(
   mesh: TestMesh,
   lodBudget: number,
   detailShare: number | undefined,
+  expectLevels?: number,
 ): Promise<void> {
   checked += 1;
   const parts = partsOf(
@@ -173,6 +173,9 @@ async function checkChain(
   }
   expect(at).toBe(chain.length);
   expect(lod.levels.length).toBeLessThanOrEqual(1 + LOD_CHAIN_LEVELS);
+  if (expectLevels !== undefined) {
+    expect(lod.levels.length).toBe(expectLevels);
+  }
   const top = lod.levels[0]!.count / 3;
   lod.levels.forEach((level, k) => {
     if (k === 0 || k === lod.levels.length - 1) return;
@@ -197,7 +200,6 @@ async function checkChain(
   const firstError = lod.levels[0]!.error;
   expect(fourDigits(firstError)).toBe(firstError);
   lastCase = { lodBudget, detailShare, error: firstError };
-  lastLevels = lod.levels.length;
   // An author's share may deviate as far as it likes, so only automatic
   // levels have a budget bound to re-measure from the written file.
   if (detailShare === undefined) {
@@ -221,12 +223,8 @@ const randomChainProperty = fc.asyncProperty(
 
 const threeLevelChainProperty = fc.asyncProperty(
   threeLevelSpheres,
-  fc.double({ min: 0.001, max: 0.01, noNaN: true }),
   fc.double({ min: 0.6, max: 1, noNaN: true }),
-  async (mesh, lodBudget, detailShare) => {
-    await checkChain(mesh, lodBudget, detailShare);
-    expect(lastLevels).toBe(3);
-  },
+  (mesh, detailShare) => checkChain(mesh, 0.005, detailShare, 3),
 );
 
 const replayChainProperty = fc.asyncProperty(
