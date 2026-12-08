@@ -1,0 +1,771 @@
+/**
+ * Forest tiles: the invented trees of woods, orchards and tree rows,
+ * generated one Web Mercator zoom-16 tile at a time and packed for drawing
+ * without matrices (`forest-tile-pack.ts`).
+ *
+ * WHY TILES. The window-wide generator (`cosmetic-trees.ts`) rebuilds every
+ * tree of a 4.8 km window on every pass, keeps a cap that cuts a large
+ * forest short, and carries each tree as an object with a scene position.
+ * A tile is generated once, alone, in a worker, cached by its key, and
+ * reused across passes and re-anchors: its trees are stored in its own
+ * frame, and the page places it in any scene frame by `forestTileTransform`.
+ *
+ * A TREE BELONGS TO THE TILE THAT CONTAINS ITS POINT. Positions come from
+ * the shared rules of `tree-grid.ts` (the global wood grid, the orchard grid
+ * anchored at the orchard's first vertex, the spacing along a row from the
+ * row's first vertex), which no tile or window moves. Every tile that a
+ * wood touches walks the same grid and keeps the spots inside its own
+ * bounds, so neighbouring tiles meet without a gap or a doubled tree.
+ *
+ * A TILE WAITS FOR ITS DATA. A road in the next fetch cell can clear trees
+ * up to `FOREST_EXCLUSION_REACH_M` inside this tile, so a tile is built only
+ * when every fetch cell overlapping its box grown by that reach is loaded,
+ * and only when the box lies wholly inside the consumer's terrain window
+ * (outside it there is no ground height to stand on). The cache key names
+ * every generation option and the load generation of each such cell.
+ *
+ * NOTHING HERE DEPENDS ON A SCENE FRAME. Inputs are lat/lng features (the
+ * building rings too), every distance is measured in a frame anchored at the
+ * tile or at the tree, and the output is in the tile's own frame.
+ *
+ * @see forest-tiles.ts.md
+ */
+
+import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
+
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import { featureKey } from "../model/osm-feature.js";
+import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
+import { clipToBbox, type Bbox } from "../spatial/clip.js";
+import { FETCH_RES } from "../spatial/resolutions.js";
+import { isBuilding } from "./building-heights.js";
+import { ORCHARD_HEIGHT_M, cosmeticRank } from "./cosmetic-trees.js";
+import { ENU_METRES_PER_DEG_LAT, enuFrameAt, type EnuFrame } from "./enu.js";
+import {
+  forestTreeCount,
+  decodeForestTree,
+  packForestTrees,
+  setForestTreeGround,
+  type ForestLeaf,
+  type ForestSource,
+  type ForestTreeFields,
+} from "./forest-tile-pack.js";
+import { stableRotationY, unit } from "./stable-jitter.js";
+import {
+  ROW_MAPPED_TREE_CLEAR_M,
+  cosmeticTreeSource,
+  insideByParity,
+  orchardGridSpots,
+  planarRings,
+  polygonsOf,
+  resolvedLeafClass,
+  treeExclusion,
+  treeRowSpots,
+  woodGridSpots,
+  type CosmeticTreeSource,
+} from "./tree-grid.js";
+import {
+  DEFAULT_CROWN_RATIO,
+  isTree,
+  treeClass,
+  type TreeClass,
+} from "./trees.js";
+
+/** The Web Mercator zoom of a forest tile (about 393 m across at 50 deg N). */
+export const FOREST_TILE_ZOOM = 16;
+/** No forest is drawn on tiles whose centre lies poleward of this, degrees. */
+export const FOREST_MAX_LAT = 85;
+/**
+ * How far an exclusion reaches into a tile from outside it, metres: the most
+ * a road clears around its centre line (half width plus margin) is capped
+ * here, and a tile waits for every fetch cell within this distance.
+ */
+export const FOREST_EXCLUSION_REACH_M = 20;
+
+/** Generation options; each source has its own density. */
+export interface ForestTileOptions {
+  /** Trees per hectare in a wood. Above zero, at most 2,000. Default 60. */
+  readonly woodDensityPerHa?: number;
+  /** An orchard's grid spacing, metres, 2-100. Default 6. */
+  readonly orchardSpacingM?: number;
+  /** The spacing along a tree row, metres, 2-100. Default 8. */
+  readonly rowSpacingM?: number;
+  /** Clearance beyond a road's half width, metres, 0-10. Default 1. */
+  readonly roadMarginM?: number;
+}
+
+export const DEFAULT_FOREST_TILE_OPTIONS: Required<ForestTileOptions> = {
+  woodDensityPerHa: 60,
+  orchardSpacingM: 6,
+  rowSpacingM: 8,
+  roadMarginM: 1,
+};
+
+/** What a tile is generated from. */
+export interface ForestTileInput {
+  /**
+   * The features touching the tile's box grown by the exclusion reach:
+   * woods, orchards, rows, mapped trees, buildings and roads, in lat/lng.
+   * Order and repeats do not matter.
+   */
+  readonly features: Iterable<OsmFeature>;
+  /** Ground height under a point, the consumer's datum, metres. */
+  readonly heightAt: (lat: number, lng: number) => number;
+  /** The fetch cells (H3 res 7) whose data `features` holds. */
+  readonly loadedCells: { has(cell: string): boolean };
+  /** The consumer's terrain window; a tile not wholly inside it is refused. */
+  readonly window?: Bbox;
+}
+
+/** One generated tile, structured-cloneable. */
+export interface ForestTile {
+  readonly key: string;
+  /** The origin of the tile's frame (`enuFrameAt(centre)`). */
+  readonly centre: LatLng;
+  /** Records `[0, broadleafCount)` are broadleaf, the rest conifers. */
+  readonly broadleafCount: number;
+  readonly needleCount: number;
+  /** `FOREST_TREE_WORDS` per tree; each run sorted by rank. */
+  readonly words: Uint32Array;
+  readonly counts: {
+    readonly wood: number;
+    readonly orchard: number;
+    readonly row: number;
+    /** Trees whose height or width the record clamped. */
+    readonly clamped: number;
+  };
+}
+
+export type ForestTileResult =
+  | { readonly status: "ok"; readonly tile: ForestTile }
+  | { readonly status: "not-ready"; readonly missingCells: readonly string[] }
+  | { readonly status: "outside-window" };
+
+/** One invented tree before packing. */
+export interface InventedForestTree {
+  readonly at: LatLng;
+  /** Stable per tree: the source feature's key plus its grid cell or index. */
+  readonly key: string;
+  readonly source: ForestSource;
+  readonly leaf: ForestLeaf;
+  readonly heightM: number;
+  readonly widthM: number;
+  readonly colourSeed: number;
+  readonly yawRad: number;
+  /** 0-255, the seeded rank's byte. */
+  readonly rank: number;
+  readonly dither: number;
+}
+
+/** Where `inventForestTrees` plants: a box that bounds the area, and who owns a point. */
+export interface ForestArea {
+  readonly box: Bbox;
+  readonly owns: (at: LatLng) => boolean;
+}
+
+const TILES = 2 ** FOREST_TILE_ZOOM;
+/** Web Mercator's latitude limit, degrees. */
+const MERCATOR_MAX_LAT = 85.0511287798066;
+/** `forestTilesAround` refuses a radius above this, metres. */
+const MAX_AROUND_RADIUS_M = 50_000;
+/** A broadleaf crown's diameter range, metres (the reference forest look). */
+const BROAD_WIDTH_M = [6.5, 10.5] as const;
+/** A broadleaf's height as a multiple of its crown's diameter (the reference forest look). */
+const BROAD_HEIGHT_RATIO = [0.85, 1.2] as const;
+/** A conifer's width and height ranges, metres (the reference forest look). */
+const NEEDLE_WIDTH_M = [4.5, 7] as const;
+const NEEDLE_HEIGHT_M = [13, 22] as const;
+/** A row tree's size as a share of a wood tree's (the reference forest look). */
+const ROW_SCALE = 0.9;
+/** The share of conifers in a wood of unknown leaf type (the reference forest look). */
+const UNTYPED_NEEDLE_SHARE = 0.25;
+/** How far woods and orchards are clipped beyond the owned box, metres. */
+const CLIP_SLACK_M = 2;
+
+// ---------------------------------------------------------------- tile keys
+
+/** The key `16/x/y` of the zoom-16 tile holding a point. */
+export function forestTileKey(lat: number, lng: number): string {
+  const { x, y } = tileIndex(lat, lng);
+  return `${FOREST_TILE_ZOOM}/${x}/${y}`;
+}
+
+function tileIndex(lat: number, lng: number): { x: number; y: number } {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    throw new RangeError(`position must be finite, got ${lat}, ${lng}`);
+  }
+  if (Math.abs(lat) > MERCATOR_MAX_LAT) {
+    throw new RangeError(`latitude ${lat} is outside Web Mercator`);
+  }
+  const wrapped = ((((lng + 180) % 360) + 360) % 360) / 360;
+  const phi = (lat * Math.PI) / 180;
+  const v = (1 - Math.asinh(Math.tan(phi)) / Math.PI) / 2;
+  return {
+    x: Math.min(TILES - 1, Math.floor(wrapped * TILES)),
+    y: Math.min(TILES - 1, Math.max(0, Math.floor(v * TILES))),
+  };
+}
+
+function parseKey(key: string): { x: number; y: number } {
+  const match = /^(\d+)\/(\d+)\/(\d+)$/.exec(key);
+  const x = Number(match?.[2]);
+  const y = Number(match?.[3]);
+  if (
+    match === null ||
+    Number(match[1]) !== FOREST_TILE_ZOOM ||
+    !(x < TILES) ||
+    !(y < TILES)
+  ) {
+    throw new RangeError(`not a zoom-${FOREST_TILE_ZOOM} tile key: "${key}"`);
+  }
+  return { x, y };
+}
+
+function rowLat(y: number): number {
+  return (
+    (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / TILES))) * 180) / Math.PI
+  );
+}
+
+function boundsOf({ x, y }: { x: number; y: number }): Bbox {
+  return {
+    south: rowLat(y + 1),
+    north: rowLat(y),
+    west: (x / TILES) * 360 - 180,
+    east: ((x + 1) / TILES) * 360 - 180,
+  };
+}
+
+/** A tile's lat/lng box; its west and north edges belong to it. */
+export function forestTileBounds(key: string): Bbox {
+  return boundsOf(parseKey(key));
+}
+
+/** The middle of a tile's lat/lng box: the origin of its frame. */
+export function forestTileCentre(key: string): LatLng {
+  return centreOf(forestTileBounds(key));
+}
+
+function centreOf(b: Bbox): LatLng {
+  return { lat: (b.south + b.north) / 2, lng: (b.west + b.east) / 2 };
+}
+
+/**
+ * The tiles whose box comes within `radiusM` of `centre`, nearest first
+ * (ties by key). Tiles poleward of `FOREST_MAX_LAT` are left out; columns
+ * wrap at the antimeridian.
+ */
+export function forestTilesAround(centre: LatLng, radiusM: number): string[] {
+  if (!(radiusM >= 0) || radiusM > MAX_AROUND_RADIUS_M) {
+    throw new RangeError(
+      `radiusM must be 0-${MAX_AROUND_RADIUS_M}, got ${radiusM}`,
+    );
+  }
+  const own = tileIndex(centre.lat, centre.lng);
+  const frame = enuFrameAt(centre);
+  const dLat = radiusM / ENU_METRES_PER_DEG_LAT;
+  const north = tileIndex(Math.min(centre.lat + dLat, MERCATOR_MAX_LAT), 0).y;
+  const south = tileIndex(Math.max(centre.lat - dLat, -MERCATOR_MAX_LAT), 0).y;
+  const cosMin = Math.cos(
+    (Math.min(89, Math.abs(centre.lat) + dLat) * Math.PI) / 180,
+  );
+  const spanX = Math.min(
+    TILES / 2,
+    Math.ceil((radiusM / (111_000 * cosMin) / 360) * TILES) + 1,
+  );
+  const found: { key: string; d: number }[] = [];
+  for (let y = north; y <= south; y++) {
+    for (let dx = -spanX; dx <= spanX; dx++) {
+      const x = (((own.x + dx) % TILES) + TILES) % TILES;
+      const b = boundsOf({ x, y });
+      if (Math.abs(centreOf(b).lat) > FOREST_MAX_LAT) continue;
+      const d = distanceToBox(frame, centre, b);
+      if (d <= radiusM) found.push({ key: `${FOREST_TILE_ZOOM}/${x}/${y}`, d });
+    }
+  }
+  const unique = new Map(found.map((f) => [f.key, f]));
+  return [...unique.values()]
+    .sort((a, b) => a.d - b.d || (a.key < b.key ? -1 : 1))
+    .map((f) => f.key);
+}
+
+/** The distance from `centre` to the nearest point of a box, metres. */
+function distanceToBox(frame: EnuFrame, centre: LatLng, b: Bbox): number {
+  // Shift the box by whole turns so it lies nearest the centre's longitude.
+  const shift = Math.round((centre.lng - (b.west + b.east) / 2) / 360) * 360;
+  const lat = Math.min(Math.max(centre.lat, b.south), b.north);
+  const lng = Math.min(Math.max(centre.lng, b.west + shift), b.east + shift);
+  const p = frame.toEnu({ lat, lng });
+  return Math.hypot(p.x, p.y);
+}
+
+/** A tile's box grown by `growM` metres in the tile's frame, as corners. */
+function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
+  const b = forestTileBounds(key);
+  const frame = enuFrameAt(centreOf(b));
+  const sw = frame.toEnu({ lat: b.south, lng: b.west });
+  const ne = frame.toEnu({ lat: b.north, lng: b.east });
+  return {
+    sw: frame.toLatLng({ x: sw.x - growM, y: sw.y - growM }),
+    ne: frame.toLatLng({ x: ne.x + growM, y: ne.y + growM }),
+  };
+}
+
+/**
+ * The fetch cells (H3 res 7) overlapping the tile's box grown by
+ * `FOREST_EXCLUSION_REACH_M`, sorted: the cells a tile waits for, and whose
+ * load generations its cache key names.
+ */
+export function forestTileFetchCells(key: string): string[] {
+  const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
+  const polygon = [
+    [sw.lat, sw.lng],
+    [sw.lat, ne.lng],
+    [ne.lat, ne.lng],
+    [ne.lat, sw.lng],
+    [sw.lat, sw.lng],
+  ];
+  return polygonToCellsExperimental(
+    polygon,
+    FETCH_RES,
+    POLYGON_TO_CELLS_FLAGS.containmentOverlapping,
+  ).sort();
+}
+
+/**
+ * Where a tile's frame lies in `frame`: a tree stored at (x, y) stands at
+ * `(x * xScale + offsetX, y + offsetY)`. Exact for `enuFrameAt` frames, whose
+ * east scale is fixed at the origin's latitude; without `xScale` a frame 5 km
+ * north of a tile at 50 deg N would misplace its edge trees by about 18 cm.
+ */
+export function forestTileTransform(
+  key: string,
+  frame: EnuFrame,
+): { offsetX: number; offsetY: number; xScale: number } {
+  const centre = forestTileCentre(key);
+  const offset = frame.toEnu(centre);
+  return {
+    offsetX: offset.x,
+    offsetY: offset.y,
+    xScale:
+      Math.cos((frame.origin.lat * Math.PI) / 180) /
+      Math.cos((centre.lat * Math.PI) / 180),
+  };
+}
+
+/**
+ * The cache key of a tile: the tile key, every generation option (defaults
+ * spelt out) and the load generation of each covering fetch cell (`-` for a
+ * cell not loaded), so a changed option or a reloaded cell misses the cache.
+ */
+export function forestTileCacheKey(
+  key: string,
+  options: ForestTileOptions,
+  generations: ReadonlyMap<string, number>,
+): string {
+  const o = checkedOptions(options);
+  const cells = forestTileFetchCells(key)
+    .map((c) => `${c}:${generations.get(c) ?? "-"}`)
+    .join(",");
+  return `${key}|w${o.woodDensityPerHa}|o${o.orchardSpacingM}|r${o.rowSpacingM}|m${o.roadMarginM}|${cells}`;
+}
+
+// ------------------------------------------------------------- generation
+
+/**
+ * Generates one tile: `outside-window` when its box is not wholly inside
+ * `input.window`, `not-ready` while a covering fetch cell is missing, and an
+ * empty tile poleward of `FOREST_MAX_LAT`. RangeError for a bad key, bad
+ * options or input, and a non-finite ground height.
+ */
+export function buildForestTile(
+  key: string,
+  input: ForestTileInput,
+  options: ForestTileOptions = {},
+): ForestTileResult {
+  const index = parseKey(key);
+  const opts = checkedOptions(options);
+  checkInput(input);
+  const bounds = boundsOf(index);
+  const centre = centreOf(bounds);
+  if (Math.abs(centre.lat) > FOREST_MAX_LAT) {
+    return { status: "ok", tile: packTile(key, centre, [], input.heightAt) };
+  }
+  if (input.window !== undefined && !boxInside(bounds, input.window)) {
+    return { status: "outside-window" };
+  }
+  const missingCells = forestTileFetchCells(key).filter(
+    (cell) => !input.loadedCells.has(cell),
+  );
+  if (missingCells.length > 0) return { status: "not-ready", missingCells };
+  const trees = inventForestTrees(
+    input.features,
+    {
+      box: bounds,
+      owns: (at) => {
+        const own = tileIndex(at.lat, at.lng);
+        return own.x === index.x && own.y === index.y;
+      },
+    },
+    opts,
+  );
+  return { status: "ok", tile: packTile(key, centre, trees, input.heightAt) };
+}
+
+function checkInput(input: ForestTileInput): void {
+  if (typeof input?.heightAt !== "function") {
+    throw new RangeError("input.heightAt must be a function");
+  }
+  if (typeof input.loadedCells?.has !== "function") {
+    throw new RangeError("input.loadedCells must have a has(cell) method");
+  }
+}
+
+function boxInside(inner: Bbox, outer: Bbox): boolean {
+  return (
+    inner.south >= outer.south &&
+    inner.north <= outer.north &&
+    inner.west >= outer.west &&
+    inner.east <= outer.east
+  );
+}
+
+function checkedOptions(
+  options: ForestTileOptions,
+): Required<ForestTileOptions> {
+  const o = { ...DEFAULT_FOREST_TILE_OPTIONS };
+  for (const [name, min, max, aboveMin] of [
+    ["woodDensityPerHa", 0, 2000, true],
+    ["orchardSpacingM", 2, 100, false],
+    ["rowSpacingM", 2, 100, false],
+    ["roadMarginM", 0, 10, false],
+  ] as const) {
+    const value = options[name] ?? DEFAULT_FOREST_TILE_OPTIONS[name];
+    const low = aboveMin ? value > min : value >= min;
+    if (!low || !(value <= max)) {
+      throw new RangeError(
+        `${name} must be ${aboveMin ? "above" : "at least"} ${min} and at most ${max}, got ${value}`,
+      );
+    }
+    o[name] = value;
+  }
+  return o;
+}
+
+interface Source {
+  readonly feature: OsmFeature;
+  readonly source: CosmeticTreeSource;
+  readonly key: string;
+  /** The feature's own tree class, read once per feature. */
+  readonly cls: TreeClass;
+}
+
+/**
+ * The invented trees `area` owns, broadleaf first, then conifers, each by
+ * seeded rank (ties by key). `features` must hold everything within the
+ * exclusion reach of the area; their order and repeats do not matter.
+ */
+export function inventForestTrees(
+  features: Iterable<OsmFeature>,
+  area: ForestArea,
+  options: ForestTileOptions = {},
+): InventedForestTree[] {
+  const opts = checkedOptions(options);
+  const all = uniqueByKey(features);
+  const sources = sortedSources(all);
+  if (sources.length === 0) return [];
+  const frame = enuFrameAt(centreOf(area.box));
+  const reachBox = grownBox(frame, area.box, FOREST_EXCLUSION_REACH_M);
+  const clipBox = grownBox(frame, area.box, CLIP_SLACK_M);
+  const blocked = treeExclusion(
+    all,
+    frame,
+    reachBox,
+    buildingRings(all, frame),
+    {
+      roadMarginM: opts.roadMarginM,
+      maxReachM: FOREST_EXCLUSION_REACH_M,
+    },
+  );
+  const mapped = all.flatMap((f) =>
+    f.type === "node" && isTree(f) ? [f.position] : [],
+  );
+  const trees: { tree: InventedForestTree; order: number }[] = [];
+  const taken = new Set<string>();
+  for (const source of sources) {
+    const geometry = toGeometry(source.feature);
+    if (!geometry.ok) continue;
+    const spots =
+      source.source === "tree_row"
+        ? rowSpots(source, geometry.geometry, area, mapped, opts)
+        : areaSpots(source, geometry.geometry, {
+            area,
+            clipBox,
+            taken,
+            blocked,
+            opts,
+          });
+    for (const spot of spots) trees.push(treeAt(source, spot.at, spot.key));
+  }
+  return trees
+    .sort(
+      (a, b) =>
+        Number(a.tree.leaf === "needle") - Number(b.tree.leaf === "needle") ||
+        a.order - b.order ||
+        (a.tree.key < b.tree.key ? -1 : a.tree.key > b.tree.key ? 1 : 0),
+    )
+    .map(({ tree }) => tree);
+}
+
+/** The first copy of each feature key, in key order. */
+function uniqueByKey(features: Iterable<OsmFeature>): OsmFeature[] {
+  const byKey = new Map<string, OsmFeature>();
+  for (const f of features) {
+    const key = featureKey(f);
+    if (!byKey.has(key)) byKey.set(key, f);
+  }
+  return [...byKey.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, f]) => f);
+}
+
+function sortedSources(all: readonly OsmFeature[]): Source[] {
+  const sources: Source[] = [];
+  for (const feature of all) {
+    const source = cosmeticTreeSource(feature);
+    if (source !== undefined) {
+      sources.push({
+        feature,
+        source,
+        key: featureKey(feature),
+        cls: treeClass(feature.tags),
+      });
+    }
+  }
+  return sources;
+}
+
+/** A lat/lng box grown by `growM` metres in `frame`. */
+function grownBox(frame: EnuFrame, box: Bbox, growM: number): Bbox {
+  const sw = frame.toEnu({ lat: box.south, lng: box.west });
+  const ne = frame.toEnu({ lat: box.north, lng: box.east });
+  const a = frame.toLatLng({ x: sw.x - growM, y: sw.y - growM });
+  const b = frame.toLatLng({ x: ne.x + growM, y: ne.y + growM });
+  return { south: a.lat, west: a.lng, north: b.lat, east: b.lng };
+}
+
+/** The outer rings of every building, in `frame`. */
+function buildingRings(all: readonly OsmFeature[], frame: EnuFrame) {
+  return all.filter(isBuilding).flatMap((f) => {
+    const geometry = toGeometry(f);
+    if (!geometry.ok) return [];
+    return polygonsOf(geometry.geometry).flatMap((rings) =>
+      rings[0] === undefined ? [] : [rings[0].map((p) => frame.toEnu(p))],
+    );
+  });
+}
+
+/** A row's spots the area owns, none within the clearance of a mapped tree. */
+function rowSpots(
+  { key }: Source,
+  geometry: OsmGeometry,
+  area: ForestArea,
+  mapped: readonly LatLng[],
+  opts: Required<ForestTileOptions>,
+): { at: LatLng; key: string }[] {
+  const out: { at: LatLng; key: string }[] = [];
+  for (const spot of treeRowSpots(geometry, key, opts.rowSpacingM)) {
+    if (!area.owns(spot.at)) continue;
+    // Measured in a frame anchored at the row tree, so no tile frame decides.
+    const local = enuFrameAt(spot.at);
+    const near = mapped.some((t) => {
+      const p = local.toEnu(t);
+      return Math.hypot(p.x, p.y) <= ROW_MAPPED_TREE_CLEAR_M;
+    });
+    if (!near) out.push(spot);
+  }
+  return out;
+}
+
+/** A wood's or an orchard's spots the area owns, inside its rings, not blocked. */
+function areaSpots(
+  { source, key }: Source,
+  geometry: OsmGeometry,
+  context: {
+    area: ForestArea;
+    clipBox: Bbox;
+    taken: Set<string>;
+    blocked: (at: LatLng) => boolean;
+    opts: Required<ForestTileOptions>;
+  },
+): { at: LatLng; key: string }[] {
+  const { area, clipBox, taken, blocked, opts } = context;
+  const out: { at: LatLng; key: string }[] = [];
+  for (const rings of polygonsOf(geometry)) {
+    const clipped = clipToBbox({ kind: "polygon", rings }, clipBox);
+    if (clipped === undefined || clipped.kind !== "polygon") continue;
+    const inside = planarRings(clipped.rings);
+    const spots =
+      source === "wood"
+        ? woodGridSpots(
+            clipped.rings,
+            key,
+            opts.woodDensityPerHa / 10_000,
+            taken,
+          )
+        : orchardGridSpots(rings, clipped.rings, key, opts.orchardSpacingM);
+    for (const spot of spots) {
+      if (!area.owns(spot.at)) continue;
+      if (!insideByParity({ x: spot.at.lng, y: spot.at.lat }, inside)) continue;
+      if (blocked(spot.at)) continue;
+      if (source === "wood") taken.add(spot.cell);
+      out.push(spot);
+    }
+  }
+  return out;
+}
+
+/** A tree's form and size from its source and key (the reference forest look). */
+function treeAt(
+  { source, cls: sourceClass }: Source,
+  at: LatLng,
+  key: string,
+): { tree: InventedForestTree; order: number } {
+  const cls = resolvedLeafClass(source, sourceClass, key);
+  const order = cosmeticRank(key);
+  const leaf: ForestLeaf =
+    cls.leafType === "needleleaved"
+      ? "needle"
+      : cls.leafType === "broadleaved" || source !== "wood"
+        ? "broad"
+        : unit(key, "needle") < UNTYPED_NEEDLE_SHARE
+          ? "needle"
+          : "broad";
+  const { heightM, widthM } = sizeOf(source, leaf, key);
+  const tree: InventedForestTree = {
+    at,
+    key,
+    source: source === "tree_row" ? "row" : source,
+    leaf,
+    heightM,
+    widthM,
+    colourSeed: byteOf(unit(key, "colour")),
+    yawRad: stableRotationY(key),
+    rank: byteOf(order),
+    dither: byteOf(unit(key, "dither")),
+  };
+  return { tree, order };
+}
+
+function sizeOf(
+  source: CosmeticTreeSource,
+  leaf: ForestLeaf,
+  key: string,
+): { heightM: number; widthM: number } {
+  const w = unit(key, "w");
+  const h = unit(key, "h");
+  if (source === "orchard") {
+    const heightM = ORCHARD_HEIGHT_M * (0.75 + 0.5 * h);
+    return { heightM, widthM: heightM * DEFAULT_CROWN_RATIO };
+  }
+  const scale = source === "tree_row" ? ROW_SCALE : 1;
+  if (leaf === "needle") {
+    return {
+      widthM: scale * lerp(NEEDLE_WIDTH_M, w),
+      heightM: scale * lerp(NEEDLE_HEIGHT_M, h),
+    };
+  }
+  const widthM = scale * lerp(BROAD_WIDTH_M, w);
+  return { widthM, heightM: widthM * lerp(BROAD_HEIGHT_RATIO, h) };
+}
+
+function lerp(range: readonly [number, number], t: number): number {
+  return range[0] + (range[1] - range[0]) * t;
+}
+
+function byteOf(u: number): number {
+  return Math.min(255, Math.floor(u * 256));
+}
+
+/** Packs trees in the tile's frame, sampling the ground at each stored position. */
+function packTile(
+  key: string,
+  centre: LatLng,
+  trees: readonly InventedForestTree[],
+  heightAt: ForestTileInput["heightAt"],
+): ForestTile {
+  const frame = enuFrameAt(centre);
+  const counts = { wood: 0, orchard: 0, row: 0, clamped: 0 };
+  let broadleafCount = 0;
+  const fields: ForestTreeFields[] = trees.map((t) => {
+    const p = frame.toEnu(t.at);
+    // The ground is sampled where the record puts the tree, to the centimetre,
+    // so a re-height (which reads the record) gives the same value.
+    const x = Math.round(p.x * 100) / 100;
+    const y = Math.round(p.y * 100) / 100;
+    const stored = frame.toLatLng({ x, y });
+    if (t.source !== "hedge") counts[t.source]++;
+    if (t.leaf === "broad") broadleafCount++;
+    return {
+      x,
+      y,
+      groundM: groundAt(heightAt, stored),
+      heightM: t.heightM,
+      widthM: t.widthM,
+      leaf: t.leaf,
+      source: t.source,
+      colourSeed: t.colourSeed,
+      yawRad: t.yawRad,
+      rank: t.rank,
+      dither: t.dither,
+      slot: 0,
+    };
+  });
+  const packed = packForestTrees(fields);
+  counts.clamped = packed.clamped;
+  return {
+    key,
+    centre,
+    broadleafCount,
+    needleCount: trees.length - broadleafCount,
+    words: packed.words,
+    counts,
+  };
+}
+
+function groundAt(heightAt: ForestTileInput["heightAt"], at: LatLng): number {
+  const g = heightAt(at.lat, at.lng);
+  if (!Number.isFinite(g)) {
+    throw new RangeError(
+      `heightAt(${at.lat}, ${at.lng}) must be finite, got ${g}`,
+    );
+  }
+  return g;
+}
+
+/** Where tree `index` of a tile stands, from its stored position. */
+export function forestTreeLatLng(tile: ForestTile, index: number): LatLng {
+  const t = decodeForestTree(tile.words, index);
+  return enuFrameAt(tile.centre).toLatLng({ x: t.x, y: t.y });
+}
+
+/**
+ * A copy of `tile` with each tree's ground sampled again (a newer terrain);
+ * nothing else changes, and the tile given is untouched.
+ */
+export function reheightForestTile(
+  tile: ForestTile,
+  heightAt: ForestTileInput["heightAt"],
+): ForestTile {
+  if (typeof heightAt !== "function") {
+    throw new RangeError("heightAt must be a function");
+  }
+  const words = tile.words.slice();
+  const frame = enuFrameAt(tile.centre);
+  const n = forestTreeCount(words);
+  for (let k = 0; k < n; k++) {
+    const t = decodeForestTree(words, k);
+    setForestTreeGround(words, k, groundAt(heightAt, frame.toLatLng(t)));
+  }
+  return { ...tile, words };
+}
