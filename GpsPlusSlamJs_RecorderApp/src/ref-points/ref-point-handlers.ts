@@ -163,6 +163,11 @@ export function createRefPointHandlers(
     return obs;
   }
 
+  /** The odometry frame moves the `refPoints` slice has seen so far. */
+  function currentFrameMoves(): number {
+    return deps.getStore().getState().refPoints.frameMoves ?? 0;
+  }
+
   function dispatchRefPointAction(
     refPointId: string,
     refPointName: string,
@@ -171,7 +176,7 @@ export function createRefPointHandlers(
     gpsPoint: GpsPoint,
     timestamp: number,
     capturedAt: number,
-    frame: number,
+    poseFrame: number,
     fusedGpsPoint:
       { latitude: number; longitude: number; altitude?: number } | undefined
   ): void {
@@ -209,7 +214,7 @@ export function createRefPointHandlers(
         id: refPointId,
         timestamp,
         capturedAt,
-        frame,
+        frameMovesSincePose: currentFrameMoves() - poseFrame,
         name: refPointName,
         rawGpsPoint,
         position: odomPosition,
@@ -282,7 +287,7 @@ export function createRefPointHandlers(
       const capturedAt = arPose.capturedAt ?? Date.now();
       // The odometry frame the pose belongs to, read with it: a frame move
       // while the picker is open must not stamp the pose with the new frame.
-      const frame = deps.getStore().getState().refPoints.frameMoves ?? 0;
+      const poseFrame = currentFrameMoves();
 
       // Compute H3 index for the current GPS position
       const currentH3 = gpsToH3(lastGpsPoint.latitude, lastGpsPoint.longitude);
@@ -393,7 +398,7 @@ export function createRefPointHandlers(
           lastGpsPoint,
           timestamp,
           capturedAt,
-          frame,
+          poseFrame,
           fusedGpsPoint
         );
       } else {

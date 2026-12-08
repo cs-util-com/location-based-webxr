@@ -74,17 +74,52 @@ describe('refPoints slice — reducer', () => {
     expect(state.entries.map((e) => e.frame)).toEqual([0, 1]);
   });
 
-  // Why: a live mark reads its frame with the pose, before the name picker
-  // is awaited; a frame move during the picker must not restamp it, and a
-  // replay must read the frame the recording holds.
-  it('addRefPointEntry keeps the frame the action carries', () => {
+  // Why: a live mark reads its pose before the name picker is awaited; a
+  // frame move during the picker must leave it on the pose's frame. The
+  // action carries the moves since the pose, not a count, and nothing of it
+  // is stored but the stamp.
+  it('addRefPointEntry stamps the frame of the pose, less the moves since it', () => {
     let state = refPointsReducer(undefined, { type: 'tracking/originReset' });
     state = refPointsReducer(
       state,
-      addRefPointEntry({ ...baseEntry, frame: 0 })
+      addRefPointEntry({ ...baseEntry, frameMovesSincePose: 1 })
     );
     expect(state.frameMoves).toBe(1);
     expect(state.entries[0]!.frame).toBe(0);
+    expect(state.entries[0]).not.toHaveProperty('frameMovesSincePose');
+  });
+
+  // Why: a replay does not see every live frame move (an origin reset is
+  // not recorded), so a count recorded live would not match the replay's.
+  // A mark made after an origin reset must be in the current frame in the
+  // live session and in its replay alike, so both place it by its pose;
+  // one whose picker spanned a frame move is in an older frame in both.
+  it('a mark after an origin reset is in the current frame live and in the replay', () => {
+    const live = [
+      { type: 'tracking/originReset' },
+      { type: 'gpsData/odometryTrackingRestarted' },
+      addRefPointEntry({ ...baseEntry, id: 'after-reset' }),
+      { type: 'gpsData/odometryTrackingRestarted' },
+      addRefPointEntry({
+        ...baseEntry,
+        id: 'move-in-picker',
+        frameMovesSincePose: 1,
+      }),
+    ];
+    const recorded = live.filter((a) => a.type !== 'tracking/originReset');
+    const ends = [live, recorded].map((actions) =>
+      actions.reduce(
+        (s, a) => refPointsReducer(s, a),
+        refPointsReducer(undefined, { type: '@@INIT' })
+      )
+    );
+    // The counts differ between the two runs, the frames agree with them.
+    expect(ends.map((s) => s.frameMoves)).toEqual([3, 2]);
+    for (const state of ends) {
+      const [after, inPicker] = state.entries;
+      expect(after!.frame).toBe(state.frameMoves! - 1);
+      expect(inPicker!.frame).toBe(state.frameMoves! - 1);
+    }
   });
 
   it('addRefPointEntry preserves insertion order for multiple entries with the same id', () => {

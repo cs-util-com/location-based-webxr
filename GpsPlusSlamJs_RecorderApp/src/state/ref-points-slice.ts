@@ -72,15 +72,19 @@ export interface RefPointEntry {
   gpsPoint?: RawGpsPoint;
   /**
    * The odometry frame the pose belongs to: the slice's `frameMoves` when
-   * the pose was read. A live mark carries it in the action, read with the
-   * pose before the name picker is awaited, so a frame move while the
-   * picker is open leaves the entry on the pose's frame (and a replay reads
-   * it from the recording). An action without it (a recording from before
-   * the field) is stamped with the count at dispatch. A pose from an
-   * earlier frame cannot be placed by the current alignment
+   * the pose was read, stamped by the reducer, never taken from the action.
+   * A pose from an earlier frame cannot be placed by the current alignment
    * (`ref-point-display.ts`).
    */
   frame?: number;
+  /**
+   * Action only, never stored: the frame moves seen between the pose read
+   * and the dispatch (a live mark reads its pose before the name picker is
+   * awaited). The reducer stamps `frame` as its own count less this, so a
+   * replay, which does not see every live frame move (an origin reset is
+   * not recorded), stamps the frame by its own count and stays consistent.
+   */
+  frameMovesSincePose?: number;
 }
 
 export interface RefPointsState {
@@ -110,9 +114,10 @@ const refPointsSlice = createSlice({
       // Immer's `Draft` widens to mutable tuples; assert to the draft's
       // element type to bridge that variance without pulling in `immer`
       // (not a direct dependency here).
+      const { frameMovesSincePose = 0, ...entry } = action.payload;
       state.entries.push({
-        ...action.payload,
-        frame: action.payload.frame ?? state.frameMoves ?? 0,
+        ...entry,
+        frame: (state.frameMoves ?? 0) - frameMovesSincePose,
       } as (typeof state.entries)[number]);
     },
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {

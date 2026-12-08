@@ -214,6 +214,19 @@ describe('createQrDebugController', () => {
     placement = { pose, sizeM: 0.21 };
     controller.update();
     expect(views[0]!.capturedAts).toEqual([500, 900]);
+    // Depth of an older observation arriving later moves the size, and with
+    // it the pose, while the newest time stays: each change alone is drawn.
+    placement = { pose, sizeM: 0.22 };
+    controller.update();
+    placement = {
+      pose: { position: [1, 2, 3.01], rotation: [0, 0, 0, 1] },
+      sizeM: 0.22,
+    };
+    controller.update();
+    expect(views[0]!.updates.map(([, s]) => s)).toEqual([
+      0.2, 0.21, 0.22, 0.22,
+    ]);
+    expect(views[0]!.updates[3]![0].position).toEqual([1, 2, 3.01]);
   });
 
   it('the default view reports its rewritten objects through onObjectPlaced', () => {

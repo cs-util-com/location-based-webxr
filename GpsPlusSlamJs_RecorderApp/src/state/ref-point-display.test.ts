@@ -186,7 +186,7 @@ describe('ref point display place', () => {
   it('shows a mark carrying an earlier frame than the current one at its snapshot', () => {
     const store = liveStore();
     store.dispatch(originReset(null));
-    store.dispatch(mark({ frame: 0 }));
+    store.dispatch(mark({ frameMovesSincePose: 1 }));
     const shown = createRefPointDisplaySelector()(aligned(store.getState()));
     expect(store.getState().refPoints.entries[0]!.frame).toBe(0);
     expect(shown[0]!.gpsPoint).toEqual(SNAPSHOT);

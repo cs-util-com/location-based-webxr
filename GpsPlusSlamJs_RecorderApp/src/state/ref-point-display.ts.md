@@ -38,9 +38,9 @@ as the AR content does.
   - an entry without `position` (an imported point, a legacy mark);
   - an entry whose `frame` differs from `refPoints.frameMoves`: its pose
     belongs to an odometry frame that no longer exists, and the current
-    alignment would put it somewhere else entirely (a live mark carries
-    the frame read with its pose, so a frame move while the name picker is
-    open counts);
+    alignment would put it somewhere else entirely (a live mark is stamped
+    with the frame of its pose read, so a frame move while the name picker
+    is open counts);
   - every entry while there is no alignment or no zero;
   - an entry whose pose is not three finite numbers, whose time is not
     finite, or whose place comes out not finite: a replayed mark is read

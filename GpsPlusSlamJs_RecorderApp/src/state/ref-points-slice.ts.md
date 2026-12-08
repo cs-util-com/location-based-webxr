@@ -47,12 +47,15 @@ collapses the two.
   the odometry frame moves seen so far (the framework's
   `isOdometryFrameMoveType`: a tracking restart, a loop closure, a
   relocalization or an origin reset; a new revisit segment is not one).
-  A live mark reads the count with its pose, before the name picker is
-  awaited, and carries it in the action as `frame`, so a frame move while
-  the picker is open leaves the entry on its pose's frame, and a replay
-  reads the frame from the recording. An action without `frame` (a
-  recording from before the field) is stamped with the count at dispatch,
-  the same on every replay. A pose
+  `addRefPointEntry` stamps `frame` as its own count less the action's
+  `frameMovesSincePose` (the moves seen between the pose read and the
+  dispatch; a live mark reads its pose before the name picker is awaited),
+  so a frame move while the picker is open leaves the entry on its pose's
+  frame. The action carries that difference, not a count: a replay does
+  not see every live frame move (an origin reset is not recorded), so a
+  live count would not match the replay's, while the stamp from the
+  replay's own count does. `frameMovesSincePose` is never stored; an
+  action without it (a recording from before the field) means 0. A pose
   whose `frame` differs from `frameMoves` belongs to an odometry frame
   that no longer exists (`ref-point-display.ts`).
 - The slice never feeds the alignment: the library's reducers do not
@@ -63,7 +66,8 @@ collapses the two.
 - [ref-points-slice.test.ts](ref-points-slice.test.ts) — reducer
   cases (`addRefPointEntry`, `setImportedRefPointEntries`,
   `resetRefPoints`), the `frame` stamp counting the frame moves seen
-  before an entry and the frame an action carries kept, and action-type namespace assertions.
+  before an entry less the moves since its pose, and a mark after an
+  origin reset in the current frame live and in the replay alike, and action-type namespace assertions.
 - [ref-point-display.test.ts](ref-point-display.test.ts): the `frame`
   stamp seen through the display place (a mark before an origin reset
   shows its snapshot).
