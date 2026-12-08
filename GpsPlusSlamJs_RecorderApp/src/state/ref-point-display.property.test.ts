@@ -23,6 +23,10 @@ import { createLiveRecorderStore } from './live-recorder-store';
 import { validateRecordingOptions } from './recording-options';
 import { addRefPointEntry } from './ref-points-slice';
 import { createRefPointDisplaySelector } from './ref-point-display';
+import {
+  alignmentPlacing,
+  metresBetween,
+} from '../test-utils/ref-point-geometry';
 
 const node = fc.tuple(
   uniformIn(-3, 3),
@@ -40,6 +44,11 @@ const scenario = fc.record({
   // Where the pose's time falls: before the first node to past the last.
   at: uniformIn(-0.5, 1.5),
   alignmentOn: fc.boolean(),
+  // A mark made with an alignment and a zero carries a snapshot.
+  snapshot: fc.option(
+    fc.record({ lat: uniformIn(-60, 60), lon: uniformIn(-179, 179) }),
+    { nil: undefined }
+  ),
 });
 
 /** A turn about up and a shift, column-major (NUE in, NUE out). */
@@ -62,35 +71,6 @@ function oraclePlace(
       a[r]! * nue[0]! + a[4 + r]! * nue[1]! + a[8 + r]! * nue[2]! + a[12 + r]!
   );
   return calcGpsCoords(zero, world);
-}
-
-/** An alignment turned by `yaw` that puts odometry `nue` at world `target`. */
-function alignmentPlacing(
-  yaw: number,
-  nue: readonly number[],
-  target: readonly number[]
-): Matrix4 {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const turned = [
-    c * nue[0]! + s * nue[2]!,
-    nue[1]!,
-    -s * nue[0]! + c * nue[2]!,
-  ];
-  return alignmentOf(
-    yaw,
-    [0, 1, 2].map((i) => target[i]! - turned[i]!)
-  );
-}
-
-/** Ground distance in metres between two places (equirectangular). */
-function metresBetween(
-  a: { lat: number; lon: number },
-  b: { lat: number; lon: number }
-): number {
-  const north = (a.lat - b.lat) * 111_195;
-  const east = (a.lon - b.lon) * 111_195 * Math.cos((b.lat * Math.PI) / 180);
-  return Math.hypot(north, east);
 }
 
 const beforeCorrection = fc.record({
@@ -179,8 +159,9 @@ describe('ref point display place (property)', () => {
   // Why: the display place is the module the feature rests on; once a
   // correction covers the mark's time it must be where the library puts the
   // fused path for the same pose and time, for any alignment, zero,
-  // correction and time. Uncovered (switch off, or at or after the last
-  // node), the entry must be shown as recorded.
+  // correction and time. Uncovered (switch off, one node, or at or after
+  // the last node), a mark with a snapshot must be shown as recorded and
+  // one without by its uncorrected pose (its raw fix is the worse place).
   it('equals the alignment times the library-corrected pose once covered', () => {
     fc.assert(
       fc.property(scenario, (sc) => {
@@ -219,6 +200,16 @@ describe('ref point display place (property)', () => {
               altitude: 0,
               timestamp: t,
             } as never,
+            ...(sc.snapshot === undefined
+              ? {}
+              : {
+                  gpsPoint: {
+                    latitude: sc.snapshot.lat,
+                    longitude: sc.snapshot.lon,
+                    altitude: 0,
+                    timestamp: t,
+                  } as never,
+                }),
             position: sc.pose,
             rotation: [0, 0, 0, 1],
           })
@@ -236,17 +227,17 @@ describe('ref point display place (property)', () => {
         // The stored correction: the store quantises the node maps.
         const stored = selectRevisitCorrection(state);
         expect(stored).not.toBeNull();
-        // Covered: the switch on and a node after the mark's time.
-        const covered = sc.alignmentOn && t < last;
-        expect(shown === state.refPoints.entries[0]).toBe(!covered);
-        // Uncovered, the entry (no snapshot here) shows its raw GPS place.
-        const want = covered
-          ? oraclePlace(
-              a,
-              sc.zero,
-              libraryRawFramePosition(stored!, t, sc.pose)
-            )
-          : sc.zero;
+        // Covered: the switch on, two nodes or more, one after the mark.
+        const covered =
+          sc.alignmentOn && correction.nodeTimes.length >= 2 && t < last;
+        const asRecorded = !covered && sc.snapshot !== undefined;
+        expect(shown === state.refPoints.entries[0]).toBe(asRecorded);
+        const placed = covered
+          ? libraryRawFramePosition(stored!, t, sc.pose)
+          : sc.pose;
+        const want = asRecorded
+          ? sc.snapshot!
+          : oraclePlace(a, sc.zero, placed);
         const place = shown.gpsPoint ?? shown.rawGpsPoint;
         // 1e-9 deg is about 0.1 mm.
         expect(place.latitude).toBeCloseTo(want.lat, 9);

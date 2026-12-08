@@ -13,7 +13,8 @@ current alignment times its AR pose, corrected by the library's revisit
 map for the pose's time. That is the library's own placement rule for the
 fused path, so the point stays on the spot the user marked while the
 alignment and the drift correction change, as the AR content does. Until a
-correction covers its time it is shown at its stored snapshot.
+correction covers its time it is shown at its stored snapshot; a mark
+without one is placed by its uncorrected pose under the current alignment.
 
 ## Public API
 
@@ -37,16 +38,23 @@ correction covers its time it is shown at its stored snapshot.
   of all; an early mark would sit metres off the corrected path.
 - **Covered:** `f` is not null (the alignment switch is on and a
   correction is stored) and the latest correction
-  (`selectRevisitCorrection`) has a node after `t` (`t` strictly before
-  its last node time). Before that, the alignment the mark would be placed
+  (`selectRevisitCorrection`) has at least two nodes and one after `t` (`t`
+  strictly before its last node time). A one-node correction clamps every
+  time to its node, so its map is the identity everywhere and covers
+  nothing. Before that, the alignment the mark would be placed
   by was solved on raw pairs (no correction, or the switch off) or maps `t`
   by the identity (at or after the last node): it has followed GPS along the
   recent drifted path, so the old raw pose would land off by the drift since
   the mark (7 to 17 m on real walks, against 3 m for the snapshot). The
   mark switches to the corrected place in one step when a correction first
   covers it, as live corrections switch, with no blend.
+- **Uncovered without a snapshot:** a live mark made while there was no
+  alignment or zero has no `gpsPoint`, so "as recorded" would be its single
+  raw GPS fix (5 to 15 m of noise). It is placed by its uncorrected pose
+  under the current alignment instead (`p' = position`), the better place
+  of the two.
 - **Shown as recorded** (the entry itself, `gpsPoint` else `rawGpsPoint`):
-  - a live mark no correction covers yet (above);
+  - a live mark with a snapshot that no correction covers yet (above);
   - an entry without `position` (an imported point, a legacy mark);
   - an entry whose `frame` differs from `refPoints.frameMoves`: its pose
     belongs to an odometry frame that no longer exists, and the current
@@ -89,7 +97,9 @@ visualizer.syncRefPoints(shown);
 - [ref-point-display.test.ts](ref-point-display.test.ts): before any
   correction, a mark under a drifted, turned alignment is not shown farther
   from the marked spot than its snapshot; a mark after the last node keeps
-  its snapshot until a later correction covers it; a marked point
+  its snapshot until a later correction covers it; a mark without a
+  snapshot is placed by its pose until covered; a one-node correction
+  covers nothing; a marked point
   shows its snapshot before a correction and sits at the alignment times
   its corrected pose after one (and the slice keeps the snapshot); the
   snapshot with the switch off; a mark
@@ -104,15 +114,18 @@ visualizer.syncRefPoints(shown);
   origin reset shows at the same place when its persisted actions (through
   JSON) are replayed into a fresh store.
 - [ref-point-display.property.test.ts](ref-point-display.property.test.ts):
-  over random alignments, poses, capture times and corrections (switch on
-  and off), a covered mark's shown place equals an oracle built from the
-  library alone (`libraryRawFramePosition`, the NUE axes written out,
-  `calcGpsCoords`) and an uncovered one is shown as recorded; over random
+  over random alignments, poses, capture times, corrections of one node or
+  more and marks with or without a snapshot (switch on and off), a covered
+  mark's shown place equals an oracle built from the library alone
+  (`libraryRawFramePosition`, the NUE axes written out, `calcGpsCoords`),
+  an uncovered one with a snapshot is shown as recorded, and one without
+  sits at the oracle of its uncorrected pose; over random
   drift, alignment turns and snapshot errors without a correction, a mark
   is never shown more than 0.5 m farther from the marked spot than its
   snapshot.
 - `ref-point-subscribers.test.ts`, `ui/ref-point-map-markers.test.ts`: the
   sphere and the map dot move when only the alignment changes.
+- Shared test geometry: `../test-utils/ref-point-geometry.ts`.
 
 ## Related docs
 

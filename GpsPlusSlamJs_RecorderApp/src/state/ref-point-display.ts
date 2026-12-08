@@ -15,16 +15,19 @@
  *
  * A correction covers `t` when the solve maps pairs through one (`f` is
  * not null: the alignment switch is on and a correction is stored) and the
- * latest correction has a node after `t`. Until then the mark is shown at
- * its stored snapshot (`gpsPoint`, the alignment at the mark times its
+ * latest correction has at least two nodes and one after `t`. Until then
+ * the mark is shown at its stored snapshot (`gpsPoint`, the alignment at the mark times its
  * pose): the current alignment has followed GPS along the recent, drifted
  * path, so it would put the old raw pose where the drift since the mark
  * puts it (7 to 17 m off on real walks, against 3 m for the snapshot). The
- * switch to the corrected place is instant, as a live correction's is.
+ * switch to the corrected place is instant, as a live correction's is. A
+ * mark without a snapshot (made while there was no alignment or zero) is
+ * placed by its uncorrected pose under the current alignment instead: its
+ * only other place is its single raw GPS fix.
  *
  * Everything else is shown where the entry says (`gpsPoint`, the fused
- * snapshot taken at the mark, else `rawGpsPoint`): a mark no correction
- * covers yet (above), an imported point or a
+ * snapshot taken at the mark, else `rawGpsPoint`): a mark with a snapshot
+ * no correction covers yet (above), an imported point or a
  * legacy mark without a pose, an entry whose pose belongs to an earlier
  * odometry frame (a frame move since, `RefPointEntry.frame`), every entry
  * while there is no alignment or zero, and an entry whose pose, time or
@@ -91,9 +94,11 @@ function livePose(
 
 /**
  * The pose moved by the revisit map for its time, or null while no
- * correction covers `t`: the alignment switch off, no correction yet, or
- * `t` at or after the latest correction's last node (where the map is the
- * identity). The snapshot is shown then (see the module comment).
+ * correction covers `t`: the alignment switch off, no correction yet, a
+ * correction of one node (every time clamps to it, so the map is the
+ * identity everywhere), or `t` at or after the latest correction's last
+ * node (where the map is the identity). See the module comment for what
+ * is shown then.
  */
 function coveredPose(
   state: RootWithRefPointDisplay,
@@ -103,9 +108,26 @@ function coveredPose(
   const f = selectRevisitCorrectionInRawFrameAt(state, t);
   if (f === null) return null;
   const times = selectRevisitCorrection(state)?.nodeTimes;
-  if (times === undefined || times.length === 0) return null;
+  if (times === undefined || times.length < 2) return null;
   if (!(t < times[times.length - 1]!)) return null;
   return f.correctPosition(t, position);
+}
+
+/**
+ * The pose a live mark is placed by, or null when it is shown at its
+ * snapshot: the covered pose, else for a mark without a snapshot (made
+ * while there was no alignment or zero) its uncorrected pose, since its
+ * only other place is its single raw GPS fix.
+ */
+function placedPose(
+  entry: RefPointEntry,
+  state: RootWithRefPointDisplay,
+  position: Vector3,
+  t: number
+): Vector3 | null {
+  const covered = coveredPose(state, position, t);
+  if (covered !== null) return covered;
+  return entry.gpsPoint === undefined ? position : null;
 }
 
 /**
@@ -122,7 +144,7 @@ function displayed(
   const pose = livePose(entry, frameMoves);
   if (alignment === null || zero === null || pose === null) return entry;
   const { position, t } = pose;
-  const corrected = coveredPose(state, position, t);
+  const corrected = placedPose(entry, state, position, t);
   if (corrected === null) return entry;
   const gps = fusedGpsFromOdom(alignment, webxrToNUE(corrected), zero);
   if (!Number.isFinite(gps.lat) || !Number.isFinite(gps.lon)) return entry;

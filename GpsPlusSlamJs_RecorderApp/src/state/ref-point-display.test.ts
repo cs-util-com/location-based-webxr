@@ -33,6 +33,10 @@ import {
   type RootWithRefPointDisplay,
 } from './ref-point-display';
 import type { Matrix4, Vector3 } from 'gps-plus-slam-app-framework/core';
+import {
+  alignmentPlacing,
+  metresBetween,
+} from '../test-utils/ref-point-geometry';
 
 const ZERO = { lat: 47.5, lon: 8.7 };
 
@@ -104,43 +108,9 @@ function expected(state: RootWithRefPointDisplay, t: number, p: Vector3) {
   return fusedGpsFromOdom(ALIGNMENT, webxrToNUE(corrected), ZERO);
 }
 
-/**
- * An alignment turned by `yaw` about up (column-major, NUE in and out)
- * that puts the odometry point `nue` at the world point `target`.
- */
-function alignmentPlacing(yaw: number, nue: Vector3, target: Vector3): Matrix4 {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const turned = [c * nue[0] + s * nue[2], nue[1], -s * nue[0] + c * nue[2]];
-  return [
-    c,
-    0,
-    -s,
-    0,
-    0,
-    1,
-    0,
-    0,
-    s,
-    0,
-    c,
-    0,
-    target[0] - turned[0]!,
-    target[1] - turned[1]!,
-    target[2] - turned[2]!,
-    1,
-  ];
-}
-
-/** Ground distance in metres between two places near `ZERO`. */
-function metresBetween(
-  a: { latitude: number; longitude: number },
-  b: { lat: number; lon: number }
-): number {
-  const north = (a.latitude - b.lat) * 111_195;
-  const east =
-    (a.longitude - b.lon) * 111_195 * Math.cos((ZERO.lat * Math.PI) / 180);
-  return Math.hypot(north, east);
+/** A place as the geometry helpers read it. */
+function latLon(p: { latitude: number; longitude: number }) {
+  return { lat: p.latitude, lon: p.longitude };
 }
 
 describe('ref point display before the first correction', () => {
@@ -183,11 +153,11 @@ describe('ref point display before the first correction', () => {
         gpsEvents: { ...state.gpsData!.gpsEvents, alignmentMatrix: aNow },
       },
     })[0]!;
-    const snapshotOff = metresBetween(snapshot, spotPlace);
+    const snapshotOff = metresBetween(latLon(snapshot), spotPlace);
     expect(snapshotOff).toBeCloseTo(1, 2);
-    expect(metresBetween(shown.gpsPoint!, spotPlace)).toBeLessThanOrEqual(
-      snapshotOff + 0.5
-    );
+    expect(
+      metresBetween(latLon(shown.gpsPoint!), spotPlace)
+    ).toBeLessThanOrEqual(snapshotOff + 0.5);
   });
 
   // Why: a correction covers a mark only up to its last node; a mark made
@@ -223,6 +193,38 @@ describe('ref point display before the first correction', () => {
     expect(shown.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
     expect(shown.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
     expect(shown.gpsPoint).not.toEqual(SNAPSHOT);
+  });
+  // Why: a mark made while there was no alignment or zero carries no
+  // snapshot, so "as recorded" is its single raw GPS fix (5 to 15 m of
+  // noise). Its pose under the alignment is the better place then, so it
+  // must be placed by the pose until a correction covers it.
+  it('places a mark without a snapshot by its pose until a correction covers it', () => {
+    const store = liveStore();
+    const { gpsPoint: _none, ...noSnapshot } = mark().payload;
+    store.dispatch(addRefPointEntry(noSnapshot));
+    const shown = createRefPointDisplaySelector()(
+      aligned(store.getState())
+    )[0]!;
+    const want = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    expect(shown.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    expect(shown.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
+  });
+
+  // Why: a correction with one node clamps every time to that node, so its
+  // raw-frame map is the identity everywhere and moves no pose: a mark
+  // before that node is not covered by it. Counted covered, the mark would
+  // be the current alignment times the old raw pose, the drifted place.
+  it('keeps the snapshot under a correction with a single node', () => {
+    const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: correctionOf([[30_000, 1.6, 0.3, -1.1, 9]]),
+    });
+    store.dispatch(mark());
+    const shown = createRefPointDisplaySelector()(
+      aligned(store.getState())
+    )[0]!;
+    expect(shown.gpsPoint).toEqual(SNAPSHOT);
   });
 });
 
