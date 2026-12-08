@@ -97,6 +97,7 @@ vi.mock('../ui/replay-ui', () => ({
   updateCameraModeButton: vi.fn(),
   enableStartReplay: vi.fn(),
   disableStartReplay: vi.fn(),
+  isIgnoreLoopClosuresChecked: vi.fn(() => false),
 }));
 
 vi.mock('../storage/recording-discovery', () => ({
