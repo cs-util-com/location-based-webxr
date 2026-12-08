@@ -34,11 +34,11 @@ export default defineConfig(
       'no-eval': 'error',
       'no-implied-eval': 'error',
       'no-extend-native': 'error',
-      // WARNING RATCHET (2026-07-04 code-health pass): the lint script runs
-      // with `--max-warnings 23` — exactly the current count of `complexity`
-      // warnings (acknowledged design debt: reduce a function's complexity
-      // when you next touch it, then LOWER the ratchet in package.json). Any
-      // NEW warning of any kind now fails the gate instead of scrolling by.
+      // WARNING RATCHET: the lint stage runs with `--max-warnings` set in
+      // `scripts/test-timing/projects.mjs` to the current warning count.
+      // When you fix a warning, lower that budget in
+      // `scripts/test-timing/projects.mjs` too so any new warning fails the
+      // gate instead of scrolling by.
       complexity: ['warn', 10],
       'max-depth': ['warn', 4],
       // App code must consume the closed-source core library only via the

@@ -30,6 +30,11 @@
   `extractActionTimestamp(action)` for every other (the RecorderApp and
   the PhysicsDemo do).
 
+- **`odometryFrame` is a reserved slice key** of `createSlamAppStore`:
+  passing `extraReducers.odometryFrame` now throws, as for the other
+  built-in slices. An app that registered its own `odometryFrame` slice
+  must rename that slice key.
+
 ### Added
 
 - **`JSON_FILE_TYPE` from `storage`** (`storage/zip-export`): file type
@@ -132,9 +137,6 @@
   whole before its zip: drops the empty action, image and `session.json`
   files, then rebuilds `session.json` (when missing, or always). Shared by
   the Recorder's unfinished-zip completion and the Tour Viewer's orphan save.
-- **`odometryFrame` is a reserved slice key** of `createSlamAppStore`: an
-  app's `extraReducers.odometryFrame` now throws, as for the other built-in
-  slices.
 
 - **`FailureTracker.getTotalFailureCount()`** (`utils/failure-tracker`):
   every failure since creation or `reset()`; a success does not clear it.

@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 /**
- * Integration tests for the map-toggle → ref-point-marker refresh wiring in
- * `handleToggleMap` (main.ts).
+ * Integration tests for `handleToggleMap` (main.ts): initial GPS position
+ * seeding and post-toggle map marker / trajectory refreshes.
  *
  * Why these tests matter:
- * `handleToggleMap` must refresh the ref-point map markers AFTER
- * `mapOverlay.toggle()`, because the overlay creates its inner Leaflet map
- * only inside `show()`; refreshing before `toggle()` ran against a null map
- * and left the AR minimap empty for a whole recording. These tests pin the
- * ordering (refresh AFTER toggle, whenever the map ends up visible) including
- * the re-show path, which matters in store-event-free phases (AR_READY has no
- * GPS watch, so the wirer's subscriber never fires).
+ * - Before `mapOverlay.toggle()`, `seedMapGpsPosition` must seed a freshly
+ *   created overlay with the last GPS fix from the store (if any) so the
+ *   minimap centers right away instead of waiting for the next GPS tick, and
+ *   must leave an existing position untouched on later toggles.
+ * - After `mapOverlay.toggle()`, `handleToggleMap` must refresh the ref-point
+ *   map markers and trajectory whenever the map ends up visible, because the
+ *   overlay creates its inner Leaflet map only inside `show()`; refreshing
+ *   before `toggle()` ran against a null map and left the AR minimap empty for
+ *   a whole recording. These tests also pin the re-show path, which matters in
+ *   store-event-free phases (AR_READY has no GPS watch, so the wirer's
+ *   subscriber never fires).
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -18,27 +22,31 @@ import './test-utils/main-module-stubs';
 
 // ---------- hoisted mocks (need to be available before vi.mock factories) ----------
 
-const { mockGetScene, mockGetCamera, mockLeafletOverlayInstances } = vi.hoisted(
-  () => {
-    const mockScene = { name: 'scene' };
-    const mockCamera = { name: 'camera' };
-    return {
-      mockGetScene: vi.fn().mockReturnValue(mockScene),
-      mockGetCamera: vi.fn().mockReturnValue(mockCamera),
-      // Every LeafletMapOverlay the module under test constructs, so tests
-      // can assert against the exact instance handleToggleMap used.
-      mockLeafletOverlayInstances: [] as Array<{
-        isVisible: ReturnType<typeof vi.fn>;
-        toggle: ReturnType<typeof vi.fn>;
-        setGpsPosition: ReturnType<typeof vi.fn>;
-        getGpsPosition: ReturnType<typeof vi.fn>;
-        getLeafletMap: ReturnType<typeof vi.fn>;
-        updatePosition: ReturnType<typeof vi.fn>;
-        dispose: ReturnType<typeof vi.fn>;
-      }>,
-    };
-  }
-);
+const {
+  mockGetScene,
+  mockGetCamera,
+  mockLeafletOverlayInstances,
+  mockStoreGetState,
+} = vi.hoisted(() => {
+  const mockScene = { name: 'scene' };
+  const mockCamera = { name: 'camera' };
+  return {
+    mockGetScene: vi.fn().mockReturnValue(mockScene),
+    mockGetCamera: vi.fn().mockReturnValue(mockCamera),
+    mockStoreGetState: vi.fn<() => Record<string, unknown>>(),
+    // Every LeafletMapOverlay the module under test constructs, so tests
+    // can assert against the exact instance handleToggleMap used.
+    mockLeafletOverlayInstances: [] as Array<{
+      isVisible: ReturnType<typeof vi.fn<() => boolean>>;
+      toggle: ReturnType<typeof vi.fn>;
+      setGpsPosition: ReturnType<typeof vi.fn>;
+      getGpsPosition: ReturnType<typeof vi.fn>;
+      getLeafletMap: ReturnType<typeof vi.fn>;
+      updatePosition: ReturnType<typeof vi.fn>;
+      dispose: ReturnType<typeof vi.fn>;
+    }>,
+  };
+});
 
 // ---------- mocks for all main.ts dependencies ----------
 
@@ -141,9 +149,7 @@ vi.mock('./state/recorder-store', () => ({
   createRecorderStore: vi.fn().mockReturnValue({
     dispatch: vi.fn(),
     // Nothing incomplete: Enter AR is not blocked.
-    getState: vi.fn().mockReturnValue({
-      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
-    }),
+    getState: mockStoreGetState,
     subscribe: vi.fn().mockReturnValue(() => {}),
   }),
   startSession: vi.fn(),
@@ -213,18 +219,26 @@ vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
 vi.mock(
   'gps-plus-slam-app-framework/visualization/leaflet-map-overlay',
   () => ({
-    // Stateful visibility so toggle → show → hide → show sequences behave
-    // like the real overlay (which persists its Leaflet map across hides).
+    // Stateful visibility and GPS position so toggle → show → hide → show
+    // sequences behave like the real overlay (which refuses to show without
+    // a GPS position and persists its Leaflet map across hides).
     // A regular function (not an arrow) so `new LeafletMapOverlay(...)` works.
     LeafletMapOverlay: vi.fn().mockImplementation(function () {
       let visible = false;
+      let gpsPosition: { lat: number; lng: number } | null = null;
       const instance = {
         isVisible: vi.fn(() => visible),
         toggle: vi.fn(() => {
-          visible = !visible;
+          if (visible) {
+            visible = false;
+          } else if (gpsPosition) {
+            visible = true;
+          }
         }),
-        setGpsPosition: vi.fn(),
-        getGpsPosition: vi.fn().mockReturnValue(null),
+        setGpsPosition: vi.fn((lat: number, lng: number) => {
+          gpsPosition = { lat, lng };
+        }),
+        getGpsPosition: vi.fn(() => gpsPosition),
         getLeafletMap: vi.fn().mockReturnValue(null),
         updatePosition: vi.fn(),
         dispose: vi.fn(),
@@ -301,6 +315,14 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLeafletOverlayInstances.length = 0;
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: {
+        gpsEvents: {
+          gpsPositions: [{ latitude: 47.37, longitude: 8.54 }],
+        },
+      },
+    });
     resetMainState();
 
     document.body.innerHTML = `
@@ -399,5 +421,63 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
       'Enter AR session before using the map'
     );
     expect(mockLeafletOverlayInstances).toHaveLength(0);
+  });
+
+  /**
+   * Why this test matters:
+   * The map overlay is created lazily on the first toggle, after GPS fixes
+   * may already be in the store. Seeding the overlay with the latest fix
+   * before toggle() centers the minimap right away instead of waiting for
+   * the next GPS tick, and once the overlay has a position it is not
+   * overwritten on later toggles.
+   */
+  it('first toggle with a known GPS fix seeds the overlay before toggling', async () => {
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: {
+        gpsEvents: {
+          gpsPositions: [
+            { latitude: 47.1, longitude: 8.2 },
+            { latitude: 47.37, longitude: 8.54 },
+          ],
+        },
+      },
+    });
+    await handleEnterARForTesting();
+
+    handleToggleMapForTesting();
+
+    const overlay = mockLeafletOverlayInstances[0]!;
+    expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
+    expect(overlay.setGpsPosition).toHaveBeenCalledWith(47.37, 8.54);
+    expect(overlay.setGpsPosition.mock.invocationCallOrder[0]!).toBeLessThan(
+      overlay.toggle.mock.invocationCallOrder[0]!
+    );
+
+    // Once the overlay already holds a position, a later toggle leaves it alone.
+    handleToggleMapForTesting();
+    expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Why this test matters:
+   * Opening the map before any GPS fix has arrived must skip seeding
+   * cleanly and still invoke toggle(); because the overlay requires a GPS
+   * position to show, it stays hidden and does not trigger a refresh.
+   */
+  it('first toggle with no GPS fix skips seeding, calls toggle and stays hidden', async () => {
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: { gpsEvents: { gpsPositions: [] } },
+    });
+    await handleEnterARForTesting();
+
+    handleToggleMapForTesting();
+
+    const overlay = mockLeafletOverlayInstances[0]!;
+    expect(overlay.setGpsPosition).not.toHaveBeenCalled();
+    expect(overlay.toggle).toHaveBeenCalledTimes(1);
+    expect(overlay.isVisible()).toBe(false);
+    expect(mockRefreshMap).not.toHaveBeenCalled();
   });
 });

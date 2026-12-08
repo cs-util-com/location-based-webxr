@@ -89,7 +89,16 @@ describe('unfinished sheet slice', () => {
     expect(selectStartBlock(reduce(empty, unfinishedLoadFailed()))).toBe(
       'undecided'
     );
-    expect(selectUnfinishedSheet({})).toEqual(initial);
+    expect(selectUnfinishedSheet({ unfinishedSheet: initial })).toBe(initial);
+    // Why this check matters: every caller of selectUnfinishedSheet passes a
+    // store state that carries the slice; refusing a missing slice at compile
+    // time prevents silent fallback to an empty initial state.
+    const missingSlice = () =>
+      selectUnfinishedSheet(
+        // @ts-expect-error the state has no unfinishedSheet slice
+        {}
+      );
+    expect(missingSlice).toBeTypeOf('function');
     // The hint tells "still checking" from "a decision is needed".
     expect(selectStartBlock(initial)).toBe('checking');
     expect(selectStartBlock(empty)).toBeNull();

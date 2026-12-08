@@ -36,25 +36,58 @@ const wave = fc.record({
   fy: fc.double({ min: 0, max: 8, noNaN: true }),
 });
 
-const meshes: fc.Arbitrary<TestMesh> = fc.oneof(
-  fc
-    .tuple(fc.integer({ min: 6, max: 20 }), fc.array(wave, { maxLength: 3 }))
-    .map(([n, waves]) =>
-      heightField(n, (u, v) =>
-        waves.reduce((h, w) => h + w.a * Math.sin(w.fx * u + w.fy * v), 0),
-      ),
-    ),
-  fc
-    .tuple(fc.integer({ min: 2, max: 4 }), fc.array(wave, { maxLength: 2 }))
-    .map(([depth, waves]) =>
-      sphere(depth, 1, (x, y, z) =>
-        waves.reduce(
-          (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
-          0,
+function meshesUpTo(gridMax: number, depthMax: number): fc.Arbitrary<TestMesh> {
+  return fc.oneof(
+    fc
+      .tuple(
+        fc.integer({ min: 6, max: gridMax }),
+        fc.array(wave, { maxLength: 3 }),
+      )
+      .map(([n, waves]) =>
+        heightField(n, (u, v) =>
+          waves.reduce((h, w) => h + w.a * Math.sin(w.fx * u + w.fy * v), 0),
         ),
       ),
+    fc
+      .tuple(
+        fc.integer({ min: 2, max: depthMax }),
+        fc.array(wave, { maxLength: 2 }),
+      )
+      .map(([depth, waves]) =>
+        sphere(depth, 1, (x, y, z) =>
+          waves.reduce(
+            (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
+            0,
+          ),
+        ),
+      ),
+  );
+}
+
+/** Height fields up to 24x24 (1 152 triangles) and spheres up to depth 3
+ *  (512 triangles): keeping depth-4 spheres out of the main random sweep
+ *  keeps runtime well below the timeout, while `threeLevelChainProperty`
+ *  below exercises three-level chains on depth-4 spheres on every run. */
+const randomMeshes = meshesUpTo(24, 3);
+
+/** The arbitrary the fixed rounding-edge seed was drawn from; changing it
+ *  moves what the seed draws. */
+const replayMeshes = meshesUpTo(20, 4);
+
+/** Depth-4 spheres (2 048 triangles): at an author share in [0.6, 1],
+ *  level 0 keeps at least 1 229 triangles (above the 1 024-triangle
+ *  threshold for two coarser steps at ratio 4 and floor 64), yielding
+ *  three levels on 200 of 200 seeds (400 of 400 cases at 2 runs each). */
+const threeLevelSpheres: fc.Arbitrary<TestMesh> = fc
+  .array(wave, { maxLength: 2 })
+  .map((waves) =>
+    sphere(4, 1, (x, y, z) =>
+      waves.reduce(
+        (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
+        0,
+      ),
     ),
-);
+  );
 
 function partsOf(bytes: Uint8Array): GlbParts {
   const read = readGlb(bytes);
@@ -79,13 +112,22 @@ function diagonalOf(p: Float32Array): number {
 
 /** Cases checked since the last reset, so a replay can prove it ran. */
 let checked = 0;
+/** Last case's inputs and stored first-level error, so the rounding-edge
+ *  replay can prove it still lands above the unrounded budget. */
+let lastCase: {
+  lodBudget: number;
+  detailShare: number | undefined;
+  error: number;
+} | null = null;
 
 /** One random case: the chain saved for `mesh` at `lodBudget`, or at the
- *  author's `detailShare` when one is drawn. */
+ *  author's `detailShare` when one is drawn. When `expectLevels` is set,
+ *  asserts the exact level count. */
 async function checkChain(
   mesh: TestMesh,
   lodBudget: number,
   detailShare: number | undefined,
+  expectLevels?: number,
 ): Promise<void> {
   checked += 1;
   const parts = partsOf(
@@ -131,6 +173,9 @@ async function checkChain(
   }
   expect(at).toBe(chain.length);
   expect(lod.levels.length).toBeLessThanOrEqual(1 + LOD_CHAIN_LEVELS);
+  if (expectLevels !== undefined) {
+    expect(lod.levels.length).toBe(expectLevels);
+  }
   const top = lod.levels[0]!.count / 3;
   lod.levels.forEach((level, k) => {
     if (k === 0 || k === lod.levels.length - 1) return;
@@ -145,8 +190,6 @@ async function checkChain(
   }
   const author = ints(saved, prim["indices"] as number);
   expect(author.length).toBe(lod.levels[0]!.count);
-  // an author's share may deviate as far as it likes
-  const bound = detailShare === undefined ? lodBudget : Infinity;
   // A level's error is stored to four significant digits, rounded to
   // nearest: the checked deviation is within the budget, and rounding
   // never lowers a larger number below a smaller one's, so the stored
@@ -154,27 +197,66 @@ async function checkChain(
   // exceed the budget itself by under half a unit in the fourth digit
   // when the budget has more digits than that.
   const fourDigits = (x: number) => Number(x.toPrecision(4));
-  expect(fourDigits(lod.levels[0]!.error)).toBe(lod.levels[0]!.error);
-  expect(lod.levels[0]!.error).toBeLessThanOrEqual(fourDigits(bound));
-  const d = surfaceDistance(mesh.positions, mesh.indices, positions, author);
-  expect(d.max / diagonalOf(mesh.positions)).toBeLessThanOrEqual(
-    bound * 1.25 + 1e-9,
-  );
+  const firstError = lod.levels[0]!.error;
+  expect(fourDigits(firstError)).toBe(firstError);
+  lastCase = { lodBudget, detailShare, error: firstError };
+  // An author's share may deviate as far as it likes, so only automatic
+  // levels have a budget bound to re-measure from the written file.
+  if (detailShare === undefined) {
+    expect(firstError).toBeLessThanOrEqual(fourDigits(lodBudget));
+    const d = surfaceDistance(mesh.positions, mesh.indices, positions, author);
+    expect(d.max / diagonalOf(mesh.positions)).toBeLessThanOrEqual(
+      lodBudget * 1.25 + 1e-9,
+    );
+  }
 }
 
-const chainProperty = fc.asyncProperty(
-  meshes,
+const randomChainProperty = fc.asyncProperty(
+  randomMeshes,
+  fc.double({ min: 0.001, max: 0.01, noNaN: true }),
+  fc.option(fc.double({ min: 0, max: 1, noNaN: true }), {
+    freq: 2,
+    nil: undefined,
+  }),
+  (mesh, lodBudget, detailShare) => checkChain(mesh, lodBudget, detailShare),
+);
+
+const threeLevelChainProperty = fc.asyncProperty(
+  threeLevelSpheres,
+  fc.double({ min: 0.6, max: 1, noNaN: true }),
+  // lodBudget is unused once detailShare is given; 0.005 is a placeholder.
+  (mesh, detailShare) => checkChain(mesh, 0.005, detailShare, 3),
+);
+
+const replayChainProperty = fc.asyncProperty(
+  replayMeshes,
   fc.double({ min: 0.001, max: 0.01, noNaN: true }),
   fc.option(fc.double({ min: 0, max: 1, noNaN: true }), {
     nil: undefined,
   }),
-  checkChain,
+  (mesh, lodBudget, detailShare) => checkChain(mesh, lodBudget, detailShare),
 );
 
 describe("simplifyModel (property)", () => {
+  // Why this test matters: random height fields and spheres at random
+  // budgets and author shares exercise chain layout, vertex compaction,
+  // monotonicity and budget bounds across shapes hand-picked cases miss.
   it("saves a chain the renderer can trust, and an automatic level within its budget", async () => {
     await expect(
-      fc.assert(chainProperty, { numRuns: 25 }),
+      fc.assert(randomChainProperty, { numRuns: 12 }),
+    ).resolves.toBeUndefined();
+  }, 120_000);
+
+  // Why this test matters: the main random sweep caps spheres at depth 3
+  // (512 triangles) for speed, so three-level chains are rare there (12
+  // author-share draws reach >= 1 024 triangles across 200 seeds of 12
+  // runs). Drawing depth-4 spheres (2 048 triangles) at author shares in
+  // [0.6, 1] hits three levels on 200 of 200 seeds (400 of 400 cases at
+  // 2 runs each), so the middle-level ratio check and the error clamp
+  // across two coarser levels run on every execution.
+  it("enforces the ratio and error clamp across three-level chains", async () => {
+    await expect(
+      fc.assert(threeLevelChainProperty, { numRuns: 2 }),
     ).resolves.toBeUndefined();
   }, 120_000);
 
@@ -183,20 +265,25 @@ describe("simplifyModel (property)", () => {
   // digits, and the stored error, rounded to four digits, came out above
   // that budget. It replays the shrunk case, so it holds the property's
   // statement of the stored error to what the code promises. A change to
-  // the arbitraries above moves what this seed draws: then find a seed
-  // that rounds above its budget again rather than drop the case.
-  // The replay must check exactly the recorded case: a path whose shrink
-  // stream ran dry would pass having checked nothing.
+  // `replayMeshes` or `replayChainProperty` above moves what this seed
+  // draws: then find a seed that rounds above its budget again rather
+  // than drop the case.
+  // The counter holds the replay to one case (a path with `:` already
+  // replays one case, and a dry shrink stream would check nothing), and
+  // the final assertions prove the case still sits on the rounding edge.
   it("keeps a stored error rounded from just under its budget within that budget", async () => {
     checked = 0;
+    lastCase = null;
     await expect(
-      fc.assert(chainProperty, {
+      fc.assert(replayChainProperty, {
         seed: 1523989339,
         path: "1:1:18:3:1:2:2:1:2:4:1:2:1:5:1:5:2:3:1",
-        numRuns: 1,
         endOnFailure: true,
       }),
     ).resolves.toBeUndefined();
     expect(checked).toBe(1);
+    expect(lastCase).not.toBeNull();
+    expect(lastCase!.detailShare).toBeUndefined();
+    expect(lastCase!.error).toBeGreaterThan(lastCase!.lodBudget);
   }, 120_000);
 });
