@@ -18,7 +18,8 @@ Test-only fixtures for the revisit correction registry and feed: synthetic corre
 
 - The check goes through the library's functions, not the registry's code, so a shared mistake cannot pass both sides.
 - Deterministic: no randomness beyond the given `seed`.
+- A built entry (`config/tsdown.config.ts`), since the RecorderApp's tests import it through the `./test-utils/*` export.
 
 ## Tests
 
-None of its own: `revisit-correction-registry.test.ts`, `revisit-correction-registry.property.test.ts`, `revisit-correction-feed.test.ts` and `revisit-correction-feed.property.test.ts` use it.
+None of its own: `revisit-correction-registry.test.ts`, `revisit-correction-registry.property.test.ts`, `revisit-correction-feed.test.ts` and `revisit-correction-feed.property.test.ts`, `gps-event-markers.test.ts` and the RecorderApp's `ref-point-display.test.ts` and `revisit-stats-row.test.ts` use it.
