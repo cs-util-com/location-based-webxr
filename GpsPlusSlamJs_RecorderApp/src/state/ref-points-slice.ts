@@ -167,9 +167,7 @@ export const selectImportedRefPointEntries = createSelector(
 /**
  * Returns one `KnownGeoAnchor` per *imported* entry (those whose
  * `timestamp === 0`, the sidecar marker written by
- * `loadAndDisplayRefPoints` via `setImportedRefPointEntries`). Mirrors
- * the legacy `selectCachedKnownRefPoints` output to preserve the
- * imported-anchor projection as a documented derivation.
+ * `loadAndDisplayRefPoints` via `setImportedRefPointEntries`).
  *
  * Unlike `selectKnownAnchorsByCell`, this selector does **not** group by
  * H3 cell — duplicates in the imported list (rare) surface as separate

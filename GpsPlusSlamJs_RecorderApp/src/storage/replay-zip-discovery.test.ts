@@ -24,7 +24,7 @@ import {
 // Bug 1: Replay mode doesn't discover scenarios from zip files
 // ============================================================================
 
-describe('Bug 1: Replay mode zip discovery', () => {
+describe('replay mode zip discovery', () => {
   // Context:
   // The user placed a phone-recorded zip file (2026-03-01_09-08-48utc.zip)
   // in a folder and opened that folder in replay mode. The app found 0
@@ -160,7 +160,7 @@ describe('discoverScenariosFromZipMetadata finds timestamp-only zips', () => {
 // Bug 2: No sessions listed after unzipping a recording into a subfolder
 // ============================================================================
 
-describe('Bug 2: Sessions not listed for unzipped recording folder', () => {
+describe('sessions not listed for an unzipped recording folder', () => {
   // Context:
   // After the user unzipped 2026-03-01_09-08-48utc.zip, a subfolder was
   // created containing raw recording data (actions/, frames/, session.json).
