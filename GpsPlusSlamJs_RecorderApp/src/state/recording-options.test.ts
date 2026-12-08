@@ -113,10 +113,10 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why this test matters: the RGB
-     * voxel-coloring option must default ON, and persisted options from
-     * before the option existed (no `rgb` key) or corrupted values must
-     * fall back to the default rather than silently disabling the feature.
+     * Why this test matters: the RGB voxel-coloring option must default ON,
+     * and persisted options from before the option existed (no `rgb` key) or
+     * corrupted values must fall back to the default rather than silently
+     * disabling the feature.
      */
     it('defaults rgb to true and rejects non-boolean values', () => {
       expect(validateDepthOptions({}).rgb).toBe(true);
@@ -174,10 +174,10 @@ describe('recording-options', () => {
       expect(result.gridSize).toBe(DEPTH_CONSTRAINTS.gridSize.max);
     });
 
-    // Why this test matters: the framework packs a depth
-    // grid only up to MAX_PACKED_GRID_SIZE; a wider grid is
-    // written as JSON, about 18x the bytes, with nothing failing. Raising the
-    // setting's maximum past the bound must fail here, not silently in recordings.
+    // Why this test matters: the framework packs a depth grid only up to
+    // MAX_PACKED_GRID_SIZE; a wider grid is written as JSON, about 18x the
+    // bytes, with nothing failing. Raising the setting's maximum past the
+    // bound must fail here, not silently in recordings.
     it('never offers a grid wider than the framework packs', () => {
       expect(DEPTH_CONSTRAINTS.gridSize.max).toBeLessThanOrEqual(
         MAX_PACKED_GRID_SIZE
