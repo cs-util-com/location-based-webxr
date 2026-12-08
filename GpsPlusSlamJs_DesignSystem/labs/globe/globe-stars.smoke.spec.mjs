@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The globe's stars to magnitude 9 (round-4 plan 2026-09-28-2105 DEC-GL4-2).
+ * The globe's stars to magnitude 9.
  *
  * Why this file matters: the field is now packed 6 bytes a star and the
  * direction is decoded in the vertex shader. A wrong decode would still

@@ -6,7 +6,7 @@
  * click-to-shoot. This module owns all of that and returns a disposer that STOPS
  * the loop and frees every resource + listener, so starting a new replay (or
  * ending one) can never stack orphaned rAF loops, physics worlds or WebGL
- * geometries — the leak/crash PR #197 review flagged (a freed Rapier world would
+ * geometries: the leak/crash this prevents (a freed Rapier world would
  * throw on the next `step`; an undisposed one leaks unboundedly on reload).
  *
  * Extracted from `main.ts` (the "logic lives in tested modules" split) so the
@@ -51,11 +51,11 @@ export interface ReplayPhysicsControls {
   readonly onFrame: () => void;
   /** AR shadows from the thrown balls (off with `?shadows=0`). Default on. */
   readonly shadows?: boolean;
-  /** The panel's Shadows switch (round-2 plan M1), when the page has one. */
+  /** The panel's Shadows switch, when the page has one. */
   readonly shadowToggle?: HTMLInputElement;
   /**
    * `?shadowProbe=1`: expose `window.__physicsShadowProbe` for the shadow
-   * pixel e2e (round-2 plan M1). Default off.
+   * pixel e2e. Default off.
    */
   readonly shadowProbe?: boolean;
 }
@@ -145,7 +145,7 @@ export function startReplayPhysics(
     scene.arWorldGroup,
     occupancyView,
     {
-      // The status line (round-2 plan M1): resting and fallen balls, the
+      // The status line: resting and fallen balls, the
       // collider, and the shadows' state.
       onStats: (_balls, tris) => {
         const viewer = viewerOf().getWorldPosition(viewerPosition);
@@ -241,10 +241,10 @@ export function startReplayPhysics(
   // clicked, so it flies out, hits the reconstructed mesh and bounces. The
   // canvas is shared with the replay scene's OrbitControls, so the shot fires
   // on pointerUP and only when the pointer stayed within DRAG_THRESHOLD_PX of
-  // its pointerdown — a camera-orbit drag must not spawn a ball (PR #198
-  // review, gemini-code-assist). Primary button only: OrbitControls pans with
+  // its pointerdown: a camera-orbit drag must not spawn a ball.
+  // Primary button only: OrbitControls pans with
   // the right button and the browser owns the context menu, so a stationary
-  // secondary click must not shoot either (PR #205 review, coderabbit);
+  // secondary click must not shoot either;
   // touch/pen contacts report button 0 and keep working.
   const canvas = scene.renderer.domElement;
   const raycaster = new THREE.Raycaster();

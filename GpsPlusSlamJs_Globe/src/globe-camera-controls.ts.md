@@ -1,11 +1,11 @@
 # globe-camera-controls.ts - the camera's controls
 
 - Purpose: the library's `GlobeControls` on the canvas with the clip planes
-  fitted from the drawn ground or, in first person, the nearest item
-  (globe plan §7.5, F2 plan F2a M4, G1 5), moved out of the globe lab. The
-  camera has one owner at a time (the intro, the controls, or nobody after
-  `release`); the controls stay enabled throughout, except while `lease(true)`
-  lends the pointer to an editor's handle drag.
+  fitted from the drawn ground or, in first person, the nearest item, moved
+  out of the globe lab. The camera has one owner at a time (the intro, the
+  controls, or nobody after `release`); the controls stay enabled
+  throughout, except while `lease(true)` lends the pointer to an editor's
+  handle drag.
 - Public API: `createGlobeCameraControls(scene, camera, canvas, globe,
 { onTake, reliefPlanes?, eyeItems?, groundRay?, doubleTapZoom?, createControls? })` returns
   (`groundRay(ray)`, when given, is what every zoom, drag and height step

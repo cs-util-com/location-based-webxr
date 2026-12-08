@@ -1,9 +1,9 @@
 /**
- * The `?qrperf` code-size bands (QR near-frontal pose plan §34 R2): the
- * code's size on screen (its mean edge length, px) split into small /
- * medium / large, and percentiles of a signal per band - so a field test
- * shows how each pixel signal grows with the code's size before any
- * threshold becomes size-relative. See edge-bands.ts.md.
+ * The `?qrperf` code-size bands: the code's size on screen (its mean
+ * edge length, px) split into small / medium / large, and percentiles of
+ * a signal per band - so a field test shows how each pixel signal grows
+ * with the code's size before any threshold becomes size-relative. See
+ * edge-bands.ts.md.
  */
 
 import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";

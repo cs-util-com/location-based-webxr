@@ -1,5 +1,5 @@
 /**
- * The trail's three.js view (plan §26).
+ * The trail's three.js view.
  *
  * Why these tests matter: the trail is drawn in the same raw-WebXR frame as
  * the QR axis, so it must ride the same WEBXR_TO_NUE basis or it would sit
@@ -53,7 +53,7 @@ describe("createMotionTrailView", () => {
   });
 
   // It updates on every HUD render: one preallocated buffer, rewritten in
-  // place, never a new GPU buffer per render (milestone review 2026-09-25).
+  // place, never a new GPU buffer per render.
   it("rewrites one buffer in place and keeps the newest points past its capacity", () => {
     const parent = new Group();
     const view = createMotionTrailView(parent);

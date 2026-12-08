@@ -211,7 +211,7 @@ describe("getPalette", () => {
   });
 
   it("gives the dark theme glowing accents (emissive) and the light theme matte clay", () => {
-    // The plan's visual decision: dark = glowing anchors/traces, light =
+    // The visual decision: dark = glowing anchors/traces, light =
     // matte clay. Emissive intensity is the mechanism.
     const dark = getPalette("dark").roles.markerFused;
     const light = getPalette("light").roles.markerFused;

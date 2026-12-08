@@ -1,8 +1,7 @@
 /**
- * The `?qrperf` size section (QR size consensus plan 2026-09-27-0350, §7-§8,
- * S2): per run, the code's size from parallax beside its size from depth,
- * and a flag when they part by a 2x-class margin. Log only - nothing acts on
- * it yet. See size-tally.ts.md.
+ * The `?qrperf` size section: per run, the code's size from parallax
+ * beside its size from depth, and a flag when they part by a 2x-class
+ * margin. Log only - nothing acts on it yet. See size-tally.ts.md.
  */
 
 import {
@@ -12,7 +11,7 @@ import {
 import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";
 import type { SizeState } from "./motion-tally.js";
 
-/** Sizes further apart than this read as a conflict (plan §7: 2x-class). */
+/** Sizes further apart than this read as a conflict (2x-class). */
 const CONFLICT_RATIO = 0.25;
 
 export interface SizeSample extends QrParallaxSizeSample {

@@ -3,8 +3,8 @@
  *
  * The 3D look-dev page (`3d/`) imports the framework's TypeScript SOURCE
  * rather than its built dist, so the atmosphere is written once, in the
- * framework, and still iterates at save-and-reload speed (plan
- * 2026-09-23-0048 §4.1). This module decides which file a request maps to;
+ * framework, and still iterates at save-and-reload speed.
+ * This module decides which file a request maps to;
  * `serve.mjs` reads it and, for `typescript: true`, strips the types.
  *
  * SECURITY IS THE OTHER HALF. The server binds 0.0.0.0 for phone rounds, so
@@ -43,7 +43,7 @@ const TYPES = {
  */
 
 /**
- * THE WORKER VIEW (globe city plan 2026-10-05-0040 §12.4 R1). Import maps do
+ * THE WORKER VIEW. Import maps do
  * not apply inside a worker, so a worker whose modules import packages by
  * their bare names cannot load through the plain routes. `/w/<path>` serves
  * the file `<path>` would, with its specifiers made URLs inside the view
@@ -126,7 +126,7 @@ export function defaultRoutes(repo) {
       dir: join(repo, "GpsPlusSlamJs_OsmDemo", "src"),
       typescript: true,
     },
-    // The terrain lab (terrain plan 2026-09-27-0605 §9, finding 2): the Osm
+    // The terrain lab: the Osm
     // LIBRARY's source, for its Terrarium decoder and ENU frame. Its own
     // prefix, not a subpath of "/osm/", which is OsmDemo's.
     {
@@ -137,8 +137,7 @@ export function defaultRoutes(repo) {
     // H3 for the Osm library's source, which imports `h3-js` by its bare
     // name: a page that loads `/osm-lib/` source needing H3 maps that name
     // to `dist/browser/h3-js.es.js` here (no imports of its own). First
-    // user: the globe's arrival prefetch (round-5 plan 2026-10-01-0945
-    // §3.6).
+    // user: the globe's arrival prefetch.
     {
       prefix: "/vendor/h3-js/",
       dir: join(repo, "GpsPlusSlamJs_Osm", "node_modules", "h3-js"),
@@ -151,7 +150,7 @@ export function defaultRoutes(repo) {
       typescript: false,
       notice: "LICENSE",
     },
-    // The globe lab (W7 plan 2026-09-26-0539 §7.1): the globe package's
+    // The globe lab: the globe package's
     // TypeScript source, its imagery (fetched at runtime, so copied whole),
     // and its one dependency, which ships its LICENSE beside its chunks.
     {

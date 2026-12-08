@@ -41,8 +41,8 @@ onCaptured → dispatch recordDepthSample } })`.
   clipped through the mesh and the ball should go where you look, not sit on a
   surface).
 - The mesh-view controller (Cubes/Detailed) is shared with the replay path.
-- **AR shadows** (W4 AR shadows plan 2026-09-26-0549 §11; round-2 plan
-  2026-09-26-2055 M1): `startDemoShadows`
+- **AR shadows**:
+  `startDemoShadows`
   (`ar-shadows-wiring.ts`) runs on the session's renderer and scene, fed
   the view's CURRENT occluder (`getOcclusionMesh`) and the ball count. It
   updates in the XR frame callback right after `runtime.step`, so the map
@@ -51,8 +51,8 @@ onCaptured → dispatch recordDepthSample } })`.
   and then switched off; the panel's switch (`deps.shadowToggle`,
   `bindShadowSwitch`) turns them on and off by intensity, never recompiling.
   The session already renders when this starts, so the lit materials
-  recompile once (accepted, plan §8 item 6).
-- **The stats line** (round-2 plan M1, the owner's view on the phone):
+  recompile once (accepted).
+- **The stats line** (the view on the phone):
   `statsText` from `ball-status.ts`, "balls N (k resting, j fell through)
   · collider N tris · shadows on|off|unavailable", every physics step, the
   viewer's height from the tracked camera.

@@ -1,6 +1,6 @@
 /**
- * The balls' state for the status line (owner feedback round 2, plan
- * 2026-09-26-2055 M1): how many rest (a resting ball is where a shadow is
+ * The balls' state for the status line:
+ * how many rest (a resting ball is where a shadow is
  * seen), how many fell through the reconstructed floor (on a sparse room
  * they do, measured 2026-09-26), and how many lie within the shadow's reach.
  * Readable on the phone, where the desktop replay cannot look.

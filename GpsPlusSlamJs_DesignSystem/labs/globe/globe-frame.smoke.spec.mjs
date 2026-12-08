@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The world frame at the target (F2 plan 2026-10-03-1922 F2a, M3).
+ * The world frame at the target.
  *
  * Why this file matters: the globe is drawn in a local frame at the target
  * (x east, y up) once the pin has a fix, so the framework's sky, haze and
@@ -58,8 +58,8 @@ test("the world frame switches without moving the view, and a landing is in the 
   page,
 }) => {
   test.setTimeout(600_000);
-  // At the 150 km hold this was written at, not the dive's default 2 km
-  // (r790 city plan K4): below it the layers the frame exists for draw
+  // At the 150 km hold this was written at, not the dive's default 2 km:
+  // below it the layers the frame exists for draw
   // only in the target's frame (the haze, measured: density 1 there, 0 in
   // ECEF; the sky and the cloud slab by the frame's design, not measured
   // one by one), so the two pictures differ. Measured at the same pose,
@@ -127,7 +127,7 @@ test("the world frame switches without moving the view, and a landing is in the 
 
 // WHY (owner, 2026-10-06, r785): "the touch controls stop working after
 // about a second of moving the camera". Moving the frame under a camera
-// flown far away (volume-cloud plan §14) releases the controls, which ends
+// flown far away releases the controls, which ends
 // a drag in progress: flying at 10 to 20 km, a drag crosses the 20 km drift
 // within a second, and the gesture died. The frame now moves only once the
 // controls are idle (no pointer down, no glide). This holds a press while
@@ -138,7 +138,7 @@ test("the frame never moves under a drag in progress, and follows once the contr
   page,
 }) => {
   test.setTimeout(600_000);
-  // At the 150 km hold this was written at (r790 city plan K4): there the
+  // At the 150 km hold this was written at: there the
   // oblique camera stands about 210 km from the target, past the frame's
   // 20 km drift, so the frame has somewhere to follow once the press ends.
   // From the 2 km landing it stood 2.8 km off, the shift moved it 150 m,

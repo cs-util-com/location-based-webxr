@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's tile set and mosaic (terrain plan 2026-09-27-0605
- * §5 T1 and §9 findings 5 and 15).
+ * Tests for the terrain lab's tile set and mosaic.
  *
  * Why this file matters: the lab turns Web Mercator tiles into one metric
  * grid. Three silent failures are possible, each of which still draws a

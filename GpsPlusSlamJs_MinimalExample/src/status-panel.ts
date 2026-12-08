@@ -2,7 +2,7 @@
  * Status-panel controller for the minimal example: owns the single `<pre>`
  * status element, skipping redundant DOM writes and flashing transient hints.
  *
- * Extracted from the `main()` closure (PR #177 review) so the interaction
+ * Extracted from the `main()` closure so the interaction
  * between the write-skipping cache and the transient hint is unit-testable:
  * `showHint` overwrites the DOM directly, so it must also invalidate the
  * cache — otherwise the scheduled restore short-circuits on unchanged status
@@ -49,7 +49,7 @@ export function createStatusPanel(deps: StatusPanelDeps): StatusPanel {
     deps.statusEl.textContent = message;
     // The DOM no longer shows the last formatted status, so invalidate the
     // cache — otherwise the scheduled restore short-circuits on unchanged
-    // status text and the hint sticks forever (PR #177 review).
+    // status text and the hint sticks forever.
     lastStatusText = '';
     if (hintTimer !== undefined) {
       clearTimeout(hintTimer);

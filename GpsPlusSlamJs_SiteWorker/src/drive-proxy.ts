@@ -17,7 +17,7 @@ export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const UPSTREAM_BASE = "https://drive.usercontent.google.com/download";
 
-/** Loose on purpose: ids are opaque values (PR #357 review) and
+/** Loose on purpose: ids are opaque values and
  *  encodeURIComponent is the injection guard — only length, emptiness and
  *  path separators are worth refusing. */
 const MAX_ID_LENGTH = 300;
@@ -43,8 +43,8 @@ const FORWARDED_RESPONSE_HEADERS = [
 /** What browser JS on a dev host may read (production is same-origin):
  *  every forwarded header, richer than GitHub raw, which omits the Expose
  *  header and forces the transport to limp around it - plus the file name,
- *  which the TourViewer gives the rebuilt zip so Drive offers "Replace"
- *  (Drive replace plan §2 decision 3). Derived, so the two lists cannot
+ *  which the TourViewer gives the rebuilt zip so Drive offers "Replace".
+ *  Derived, so the two lists cannot
  *  drift apart. */
 const EXPOSE_HEADERS = [...FORWARDED_RESPONSE_HEADERS, "content-disposition"]
   .map(canonicalHeaderName)
@@ -63,7 +63,7 @@ function canonicalHeaderName(name: string): string {
 
 /** Dev servers only — production is same-origin with the worker and never
  *  needs CORS. Covers the repo's documented device-test flows too (vite
- *  `host: true` on the LAN, ngrok for HTTPS — milestone review, finding 2);
+ *  `host: true` on the LAN, ngrok for HTTPS);
  *  widening this costs nothing, because CORS was never the abuse guard
  *  (it binds browsers alone — the free-tier request cap is the bound).
  *  `GpsPlusSlamJs_AppFramework/src/utils/drive-proxy-url.ts` mirrors it. */
@@ -117,8 +117,7 @@ export async function handleDriveProxy(
   // is just Drive's HTML error page (bogus id → 404 page, non-public file →
   // sign-in page): the STATUS is the information, and it must pass through
   // unchanged — a 502 here would make a deleted Drive file unclassifiable
-  // as 'missing' downstream and served from the local cache forever
-  // (milestone review, finding 1).
+  // as 'missing' downstream and served from the local cache forever.
   if (upstream.ok && isHtml) {
     return jsonError(
       502,
@@ -133,7 +132,7 @@ export async function handleDriveProxy(
     if (value !== null) headers.set(name, value);
   }
   headers.set("access-control-expose-headers", EXPOSE_HEADERS);
-  // Never a page of this site (Drive replace plan §5 #11): the proxy serves
+  // Never a page of this site: the proxy serves
   // any public Drive file from our origin, so a crafted one - an SVG with a
   // script - opened directly would run as gps.csutil.com. A download, never
   // sniffed, sandboxed; Drive's file name is kept. `fetch` readers (the
@@ -146,13 +145,13 @@ export async function handleDriveProxy(
   headers.set("content-security-policy", "sandbox");
   // And never Drive's own type: `sandbox` does not bind worker scripts and
   // `nosniff` does not block a correct script type, so a file served as
-  // JavaScript could still run here via `new Worker` (milestone review #8).
+  // JavaScript could still run here via `new Worker`.
   // Every reader uses fetch and none reads the type.
   headers.set("content-type", "application/octet-stream");
   // HEAD must answer body-less WITH the explicit content-length: the
   // Workers runtime chunk-encodes streamed bodies and drops the length, and
   // the transport sizes the archive from this probe — a lost size silently
-  // degrades every Drive tour to full-download (plan Rev 2, finding 3).
+  // degrades every Drive tour to full-download.
   // An error's HTML body is dropped too: the status carries the meaning,
   // and the page's markup is dead weight toward a zip parser.
   const isHeadRequest = request.method === "HEAD";
@@ -160,8 +159,8 @@ export async function handleDriveProxy(
   // When the HTML body is dropped on a GET, the upstream's content-length
   // must not ride along — announcing ~1500 bytes and sending 0 is a
   // malformed response the browser may surface as a network error, which
-  // downstream misclassifies as 'cors' instead of the 404 it is (PR #369
-  // review). HEAD keeps the length: body-less-with-length is its contract.
+  // downstream misclassifies as 'cors' instead of the 404 it is.
+  // HEAD keeps the length: body-less-with-length is its contract.
   if (isHtml && !isHeadRequest) headers.set("content-length", "0");
   return new Response(body, { status: upstream.status, headers });
 }
@@ -177,7 +176,7 @@ function asAttachment(upstream: string | null): string {
  *  `Vary: Origin` always, so caches never serve one origin's answer to
  *  another. Exported for the dispatcher's own JSON answers (the /api/* 404)
  *  — without CORS a dev-origin caller sees an opaque CORS failure instead
- *  of the readable error body (PR #369 review). */
+ *  of the readable error body. */
 export function corsHeaders(request: Request): Headers {
   const headers = new Headers({ vary: "Origin" });
   const origin = request.headers.get("origin");

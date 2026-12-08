@@ -169,14 +169,16 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
-- **Needs `gps-plus-slam-js` 1.28.0 or later**: the dependency range is
-  raised to `^1.28.0`. The library's 1.27.0 ships
+- **Needs `gps-plus-slam-js` 1.29.0 or later**: the dependency range is
+  raised to `^1.29.0`. The library's 1.27.0 ships
   `gps-plus-slam-js/revisit-worker`, which the revisit correction feed uses;
   its 1.28.0 reads the compass through the WebXR camera pose, so an app whose
   camera is pitched or rolled no longer has its alignment pulled off the
-  compass. No framework code uses a symbol that is new in the library's
-  1.28.0: the higher floor is there so every app on this release gets the
-  compass fix.
+  compass; its 1.29.0 adds the revisit alignment switch (off by default), the
+  optional pose read time `odomCapturedAt` on a GPS event, and the selectors
+  that place content by a corrected past pose. No framework code uses a
+  symbol that is new in the library's 1.29.0: the higher floor is there
+  so apps on this release can switch the corrected alignment on.
 - **Moved modules, old paths kept:** the WebXR support probe moved to
   `sensors/webxr-support-probe`, and `alignment-maturity` and
   `position-precision` moved to `utils/`. The old deep paths

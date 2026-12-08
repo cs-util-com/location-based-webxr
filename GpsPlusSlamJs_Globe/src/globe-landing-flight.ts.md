@@ -4,8 +4,8 @@
   the camera as it is: the fixed dive and the continuous flight
   (`/globe/pin-flight.ts`), its place, its ground and the relief's
   revisions of it. Moved out of the globe lab's pin (`bindPin`) as a pure
-  refactor (editor-on-the-full-globe plan, the approach slice); the pin's
-  button, phases and lines stay in the lab.
+  refactor for the editor on the full globe; the pin's button, phases
+  and lines stay in the lab.
 - Public API: `createGlobeLandingFlight({ approach, ellipsoid, controls,
 ecefCamera, placeCameraEcef, resetSpeed, groundOf, drawnGroundM,
 reliefGroundM, diveFloorM, now? })`:

@@ -13,14 +13,14 @@ roofs, triangles }`
 - **Query string:** `building` and `view` pick the scene and camera (see
   `building-geometry-model.js`); `palette=class` draws the class colours
   instead of the seeded palette (the "Farben: Palette / Klassen" toggle, the
-  only user of `buildCity`'s `palette: "class"`, city objects plan M7 review
-  MINOR 3); `roofs=off` draws the flat tops the library drew before its
+  only user of `buildCity`'s `palette: "class"`); `roofs=off` draws the
+  flat tops the library drew before its
   invented roofs (the "Dächer: erfunden / flach" toggle, the roofs'
   before and after; `inventedRoofs: false` to `buildCity`); `capture` hides everything but the live
   canvas, which is how the "today" pictures were taken.
 - **Invariants:**
   - The scene's origin is the first vertex of the building's `target` outline,
-    the frame the findings doc's cameras are written in (x east, y up, z
+    the frame the cameras are written in (x east, y up, z
     south).
   - The drawing buffer is always 800 x 600 at pixel ratio 1, the size of the
     "today" pictures, so the two halves frame alike at any screen size.

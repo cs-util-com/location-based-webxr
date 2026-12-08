@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The reference image's looks (round-4 plan 2026-09-28-2105 DEC-GL4-8):
+ * The reference image's looks:
  * a blue grade, shaded clouds, a soft blue-grey night with warm lights,
  * navy space and a glow round bright stars, each behind its own switch.
  *
@@ -67,7 +67,7 @@ test("every look but navy space is off by default; the grade and the cloud shadi
     grade: 0,
     cloudRelief: 0,
     twilight: 0,
-    // 0.1 by default since round 5 (plan 2026-10-01-0945 DEC-GL5-4).
+    // 0.1 by default.
     space: 0.1,
     starGlow: 0,
   });
@@ -148,7 +148,7 @@ test("navy space: a corner of the frame is black off and navy on", async ({
     `looks: space corner ${cornerOff.slice(0, 3)} -> ${cornerOn.slice(0, 3)} (the default 0.1: ${cornerDefault.slice(0, 3)}); blue ${verdict(cornerOn[2], 15)}`,
   );
   expect(cornerOff.slice(0, 3)).toEqual([0, 0, 0]);
-  // The default is navy too, darker than at 1 (DEC-GL5-4).
+  // The default is navy too, darker than at 1.
   expect(cornerDefault[2]).toBeGreaterThan(cornerOff[2]);
   expect(cornerDefault[2]).toBeLessThan(cornerOn[2]);
   expect(cornerOn[2]).toBeGreaterThan(cornerOn[0]);
@@ -156,7 +156,7 @@ test("navy space: a corner of the frame is black off and navy on", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (round-5 plan DEC-GL5-4): the glow scaled with intensity squared, so
+// WHY: the glow scaled with intensity squared, so
 // at the default limit (8.5) it widened a few dozen stars and moved the
 // frame's light 1 %: invisible. It now scales with intensity. Shown at the
 // DEFAULT parameters, in space only, against the glow off; the limit is

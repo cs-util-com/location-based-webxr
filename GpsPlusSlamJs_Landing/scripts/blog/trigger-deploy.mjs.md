@@ -1,15 +1,15 @@
 # `trigger-deploy.mjs`
 
 **Purpose:** ask Cloudflare to rebuild and redeploy the site after a wiki
-change (plan decision D19).
+change.
 
 ## Why it exists
 
 Cloudflare's Git integration builds on pushes to the **main** repository, but
 blog posts live in the **wiki** repository. Flipping a page to
 `status: published` produces no push, no build and no deploy — publication
-would appear to work and change nothing on `gps.csutil.com`. The plan review
-found this before any code existed.
+would appear to work and change nothing on `gps.csutil.com`. This was
+found before any code existed.
 
 ## Public API
 
@@ -29,7 +29,7 @@ found this before any code existed.
     they were handed (`connect ECONNREFUSED for https://…/deploy/<secret>`), so
     passing the cause's message through verbatim leaked the credential. Both
     the full URL and its final path segment are scrubbed from the rendered
-    message **and from the attached cause** (PR #332 review): Node prints the
+    message **and from the attached cause** : Node prints the
     whole cause chain for an uncaught error and for `console.error(err)`, so a
     raw `{ cause }` printed the unredacted message right under the redacted
     one. The cause is now a scrubbed clone that keeps the (scrubbed) original

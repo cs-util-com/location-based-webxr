@@ -336,11 +336,10 @@ describe("smoothstep", () => {
   });
 });
 
-// WHY (round-2 plan 2026-09-26-2055 M3b): the intro's planes follow the
-// altitude. The geometry is covered by globe-camera.property.test.ts; these
-// pin the scale (a dive's near plane shrinks with it, the fitted view's far
-// plane stops short of the Earth's centre, so the far side is culled) and
-// the refusals.
+// WHY: the intro's planes follow the altitude. The geometry is covered by
+// globe-camera.property.test.ts; these pin the scale (a dive's near plane
+// shrinks with it, the fitted view's far plane stops short of the Earth's
+// centre, so the far side is culled) and the refusals.
 describe("clipPlanes", () => {
   it("scales the near plane with the height, down to its floor", () => {
     const over = (h: number) =>
@@ -401,13 +400,13 @@ describe("clipPlanes", () => {
     );
   });
 
-  // Why (F2 plan F2a, M4): over the exaggerated relief the ground under the
-  // camera stands far above the ellipsoid (14.4 km for Mont Blanc at E 3),
-  // so a near plane from the height above the ellipsoid cut into the peaks
-  // at a low hold, and a far plane at the sea-level horizon cut off peaks
-  // beyond it. With the drawn ground below and the highest drawn peak, the
-  // near plane keeps its fraction of the height above the GROUND, and the
-  // far plane reaches a peak standing just beyond the horizon.
+  // Why: over the exaggerated relief the ground under the camera stands
+  // far above the ellipsoid (14.4 km for Mont Blanc at E 3), so a near
+  // plane from the height above the ellipsoid cut into the peaks at a low
+  // hold, and a far plane at the sea-level horizon cut off peaks beyond
+  // it. With the drawn ground below and the highest drawn peak, the near
+  // plane keeps its fraction of the height above the GROUND, and the far
+  // plane reaches a peak standing just beyond the horizon.
   it("measures the near plane from the drawn ground, and reaches peaks beyond the horizon", () => {
     const at = (h: number) =>
       WGS84_ELLIPSOID.getCartographicToPosition(

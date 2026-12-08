@@ -1,5 +1,5 @@
 /**
- * The catalog's label rule (W5 plan 2026-09-26-0549, M1).
+ * The catalog's label rule.
  *
  * Why this test matters: 130-170 labels at once are unreadable and cost a
  * DOM write each per frame; the rule keeps only the nearest K and fades
@@ -32,8 +32,7 @@ describe("labelOpacities", () => {
     assert.deepEqual(o, [1, 0.5, 0, 0]);
   });
 
-  // The owner's distances (round-3 plan 2026-09-27-0532 §2: "about twice
-  // the distance"): full strength to 50 m, half at 95 m, gone at 140 m. The
+  // The distances: full strength to 50 m, half at 95 m, gone at 140 m. The
   // old 25-70 m rule hid a label at 70 m.
   it("by default shows labels from twice the old distance", () => {
     assert.deepEqual(LABEL_RULE, { k: 16, fadeNearM: 50, fadeFarM: 140 });

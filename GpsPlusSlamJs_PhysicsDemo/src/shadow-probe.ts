@@ -1,6 +1,6 @@
 /**
- * A test hook for the shadow pixel probe (owner feedback round 2, plan
- * 2026-09-26-2055 M1): with `?shadowProbe=1` the desktop replay exposes
+ * A test hook for the shadow pixel probe:
+ * with `?shadowProbe=1` the desktop replay exposes
  * `window.__physicsShadowProbe`, so an e2e can rest a ball on the
  * reconstructed floor and count the pixels its shadow darkens. The stats
  * line's "shadows on" said only that the rule was active; this measures

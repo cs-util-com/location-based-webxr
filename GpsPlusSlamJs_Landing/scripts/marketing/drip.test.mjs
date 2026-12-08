@@ -11,7 +11,6 @@ describe("requireHistoryForPost", () => {
   // shadowbanned. A missing file is indistinguishable from a genuinely empty
   // one, and the failure is public and irreversible — the same argument the
   // module makes for minIntervalMs being an error rather than a default.
-  // Found by claude[bot] review on PR #338.
   it("refuses a posting run with no history file", () => {
     expect(() => requireHistoryForPost(true, undefined)).toThrow(/--history/);
   });

@@ -1,11 +1,11 @@
 /**
- * The globe lab (globe plan 2026-09-26-0539 §7, M0-M4): the globe package's
+ * The globe lab: the globe package's
  * surface, served no-build through the design system's routes, textured and
  * credited (M1). It spins while it waits for a target, turns to it and
  * holds it at the centre, north up (M2). It is lit by the real sun of now or
  * of `#time=`, with night lights, a water glint and clouds (M3). Every
  * parameter sits on a control plate and in the hash, so a link reproduces a
- * view (M4). Round 2 (plan 2026-09-26-2055 M3): the lab owns a pinnable
+ * view. The lab also owns a pinnable
  * clock, the clouds drift with it, and a background pass draws the sun's
  * disc, PROCEDURAL stars (not a catalogue: round-2 Q2) and a faint Milky
  * Way behind the Earth, turned with sidereal time.
@@ -156,8 +156,8 @@ import { FRAME_WATCHDOG_DEFAULT_S } from "./globe-perf-guard.js";
 const canvas = document.getElementById("globe-canvas");
 const errorBox = document.getElementById("globe-error");
 /**
- * The page's event log for the Debug panel (round-6 plan 2026-10-04-1050
- * G6-0): from the first line, so errors at boot are in it too.
+ * The page's event log for the Debug panel:
+ * from the first line, so errors at boot are in it too.
  */
 const debugLog = createDebugLog();
 window.addEventListener("error", (e) =>
@@ -180,7 +180,7 @@ const creditsBox = document.getElementById("globe-credits");
 const loadingLabel = document.getElementById("globe-loading");
 
 /**
- * The cloud map as the shaders read it, for the smokes (M1, §18): its
+ * The cloud map as the shaders read it, for the smokes: its
  * stage (the preview or the full 8,192 map), size, one channel, the
  * decoding, the pieces that failed, and the rebuilds after a context loss.
  */
@@ -199,10 +199,9 @@ const readoutLine = document.getElementById("globe-readout");
 const costButton = document.querySelector("[data-atmo-cost]");
 
 /**
- * The device line (round-3 plan 2026-09-27-0532 §4 F; terrain plan
- * 2026-09-27-0605 §7): whether this device can filter float textures
+ * The device line: whether this device can filter float textures
  * linearly (`OES_texture_float_linear`), which the terrain dive needs, so
- * the owner can read it on his phone before that work starts. Asked once,
+ * a tester can read it on a phone before that work starts. Asked once,
  * of the renderer's own context.
  */
 function reportDevice(renderer) {
@@ -221,7 +220,7 @@ function reportDevice(renderer) {
 }
 
 /**
- * The async-feedback rule (globe plan §7.8, M1): a label while imagery tiles
+ * The async-feedback rule: a label while imagery tiles
  * are pending, and a line in the error box when some could not load (the
  * parent level then shows there, DEC-PRG-14). DOM writes only on a change.
  */
@@ -262,7 +261,7 @@ function statusView() {
         mapErrors > 0
           ? `${mapErrors} of the night-light and cloud maps could not load.`
           : "",
-        // The sharp clouds (round-3 plan §18): a piece failed after its
+        // The sharp clouds: a piece failed after its
         // retries, or the GPU step threw; the preview stays.
         cloudSharpFailed
           ? "The sharp cloud map could not load: the coarser one shows."
@@ -279,7 +278,7 @@ function statusView() {
 }
 
 /**
- * The credits line (globe plan §7.7): the short names over the canvas, the
+ * The credits line: the short names over the canvas, the
  * full texts, links and GIBS's acknowledgement in a <details>. Built with
  * textContent only: the texts come from the registry, never from markup.
  */
@@ -312,12 +311,12 @@ function renderCredits(credits, heights = null, extra = []) {
 const DEG = Math.PI / 180;
 
 /**
- * Every lab parameter, its hash key, its default and its range (globe plan
- * §7.8, M4): the panel writes these, a link reproduces a view, and the
+ * Every lab parameter, its hash key, its default and its range:
+ * the panel writes these, a link reproduces a view, and the
  * panel's sliders take their ranges from here (one source). Out of range,
  * empty or malformed reads as the default.
  * - fovY 50° and a pixel-ratio cap of 2 are what the z0-z3 pyramid was
- *   sized for (§7.2, §7.9);
+ *   sized for;
  * - the error target, the sun's intensity and the cache cap default to what
  *   the surface itself sets (`useSurfaceDefaults`), so the lab never
  *   overrides the surface by accident: the error target is the 1 px that
@@ -328,36 +327,36 @@ const DEG = Math.PI / 180;
 const PARAMS = {
   spinMs: { fallback: 3000, min: 0, max: 10_000 },
   turnMs: { fallback: 5000, min: 0, max: 10_000 },
-  // The fly-in (round-5 plan 2026-10-01-0945 §3.1; `turnMs` is its
+  // The fly-in (`turnMs` is its
   // length): how far out it starts, which is also how far the controls may
   // zoom out (km from the centre), and how far it may turn from the sun
   // side to the target (degrees).
   maxKm: { fallback: GLOBE_INTRO.maxKm, min: 20_000, max: 100_000 },
   turnCap: { fallback: GLOBE_INTRO.turnCapDeg, min: 0, max: 180 },
-  // The pin's dive (round-2 plan 2026-09-26-2055 M3g): its length (where
+  // The pin's dive: its length (where
   // it lands is `landKm`, below).
   diveMs: { fallback: GLOBE_DIVE.durationMs, min: 1000, max: 60_000 },
-  // The oblique flight (round-5 plan §3.5, F1): the low pitch of the pitch
+  // The oblique flight: the low pitch of the pitch
   // law (degrees below the horizontal from 1,000 km down; 90 flies the old
   // straight-down dive).
   pitchLow: { fallback: GLOBE_FLIGHT.pitchLowDeg, min: 30, max: 90 },
   // The relief (F1, DEC-GL5-9): 1 draws the library's terrain tiles as the
   // surface, exaggerated by altitude (`exaggerationAt`), in place of the
   // generated globe tiles; 0 (the default until F2) keeps the globe as it
-  // was. `reliefNear` is the near-ground exaggeration: 1, true heights, since
-  // the owner's D-K1 (city plan 2026-10-05-0040 §11); 3 was DEC-GL5-5.
-  // The default since F2a (DEC-GL5-15); 0 keeps the plain globe.
+  // was. `reliefNear` is the near-ground exaggeration: 1, true heights
+  // (it was 3 before).
+  // The default since F2a; 0 keeps the plain globe.
   relief: { fallback: 1, min: 0, max: 1 },
-  // The global maps decoded off the main thread where the browser can
-  // (round-3 plan M1); 0 takes the plain image element (read at load).
+  // The global maps decoded off the main thread where the browser can;
+  // 0 takes the plain image element (read at load).
   mapBitmap: { fallback: 1, min: 0, max: 1 },
   reliefNear: { fallback: GLOBE_FLIGHT.exaggerationNear, min: 1, max: 5 },
-  // The height law's third band (city plan 2026-10-05-0040 K1): above 0,
+  // The height law's third band: above 0,
   // E eases from `reliefNear` at 8 km to this value at 2 km and below, so
   // a city can stand on true heights (1); 0 (the default) keeps the law
   // without it. Capped at `reliefNear`.
   reliefGround: { fallback: 0, min: 0, max: 5 },
-  // The altitude band (one-scene plan §3.2; km): above `bandHigh` the
+  // The altitude band (km): above `bandHigh` the
   // globe's own surface draws alone, at and below `bandLow` the relief's
   // tiles, a dithered cross-fade between (`carrierShareAt`). Outside the
   // band the other carrier is neither drawn nor updated (so not fetched).
@@ -370,16 +369,16 @@ const PARAMS = {
   // refines or unloads), so a smoke can step the share over the same tiles.
   bandFreeze: { fallback: 0, min: 0, max: 1 },
   // How long (ms) a carrier must stay out of the band before its tile cache
-  // is released (frame-hitch review 2026-10-03-2017 H4): a zoom that wobbles
+  // is released: a zoom that wobbles
   // over an edge never releases, so it never reloads or recompiles.
   bandReleaseMs: { fallback: 5_000, min: 0, max: 60_000 },
-  // 1 gates the band's share by readiness (round-6 plan G6-1, DEC-G6-2):
+  // 1 gates the band's share by readiness:
   // a carrier takes pixels only once it can draw them, so no hole shows
   // the background at the switch. 0 follows the altitude alone, as before,
   // for a before/after.
   bandGate: { fallback: 1, min: 0, max: 1 },
-  // 1 lets the globe fill every pixel the relief leaves (round-6 plan G6-1,
-  // the stencil fill): the relief marks its pixels, the globe draws only
+  // 1 lets the globe fill every pixel the relief leaves (the stencil
+  // fill): the relief marks its pixels, the globe draws only
   // where none is, from the coarse tiles it keeps. 0 restores the dither
   // alone, for a before/after. Read at start (it needs a stencil buffer).
   bandFill: { fallback: 1, min: 0, max: 1 },
@@ -391,12 +390,12 @@ const PARAMS = {
   // 2026-10-04, DEC-N1), so a return into the band finds them; 0 keeps none,
   // as before, for a before/after. Read at start.
   keepHeightsMiB: { fallback: 16, min: 0, max: 256 },
-  // The world frame at the target (F2 plan F2a, M3): 1 draws the globe in a
+  // The world frame at the target: 1 draws the globe in a
   // local frame there (x east, y up, the origin on the ground), which the
   // framework's sky, haze and slab need below the band; 0 keeps the world
   // in ECEF, as before, for a before/after.
   worldFrame: { fallback: 1, min: 0, max: 1 },
-  // The clip planes over the drawn relief (F2 plan F2a, M4): 1 fits them to
+  // The clip planes over the drawn relief: 1 fits them to
   // the drawn ground and the highest drawn peak; 0 keeps them over the
   // ellipsoid, as before (the planes smoke's positive control).
   reliefPlanes: { fallback: 1, min: 0, max: 1 },
@@ -419,7 +418,7 @@ const PARAMS = {
    */
   bandFillErrorTarget: { fallback: 1e6, min: 1, max: 1e9 },
   // At most this many tiles a released carrier disposes per frame
-  // (frame-hitch review 2026-10-03-2017 H4: one frame disposed 188); 0
+  // (one frame once disposed 188); 0
   // releases the whole cache in one frame, as before, for a before/after.
   bandDrainTiles: { fallback: 8, min: 0, max: 512 },
   // 0 keeps the tile library's whole-tree height-scale step (H1), for a
@@ -429,7 +428,7 @@ const PARAMS = {
   // high-pass, `globe-detail-region.js`): its weight, 0 off.
   detail: { fallback: GLOBE_ALBEDO.detail, min: 0, max: 1 },
   // Where the dive lands, km above the ellipsoid (2: about 1.5 km over
-  // Bern and Zurich, the city plan 2026-10-05-0040 §12.5 C6; the per-frame
+  // Bern and Zurich; the per-frame
   // clearance keeps it over higher ground). Up to 5,000 km, so a smoke can
   // hold inside the altitude band. It was `handOverKm`, 150, where the page
   // handed over to OsmDemo; that hand-over was removed (D-K3).
@@ -439,8 +438,8 @@ const PARAMS = {
     max: 5000,
   },
   // Where the continuous flight (`flight=2`) lands, m above the GROUND at
-  // its place (round-4 plan 2026-10-11-0122 DEC-R4-1, the owner: about
-  // 100-200 m above the ground, not above sea level): the place's ground
+  // its place (about 100-200 m above the ground, not above sea level): the
+  // place's ground
   // is read early from the relief's own heights (`/globe/landing-ground.js`;
   // the ellipsoid with `relief=0`). `landKm` stays the old dive's (flight=1)
   // and the smokes' hold altitude above the ellipsoid.
@@ -449,10 +448,10 @@ const PARAMS = {
   // to it every frame, so the hash cannot ask for one.
   landAglM: { fallback: 150, min: 100, max: 10_000 },
   // `land=1` with an `at=` link flies the dive to that place, as the pin
-  // does to the device's (§12.4 R15: the owner can land in Zurich or Bern
-  // from anywhere).
+  // does to the device's (so a tester can land in Zurich or Bern from
+  // anywhere).
   land: { fallback: 0, min: 0, max: 1 },
-  // The continuous flight (continuous-flight plan 2026-10-07-0941, CF4): 2
+  // The continuous flight: 2
   // flies the pin's flight (`/globe/pin-flight.js`: from the press, a hold
   // above the band until the fix, one path gated on its data, replans that
   // never stop); 1 today's dive, until the owner's phone run (CF5).
@@ -463,8 +462,8 @@ const PARAMS = {
   // from the camera as the intro placed it. The pin's press always flies
   // from where the camera is.
   flightStartKm: { fallback: 65_000, min: 0, max: 100_000 },
-  // The meteor (round-3 plan 2026-10-08-2345 F1, F1b; the owner: "like a
-  // meteor", "a continuous direction, never bending abruptly"):
+  // The meteor (like a meteor: a continuous direction, never bending
+  // abruptly):
   // `meteorDeg` the straight line's entry angle, 30 (DEC-R3-8; smaller is
   // flatter; 90 is round 2's straight down, R1). It flies the line looking
   // along it and lands at that angle (DEC-R3-9, -10). A link starts on the
@@ -479,7 +478,7 @@ const PARAMS = {
   // editor's approach flies too).
   paceLagMs: { fallback: METEOR_PACE.lagMs, min: 200, max: 20000 },
   paceStages: { fallback: METEOR_PACE.stages, min: 1, max: 2 },
-  // The arrival prefetch (round-5 plan 2026-10-01-0945 §3.6): on unless 0.
+  // The arrival prefetch: on unless 0.
   // While it runs it paces the dive (`/globe/flight-pace.js`, at most the
   // 30 s of DEC-GL5-6) unless `diveMs` is set in the hash, which keeps
   // the fixed dive as a manual override.
@@ -492,7 +491,7 @@ const PARAMS = {
   },
   cloudOpacity: { fallback: GLOBE_SURFACE_TUNING.cloudOpacity, min: 0, max: 1 },
   cloudDrift: { fallback: GLOBE_CLOUD_DRIFT_DEG_PER_S, min: 0, max: 10 },
-  // The drift by the camera's altitude (round-5 plan §9, DEC-R5-3):
+  // The drift by the camera's altitude:
   // `cloudDrift` from this altitude up, proportional below it, never under
   // the wind (m/s over the ground).
   cloudDriftFarKm: {
@@ -504,7 +503,7 @@ const PARAMS = {
   sunIntensity: { fallback: null, min: 0, max: 8 },
   // The background pass (on unless 0), the disc's apparent diameter in
   // degrees and the glow's strength (the owner's look by default,
-  // round-4 plan 2026-09-28-2105 DEC-GL4-1: `GLOBE_SKY`).
+  // `GLOBE_SKY`).
   sky: { fallback: 1, min: 0, max: 1 },
   sunSize: { fallback: GLOBE_SKY.sunDiameterDeg, min: 0.1, max: 10 },
   sunGlow: { fallback: GLOBE_SKY.glow, min: 0, max: 4 },
@@ -516,22 +515,21 @@ const PARAMS = {
     min: 0.5,
     max: GLOBE_STARS.maxMagLimit,
   },
-  // Up to 10 (round-4 plan 2026-09-28-2105 DEC-GL4-2; 4 before).
+  // Up to 10 (4 before).
   starGain: { fallback: GLOBE_SKY.starGain, min: 0, max: 10 },
   milkyWay: { fallback: GLOBE_SKY.milkyWay, min: 0, max: 0.1 },
-  // The atmosphere seen from space (round-4 plan 2026-09-28-2105
-  // DEC-GL4-4; `globe-atmosphere.ts`): on unless 0 (on by default: the
-  // owner asked for it), the march's samples per ray, a scale on its light
+  // The atmosphere seen from space (`globe-atmosphere.ts`): on unless 0
+  // (on by default), the march's samples per ray, a scale on its light
   // (1 = as computed) and how many times thicker than the real air the
   // shell is drawn (1 = physical).
   atmo: { fallback: 1, min: 0, max: 1 },
   // 1 (the default) keeps the space pass's veil over the ground below the
-  // hand-over, its rays ending at the drawn relief (volume-cloud plan §17);
+  // hand-over, its rays ending at the drawn relief;
   // 0 fades it with the sky's share, for a comparison: the framework haze
   // alone is too thin at 80-40 km, so the ground then darkens by about 54
   // levels over the cross-fade (the hand-over's continuity smoke fails).
   atmoGround: { fallback: 1, min: 0, max: 1 },
-  // Fewer samples on a touch screen (review B5; `defaultAtmosphereSteps`).
+  // Fewer samples on a touch screen (`defaultAtmosphereSteps`).
   atmoSteps: {
     fallback: defaultAtmosphereSteps(
       window.matchMedia?.("(pointer: coarse)").matches === true,
@@ -541,16 +539,16 @@ const PARAMS = {
   },
   atmoStrength: { fallback: GLOBE_ATMOSPHERE.strength, min: 0, max: 4 },
   atmoThickness: { fallback: GLOBE_ATMOSPHERE.thickness, min: 1, max: 10 },
-  // The halo's thickness on the descent (F2 plan F2b, DEC-GL5-13): 1 eases
+  // The halo's thickness on the descent: 1 eases
   // it from atmoThickness above 2,000 km to 1x below 300 km, so the space
   // pass's shell meets the ground sky; 0 keeps atmoThickness everywhere.
   atmoRamp: { fallback: 1, min: 0, max: 1 },
-  // The ground sky below the hand-over edge (F2 plan F2b, M1): the
+  // The ground sky below the hand-over edge: the
   // framework's physical sky takes over the sky's pixels, the exposure
   // eased to its own; 0 keeps the space pass all the way down.
   groundSky: { fallback: 1, min: 0, max: 1 },
   // Its edge (km; no ground sky at or above it) and the cross-fade's width
-  // below it (km), swept {30, 50, 80} and {10, 20, 40} by the plan.
+  // below it (km), swept over {30, 50, 80} and {10, 20, 40}.
   skyEdgeKm: { fallback: GLOBE_SKY_HAND_OVER.edgeKm, min: 10, max: 95 },
   skyWidthKm: { fallback: GLOBE_SKY_HAND_OVER.widthKm, min: 1, max: 60 },
   // The ground sky's observer step (percent of the height): one rebuild a
@@ -563,41 +561,41 @@ const PARAMS = {
   // The haze over the relief below the edge (F2b): the physical extinction
   // times this (0 off), faded in with the ground sky's weight.
   hazeScale: { fallback: 1, min: 0, max: 10 },
-  // The cloud volume near the camera (volume-cloud plan 2026-10-05-0016,
-  // C2): 0 the shell only (as before), 1 the volume within the disc and the
+  // The cloud volume near the camera:
+  // 0 the shell only (as before), 1 the volume within the disc and the
   // shell outside it, 2 the volume over the shell (the default: the owner's
   // choice 2026-10-05, the only variant measured near no-plop; replacing the
   // shell's soft clouds inside the disc changed the frame by 16 levels).
   cloudVolume: { fallback: 2, min: 0, max: 2 },
-  // Its disc (km, the plan's R, swept {10, 20, 40}; 80 since 2026-10-06, so
-  // the volume reaches toward the horizon, the slab's reach following it:
-  // volume-cloud plan §13) and its ceiling (km; it fades in below it).
+  // Its disc (km, swept {10, 20, 40}; 80, so the volume reaches toward the
+  // horizon, the slab's reach following it) and its ceiling (km; it fades
+  // in below it).
   cloudVolumeKm: { fallback: 80, min: 5, max: 200 },
   cloudVolumeCeilingKm: { fallback: 40, min: 10, max: 100 },
   // Its fade-in below the ceiling (km), and the cover's gain on the map
   // (thinner below 1). The gain is 1, the map's own cloud (the owner,
   // 2026-10-06): the 0.5 the no-plop sweep (C4) chose was measured where
-  // the volume drew almost nothing (volume-cloud plan §11).
+  // the volume drew almost nothing.
   cloudVolumeFadeKm: { fallback: 25, min: 1, max: 40 },
   cloudVolumeCover: { fallback: 1, min: 0, max: 2 },
   // Whose shadow the ground gets (C3): 0 the shell's soft one (as before), 1
   // the volume's, from the same map through the volume's own clouds.
   cloudShadowFrom: { fallback: 0, min: 0, max: 1 },
-  // The volume's big-shape octave hex-tiled, no repeat at 24 km (hex-tiling
-  // plan 2026-10-07-0919, H2): 0 off (the default until the owner's phone
-  // run), 1 on. The text key `cloudNoise` (`readHashParams`) wins over it.
+  // The volume's big-shape octave hex-tiled, no repeat at 24 km:
+  // 0 off (the default until a phone run has judged it), 1 on. The text
+  // key `cloudNoise` (`readHashParams`) wins over it.
   cloudHex: { fallback: 0, min: 0, max: 1 },
-  // The live noise's fine gain (round-3 plan §19 item 2): the amplitude
+  // The live noise's fine gain: the amplitude
   // ratio from octave 2 on, 0.5 today's look, higher more detail at the
   // cloud edges (the tile's detail read is about 0.65-0.7's share).
   cloudFineGain: { fallback: 0.5, min: 0.3, max: 0.85 },
-  // The flat cloud layer's fade with altitude (round-2 plan 2026-10-07-2350
-  // DEC-FR2-5, `/globe/globe-cloud-flat-fade.js`): 1 on, 0 the look before;
+  // The flat cloud layer's fade with altitude
+  // (`/globe/globe-cloud-flat-fade.js`): 1 on, 0 the look before;
   // full from `cloudFlatTopKm` up, weakening to `cloudFlatWeak` by 100 km,
   // then handing over to the volume through its own fade.
   cloudFlat: { fallback: 1, min: 0, max: 1 },
-  // The spherical cloud volume (round-4 plan 2026-10-11-0122, R4d / V1,
-  // the Globe package's `globe-cloud-shell-volume-pass.ts`): 1 draws the clouds from about 700 km
+  // The spherical cloud volume (the Globe package's
+  // `globe-cloud-shell-volume-pass.ts`): 1 draws the clouds from about 700 km
   // down to the slab's ceiling as one ray-marched shell, mixed with the
   // slab below it; 0 (the default until the owner has looked) the flat
   // layer as before. Its law's stations: `cloudShellTopKm` (the coarse
@@ -618,16 +616,16 @@ const PARAMS = {
     min: 10,
     max: 3000,
   },
-  // The noise's cascade (round-5 plan C2): this many morphs from the top
+  // The noise's cascade: this many morphs from the top
   // of the shell's fade-in down to the slab's set; one per 3x of altitude
   // or so by default, the rate of the 700-to-200 km morph the owner liked.
   cloudShellFields: { fallback: 3, min: 1, max: 8 },
-  // A (round-5 plan §11): 1 adds a persistent high layer at
+  // A: 1 adds a persistent high layer at
   // `cloudHighKm`, one coarse field (`cloudHighCell`), its cover
   // `cloudHighCover` of the map's, wispy by `cloudHighShare`.
   cloudHigh: { fallback: 0, min: 0, max: 1 },
-  // The shell's own cloud shadow on the ground, and the high layer's (the
-  // cloud-shadows plan 2026-10-13-1951, M2/M3): its strength, 0 off (the
+  // The shell's own cloud shadow on the ground, and the high layer's: its
+  // strength, 0 off (the
   // blurry map shadow, as before).
   cloudShellShadow: { fallback: 0, min: 0, max: 1 },
   cloudHighKm: { fallback: CLOUD_HIGH_LAYER.altitudeKm, min: 3, max: 20 },
@@ -657,15 +655,15 @@ const PARAMS = {
   // that at half (R4d's cost smoke), against the 50 ms rule on the phone.
   cloudShellRes: { fallback: 0.5, min: 0.25, max: 1 },
   cloudFlatTopKm: { fallback: 5_000, min: 200, max: 50_000 },
-  // With the spherical volume the texture fades on its own band (round-5
-  // plan C5): whole down to cloudFlatOutFromKm, gone by cloudFlatOutToKm,
+  // With the spherical volume the texture fades on its own band:
+  // whole down to cloudFlatOutFromKm, gone by cloudFlatOutToKm,
   // so the volume (from 1,050 km) is already strong when the texture goes.
   cloudFlatOutFromKm: { fallback: 900, min: 50, max: 5_000 },
   cloudFlatOutToKm: { fallback: 700, min: 45, max: 5_000 },
   cloudFlatWeak: { fallback: 0.3, min: 0, max: 1 },
   // Speed dust: streaks pouring past the camera, faster with the speed
-  // (round-3 plan 2026-10-08-2345 D1, `/globe/globe-speed-dust.js`): 1 on,
-  // for the owner to judge; 0 (the default) draws nothing. `dustOver` its
+  // (`/globe/globe-speed-dust.js`): 1 on,
+  // to judge it; 0 (the default) draws nothing. `dustOver` its
   // weight over the Earth (0 behind it only), `dustExposureMs` the streaks'
   // exposure (at least a frame), `dustWidthPx` their width.
   dust: { fallback: 0, min: 0, max: 1 },
@@ -686,7 +684,7 @@ const PARAMS = {
     min: 100,
     max: SPEED_DUST_MAX_COUNT,
   },
-  // Which motion makes streaks (round-4 plan DEC-R4-4, §6 item 6): 1 (the
+  // Which motion makes streaks: 1 (the
   // default) the distance only while the user's controls move the camera
   // (turning the globe streaked sideways for seconds) and the whole motion
   // in a flight (it flies along its line, the focus at the screen's
@@ -701,19 +699,19 @@ const PARAMS = {
   dustHiKmS: { fallback: 5000, min: 500, max: 20000 },
   dustDriftMin: { fallback: 0.2, min: 0.05, max: 2 },
   dustDriftMax: { fallback: 6, min: 2.5, max: 30 },
-  // The city's data warmed from load when the link names a place (`at=`;
-  // the city plan 2026-10-05-0040, K0); 0 waits for the pin's press.
+  // The city's data warmed from load when the link names a place (`at=`);
+  // 0 waits for the pin's press.
   cityWarm: { fallback: 1, min: 0, max: 1 },
-  // The city in the globe's scene (the city plan 2026-10-05-0040 §12.5 C4,
-  // §14): built from the Osm library in a worker once the place is known and
+  // The city in the globe's scene:
+  // built from the Osm library in a worker once the place is known and
   // its data warmed, drawn below `cityKm` by a dithered fade. 0 turns it
   // off; read at start. Off by itself while the relief near the ground is
   // exaggerated (`reliefNear` above 1), where true-height buildings would
   // stand buried in a hillside drawn too high (R14).
   city: { fallback: 1, min: 0, max: 1 },
   cityKm: { fallback: 30, min: 1, max: 200 },
-  // The city's roads and paths (round-4 plan 2026-10-11-0122 DEC-R4-7, the
-  // Osm library's `roadObjects`): 0 leaves them out; read at start. They
+  // The city's roads and paths (the Osm library's `roadObjects`): 0 leaves
+  // them out; read at start. They
   // drape on the library's heights, which are the relief's source and zoom
   // but not its drawn mesh, so they are lifted (`roadLiftM`, metres along
   // the city's up) and pulled forward in depth (`roadOffset`, a polygon
@@ -721,23 +719,23 @@ const PARAMS = {
   cityRoads: { fallback: 1, min: 0, max: 1 },
   roadLiftM: { fallback: 2, min: 0, max: 50 },
   roadOffset: { fallback: 0, min: 0, max: 64 },
-  // The reference image's looks (round-4 plan 2026-09-28-2105 DEC-GL4-8),
+  // The reference image's looks,
   // each 0 (off, the look before) to 1: a blue grade over the ground,
   // shaded clouds, a soft blue-grey night with warm lights, navy space and
   // a glow round bright stars.
   grade: { fallback: 0, min: 0, max: 1 },
   cloudRelief: { fallback: 0, min: 0, max: 1 },
-  // The cloud map through the B-spline (round-3 plan M1); 0 reads it
+  // The cloud map through the B-spline; 0 reads it
   // bilinearly, the look before, to compare.
   cloudCubic: { fallback: 1, min: 0, max: 1 },
-  // The clouds on their own shell above the ground (round-6 plan G6-2,
-  // DEC-G6-3/4): 1 draws them there, so the ground keeps its colour and the
+  // The clouds on their own shell above the ground: 1 draws them there, so
+  // the ground keeps its colour and the
   // clouds float above the relief; 0 paints them into the ground, as before.
   cloudShell: { fallback: 1, min: 0, max: 1 },
   // The shell's height over the ground (km), times the relief's
   // exaggeration E, as the relief is raised (DEC-G6-3: 3 km x E).
   cloudShellKm: { fallback: 3, min: 0, max: 30 },
-  // The soft cloud shadow on the ground with the shell (DEC-G6-4), 0 off.
+  // The soft cloud shadow on the ground with the shell, 0 off.
   cloudShadow: { fallback: 0.6, min: 0, max: 1 },
   twilight: { fallback: 0, min: 0, max: 1 },
   // The sky fill's floor (DEC-GL5-11; the terrain lab's `sky` key, the
@@ -752,11 +750,11 @@ const PARAMS = {
   pixelRatio: { fallback: 2, min: 0.5, max: 4 },
   errorTarget: { fallback: null, min: 0.25, max: 256 },
   cacheMiB: { fallback: null, min: 8, max: 4096 },
-  // The controls' height adjustment (frame-hitch plan 2026-10-03-2017 §4.2,
-  // H5): 1 the library's default, 0 removes its two raycasts a frame.
+  // The controls' height adjustment:
+  // 1 the library's default, 0 removes its two raycasts a frame.
   adjustHeight: { fallback: 1, min: 0, max: 1 },
   // The relief's cache cap (MiB; its floor keeps the same ratio) and its
-  // queues (§4.3), settable within one page load.
+  // queues, settable within one page load.
   reliefCacheMiB: {
     // Set from the relief's source and device class once the source is
     // known (`reliefCacheBudget`, G1 1c): 64 MiB for AWS on a phone.
@@ -770,7 +768,7 @@ const PARAMS = {
   reliefMeshLevel: { fallback: null, min: 0, max: 24 },
   parseJobs: { fallback: 5, min: 1, max: 32 },
   downloadsPerOrigin: { fallback: 25, min: 1, max: 64 },
-  // The frame-hitch recorder (`globe-perf.js`, §4): 1 loads it and shows
+  // The frame-hitch recorder (`globe-perf.js`): 1 loads it and shows
   // its overlay; without it the page does no recorder work. `perfStep` 1
   // flies the frame-stepped path (SwiftShader: counts only) at
   // `perfSteps` steps a decade, each settle checkpoint held at most
@@ -884,7 +882,7 @@ function readHashParams() {
     // scene-depth readers (cloud volume, the space pass) assume standard.
     depth: params.get("depth") === "reversed" ? "reversed" : "standard",
     url: parseLatLngText(params.get("at")),
-    // A camera pose to open at (volume-cloud plan §16): the Debug export's
+    // A camera pose to open at: the Debug export's
     // `link`; the intro is skipped and the camera handed to the controls.
     view: parseViewText(params.get("view")),
     clock,
@@ -903,15 +901,15 @@ function readHashParams() {
     // The fixed-view sweep's item counts, as text: the recorder parses it
     // (`parsePerfItems`), so the page loads nothing of it without perf=1.
     perfItems: params.get("perfItems"),
-    // Which noise the volume's clouds read (round-3 plan 2026-10-08-2345,
-    // N1): `tile` (the baked 24 km tile), `hex` (H1/H2) or `live` (the
+    // Which noise the volume's clouds read:
+    // `tile` (the baked 24 km tile), `hex` (H1/H2) or `live` (the
     // per-octave noise that never repeats in view). Absent or unknown:
     // `cloudHex` decides between tile and hex, as before.
     cloudNoise: CLOUD_NOISE_MODES.includes(params.get("cloudNoise"))
       ? params.get("cloudNoise")
       : values.cloudHex === 1
         ? "hex"
-        : // The live noise by default (round-4 plan DEC-R4-6, 2026-10-11).
+        : // The live noise by default.
           "live",
   };
 }
@@ -922,7 +920,7 @@ const WITHOUT_FINEST = { octaveLimit: CLOUD_LIVE_NOISE.octaves - 1 };
 const asArray = (v) => [v.x, v.y, v.z];
 
 /**
- * Touch and mouse (round-2 plan 2026-09-26-2055 M3a): the tile library's
+ * Touch and mouse: the tile library's
  * own `GlobeControls` on the canvas. One finger (or the left button) on
  * the Earth drags it round, a pinch or the wheel zooms, a double tap zooms
  * in. Two fingers moved together (or the right button) tilt, but only once
@@ -970,11 +968,11 @@ function cameraControls(
 const LOCATE_TIMEOUT_MS = 15_000;
 
 /**
- * The pin (round-2 plan 2026-09-26-2055 M3g, DEC-FB2-2/3), bottom right as
+ * The pin, bottom right as
  * in OsmDemo: a press asks for the position (the framework's `locateOnce`),
  * the globe then turns and dives there over `diveMs` and lands `landKm`
- * up, in the globe's own city (the city plan 2026-10-05-0040 §12.5 C6; the
- * page used to hand over to OsmDemo's city there). `diveTo(place)` flies
+ * up, in the globe's own city (the page used to hand over to OsmDemo's
+ * city there). `diveTo(place)` flies
  * the same dive to a given place (a `land=1` link). Its phases and labels are
  * `/globe/globe-pin.js`'s; the button carries them in its `aria-label`,
  * `title`, `aria-busy`, `disabled` and `data-state` (the design system's
@@ -984,10 +982,10 @@ const LOCATE_TIMEOUT_MS = 15_000;
  * leaves the camera to the controls; a restart of the intro (the replay
  * button, a new target) ends a flight too.
  *
- * THE ARRIVAL PREFETCH (round-5 plan 2026-10-01-0945 §3.6 step 1): once the
+ * THE ARRIVAL PREFETCH: once the
  * position is known, the lab starts the city's own load for the target
  * (`startCityLoad`: the Globe's `globe-city.ts` `load`, the Osm library's
- * `loadCityData` in the city's worker; round-4 plan 2026-10-11-0122 §5:
+ * `loadCityData` in the city's worker:
  * the warm-up and the build are one load, so the flight paces on exactly
  * the data the city reads, and the 21 MB JSON parse stays off the main
  * thread). The worker and its graph (the Osm library and H3) load only
@@ -1014,9 +1012,9 @@ function bindPin({
   ecefCamera,
   placeCameraEcef = () => {},
   setFrameTarget = () => {},
-  // The speed dust's reset: a placement is not a speed (round-3 plan D1).
+  // The speed dust's reset: a placement is not a speed.
   resetSpeed = () => {},
-  // The landing's ground at a place (round-4 plan DEC-R4-1): `{ groundM,
+  // The landing's ground at a place: `{ groundM,
   // source, done }`, read once per place; `groundM` null until read.
   groundOf = () => ({
     groundM: 0,
@@ -1217,7 +1215,7 @@ function bindPin({
     },
     /**
      * Flies the dive to `place` ({ lat, lng }) without asking for the
-     * device's position (a `land=1` link, §12.4 R15), as a press would
+     * device's position (a `land=1` link), as a press would
      * once located. Only from idle; RangeError for a place that is not
      * finite.
      */
@@ -1240,8 +1238,8 @@ function bindPin({
       }
     },
     /**
-     * Starts the city's prefetch for `target` before any press (the city
-     * plan 2026-10-05-0040, K0): a link that names a place warms its data
+     * Starts the city's prefetch for `target` before any press:
+     * a link that names a place warms its data
      * while the globe still turns. A later press restarts it for the place
      * it locates; what was stored counts as warm. Nothing while flying, and
      * nothing with `prefetch=0`.
@@ -1261,8 +1259,8 @@ function bindPin({
      * The page is hidden (another tab, a locked phone) while flying: the
      * flight stops as a touch stops it, and the camera stays where it is,
      * for the controls. Without it the dive would run on in the background
-     * out of sight until the page is seen again (milestone review m4;
-     * pausing the dive's clock instead would need a second clock).
+     * out of sight until the page is seen again (pausing the dive's clock
+     * instead would need a second clock).
      */
     hidden() {
       const inFlight = phase === "flying" || (moving() && phase === "locating");
@@ -1277,8 +1275,8 @@ function bindPin({
       arrival.render();
       if (moving() && phase === "flying" && landing.located) {
         // The pace follows the data; the landing's ground is revised by the
-        // relief's own finest height there (DEC-R4-1, the cold review's §6
-        // item 3), only past the margin, through the replan path
+        // relief's own finest height there, only past the margin, through
+        // the replan path
         // (`globe-landing-flight.js`'s `followGround`).
         landing.followGround(() => arrival.progress());
       }
@@ -1363,7 +1361,7 @@ function hashWithAll(values) {
 const shown = (value) => String(Math.round(value * 100) / 100);
 
 /**
- * The control plate (globe plan §7.8, M4): every control writes its hash
+ * The control plate: every control writes its hash
  * key, so the hash stays the one state and a link reproduces the view; the
  * controls follow the hash back (a pasted link, an edited hash). A control
  * REPLACES the history entry and applies at once through `apply`, so a
@@ -1462,9 +1460,9 @@ function globeBytesDownloaded() {
 /**
  * The imagery tiles requested so far per pyramid level (distinct URLs in the
  * resource timing log), index = level: which levels a view actually uses.
- * Level 4 (round-2 plan 2026-09-26-2055 DEC-FB2-4) refines only once a
- * texel of level 3 spans more than the error target; level 5 (round-4 plan
- * 2026-09-28-2105 DEC-GL4-3) once a level-4 texel does.
+ * Level 4 refines only once a
+ * texel of level 3 spans more than the error target; level 5
+ * once a level-4 texel does.
  */
 function tileRequestsByLevel() {
   const levels = [0, 0, 0, 0, 0, 0];
@@ -1483,7 +1481,7 @@ async function start() {
   // The default log keeps 250 entries: fewer than the committed pyramid
   // (2,730 tiles with level 5).
   performance.setResourceTimingBufferSize(4000);
-  // The stencil fill (round-6 plan G6-1) needs a stencil buffer, only with
+  // The stencil fill needs a stencil buffer, only with
   // a relief; three creates none by default.
   const fillAtStart = (() => {
     const p0 = readHashParams();
@@ -1512,8 +1510,8 @@ async function start() {
       new URLSearchParams(location.search).get(GLOBE_QUALITY_PARAM),
       matchMedia("(pointer: coarse)").matches,
     ),
-    // A globe that fills the relief's gaps never discards (round-6 plan
-    // G6-1): its program keeps the GPU's early stencil test.
+    // A globe that fills the relief's gaps never discards:
+    // its program keeps the GPU's early stencil test.
     fill: fillAtStart,
     // Fixed for the page's life, so it lives in the query, not in the hash
     // the controls write.
@@ -1537,7 +1535,7 @@ async function start() {
         debugLog.log("frame", target);
       },
       // A frame move releases the controls, which ended the owner's drags
-      // a second in (2026-10-06, r785): never under a gesture.
+      // a second in: never under a gesture.
       gestureBusy: () => controls.busy(),
     },
   });
@@ -1559,8 +1557,8 @@ async function start() {
   const terrainResolution = new THREE.Vector2();
   useSurfaceDefaults(globe);
   /**
-   * Puts the camera at a view (`view=`, the Debug export's pose; volume-cloud
-   * plan §16): the frame moved under it first, the intro yielded, the camera
+   * Puts the camera at a view (`view=`, the Debug export's pose): the frame
+   * moved under it first, the intro yielded, the camera
    * placed looking along the heading and pitch. `hold` keeps the controls
    * off (the smokes' held view); without it the user has the camera.
    * RangeError for a pose that is not finite.
@@ -1586,17 +1584,17 @@ async function start() {
   // The ground sky (F2b): the framework's sky below the hand-over edge, in
   // the framework's units; its eased exposure is the globe's sun intensity.
   const groundSky = createGlobeGroundSky(renderer);
-  /** The view direction the cloud volume centres its disc along (§15). */
+  /** The view direction the cloud volume centres its disc along. */
   const volumeView = new THREE.Vector3();
-  /** The flat cloud layer's last share by altitude (DEC-FR2-5), for state(). */
+  /** The flat cloud layer's last share by altitude, for state(). */
   let cloudFlatShare = 1;
-  /** The speed dust's pass (round-3 plan D1, `dust=1`). */
+  /** The speed dust's pass (`dust=1`). */
   const speedDust = createSpeedDustPass();
   // The relief (F1): the library's terrain tiles wearing the globe's look,
   // in the globe's group, in place of the generated tiles. Created once, on
   // the page's first relief=1; its heights are exaggerated by altitude.
   // The synthetic heights record each height tile requested: the smokes
-  // count a return into the band's fetches (DEC-N1).
+  // count a return into the band's fetches.
   const syntheticHeights =
     startParams.relief === 1 && startParams.reliefHeights === "synthetic"
       ? installSyntheticHeights()
@@ -1604,7 +1602,7 @@ async function start() {
   // The real heights' source is loaded only for the relief: the boot graph
   // stays free of the Osm library (build-lookdev.test.mjs).
   // The Osm library's Terrarium module: for the relief's real heights, and
-  // for the landing's ground read (round-4 plan DEC-R4-1), which reads the
+  // for the landing's ground read, which reads the
   // relief's own source, synthetic ones included.
   const terrariumModule =
     startParams.relief === 1
@@ -1656,12 +1654,12 @@ async function start() {
         })
       : null;
   if (terrain) globe.group.add(terrain.tiles.group);
-  // The stencil fill (round-6 plan G6-1): the relief draws first and marks
+  // The stencil fill: the relief draws first and marks
   // its pixels; the globe fills every pixel without a mark.
   const bandFill = Boolean(terrain) && fillAtStart;
   // The relief under the globe (`/globe/globe-relief-mount.js`): the band's
-  // gated share and the release of a carrier out of the band (review
-  // 2026-10-03-1835 major 4: outside the band the inactive carrier's tiles
+  // gated share and the release of a carrier out of the band (outside the
+  // band the inactive carrier's tiles
   // are unloaded, not only left undrawn), the stencil fill's roles (here,
   // before the cloud shadow's and the haze's patches), who is drawn and
   // updated, and the cloud shell's share. Its events go to the debug log
@@ -1679,7 +1677,7 @@ async function start() {
   // clouds from the globe's map, ending at the relief's depth; its shadow
   // (C3) patches the relief before the haze does.
   // The drawn relief's depth, once a frame below the hand-over, for the
-  // cloud volume's march and the space pass's rays (§17).
+  // cloud volume's march and the space pass's rays.
   const sceneDepth = terrain ? createGlobeSceneDepth(renderer) : null;
   const cloudVolume =
     terrain && groundSky.supported
@@ -1691,7 +1689,7 @@ async function start() {
         })
       : null;
   if (cloudVolume) cloudVolume.patchShadow(terrain.tiles);
-  // The spherical cloud volume (round-4 plan R4d): over the cloud volume's
+  // The spherical cloud volume: over the cloud volume's
   // anchor and slab, so only where the volume is.
   const shellVolume = cloudVolume
     ? createGlobeCloudShellVolume(renderer, {
@@ -1831,8 +1829,8 @@ async function start() {
   // A frame change moves the world under the controls' drag state.
   onFrameChange = () => controls.release();
   /**
-   * How far the controls zoom out and where the fly-in starts (review
-   * 2026-10-01-2124 Major 1): the largest of `maxKm`, the library's own
+   * How far the controls zoom out and where the fly-in starts:
+   * the largest of `maxKm`, the library's own
    * limit at fovY and twice the fit, so a portrait phone never gets less
    * than the library allows. Asked on every call, so a resize or a new
    * fovY re-applies it.
@@ -1855,7 +1853,7 @@ async function start() {
   };
   let params = readHashParams();
   // The city, on the globe's Earth-centred group (its matrix is the frame),
-  // so a frame recentre moves nothing (§12.4 R16).
+  // so a frame recentre moves nothing.
   const city =
     terrain && params.city === 1
       ? createGlobeCity({
@@ -1931,7 +1929,7 @@ async function start() {
     });
   };
   /**
-   * The factors the frame-hitch recorder varies (§4.3), from the hash or
+   * The factors the frame-hitch recorder varies, from the hash or
    * from one of its cells: the controls' height adjustment, the relief's
    * cache and queues, and (from a cell) the pixel-ratio cap.
    */
@@ -1974,7 +1972,7 @@ async function start() {
   );
   const syncPanel = panel.sync;
   /**
-   * The distance readout (round-4 plan 2026-09-28-2105 DEC-GL4-5): the
+   * The distance readout: the
    * camera's altitude above the ellipsoid, and while the pin's dive is on
    * its way or holding over the target, the straight-line distance to the
    * target's point on the ellipsoid. Written at most 4 times a second and
@@ -2013,11 +2011,11 @@ async function start() {
   // The world frame at the at= target from load (F2a), else ECEF.
   setFrameTarget(params.url);
   flight.restart(performance.now(), params);
-  // A view= link opens at its pose, the intro skipped (volume-cloud §16).
+  // A view= link opens at its pose, the intro skipped.
   if (params.view) applyView(params.view, { hold: false });
   applyLive();
   syncPanel();
-  // The permission rule (round-5 plan §3.1): a position only where it is
+  // The permission rule: a position only where it is
   // already granted, never a prompt at load (the pin asks); otherwise the
   // intro does not wait for one.
   geolocationPermissionState()
@@ -2070,8 +2068,8 @@ async function start() {
     return minimumAltitudeM(heightM, e, GLOBE_FLIGHT.clearanceM);
   };
   /**
-   * The landing's ground source (round-4 plan 2026-10-11-0122 DEC-R4-1,
-   * §6 items 3-4): one Terrarium tile at the relief's own zoom from the
+   * The landing's ground source:
+   * one Terrarium tile at the relief's own zoom from the
    * relief's own source (R13), with a deadline; none without the relief,
    * so the flight lands above the ellipsoid.
    */
@@ -2112,10 +2110,10 @@ async function start() {
       ? null
       : drawn / Math.max(terrain.plugin.heightScale, 1);
   };
-  // A link's place: its ground is read from load (the cold review's §6
-  // item 3: early). The link's press on the first frame comes before it
+  // A link's place: its ground is read early, from load. The link's press
+  // on the first frame comes before it
   // returns, so it arrives through `pinGround`, at about 65,000 km, where
-  // the replan is harmless (the R4b milestone review, finding 5).
+  // the replan is harmless.
   if (params.url) groundOf(params.url);
   pin = bindPin({
     ellipsoid: globe.tiles.ellipsoid,
@@ -2124,8 +2122,7 @@ async function start() {
     reliefGroundM,
     // The flight aims at the ground as DRAWN at the landing: with
     // reliefNear above 1 the relief stands E times the true height there,
-    // and a true height aimed under it (the R4b milestone review, finding
-    // 9).
+    // and a true height aimed under it.
     drawnGroundM: (groundM) =>
       groundM *
       exaggerationAt(Math.max(0, groundM + params.landAglM), heightLaw()),
@@ -2140,7 +2137,7 @@ async function start() {
     placeCameraEcef,
     setFrameTarget,
     resetSpeed: () => speedDust.reset(),
-    // The city loads its own data (round-4 plan 2026-10-11-0122 §5), only
+    // The city loads its own data, only
     // where it can be drawn: the relief at true heights near the ground (R14).
     startCityLoad: (target) =>
       cityStep?.warmUp(target, { zoom: reliefGlobalZoom, law: heightLaw() }) ??
@@ -2157,10 +2154,10 @@ async function start() {
     camera,
     getParams: () => params,
   });
-  // A link that names a place (`at=`) warms the city's data from load (the
-  // city plan K0), not only from the pin's press.
+  // A link that names a place (`at=`) warms the city's data from load,
+  // not only from the pin's press.
   if (params.url && params.cityWarm === 1) pin.warm(params.url);
-  // `land=1`: the link flies to its own place (§12.4 R15), from the intro's
+  // `land=1`: the link flies to its own place, from the intro's
   // first placed view (the frame loop starts it): at load the camera has no
   // pose yet, and a dive from there set off from the ground (owner,
   // 2026-10-07: "sticks at 2 m and races over the ground").
@@ -2174,7 +2171,7 @@ async function start() {
   let bandTarget = 0;
   /**
    * For the fill smoke: the relief's tiles hidden, as if none were loaded,
-   * so every pixel must come from the globe's fill (round-6 plan G6-1).
+   * so every pixel must come from the globe's fill.
    */
   let reliefHidden = false;
   /** For the cloud smoke: the shell hidden, the ground under it alone. */
@@ -2229,7 +2226,7 @@ async function start() {
    */
   const driveCamera = (now) => {
     if (perf?.drives()) {
-      // The recorder's paths (§4.2) place the camera themselves.
+      // The recorder's paths place the camera themselves.
       perf.drive(now);
     } else if (flight.drives) {
       // The intro's orbit frame, or the dive's.
@@ -2293,8 +2290,8 @@ async function start() {
         drainTiles: params.bandDrainTiles,
       });
       bandTarget = reliefMount.target();
-      // The clearance every frame (one-scene plan §3.4; review 2026-10-03-1835
-      // major 1): wherever the relief draws, the camera never comes closer
+      // The clearance every frame:
+      // wherever the relief draws, the camera never comes closer
       // to the drawn ground under it than the clearance, whoever owns the
       // camera (the dive, the hold or the controls).
       if (bandShare() > 0) {
@@ -2330,7 +2327,7 @@ async function start() {
         errorTarget: params.errorTarget,
         fillErrorTarget: params.bandFillErrorTarget,
         reliefHidden,
-        // An E step re-walks the relief's tile tree (frame-hitch plan H1):
+        // An E step re-walks the relief's tile tree:
         // the assignment is timed for the recorder.
         updateRelief: () =>
           updateRelief({
@@ -2347,7 +2344,7 @@ async function start() {
       globe.update(camera, renderer);
     }
     // The cloud shell rides the relief's exaggeration, as the relief is
-    // raised (round-6 plan G6-2, DEC-G6-3: 3 km x E; E is 1 without one).
+    // raised (3 km x E; E is 1 without one).
     globe.cloudShell.setHeightM(
       params.cloudShellKm * 1000 * (terrain?.plugin.heightScale ?? 1),
     );
@@ -2468,7 +2465,7 @@ async function start() {
   const afterScene = () => {
     speedDust.render(renderer, params.dustOver);
     // The cloud volume over the Earth, ending at the relief (C2).
-    // The relief's depth (§17): below the hand-over, for the space pass's
+    // The relief's depth: below the hand-over, for the space pass's
     // rays (they end at the drawn relief, not the ellipsoid) and the
     // volume's march; the volume draws it itself when only it needs it.
     sceneDepth?.beginFrame();
@@ -2502,7 +2499,7 @@ async function start() {
     });
   };
   const frame = view.frame;
-  // The Debug panel (round-6 plan 2026-10-04-1050 G6-0, DEC-G6-6): always
+  // The Debug panel: always
   // there; its live lines and Copy read this.
   const enu = {
     east: new THREE.Vector3(),
@@ -2577,7 +2574,7 @@ async function start() {
   renderer.setAnimationLoop(frame);
 
   /**
-   * The atmosphere's cost on this device (review 2026-10-01, M2): on 10
+   * The atmosphere's cost on this device: on 10
    * animation frames each, alternating, three frames are drawn back to back
    * with the pass on or off and one pixel read so the GPU has finished;
    * the medians per frame go to the device line (`atmosphereCostText`).
@@ -2736,7 +2733,7 @@ async function start() {
       // The sky hand-over (F2b): the ground sky's state, and the observer's
       // height over the ellipsoid's image it is fed from (km).
       groundSky: air.groundSkyState(),
-      // The city (§12.5 C4): its phase, place, counts, ground and fade.
+      // The city: its phase, place, counts, ground and fade.
       city: city?.state() ?? null,
       // The clip planes in effect and the drawn ground they were fitted to.
       // The haze (F2b) and the renderer's program count (a fog that came
@@ -2753,11 +2750,11 @@ async function start() {
       },
       // What the shader reads: the clouds' drift east, radians.
       cloudLonOffsetRad: globe.surfaceUniforms.uCloudLonOffset.value,
-      // The cloud map as the GPU has it (round-3 plan M1): its size, one
+      // The cloud map as the GPU has it: its size, one
       // channel, and whether it was decoded off the main thread.
       cloudMap: cloudMapState(globe),
       sunEcef: globe.surfaceUniforms.uSunEcef.value.toArray(),
-      // The sky fill (DEC-GL5-11) as the shader reads it.
+      // The sky fill as the shader reads it.
       skyFill: {
         floor: globe.surfaceUniforms.uSkyFloor.value,
         share: globe.surfaceUniforms.uSkyShare.value,
@@ -2777,7 +2774,7 @@ async function start() {
       },
       distance: view.fitDistance(),
       pin: pin.state(),
-      // Who moves the camera, and where it is (round-2 plan M3a, M3b).
+      // Who moves the camera, and where it is.
       cameraOwner: flight.drives ? "intro" : "controls",
       cameraDistanceM: ecefCamera().position.length(),
       cameraDirection: asArray(ecefCamera().position.normalize()),
@@ -2790,7 +2787,7 @@ async function start() {
       // The world frame's target (F2a), null in ECEF.
       worldFrame: frameTarget(),
       // The view's depression below the local horizontal (the oblique
-      // flight's pitch, round-5 plan §3.5), degrees.
+      // flight's pitch), degrees.
       cameraDepressionDeg:
         (Math.asin(
           Math.min(
@@ -2807,10 +2804,10 @@ async function start() {
       // (the line is throttled, so it may lag by up to 250 ms).
       readout: readoutText,
       cloudFlat: cloudFlatShare,
-      // The speed dust (round-3 plan D1): its count, the camera's speed and
+      // The speed dust: its count, the camera's speed and
       // its share, the opacity, the drift, and whether drawn.
       dust: speedDust.state(),
-      // The globe's first look (round-2 plan DEC-FR2-6): its images in, and
+      // The globe's first look: its images in, and
       // its sphere drawn (until the globe can draw its whole view).
       firstLook: {
         ready: globe.state().firstLookReady,
@@ -2857,7 +2854,7 @@ async function start() {
             groundUnderCameraM,
             clearanceLifts,
             // The clearance the lift keeps (m), so the smokes read the
-            // page's value rather than a copy (round-4 plan DEC-R4-1).
+            // page's value rather than a copy.
             clearanceM: cameraClearanceM,
             // The relief's own loading, as the library counts it (its own
             // cache and queues, so `settled` is the relief's alone).
@@ -2952,7 +2949,7 @@ async function start() {
     /** The speed dust's first n visible streaks, projected (D1 smokes). */
     dustSample: (n) => speedDust.sample(n),
     /**
-     * Test surface (round-3 plan N1): the live noise's shader twin
+     * Test surface: the live noise's shader twin
      * (`atmCloudLiveNoise`) at each local point [x, z] (km) and footprint
      * (km; the point's third number, 0 when absent),
      * for each anchor (`{ originKm, rotationRad }`), rendered into a float
@@ -3030,7 +3027,7 @@ void main() {
           ),
           // The twin without its finest octave: how large that octave is
           // at these points, so a bound on the GPU's difference can be
-          // shown to see it (round-3 plan §19 item 4).
+          // shown to see it.
           cpuWithoutFinest: points.map(([x, z, footprint = 0]) =>
             cloudLiveSample(b, x, z, footprint, WITHOUT_FINEST),
           ),
@@ -3050,7 +3047,7 @@ void main() {
       return results.map((r) => ({ ...r, renderer: String(name) }));
     },
     /**
-     * Test surface (round-3 plan §19 item 4): each live octave's two period
+     * Test surface: each live octave's two period
      * vectors on the noise plane (km): the shifts of the anchor along which
      * that octave alone repeats exactly.
      */
@@ -3087,7 +3084,7 @@ void main() {
       return [p.x / tileM + o.x, p.z / tileM + o.y];
     },
     /**
-     * A test hook (review 2026-10-01, M1): takes the camera from the flight
+     * A test hook: takes the camera from the flight
      * and the controls, as a press would, and pitches it up by `deg` about
      * its own right axis, so a view from inside the air shows the sky above
      * the horizon (the dive itself always looks straight down). The view is
@@ -3139,8 +3136,8 @@ void main() {
     /** Holds the camera at a dive time (ms; null runs on); its altitude. */
     holdDiveAt: (ms) => flight.holdDiveAt(ms),
     /**
-     * The cost probe of the cloud volume's pass alone (round-3 plan §19
-     * item 5): `n` volume passes drawn back to back after one frame (the
+     * The cost probe of the cloud volume's pass alone:
+     * `n` volume passes drawn back to back after one frame (the
      * relief's depth already drawn), then one pixel read; the wall time
      * in ms. SwiftShader: relative only, within one page load.
      */
@@ -3158,7 +3155,7 @@ void main() {
       return performance.now() - t0;
     },
     /**
-     * Test surface (§19 item 5): the octaves the live noise's march reads
+     * Test surface: the octaves the live noise's march reads
      * at most, on the ground sky (the framework's default otherwise).
      */
     setCloudMarchOctaves(n) {
@@ -3329,7 +3326,7 @@ void main() {
     },
     /**
      * Hides the relief's tiles (true) or shows them again, to check that
-     * the globe fills every pixel the relief leaves (round-6 plan G6-1).
+     * the globe fills every pixel the relief leaves.
      */
     /**
      * A test hook (F2a, M4): the clip planes at the held view. Renders the
@@ -3395,7 +3392,7 @@ void main() {
       reliefHidden = Boolean(on);
     },
     /**
-     * A test hook (the city plan 2026-10-05-0040 §12.5 C4): the city's
+     * A test hook: the city's
      * state, whether its root is drawn, and up to `max` of its building (or,
      * with `layer` "roads", road) vertices in ECEF metres (through the root's world matrix and the
      * frame's inverse), so a smoke checks the placement against an
@@ -3404,8 +3401,7 @@ void main() {
      */
     cityProbe(max = 400, layer = "buildings") {
       if (!city) return null;
-      // `buildings` (the solid chunks, walls included) or `roads` (round-4
-      // plan 2026-10-11-0122 DEC-R4-7).
+      // `buildings` (the solid chunks, walls included) or `roads`.
       const wanted = (o) =>
         layer === "roads"
           ? o.userData.cityLayer === "roads"
@@ -3431,7 +3427,7 @@ void main() {
     /**
      * The relief's own height (m, unexaggerated) at a latitude and longitude,
      * from its height sampler, or null where no tile is loaded (test hook:
-     * the city's vertical check, r790 milestone review F2).
+     * the city's vertical check).
      */
     reliefHeightAt(lat, lng) {
       if (!terrain) return null;
@@ -3453,7 +3449,7 @@ void main() {
     },
     /**
      * Hides the cloud shell (true) or shows it as the hash says, so a
-     * smoke reads the ground under it alone (round-6 plan G6-2).
+     * smoke reads the ground under it alone.
      */
     /**
      * Moves the world frame to a target (null: ECEF), the view unchanged,
@@ -3463,7 +3459,7 @@ void main() {
       setFrameTarget(target);
     },
     /**
-     * A test hook (volume-cloud plan §14): moves the camera `eastM` east and
+     * A test hook: moves the camera `eastM` east and
      * `northM` north along the ground under it, its orientation kept,
      * WITHOUT taking it from the controls (a drag in progress stays one),
      * so a smoke can fly it far during a press.
@@ -3485,7 +3481,7 @@ void main() {
       frame();
     },
     /**
-     * A test hook (volume-cloud plan §14): places the held camera at a
+     * A test hook: places the held camera at a
      * Debug export's pose, `{ lat, lng, altitudeKm, headingDeg, pitchDeg }`
      * (degrees, the heading from north toward east, the pitch above the
      * local horizontal), so a smoke can stand where the owner stood.
@@ -3505,7 +3501,7 @@ void main() {
     cloudVolumeCoverage: () => cloudVolume?.coverage() ?? null,
     /**
      * The spherical cloud volume's last target read back by `bands`
-     * horizontal bands from the bottom up (round-4 plan R4d; debug, slow).
+     * horizontal bands from the bottom up (debug, slow).
      */
     cloudShellReadBack: (bands = 1) => clouds.readBack(bands),
     /**
@@ -3535,7 +3531,7 @@ void main() {
       for (let i = 0; i < n; i++) {
         // As the frame draws it: the slab's last texture and its disc, so
         // the cost below the slab's ceiling counts the shell's per-pixel
-        // weight (R4d review, finding 5).
+        // weight.
         const slabOn = cloudVolume !== null && cloudVolume.state().share > 0;
         shellVolume.render(camera, {
           worldFromEcef: globe.tiles.group.matrixWorld,
@@ -3550,8 +3546,8 @@ void main() {
       return performance.now() - t0;
     },
     /**
-     * The volume's drawn cover by bands of the view (round-3 plan §19 item
-     * 1): `cloudVolume.rows`, each band with the elevation of its middle
+     * The volume's drawn cover by bands of the view:
+     * `cloudVolume.rows`, each band with the elevation of its middle
      * ray (degrees, below the horizon negative) and where that ray meets
      * the deck (km horizontally; null above the horizon or the deck).
      */
@@ -3584,7 +3580,7 @@ void main() {
     debug: debug.api,
   };
 
-  // The frame-hitch recorder (frame-hitch plan 2026-10-03-2017 §4), loaded
+  // The frame-hitch recorder, loaded
   // only with #perf=1: its handle on the page is what it reads (cheap
   // counts, no raycasts, so it never adds to what it counts) and the few
   // things it sets.
@@ -3670,7 +3666,7 @@ void main() {
       updateControls: () => controls.update(),
       altitudeM: altitudeNow,
       /**
-       * One frame of a zoom driven through the controls (§4.2, H5): a
+       * One frame of a zoom driven through the controls: a
        * wheel event of `deltaY` at the canvas centre, then their update,
        * as a wheel or a pinch runs them.
        */

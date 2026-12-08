@@ -6,7 +6,7 @@ import { triggerDeploy } from "./trigger-deploy.mjs";
 // owner flipped a wiki page to published" and "it is live". Cloudflare builds
 // on pushes to the MAIN repo, and the blog lives in the WIKI repo — so
 // without this hook, publishing succeeds everywhere and changes nothing on
-// the site (plan decision D19). Every failure path therefore has to shout.
+// the site. Every failure path therefore has to shout.
 
 const HOOK = "https://api.cloudflare.com/client/v4/pages/webhooks/deploy/xyz";
 
@@ -79,8 +79,7 @@ describe("triggerDeploy", () => {
     // `console.error(err)` — and this module's real call sites (a CI or local
     // publish step) let the error escape. A raw `{ cause }` therefore printed
     // the unredacted message right under the redacted one, undoing the
-    // redaction in exactly the scenario it was written for. Found by
-    // claude[bot] review on PR #332.
+    // redaction in exactly the scenario it was written for.
     const fetchImpl = async () => {
       throw new Error(`connect ECONNREFUSED for ${HOOK}`);
     };

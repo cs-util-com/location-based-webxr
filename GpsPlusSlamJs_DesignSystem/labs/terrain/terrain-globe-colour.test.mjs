@@ -1,6 +1,6 @@
 /**
  * Tests for the terrain lab's relief coloured from the globe imagery
- * (globe round-5 plan 2026-10-01-0945 §3.3: `globe-albedo`, C1, and
+ * (`globe-albedo`, C1, and
  * `globe-bands`, C3).
  *
  * Why this file matters: the owner's core idea is that the relief takes its
@@ -125,7 +125,7 @@ describe("C1 globe-albedo: the colour", () => {
     }
   });
 
-  // Review 2026-10-01-1650 m5: "luminance-only" in the light the globe
+  // "Luminance-only" in the light the globe
   // draws, before its tone curve: the radiance's chromaticity is the
   // albedo's own for any light, ramp and weight.
   it("keeps the albedo's linear chromaticity whatever the detail (property)", () => {
@@ -218,7 +218,7 @@ describe("box means over a grid (the imagery pixel's footprint)", () => {
   });
 });
 
-describe("C1's coarse luminance (review 2026-10-01-1650 m5)", () => {
+describe("C1's coarse luminance", () => {
   // "Mean-preserving" is what makes the detail a high-pass: over the
   // imagery pixel's footprint the light it adds and takes cancel, so the
   // footprint keeps the imagery's (the globe's) brightness. At a texel
@@ -394,7 +394,7 @@ describe("C3 globe-bands: the ramp", () => {
 });
 
 describe("C3 globe-bands: the band-width sweep", () => {
-  // The sweep is how the band width is chosen (plan §3.3: 100-800 m). Its
+  // The sweep is how the band width is chosen (100-800 m). Its
   // honest number is the CROSS-VALIDATED error: a ramp fitted on one half
   // of the pixels, judged on the other, so narrow bands cannot win by
   // fitting their own noise.
@@ -495,7 +495,7 @@ describe("C3 globe-bands: the band-width sweep", () => {
     assert.throws(() => bandSweep(samples, [100]), RangeError);
   });
 
-  // Review 2026-10-01-1650 m2: a one-pixel checkerboard puts every pixel's
+  // A one-pixel checkerboard puts every pixel's
   // four neighbours in the other fold; blocks keep most of them together.
   it("folds by checkerboard blocks of blockPx pixels", () => {
     assert.equal(foldOf(0, 0), 0);

@@ -1,6 +1,6 @@
 # measure-globe.mjs - the globe lab's memory and download table
 
-- Purpose: globe plan 2026-09-26-0539 §7.8, M4. What the globe lab loads to
+- Purpose: what the globe lab loads to
   settle on one daylight view over North Africa and Europe, at the lab's
   defaults: for each error target (0.25, 0.5, 1, 2, 4, 16 px; below 1 px
   is where the committed level 4 starts to load on this view) on a desktop (1280x800

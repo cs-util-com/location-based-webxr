@@ -24,8 +24,8 @@ code" — which is the only check that proves marker tracking actually works.
   can be told from a fixed one (the framework's QR motion detector).
 - Debug flag `?qrperf=1` (plus `&baseline=1`, or `?qrperf=zxing`) shows
   per-stage capture/decode timings and a same-frame comparison with zxing-wasm;
-  see `src/qrperf/*.md` and the field-test protocol in the QR perf plan.
-  The zxing binary it loads is attributed in `THIRD_PARTY_NOTICES.md`.
+  see `src/qrperf/*.md`. The zxing binary it loads is attributed in
+  `THIRD_PARTY_NOTICES.md`.
 
 It is **GPS-free** and **level-file-free**: it casts no GPS vote and only
 observes the framework's `qrDetected` slice (Note 3). Depth sensing is required
@@ -53,7 +53,7 @@ cd GpsPlusSlamJs_QrTrackingDemo   # from the repository root
 pnpm test            # full gate: format + lint + checks + typecheck + unit + e2e
 pnpm run test:unit   # vitest unit tests only
 pnpm run test:e2e    # Playwright e2e only
-pnpm dev             # run on a device (port 5185) for the §5 manual gate
+pnpm dev             # run on a device (port 5185) for the manual check
 ```
 
 Never call `vitest` or `playwright` directly — use the pnpm scripts.

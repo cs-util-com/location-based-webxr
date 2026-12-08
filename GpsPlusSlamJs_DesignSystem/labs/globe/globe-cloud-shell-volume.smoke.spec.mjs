@@ -1,8 +1,7 @@
 // @ts-check
 /**
- * The spherical cloud volume from about 700 km (round-4 plan
- * 2026-10-11-0122, R4d / V1, DEC-R4-5 as reconciled with DEC-R3-6 in its
- * §6 item 8; the Globe package's `globe-cloud-shell-volume-pass.ts`,
+ * The spherical cloud volume from about 700 km (the Globe package's
+ * `globe-cloud-shell-volume-pass.ts`,
  * `cloudShellVolume=1`).
  *
  * Why this file matters: the owner saw the clouds "almost gone between
@@ -30,12 +29,12 @@ import { applyHash, bootGlobe } from "./globe-smoke-helpers.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const sharp = createRequire(import.meta.url)("sharp");
 
-/** The two places: Lucerne (DEC-R4-2) and a partly cloudy North Atlantic (the map about 0.57). */
+/** The two places: Lucerne and a partly cloudy North Atlantic (the map about 0.57). */
 const PLACES = {
   lucerne: "47.0502,8.3093",
   ocean: "50.0,-35.0",
 };
-/** The owner's altitudes (km), the plan's §6 item 8. */
+/** The altitudes checked (km). */
 const ALTITUDES = [700, 400, 200, 100, 50, 30, 15];
 /** Looking straight down (almost: a heading needs a horizontal part) and at 45 degrees. */
 const PITCHES = { down: -89, oblique: -45 };
@@ -77,7 +76,7 @@ test("it compiles and draws at 700, 200 and 50 km, and nothing with the switch o
     state: window.__globeLab.state().cloudShellVolume,
     flat: window.__globeLab.state().cloudFlat,
   }));
-  // The shell reads the live field only (R4d review): with the tile noise
+  // The shell reads the live field only: with the tile noise
   // the old layers draw, the switch on or not.
   await applyHash(
     page,
@@ -114,7 +113,7 @@ test("it compiles and draws at 700, 200 and 50 km, and nothing with the switch o
 test("the clouds by altitude at the owner's poses, before and after, for his eye", async ({
   page,
 }) => {
-  // Opt-in, as the sweep (R4d review): up to 2 h of pictures for the
+  // Opt-in, as the sweep: up to 2 h of pictures for the
   // owner's eye, nothing a gate should wait for.
   test.skip(
     !process.env.R4D_SHOTS_DIR,
@@ -271,7 +270,7 @@ test("the shell and the slab draw the same clouds where they are mixed", async (
   for (const x of rows) {
     expect(x.r).toBeGreaterThan(0.5);
     // The correlation is blind to amplitude: the record's aerial defect
-    // read r 0.999 with alpha 0.479 against 0.287 (R4d review, finding 4).
+    // read r 0.999 with alpha 0.479 against 0.287.
     // The mean |difference| measured 0.001-0.008 and the means equal.
     expect(x.diff).toBeLessThan(0.05);
     const [shell, slab] = x.means;
@@ -280,7 +279,7 @@ test("the shell and the slab draw the same clouds where they are mixed", async (
   }
 });
 
-// WHY (R4d milestone review, finding 1, 2026-10-12): the shell and the
+// WHY: the shell and the
 // slab were mixed by one weight for the whole screen, but the slab exists
 // only within its disc (80 km), so at the owner's oblique pose (pitch
 // -19.5, fovY 50; the deck seen ~600 km out from 25 km up) every cloud
@@ -324,8 +323,8 @@ test("far clouds keep their strength below the slab's ceiling at the owner's obl
     // centre's distance ahead plus its radius, plus 10 km), or never meets
     // the flat deck (toward the horizon). Inside the disc the slab's haze
     // applies on purpose (round 5, C3) and the shell alone has none, so only
-    // beyond it does on against off measure lost clouds (the R4d review's
-    // finding 1). The slab's own alpha would not do: it is clear in clear
+    // beyond it does on against off measure lost clouds. The slab's own
+    // alpha would not do: it is clear in clear
     // patches inside the disc too.
     const geometry = await page.evaluate((ny) => {
       const lab = window.__globeLab;
@@ -365,7 +364,7 @@ test("far clouds keep their strength below the slab's ceiling at the owner's obl
   }
 });
 
-// WHY (round-5 plan 2026-10-12-0612 C2, C3; the owner on r822): on the
+// WHY: on the
 // way down "between 300 and 150 km nothing moves" (the station law's
 // smoothstep had no slope at 200 km), and "from about 100 km they turn
 // transparent" (the aerial fade, alpha x exp(-distance / 60 km), from 200
@@ -401,7 +400,7 @@ test("the clouds keep morphing and keep their strength from 300 down to 45 km", 
   expect(weakest).toBeGreaterThanOrEqual(0.85);
 });
 
-// WHY (round-5 plan §11, DEC-R5-6, the owner's A): the high layer is drawn
+// WHY: the high layer is drawn
 // from above (at 150 km, in front of the clouds) and from below (at 2 km
 // looking just above the horizon, behind them, the deck seen from below),
 // at full strength near the ground where the shell itself hands to the
@@ -446,8 +445,8 @@ test("the high layer draws from above and below, in front and behind", async ({
   expect(mean(underHorizon)).toBeLessThan(0.01);
 });
 
-// WHY (round-5 plan 2026-10-12-0612 C4; the owner on r822: "at about 30 km
-// the same clouds twice, slightly offset, both half transparent"): the slab
+// WHY (seen at about 30 km: the same clouds twice, slightly offset, both
+// half transparent): the slab
 // is flat in its frame, the shell curved, so inside the slab's disc they
 // drew the same clouds at points up to about 1.3 km apart. At the owner's
 // oblique pose (pitch -19.5, fovY 50), the shell's own drawing (not weighted
@@ -554,8 +553,7 @@ async function descend(page, { from, to, extra }) {
   return { local, worst, line };
 }
 
-// WHY (the owner, 2026-10-13; the cloud-shadows plan 2026-10-13-1951,
-// M2/M3): during the flight only the blurry map shadow fell on the ground,
+// WHY: during the flight only the blurry map shadow fell on the ground,
 // not under the clouds drawn, and the high layer cast none. The shell's
 // shadow is drawn into its own shadow target (M1: in the shell's alpha the
 // slab's per-pixel share took it away) and the high layer's into the high
@@ -606,8 +604,8 @@ test("the clouds cast their own shadow during the flight and under the high laye
   expect(highOn - highOff).toBeGreaterThan(0.01);
 });
 
-// WHY (the owner, 2026-10-14, DEC-SH-1: shadows at every height; the
-// cloud-shadows plan M1): "when I zoom in, do these shadows disappear?" They
+// WHY (shadows at every height): "when I zoom in, do these shadows
+// disappear?" They
 // did. The shell's shadow lived in its alpha, and below the slab's ceiling
 // the slab's per-pixel share took the shell's alpha away with it: at 5 km
 // 0.12 of the shell's target was shaded and none of the screen. It is now
@@ -644,7 +642,7 @@ test("the clouds' shadow stays on the ground all the way down", async ({
       },
       null,
       // The relief's 113 tiles at 10 km settled in 4-8 minutes under
-      // SwiftShader, later on a loaded machine (2026-10-14): a load wait,
+      // SwiftShader, later on a loaded machine: a load wait,
       // not a measurement.
       { timeout: 900_000, polling: 200 },
     );
@@ -825,7 +823,7 @@ test("the descent changes the clouds smoothly, no jump between layers", async ({
   expect(worst.ratio).toBeLessThanOrEqual(3);
 });
 
-// WHY: the owner's rule (2026-09-13): a verdict from one parameter value is
+// WHY: a verdict from one parameter value is
 // provisional. The same descent measure over each hand-over's band with the
 // hand-over moved by a third either way and the bands widened and narrowed:
 // the shell's top (467 / 933 km, its middle station at 2/7 of it), its
@@ -868,7 +866,7 @@ test("the hand-overs swept, no jump at any of them", async ({ page }) => {
 // page load mean anything: the frame with the shell on against off at 700,
 // 200 and 50 km, the shell's own pass at full and half resolution, and the
 // frame and the pass with the clouds' ground shadow on against off (its
-// shadow-only second pass, the cloud-shadows plan M1, DEC-SH-1). The
+// shadow-only second pass). The
 // GPU timer (EXT_disjoint_timer_query_webgl2) is used where the device has
 // it (headless Chromium does not: stated in the log).
 test("its cost, as ratios within one page load", async ({ page }) => {

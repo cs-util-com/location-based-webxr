@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The globe's atmosphere seen from space (round-4 plan 2026-09-28-2105
- * DEC-GL4-4, the Globe package's `globe-atmosphere.ts`).
+ * The globe's atmosphere seen from space (the Globe package's
+ * `globe-atmosphere.ts`).
  *
  * Why this file matters: the owner's reference shows a bright, almost
  * white-cyan band just inside the Earth's edge and a soft blue halo just
@@ -163,22 +163,22 @@ test("the rim glows on the lit limb only, and veils the day side blue", async ({
  * a fraction of the shell's thickness (100 km x k). Physically the limb is brightest a
  * little above the ground, where a grazing ray's optical depth falls to
  * about 1 (about 20 km for the real air: 8 km scale height, a grazing
- * depth of 7-20 at the ground), and the thicker shell keeps that depth
- * (review B2), so the peak moves out with k. Measured 2026-09-30 with the
+ * depth of 7-20 at the ground), and the thicker shell keeps that depth,
+ * so the peak moves out with k. Measured 2026-09-30 with the
  * grazing compensation: a near-white plateau (163-168 levels, saturated
  * by the tone mapping) from the edge out to under a pixel (17.7 km) at
  * k = 1, about 30 km at 6 and 60 km at 10, then one fall-off (to half by
  * about 150 km at 6, 250 km at 10), and no rise near the shell's top (600
- * / 1000 km). Where the "top" sits inside the plateau is 8-bit noise
- * (review 2026-10-01 m2), so the plateau ends where the profile first
+ * / 1000 km). Where the "top" sits inside the plateau is 8-bit noise,
+ * so the plateau ends where the profile first
  * drops PLATEAU_DROP levels below its maximum, and the fall-off is checked
  * from there. Reported at x0.5, x1, x2.
  */
 const PEAK_FRACTION = 0.3;
 /**
  * Levels below the maximum that end the saturated plateau; 4 and 16 are
- * read from the same profile and reported (review 2026-10-01-2124 Minor
- * 7), the bound asserted at 8.
+ * read from the same profile and reported,
+ * the bound asserted at 8.
  */
 const PLATEAU_DROP = 8;
 const PLATEAU_DROPS = [4, PLATEAU_DROP, 16];
@@ -281,7 +281,7 @@ const chroma = ([r, g, b]) => {
   return [r / sum, g / sum, b / sum];
 };
 
-// WHY (review B2, DEC-GL4-11): the owner's rule is that the thickness
+// WHY: the rule is that the thickness
 // slider changes the rim's WIDTH, not its colour. Density read at h / k
 // with steps weighted 1 / k keeps the vertical optical depth, but a
 // grazing ray's grows only as sqrt(k), so an uncompensated shell would
@@ -335,7 +335,7 @@ test("the rim's colour stays the same across the thickness slider", async ({
   );
   // Outside the edge (the air alone, no ground behind it) the colour must
   // hold across k: measured 0.017-0.026 with the grazing compensation,
-  // 0.030-0.112 without it (2026-09-30). Inside, the places sample
+  // 0.030-0.112 without it. Inside, the places sample
   // different ground at each k (a cloud at x10), so they are logged only.
   const HALO_SHIFT = 0.05;
   const halo = shift.filter((_, i) => (fractions[i] ?? 0) > 0);
@@ -350,7 +350,7 @@ test("the rim's colour stays the same across the thickness slider", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (review B3): a thin violet line showed along the night limb near
+// WHY: a thin violet line showed along the night limb near
 // where the terminator meets the edge, while the pass is on by default.
 // The limb just inside and just outside the edge is read around the
 // terminator's crossing at the top of the disc, from 40 degrees on the
@@ -424,7 +424,7 @@ test("the banding per sample count, against 64 samples", async ({ page }) => {
   const errors = await bootGlobe(page, VIEW);
   // The lab is ready on the cloud map's preview (M1b); the sharp map
   // arriving between the 64-sample reference and a sweep step read as a
-  // 24-level "error" on the radial profile at every count (2026-10-11).
+  // 24-level "error" on the radial profile at every count.
   await page.waitForFunction(
     () => window.__globeLab.state().cloudMap?.stage === "full",
     null,
@@ -440,7 +440,7 @@ test("the banding per sample count, against 64 samples", async ({ page }) => {
   // Either side of the disc's edge but not across it: the ground-to-space
   // step at the edge itself is the same at every count, and its exact
   // pixel moves with the 8-bit rounding, which read as a "ring" of 0.2-5.2
-  // levels at random (review 2026-10-01 m1).
+  // levels at random.
   const limbIn = rowPoints(
     g,
     Array.from({ length: 30 }, (_, i) => -(r - 32 + i)),
@@ -546,7 +546,7 @@ async function medianMs(page) {
 // on the phone tier, per pixel-ratio cap; SwiftShader timings are relative
 // only, so each is a ratio to the pass off in the same page and setting.
 // A MEASUREMENT, not a check (it cannot fail on a cost), so it runs only
-// when asked: GLOBE_COST=1 (review B8; about 4 min of browser time that
+// when asked: GLOBE_COST=1 (about 4 min of browser time that
 // every gate would otherwise spend).
 for (const [tier, use, cap] of /** @type {const} */ ([
   ["desktop 1280x800", {}, 1],
@@ -633,7 +633,7 @@ async function skyFromInside(page, altKm, thickness) {
   return { errors, rows, altitudeKm: state.altitudeM / 1000 };
 }
 
-// WHY (review 2026-10-01, M1): the drawn shell is k times thicker than the
+// WHY: the drawn shell is k times thicker than the
 // real air, and from INSIDE it (the dive's last 150 km, the one-scene
 // flight) a ray that climbs has its lowest point at the camera. A view
 // from 150 km inside the k = 6 shell reads the air at 150 / 6 = 25 km, so
@@ -643,8 +643,8 @@ async function skyFromInside(page, altKm, thickness) {
 /**
  * Views from inside the k-thick shell and the real air they must match:
  * a camera h km up inside it reads the air at h / k, so its sky must look
- * like the real air's from h / k (k = 1). Three pairs (review
- * 2026-10-01-2124 Minor 7: one pair was one point).
+ * like the real air's from h / k (k = 1). Three pairs (one pair would be
+ * one point).
  */
 const SKY_PAIRS = [
   { insideKm: 150, k: 6 },
@@ -694,7 +694,7 @@ for (const { insideKm, k } of SKY_PAIRS) {
   });
 }
 
-// WHY (review 2026-10-01, M2): the march's cost is only known on the CPU
+// WHY: the march's cost is only known on the CPU
 // rasteriser; it is read on the phone from the plate. The button
 // must show that it is working (disabled, "Measuring...") and then give
 // the device line both medians, and come back.
@@ -722,14 +722,14 @@ test("the plate measures the atmosphere's cost and shows it in the device line",
 
 // WHY (owner, 2026-10-06): "it is more the glow of the globe that causes
 // the sharp edge". Below the hand-over the space pass keeps its veil over
-// the ground (F2 plan M1 R3 Major 1: the framework haze alone is too thin
+// the ground (the framework haze alone is too thin
 // at 80-40 km, and fading the veil there broke the hand-over's continuity
 // smoke), but its rays ended at the ellipsoid: relief standing above the
 // ellipsoid's limb was treated as sky (whose share is 0 below the
 // hand-over) and drawn unveiled, a hard line with the mountains above it
-// (the plan's accepted "no scene depth" limit, M1 R3 minor 10). The rays
-// now end at the drawn relief. This stands 9.7 km up (the owner's pose of
-// the export) with E 5, so the synthetic hills stand taller than the camera
+// (an accepted "no scene depth" limit). The rays
+// now end at the drawn relief. This stands 9.7 km up (the exported
+// pose) with E 5, so the synthetic hills stand taller than the camera
 // and so above the limb, the sky ON (with the sky off there is no
 // hand-over, and the pass then draws its sky light over every pixel: two
 // earlier versions of this test were blind that way). The relief's pixels

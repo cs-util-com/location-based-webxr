@@ -1,13 +1,13 @@
 /**
- * Why this test matters: a landing's ground read early (round-4 plan
- * 2026-10-11-0122 DEC-R4-1) is revised later by the relief's own height
- * there, but only from the relief's FINEST source level, the same z12 the
- * read used: the plugin's own sampler falls back to coarser levels, whose
- * heights in the Alps are hundreds of metres off, and a revision by them
- * would replan the flight for nothing and then again. `finestElevationAt`
- * reaches into the plugin's private tiling and grid cache, so the library's
- * real plugin is checked for them here: a library bump that renames them
- * fails this file instead of silently never revising.
+ * Why this test matters: a landing's ground read early is revised later by
+ * the relief's own height there, but only from the relief's FINEST source
+ * level, the same z12 the read used: the plugin's own sampler falls back
+ * to coarser levels, whose heights in the Alps are hundreds of metres off,
+ * and a revision by them would replan the flight for nothing and then
+ * again. `finestElevationAt` reaches into the plugin's private tiling and
+ * grid cache, so the library's real plugin is checked for them here: a
+ * library bump that renames them fails this file instead of silently never
+ * revising.
  */
 
 import * as THREE from "three";

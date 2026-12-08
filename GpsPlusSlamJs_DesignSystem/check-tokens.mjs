@@ -2,10 +2,9 @@
  * The design system's two source-drift checks, as a gate stage.
  *
  * They started life inside shoot.mjs, which made them run only when a
- * human asked for screenshots - i.e. never in a gate (adoption-plan
- * review, 2026-08-27). Now they are a stage of the package's `pnpm test`
- * and shoot.mjs calls `runCheckTokens()`, so the two entry points share ONE
- * implementation.
+ * human asked for screenshots - i.e. never in a gate. Now they are a stage
+ * of the package's `pnpm test` and shoot.mjs calls `runCheckTokens()`, so
+ * the two entry points share ONE implementation.
  *
  * 1. No colour literal outside the tokens layer. The `base`, `atoms` and
  *    `screen` layers must speak in var(--token): a hex or rgb() there is a
@@ -19,8 +18,7 @@
  *    that the CSS no longer defines is exactly the drift that makes the
  *    contract lie.
  *
- * Both checks read design.css AND catalog.css: the layer split (M1 of the
- * adoption plan) put the shipped layers in one file and the catalog-only
+ * Both checks read design.css AND catalog.css: the layer split put the shipped layers in one file and the catalog-only
  * layers in the other, and a check that read one of them would either pass
  * vacuously or false-positive on every token.
  *
@@ -45,7 +43,7 @@ export function findProblems({ css: rawCss, brief }) {
   // Strip comments FIRST: the brace counting below is what delimits a
   // layer, and a `{` / `}` inside a comment would move that boundary -
   // truncating the scanned body (literals after it went unchecked) or
-  // running it past the layer's end into an exempt layer (PR #419 review).
+  // running it past the layer's end into an exempt layer.
   const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, "");
   const layerRe = /@layer (\w+) \{/g;
   let m;
@@ -70,7 +68,7 @@ export function findProblems({ css: rawCss, brief }) {
   for (const name of new Set(brief.match(/--[a-z][a-z0-9-]+/g) ?? [])) {
     if (PROSE_NAMES.has(name)) continue;
     // A DEFINITION (`--name:`), never a use: `var(--name)` surviving a deleted
-    // declaration is exactly the case this check exists for (PR #411 review).
+    // declaration is exactly the case this check exists for.
     // No brief-named token is reference-only today; if one ever must be,
     // list it beside PROSE_NAMES rather than widening this rule.
     if (!css.includes(`${name}:`)) {

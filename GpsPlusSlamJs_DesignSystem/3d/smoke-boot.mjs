@@ -1,5 +1,5 @@
 /**
- * The look-dev page's shared smoke boot (round-3 plan 2026-09-27-0532 §8):
+ * The look-dev page's shared smoke boot:
  * every look-dev (`/3d/`) smoke boots the page through here, so a change of
  * the page's defaults cannot silently change what an unrelated test measures.
  * The pins themselves live in `smoke-pins.mjs`, free of Playwright, with

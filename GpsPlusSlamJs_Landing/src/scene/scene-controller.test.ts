@@ -106,7 +106,7 @@ describe("createSceneController", () => {
     expect(controller).toBeNull();
   });
 
-  it("clickAt opens the geocache when aimed at it, misses do nothing (egg §2/№1)", () => {
+  it("clickAt opens the geocache when aimed at it, misses do nothing", () => {
     const { controller } = makeController();
     expect(controller).not.toBeNull();
     const chest = controller!.stage.world.getObjectByName("geocache-chest");
@@ -148,7 +148,7 @@ describe("createSceneController", () => {
     });
   });
 
-  it("clickAt triggers the castle ghost-restore when aimed at it (egg §2/№3)", () => {
+  it("clickAt triggers the castle ghost-restore when aimed at it", () => {
     const { controller } = makeController();
     const castle = controller!.stage.world.getObjectByName("vignette-castle");
     expect(castle).toBeDefined();
@@ -182,7 +182,7 @@ describe("createSceneController", () => {
     expect(ghostMat().opacity).toBeCloseTo(built, 5);
   });
 
-  it("clickAt makes the dot-person hop and lands it back on the ground (egg §2/№2)", () => {
+  it("clickAt makes the dot-person hop and lands it back on the ground", () => {
     const { controller } = makeController();
     const person = controller!.stage.person;
     // Put the walk somewhere on the ground and place the person there.
@@ -206,7 +206,7 @@ describe("createSceneController", () => {
     expect(person.position.y).toBeCloseTo(groundY, 5);
   });
 
-  it("clickAt returns the bird egg when aimed at the hidden bird (egg §2/№10)", () => {
+  it("clickAt returns the bird egg when aimed at the hidden bird", () => {
     const { controller } = makeController();
     const bird = controller!.stage.world.getObjectByName("hidden-bird");
     expect(bird).toBeDefined();
@@ -220,7 +220,7 @@ describe("createSceneController", () => {
     expect(controller!.clickAt({ x: 0, y: 0 })).toEqual({ egg: "bird" });
   });
 
-  it("applies a small gyro rotation to the phone only while it's flown in (egg §2/№8)", () => {
+  it("applies a small gyro rotation to the phone only while it's flown in", () => {
     const { controller } = makeController();
     const phone = controller!.stage.phone;
     // Phone hidden away from the dive → gyro is ignored.
@@ -307,7 +307,7 @@ describe("createSceneController", () => {
     expect(camera.position.distanceTo(before)).toBeGreaterThan(10);
     expect(renderer.renders).toBeGreaterThan(1);
 
-    // Regression pin (PR #190 review): the continuous tick loop keeps
+    // Regression pin: the continuous tick loop keeps
     // calling advanceScrub, and showChapterEndState must retarget the
     // scrub alongside the seek — with a stale targetProgress (0) the
     // composition slowly slid back to the hero framing over later ticks.
@@ -322,8 +322,7 @@ describe("createSceneController", () => {
   // bottom does NOTHING until updateProjectionMatrix() rebuilds the
   // projection — without it the DirectionalLight keeps its default ±5
   // shadow box and every shadow beyond ~5 units of the origin clips,
-  // silently undoing the golden-hour ±38 widening (PR #189 review,
-  // gemini + coderabbit). The bounds must be live in the projection
+  // silently undoing the golden-hour ±38 widening. The bounds must be live in the projection
   // matrix itself: for an ortho camera m[0] = 2/(right−left).
   it("applies the widened shadow-camera bounds to the live projection matrix", () => {
     const { controller } = makeController();

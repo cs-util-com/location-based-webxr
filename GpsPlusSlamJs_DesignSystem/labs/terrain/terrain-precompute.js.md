@@ -1,8 +1,7 @@
 # terrain-precompute.js: the per-region precompute and texture packing
 
-- Purpose: from the full-precision heights, compute what the shader reads
-  (terrain plan 2026-09-27-0605 §4 "Precompute", §9 findings 13-14; research
-  2026-09-27-0600 §6-§7): the gradient, the local relief at a large and a
+- Purpose: from the full-precision heights, compute what the shader reads:
+  the gradient, the local relief at a large and a
   small scale, the relief spread and the sky-view factor; and pack them into
   an RGBA16F and an RGBA8 texture.
 - Public API:
@@ -28,7 +27,7 @@
     OsmDemo's `buildHeightfieldData` samples in).
   - Heights are datum-relative (OsmDemo's `terrainTextureFrom`), so half
     floats step 1 m up to 2 km of relief; slopes are never re-derived from
-    them (research §4.3).
+    them.
   - The padding ring (`terrain-params.js`, `FIELD.padM`) is at least the
     sky-view march and three blur sigmas, so the drawn region never reads
     past the data.

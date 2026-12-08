@@ -3,8 +3,8 @@
  *
  * Why this test matters:
  * This module owns every per-replay resource — the occupancy view, the Rapier
- * runtime, the rAF step loop and the DOM listeners — behind ONE disposer. PR #197
- * review (gemini-code-assist, "critical") flagged that the pre-extraction glue
+ * runtime, the rAF step loop and the DOM listeners, behind ONE disposer. The
+ * pre-extraction glue
  * left the rAF loop running and the runtime/occupancy view undisposed forever, so
  * loading a second recording stacked orphaned loops + physics worlds + WebGL
  * geometries (a WASM crash once a world is freed, an unbounded leak otherwise).
@@ -200,7 +200,7 @@ describe("startReplayPhysics", () => {
     dispose();
   });
 
-  it("the disposer stops the loop + frees runtime/occupancy/listeners (PR #197 leak)", () => {
+  it("the disposer stops the loop + frees runtime/occupancy/listeners (the reload leak)", () => {
     const h = harness();
     const dispose = startReplayPhysics(
       h.session,
@@ -243,7 +243,7 @@ describe("startReplayPhysics", () => {
     expect(h.runtime.dispose).toHaveBeenCalledTimes(1);
   });
 
-  // W4 AR shadows M3 (plan 2026-09-26-0549 §11): the replay scene gets the
+  // The replay scene gets the
   // same shadows as live AR, on its own renderer, fed the CURRENT occluder
   // and the ball count, updated after each physics step so a ball's shadow
   // is where the ball is.
@@ -262,8 +262,7 @@ describe("startReplayPhysics", () => {
     expect(deps.scene).toBe(h.sceneHandles.scene);
     expect(deps.arWorldGroup).toBe(h.sceneHandles.arWorldGroup);
     // The recorded phone pose, not the orbit camera: the orbit camera sits
-    // 5-200 m above the room, where the square would miss the floor (M1
-    // review finding 1).
+    // 5-200 m above the room, where the square would miss the floor.
     expect(deps.getCamera()).toBe(h.sceneHandles.arpose);
     expect(deps.getOccluder()).toBe(h.occluder);
     expect(deps.ballCount()).toBe(0);
@@ -278,7 +277,7 @@ describe("startReplayPhysics", () => {
     expect(h.shadows.dispose).toHaveBeenCalledTimes(1);
   });
 
-  // Round-2 plan M1: the shadow map is made ready once at start even when
+  // The shadow map is made ready once at start even when
   // the page opens with ?shadows=0, so the switch never recompiles the lit
   // materials mid-session; the page starts with them switched off.
   it("starts the shadows switched off with ?shadows=0, the switch unticked", () => {
@@ -318,9 +317,9 @@ describe("startReplayPhysics", () => {
     );
   });
 
-  // The status line (round-2 plan M1): resting and fallen balls, the
+  // The status line: resting and fallen balls, the
   // collider, and the shadows' state, from the runtime's stats callback.
-  // M1 review finding 1: the viewer is the recorded phone pose, never the
+  // The viewer is the recorded phone pose, never the
   // orbit camera high above the room, or every resting ball read "fell
   // through" in a normal replay.
   it("writes the balls' state, the collider and the shadows into the stats line", () => {
@@ -401,8 +400,8 @@ describe("startReplayPhysics", () => {
 
   // Why this test matters: the replay canvas is shared with OrbitControls
   // (click-drag orbit is the framework replay scene's default camera mode), so
-  // shooting on bare pointerdown fired an unwanted ball on EVERY camera drag
-  // (PR #198 review, gemini-code-assist). A shot must only fire for a
+  // shooting on bare pointerdown fired an unwanted ball on EVERY camera drag.
+  // A shot must only fire for a
   // stationary click: pointerup within the drag threshold of its pointerdown.
   it("an orbit drag (pointerdown, displaced pointerup) does not shoot", () => {
     const h = harness();
@@ -433,7 +432,7 @@ describe("startReplayPhysics", () => {
   // Why this test matters: OrbitControls pans with the RIGHT button on the
   // same shared canvas, and the browser opens a context menu on right-click —
   // a stationary secondary-button release must not also fire a ball
-  // (PR #205 review, coderabbit). Only the primary button shoots.
+  // Only the primary button shoots.
   it("a stationary right- or middle-button click does not shoot", () => {
     const h = harness();
     startReplayPhysics(h.session, h.controls, h.scheduler, h.factories);

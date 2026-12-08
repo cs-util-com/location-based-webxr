@@ -1,6 +1,6 @@
 /**
- * The spherical cloud volume's ambient light (round-4 plan 2026-10-11-0122,
- * R4d; `globe-cloud-shell-volume-pass.ts`): the zenith sky's radiance seen
+ * The spherical cloud volume's ambient light
+ * (`globe-cloud-shell-volume-pass.ts`): the zenith sky's radiance seen
  * from the cloud deck, by the sun's cosine, from the framework's CPU sky.
  * The slab lights its clouds with ONE zenith (the ground sky's, for one
  * sun); the shell spans the terminator, so each of its samples reads this

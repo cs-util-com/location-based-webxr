@@ -31,8 +31,7 @@ float floorLevel )`, the twilight's sine baked from `SKY_FILL` to 8
   - Its whole relative import graph reaches no bare module: pages without
     an import map load it (the terrain lab's colour comparison page). It
     once read smoothstep from `globe-camera.ts`, which imports "three", and
-    that page never started (r766 milestone run, 2026-10-04); a test walks
-    the graph.
+    that page never started (2026-10-04); a test walks the graph.
 - Examples:
   - `skyLevel(Math.sin(11.2 * Math.PI / 180))` is 0.5 (the floor);
     `skyLevel(1)` is 1; `skyLevel(-Math.sin(6 * Math.PI / 180))` is 0.

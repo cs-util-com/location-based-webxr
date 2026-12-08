@@ -1,6 +1,6 @@
 /**
- * The globe's city draws what OsmDemo draws (round-4 plan 2026-10-11-0122
- * DEC-R4-7, the owner on r812: "no roads; some walls"): at Lucerne, from a
+ * The globe's city draws what OsmDemo draws (it once showed no roads and
+ * only some walls): at Lucerne, from a
  * routed fixture, the city's worker builds the buildings, a wall and the
  * roads and paths through the Osm library, and the lab draws all of them
  * (the walls among the buildings' chunks, the roads through the library's
@@ -125,7 +125,7 @@ function nearest(page, vertices, place) {
   );
 }
 
-// WHY (DEC-R4-7): the owner saw no roads and only some walls on the globe,
+// WHY: the globe once showed no roads and only some walls,
 // where OsmDemo draws both. The worker builds the roads (the library's
 // `buildCity({ roads: true })`) and the lab draws them; the wall is drawn
 // among the buildings' chunks (it always was: this pins it). A tunnel is

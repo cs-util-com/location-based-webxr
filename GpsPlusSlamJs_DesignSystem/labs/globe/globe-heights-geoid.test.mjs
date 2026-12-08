@@ -1,6 +1,5 @@
 /**
- * The globe's height conversion with the Osm library's EGM96 geoid (tour
- * editor plan 2026-10-17-1816 §13, G1 step 3).
+ * The globe's height conversion with the Osm library's EGM96 geoid.
  *
  * Why this test matters: the Globe package takes the geoid as an argument
  * (it depends on neither the Osm library nor the framework), so nothing in

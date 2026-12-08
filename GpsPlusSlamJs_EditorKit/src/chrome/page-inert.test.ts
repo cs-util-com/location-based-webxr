@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (M4a review #12): the editor's dialogs are
+ * Why these tests matter: the editor's dialogs are
  * modal, but Tab walked out of them into the map and the rail behind.
  * Making the rest of the page `inert` while a dialog shows keeps the
  * focus in it - and letting go must give back exactly what it took, never

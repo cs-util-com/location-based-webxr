@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Pure decision function implementing the plan's "full experience everywhere,
+Pure decision function implementing the "full experience everywhere,
 tiered quality" fallback ladder: which story mode runs (`scroll` /
 `reduced-motion` / `static-dom`) and at what render quality (DPR cap,
 shadows, geometry detail).

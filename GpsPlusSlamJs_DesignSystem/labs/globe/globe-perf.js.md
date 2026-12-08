@@ -1,8 +1,8 @@
 # labs/globe/globe-perf.js - the globe lab's frame-hitch recorder
 
-- Purpose: globe zoom frame-hitch plan 2026-10-03-2017 §4 (PERF-1). Measures
+- Purpose: measures
   the frame hitches of a zoom through the altitude band on the device that
-  sees them (a real phone, DEC-PERF-1) and counts their candidate
+  sees them (a real phone) and counts their candidate
   causes (H1-H8) under SwiftShader. `globe-lab.js` loads it with a dynamic
   import only with `#perf=1`; without the flag the page fetches nothing of
   it and does no recorder work.
@@ -47,7 +47,7 @@
       `WEBGL_lose_context`: the smoke's and a desktop check's way to
       prove a sweep stops and keeps its results). `run()` starts a sweep
       as the Run button does.
-- The overlay (§4.1): the plan (sweep, runs, estimated minutes) before
+- The overlay: the sweep, its runs and the estimated minutes before
   Run, the remaining minutes while it runs, then the framework's summary
   per run (p50/p95/p99/max, the counts over each threshold, PASS or
   FAIL against DEC-PERF-3 with the handfuls 3, 5 and 10, the three
@@ -55,7 +55,7 @@
   cost when the overhead sweep ran. Run, Copy and Download are 48 px tall.
   Copy and Download go through `globe-perf-share.js`; both fall back to a
   selected text box.
-- The paths (§4.2), at the places of `/globe/globe-perf-path.js`:
+- The paths, at the places of `/globe/globe-perf-path.js`:
   - Time-driven (default): 20,000 km down to 30 km and back at the cell's
     speed in decades a second, with the flight's pitch law
     (`pitchAtDeg`), placed as the dive places the camera
@@ -83,7 +83,7 @@
     in the capture phase), the page leaving the screen, a resize or a
     turn of the phone and a lost WebGL context void the run in progress
     (marked `VOID`); the run's `voidedBy` lists the kinds in order.
-- The events per frame (§4.1), as kinds:
+- The events per frame, as kinds:
   - `globe.load`, `globe.dispose`, `relief.load`, `relief.dispose`;
   - `program.new`, `texture.new`, `geometry.new` (the renderer's deltas
     since the last frame start, marked in the frame they were made in);
@@ -100,7 +100,7 @@
     void).
   - Per run also: the peaks of each carrier's cache (MiB), the globe's
     pending tiles and the lowest altitude reached (km).
-- The sweep (§4.4): `perfSweep=quick|full|overhead` runs the cells of
+- The sweep: `perfSweep=quick|full|overhead` runs the cells of
   `/globe/globe-perf-sweep.js` in one load after a 2 s idle calibration at
   the first place's top; without it, one run at `perfPlace` (default the
   Alps). Each cell sets its factors through `lab.setFactors`

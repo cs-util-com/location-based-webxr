@@ -50,7 +50,7 @@ export default defineConfig({
   // 907 ms. The reasoning transfers (same GPU, same contention), the numbers do
   // not — an earlier version of this comment was pasted verbatim into three
   // configs and claimed "all seven specs" in each, which is true of none of
-  // them. Found in review of PR #336.
+  // them.
   // Measured on THIS suite (6 spec files, 9 tests since entrance.spec.js, 2026-09-06).
   // workers therefore buy latency and flakes, not throughput. The sibling
   // Landing and OsmDemo suites reached the same setting from their own

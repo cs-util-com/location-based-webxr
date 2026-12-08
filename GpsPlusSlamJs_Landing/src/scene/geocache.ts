@@ -3,9 +3,9 @@ import { buildPin } from "./markers";
 import { clayMesh, namedGroup } from "./palette";
 
 /**
- * The geocache chest (easter-egg catalog №1) — the most on-brand hidden
+ * The geocache chest - the most on-brand hidden
  * egg: geocaching is the genre's ancestor. A palm-sized low-poly chest
- * tucked on the castle vignette's disc; clicking it (via the §2 egg
+ * tucked on the castle vignette's disc; clicking it (via the shared egg
  * plumbing) pops the lid and raises a tiny amber "signal" pin.
  *
  * The open/close animation runs on WALL-CLOCK event time driven by the
