@@ -173,7 +173,7 @@ describe('buildStageCommand', () => {
 
 // Why these tests matter: coverage collection is a large share of a filtered
 // unit run's wall-clock, but its repo-wide numbers are meaningless when only
-// one file's tests ran (speedup plan Phase C.1, decided 2026-07-21). A stage
+// one file's tests ran. A stage
 // may therefore declare a filteredRunCommand — a cheaper command substituted
 // ONLY on filtered runs. Recorded full-suite runs and unfiltered CI runs
 // must keep the canonical command byte-identical: recorded durations always

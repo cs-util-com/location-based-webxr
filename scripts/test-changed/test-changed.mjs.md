@@ -68,8 +68,8 @@
     `pnpm test` and CI run every stage.
   - Selected packages run as `pnpm --filter "...<name>" test` — the `...`
     prefix adds all dependents (the safety closure) from pnpm's workspace
-    graph — with `--workspace-concurrency=1` (parallel gates would race e2e
-    ports; parallelization is a separate, measured plan item B.3).
+    graph - with `--workspace-concurrency=1` (parallel gates would race e2e
+    ports).
   - The machine slot ([machine-slot.mjs](../test-timing/machine-slot.mjs.md))
     is taken once for the WHOLE run (not on `--dry-run`); every gate it
     spawns inherits the token and re-enters, so no other session slips in
@@ -79,7 +79,7 @@
   - Whenever a package gate or a root check runs (and before the full
     cascade too), the framework's `dist` is built if stale FIRST
     (`FRAMEWORK_BUILD_IF_STALE` in `select.mjs`), so neither a repo-config
-    guard nor a dependent reads a stale `dist` (gate-speed plan G2).
+    guard nor a dependent reads a stale `dist`.
   - Root repo-config tests run in every package-mode run (seconds-cheap,
     guard the root config the selection itself depends on), then the
     doc-only `format` stages, then the root checks (`check:deadcode`),

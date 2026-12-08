@@ -60,6 +60,22 @@ vi.mock('./qr/wire-qr-recording', () => ({
   wireQrRecording: mockWireQrRecording,
 }));
 
+// The revisit correction's wiring, with its tile hook: QR debug objects and
+// the cyan GPS markers must be routed to it when it is on.
+const { mockRevisitPlaced } = vi.hoisted(() => ({
+  mockRevisitPlaced: vi.fn(),
+}));
+vi.mock('./ar/wire-revisit-correction', () => ({
+  wireRevisitCorrection: vi.fn(() => ({
+    onPlaced: mockRevisitPlaced,
+    onCapture: vi.fn(),
+    onDepth: vi.fn(),
+    logText: vi.fn(() => ''),
+    startRecording: vi.fn(() => null),
+    dispose: vi.fn(),
+  })),
+}));
+
 // ---------- framework + app mocks (occupancy-cubes precedent) ----------
 
 vi.mock('gps-plus-slam-app-framework/visualization/camera-follower', () => ({
@@ -230,7 +246,11 @@ vi.mock('gps-plus-slam-app-framework/sensors/permission-checker', () => ({
   subscribePermissionChanges: vi.fn().mockReturnValue({ unsubscribe: vi.fn() }),
 }));
 vi.mock('gps-plus-slam-app-framework/visualization/gps-event-markers', () => ({
-  gpsEventVisualizer: { setVisible: vi.fn(), clearAll: vi.fn() },
+  gpsEventVisualizer: {
+    setVisible: vi.fn(),
+    clearAll: vi.fn(),
+    setSceneSource: vi.fn(),
+  },
 }));
 vi.mock(
   'gps-plus-slam-app-framework/visualization/leaflet-map-overlay',
@@ -307,6 +327,8 @@ import {
   resetMainState,
 } from './main';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
+import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
+import { loadRecordingOptions } from './state/recording-options';
 
 describe('Live-QR wiring in live AR (qr.enabled)', () => {
   beforeEach(() => {
@@ -381,6 +403,33 @@ describe('Live-QR wiring in live AR (qr.enabled)', () => {
     await handleEnterARForTesting();
     expect(qrRecordingDisposers[0]).toHaveBeenCalledTimes(1);
     expect(mockWireQrRecording).toHaveBeenCalledTimes(2);
+  });
+
+  // Why: with the revisit correction on, the QR debug cube and the cyan GPS
+  // markers sit in AR space like the frame tiles; a drift correction must
+  // re-place them too. They reach it only through its tile hook: QR's
+  // debug-object hook, and the markers' scene source, whose group must be
+  // the AR world group when the AR-space correction is off.
+  it('routes the QR debug objects and the cyan markers to the revisit correction when it is on', async () => {
+    // main.ts holds the object the mock returns at module load.
+    const options = vi.mocked(loadRecordingOptions)();
+    options.revisitCorrection.enabled = true;
+    try {
+      await handleEnterARForTesting();
+      const opts = mockWireQrRecording.mock.calls[0]?.[0] as {
+        onDebugObjectPlaced?: unknown;
+      };
+      expect(opts.onDebugObjectPlaced).toBe(mockRevisitPlaced);
+      const source = vi.mocked(gpsEventVisualizer.setSceneSource).mock
+        .calls[0]?.[0] as {
+        getArWorldGroup: () => unknown;
+        onFusedPlaced?: unknown;
+      } | null;
+      expect(source?.onFusedPlaced).toBe(mockRevisitPlaced);
+      expect(source?.getArWorldGroup()).toBe(mockGetArWorldGroup());
+    } finally {
+      options.revisitCorrection.enabled = false;
+    }
   });
 
   it('does not wire QR recording when the AR world group is unavailable', async () => {

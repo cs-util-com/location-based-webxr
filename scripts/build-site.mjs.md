@@ -30,10 +30,7 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
   (`scripts/globe-assets-deploy.mjs`). About 2 736 files, 12.58 MB.
 
 Invoked via the root script `pnpm run build:site`. This is the command the
-Cloudflare Git integration runs. See
-the multi app subpath deployment plan
-and the landing redesign plan
-the landing page 3d scroll redesign plan.
+Cloudflare Git integration runs.
 
 ## Public API
 
@@ -81,8 +78,7 @@ debugging workflow are unchanged.
   subdirs (and must never use `--emptyOutDir` on the shared root).
 - **Each subpath app writes into its own subdir**, so `--emptyOutDir` only
   clears that app's folder; the builds cannot wipe each other.
-- **`assertNoBareAbsoluteUrls`** is the executable guard for the deployment
-  plan's Steps 1-3: it fails the build if any built `href`/`src` points at a
+- **`assertNoBareAbsoluteUrls`** fails the build if any built `href`/`src` points at a
   bare `/...` path not under the app's base. Vite rewrites root-absolute URLs
   inside processed `index.html`, but **not** `<a href>` cross-page links —
   this is exactly how the recorder's `ar-hittest-test.html` link was caught.
@@ -164,4 +160,4 @@ where they were — the script *is* the verification harness for the deployment,
 and its `assertNoBareAbsoluteUrls`, `assertLandingHtml` and `assertSiteTree`
 checks run on every `build:site` invocation, i.e. on every Cloudflare deploy.
 The storage-isolation invariant of the deployed apps is covered separately by
-`anchor-storage.test.ts` and `recording-options.test.ts` (plan Step 6).
+`anchor-storage.test.ts` and `recording-options.test.ts`.

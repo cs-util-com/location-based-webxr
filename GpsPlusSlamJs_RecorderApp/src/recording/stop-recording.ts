@@ -46,7 +46,7 @@ import {
 } from './pending-export-marks';
 import type { ReleaseProof } from './unfinished-recordings';
 import { countRecordingFiles } from './unfinished-recordings-app';
-import { selectRefPointEntries } from '../state/ref-points-slice';
+import { selectRefPointDisplayEntries } from '../state/ref-point-display';
 import {
   generateSessionFilename,
   getSaveFileHandle,
@@ -276,8 +276,9 @@ export async function performStop(
   // canonical post-slice-collapse source). The legacy `gpsData.referencePoints`
   // slice is no longer dispatched to (Step 5.7a-1), so reading it here would
   // always yield an empty list. The flat entries carry `timestamp`, which the
-  // summary map needs to classify each marker as prior vs. current.
-  const refPoints = selectRefPointEntries(state.refPoints);
+  // summary map needs to classify each marker as prior vs. current. They are
+  // read as shown, so the summary map puts a live mark where the live map did.
+  const refPoints = selectRefPointDisplayEntries(state);
   const gpsPositions = gpsEvents?.gpsPositions ?? [];
 
   if (!sessionMetadata?.startTime) {

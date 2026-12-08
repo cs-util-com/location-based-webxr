@@ -18,7 +18,8 @@ renderer.
   snapshot so both maps plot identical coordinates/labels.
 - `wireRefPointMapMarkers(store, {getMap, getStartTime, dotSizePx?}): {refresh, unsubscribe}` —
   subscribes to the store and keeps markers on `getMap()` in sync with
-  `selectRefPointEntries`:
+  `selectRefPointDisplayEntries` (`ref-point-display.ts`: a live mark at
+  the current alignment times its corrected AR pose):
   - `getMap` is late-binding (the AR minimap is created lazily on the first
     map toggle); returns null/undefined until then. The map's creator calls
     `refresh()` once it exists — and it must do so **after** the map became
@@ -34,8 +35,10 @@ renderer.
 ## Invariants & assumptions
 
 - **Diffed re-render:** the store fires on every GPS tick during a recording;
-  the wirer re-renders only when the memoized `selectRefPointEntries`
-  reference or the `getStartTime()` value changes.
+  the wirer re-renders only when the memoized `selectRefPointDisplayEntries`
+  reference or the `getStartTime()` value changes. That reference changes
+  with the entries and with the alignment or drift correction a live mark
+  is placed by, not with a GPS tick alone.
 - **Null-map renders never record rendered state** (2026-07-06 round-4 fix):
   a `render()` against a null `getMap()` resets the diff-guard state instead
   of recording it. Recording it would "poison" the guard — the subscriber
@@ -76,7 +79,8 @@ wirer.unsubscribe();
   startTime-change reclassification (green→red), late map creation via
   `refresh()`, poisoned-guard regression (null-map render must not record
   rendered state; next store event after the map appears draws), `dotSizePx`
-  forwarding, unsubscribe cleanup.
+  forwarding, unsubscribe cleanup, re-render of a live mark at its new
+  place when only the alignment changes.
 - `main.map-toggle-wiring.test.ts` — main's `handleToggleMap` refreshes AFTER
   `mapOverlay.toggle()` made the map visible (first show and re-shows).
 - Wiring: `recording-session-handlers.test.ts` (late-binding getMap,

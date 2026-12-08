@@ -353,6 +353,10 @@ const entryFiles = [
   // the RecorderApp, the Tour Viewer and the OSM demo so every package draws
   // places and bearings the same, validated way.
   'src/test-utils/uniform-arbitrary.ts',
+  // Synthetic revisit corrections, shared with the RecorderApp's tests of
+  // the objects a drift correction re-places (reference points, the stats
+  // row) so both packages build corrections the same way.
+  'src/test-utils/revisit-correction-fixtures.ts',
 
   // types/
   'src/types/index.ts',

@@ -5,7 +5,7 @@
 // either the guards quietly see a different file set than `git ls-files`
 // gives them (a guard that passes over the wrong list), or the memo stops
 // memoising and the suite goes back to failing on 5 s timeouts under load
-// (2026-09-28 load findings: a process start took 0.4-3.6 s under load).
+// (a process start took 0.4-3.6 s under load).
 //
 // These tests run against injected fakes, so they cost no process spawn and
 // no tree read themselves. The real listing is still proven non-vacuous by

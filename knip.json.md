@@ -27,9 +27,8 @@ entirely after confirming they were only transitively pulled in.
 - `dependencies`, `files`, `unlisted`, `duplicates`, `binaries`,
   `unresolved`, `enumMembers`, `classMembers`: knip default (`error`).
   These are CI gates.
-- `exports`, `types`: `error` — unused exported symbols and types fail the
-  gate (flipped from the interim `warn` after the 2026-04-28 unused-exports
-  follow-up landed).
+- `exports`, `types`: `error` - unused exported symbols and types fail the
+  gate.
 
 ## Per-workspace configuration notes
 
@@ -142,9 +141,9 @@ entirely after confirming they were only transitively pulled in.
 - **GpsPlusSlamJs_Globe** - `scripts/fetch-globe-assets.mjs` is an entry
   and `scripts/**/*.mjs` is in `project`: the script is run by hand (never
   by a build or a test), so nothing imports it, yet it is the only user of
-  the `sharp` devDependency (the WebP encoding, round-4 plan 2026-09-28-2105
-  DEC-GL4-10) and of `src/water-alpha.ts` outside the tests. Without both
-  lines knip reports `sharp` as an unused devDependency.
+  the `sharp` devDependency (for WebP encoding) and of `src/water-alpha.ts`
+  outside the tests. Without both lines knip reports `sharp` as an unused
+  devDependency.
 - **GpsPlusSlamJs_EditorKit** - `includeEntryExports` is on for this
   workspace alone: the kit is private, so every export of its entries
   (`./chrome` today, found through its package `exports`) must have a
@@ -158,7 +157,7 @@ entirely after confirming they were only transitively pulled in.
   is reached through `new Worker(new URL(...), { type: "module" })`,
   which is a runtime construction rather than an import. And
   `src/gallery-main.ts` is the entry of a **second HTML page**
-  (`gallery.html`, the POI model gallery, W7/DEC-R5-5) — the plugin
+  (`gallery.html`, the POI model gallery) - the plugin
   auto-detects `index.html` only, so without this line knip reports the
   whole gallery as an unused file and `buildGallery` as an unused export,
   which is how it failed the first time it was added. **If another page
@@ -189,9 +188,7 @@ entirely after confirming they were only transitively pulled in.
 ## Tests
 
 This config is verified by running it: `pnpm run check:deadcode`. No
-unit tests cover it — knip itself is the gate. The
-follow-up doc
-lists the current findings; the report is also visible in CI.
+unit tests cover it - knip itself is the gate, and its report is visible in CI.
 
 ## `tailwindcss` in the recorder's `ignoreDependencies` (2026-08-19)
 

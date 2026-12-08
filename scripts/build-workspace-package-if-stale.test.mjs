@@ -56,12 +56,12 @@ describe('isBuildRequired', () => {
   });
 });
 
-// Why this test matters (gate-speed plan 2026-10-04, milestone review R8):
+// Why this test matters:
 // tsdown builds with the package's `tsconfig.app.json` and its own config,
 // so a change there changes `dist` as surely as a source edit. The check
 // watched only `src/`, `config/` and `package.json`, so an edited
-// `tsconfig.app.json` left a stale `dist` in place, the false green G2 exists
-// to prevent. Real temp packages with fixed mtimes; no clock.
+// `tsconfig.app.json` left a stale `dist` in place. Real temp packages with
+// fixed mtimes; no clock.
 describe('decideBuild (the inputs it watches)', () => {
   const OLD = new Date(1_700_000_000_000);
   const MID = new Date(1_700_000_100_000);

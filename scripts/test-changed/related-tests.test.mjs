@@ -181,9 +181,9 @@ describe('mergeImpact', () => {
   });
 });
 
-// Why: the in-package plan and the cross-package graph (impact-graph.mjs)
+// Why: in-package selection and the cross-package graph (impact-graph.mjs)
 // decided "is this a setup file, a scanner, a reader?" with two copies of
-// each pattern that had drifted apart (r1125 review). They now share one
+// each pattern that had drifted apart. They now share one
 // source, so the two paths cannot disagree again.
 describe('planRelatedRun: the patterns shared with the impact graph', () => {
   it('a module whose name merely ends in setup is ordinary source, not a setup file', () => {

@@ -1,10 +1,10 @@
-// Why this test matters: DEC-G3 (one full cascade per session, before the PR)
-// is the only part of the 2026-08-15 gate change with no natural feedback —
-// skipping it produces no error, just a branch published on less evidence than
-// claimed. This check is what turns it into a rule, so its edge cases have to
-// be right: too strict and it fires on the summary-doc commits every session
-// ends with, at which point it gets overridden habitually and stops meaning
-// anything; too loose and it passes on exactly the code change it exists for.
+// Why this test matters: running one full cascade per session before opening
+// a PR has no natural feedback: skipping it produces no error, just a branch
+// published on less evidence than claimed. This check is what turns it into a
+// rule, so its edge cases have to be right: too strict and it fires on the
+// summary-doc commits every session ends with, at which point it gets
+// overridden habitually and stops meaning anything; too loose and it passes on
+// exactly the code change it exists for.
 import { describe, it, expect } from 'vitest';
 
 import {

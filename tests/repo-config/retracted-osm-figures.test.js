@@ -5,12 +5,12 @@
 //
 //  1. 2026-08-09 — `21,847 elements` was withdrawn as a res-7 feature count
 //     (`resolutions.ts` FETCH_RES, N2/W2), and four sites in committed source
-//     went on quoting it. Fixed 2026-08-11 (funnel plan §2.2).
+//     went on quoting it.
 //  2. 2026-08-03 — the areal-only query shipped as F32 at **21.1 MB** per res-7
 //     tile, and `resolutions.ts` went on saying **~68 MB / 23–110 s** while
 //     additionally describing areal-only as an unadopted investigation. Nine
 //     more sites repeated the derived "28–68 MB".
-//  3. 2026-08-11 — a fresh plan (the click-path stage-timing plan) built its
+//  3. 2026-08-11 - a later doc built its
 //     whole cold-cache prior on the 68 MB figure, because a stale production
 //     doc comment was the most quotable source for it.
 //

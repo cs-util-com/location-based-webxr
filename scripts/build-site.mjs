@@ -34,9 +34,9 @@
  * vite configs stay at their `/` + `dist` defaults (dev/USB-debugging unchanged).
  *
  * After each subpath app build it asserts the emitted HTML contains no
- * root-absolute (`/...`) URL outside the app's own base — this is the
- * executable guard for plan Steps 1-3 (so a future runtime-absolute URL that
- * Vite cannot rewrite fails the deploy instead of 404-ing in production).
+ * root-absolute (`/...`) URL outside the app's own base, so a future
+ * runtime-absolute URL that Vite cannot rewrite fails the deploy instead of
+ * 404-ing in production.
  * That guard is vacuous for the landing app (every root-absolute URL starts
  * with its base `/`), so the landing gets its own guards instead: every
  * demo link must be present in the built HTML (the "demos remain
@@ -419,11 +419,11 @@ run('node', [
   distSite,
 ]);
 
-// The 3D look-dev page (private repo plan 2026-09-23-0048, DEC-SKY-2) is not
-// a Vite app either: it is the design system's no-build page, assembled by
-// following its import graph through the same route table its dev server
-// uses. Deployed so a PR preview can be opened on a phone; not linked from
-// the landing page, because it is a developer tool, not a demo.
+// The 3D look-dev page is not a Vite app either: it is the design system's
+// no-build page, assembled by following its import graph through the same
+// route table its dev server uses. Deployed so a PR preview can be opened on
+// a phone; not linked from the landing page, because it is a developer tool,
+// not a demo.
 //
 // The globe's imagery is NOT copied into lookdev/: its pages ask for it at the
 // site root (`siteRootPrefixes`), where the copy below serves them and the

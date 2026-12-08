@@ -22,6 +22,7 @@ import { createSelector, createSlice } from '@reduxjs/toolkit';
 import type { RawGpsPoint } from 'gps-plus-slam-app-framework/state';
 import type { Vector3, Quaternion } from 'gps-plus-slam-app-framework/core';
 import { type KnownGeoAnchor } from 'gps-plus-slam-app-framework/geo/h3-proximity';
+import { isOdometryFrameMoveType } from 'gps-plus-slam-app-framework/state/odometry-frame-slice';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,6 +33,14 @@ export interface RefPointEntry {
   id: string;
   /** Epoch ms when this entry was created or observed. */
   timestamp: number;
+  /**
+   * When the AR pose of a live mark was read (capture clock, epoch ms, the
+   * XR frame's time), taken before the name picker is awaited. A drift
+   * correction places the point by this time (`ref-point-display.ts`).
+   * Absent for imported entries and for marks recorded before it landed;
+   * `timestamp` stands in then.
+   */
+  capturedAt?: number;
   /** Human-readable label, propagated from imported list (when present). */
   name?: string;
   /** Raw GPS sample at mark-time. Always present. */
@@ -61,10 +70,31 @@ export interface RefPointEntry {
    * time landed in Step 1 of the slice-collapse plan.
    */
   gpsPoint?: RawGpsPoint;
+  /**
+   * The odometry frame the pose belongs to: the slice's `frameMoves` when
+   * the pose was read, stamped by the reducer, never taken from the action.
+   * A pose from an earlier frame cannot be placed by the current alignment
+   * (`ref-point-display.ts`).
+   */
+  frame?: number;
+  /**
+   * Action only, never stored: the frame moves seen between the pose read
+   * and the dispatch (a live mark reads its pose before the name picker is
+   * awaited). The reducer stamps `frame` as its own count less this, so a
+   * replay, which does not see every live frame move (an origin reset is
+   * not recorded), stamps the frame by its own count and stays consistent.
+   */
+  frameMovesSincePose?: number;
 }
 
 export interface RefPointsState {
   entries: RefPointEntry[];
+  /**
+   * Odometry frame moves seen (`isOdometryFrameMoveType`: a tracking
+   * restart, a loop closure, a relocalization, a reference-space reset).
+   * Absent means 0.
+   */
+  frameMoves?: number;
 }
 
 const initialState: RefPointsState = {
@@ -75,6 +105,18 @@ const initialState: RefPointsState = {
 // Slice
 // ---------------------------------------------------------------------------
 
+/**
+ * The frame a pose belongs to: the count less the moves since the pose.
+ * A difference that is not a whole number >= 0 (an edited recording, a
+ * store reset while the picker was open) gives -1, a frame never current,
+ * so the entry shows as recorded instead of matching a later frame.
+ */
+function poseFrame(frameMoves: number, sinceMoves: unknown): number {
+  return Number.isInteger(sinceMoves) && (sinceMoves as number) >= 0
+    ? frameMoves - (sinceMoves as number)
+    : -1;
+}
+
 const refPointsSlice = createSlice({
   name: 'refPoints',
   initialState,
@@ -84,7 +126,11 @@ const refPointsSlice = createSlice({
       // Immer's `Draft` widens to mutable tuples; assert to the draft's
       // element type to bridge that variance without pulling in `immer`
       // (not a direct dependency here).
-      state.entries.push(action.payload as (typeof state.entries)[number]);
+      const { frameMovesSincePose = 0, ...entry } = action.payload;
+      state.entries.push({
+        ...entry,
+        frame: poseFrame(state.frameMoves ?? 0, frameMovesSincePose),
+      } as (typeof state.entries)[number]);
     },
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {
       state.entries = action.payload as typeof state.entries;
@@ -92,6 +138,14 @@ const refPointsSlice = createSlice({
     resetRefPoints() {
       return initialState;
     },
+  },
+  extraReducers: (builder) => {
+    builder.addMatcher(
+      (action: { type: string }) => isOdometryFrameMoveType(action.type),
+      (state) => {
+        state.frameMoves = (state.frameMoves ?? 0) + 1;
+      }
+    );
   },
 });
 

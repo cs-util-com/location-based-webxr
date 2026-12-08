@@ -1,8 +1,8 @@
 // Drift guard between the two definitions of the gate: the stages.mjs array
 // (which run-gate.mjs executes and the md rows mirror) and the package.json
 // `&&` chain scripts (test:core, check:all) that developers still invoke
-// directly. Produces human-readable warnings only — the gate never fails
-// because of the guard (plan §4).
+// directly. Produces human-readable warnings only - the gate never fails
+// because of the guard.
 
 const PNPM_RUN_RE = /^pnpm run (\S+)$/;
 // The wrapper lives at the workspace ROOT here, so package-level scripts
@@ -15,8 +15,8 @@ const WRAPPER_RE = /^node (?:\.\.\/)?scripts\/test-timing\/timed-stage\.mjs (\S+
  * `pnpm run <name>` references to leaf script names. Non-reference members
  * (raw commands) are returned verbatim. Circular chain references are
  * dropped (each chain script is expanded at most once per call) so a
- * malformed package.json can never overflow the stack — the guard must
- * degrade to warnings, not crash (plan §4).
+ * malformed package.json can never overflow the stack - the guard must
+ * degrade to warnings, not crash.
  *
  * @param {Record<string, string | undefined>} scripts - package.json scripts
  * @param {string} name - chain script name to expand

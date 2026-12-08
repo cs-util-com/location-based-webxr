@@ -144,6 +144,7 @@ import {
   type RefPointEntry,
 } from '../state/ref-points-slice';
 import { gpsToH3 } from 'gps-plus-slam-app-framework/geo/h3-proximity';
+import { originReset } from 'gps-plus-slam-app-framework/state';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -235,9 +236,8 @@ function createMockStore(
     dispatch: vi
       .fn()
       .mockImplementation((action: { type: string; payload?: unknown }) => {
-        if (action.type.startsWith('refPoints/')) {
-          refPointsState = refPointsReducer(refPointsState, action);
-        }
+        // Every action reaches the slice: it counts the frame moves too.
+        refPointsState = refPointsReducer(refPointsState, action);
         return action;
       }),
     replaceReducer: vi.fn(),
@@ -844,6 +844,70 @@ describe('handleMarkRefPoint — full flow', () => {
     expect(mark.id).toMatch(/^[0-9a-f]{15}$/);
     expect(mark.odomPosition).toEqual([1, 2, 3]);
     expect(mark.odomRotation).toEqual([0, 0, 0, 1]);
+  });
+
+  // Why: a drift correction places a marked point by the time its AR pose
+  // was read. The pose is read before the picker opens, and the user may
+  // type the name for many seconds: a time taken after the picker closes
+  // would map that pose by a later part of the corrected path, possibly
+  // past the next correction node, and put the point off its real place.
+  it("A reference point whose picker resolves after the next correction node gets the pose read's time.", async () => {
+    mockGetCurrentArPose.mockReturnValue({
+      ...mockArPose,
+      capturedAt: 1_700_000_015_000,
+    });
+    vi.useFakeTimers({ now: 1_700_000_015_020, toFake: ['Date'] });
+    try {
+      mockShowRefPointPicker.mockImplementation(() => {
+        // The user types for 25 s; a correction node at +20 s lies between.
+        vi.setSystemTime(1_700_000_040_000);
+        return Promise.resolve({ id: 'bench', isNew: true });
+      });
+      await handlers.handleMarkRefPoint();
+    } finally {
+      vi.useRealTimers();
+      mockShowRefPointPicker.mockReset();
+    }
+    const entry = mockStore.getState().refPoints.entries.at(-1);
+    expect(entry?.capturedAt).toBe(1_700_000_015_000);
+  });
+
+  // Why: the pose is read before the picker opens. An origin reset (or a
+  // tracking restart) while the user types the name moves the odometry
+  // frame; stamped with the frame at dispatch, the old pose would be placed
+  // by the new frame's alignment, off the marked spot. It must keep the
+  // frame it was read in, so it shows at its recorded snapshot.
+  it('a frame move while the picker is open leaves the mark on the frame of its pose', async () => {
+    mockShowRefPointPicker.mockImplementation(() => {
+      mockStore.dispatch(originReset(null));
+      return Promise.resolve({ id: 'bench', isNew: true });
+    });
+    try {
+      await handlers.handleMarkRefPoint();
+    } finally {
+      mockShowRefPointPicker.mockReset();
+    }
+    const state = mockStore.getState();
+    expect(state.refPoints.frameMoves).toBe(1);
+    expect(state.refPoints.entries.at(-1)?.frame).toBe(0);
+  });
+
+  // Why: a pose without the XR frame time (a session from before the field,
+  // a test double) still gets a time from before the picker, never after.
+  it('dates a pose without its frame time before the picker opens', async () => {
+    vi.useFakeTimers({ now: 1_700_000_015_020, toFake: ['Date'] });
+    try {
+      mockShowRefPointPicker.mockImplementation(() => {
+        vi.setSystemTime(1_700_000_040_000);
+        return Promise.resolve({ id: 'bench', isNew: true });
+      });
+      await handlers.handleMarkRefPoint();
+    } finally {
+      vi.useRealTimers();
+      mockShowRefPointPicker.mockReset();
+    }
+    const entry = mockStore.getState().refPoints.entries.at(-1);
+    expect(entry?.capturedAt).toBe(1_700_000_015_020);
   });
 
   // Why: The status bar must show the marked ref point's ID.

@@ -56,7 +56,8 @@ export interface StoreSubscriberDeps {
       accuracy?: {
         horizontal?: number | undefined;
         vertical?: number | undefined;
-      }
+      },
+      capturedAt?: number
     ) => void;
     addAlignmentSnapshot: (nuePosition: Vector3) => void;
   };
@@ -343,10 +344,13 @@ export function wireStoreSubscribers(
                   vertical: gpsPoint.altitudeAccuracy,
                 }
               : undefined;
+            // The pose's own read time dates the cyan marker for a drift
+            // correction, as the library maps the pair; else the fix time.
             deps.gpsEventVisualizer.addGpsEvent(
               gpsPoint.coordinates,
               odomPos,
-              accuracy
+              accuracy,
+              gpsPoint.odomCapturedAt ?? gpsPoint.timestamp
             );
             deps.onNewGpsPosition?.(gpsPoint.coordinates);
             deps.onNewGpsLatLng?.(gpsPoint.latitude, gpsPoint.longitude);

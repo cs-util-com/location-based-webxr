@@ -460,10 +460,10 @@ describe('resolveGateMode', () => {
   });
 });
 
-// WHY (globe plan 2026-09-26-0539 §8, the new-package checklist): a package
-// added to pnpm-workspace.yaml but not to projects.mjs has no gate at all,
-// and one missing from the root chain is skipped by the full cascade and by
-// CI. Adding GpsPlusSlamJs_Globe was the occasion; the rule holds for all.
+// Why: a package added to pnpm-workspace.yaml but not to projects.mjs has no
+// gate at all, and one missing from the root chain is skipped by the full
+// cascade and by CI. Adding GpsPlusSlamJs_Globe was the occasion; the rule
+// holds for all.
 describe('every workspace package is gated', () => {
   const workspace = readFileSync(
     path.join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'),
@@ -494,14 +494,14 @@ describe('every workspace package is gated', () => {
   );
 });
 
-// Why this test matters (gate-speed plan 2026-10-04, G4 / TS-2): coverage
-// cost 29 % of the framework's unit stage (106.4 / 103.9 s with it, 74.2 /
-// 74.8 s without, two quiet runs each at 4 workers), against a 15 % bar set
-// before measuring. So the PER-COMMIT gate (GATE_SKIP_BROWSER_STAGES set)
-// runs it without coverage, while CI, the milestone run and every recorded
-// timing run keep the canonical command. The framework has no coverage
-// thresholds; the Recorder has (87/75/87/88), so it must keep coverage on
-// every run, and that is pinned here too.
+// Why this test matters: coverage cost 29 % of the framework's unit stage
+// (106.4 / 103.9 s with it, 74.2 / 74.8 s without, two quiet runs each at 4
+// workers), against a 15 % bar set before measuring. So the PER-COMMIT gate
+// (GATE_SKIP_BROWSER_STAGES set) runs it without coverage, while CI, a
+// `test:changed` run without the skip switch, and every recorded timing run
+// keep the canonical command. The framework has no coverage thresholds; the
+// Recorder has (87/75/87/88), so it must keep coverage on every run, and
+// that is pinned here too.
 describe('gateBaseCommand (fast per-commit command)', () => {
   const framework = getStage(getProject('GpsPlusSlamJs_AppFramework'), 'test:unit');
   const recorder = getStage(getProject('GpsPlusSlamJs_RecorderApp'), 'test:unit');
@@ -536,8 +536,8 @@ describe('gateBaseCommand (fast per-commit command)', () => {
 // Why this test matters: in the per-commit fast gate a CHANGED package's
 // unit stage runs only the tests related to the change (the related-unit
 // wrapper). That trade is only acceptable because every other run stays
-// whole: a dependent (no ref), the milestone run and a package's own
-// `pnpm test` (no skip switch) and CI (the GitHub runner). Each of those
+// whole: a dependent (no ref), a `test:changed` run without the skip switch,
+// a package's own `pnpm test` and CI (the GitHub runner). Each of those
 // must get the canonical command, byte for byte.
 describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
   const FAST = { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: 'HEAD' };
@@ -562,7 +562,7 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
     expect(gateBaseCommand(stage, { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: '' })).not.toContain(
       RELATED_UNIT_SCRIPT
     );
-    // The milestone run and a package's own gate: no skip switch.
+    // A `test:changed` run without the skip switch and a package's own gate.
     expect(gateBaseCommand(stage, { [UNIT_RELATED_ENV]: 'HEAD' })).toBe(stage.command);
     // CI.
     expect(gateBaseCommand(stage, { ...FAST, GITHUB_ACTIONS: 'true' })).not.toContain(
@@ -589,11 +589,11 @@ describe('gateBaseCommand (related unit tests in the fast gate only)', () => {
 
 // Why this test matters: in the per-commit fast gate a package's format
 // stage checks only the changed files (changed-files-stage.mjs), and the
-// package-wide run moves to the milestone run, a package's own gate and CI.
-// If the wrapper leaked into those, a package-wide check would silently
-// shrink to the changed files there too. Lint is never narrowed: its typed
+// package-wide run moves to a `test:changed` run without the skip switch, a
+// package's own gate, and CI. If the wrapper leaked into those, a
+// package-wide check would silently shrink to the changed files there too. Lint is never narrowed: its typed
 // rules read across files and its --max-warnings budgets are package-wide,
-// and a dependent's diff narrowed its lint to no file at all (r1125 review).
+// and a dependent's diff narrowed its lint to no file at all.
 describe('gateBaseCommand (format on the changed files in the fast gate only)', () => {
   const FAST = { [SKIP_BROWSER_ENV]: '1', [UNIT_RELATED_ENV]: 'HEAD' };
   const stages = PROJECTS.flatMap((project) =>
@@ -676,7 +676,7 @@ describe('format stages check on the GitHub runner and write everywhere else', (
   });
 });
 
-// Why this test matters (gate-speed plan 2026-10-04, G5): Prettier's cache
+// Why this test matters: Prettier's cache
 // skips files whose content it has already formatted. `content` keys it on a
 // hash of the file, never on mtimes (which every checkout and format run
 // rewrites), so a cached run formats exactly what an uncached run would.
@@ -707,7 +707,7 @@ describe('format stages use Prettier\'s content cache', () => {
   });
 });
 
-describe('the format stage sees every page of a package (Tour Viewer follow-up F18)', () => {
+describe('the format stage sees every page of a package', () => {
   // Why this test matters: the shared app format command named
   // `index.html` alone, so a second page (`edit.html`, the RecorderApp's
   // test pages) drifted out of style while the gate stayed green - the

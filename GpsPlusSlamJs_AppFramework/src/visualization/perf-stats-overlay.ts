@@ -56,6 +56,12 @@ export interface PerfStatsOverlayHandle {
   readonly panelCount: number;
   /** Advance all panels one frame. No-op after `dispose`. */
   update(): void;
+  /**
+   * Show one text line under the panels (a feature's live figure read next
+   * to the framerate), replace its text, or remove it with `null`. No-op
+   * after `dispose`.
+   */
+  setLine(text: string | null): void;
   /** Remove the overlay from the DOM. Idempotent. */
   dispose(): void;
 }
@@ -100,7 +106,7 @@ export function createPerfStatsOverlay(
   // Top-right corner; read-only instrument (never intercept pointers). Fixed so
   // it stays put over both a desktop scene and the AR dom-overlay layer.
   container.style.cssText =
-    'position:fixed;top:0;right:0;z-index:90;display:flex;pointer-events:none;';
+    'position:fixed;top:0;right:0;z-index:90;display:flex;flex-wrap:wrap;pointer-events:none;';
 
   const instances: PerfStatsInstance[] = [];
   for (const id of panels) {
@@ -115,6 +121,7 @@ export function createPerfStatsOverlay(
   parent.appendChild(container);
 
   let disposed = false;
+  let line: HTMLElement | null = null;
   return {
     dom: container,
     panelCount: instances.length,
@@ -129,6 +136,22 @@ export function createPerfStatsOverlay(
           // Swallow — a broken panel simply stops advancing.
         }
       }
+    },
+    setLine(text: string | null): void {
+      if (disposed) return;
+      if (text === null) {
+        line?.remove();
+        line = null;
+        return;
+      }
+      if (line === null) {
+        line = createContainer();
+        // Full row width, so the flex row wraps it below the panels.
+        line.style.cssText =
+          'flex-basis:100%;font:11px monospace;color:#0f0;background:rgba(0,0,0,0.7);padding:1px 4px;';
+        container.appendChild(line);
+      }
+      line.textContent = text;
     },
     dispose(): void {
       if (disposed) return;

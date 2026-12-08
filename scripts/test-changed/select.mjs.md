@@ -13,7 +13,7 @@
   `isPackageDocMarkdown(path)` (a normalized path inside a package) is the
   doc-markdown rule itself, exported so the Tour Viewer's e2e plan
   (`playwright-tests/e2e-plan.js`) skips exactly the markdown this gate skips.
-- Invariants & assumptions (speedup plan Phase B.2 guard rails — load-bearing):
+- Invariants & assumptions (load-bearing guard rails):
   - Any path outside a known package dir ⇒ `mode: 'all'` (root configs are
     outside pnpm's dependency graph), except the narrowed root classes in
     the table below.
@@ -34,7 +34,7 @@
 
 ## `gateCommands(names, { skipBrowserEnv, rootChecks, docOnlyNames, ref, relatedUnitEnv, dependentTrimEnv, dependents })`
 
-The command SPLIT, kept pure so DEC-G2 is testable. Emits, in order:
+The command SPLIT, kept pure so the dependent browser-skip rule is testable. Emits, in order:
 
 1. `FRAMEWORK_BUILD_IF_STALE`, whenever any package gate or root check
    runs: the framework's `dist` is built unless it is already newer than
@@ -42,8 +42,7 @@ The command SPLIT, kept pure so DEC-G2 is testable. Emits, in order:
    apps resolve the framework through `dist` and their own
    `build:framework` stage comes after `typecheck` and `test:unit`, so
    without it a dependent checked itself against a stale `dist` on a
-   framework change (stale-dist follow-up 2026-09-28-1910, option 1;
-   gate-speed plan G2). Not narrowed to selections containing a framework
+   framework change. Not narrowed to selections containing a framework
    consumer: a fresh dist costs one mtime walk, and the selections it could
    skip are rare. FIRST, before the repo-config tests, because one of them
    (`framework-dts-portability.test.js`) reads `dist` when present;
@@ -109,7 +108,7 @@ merge-base with the first of `MAIN_LINES` (`origin2/main`, `origin/main`, `main`
 name only uncommitted specs); `null` when none is found, which the run
 says in its log.
 
-## The served-by edges (globe plan 2026-09-26-0539 §8, W7 M0; globe editor plan GV5)
+## The served-by edges
 
 `SERVED_BY` maps a package whose only browser check is another package's
 browser suite to that package; a change in the first selects the second as
@@ -120,11 +119,11 @@ a changed package, in full.
   `GpsPlusSlamJs_Globe` therefore also selects
   `GpsPlusSlamJs_DesignSystem`, in full: its globe lab smoke is the globe's
   only browser check. The framework and OsmDemo are served too but are
-  deliberately NOT listed: that would put the design system's ~11 min e2e
-  on every framework commit, an owner decision filed with the W7 M0 record.
+  deliberately NOT listed because that would put the design system's ~11 min
+  e2e on every framework commit.
 - The Tour Viewer DEPENDS on `GpsPlusSlamJs_EditorKit`, so pnpm selects it
-  on a kit change, but only as a dependent, without its browser stages
-  (DEC-G2). Its editor e2e is the kit's only browser check, so a kit change
+  on a kit change, but only as a dependent, without its browser stages.
+  Its editor e2e is the kit's only browser check, so a kit change
   selects `GpsPlusSlamJs_TourViewer` in full.
 
 An edge whose second package is not a workspace package adds nothing.
