@@ -24,10 +24,8 @@ import {
   drawRefPointMarkers,
   type RefPointMarkerInput,
 } from './draw-ref-point-markers';
-import {
-  selectRefPointEntries,
-  type RefPointEntry,
-} from '../state/ref-points-slice';
+import type { RefPointEntry } from '../state/ref-points-slice';
+import { selectRefPointDisplayEntries } from '../state/ref-point-display';
 import type { RecorderStore } from '../state/recorder-store';
 
 /**
@@ -105,7 +103,8 @@ export function wireRefPointMapMarkers(
 
   const render = (): void => {
     removeLayers();
-    const entries = selectRefPointEntries(store.getState().refPoints);
+    // As shown: a live mark follows the alignment and the drift correction.
+    const entries = selectRefPointDisplayEntries(store.getState());
     const startTime = options.getStartTime();
     const map = options.getMap();
     if (!map) {
@@ -131,7 +130,7 @@ export function wireRefPointMapMarkers(
   render();
 
   const unsubscribeStore = store.subscribe(() => {
-    const entries = selectRefPointEntries(store.getState().refPoints);
+    const entries = selectRefPointDisplayEntries(store.getState());
     const startTime = options.getStartTime();
     if (entries !== renderedEntries || startTime !== renderedStartTime) {
       render();

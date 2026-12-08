@@ -17,8 +17,8 @@ collapses the two.
 
 | Symbol                                           | Kind     | Description                                                                                                                                                               |
 | ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RefPointEntry`                                  | type     | One entry: `{ id, timestamp, name?, rawGpsPoint, gpsPoint? }`.                                                                                                            |
-| `RefPointsState`                                 | type     | `{ entries: RefPointEntry[] }`.                                                                                                                                           |
+| `RefPointEntry`                                  | type     | One entry: `{ id, timestamp, name?, rawGpsPoint, gpsPoint?, position?, rotation?, capturedAt?, frame? }`.                                                                 |
+| `RefPointsState`                                 | type     | `{ entries: RefPointEntry[], frameMoves? }`.                                                                                                                              |
 | `refPointsReducer`                               | reducer  | Mounted at `state.refPoints`.                                                                                                                                             |
 | `addRefPointEntry(entry)`                        | action   | Appends a single entry.                                                                                                                                                   |
 | `setImportedRefPointEntries(entries)`            | action   | Replaces the array wholesale (sidecar startup fast-path).                                                                                                                 |
@@ -41,12 +41,28 @@ collapses the two.
   full state-side `GpsPoint`.
 - Reducers never mutate entries in-place; they only push or replace the
   array.
+- **Pose time and frame of a live mark.** `capturedAt` is the XR frame
+  time of the pose read (`position`, raw WebXR), taken before the picker
+  is awaited, so it can be seconds before `timestamp`. `frameMoves` counts
+  the odometry frame moves seen so far (the framework's
+  `isOdometryFrameMoveType`: a new segment or an origin reset), and
+  `addRefPointEntry` stamps the count in force on the entry as `frame`.
+  The reducer stamps it, not the action, so a replay of the action log
+  gives the same `frame` and the action format stays as it was. A pose
+  whose `frame` differs from `frameMoves` belongs to an odometry frame
+  that no longer exists (`ref-point-display.ts`).
+- The slice never feeds the alignment: the library's reducers do not
+  read it, so reference points stay ground truth to check against.
 
 ## Tests
 
 - [ref-points-slice.test.ts](ref-points-slice.test.ts) — reducer
   cases (`addRefPointEntry`, `setImportedRefPointEntries`,
-  `resetRefPoints`) and action-type namespace assertions.
+  `resetRefPoints`), the `frame` stamp counting the frame moves seen
+  before an entry, and action-type namespace assertions.
+- [ref-point-display.test.ts](ref-point-display.test.ts): the `frame`
+  stamp seen through the display place (a mark before an origin reset
+  shows its snapshot).
 - [ref-points-selectors.test.ts](ref-points-selectors.test.ts) —
   `selectRefPointEntries` (incl. stable empty sentinel),
   `selectKnownAnchorsByCell` (grouping, first-non-null name, lat/lon

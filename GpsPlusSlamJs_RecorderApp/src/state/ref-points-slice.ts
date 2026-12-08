@@ -22,6 +22,7 @@ import { createSelector, createSlice } from '@reduxjs/toolkit';
 import type { RawGpsPoint } from 'gps-plus-slam-app-framework/state';
 import type { Vector3, Quaternion } from 'gps-plus-slam-app-framework/core';
 import { type KnownGeoAnchor } from 'gps-plus-slam-app-framework/geo/h3-proximity';
+import { isOdometryFrameMoveType } from 'gps-plus-slam-app-framework/state/odometry-frame-slice';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,6 +33,14 @@ export interface RefPointEntry {
   id: string;
   /** Epoch ms when this entry was created or observed. */
   timestamp: number;
+  /**
+   * When the AR pose of a live mark was read (capture clock, epoch ms, the
+   * XR frame's time), taken before the name picker is awaited. A drift
+   * correction places the point by this time (`ref-point-display.ts`).
+   * Absent for imported entries and for marks recorded before it landed;
+   * `timestamp` stands in then.
+   */
+  capturedAt?: number;
   /** Human-readable label, propagated from imported list (when present). */
   name?: string;
   /** Raw GPS sample at mark-time. Always present. */
@@ -61,10 +70,23 @@ export interface RefPointEntry {
    * time landed in Step 1 of the slice-collapse plan.
    */
   gpsPoint?: RawGpsPoint;
+  /**
+   * The odometry frame the pose belongs to: the slice's `frameMoves` when
+   * the entry was added. Set by the reducer, never by the action, so a
+   * replay stamps it the same way. A pose from an earlier frame cannot be
+   * placed by the current alignment (`ref-point-display.ts`).
+   */
+  frame?: number;
 }
 
 export interface RefPointsState {
   entries: RefPointEntry[];
+  /**
+   * Odometry frame moves seen (`isOdometryFrameMoveType`: a tracking
+   * restart, a loop closure, a relocalization, a reference-space reset).
+   * Absent means 0.
+   */
+  frameMoves?: number;
 }
 
 const initialState: RefPointsState = {
@@ -84,7 +106,10 @@ const refPointsSlice = createSlice({
       // Immer's `Draft` widens to mutable tuples; assert to the draft's
       // element type to bridge that variance without pulling in `immer`
       // (not a direct dependency here).
-      state.entries.push(action.payload as (typeof state.entries)[number]);
+      state.entries.push({
+        ...action.payload,
+        frame: state.frameMoves ?? 0,
+      } as (typeof state.entries)[number]);
     },
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {
       state.entries = action.payload as typeof state.entries;
@@ -92,6 +117,14 @@ const refPointsSlice = createSlice({
     resetRefPoints() {
       return initialState;
     },
+  },
+  extraReducers: (builder) => {
+    builder.addMatcher(
+      (action: { type: string }) => isOdometryFrameMoveType(action.type),
+      (state) => {
+        state.frameMoves = (state.frameMoves ?? 0) + 1;
+      }
+    );
   },
 });
 

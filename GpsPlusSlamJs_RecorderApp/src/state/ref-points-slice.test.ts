@@ -57,7 +57,21 @@ describe('refPoints slice — reducer', () => {
   it('addRefPointEntry appends a single entry', () => {
     const state = refPointsReducer(undefined, addRefPointEntry(baseEntry));
     expect(state.entries).toHaveLength(1);
-    expect(state.entries[0]).toEqual(baseEntry);
+    // Stamped with the odometry frame in force (none moved yet).
+    expect(state.entries[0]).toEqual({ ...baseEntry, frame: 0 });
+  });
+
+  // Why: a mark's raw AR pose only means something in the odometry frame it
+  // was read in; after a frame move the display must fall back to the
+  // recorded place. The reducer stamps the frame, so a replay of the same
+  // actions stamps the same frames.
+  it('addRefPointEntry stamps the count of frame moves seen before it', () => {
+    let state = refPointsReducer(undefined, addRefPointEntry(baseEntry));
+    state = refPointsReducer(state, { type: 'tracking/originReset' });
+    state = refPointsReducer(state, { type: 'unrelated/tick' });
+    state = refPointsReducer(state, addRefPointEntry(baseEntry));
+    expect(state.frameMoves).toBe(1);
+    expect(state.entries.map((e) => e.frame)).toEqual([0, 1]);
   });
 
   it('addRefPointEntry preserves insertion order for multiple entries with the same id', () => {

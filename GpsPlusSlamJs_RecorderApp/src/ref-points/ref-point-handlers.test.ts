@@ -857,6 +857,50 @@ describe('handleMarkRefPoint — full flow', () => {
     expect(mark.odomRotation).toEqual([0, 0, 0, 1]);
   });
 
+  // Why: a drift correction places a marked point by the time its AR pose
+  // was read. The pose is read before the picker opens, and the user may
+  // type the name for many seconds: a time taken after the picker closes
+  // would map that pose by a later part of the corrected path, possibly
+  // past the next correction node, and put the point off its real place.
+  it("A reference point whose picker resolves after the next correction node gets the pose read's time.", async () => {
+    mockGetCurrentArPose.mockReturnValue({
+      ...mockArPose,
+      capturedAt: 1_700_000_015_000,
+    });
+    vi.useFakeTimers({ now: 1_700_000_015_020, toFake: ['Date'] });
+    try {
+      mockShowRefPointPicker.mockImplementation(() => {
+        // The user types for 25 s; a correction node at +20 s lies between.
+        vi.setSystemTime(1_700_000_040_000);
+        return Promise.resolve({ id: 'bench', isNew: true });
+      });
+      await handlers.handleMarkRefPoint();
+    } finally {
+      vi.useRealTimers();
+      mockShowRefPointPicker.mockReset();
+    }
+    const entry = mockStore.getState().refPoints.entries.at(-1);
+    expect(entry?.capturedAt).toBe(1_700_000_015_000);
+  });
+
+  // Why: a pose without the XR frame time (a session from before the field,
+  // a test double) still gets a time from before the picker, never after.
+  it('dates a pose without its frame time before the picker opens', async () => {
+    vi.useFakeTimers({ now: 1_700_000_015_020, toFake: ['Date'] });
+    try {
+      mockShowRefPointPicker.mockImplementation(() => {
+        vi.setSystemTime(1_700_000_040_000);
+        return Promise.resolve({ id: 'bench', isNew: true });
+      });
+      await handlers.handleMarkRefPoint();
+    } finally {
+      vi.useRealTimers();
+      mockShowRefPointPicker.mockReset();
+    }
+    const entry = mockStore.getState().refPoints.entries.at(-1);
+    expect(entry?.capturedAt).toBe(1_700_000_015_020);
+  });
+
   // Why: The status bar must show the marked ref point's ID.
   it('should update status with marked ref point', async () => {
     await handlers.handleMarkRefPoint();

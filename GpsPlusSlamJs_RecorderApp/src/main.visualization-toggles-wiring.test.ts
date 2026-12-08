@@ -130,6 +130,31 @@ const {
   };
 });
 
+const { mockWireRevisitStatsRow, mockStopRevisitStatsRow } = vi.hoisted(() => {
+  const mockStopRevisitStatsRow = vi.fn();
+  return {
+    mockStopRevisitStatsRow,
+    mockWireRevisitStatsRow: vi.fn<
+      (store: unknown, overlay: unknown) => () => void
+    >(() => mockStopRevisitStatsRow),
+  };
+});
+vi.mock('./ar/revisit-stats-row', () => ({
+  wireRevisitStatsRow: mockWireRevisitStatsRow,
+}));
+// The revisit correction's own wiring starts a worker; only its routing
+// matters here.
+vi.mock('./ar/wire-revisit-correction', () => ({
+  wireRevisitCorrection: vi.fn(() => ({
+    onPlaced: undefined,
+    onCapture: vi.fn(),
+    onDepth: vi.fn(),
+    logText: vi.fn(() => ''),
+    startRecording: vi.fn(() => null),
+    dispose: vi.fn(),
+  })),
+}));
+
 const { mockGetArWorldGroup, mockGetScene, mockGetCamera } = vi.hoisted(() => {
   const mockArWorldGroup = { name: 'ar-world' };
   const mockScene = { name: 'scene' };
@@ -598,6 +623,30 @@ describe('Visualization overlay toggles in live AR (Finding B)', () => {
       expect(mockCreateStatsOverlay).toHaveBeenCalledWith(
         document.getElementById('app')
       );
+    });
+
+    // Why: the revisit row is read in the field next to the framerate; it
+    // must appear with the stats overlay and the revisit correction both on,
+    // never without either, and stop with the AR session.
+    it('adds the revisit row only with the revisit correction on, and stops it on re-enter', async () => {
+      mockRecordingOptions.visualization.statsOverlay = true;
+      await handleEnterARForTesting();
+      expect(mockWireRevisitStatsRow).not.toHaveBeenCalled();
+
+      mockRecordingOptions.revisitCorrection.enabled = true;
+      try {
+        await handleEnterARForTesting();
+        expect(mockWireRevisitStatsRow).toHaveBeenCalledTimes(1);
+        expect(mockWireRevisitStatsRow.mock.calls[0]?.[1]).toBe(
+          mockStatsOverlayInstance
+        );
+        mockRecordingOptions.visualization.statsOverlay = false;
+        await handleEnterARForTesting();
+        expect(mockStopRevisitStatsRow).toHaveBeenCalledTimes(1);
+        expect(mockWireRevisitStatsRow).toHaveBeenCalledTimes(1);
+      } finally {
+        mockRecordingOptions.revisitCorrection.enabled = false;
+      }
     });
 
     it('disposes a previous cycle overlay on re-enter so panels never stack', async () => {
