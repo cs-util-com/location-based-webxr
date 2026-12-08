@@ -132,15 +132,13 @@ export function wireOccupancyStack({
         ? CAMERA_MOVE_EPSILON_CELLS * occupancy.cellSizeM
         : undefined,
       // Tie the cube-refresh throttle to the depth-sample cadence so a
-      // faster `depth.intervalMs` is not capped at a hardcoded 1 Hz
-      // (2026-06-22 cube cadence/locality plan §2).
+      // faster `depth.intervalMs` is not capped at a hardcoded 1 Hz.
       refreshIntervalMs: depthIntervalMs,
       onError: (err) => {
         log.warn(`Occupancy grid update failed${suffix}`, err);
       },
-      // Cells-over-time telemetry (Step 0 of the 2026-07-03 long-session fps
-      // plan): one line per ~30 s so a log export correlates grid growth
-      // with the stats overlay's fps trend.
+      // Cells-over-time telemetry: one line per ~30 s so a log export
+      // correlates grid growth with the stats overlay's fps trend.
       onGridSize: (cells) => {
         log.info(`[OccupancyGrid] ${cells} cells`);
       },

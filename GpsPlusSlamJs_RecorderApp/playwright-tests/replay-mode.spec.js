@@ -13,8 +13,6 @@ import { test, expect } from './e2e-test.js';
  *   replay setup UI shown → correct elements visible/hidden.
  * - The replay mode is specifically designed for desktop browsers, so it MUST
  *   work in Playwright's Chromium without any WebXR faking.
- *
- * @see docs/2026-02-19-replay-mode.md Issue 1, Risk R10
  */
 
 test.describe('Replay Mode — Desktop Browser', () => {

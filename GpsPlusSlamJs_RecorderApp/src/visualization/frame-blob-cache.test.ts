@@ -1,14 +1,11 @@
 /**
- * Tests for {@link FrameBlobCache} — Step 7 of the 2026-05-27
- * slice-collapse plan (LRU + memory cap on the live frame-blob cache).
+ * Tests for {@link FrameBlobCache} (LRU + memory cap on the live frame-blob
+ * cache).
  *
- * Why this matters: before this cache existed, `main.ts` held captured
- * frame blobs in a plain `Map` that was only ever emptied on
- * `resetMainState`. The multi-hour outdoor sessions the project targets
- * would accumulate every JPEG in RAM (review §E). These tests pin the
- * eviction contract that bounds memory growth, plus the cache-key
- * round-trip contract the review §E asked for (set → get resolves the
- * same blob).
+ * Why this matters: holding captured frame blobs in an unbounded `Map`
+ * accumulates every JPEG in RAM during multi-hour outdoor sessions. These
+ * tests pin the eviction contract that bounds memory growth and the cache-key
+ * round-trip contract (set -> get resolves the same blob).
  */
 
 import { describe, expect, it } from 'vitest';

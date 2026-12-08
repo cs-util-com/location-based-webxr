@@ -60,11 +60,11 @@ accumulator, alignmentFor }`.
   reaches 40 m, so it gets the alignment at save, which is the start-at-code
   fix (72 degrees heading p50 through the sighting's own immature snapshot,
   about 4 through the walked one).
-- **A segment that closes freezes its waiting codes** (milestone review M1,
-  2026-10-02). Without that, a code scanned as the recording started and
-  followed by a tracking restart fell back to its own newest snapshot - the
-  immature one, with the arbitrary yaw the start-at-code fix removed. A code
-  that matured before the restart keeps its mature alignment.
+- **A segment that closes freezes its waiting codes.** Without that, a code
+  scanned as the recording started and followed by a tracking restart fell back
+  to its own newest snapshot - the immature one, with the arbitrary yaw the
+  start-at-code fix removed. A code that matured before the restart keeps its
+  mature alignment.
 - **The snapshots are memory-only. They are never dispatched or persisted.**
   The recorder records RAW observations so a future algorithm can be
   re-tested against old recordings (decision D-A), and an alignment matrix

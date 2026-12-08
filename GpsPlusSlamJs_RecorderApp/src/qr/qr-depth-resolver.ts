@@ -20,8 +20,8 @@
  *
  * **Clock domain (load-bearing):** depth timestamps are EPOCH ms
  * (`DepthSample.timestamp = performance.timeOrigin + frameTs`, `ar/depth-sampler.ts`),
- * and QR detections MUST carry the same epoch clock - since QR perf plan M4 the
- * frame's capture time, `performance.timeOrigin + xrTime` (plan open topic A). The lookup is a pure numeric `≤` over those stamps; if the QR
+ * and QR detections MUST carry the same epoch clock (the frame's capture time,
+ * `performance.timeOrigin + xrTime`). The lookup is a pure numeric `≤` over those stamps; if the QR
  * producer used relative `performance.now()` instead, every join would silently miss.
  *
  * @see gps-plus-slam-app-framework/ar/qr/qr-derived-pose — the consumer of `resolveDepthAt`.
@@ -70,9 +70,9 @@ export function createQrDepthResolver(options?: {
   const maxSamples = options?.maxSamples ?? DEFAULT_QR_DEPTH_HISTORY;
   const samples: DepthSample[] = [];
   let last: DepthSample | null = null;
-  // F-9 (2026-07-10 quality review): the same depth sample is typically
-  // resolved 4–8× per sample per marker; rebuilding the context each time
-  // was redundant. Memo keyed on the resolved sample's identity.
+  // The same depth sample is typically resolved 4-8x per sample per marker, so
+  // memoize the context by the resolved sample's identity instead of rebuilding
+  // it each time.
   let lastResolvedSample: DepthSample | null = null;
   let lastContext: QrSizeDepthContext | null = null;
 

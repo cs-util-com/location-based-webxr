@@ -8,10 +8,14 @@
  * The visualizer's `syncRefPoints` method now consumes `RefPointEntry`
  * directly and renders all entries uniformly, animating newly-inserted
  * ids via an id-based diff.
+ *
+ * The entries are read as shown (`selectRefPointDisplayEntries`): a live
+ * mark sits at the current alignment times its corrected AR pose, so a new
+ * alignment or drift correction re-syncs the spheres with the same entries.
  */
 
 import type { RecorderStore } from './recorder-store';
-import { selectRefPointEntries } from './ref-points-slice';
+import { selectRefPointDisplayEntries } from './ref-point-display';
 import { selectZeroReference } from 'gps-plus-slam-app-framework/state';
 import type { RefPointVisualizer } from '../visualization/ref-point-visualizer';
 
@@ -48,7 +52,7 @@ export function wireRefPointSubscribers(
   let lastZero = selectZeroReference(store.getState());
   if (lastZero) visualizer.setZeroRef(lastZero);
 
-  let last = selectRefPointEntries(store.getState().refPoints);
+  let last = selectRefPointDisplayEntries(store.getState());
   // Initial sync on attach so any already-present entries (e.g. imported
   // via the OPFS sidecar fast-path before the subscriber attached) render
   // immediately.
@@ -66,7 +70,7 @@ export function wireRefPointSubscribers(
       if (zero) visualizer.setZeroRef(zero);
     }
 
-    const next = selectRefPointEntries(state.refPoints);
+    const next = selectRefPointDisplayEntries(state);
     if (next === last) return;
     last = next;
     visualizer.syncRefPoints(next);

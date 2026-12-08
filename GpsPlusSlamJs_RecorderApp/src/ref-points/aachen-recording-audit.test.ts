@@ -144,7 +144,7 @@ let eveningRefPoints: (RecordedAction & { payload: MarkRefPointPayload })[];
 /** Whether real recording files are available (skips tests gracefully on CI). */
 let dataAvailable = false;
 
-describe('Aachen 2026-04-09 Recording Audit', () => {
+describe('Morning and evening recording audit', () => {
   beforeAll(async () => {
     // Skip if recordings not available (CI, other dev machines)
     if (!fs.existsSync(MORNING_ZIP) || !fs.existsSync(EVENING_ZIP)) {
@@ -291,7 +291,7 @@ describe('Aachen 2026-04-09 Recording Audit', () => {
      * Why: The evening session has 4 markReferencePoint actions but only 3
      * actual physical locations. ID `8b1fa0a31689fff` appears twice (actions
      * 288 and 290, ~1.5 s apart). The user likely tapped the button twice
-     * because the cryptic H3 label gave no feedback that marking succeeded.
+     * because the cryptic H3 label gave no confirmation that marking succeeded.
      *
      * This test documents the duplication. Whether it's treated as a bug or
      * "working as designed" depends on product decisions, but it shows that

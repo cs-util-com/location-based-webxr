@@ -14,6 +14,7 @@ Wraps mrdoob's Stats.js (bundled with three as `three/addons/libs/stats.module.j
 - `PerfStatsOverlayHandle`
   - `dom: HTMLElement` — the mounted container (flex row, top-right, class `perf-stats-overlay`, `pointer-events: none`).
   - `panelCount: number` — 3, or 2 when `performance.memory` is unavailable (MB panel omitted).
+  - `setLine(text: string | null): void`: show one text line under the panels (a feature's live figure read next to the framerate; the RecorderApp's revisit row), replace its text, or remove it with `null`. The line is made by `createContainer` and spans the row (`flex-basis:100%`, the container wraps). No-op after dispose.
   - `update(): void` — advance all panels one frame; call once per rendered frame. No-op after dispose; a throwing panel is isolated (never breaks the render loop).
   - `dispose(): void` — remove the container. Idempotent.
 - `PerfStatsInstance` — the `{ dom, showPanel, update }` subset of Stats.js the overlay drives (the test-fake contract).
@@ -42,4 +43,4 @@ overlay.dispose();
 
 ## Tests
 
-`perf-stats-overlay.test.ts` (node env, via the injected `createContainer` seam) — panel composition (3 vs 2 without memory), side-by-side layout override, container class + pointer-events none, update fan-out, dispose idempotence + post-dispose no-op, per-panel throw isolation, invalid-parent rejection. Consumer wiring is asserted app-side: the recorder's `main.visualization-toggles-wiring.test.ts` (gating, dom-overlay root, dispose-on-reenter) and `replay-mode.test.ts` (replay mount + dispose); the PhysicsDemo drives it from its `main.ts` render loop.
+`perf-stats-overlay.test.ts` (node env, via the injected `createContainer` seam) — panel composition (3 vs 2 without memory), side-by-side layout override, container class + pointer-events none, update fan-out, dispose idempotence + post-dispose no-op, per-panel throw isolation, `setLine` show / update / remove / no-op after dispose, invalid-parent rejection. Consumer wiring is asserted app-side: the recorder's `main.visualization-toggles-wiring.test.ts` (gating, dom-overlay root, dispose-on-reenter) and `replay-mode.test.ts` (replay mount + dispose); the PhysicsDemo drives it from its `main.ts` render loop.

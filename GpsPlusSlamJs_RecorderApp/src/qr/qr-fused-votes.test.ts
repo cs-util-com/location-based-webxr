@@ -1,10 +1,9 @@
 /**
- * The recorder's level-mode votes on the fused QR pose (QR near-frontal pose
- * plan §71-§72, b6a).
+ * The recorder's level-mode votes on the fused QR pose.
  *
- * Why these tests matter: the recorder's votes rode each lock's single-frame
- * solve, which near head-on is several degrees off in tilt (plan §3), and
- * this alignment is what every OTHER code in the session is minted against.
+ * Why these tests matter: single-frame solves near head-on are several degrees
+ * off in tilt, and this alignment is what every OTHER code in the session is
+ * minted against.
  * The fused pose must be what votes, only once stable, at the level's
  * printed size (a wrong size moves a still code with the camera and reads
  * as motion), per detection (so a recording replays the same gate), and
@@ -198,8 +197,8 @@ describe('createQrFusedVotes', () => {
     }
   );
 
-  // Plan §72 #4: a 0.25 m code judged at the 0.16 m default moves with the
-  // walking camera and reads as motion; at its level size it is still.
+  // A 0.25 m code judged at the 0.16 m default moves with the walking camera
+  // and reads as motion; at its level size it is still.
   it("holds a walked-past code still at its level's size, and not at a wrong one", () => {
     for (const [sizeM, stable] of [
       [0.25, true],
@@ -235,8 +234,8 @@ describe('createQrFusedVotes', () => {
     expect(evaluated).toHaveLength(6);
   });
 
-  // Plan §72 #1: the level is fetched once per AR session, often before
-  // Start Recording; the trackers after its reset must still get its size.
+  // The level is fetched once per AR session, often before Start Recording;
+  // the trackers after its reset must still get its size.
   it('keeps the level sizes across a new recording and starts fresh trackers', () => {
     const w = walk({ sizeM: 0.25 });
     const { v } = votes(w);
@@ -280,7 +279,7 @@ describe('createQrFusedVotes', () => {
     expect(v.resolveStablePose('A')).not.toBeNull();
   });
 
-  // Plan §72 #6: the recorder's restart signal, not the demo's.
+  // Uses the recorder's tracking-restart signal, not the demo's.
   it('stops voting at a tracking restart until the code is seen again', () => {
     const w = walk();
     const { v } = votes(w);

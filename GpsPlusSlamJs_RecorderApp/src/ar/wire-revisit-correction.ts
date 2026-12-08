@@ -2,8 +2,9 @@
  * The RecorderApp's revisit correction for one live AR session: the
  * framework's revisit correction feed runs the library's worker on the
  * session's captures and render poses, records each correction into the
- * store, and the revisit correction registry re-places the frame tiles
- * placed before it.
+ * store, and the revisit correction registry re-places what `onPlaced` was
+ * handed before it: the frame tiles, the cyan GPS markers and the QR debug
+ * objects.
  *
  * Off by default (`revisitCorrection.enabled`, read once at Enter AR by the
  * caller). Off, or without a worker, nothing runs: no worker, no frame hook,

@@ -205,11 +205,10 @@ describe('wireOccupancyGridSubscribers', () => {
     dispose();
   });
 
-  it('re-refreshes a SETTLED grid when the camera moves beyond the epsilon (Step 2 revision-guard fix)', () => {
-    // Why this matters (2026-07-03 fps plan, Step 2 ⚠ revision-guard
-    // interaction): with camera-relative windows, the correct visible set
-    // changes when the CAMERA moves even if the grid didn't. Without this
-    // condition, walking back into settled geometry never re-windows — the
+  it('re-refreshes a SETTLED grid when the camera moves beyond the epsilon', () => {
+    // Why this matters: with camera-relative windows, the correct visible set
+    // changes when the CAMERA moves even if the grid did not. Without this
+    // condition, walking back into settled geometry never re-windows and the
     // occluder/cubes freeze on the old neighbourhood.
     const grid = makeRevisionGridSpy(0);
     const visualizer = makeVisualizerSpy();
@@ -612,7 +611,7 @@ describe('wireOccupancyGridSubscribers', () => {
     });
   });
 
-  describe('grid-size telemetry (Step 0 of the 2026-07-03 long-session fps plan)', () => {
+  describe('grid-size telemetry', () => {
     // Why these tests matter: the ~30 s cells-over-time log line is the
     // offline half of the fps attribution — it correlates grid growth with
     // the stats overlay's fps trend from a single log export. It must be

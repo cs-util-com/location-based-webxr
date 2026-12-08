@@ -3,8 +3,8 @@
  *
  * Pure string builders for the three COLMAP model files:
  *  - `cameras.txt` — one shared `PINHOLE` camera.
- *  - `images.txt`  — two lines per image: the world-to-camera pose, then an
- *    EMPTY keypoint line (we have no 2D feature detections — plan Q1/§2.2).
+ *  - `images.txt`  - two lines per image: the world-to-camera pose, then an
+ *    EMPTY keypoint line (we have no 2D feature detections).
  *  - `points3D.txt`— one line per occupancy-grid voxel center (XYZ + RGB),
  *    with an EMPTY track (no 2D↔3D correspondences exist).
  *

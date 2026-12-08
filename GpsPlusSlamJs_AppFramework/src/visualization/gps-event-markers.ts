@@ -76,6 +76,13 @@ export interface GpsMarkerSceneSource {
    * relocalization).
    */
   getArWorldGroup: () => THREE.Group | null;
+  /**
+   * Called after a fused marker was added, with the time its odometry pose
+   * was read (capture clock, ms), when `addGpsEvent` got a finite one. The
+   * RecorderApp registers the marker with its revisit correction here, so a
+   * drift correction re-places it. Errors are logged, never thrown.
+   */
+  onFusedPlaced?: (marker: THREE.Object3D, capturedAt: number) => void;
 }
 
 /** Default source: the live AR session's scene graph. */
@@ -199,11 +206,14 @@ export class GpsEventVisualizer {
    *   When missing, zero, or negative, the marker falls back to the legacy
    *   fixed 8 cm sphere (same defensive policy as `preview-map.ts`).
    *   Cyan fused and red snapshot markers are never affected by this argument.
+   * @param capturedAt - When the odometry pose was read (capture clock, ms);
+   *   handed to the scene source's `onFusedPlaced` with the fused marker.
    */
   addGpsEvent(
     gpsCoords: Vector3,
     odomPosition: Vector3,
-    accuracy?: GpsEventAccuracy
+    accuracy?: GpsEventAccuracy,
+    capturedAt?: number
   ): void {
     if (!this.zeroRef) {
       log.warn('No zero reference set');
@@ -267,6 +277,7 @@ export class GpsEventVisualizer {
       fusedMesh.position.set(odomPosition[0], odomPosition[1], odomPosition[2]);
       arWorldGroup.add(fusedMesh);
       this.fusedMarkers.push(fusedMesh);
+      this.fusedPlaced(fusedMesh, capturedAt);
     });
 
     log.debug(
@@ -323,6 +334,17 @@ export class GpsEventVisualizer {
    */
   private place(build: () => void): void {
     if (this.markersVisible) build();
+  }
+
+  /** Hand a new fused marker to the scene source's hook, never throwing. */
+  private fusedPlaced(marker: THREE.Object3D, capturedAt?: number): void {
+    const hook = this.sceneSource.onFusedPlaced;
+    if (hook === undefined || !Number.isFinite(capturedAt)) return;
+    try {
+      hook(marker, capturedAt!);
+    } catch (error) {
+      log.warn(`fused marker hook failed: ${String(error)}`);
+    }
   }
 
   /**

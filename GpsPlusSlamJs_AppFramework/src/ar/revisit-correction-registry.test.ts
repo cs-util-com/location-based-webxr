@@ -523,6 +523,39 @@ describe('createRevisitCorrectionRegistry', () => {
     expect(registry.has(tile)).toBe(false);
   });
 
+  // Why: after a frame move, the segments that start after it are all in
+  // the new frame. When the producer later resets itself, the segment that
+  // just finished is still in that frame, and a tile captured in it must
+  // keep following its chained map. Bounding by the open segment alone
+  // would freeze that tile at the producer's reset, off the corrected path.
+  it('keeps following a tile of a finished segment that started after a frame move', () => {
+    const { group, container, registry, store } = setup();
+    store.dispatch(setRevisitAlignmentEnabled(true));
+    store.dispatch(revisitCorrectionReceived(DRIFT));
+    store.dispatch(originReset(null));
+    store.dispatch(revisitCorrectionReceived(AFTER_CLIENT_RESET));
+    const tile = placedObject(container);
+    const before = rawPose(tile, group);
+    registry.register(tile, 45_000);
+    expect(registry.has(tile)).toBe(true);
+    store.dispatch(
+      revisitCorrectionReceived(
+        correctionOf(
+          [
+            [60_000, 0, 0, 0, 0],
+            [70_000, 0.5, 0, 0.2, 4],
+          ],
+          { segment: 2, generation: 3, segmentStartT: 55_000 }
+        )
+      )
+    );
+    expect(registry.has(tile)).toBe(true);
+    expect(registry.lastApplied).toMatchObject({ segment: 2, moved: 1 });
+    expect(
+      poseError(oracle(store, 45_000), 45_000, before, rawPose(tile, group))
+    ).toBeLessThan(1e-9);
+  });
+
   // Why: the recording's switch note counts what a correction moved; a tile
   // that a later segment's correction places by its finished segment was
   // moved by it, and stays held for the next one.
