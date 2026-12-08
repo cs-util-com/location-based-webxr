@@ -64,14 +64,30 @@ function meshesUpTo(gridMax: number, depthMax: number): fc.Arbitrary<TestMesh> {
   );
 }
 
-/** Height fields up to 24x24 (1 152 triangles, enough for a two-step chain)
- *  and spheres up to depth 3 (512 triangles): depth-4 spheres (2 048
- *  triangles, already covered in model-lod.test.ts) dominate runtime
- *  without adding new chain shapes. */
+/** Height fields up to 24x24 (1 152 triangles) and spheres up to depth 3
+ *  (512 triangles): keeping depth-4 spheres out of the main random sweep
+ *  keeps runtime well below the timeout, while `threeLevelChainProperty`
+ *  below exercises three-level chains on depth-4 spheres on every run. */
 const randomMeshes = meshesUpTo(24, 3);
 
-/** Original mesh arbitrary kept for the fixed rounding-edge replay seed. */
+/** The arbitrary the fixed rounding-edge seed was drawn from; changing it
+ *  moves what the seed draws. */
 const replayMeshes = meshesUpTo(20, 4);
+
+/** Depth-4 spheres (2 048 triangles): at an author share in [0.6, 1],
+ *  level 0 keeps at least 1 229 triangles (above the 1 024-triangle
+ *  threshold for two coarser steps at ratio 4 and floor 64), yielding
+ *  three levels on 200 of 200 seeds (400 of 400 cases at 2 runs each). */
+const threeLevelSpheres: fc.Arbitrary<TestMesh> = fc
+  .array(wave, { maxLength: 2 })
+  .map((waves) =>
+    sphere(4, 1, (x, y, z) =>
+      waves.reduce(
+        (h, w) => h + w.a * 0.3 * Math.sin(w.fx * x + w.fy * y * z),
+        0,
+      ),
+    ),
+  );
 
 function partsOf(bytes: Uint8Array): GlbParts {
   const read = readGlb(bytes);
@@ -103,6 +119,8 @@ let lastCase: {
   detailShare: number | undefined;
   error: number;
 } | null = null;
+
+let lastLevels = 0;
 
 /** One random case: the chain saved for `mesh` at `lodBudget`, or at the
  *  author's `detailShare` when one is drawn. */
@@ -179,6 +197,7 @@ async function checkChain(
   const firstError = lod.levels[0]!.error;
   expect(fourDigits(firstError)).toBe(firstError);
   lastCase = { lodBudget, detailShare, error: firstError };
+  lastLevels = lod.levels.length;
   // An author's share may deviate as far as it likes, so only automatic
   // levels have a budget bound to re-measure from the written file.
   if (detailShare === undefined) {
@@ -200,6 +219,16 @@ const randomChainProperty = fc.asyncProperty(
   checkChain,
 );
 
+const threeLevelChainProperty = fc.asyncProperty(
+  threeLevelSpheres,
+  fc.double({ min: 0.001, max: 0.01, noNaN: true }),
+  fc.double({ min: 0.6, max: 1, noNaN: true }),
+  async (mesh, lodBudget, detailShare) => {
+    await checkChain(mesh, lodBudget, detailShare);
+    expect(lastLevels).toBe(3);
+  },
+);
+
 const replayChainProperty = fc.asyncProperty(
   replayMeshes,
   fc.double({ min: 0.001, max: 0.01, noNaN: true }),
@@ -216,6 +245,19 @@ describe("simplifyModel (property)", () => {
   it("saves a chain the renderer can trust, and an automatic level within its budget", async () => {
     await expect(
       fc.assert(randomChainProperty, { numRuns: 12 }),
+    ).resolves.toBeUndefined();
+  }, 120_000);
+
+  // Why this test matters: the main random sweep caps spheres at depth 3
+  // (512 triangles) for speed, so three-level chains are rare there (12
+  // author-share draws reach >= 1 024 triangles across 200 seeds of 12
+  // runs). Drawing depth-4 spheres (2 048 triangles) at author shares in
+  // [0.6, 1] hits three levels on 200 of 200 seeds (400 of 400 cases at
+  // 2 runs each), so the middle-level ratio check and the error clamp
+  // across two coarser levels run on every execution.
+  it("enforces the ratio and error clamp across three-level chains", async () => {
+    await expect(
+      fc.assert(threeLevelChainProperty, { numRuns: 2 }),
     ).resolves.toBeUndefined();
   }, 120_000);
 
