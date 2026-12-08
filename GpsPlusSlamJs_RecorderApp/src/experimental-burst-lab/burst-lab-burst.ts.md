@@ -12,9 +12,11 @@ diagnostic summary lines.
 - `cropGrab(grab, size)` - the centre square of `size` (clamped to the
   shorter edge) as an RGB float image, the intrinsics moved to the crop,
   carrying `timeMs` and `readbackMs`.
-- `isDuplicateFrame(prev, next)` - true when the mean absolute Rec. 601
-  luma difference of the two crops is at most `0.5` (0-255 scale). WebXR
-  exposes no camera image timestamp, so the pixels are the only evidence.
+- `isDuplicateFrame(prev, next)` - true when the mean absolute luma
+  difference of the two crops is at most `0.5` (0-255 scale). The luma is
+  Rec. 601 for three or more channels and channel 0 below three, as in
+  `luminance`. WebXR exposes no camera image timestamp, so the pixels are
+  the only evidence.
   - The threshold is provisional, not measured on a phone: a repeated GPU
     readback differs by 0, and a new camera frame is assumed to differ by
     sensor noise of about 1 luma level or more. What settles it: the
