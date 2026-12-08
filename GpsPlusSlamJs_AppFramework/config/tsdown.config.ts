@@ -385,6 +385,8 @@ const entryFiles = [
   // Local-time date stamping for downloaded/shared file names, deep-imported
   // by TourViewer and OsmDemo.
   'src/utils/dated-file-name.ts',
+  // Per-frame GPU draw-cost formatter, shared by perf-recorder and OsmDemo.
+  'src/utils/draw-cost.ts',
   // Deep-imported by the Tour Viewer's recording folder; built per-file for
   // the ./utils/* exports wildcard.
   'src/utils/drop-empty-file.ts',

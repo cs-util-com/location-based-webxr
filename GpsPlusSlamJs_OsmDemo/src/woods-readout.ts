@@ -27,7 +27,10 @@ import {
   type WoodsGovernorState,
 } from "osm-h3/three";
 
-import { describeDrawCost, type DrawCost } from "./draw-cost.js";
+import {
+  describeDrawCost,
+  type DrawCost,
+} from "gps-plus-slam-app-framework/utils/draw-cost";
 import type { PerfRecorder } from "./perf-log.js";
 
 export interface WoodsKnobs {

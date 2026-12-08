@@ -4,27 +4,36 @@
 
 Pure, bounded frame-time perf recorder and report builder shared across apps (OsmDemo and future consumers such as the Tour Viewer globe). Records chained frame intervals, unchained burst starts with their draw cost and slowest frame, quality-share changes, and sun steps, and formats a human-readable report ending with a single-line JSON block.
 
+### How this differs from `utils/frame-run.ts`
+
+`utils/frame-run.ts` aggregates one bounded measurement run into a fixed-bin frame-time histogram, an event attribution join, and top-N worst frames, with idle refresh-rate calibration. `perf-recorder.ts` records a continuous session's chained frame intervals, unchained burst starts with per-frame draw costs, quality-share transitions, and sun steps as a replayable timeline with a text-and-JSON report.
+
 ## Public API
 
 - `createRing<T>(capacity)`: bounded FIFO ring with `push`, `items()` (oldest first, copy), and `dropped()`. Throws `RangeError` if `capacity` is not a positive integer.
 - `createPerfRecorder(limits?, gapMs = 250): PerfRecorder`
   - `frame(atMs, chained)`: records `[atMs, interval]` for chained frames; starts a burst for unchained or first frames; ignores non-finite or non-increasing timestamps.
-  - `drawn(cost)`: records `{ calls, triangles }` for the frame just rendered; attaches the first draw cost to the open burst.
+  - `drawn(cost)`: records `{ calls, triangles }` (`DrawCost` from `utils/draw-cost`) for the frame just rendered; attaches the first draw cost to the open burst.
   - `shareChange(change)`: logs a quality-share transition `{ atMs, from, to, mode, averageMs }`.
-  - `sunStep(timing)`: logs a timed sun step `{ atMs, gpuWaitMs, stepMs, allTables }`.
+  - `sunStep(timing)`: logs a timed sun step `{ atMs, gpuWaitMs, stepMs, allTables }`. Because a sky readback waits for the GPU to finish everything queued before it, the caller first waits with a 1x1 readback of its own and times the two apart: `gpuWaitMs` is the wait for the frame in flight, `stepMs` is the step's own work (sky tables, readback, bake, copies), and `allTables` is whether every sky table was rebuilt.
   - `snapshot(): PerfTimeline`: returns immutable copies of all rings, drop counts, and running interval totals.
 - `sortedPercentile(sortedAsc, q)`: nearest-rank quantile via `percentileOfSorted`, or `undefined` when empty.
 - `summarizeFrames(timeline): FrameSummary`: computes `frames`, `retained`, `rawMeanMs`, `longGaps`, `p50Ms`, `p95Ms`, `p99Ms`, and `replayable`.
 - `buildPerfReport(input: PerfReportInput): string`: formats the multi-section report (`== Summary ==`, `== Readout ==`, `== Bursts ==`, `== Sun steps ==`, `== Device ==`, `== Settings ==`, `== JSON ==` followed by one JSON line). Callers must supply `title`, `privacyNote`, and `format` so app-specific privacy claims and schema tags never leak across consumers.
 - `reportJson(report: string): unknown`: parses the trailing JSON line; normalises CRLF to LF; throws if the marker is missing or JSON is invalid.
 
+### Woods-only fields currently carried in the report
+
+The report currently retains OsmDemo's woods-specific fields (`now.share`, `now.mode`, `now.inventedTrees`, `settings.governorOn`, `now.shadows`, and `sunSteps` / `== Sun steps ==`). Splitting these out into caller-supplied extra summary lines and extra sections is tracked in `GpsPlusSlamJs_AppFramework/docs/2026-12-08-1325-perf-recorder-split-followup.md` as the first step before a second consumer uses this module.
+
 ## Invariants & assumptions
 
 - Pure and DOM-free: runs in Node without a GPU or browser globals.
-- All rings are bounded (default limits: 3000 intervals, 1000 bursts, 500 share changes, 1000 sun steps) and report dropped counts so long sessions never grow without bound.
+- **The draw cost tells a zoom-out from a long frame.** A steady slow stretch with a high triangle count at its burst's start or slowest frame is the scene's cost; one long interval after a cheap frame is a hitch. Recording it costs one comparison per chained frame and one small object per burst.
+- **Bounded rings and size budgets.** Default limits are 3000 intervals, 1000 bursts, 500 share changes, and 1000 sun steps, and every ring reports how many older entries were dropped so long sessions stay small: a full ring of 3000 intervals is about 50 kB of JSON, and a burst with its two draw costs is about 135 bytes, so the 1000-burst ring is the largest at about 135 kB.
 - Snapshots copy open bursts so later frames never mutate an earlier snapshot.
 - Every free-text field in the human-readable sections collapses CR, LF, and tab characters to spaces so untrusted strings cannot forge a `== JSON ==` section.
-- Privacy by construction: the module accepts no coordinates, camera positions, tiles, or raw URLs; callers pass only pre-filtered query knobs.
+- **Privacy.** The caller filters what it passes; the module adds nothing of location. In OsmDemo, property tests put a sentinel under another query key and assert it never reaches the built report, and assert that the knobs read from any query are exactly the three allowed keys so adding a fourth fails a test.
 
 ## Examples
 

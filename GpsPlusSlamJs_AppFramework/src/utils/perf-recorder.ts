@@ -11,16 +11,9 @@
  * @see perf-recorder.ts.md
  */
 
+import { describeDrawCost, type DrawCost } from './draw-cost.js';
 import type { PerfDevice } from './perf-device.js';
 import { percentileOfSorted } from './percentile.js';
-
-/** What `THREE.WebGLRenderer.info.render` reports, narrowed to draw cost. */
-interface DrawCost {
-  /** Draw calls issued for the last frame. */
-  readonly calls: number;
-  /** Triangles submitted for the last frame. */
-  readonly triangles: number;
-}
 
 /** Default interval gap (ms) above which a lone interval is counted as a gap. */
 const DEFAULT_PERF_GAP_MS = 250;
@@ -97,9 +90,11 @@ interface PerfBurst {
 }
 
 /**
- * One sun step, timed: `gpuWaitMs` is the wait for the frame in flight,
- * `stepMs` is the step's own work, `allTables` is whether it rebuilt every
- * sky table.
+ * One sun step, timed. A sky readback waits for the GPU to finish everything
+ * it was given before, so the caller first waits for that with a 1x1 readback
+ * of its own and times the two apart: `gpuWaitMs` is the wait for the frame in
+ * flight, `stepMs` is the step's own work (the sky tables, their readback, the
+ * bake, the copies), and `allTables` is whether it rebuilt every sky table.
  */
 interface SunStepTiming {
   /** When the step started (ms from page start). */
@@ -361,9 +356,7 @@ const percent = (share: number): string => `${Math.round(share * 100)} %`;
 
 /** A draw cost in words, `-` when unmeasured or nothing drawn. */
 const costText = (cost: DrawCost | null | undefined): string =>
-  cost === null || cost === undefined || cost.calls === 0
-    ? '-'
-    : `${cost.calls} draws / ${cost.triangles.toLocaleString('en-US')} tri`;
+  describeDrawCost(cost ?? undefined) || '-';
 
 const seconds = (atMs: number): string => `${(atMs / 1000).toFixed(1)} s`;
 

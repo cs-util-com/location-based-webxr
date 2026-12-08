@@ -25,7 +25,10 @@ The `?perf=1` perf-log file button under OsmDemo's frame readout. Exports `perf-
 - **Failure path:** if `report()` throws or `shareOrDownloadBlob` rejects, the button re-enables with `"Perf log failed"`, logs a warning (`[PerfLog]`), and displays a `role="alert"` error line (`data-testid="perf-log-error"`). A later export clears the alert.
 - `pointerdown`, `pointerup`, and `click` stop at the panel so tapping the button does not pick a building in the 3D pane.
 - `dispose()` removes the panel, cancels any pending reset timer, and ignores late promise completions.
+- The device facts in the report come from the framework's shared probe, `readBrowserDevice` in `gps-plus-slam-app-framework/utils/perf-device` (called by `building-view.ts`), which the Recorder's diagnostics use too.
 - Mounted only with `?perf=1` (`BuildingView`); without the knob nothing here exists.
+- **No prototype.** A diagnostic button beside a diagnostic readout, shown only behind a debug knob, styled as that readout is: a control added to an existing panel that follows its pattern, which needs no UX prototype under the workspace's prototype rule.
+- **Reuse.** No shared perf or device log exporter exists in either root: QrTrackingDemo's `?qrperf` instrument and the RecorderApp's alignment timing report are each local to their app and measure other things; the shared behaviours here (`shareOrDownloadBlob`, `prefersFileShare`, `JSON_FILE_TYPE`, and `datedFileName`) are the framework's.
 
 ## Examples
 

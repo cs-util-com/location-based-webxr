@@ -2,7 +2,7 @@
 
 ## Context
 
-`GpsPlusSlamJs_AppFramework/src/utils/perf-recorder.ts` holds the shared frame-time recorder and report builder moved out of OsmDemo, with focused unit tests in `perf-recorder.test.ts`. The broader unit and property suites (`perf-log.test.ts` and `perf-log.property.test.ts`) currently remain in `GpsPlusSlamJs_OsmDemo` and exercise the framework module indirectly through `perf-log.ts`.
+`GpsPlusSlamJs_AppFramework/src/utils/perf-recorder.ts` holds the shared frame-time recorder and report builder moved out of OsmDemo, with focused unit tests in `perf-recorder.test.ts`. The broader unit and property suites (`perf-log.test.ts` and `perf-log.property.test.ts`) currently remain in `GpsPlusSlamJs_OsmDemo` and import the framework helpers directly alongside `perf-log.ts`.
 
 ## Proposed change
 

@@ -3252,6 +3252,8 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     for (const heading of [
       "== Summary ==",
       "== Readout ==",
+      "== Bursts ==",
+      "== Sun steps ==",
       "== Device ==",
       "== Settings ==",
       "== JSON ==",

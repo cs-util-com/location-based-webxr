@@ -1,13 +1,15 @@
+import {
+  createRing,
+  reportJson,
+  sortedPercentile as percentile,
+  summarizeFrames,
+} from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { describe, expect, it } from "vitest";
 
 import {
   buildPerfReport,
   createPerfRecorder,
-  createRing,
-  percentile,
   pickQueryKnobs,
-  reportJson,
-  summarizeFrames,
   type PerfReportInput,
 } from "./perf-log.js";
 
@@ -60,7 +62,7 @@ function input(overrides: Partial<PerfReportInput> = {}): PerfReportInput {
 }
 
 describe("createRing", () => {
-  // The ring is what keeps a long session's log pasteable: the newest N
+  // The ring is what keeps a long session's exported log bounded: the newest N
   // survive, and the report says how many older ones were dropped.
   it("keeps the newest items, oldest first, and counts the dropped ones", () => {
     const ring = createRing<number>(3);
@@ -255,7 +257,7 @@ describe("percentile", () => {
 
 describe("pickQueryKnobs", () => {
   // THE PRIVACY PROMISE: the link carries the place (lat, lng, the camera),
-  // and the pasted report must carry none of it.
+  // and the exported report must carry none of it.
   it("keeps only woodsauto, treeform and perf", () => {
     expect(
       pickQueryKnobs("?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk"),
@@ -510,8 +512,8 @@ describe("the sun steps in the perf log", () => {
   // WHY: on the phone a sun step's time is two things, the wait for the GPU
   // to finish the frame it was given and the step's own sky work; only the
   // second is the step's cost, and the time-of-day test must tell which
-  // one a slow step was (and whether it rebuilt every sky table), from a
-  // pasted log alone.
+  // one a slow step was (and whether it rebuilt every sky table), from an
+  // exported log alone.
   it("keeps each step's GPU wait apart from its own time", () => {
     const recorder = createPerfRecorder();
     recorder.sunStep({ atMs: 100, gpuWaitMs: 2, stepMs: 17, allTables: false });

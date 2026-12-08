@@ -60,7 +60,7 @@ import {
 } from "./light-settings.js";
 import { chooseSunDriver, clockInstant, timelapseSpan } from "./sun-driver.js";
 import { createSunFollow } from "./sun-follow.js";
-import { describeDrawCost } from "./draw-cost.js";
+import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
 import {

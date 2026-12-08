@@ -90,7 +90,7 @@ import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
 import { buildUndergroundLines } from "./underground-lines.js";
-import type { DrawCost } from "./draw-cost.js";
+import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { RENDER_ORDER } from "./layer-order.js";
 import {
   followerAt,

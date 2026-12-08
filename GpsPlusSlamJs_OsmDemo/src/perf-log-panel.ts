@@ -142,7 +142,6 @@ export function mountPerfLogPanel(
   };
 
   const onClick = (): void => {
-    if (button.disabled) return;
     if (idleTimer !== undefined) clearTimeout(idleTimer);
     idleTimer = undefined;
 

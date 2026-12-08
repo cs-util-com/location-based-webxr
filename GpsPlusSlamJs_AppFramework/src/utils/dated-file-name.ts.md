@@ -14,7 +14,7 @@ Local-time date stamping for downloaded or shared file names. One formatter back
   - `placement` defaults to `'suffix'`.
   - Uses local wall-clock time (`getFullYear`, `getMonth`, `getDate`, `getHours`, `getMinutes`, and `getSeconds` for `'suffix'`).
 - `undatedFileName(name: string): string`
-  - Inverse of suffix `datedFileName`: strips a trailing `-YYYY-MM-DD-HHMMSS` stamp (and an optional browser duplicate suffix such as ` (1)`) before `.zip` (any case) or at the end; leaves all other names unchanged.
+  - Inverse of suffix `datedFileName`: strips a trailing `-YYYY-MM-DD-HHMMSS` stamp (and an optional browser duplicate suffix such as ` (1)`) before `.zip` (any case) or at the end; leaves all other names unchanged. A stamp the user typed is stripped too, which is acceptable because Tour Viewer's Done screen offers the result only as a guess ("or whatever the file at your link is called").
 
 ## Invariants & assumptions
 
@@ -42,4 +42,4 @@ undatedFileName('castle-2026-10-07-090500 (1).zip');
 ## Tests
 
 - `dated-file-name.test.ts`: suffix placement (`.zip`, `.ZIP`, non-`.zip` endings, midnight/year-end padding), prefix placement, and `undatedFileName` (stamps, browser duplicate suffixes, non-matching names).
-- `dated-file-name.property.test.ts`: distinct local seconds produce distinct suffix names; suffix keeps stem and `.zip` ending; prefix always prepends `YYYY-MM-DD-HHMM-` and preserves the full name; `undatedFileName` is the inverse of suffix `datedFileName` and leaves unstamped names unchanged.
+- `dated-file-name.property.test.ts`: distinct local seconds produce distinct suffix names; distinct local minutes produce distinct prefix names ("differs for any two local minutes (prefix)"); suffix keeps stem and `.zip` ending; prefix always prepends `YYYY-MM-DD-HHMM-` and preserves the full name; `undatedFileName` is the inverse of suffix `datedFileName` and leaves unstamped names unchanged.

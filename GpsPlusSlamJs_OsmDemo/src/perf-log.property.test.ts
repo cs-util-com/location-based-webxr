@@ -1,15 +1,17 @@
 import fc from "fast-check";
+import {
+  createRing,
+  reportJson,
+  sortedPercentile as percentile,
+  summarizeFrames,
+} from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { createWoodsGovernor, WOODS_GOVERNOR } from "osm-h3/three";
 import { describe, expect, it } from "vitest";
 
 import {
   buildPerfReport,
   createPerfRecorder,
-  createRing,
-  percentile,
   pickQueryKnobs,
-  reportJson,
-  summarizeFrames,
   type PerfRecorder,
   type PerfReportInput,
 } from "./perf-log.js";
@@ -17,7 +19,7 @@ import { createWoodsMeter } from "./woods-readout.js";
 
 /**
  * Properties of the `?perf=1` log: the bounds that keep a long session's
- * report pasteable, the order of the percentiles a reader compares, the
+ * exported report compact, the order of the percentiles a reader compares, the
  * privacy promise for any link, and that the JSON block always parses.
  */
 
@@ -147,7 +149,7 @@ function replayInput(
 
 describe("perf log properties", () => {
   // A ring that grew past its bound would make a long phone session's report
-  // too large to paste, which is the failure this whole buffer exists to avoid.
+  // grow unbounded, which is the failure this whole buffer exists to avoid.
   it("a ring never holds more than its capacity, and counts every push", () => {
     fc.assert(
       fc.property(

@@ -12,24 +12,13 @@
 import {
   buildPerfReport as buildFrameworkPerfReport,
   createPerfRecorder as createFrameworkPerfRecorder,
-  createRing,
-  reportJson,
-  sortedPercentile,
-  summarizeFrames,
   type PerfLogLimits,
   type PerfRecorder,
   type PerfReportInput as FrameworkPerfReportInput,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { WOODS_GOVERNOR } from "osm-h3/three";
 
-export {
-  createRing,
-  reportJson,
-  sortedPercentile as percentile,
-  summarizeFrames,
-  type PerfLogLimits,
-  type PerfRecorder,
-};
+export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
@@ -39,16 +28,15 @@ const OSMDEMO_FORMAT = "osmdemo-perf-log/2";
 export type PerfReportInput = Omit<
   FrameworkPerfReportInput,
   "title" | "privacyNote" | "format"
-> &
-  Partial<Pick<FrameworkPerfReportInput, "title" | "privacyNote" | "format">>;
+>;
 
 /** Build an OsmDemo perf report with OsmDemo's header, privacy note and format tag. */
 export function buildPerfReport(input: PerfReportInput): string {
   return buildFrameworkPerfReport({
     ...input,
-    title: input.title ?? OSMDEMO_TITLE,
-    privacyNote: input.privacyNote ?? OSMDEMO_PRIVACY_NOTE,
-    format: input.format ?? OSMDEMO_FORMAT,
+    title: OSMDEMO_TITLE,
+    privacyNote: OSMDEMO_PRIVACY_NOTE,
+    format: OSMDEMO_FORMAT,
   });
 }
 
