@@ -18,11 +18,11 @@
  * measured floor ABOVE the DEM surface yields a positive offset and the city
  * RISES to meet it.
  *
- * **THE BASELINE IS RE-ADDED AT READ TIME, NEVER SMOOTHED** (plan §2.3): a
- * baseline jump — one new GPS fix re-owning the vertical solve — moves the
- * camera instantly, and the content must move WITH it or the city visibly
- * teleports and then heals over half a window. Only the slow, physical
- * floor-vs-DEM disagreement goes through the estimator.
+ * **THE BASELINE IS RE-ADDED AT READ TIME, NEVER SMOOTHED**: a baseline jump
+ * — one new GPS fix re-owning the vertical solve — moves the camera
+ * instantly, and the content must move WITH it or the city visibly teleports
+ * and then heals over half a window. Only the slow, physical floor-vs-DEM
+ * disagreement goes through the estimator.
  *
  * **TWO SMOOTHING STAGES, WITH DISJOINT JOBS** (cold-review F4 revised the
  * earlier one-stage rule). The estimator's slew limiter (0.5 m/s on the
@@ -67,7 +67,7 @@ import {
 } from "gps-plus-slam-app-framework/ar/elevation-offset-estimator";
 import type { OccupancyGrid } from "gps-plus-slam-app-framework/ar/occupancy-grid";
 
-/** The URL parameter of the kill switch (plan §2.6 — field A/B on the spot). */
+/** The URL parameter of the kill switch (for field A/B on the spot). */
 const AUTO_ELEVATION_PARAM = "autoElevation";
 
 /**
@@ -378,8 +378,8 @@ export function createArElevationAuto(
           if (terrain === undefined || !Number.isFinite(terrain)) continue;
           samples.push({
             // BASELINE-FREE by construction: the RAW AR height, not `nue.up`,
-            // which would fold the baseline into the smoothed window — the
-            // exact jump-then-slide failure §2.3 exists to cancel.
+            // which would fold the baseline into the smoothed window and cause
+            // a jump-then-slide artefact.
             sampleM: hit.y - terrain,
             // The estimate's own confidence, shared across its hits: the
             // per-hit population exists for slope-correct positions, not for

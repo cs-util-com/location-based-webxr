@@ -65,7 +65,7 @@ describe("withLayerBusy", () => {
     // WHY THIS MATTERS (#256). `underground` joined `cells` as a data-gated
     // layer, and the call site still named `"cells"` literally — so clicking
     // the underground switch disabled the CELLS checkbox for ~1.9 s and gave
-    // the clicked switch no feedback at all. The e2e passed throughout: it
+    // no busy state on the clicked switch at all. The e2e passed throughout: it
     // asserts a busy state appears, not that it appears on the right control.
     // That is exactly the gap a unit test closes.
     it("marks every layer in the list, and clears every one", async () => {

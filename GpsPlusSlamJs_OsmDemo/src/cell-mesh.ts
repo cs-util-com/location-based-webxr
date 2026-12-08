@@ -17,8 +17,8 @@
  * to a cell. Building them in one pass is the only way they cannot drift; built
  * separately, a click would open the details panel on a confidently wrong cell.
  *
- * Pure: no three.js, no DOM. `building-view.ts` turns these buffers into a mesh,
- * which is the same split the package itself uses for buildings (plan §4.2).
+ * Pure: no three.js, no DOM. `building-view.ts` turns these buffers into a
+ * mesh, which is the same split the package itself uses for buildings.
  *
  * @see cell-mesh.ts.md
  */
@@ -67,7 +67,7 @@ function ringCentre(corners: readonly { x: number; z: number }[]): {
 }
 
 /**
- * How deep an extruded cell is, metres (§3, DEC-R6-9).
+ * How deep an extruded cell is, metres.
  *
  * A CONSTANT unless the bar-field axis is on, in which case it is the score's
  * position on the SAME ramp that decides the colour. Both come from
@@ -139,7 +139,7 @@ export interface CellMeshOptions {
    */
   readonly heightAt?: (point: { x: number; y: number }) => number;
   /**
-   * Give each cell real thickness with side faces (§3, DEC-R6-9).
+   * Give each cell real thickness with side faces.
    *
    * TWO RINGS, NOT PER-FACE SIDES. A top ring and a bottom ring, with the side
    * quads indexing both — 2x the vertices rather than the 5x that per-face side
@@ -254,7 +254,7 @@ export function buildCellMesh(
     score,
     boundary: cellToBoundary(cell),
   }));
-  // EXTRUSION DOUBLES THE RINGS AND ADDS TWO TRIANGLES PER EDGE (§3). Sized up
+  // EXTRUSION DOUBLES THE RINGS AND ADDS TWO TRIANGLES PER EDGE. Sized up
   // front for the same reason the flat case is: the buffers are ragged, because
   // an H3 boundary is usually six corners and sometimes five.
   const extrude = options.extrude === true;

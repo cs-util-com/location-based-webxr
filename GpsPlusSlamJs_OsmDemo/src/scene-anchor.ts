@@ -74,9 +74,9 @@ export interface AnchorOptions {
   /**
    * An AR session is live: the origin must not move for any reason.
    *
-   * **NOT THE SAME AS "`declared` is unset", and that is the whole point**
-   * (plan §2.4). AR never sets `declared`, so the origin looks safe already —
-   * but {@link nextAnchor} re-anchors on DISTANCE independently past
+   * **NOT THE SAME AS "`declared` is unset", and that is the whole point.**
+   * AR never sets `declared`, so the origin looks safe already - but
+   * {@link nextAnchor} re-anchors on DISTANCE independently past
    * {@link REANCHOR_THRESHOLD_M}, so a long walk or one wild fix moves the
    * frame under a live session with nothing in AR's code having asked for it.
    *
@@ -183,8 +183,8 @@ export interface AnchorHolder {
  * written down rather than enforced.
  *
  * @param start the resolved start position. The demo has no GPS path, so this
- *   is the only origin that exists before the user moves (DEC-R11-7 §4.1) — and
- *   the initial terrain load reads it before any `advance` has happened.
+ *   is the only origin that exists before the user moves - and the initial
+ *   terrain load reads it before any `advance` has happened.
  */
 export function createAnchorHolder(start: LatLng): AnchorHolder {
   let current = nextAnchor(undefined, start).origin;

@@ -21,8 +21,7 @@
  * proves the call is WRITTEN, not that it runs, and not that its arguments are
  * right. The behaviour of each piece is pinned by `ar-walking.test.ts`,
  * `ar-walk-controller.test.ts` and `scene-anchor.test.ts`. This only closes the
- * gap between "each piece works" and "the app uses them" — which is precisely
- * the gap that cost milestone 1 two review rounds.
+ * gap between "each piece works" and "the app uses them".
  *
  * @see ar-walk-controller.ts.md
  */
@@ -83,8 +82,8 @@ describe("AR walking is wired into main.ts", () => {
   });
 
   it("drives BOTH loadTerrain and refresh from one position, and settles on both", () => {
-    // §2.6, and the mechanism is not obvious: the worker joins terrain and mesh
-    // on EXACT lat/lng equality. Gating only `refresh` while `loadTerrain` runs
+    // The mechanism is not obvious: the worker joins terrain and mesh on
+    // EXACT lat/lng equality. Gating only `refresh` while `loadTerrain` runs
     // ungated on a newer fix leaves `needsTerrainFor` permanently true, and
     // every build waits out the full 15 s terrain timeout before drawing on
     // whatever field it happens to hold.
@@ -105,8 +104,8 @@ describe("AR walking is wired into main.ts", () => {
     // `update` handler; the `terrain` handler only replaces the field and
     // settles the gate. So `reloadTerrainForMode()` on entry moved the ground
     // plane — which AR does not even draw — and left every building at the
-    // window-centre datum, i.e. the ~98 m error §2.5 exists to remove, wearing
-    // a fusion bug's clothes (r509 review).
+    // window-centre datum, leaving a ~98 m vertical error wearing a fusion
+    // bug's clothes.
     //
     // Without this the datum would first apply after 100 m of walking, and
     // never at all for a user who stands still.
@@ -209,10 +208,10 @@ describe("AR measurement is wired into main.ts", () => {
 
 describe("the desktop renderer's AR lifecycle is wired into main.ts", () => {
   it("suspends the desktop view on entry and resumes it on every exit", () => {
-    // HIDDEN BUT RESIDENT (§3, M5). Suspending without resuming leaves the map
-    // pane blank after a session with no error to explain it; resuming without
-    // suspending leaves a second GL context repainting a 2.8 km city behind an
-    // AR view nobody can see it through.
+    // HIDDEN BUT RESIDENT. Suspending without resuming leaves the map pane
+    // blank after a session with no error to explain it; resuming without
+    // suspending leaves a second GL context repainting a 2.8 km city behind
+    // an AR view nobody can see it through.
     //
     // The pairing is asserted by LOCATION, not just by presence: `startWalking`
     // and `stopWalking` are the two functions both AR exits already go through,

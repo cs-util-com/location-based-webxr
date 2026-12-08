@@ -1,6 +1,5 @@
 /**
- * The ground mode — SEVEN states enumerating strategy x appearance (W6/§2,
- * DEC-R5-4 then DEC-R6-16).
+ * The ground mode - SEVEN states enumerating strategy x appearance.
  *
  * Why these tests matter:
  * This control used to be three states plus a `terrainDebug` layer switch, and
@@ -59,12 +58,12 @@ describe("parseGroundMode", () => {
   });
 
   it("defaults to the CPU path WITH the slope treatment (DEC-R6-5)", () => {
-    // REVERSES DEC-R5-4, which made the height ramp the default a day earlier,
-    // and there is a measurement behind the reversal rather than a preference:
-    // §1's DEC-R4-5 gate found that with the ramp on, the ground OUT-SATURATES
-    // the affordance grid that constraint exists to protect. The ramp is a
-    // deliberately loud blue-to-white scale with magenta for missing DEM, and it
-    // was breaching the rule it was supposed to sit beneath.
+    // Reverses the earlier height-ramp default, and there is a measurement
+    // behind the reversal rather than a preference: the heat-ramp loudness
+    // gate found that with the ramp on, the ground OUT-SATURATES the
+    // affordance grid that constraint exists to protect. The ramp is a
+    // deliberately loud blue-to-white scale with magenta for missing DEM, and
+    // it was breaching the rule it was supposed to sit beneath.
     //
     // Slope answers R5-2 ("the terrain reads as flat") where the ramp does not:
     // a ramp recolours flat-looking ground, contour lines make the shape

@@ -165,21 +165,17 @@ export function wireArScene({
       arWorldGroup,
       store,
       enabled: true,
+      ...(onPlaced ? { arSpacePlaced: onPlaced } : {}),
     });
     return () => {
       resources.revisitCorrection?.dispose();
       resources.revisitCorrection = null;
     };
   });
-  const revisitPlaced = resources.revisitCorrection?.onPlaced;
-  // Both corrections see each tile; either may be off.
-  const tilePlaced =
-    onPlaced && revisitPlaced
-      ? (tile: THREE.Object3D, capturedAt: number | undefined) => {
-          onPlaced(tile, capturedAt);
-          revisitPlaced(tile, capturedAt);
-        }
-      : (onPlaced ?? revisitPlaced);
+  // Both corrections see each tile; either may be off. The revisit
+  // correction hands every write it makes to the AR-space hook, so a
+  // relocalization stays applied on top of a later drift correction.
+  const tilePlaced = resources.revisitCorrection?.onPlaced ?? onPlaced;
   if (arContent !== null) {
     gpsEventVisualizer.setSceneSource({
       getScene,

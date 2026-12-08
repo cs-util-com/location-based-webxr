@@ -1,6 +1,5 @@
 /**
- * Tests for the AR sun shadow session (plan 2026-09-23-2343, M3c and the
- * M3 review fixes in §11.1).
+ * Tests for the AR sun shadow session.
  *
  * Why this file matters: no e2e can enter AR (the OsmDemo e2e rejects
  * `requestSession`), so the session's decisions are proven here with a fake

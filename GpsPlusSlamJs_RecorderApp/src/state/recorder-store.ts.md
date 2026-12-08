@@ -33,7 +33,7 @@ the recorder app drop direct core dep plan
 
 - `createRecorderStore(options?)` — produces a `RecorderStore`.
 - `RecorderStore`: `{ getState, dispatch, subscribe, writeFrame, writeSessionMetadata, flushPendingActionWrites, flushPendingFrameWrites }`. `flushPendingFrameWrites()` resolves once no frame write is in flight, including writes started while it waits (Stop drains it before the zip lists the folder).
-- `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency? }`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
+- `RecorderStoreOptions`: `{ onWriteFailure?, storageBackend?, enableDevChecks?, licenseKey?, readCompassOptions?, enableCompassColdStartOverride?, enableCompassRotationPrior?, enableCompassWebXRConsistency?, enableCompassExperiment?, enableConsensusSolverComparison?, compassVoteWeight?, enableRevisitAlignment? }`, forwarded by name to `createSlamAppStore`. `readCompassOptions` is read each time a recording's compass opt-ins are applied, so a settings change reaches the next recording of the same store.
 - `CombinedRootState` — `LibraryRootState` + `recording`, `tracking`,
   `trackingQuality`, `arSpaceCorrection`, `odometryFrame`, `refPoints`, `routing`, `scenario`, `qrDetected`, `sessionExport`, `unfinishedSheet`, `recordingCounter`.
 - `RECORDER_KEEP_ON_RESET`: the slices a `resetSlamAppState` keeps:

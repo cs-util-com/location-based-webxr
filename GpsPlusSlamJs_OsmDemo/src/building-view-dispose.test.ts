@@ -2,10 +2,9 @@
  * `BuildingView` disposes its scene-parented meshes through the framework's
  * shared `disposeObject3D`, not a private copy.
  *
- * WHY THIS TEST EXISTS. The private `disposeMesh` this replaces was the
- * sharpest case in the 2026-08-24 duplicated-helpers review: the shared helper
- * lives in a package `GpsPlusSlamJs_OsmDemo` already depends on, so nothing
- * structural prevented reuse — only not knowing it was there.
+ * WHY THIS TEST EXISTS. The private `disposeMesh` this replaces duplicated a
+ * shared helper in a package `GpsPlusSlamJs_OsmDemo` already depends on, so
+ * nothing structural prevented reuse — only not knowing it was there.
  *
  * WHY IT IS NOT A PURE WIRING TEST. The two functions are NOT equivalent, and
  * the swap is only safe because of a precondition nobody had written down:

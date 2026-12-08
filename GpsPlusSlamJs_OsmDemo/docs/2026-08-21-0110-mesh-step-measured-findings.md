@@ -129,7 +129,7 @@ the order worth testing:
 3. **Sub-builds not yet measured** — `buildBarriers`, `buildRegionSlabs`,
    `packUnderground`, `dropHostedDuplicates` and the POI assembly.
 
-**Do not optimise anything on the strength of this document alone.** Two
+**Do not optimise anything on these measurements alone.** Two
 hypotheses died here, one of them mine and confidently argued, and the number
 that would settle it — the actual feature count on the slow click — has not been
 measured.

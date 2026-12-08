@@ -126,9 +126,9 @@ if (route !== undefined) drawPolyline(route);
 
 `agent-route.test.ts`:
 
-- **The control** — with no obstacles the route is near-straight. Without it the
+- **The control** - with no obstacles the route is near-straight. Without it the
   wall test cannot tell "routed around the wall" from "routes the long way round
-  everywhere", which is the exact fixture trap the plan's §4 names.
+  everywhere".
 - **Goes around a wall**, and **north of the wall's end where the gap is** —
   the second is stronger than the first, because a longer route wandering south
   would pass a length assertion while proving nothing about the gap.

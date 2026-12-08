@@ -3,9 +3,8 @@
 ## Purpose
 
 Maps a 0–1 "how much say does the compass have" influence, plus the gear-panel
-experiment options, onto the seven library dispatches that actually produce it
-(DEC-E2, extended by the 2026-08-20 transition plan DEC-Y1d/Y1e). Pure: no
-store, no session, no DOM.
+experiment options, onto the seven library dispatches that actually produce it.
+Pure: no store, no session, no DOM.
 
 ## Public API
 
@@ -14,8 +13,8 @@ store, no session, no DOM.
 - `COMPASS_INFLUENCE_DEFAULT` — **`0.8`** (raised from 0.1 on 2026-08-20,
   `87500e31`, as the demo's testbed stance). The **library's** own
   `compassSteadyStateMaxWeight` default remains `0.1` — the demo deliberately
-  diverges, and whether 0.8 is error or correction is exactly what the corpus
-  cannot yet say (see the trust-gate census results doc §0/§5).
+  diverges, and whether 0.8 is error or correction is not yet settled by the
+  field corpus.
 - `COMPASS_EXPERIMENT_DEFAULTS` — `{ rotationPriorEnabled: true, trustGateMode:
 "ramp", pairSelectionEnabled: true, trustToleranceDeg: 15,
 webXRConsistencyEnabled: false }`.
@@ -65,7 +64,7 @@ the fully-silent combination.
   yaw at once — which is why the pair is never both-on.
 - **The activating trust tolerance is part of any non-zero influence.** The
   steady-state term multiplies by `trustScalar`, which is `0` unless trust is
-  exactly `trusted`. The §6a field corpus measured compass↔GPS offsets of
+  exactly `trusted`. Field recordings measured compass↔GPS offsets of
   −4.3…+18.8° against a default tolerance of **8°**, which "rarely activates
   trust on real devices"; `COMPASS_EXPERIMENT_DEFAULTS.trustToleranceDeg` is
   **15°** and reaches the solve through the standalone
@@ -128,9 +127,7 @@ DEC-Y12 live-diagnostics readout (target vs applied weight and trust phase).
   forwards the callback. Dispatch order carries no precedence — the library
   derives its config from final state, and no combo is dispatched that could
   overwrite a standalone setting.
-- the ar elevation and compass controls plan
-  §3 — DEC-E2 and the analysis this module implements.
 
 ## The mapping moved to the framework (2026-09-02)
 
-`compassSettingsFor`, `CompassSettings`, `CompassExperiments` and the silent rule now live in `gps-plus-slam-app-framework/utils/compass-influence-mapping` (deep import, not the barrel), shared with the recorder's in-recording settings wheel; this module re-exports the types and keeps a thin `compassSettingsFor(influence, experiments = COMPASS_EXPERIMENT_DEFAULTS)` wrapper so every importer and test is unchanged. What stayed here is POLICY: `COMPASS_EXPERIMENT_DEFAULTS` (the demo's `ramp` gate and 15° tolerance at its 0.8 default weight) and the readout text. The framework module exports no defaults on purpose - a cold review (rotation-first search plan, finding 14) pointed out that moving them would have made the demo's decisions every consumer's.
+`compassSettingsFor`, `CompassSettings`, `CompassExperiments` and the silent rule now live in `gps-plus-slam-app-framework/utils/compass-influence-mapping` (deep import, not the barrel), shared with the recorder's in-recording settings wheel; this module re-exports the types and keeps a thin `compassSettingsFor(influence, experiments = COMPASS_EXPERIMENT_DEFAULTS)` wrapper so every importer and test is unchanged. What stayed here is POLICY: `COMPASS_EXPERIMENT_DEFAULTS` (the demo's `ramp` gate and 15° tolerance at its 0.8 default weight) and the readout text. The framework module exports no defaults on purpose, so the demo's policy choices do not become every consumer's defaults.

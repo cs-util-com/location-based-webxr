@@ -35,8 +35,8 @@ export const test = base.extend({
   // here; those files wire `createPageDiagnostics` themselves.
   page: async ({ page, baseURL }, use, testInfo) => {
     const diagnostics = createPageDiagnostics(page, { baseUrl: baseURL });
-    // EVERY NAVIGATION PINS THE SUN'S DATE (plan 2026-09-23-2149, M2): the
-    // sun is real, so the look depends on the date; see SUN_PIN_DATE.
+    // EVERY NAVIGATION PINS THE SUN'S DATE: the sun is real, so the look
+    // depends on the date; see SUN_PIN_DATE.
     const goto = page.goto.bind(page);
     page.goto = (url, options) => goto(withPinnedSunDate(url), options);
     await use(page);

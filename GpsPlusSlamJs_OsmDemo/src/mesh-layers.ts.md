@@ -6,12 +6,10 @@ One row per drawable mesh layer — what it builds into the scene, and what it
 contributes to the status line. Replaces the branch-per-layer form that
 `BuildingView.render` had grown into.
 
-Since 2026-10-06 the buildings and trees rows build through the Osm library's
-`osm-h3/three` (`buildingObjects`, `treeObjects`; since 2026-10-11
-the roads row too, `roadObjects` plus this demo's lift, round-4 plan
-2026-10-11-0122 DEC-R4-7), and every row
-wraps its buffers with the library's `geometryFrom`: the globe draws the same
-city (globe city plan 2026-10-05-0040 §14 L5). The tree resources and the
+The buildings, trees and roads rows build through the Osm library's
+`osm-h3/three` (`buildingObjects`, `treeObjects`, `roadObjects` plus this
+demo's lift), and every row wraps its buffers with the library's `geometryFrom`:
+the globe draws the same city. The tree resources and the
 building material, with the reasons behind each choice, are documented there
 (`GpsPlusSlamJs_Osm/src/three/city-objects.ts.md`); this file keeps the rows,
 the counters and the layers only OsmDemo draws.
@@ -41,7 +39,7 @@ the counters and the layers only OsmDemo draws.
 - `showFurniture(root, visible)` - shows or hides every object under `root`
   tagged `cityLayer: "furniture"` (the furniture layer). Absolute, so
   idempotent after a rebuild. `BuildingView.setArShellMaterial` calls it:
-  lamps and bollards are off in AR (toggles plan 2026-11-10-1902 T2).
+  lamps and bollards are off in AR.
 - `meshLayerSelection(layers: LayerSet) → MeshLayers` — narrows the registry's
   full set to the mesh layers.
 - `wantsAnyMeshLayer(layers: LayerSet) → boolean` — whether `render` has
@@ -124,7 +122,7 @@ No change to `BuildingView.render` and none to `main.ts`.
 ## The noon brightening
 
 `applyBuildingSkyLight(root, environment, environmentIntensity, k)` is the
-light dialog's sky light on buildings (plan 2026-09-24-2140): the building
+light dialog's sky light on buildings: the building
 materials (the `aHeight01` geometry) get the scene's environment as their
 OWN envMap at `environmentIntensity × k`, because three overwrites a
 material's `envMapIntensity` with the scene's whenever it has no envMap of
@@ -137,8 +135,8 @@ The building and road materials carry `userData.neutralSurface`, and
 `applySurfaceGain(root, gain)` sets their colour factor (absolute, so a
 re-apply after a rebuild is idempotent; `RangeError` for a gain that is not
 positive and finite). Only those two layers: they are nearly grey, so a lift
-adds brightness without the colour that competes with the heat grid (plan
-2026-09-24-0901). A mesh wearing a swapped material (the AR shell) is
+adds brightness without the colour that competes with the heat grid.
+A mesh wearing a swapped material (the AR shell) is
 skipped, since the tag is on the desktop material.
 
 ## Tests
@@ -157,7 +155,7 @@ the two tagged materials scale, idempotent, bad gains refused):
   keys.
 - **`meshLayerSelection`** — picks exactly the mesh layers out of the full set.
 
-- **The AR sun shadow's caster tag** (shadow plan M3): a GROUND POI bucket is
+- **The AR sun shadow's caster tag**: a GROUND POI bucket is
   tagged `markArShadowCaster` where it is built; a roof-hosted (`@host`)
   bucket is not, because its real building casts the real shadow. Tested in
   `poi-host-placement.test.ts`.
@@ -166,7 +164,7 @@ the two tagged materials scale, idempotent, bad gains refused):
   and scale, and the `sharedResources` flag that stops `clear()` disposing a
   geometry every later frame depends on.
 
-## The woods layer (objects M2a, city objects plan 2026-11-07-2315)
+## The woods layer
 
 - Row `woods`: `cosmeticTreeObjects(mesh.cosmeticTrees)` from the Osm library,
   the invented trees of woods, orchards and tree rows (`mesh/cosmetic-trees.ts`).
@@ -176,7 +174,7 @@ the two tagged materials scale, idempotent, bad gains refused):
 - Hidden in AR by `showCosmetic` (above). Tests: `mesh-layers.test.ts`
   ("the woods layer", "showCosmetic"), `building-view-content.test.ts`.
 
-## The furniture layer (city objects plan 2026-11-07-2315 M5)
+## The furniture layer
 
 - Row `furniture`: `streetFurnitureObjects(mesh.furniture)` from the Osm
   library: mapped street lamps and bollards (the worker builds only these two
@@ -184,13 +182,13 @@ the two tagged materials scale, idempotent, bad gains refused):
   drawing the items within 80 m of the camera and repacking after it moves
   4 m. Counter `furniture` is what was built, not what the cut draws.
 - Tagged `cityLayer: "furniture"`, NOT `cosmetic`: the items are mapped, so
-  they keep their own flag. On by default (toggles plan T2), off with the
+  they keep their own flag. On by default, off with the
   layer switch at draw time (no rebuild) or `?furniture=off` at boot.
 - Hidden in AR by `showFurniture` (above); a hidden mesh is never rendered, so
   its cut does not repack in AR. Tests: `mesh-layers.test.ts` ("the furniture
   layer"), `building-view-content.test.ts`.
 
-## Plates colour (colour schemes plan 2026-11-10-0841)
+## Plates colour
 
 `MeshLayerContext.plateColour?` colours the plates; absent is `PLATE_COLOUR`.
 `city-look.ts` passes the colour of the scheme the drawn mesh was built in

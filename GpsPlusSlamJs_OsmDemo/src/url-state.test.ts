@@ -438,7 +438,7 @@ describe("the camera target in the URL", () => {
   });
 });
 
-describe("the light settings in the URL (plan 2026-09-24-2140)", () => {
+describe("the light settings in the URL", () => {
   // WHY: a third writer on the same query string; it must own only its key,
   // survive the other two writers in both orders, and drop the key when the
   // settings are back to the shipped look (a clean URL).
@@ -477,7 +477,7 @@ describe("the light settings in the URL (plan 2026-09-24-2140)", () => {
   });
 });
 
-describe("the sun pinned into a copied link (light dialog, plan 2026-09-24-2140)", () => {
+describe("the sun pinned into a copied link (light dialog)", () => {
   // WHY (review, 2026-09-24): the live URL never carries the sun (`?date=`
   // and `?time=` are read-only boot pins), so the light dialog's Copy must
   // add the sun on screen, or the owner's pick is reproduced at another sun.
@@ -497,7 +497,7 @@ describe("the sun pinned into a copied link (light dialog, plan 2026-09-24-2140)
   });
 });
 
-describe("the colour scheme in the link (colour schemes plan 2026-11-10-0841, D6)", () => {
+describe("the colour scheme in the link", () => {
   it("writes only its own key, and removes it for the default", () => {
     // Why this test matters: four writers share one query through
     // replaceState, so each must preserve the others' keys; and the default

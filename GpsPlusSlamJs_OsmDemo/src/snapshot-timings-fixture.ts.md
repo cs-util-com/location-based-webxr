@@ -12,8 +12,8 @@ One zeroed `DemoStageTimings`, for the tests that build a `DemoSnapshot` by hand
 
 - **It exists because `DemoSnapshot.timings` is required, not optional.**
   `DemoPipeline.update` is the only producer and always measures, so optional
-  could only ever mean "a future path dropped it silently" — the silence-reads-
-  as-measured failure the click-path plan opens with. The price is that
+  could only ever mean "a future path dropped it silently", where silence
+  would read as measured. The price is that
   hand-built fixtures need the whole field list, and keeping it in one place
   makes adding a stage one edit instead of a hunt.
 - **Zeros are honest only for tests that are not about timing.** `osm-store` and

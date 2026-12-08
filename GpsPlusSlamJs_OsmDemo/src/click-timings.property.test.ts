@@ -243,7 +243,7 @@ describe("the reconciliation identity holds for any inputs", () => {
   });
 
   it("never claims to reconcile a pass that measured nothing", () => {
-    // §0.2's "silence reads as measured", in the one artefact the owner reads.
+    // Silence must never read as measured in the timing output.
     fc.assert(
       fc.property(fc.integer({ min: 2, max: 4 }), (radius) => {
         const nothing = composeClickTimings({

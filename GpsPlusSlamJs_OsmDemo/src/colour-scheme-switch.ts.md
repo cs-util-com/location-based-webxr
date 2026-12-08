@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The colour-scheme dropdown (colour schemes plan 2026-11-10-0841 section 4.4,
-D6): fills `#colour-scheme` from the table, shows a switch in progress, ends it
-on the echoing mesh, reverts it when its own build failed, and disables it in
-AR (D9).
+The colour-scheme dropdown: fills `#colour-scheme` from the table, shows a
+switch in progress, ends it on the echoing mesh, reverts it when its own build
+failed, and disables it in AR.
 
 ## Public API
 

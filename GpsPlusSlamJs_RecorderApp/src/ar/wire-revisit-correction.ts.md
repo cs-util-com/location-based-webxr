@@ -6,8 +6,9 @@ The RecorderApp's revisit correction for one live AR session. It runs the framew
 
 ## Public API
 
-- `wireRevisitCorrection({ arWorldGroup, store, enabled, licenseKey?, createWorker?, timeOriginMs?, now? })` returns a `RevisitCorrectionWiring` (`timeOriginMs` is the capture clock's base, `performance.timeOrigin` by default, shared by the feed's and the notes' frame times; `now` is the capture clock, `timeOriginMs + performance.now()` by default):
-  - `onPlaced(object, capturedAt?)`: register a frame tile whose raw pose was just written, dated by its capture time. It is `undefined` when off. A call without `capturedAt` is ignored. A tile the registry refuses (not under the group, for example) is skipped with one warning per wiring.
+- `wireRevisitCorrection({ arWorldGroup, store, enabled, licenseKey?, arSpacePlaced?, createWorker?, timeOriginMs?, now? })` returns a `RevisitCorrectionWiring` (`timeOriginMs` is the capture clock's base, `performance.timeOrigin` by default, shared by the feed's and the notes' frame times; `now` is the capture clock, `timeOriginMs + performance.now()` by default):
+  - `onPlaced(object, capturedAt?)`: register a frame tile whose raw pose was just written, dated by its capture time. It is `undefined` when off. A tile without `capturedAt`, one the registry refuses (not under the group, for example; one warning per wiring) and any tile after `dispose` are not registered and go to `arSpacePlaced` directly.
+  - `arSpacePlaced` (a dep): the AR-space correction's `onPlaced`. The registry calls it after every write it makes to a tile (and once at registration when it writes nothing), so a relocalization is applied on top of the revisit placement and survives the next correction. `wire-ar-scene.ts` then routes the tiles through this wiring's `onPlaced` alone.
   - `onCapture(image)`: offer a captured image (`timestamp`, `blob`, raw `position` and `rotation`) to the worker. The image goes with the last render frame's view projection, and with the recent depth sample nearest its own time when one pairs with it.
   - `onDepth(sample)`: keep the sample among the last eight.
   - `logText`: the feed's log function itself, for the copy entry, so a caller that keeps it holds the feed's text only, not the session's scene. It stays readable after `dispose`; it is `''` when the switch is off, and gives the reason when the worker did not start.
@@ -38,7 +39,8 @@ Each is a `diagnostics/note` (`atMs` is `Date.now()`), so it is recorded only wh
 - **One clock.** Captures and depth samples carry `performance.timeOrigin + rAF time`. The feed's XR frame hook dates render poses the same way, so the depth pairing and the correction's node times compare like for like.
 - **Depth pairing.** A capture reaches the wiring after its encode, while depth keeps arriving, so the latest sample is from a later pose than the image. Of the last `DEPTH_RING_SIZE` samples, the one nearest the capture's timestamp that lies within `DEPTH_PAIR_WINDOW_MS` and carries its view's `projectionMatrix` is passed. It is shaped as the library's `RevisitDepth` (`cameraPosition`, `cameraRotation`, `projection`, `points`). The parameters rest on the defaults of depth every 200 ms and images every 2 s: the nearest sample is then within 100 ms, and eight samples cover 1.6 s of capture latency. A capture with no pairing sample is still offered, without depth (the log's stats line counts both).
 - **New recordings are followed.** At each new recording (`followRecordings`, keyed on the recording counter) the store is attached again to both the feed (which resets the segment: `new recording`) and the registry (which freezes the tiles of the old recording).
-- **What is routed.** Only frame tiles are re-placed. The QR debug objects and the fused GPS markers are not.
+- **What is routed.** Only frame tiles are re-placed. The QR debug objects and the fused GPS markers are not; the fused markers are placed from the raw odometry (`selectRawOdometryPositions`), so they stay in one frame.
+- **Each tile write reaches the AR-space hook once.** The AR-space hook untracks and tracks again with the capture time; called twice for one write it would apply a relocalization twice, and not at all it would lose one.
 - **Imperative state outside the store.** The feed (a worker), the registry (three.js objects) and the recent depth samples (sensor readings) are per-session handles. The corrections themselves are store actions, recorded with the session.
 
 ## Examples
@@ -69,6 +71,7 @@ revisit.dispose();
   - a new recording is followed: the feed and the registry attach again;
   - dispose terminates the worker and keeps the log;
   - a tile the registry refuses is skipped without a throw;
+  - every tile write (the first, each re-placement, an undated tile, a refused tile) reaches the AR-space hook exactly once;
   - a correction during a recording writes one `revisit-switch` note with `applyMs`, the outcome and both frame windows, only once the second after passed;
   - Stop writes a pending switch with the part of its window covered, and the last stats; a frame past the second after is not counted, and a window without frames is null;
   - stats every 60 s and at Stop, and a config note at the start (also without a worker; none with the setting off);

@@ -102,7 +102,7 @@ These exports are internal implementation whose contracts are pinned directly by
 - `buildSessionOptions(rootElement, isolationOptions?, sessionFeatures?) => XRSessionInit`
   - Builds the session-negotiation options (throws on null root; `requestHitTest` adds `hit-test` as an _optional_ feature; `requestDepthOcclusion` requests `depth-sensing` (cpu-optimized) independently of `enableDepthSensingFeature` — both coexist on the same stream).
   - Production code reaches it exclusively through `initAR`; the export lets tests pin the full flag matrix without renderer/`navigator.xr` mocks.
-- `extractPoseFromViewer(pose) => ARPose | null` — pure pose extraction used by `onXRFrame`.
+- `extractPoseFromViewer(pose, capturedAt?) => ARPose | null`: pure pose extraction used by `onXRFrame`; with `capturedAt` the pose is dated where it is built (one pose object per frame), without it the pose has no `capturedAt` key.
 - `extractResetTransformData(event) => ResetTransformData | null | undefined` — pure reset-transform extraction (property missing → `undefined`, null → `null`, present → data) used by the XR reference-space `reset` listener.
 - `isXRCameraLike(value) => value is XRCameraLike` — runtime guard for `XRView.camera` candidates; accepts only finite, positive `width`/`height`.
 - `getXrCameraFromPose(pose) => XRCameraLike | null` — collapses every camera-texture precondition failure to `null` so the frame loop can clear its texture cache unconditionally.
@@ -161,7 +161,7 @@ Removed in the surface reduction (zero consumers): `getLiveCss3dManager()` and `
 1. Get viewer pose from `frame.getViewerPose()`, once per frame, in `readViewerPose()` (`undefined` becomes `null`).
    - Why the read is unguarded, and the open risk of a throwing read: `GpsPlusSlamJs_AppFramework/docs/2026-12-04-0318-xr-frame-loop-unguarded-viewer-pose-read-followup.md`.
 2. Extract position/orientation via `extractPoseFromViewer()`
-3. Store in `latestArPose` for `getCurrentArPose()`
+3. Store in `latestArPose` for `getCurrentArPose()`, dated with `capturedAt = performance.timeOrigin + time` (the frame's time on the capture clock; a tick without a pose keeps the older pose and its date). The date is set by `extractPoseFromViewer` itself, so each frame builds one pose object; the tracking slice gets that same dated pose (kept as `tracking.lastValidPose`, so it carries `capturedAt` there too) and reads only its position and orientation. Because the store holds that object, immer freezes it: the pose `getCurrentArPose()` returns is read-only (its `ARPose` fields are `readonly`); a caller that needs to change it copies it first.
 4. If `camera-access` is granted, acquire camera texture via `acquireCameraTexture()` (wraps `renderer.xr.getCameraTexture()`) and store with native dimensions for blit capture
 5. Trigger image capture / depth sampling if active. The depth sampler is created with an `acquireRgbLookup` callback (RGB voxel coloring): when a sample is actually emitted (and the `rgb` option is on), a dedicated small 256×192 `CameraBlitCapture` (`depthRgbBlit`, lazily created, disposed by `resetWebXRState()`) blits `latestCameraTexture` and `createRgbLookup` maps each point's view coordinates to a color — at most one GPU readback per ~1 Hz sample, never per frame
 6. Trigger camera frame capture for CV if active. A `CameraFrameSource<CapturedCameraFrame>` (created in `initAR` when the `cameraFrame` callbacks group was passed) is ticked with the XR `time`; it throttles to the detection cadence (~8 Hz) and, when due, blits `latestCameraTexture` to **top-left RGBA** via a dedicated session-owned `CameraBlitCapture` (`cameraFrameBlit`, lazy, disposed by `resetWebXRState()`) sized to the **camera aspect** with its longer edge at `captureSize` (default `DEFAULT_CAMERA_FRAME_CAPTURE_SIZE` = 1024, e.g. 1024×768 for 4:3 — `computeAspectFitSize`, so the target is undistorted), and hands the frame to the callback (QR detection today, object detection / OpenCV later). The throttle gates the blit itself, so the (larger) readback runs ~8×/s, not per frame — the efficiency win.
@@ -219,6 +219,7 @@ Unit tests in `webxr-session.test.ts` cover:
 
 - Extracts position and orientation from valid pose
 - Returns null for null/empty poses
+- Dates the pose with a given capture time, and adds no `capturedAt` key without one
 - Produces serializable plain objects
 
 **`isXRCameraLike()`:**

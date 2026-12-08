@@ -1,5 +1,5 @@
 /**
- * WHICH FETCH TILES A GEO-EVENT SEARCH ACTUALLY NEEDS (W7 follow-up).
+ * WHICH FETCH TILES A GEO-EVENT SEARCH ACTUALLY NEEDS.
  *
  * WHY THIS EXISTS. W7's benchmark showed a search downloading tiles right after
  * a refresh at the widest radius, and the obvious objection is a good one: a

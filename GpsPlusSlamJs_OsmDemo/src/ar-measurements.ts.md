@@ -4,11 +4,11 @@
 
 The AR readout's numbers, formatted. Pure.
 
-## Why milestone 4 needs an instrument before a measurement
+## Why AR needs an on-screen instrument
 
-§4 of the plan makes four predictions and says outright that they are stated so
-they can be wrong in public. None can be checked from a desk: they need a phone,
-in a street, showing its own numbers.
+Predictions about AR behaviour (fix quality as the binding constraint, visible
+Y-baseline jumps, absence of z-fighting, alignment quality) cannot be checked
+from a desk: they need a phone, in a street, showing its own numbers.
 
 And the desktop status line's draw cost is the **wrong renderer**. The framework
 builds a second `WebGLRenderer` for the session, `renderer.info` is per-renderer,
@@ -83,13 +83,10 @@ it, from the AR renderer, is pinned in `ar-mode.test.ts`.
 
 ## `worldBaselineY` — the axis both open questions live on
 
-`arWorldGroup.matrix[13]`, the alignment's vertical term. §4 predicts "the
-Y-baseline jump will be visible" and names this element; §2.5 asks how the DEM
-relief and the session's own ground-plane estimate blend. Neither is answerable
-from a photograph, and **neither was answerable at all until this number was on
-screen** — a milestone called "measure, then choose" that could not see the axis
-its own predictions are about would have shipped an instrument with a hole in it
-(r510 review).
+`arWorldGroup.matrix[13]`, the alignment's vertical term. It is the term that
+causes visible Y-baseline jumps and governs how DEM relief and the session's
+own ground-plane estimate blend. Neither is answerable from a photograph, so
+this number needs to be on screen.
 
 Two rules differ from the other fields, both deliberate:
 
@@ -105,8 +102,8 @@ Two rules differ from the other fields, both deliberate:
 A single frame's `1/dt` spikes routinely on a phone — GC, a worker message, the
 terrain field landing — so at a 2 Hz readout the reciprocal of one arbitrary
 frame out of thirty flickers between plausible and alarming with no way to tell
-a sustained drop from a hiccup. Telling those apart is exactly what §4's "is
-rendering the constraint?" question needs. `ar-mode.ts` counts frames and
+a sustained drop from a hiccup. Telling those apart answers whether rendering
+is the constraint. `ar-mode.ts` counts frames and
 divides by the window `ArHud.sample` reports back; **the docstring here claimed
 the averaging before it existed** (r510 review).
 
@@ -235,7 +232,7 @@ need **opposite** fixes.
     names it is expanded-only, and this line is in the collapsed walking set
     — without the suffix a walking screenshot shows a correction with no way
     to tell LiDAR from ~30 m SRTM. Absent id, absent suffix.
-  - **The pair IS the instrument** (plan §2.6): `gps-dem` is the RAW
+  - **The pair IS the instrument**: `gps-dem` is the RAW
     GPS-vs-DEM residual and is untouched by the offset; `auto` is the
     estimator's correction on the same axis. **Their difference exposes the
     fused-vertical error live** — and once auto engages, the city can look
@@ -395,9 +392,9 @@ complaint is a second line, not a rename.
 - Six decimals on both, because the comparison is between them.
 
 **`fusedPosition` is not the more trustworthy of the two, and this readout must
-not imply that it is.** It inherits whatever the alignment does —
-`worldBaselineY` is on this readout precisely because the fourteenth-session plan
-predicted that term would visibly jump. Showing the fused position is what makes
+not imply that it is.** It inherits whatever the alignment does -
+`worldBaselineY` is on this readout precisely because that term can visibly
+jump. Showing the fused position is what makes
 the jump _measurable_; it is not a claim that it is steady.
 
 The value is computed by [`ar-fused-gps.ts`](./ar-fused-gps.ts.md) and guarded by

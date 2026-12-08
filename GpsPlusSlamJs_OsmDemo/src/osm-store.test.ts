@@ -298,7 +298,7 @@ describe("the demo store after the framework migration", () => {
   });
 });
 
-describe("the colour scheme (colour schemes plan 2026-11-10-0841)", () => {
+describe("the colour scheme", () => {
   it("starts at the link's scheme or the default, and takes only the table's names", () => {
     // Why this test matters: the scheme is the worker's build key; a name
     // outside the table must never reach it, and a link's scheme must be

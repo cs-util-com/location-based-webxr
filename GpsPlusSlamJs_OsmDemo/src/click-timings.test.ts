@@ -1,17 +1,16 @@
 /**
  * `click-timings.ts` — the reconciliation, and the arithmetic that must not lie.
  *
- * Why these tests matter: this module is the plan's correctness gate. §0.3 item
- * 2 says "draw no conclusion from a breakdown that does not add up", and the
- * only way that rule has teeth is if the residual is DERIVED from a separately
- * measured whole rather than back-filled to make the sum close. Every assertion
- * here is about a way the arithmetic could quietly close a gap that is really
- * there.
+ * Why these tests matter: this module is the timing correctness gate. No
+ * conclusion may be drawn from a breakdown that does not add up, and the only
+ * way that rule has teeth is if the residual is DERIVED from a separately
+ * measured whole rather than back-filled to make the sum close. Every
+ * assertion here is about a way the arithmetic could quietly close a gap that
+ * is really there.
  *
  * Being a pure function is what makes it testable at all: the composition can
- * be driven with exact numbers, which is the half of §5's seeded-clock mandate
- * that the source-level tests could not reach — there, a fake clock can charge
- * `response.text()` but not `JSON.parse`.
+ * be driven with exact numbers, complementing the source-level seeded-clock
+ * tests where a fake clock can charge `response.text()` but not `JSON.parse`.
  *
  * @see click-timings.ts.md
  */
@@ -136,7 +135,7 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("keeps the zeros the plan calls load-bearing, and drops the ones that are noise", () => {
-    // The two zeros that discriminate §3's competing predictions: `parse` is
+    // The two zeros that discriminate competing predictions: `parse` is
     // genuinely 0 on a cache hit, and `terrain-wait` is 0 on a widening ring
     // and non-zero on a new position. Dropping them would leave the line unable
     // to falsify the thing it exists to test — which the first version did.
@@ -246,13 +245,13 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("flags a breakdown that does not add up rather than hiding it", () => {
-    // §0.3 item 2: no conclusion may be drawn from a breakdown that does not
-    // reconcile. That is only enforceable if the object says so itself.
-    // A LARGER ROUND TRIP WOULD NOT DO IT, and finding that out sharpened the
-    // test: transfer is DERIVED as `roundTrip - workerTotal`, so extra page-side
-    // time is attributed to transfer by construction and the sum still closes.
-    // A real gap is worker time that no worker stage claims — which is exactly
-    // the shape of an unenumerated stage inside the handler.
+    // No conclusion may be drawn from a breakdown that does not reconcile.
+    // That is only enforceable if the object says so itself. A LARGER ROUND
+    // TRIP WOULD NOT DO IT, and finding that out sharpened the test: transfer
+    // is DERIVED as `roundTrip - workerTotal`, so extra page-side time is
+    // attributed to transfer by construction and the sum still closes. A real
+    // gap is worker time that no worker stage claims — which is exactly the
+    // shape of an unenumerated stage inside the handler.
     const wild = composeClickTimings({
       ...INPUT,
       roundTripMs: 4000,
@@ -273,14 +272,14 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("never distributes the residual across the stages", () => {
-    // Named separately because it is the tempting fix when a breakdown does not
-    // close, and it destroys the only signal this whole plan is built to
-    // produce: where the unmeasured time is.
-    // VARIED VIA `workerTotalMs`, not `roundTripMs` — the first version raised
-    // the round trip, which cannot move any of the stages it checked because
-    // they are verbatim pass-throughs, and omitted `boundary`, the one stage
-    // that DOES change under that input. It was the very defect the commit that
-    // introduced it congratulated itself on catching, two tests later.
+    // Named separately because it is the tempting fix when a breakdown does
+    // not close, and it destroys the signal this instrument is built to
+    // produce: where the unmeasured time is. VARIED VIA `workerTotalMs`, not
+    // `roundTripMs` — the first version raised the round trip, which cannot
+    // move any of the stages it checked because they are verbatim
+    // pass-throughs, and omitted `boundary`, the one stage that DOES change
+    // under that input. It was the very defect the commit that introduced it
+    // congratulated itself on catching, two tests later.
     const withGap = composeClickTimings({
       ...INPUT,
       worker: { ...INPUT.worker, workerTotalMs: 3000 },
@@ -320,10 +319,9 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("does NOT reconcile a pass that measured nothing at all", () => {
-    // §0.2's "silence reads as measured", reproduced in the one artefact the
-    // owner is meant to read: an all-zero pass summed to an all-zero whole and
-    // declared itself reconciled. An instrument that measured nothing has not
-    // verified anything.
+    // Silence must not read as measured: an all-zero pass summed to an
+    // all-zero whole and declared itself reconciled. An instrument that
+    // measured nothing has not verified anything.
     const nothing = composeClickTimings({
       radius: 2,
       pipeline: ZERO_STAGE_TIMINGS,
@@ -342,10 +340,8 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("surfaces the fetch-loop mini-residual the plan promised", () => {
-    // §10.2 deferred the milestone-1 cache-probe gap specifically because
-    // `fetchMs` minus the per-tile parts would expose it — and then the first
-    // cut produced `fetchMs` and subtracted nothing from it anywhere, which
-    // made that reasoning empty.
+    // `fetchMs` minus the per-tile parts exposes unattributed loop overhead,
+    // including any cache-probe gap.
     const t = composeClickTimings(INPUT);
 
     // 800 ms loop; parts inside it sum to 10+400+100+200+20+30+0+40 = 800.
@@ -368,8 +364,8 @@ describe("composeClickTimings reconciles against a measured whole", () => {
 
 describe("describeClickTimings is readable at a glance", () => {
   it("leads with the wall clock and gives every stage its share", () => {
-    // §0.3 item 1: a stage number without its denominator is the form of
-    // evidence this plan exists to replace, and it is easy to emit by accident.
+    // A stage number without its denominator is uninformative and easy to
+    // emit by accident.
     const line = describeClickTimings(composeClickTimings(INPUT));
 
     expect(line).toContain("ring 2");
@@ -379,7 +375,7 @@ describe("describeClickTimings is readable at a glance", () => {
   });
 
   it("always prints the residual, even when it is small", () => {
-    // §5: the residual is where an unenumerated stage hides, so it is not
+    // The residual is where an unenumerated stage hides, so it is not
     // conditional on being interesting. A line that omits it when small trains
     // the reader to stop looking for it.
     expect(describeClickTimings(composeClickTimings(INPUT))).toContain(
@@ -403,8 +399,8 @@ describe("describeClickTimings is readable at a glance", () => {
 
   it("names how the tiles were served, so a warm click is not read as cold", () => {
     // The single most likely misreading of this line. "fetch 20 ms" means
-    // something entirely different on a cache hit than on a network fetch, and
-    // the plan's §3 prediction is specifically about the warm path.
+    // something entirely different on a cache hit than on a network fetch,
+    // which matters when reading warm-path timings.
     const line = describeClickTimings(composeClickTimings(INPUT));
     expect(line).toContain("1 net");
   });

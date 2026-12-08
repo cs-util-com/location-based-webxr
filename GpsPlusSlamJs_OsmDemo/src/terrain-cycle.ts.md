@@ -74,7 +74,7 @@ Related: `latest-only.ts.md` (the coalescing contract), `refresh-cycle.ts.md` (t
 `terrainUpgrade` RPC.
 
 **Why the page has to ask at all.** The preferred DEM settles after the
-`terrain` reply was built, and the worker protocol delivers results as replies
+`terrain` reply was built, and the worker protocol only sends replies
 keyed on `id` — `isWorkerReply` rejects anything without an `id`/`ok` pair.
 Its one unsolicited worker-to-page message, `WorkerNotice`, carries live wait
 state only (a download starting mid-call) and settles nothing, so it is not a

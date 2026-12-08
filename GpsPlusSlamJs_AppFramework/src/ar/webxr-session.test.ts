@@ -304,6 +304,30 @@ describe('extractPoseFromViewer', () => {
 
   /**
    * Why this test matters:
+   * The frame loop builds one dated pose per XR frame (no second copy just
+   * to add the date), so the date must be set where the pose is built, and
+   * a pose built without one must carry no `capturedAt` key at all.
+   */
+  it('dates the pose when a capture time is given, and only then', () => {
+    const mockPose = createMockPose(
+      { x: 1, y: 2, z: 3 },
+      { x: 0, y: 0, z: 0, w: 1 }
+    );
+
+    const dated = extractPoseFromViewer(
+      mockPose as unknown as XRViewerPose,
+      1234.5
+    );
+    const undated = extractPoseFromViewer(mockPose as unknown as XRViewerPose);
+
+    expect(dated?.capturedAt).toBe(1234.5);
+    expect(dated?.position).toEqual({ x: 1, y: 2, z: 3 });
+    expect(undated).not.toBeNull();
+    expect(Object.keys(undated!)).not.toContain('capturedAt');
+  });
+
+  /**
+   * Why this test matters:
    * Ensures graceful handling when pose is unavailable (e.g., tracking lost).
    */
   it('returns null when pose is null', () => {

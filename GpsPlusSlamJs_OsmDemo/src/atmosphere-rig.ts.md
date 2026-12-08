@@ -4,9 +4,8 @@
 
 The desktop view's physical sky and everything that must agree with it: the
 visible sky, the environment light, the sun light, the fog colour and the
-distance haze, from the framework's `SkyAtmosphere` and `AtmosphereHaze`
-(the 3d sky atmosphere lookdev plan,
-M3). It replaced `sky-rig.ts` (three's Preetham `Sky` into a PMREM), which
+distance haze, from the framework's `SkyAtmosphere` and `AtmosphereHaze`.
+It replaced `sky-rig.ts` (three's Preetham `Sky` into a PMREM), which
 blacked out every standard material above ~20° of sun and had a constant fog
 colour that matched the sky at one time of day.
 
@@ -17,8 +16,8 @@ colour that matched the sky at one time of day.
     applies the sky's sun light to `sun`, sets `scene.fog.color` to the
     sky's horizon, syncs the haze. The caller places its light along the
     returned vector.
-  - `setExposure({ ev, adaptation })` — the light dialog's exposure (plan
-    2026-09-24-2140): sets the sky's EV compensation and auto-exposure
+  - `setExposure({ ev, adaptation })` - the light dialog's exposure:
+    sets the sky's EV compensation and auto-exposure
     adaptation and re-derives every copy of its exposure (the sun light, the
     fog colour, the haze), which a change on the sky alone left stale until
     the sun moved; on the fallback it re-derives the fallback's lights.
@@ -133,22 +132,21 @@ riseDeg)`): full at and below the horizon, falling off over a few
 
 ## Invariants & assumptions
 
-- **Grading (since plan 2026-09-23-2149 M3).** `TONE_MAPPING` is Khronos
+- **Grading.** `TONE_MAPPING` is Khronos
   Neutral and `TONE_MAPPING_EXPOSURE` 0.5 / 0.6, shared with AR
-  (`ar-scene-environment.ts` imports both; DEC-SUN-9/11), the exposure
+  (`ar-scene-environment.ts` imports both), the exposure
   cancelling ACES's missing ÷0.6 so the heat grid keeps its brightness
-  (DEC-SUN-12; the value entering the curve, not the look: Neutral renders
-  mids and highlights brighter than ACES did). **Since 2026-09-25 the
-  owner's pick from the light dialog** (plan 2026-09-24-2140 §13-§15,
-  DEC-LIGHT-9/10): −3.15 EV with adaptation 0.83, sky light 1.4 (3 since
-  r1158, see `BUILDING_SKY_LIGHT`) and the
-  noon gain ×1.8, measured together at every DEC-R4-5 sun point (lowest
+  (the value entering the curve, not the look: Neutral renders
+  mids and highlights brighter than ACES did). **The shipped light-dialog
+  defaults:** −3.15 EV with adaptation 0.83, sky light 3 (see
+  `BUILDING_SKY_LIGHT`) and the
+  noon gain ×1.8, measured together at every sun point (lowest
   margin 6.08; the 3.6° morning 17.6 against its lit-city floor of 16.8).
   Before that the sky's natural light got **−2.75 EV**, bounded from both
   sides: the heat grid's margin (June noon
   5.70, 114 % of the bound; −2 fails at 4.93) and the LIT CITY, which a
   darker EV blacks out (−4.5 reached a 158 % margin with near-black
-  buildings, plan §10.1). The e2e sweep asserts both at seven sun points;
+  buildings). The e2e sweep asserts both at seven sun points;
   the tables are on the constant. DEC-SUN-10's 150 % margin is open for the
   owner. (The look-dev page reproduces the grade with tone "neutral" and
   about −3 EV of exposure: 2^−2.75 × 0.5 / 0.6 = 2^−3.01.)
@@ -168,7 +166,7 @@ riseDeg)`): full at and below the horizon, falling off over a few
   photographic backdrop out-shouts the data. Brighter emissive cells made it
   worse (they wash out in ACES's shoulder), and matte cells changed nothing.
   The exact EV is the owner's taste call within what the bound allows.
-- **The noon brightening** (plan 2026-09-24-0901): `NOON_SURFACE_GAIN` and
+- **The noon brightening**: `NOON_SURFACE_GAIN` and
   `surfaceGainAt(elevationRad, ramp?)` give the building and road colour factor
   (the ramp defaults to `NOON_SURFACE_GAIN`; the light dialog passes its own,
   `light-settings.ts`; a ramp that does not rise throws), 1
@@ -179,9 +177,8 @@ riseDeg)`): full at and below the horizon, falling off over a few
   measured at the June noon, lit surfaces 48.1 → 64.8 (the approved look's
   64.7) with the DEC-R4-5 margin unchanged at 5.50; the September noon
   56.9 → 71.6. An exposure lift to the same brightness broke the bound.
-- **Clouds at `CLOUD_COVER` 0.25** (the look-dev golden preset), turned on
-  after the owner's first look at the r718 preview read the cloudless sky as
-  "the old sky" (plan 2026-09-24-0706). Measured with them on, the lit city
+- **Clouds at `CLOUD_COVER` 0.25** (the look-dev golden preset), enabled by
+  default so the physical sky carries visible cloud structure. Measured with them on, the lit city
   at a low sun sits close to its e2e floor: 17.6 against 16.8 at the 3.6°
   morning, 24.0 against 21.3 at the golden hour (without clouds 23.3 and
   32.0); the heat-grid margin at the June noon is 5.49 (bound 5).

@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The OSM demo's colour schemes (colour schemes plan 2026-11-10-0841): one
-frozen table of looks, read by the page (ground, plates, brightness trim, the
-dropdown) and by the worker (the city's colours). Light stays with the light
-dialog (D4).
+The OSM demo's colour schemes: one frozen table of looks, read by the page
+(ground, plates, brightness trim, the dropdown) and by the worker (the city's
+colours). Light stays with the light dialog.
 
 ## Public API
 

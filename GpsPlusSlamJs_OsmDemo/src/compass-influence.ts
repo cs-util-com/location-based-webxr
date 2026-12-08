@@ -16,9 +16,9 @@
  * and visible here.
  *
  * **WHY THE TRUST TOLERANCE IS PART OF NON-ZERO INFLUENCE.** The steady-state
- * term is multiplied by `trustScalar`, which is `0` unless the trust state
- * is exactly `trusted`. The §6a field corpus measured per-session
- * compass↔GPS offsets of **−4.3…+18.8°** against a default
+ * term is multiplied by `trustScalar`, which is `0` unless the trust state is
+ * exactly `trusted`. Field recordings measured per-session compass↔GPS
+ * offsets of **−4.3…+18.8°** against a default
  * `compassTrustAgreeToleranceDeg` of **8**, which "rarely activates trust on
  * real devices". Without an activating tolerance this slider is identically
  * inert at every position while walking, which is not a control, it is a
@@ -86,9 +86,8 @@ import {
 } from "gps-plus-slam-app-framework/utils/compass-influence-mapping";
 import type { CompassTrustGateMode } from "gps-plus-slam-app-framework/state";
 
-// The mapping itself moved to the framework on 2026-09-02 (rotation-first
-// search plan M3, review finding 14): the recorder's field wheel needs the
-// same "influence → seven settings" contract, and shared behaviour with a
+// The mapping itself lives in the framework: the recorder's field wheel needs
+// the same "influence → seven settings" contract, and shared behaviour with a
 // contract lives in one place. What stayed HERE is policy - the demo's
 // experiment defaults below and its readout text - because those are this
 // app's decisions at its 0.8 default weight, not every consumer's.

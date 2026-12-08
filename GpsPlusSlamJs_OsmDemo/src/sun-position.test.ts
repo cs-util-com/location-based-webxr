@@ -84,13 +84,11 @@ describe("the sun is not a headlight, at boot", () => {
     // camera; a physical sun can be anywhere, and a sun directly behind the
     // viewer flattens the scene completely: N·L becomes maximal and nearly
     // constant for every surface facing you. That is the flash-photography
-    // look, and it destroys exactly the relief §2's slope treatment exists to
-    // reveal.
+    // look, and it destroys the relief the slope treatment exists to reveal.
     //
     // It is asserted where a first-time viewer meets the sun: the BOOT sun,
     // which is now the REAL evening golden hour, so it moves with the date and
-    // the place. Swept over every place the picker offers and every month
-    // (plan 2026-09-23-2149, review finding 13).
+    // the place, swept over every place the picker offers and every month.
     const camera = { x: 140, y: 110, z: 140 };
     const target = { x: 0, y: 10, z: 0 };
     const eye = {

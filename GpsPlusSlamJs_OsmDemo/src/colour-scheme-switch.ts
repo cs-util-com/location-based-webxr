@@ -1,7 +1,6 @@
 /**
- * The colour-scheme dropdown (colour schemes plan 2026-11-10-0841 section 4.4,
- * D6): fills the select, shows the switch in progress, and reverts a switch
- * whose build failed.
+ * The colour-scheme dropdown: fills the select, shows the switch in progress,
+ * and reverts a switch whose build failed.
  *
  * WHY "DONE" IS THE ECHO, NOT THE DISPATCH. A switch is a full rebuild in the
  * worker (D1), and a pass already in flight with the old scheme also ends in a

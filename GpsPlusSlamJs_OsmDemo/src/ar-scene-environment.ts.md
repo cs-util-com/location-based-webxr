@@ -42,7 +42,7 @@ reader can point at, rather than an absence in `ar-mode.ts` that nobody notices.
     renderer is normalised once at the top, so an older framework build without
     `getRenderer()` degrades instead of throwing.
   - `haze` (`HazeModeSwitch`: `mode` + `setMode`) is the desktop view's
-    physical distance haze (plan 2026-09-23-0048, M3). It reads the DESKTOP
+    physical distance haze. It reads the DESKTOP
     sky in its view direction, and in AR there is no sky behind the city, so
     it goes on three's stock fog (the AR fog) for the session and the undo
     restores the mode it found. Structural, so no framework import.
@@ -59,7 +59,7 @@ reader can point at, rather than an absence in `ar-mode.ts` that nobody notices.
   across — this is a cheap assertion that it stays that way, not a guard on a
   live path. (An earlier version of this file said the opposite; r508 review.)
 - **The camera's planes are the demo's to set, and it needs no framework
-  change** (plan §2.3). The framework's `0.01 / 200` are module-private, but
+  change.** The framework's `0.01 / 200` are module-private, but
   `getCamera()` returns the live camera and three.js copies `camera.near/far`
   into `session.updateRenderState` on every `updateCamera`.
   - `0.01` quantises depth to ~6 cm at 100 m and ~55 cm at 300 m; `0.5 / 1000`
@@ -82,8 +82,8 @@ reader can point at, rather than an absence in `ar-mode.ts` that nobody notices.
 - **Fog is ADDED, because the framework's AR scene has none.** Without it the
   city clips at the far plane instead of fading — a hard pop-out against a real
   backdrop, which reads as broken rather than as distant.
-  - **The fade ends exactly at `AR_CAMERA_FAR_M`** (§2.3, "fog matched to its
-    own far plane"). Fog ending short means geometry in the gap is fully
+  - **The fade ends exactly at `AR_CAMERA_FAR_M`** (fog matched to its
+    own far plane). Fog ending short means geometry in the gap is fully
     transformed, rasterised and shaded to produce solid grey; fog ending past
     means the fade never completes and the clip is a visible wall again.
     - **Expressed as ONE constant rather than an asserted equality.** It was
@@ -109,16 +109,16 @@ reader can point at, rather than an absence in `ar-mode.ts` that nobody notices.
     they are swapped.
 - **Tone mapping is matched to the demo's, because the framework sets none.**
   Its renderer is `NoToneMapping` at exposure 1.0 by deliberate neutrality;
-  every colour here was authored under the demo's grade (ACES at 0.5 then,
-  Khronos Neutral at 0.5 / 0.6 since the real-sun plan's M3, read from
-  `atmosphere-rig.ts` so AR and desktop cannot drift), and `building-view.ts` says
+  every colour here was authored under the demo's grade (Khronos Neutral at
+  0.5 / 0.6, read from `atmosphere-rig.ts` so AR and desktop cannot drift;
+  ACES at 0.5 before), and `building-view.ts` says
   tone mapping "re-maps EVERY colour in the scene". Inheriting the default
   roughly doubles effective exposure and drops the filmic shoulder, so the
   emissive-boosted surfaces clip. **This was the largest look delta in AR and
   M2 originally missed it entirely** (r508 review) — it needed a new framework
   accessor, `getRenderer()`, which M4's draw-cost readout also needs.
 - **The framework's own lights are left alone.** AR uses its ambient 0.5 /
-  directional 0.8 by decision (plan §2.8) — tuned for content seen against a
+  directional 0.8 - tuned for content seen against a
   camera feed, where the demo's 0.25 / 1.1 was tuned against its own sky.
   Re-lighting here would fight the framework and create a second source of truth
   for what the desktop view must be restored to.
@@ -155,7 +155,7 @@ walked the mesh layers and silently skipped the grid — including the one
 material in the set carrying an `onBeforeCompile` patch.
 
 **What none of this proves is that pixels appear.** That needs a GL context and
-ultimately a phone, and §6 of the plan says so outright.
+ultimately a phone.
 
 ## Examples
 

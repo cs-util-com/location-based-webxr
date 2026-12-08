@@ -1,14 +1,12 @@
 /**
- * Does stage 5 — derive — grow without bound as the user walks? (AR §2.8)
+ * Does stage 5 - derive - grow without bound as the user walks?
  *
- * WHY THIS TEST EXISTS. The AR plan predicts that `scoresByCell` and therefore
- * `deriveMs` grow across a long session, and milestone 4 declined to measure it
- * on the grounds that a phone was unavailable. That was wrong, and the r510
- * review said so: the derive path is pure JS over data a stub source can
- * produce, `deriveMs` is already a snapshot field, and `pipeline-timings.test.ts`
- * already drives a `DemoPipeline` headlessly. **It needs a loop, not a walk.**
- * This is that loop, and it is the one M4 figure the environment could always
- * have produced.
+ * WHY THIS TEST EXISTS. If `scoresByCell` and therefore `deriveMs` grew
+ * across a long session, derive cost would climb without bound. The derive
+ * path is pure JS over data a stub source can produce, `deriveMs` is already
+ * a snapshot field, and `pipeline-timings.test.ts` already drives a
+ * `DemoPipeline` headlessly. **It needs a loop, not a walk.** This is that
+ * loop.
  *
  * ## The answer
  *
@@ -34,8 +32,8 @@
  *
  * 23 912 is exactly 488 × 49, so the plateau is the cap and nothing else. **The
  * cost of reaching it is the finding**: ~1.1 s of derive per 100 m refresh,
- * against 79 ms at the first stop — a 14× rise over a walk. Bounded is not the
- * same as cheap, and §2.8 asked only the first question.
+ * against 79 ms at the first stop - a 14× rise over a walk. Bounded is not the
+ * same as cheap.
  *
  * **It is NOT a frame hitch, and the first draft of this comment said it was.**
  * `DemoPipeline` runs inside `worker/demo-worker.ts`, so the derive pass never
@@ -334,7 +332,7 @@ function mean(values: readonly number[]): number {
 /** Walked once and shared, because the walk IS the expensive part. */
 const WALK = await walk();
 
-describe("derive cost over a walk (AR §2.8)", () => {
+describe("derive cost over a walk", () => {
   it("covers the ground the corpus covers, or it is measuring itself", async () => {
     // THE CALIBRATION, and the reason a synthetic field is admissible evidence
     // at all. A radius-2 disk is 19 chunks, so 931 cells is its geometric
@@ -416,7 +414,7 @@ describe("derive cost over a walk (AR §2.8)", () => {
     expect(after.cellCount).toBeLessThan(before.cellCount);
   });
 
-  it("keeps DERIVE flat across the plateau, which is the §2.8 question", () => {
+  it("keeps DERIVE flat across the plateau", () => {
     // The retained set is capped, so stage 5's input is capped, so stage 5 is
     // capped. Asserted as a ratio rather than a millisecond figure because the
     // absolute cost belongs to the machine — the recorded 3 km table in the
