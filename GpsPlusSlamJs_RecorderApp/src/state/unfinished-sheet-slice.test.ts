@@ -89,9 +89,7 @@ describe('unfinished sheet slice', () => {
     expect(selectStartBlock(reduce(empty, unfinishedLoadFailed()))).toBe(
       'undecided'
     );
-    expect(selectUnfinishedSheet({ unfinishedSheet: initial })).toEqual(
-      initial
-    );
+    expect(selectUnfinishedSheet({ unfinishedSheet: initial })).toBe(initial);
     // Why this check matters: every caller of selectUnfinishedSheet passes a
     // store state that carries the slice; refusing a missing slice at compile
     // time prevents silent fallback to an empty initial state.

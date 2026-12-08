@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 /**
- * Integration tests for the map-toggle → ref-point-marker refresh wiring in
- * `handleToggleMap` (main.ts).
+ * Integration tests for `handleToggleMap` (main.ts): initial GPS position
+ * seeding and post-toggle map marker / trajectory refreshes.
  *
  * Why these tests matter:
- * `handleToggleMap` must refresh the ref-point map markers AFTER
- * `mapOverlay.toggle()`, because the overlay creates its inner Leaflet map
- * only inside `show()`; refreshing before `toggle()` ran against a null map
- * and left the AR minimap empty for a whole recording. These tests pin the
- * ordering (refresh AFTER toggle, whenever the map ends up visible) including
- * the re-show path, which matters in store-event-free phases (AR_READY has no
- * GPS watch, so the wirer's subscriber never fires).
+ * - Before `mapOverlay.toggle()`, `seedMapGpsPosition` must seed a freshly
+ *   created overlay with the last GPS fix from the store (if any) so the
+ *   minimap centers right away instead of waiting for the next GPS tick, and
+ *   must leave an existing position untouched on later toggles.
+ * - After `mapOverlay.toggle()`, `handleToggleMap` must refresh the ref-point
+ *   map markers and trajectory whenever the map ends up visible, because the
+ *   overlay creates its inner Leaflet map only inside `show()`; refreshing
+ *   before `toggle()` ran against a null map and left the AR minimap empty for
+ *   a whole recording. These tests also pin the re-show path, which matters in
+ *   store-event-free phases (AR_READY has no GPS watch, so the wirer's
+ *   subscriber never fires).
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -449,6 +453,10 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
    * cleanly and still toggle the overlay visible.
    */
   it('first toggle with no GPS fix skips seeding and still toggles visible', async () => {
+    mockStoreGetState.mockReturnValue({
+      unfinishedSheet: { loaded: true, loadFailed: false, cards: [] },
+      gpsData: { gpsEvents: { gpsPositions: [] } },
+    });
     await handleEnterARForTesting();
 
     handleToggleMapForTesting();
