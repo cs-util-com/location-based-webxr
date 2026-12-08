@@ -4,11 +4,6 @@
 
 Displays recording statistics, error logs, and validation data after a recording session ends. This implements a **TERMINAL state** per the Application State Machine - users cannot restart from this panel; they must reload the page for a new recording.
 
-This component addresses user feedback Issues #3 and #4:
-
-- **Issue #3**: Recording restart was broken/confusing → Solution: Make SUMMARY terminal, no restart button
-- **Issue #4**: Missing summary/report screen after stop → Solution: Show comprehensive session stats
-
 ## Public API
 
 ### Types
@@ -45,7 +40,7 @@ interface SessionSummaryData {
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `initSessionSummary(callbacks)`   | Initialize the panel and wire up button handlers. Must be called once at startup. Throws if required DOM elements are missing.                                                                                                                                |
 | `showSessionSummary(data)`        | Display the summary panel with the provided data. Throws if `initSessionSummary` was not called.                                                                                                                                                              |
-| `hideSessionSummary()`            | Hide the summary panel and destroy the Leaflet map instance if active (Bug 11 fix). Safe to call before init (no-op).                                                                                                                                         |
+| `hideSessionSummary()`            | Hide the summary panel and destroy the Leaflet map instance if active. Safe to call before init (no-op).                                                                                                                                                      |
 | `renderSessionExport(view)`       | Draw the zip state from the store-derived view (`session-export-view.ts`): the zip tiles, the Share / busy / Retry button, the footnote, and New Recording disabled while packaging. A no-op before init.                                                     |
 | `shareSessionZip(blob, filename)` | Share (or download) a finished zip via the framework's `shareOrDownloadBlob`. Resolves `true` when the file left the page, `false` otherwise. Never rejects: a failure is logged and shown as an error toast (visible over the summary and the setup screen). |
 | `formatFileSize(bytes)`           | Re-exported from `utils/format-file-size`. Converts byte count to human-readable string.                                                                                                                                                                      |
@@ -74,11 +69,11 @@ interface SessionSummaryData {
   <div id="summary-last-gps"></div>
   <div id="summary-distance"></div>
   <div id="summary-zip-size"></div>
-  <!-- optional, Issue #3 -->
+  <!-- optional -->
   <div id="summary-zip-files"></div>
-  <!-- optional, Issue #3 -->
+  <!-- optional -->
   <button id="btn-share-session"></button>
-  <!-- optional, Issue #2 -->
+  <!-- optional -->
   <button id="btn-new-recording"></button>
   <p id="summary-footnote"></p>
   <!-- optional: keep-open / stored-on-device / failure note -->
@@ -132,17 +127,17 @@ Unit tests are in `session-summary.test.ts` and cover:
 - **Display**: All data fields rendered correctly, duration formatting
 - **Edge cases**: Empty GPS data, many errors, zero counts
 - **Visibility**: Panel shown/hidden correctly
-- **Failed writes**: Count display, warning highlighting (Issue #1 Part B)
-- **ZIP stats**: Human-readable size, file count, placeholder while packaging (Issue #3)
+- **Failed writes**: Count display, warning highlighting
+- **ZIP stats**: Human-readable size, file count, placeholder while packaging
 - **Zip states**: busy and disabled button with New Recording disabled while packaging; Retry with the reason after a failure
 - **Share session**: Button visibility, and the hand-off itself. The
   Web-Share-then-download dance is NOT implemented here any more - it is the
   framework's `shareOrDownloadBlob` (`storage/share-or-download.ts`), which
   also owns the `<a download>` fallback this file used to carry a second
   copy of. Its four outcomes are tested there; this file is only the button
-  wiring (Issue #2).
+  wiring.
 - **Copy Log**: a resolved clipboard write shows Copied and the toast; a refused one shows Copy failed, the toast and the manual-copy box, which leaving the summary removes
-- **Map cleanup**: Map destroyed immediately on hide, not deferred (Bug 11 regression)
+- **Map cleanup**: Map destroyed immediately on hide, not deferred
 - **formatFileSize**: Re-exported utility sanity tests
 
 Run tests:
@@ -156,4 +151,3 @@ npm run test:unit -- src/ui/session-summary.test.ts
 - [index.html](../../index.html) - HTML markup for the panel
 - [main.ts](../main.ts) - Initialization and `handleStopRecording` integration
 - [README.md](../../README.md#session-summary-panel-summary-state) - Spec definition
-- the user feedback - Original user feedback

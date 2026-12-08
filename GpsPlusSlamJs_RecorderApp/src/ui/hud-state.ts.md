@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The recorder HUD's shared mutable state, made explicit as one module (simplify-loop Area 5 stage C, 2026-07-24). The per-panel `hud-*` files extracted from the monolithic `hud.ts` share this state without importing `hud.ts` itself — `hud.ts` re-exports the panels, so a value import back into it would be a cycle.
+The recorder HUD's shared mutable state, made explicit as one module. The per-panel `hud-*` files share this state without importing `hud.ts` itself - `hud.ts` re-exports the panels, so a value import back into it would be a cycle.
 
 ## Public API
 
@@ -11,7 +11,7 @@ The recorder HUD's shared mutable state, made explicit as one module (simplify-l
 - `hudState` — one mutable object holding:
   - `callbacks: UICallbacks | null` — set by `initUI()`; null before init.
   - `permissionsReady: boolean` — permission status for Enter-AR validation (written by the permission panel functions).
-  - `saveLocationSelected: boolean` — storage status for Enter-AR validation (Issue 1a-fix; the parallel `folderSelected` flag was removed 2026-07-10, quality-review D-3).
+  - `saveLocationSelected: boolean` - storage status for Enter-AR validation.
   - `unfinishedBlock: 'checking' | 'undecided' | null`: why the unfinished-zips sheet holds Enter AR; set by `setUnfinishedBlock`. Default `checking`, so a page whose sheet never loads (its roots missing, its storage hanging) stays closed.
   - `cachedElements: HudCachedElements | null` — set by `initUI()`.
 

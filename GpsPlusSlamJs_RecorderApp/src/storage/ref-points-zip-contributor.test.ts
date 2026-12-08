@@ -1,11 +1,9 @@
 /**
  * Tests for the recorder-side ref-points ZIP contributor.
  *
- * Why these tests matter: ref-point storage was migrated out of the
- * framework in Iter 3 of the AppFramework / RecorderApp boundary cleanup.
- * The framework's old hard-coded `streamSessionRefPointsToZip` branch was
- * retired in favour of this contributor, so the per-session filtering
- * semantics that users rely on must continue to hold here.
+ * Why these tests matter: ref-point storage lives in the recorder app,
+ * so this contributor owns the per-session filtering semantics when
+ * exporting a session ZIP.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -123,7 +121,7 @@ describe('createRefPointsZipContributor', () => {
   });
 
   /**
-   * Why this test matters (indoor-loop enablement follow-up, 2026-07-12):
+   * Why this test matters:
    * the loop-recording protocol re-marks the same corner on every pass, so
    * one session legitimately holds SEVERAL observations of one id. The
    * session filter must keep them ALL — a `find`-style first-match (or an

@@ -9,7 +9,7 @@ A toast notification system for displaying temporary messages to users. Primaril
 - **Messages are now announced to assistive technology.** This module had no `role` and no `aria-live`, so every message it had ever shown was silent to a screen reader.
 - **The element is attached on show and removed on hide**, instead of living in the DOM permanently behind a `hidden` class. This is inherited from the shared mechanism rather than needed here: the rule exists for the OSM demo's `#ar-root` (`position: fixed; inset: 0`, hidden only while `:empty`), where a permanent child keeps a full-viewport click-eating layer over the page. This app's `#app` is `position: relative` and the old element carried Tailwind's `hidden` when idle, so neither problem applied. One rule for both callers is the reason, and it is worth more than the saved DOM operation.
 
-**User Feedback Issue #1 Part B**: Users need immediate feedback when file write operations fail, not just a count at the end of the session.
+Users need immediate feedback when file write operations fail, not just a count at the end of the session.
 
 ## Public API
 
@@ -19,7 +19,7 @@ Initialize the toast notification system, bound to the **AR DOM-overlay root** (
 
 **Nothing appears in the DOM until `showToast` is called** — the element is attached on show and removed on hide. The overlay root is resolved here rather than at module load, so a page whose `#app` arrives late still gets its toast inside it.
 
-**Why `#app` and not `document.body`:** under WebXR DOM Overlay only the element passed to `initAR` (bound as `domOverlay = { root: container }` — the recorder's `#app`) and its descendants composite over the camera feed. The toast previously appended to `document.body`, a _sibling_ of `#app`, so the "Re-observed '\<name>'" confirmation fired but was invisible during an immersive-ar session (2026-06-16 user-feedback Finding 4 / D4; same ancestor-of-`initAR` rule as the 2026-06-05 HUD-stacking finding). `#app` is also the persistent page root hosting the setup + replay UI, so non-AR toasts (replay "✅ Replay complete", setup/save failures) remain visible.
+**Why `#app` and not `document.body`:** under WebXR DOM Overlay only the element passed to `initAR` (bound as `domOverlay = { root: container }` - the recorder's `#app`) and its descendants composite over the camera feed. Mounting on `document.body` makes the toast a _sibling_ of `#app`, so confirmations like "Re-observed '\<name>'" would be invisible during an immersive-ar session. `#app` is also the persistent page root hosting the setup + replay UI, so non-AR toasts (replay "✅ Replay complete", setup/save failures) remain visible.
 
 **Example:**
 
@@ -101,6 +101,6 @@ Located in [toast.test.ts](toast.test.ts):
 - Manual hide, hide beating a queued write, and hide being safe when nothing is showing
 - `destroyToast` removing the toast and letting a later `showToast` build a fresh one
 - Tailwind class assertions for container layout and severity colors
-- AR DOM-overlay nesting (D4 F4-A): container mounts inside `#app`; non-AR toast still visible after re-parent; `document.body` fallback when `#app` absent; the overlay root re-resolved when the toast is rebuilt
+- AR DOM-overlay nesting: container mounts inside `#app`; non-AR toast still visible after re-parent; `document.body` fallback when `#app` absent; the overlay root re-resolved when the toast is rebuilt
 
 The mechanism itself is covered by the framework's `utils/toast-core.test.ts`; these tests cover what this module adds.

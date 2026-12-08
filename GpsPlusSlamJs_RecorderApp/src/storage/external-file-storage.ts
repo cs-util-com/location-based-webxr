@@ -5,8 +5,7 @@
  * 1. `showDirectoryPicker({ mode: 'read' })` - Read access to folder with previous sessions
  * 2. `showSaveFilePicker()` - Write access to save the new session ZIP
  *
- * This replaces the broken "Select folder..." button after the OPFS migration
- * (Issue 1a from 2026-01-27 user feedback).
+ * This replaces the broken "Select folder..." button after the OPFS migration.
  *
  * ON ANDROID: Chrome for Android has the File System Access API, with
  * `showSaveFilePicker`, `showOpenFilePicker` and `showDirectoryPicker`,
@@ -107,9 +106,8 @@ export function isExternalStorageSupported(
  *
  * Format: {YYYY-MM-DD}_{HH-MM-SS}utc.zip
  *
- * Issue 1 (2026-02-26 user feedback): Removed scenario name prefix so the
- * filename starts directly with the date. The file handle's .name property
- * is the single source of truth for the actual filename.
+ * Starts directly with the date (no scenario name prefix). The file handle's
+ * `.name` property is the single source of truth for the actual filename.
  *
  * @param date - Date to use for timestamp (defaults to now)
  * @returns Safe timestamp-based filename for the session ZIP
@@ -286,10 +284,10 @@ export function getSaveFileHandle(): FileSystemFileHandle | null {
 /**
  * Get the actual filename from the save file handle.
  *
- * Issue 1 (2026-02-26 user feedback): This is the single source of truth
- * for the ZIP filename. The .name property returns the exact filename the
- * user confirmed in the save dialog (including any edits they made).
- * Use this instead of re-constructing a filename from internal state.
+ * Single source of truth for the ZIP filename. The `.name` property returns
+ * the exact filename the user confirmed in the save dialog (including any
+ * edits they made). Use this instead of re-constructing a filename from
+ * internal state.
  *
  * @returns The filename from the save file handle, or null if not selected
  */
@@ -315,7 +313,7 @@ export function resetExternalStorageState(): void {
  * Reset for a new recording session — clears save file handle only.
  *
  * Preserves the read folder handle so the user doesn't have to re-select
- * it when starting another recording (Issue 4, 2026-02-06 user feedback).
+ * it when starting another recording.
  * Each new recording needs its own save file, so that handle is always cleared.
  */
 export function resetForNewRecording(): void {

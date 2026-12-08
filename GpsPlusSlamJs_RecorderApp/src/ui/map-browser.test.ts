@@ -12,7 +12,7 @@
  * that `destroy()` can no longer clear — a leaked timer pinning the detached
  * DOM. `addRecording`/`scheduleRender` already early-return when `destroyed`;
  * these tests pin the same guard for the two remaining post-`destroy` entry
- * points (PR #87 review).
+ * points.
  *
  * @vitest-environment jsdom
  */

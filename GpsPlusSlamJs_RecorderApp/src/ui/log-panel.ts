@@ -4,8 +4,8 @@
  * Displays recent log entries in a scrollable overlay panel.
  * Triggered by tapping the status area in the HUD.
  *
- * User feedback Issue #5: Users need to view detailed logs during
- * field testing to verify everything is working correctly.
+ * Lets users view detailed logs during field testing to verify everything is
+ * working correctly.
  */
 
 import {

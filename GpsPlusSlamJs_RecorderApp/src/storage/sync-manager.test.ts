@@ -68,7 +68,7 @@ describe('sync-manager', () => {
     });
 
     it('uses default interval of 60 seconds', () => {
-      // Why: 60 seconds is the agreed sync interval per user feedback doc
+      // Why: Pin the default 60-second periodic sync interval
       expect(DEFAULT_SYNC_INTERVAL_MS).toBe(60_000);
     });
   });

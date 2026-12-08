@@ -161,7 +161,7 @@ export function stopAbsCompassHudUpdates(runtime: SessionRuntime): void {
  * ONE teardown for this resource cluster, shared by `performStop` (the
  * ordered stop flow) and `cleanupForNewRecording` (the start-over path),
  * which previously skipped it and left the camera/GPS feeds and the analyzer
- * Worker running (recurring PR #115/#120/#123 review finding). Every call is
+ * Worker running. Every call is
  * idempotent, so running it on an already-stopped session is a no-op.
  *
  * NOT the XR-session-end path, despite what this comment said until

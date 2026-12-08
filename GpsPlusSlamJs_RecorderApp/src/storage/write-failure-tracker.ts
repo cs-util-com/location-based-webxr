@@ -2,9 +2,8 @@
  * Write Failure Tracker
  *
  * Tracks consecutive file write failures and notifies users when
- * storage may be having issues (e.g., disk full, permission revoked).
- *
- * Field Test Readiness Issue #7: Silent image write failures
+ * storage may be having issues (e.g., disk full, permission revoked),
+ * preventing silent image write failures.
  *
  * This module is a NAMED PRESET of the framework's `utils/failure-tracker`,
  * nothing more — it supplies the four write-specific config values and returns

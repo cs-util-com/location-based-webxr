@@ -8,9 +8,8 @@ module ([map-overlay-draw.ts](../../../GpsPlusSlamJs_AppFramework/src/visualizat
 is deliberately ref-point-agnostic. The 2D session-summary map
 ([summary-map.ts](summary-map.ts)) calls this helper directly, and the
 live/replay AR minimaps render through it via the store-driven
-[ref-point-map-markers.ts](ref-point-map-markers.ts) wirer — one renderer,
-so the maps cannot diverge (2026-07-05 live-map feedback closed the gap where
-only the summary map actually used it).
+[ref-point-map-markers.ts](ref-point-map-markers.ts) wirer: one renderer,
+so the maps cannot diverge.
 
 ## Public API
 
@@ -18,11 +17,10 @@ only the summary map actually used it).
   draws one labelled marker per ref point and returns the layers (input
   order) for cleanup.
 - `interface RefPointMarkerInput` — `{ lat, lng, name, timestamp }`.
-- `interface DrawRefPointMarkerOptions` — `{ dotSizePx?: number }` (default
-  12, the summary-map size). The live/replay AR minimap passes 20: F5-A
-  (2026-06-05 feedback) enlarged in-AR map markers for readability, and the
-  size is a parameter of this SHARED renderer rather than a duplicated
-  marker implementation (2026-07-05 live-map feedback).
+- `interface DrawRefPointMarkerOptions` - `{ dotSizePx?: number }` (default
+  12, the summary-map size). The live/replay AR minimap passes 20 for in-AR
+  readability, keeping the size as a parameter of this SHARED renderer rather
+  than duplicating marker rendering.
 
 The prior (green) / current (red) marker colors are module-private constants
 sourced from the framework's `vis-colors.ts` (`VIS_COLORS.PRIOR_REF_POINT` /

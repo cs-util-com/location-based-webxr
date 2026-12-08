@@ -6,8 +6,8 @@
  * no restart is allowed.
  *
  * Why this test matters:
- * - User feedback Issue #3+#4 identified that users expect a summary
- *   screen after stopping, not the ability to restart.
+ * - Users expect a summary screen after stopping rather than an in-place
+ *   restart.
  * - The summary provides validation data (event counts, errors) for
  *   field testing workflows.
  *
@@ -427,12 +427,12 @@ describe('Session Summary - Error Collection', () => {
 
 describe('Session Summary - Failed Write Count', () => {
   /**
-   * TDD tests for Issue #1 Part B: Display failed write count.
+   * Display failed write count.
    *
    * WHY THESE TESTS MATTER:
-   * User feedback showed that write operations can fail silently.
-   * The session summary should clearly display how many writes failed
-   * so users know if their data may be incomplete.
+   * Write operations can fail silently. The session summary should clearly
+   * display how many writes failed so users know if their data may be
+   * incomplete.
    */
 
   beforeEach(() => {
@@ -516,13 +516,13 @@ describe('Session Summary - Failed Write Count', () => {
   });
 });
 
-describe('Session Summary - ZIP Stats Display (Issue #3, 2026-02-06)', () => {
+describe('Session Summary - ZIP Stats Display', () => {
   /**
-   * TDD tests for Issue #3: Show ZIP file statistics on summary screen.
+   * Show ZIP file statistics on summary screen.
    *
    * WHY THESE TESTS MATTER:
-   * User feedback requested ZIP stats (size + file count) on the summary
-   * screen so they know the recording size at a glance.
+   * ZIP stats (size + file count) on the summary screen let users see the
+   * recording size at a glance.
    */
 
   const baseSummaryData: SessionSummaryData = {
@@ -647,13 +647,13 @@ describe('Session Summary - ZIP Stats Display (Issue #3, 2026-02-06)', () => {
   });
 });
 
-describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
+describe('Session Summary - Share Session', () => {
   /**
-   * TDD tests for Issue #2: Share recorded session via Web Share API.
+   * Share recorded session via Web Share API.
    *
    * WHY THESE TESTS MATTER:
-   * User feedback requested a share button that triggers the OS share sheet
-   * for the ZIP file. Must support Web Share API with download fallback.
+   * The share button triggers the OS share sheet for the ZIP file and must
+   * support Web Share API with download fallback.
    */
 
   const zipBlob = new Blob(['fake-zip-data'], { type: 'application/zip' });
@@ -760,8 +760,8 @@ describe('Session Summary - Share Session (Issue #2, 2026-02-06)', () => {
 
   /** A touch device: what the share route is now gated on, on top of the
    *  capability. Windows Chrome and macOS Safari CAN share files and their
-   *  sheets have no "save to disk", so a desktop keeps the save picker
-   *  (r665, M2 review #1). jsdom has no matchMedia at all, which the
+   *  sheets have no "save to disk", so a desktop keeps the save picker.
+   *  jsdom has no matchMedia at all, which the
    *  framework reads as "not a phone" - correct, and the reason these
    *  tests have to say what device they are on. */
   function pretendPhone(): void {
@@ -989,7 +989,7 @@ describe('formatFileSize (re-exported from session-summary)', () => {
 });
 
 // ============================================================================
-// Soft Reset Tests (Issue 4 — retain read permission on new recording)
+// Soft Reset Tests (retain read permission on new recording)
 // ============================================================================
 
 describe('hideSessionSummary (soft reset integration)', () => {
@@ -1091,7 +1091,7 @@ describe('hideSessionSummary (soft reset integration)', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {

@@ -1,5 +1,5 @@
 /**
- * System-Session-End Handler (F3, 2026-07-04 user feedback)
+ * System-Session-End Handler
  *
  * The app's reaction to the framework's session-end callback
  * (initAR `callbacks.onSessionEnd` in gps-plus-slam-app-framework). On Android

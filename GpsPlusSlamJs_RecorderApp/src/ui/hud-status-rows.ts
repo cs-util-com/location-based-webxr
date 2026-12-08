@@ -99,7 +99,7 @@ export function updateSyncStatus(status: SyncStatusDisplay): void {
 }
 
 /**
- * Lifecycle status for the AbsoluteOrientationSensor capture (plan §5).
+ * Lifecycle status for the AbsoluteOrientationSensor capture.
  * Structurally compatible with the framework's `AbsoluteOrientationStatus`.
  */
 export interface AbsCompassStatusDisplay {
@@ -110,10 +110,9 @@ export interface AbsCompassStatusDisplay {
 }
 
 /**
- * Update the AbsCompass (AbsoluteOrientationSensor) status row — the Phase-1
- * presence indicator that lets a field tester confirm a recording is actually
- * capturing the independent-north sensor before collecting many sessions
- * (plan §5).
+ * Update the AbsCompass (AbsoluteOrientationSensor) status row, the presence
+ * indicator that lets a field tester confirm a recording is actually
+ * capturing the independent-north sensor before collecting many sessions.
  *
  * When active with a live heading it shows the **magnetic heading the device
  * points** as a degree value (0°=N, 90°=E), the same number the v3

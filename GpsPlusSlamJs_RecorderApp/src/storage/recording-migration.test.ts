@@ -17,8 +17,6 @@
  * GPS payloads use old `gpsPoint` with derived fields — rename + strip.
  *
  * Era 4 (current, odomCoordVersion: 4): No migration needed.
- *
- * Related docs: docs/2026-04-09-raw-storage-convert-on-read.md
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -1026,13 +1024,11 @@ describe('recording-migration', () => {
 
       /**
        * Why this test matters:
-       * The investigation harness recomputes alignment from the raw WebXR
+       * Offline alignment evaluation recomputes alignment from the raw WebXR
        * AR pose, which survives only on the legacy `markReferencePoint`
-       * payload. §E.3 forwards `position`/`rotation` (and the display
-       * `name`) into the synthesized `addRefPointEntry` so the post-load
-       * stream is uniform across eras and the harness extractor handles
-       * one action type. See
-       * 2026-05-29-investigation-harness-refpoint-source-migration-plan.md §E.3.
+       * payload. Forwarding `position`/`rotation` (and the display `name`)
+       * into the synthesized `addRefPointEntry` keeps the post-load stream
+       * uniform across eras so downstream extractors handle one action type.
        */
       it('forwards position/rotation/name into the injected entry', () => {
         const actions: RecordedAction[] = [
@@ -1203,20 +1199,19 @@ describe('recording-migration', () => {
     });
 
     // =======================================================================
-    // Step 8: tighten payload validation at the action-loader boundary
-    // (§G.8). The loader is the single normalization point — malformed
-    // `markReferencePoint` payloads must not silently synthesise a broken
-    // `refPoints/addRefPointEntry` whose GPS the H3 matcher and selectors
-    // would later read as `undefined`. Drop + warn instead of dropping
-    // silently (the old listener middleware behaviour the review flagged).
+    // Payload validation at the action-loader boundary. The loader is the
+    // single normalization point - malformed `markReferencePoint` payloads
+    // must not silently synthesise a broken `refPoints/addRefPointEntry`
+    // whose GPS the H3 matcher and selectors would later read as `undefined`.
+    // Drop + warn instead of dropping silently.
     // =======================================================================
 
-    describe('refPoints injection payload validation (Step 8)', () => {
+    describe('refPoints injection payload validation', () => {
       /**
        * Why this test matters:
-       * Before Step 8, any `rawGpsPoint` *object* passed the gate — even one
-       * with no coordinates. The synthesised entry then carried a GPS point
-       * whose `latitude`/`longitude` were `undefined`, which the H3 matcher
+       * Any `rawGpsPoint` *object* without numeric coordinates must be rejected;
+       * otherwise the synthesised entry carries a GPS point whose
+       * `latitude`/`longitude` are `undefined`, which the H3 matcher
        * and `selectKnownAnchorsByCell` read straight into NaN math. Validate
        * the coordinates at the loader boundary so a malformed mark produces
        * no entry at all.

@@ -30,7 +30,7 @@ export function showNewScenarioSection(): void {
     section?.classList.remove('opacity-0');
     section?.classList.add('opacity-100');
   });
-  // Auto-focus the input to guide user to next action
+  // Auto-focus the input for immediate typing
   nameInput?.focus();
 }
 
@@ -108,8 +108,8 @@ export function hideSetupModal(): void {
 /**
  * Show the setup modal.
  *
- * Used by the soft reset flow (Issue 4, 2026-02-06 user feedback) to return
- * the UI to the SETUP screen without a full page reload.
+ * Used by the soft reset flow to return the UI to the SETUP screen without a
+ * full page reload.
  */
 export function showSetupModal(): void {
   const modal = document.getElementById('setup-modal');
@@ -195,8 +195,7 @@ export function setFolderImportExpanded(
   const hintEl = document.getElementById('folder-import-hint');
   if (hintEl) {
     // The hint explains WHY the section auto-expanded, so it is gated on
-    // `expanded` — a hint under a collapsed section would be inconsistent
-    // state (PR #63 review).
+    // `expanded` - a hint under a collapsed section would be inconsistent state.
     if (expanded && hint && hint.trim()) {
       hintEl.textContent = hint;
       hintEl.classList.remove('hidden');
@@ -208,11 +207,10 @@ export function setFolderImportExpanded(
 }
 
 /**
- * State of the folder-import progress display (D2, 2026-07-05 folder-import
- * feedback): `progress` while the eager ref-point indexing pass runs (one
- * event per ZIP), `done` as the durable end state, `null` to reset/hide
- * (failure and abort paths — the error itself surfaces via the toast/error
- * channel, not the bar).
+ * State of the folder-import progress display: `progress` while the eager
+ * ref-point indexing pass runs (one event per ZIP), `done` as the durable
+ * end state, `null` to reset/hide (failure and abort paths - the error
+ * itself surfaces via the toast/error channel, not the bar).
  */
 export type FolderImportProgressState =
   | { kind: 'progress'; done: number; total: number }

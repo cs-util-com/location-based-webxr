@@ -544,12 +544,12 @@ describe('ref-point-loader', () => {
     });
 
     /**
-     * Why this test matters (indoor-loop enablement follow-up, 2026-07-12):
+     * Why this test matters:
      * the existing append test mixes two SESSIONS; the loop-recording
      * protocol appends repeated observations within ONE session (re-marking
-     * the same corner per pass). A dedupe keyed on sessionId — or any
-     * "one observation per session" assumption — would silently collapse
-     * within-recording re-marks, which are the P3/P6 ground truth.
+     * the same corner per pass). A dedupe keyed on sessionId, or any
+     * "one observation per session" assumption, would silently collapse
+     * within-recording re-marks.
      */
     it('appends repeated SAME-session observations (within-recording re-marks)', async () => {
       const sessionId = 'recording-2026-07-11_12-44-19utc';
@@ -826,11 +826,10 @@ describe('ref-point-loader', () => {
     });
 
     /**
-     * Why this test matters: raw GPS is noisy (3–10 m scatter). When the
+     * Why this test matters: raw GPS is noisy (3-10 m scatter). When the
      * recorder has already computed a sub-metre `fusedGpsPoint` at mark-time
      * (or post-hoc), the visualizer should use that instead of the raw
-     * sensor value. This is the visualizer-side half of the "prefer fused"
-     * plan in 2026-04-24-refpoint-positioning-investigation.md §7.
+     * sensor value.
      */
     it('prefers fusedGpsPoint over raw gpsPoint when both are present', () => {
       const refPointDefs: RefPointDefinition[] = [
@@ -906,12 +905,11 @@ describe('ref-point-loader', () => {
 
     /**
      * Why: legacy recordings persisted `fusedGpsPoint.altitude = undefined`
-     * because of the calcGpsCoords altitude-discard bug (fixed 2026-04-30,
-     * see 2026-04-29-ref-points-user-feedback.md Finding 1). To rescue
+     * because of a `calcGpsCoords` altitude-discard bug. To rescue
      * those recordings we per-field fall back to raw altitude when fused
      * altitude is missing. Mixing is acceptable here because fused altitude
-     * was *intended* to equal raw altitude — the recorder derives both from
-     * the same odom Y. New recordings (post-fix) populate fused altitude
+     * was *intended* to equal raw altitude: the recorder derives both from
+     * the same odom Y. Newer recordings populate fused altitude
      * themselves, so the fallback only fires for legacy data.
      */
     it('falls back to raw altitude when fused altitude is undefined (Option B legacy rescue)', () => {
@@ -952,7 +950,7 @@ describe('ref-point-loader', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────
-  // Readonly guards — Finding #6 (2026-03-05 code review)
+  // Readonly guards
   // ──────────────────────────────────────────────────────────────────────────
 
   describe('Readonly guards for pure-data interfaces', () => {
@@ -1358,9 +1356,8 @@ describe('averageGpsPerRefPoint accuracy gate (D6a)', () => {
     expect(REF_POINT_ACCURACY_GATE_M).toBe(20);
   });
 
-  // Why: the whole point of D6(a) item 1 — one indoor-poisoned fix must not
-  // drag the displayed position (2026-05-24 poisoning analysis: phantom
-  // fixes sit 51–74 m off with correspondingly bad accuracy).
+  // Why: one indoor-poisoned fix must not drag the displayed position
+  // (phantom fixes sit 51-74 m off with correspondingly bad accuracy).
   it('excludes observations whose latLongAccuracy exceeds the gate', () => {
     const result = averageGpsPerRefPoint([
       defOf([

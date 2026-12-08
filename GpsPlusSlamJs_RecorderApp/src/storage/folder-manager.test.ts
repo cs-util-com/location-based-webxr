@@ -1,8 +1,7 @@
 /**
  * Folder Manager Tests
  *
- * Tests for the folder-manager module extracted from main.ts
- * (Finding #7 — main.ts decomposition, Step 4).
+ * Tests for the folder-manager module.
  *
  * Tests the factory function `createFolderManager(deps)` which encapsulates:
  * - handleOpenFolder: folder picker + ref point import + scenario discovery
@@ -858,17 +857,16 @@ describe('createFolderManager', () => {
       );
     });
 
-    // NOTE (2026-07-05 live-map feedback): the direct mapOverlay
-    // addPriorMarkers/clearPriorMarkers dep was removed — it was dead code
-    // (it ran at scenario-selection time, before the lazily created AR
-    // minimap ever existed). The minimap now renders ref points from the
-    // store via wireRefPointMapMarkers, fed by the
+    // NOTE: the direct mapOverlay addPriorMarkers/clearPriorMarkers dep was
+    // removed because it was dead code (it ran at scenario-selection time,
+    // before the lazily created AR minimap ever existed). The minimap now
+    // renders ref points from the store via wireRefPointMapMarkers, fed by the
     // setImportedRefPointEntries dispatch asserted above.
 
-    it('should recover ONLY the current scenario bucket from ZIPs when OPFS is empty (strict routing, D4a)', async () => {
-      // Why: Problem 2 fix + D4a (2026-07-05): when OPFS is cleared, ref
+    it('should recover ONLY the current scenario bucket from ZIPs when OPFS is empty (strict routing)', async () => {
+      // Why: when OPFS is cleared, ref
       // points are recovered from the read folder's ZIPs via the shared
-      // indexing pass — but only the CURRENT scenario's bucket is written.
+      // indexing pass, but only the CURRENT scenario's bucket is written.
       // Definitions belonging to other scenarios must NOT bleed into this
       // scenario's store (the eager folder-pick pass covers them).
       const recoveredDef = {
@@ -1087,8 +1085,7 @@ describe('createFolderManager', () => {
   });
 
   // ==========================================================================
-  // Eager ref-point indexing on folder pick (2026-07-05 plan, Slice 2 —
-  // decisions D1 / D4a / D4b / D4b-ii)
+  // Eager ref-point indexing on folder pick
   // ==========================================================================
   describe('eager ref-point indexing on folder pick', () => {
     /** Minimal RefPointDefinition fixture (observations irrelevant here). */
@@ -1150,10 +1147,9 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * D1 — the whole point of this slice: picking the folder must start the
-     * indexing pass immediately, while Enter AR validation
-     * (validateEnterButton) happens FIRST so the pass never delays the gate
-     * (non-blocking constraint, 2026-06-05 D5).
+     * Picking the folder must start the indexing pass immediately, while Enter
+     * AR validation (`validateEnterButton`) happens FIRST so the pass never
+     * delays the gate.
      */
     it('starts indexing immediately on folder pick, after Enter AR validation, forwarding progress', async () => {
       let resolveIndex!: (v: ReturnType<typeof indexResult>) => void;
@@ -1334,9 +1330,8 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * Round-3 option 2 (2026-07-05): the active scenario's points must become
-     * visible as soon as ITS bucket is durable — not after every other
-     * scenario's bucket has been persisted too. The pass persists the active
+     * The active scenario's points must become visible as soon as ITS bucket is
+     * durable, not after every other scenario's bucket has been persisted too. The pass persists the active
      * scenario first and publishes (store dispatch + status + hint collapse)
      * before touching the remaining buckets, and must not refresh a second
      * time at the end of the pass.
@@ -1409,10 +1404,9 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * Round-3 field report (2026-07-05): the user started a RECORDING while
-     * the indexing pass was still running and no ref points ever appeared —
-     * despite the "Recovered N…" toast. Root cause: handleStartRecording
-     * built a new store whose `scenario` slice was empty (the selection
+     * Starting a recording while the indexing pass is still running must still
+     * populate ref points when the pass finishes. Root cause when this failed:
+     * `handleStartRecording` built a new store whose `scenario` slice was empty (the selection
      * travelled only via the session metadata's `contextTag`), so a refresh
      * that read `scenario.currentScenarioName` from the current store
      * silently returned early. The reset that replaced the new store keeps
@@ -1487,8 +1481,8 @@ describe('createFolderManager', () => {
 
     /**
      * Why this test matters:
-     * Single-flight (plan §3.3): a new folder pick replaces the running pass —
-     * the old signal must abort (settling as 'aborted', never as an error).
+     * Single-flight: a new folder pick replaces the running pass, so the old
+     * signal must abort (settling as 'aborted', never as an error).
      */
     it('aborts the previous pass when a new folder is picked', async () => {
       const signals: AbortSignal[] = [];

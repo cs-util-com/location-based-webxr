@@ -28,7 +28,7 @@ import {
  *   3. Idempotence — validating an already-validated object changes nothing.
  *   4. Serialization stability — a validated object survives
  *      JSON round-trip + re-validation byte-identically (the persisted-JSON
- *      key-order guarantee the field specs document).
+ *      key-order guarantee documented by the field specs).
  */
 
 /** Arbitrary junk for a single field (includes valid-looking values). */

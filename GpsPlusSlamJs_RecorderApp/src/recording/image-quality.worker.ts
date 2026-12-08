@@ -3,8 +3,8 @@
  * capture gate. Receives an encoded JPEG, decodes it (downscaled) to pixels, and
  * returns a verdict computed by the framework's PURE `image-quality` metrics +
  * `ImageQualityGate`. All pixel work (decode + Laplacian + luminance + rolling
- * history) happens here, never on the render thread — the off-main-thread
- * guarantee (plan §8).
+ * history) happens here, never on the render thread (off-main-thread
+ * guarantee).
  *
  * This file is the device seam: it is NOT unit-tested (it needs a real worker,
  * `createImageBitmap`, and `OffscreenCanvas`). The logic it calls is fully
@@ -86,9 +86,9 @@ async function handleAnalyze(id: number, blob: Blob): Promise<void> {
     }
     const lum = meanLuminance(decoded.data);
     const gray = rgbaToGrayscale(decoded.data);
-    // Metric selection is resolved by the framework's tested mapping —
+    // Metric selection is resolved by the framework's tested mapping:
     // undefined/unknown ids (pre-toggle persisted configs) score with the
-    // original variance-of-Laplacian. See the 2026-07-12 blur-metric plan.
+    // original variance-of-Laplacian.
     const sharp = blurMetricScorer(config.blurMetric)(
       gray,
       decoded.width,

@@ -80,33 +80,29 @@ export interface SessionSummaryData {
   /** Total distance traveled in meters (from odometry) */
   readonly totalDistanceMeters: number;
   /**
-   * Number of failed file write operations during this session.
-   * User Feedback Issue #1 Part B: Track write failures for visibility.
+   * Number of failed file write operations during this session, tracked for
+   * user visibility.
    */
   readonly failedWriteCount?: number;
   /**
    * Full raw GPS path for map visualization. Per-event accuracy (when
    * available) is rendered as a transparent circle on the 2D map so users
    * can tell accurate fixes from noisy ones.
-   * User Feedback Issue #4 (2026-01-27): Show recorded path in summary.
    */
   readonly rawGpsPath?: RawGpsSample[];
   /**
    * Full fused/aligned path for map visualization.
-   * User Feedback Issue #4 (2026-01-27): Show recorded path in summary.
    */
   readonly fusedPath?: GpsCoord[];
   /**
    * Reference points with names for map markers. Each carries a `timestamp`
    * used to classify it as prior (green) or current (red) relative to the
    * recording start time.
-   * User Feedback Issue #4 (2026-01-27): Show ref points on summary map.
    */
   readonly referencePointsForMap?: RefPointMarkerInput[];
   /**
-   * GPS coordinates of alignment snapshot positions.
-   * User Feedback Issue #1 (2026-03-21): Red dots on summary map at
-   * the system's best GPS estimate at each alignment update.
+   * GPS coordinates of alignment snapshot positions (red dots on the summary
+   * map at the system's best GPS estimate at each alignment update).
    */
   readonly alignmentSnapshotPath?: GpsCoord[];
 }
@@ -208,16 +204,8 @@ function formatErrors(errors: string[]): string {
 /**
  * Handle the share/download action for the session ZIP.
  *
- * User Feedback Issue #2 (2026-02-06): Share recorded session button.
- *
- * The Web-Share-then-download dance used to be written out here, together
- * with a second hand copy of the framework's `<a download>` fallback. Both
- * are now the framework's `shareOrDownloadBlob` (shared behaviour
- * carrying a contract is unified, and the repo's duplicate guard is keyed
- * on names so it could see neither copy).
- *
- * TWO deliberate changes came with the move (M2 review #5), because the
- * merged behaviour is not identical to what stood here:
+ * Uses the framework's `shareOrDownloadBlob` (shared behaviour carrying a
+ * contract is unified). Two behaviours to note:
  * - **A save picker is now offered on the download route.** The old
  *   fallback was a bare `<a download>`; `downloadBlob` tries
  *   `showSaveFilePicker` first. That is better on desktop and introduces a
@@ -285,7 +273,7 @@ export function initSessionSummary(callbacks: SessionSummaryCallbacks): void {
   // Map container is optional - may not exist in older HTML
   const mapContainer = document.getElementById('summary-map-container');
 
-  // ZIP stats and share button (Issue #2+#3, 2026-02-06)
+  // ZIP stats and share button
   const zipSize = document.getElementById('summary-zip-size');
   const zipFiles = document.getElementById('summary-zip-files');
   const btnShare = document.getElementById(
@@ -378,7 +366,7 @@ export function showSessionSummary(data: SessionSummaryData): void {
   cachedElements.images.textContent = String(data.imageCount);
   cachedElements.depthSamples.textContent = String(data.depthSampleCount);
 
-  // User Feedback Issue #1 Part B: Display failed write count
+  // Display failed write count
   if (cachedElements.failedWrites) {
     const failedCount = data.failedWriteCount ?? 0;
     cachedElements.failedWrites.textContent = String(failedCount);
@@ -408,7 +396,7 @@ export function showSessionSummary(data: SessionSummaryData): void {
   // The zip tiles, the Share button and the footnote are drawn by
   // renderSessionExport from the store: the zip is built after this shows.
 
-  // User Feedback Issue #4: Create summary map with GPS paths
+  // Create summary map with GPS paths
   if (cachedElements.mapContainer) {
     // Destroy any existing map first
     if (currentMapInstance) {

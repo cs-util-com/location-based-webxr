@@ -22,7 +22,6 @@
  *
  * @see ./map-browser-index.ts
  * @see ./recording-index.ts
- * @see the map centric recording browser and h3 index user feedback
  */
 
 import L from 'leaflet';

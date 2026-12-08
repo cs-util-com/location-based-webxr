@@ -144,8 +144,8 @@ export function switchToReplayMode(): void {
 
   // Show replay setup
   show('replay-setup');
-  // The Start Replay CTA + its hint now live in the pinned footer (D4), outside
-  // #replay-setup, and are hidden by default for the record path — reveal them
+  // The Start Replay CTA + its hint live in the pinned footer, outside
+  // #replay-setup, and are hidden by default for the record path - reveal them
   // for the replay path. enableStartReplay() hides the hint once a session is
   // picked.
   show('btn-start-replay');
@@ -201,7 +201,7 @@ export function populateReplayScenarios(scenarios: string[]): void {
 
   select.disabled = false;
 
-  // Auto-select when only one scenario exists (UX feedback 2026-03-23 Issue 2)
+  // Auto-select when only one scenario exists
   if (scenarios.length === 1) {
     select.value = scenarios[0]!;
     callbacks?.onScenarioChange(scenarios[0]!);

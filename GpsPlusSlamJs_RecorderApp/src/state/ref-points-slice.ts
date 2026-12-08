@@ -1,5 +1,5 @@
 /**
- * Flat `refPoints` slice — the future single source of truth for
+ * Flat `refPoints` slice: the single source of truth for
  * reference-point entries in the recorder app.
  *
  * Each `RefPointEntry` represents either:
@@ -8,13 +8,6 @@
  *
  * Multiple entries can share the same H3 cell `id`; grouping is a
  * selector concern (`selectKnownAnchorsByCell`).
- *
- * The slice is registered under a parallel root key (`refPoints`) so it
- * co-exists with the legacy `refPoints` slice until sub-step 5.7 collapses
- * the two. Until then the slice is **pure addition** — no consumer reads
- * from it yet.
- *
- * Plan: [2026-05-27-collapse-refpoint-and-frame-slices-plan.md §A.1, §B.5].
  */
 
 import type { PayloadAction } from '@reduxjs/toolkit';
@@ -50,10 +43,9 @@ export interface RefPointEntry {
    * because imported sidecar entries and legacy recordings made before
    * this field landed carry no pose. Stored in the **raw WebXR** frame
    * (the action-stream convention); the recorder reducer / downstream
-   * consumers apply `webxrToNUE` when they need NUE. The investigation
-   * harness recomputes alignment from this pose, so for live marks it is
-   * a load-bearing input (see
-   * 2026-05-29-investigation-harness-refpoint-source-migration-plan.md §E).
+   * consumers apply `webxrToNUE` when they need NUE. Offline alignment
+   * evaluation recomputes alignment from this pose, so for live marks it is
+   * a load-bearing input.
    */
   position?: Vector3;
   /** Raw WebXR AR pose orientation captured at mark-time. Optional for the
@@ -66,8 +58,8 @@ export interface RefPointEntry {
    * value. The only downstream consumer (visualizer) reads exactly those
    * three fields, so we store the slim raw shape rather than re-derive a
    * full state-side `GpsPoint`. Absent for imported entries and for
-   * legacy entries replayed from recordings made before fused-at-mark-
-   * time landed in Step 1 of the slice-collapse plan.
+   * legacy entries replayed from recordings made before fused-at-mark-time
+   * capture was added.
    */
   gpsPoint?: RawGpsPoint;
   /**
@@ -228,12 +220,8 @@ export const selectImportedRefPointEntries = createSelector(
 
 /**
  * Returns one `KnownGeoAnchor` per *imported* entry (those whose
- * `timestamp === 0` — the sidecar marker written by
- * `loadAndDisplayRefPoints` via `setImportedRefPointEntries`). Mirrors
- * the legacy `selectCachedKnownRefPoints` output so the §A.6 Option C
- * collapse of the parallel `refPoints` slice in
- * [2026-05-27-collapse-refpoint-and-frame-slices-plan.md] preserves the
- * imported-anchor projection as a documented derivation.
+ * `timestamp === 0`, the sidecar marker written by
+ * `loadAndDisplayRefPoints` via `setImportedRefPointEntries`).
  *
  * Unlike `selectKnownAnchorsByCell`, this selector does **not** group by
  * H3 cell — duplicates in the imported list (rare) surface as separate

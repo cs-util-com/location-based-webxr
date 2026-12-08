@@ -816,11 +816,10 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid port plan Iter 8): the RGB
+     * Why this test matters: the RGB
      * voxel-coloring toggle is on by default; turning it off must persist
      * and round-trip through validation (a dead checkbox would silently
-     * keep burning the per-sample GPU readback — the Iter-6 dead-knob
-     * lesson in reverse).
+     * keep burning the per-sample GPU readback).
      */
     it('persists the depth rgb voxel-coloring flag (default on)', () => {
       initSettingsModal();
@@ -898,7 +897,7 @@ describe('settings-modal', () => {
     });
   });
 
-  describe('blurry-frame motion gate toggle (2026-06-23 motion-gating plan)', () => {
+  describe('blurry-frame motion gate toggle', () => {
     // Why these tests matter: the gate is enabled by default and is the user's
     // only control over blurry-frame skipping. A dead checkbox would silently
     // keep (or disable) the gate regardless of the toggle. Round-trip the
@@ -1145,9 +1144,8 @@ describe('settings-modal', () => {
       expect(luma.disabled).toBe(true);
     });
 
-    // Why these tests matter: the blur-metric select (2026-07-12 toggle plan)
-    // is the only UI to A/B the FFT metric on device; it must round-trip
-    // through persisted options and follow the same disabled rules as the
+    // Why these tests matter: the blur-metric select is the only UI to A/B the
+    // FFT metric on device; it must round-trip through persisted options and follow the same disabled rules as the
     // other quality-gate controls, or a dead/mislabeled control would fake a
     // field test that never ran.
     it('exposes the blur-metric select with both metrics, default first', () => {
@@ -1284,8 +1282,8 @@ describe('settings-modal', () => {
       ['compass-cold-start-override', 'coldStartOverride'],
       ['compass-rotation-prior', 'rotationPrior'],
       ['compass-webxr-consistency', 'webXRConsistency'],
-      // 2026-07-19 field-test toggles (enablement plan): the experiment combo
-      // (prior + tolerance 15° + C′) and the alternative robust-solver comparison arm.
+      // Field-test toggles: the experiment combo (prior + tolerance 15° + C′)
+      // and the alternative robust-solver comparison arm.
       ['compass-experiment', 'experiment'],
       ['compass-consensus-solver-comparison', 'consensusSolverComparison'],
     ] as const;
@@ -1349,11 +1347,10 @@ describe('settings-modal', () => {
       expect(cb?.checked).toBe(true);
     });
 
-    it('vote-weight slider defaults to 0.1 (census optimum), persists a change, and populates from a saved value', () => {
-      // Why: the slider is the field-test surface for the 2026-07-19
-      // vote-weight curve. Default moved 0.3 → 0.1 on 2026-07-20 (census
-      // optimum; settings-clarity follow-up §4.6). It must round-trip through
-      // save/load like the sibling compass toggles and render its value.
+    it('vote-weight slider defaults to 0.1, persists a change, and populates from a saved value', () => {
+      // Why: the slider controls the compass vote weight (default 0.1,
+      // measured optimum). It must round-trip through save/load like the
+      // sibling compass toggles and render its value.
       initSettingsModal();
       showSettingsModal();
 
@@ -1376,13 +1373,11 @@ describe('settings-modal', () => {
     });
 
     it('vote-weight slider matches its sibling sliders: accessible name, shared track classes, constraints injected from COMPASS_DEBUG_CONSTRAINTS', () => {
-      // Why: PR 205 review (coderabbit) — the slider shipped without the
-      // aria-label and shared track styling every other modal slider carries
-      // (browser-default track, no accessible name), and with min/max/step
-      // hardcoded in the HTML although initSettingsModal injects them from
-      // COMPASS_DEBUG_CONSTRAINTS (the single source of truth). Class parity
-      // with a sibling slider pins the visual consistency; the constraint
-      // assertions prove the injection covers the removed HTML attributes.
+      // Why: the slider must carry the same aria-label and shared track
+      // styling as every other modal slider, and get its min/max/step injected
+      // from COMPASS_DEBUG_CONSTRAINTS (the single source of truth) rather
+      // than hardcoded in the HTML. Class parity with a sibling slider pins
+      // visual consistency; the constraint assertions prove the injection.
       initSettingsModal();
       showSettingsModal();
       const slider = document.getElementById(
@@ -1411,14 +1406,13 @@ describe('settings-modal', () => {
       expect(Number(slider?.value)).toBeCloseTo(0.5, 6);
     });
 
-    // Why these tests matter: the 2026-07-20 settings-clarity follow-up (§3.4,
-    // §4.2) found the vote-weight slider looked live in the Stage-0-only
-    // default state although nothing consumes it, and that checking Stage C
-    // next to the experiment silently does nothing extra. The gating below
-    // mirrors compassStoreOptions (slider) and the config-derivation semantics
-    // (experiment implies Stage C at 15°). Decision §4.6: greyed-out Stage C
-    // KEEPS its stored value and both flags keep being recorded.
-    describe('compass control gating (settings-clarity §4.2)', () => {
+    // Why these tests matter: the vote-weight slider must not look live in the
+    // Stage-0-only default state when nothing consumes it, and checking Stage C
+    // next to the experiment has no extra effect. The gating below mirrors
+    // compassStoreOptions (slider) and the config-derivation semantics
+    // (experiment implies Stage C at 15°); a greyed-out Stage C keeps its
+    // stored value and both flags keep being recorded.
+    describe('compass control gating', () => {
       const el = (id: string) =>
         document.getElementById(id) as HTMLInputElement;
 
@@ -1476,10 +1470,10 @@ describe('settings-modal', () => {
       });
     });
 
-    // Why these tests matter: §3.2/§3.5/§3.7 of the follow-up — "trust" used
-    // to name two unrelated mechanisms in adjacent labels (the compass↔GPS
-    // trust machine vs the compass↔WebXR consistency gate), and the group help
-    // text neither covered all six controls nor the full calibration rule.
+    // Why these tests matter: "trust" used to name two unrelated mechanisms in
+    // adjacent labels (the compass-GPS trust machine vs the compass-WebXR
+    // consistency gate), and the group help text must cover all six controls
+    // and the full calibration rule.
     describe('compass group copy (trust-naming split + calibration rule)', () => {
       it('names the WebXR mechanism "Consistency gate" and reserves "trust" for the trust machine', () => {
         initSettingsModal();
@@ -1496,7 +1490,7 @@ describe('settings-modal', () => {
         showSettingsModal();
         const help =
           document.getElementById('compass-debug-help')?.textContent ?? '';
-        // Full §6a calibration rule — not just "Stage 0 OFF".
+        // Full calibration rule: not just "Stage 0 OFF".
         expect(help).toMatch(/Stage 0.*experiment.*OFF/is);
         // One line of corpus expectation-setting for field testers.
         expect(help).toContain('0.1');
@@ -1771,10 +1765,9 @@ describe('settings-modal', () => {
     });
 
     it('shows sub-second image intervals in ms (splat-scan cadence)', () => {
-      // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.min dropped to
-      // 250 ms (2026-07-10 splat-orbit finding) and `(250/1000).toFixed(1)`
-      // would render a misleading "0.3s" — sub-second values must show exact
-      // milliseconds (mirroring the QR interval display).
+      // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.min is 250 ms and
+      // `(250/1000).toFixed(1)` would render a misleading "0.3s" - sub-second
+      // values must show exact milliseconds (mirroring the QR interval display).
       const slider = document.getElementById(
         'images-interval'
       ) as HTMLInputElement;
@@ -1788,10 +1781,9 @@ describe('settings-modal', () => {
 
     it('shows quarter-second image intervals ≥1s with exact decimals', () => {
       // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.step is 250 ms,
-      // so 1250/1750 are reachable slider values — `toFixed(1)` would render
-      // them as a misleading "1.3s"/"1.8s" (PR #178 review). Quarter-second
-      // values must show two decimals while half-second multiples keep the
-      // clean one-decimal form.
+      // so 1250/1750 are reachable slider values - `toFixed(1)` would render
+      // them as a misleading "1.3s"/"1.8s". Quarter-second values must show
+      // two decimals while half-second multiples keep the one-decimal form.
       const slider = document.getElementById(
         'images-interval'
       ) as HTMLInputElement;
@@ -1855,11 +1847,11 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (D7-resolution, 2026-06-16 user feedback): the
-     * frame-tile DISPLAY divisor is a separate knob from the capture
-     * resolution divisor. Moving it must update the ÷N label and write the
-     * value into `frameTileDisplay.divisor` (not `images.resolutionDivisor`),
-     * so the decode-time downscale uses it on the next Enter-AR / replay.
+     * Why this test matters: the frame-tile DISPLAY divisor is a separate knob
+     * from the capture resolution divisor. Moving it must update the ÷N label
+     * and write the value into `frameTileDisplay.divisor` (not
+     * `images.resolutionDivisor`), so the decode-time downscale uses it on the
+     * next Enter-AR / replay.
      */
     it('updates frame-tile display divisor value and working option', () => {
       const slider = document.getElementById(
@@ -1881,11 +1873,11 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid-settings review, item 1): the
-     * voxel-size slider is shown in centimetres for readability but the stored
-     * option is in metres. Moving the slider must (a) update the cm label and
-     * (b) write metres into the working option (cm / 100) — a unit mismatch
-     * would silently feed the grid a 100× wrong cell size.
+     * Why this test matters: the voxel-size slider is shown in centimetres
+     * for readability but the stored option is in metres. Moving the slider
+     * must (a) update the cm label and (b) write metres into the working
+     * option (cm / 100) - a unit mismatch would silently feed the grid a
+     * 100× wrong cell size.
      */
     it('updates voxel size display in cm and stores metres', () => {
       const slider = document.getElementById(
@@ -1915,9 +1907,9 @@ describe('settings-modal', () => {
       expect(getWorkingOptions()?.occupancy.minConfidence).toBe(6);
     });
 
-    // The page installs the framework's slider guard once, in `main.ts`
-    // (owner report 2026-09-30); these tests install it the same way, so they
-    // pin that the modal's own listeners are shielded by the page-wide guard.
+    // The page installs the framework's slider guard once, in `main.ts`;
+    // these tests install it the same way, so they pin that the modal's own
+    // listeners are shielded by the page-wide guard.
     describe('touch gestures under the page-wide slider guard', () => {
       let disposeGuard: () => void;
       beforeEach(() => {
@@ -1928,12 +1920,12 @@ describe('settings-modal', () => {
       });
 
       /**
-       * Why this test matters (user feedback 2026-07-27): the settings panel
-       * scrolls and its full-width sliders sit under the swiping finger, so a
-       * plain downward swipe used to rewrite whatever option it passed over.
-       * This pins the guard end-to-end through the production HTML — the swipe
-       * must leave both the label and the working copy untouched, while an
-       * explicit sideways drag still edits the option.
+       * Why this test matters: the settings panel scrolls and its full-width
+       * sliders sit under the swiping finger, so a plain downward swipe would
+       * rewrite whatever option it passes over without the guard. This pins
+       * the guard end-to-end through the production HTML - the swipe must
+       * leave both the label and the working copy untouched, while an explicit
+       * sideways drag still edits the option.
        */
       it('ignores a vertical scroll swipe over a slider', () => {
         const slider = document.getElementById(
@@ -1955,7 +1947,7 @@ describe('settings-modal', () => {
         expect(valueDisplay?.textContent).toBe(labelBefore);
       });
 
-      it('applies a short tap on a slider (owner decision 2026-07-28)', () => {
+      it('applies a short tap on a slider', () => {
         // Why this test matters: the guard commits a tap by dispatching a fresh
         // `input` event on release — this pins that the modal's binding listener
         // actually receives it and writes the working copy, not just that the
@@ -2209,8 +2201,8 @@ describe('settings-modal', () => {
   });
 
   describe('build version label', () => {
-    // Why: Step 6 of the zip-debug-metadata plan — the build version must
-    // be visible in the settings modal so users can report it in bug reports.
+    // Why: the build version must be visible in the settings modal so users
+    // can report it in bug reports.
 
     it('populates build-version-label on init', () => {
       initSettingsModal();

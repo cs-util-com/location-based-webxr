@@ -5,11 +5,6 @@
  * routing pattern; apps that don't need a `'setup' → 'ar' → 'recording' →
  * 'summary'` flow can compose their own slice (or skip Redux routing
  * entirely) via `createSlamAppStore`'s `extraReducers` seam.
- *
- * Moved here from the AppFramework as part of Iter 1 of the
- * AppFramework / RecorderApp boundary migration.
- *
- * @see the spa architecture audit - Bug 2
  */
 
 import type { PayloadAction } from '@reduxjs/toolkit';

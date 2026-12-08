@@ -1,6 +1,6 @@
 import type { QrAnchorOutcome } from '../qr/qr-level-zip-contributor';
 /**
- * Pure builder for the end-of-recording session summary.
+ * Pure builder for end-of-recording session summary data.
  *
  * Extracted from `performStop` in `recording-session-handlers.ts` so the
  * summary derivation (distance integration, NUE→GPS snapshot mapping, field
@@ -63,8 +63,8 @@ export interface SessionSummaryInputs {
   /** Current alignment matrix, or null before the first alignment. */
   alignmentMatrix: Matrix4 | null;
   /**
-   * NUE positions of the alignment-snapshot markers — the caller reads them
-   * from `gpsEventVisualizer.getAlignmentSnapshotPositions()` (Issue #1).
+   * NUE positions of the alignment-snapshot markers - the caller reads them
+   * from `gpsEventVisualizer.getAlignmentSnapshotPositions()`.
    * Mapped to GPS coords iff the first GPS point provides a `zeroRef`.
    */
   alignmentSnapshotNuePositions: readonly Vector3[];
@@ -80,9 +80,8 @@ export interface SessionSummaryInputs {
  * - `alignmentSnapshotPath`: snapshot NUE positions converted to GPS via
  *   `calcGpsCoords` against the first GPS point's `zeroRef`; empty when no
  *   zeroRef is available (no GPS fix ⇒ no NUE→GPS mapping exists).
- * - `referencePointsForMap`: shared mapping with the live minimap wirer —
- *   both maps must plot identical coordinates/labels (2026-07-05 live-map
- *   feedback).
+ * - `referencePointsForMap`: shared mapping with the live minimap wirer so
+ *   both maps plot identical coordinates and labels.
  */
 export function buildSessionSummary(
   inputs: SessionSummaryInputs
@@ -128,8 +127,8 @@ export function buildSessionSummary(
       alignmentMatrix,
       zeroRef,
     }),
-    // Shared mapping with the live minimap wirer — both maps must plot
-    // identical coordinates/labels (2026-07-05 live-map feedback).
+    // Shared mapping with the live minimap wirer so both maps plot
+    // identical coordinates and labels.
     referencePointsForMap: refPointEntriesToMarkerData(refPoints),
     alignmentSnapshotPath: mapSnapshotsToGps(
       zeroRef,
@@ -155,7 +154,7 @@ function integrateOdometryDistanceMeters(
 }
 
 /**
- * Convert alignment snapshot NUE positions to GPS coordinates (Issue #1).
+ * Convert alignment snapshot NUE positions to GPS coordinates.
  * Without a zeroRef no NUE→GPS mapping exists, so the path is empty.
  */
 function mapSnapshotsToGps(

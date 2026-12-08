@@ -1,10 +1,8 @@
 ﻿/**
- * Recorder-app scenario slice — owns the currently selected scenario name.
+ * Recorder-app scenario slice: owns the currently selected scenario name.
  *
- * Carved out of the framework's `recording-slice` in Iter 1D of the boundary
- * migration.
  * Scenarios are a recorder-only concept (named bucket grouping recordings of
- * the same place); the framework now records flat sessions and stays
+ * the same place); the framework records flat sessions and stays
  * scenario-agnostic. The recorder reads this slice when stamping the session
  * metadata's `contextTag` at start / stop time.
  */

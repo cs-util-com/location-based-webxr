@@ -2,11 +2,9 @@
  * Tests for Session Browser UI module
  *
  * Why this test file matters:
- * The session browser is the primary UX for Replay Mode (Iteration 5 of
- * 2026-02-19-replay-mode.md). It enumerates scenarios and sessions from a
- * FileSystemDirectoryHandle, parses session dates from filenames, and
- * controls the "Start Replay" button state. These are the building blocks
- * that Iteration 6 (integration) wires into main.ts.
+ * The session browser is the primary UX for Replay Mode. It enumerates
+ * scenarios and sessions from a FileSystemDirectoryHandle, parses session
+ * dates from filenames, and controls the "Start Replay" button state.
  *
  * Tests use MockFSDirectoryHandle from test-utils/browser-mocks.ts to
  * simulate the File System Access API in a Node.js test environment.
@@ -122,7 +120,7 @@ describe('listSessionZipsInScenario', () => {
 
   it('returns sessions sorted by filename in reverse order (most recent first)', async () => {
     // Why: Filenames contain timestamps; reverse-alphabetical sort = reverse-chronological.
-    // Most recent recording appears at the top of the session list (UX feedback 2026-03-23 Issue 3).
+    // Most recent recording appears at the top of the session list.
     const scenario = new MockFSDirectoryHandle('TestScenario');
     scenario.addFile('recording-2026-02-19_10-15-00utc.zip', '');
     scenario.addFile('recording-2026-01-27_14-30-11utc.zip', '');
@@ -274,7 +272,7 @@ describe('parseDateFromSessionFilename', () => {
     // so the isNaN guard alone did NOT enforce the "not Feb 30" validation
     // the parser documents; a renamed zip with an impossible date sorted
     // under a fabricated timestamp instead of falling back to
-    // File.lastModified (PR #163 review, coderabbit).
+    // File.lastModified.
     expect(
       parseDateFromSessionFilename('recording-2026-02-30_10-00-00utc.zip')
     ).toBeNull();
@@ -319,10 +317,10 @@ describe('parseDateFromSessionFilename', () => {
 
 describe('extractScenarioNamesFromZips', () => {
   // Why this test suite matters:
-  // Issue 1 from 2026-02-27 user feedback — when a user selects a folder with
-  // existing ZIP files, the scenario dropdown must be populated. Top-level ZIPs
-  // with scenario prefixes (e.g., "Paris-session-...utc.zip") should contribute
-  // their scenario name to the dropdown. This function extracts those names.
+  // When a user selects a folder with existing ZIP files, the scenario dropdown
+  // must be populated. Top-level ZIPs with scenario prefixes (e.g.,
+  // "Paris-session-...utc.zip") should contribute their scenario name to the
+  // dropdown. This function extracts those names.
 
   it('extracts scenario name from scenario-prefixed zip filenames', async () => {
     // Why: ZIPs like "Paris-session-2026-01-30_14-30-45utc.zip" encode the
@@ -413,10 +411,9 @@ describe('extractScenarioNamesFromZips', () => {
 
 describe('Integration: folder scan discovers scenarios and sessions', () => {
   // Why this test suite matters:
-  // Issue 1 from 2026-02-27 user feedback — user requested an integration test
-  // that creates 2 real ZIP files and verifies the full production code path for
-  // scenario discovery and session listing. These tests exercise
-  // listScenariosFromFolder, extractScenarioNamesFromZips, and
+  // Integration test that creates 2 real ZIP files and verifies the full
+  // production code path for scenario discovery and session listing. These
+  // tests exercise listScenariosFromFolder, extractScenarioNamesFromZips, and
   // listSessionZipsInScenario together on a realistic folder structure.
 
   it('discovers scenarios from subdirectories containing ZIP files', async () => {
@@ -521,7 +518,7 @@ describe('Integration: folder scan discovers scenarios and sessions', () => {
 });
 
 // ============================================================================
-// discoverScenariosFromZipMetadata (Issue 1 — 2026-03-01 user feedback)
+// discoverScenariosFromZipMetadata
 // ============================================================================
 
 import {
@@ -533,14 +530,12 @@ import { produceTestZip } from 'gps-plus-slam-app-framework/test-utils/zip-round
 
 describe('discoverScenariosFromZipMetadata', () => {
   // Why this suite matters:
-  // This is the core function for Issue 1 — it reads session.json metadata
-  // from root-level zip files to discover scenario names. This replaces the
-  // filename-based approach (extractScenarioNamesFromZips) which can't handle
-  // timestamp-only filenames like "2026-03-01_09-08-48utc.zip".
+  // Reads session.json metadata from root-level zip files to discover
+  // scenario names, handling timestamp-only filenames like
+  // "2026-03-01_09-08-48utc.zip" that filename-based discovery cannot parse.
 
   it('discovers a scenario from a zip with session.json metadata', async () => {
-    // Why: The most basic case — a single zip at root level with session.json
-    // containing a scenarioName. This is the exact user scenario from Bug 1.
+    // Why: A single zip at root level with session.json containing a scenarioName.
     const testZip = await produceTestZip({ scenarioName: 'ParkWalk' });
     const root = new MockFSDirectoryHandle('UserRecordings');
     root.addFile('2026-03-01_09-08-48utc.zip', testZip.zipData);
@@ -768,7 +763,7 @@ describe('discoverScenariosFromZipMetadata', () => {
 
   it('sessions within a scenario are sorted by filename in reverse order (most recent first)', async () => {
     // Why: Reverse-alphabetical = reverse-chronological for timestamp-based filenames.
-    // Most recent recording appears at the top (UX feedback 2026-03-23 Issue 3).
+    // Most recent recording appears at the top.
     const zip1 = await produceTestZip({ scenarioName: 'Paris' });
     const zip2 = await produceTestZip({ scenarioName: 'Paris' });
 
@@ -815,9 +810,9 @@ describe('discoverScenariosFromZipMetadata', () => {
   });
 
   it('merges "Default Scenario" metadata with zips lacking metadata under DEFAULT_SCENARIO', async () => {
-    // Why: UX feedback 2026-03-23 Issue 2 — "(Unknown)" and "Default Scenario"
-    // both represent "user didn't name a scenario". They must be merged into a
-    // single entry so the dropdown doesn't show two useless entries.
+    // Why: "(Unknown)" and "Default Scenario" both represent "user didn't name
+    // a scenario". They must be merged into a single entry so the dropdown
+    // doesn't show two useless entries.
     const defaultZip = await produceTestZip({
       scenarioName: 'Default Scenario',
     });
@@ -834,7 +829,7 @@ describe('discoverScenariosFromZipMetadata', () => {
 
   it('DEFAULT_SCENARIO equals "Default Scenario"', () => {
     // Why: The canonical display name is "Default Scenario", replacing the
-    // old "(Unknown)" label (UX feedback 2026-03-23 Issue 2).
+    // old "(Unknown)" label.
     expect(DEFAULT_SCENARIO).toBe('Default Scenario');
   });
 

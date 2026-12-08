@@ -1,8 +1,7 @@
 /**
  * Recording Session Handlers
  *
- * Encapsulates all recording-session lifecycle state and event handlers,
- * extracted from main.ts (Finding #7 — main.ts decomposition, Step 3).
+ * Encapsulates all recording-session lifecycle state and event handlers.
  *
  * The factory pattern allows main.ts to inject dependencies that change
  * over the app lifecycle (store, scenario name, recording options, etc.).
@@ -327,11 +326,11 @@ export function createRecordingSessionHandlers(
     }
 
     try {
-      // A3 (2026-07-06 round-4): load + dispatch BEFORE the zeroRef wait.
+      // Load and dispatch BEFORE the zeroRef wait.
       // The entries live in local OPFS and the 2D map needs only lat/lon from
       // the store; only the 3D sphere placement needs GPS (the visualizer
       // stays zeroRef-gated internally). Ordering the load after the wait
-      // starved the live map for up to 30 s — or entirely on timeout.
+      // starved the live map for up to 30 s, or entirely on timeout.
       const { refPointCount, observationCount } =
         await deps.loadAndDisplayRefPoints(scenarioHandle);
       const loadedSummary = `${refPointCount} ref points (${observationCount} observations) loaded`;
@@ -347,7 +346,7 @@ export function createRecordingSessionHandlers(
         );
         // The status must reflect BOTH durable facts: GPS is missing (3D/AR
         // placement is degraded) AND the local load succeeded (the map shows
-        // the points) — round-4 interview decision 6.
+        // the points).
         updateStatus(
           `Recording: ${runtime.currentSessionName} | GPS unavailable | ${loadedSummary}`
         );
@@ -447,7 +446,7 @@ export function createRecordingSessionHandlers(
   /**
    * A start that failed (no folder, or a step that threw) leaves no session
    * log and no perf timer behind: Copy log would offer a recording log for a
-   * recording that never started, and the timer would keep writing notes.
+   * recording that never started, and the timer would keep writing perf samples.
    * The sensor watches are left as they are: main runs the GPS watch before
    * any recording, as a warm-up.
    */

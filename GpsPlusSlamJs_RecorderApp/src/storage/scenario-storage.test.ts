@@ -1,21 +1,19 @@
 /**
  * Scenario Storage Tests
  *
- * Covers the recorder-owned scenario directory layer that was carved out of the
- * framework's `storage/file-system.ts` in Iter 7 of the AppFramework /
- * RecorderApp boundary migration (see
- * the appframework vs recorderapp boundary analysis).
+ * Covers the recorder-owned scenario directory layer built on top of the
+ * framework's generic OPFS primitives.
  *
  * Why these tests matter:
  * - They pin the exact `scenarios/{name}/recording-{ts}/{actions,images}` OPFS
- *   layout the recorder depends on — the contract Iter 0 promised but never
- *   shipped. A regression here silently breaks every recorder ZIP export, which
- *   resolves sessions by that path.
+ *   layout the recorder depends on. A regression here silently breaks every
+ *   recorder ZIP export, which resolves sessions by that path.
  * - They prove the recorder can reproduce the scenario behaviour on top of the
  *   framework's *generic* OPFS primitives, so the framework never needs to know
- *   about scenarios (the whole point of the migration).
+ *   about scenarios.
  * - They guard the cross-store invariant (module-level scenario state, not
- *   per-backend-instance) that Issue #12 relies on.
+ *   per-backend-instance) so a selection made during setup survives into a new
+ *   recording store.
  *
  * @vitest-environment jsdom
  */
@@ -254,7 +252,7 @@ describe('ScenarioWrappingStorageBackend', () => {
     ).resolves.toBeDefined();
   });
 
-  it('drops the previous scenario handle when a FLAT session follows a scenario session (PR #106 review)', async () => {
+  it('drops the previous scenario handle when a FLAT session follows a scenario session', async () => {
     // Why this test matters: it pins the OBSERVABLE contract — after a flat
     // session, getCurrentScenarioHandle() must answer null. (The accessor's
     // empty-name guard already delivered that; the flat branch now also nulls
@@ -344,11 +342,10 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
 
   /**
    * Why this test matters:
-   * The eager ref-point indexing pass (2026-07-05 folder-import plan §3.2)
-   * writes into MANY scenario directories while the user's selected scenario
-   * must stay current. setCurrentScenario/ensureScenarioDirectory repoint the
-   * module-level current-scenario state as a side effect — this accessor must
-   * not.
+   * The eager ref-point indexing pass writes into MANY scenario directories
+   * while the user's selected scenario must stay current. setCurrentScenario /
+   * ensureScenarioDirectory repoint the module-level current-scenario state as
+   * a side effect; this accessor must not.
    */
   it('creates and returns a scenario dir without repointing the current scenario', async () => {
     const currentHandle = await ensureScenarioDirectory('Current');
@@ -373,9 +370,9 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
    * The documented contract maps ONLY "missing scenario without create" (and
    * uninitialized storage) to null. A catch-all null used to swallow real
    * storage failures (QuotaExceededError etc.) too — the eager indexing pass
-   * then skipped the scenario and reported SUCCESS with fewer points written
-   * (PR #165 review, gemini high). Unexpected errors must propagate so
-   * folder-manager's error channel surfaces them to the user.
+   * then skipped the scenario and reported SUCCESS with fewer points written.
+   * Unexpected errors must propagate so folder-manager's error channel
+   * surfaces them to the user.
    */
   it('rethrows unexpected storage failures instead of masking them as null', async () => {
     const scenRoot = await resolvePath(opfsRoot, 'gps-plus-slam', 'scenarios');
@@ -393,8 +390,8 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
    * A FILE occupying a scenario name makes getDirectoryHandle reject with
    * TypeMismatchError — that scenario is genuinely unusable, and pretending
    * it "does not exist" (null) would silently drop its indexed points. The
-   * loud failure is deliberate (mirrors the createSession probe decision,
-   * §PR 158: unknown probe outcomes rethrow rather than mislabel).
+   * loud failure is deliberate: unknown probe outcomes rethrow rather than
+   * mislabelling the error as "does not exist".
    */
   it('rethrows TypeMismatchError when a file occupies the scenario name', async () => {
     const scenRoot = await resolvePath(opfsRoot, 'gps-plus-slam', 'scenarios');

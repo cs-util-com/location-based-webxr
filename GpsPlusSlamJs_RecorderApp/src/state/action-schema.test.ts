@@ -284,8 +284,8 @@ describe('Action Schema Validation', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid port plan Iter 8):
-     * Per-point `rgb` is an additive persisted field — a colored point must
+     * Why this test matters:
+     * Per-point `rgb` is an additive persisted field: a colored point must
      * survive persistence + JSON round-trip with its 0–255 triple intact,
      * and a color-less point in the same sample must stay WITHOUT the key
      * (old-format byte-compatibility).

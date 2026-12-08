@@ -9,8 +9,8 @@
  * - Auto-fit bounds to show full path
  *
  * Why this test matters:
- * User feedback (Issue #4, 2026-01-27) requested a post-recording map view
- * showing the walked path to visualize raw GPS vs fused GPS+SLAM output.
+ * Verifies the post-recording map view showing the walked path so users can
+ * compare raw GPS against fused GPS+SLAM output.
  *
  * @vitest-environment jsdom
  */
@@ -363,8 +363,8 @@ describe('SummaryMap', () => {
         color: RAW_GPS_COLOR,
       });
       expect(circleCalls[1].options).toMatchObject({ radius: 30 });
-      // Stroke-only since 2026-06-28 (Finding 1): no fill, so overlapping
-      // circles never composite into an opaque interior over the basemap.
+      // Stroke-only: no fill, so overlapping circles never composite into an
+      // opaque interior over the basemap.
       const opts0 = circleCalls[0].options as { fill?: boolean };
       expect(opts0.fill).toBe(false);
     });
@@ -541,7 +541,6 @@ describe('SummaryMap', () => {
     // fitting bounds over *all* elements zoomed the recording down to a useless
     // dot. The map must instead center on the FINAL user position of the
     // recording (last raw GPS reading) so the walked area stays in view.
-    // (User feedback 2026-06-02.)
     it('should center on the final raw GPS position, not fit all elements', () => {
       const data = createValidMapData();
       createSummaryMap(container, data);
@@ -591,15 +590,14 @@ describe('SummaryMapData type', () => {
 });
 
 // ============================================================================
-// Fullscreen Toggle Tests (User Feedback Issue #1, 2026-02-06)
+// Fullscreen Toggle Tests
 // ============================================================================
 
 describe('SummaryMap fullscreen toggle', () => {
   /**
    * Why these tests matter:
-   * User feedback (Issue #1, 2026-02-06) reported the 192px summary map
-   * is too small to meaningfully explore a recorded path. Users need to
-   * expand it to fullscreen and return to inline view.
+   * The 192px summary map is too small to meaningfully explore a recorded
+   * path, so users need to expand it to fullscreen and return to inline view.
    */
 
   let container: HTMLElement;
@@ -871,7 +869,7 @@ describe('SummaryMap fullscreen toggle', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Alignment Snapshot Polyline (Issue #1 — feedback session 2026-03-21)
+  // Alignment Snapshot Polyline
   // ---------------------------------------------------------------------------
   describe('alignment snapshot polyline', () => {
     it('should render alignment snapshots as a polyline when provided', () => {
@@ -919,7 +917,7 @@ describe('SummaryMap fullscreen toggle', () => {
     });
 
     it('should export ALIGNMENT_SNAPSHOT_COLOR constant', () => {
-      // Why: color constant should be available for the legend (Issue #2)
+      // Why: color constant should be available for the legend
       expect(ALIGNMENT_SNAPSHOT_COLOR).toBe('#ff0000');
     });
   });

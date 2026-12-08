@@ -39,12 +39,12 @@ const log = createLogger('SettingsModal');
 // --- Label formatters ---
 
 /**
- * Image-interval display: sub-second values (possible since the 250 ms
- * IMAGE_CONSTRAINTS minimum, 2026-07-10 splat-orbit finding) show exact
- * milliseconds — `(250/1000).toFixed(1)` would render a misleading "0.3s".
+ * Image-interval display: sub-second values (down to the 250 ms
+ * IMAGE_CONSTRAINTS minimum) show exact milliseconds -
+ * `(250/1000).toFixed(1)` would render a misleading "0.3s".
  * Values ≥1s use just enough decimals for the 250 ms slider step: one for
- * half-second multiples ("1.5s", "2.0s"), two otherwise ("1.25s", "1.75s") —
- * `toFixed(1)` alone would round 1250 to a misleading "1.3s" (PR #178 review).
+ * half-second multiples ("1.5s", "2.0s"), two otherwise ("1.25s", "1.75s") -
+ * `toFixed(1)` alone would round 1250 to a misleading "1.3s".
  */
 function formatImageInterval(ms: number): string {
   if (ms < 1000) return `${ms} ms`;
@@ -178,7 +178,7 @@ const qualityGateOn: OptionPredicate = () =>
   imagesOn() && isChecked('images-quality-filter', false);
 // QR is opt-in (default off), so its sliders start disabled until enabled.
 const qrOn: OptionPredicate = () => isChecked('qr-enabled', false);
-// Compass gating (2026-07-20 settings-clarity follow-up §4.2/§4.6):
+// Compass gating:
 // - The vote-weight slider is inert unless the experiment or Stage C is on —
 //   mirrors `compassStoreOptions`, which only forwards the weight when a
 //   rotation prior can consume it.
@@ -276,7 +276,7 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
     enabledWhen: imagesOn,
   },
 
-  // Blurry-frame motion gate (2026-06-23 motion-gating plan). Thresholds are
+  // Blurry-frame motion gate. Thresholds are
   // stored in rad/s and m/s (the units the gate compares against), so the
   // slider value IS the stored value.
   {
@@ -486,8 +486,8 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
       o.occupancy.occluderMeshMode = v as OccluderMeshMode;
     },
   },
-  // Camera-local occluder window (Step 2, 2026-07-03 long-session fps plan);
-  // 0 = unlimited. Applies on the next Enter-AR / replay load.
+  // Camera-local occluder window; 0 = unlimited. Applies on the next
+  // Enter-AR / replay load.
   {
     kind: 'slider',
     id: 'occupancy-occluder-radius',
@@ -512,7 +512,7 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
     },
     format: formatResolutionDivisor,
   },
-  // Live frame-tile FIFO cap (Step 4, 2026-07-03 long-session fps plan).
+  // Live frame-tile FIFO cap.
   // Live-only: replay never applies it (full-path coverage auditing).
   {
     kind: 'slider',
@@ -567,8 +567,7 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
       o.visualization.headingUpMap = v;
     },
   },
-  // Stats.js perf panels — unlike its siblings this one also applies to replay
-  // (Step 0 of the 2026-07-03 long-session fps plan).
+  // Stats.js perf panels: unlike its siblings this one also applies to replay.
   {
     kind: 'checkbox',
     id: 'viz-stats-overlay',
@@ -605,8 +604,8 @@ const OPTION_BINDINGS: readonly OptionBinding[] = [
       o.compassDebug.webXRConsistency = v;
     },
   },
-  // 2026-07-19 field-test toggles (enablement plan): experiment combo + the
-  // alternative robust-solver comparison arm.
+  // Field-test toggles: experiment combo and the alternative robust-solver
+  // comparison arm.
   {
     kind: 'checkbox',
     id: 'compass-experiment',
@@ -767,9 +766,9 @@ function bindOptionControls(): void {
       control.input.max = String(max);
       control.input.step = String(step);
       // A swipe that starts on this slider is kept from editing it by the
-      // page-wide slider guard `main.ts` installs (2026-07-27 feedback,
-      // generalised 2026-09-30); it listens in the capture phase, so the
-      // binding listener below needs no particular registration order.
+      // page-wide slider guard `main.ts` installs; it listens in the capture
+      // phase, so the binding listener below needs no particular registration
+      // order.
     }
     boundControls.push(control);
     // Sliders update continuously while dragging; checkboxes/selects on commit.

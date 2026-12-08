@@ -6,9 +6,8 @@
  * WebXR DOM overlays on mobile browsers.
  *
  * Why this test matters:
- * - Issue 5 (2026-02-27 user feedback): Back button during recording needs
- *   a confirmation dialog before stopping. Native confirm() is unreliable
- *   in DOM overlay mode during WebXR sessions.
+ * - Back button during recording needs a confirmation dialog before stopping.
+ *   Native confirm() is unreliable in DOM overlay mode during WebXR sessions.
  * - The dialog must be async (Promise-based) to integrate with the
  *   fire-and-forget pattern required by the popstate handler.
  *
@@ -307,7 +306,7 @@ describe('Confirm Dialog', () => {
   });
 
   // =========================================================================
-  // Bug 4: Backdrop click must dismiss dialog (SPA audit 2026-04-06)
+  // Backdrop click must dismiss dialog
   // =========================================================================
 
   describe('backdrop dismissal', () => {
@@ -348,16 +347,14 @@ describe('Confirm Dialog', () => {
     });
   });
 
-  describe('AR DOM-overlay nesting (2026-06-19)', () => {
+  describe('AR DOM-overlay nesting', () => {
     // Why these tests matter: this dialog explicitly exists to replace native
-    // confirm() *inside WebXR DOM overlays* — yet it appended to document.body,
-    // a SIBLING of the `#app` overlay root (the element passed to `initAR`,
-    // bound as `domOverlay = { root: container }`). Under DOM Overlay only the
-    // overlay root and its descendants composite over the AR camera, so the
-    // back-during-recording prompt (shown while an XR session is active) would
-    // be INVISIBLE — the same bug class as the toast (2026-06-16 Finding 4 / D4;
-    // 2026-06-05 HUD-stacking ancestor rule). The dialog + backdrop must mount
-    // INSIDE `#app`.
+    // confirm() *inside WebXR DOM overlays* - yet appending to document.body
+    // makes it a SIBLING of the `#app` overlay root (the element passed to
+    // `initAR`, bound as `domOverlay = { root: container }`). Under DOM Overlay
+    // only the overlay root and its descendants composite over the AR camera,
+    // so the back-during-recording prompt (shown while an XR session is active)
+    // would be INVISIBLE. The dialog + backdrop must mount INSIDE `#app`.
 
     it('mounts the dialog and backdrop inside the #app overlay root', () => {
       const app = document.createElement('div');

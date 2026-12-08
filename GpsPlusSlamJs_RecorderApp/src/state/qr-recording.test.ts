@@ -1,6 +1,5 @@
 /**
- * QR detection persistence — recorder store wiring (WS-1 of the recorder
- * live-QR plan).
+ * QR detection persistence: recorder store wiring.
  *
  * Why this matters: live QR detection records on the SAME action-stream
  * mechanism as every other recorded action — a dispatched RAW `recordQrDetection`

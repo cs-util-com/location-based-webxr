@@ -1,12 +1,9 @@
 /**
  * Scenario Storage (recorder-owned)
  *
- * Layers the recorder's "scenario" concept — a named bucket grouping multiple
- * recordings of the same place — on top of the framework's scenario-FREE OPFS
- * primitives. This is the recorder-side home for the directory logic that used
- * to live in the framework's `storage/file-system.ts`; it was carved out in
- * Iter 7 of the AppFramework / RecorderApp boundary migration so the framework
- * never has to know about scenarios.
+ * Layers the recorder's "scenario" concept - a named bucket grouping multiple
+ * recordings of the same place - on top of the framework's scenario-FREE OPFS
+ * primitives so the framework never has to know about scenarios.
  *
  * Directory layout owned here:
  *
@@ -29,7 +26,7 @@
  * State note: scenario state lives at MODULE scope (not on a backend instance)
  * because the recorder builds a fresh store + `ScenarioWrappingStorageBackend`
  * per recording, and the current scenario handle is selected during setup on a
- * previous store. Per-instance state would lose that selection (Issue #12).
+ * previous store. Per-instance state would lose that selection.
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
@@ -59,7 +56,7 @@ import type {
 
 const log = createLogger('ScenarioStorage');
 
-// Module-level scenario state (see header note on Issue #12).
+// Module-level scenario state (see header note above).
 let _currentScenarioName: string | null = null;
 let _currentSessionName: string | null = null;
 let storageInitialized = false;
@@ -353,7 +350,7 @@ export async function ensureScenarioDirectory(
  * state — unlike `setCurrentScenario`/`ensureScenarioDirectory`, which cache
  * the handle as "current" as a side effect. Used by the eager ref-point
  * indexing pass, which writes into many scenarios while the user's selected
- * scenario must stay current (2026-07-05 folder-import plan §3.2).
+ * scenario must stay current.
  *
  * @returns The directory handle, or `null` when storage is uninitialized or
  * the scenario does not exist and `create` was not requested.
@@ -508,7 +505,7 @@ export class ScenarioWrappingStorageBackend implements StorageBackend {
     }
     const result = await createOpfsSession(timestamp);
     _currentScenarioName = '';
-    // Drop the previous scenario's directory handle too (PR #106 review): the
+    // Drop the previous scenario's directory handle too: the
     // public accessor already answers null while the name is empty, but the
     // retained reference kept the handle alive and left module state
     // internally inconsistent (empty name, non-null handle).

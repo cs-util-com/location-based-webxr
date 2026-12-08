@@ -240,7 +240,7 @@ describe('Navigation Module', () => {
 });
 
 // =============================================================================
-// Phase 2: Screen-level navigation (Issue 7 Phase 2)
+// Screen-level navigation
 // =============================================================================
 
 /**
@@ -373,7 +373,6 @@ describe('Screen Navigation (Phase 2)', () => {
 
     // Why: back during recording must delegate to the callback so the app
     // can show a confirmation dialog. Navigation no longer silently re-pushes.
-    // Issue 5 (2026-02-27 user feedback).
     it('should call onBackDuringRecording when back is pressed during recording', () => {
       const cbs = createCallbacks();
       initNavigation(cbs, store);
@@ -534,11 +533,11 @@ describe('Screen Navigation (Phase 2)', () => {
     });
   });
 
-  describe('Bug 2 regression: Redux is the source of truth for currentScreen', () => {
-    // Why: Bug 2 (SPA audit) — currentScreen was a module-level variable
+  describe('Redux is the source of truth for currentScreen', () => {
+    // Why: currentScreen previously lived in a module-level variable
     // disconnected from Redux, causing desync on rapid transitions and
-    // preventing time-travel debugging. After the fix, the Redux store
-    // must be the single source of truth.
+    // preventing time-travel debugging. The Redux store must be the single
+    // source of truth.
 
     it('should reflect screen state in the store after pushScreenState', () => {
       pushScreenState('ar');

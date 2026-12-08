@@ -11,7 +11,6 @@
  *     search (case-insensitive substring over the zip filename).
  *
  * @see ./recording-index.ts for the per-recording coverage this consumes
- * @see the map centric recording browser and h3 index user feedback
  */
 
 import { cellToLatLng, isValidCell } from 'h3-js';

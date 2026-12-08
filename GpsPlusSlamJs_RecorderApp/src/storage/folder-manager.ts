@@ -2,8 +2,7 @@
  * Folder Manager
  *
  * Encapsulates folder/save-location selection, scenario management, and
- * OPFS scenario caching, extracted from main.ts (Finding #7 — main.ts
- * decomposition, Step 4).
+ * OPFS scenario caching.
  *
  * `FolderManagerDeps` injects exactly two kinds of dependency, and nothing
  * else belongs in it:
@@ -79,7 +78,7 @@ function isCellCovered(id: string, acceptedIds: readonly string[]): boolean {
 
 /**
  * Terminal outcome of the eager ref-point indexing pass started by a folder
- * pick (2026-07-05 folder-import plan §3.3). Consumed by the progress UI
+ * pick. Consumed by the progress UI
  * (durable end state) and the completion toast — always via the
  * `FolderManagerDeps['onIndexingSettled']` callback type (kept unexported:
  * knip flags exports with no external importer).
@@ -183,7 +182,7 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
   // --- State ---
   let cachedOpfsScenarios: string[] = [];
   /**
-   * Single-flight guard for the eager ref-point indexing pass (plan §3.3):
+   * Single-flight guard for the eager ref-point indexing pass:
    * a new folder pick aborts and replaces the running pass, and the lazy
    * scenario-change recovery no-ops while a pass is live.
    */
@@ -277,10 +276,9 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
       deps.updateFolderStatus('❌ Folder scan error - see logs');
     }
 
-    // D1 (2026-07-05 plan §3.3): eagerly index the folder's ZIPs into
-    // per-scenario ref points. Runs AFTER the Enter AR gate was validated
-    // above — the pass never blocks entering AR (2026-06-05 decision D5);
-    // it reports progress/outcome via the injected callbacks and handles
+    // Eagerly index the folder's ZIPs into per-scenario ref points. Runs AFTER
+    // the Enter AR gate was validated above so the pass never blocks entering
+    // AR; it reports progress/outcome via the injected callbacks and handles
     // its own errors.
     await runEagerRefPointIndexing(folderHandle);
   }
@@ -349,10 +347,10 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
    * user's selected scenario never changes underneath them.
    *
    * The ACTIVE scenario's bucket is persisted FIRST and published (store
-   * dispatch + status line + hint collapse) immediately once durable —
-   * round-3 option 2 (2026-07-05): its points must not wait for the other
-   * scenarios' buckets. Returns which scenario was early-published (if any)
-   * so the caller can skip the redundant end-of-pass refresh.
+   * dispatch + status line + hint collapse) immediately once durable so
+   * its points do not wait for the other scenarios' buckets. Returns which
+   * scenario was early-published (if any) so the caller can skip the redundant
+   * end-of-pass refresh.
    */
   async function persistIndexedDefinitions(
     definitionsByScenario: Map<string, RefPointDefinition[]>,
@@ -594,13 +592,12 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     // Compute averaged GPS per ref point ID for H3 + 2D map
     const averaged = averageGpsPerRefPoint(refPointDefs);
 
-    // Populate the flat `refPoints` slice — the single source of truth
-    // since 5.7a-3 Option C of the 2026-05-27 slice-collapse plan. Each
+    // Populate the flat `refPoints` slice, the single source of truth. Each
     // averaged ref point becomes a single sidecar `RefPointEntry` with
     // `timestamp: 0` (sidecar imports are not live observations). The 3D
-    // visualizer subscribes to `selectRefPointEntries` (Step 5.3) and
-    // renders one sphere per cell; the proximity matcher uses
-    // `selectKnownAnchorsByCell` (Step 5.4) over the same slice.
+    // visualizer subscribes to `selectRefPointEntries` and renders one sphere
+    // per cell; the proximity matcher uses `selectKnownAnchorsByCell` over the
+    // same slice.
     deps.getStore().dispatch(
       setImportedRefPointEntries(
         averaged.map((rp) => ({
@@ -619,11 +616,10 @@ export function createFolderManager(deps: FolderManagerDeps): FolderManager {
     );
 
     // NOTE: no direct 2D-map call here any more. The live minimap renders
-    // ref points from the store via wireRefPointMapMarkers (2026-07-05
-    // live-map feedback) — the setImportedRefPointEntries dispatch above is
-    // what feeds it. The previous deps.mapOverlay.addPriorMarkers call was
-    // dead code: it ran at scenario-selection time, before the lazily
-    // created overlay ever existed.
+    // ref points from the store via wireRefPointMapMarkers: the
+    // setImportedRefPointEntries dispatch above is what feeds it. The previous
+    // deps.mapOverlay.addPriorMarkers call was dead code: it ran at
+    // scenario-selection time, before the lazily created overlay ever existed.
 
     return {
       refPointCount: refPointDefs.length,

@@ -1,10 +1,8 @@
 ﻿/**
  * Tests for the recorder-side `scenarioReducer`.
  *
- * The slice owns `currentScenarioName` — formerly a field on the framework's
- * `recording-slice`. It moved into the recorder app in Iter 1D of the
- * AppFramework/RecorderApp boundary migration so the framework's recording
- * lifecycle slice has nothing scenario-specific in it.
+ * The slice owns `currentScenarioName` in the recorder app so the
+ * framework's recording lifecycle slice stays scenario-agnostic.
  */
 
 import { describe, it, expect } from 'vitest';

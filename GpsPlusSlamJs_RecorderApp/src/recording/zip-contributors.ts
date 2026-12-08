@@ -44,7 +44,7 @@ export interface ZipContributorDeps {
  * Build the ZIP export contributors for the current session. Used by BOTH
  * the periodic crash-safety sync and the final export so the on-disk backup
  * is continuously up to date (a contributor added here therefore runs on
- * every sync — COLMAP export plan Q2).
+ * every sync).
  *
  * The COLMAP contributor reads the maintained live state directly (poses via
  * `selectFrameTilesInWebXR`, the session-constant `projectionMatrix` from the

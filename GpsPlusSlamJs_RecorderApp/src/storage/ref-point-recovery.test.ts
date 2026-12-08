@@ -3,7 +3,7 @@
  *
  * Indexing module: extracts full RefPointDefinition objects from recording
  * ZIPs, grouped per scenario with observations merged by H3 cell ID
- * (`indexRefPointDefinitionsFromFolder` — 2026-07-05 folder-import plan).
+ * (`indexRefPointDefinitionsFromFolder`).
  * This module preserves complete observation data (AR poses, GPS,
  * timestamps) needed for 3D display and OPFS restoration after browser data
  * loss.
@@ -194,8 +194,8 @@ describe('ref-point-recovery', () => {
   });
 
   // ==========================================================================
-  // indexRefPointDefinitionsFromFolder — the scenario-aware, observable,
-  // abortable full-folder pass (2026-07-05 folder-import plan, Slice 1).
+  // indexRefPointDefinitionsFromFolder: scenario-aware, observable,
+  // abortable full-folder pass.
   // ==========================================================================
   describe('indexRefPointDefinitionsFromFolder', () => {
     /**
@@ -265,8 +265,8 @@ describe('ref-point-recovery', () => {
     /**
      * Why this test matters:
      * The literal "Default Scenario" written into metadata must land in the
-     * same canonical bucket as missing metadata (UX feedback 2026-03-23
-     * Issue 2) — otherwise the same recordings split into two groups.
+     * same canonical bucket as missing metadata - otherwise the same
+     * recordings split into two groups.
      */
     it('canonicalizes an explicit "Default Scenario" metadata value into the same bucket as missing metadata', async () => {
       const { indexRefPointDefinitionsFromFolder } =

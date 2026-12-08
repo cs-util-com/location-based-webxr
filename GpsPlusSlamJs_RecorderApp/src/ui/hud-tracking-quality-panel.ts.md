@@ -16,7 +16,7 @@ Both are re-exported by [`hud.ts`](hud.ts) so all HUD consumers (and the wiring 
 - Every DOM read is defensive (`getElementById` + null check): a missing element silently no-ops, matching the HUD-wide convention.
 - Owns only the `#tracking-quality*` / `#tq-*` elements; independent of `initUI` — no `UICallbacks`, no cached elements, no other HUD state.
 - The detail panel starts collapsed; expanding is per-badge-instance (module-level `tqBadgeWithListener` guards duplicate listeners across DOM rebuilds, and a fresh badge resets the expanded flag).
-- HUD-pruning history: compass / heading / obs / walked detail fields were deliberately removed (2026-05-23 field-test Findings 2 & 3; compass sub-score deleted 2026-06-28) — tests guard against re-adding them.
+- HUD-pruning history: compass / heading / obs / walked detail fields were deliberately removed; tests guard against re-adding them.
 
 ## Example
 

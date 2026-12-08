@@ -5,9 +5,7 @@
  * live/replay 3D map overlay and the 2D session-summary map identical, BOTH
  * draw their ref-point markers through this single helper rather than through
  * the shared framework overlay module (which is deliberately
- * ref-point-agnostic). See
- * the unified trajectory map phase3 plan
- * § Step 5.
+ * ref-point-agnostic).
  *
  * Prior vs. current is derived from each marker's OWN `timestamp` relative to
  * the recording `startTime`:
@@ -54,11 +52,9 @@ const CURRENT_REF_POINT_COLOR = VIS_COLORS.CURRENT_REF_POINT.css;
 /** Rendering options for {@link drawRefPointMarkers}. */
 export interface DrawRefPointMarkerOptions {
   /**
-   * Diameter of the marker dot in px (default 12 — the summary-map size).
-   * The AR minimap passes 20: F5-A (2026-06-05 feedback) deliberately
-   * enlarged in-AR map markers for readability, and the size is a parameter
-   * of this SHARED renderer so both maps stay on one code path
-   * (2026-07-05 live-map feedback).
+   * Diameter of the marker dot in px (default 12, the summary-map size).
+   * The AR minimap passes 20 for in-AR readability, keeping the size as a
+   * parameter of this SHARED renderer so both maps stay on one code path.
    */
   readonly dotSizePx?: number;
 }

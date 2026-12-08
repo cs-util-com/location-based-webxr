@@ -5,8 +5,8 @@
  * Why these tests matter:
  * The replay UI module bridges HTML elements from index.html and the replay-mode
  * orchestrator. These tests verify that element visibility toggling, dropdown
- * population, progress updates, and event wiring work correctly — ensuring the
- * replay UX functions as designed (2026-02-19 replay-mode design doc, Issue 1).
+ * population, progress updates, and event wiring work correctly for the
+ * replay UX.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -62,7 +62,7 @@ function createReplayHtmlFixture(): string {
         </label>
       </div>
 
-      <!-- Pinned CTA footer (D4): record + replay CTAs share one footer. The
+      <!-- Pinned CTA footer: record + replay CTAs share one footer. The
            replay CTA + hint are hidden by default for the record path and
            revealed by switchToReplayMode(); mirrors the production index.html. -->
       <div id="setup-cta-footer">
@@ -197,9 +197,9 @@ describe('replay-ui', () => {
       );
     });
 
-    // Why: D4 (2026-06-19) moved the Start Replay CTA + hint into the shared
-    // pinned footer, OUTSIDE #replay-setup, hidden by default for the record
-    // path. switchToReplayMode() must now explicitly reveal them — otherwise the
+    // Why: the Start Replay CTA + hint live in the shared pinned footer,
+    // OUTSIDE #replay-setup, hidden by default for the record path.
+    // switchToReplayMode() must explicitly reveal them - otherwise the
     // replay path would have no visible action (regression guard).
     it('reveals the footer Start Replay button and hint for the replay path', () => {
       expect(
@@ -260,9 +260,9 @@ describe('replay-ui', () => {
     });
 
     it('auto-selects and fires onScenarioChange when only one scenario exists', () => {
-      // Why: UX feedback 2026-03-23 Issue 2 — when there is exactly one scenario
-      // in the folder, it should be auto-selected and the session list shown
-      // immediately without requiring an extra click.
+      // Why: when there is exactly one scenario in the folder, it should be
+      // auto-selected and the session list shown immediately without requiring
+      // an extra click.
       initReplayUI(callbacks);
 
       populateReplayScenarios(['Default Scenario']);
@@ -367,7 +367,7 @@ describe('replay-ui', () => {
       expect(callbacks.onSessionSelect).toHaveBeenCalledWith(1);
     });
 
-    // Why: With setup speed control removed (Issue 1), replay always starts at 1×.
+    // Why: Without a setup speed control, replay always starts at 1×.
     // Speed is adjustable at runtime via live overlay presets.
     it('fires onStartReplay with default speed 1 (no setup speed control)', () => {
       const startBtn = document.getElementById('btn-start-replay')!;
@@ -377,7 +377,7 @@ describe('replay-ui', () => {
       expect(callbacks.onStartReplay).toHaveBeenCalledWith(1);
     });
 
-    // Why: Confirms the setup speed input and preset buttons were removed (Issue 1).
+    // Why: Confirms the setup speed input and preset buttons are absent.
     it('does not have setup speed input or preset buttons', () => {
       expect(document.getElementById('replay-speed-input')).toBeNull();
       expect(document.querySelectorAll('.replay-speed-preset').length).toBe(0);
@@ -399,7 +399,7 @@ describe('replay-ui', () => {
       expect(callbacks.onSpeedChange).toHaveBeenCalledWith(5);
     });
 
-    // Why: Slow-motion presets (Issue 2) must fire onSpeedChange with sub-1× values.
+    // Why: Slow-motion presets must fire onSpeedChange with sub-1× values.
     it('fires onSpeedChange with slow-motion value 0.1', () => {
       const btn = document.querySelector(
         '[data-replay-speed="0.1"]'
@@ -409,7 +409,7 @@ describe('replay-ui', () => {
       expect(callbacks.onSpeedChange).toHaveBeenCalledWith(0.1);
     });
 
-    // Why: Verify all 7 speed presets from Issue 2 are present in the live overlay.
+    // Why: Verify all 7 speed presets are present in the live overlay.
     it('has all 7 speed presets (0.1, 0.2, 0.5, 1, 2, 5, 10)', () => {
       const buttons = document.querySelectorAll('.replay-live-speed');
       const speeds = Array.from(buttons).map(
@@ -467,7 +467,7 @@ describe('replay-ui', () => {
     });
 
     // Why: The color legend must appear alongside the replay controls
-    // so users know what each sphere color means in the 3D view (Issue 2, 2026-03-21).
+    // so users know what each sphere color means in the 3D view.
     it('shows the replay legend when showing replay controls', () => {
       showReplayControls();
 
@@ -487,7 +487,7 @@ describe('replay-ui', () => {
     });
   });
 
-  // Why: The color legend (Issue 2, 2026-03-21 feedback) provides an on-screen
+  // Why: The color legend provides an on-screen
   // reference for the 3 sphere types rendered in the 3D replay view.
   describe('replay color legend', () => {
     it('contains exactly 3 legend entries', () => {
@@ -658,7 +658,7 @@ describe('replay-ui', () => {
     });
   });
 
-  // Bug 6 (SPA audit): populateReplaySessions should use DOM API not innerHTML
+  // populateReplaySessions should use DOM API not innerHTML
   describe('safe DOM rendering', () => {
     // Why: innerHTML creates an XSS-prone pattern. The "No sessions" message
     // must be rendered via safe DOM APIs (createElement + textContent).

@@ -12,11 +12,7 @@ and supplies the recorder-only slices via `extraReducers`:
 - `qrDetected` — framework-owned QR slice, mounted here with a longer
   live-history cap (`RECORDER_QR_MAX_HISTORY`).
 
-Historical note: during Iter 1–3 of the
-boundary migration
-this module also re-exported the framework/state surface so consumers only
-needed a path swap. That re-export layer has been removed — consumers now
-import each symbol from its true source (recording actions from
+Consumers import each symbol from its own source (recording actions from
 `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions and raw
 sensor types from `gps-plus-slam-app-framework/state`, scenario actions from
 [scenario-slice.ts](scenario-slice.ts.md), etc.).
@@ -25,9 +21,8 @@ All core-library symbols are consumed through `gps-plus-slam-app-framework`
 (no direct `gps-plus-slam-js` import). Raw sensor types
 (`RawDeviceOrientation` & friends) must be imported from the `/state`
 subpath rather than the framework root barrel because the root barrel
-exposes a _different_, nullable variant from `sensors/gps.ts`. See
-the recorder app drop direct core dep plan
-§2.2.1 for the type-identity rationale.
+exposes a _different_, nullable variant from `sensors/gps.ts` (see
+`recorder-store-types.test.ts` for the type-identity rationale).
 
 ## Public API
 
@@ -95,9 +90,7 @@ store.dispatch(navigateTo('ar'));
   type-identity regression tests asserting the library types the recorder
   imports from `gps-plus-slam-app-framework/state`
   (`RawDeviceOrientation`, `RawGpsPoint`, `RecordGpsEventPayload`)
-  keep their library shape after routing
-  through the framework. Locks in §2.2.1 of the
-  drop-direct-core-dep plan.
+  keep their library shape after routing through the framework.
 
 - [one-store-recordings.test.ts](one-store-recordings.test.ts): two
   recordings in one store with resets save the same actions as a store per

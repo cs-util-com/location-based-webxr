@@ -127,9 +127,9 @@ describe('Recording Options Integration', () => {
         })
       );
 
-      // The framework stores recordingOptions OPAQUELY (Record<string,
-      // unknown> on SessionMetadata since the 2026-07-11 G-1 move); the
-      // recorder owns the concrete type and narrows on read.
+      // The framework stores recordingOptions opaquely as Record<string,
+      // unknown> on SessionMetadata; the recorder owns the concrete type and
+      // narrows on read.
       const saved = store.getState().recording.sessionMetadata
         ?.recordingOptions as RecordingOptions | undefined;
       expect(saved?.depth.intervalMs).toBe(1500);

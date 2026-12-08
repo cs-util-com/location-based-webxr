@@ -3,11 +3,8 @@
 ## Purpose
 
 Recorder-app wiring between the flat `selectRefPointEntries` selector
-and the `RefPointVisualizer`. Step 5.3 of
-`2026-05-27-collapse-refpoint-and-frame-slices-plan.md` migrated this
-subscriber from the library's `selectReferencePoints` (over
-`state.gpsData.referencePoints`) onto the recorder-side slice
-`state.refPoints.entries`, which is now the single source of truth
+and the `RefPointVisualizer`. Subscribes to the recorder-side slice
+`state.refPoints.entries`, which is the single source of truth
 for ref points in the recorder.
 
 The entries are read as shown (`selectRefPointDisplayEntries`,
@@ -36,7 +33,7 @@ correction.
   entries does.
 - The visualizer owns the id-based diff and decides which inserts to
   animate; this wirer just forwards the full selector result.
-- **Zero reference (single source of truth — audit F2):** the store is the
+- **Zero reference (single source of truth):** the store is the
   single source of truth for the GPS zero reference, which the visualizer
   uses for lat/lon → metres conversion. This wirer pushes the store zero into
   the visualizer via `setZeroRef` on attach (before the initial sync) and again

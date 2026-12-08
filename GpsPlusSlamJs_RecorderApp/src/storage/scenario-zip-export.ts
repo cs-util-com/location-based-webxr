@@ -5,11 +5,7 @@
  * session directory handle and hands it to the framework's layout-agnostic
  * `exportSessionHandleAsZip`. The framework owns the ZIP schema (session.json /
  * actions/ / images/ + extension contributors); the recorder owns only the
- * scenario path resolution.
- *
- * Carved out of the framework's `storage/zip-export.ts` scenario branch in
- * Iter 7C of the AppFramework / RecorderApp boundary migration so the framework
- * no longer knows about scenarios.
+ * scenario path resolution, keeping the framework scenario-agnostic.
  */
 
 import {

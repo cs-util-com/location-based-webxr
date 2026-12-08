@@ -1,11 +1,9 @@
 /**
  * Recorder-app subscriber for the 3D ref-point visualizer.
  *
- * Step 5.3 of 2026-05-27-collapse-refpoint-and-frame-slices-plan.md
- * migrated this wiring from the library's `selectReferencePoints`
- * (over `state.gpsData.referencePoints`) onto the recorder-side flat
- * `selectRefPointEntries` selector (over `state.refPoints.entries`).
- * The visualizer's `syncRefPoints` method now consumes `RefPointEntry`
+ * Wires the recorder-side flat `selectRefPointEntries` selector
+ * (over `state.refPoints.entries`) to the visualizer.
+ * The visualizer's `syncRefPoints` method consumes `RefPointEntry`
  * directly and renders all entries uniformly, animating newly-inserted
  * ids via an id-based diff.
  *
@@ -26,7 +24,7 @@ import type { RefPointVisualizer } from '../visualization/ref-point-visualizer';
  * Tolerates a missing visualizer (e.g. in headless replay paths) by
  * returning a no-op unsubscribe.
  *
- * ## Zero reference (single source of truth — audit F2)
+ * ## Zero reference (single source of truth)
  *
  * The store is the single source of truth for the GPS zero reference. The
  * visualizer caches it AND uses it for lat/lon → metres conversion, so a

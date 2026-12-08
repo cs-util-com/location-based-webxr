@@ -3,7 +3,7 @@
  * incomplete or unknown: read-only zip matching controls ("Pick zips folder",
  * "Pick zip files") with progress and Cancel, cards grouped by match status
  * (or by listed vs status-unknown before matching), a foot with "Complete all"
- * and "Accept loss for all", the progress and summary of the complete copies
+ * and "Accept loss for all", progress and summary text for the complete copies
  * freed after a finished scan (never listed as cards), and two dialogs (the
  * guide that names the file to pick, and the loss confirm). Drawn from the
  * store's `unfinishedSheet` slice with `textContent` only; every button

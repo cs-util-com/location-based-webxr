@@ -8,10 +8,10 @@
  * OPFS restoration after browser data loss. (A lat/lon-only sibling,
  * ref-point-importer.ts, was deleted 2026-09-04 - nothing called it.)
  *
- * Used by both folder-import flows in folder-manager.ts (2026-07-05 plan):
- * the eager full-folder pass at folder-pick time (D1) and the lazy
- * scenario-change recovery safety net — both persist via the same strict
- * per-scenario gap-fill (D4a/D4b).
+ * Used by both folder-import flows in folder-manager.ts:
+ * the eager full-folder pass at folder-pick time and the lazy
+ * scenario-change recovery safety net; both persist via the same strict
+ * per-scenario gap-fill.
  *
  * Uses @zip.js/zip.js for ZIP reading (same library as zip-export.ts).
  */
@@ -118,12 +118,10 @@ async function extractDefinitionsFromZip(
 // persists is exactly what an existing store displays.
 
 // ============================================================================
-// Scenario-aware full-folder indexing pass (2026-07-05 folder-import plan)
+// Scenario-aware full-folder indexing pass
 //
-// This pass replaced the earlier `recoverRefPointDefinitionsFromZips`, which
-// merged ALL scenarios' definitions into one flat list — both the eager
-// folder-pick flow and the lazy scenario-change recovery in folder-manager
-// now route through this scenario-grouped API (strict routing, D4a).
+// Both the eager folder-pick flow and the lazy scenario-change recovery in
+// folder-manager route through this scenario-grouped API (strict routing).
 // ============================================================================
 
 /** Throw a DOMException AbortError when the signal has fired. */
@@ -199,8 +197,7 @@ function appendToBucket(
 
 /**
  * Index every recording ZIP in the folder into per-scenario ref-point
- * definitions (decisions D1/D4/D4a/D4b-ii of the 2026-07-05 folder-import
- * feedback):
+ * definitions:
  *
  * - **Newest-first (D4b-ii):** ZIPs are sorted descending by the timestamp in
  *   their filename (`..._YYYY-MM-DD_HH-MM-SSutc.zip`; non-conforming names

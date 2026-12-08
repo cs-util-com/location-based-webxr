@@ -4,9 +4,6 @@
  * Recorder-side {@link ZipExportContributor} that filters per-session
  * ref-point observations out of the scenario-level `refPoints/` directory
  * and appends them under the ZIP's `refPoints/` subdir.
- *
- * Migrated from the framework's hard-coded `streamSessionRefPointsToZip`
- * branch in Iter 3 of the AppFramework / RecorderApp boundary cleanup.
  */
 
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';

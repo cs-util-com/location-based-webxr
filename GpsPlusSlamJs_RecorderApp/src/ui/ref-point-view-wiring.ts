@@ -1,12 +1,10 @@
 /**
  * AR-scoped wiring for BOTH ref-point views (3D spheres + live-map markers).
  *
- * Round-3 feedback (2026-07-05,
- * the recorder ar ready ref point views user feedback):
- * these view subscribers used to be owned by the RECORDING session, so in
- * the AR_READY phase (after Enter AR, before the first recording) the Redux
- * store filled with imported ref points and no view reacted. Ownership now
- * matches the views' actual lifecycle:
+ * Owned at AR-session scope rather than per recording session, so in the
+ * AR_READY phase (after Enter AR, before the first recording) imported ref
+ * points in the Redux store immediately reach both views. Ownership matches
+ * the views' actual lifecycle:
  *
  * - wired once at Enter AR against the live store,
  * - RE-WIRED at every new recording (`followRecordings`: a recording start

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Expandable Log Panel UI component that displays recent log entries in a scrollable overlay. Users tap the status area in the HUD to toggle visibility. This addresses User Feedback Issue #5: users need to view detailed logs during field testing to verify everything is working correctly.
+Expandable Log Panel UI component that displays recent log entries in a scrollable overlay. Users tap the status area in the HUD to toggle visibility so they can view detailed logs during field testing.
 
 ## Public API
 
@@ -62,13 +62,13 @@ Cleanup function for testing. Removes event listeners and subscriptions.
 
 6. **XSS prevention:** Log entries are rendered using DOM nodes with `textContent`, not `innerHTML`. This ensures any HTML in `tag` or `message` values is displayed as plain text, not interpreted as markup. This is critical because log messages may contain user-provided data (file names, error messages from external sources).
 
-7. **Z-index layering:** The log panel must render **above** all other overlays, including the session summary panel (z-50). The log panel uses z-index 60. This ensures that opening logs from the summary screen's "View Full Logs" button actually shows them on top. (Fix: 2026-02-26, User Feedback Issue #4a)
+7. **Z-index layering:** The log panel must render **above** all other overlays, including the session summary panel (z-50). The log panel uses z-index 60. This ensures that opening logs from the summary screen's "View Full Logs" button actually shows them on top.
 
-8. **Safe area insets:** The `#log-panel-header` uses `padding-top: calc(0.5rem + env(safe-area-inset-top))` to push content below the Android status bar or iPhone notch in WebXR DOM overlay mode. Without this, the close button is hidden behind system UI. The `#hud` similarly uses safe-area padding. (Fix: 2026-02-26, User Feedback Issue #4b)
+8. **Safe area insets:** The `#log-panel-header` uses `padding-top: calc(0.5rem + env(safe-area-inset-top))` to push content below the Android status bar or iPhone notch in WebXR DOM overlay mode. Without this, the close button is hidden behind system UI. The `#hud` similarly uses safe-area padding.
 
-9. **Close button tap target:** The `#log-panel-close` button has `min-width: 44px; min-height: 44px` to meet Apple HIG / Material Design minimum touch target requirements. (Fix: 2026-02-26, User Feedback Issue #4b)
+9. **Close button tap target:** The `#log-panel-close` button has `min-width: 44px; min-height: 44px` to meet Apple HIG / Material Design minimum touch target requirements.
 
-10. **Toggle discoverability:** The `#status` element has a 📋 icon and `title="Tap to toggle log panel"` attribute to make the tap-to-toggle behavior discoverable. (Fix: 2026-02-26, User Feedback Issue #4b)
+10. **Toggle discoverability:** The `#status` element has a 📋 icon and `title="Tap to toggle log panel"` attribute to make the tap-to-toggle behavior discoverable.
 
 ## Examples
 

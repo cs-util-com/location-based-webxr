@@ -1,7 +1,6 @@
 /**
  * Property-based tests for the scenario-aware ref-point indexing pass
- * (`indexRefPointDefinitionsFromFolder`, 2026-07-05 folder-import plan
- * Slice 1).
+ * (`indexRefPointDefinitionsFromFolder`).
  *
  * Why this test file matters:
  * The indexing pass partitions definitions from arbitrary ZIP sets into
@@ -208,7 +207,7 @@ describe('indexRefPointDefinitionsFromFolder — properties', () => {
     );
   });
 
-  it('is deterministic: indexing the same folder twice yields identical results', async () => {
+  it('is deterministic: repeated indexing of a folder yields identical output', async () => {
     await fc.assert(
       fc.asyncProperty(arbFolderSpec, async (zipSpecs) => {
         const files = await Promise.all(

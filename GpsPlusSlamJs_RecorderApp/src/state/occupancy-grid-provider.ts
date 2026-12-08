@@ -7,14 +7,14 @@
  * through their wiring (the COLMAP and 3DGS export reads it too).
  *
  * The grid itself stays a plain in-memory class owned by `main.ts` (it is
- * derived state fed from `recordDepthSample`, deliberately NOT Redux — see the
- * occupancy-grid port plan §1). `main.ts` publishes the instance here when it
+ * derived state fed from `recordDepthSample`, deliberately not in Redux).
+ * `main.ts` publishes the instance here when it
  * creates it (Enter AR) and clears it on session swap / teardown. This module
  * holds only a reference; it never constructs, mutates, or disposes the grid.
  *
- * First consumer: the COLMAP ZIP contributor (Iter 3). Anticipated future
+ * First consumer: the COLMAP ZIP contributor. Anticipated future
  * readers of the SAME single instance: floor detection, navigation-mesh and
- * physics/collision-mesh builders — hence a shared accessor rather than a
+ * physics/collision-mesh builders: hence a shared accessor rather than a
  * COLMAP-specific hand-off.
  */
 

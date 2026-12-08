@@ -1,11 +1,9 @@
 /**
  * Unit tests for the tracking-quality HUD panel.
  *
- * Moved verbatim from `hud.test.ts` when the panel was extracted
- * (simplify-loop Area 5, 2026-07-24), with one deliberate change: the
- * `initUI(...)` beforeEach call was dropped — the panel owns its own badge
- * listener wiring and reads none of `initUI`'s callbacks or cached elements,
- * so the tests now pin that independence too. Assertions are unchanged.
+ * The panel owns its own badge listener wiring and reads none of `initUI`'s
+ * callbacks or cached elements, so these tests omit `initUI(...)` to pin
+ * that independence.
  *
  * @vitest-environment jsdom
  */
@@ -184,13 +182,13 @@ describe('updateTrackingQuality', () => {
     expect(document.getElementById('tq-walked')).toBeNull();
   });
 
-  // Why: Finding 6 — the two raw alignment-motion sums sit next to
+  // Why: the two raw alignment-motion sums sit next to
   // `Conv:` in the HUD so the user can see *how much* and *on which
   // axis* the alignment is moving when the smoothed convergence score
   // looks suspicious. The values come straight from
   // `diagnostics.recentSum…` (no rounding to %), with 2 decimal places
   // and the °/m suffixes the user expects in the field.
-  it('renders ΣΔrot and ΣΔpos sums from diagnostics (Finding 6)', () => {
+  it('renders ΣΔrot and ΣΔpos sums from diagnostics', () => {
     updateTrackingQuality(
       makeReport({
         diagnostics: {

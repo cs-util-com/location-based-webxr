@@ -10,7 +10,7 @@
  * lands in the recording's action stream, where the framework's replayer
  * re-applies it - what was seen in the field is reproducible offline.
  *
- * TWO TRAPS THE DESIGN ROUTES AROUND (cold-review finding 5):
+ * TWO TRAPS THE DESIGN ROUTES AROUND:
  * - The recorder RESETS its one store at Start Recording, which drops every
  *   setting the wheel dispatched, so the wheel follows the recording counter
  *   and re-applies whatever the tester touched to every new recording.
@@ -23,8 +23,8 @@
  * RELATIONSHIP TO THE SETTINGS MODAL. The modal's compass block stays the
  * PRE-SESSION persisted default and seeds each new recording. The wheel is the
  * LIVE surface: it persists nothing, and only the CONTROL the tester touched
- * is dispatched (PR #405/#406 review: dispatching every control from the
- * wheel's defaults turned a preset A/B into a compass-config change) - a
+ * is dispatched (dispatching every control from the wheel's defaults would
+ * turn a preset A/B into a compass-config change) - a
  * preset tap sends one action, the compass slider the seven compass settings,
  * every other control its own setter. Untouched controls show the store's
  * values once it is decided.
@@ -104,13 +104,13 @@ export const WHEEL_DEFAULTS: WheelSettings = {
 };
 
 /**
- * The recorder's own experiment policy for the shared mapping (plan
- * assumption): prior on whenever influence > 0, the gate and pair selection
- * from the wheel, the activating 15° tolerance the experiment combo used, the
- * consistency gate off.
+ * The recorder's own experiment policy for the shared mapping: prior on
+ * whenever influence > 0, the gate and pair selection from the wheel, the
+ * activating 15° tolerance the experiment combo used, the consistency gate
+ * off.
  */
 const WHEEL_TRUST_TOLERANCE_DEG = 15;
-/** Recorder default for the heading penalty once switched on (plan assumption). */
+/** Recorder default for the heading penalty once switched on. */
 export const WHEEL_HEADING_PENALTY_DEFAULT = 0.25;
 const COMPASS_INFLUENCE_STEP = 0.05;
 
@@ -180,7 +180,7 @@ export function dispatchWheelSettings(
     // "no experiment toggle may reintroduce a switch at zero"): pair
     // selection is compass-guided, so enabling it here would re-arm the
     // control arm of every A/B, and the outcome would depend on which of
-    // the two controls was tapped last (PR #407 review).
+    // the two controls was tapped last.
     const enabled = s.compassInfluence > 0 && s.pairSelection !== 'off';
     if (!controls.has('compassInfluence')) {
       store.dispatch(setCompassPairSelectionEnabled(enabled));
@@ -281,8 +281,8 @@ export function seedWheelSettings(
 
 /**
  * Key-order-independent equality of two override payloads (`null` = the
- * shipped defaults). `JSON.stringify` equality was key-order sensitive, and
- * a miss labelled the session "shipped" with no signal (PR #407 review).
+ * shipped defaults). `JSON.stringify` equality is key-order sensitive, and
+ * a miss would label the session "shipped" with no signal.
  */
 export function sameOverrides(a: unknown, b: unknown): boolean {
   const norm = (v: unknown): string => {
@@ -357,7 +357,7 @@ export interface DebugWheelDeps {
   /** Where the panel goes (the `#app` DOM-overlay root, so it composites in AR). */
   readonly overlayRoot: HTMLElement;
   /**
-   * The AR sun check's switch (sun-overlay plan M3). Local UI state, not a
+   * The AR sun check's switch. Local UI state, not a
    * store setting: never dispatched, never replayed onto a new recording.
    * Resolves to the state actually reached (the safety note can be
    * declined). Absent: no switch is shown.
@@ -521,7 +521,7 @@ export function createDebugWheel(deps: DebugWheelDeps): DebugWheel {
     penalty.checked = current.headingPenalty > 0;
     // The penalty only acts inside the robust solver; a preset that does not
     // switch it on makes the box provably inert, and the tester must be able
-    // to tell that from "no effect on this walk" (PR #406 review).
+    // to tell that from "no effect on this walk".
     const robust = presetEnablesRobust();
     penalty.disabled = !robust;
     penaltyHint.textContent = robust ? '' : '(needs a robust-solver preset)';

@@ -469,9 +469,9 @@ describe('validateEnterButton', () => {
 
   /**
    * Why this test matters:
-   * D5 (2026-06-05 recorder setup UX): the read folder is an OPTIONAL import
-   * step and must NOT gate Enter AR. With the save location, permissions and a
-   * scenario all ready, Enter AR must be enabled even when no folder is open.
+   * The read folder is an OPTIONAL import step and must NOT gate Enter AR.
+   * With the save location, permissions and a scenario all ready, Enter AR
+   * must be enabled even when no folder is open.
    */
   it('does not require a folder — Enter AR enables without a folder when save+permissions+scenario are ready', () => {
     setupMinimalDOM();
@@ -577,10 +577,10 @@ describe('validateEnterButton', () => {
 });
 
 /**
- * D5 (2026-06-05 recorder setup UX): the optional folder-import section is
- * collapsed by default and auto-expanded (with a recovery hint) only when the
- * chosen scenario has no saved reference points in OPFS. These tests pin the
- * pure DOM toggling of `setFolderImportExpanded`.
+ * The optional folder-import section is collapsed by default and auto-expanded
+ * (with a recovery hint) only when the chosen scenario has no saved reference
+ * points in OPFS. These tests pin the pure DOM toggling of
+ * `setFolderImportExpanded`.
  */
 describe('setFolderImportExpanded', () => {
   it('expands the section and shows the hint when expanded with a message', () => {
@@ -618,7 +618,7 @@ describe('setFolderImportExpanded', () => {
     expect(hint.textContent).toBe('');
   });
 
-  it('keeps the hint hidden when called collapsed WITH a hint (hint is gated on expanded — PR #63 review)', () => {
+  it('keeps the hint hidden when called collapsed WITH a hint (hint is gated on expanded)', () => {
     // Why this test matters: a hint line under a collapsed section is
     // internally inconsistent state — the hint exists to explain WHY the
     // section auto-expanded, so it must only show alongside expansion.
@@ -639,12 +639,11 @@ describe('setFolderImportExpanded', () => {
 });
 
 /**
- * D2 (2026-07-05 folder-import feedback): a determinate progress bar with a
- * text label above it, inside the folder-import section, visualizing the
- * eager ref-point indexing pass. Per the CLAUDE.md async-UX rule the bar must
- * show a transitional state (in-progress) AND a durable end state (✓ summary
- * that lingers, then hides); failures reset it via `null` (the error itself
- * goes through the toast/error channel).
+ * Determinate progress bar with a text label above it, inside the
+ * folder-import section, visualizing the eager ref-point indexing pass. The
+ * bar must show a transitional state (in-progress) AND a durable end state (✓
+ * summary that lingers, then hides); failures reset it via `null` (the error
+ * itself goes through the toast/error channel).
  */
 describe('setFolderImportProgress', () => {
   function getEls() {
@@ -682,7 +681,7 @@ describe('setFolderImportProgress', () => {
     expect(container.classList.contains('hidden')).toBe(true);
   });
 
-  it('drives aria-valuenow so screen readers can announce progress (PR #168 a11y)', () => {
+  it('drives aria-valuenow so screen readers can announce progress', () => {
     // Why: the visual bar is a plain styled div — without progressbar
     // semantics assistive tech gets ZERO feedback about the indexing pass.
     // The static role/aria-valuemin/aria-valuemax live in index.html
@@ -861,7 +860,6 @@ describe('populateScenarios', () => {
    * Why this test matters:
    * Bug fix verification - when folder has no existing scenarios,
    * the new-scenario-section must be shown so user can enter a name.
-   * See docs/2026-01-23-user-feedback.md for the original user report.
    */
   it('shows new-scenario-section when no existing scenarios', () => {
     setupMinimalDOM();
@@ -893,7 +891,7 @@ describe('populateScenarios', () => {
   /**
    * Why this test matters:
    * Bug fix verification - when folder has no existing scenarios,
-   * the name input should be focused to guide the user.
+   * the name input should be focused for immediate typing.
    */
   it('focuses new-scenario-name input when no existing scenarios', () => {
     setupMinimalDOM();
@@ -922,12 +920,11 @@ describe('populateScenarios', () => {
 
   /**
    * Why this test matters:
-   * UX feedback 2026-05-03: when a folder has no existing scenarios, the
-   * user should be able to tap "Enter AR" without typing — `index.html`
-   * pre-fills `#new-scenario-name` with the canonical default scenario
-   * name. populateScenarios must not clobber this prefill, and once all
-   * other gating conditions are met the Enter AR button must be enabled
-   * automatically. See docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md.
+   * When a folder has no existing scenarios, the user should be able to tap
+   * "Enter AR" without typing: `index.html` pre-fills `#new-scenario-name`
+   * with the canonical default scenario name. populateScenarios must not
+   * clobber this prefill, and once all other gating conditions are met the
+   * Enter AR button must be enabled automatically.
    */
   it('preserves prefilled new-scenario-name and enables Enter AR without typing', () => {
     setupMinimalDOM();
@@ -1165,9 +1162,9 @@ describe('updateArInfo', () => {
 describe('updateFrameCount', () => {
   /**
    * Why this test matters:
-   * The live frame counter gives the user immediate feedback during recording
-   * that image capture is working. If this display breaks, video frame capture
-   * issues become invisible (the root cause of Issue 5 user report).
+   * The live frame counter shows immediately during recording that image
+   * capture is working. If this display breaks, video frame capture issues
+   * become invisible.
    */
   it('shows frame count and unhides the container', () => {
     setupMinimalDOM();
@@ -1813,10 +1810,9 @@ describe('setStopButtonBusy', () => {
 /**
  * Tests for showArReadyControls function.
  *
- * Issue #2 fix: When entering AR (AR_READY state), we should show the Start button,
- * NOT the Stop button. The Stop button should only appear when recording is active.
+ * When entering AR (AR_READY state), show the Start button, NOT the Stop
+ * button. The Stop button should only appear when recording is active.
  *
- * See: docs/2026-01-25-user-feedback.md#issue-2
  * See: README.md#application-state-machine
  */
 describe('showArReadyControls', () => {
@@ -1827,8 +1823,8 @@ describe('showArReadyControls', () => {
   /**
    * Why this test matters:
    * When entering AR_READY state, the Start Recording button should be visible
-   * so the user can explicitly choose when to begin recording.
-   * This addresses Issue #2: "Contradictory UI State"
+   * so the user can explicitly choose when to begin recording (avoiding a
+   * contradictory UI state).
    */
   it('shows the start button in AR_READY state', async () => {
     vi.resetModules();
@@ -1928,7 +1924,7 @@ describe('showArReadyControls', () => {
 });
 
 // ============================================================================
-// showSetupModal Tests (Issue 4 — soft reset for new recording)
+// showSetupModal Tests (soft reset for new recording)
 // ============================================================================
 
 describe('showSetupModal', () => {
@@ -1967,14 +1963,13 @@ describe('showSetupModal', () => {
 });
 
 // ============================================================================
-// resetUIForNewRecording Tests (Issue 4 — soft reset for new recording)
+// resetUIForNewRecording Tests (soft reset for new recording)
 // ============================================================================
 
 describe('resetUIForNewRecording', () => {
   // Why this test matters: On soft reset, save location must be cleared
-  // (new recording = new ZIP). (The parallel write-only folderSelected flag
-  // was removed 2026-07-10, quality-review D-3 — keepFolder now only gates
-  // the folder-status text clearing.)
+  // (new recording = new ZIP). `keepFolder` only gates the folder-status text
+  // clearing.
   it('clears saveLocationSelected on soft reset regardless of keepFolder', async () => {
     vi.resetModules();
     setupMinimalDOM();
@@ -2102,7 +2097,6 @@ describe('resetUIForNewRecording', () => {
  * Why these tests matter:
  * During live recording, the ref point button label should change dynamically
  * to show the name of a nearby known ref point (H3 proximity detection).
- * See: docs/2026-03-21-live-ref-point-button-plan.md, Change A.
  */
 describe('updateRefPointButtonLabel', () => {
   beforeEach(() => {
@@ -2163,7 +2157,6 @@ describe('updateRefPointButtonLabel', () => {
  * When recording stops (showArReadyControls / hideRecordingControls),
  * the ref point button label must reset to the default "📍 Mark Point"
  * so the next recording session starts with a clean state.
- * See: docs/2026-03-21-live-ref-point-button-plan.md, Change D.
  */
 describe('showArReadyControls resets ref point button label', () => {
   /**
@@ -2245,7 +2238,7 @@ describe('hud zoom buttons', () => {
   });
 });
 // ============================================================================
-// Bug 1: Enter AR error must not hide setup modal (SPA audit 2026-04-06)
+// Enter AR error must not hide setup modal
 // ============================================================================
 
 describe('Enter AR error handling', () => {
@@ -2323,7 +2316,6 @@ describe('Enter AR error handling', () => {
  * (inside gridDisk but different center cell), a small "+" button should
  * appear allowing them to create a new ref point at the current location.
  * This complements the primary button which re-observes the nearby point.
- * See: docs/2026-04-18-ref-point-proximity-button-improvements.md, Part B.
  */
 describe('setNewRefPointButtonVisible', () => {
   beforeEach(() => {
@@ -2410,11 +2402,10 @@ describe('setNewRefPointButtonVisible', () => {
 });
 
 /**
- * Tests for updatePermissionStatus — the "Grant Permissions" button must
+ * Tests for updatePermissionStatus: the "Grant Permissions" button must
  * stay visible (and show explanatory red text) until every mandatory
  * permission reports granted === true, including when a permission is
- * denied. See docs/2026-05-03-setup-screen-defaults-and-permission-rerequest.md
- * (Issue 2) for the full design.
+ * denied.
  */
 describe('updatePermissionStatus — Grant Permissions button visibility', () => {
   function setupPermissionDOM(): void {
@@ -2666,12 +2657,12 @@ describe('updatePermissionStatus — Grant Permissions button visibility', () =>
     expect(err.textContent).not.toMatch(/Compass/);
   });
 
-  // Why: D3 (2026-06-19) removed the Compass row, so the production DOM has no
-  // #perm-orientation-status element. updatePermissionStatus must degrade
-  // gracefully — no throw — and still update the remaining rows. The shared
-  // fixture above already omits the element; this test makes that contract
-  // explicit so a hard (non-null-guarded) reference can't sneak back in.
-  it('does not throw and still updates other rows when the orientation row is absent (D3)', () => {
+  // Why: the production DOM has no #perm-orientation-status element.
+  // updatePermissionStatus must degrade gracefully (no throw) and still update
+  // the remaining rows. The shared fixture above already omits the element;
+  // this test makes that contract explicit so a hard (non-null-guarded)
+  // reference can't sneak back in.
+  it('does not throw and still updates other rows when the orientation row is absent', () => {
     setupPermissionDOM();
     initUI(createMockCallbacks());
     expect(document.getElementById('perm-orientation-status')).toBeNull();
@@ -2689,16 +2680,13 @@ describe('updatePermissionStatus — Grant Permissions button visibility', () =>
 });
 
 /**
- * Help-section collapse behaviour (Issue 2 / 2026-01-27, revisited 2026-06-19).
+ * Help-section collapse behaviour.
  *
- * Why these tests matter: a user reported the "What is this app?" help section
- * is "always open also on future starts of the recorder". The 2026-01-27 design
- * is open-by-default + *sticky collapse* (collapsing persists via the
- * `gps-recorder-help-collapsed` localStorage key). These tests pin the actual
- * behaviour of `initHelpSection` (driven through `initUI`, which the existing
- * `setupMinimalDOM` never exercised because it omits `#help-section`) so we can
- * tell a real persistence bug apart from a default-behaviour expectation
- * mismatch.
+ * Why these tests matter: the "What is this app?" help section is
+ * open-by-default on first visit with sticky collapse (collapsing persists via
+ * the `gps-recorder-help-collapsed` localStorage key). These tests pin the
+ * behaviour of `initHelpSection` (driven through `initUI`, which
+ * `setupMinimalDOM` omits because it has no `#help-section`).
  */
 describe('help section collapse persistence', () => {
   const HELP_COLLAPSED_KEY = 'gps-recorder-help-collapsed';
@@ -2814,8 +2802,7 @@ describe('help section collapse persistence', () => {
 });
 
 /**
- * Tests for the unsupported-platform notice (D1, 2026-06-16 user feedback,
- * Finding 1).
+ * Tests for the unsupported-platform notice.
  *
  * Why these tests matter: when `immersive-ar` WebXR is unavailable (the common
  * case being iOS, whose browsers do not provide browser AR tracking) the app
@@ -2875,8 +2862,7 @@ describe('showUnsupportedPlatformNotice', () => {
 });
 
 /**
- * Tests for the in-AR ref-point proximity hint (D3, 2026-06-16 user feedback,
- * Finding 3).
+ * Tests for the in-AR ref-point proximity hint.
  *
  * Why these tests matter: the dual proximity model (tap to re-observe a nearby
  * known point vs. ➕ to force-create a new one, plus the button relabelling to

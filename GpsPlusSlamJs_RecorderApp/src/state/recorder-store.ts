@@ -7,24 +7,18 @@
  * `CombinedRootState` for recorder consumers. The framework does not
  * ship a `createRecorderStore`; that wrapper lives here in the app.
  *
- * Historical note: during Iter 1–3 of the
- * AppFramework / RecorderApp boundary migration
- * this module also re-exported the framework/state surface so consumers
- * only needed a path swap. That re-export layer is gone — consumers now
- * import each symbol from its true source (e.g. recording actions from
- * `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions and
- * raw sensor types from `gps-plus-slam-app-framework/state`, scenario
+ * Consumers import each symbol from its own source (e.g. recording actions
+ * from `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions
+ * and raw sensor types from `gps-plus-slam-app-framework/state`, scenario
  * actions from `./scenario-slice`).
  *
  * NOTE: The recorder app takes no direct dependency on `gps-plus-slam-js`;
  * core-library symbols are consumed via the framework's curated re-export
- * surface — see
- * the recorder app drop direct core dep plan.
+ * surface.
  * Raw sensor types (`RawDeviceOrientation` & friends) must come from the
  * `gps-plus-slam-app-framework/state` subpath, not the framework root
- * barrel — the root barrel exposes a structurally different (nullable)
- * sensor variant from `sensors/gps.ts`. See §2.2.1 of that plan and
- * `recorder-store-types.test.ts`.
+ * barrel: the root barrel exposes a structurally different (nullable)
+ * sensor variant from `sensors/gps.ts`. See `recorder-store-types.test.ts`.
  */
 
 import { type LibraryRootState } from 'gps-plus-slam-app-framework/core';
@@ -95,7 +89,7 @@ export interface CombinedRootState extends LibraryRootState {
 }
 
 /**
- * Per-marker live-history cap the recorder opts into (D-B refinement): a longer
+ * Per-marker live-history cap the recorder opts into: a longer
  * debug trail than the framework default (32) WITHOUT moving that shared default
  * for one consumer. The action LOG still captures every detection regardless of
  * the cap; this only bounds the live reduced state the debug viz reads.
@@ -103,9 +97,9 @@ export interface CombinedRootState extends LibraryRootState {
 export const RECORDER_QR_MAX_HISTORY = 100;
 
 /**
- * Recorder store handle. Same shape as before the Iter 1 split — the
- * framework's `SlamAppStore` already provides this surface; we just narrow
- * the state type to `CombinedRootState` for recorder consumers.
+ * Recorder store handle: the framework's `SlamAppStore` already provides
+ * this surface; we narrow the state type to `CombinedRootState` for
+ * recorder consumers.
  */
 export interface RecorderStore {
   getState: () => CombinedRootState;
@@ -143,8 +137,8 @@ export interface RecorderStoreOptions {
    * operator toggles them in the recorder settings. Defaults follow the framework:
    * **Stage 0 (`enableCompassColdStartOverride`) defaults ON** (field-validated),
    * Stage C + the consistency gate default OFF (field-gated). NB: the resulting
-   * `gpsData` actions persist into the recording (replay re-applies them) — turn
-   * Stage 0 OFF for §6a calibration captures so the compass behaviour is unmodified.
+   * `gpsData` actions persist into the recording (replay re-applies them): turn
+   * Stage 0 OFF for calibration captures so the compass behaviour is unmodified.
    * Since gps-plus-slam-js 1.16.0 the framework dispatches **Stage 0's** value
    * explicitly, `false` included, because the library's own default for that flag
    * is now `true` and an absent action would therefore mean "on". So a calibration
@@ -156,7 +150,7 @@ export interface RecorderStoreOptions {
   enableCompassRotationPrior?: boolean;
   enableCompassWebXRConsistency?: boolean;
   /**
-   * 2026-07-19 field-test opt-ins (enablement plan): the compass experiment
+   * Field-test opt-ins: the compass experiment
    * combo (rotation prior + trust tolerance 15° + C′ pair selection) and the
    * alternative robust-solver comparison arm. Sourced from
    * `RecordingOptions.compassDebug.{experiment,consensusSolverComparison}`; default OFF.

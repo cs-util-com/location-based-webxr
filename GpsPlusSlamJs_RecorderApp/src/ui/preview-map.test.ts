@@ -7,8 +7,7 @@
  * the recording took place before starting replay.
  *
  * Why this test matters:
- * User feedback (Issue #1, 2026-03-23) requested a 2D map preview of
- * the raw GPS path on the replay setup screen.
+ * Verifies the 2D map preview of the raw GPS path on the replay setup screen.
  *
  * @vitest-environment jsdom
  */
@@ -236,7 +235,7 @@ describe('PreviewMap', () => {
       color: '#ffff00',
     });
     expect(circleCalls[1].options).toMatchObject({ radius: 25 });
-    // Stroke-only since 2026-06-28 (Finding 1): no fill, so overlapping circles
+    // Stroke-only: no fill, so overlapping circles
     // never composite into an opaque interior that hides the basemap.
     const opts0 = circleCalls[0].options as { fill?: boolean };
     expect(opts0.fill).toBe(false);

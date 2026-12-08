@@ -43,9 +43,3 @@ Version constant written to `session.json` (`odomCoordVersion: 5`) when stopping
 ## Tests
 
 - `src/storage/recording-migration.test.ts` — unit tests covering all five eras, GPS field migration, position reversal, malformed payload guards, immutability, empty arrays, null metadata handling, the Step 5.6 `refPoints` injection pass (insertion shape, idempotency on streams already carrying V2 actions, same-reference contract when no `markReferencePoint`, and interaction with era-1 `gpsPoint→rawGpsPoint` rename), and the Step 8 loader-boundary validation (drops + warns on marks missing finite `rawGpsPoint` coordinates while keeping the valid marks in the same stream).
-
-## Related Docs
-
-- Raw-storage pattern audit - Verification that actions carry raw values and reducers convert
-- Store Raw, Convert on Read analysis - Feasibility study for the raw-storage pattern
-- Raw data fidelity audit - Comprehensive audit of all persisted action payloads

@@ -4,8 +4,7 @@
 
 Wires the recorder app's HUD (`updateTrackingQuality`) to the
 tracking-quality slice of the live store, following the store reset that
-happens on `Start Recording`. F1 fix from
-the tracking quality regression and replay gaps user feedback.
+happens on `Start Recording`.
 
 ## Public API
 
@@ -37,5 +36,5 @@ the tracking quality regression and replay gaps user feedback.
 
 - `hud-tracking-quality-subscriber.test.ts` — covers the bare contract
   (initial push, re-attach per recording without stacking, dispose, dedup).
-- The recorder-app integration test (see the field-test feedback doc
-  §3) exercises the full chain end-to-end against a real recording.
+- The recorder-app integration test exercises the full chain end-to-end
+  against a real recording.
