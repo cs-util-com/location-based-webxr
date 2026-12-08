@@ -413,6 +413,12 @@ describe('replay revisit drift correction', () => {
       onError: vi.fn(),
     });
 
+    // 10000x with the texture decode stubbed to resolve at once: each tile
+    // is placed before the next action. The fixture's tile is captured after
+    // the relocalization, so a slower decode would still place it in its own
+    // frame; a tile captured before a frame move whose decode ends after it
+    // is the known limit, not covered here; filed in
+    // GpsPlusSlamJs_AppFramework/docs/2026-12-08-0920-revisit-tile-decode-race-followup.md
     await controller.play(10_000);
     await flushMicrotasks();
 
@@ -468,6 +474,16 @@ describe('replay revisit drift correction', () => {
     await flushMicrotasks();
     const uncorrected = collectSceneSnapshot(replaySceneRef.current!.scene);
     ignored.dispose();
+
+    // Each object the correction moved must still be there. A missing ref
+    // point is the regression the replay's dispose fixes: a mesh kept across
+    // replays is reused by the next replay's diff and stays in the disposed
+    // scene, so a second replay of a recording showed no ref points.
+    expect(uncorrected.tiles).toHaveLength(liveSnapshot.tiles.length);
+    expect(uncorrected.cyanMarkers).toHaveLength(
+      liveSnapshot.cyanMarkers.length
+    );
+    expect(uncorrected.refPoints).toHaveLength(liveSnapshot.refPoints.length);
 
     const moved = (a: THREE.Vector3[], b: THREE.Vector3[]): number =>
       Math.max(...a.map((p, i) => p.distanceTo(b[i]!)));
