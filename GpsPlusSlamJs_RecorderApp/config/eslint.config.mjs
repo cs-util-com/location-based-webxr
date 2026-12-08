@@ -35,10 +35,10 @@ export default defineConfig(
       'no-implied-eval': 'error',
       'no-extend-native': 'error',
       // WARNING RATCHET: the lint stage runs with `--max-warnings` set in
-      // `scripts/test-timing/projects.mjs` to the current count of
-      // `complexity` warnings. When you reduce a function's complexity,
-      // lower that budget in `scripts/test-timing/projects.mjs` too so any
-      // new warning fails the gate instead of scrolling by.
+      // `scripts/test-timing/projects.mjs` to the current warning count.
+      // When you fix a warning, lower that budget in
+      // `scripts/test-timing/projects.mjs` too so any new warning fails the
+      // gate instead of scrolling by.
       complexity: ['warn', 10],
       'max-depth': ['warn', 4],
       // App code must consume the closed-source core library only via the
