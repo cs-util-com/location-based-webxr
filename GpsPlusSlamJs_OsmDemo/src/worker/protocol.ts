@@ -422,9 +422,9 @@ export interface WorkerCalls {
       readonly geoidUndulationM?: number;
       readonly category: string;
       /**
-       * The colour scheme to build in, by NAME: the worker looks it up in the table the
-       * page reads, so it is never handed an unvalidated scheme. Omitted means
-       * the default; AR always sends the default.
+       * The colour scheme to build in, by NAME: the worker looks it up in the
+       * table the page reads, so it is never handed an unvalidated scheme.
+       * Omitted means the default; AR always sends the default.
        */
       readonly colourScheme?: string;
       /**

@@ -32,13 +32,13 @@
  * CONSTRUCTION: there is no `none-ramp` entry to choose, so no control can be
  * offered that does nothing.
  *
- * WHY IT IS NOW SEVEN. The slope treatment is a third
- * APPEARANCE — normal-space isoclines plus an aspect tint — and it becomes the
- * default (DEC-R6-5), demoting the height ramp to a mode. Splitting appearance
- * and strategy into two pickers was offered and REJECTED for the reason the
- * paragraph above already gives: enumerating combinations is what makes
- * DEC-R3-17 true by construction, and two independent controls would reintroduce
- * the greying-out rule this design exists to make unrepresentable.
+ * WHY IT IS NOW SEVEN. The slope treatment is a third APPEARANCE -
+ * normal-space isoclines plus an aspect tint - and it becomes the default,
+ * demoting the height ramp to a mode. Splitting appearance and strategy into
+ * two pickers was offered and REJECTED for the reason the paragraph above
+ * already gives: enumerating combinations keeps invalid pairings
+ * unrepresentable by construction, whereas two independent controls would
+ * reintroduce the greying-out rule this design avoids.
  *
  * **The accepted cost is a seven-entry picker in a header round 5 already calls
  * busy.** The rejected alternative worth remembering is moving the CPU/GPU axis

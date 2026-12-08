@@ -4,11 +4,11 @@
  *
  * WHY THEY LIVE TOGETHER NOW. They were two literals in two files —
  * `building-view.ts` for the ground plane, `mesh-layers.ts` for the landuse
- * plates that lie on it - and nothing said they were related. Lightening
- * the ground from `0x3a4356` to `0x6b7280` left the
- * plate behind, which INVERTED their relationship: the plate had been ~1.6x the
- * ground's relative luminance and became ~0.5x it, a threefold swing. The sixth
- * testing session reported the result as "riesige schwarze Polygone".
+ * plates that lie on it - and nothing said they were related. Lightening the
+ * ground from `0x3a4356` to `0x6b7280` left the plate behind, which INVERTED
+ * their relationship: the plate had been ~1.6x the ground's relative
+ * luminance and became ~0.5x it, a threefold swing. The sixth testing session
+ * reported the result as "riesige schwarze Polygone".
  *
  * WHAT THIS FILE IS NOT. It is not the cause of that report. The black polygons
  * were `plates.ts` emitting its triangulator output unreversed, so every face

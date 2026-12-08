@@ -17,8 +17,8 @@
  * to a cell. Building them in one pass is the only way they cannot drift; built
  * separately, a click would open the details panel on a confidently wrong cell.
  *
- * Pure: no three.js, no DOM. `building-view.ts` turns these buffers into a mesh,
- * which is the same split the package itself uses for buildings.
+ * Pure: no three.js, no DOM. `building-view.ts` turns these buffers into a
+ * mesh, which is the same split the package itself uses for buildings.
  *
  * @see cell-mesh.ts.md
  */

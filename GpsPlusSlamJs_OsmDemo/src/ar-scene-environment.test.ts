@@ -92,8 +92,8 @@ describe("entering AR", () => {
   });
 
   it("ends the fog exactly at the far plane, or it is a wall or wasted work", () => {
-    // THE INVARIANT: AR mode needs its own fog matched to its own
-    // far plane. Both directions are defects:
+    // THE INVARIANT: AR mode needs its own fog matched to its own far plane.
+    // Both directions are defects:
     //
     //  - fog far < camera far — every building in the gap is transformed,
     //    rasterised and shaded to produce solid grey. Invisible, and paid for.
@@ -114,10 +114,11 @@ describe("entering AR", () => {
   });
 
   it("widens the depth budget past the framework's 0.01 / 200", () => {
-    // Depth resolution goes as `d² / (near · 2^N)`, so the framework's
-    // 0.01 near quantises to ~6 cm at 100 m and ~55 cm at 300 m — already poor
+    // Depth resolution goes as `d² / (near · 2^N)`, so the framework's 0.01
+    // near quantises to ~6 cm at 100 m and ~55 cm at 300 m — already poor
     // before this demo asks it to draw a city. And 200 m is SHORTER than the
-    // content: the demo builds a 2.8 km mesh, so most of it would simply clip.
+    // content: the demo builds a 2.8 km mesh, so most of it would simply
+    // clip.
     const scene = frameworkScene();
     const camera = frameworkCamera();
 
@@ -151,12 +152,12 @@ describe("entering AR", () => {
 
   it("matches the demo's grading, which the framework's renderer lacks", () => {
     // THE LARGEST LOOK DELTA IN AR (r508 review). The framework sets no tone
-    // mapping at all — `NoToneMapping` at exposure 1.0 — while every colour in
-    // this demo was authored under its grade (Khronos Neutral at 0.5 / 0.6;
-    // ACES at 0.5 before). `building-view.ts` says tone
-    // mapping "re-maps EVERY colour in the scene", so inheriting the
-    // framework's default roughly doubles effective exposure and drops the
-    // filmic shoulder: the emissive-boosted surfaces clip to white.
+    // mapping at all — `NoToneMapping` at exposure 1.0 — while every colour
+    // in this demo was authored under its grade (Khronos Neutral at 0.5 /
+    // 0.6; ACES at 0.5 before). `building-view.ts` says tone mapping "re-maps
+    // EVERY colour in the scene", so inheriting the framework's default
+    // roughly doubles effective exposure and drops the filmic shoulder: the
+    // emissive-boosted surfaces clip to white.
     const renderer = {
       toneMapping: THREE.NoToneMapping,
       toneMappingExposure: 1,
@@ -181,11 +182,11 @@ describe("entering AR", () => {
   });
 
   it("leaves the framework's own lights alone", () => {
-    // AR uses the framework's lighting: its ambient 0.5
-    // / directional 0.8 is tuned for content seen against a camera feed, where
-    // the demo's 0.25 / 1.1 was tuned against its own sky. Re-lighting here
-    // would fight the framework and leave the desktop view to be restored from
-    // a second source of truth.
+    // AR uses the framework's lighting: its ambient 0.5 / directional 0.8 is
+    // tuned for content seen against a camera feed, where the demo's 0.25 /
+    // 1.1 was tuned against its own sky. Re-lighting here would fight the
+    // framework and leave the desktop view to be restored from a second
+    // source of truth.
     //
     // INTENSITIES AND COLOURS, not just the child count (r508 review): counting
     // children cannot fail for the reason this test names, and would stay green

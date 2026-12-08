@@ -111,10 +111,10 @@ describe("startArWalk", () => {
   });
 
   it("does not start a second pass while the first is running", () => {
-    // `refresh` is `latestOnly`: a second call aborts the
-    // run in flight, so a fast walker crossing the threshold twice during one
-    // slow pass would abort the run that was about to publish — and the view
-    // would stay empty for as long as they kept walking.
+    // `refresh` is `latestOnly`: a second call aborts the run in flight, so a
+    // fast walker crossing the threshold twice during one slow pass would
+    // abort the run that was about to publish — and the view would stay empty
+    // for as long as they kept walking.
     const { refetch, calls } = pendingRefetch();
     const walk = startArWalk({
       origin: ORIGIN,

@@ -24,8 +24,8 @@ export function sunShadowEnabled(search: string): boolean {
 }
 
 /**
- * `?shadowCheck=1`: the desktop shadow COMPILE CHECK, a
- * read-only diagnostic for the e2e (`BuildingView.enableShadowCheck`).
+ * `?shadowCheck=1`: the desktop shadow COMPILE CHECK, a read-only diagnostic
+ * for the e2e (`BuildingView.enableShadowCheck`).
  */
 export function shadowCheckEnabled(search: string): boolean {
   return switchOn(search, "shadowCheck");

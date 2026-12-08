@@ -97,12 +97,12 @@ describe("nextAnchor", () => {
 
   describe("frozen — AR milestone 3", () => {
     it("refuses the DISTANCE re-anchor, which is what suppression actually means", () => {
-      // Suppressing the re-anchor takes more than not setting
-      // `declared`. AR only ever calls this without `declared`, so it is easy
-      // to believe the origin is already safe — and it is not. `nextAnchor`
-      // re-anchors on distance INDEPENDENTLY past the threshold, so a long walk
-      // or a single wild fix moves the frame under a live session with nothing
-      // in AR's own code having asked for it.
+      // Suppressing the re-anchor takes more than not setting `declared`. AR
+      // only ever calls this without `declared`, so it is easy to believe the
+      // origin is already safe — and it is not. `nextAnchor` re-anchors on
+      // distance INDEPENDENTLY past the threshold, so a long walk or a single
+      // wild fix moves the frame under a live session with nothing in AR's
+      // own code having asked for it.
       //
       // Why that is fatal rather than untidy: the framework's `zero` is
       // immutable for the session, so a scene frame that moves and a GPS frame
@@ -236,9 +236,9 @@ describe("createAnchorHolder", () => {
   });
 
   it("seeds from the start position, so the first read precedes any advance", () => {
-    // The demo has no GPS: the origin is the resolved start position, taken once
-    // at construction. Something reads it - the initial terrain
-    // load — before any position change has happened.
+    // The demo has no GPS: the origin is the resolved start position, taken
+    // once at construction. Something reads it - the initial terrain load —
+    // before any position change has happened.
     const anchors = createAnchorHolder(COLOGNE);
     expect(anchors.origin).toEqual(COLOGNE);
   });

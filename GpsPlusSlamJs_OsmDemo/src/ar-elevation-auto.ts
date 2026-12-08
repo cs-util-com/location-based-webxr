@@ -18,11 +18,11 @@
  * measured floor ABOVE the DEM surface yields a positive offset and the city
  * RISES to meet it.
  *
- * **THE BASELINE IS RE-ADDED AT READ TIME, NEVER SMOOTHED**: a
- * baseline jump — one new GPS fix re-owning the vertical solve — moves the
- * camera instantly, and the content must move WITH it or the city visibly
- * teleports and then heals over half a window. Only the slow, physical
- * floor-vs-DEM disagreement goes through the estimator.
+ * **THE BASELINE IS RE-ADDED AT READ TIME, NEVER SMOOTHED**: a baseline jump
+ * — one new GPS fix re-owning the vertical solve — moves the camera
+ * instantly, and the content must move WITH it or the city visibly teleports
+ * and then heals over half a window. Only the slow, physical floor-vs-DEM
+ * disagreement goes through the estimator.
  *
  * **TWO SMOOTHING STAGES, WITH DISJOINT JOBS** (cold-review F4 revised the
  * earlier one-stage rule). The estimator's slew limiter (0.5 m/s on the

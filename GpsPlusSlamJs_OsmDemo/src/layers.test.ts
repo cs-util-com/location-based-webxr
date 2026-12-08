@@ -43,9 +43,9 @@ describe("the layer set", () => {
       // Mapped street lamps and bollards: on by default, not in AR.
       "furniture",
       "plates",
-      // The land-use tint in the ground: a switch in this list, although
-      // it recolours the ground in place like the retired ramp did; it needs
-      // no lift and no data, and the height ramp hides it.
+      // The land-use tint in the ground: a switch in this list, although it
+      // recolours the ground in place like the retired ramp did; it needs no
+      // lift and no data, and the height ramp hides it.
       "tint",
       "roads",
       "poi",

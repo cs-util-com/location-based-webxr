@@ -54,21 +54,22 @@ export default defineConfig({
   // measuring the machine. It cost two or three failures per run, a different two
   // or three each time, with every one of them passing standalone.
   //
-  // RAISED 90 s -> 120 s when the slope shader landed, and the reason is worth recording because it
-  // reads like slack for slow code and is not. The slope treatment
-  // adds per-fragment work — `fwidth`, an aspect tint and a rim term — to the
-  // DEFAULT ground, which is a 4.8 km plane with heavy overdraw at grazing
-  // angles. Measured effect on this suite: **5.5 min -> 8.3 min**, and two tests
-  // that pass standalone in ~50-60 s began timing out under contention.
+  // RAISED 90 s -> 120 s when the slope shader landed, and the reason is
+  // worth recording because it reads like slack for slow code and is not. The
+  // slope treatment adds per-fragment work — `fwidth`, an aspect tint and a
+  // rim term — to the DEFAULT ground, which is a 4.8 km plane with heavy
+  // overdraw at grazing angles. Measured effect on this suite: **5.5 min ->
+  // 8.3 min**, and two tests that pass standalone in ~50-60 s began timing
+  // out under contention.
   //
   // **That number mostly measures the wrong machine.** Headless Chromium here
-  // rasterises on the CPU (SwiftShader), where extra per-fragment maths is far
-  // more expensive than on the GPU this demo actually runs on. The instrument
-  // that matters is the perf overlay's frame-ms readout on a real device, which
-  // is still not taken - so the honest position is that the e2e cost
-  // is real, is measured, and is an upper bound rather than the answer.
-  // RAISED 120 s -> 180 s ON 2026-08-03, on an owner decision, and the reason to
-  // record it is that this is the SECOND raise and it is treating a symptom.
+  // rasterises on the CPU (SwiftShader), where extra per-fragment maths is
+  // far more expensive than on the GPU this demo actually runs on. The
+  // instrument that matters is the perf overlay's frame-ms readout on a real
+  // device, which is still not taken - so the honest position is that the e2e
+  // cost is real, is measured, and is an upper bound rather than the answer.
+  // RAISED 120 s -> 180 s ON 2026-08-03, and the reason to record it is that
+  // this is the SECOND raise and it is treating a symptom.
   //
   // Measured across five full gate runs in one day, same machine, same commit
   // range: three were RED, a different victim each time, every one green
@@ -84,12 +85,13 @@ export default defineConfig({
   //   budget points at WebGL context cleanup under contention rather than at
   //   anything the app asserts.
   //
-  // **What this raise buys and what it hides.** It buys a gate that goes green
-  // often enough to be usable while the model rebuild that drives this cost
-  // lands, which is why it was taken. It hides the trend: the budget went
-  // 90 -> 120 and now 120 -> 180, while the honest instrument - a frame-ms
-  // readout on a real device - has still never been taken. **If a third raise
-  // is ever proposed, that is the signal to fix the suite instead.**
+  // **What this raise buys and what it hides.** It buys a gate that goes
+  // green often enough to be usable while the model rebuild that drives this
+  // cost lands, which is why it was taken. It hides the trend: the budget
+  // went 90 -> 120 and now 120 -> 180, while the honest instrument - a
+  // frame-ms readout on a real device - has still never been taken. **If a
+  // third raise is ever proposed, that is the signal to fix the suite
+  // instead.**
   timeout: 180_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

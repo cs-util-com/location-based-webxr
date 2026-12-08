@@ -228,8 +228,8 @@ describe("a family-L marker inside a building", () => {
 
 describe("the AR sun shadow's caster tag", () => {
   // WHY: in AR only GROUND pins cast the virtual sun shadow; a symbol on a
-  // roof would cast onto the street a shadow its real building already
-  // casts. The tag is set where the bucket is built, so no later rule has to
+  // roof would cast onto the street a shadow its real building already casts.
+  // The tag is set where the bucket is built, so no later rule has to
   // re-derive the host placement.
   it("tags ground pins as casters and roof-hosted symbols not", () => {
     const { objects } = drawMeshLayers(

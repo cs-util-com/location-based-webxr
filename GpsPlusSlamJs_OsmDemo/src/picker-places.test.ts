@@ -8,8 +8,8 @@
  * and these tests ARE that rule. Delete them and the split silently becomes the
  * blind spot the corpus was built to close.
  *
- * The rule is REACHABILITY, not membership: a corpus site need not appear in the
- * dropdown, but it must stay visitable via `?site=<id>`.
+ * The rule is REACHABILITY, not membership: a corpus site need not appear in
+ * the dropdown, but it must stay visitable via `?site=<id>`.
  */
 
 import { describe, expect, it } from "vitest";

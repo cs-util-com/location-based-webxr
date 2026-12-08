@@ -21,9 +21,9 @@
  * WHEN THIS FILE GOES AWAY (DEC-R6-22). When a preset wins it becomes the
  * default and the losing branches are deleted in the same commit as the
  * decision. **That waits for the heat radius to widen**, because two of the
- * axes are premised on it: the opacity trade is only bearable
- * because the grid covers a ~326 m disc today, and `fog: false` is a no-op until
- * the cells reach far enough for haze to touch them.
+ * axes are premised on it: the opacity trade is only bearable because the
+ * grid covers a ~326 m disc today, and `fog: false` is a no-op until the
+ * cells reach far enough for haze to touch them.
  *
  * @see cell-presets.ts.md
  */
@@ -38,8 +38,8 @@ export interface CellPreset {
    *
    * The specular is exactly the part alpha eats, so at 0.55 the highlight the
    * lit material exists for is 55 % of a highlight. Fully opaque hides the
-   * ground beneath - the slope treatment - so this trade got
-   * more expensive rather than less.
+   * ground beneath - the slope treatment - so this trade got more expensive
+   * rather than less.
    */
   readonly opacity: number;
   /**
@@ -53,8 +53,8 @@ export interface CellPreset {
   /**
    * Scale each cell's height by its score, so the overlay is a bar field.
    *
-   * Bar-field mode: colour and height carry the same value redundantly, so
-   * a tile reads at any opacity because its silhouette carries the score.
+   * Bar-field mode: colour and height carry the same value redundantly, so a
+   * tile reads at any opacity because its silhouette carries the score.
    *
    * **The axis most in tension with DEC-R4-5**: it doubles the visual weight of
    * the loudest cells, which is what that constraint is about.

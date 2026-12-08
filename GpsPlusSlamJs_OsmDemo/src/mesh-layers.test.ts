@@ -271,7 +271,8 @@ describe("drawMeshLayers — what reaches the scene", () => {
 
   it("paints the plates in the context's colour, today's when it names none", () => {
     // Why this test matters: the plates follow the scheme of the mesh being
-    // drawn; a context without one must keep today's colour, which the e2e gates were measured with.
+    // drawn; a context without one must keep today's colour, which the e2e
+    // gates were measured with.
     const platesOnly = {
       ...ALL_ON,
       buildings: false,
@@ -1181,11 +1182,10 @@ describe("applySurfaceGain - the noon brightening", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER. The woods
- * are invented trees, on by default and switchable:
- * the `woods` row must draw exactly the cosmetic placements, flagged
- * `userData.cosmetic` so AR and picking can tell them from mapped trees, and
- * switching it off must remove them while the mapped trees stay.
+ * WHY THESE TESTS MATTER. The woods are invented trees, on by default and
+ * switchable: the `woods` row must draw exactly the cosmetic placements,
+ * flagged `userData.cosmetic` so AR and picking can tell them from mapped
+ * trees, and switching it off must remove them while the mapped trees stay.
  */
 describe("drawMeshLayers - the woods layer", () => {
   const only = (woods: boolean) =>

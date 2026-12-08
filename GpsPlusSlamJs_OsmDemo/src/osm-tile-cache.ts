@@ -2,10 +2,9 @@
  * The OSM tile cache's store and source for OsmDemo's worker, built in ONE
  * place. The source is the Osm library's `createCityTileSource` with the
  * demo's user agent: the globe's city loads through the same construction,
- * the same OPFS directory and cache key,
- * so the two apps cannot drift apart in how they fetch a tile. (The globe's
- * arrival prefetch wrote this cache too before its loading moved into the
- * library.)
+ * the same OPFS directory and cache key, so the two apps cannot drift apart
+ * in how they fetch a tile. (The globe's arrival prefetch wrote this cache
+ * too before its loading moved into the library.)
  *
  * @see osm-tile-cache.ts.md
  */
@@ -40,11 +39,10 @@ export async function openOsmStore(
 }
 
 /**
- * The demo's Overpass source behind its cache: what every OsmDemo tile
- * fetch, foreground or ring prefetch, goes through.
- * `fetchImpl` is the network seam (tests; defaults to the global fetch).
- * The library's `createCityTileSource` with the demo's user agent: the
- * globe's city builds the same source.
+ * The demo's Overpass source behind its cache: what every OsmDemo tile fetch,
+ * foreground or ring prefetch, goes through. `fetchImpl` is the network seam
+ * (tests; defaults to the global fetch). The library's `createCityTileSource`
+ * with the demo's user agent: the globe's city builds the same source.
  */
 export function createOsmTileSource(
   store: OsmBlobStore,

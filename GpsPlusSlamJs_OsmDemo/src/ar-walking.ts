@@ -1,14 +1,14 @@
 /**
  * Walking while an AR session is live — when to refetch, and when to warn.
  *
- * **THE FAILURE THIS MODULE EXISTS TO PREVENT IS SILENT WORK.** The
- * demo has no GPS→position path today; every position change comes from the
- * map, and `positionChanged` fires `loadTerrain` and `refresh` on each one with
- * no gate. Wiring the framework's GPS watch in looks like one line, and that
- * line starves the cycle: `refresh` is `latestOnly`, so a new run aborts the one
- * in flight. At 1 Hz against a 15–90 s pass, every run is aborted by the next
- * and **nothing ever publishes** — no error, no empty state, just a view that
- * never changes while the worker runs flat out.
+ * **THE FAILURE THIS MODULE EXISTS TO PREVENT IS SILENT WORK.** The demo has
+ * no GPS→position path today; every position change comes from the map, and
+ * `positionChanged` fires `loadTerrain` and `refresh` on each one with no
+ * gate. Wiring the framework's GPS watch in looks like one line, and that
+ * line starves the cycle: `refresh` is `latestOnly`, so a new run aborts the
+ * one in flight. At 1 Hz against a 15–90 s pass, every run is aborted by the
+ * next and **nothing ever publishes** — no error, no empty state, just a view
+ * that never changes while the worker runs flat out.
  *
  * So there are two conditions, and the gate is closed by EITHER: the user has
  * not moved far enough, or a pass is already running.

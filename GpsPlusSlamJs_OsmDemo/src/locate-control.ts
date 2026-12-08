@@ -6,9 +6,8 @@
  * control is a div, a click handler and two listeners rather than a plugin.
  *
  * All the decisions live in the framework's `utils/locate-state.ts` (shared
- * with the globe lab's pin)
- * and are tested there without a browser. This file is the DOM and the
- * Leaflet wiring.
+ * with the globe lab's pin) and are tested there without a browser. This file
+ * is the DOM and the Leaflet wiring.
  *
  * @see locate-control.ts.md
  */
@@ -26,10 +25,10 @@ export interface LocateControlOptions {
   /**
    * Called with the fix. The caller decides what a new position means.
    *
-   * `accuracyM` is the browser's reported horizontal accuracy - fix quality is
-   * often the binding constraint on whether AR feels right, so the HUD puts it
-   * on screen rather than leaving it to be guessed at.
-   * Leaflet forwards it as `event.accuracy`; `undefined` when it is absent.
+   * `accuracyM` is the browser's reported horizontal accuracy - fix quality
+   * is often the binding constraint on whether AR feels right, so the HUD
+   * puts it on screen rather than leaving it to be guessed at. Leaflet
+   * forwards it as `event.accuracy`; `undefined` when it is absent.
    */
   readonly onLocated: (position: LocatedFix) => void;
   /** Called with a human-readable failure, for the app's error channel. */
@@ -162,14 +161,14 @@ export class LocateControl {
         lat: event.latlng.lat,
         lng: event.latlng.lng,
         accuracyM: Number.isFinite(event.accuracy) ? event.accuracy : undefined,
-        // THE WHOLE FIX, not just the horizontal part.
-        // These were dropped here, and dropping them is why the vertical solve
-        // could never work: `applyAltitudeOverride` fits `ref[1] - odom[1]`
-        // weighted by `altitudeAccuracy`, so without either field
-        // `alignmentMatrix[13]` stays structurally zero and the AR HUD's
-        // `worldBaselineY` reads a confident `0.00 m`. The data was always
-        // here — Leaflet copies every numeric `coords` property onto the event
-        // — and was discarded at this boundary.
+        // THE WHOLE FIX, not just the horizontal part. These were dropped
+        // here, and dropping them is why the vertical solve could never work:
+        // `applyAltitudeOverride` fits `ref[1] - odom[1]` weighted by
+        // `altitudeAccuracy`, so without either field `alignmentMatrix[13]`
+        // stays structurally zero and the AR HUD's `worldBaselineY` reads a
+        // confident `0.00 m`. The data was always here — Leaflet copies every
+        // numeric `coords` property onto the event — and was discarded at
+        // this boundary.
         //
         // `finiteOrNull` rather than a cast: the `@types/leaflet` shape
         // declares these as plain `number`, but Leaflet only copies the

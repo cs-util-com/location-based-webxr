@@ -2,13 +2,14 @@
  * The land-use tint on the demo's lit ground material: which tint is applied,
  * whether it shows, and what colour the material has without one.
  *
- * WHY A MODULE AND NOT THREE FIELDS IN `building-view.ts`. Three inputs decide
- * what the ground shows - the tint of the latest full build, the
+ * WHY A MODULE AND NOT THREE FIELDS IN `building-view.ts`. Three inputs
+ * decide what the ground shows - the tint of the latest full build, the
  * "land-use colours" layer switch, and the ground appearance (the height ramp
- * swaps in another material, so the tint is off there) - and they arrive at different times: a build
- * reply, a click on the switch, a pick in the ground menu. Spread over the view
- * they would be three places that each have to remember the other two. Here
- * one rule says it: drawn = a tint is applied AND wanted AND not the ramp.
+ * swaps in another material, so the tint is off there) - and they arrive at
+ * different times: a build reply, a click on the switch, a pick in the ground
+ * menu. Spread over the view they would be three places that each have to
+ * remember the other two. Here one rule says it: drawn = a tint is applied
+ * AND wanted AND not the ramp.
  *
  * THE MATERIAL COLOUR HAS ONE OWNER IN BOTH STATES. With a tint applied the
  * material is white and the patch multiplies by the tint's neutral (the

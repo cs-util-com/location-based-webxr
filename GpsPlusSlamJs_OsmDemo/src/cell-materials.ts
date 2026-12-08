@@ -101,15 +101,16 @@ export function cellFaceMaterial(
       vertexColors: true,
       // 0.8, UP FROM 0.55 (DEC-S1). The specular is exactly the part alpha
       // eats, so at 0.55 the highlight this material exists for was 55 % of a
-      // highlight. Two costs were accepted with it: the ground beneath — the
-      // height ramp included, which is the default surface since DEC-R5-4 — is
-      // largely hidden where cells cover it, and the 2D map stays at 0.55, so
-      // "the same cell reads as the same strength of claim in both views" is no
-      // longer literally true. The overlap is a ~326 m disc on a 4.8 km plane,
-      // which is what makes the first cost bearable.
-      // FROM THE PRESET. 0.8 is the shipped default and
-      // stays the default; the other values are reachable by hotkey so the
-      // trade can be judged by looking rather than argued.
+      // highlight. Two costs were accepted with it: the ground beneath - the
+      // height ramp included, which was the default surface before slope
+      // shading - is largely hidden where cells cover it, and the 2D map stays
+      // at 0.55, so "the same cell reads as the same strength of claim in both
+      // views"
+      // is no longer literally true. The overlap is a ~326 m disc on a 4.8 km
+      // plane, which is what makes the first cost bearable. FROM THE PRESET.
+      // 0.8 is the shipped default and stays the default; the other values
+      // are reachable by hotkey so the trade can be judged by looking rather
+      // than argued.
       opacity: preset.opacity,
       // Low, for a tight specular lobe — the same mechanism DEC-R2-1 chose for
       // the ground, where it is 0.42.

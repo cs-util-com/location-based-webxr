@@ -171,9 +171,9 @@ export interface RefreshCycleOptions extends StoreAccess {
   readonly geoidUndulationM?: () => number | undefined;
   /**
    * The colour scheme the build must use, read at POST time like the datum:
-   * the page answers the default while AR runs whatever is chosen, so the choice and the link
-   * stay untouched and AR's own passes are the rebuilds. Omitted sends none,
-   * which the worker reads as the default.
+   * the page answers the default while AR runs whatever is chosen, so the
+   * choice and the link stay untouched and AR's own passes are the rebuilds.
+   * Omitted sends none, which the worker reads as the default.
    */
   readonly colourScheme?: () => string;
   /**
@@ -384,11 +384,11 @@ export function createRefreshCycle(
       // "the `fetchStarted` dispatch and its subscriber renders".
       //
       // A synchronous store dispatch with subscriber renders behind it is
-      // EXACTLY the page-side stage that this click metric exists to make visible, and it
-      // was the one page-side stage the docs named by hand while measuring none
-      // of it. Since `pageResidualMs` is the only clock in the instrument that
-      // can ever see page time — the per-ring algebra cancels it — an unmeasured
-      // page stage here is invisible everywhere.
+      // EXACTLY the page-side stage that this click metric exists to make
+      // visible, and it was the one page-side stage the docs named by hand
+      // while measuring none of it. Since `pageResidualMs` is the only clock
+      // in the instrument that can ever see page time — the per-ring algebra
+      // cancels it — an unmeasured page stage here is invisible everywhere.
       const clickStart = nowMs();
       store.dispatch(
         actions.fetchStarted(

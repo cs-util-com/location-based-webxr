@@ -103,11 +103,11 @@ describe("describing the extent", () => {
   });
 });
 
-// WHY: the library invents trees
-// only inside the window it is given, and a forest relation reaches far past
-// any fetch. The window must be the ground actually fetched (the tiles'
-// boxes, which is what Overpass was asked for) and no larger than the drawn
-// ground, or trees would stand where no terrain is drawn.
+// WHY: the library invents trees only inside the window it is given, and a
+// forest relation reaches far past any fetch. The window must be the ground
+// actually fetched (the tiles' boxes, which is what Overpass was asked for)
+// and no larger than the drawn ground, or trees would stand where no terrain
+// is drawn.
 describe("the build window", () => {
   const tile = latLngToCell(50.9413, 6.9583, 7);
   const clip = { south: 50.93, west: 6.94, north: 50.95, east: 6.97 };

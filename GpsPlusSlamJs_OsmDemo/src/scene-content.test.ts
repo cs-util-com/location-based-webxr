@@ -2,9 +2,9 @@
  * `SceneContent` — the AR attachment seam, pinned before AR exists.
  *
  * Why this test matters: the AR attachment seam must be proved without AR,
- * and the thing that has to be true is narrow and easy to break - **the
- * world content moves to a new parent AS ONE SUBTREE, carrying its children.**
- * AR mode reparents this under the framework's scene root, where the GPS-world
+ * and the thing that has to be true is narrow and easy to break - **the world
+ * content moves to a new parent AS ONE SUBTREE, carrying its children.** AR
+ * mode reparents this under the framework's scene root, where the GPS-world
  * frame lives; anything a future edit attaches to `BuildingView`'s own scene
  * instead of to this root silently stays behind, and the symptom is content
  * missing in AR while every desktop test stays green.

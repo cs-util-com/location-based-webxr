@@ -1,13 +1,13 @@
 /**
  * Why these tests matter: OsmDemo's worker and the globe's arrival prefetch
- * must write the SAME cache, or the
- * prefetch warms a store OsmDemo never reads and the "warm" second visit is
- * silently cold. This module is the one place both build the store and the
- * tile source from, so these tests pin what "the same" means: the same OPFS
- * directory, the same cache key, the same identifying user agent. And the
- * fallback has to be explicit: without OPFS the worker still needs a store
- * (a memory one), while the prefetch needs to KNOW there is no persistent
- * one, because warming memory that dies with the page is pure waste.
+ * must write the SAME cache, or the prefetch warms a store OsmDemo never
+ * reads and the "warm" second visit is silently cold. This module is the one
+ * place both build the store and the tile source from, so these tests pin
+ * what "the same" means: the same OPFS directory, the same cache key, the
+ * same identifying user agent. And the fallback has to be explicit: without
+ * OPFS the worker still needs a store (a memory one), while the prefetch
+ * needs to KNOW there is no persistent one, because warming memory that dies
+ * with the page is pure waste.
  */
 
 import { describe, expect, it, vi } from "vitest";

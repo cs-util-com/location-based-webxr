@@ -152,8 +152,8 @@ export function createQuestBeacons(): QuestBeacons {
           beacon.add(stalk);
         }
 
-        // Every beacon mesh casts the AR sun shadow; tagged
-        // here because `set` rebuilds them wholesale.
+        // Every beacon mesh casts the AR sun shadow; tagged here because
+        // `set` rebuilds them wholesale.
         beacon.traverse(markArShadowCaster);
         root.add(beacon);
       }

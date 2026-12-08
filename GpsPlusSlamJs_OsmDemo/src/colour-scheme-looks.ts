@@ -1,7 +1,7 @@
 /**
- * The colour schemes beside today's look: drafts rated on the phone and
- * tuned per look. Each is a spread of the default with its overrides, so a
- * field nobody overrides stays today's.
+ * The colour schemes beside today's look: drafts rated on the phone and tuned
+ * per look. Each is a spread of the default with its overrides, so a field
+ * nobody overrides stays today's.
  *
  * WHY THE MAPS ARE REBUILT FROM THE DEFAULT'S KEYS. The library's validator
  * refuses a map that lacks one of the default's keys or adds an unknown one,

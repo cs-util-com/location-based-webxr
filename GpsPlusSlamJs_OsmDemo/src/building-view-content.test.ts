@@ -17,9 +17,9 @@
  * `internal-subpath-guardrail.test.ts` and `ip-guardrail.test.ts`.
  *
  * What it does NOT do: decide whether a given object *should* be AR content.
- * That is a judgement recorded in `scene-content.ts`. This
- * only makes the split explicit, so adding a fifth object to the scene is a
- * deliberate act with a red gate attached rather than an oversight.
+ * That is a judgement recorded in `scene-content.ts`. This only makes the
+ * split explicit, so adding a fifth object to the scene is a deliberate act
+ * with a red gate attached rather than an oversight.
  *
  * @see scene-content.ts.md
  */
@@ -208,10 +208,9 @@ describe("suspend/resume — the desktop renderer's AR lifecycle (M5)", () => {
     expect(resume).toContain("this.requestFrame()");
   });
 
-  // WHY: rebuilt pins and beacons
-  // are born not casting, so a refetch or a new quest mid-session would
-  // silently drop their shadows. The casting is held and re-applied after
-  // both rebuilds, like the shell material.
+  // WHY: rebuilt pins and beacons are born not casting, so a refetch or a new
+  // quest mid-session would silently drop their shadows. The casting is held
+  // and re-applied after both rebuilds, like the shell material.
   it("re-applies the AR shadow casting after every caster rebuild", () => {
     const render = SOURCE.slice(
       SOURCE.indexOf("this.setArShellMaterial(this.arShellMaterial);"),

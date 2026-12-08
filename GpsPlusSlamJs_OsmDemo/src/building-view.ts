@@ -8,9 +8,9 @@
  * mean a discrepancy could be the data rather than the geometry.
  *
  * WHY THE PACKAGE DOES NOT DO THIS. `osm-h3` produces `Float32Array`
- * positions and normals plus `Uint32Array` indices and stops there, because it
- * must not depend on `three`. Everything below is the three lines
- * that turn those buffers into a mesh, and they belong in the consumer.
+ * positions and normals plus `Uint32Array` indices and stops there, because
+ * it must not depend on `three`. Everything below is the three lines that
+ * turn those buffers into a mesh, and they belong in the consumer.
  *
  * @see building-view.ts.md
  */
@@ -137,8 +137,8 @@ export type { Pick } from "./pick.js";
  */
 export type GroundDisplacement = GroundStrategy;
 
-// TERRAIN_SPACING_M lives with the field in the Osm library;
-// re-exported for this file's importers.
+// TERRAIN_SPACING_M lives with the field in the Osm library; re-exported for
+// this file's importers.
 export { TERRAIN_SPACING_M };
 
 /*
@@ -294,7 +294,8 @@ const AO_DISPLAY_EXPONENT = 1;
  * instead of costing detail. **If you raise the extent again, re-measure rather
  * than trusting this number.**
  *
- * This also removes the measured payoff that originally motivated GPU displacement.
+ * This also removes the measured payoff that originally motivated GPU
+ * displacement.
  */
 export const MAX_GROUND_SEGMENTS = 480;
 
@@ -349,9 +350,9 @@ const AGENT_RADIUS_M = 1.2;
 export interface BuildingViewOptions {
   readonly container: HTMLElement;
   /**
-   * Where the sun starts: the caller's sun clock
-   * knows the place and the date. Passed in rather than set after
-   * construction so the sky is built once for the right sun, not rebuilt.
+   * Where the sun starts: the caller's sun clock knows the place and the
+   * date. Passed in rather than set after construction so the sky is built
+   * once for the right sun, not rebuilt.
    */
   readonly initialSun: SunAngles;
   /**
@@ -525,14 +526,14 @@ export class BuildingView {
   private lastShadowFrameMs: number | undefined;
   /**
    * The physical sky and everything that must agree with it: the environment
-   * light, the sun light, the fog colour and the distance haze.
-   * See `atmosphere-rig.ts`.
+   * light, the sun light, the fog colour and the distance haze. See
+   * `atmosphere-rig.ts`.
    */
   private readonly atmosphere: AtmosphereRig;
   /**
-   * Where the sun is: the real sun, where the
-   * caller's sun clock (`sun-clock.ts`) owns the place, the date and the
-   * stepping; this view only draws the angles it is given.
+   * Where the sun is: the real sun, driven by the caller's sun clock
+   * (`sun-clock.ts`), which owns the place, the date and the stepping; this
+   * view only draws the angles it is given.
    */
   private sunAngles: SunAngles;
   /**
@@ -569,9 +570,9 @@ export class BuildingView {
    */
   private readonly groundRampMaterial: THREE.MeshBasicMaterial;
   /**
-   * The land-use tint on the lit ground material: the latest build's raster, the layer
-   * switch and the appearance, with one rule for whether it shows. It also
-   * owns that material's colour, which is white under a tint.
+   * The land-use tint on the lit ground material: the latest build's raster,
+   * the layer switch and the appearance, with one rule for whether it shows.
+   * It also owns that material's colour, which is white under a tint.
    */
   private readonly landUse: LandUseTint;
   /** Whether the ramp is showing, so a terrain update knows to recolour. */
@@ -729,10 +730,10 @@ export class BuildingView {
     // suite, not an assertion that the field was set: the outage above was
     // invisible to property assertions.
     //
-    // THE SKY IS NOW PHYSICAL: `atmosphere-rig.ts`
-    // replaced `sky-rig.ts`, whose Preetham disc overflowed the half-float
-    // PMREM above ~20° of sun and blacked out every standard material. It is
-    // built below, once the sun light it drives exists.
+    // THE SKY IS NOW PHYSICAL: `atmosphere-rig.ts` replaced `sky-rig.ts`,
+    // whose Preetham disc overflowed the half-float PMREM above ~20° of sun
+    // and blacked out every standard material. It is built below, once the
+    // sun light it drives exists.
 
     // TONE MAPPING (Khronos Neutral, see `TONE_MAPPING`), and it is not
     // optional alongside a scattering sky: unmapped, such a sky blows out to
@@ -771,12 +772,13 @@ export class BuildingView {
     // the sky's own light, exposed with it, while a fixed ambient term would
     // not follow the time of day. The fallback sky brings a hemisphere light.
     //
-    // THE HEMISPHERE LIGHT IS GONE, and its own comment said why it would
-    // be. It read: "the directional fill the environment map used to contribute,
+    // THE HEMISPHERE LIGHT IS GONE, and its own comment said why it would be.
+    // It read: "the directional fill the environment map used to contribute,
     // from a LIGHT rather than from a texture" — it was a stand-in for the
-    // environment map that could not be used, and the sky now supplies the real
-    // thing (the fallback sky, without an environment map, brings its own). Keeping both would double-count the sky's fill and wash out exactly
-    // the facet contrast DEC-R2-1 exists to produce.
+    // environment map that could not be used, and the sky now supplies the
+    // real thing (the fallback sky, without an environment map, brings its
+    // own). Keeping both would double-count the sky's fill and wash out
+    // exactly the facet contrast that flat shading exists to produce.
     //
     // THE SUN IS PHYSICAL NOW (DEC-R6-3, reversing DEC-R4-6). Its azimuth used
     // to follow the camera's so a specular highlight was never lost as the eye
@@ -841,13 +843,14 @@ export class BuildingView {
       //    varying over. Smooth shading would average exactly the discontinuity
       //    this is trying to reveal.
       //
-      // Accepted, and correct: in genuinely flat terrain this still looks flat.
-      // `terrain ±N m` in the status line is the only remaining signal separating
-      // that from "the DEM did not load" — see `terrain-note.ts`.
-      // LIGHTER AND MORE NEUTRAL: `0x3a4356` -> `0x6b7280`.
-      // A plain mid-grey lambert has dynamic range for
-      // a highlight to live in, and being less blue gives the aspect
-      // tint somewhere to show rather than fighting a blue base.
+      // Accepted, and correct: in genuinely flat terrain this still looks
+      // flat. `terrain ±N m` in the status line is the only remaining signal
+      // separating that from "the DEM did not load" — see `terrain-note.ts`.
+      // LIGHTER AND MORE NEUTRAL: `0x3a4356` -> `0x6b7280`. A dark surface
+      // has almost no dynamic range for a highlight to live in, the same
+      // argument that lifted this colour out of near-black the first time;
+      // less blue gives the aspect tint somewhere to show rather than
+      // fighting a blue base.
       //
       // WHAT THIS TRADES. `sky-gradient.ts` used to guarantee the horizon was
       // lighter than the ground so the plane's far edge silhouetted against the

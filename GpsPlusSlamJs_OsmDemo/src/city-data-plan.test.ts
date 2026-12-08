@@ -1,11 +1,11 @@
 /**
  * Why these tests matter: the Osm library's `cityDataPlan` is the ONE answer
- * to "which tiles and which heights
- * does a city at this place need", which the globe's city loads. It is worth
- * exactly as much as it matches what OsmDemo itself loads there, or the two
- * apps drift apart again (the owner's "why can our demo run different logic
- * than the OSM demo?"). So the library's plan is compared with OsmDemo's
- * REAL machinery, not with a second copy of its arithmetic:
+ * to "which tiles and which heights does a city at this place need", which
+ * the globe's city loads. It is worth exactly as much as it matches what
+ * OsmDemo itself loads there, or the two apps drift apart again and end up
+ * running different logic for the same place. So the library's plan is
+ * compared with OsmDemo's REAL machinery, not with a second
+ * copy of its arithmetic:
  * - the Overpass tiles with a real `DemoPipeline` run through every ring of
  *   `PROGRESSIVE_RADII`, as the refresh cycle runs it;
  * - the DEM URLs with the real `createDemProvider` + `createTerrainField`,

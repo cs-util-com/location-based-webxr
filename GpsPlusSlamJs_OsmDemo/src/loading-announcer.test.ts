@@ -167,11 +167,11 @@ describe("createLoadingAnnouncer", () => {
   });
 
   it("announces a gesture made while a refresh is ALREADY running", () => {
-    // Clicking the map again 20 s into a fetch supersedes it, and `latestOnly`
-    // reports no busy transition for a supersession - so waiting for one would
-    // leave the second click without a loading toast at all. The latch is therefore
-    // read at BOTH edges: when busy rises, and when a gesture arrives while it
-    // is already high.
+    // Clicking the map again 20 s into a fetch supersedes it, and
+    // `latestOnly` reports no busy transition for a supersession - so waiting
+    // for one would leave the second click without a loading toast at all.
+    // The latch is therefore read at BOTH edges: when busy rises, and when a
+    // gesture arrives while it is already high.
     const { toast, show } = recordingToast();
     const announcer = createLoadingAnnouncer({ toast });
 

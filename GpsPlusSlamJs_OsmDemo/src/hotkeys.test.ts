@@ -8,11 +8,11 @@
  * while the user is typing in a field" cannot be asked of a pure function,
  * because the answer lives entirely in how the listener is attached.
  *
- * WHY THESE TESTS MATTER. The demo had NO hotkey infrastructure before round 6 —
- * the only `keydown` listener in `src/` was on the header-collapse button. Three
- * separate features now want one (time of day, look presets, event
- * clock), so the thing worth getting right is not any individual binding but the
- * two properties that make a shared registry safe:
+ * WHY THESE TESTS MATTER. The demo had NO hotkey infrastructure before round
+ * 6 — the only `keydown` listener in `src/` was on the header-collapse
+ * button. Three separate features now want one (time of day, look presets,
+ * event clock), so the thing worth getting right is not any individual
+ * binding but the two properties that make a shared registry safe:
  *
  * - **No two features may claim the same key.** A duplicate is silent: both
  *   handlers run, or one shadows the other depending on registration order, and

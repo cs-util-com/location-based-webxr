@@ -73,12 +73,12 @@ export const AR_CAMERA_FAR_M = 1000;
  * Where the AR fade STARTS, metres. Where it ends is `AR_CAMERA_FAR_M`.
  *
  * **THERE IS NO SEPARATE FOG-FAR CONSTANT**: AR mode needs its own fog
- * matched to its own far plane. three's linear fog uses `-mvPosition.z`, the same axis the
- * projection clips on, so at `far` the fog factor is exactly 1 and the clip is
- * invisible. Both ways of breaking that are real: a fog ending short of the
- * clip has every building in the gap transformed, rasterised and shaded to
- * produce solid grey, and a fog ending past it never completes, so the clip is
- * a visible wall again.
+ * matched to its own far plane. three's linear fog uses `-mvPosition.z`, the
+ * same axis the projection clips on, so at `far` the fog factor is exactly 1
+ * and the clip is invisible. Both ways of breaking that are real: a fog
+ * ending short of the clip has every building in the gap transformed,
+ * rasterised and shaded to produce solid grey, and a fog ending past it never
+ * completes, so the clip is a visible wall again.
  *
  * **This was two constants with `AR_FOG_FAR_M = AR_CAMERA_FAR_M` and a test
  * asserting they were equal — a test that could not fail.** `check:deadcode`
@@ -157,9 +157,9 @@ export type RestoreArEnvironment = () => void;
  *
  * Touches `scene.background`, `scene.fog`, the camera's `near`/`far`, and the
  * renderer's tone mapping — and asserts `scene.environment` stays clear. The
- * framework's lights are left exactly as they are: AR uses them directly,
- * and re-lighting here would fight the framework and create a
- * second source of truth for what the desktop view has to be restored to.
+ * framework's lights are left exactly as they are: AR uses them directly, and
+ * re-lighting here would fight the framework and create a second source of
+ * truth for what the desktop view has to be restored to.
  *
  * The framework objects are PARAMETERS rather than `getScene()`/`getCamera()`
  * calls so this module stays free of framework imports and testable with bare

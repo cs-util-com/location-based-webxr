@@ -990,13 +990,14 @@ describe("when AR cannot start", () => {
   });
 
   it("grades the session's renderer to match the desktop view", async () => {
-    // Also a wiring assertion rather than a behaviour one: `getRenderer()` is a
-    // framework accessor added for this, and forgetting to CALL it would leave
-    // AR at `NoToneMapping` at exposure 1.0 instead of the demo's grade.
-    // The grade itself is Khronos Neutral (matching desktop), at 0.5 / 0.6:
-    // ACES divided the exposure by 0.6 and Neutral does not, so this keeps the
-    // value entering the curve; Neutral has no filmic shoulder, so AR mids and
-    // highlights render brighter than under ACES (verified on device).
+    // Also a wiring assertion rather than a behaviour one: `getRenderer()` is
+    // a framework accessor added for this, and forgetting to CALL it would
+    // leave AR at `NoToneMapping` at exposure 1.0 instead of the demo's
+    // grade. The grade itself is Khronos Neutral (matching desktop), at 0.5 /
+    // 0.6: ACES divided the exposure by 0.6 and Neutral does not, so this
+    // keeps the value entering the curve; Neutral has no filmic shoulder, so
+    // AR mids and highlights render brighter than under ACES (verified on
+    // device).
     await startArMode(deps());
 
     expect(renderer.toneMapping).toBe(THREE.NeutralToneMapping);
@@ -1614,9 +1615,8 @@ describe("the AR building shell", () => {
     expect(view.shellCalls.at(-1)).toBeUndefined();
   });
 
-  // Same pairing for the desktop sky's haze: stock
-  // fog while the session runs, the physical haze back after it, on either
-  // way out.
+  // Same pairing for the desktop sky's haze: stock fog while the session
+  // runs, the physical haze back after it, on either way out.
   it("puts the distance haze on stock fog for the session, and back", async () => {
     const view = fakeView();
     const mode = await startArMode(

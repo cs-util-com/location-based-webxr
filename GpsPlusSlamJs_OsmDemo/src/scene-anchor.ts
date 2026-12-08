@@ -75,10 +75,10 @@ export interface AnchorOptions {
    * An AR session is live: the origin must not move for any reason.
    *
    * **NOT THE SAME AS "`declared` is unset", and that is the whole point.**
-   * AR never sets `declared`, so the origin looks safe already -
-   * but {@link nextAnchor} re-anchors on DISTANCE independently past
-   * {@link REANCHOR_THRESHOLD_M}, so a long walk or one wild fix moves the
-   * frame under a live session with nothing in AR's code having asked for it.
+   * AR never sets `declared`, so the origin looks safe already - but {@link
+   * nextAnchor} re-anchors on DISTANCE independently past {@link
+   * REANCHOR_THRESHOLD_M}, so a long walk or one wild fix moves the frame
+   * under a live session with nothing in AR's code having asked for it.
    *
    * Why that is fatal rather than untidy: the framework's `zero` is immutable
    * for the session. A scene frame that moves and a GPS frame that does not are

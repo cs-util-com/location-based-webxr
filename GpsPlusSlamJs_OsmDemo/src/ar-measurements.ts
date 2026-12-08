@@ -64,8 +64,8 @@ function pair(left: string, right: string): string[] {
 /** Everything the AR readout can show. Every field optional and independent. */
 export interface ArMeasurements {
   /**
-   * The AR sun shadow prototype's line (`?sunShadow=1`):
-   * its state or why it is off, and the frame times. Absent: no line.
+   * The AR sun shadow prototype's line (`?sunShadow=1`): its state or why it
+   * is off, and the frame times. Absent: no line.
    */
   readonly sunShadowLine?: string | undefined;
   /** From the AR renderer's `info.render` — NOT the desktop view's. */

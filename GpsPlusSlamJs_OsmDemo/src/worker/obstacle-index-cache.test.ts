@@ -1,13 +1,13 @@
 /**
  * The index lifetime — both halves of it.
  *
- * WHY THESE TESTS MATTER, AND WHY THERE ARE TWO. Asserting only that
- * two route requests over one publish build the index **once** is passed
- * perfectly by a cache that is built once and NEVER
- * invalidated — which then routes an agent around a wall that is no longer in
- * the working set, or straight through one that is. The mirror ("a publish that
- * moves the feature set builds it again") is what makes the first one mean
- * anything, and it is the one a naive implementation fails silently.
+ * WHY THESE TESTS MATTER, AND WHY THERE ARE TWO. Asserting only that two
+ * route requests over one publish build the index **once** is passed
+ * perfectly by a cache that is built once and NEVER invalidated — which then
+ * routes an agent around a wall that is no longer in the working set, or
+ * straight through one that is. The mirror ("a publish that moves the feature
+ * set builds it again") is what makes the first one mean anything, and it is
+ * the one a naive implementation fails silently.
  *
  * The builder is a counting stub rather than the real `buildObstacleIndex`: the
  * claim under test is about WHEN the build happens, and building a real res-13

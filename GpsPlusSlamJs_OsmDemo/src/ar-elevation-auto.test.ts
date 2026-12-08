@@ -88,9 +88,9 @@ describe("the sign of the auto offset (the fieldMatchesArDatum of this feature)"
   //     surface ⇒ positive ⇒ the city RISES.
   //
   // The estimator stores the baseline-free part (`floorYar − terrain`,
-  // because a baseline jump must move camera and content together
-  // instantly, not replay through the smoother), so the composed value this
-  // module publishes is `baselineY + estimator.offsetM`.
+  // because a baseline jump must move camera and content together instantly,
+  // not replay through the smoother), so the composed value this module
+  // publishes is `baselineY + estimator.offsetM`.
   it("raises the city when the measured floor is ABOVE the DEM surface", () => {
     // Floor measured at raw-AR y = 3.0 under a camera at 4.6 (a plausible
     // 1.6 m eye height); baseline 98.4; DEM+N = 100. Measured floor in the

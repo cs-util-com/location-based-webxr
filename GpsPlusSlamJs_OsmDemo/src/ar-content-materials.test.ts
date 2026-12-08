@@ -21,9 +21,9 @@
  * nobody editing `mesh-layers.ts` for the desktop look is thinking about a mode
  * that removes their environment map.
  *
- * **What this canNOT prove is that pixels appear** - that needs a GL context and
- * ultimately a phone. It proves the specific
- * property whose absence would make them not appear.
+ * **What this canNOT prove is that pixels appear** - that needs a GL context
+ * and ultimately a phone. It proves the specific property whose absence would
+ * make them not appear.
  *
  * @see ar-scene-environment.ts.md
  */
@@ -224,9 +224,9 @@ describe("AR content — visible without an environment map", () => {
     // edge in mid-air against the real world.
     //
     // THE CELL FACES ARE EXCLUDED, and that is a real exception rather than a
-    // convenience: `fog` is a deliberate preset AXIS and the
-    // "prototype" preset sets it false. The next test pins what actually has to
-    // hold for it.
+    // convenience: `fog` is a deliberate preset AXIS and the "prototype"
+    // preset sets it false. The next test pins what actually has to hold for
+    // it.
     for (const { material, where } of meshLayerMaterials()) {
       // `fog` lives on the fog-aware subclasses rather than on `Material`, so
       // it is read through one of them. `not.toBe(false)` rather than

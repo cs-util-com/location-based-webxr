@@ -199,8 +199,9 @@ export interface DemoPipelineOptions {
    * **This seam was missing and its absence was a real gap**, not a
    * convenience. `OverpassSource` and `CachingSource` both take one precisely
    * so a test can make exactly one stage expensive and assert the others are
-   * zero; without it here, `scoreMs` and `deriveMs` could be swapped and every
-   * test stayed green. Injecting the clock makes that attribution test possible.
+   * zero; without it here, `scoreMs` and `deriveMs` could be swapped and
+   * every test stayed green. Injecting the clock makes that attribution test
+   * possible.
    */
   readonly monotonicNow?: () => number;
   /**

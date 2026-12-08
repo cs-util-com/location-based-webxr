@@ -17,11 +17,11 @@
  * SET" because tiles are only ever added, never removed or replaced — so a count
  * that has not changed means features that have not changed.
  *
- * **BUILT ON DEMAND, which is DEC-R11-19's shape rather than DEC-R11-16's.** The
- * index appears on the first route request and survives until the feature set
- * moves, so a session where nobody orders a route pays nothing. Every property
- * DEC-R11-16 asked for still holds — one build per feature set, in the worker,
- * off the main thread - and the publish path is left alone.
+ * **BUILT ON DEMAND rather than eagerly on every refresh.** The index appears
+ * on the first route request and survives until the feature set moves, so a
+ * session where nobody orders a route pays nothing. Every property of the
+ * cached index still holds - one build per feature set, in the worker, off
+ * the main thread - and the publish path is left alone.
  *
  * ONE ENTRY, NOT A MAP. Keys are monotonic (tiles only accumulate), so a
  * previous key is a key that will never be asked for again; caching more than

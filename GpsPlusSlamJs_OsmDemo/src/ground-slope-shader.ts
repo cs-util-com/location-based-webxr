@@ -2,9 +2,9 @@
  * The GLSL half of the slope treatment: slope isoclines, aspect tint and a rim
  * light, patched into `MeshStandardMaterial`.
  *
- * WHY A PATCH AND NOT A `ShaderMaterial` (DEC-R6-7). The prototype is a standalone
- * `ShaderMaterial`, and porting it verbatim would silently lose FOUR things the
- * ground already has: PBR response, the environment map, fog,
+ * WHY A PATCH AND NOT A `ShaderMaterial`. The prototype is a standalone
+ * `ShaderMaterial`, and porting it verbatim would silently lose FOUR things
+ * the ground already has: PBR response, the environment map, fog,
  * and the GPU displacement patch. Losing the environment map one stage after
  * adopting it would be self-defeating, and reimplementing three's fog and IBL
  * chunks by hand is a large amount of shader we would own forever — on the

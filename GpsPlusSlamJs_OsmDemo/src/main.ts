@@ -480,8 +480,8 @@ async function main(): Promise<void> {
     legalLink: el<HTMLAnchorElement>("legal-link"),
   });
   // ONE REGISTRY FOR THE WHOLE DEMO. Built here so look presets and the event
-  // clock reuse it rather than each attaching their own
-  // listener - a duplicate key would otherwise be silent. See `hotkeys.ts`.
+  // clock reuse it rather than each attaching their own listener - a
+  // duplicate key would otherwise be silent. See `hotkeys.ts`.
   const hotkeys = new HotkeyRegistry(document);
   /**
    * Which affordance-tile look is showing.
@@ -570,8 +570,8 @@ async function main(): Promise<void> {
       }
     },
   });
-  // THE DESKTOP SHADOW COMPILE CHECK (`?shadowCheck=1`):
-  // a read-only diagnostic for the e2e, off unless asked for.
+  // THE DESKTOP SHADOW COMPILE CHECK (`?shadowCheck=1`): a read-only
+  // diagnostic for the e2e, off unless asked for.
   if (shadowCheckEnabled(window.location.search)) {
     buildingView.enableShadowCheck();
   }
@@ -591,8 +591,8 @@ async function main(): Promise<void> {
     store.dispatch(actions.groundModeChanged(groundPicker.value));
   });
   // THE COLOUR SCHEMES: the dropdown records the choice; the subscriber
-  // further down rebuilds
-  // and writes the link, and `onMesh` ends the switch on the echoing mesh.
+  // further down rebuilds and writes the link, and `onMesh` ends the switch
+  // on the echoing mesh.
   const schemeSwitch = attachColourSchemeSwitch({
     select: el<HTMLSelectElement>("colour-scheme"),
     status: el("colour-scheme-status"),
@@ -641,18 +641,17 @@ async function main(): Promise<void> {
     buildingView.setPerfOverlay(perfToggle.checked);
   });
 
-  // THE TIME OF DAY. A HOTKEY rather than a control in the
-  // old header, and the reason was the header itself: round 5's feedback already
-  // calls it busy, and DEC-R6-16 has just committed to a seven-entry ground
-  // picker there. A shortcut costs no layout.
+  // THE TIME OF DAY. A HOTKEY rather than a control in the old header, and
+  // the reason was the header itself: it was already busy and already carries
+  // a seven-entry ground picker. A shortcut costs no layout.
   //
   // The sun is physical now, so this is the only thing that moves it — and
-  // each press regenerates the environment map, which is a render pass. That is
-  // affordable precisely because it is a deliberate press rather than something
-  // a drag triggers; see `sun-position.ts`.
-  // THE REAL SUN'S CONTROL. "t"/"T" step through
-  // the day's stops (fine near the horizon, the night skipped); the date
-  // input picks any date, keeping the phase. See `sun-clock.ts` for the rules.
+  // each press regenerates the environment map, which is a render pass. That
+  // is affordable precisely because it is a deliberate press rather than
+  // something a drag triggers; see `sun-position.ts`. THE REAL SUN'S CONTROL.
+  // "t"/"T" step through the day's stops (fine near the horizon, the night
+  // skipped); the date input picks any date, keeping the phase. See
+  // `sun-clock.ts` for the rules.
   //
   // NO DAY OR MONTH KEYS (M2 review, e2e-measured): four more rows in the
   // shortcut list pushed it over the map's own controls at phone width
@@ -683,9 +682,9 @@ async function main(): Promise<void> {
     sunChipTime.textContent = formatSolarClock(instantMs, place);
   };
   // THE LIGHT DIALOG: tunes noon lighting live and pastes the result back.
-  // The settings travel in the URL (`?light=`, see url-state.ts); the
-  // shipped look writes nothing. The link is read and written against the
-  // colour scheme's own light (`lightDefaultsFor`): an urban link that states
+  // The settings travel in the URL (`?light=`, see url-state.ts); the shipped
+  // look writes nothing. The link is read and written against the colour
+  // scheme's own light (`lightDefaultsFor`): an urban link that states
   // nothing opens in urban's veil, and a stated value still wins.
   const lightUrl = browserPlaceUrl(window);
   const schemeLight = lightDefaultsFor(selectColourScheme(store.getState()));
@@ -891,10 +890,10 @@ async function main(): Promise<void> {
   // A drawer control still applying shows on the bar's settings button, so
   // the state stays visible with the drawer closed.
   attachBusyMark({ root: settingsDrawer, mark: settingsOpen });
-  // THE LOOK PRESETS. One key cycles whole looks rather than
-  // four keys toggling four axes: sixteen combinations means no combination is
-  // tested, the e2e suite can only pin one, and these axes interact — opacity
-  // changes what the bevel is worth, height changes what opacity is worth.
+  // THE LOOK PRESETS. One key cycles whole looks rather than four keys
+  // toggling four axes: sixteen combinations means no combination is tested,
+  // the e2e suite can only pin one, and these axes interact — opacity changes
+  // what the bevel is worth, height changes what opacity is worth.
   //
   // LOCAL, not in the store, like the perf overlay: nothing else has to agree
   // about it. The ground mode is in the store because the layer switches read
@@ -1358,9 +1357,9 @@ async function main(): Promise<void> {
     // developer diagnostic and the status line already carries the cell counts
     // a user reads.
     //
-    // ALWAYS ON, not behind a flag. The alternative risks the
-    // numbers existing only when someone remembers to enable them — and the
-    // whole reason this instrument exists is that the click path went six weeks
+    // ALWAYS ON, not behind a flag. The alternative risks the numbers
+    // existing only when someone remembers to enable them — and the whole
+    // reason this instrument exists is that the click path went six weeks
     // unmeasured while looking measured. Three lines per click is the cost.
     onTimings: (timings) => {
       // eslint-disable-next-line no-console -- the breakdown's only output.
@@ -2207,19 +2206,19 @@ async function main(): Promise<void> {
     // watch that feeds it. Fire-and-forget because the only awaited step is the
     // orientation permission, which must not delay the first fetch pass below.
     void gpsRegistration.start();
-    // HIDDEN BUT RESIDENT. The desktop view stops drawing and hides,
-    // but keeps its GL context, its compiled programs and its uploaded
-    // geometry — so leaving AR is instant rather than a 2.8 km mesh rebuild.
-    // Two live contexts on the phone is the accepted cost of that.
+    // HIDDEN BUT RESIDENT. The desktop view stops drawing and hides, but
+    // keeps its GL context, its compiled programs and its uploaded geometry —
+    // so leaving AR is instant rather than a 2.8 km mesh rebuild. Two live
+    // contexts on the phone is the accepted cost of that.
     buildingView.suspend();
     // ONE PASS ON ENTRY, AND IT IS NOT OPTIONAL (r509 review). The absolute
     // datum is baked into the building/tree/POI VERTICES by the worker, and
     // that only happens in the `update` handler — the `terrain` handler just
     // replaces the field and settles the gate. So `reloadTerrainForMode()`
-    // alone moved the ground plane (which AR does not even draw) and left every
-    // building at the window-centre datum: a ~98 m vertical error
-    // disguised as a fusion bug. Without this the datum would first
-    // apply after 100 m of walking, and never for a user who stands still.
+    // alone moved the ground plane (which AR does not even draw) and left
+    // every building at the window-centre datum: a ~98 m vertical error
+    // disguised as a fusion bug. Without this the datum would first apply
+    // after 100 m of walking, and never for a user who stands still.
     const entryPass = runPassFor(selectOsmView(store.getState()).position);
     currentPass = entryPass;
     // THE VEIL'S SECOND CONDITION (DEC-M1), taken from the promise created HERE
@@ -2362,11 +2361,11 @@ async function main(): Promise<void> {
           }),
         );
       },
-      // THE AUTO ELEVATION OFFSET. Presence is the switch: the
-      // whole group is omitted when the URL kill switch (`?autoElevation=off`)
-      // is set, read HERE at entry so a field A/B is one reload. The sampler
-      // shares `terrainReadout`'s two gates with the HUD's terrain line — the
-      // datum gate matters most, because between AR entry and the entry pass
+      // THE AUTO ELEVATION OFFSET. Presence is the switch: the whole group is
+      // omitted when the URL kill switch (`?autoElevation=off`) is set, read
+      // HERE at entry so a field A/B is one reload. The sampler shares
+      // `terrainReadout`'s two gates with the HUD's terrain line — the datum
+      // gate matters most, because between AR entry and the entry pass
       // landing the held field is the DESKTOP one, whose `heightAt` returns
       // relief rather than an ellipsoidal height. `terrain`/`arUndulationM`
       // are read per call, like `liveMeasurements` below and safely for the
@@ -2379,8 +2378,8 @@ async function main(): Promise<void> {
             },
           }
         : {}),
-      // THE AR SUN SHADOW PROTOTYPE (`?sunShadow=1`):
-      // OFF unless asked for, read at entry like the switch above.
+      // THE AR SUN SHADOW PROTOTYPE (`?sunShadow=1`): OFF unless asked for,
+      // read at entry like the switch above.
       sunShadow: sunShadowEnabled(window.location.search),
       // M4. Pulled at the readout's own cadence rather than pushed, because
       // fixes arrive ~1 Hz while draw cost changes every frame.
@@ -3412,11 +3411,11 @@ async function main(): Promise<void> {
       // describe one position, and the site jump would be overwritten by the
       // coordinates of the same jump.
       writePlace(placeUrl, { position, siteId });
-      // `frozen` WHILE AR IS LIVE, and it is not the same as leaving `declared`
-      // unset. `nextAnchor` re-anchors on DISTANCE
-      // independently past 5 km, so a long walk or one wild fix would move the
-      // scene frame while the framework's `zero` — which is immutable for the
-      // session — stayed put. Two disagreeing origins is the exact failure the
+      // `frozen` WHILE AR IS LIVE, and it is not the same as leaving
+      // `declared` unset. `nextAnchor` re-anchors on DISTANCE independently
+      // past 5 km, so a long walk or one wild fix would move the scene frame
+      // while the framework's `zero` — which is immutable for the session —
+      // stayed put. Two disagreeing origins is the exact failure the
       // fixed-origin work removed, and the city would jump by kilometres.
       const anchor = anchors.advance(position, {
         declared,
@@ -3484,9 +3483,9 @@ async function main(): Promise<void> {
   // THE COLOUR SCHEME'S CHANGE: an ordinary refresh rebuilds it, because the
   // name is in the worker's build key; the link follows (the default writes
   // nothing). A plain store subscription: the scheme lives outside the
-  // `osmView` slice.
-  // THE LINK SHOWS THE SCHEME THE PAGE SHOWS, from boot: an unknown name
-  // (already reported once) or the default's own name is removed at once.
+  // `osmView` slice. THE LINK SHOWS THE SCHEME THE PAGE SHOWS, from boot: an
+  // unknown name (already reported once) or the default's own name is removed
+  // at once.
   let shownScheme = selectColourScheme(store.getState());
   const schemeUrl = browserPlaceUrl(window);
   writeScheme(schemeUrl, lookLinkValue(shownScheme));
@@ -3642,9 +3641,9 @@ async function main(): Promise<void> {
     const ground = parseGroundMode(mode);
     groundPicker.value = ground;
     buildingView.setGroundDisplacement(groundStrategy(ground));
-    // THE APPEARANCE, not a boolean. There are three of them
-    // now — plain, slope, ramp — and `setGroundDebug(boolean)` could only ever
-    // express two, so a `cpu-slope` mode would silently have rendered plain.
+    // THE APPEARANCE, not a boolean. There are three of them now — plain,
+    // slope, ramp — and `setGroundDebug(boolean)` could only ever express
+    // two, so a `cpu-slope` mode would silently have rendered plain.
     buildingView.setGroundAppearance(groundAppearance(ground));
     // The status line reports `ground <mode> <ms>`, which is W23's whole
     // measurement — it has to follow the picker rather than the last terrain

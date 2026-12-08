@@ -189,13 +189,12 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(sun.color.g).toBeCloseTo(0.8, 12);
   });
 
-  // THE GRADING CONTRACT. Khronos Neutral at exposure 0.5 / 0.6:
-  // three's ACES divided the exposure by
-  // 0.6 before its curve and Neutral does not, so without the correction the
-  // whole frame, the heat grid included, would enter 0.74 EV darker
-  // (keeping the heat grid's brightness). The sky's natural light
-  // gets its own EV, chosen so the data layer stays the loudest thing on
-  // screen at every sun (measured in the e2e suite; see
+  // THE GRADING CONTRACT. Khronos Neutral at exposure 0.5 / 0.6: three's ACES
+  // divided the exposure by 0.6 before its curve and Neutral does not, so
+  // without the correction the whole frame, the heat grid included, would
+  // enter 0.74 EV darker (keeping the heat grid's brightness). The sky's
+  // natural light gets its own EV, chosen so the data layer stays the loudest
+  // thing on screen at every sun (measured in the e2e suite; see
   // NATURAL_LIGHT_COMPENSATION_EV). Here: the rig hands the sky exactly that
   // EV, and the tone-mapping exposure is untouched by it.
   it("applies the natural-light EV to the sky, leaving the tone mapping alone", () => {
@@ -211,11 +210,11 @@ describe("AtmosphereRig with the physical sky", () => {
     ).toBeLessThan(1);
   });
 
-  // THE SHIPPED LIGHT DEFAULTS: the gain raised so June noon
-  // keeps its approved brightness, the adaptation raised so the 3.6°
-  // morning keeps the lit-city floor. Each was measured at every
-  // sun point; changing one re-opens that measurement.
-  // The sky light was raised from 1.4 to 3 for linear building colours.
+  // THE SHIPPED LIGHT DEFAULTS: the gain raised so June noon keeps its
+  // approved brightness, the adaptation raised so the 3.6° morning keeps the
+  // lit-city floor. Each was measured at every sun point; changing one
+  // re-opens that measurement. The sky light was raised from 1.4 to 3 for
+  // linear building colours.
   it("ships the owner's light defaults", () => {
     expect(NATURAL_LIGHT_COMPENSATION_EV).toBe(-3.15);
     expect(NATURAL_LIGHT_ADAPTATION).toBe(0.83);
@@ -223,10 +222,9 @@ describe("AtmosphereRig with the physical sky", () => {
     expect(NOON_SURFACE_GAIN).toEqual({ max: 1.8, fromDeg: 18, fullDeg: 40 });
   });
 
-  // The noon brightening:
-  // the building and road colour factor is 1 up to an 18° sun (the boot,
-  // mornings, evenings and twilight keep their look), rises linearly, and
-  // is x1.8 from 40° up.
+  // The noon brightening: the building and road colour factor is 1 up to an
+  // 18° sun (the boot, mornings, evenings and twilight keep their look),
+  // rises linearly, and is x1.8 from 40° up.
   it("brightens the neutral surfaces only at a high sun", () => {
     const at = (deg: number) => surfaceGainAt((deg * Math.PI) / 180);
     expect(at(-6)).toBe(1);
@@ -779,9 +777,9 @@ describe("AtmosphereRig.setLight (one combined update)", () => {
   });
 
   // WHY: each setter configured or re-synced the sky on its own, so a step
-  // that moves the visibility AND the balance cost two rebuilds or a
-  // rebuild and a bake; the combined update configures once and re-reads
-  // the sky's copies once (one rebuild per update).
+  // that moves the visibility AND the balance cost two rebuilds or a rebuild
+  // and a bake; the combined update configures once and re-reads the sky's
+  // copies once (one rebuild per update).
   it("configures the sky once and re-reads it once", () => {
     const { view, sky } = rig();
     view.setSun(sunAt(25, 200));

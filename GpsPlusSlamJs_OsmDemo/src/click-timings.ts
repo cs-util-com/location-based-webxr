@@ -262,13 +262,13 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
   const rawBoundaryMs = input.roundTripMs - w.workerTotalMs - queueMs;
   const boundaryMs = Math.max(0, rawBoundaryMs);
 
-  // `always` marks the NINE primary stages. They print even at zero,
-  // because for two of them the zero is the answer: `parse` is genuinely 0 on a
-  // cache hit and `terrain-wait` is 0 on a widening ring and non-zero on
-  // a new position - and those two zeros discriminate competing explanations
-  // of where click time goes. Dropping them would leave the
-  // line unable to falsify the thing it was built to test, and would reproduce
-  // the absent-vs-zero confusion the source-level type spends a whole field
+  // `always` marks the NINE primary stages. They print even at zero, because
+  // for two of them the zero is the answer: `parse` is genuinely 0 on a cache
+  // hit and `terrain-wait` is 0 on a widening ring and non-zero on a new
+  // position - and those two zeros discriminate competing explanations of
+  // where click time goes. Dropping them would leave the line unable to
+  // falsify the thing it was built to test, and would reproduce the
+  // absent-vs-zero confusion the source-level type spends a whole field
   // preventing. The sub-splits of stages 1–2 are the noise, and they drop.
   //
   // THE FOURTH ELEMENT IS `counted`, and only the per-tile split of stages 1–2
@@ -398,10 +398,10 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
     //
     // AND A ZERO-WALL PASS DOES NOT RECONCILE. An instrument that measured
     // nothing must not report that its nothing adds up - silence must never
-    // read as measured.
-    // AND A CLAMPED INPUT DOES NOT RECONCILE — see `clamped` above. A stage
-    // that arrived negative was produced by a clock that disagreed with
-    // itself, and no ranking may be read off a line containing one.
+    // read as measured. AND A CLAMPED INPUT DOES NOT RECONCILE — see
+    // `clamped` above. A stage that arrived negative was produced by a clock
+    // that disagreed with itself, and no ranking may be read off a line
+    // containing one.
     reconciles:
       rawBoundaryMs >= 0 &&
       !clamped &&

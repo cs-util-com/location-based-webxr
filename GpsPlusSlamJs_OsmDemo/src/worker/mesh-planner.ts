@@ -15,9 +15,10 @@
  *   so every vertex in the scene moves when the user does;
  * - **the feature set**, which grows only by loading another fetch tile;
  * - **the terrain**, because every builder samples heights from it;
- * - **the build choices**: the colour scheme, because the city's colours are baked into its
- *   buffers, and every later switch that changes what is built. They are a
- *   named map so a new switch joins the key without a change here.
+ * - **the build choices**: the colour scheme, because the city's colours are
+ *   baked into its buffers, and every later switch that changes what is
+ *   built. They are a named map so a new switch joins the key without a
+ *   change here.
  *
  * WHY THE PAGE'S DRAWN KEY, NOT THE LAST BUILD. A reply can be dropped: the
  * page aborts a superseded call, and the worker drops the reply of an aborted

@@ -531,11 +531,11 @@ describe("the fetch set follows the ring being scored (W4, finding N1)", () => {
 });
 
 /**
- * WHY THIS TEST MATTERS. The geo-event is the first algorithm that
- * reads the heat field somewhere the user is NOT, and its ordering is a
- * central constraint: derive the reachable cells, ensure
- * and pin them, and only then climb — with no I/O once the climb starts, because
- * `acceptTile` deletes chunks regardless of pins.
+ * WHY THIS TEST MATTERS. The geo-event is the first algorithm that reads the
+ * heat field somewhere the user is NOT, and its ordering is a central
+ * constraint: derive the reachable cells, ensure and pin them, and only then
+ * climb — with no I/O once the climb starts, because `acceptTile` deletes
+ * chunks regardless of pins.
  *
  * The pipeline is where that ordering lives; `geo-event.ts` is pure and cannot
  * enforce it.

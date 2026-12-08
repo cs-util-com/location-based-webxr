@@ -2,16 +2,15 @@
  * `click-timings.ts` — the reconciliation, and the arithmetic that must not lie.
  *
  * Why these tests matter: this module is the timing correctness gate. No
- * conclusion may be drawn from a breakdown that does not add up, and the
- * only way that rule has teeth is if the residual is DERIVED from a separately
- * measured whole rather than back-filled to make the sum close. Every assertion
- * here is about a way the arithmetic could quietly close a gap that is really
- * there.
+ * conclusion may be drawn from a breakdown that does not add up, and the only
+ * way that rule has teeth is if the residual is DERIVED from a separately
+ * measured whole rather than back-filled to make the sum close. Every
+ * assertion here is about a way the arithmetic could quietly close a gap that
+ * is really there.
  *
  * Being a pure function is what makes it testable at all: the composition can
  * be driven with exact numbers, complementing the source-level seeded-clock
- * tests where a fake clock can charge
- * `response.text()` but not `JSON.parse`.
+ * tests where a fake clock can charge `response.text()` but not `JSON.parse`.
  *
  * @see click-timings.ts.md
  */
@@ -246,13 +245,13 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("flags a breakdown that does not add up rather than hiding it", () => {
-    // No conclusion may be drawn from a breakdown that does not
-    // reconcile. That is only enforceable if the object says so itself.
-    // A LARGER ROUND TRIP WOULD NOT DO IT, and finding that out sharpened the
-    // test: transfer is DERIVED as `roundTrip - workerTotal`, so extra page-side
-    // time is attributed to transfer by construction and the sum still closes.
-    // A real gap is worker time that no worker stage claims — which is exactly
-    // the shape of an unenumerated stage inside the handler.
+    // No conclusion may be drawn from a breakdown that does not reconcile.
+    // That is only enforceable if the object says so itself. A LARGER ROUND
+    // TRIP WOULD NOT DO IT, and finding that out sharpened the test: transfer
+    // is DERIVED as `roundTrip - workerTotal`, so extra page-side time is
+    // attributed to transfer by construction and the sum still closes. A real
+    // gap is worker time that no worker stage claims — which is exactly the
+    // shape of an unenumerated stage inside the handler.
     const wild = composeClickTimings({
       ...INPUT,
       roundTripMs: 4000,
@@ -273,14 +272,14 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("never distributes the residual across the stages", () => {
-    // Named separately because it is the tempting fix when a breakdown does not
-    // close, and it destroys the signal this instrument is built to
-    // produce: where the unmeasured time is.
-    // VARIED VIA `workerTotalMs`, not `roundTripMs` — the first version raised
-    // the round trip, which cannot move any of the stages it checked because
-    // they are verbatim pass-throughs, and omitted `boundary`, the one stage
-    // that DOES change under that input. It was the very defect the commit that
-    // introduced it congratulated itself on catching, two tests later.
+    // Named separately because it is the tempting fix when a breakdown does
+    // not close, and it destroys the signal this instrument is built to
+    // produce: where the unmeasured time is. VARIED VIA `workerTotalMs`, not
+    // `roundTripMs` — the first version raised the round trip, which cannot
+    // move any of the stages it checked because they are verbatim
+    // pass-throughs, and omitted `boundary`, the one stage that DOES change
+    // under that input. It was the very defect the commit that introduced it
+    // congratulated itself on catching, two tests later.
     const withGap = composeClickTimings({
       ...INPUT,
       worker: { ...INPUT.worker, workerTotalMs: 3000 },
@@ -320,9 +319,9 @@ describe("composeClickTimings reconciles against a measured whole", () => {
   });
 
   it("does NOT reconcile a pass that measured nothing at all", () => {
-    // Silence must not read as measured: an all-zero pass summed to an all-zero whole and
-    // declared itself reconciled. An instrument that measured nothing has not
-    // verified anything.
+    // Silence must not read as measured: an all-zero pass summed to an
+    // all-zero whole and declared itself reconciled. An instrument that
+    // measured nothing has not verified anything.
     const nothing = composeClickTimings({
       radius: 2,
       pipeline: ZERO_STAGE_TIMINGS,
@@ -365,7 +364,8 @@ describe("composeClickTimings reconciles against a measured whole", () => {
 
 describe("describeClickTimings is readable at a glance", () => {
   it("leads with the wall clock and gives every stage its share", () => {
-    // A stage number without its denominator is uninformative and easy to emit by accident.
+    // A stage number without its denominator is uninformative and easy to
+    // emit by accident.
     const line = describeClickTimings(composeClickTimings(INPUT));
 
     expect(line).toContain("ring 2");

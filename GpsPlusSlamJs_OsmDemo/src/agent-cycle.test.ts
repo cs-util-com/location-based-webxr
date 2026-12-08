@@ -9,8 +9,8 @@
  * - The reply is a worker round trip, so there is a real wait to cover.
  * - **"No route" is the SLOWEST answer, not the fastest.** The search has to
  *   exhaust its frontier before it can know, which is exactly what every
- *   mis-click across a wall does. So this state needs a visible indicator most, yet is the
- *   one it is easiest to forget.
+ *   mis-click across a wall does. So this state needs a visible indicator
+ *   most, yet is the one it is easiest to forget.
  * - Silence on "no route" would be indistinguishable from a dead control, which
  *   this demo has already shipped once with a non-interactive tooltip.
  *

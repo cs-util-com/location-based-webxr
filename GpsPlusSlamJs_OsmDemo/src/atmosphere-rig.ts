@@ -37,10 +37,10 @@ import { sunDirection } from "./sun-position.js";
 import { type VeilBlend, veilBlendOf } from "./veil-blend.js";
 
 /**
- * The demo's tone mapping, desktop AND AR (one grade; AR imports it):
- * Khronos PBR Neutral (shared with AR). It replaced ACES Filmic, whose hue shifts
- * and heavy shoulder bent both the twilight sky and the data colours;
- * Neutral keeps hues and is near-linear below its compression knee.
+ * The demo's tone mapping, desktop AND AR (one grade; AR imports it): Khronos
+ * PBR Neutral (shared with AR). It replaced ACES Filmic, whose hue shifts and
+ * heavy shoulder bent both the twilight sky and the data colours; Neutral
+ * keeps hues and is near-linear below its compression knee.
  */
 export const TONE_MAPPING = THREE.NeutralToneMapping;
 
@@ -92,19 +92,19 @@ export const TONE_MAPPING_EXPOSURE = 0.5 / 0.6;
  * brightness, so a brighter backdrop out-shouts the data. −2 kept ≥ 148 %
  * of the bound at every sun the old day reached.
  *
- * −3.15 is the shipped pick from the light dialog, shipped with
- * {@link NATURAL_LIGHT_ADAPTATION}, {@link BUILDING_SKY_LIGHT} and
- * {@link NOON_SURFACE_GAIN}; the four were measured together at every sun
- * point (lowest margin 6.08, the 3.6° morning 17.6 against its lit-city floor
- * of 16.8).
+ * −3.15 is the shipped pick from the light dialog, together with {@link
+ * NATURAL_LIGHT_ADAPTATION}, {@link BUILDING_SKY_LIGHT} and {@link
+ * NOON_SURFACE_GAIN}; the four were measured together at every sun point
+ * (lowest margin 6.08, the 3.6° morning 17.6 against its lit-city floor of
+ * 16.8).
  */
 export const NATURAL_LIGHT_COMPENSATION_EV = -3.15;
 
 /**
  * OsmDemo's auto-exposure adaptation (the framework's default is 0.75). It
- * acts almost only below the reference light, so it sets how dark dawn,
- * dusk and twilight get and barely moves noon. 0.83 lifts the 3.6° morning
- * over its lit-city floor with 0.8 to spare (0.82 passed by 0.3, inside the
+ * acts almost only below the reference light, so it sets how dark dawn, dusk
+ * and twilight get and barely moves noon. 0.83 lifts the 3.6° morning over
+ * its lit-city floor with 0.8 to spare (0.82 passed by 0.3, inside the
  * run-to-run drift).
  */
 export const NATURAL_LIGHT_ADAPTATION = 0.83;
@@ -169,21 +169,20 @@ export const HAZE_RIM_INNER_RATIO = 0.6;
 
 /**
  * The sky's cloud cover, 0…1 (the share of the sky clouded): the look-dev
- * page's golden-hour preset. The heat-ramp margin and the lit-city floor
- * are measured with clouds on.
+ * page's golden-hour preset. The heat-ramp margin and the lit-city floor are
+ * measured with clouds on.
  */
 export const CLOUD_COVER = 0.25;
 
 /**
- * The noon brightening: the colour factor of the
- * building and road materials, 1 up to `fromDeg` of sun, rising linearly to
- * `max` at `fullDeg` and constant above. Those surfaces are nearly grey, so
- * the lift adds brightness without the colour that competes with the heat
- * grid: measured at the June noon, the DEC-R4-5 margin stays 5.50 at ×1.6
- * while lit surfaces go 48 → 70; an exposure lift to the same brightness
- * broke the bound. ×1.45 was the approved look's noon brightness (≈ 65)
- * under −2.75 EV; ×1.8 from 18° to 40° keeps it (64.4) under the owner's
- * darker −3.15 (DEC-LIGHT-9).
+ * The noon brightening: the colour factor of the building and road materials,
+ * 1 up to `fromDeg` of sun, rising linearly to `max` at `fullDeg` and
+ * constant above. Those surfaces are nearly grey, so the lift adds brightness
+ * without the colour that competes with the heat grid: measured at the June
+ * noon, the heat-ramp margin stays 5.50 at ×1.6 while lit surfaces go
+ * 48 → 70; an exposure lift to the same brightness broke the bound. ×1.45 was
+ * the approved look's noon brightness (≈ 65) under −2.75 EV; ×1.8 from 18° to
+ * 40° keeps it (64.4) under the darker −3.15 EV.
  */
 export const NOON_SURFACE_GAIN = {
   max: 1.8,
@@ -485,12 +484,11 @@ export class AtmosphereRig {
   }
 
   /**
-   * The exposure the light dialog tunes: the EV on top
-   * of the auto-exposure and its adaptation. Re-derives every COPY of the
-   * sky's exposure (the sun light, the fog colour, the haze), which a change
-   * on the sky alone would leave stale until the sun moved. On
-   * the fallback it re-derives the fallback's lights. Validated before any
-   * change.
+   * The exposure the light dialog tunes: the EV on top of the auto-exposure
+   * and its adaptation. Re-derives every COPY of the sky's exposure (the sun
+   * light, the fog colour, the haze), which a change on the sky alone would
+   * leave stale until the sun moved. On the fallback it re-derives the
+   * fallback's lights. Validated before any change.
    *
    * @throws RangeError for a non-finite EV or an adaptation outside [0, 1].
    */

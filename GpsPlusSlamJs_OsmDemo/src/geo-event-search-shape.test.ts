@@ -83,9 +83,10 @@ function gradedSource(): OsmDataSource {
     // The peak — 111 m N-S by 70 m E-W, 395 m north-east of the user.
     //
     // CORRECTED 2026-08-11: this said "~330 m", which is the LATITUDE offset
-    // alone. 0.003 deg of longitude adds a further 210 m at this latitude, so the
-    // separation is 395 m by this file's own `metresBetween`. The peak is further
-    // from the user than earlier comments quoting this number assumed.
+    // alone. 0.003 deg of longitude adds a further 210 m at this latitude, so
+    // the separation is 395 m by this file's own `metresBetween`. The peak is
+    // further from the user than earlier comments quoting this number
+    // assumed.
     square(2, { lat: AT.lat + 0.003, lng: AT.lng + 0.003 }, 0.0005, {
       historic: "castle",
     }),

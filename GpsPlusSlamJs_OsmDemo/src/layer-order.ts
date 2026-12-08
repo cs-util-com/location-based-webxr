@@ -70,8 +70,8 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
   furniture: 0,
   poi: 0,
   // The land-use tint is drawn INSIDE the ground's own shader (even though
-  // its switch sits in the layer list), so there is no second
-  // surface to separate from it.
+  // its switch sits in the layer list), so there is no second surface to
+  // separate from it.
   tint: 0,
   // `underground` is BELOW the ground rather than on it, so it has no place
   // on the lift ladder: it is drawn at the features' own depth, and lifting

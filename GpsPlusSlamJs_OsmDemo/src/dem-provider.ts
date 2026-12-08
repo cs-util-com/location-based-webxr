@@ -82,8 +82,8 @@ export const FAST_DEM_SOURCE_ID = "aws-open-data";
  *
  * BOTH sources, unconditionally: the fallback can serve any tile the primary
  * lacks, and attribution keyed to "which source actually answered this
- * session" would be a claim nothing here can verify (see `DEM_SOURCE_ID`).
- * A constant rather than the composed provider's own `attribution` field,
+ * session" would be a claim nothing here can verify (see `DEM_SOURCE_ID`). A
+ * constant rather than the composed provider's own `attribution` field,
  * because `TerrariumProvider` hardcodes the AWS credit whatever `urlTemplate`
  * it is given - the sidecar notes that gap for the library.
  */
@@ -186,9 +186,9 @@ export const PUBLISH_DEADLINE_MS = 12_000;
  * The two arms' tile URLs, the preferred (Mapterhorn) and the fast (AWS).
  *
  * Named here, and used by {@link createDemProvider} itself, because the
- * arrival prefetch warms the
- * cache with exactly these URLs: the cache key IS the URL, so a template
- * that drifted between the two would warm entries nobody reads.
+ * arrival prefetch warms the cache with exactly these URLs: the cache key IS
+ * the URL, so a template that drifted between the two would warm entries
+ * nobody reads.
  */
 export const DEM_URL_TEMPLATES = {
   preferred: MAPTERHORN_URL_TEMPLATE,

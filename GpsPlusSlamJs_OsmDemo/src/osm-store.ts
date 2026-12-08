@@ -82,10 +82,10 @@ export interface DemoRootState {
    */
   readonly cityShadows: ShadowChoice;
   /**
-   * The chosen colour scheme. The demo's own reducer rather than a field of the framework's
-   * `osmView` slice: the framework is published and has no business naming
-   * this demo's looks, and a field there would pull every framework
-   * dependant into this change.
+   * The chosen colour scheme. The demo's own reducer rather than a field of
+   * the framework's `osmView` slice: the framework is published and has no
+   * business naming this demo's looks, and a field there would pull every
+   * framework dependant into this change.
    */
   readonly colourScheme: LookChoice;
   /**

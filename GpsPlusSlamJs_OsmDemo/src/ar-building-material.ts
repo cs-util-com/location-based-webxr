@@ -25,21 +25,22 @@
  * to near-invisible. The variant was judged against a procedural backdrop.
  *
  * ⚠️ **THIS MATERIAL IS NOT GRADED LIKE THE REST OF THE AR SCENE, and that is
- * a fact rather than a preference** (PR #313 review). `ar-scene-environment.ts`
- * sets `renderer.toneMapping = AR_TONE_MAPPING` and an exposure, but three.js
- * applies tone mapping and the linear→sRGB encode to a `ShaderMaterial` only if
- * the fragment source *contains* `#include <tonemapping_fragment>` and
- * `#include <colorspace_fragment>` — it SUBSTITUTES those chunks, it never
- * injects them. Neither appears here (nor anywhere in this package), so
- * `gl_FragColor` is written raw. Two consequences: the tint is built with
- * `setHSL(..., THREE.SRGBColorSpace)`, which converts into Linear-sRGB, and
- * writing that straight to an sRGB target renders it darker and less saturated
- * than the HSL picked in the lab; and the shell is the one thing in the scene
- * not passing through the demo's tone mapping (Khronos Neutral; ACES before). Whether that is the
- * approved look — the
- * lab may itself have been ungraded — is an open question, filed as
- * `docs/2026-08-17-2220-ar-shell-colour-pipeline-followup.md`. Stated here so
- * the file stops reading as if it lived under the same grade as its neighbours.
+ * a fact rather than a preference.** `ar-scene-environment.ts` sets
+ * `renderer.toneMapping = AR_TONE_MAPPING` and an exposure, but three.js
+ * applies tone mapping and the linear→sRGB encode
+ * to a `ShaderMaterial` only if the fragment source *contains* `#include
+ * <tonemapping_fragment>` and `#include <colorspace_fragment>` — it
+ * SUBSTITUTES those chunks, it never injects them. Neither appears here (nor
+ * anywhere in this package), so `gl_FragColor` is written raw. Two
+ * consequences: the tint is built with `setHSL(..., THREE.SRGBColorSpace)`,
+ * which converts into Linear-sRGB, and writing that straight to an sRGB
+ * target renders it darker and less saturated than the HSL picked in the lab;
+ * and the shell is the one thing in the scene not passing through the demo's
+ * tone mapping (Khronos Neutral; ACES before). Whether that is the approved
+ * look — the lab may itself have been ungraded — is an open question, filed
+ * as `docs/2026-08-17-2220-ar-shell-colour-pipeline-followup.md`. Stated here
+ * so the file stops reading as if it lived under the same grade as its
+ * neighbours.
  *
  * @see ar-building-material.ts.md
  */

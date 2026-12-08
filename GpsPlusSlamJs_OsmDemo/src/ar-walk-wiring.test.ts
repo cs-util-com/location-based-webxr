@@ -82,8 +82,8 @@ describe("AR walking is wired into main.ts", () => {
   });
 
   it("drives BOTH loadTerrain and refresh from one position, and settles on both", () => {
-    // The mechanism is not obvious: the worker joins terrain and mesh
-    // on EXACT lat/lng equality. Gating only `refresh` while `loadTerrain` runs
+    // The mechanism is not obvious: the worker joins terrain and mesh on
+    // EXACT lat/lng equality. Gating only `refresh` while `loadTerrain` runs
     // ungated on a newer fix leaves `needsTerrainFor` permanently true, and
     // every build waits out the full 15 s terrain timeout before drawing on
     // whatever field it happens to hold.
@@ -104,8 +104,8 @@ describe("AR walking is wired into main.ts", () => {
     // `update` handler; the `terrain` handler only replaces the field and
     // settles the gate. So `reloadTerrainForMode()` on entry moved the ground
     // plane — which AR does not even draw — and left every building at the
-    // window-centre datum, leaving a ~98 m vertical error wearing
-    // a fusion bug's clothes.
+    // window-centre datum, leaving a ~98 m vertical error wearing a fusion
+    // bug's clothes.
     //
     // Without this the datum would first apply after 100 m of walking, and
     // never at all for a user who stands still.
@@ -208,10 +208,10 @@ describe("AR measurement is wired into main.ts", () => {
 
 describe("the desktop renderer's AR lifecycle is wired into main.ts", () => {
   it("suspends the desktop view on entry and resumes it on every exit", () => {
-    // HIDDEN BUT RESIDENT. Suspending without resuming leaves the map
-    // pane blank after a session with no error to explain it; resuming without
-    // suspending leaves a second GL context repainting a 2.8 km city behind an
-    // AR view nobody can see it through.
+    // HIDDEN BUT RESIDENT. Suspending without resuming leaves the map pane
+    // blank after a session with no error to explain it; resuming without
+    // suspending leaves a second GL context repainting a 2.8 km city behind
+    // an AR view nobody can see it through.
     //
     // The pairing is asserted by LOCATION, not just by presence: `startWalking`
     // and `stopWalking` are the two functions both AR exits already go through,

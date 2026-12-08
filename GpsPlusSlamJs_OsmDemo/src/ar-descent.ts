@@ -128,10 +128,10 @@ export function descentOffsetM(input: DescentInput): number {
 /**
  * Whether the descent has finished.
  *
- * **A visible end-state signal**: a descent that stalls
- * is otherwise indistinguishable from the recorded "flying roughly 50 m above
- * the OSM buildings" datum bug, and that ambiguity is what would make a field
- * report unactionable. A caller uses this to say so on screen.
+ * **A visible end-state signal**: a descent that stalls is otherwise
+ * indistinguishable from the recorded "flying roughly 50 m above the OSM
+ * buildings" datum bug, and that ambiguity is what would make a field report
+ * unactionable. A caller uses this to say so on screen.
  */
 export function descentComplete(input: DescentInput): boolean {
   return descentOffsetM(input) === 0;

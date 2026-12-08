@@ -1,9 +1,9 @@
 /**
  * The affordance grid's look presets.
  *
- * WHY THESE TESTS MATTER. The presets are a structured
- * experiment rather than a feature — so the properties worth pinning are the
- * ones that keep the experiment honest rather than any particular look:
+ * WHY THESE TESTS MATTER. The presets are a structured experiment rather than
+ * a feature — so the properties worth pinning are the ones that keep the
+ * experiment honest rather than any particular look:
  *
  * - **Every preset states every axis.** A preset that omitted one would inherit
  *   whatever the previous look happened to leave behind, which makes two runs of
@@ -80,8 +80,8 @@ describe("the preset table", () => {
 
   it("keeps the default the shipped look, not an experiment", () => {
     // The losing branches stay alive until the wider heat radius lands,
-    // because two axes are premised on it. Until then the
-    // default must stay the shipped look.
+    // because two axes are premised on it. Until then the default must stay
+    // the shipped look.
     const shipped = cellPreset(DEFAULT_CELL_PRESET);
     expect(shipped.opacity).toBe(0.8);
     expect(shipped.extrude).toBe(false);

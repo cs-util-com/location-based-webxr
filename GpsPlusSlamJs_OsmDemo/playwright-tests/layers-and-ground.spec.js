@@ -442,11 +442,12 @@ test.describe("the layer toggles", () => {
       }
 
       // NO GEOMETRY LEFT, measured as hard edges rather than as colours - see
-      // `countNonSkyPixels`, which avoids matching fixed colours because the sky is no
-      // longer two hard-coded colours. A colour heuristic ("is it
+      // `countNonSkyPixels`, which avoids matching fixed colours because the
+      // sky is no longer two hard-coded colours. A colour heuristic ("is it
       // blue-dominant?") reads as sufficient here and is not: it also
-      // classifies the building material as sky, so it would pass over a scene
-      // full of geometry. An edge count never asks what colour anything is.
+      // classifies the building material as sky, so it would pass over a
+      // scene full of geometry. An edge count never asks what colour anything
+      // is.
       //
       // The bound is small but not zero: a scattering sky carries a sun disc and
       // a tone-mapped gradient can step by a level here and there. A city fills

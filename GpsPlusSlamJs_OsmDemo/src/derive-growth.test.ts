@@ -1,11 +1,12 @@
 /**
  * Does stage 5 - derive - grow without bound as the user walks?
  *
- * WHY THIS TEST EXISTS. If `scoresByCell` and therefore `deriveMs` grew across
- * a long session, derive cost would climb without bound. The derive path is
- * pure JS over data a stub source can produce, `deriveMs` is already a
- * snapshot field, and `pipeline-timings.test.ts` already drives a
- * `DemoPipeline` headlessly. **It needs a loop, not a walk.** This is that loop.
+ * WHY THIS TEST EXISTS. If `scoresByCell` and therefore `deriveMs` grew
+ * across a long session, derive cost would climb without bound. The derive
+ * path is pure JS over data a stub source can produce, `deriveMs` is already
+ * a snapshot field, and `pipeline-timings.test.ts` already drives a
+ * `DemoPipeline` headlessly. **It needs a loop, not a walk.** This is that
+ * loop.
  *
  * ## The answer
  *

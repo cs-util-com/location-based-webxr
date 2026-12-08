@@ -94,8 +94,8 @@ function heightOf(mesh: THREE.InstancedMesh, index: number): number {
 
 describe("POI instance transforms carry the jitter", () => {
   it("applies the marker's yaw to its instance matrix", () => {
-    // Before this, `makeTranslation` was used, so every
-    // bench in the city faced identical north however the placement varied.
+    // Before this, `makeTranslation` was used, so every bench in the city
+    // faced identical north however the placement varied.
     const meshes = meshWith([
       marker({ kind: "amenity=bench", rotationY: Math.PI / 2 }),
     ]);
