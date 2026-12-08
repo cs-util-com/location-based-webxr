@@ -974,13 +974,23 @@ export function wireCreatorDraft(deps: {
         let ok = true;
         for (const key of await from.keys()) {
           if (key === META_KEY) continue;
-          const data = key.startsWith(photoKey(""))
-            ? await from.getBlob(key).catch(() => undefined)
-            : await from.getText(key).catch(() => undefined);
+          let data: string | Blob | undefined;
+          try {
+            data = key.startsWith(photoKey(""))
+              ? await from.getBlob(key)
+              : await from.getText(key);
+          } catch {
+            data = undefined;
+          }
           // Listed but unreadable: not copied (the old namespace has it).
-          const landed =
-            data !== undefined &&
-            (await opened.put(key, data).catch(() => false));
+          let landed = false;
+          if (data !== undefined) {
+            try {
+              landed = await opened.put(key, data);
+            } catch {
+              landed = false;
+            }
+          }
           if (key === SETTINGS_KEY && !landed && open === presentEpoch) {
             settingsUnsaved = true;
           }

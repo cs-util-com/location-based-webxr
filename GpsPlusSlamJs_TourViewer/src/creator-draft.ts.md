@@ -57,7 +57,11 @@ Split out of `creator-setup.ts` unchanged.
     hands it to `ctx.tourDocument.follow`, so `followDocument` writes the
     record again at the next edit. Kept in the draft, not the store: it
     says whether an imperative storage write landed, which no view shows
-    and no action changes.
+    and no action changes. Tests in `creator-draft-follow.test.ts`:
+    "is set when follow fails to copy the settings record to the new key",
+    "is set when reading the settings record rejects during follow",
+    "is set when writing the settings record rejects during follow", and
+    "a failed settings copy in follow after a close and reopen does not set the new open's flag".
   - `finished(ids, written)` - `creator-finish.ts` after a Finish wrote
     these objects: their versions in `written` are this device's own work.
     The ids (all of this load's Finishes) are kept for `uploaded`.
