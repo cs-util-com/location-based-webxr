@@ -637,6 +637,10 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
       - Subscribe to store updates: `store.subscribe(() => { ... })`
       - When alignment matrix changes, spheres automatically align (they're in GPS world space)
       - When user marks new ref point in current session, add red sphere immediately
+    - <a id="where-a-reference-point-is-shown"></a>**Where a reference point is shown** (the sphere, the live map dot and the summary map dot, one rule for all three, `src/state/ref-point-display.ts`):
+      - A live mark (one with the raw AR pose it was marked at) is shown at the current alignment times that pose, corrected by the library's revisit drift correction for the time the pose was read (with "revisit alignment" off, the raw pose). So it stays on the marked spot while the alignment and the drift correction change, like the AR content. The recording keeps the fused place taken at the mark unchanged.
+      - An imported point, a mark without a pose, a mark from before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset) and every point while there is no alignment stay at their recorded place.
+      - The place is derived from the store on read, so a replay shows it where the live session did: the recorded corrections and alignment come back with the actions.
     - **Purpose of visualization:**
       1. **Live Tracking Feedback:** Shows the user how well the current alignment matches prior sessions. If green spheres (prior ref points) appear in the expected physical locations, the alignment is good.
       2. **Memory Aid:** Reminds the user where reference points were created in earlier runs so they can navigate back and mark them again.
@@ -783,19 +787,19 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
-- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. It runs only in the live AR session; a replay does not re-place anything yet. It needs `gps-plus-slam-js` 1.27.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. The worker runs only in the live AR session, so a replay computes no new correction and re-places no frame tiles, markers or QR objects; the reference points' place is derived from the store and is the same in a replay (see [Where a reference point is shown](#where-a-reference-point-is-shown)). It needs `gps-plus-slam-js` 1.29.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
   1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
   2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
   3. Open `http://localhost:5173` in Chrome on the phone.
   4. In Settings:
      - keep "Capture images during recording" on;
-     - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the frame tiles are what the correction re-places, so with them off nothing visibly moves;
+     - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them;
      - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
      - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
      - optionally tick "Performance stats (FPS / ms / MB)" under "Show during recording": with the correction on, the panels get a line "revisit: switch G, jump J m", the latest stored correction's number and how far it moved the camera;
      - tick "Correct drift on revisits" and save.
   5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).
-  6. Mark a reference point on the first lap, then walk a loop that comes back to its start. Watch what was placed on the first lap: when you come back, the frame tiles, the cyan fused GPS markers, the QR debug cube and the reference point's sphere and map dot move back onto their place together, and the stats line counts the switch up. Objects placed after the correction's last node stay where they are. A reference point marked before an odometry reset (a new segment or an origin reset) stays at the place recorded with it.
+  6. Mark a reference point on the first lap, then walk a loop that comes back to its start. Watch what was placed on the first lap: when you come back, the frame tiles, the cyan fused GPS markers and the QR debug cube move back onto their place, and the stats line counts the switch up; with "revisit alignment" on (the default) the reference point's sphere and map dot move with them. Objects placed after the correction's last node stay where they are. A reference point marked before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset; a new revisit segment is not one) stays at the place recorded with it.
   7. After the session, and before the next Enter AR (which starts a new log, or none with the setting off), open the HUD menu (the dots in the status pill) and tap "Copy revisit correction log"; the entry shows once a session wrote a log. The log has one line per check (stage times, lag, counts), switch, reset and skipped capture, and ends with a stats line (posted, throttled, captures with and without depth, skips by reason). The check records are also in the recording's zip as `diagnostics/note` actions of kind `revisit-check`. The session log (Copy log) gets the switch, reset, skip, not stored and stop lines too, not the check lines.
   8. To judge a session from its zip, read its `diagnostics/note` actions:
      - `revisit-config` at the start says whether the worker started (`started`), why not (`reason`) and the tuning it ran with (`tuning`, one JSON string);
@@ -1047,7 +1051,7 @@ arWorldGroup.add(refPointSphere); // ❌ Wrong parent
 scene.add(refPointSphere); // GPS-anchored, not AR-anchored
 ```
 
-**Why:** Reference points are GPS locations that should remain fixed in the world. If added to `arWorldGroup`, they'll move when the alignment matrix changes.
+**Why:** Reference points are GPS locations that should remain fixed in the world. If added to `arWorldGroup`, they'll move when the alignment matrix changes. Where a live mark is shown is derived from the store instead (see [Where a reference point is shown](#where-a-reference-point-is-shown)).
 
 ---
 

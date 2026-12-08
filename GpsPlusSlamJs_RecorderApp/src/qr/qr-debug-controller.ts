@@ -150,6 +150,13 @@ export function createQrDebugController(
   const deriver = deps.deriver ?? createIncrementalQrPlacement(deriveDeps);
 
   const views = new Map<string, QrDebugView>();
+  /**
+   * The placement each view last drew. The deriver hands back the same
+   * object while nothing new was folded, and it is not drawn again: a
+   * rewrite restores the raw pose and re-dates it, which would undo a drift
+   * correction frozen onto the objects by a frame move since.
+   */
+  const drawn = new Map<string, unknown>();
   let lastSample: DepthSample | null = null;
   /** Newest reported detection timestamp per marker — the once-per-detection gate. */
   const lastReported = new Map<string, number>();
@@ -197,6 +204,7 @@ export function createQrDebugController(
       if (!(text in markers)) {
         views.get(text)!.dispose();
         views.delete(text);
+        drawn.delete(text);
         deriver.reset(text);
         observationCache.delete(text);
       }
@@ -227,7 +235,10 @@ export function createQrDebugController(
       if (!view) {
         view = createView(parent);
         views.set(text, view);
+      } else if (drawn.get(text) === placement) {
+        continue;
       }
+      drawn.set(text, placement);
       // The pose is solved from the newest observation, so its capture time
       // dates the pose (the correction re-dates the rewritten objects).
       view.update(placement.pose, placement.sizeM, newest);
@@ -239,6 +250,7 @@ export function createQrDebugController(
     dispose(): void {
       for (const view of views.values()) view.dispose();
       views.clear();
+      drawn.clear();
       observationCache.clear();
       lastReported.clear();
       resolver.reset();

@@ -3,7 +3,13 @@
  * corrected AR pose for a live mark, its recorded GPS place otherwise.
  */
 import { describe, expect, it } from 'vitest';
-import { originReset, setZeroPos } from 'gps-plus-slam-app-framework/state';
+import {
+  buildRecordGpsEventPayload,
+  originReset,
+  recordGpsEvent,
+  selectOdometryPositions,
+  setZeroPos,
+} from 'gps-plus-slam-app-framework/state';
 import { webxrToNUE } from 'gps-plus-slam-app-framework/core';
 import { fusedGpsFromOdom } from 'gps-plus-slam-app-framework/utils/fused-path';
 import { selectRevisitCorrectionInRawFrameAt } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
@@ -174,6 +180,91 @@ describe('ref point display place', () => {
     expect(shown[1]!.gpsPoint).not.toEqual(SNAPSHOT);
   });
 
+  // Why: a live mark carries the frame its pose was read in (before the
+  // name picker). Dispatched after a frame move, it must still show at its
+  // snapshot: the new frame's alignment does not hold for its pose.
+  it('shows a mark carrying an earlier frame than the current one at its snapshot', () => {
+    const store = liveStore();
+    store.dispatch(originReset(null));
+    store.dispatch(mark({ frame: 0 }));
+    const shown = createRefPointDisplaySelector()(aligned(store.getState()));
+    expect(store.getState().refPoints.entries[0]!.frame).toBe(0);
+    expect(shown[0]!.gpsPoint).toEqual(SNAPSHOT);
+  });
+
+  // Why: a mark recorded before `capturedAt` existed has only its save
+  // time, taken after the name picker closed; correcting the pose by that
+  // time could map it by a later part of the path. It is placed by its raw
+  // pose instead, still at the current alignment.
+  it('places a mark without its pose time by the raw pose', () => {
+    const store = liveStore();
+    store.dispatch(mark({ capturedAt: undefined, timestamp: 15_000 }));
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    const shown = createRefPointDisplaySelector()(aligned(store.getState()));
+    const want = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    expect(shown[0]!.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    expect(shown[0]!.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
+  });
+
+  // Why: an oracle that shares no code with the placement. The library
+  // corrects the recorded odometry path itself (`getCorrectedOdometryPositions`,
+  // what the alignment is solved on and the fused path is drawn from); a
+  // mark made with the pose and time of a recorded GPS pair must sit where
+  // the alignment puts that pair's corrected position, on the fused path.
+  it('a mark at a recorded pair sits on the corrected odometry path', () => {
+    const store = liveStore();
+    const poses: Vector3[] = [
+      [0, 0, 0],
+      [0.4, 0.1, -3],
+      [1.1, 0.2, -6.5],
+      [2, 0.2, -9],
+    ];
+    poses.forEach((p, i) => {
+      store.dispatch(
+        recordGpsEvent(
+          buildRecordGpsEventPayload(
+            {
+              lat: 47.5 + i * 1e-5,
+              lon: 8.7,
+              altitude: null,
+              accuracy: 5,
+              altitudeAccuracy: null,
+              heading: null,
+              speed: null,
+              timestamp: 10_000 * (i + 1) + 300,
+            },
+            {
+              position: { x: p[0], y: p[1], z: p[2] },
+              orientation: { x: 0, y: 0, z: 0, w: 1 },
+              capturedAt: 10_000 * (i + 1),
+            },
+            null
+          )
+        )
+      );
+    });
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    // The pair at 15 s lies between two nodes, the one at 20 s on one.
+    const i = 1;
+    store.dispatch(mark({ capturedAt: 20_000, position: poses[i]! }));
+    const state = aligned(store.getState());
+    const path = selectOdometryPositions(state);
+    expect(path).not.toBe(state.gpsData!.gpsEvents.odometryPositions);
+    const want = fusedGpsFromOdom(ALIGNMENT, path[i]!, ZERO);
+    const shown = createRefPointDisplaySelector()(state)[0]!;
+    expect(shown.gpsPoint?.latitude).toBeCloseTo(want.lat, 8);
+    expect(shown.gpsPoint?.longitude).toBeCloseTo(want.lon, 8);
+    // And off the raw pose, so the check is not vacuous.
+    const raw = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(poses[i]!), ZERO);
+    expect(Math.abs(shown.gpsPoint!.latitude - raw.lat)).toBeGreaterThan(1e-6);
+  });
+
   // Why: the views re-render when the array changes, and the store fires
   // on every recorded pose; an unrelated dispatch must give the same array.
   it('gives the same array while nothing it reads changed', () => {
@@ -187,6 +278,65 @@ describe('ref point display place', () => {
     const shown = select(state);
     expect(shown).not.toBe(first);
     expect(select(state)).toBe(shown);
+  });
+
+  // Why: a replayed mark is read verbatim from the recording, and the map
+  // hands the shown place to Leaflet, which throws on NaN out of the store
+  // notification (and Stop reads the same place before it writes the zip).
+  // A pose or time that is not finite, or a place that comes out not
+  // finite, must show the entry as recorded.
+  it('shows an entry as recorded when its pose, time or place is not finite', () => {
+    const store = liveStore();
+    store.dispatch(mark({ id: 'nan-pose', position: [Number.NaN, 0, 0] }));
+    store.dispatch(
+      mark({ id: 'short', position: [1, 2] as unknown as Vector3 })
+    );
+    store.dispatch(mark({ id: 'inf-time', capturedAt: Infinity }));
+    store.dispatch(mark({ id: 'good' }));
+    const state = aligned(store.getState());
+    const shown = createRefPointDisplaySelector()(state);
+    expect(shown.slice(0, 3).map((e) => e.gpsPoint)).toEqual([
+      SNAPSHOT,
+      SNAPSHOT,
+      SNAPSHOT,
+    ]);
+    expect(shown[3]!.gpsPoint).not.toEqual(SNAPSHOT);
+
+    const broken = {
+      ...state,
+      gpsData: {
+        ...state.gpsData!,
+        gpsEvents: {
+          ...state.gpsData!.gpsEvents,
+          alignmentMatrix: ALIGNMENT.map(
+            () => Number.NaN
+          ) as unknown as Matrix4,
+        },
+      },
+    };
+    const none = createRefPointDisplaySelector()(broken);
+    expect(none).toBe(broken.refPoints.entries);
+  });
+
+  // Why: one entry that cannot be placed must not take the others, or the
+  // store notification that read them, down with it.
+  it('shows an entry that throws while placed as recorded, the others moved', () => {
+    const store = liveStore();
+    store.dispatch(mark({ id: 'good' }));
+    const state = aligned(store.getState());
+    const good = state.refPoints.entries[0]!;
+    const throwing = Object.defineProperty({ ...good, id: 'bad' }, 'position', {
+      get() {
+        throw new Error('bad pose');
+      },
+    });
+    const withBad = {
+      ...state,
+      refPoints: { ...state.refPoints, entries: [throwing, good] },
+    };
+    const shown = createRefPointDisplaySelector()(withBad);
+    expect(shown[0]).toBe(throwing);
+    expect(shown[1]!.gpsPoint).not.toEqual(SNAPSHOT);
   });
 
   // Why: reference points are ground truth to check the alignment against;

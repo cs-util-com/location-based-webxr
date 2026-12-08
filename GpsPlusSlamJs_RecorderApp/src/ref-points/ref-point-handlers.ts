@@ -171,6 +171,7 @@ export function createRefPointHandlers(
     gpsPoint: GpsPoint,
     timestamp: number,
     capturedAt: number,
+    frame: number,
     fusedGpsPoint:
       { latitude: number; longitude: number; altitude?: number } | undefined
   ): void {
@@ -208,6 +209,7 @@ export function createRefPointHandlers(
         id: refPointId,
         timestamp,
         capturedAt,
+        frame,
         name: refPointName,
         rawGpsPoint,
         position: odomPosition,
@@ -278,6 +280,9 @@ export function createRefPointHandlers(
       // When the pose was read: the XR frame's time, else now, before the
       // picker below is awaited. A drift correction places the point by it.
       const capturedAt = arPose.capturedAt ?? Date.now();
+      // The odometry frame the pose belongs to, read with it: a frame move
+      // while the picker is open must not stamp the pose with the new frame.
+      const frame = deps.getStore().getState().refPoints.frameMoves ?? 0;
 
       // Compute H3 index for the current GPS position
       const currentH3 = gpsToH3(lastGpsPoint.latitude, lastGpsPoint.longitude);
@@ -388,6 +393,7 @@ export function createRefPointHandlers(
           lastGpsPoint,
           timestamp,
           capturedAt,
+          frame,
           fusedGpsPoint
         );
       } else {

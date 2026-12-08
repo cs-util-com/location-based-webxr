@@ -41,6 +41,12 @@ maintainer's re-test goal, visualised).
   marker (O(1)/detection) and memoizes when nothing new arrived — NOT
   `selectDerivedQrPlacement` (O(history) per store action), which ramped the
   recorder framerate down on device. See open topic D.
+- **Drawn once per placement:** a view is updated only when the deriver
+  hands out a new placement (it returns the same object while nothing new
+  was folded). A redraw rewrites the raw pose and hands the objects to the
+  placement hook again; after a frame move the revisit correction has
+  frozen the corrected objects and holds no correction, so a redraw of the
+  same placement would put them back on their uncorrected pose.
 - **No self-subscription:** the controller never subscribes; `main.ts` calls
   `update()` from its existing store subscription (live) and replay drives the
   same store, so one wiring covers both.
@@ -54,6 +60,7 @@ maintainer's re-test goal, visualised).
   injected (covered by the framework tests).
 
 - The capture time handed to `view.update` is the newest observation's, and the default view reports its placed objects through `onObjectPlaced`.
+- A placement that did not change is not drawn again; a new one is.
 
 ## Related
 

@@ -136,8 +136,10 @@ export interface WireQrRecordingOptions {
    */
   onQrStateChanged?: () => void;
   /**
-   * The AR-space correction's placement hook for the debug axis and cube
-   * (see `ar/wire-ar-space-correction.ts`); omitted when it is off.
+   * The placement hook for the debug axis and cube: the revisit
+   * correction's when it is on (it hands every write on to the AR-space
+   * correction), else the AR-space correction's (see
+   * `ar/wire-ar-scene.ts`); omitted when both are off.
    */
   onDebugObjectPlaced?: (object: Object3D, capturedAt: number) => void;
   /** Each camera capture's cost (blit, readback, copy), for the perf samples. */

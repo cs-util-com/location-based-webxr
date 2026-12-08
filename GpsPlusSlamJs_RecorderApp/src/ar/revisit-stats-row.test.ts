@@ -64,11 +64,43 @@ describe('revisit stats row', () => {
   });
 
   // Why: the text is the field reading; it must say plainly when no
-  // correction has switched in yet.
-  it('formats a missing correction with dashes', () => {
+  // correction has switched in yet, and a correction read back from a
+  // recording without its jump must not throw out of the notification.
+  it('formats a missing correction or jump with dashes', () => {
     expect(revisitStatsRowText(null)).toBe('revisit: switch -, jump - m');
     expect(revisitStatsRowText({ generation: 4, jumpM: 0.005 })).toBe(
       'revisit: switch 4, jump 0.01 m'
     );
+    expect(
+      revisitStatsRowText({ generation: 5 } as unknown as {
+        generation: number;
+        jumpM: number;
+      })
+    ).toBe('revisit: switch 5, jump - m');
+  });
+
+  // Why: the row is instrumentation; a failing read must leave the line
+  // out, never throw out of Enter AR or out of the dispatch that stored a
+  // correction.
+  it('never throws out of the wiring or a notification', () => {
+    let fail = true;
+    const listeners: (() => void)[] = [];
+    const store = {
+      getState: () => {
+        if (fail) throw new Error('not readable');
+        return { gpsData: null } as never;
+      },
+      subscribe: (fn: () => void) => {
+        listeners.push(fn);
+        return () => {};
+      },
+    };
+    const setLine = vi.fn<(text: string | null) => void>();
+    expect(() => wireRevisitStatsRow(store, { setLine })).not.toThrow();
+    expect(setLine).toHaveBeenLastCalledWith(null);
+    expect(() => listeners.forEach((fn) => fn())).not.toThrow();
+    fail = false;
+    listeners.forEach((fn) => fn());
+    expect(setLine).toHaveBeenLastCalledWith('revisit: switch -, jump - m');
   });
 });

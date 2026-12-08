@@ -11,7 +11,8 @@ frame time its re-placement costs.
 ## Public API
 
 - `revisitStatsRowText(correction | null): string`: the row's text;
-  `revisit: switch -, jump - m` when no correction is stored.
+  `revisit: switch -, jump - m` when no correction is stored, and `-` for
+  a jump that is not a finite number.
 - `wireRevisitStatsRow(store, overlay): () => void`: sets the overlay's
   line (`PerfStatsOverlayHandle.setLine`) now and on each change of the
   stored correction; the returned stop unsubscribes and removes the line.
@@ -23,6 +24,9 @@ frame time its re-placement costs.
   worker's messages, so it shows what the app placed by.
 - It writes only when the stored correction changes: the store fires on
   every pose.
+- It never throws, neither from the wiring nor from a store notification
+  (a throw there would stop the other subscribers): a failed read of the
+  stored correction removes the line and warns once.
 - Wired by `wire-ar-scene.ts` only with the stats overlay and the revisit
   correction both on.
 
@@ -38,7 +42,8 @@ stop();
 
 - `revisit-stats-row.test.ts`: the row follows each stored correction,
   ignores unrelated dispatches and clears on stop; the text with and
-  without a correction.
+  without a correction and with a missing jump; a store whose read throws
+  neither breaks the wiring nor a notification.
 - `main.visualization-toggles-wiring.test.ts`: wired only with the revisit
   correction on, stopped on re-enter.
 

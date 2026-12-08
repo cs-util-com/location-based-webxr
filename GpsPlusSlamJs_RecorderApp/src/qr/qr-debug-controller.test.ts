@@ -175,6 +175,38 @@ describe('createQrDebugController', () => {
     expect(views[0]!.capturedAts).toEqual([500, 900, 900]);
   });
 
+  it('does not redraw a placement that did not change', () => {
+    // Why this test matters: the controller runs on every store change, and
+    // a redraw rewrites the raw pose and hands the objects to the placement
+    // hook again. After a frame move the drift correction has frozen the
+    // corrected cube and holds no correction any more, so a redraw of the
+    // same placement would put the cube back on its uncorrected pose. The
+    // deriver returns the same object while nothing new was folded.
+    const views: ReturnType<typeof fakeView>[] = [];
+    let placement: DerivedQrPlacement = { pose, sizeM: 0.2 };
+    let observations = [{ text: 'm', timestamp: 500 }];
+    const controller = createQrDebugController({
+      getState: () => makeState(['m']),
+      getArWorldGroup: () => fakeArGroup,
+      createView: () => {
+        const v = fakeView();
+        views.push(v);
+        return v.view;
+      },
+      selectObservations: () => observations as unknown as RawQrObservation[],
+      deriver: fakeDeriver(() => placement),
+    });
+    controller.update();
+    controller.update();
+    controller.update();
+    expect(views[0]!.capturedAts).toEqual([500]);
+    // A new placement (a new sighting, or depth that made it sizeable) is drawn.
+    observations = [...observations, { text: 'm', timestamp: 900 }];
+    placement = { pose, sizeM: 0.21 };
+    controller.update();
+    expect(views[0]!.capturedAts).toEqual([500, 900]);
+  });
+
   it('the default view reports its rewritten objects through onObjectPlaced', () => {
     // Why this test matters: the live wiring passes no view factory, so the
     // hook must reach the default view, or the QR cube is never corrected.

@@ -45,10 +45,14 @@ collapses the two.
   time of the pose read (`position`, raw WebXR), taken before the picker
   is awaited, so it can be seconds before `timestamp`. `frameMoves` counts
   the odometry frame moves seen so far (the framework's
-  `isOdometryFrameMoveType`: a new segment or an origin reset), and
-  `addRefPointEntry` stamps the count in force on the entry as `frame`.
-  The reducer stamps it, not the action, so a replay of the action log
-  gives the same `frame` and the action format stays as it was. A pose
+  `isOdometryFrameMoveType`: a tracking restart, a loop closure, a
+  relocalization or an origin reset; a new revisit segment is not one).
+  A live mark reads the count with its pose, before the name picker is
+  awaited, and carries it in the action as `frame`, so a frame move while
+  the picker is open leaves the entry on its pose's frame, and a replay
+  reads the frame from the recording. An action without `frame` (a
+  recording from before the field) is stamped with the count at dispatch,
+  the same on every replay. A pose
   whose `frame` differs from `frameMoves` belongs to an odometry frame
   that no longer exists (`ref-point-display.ts`).
 - The slice never feeds the alignment: the library's reducers do not
@@ -59,7 +63,7 @@ collapses the two.
 - [ref-points-slice.test.ts](ref-points-slice.test.ts) — reducer
   cases (`addRefPointEntry`, `setImportedRefPointEntries`,
   `resetRefPoints`), the `frame` stamp counting the frame moves seen
-  before an entry, and action-type namespace assertions.
+  before an entry and the frame an action carries kept, and action-type namespace assertions.
 - [ref-point-display.test.ts](ref-point-display.test.ts): the `frame`
   stamp seen through the display place (a mark before an origin reset
   shows its snapshot).

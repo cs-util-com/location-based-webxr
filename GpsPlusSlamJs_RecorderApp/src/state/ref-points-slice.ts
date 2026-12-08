@@ -72,9 +72,13 @@ export interface RefPointEntry {
   gpsPoint?: RawGpsPoint;
   /**
    * The odometry frame the pose belongs to: the slice's `frameMoves` when
-   * the entry was added. Set by the reducer, never by the action, so a
-   * replay stamps it the same way. A pose from an earlier frame cannot be
-   * placed by the current alignment (`ref-point-display.ts`).
+   * the pose was read. A live mark carries it in the action, read with the
+   * pose before the name picker is awaited, so a frame move while the
+   * picker is open leaves the entry on the pose's frame (and a replay reads
+   * it from the recording). An action without it (a recording from before
+   * the field) is stamped with the count at dispatch. A pose from an
+   * earlier frame cannot be placed by the current alignment
+   * (`ref-point-display.ts`).
    */
   frame?: number;
 }
@@ -108,7 +112,7 @@ const refPointsSlice = createSlice({
       // (not a direct dependency here).
       state.entries.push({
         ...action.payload,
-        frame: state.frameMoves ?? 0,
+        frame: action.payload.frame ?? state.frameMoves ?? 0,
       } as (typeof state.entries)[number]);
     },
     setImportedRefPointEntries(state, action: PayloadAction<RefPointEntry[]>) {

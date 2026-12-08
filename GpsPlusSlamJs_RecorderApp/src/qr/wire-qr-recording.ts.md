@@ -143,4 +143,4 @@ stream so the as-of size join can pair them.)
 
 - `onCaptureTiming?`: passed to `startCameraFrameCapture` in both modes,
   so each capture's blit, readback and copy time reaches the perf samples.
-- `onDebugObjectPlaced?`: forwarded to the debug controller as `onObjectPlaced`, so the QR axis and cube are dated for the AR-space content correction.
+- `onDebugObjectPlaced?`: forwarded to the debug controller as `onObjectPlaced`, so the QR axis and cube are dated for the corrections: `wire-ar-scene.ts` passes the revisit correction's hook when it is on (which hands every write on to the AR-space correction), else the AR-space correction's.

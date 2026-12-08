@@ -63,8 +63,8 @@ describe('refPoints slice — reducer', () => {
 
   // Why: a mark's raw AR pose only means something in the odometry frame it
   // was read in; after a frame move the display must fall back to the
-  // recorded place. The reducer stamps the frame, so a replay of the same
-  // actions stamps the same frames.
+  // recorded place. An action without a frame (a recording from before the
+  // field) is stamped with the count at dispatch, the same on a replay.
   it('addRefPointEntry stamps the count of frame moves seen before it', () => {
     let state = refPointsReducer(undefined, addRefPointEntry(baseEntry));
     state = refPointsReducer(state, { type: 'tracking/originReset' });
@@ -72,6 +72,19 @@ describe('refPoints slice — reducer', () => {
     state = refPointsReducer(state, addRefPointEntry(baseEntry));
     expect(state.frameMoves).toBe(1);
     expect(state.entries.map((e) => e.frame)).toEqual([0, 1]);
+  });
+
+  // Why: a live mark reads its frame with the pose, before the name picker
+  // is awaited; a frame move during the picker must not restamp it, and a
+  // replay must read the frame the recording holds.
+  it('addRefPointEntry keeps the frame the action carries', () => {
+    let state = refPointsReducer(undefined, { type: 'tracking/originReset' });
+    state = refPointsReducer(
+      state,
+      addRefPointEntry({ ...baseEntry, frame: 0 })
+    );
+    expect(state.frameMoves).toBe(1);
+    expect(state.entries[0]!.frame).toBe(0);
   });
 
   it('addRefPointEntry preserves insertion order for multiple entries with the same id', () => {

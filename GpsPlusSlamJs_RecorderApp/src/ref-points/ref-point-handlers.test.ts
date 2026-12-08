@@ -144,6 +144,7 @@ import {
   type RefPointEntry,
 } from '../state/ref-points-slice';
 import { gpsToH3 } from 'gps-plus-slam-app-framework/geo/h3-proximity';
+import { originReset } from 'gps-plus-slam-app-framework/state';
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -235,9 +236,8 @@ function createMockStore(
     dispatch: vi
       .fn()
       .mockImplementation((action: { type: string; payload?: unknown }) => {
-        if (action.type.startsWith('refPoints/')) {
-          refPointsState = refPointsReducer(refPointsState, action);
-        }
+        // Every action reaches the slice: it counts the frame moves too.
+        refPointsState = refPointsReducer(refPointsState, action);
         return action;
       }),
     replaceReducer: vi.fn(),
@@ -881,6 +881,26 @@ describe('handleMarkRefPoint — full flow', () => {
     }
     const entry = mockStore.getState().refPoints.entries.at(-1);
     expect(entry?.capturedAt).toBe(1_700_000_015_000);
+  });
+
+  // Why: the pose is read before the picker opens. An origin reset (or a
+  // tracking restart) while the user types the name moves the odometry
+  // frame; stamped with the frame at dispatch, the old pose would be placed
+  // by the new frame's alignment, off the marked spot. It must keep the
+  // frame it was read in, so it shows at its recorded snapshot.
+  it('a frame move while the picker is open leaves the mark on the frame of its pose', async () => {
+    mockShowRefPointPicker.mockImplementation(() => {
+      mockStore.dispatch(originReset(null));
+      return Promise.resolve({ id: 'bench', isNew: true });
+    });
+    try {
+      await handlers.handleMarkRefPoint();
+    } finally {
+      mockShowRefPointPicker.mockReset();
+    }
+    const state = mockStore.getState();
+    expect(state.refPoints.frameMoves).toBe(1);
+    expect(state.refPoints.entries.at(-1)?.frame).toBe(0);
   });
 
   // Why: a pose without the XR frame time (a session from before the field,

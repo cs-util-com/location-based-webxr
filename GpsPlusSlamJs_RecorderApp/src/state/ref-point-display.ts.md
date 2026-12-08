@@ -29,15 +29,26 @@ as the AR content does.
   `fusedGpsFromOdom(alignment, webxrToNUE(p'), zero)` with
   `p' = f.correctPosition(t, position)` and
   `f = selectRevisitCorrectionInRawFrameAt(state, t)`, where `t` is the
-  entry's `capturedAt`, else its `timestamp` (marks recorded before
-  `capturedAt` existed). With the alignment switch off `f` is null and the
+  entry's `capturedAt`. With the alignment switch off `f` is null and the
   raw pose is used, since the alignment is then solved on the raw pairs.
+  A mark recorded before `capturedAt` existed is placed by its raw pose
+  too: its only time is the save after the name picker, and correcting by
+  it could map the pose by a later part of the path.
 - **Shown as recorded** (the entry itself, `gpsPoint` else `rawGpsPoint`):
   - an entry without `position` (an imported point, a legacy mark);
   - an entry whose `frame` differs from `refPoints.frameMoves`: its pose
     belongs to an odometry frame that no longer exists, and the current
-    alignment would put it somewhere else entirely;
-  - every entry while there is no alignment or no zero.
+    alignment would put it somewhere else entirely (a live mark carries
+    the frame read with its pose, so a frame move while the name picker is
+    open counts);
+  - every entry while there is no alignment or no zero;
+  - an entry whose pose is not three finite numbers, whose time is not
+    finite, or whose place comes out not finite: a replayed mark is read
+    verbatim from the recording, and Leaflet throws on NaN out of the store
+    notification;
+  - an entry that throws while placed (each entry is placed in its own
+    `try`, with one `warn` per failure), so it cannot take the others or
+    the notification down.
 - **The store keeps the snapshot.** `gpsPoint` in the slice stays the
   fused place at the mark (what the recording holds); only the returned
   copies carry the derived place. Reference points never enter the
@@ -65,10 +76,18 @@ visualizer.syncRefPoints(shown);
 
 - [ref-point-display.test.ts](ref-point-display.test.ts): a marked point
   sits at the alignment times its corrected pose after a correction (and
-  the slice keeps the snapshot); the raw pose with the switch off; an
-  imported point stays at its GPS place; a mark from before an origin
-  reset shows its snapshot; the same array while nothing read changed; a
-  mark leaves the library state untouched.
+  the slice keeps the snapshot); the raw pose with the switch off and for a
+  mark without `capturedAt`; an imported point stays at its GPS place; a
+  mark from before an origin reset, or carrying an earlier frame, shows
+  its snapshot; a mark at a recorded GPS pair sits where the alignment
+  puts the library's corrected odometry for that pair
+  (`selectOdometryPositions`, an oracle that shares no code with it); the same array while nothing read changed; a
+  mark leaves the library state untouched; an entry whose pose, time or
+  place is not finite, or that throws while placed, shows as recorded.
+- [ref-point-display.property.test.ts](ref-point-display.property.test.ts):
+  over random alignments, poses, capture times and corrections (switch on
+  and off), the shown place equals an oracle built from the library alone
+  (`libraryRawFramePosition`, the NUE axes written out, `calcGpsCoords`).
 - `ref-point-subscribers.test.ts`, `ui/ref-point-map-markers.test.ts`: the
   sphere and the map dot move when only the alignment changes.
 
