@@ -1,6 +1,6 @@
 /**
- * The terrain lab's comparison page (globe round-5 plan 2026-10-01-0945 §3.3
- * "Judged end to end"): ONE terrain lab in a frame, driven through its test
+ * The terrain lab's comparison page (judged end to end): ONE terrain lab
+ * in a frame, driven through its test
  * hooks along its fly-in onto the Alps, captured at 300, 100, 30 and 10 km
  * at a day and a low sun, one row per colour approach, with the numbers the
  * owner picks by: the colour difference to the globe's pixel at the
@@ -11,7 +11,7 @@
  *
  * `?quick=1` runs two rows at one altitude and one sun (the smoke's
  * bounded run). `?rows=A,C1-d0.5` picks rows by id. `?sky=0,0.5,1` repeats
- * every row at each sky floor (DEC-GL5-11), and `?alts=30,10` captures
+ * every row at each sky floor, and `?alts=30,10` captures
  * only those altitudes (a row keeps those of its own it has).
  *
  * @see compare.js.md
@@ -178,8 +178,8 @@ function postSpacingPx(at, posts, buffer) {
 /**
  * Local contrast: the luminance spread over an 11 x 11 ground grid around
  * the place, its step widened per altitude until the posts are
- * `minPostPx` drawing pixels apart along the view (review 2026-10-01-1650
- * M1), with the pixel scale it rests on: the modelled px/km and the
+ * `minPostPx` drawing pixels apart along the view,
+ * with the pixel scale it rests on: the modelled px/km and the
  * measured post spacing.
  */
 function localContrast(s, pose) {
@@ -193,7 +193,7 @@ function localContrast(s, pose) {
   const px = lab().readPixels(at.filter((_, i) => keep[i]));
   return {
     ...stats(px.map(luminance)),
-    // The darkest tenth (DEC-GL5-11): its luminance and its hue.
+    // The darkest tenth: its luminance and its hue.
     dark: darkTail(px, 0.1),
     stepM,
     scaled: stepM > COMPARE_PLAN.contrastStepM,
@@ -212,8 +212,8 @@ const summary = (diffs) => {
 };
 
 /**
- * The colour difference to the globe's pixel at the hand-over, two ways
- * (review 2026-10-01-1650 M2). The globe's pixel is modelled as the globe
+ * The colour difference to the globe's pixel at the hand-over, two ways.
+ * The globe's pixel is modelled as the globe
  * draws flat ground: its imagery under its sun, `sunLitColour(imagery,
  * max(0, sun.z))` at the page's `sunIntensity`, with no atmosphere veil and
  * no specular (compare.js.md says what that omits and whom it favours).

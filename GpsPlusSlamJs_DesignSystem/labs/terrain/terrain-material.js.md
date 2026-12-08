@@ -1,7 +1,6 @@
 # terrain-material.js: the mesh, the textures and the one shader
 
-- Purpose: draw the terrain in every style (terrain plan 2026-09-27-0605 §4
-  "Mesh", "Shading" and "Styles"; research 2026-09-27-0600 §6, §7.1).
+- Purpose: draw the terrain in every style.
 - Public API:
   - `createTerrainTextures({ rgba16, rgba8, side, lut, lutSwiss })` ->
     `{ data, aux, lut, lutSwiss }`: an RGBA16F data texture (half-float
@@ -26,8 +25,8 @@
     drawn region (not the padding), a vertex every `stepM` metres.
 - Invariants & assumptions:
   - The vertex shader lifts the grid by the datum-relative height times
-    `uExag`; E enters the height ONLY, never the normal (plan §9 finding
-    20), so exaggerating lifts the land without darkening it, in every
+    `uExag`; E enters the height ONLY, never the normal,
+    so exaggerating lifts the land without darkening it, in every
     style. It also passes the ENU position, which the far field reads by.
   - ONE shader with a switch (`uStyle`): A 0, B 1, D 2, E 3; C is A with
     the far field. Each branch mirrors its tested reference line for line:
@@ -43,13 +42,13 @@
     three's `sRGBTransferEOTF`, lit as the globe lights it (`farColour`:
     times `uSunIntensity` / π, and with `light` 1 times the sun's direct
     term on flat ground, `sunDirect(up, vis)`, through the cloud-shadow
-    seat like every other direct term: review 2026-10-01-1650 m4),
+    seat like every other direct term),
     its relief ratio faded in by `uFarReliefW`,
     tone mapped with three's own `NeutralToneMapping` (the chunk is
     included, since the lab renders with no tone mapping), encoded with
     `sRGBTransferOETF`, and mixed under the near style. A texel the imagery
     could not answer (alpha 0) keeps the near style.
-  - The key light (globe round-5 plan §3.3, `terrain-sun.js`'s
+  - The key light (`terrain-sun.js`'s
     `SUN_GLSL`, included whole): `uSun` is unit ENU toward the light, the
     map light (315°, 45°) or the globe's sun, set per frame by the page;
     `uLightMode` 1 shades A and E by it alone (`sunRelativeShade`) instead
@@ -62,7 +61,7 @@
   - The imagery styles (`globe-albedo`, `globe-bands`, `globe-classes`)
     are lit by `sunLight`, whose sky fill reads `skyLevel()`: the sun's
     height or `uSkyFloor`, whichever is higher, while the sun is up, faded
-    through the twilight (DEC-GL5-11). The visibility seat never reaches
+    through the twilight. The visibility seat never reaches
     it. The map styles under the sun read the relative shade and do not
     use the floor; the far field keeps the globe's own flat-ground light,
     `sunDirect(up, vis)`, with no sky (the globe has none), so at a low
@@ -89,8 +88,8 @@
     its pixels. `uBandsOn` is 0 until the page has built the DRAWN
     region's ramp (no imagery yet, imagery that failed, or a new region
     whose imagery is still loading; the page resets it on every region
-    change), and globe-bands then draws style B (review 2026-10-01-1650
-    m6: it drew style A's LUT or the previous region's ramp).
+    change), and globe-bands then draws style B (not style A's LUT or the
+    previous region's ramp).
   - `globe-classes` (`uStyle` 6, `terrain-globe-classes.js`):
     `uClassLand` and `uClassWater` (the imagery's land colour and water
     share, 1 km grids at `regionUv`) give the land classes' coarse
@@ -107,7 +106,7 @@
     since `mix` evaluates both branches).
   - The snow mask (`uSnowMask` 1) draws B's snow weight as grey in any
     style, for the smoke and for judging the line by eye.
-  - Half floats and bytes only (plan §9 finding 13): every texture is
+  - Half floats and bytes only: every texture is
     filterable in core WebGL2; the smoke asserts no FloatType texture.
   - sRGB throughout, written as is: no tone mapping and no colour-space
     conversion (except the far field, explicitly), so a flat pixel equals

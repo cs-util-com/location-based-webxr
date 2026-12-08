@@ -3,8 +3,8 @@
  * the lockfile-pinned copy the lab page is served (`/vendor/three/`).
  *
  * Why this file matters: the drag smoke asserts the frames from a drag's
- * release to its hash write against `settleFrameBound` (findings
- * 2026-10-03-2254 #3: the old wall-clock wait failed as the lab's frames
+ * release to its hash write against `settleFrameBound` (the old wall-clock
+ * wait failed as the lab's frames
  * grew). A bound derived from a wrong model of the damping would make that
  * assertion either flaky (too tight) or blind (too loose), and the smoke
  * cannot tell which: it sees one drag on one machine. Here the same drag is

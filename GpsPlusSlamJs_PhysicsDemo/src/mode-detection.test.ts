@@ -44,7 +44,7 @@ describe("detectArSupport", () => {
 });
 
 describe("applyModeEntry", () => {
-  // Why this test matters: user feedback #4 (2026-07-15) — the mode screen must
+  // Why this test matters: the mode screen must
   // offer EXACTLY ONE entry path. Before this seam the recording file-row was
   // always visible and only "Start AR" was conditionally revealed, so a
   // WebXR-capable phone showed BOTH. These two branches pin the either-or.

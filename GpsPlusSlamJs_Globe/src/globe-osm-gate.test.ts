@@ -23,8 +23,8 @@ import {
 const DEG = Math.PI / 180;
 
 describe("GLOBE_OSM", () => {
-  // Why: the numbers the 3D editor plan (§13) sets; a change is a decision.
-  it("holds the plan's limits", () => {
+  // Why: the editor's OSM limits are fixed numbers; a change is a decision.
+  it("holds the editor's OSM limits", () => {
     expect(GLOBE_OSM).toMatchObject({
       fadeM: 300,
       minZoom: 15,
@@ -36,10 +36,10 @@ describe("GLOBE_OSM", () => {
 });
 
 describe("osmOverlayActive", () => {
-  // Why (G1 review L2): one threshold for on and off made a camera at
-  // about 200 m, or about 50 m/s, switch the map (and its requests) on and
-  // off every frame. Off stays at 200 m / 50 m/s; on needs the camera
-  // below 180 m and slower than 45 m/s; in between, it stays as it was.
+  // Why: one threshold for on and off made a camera at about 200 m, or
+  // about 50 m/s, switch the map (and its requests) on and off every
+  // frame. Off stays at 200 m / 50 m/s; on needs the camera below 180 m
+  // and slower than 45 m/s; in between, it stays as it was.
   it("switches on below 180 m and 45 m/s, off above 200 m or 50 m/s, and holds between", () => {
     const on = (aboveGroundM: number, speedMps: number, was: boolean) =>
       osmOverlayActive({ aboveGroundM, speedMps }, was);
@@ -174,9 +174,9 @@ describe("osmGateLimits", () => {
 });
 
 describe("rampOsmOn", () => {
-  // Why (G1 review L2): the map's switch was a hard 0/1 on the shader's
-  // `uOsmOn`, so the map popped in and out. It now moves toward its
-  // target by the frame's share of `rampMs` (0.3 s), and lands exactly.
+  // Why: the map's switch was a hard 0/1 on the shader's `uOsmOn`, so
+  // the map popped in and out. It now moves toward its target by the
+  // frame's share of `rampMs` (0.3 s), and lands exactly.
   it("moves toward the target by the frame's share of the ramp, and lands", () => {
     expect(GLOBE_OSM.rampMs).toBe(300);
     expect(rampOsmOn(0, 1, 30)).toBeCloseTo(0.1, 10);

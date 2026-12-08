@@ -69,9 +69,9 @@ describe("SKY_LEVEL_GLSL", () => {
 // Why: pages without an import map load this module (the terrain lab's
 // colour comparison page, through terrain-sun.js). When it borrowed the
 // package's smoothstep from globe-camera.ts, it pulled in "three" through
-// that module, the page failed to resolve it and never started (r766
-// milestone run, 2026-10-04). Its whole relative import graph must stay
-// free of bare imports.
+// that module, the page failed to resolve it and never started
+// (2026-10-04). Its whole relative import graph must stay free of bare
+// imports.
 describe("sky-level's imports", () => {
   it("reach no bare module, through every relative import", () => {
     const here = dirname(fileURLToPath(import.meta.url));

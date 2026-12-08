@@ -5,8 +5,8 @@
  * goes through, the buffer's fit, and the frame in its order, with seams
  * for what a page draws or drives around it (the camera's driver, the
  * page's layers, its air, its dust, its volumes). Moved out of the globe
- * lab as a pure refactor (the full-globe editor plan 2026-10-27-1850): the
- * lab is a page over it, and draws exactly what it drew before.
+ * lab as a pure refactor for the full-globe editor: the lab is a page
+ * over it, and draws exactly what it drew before.
  */
 
 import * as THREE from "three";

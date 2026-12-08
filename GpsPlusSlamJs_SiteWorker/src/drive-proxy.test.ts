@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleDriveProxy, type FetchLike } from "./drive-proxy";
 
 /**
- * Why these tests matter (drive-proxy plan, 2026-08-26): the worker is the
+ * Why these tests matter: the worker is the
  * only piece of this repo that runs SERVER-side, deployed on merge, and a
  * defect here breaks every Drive-hosted tour at once. Each test pins one
  * clause of the proxy contract: what is forwarded upstream, what comes back
@@ -44,8 +44,8 @@ function request(
 
 describe("handleDriveProxy — validation", () => {
   it("rejects a missing id with a 400 that NAMES the id, not a generic error", async () => {
-    // The viewer maps this to a Drive-specific message (plan Rev 2,
-    // review finding 12) — a bare 400 would surface as the generic
+    // The viewer maps this to a Drive-specific message - a bare 400
+    // would surface as the generic
     // "cannot be opened as an archive" and hide the actual cause.
     const { fetchImpl, calls } = recordingFetch(upstreamResponse(200, {}));
     const response = await handleDriveProxy(request(""), { fetchImpl });
@@ -87,8 +87,8 @@ describe("handleDriveProxy — validation", () => {
 describe("handleDriveProxy — upstream forwarding", () => {
   it("builds the keyless usercontent URL with the id percent-encoded", async () => {
     // encodeURIComponent is the injection guard: an id carrying `&`/`=`
-    // must stay one opaque value (same rule share-link.ts applies, PR #357
-    // review) instead of smuggling parameters into the upstream query.
+    // must stay one opaque value (same rule share-link.ts applies)
+    // instead of smuggling parameters into the upstream query.
     const { fetchImpl, calls } = recordingFetch(upstreamResponse(200, {}));
     await handleDriveProxy(request("?id=a%26b%3Dc"), { fetchImpl });
     expect(calls.length).toBe(1);
@@ -167,7 +167,7 @@ describe("handleDriveProxy — downstream response", () => {
   });
 
   it("keeps an HTML-bodied error's STATUS — Drive's 404 page stays a 404", async () => {
-    // Milestone review finding 1: Drive answers a bogus id with an HTML 404
+    // Drive answers a bogus id with an HTML 404
     // page and a non-public file with an HTML sign-in page. The interstitial
     // guard must not convert those to 502 — downstream, only a literal
     // 404/410 classifies as 'missing', and a 502 reads as "host
@@ -188,7 +188,7 @@ describe("handleDriveProxy — downstream response", () => {
     expect(response.body).toBeNull();
   });
 
-  it("does not announce the dropped HTML body's length (PR #369 review)", async () => {
+  it("does not announce the dropped HTML body's length", async () => {
     // Drive's HTML 404 page carries its own content-length (~1500). The
     // body is dropped but the copied header used to ride along — a response
     // announcing 1500 bytes and sending 0 is malformed, and a browser
@@ -216,7 +216,7 @@ describe("handleDriveProxy — downstream response", () => {
     // The transport takes the archive size from the HEAD probe, and the
     // Workers runtime chunk-encodes STREAMED bodies (dropping the length) —
     // a body-less Response with the header set explicitly is the one shape
-    // that survives (plan Rev 2, review finding 3). A wrong/missing size
+    // that survives. A wrong/missing size
     // here silently degrades every Drive tour to full-download.
     const { fetchImpl } = recordingFetch(
       upstreamResponse(200, { "content-length": "12345" }, null),
@@ -255,12 +255,12 @@ describe("handleDriveProxy — CORS", () => {
     // Production is same-origin (the viewer deploys at /tour/ behind this
     // same worker) and needs no CORS; the allowlist exists solely for
     // `vite` dev servers. This is NOT the abuse guard — the free-tier
-    // request cap is (plan Rev 2, owner decision).
+    // request cap is.
     const cases: { origin: string; allowed: boolean }[] = [
       { origin: "http://localhost:5187", allowed: true },
       { origin: "http://127.0.0.1:4173", allowed: true },
       { origin: "http://localhost", allowed: true },
-      // The documented on-device flows (milestone review finding 2): vite's
+      // The documented on-device flows: vite's
       // host:true exposes the dev server on the LAN, and ngrok fronts it
       // for HTTPS.
       { origin: "http://192.168.1.42:5187", allowed: true },
@@ -309,7 +309,7 @@ describe("handleDriveProxy — CORS", () => {
 });
 
 describe("handleDriveProxy — a proxied file never runs as a page on the site", () => {
-  // Why this matters (Drive replace plan §5 #11, a pre-existing security
+  // Why this matters (a pre-existing security
   // gap): the proxy serves ANY public Drive file from the site's own origin
   // with Drive's content type. Opened directly, a crafted file - an SVG
   // with a script in it - would run as a page of gps.csutil.com. Every
@@ -351,7 +351,7 @@ describe("handleDriveProxy — a proxied file never runs as a page on the site",
   });
 
   it("never serves Drive's content type, so a proxied file cannot load as a script", async () => {
-    // Milestone review #8: `sandbox` does not bind worker scripts and
+    // `sandbox` does not bind worker scripts and
     // `nosniff` does not block a CORRECT script type, so a Drive file served
     // as JavaScript could still run on the site's origin via `new Worker`
     // or `serviceWorker.register`. Every reader uses fetch and none reads
@@ -372,7 +372,7 @@ describe("handleDriveProxy — a proxied file never runs as a page on the site",
 });
 
 describe("handleDriveProxy — the file name reaches the page", () => {
-  // Why this matters (Drive replace plan §2 decision 3, §5 #2): the
+  // Why this matters: the
   // TourViewer names the rebuilt zip after the Drive file, because Drive
   // offers "Replace" only for the same name. A dev host calls the proxy
   // cross-origin, and a header that is not EXPOSED is invisible to its

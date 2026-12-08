@@ -1,5 +1,5 @@
 /**
- * The cloud shell (round-6 plan 2026-10-04-1050 G6-2, DEC-G6-3).
+ * The cloud shell.
  *
  * Why this test matters: painted into the ground's colour, the clouds made
  * the relief a black-and-white relief under a passing cloud and stuck to the
@@ -70,9 +70,9 @@ describe("createGlobeCloudShell", () => {
     expect(m.transparent).toBe(true);
     expect(m.depthWrite).toBe(false);
     expect(m.side).toBe(THREE.DoubleSide);
-    // v2 since the volume's hole (C2), v3 since the clouds' B-spline
-    // (round-3 plan M1): a changed shader needs a new key, or three may
-    // reuse the old program.
+    // v2 since the volume's hole, v3 since the clouds' B-spline: a
+    // changed shader needs a new key, or three may reuse the old
+    // program.
     expect(m.customProgramCacheKey()).toBe(
       "gps-plus-slam-globe-cloud-shell-v3",
     );
@@ -130,11 +130,11 @@ describe("createGlobeCloudShell", () => {
     }
   });
 
-  // WHY (volume-cloud plan 2026-10-05-0016, C2, variant 1): where the volume
-  // draws the clouds near the camera, the shell must not draw them too, and
-  // its hole must fade like the volume's disc (0.7 r to r, horizontally), so
-  // the two meet without an edge. The horizontal distance is the distance
-  // to the camera with the shell's height above it taken out.
+  // WHY: where the volume draws the clouds near the camera, the shell must
+  // not draw them too, and its hole must fade like the volume's disc (0.7 r
+  // to r, horizontally), so the two meet without an edge. The horizontal
+  // distance is the distance to the camera with the shell's height above it
+  // taken out.
   it("leaves a faded hole around the camera, horizontally, for the volume", () => {
     const { s } = shell();
     s.setShare(1);

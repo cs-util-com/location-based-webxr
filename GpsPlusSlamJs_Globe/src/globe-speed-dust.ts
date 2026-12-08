@@ -1,10 +1,10 @@
 /**
- * Speed dust (round-3 plan 2026-10-08-2345, D1; the owner, 2026-10-08:
- * "dust that streaks past the camera very fast, tied to the speed in metres
- * per second, so the user sees how incredibly fast they rush at the
- * Earth"). It replaces a world-fixed dust that clumped over the city when
- * he zoomed back out and carried no sense of speed (its screen motion was
- * speed over altitude, nearly constant on a logarithmic descent).
+ * Speed dust (asked for as: "dust that streaks past the camera very fast,
+ * tied to the speed in metres per second, so the user sees how incredibly
+ * fast they rush at the Earth"). It replaces a world-fixed dust that
+ * clumped over the city when he zoomed back out and carried no sense of
+ * speed (its screen motion was speed over altitude, nearly constant on a
+ * logarithmic descent).
  *
  * A field of particles in a fixed box around the camera (box units,
  * [-1, 1)^3, in ECEF axes), moved by minus the camera's velocity and
@@ -54,8 +54,8 @@ export const GLOBE_SPEED_DUST = {
   /**
    * Far out, where the whole Earth is in view (it fills a 50 degree view's
    * height at about 8,700 km), the streaks fall from full at `farFromM` to
-   * `farShare` at `farToM`, smoothstep in the altitude's log (round-5
-   * plan, the owner on r823: "a bit too strong at the start; more subtle").
+   * `farShare` at `farToM`, smoothstep in the altitude's log (the
+   * feedback: "a bit too strong at the start; more subtle").
    */
   farFromM: 8_000_000,
   farToM: 30_000_000,
@@ -72,7 +72,7 @@ export const GLOBE_SPEED_DUST = {
    * gross teleport the lab did not announce. The lab resets the speed
    * itself where it places the camera (a view, a link's start); a wheel
    * zoom or a slow frame near the gate (about half the altitude a frame at
-   * 1.4 frames a second, headless) is real motion (the milestone review).
+   * 1.4 frames a second, headless) is real motion.
    */
   jumpShare: 1,
   /** One frame never moves the field more than this share of the box. */

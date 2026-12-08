@@ -6,7 +6,7 @@ The pose section of the `?qrperf` report: how much the solved code orientation
 jumps between consecutive detections, how much the corners jitter while the
 phone is still, the reprojection error, and the code normal's elevation
 against gravity. It is the phone-side before/after for the near-frontal pose
-fix (QR near-frontal pose plan 2026-09-23-2314, M1). Pure.
+fix. Pure.
 
 ## Public API
 
@@ -24,19 +24,18 @@ fix (QR near-frontal pose plan 2026-09-23-2314, M1). Pure.
     - `reprojectionPx { n, p50, p95 }`;
     - `reprojectionByEdgePx`: the same error per code-size band (the
       corners' `meanEdgePx`; `edge-bands.ts`, same 240-value window per
-      band) - the single-frame 4 px gate is absolute too (plan §34 R2);
+      band) - the single-frame 4 px gate is absolute too;
     - `wallElevationDeg { n, p50Abs, p95Abs, meanSigned }`;
     - `orderSources { finder, memory, native, unknown }` (since start): where
-      each solve's corner order came from (plan §39 F0b);
+      each solve's corner order came from;
     - `bigJumps { relabel, otherRoll, normalChange, sources }` (since
       start): each jump over 60 deg, split by whether the code's normal
       survived (within 30 deg: a roll about it - a corner-order flip when
       the roll is within 15 deg of 90 or 180, `relabel`; else a fast real
-      roll, `otherRoll` - milestone review 2026-09-25 #6) or moved (the
-      planar solve's two-fold ambiguity, or a real turn), with the order sources
-      on both sides as `before>after` counts. A flip that returns is two
-      jumps: these count JUMPS, not episodes. `jumpsOver60` counts the same
-      jumps in the 240-pair window only.
+      roll, `otherRoll`) or moved (the planar solve's two-fold ambiguity, or a
+      real turn), with the order sources on both sides as `before>after` counts.
+      A flip that returns is two jumps: these count JUMPS, not episodes.
+      `jumpsOver60` counts the same jumps in the 240-pair window only.
     - Empty series give `n` 0, shares 0 and `NaN` percentiles.
 
 ## Invariants & assumptions

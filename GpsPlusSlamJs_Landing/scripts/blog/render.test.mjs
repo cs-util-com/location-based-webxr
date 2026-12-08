@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderIndex, renderPost } from "./render.mjs";
 
 // Why this test matters: these pages are the canonical copies of every
-// article (plan decision D6). If the canonical link, the title or the
+// article. If the canonical link, the title or the
 // description is wrong, the syndicated copies on dev.to and the indexable
 // GitHub wiki copy win the search result instead — which is the specific
 // failure the whole canonical-home decision exists to avoid.

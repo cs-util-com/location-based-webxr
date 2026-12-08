@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The `?qrperf` tally of the framework motion detector's readings (QR
-near-frontal pose plan 2026-09-23-2314, §26, §30): what the owner's phone
+The `?qrperf` tally of the framework motion detector's readings: what a phone
 repeat of tests A (still wall code) and E (hand-held) must answer from the
 pasted JSON alone - may the demo switch into "moving" after 2 detections
 instead of 4, and does the converging size estimate read as motion. Fed by
@@ -29,13 +28,13 @@ instead of 4, and does the converging size estimate read as motion. Fed by
       what the current rule confirms. A run is counted when it ends, at a
       frame change, or as it stands at the summary; a reading without a
       signal (`offsetM` null) neither extends nor ends it, as in the
-      detector (milestone review 2026-09-25 #8);
+      detector;
     - `switchLog` `{ log, dropped }`: the first 60 confirmed switches, each
       `{ from, to, sinceFirstMs, sinceEpochMs, sizeStatus, sizeCm, offsetCm,
 turnSignalPx, speedCmS, turnRateDegS }` (cm values rounded to 0.01),
       and how many more there were;
     - `stillTurnSignalByEdgePx`: the still turn signal per code-size band
-      (the newest view's edge length; `edge-bands.ts`, plan §34 R2);
+      (the newest view's edge length; `edge-bands.ts`);
     - `duringMotion` `{ n, noSignal, turnSignalP50Px, turnSignalP95Px,
 moveSignalP50Cm, moveSignalP95Cm }`: the readings while the mode was
       moving or turning, how many carried no signal (they neither confirm
@@ -47,7 +46,7 @@ moveSignalP50Cm, moveSignalP95Cm }`: the readings while the mode was
 ## Invariants & assumptions
 
 - **One code.** The tally is not keyed per payload (the fused tally is
-  not either, b5 review #6); field tests A and E use one code.
+  not either); field tests A and E use one code.
 - A switch across a frame epoch is not a switch (the detector restarts).
 - A `sizeCm` / `sizeStatus` of null means the demo had no size state yet.
 

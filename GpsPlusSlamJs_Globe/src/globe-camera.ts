@@ -1,8 +1,8 @@
 /**
- * The globe's camera (globe plan 2026-09-26-0539 §7.6): an orbit pose that
- * puts a target at the exact centre of the frame with north up, the
- * distance that fits the whole disc on screen, and the turn from one pose
- * to another. Pure: ECEF in, ECEF out, no scene.
+ * The globe's camera: an orbit pose that puts a target at the exact
+ * centre of the frame with north up, the distance that fits the whole
+ * disc on screen, and the turn from one pose to another. Pure: ECEF in,
+ * ECEF out, no scene.
  *
  * @see globe-camera.ts.md
  */
@@ -92,9 +92,9 @@ export function orbitDistanceToFit(input: {
 }
 
 /**
- * The clip planes while the intro drives the camera (round-2 plan
- * 2026-09-26-2055 M3b): the near plane a fraction of the height above the
- * ground, the far plane just past the horizon.
+ * The clip planes while the intro drives the camera: the near plane a
+ * fraction of the height above the ground, the far plane just past the
+ * horizon.
  */
 export const GLOBE_CLIP = {
   /**
@@ -117,15 +117,15 @@ export const GLOBE_CLIP = {
  * - far: the distance to the horizon of a sphere of the POLAR radius,
  *   plus the difference of the radii. Nothing beyond the horizon is
  *   visible, and past the far plane the tiles renderer culls the far side
- *   of the Earth too, which it would otherwise load (globe plan §15).
+ *   of the Earth too, which it would otherwise load.
  *
- * Over a drawn relief (F2 plan F2a, M4) `clearanceM` is the distance from
- * the camera to the nearest drawn ground (`reliefClearanceM`): the near
- * plane is then its fraction of that, capped by the height above the
- * ellipsoid (the globe's own surface is drawn too). `peakM` is the highest
- * drawn peak anywhere: the far plane adds that peak's own horizon distance,
- * so a peak standing just beyond the sea-level horizon is still drawn.
- * Without them, the plain ellipsoid.
+ * Over a drawn relief `clearanceM` is the distance from the camera to the
+ * nearest drawn ground (`reliefClearanceM`): the near plane is then its
+ * fraction of that, capped by the height above the ellipsoid (the globe's
+ * own surface is drawn too). `peakM` is the highest drawn peak anywhere:
+ * the far plane adds that peak's own horizon distance, so a peak standing
+ * just beyond the sea-level horizon is still drawn. Without them, the plain
+ * ellipsoid.
  *
  * RangeError for a non-finite position or one at the centre, or a
  * negative or NaN clearance or a negative or non-finite peak.

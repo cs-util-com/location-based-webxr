@@ -195,7 +195,7 @@ describe("selectDue", () => {
     // configured with `minIntervalMs: NaN` posted on every run. Not reachable
     // from the literal CHANNELS table, but `channels` is injected and the
     // natural next step is reading the table from JSON, where `Number("21d")`
-    // produces exactly this. Found by claude[bot] review on PR #337.
+    // produces exactly this.
     expect(() =>
       selectDue({
         items: [item({ channel: "sloppy" })],

@@ -1,6 +1,6 @@
 /**
- * GPU frame time for the look-dev page's cost readout (plan 2026-09-23-0048,
- * DEC-SKY-9): `EXT_disjoint_timer_query_webgl2` around each frame, results
+ * GPU frame time for the look-dev page's cost readout:
+ * `EXT_disjoint_timer_query_webgl2` around each frame, results
  * collected a few frames later (a query is never ready in the frame that
  * issued it). Where the extension is missing (most phones, SwiftShader) the
  * readout says so instead of inventing a number.

@@ -164,9 +164,9 @@ function checkPath(t: number, path: IntroPath): void {
 }
 
 /**
- * A late position becoming the target (round-5 plan §3.1): the target
- * moves from `from` to `to` along their great circle over `blendMs`,
- * eased, `elapsedMs` after the position arrived; `to` once it is over.
+ * A late position becoming the target: the target moves from `from` to
+ * `to` along their great circle over `blendMs`, eased, `elapsedMs`
+ * after the position arrived; `to` once it is over.
  */
 export function blendTarget(
   from: Vec3,
@@ -181,11 +181,10 @@ export function blendTarget(
 }
 
 /**
- * Where the intro spins while it waits for a target (review 2026-10-01-2124
- * Major 2): over the sub-solar point at first, turning about the polar
- * axis at `degPerS` (negative: westwards), so the wait is on the day side
- * the fly-in starts from. RangeError for a zero sun or a time or rate that
- * is not finite.
+ * Where the intro spins while it waits for a target: over the sub-solar
+ * point at first, turning about the polar axis at `degPerS` (negative:
+ * westwards), so the wait is on the day side the fly-in starts from.
+ * RangeError for a zero sun or a time or rate that is not finite.
  */
 export function spinDirection(
   sun: Vec3,
@@ -205,12 +204,12 @@ export function spinDirection(
 }
 
 /**
- * The fly-in's start, `sinceArrivalMs` after its target arrived (review
- * 2026-10-01-2124 Major 2): from the spin's direction `spin` to the
- * sun-side start of `target` (`introStartDirection`, at most `capDeg` from
- * it), eased over `blendMs`. Recomputed every frame from the target as it
- * is then, so a position that replaces the target keeps the cap too.
- * RangeError for a negative or non-finite time or blend.
+ * The fly-in's start, `sinceArrivalMs` after its target arrived: from the
+ * spin's direction `spin` to the sun-side start of `target`
+ * (`introStartDirection`, at most `capDeg` from it), eased over `blendMs`.
+ * Recomputed every frame from the target as it is then, so a position that
+ * replaces the target keeps the cap too. RangeError for a negative or
+ * non-finite time or blend.
  */
 export function flyInStart(input: {
   spin: Vec3;

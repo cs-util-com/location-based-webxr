@@ -15,8 +15,8 @@
  * last texel centres instead of half a texel inside them.
  *
  * Sources: Bruneton 2017 ("Precomputed Atmospheric Scattering: a New
- * Implementation") for the transmittance mapping, Hillaire 2020 §5.3 for the
- * sky-view mapping. Implemented from the papers (plan DEC-SKY-1).
+ * Implementation") for the transmittance mapping, Hillaire 2020 (section 5.3)
+ * for the sky-view mapping. Implemented from the papers.
  *
  * @see atmosphere-lut-mapping.ts.md
  */

@@ -36,7 +36,7 @@ describe('generated shaders', () => {
     // The cloud chunk the dome and the fly-through sheet share, and the sheet.
     clouds: ATMOSPHERE_CLOUD_GLSL,
     cloudSheet: CLOUD_SHEET_FRAGMENT_GLSL,
-    // The ray-marched slab (plan 2026-09-24-1010 §11).
+    // The ray-marched slab.
     cloudSlab: CLOUD_SLAB_FRAGMENT_GLSL,
   };
 
@@ -78,7 +78,7 @@ describe('generated shaders', () => {
   });
 });
 
-describe('the cloud chunk explicit-level noise (plan 2026-09-24-1010 §11.3)', () => {
+describe('the cloud chunk explicit-level noise', () => {
   // WHY: a march reads the noise inside a loop, where implicit derivatives
   // are undefined; the explicit-level read must be the same two-octave sum,
   // with the second octave one log2(frequency) coarser, as its coordinates
@@ -117,7 +117,7 @@ describe('the visible sky stays finite in a half-float target (M4)', () => {
   });
 });
 
-describe('the sun through clouds in the sky (round-3 plan 2026-09-27-0532, DEC-FB3-6)', () => {
+describe('the sun through clouds in the sky', () => {
   const fnBody = (source: string, signature: string) => {
     const start = source.indexOf(signature);
     expect(start).toBeGreaterThan(0);
@@ -176,7 +176,7 @@ describe('the sun through clouds in the sky (round-3 plan 2026-09-27-0532, DEC-F
   });
 });
 
-describe('the cloud chunk’s hex-tiled big shapes (hex-tiling plan H1)', () => {
+describe('the cloud chunk’s hex-tiled big shapes', () => {
   // WHY: one switch, `atmCloudHex`, hex-tiles the first octave in every
   // consumer of the shared chunk; the implicit read takes the CONTINUOUS
   // uv's gradients (cold review finding 1), the march an explicit level.
@@ -201,7 +201,7 @@ describe('the cloud chunk’s hex-tiled big shapes (hex-tiling plan H1)', () => 
   });
 });
 
-describe('the cloud chunk’s live noise (round-3 plan N1)', () => {
+describe('the cloud chunk’s live noise', () => {
   // WHY: one switch, `atmCloudLive`, puts every reader of the shared chunk
   // (the dome, the sheet, the slab, the sun disc) on the live per-octave
   // noise, live (a uniform, no new program); the implicit read takes its

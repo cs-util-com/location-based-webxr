@@ -1,8 +1,7 @@
 /**
- * The demo's motion trail (QR near-frontal pose plan §26): the active
- * code's positions over the last ~2 s, so a hand-held code's path can be
- * seen next to its motion mode. Pure; `motion-trail-view.ts` draws it.
- * See motion-trail.ts.md.
+ * The demo's motion trail: the active code's positions over the last ~2
+ * s, so a hand-held code's path can be seen next to its motion mode.
+ * Pure; `motion-trail-view.ts` draws it. See motion-trail.ts.md.
  */
 
 export type TrailPoint = [number, number, number];

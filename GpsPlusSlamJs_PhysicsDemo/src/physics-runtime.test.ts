@@ -83,8 +83,8 @@ describe("createPhysicsRuntime", () => {
   // Why this test matters: early in a session the reconstructed mesh is still
   // empty, and a failed (null) trimesh read must NOT consume the throttle
   // window — otherwise the FIRST collider lags up to colliderRebuildMs behind
-  // the mesh appearing and balls fall through the world meanwhile (PR #195
-  // review, gemini-code-assist). The throttle spaces REBUILDS, not attempts.
+  // the mesh appearing and balls fall through the world meanwhile. The
+  // throttle spaces REBUILDS, not attempts.
   it("builds the first collider immediately after the mesh appears (empty reads don't consume the throttle window)", () => {
     const arWorldGroup = new THREE.Group();
     const source = meshSource(null); // reconstruction has not produced geometry yet
@@ -149,7 +149,7 @@ describe("createPhysicsRuntime", () => {
     runtime.dispose();
   });
 
-  // The shadow probe (round-2 plan M1) finds each ball on screen through
+  // The shadow probe finds each ball on screen through
   // this: world positions after the alignment chain, and the real radius.
   it("reports each ball's WORLD position and radius", () => {
     const arWorldGroup = new THREE.Group();

@@ -2,7 +2,7 @@
 /**
  * channels.mjs — the per-channel publishing rules, as data.
  *
- * Plan decision D3 requires the autonomy level to be "explicit, versioned
+ * The autonomy level must be "explicit, versioned
  * state the pipeline reads, not a property of the code": every channel starts
  * at review-everything, and each graduates to agent-published individually,
  * when the owner is satisfied with that channel's output. Graduating a channel
@@ -108,7 +108,7 @@ export function validateChannels(channels) {
   for (const [name, config] of Object.entries(channels)) {
     // `Number.isFinite`, not `typeof`: `NaN <= 0` is false, so a NaN interval
     // passed the old check while every downstream comparison in `selectDue`
-    // read it as "unlimited" (PR #337 review).
+    // read it as "unlimited".
     if (!Number.isFinite(config.minIntervalMs) || config.minIntervalMs <= 0) {
       problems.push(`${name}: minIntervalMs must be a positive finite number`);
     }

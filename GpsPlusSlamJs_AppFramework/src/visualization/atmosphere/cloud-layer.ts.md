@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The cheap 2D cloud layer (plan DEC-SKY-6): a seeded, tileable noise texture
-projected onto a horizontal plane ~2 km up, turned into density by the cover,
-lit in the sky pass by the sun's transmitted colour. This module holds the
-pure parts; the GLSL (`atmClouds` in `atmosphere-glsl.ts`) mirrors
-`cloudDensity` and `cloudHorizonFade`.
+The cheap 2D cloud layer: a seeded, tileable noise texture projected onto a
+horizontal plane ~2 km up, turned into density by the cover, lit in the sky pass
+by the sun's transmitted colour. This module holds the pure parts; the GLSL
+(`atmClouds` in `atmosphere-glsl.ts`) mirrors `cloudDensity` and
+`cloudHorizonFade`.
 
 ## Public API
 

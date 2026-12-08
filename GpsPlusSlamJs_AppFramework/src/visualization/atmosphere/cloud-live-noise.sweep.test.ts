@@ -1,14 +1,13 @@
 /**
  * Why this test matters: "you must never be able to recognise a repeating
- * pattern" (the owner, 2026-10-08). This is the measure behind the claim
- * that the live noise does not repeat (round-3 plan 2026-10-08-2345, N1):
- * the largest normalised correlation between a window of the thresholded
- * cloud density and the same field shifted by any amount from `minShiftKm`
- * up to `maxShiftKm` in every direction (a half plane suffices: the measure
- * is symmetric), against a NULL field that never repeats (the same octaves
- * with hashed lattice values, no texture). The baked tile repeats exactly
- * at 24 km and the hex-tiled field at 312 km: both read about 1. The live
- * field must read at the null's level.
+ * pattern". This is the measure behind the claim that the live noise does not
+ * repeat: the largest normalised correlation between a window of the
+ * thresholded cloud density and the same field shifted by any amount from
+ * `minShiftKm` up to `maxShiftKm` in every direction (a half plane suffices:
+ * the measure is symmetric), against a NULL field that never repeats (the same
+ * octaves with hashed lattice values, no texture). The baked tile repeats
+ * exactly at 24 km and the hex-tiled field at 312 km: both read about 1. The
+ * live field must read at the null's level.
  *
  * The fast form runs in every gate (shifts to 340 km on a 2.4 km grid, a 72 km window). The full sweep
  * (shifts to 3,000 km, the lattice 256 / 1,024 / 2,048, 3-7 octaves, gain
@@ -307,10 +306,10 @@ function cellHash(i: number, j: number, salt: number): number {
 }
 
 /**
- * A cell's value from a generator unrelated to the lattice's hash (the N1
- * milestone review, round-3 plan §19 item 6: the first null shared the
- * lattice's hash, whose structure correlates about 0.1): the cell's
- * coordinates mixed by large primes into a mulberry32 seed, its first draw.
+ * A cell's value from a generator unrelated to the lattice's hash (a null
+ * sharing the lattice's hash, whose structure correlates about 0.1, would
+ * measure that structure): the cell's coordinates mixed by large primes into a
+ * mulberry32 seed, its first draw.
  */
 function independentValue(i: number, j: number, k: number): number {
   let a =
@@ -427,9 +426,9 @@ describe('the largest window correlation over shifts (fast form)', () => {
     }
   });
 
-  // The null must not share the lattice's hash (§19 item 6): the same
-  // octaves from an unrelated generator read the same level, so the
-  // live field's verdict does not rest on the hash's own structure.
+  // The null must not share the lattice's hash: the same octaves from an
+  // unrelated generator read the same level, so the live field's verdict does
+  // not rest on the hash's own structure.
   it('reads at the level of an independent null too', () => {
     for (let i = 0; i < live.length; i++) {
       expect(live[i]!.max).toBeLessThan(independent[i]!.max + 0.1);
@@ -586,13 +585,13 @@ const SWEEP_AA = process.env['SWEEP_AA'] === '1';
 describe.skipIf(!SWEEP_AA)(
   'the cover drawn against the footprint (SWEEP_AA=1)',
   () => {
-    // The N1 milestone review (round-3 plan §19 item 1): the live fade took
-    // the field to its mean at one base cell, so the drawn cover flipped to
-    // clear or overcast in the distance. Per footprint and cover: the mean
-    // density drawn (the cover the eye sees) and the RMS difference from the
-    // ideal, the full-detail density box-filtered over the footprint (6 x 6
-    // samples), for the tile (mipmapped), the live defaults, and the
-    // spread-keeping fade at fade ends 1-4 cells and gain caps 2 / 4 / 8.
+    // WHY: the live fade took the field to its mean at one base cell, so the
+    // drawn cover flipped to clear or overcast in the distance. Per footprint
+    // and cover: the mean density drawn (the cover the eye sees) and the RMS
+    // difference from the ideal, the full-detail density box-filtered over the
+    // footprint (6 x 6 samples), for the tile (mipmapped), the live defaults,
+    // and the spread-keeping fade at fade ends 1-4 cells and gain caps 2 / 4 /
+    // 8.
     it('measures the tile and the live fades', () => {
       const footprints = [0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24];
       const covers = [0.3, 0.5, 0.7];

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Draws the QR demo's motion trail (`motion-trail.ts`, plan §26) as a
-three.js line in the motion mode's colour, under `arWorldGroup`.
+Draws the QR demo's motion trail (`motion-trail.ts`) as a three.js line
+in the motion mode's colour, under `arWorldGroup`.
 
 ## Public API
 

@@ -1,6 +1,6 @@
 /**
- * The globe lab's debug log and export (round-6 plan 2026-10-04-1050 G6-0,
- * DEC-G6-6): a fixed-size ring of the page's events (band edges, releases,
+ * The globe lab's debug log and export:
+ * a fixed-size ring of the page's events (band edges, releases,
  * drains, E steps, errors), always on and cheap, and the JSON the Debug
  * panel's Copy produces. Dependency-free, so it runs under `node --test`.
  *

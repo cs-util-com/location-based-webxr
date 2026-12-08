@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * The reference views of the globe, captured to PNG for a before/after
- * comparison of a refactor (the view-core move out of `globe-lab.js`, the
- * full-globe editor plan 2026-10-27-1850). A capture tool, not a check of a
+ * comparison of a refactor (the view-core move out of `globe-lab.js`). A
+ * capture tool, not a check of a
  * look: it runs only when `GLOBE_SHOTS_DIR` names the folder the images go
  * to, and `globe-reference-shots-compare.mjs` puts two such folders side by
  * side.
@@ -54,7 +54,7 @@ import { routeCityFixture } from "./globe-smoke-helpers.mjs";
 
 const OUT = process.env.GLOBE_SHOTS_DIR ?? "";
 
-/** The owner's reference link (2026-10-28 investigation §1), as given. */
+/** The reference link, as given. */
 const REFERENCE_HASH =
   "at=46.948,7.4474&land=1&flight=2&osm=1&eye=1&dust=1&time=2026-10-05T11:00:00Z";
 

@@ -1,5 +1,5 @@
 /**
- * Why this test matters (owner feedback round 2, plan 2026-09-26-2055 M1):
+ * Why this test matters:
  * a ball must come to REST on the reconstructed floor, in every mesh mode
  * the demo offers, or no shadow ever stays on the floor to be seen. This
  * builds the same OcclusionMesh the demo builds, from a flat slab of

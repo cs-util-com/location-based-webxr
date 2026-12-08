@@ -2,8 +2,8 @@
 
 ## Purpose
 
-A small low-poly songbird perched atop the QR sign (catalog №10);
-clicking it (via the §2 plumbing) opens the cs-util X profile in a new
+A small low-poly songbird perched atop the QR sign;
+clicking it (via `egg-picker.ts`) opens the cs-util X profile in a new
 tab.
 
 ## Public API

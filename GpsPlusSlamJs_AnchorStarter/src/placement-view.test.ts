@@ -1,9 +1,8 @@
 /**
  * Tests for the placement view-model.
  *
- * Why this matters: the repo async-UX rule
- * (the ref points user feedback)
- * requires that an async action (here: place + save the anchor) shows a
+ * Why this matters: the repo async-UX rule requires that an async action
+ * (here: place + save the anchor) shows a
  * distinguishable in-progress state and then a final state, with failures
  * reverting and surfacing the error. These tests assert that transitional
  * contract for BOTH the success path (saving → saved) and the failure path

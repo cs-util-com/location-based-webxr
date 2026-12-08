@@ -1,9 +1,8 @@
 /**
- * The globe's surface patch (globe plan 2026-09-26-0539 §7.3, M3): night
- * lights on the dark side, a glint on the water, and the clouds, as one
- * string patch on three's physical shader, shared by every tile. The clouds
- * drift east over the ground with the globe's clock (round-2 plan
- * 2026-09-26-2055 M3f), so they read as a layer of their own.
+ * The globe's surface patch: night lights on the dark side, a glint on the
+ * water, and the clouds, as one string patch on three's physical shader,
+ * shared by every tile. The clouds drift east over the ground with the
+ * globe's clock, so they read as a layer of their own.
  *
  * @see globe-surface-material.ts.md
  */
@@ -38,7 +37,7 @@ export function nightLightsShare(observerKm: number): number {
 export const GLOBE_SURFACE_TUNING = {
   /**
    * Night-light radiance per unit of the (sRGB-decoded) map: 0.7, the
-   * owner's look (round-4 plan 2026-09-28-2105 DEC-GL4-1; 1 before).
+   * tuned look (1 before).
    */
   nightGain: 0.7,
   /** Water's roughness, where the mask says water and no cloud covers it. */
@@ -56,12 +55,11 @@ export const GLOBE_SURFACE_TUNING = {
 /**
  * The clouds' eastward drift FAR OUT, in degrees of longitude per scene
  * second: a lab parameter, sized so the layer visibly moves within a few
- * seconds at real time (0.75 x the first 0.5 by the owner's choice,
- * round-6 plan DEC-G6-5). Nearer the ground the drift falls with the
- * camera's altitude (`globe-cloud-drift.ts`, round-5 plan 2026-10-12-0612
- * §9: one rate was too slow far out and too fast near the clouds). Real
- * weather moves about a degree an hour; this is for reading the clouds as
- * a layer, not physics.
+ * seconds at real time (0.75 x the first 0.5, which read too fast).
+ * Nearer the ground the drift falls with the camera's altitude
+ * (`globe-cloud-drift.ts`: one rate was too slow far out and too fast
+ * near the clouds). Real weather moves about a degree an hour; this is
+ * for reading the clouds as a layer, not physics.
  */
 export const GLOBE_CLOUD_DRIFT_DEG_PER_S = 0.375;
 
@@ -74,7 +72,7 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
   /**
    * The same sun in WORLD space (the tiles' placement applied), kept by the
    * surface; the cloud shading projects it with the view matrix, which
-   * maps world directions (review 2026-10-01, m4).
+   * maps world directions.
    */
   readonly uSunWorld: { value: THREE.Vector3 };
   readonly uNight: { value: THREE.Texture };
@@ -85,16 +83,16 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
   /** How far east the clouds have drifted, radians in [0, 2π). */
   readonly uCloudLonOffset: { value: number };
   /**
-   * 1 reads the cloud map through the B-spline (round-3 plan 2026-10-08-2345
-   * M1, `globe-cloud-filter.ts`), 0 bilinearly: shared by every reader.
+   * 1 reads the cloud map through the B-spline (`globe-cloud-filter.ts`),
+   * 0 bilinearly: shared by every reader.
    */
   readonly uCloudCubic: { value: number };
   /**
-   * The reference image's looks (round-4 plan 2026-09-28-2105 DEC-GL4-8),
-   * each 0 (off, the look before) to 1: a cool blue grade over the
-   * ground (item 1); clouds with blue-grey thin edges and a lit side
-   * (item 2, the shading only); a soft blue-grey night side, a softer
-   * terminator and warm city lights (item 3).
+   * The reference image's looks, each 0 (off, the look before) to 1: a
+   * cool blue grade over the ground (item 1); clouds with blue-grey
+   * thin edges and a lit side (item 2, the shading only); a soft
+   * blue-grey night side, a softer terminator and warm city lights
+   * (item 3).
    */
   readonly uGrade: { value: number };
   readonly uCloudRelief: { value: number };
@@ -107,8 +105,8 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
   readonly uSkyFloor: { value: number };
   readonly uSkyShare: { value: number };
   /**
-   * The relief's share of the pixels in the altitude band (one-scene plan
-   * §3.2; `carrierShareAt`): 0 draws the globe alone, 1 the relief alone.
+   * The relief's share of the pixels in the altitude band
+   * (`carrierShareAt`): 0 draws the globe alone, 1 the relief alone.
    */
   readonly uCarrierShare: { value: number };
   /**
@@ -118,26 +116,24 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
    */
   readonly uSunRadiance: { value: THREE.Vector3 };
   /**
-   * The clouds' paint in the ground's colour (round-6 plan G6-2): 1 paints
-   * them into the surface (the look before), 0 leaves the ground its own
-   * colour for a page that draws them on their own shell
-   * (`globe-cloud-shell.ts`).
+   * The clouds' paint in the ground's colour: 1 paints them into the
+   * surface (the look before), 0 leaves the ground its own colour for a
+   * page that draws them on their own shell (`globe-cloud-shell.ts`).
    */
   readonly uCloudInSurface: { value: number };
   /**
-   * The flat cloud layer's share by altitude (round-2 plan DEC-FR2-5,
-   * `globe-cloud-flat-fade.ts`), 1 the look before: the water's glint is
-   * masked only by this much of the cloud (`uCloudInSurface` and the shell
-   * already carry it).
+   * The flat cloud layer's share by altitude (`globe-cloud-flat-fade.ts`),
+   * 1 the look before: the water's glint is masked only by this much of
+   * the cloud (`uCloudInSurface` and the shell already carry it).
    */
   readonly uCloudFlat: { value: number };
   /**
-   * The globe's first look (round-2 plan DEC-FR2-6): the imagery pyramid's
-   * level 0, the whole Earth in two tiles (west and east of Greenwich,
-   * north at the top), which a material without a map (the first look's
-   * sphere, `globe-surface.ts`) shows once `uDayReady` is 1. The tiles
-   * are drawn only once their imagery is in, so until then there was only
-   * the atmosphere's veil over black (measured 7 s of one blue in a smoke).
+   * The globe's first look: the imagery pyramid's level 0, the whole Earth
+   * in two tiles (west and east of Greenwich, north at the top), which a
+   * material without a map (the first look's sphere, `globe-surface.ts`)
+   * shows once `uDayReady` is 1. The tiles are drawn only once their
+   * imagery is in, so until then there was only the atmosphere's veil over
+   * black (measured 7 s of one blue in a smoke).
    */
   readonly uDayWest: { value: THREE.Texture };
   readonly uDayEast: { value: THREE.Texture };
@@ -155,8 +151,8 @@ export interface GlobeSurfaceUniforms extends GlobeSeaUniforms {
 /**
  * How the patch is compiled: `band` for a page that draws a relief;
  * `fill` (with `band`) when the globe fills the relief's gaps through the
- * stencil (round-6 plan G6-1), where it never discards; `sea` compiles the
- * sea (`globe-sea.ts`), its waves fixed by the quality.
+ * stencil, where it never discards; `sea` compiles the sea
+ * (`globe-sea.ts`), its waves fixed by the quality.
  */
 export interface GlobeSurfacePatchOptions {
   readonly band?: boolean;
@@ -169,8 +165,7 @@ export interface GlobeSurfacePatchOptions {
  * top). The maps live ONLY here, never on a material: the tile renderer
  * disposes every texture it finds on a tile's material when the tile
  * unloads, which would blank them for every other tile. The water mask is
- * not a map: it is each imagery tile's alpha (round-4 plan 2026-09-28-2105
- * DEC-GL4-6).
+ * not a map: it is each imagery tile's alpha.
  */
 export function createGlobeSurfaceUniforms(textures: {
   night: THREE.Texture;
@@ -235,11 +230,11 @@ export function globeFadeKeeps(d: number, share: number, side: 0 | 1): boolean {
 }
 
 /**
- * The band's dither (one-scene plan §3.2): interleaved gradient noise of
- * the pixel's position (Jimenez 2014), a fixed pattern in [0, 1) that
- * spreads any share evenly over the screen, and the split
- * `globeFadeKeeps`. The side is the define `GLOBE_FADE_SIDE`: 0 (the
- * globe's tiles) unless a material defines 1 (the relief's tiles).
+ * The band's dither: interleaved gradient noise of the pixel's position
+ * (Jimenez 2014), a fixed pattern in [0, 1) that spreads any share
+ * evenly over the screen, and the split `globeFadeKeeps`. The side is
+ * the define `GLOBE_FADE_SIDE`: 0 (the globe's tiles) unless a material
+ * defines 1 (the relief's tiles).
  */
 export const GLOBE_FADE_GLSL = /* glsl */ `
 #ifndef GLOBE_FADE_SIDE
@@ -265,9 +260,9 @@ const BAND_GUARD = "#if defined( GLOBE_BAND ) || GLOBE_FADE_SIDE == 1";
 
 /**
  * First in the fragment's work: a pixel the other carrier owns is dropped.
- * Not on a globe that fills the relief's gaps (`GLOBE_FILL`, round-6 plan
- * G6-1): it keeps every pixel the stencil lets through, and a discard would
- * turn off the GPU's early depth and stencil tests for its whole shader.
+ * Not on a globe that fills the relief's gaps (`GLOBE_FILL`): it keeps
+ * every pixel the stencil lets through, and a discard would turn off the
+ * GPU's early depth and stencil tests for its whole shader.
  */
 const FRAGMENT_FADE = /* glsl */ `
 #if ( defined( GLOBE_BAND ) && !defined( GLOBE_FILL ) ) || GLOBE_FADE_SIDE == 1
@@ -345,18 +340,18 @@ vec3 globeCloudShade = mix( vec3( 0.6, 0.68, 0.8 ), vec3( 1.0 ), smoothstep( 0.1
 
 /**
  * After the overlay's colour is in diffuseColor: the water from the tile's
- * alpha (round-4 plan 2026-09-28-2105 DEC-GL4-6: the imagery tiles carry
- * the water mask there, 1 on land and 0 on water, so the glint follows the
- * imagery's own coastline at the imagery's resolution; the alpha is then
- * set back to opaque), the shared cloud block (`GLOBE_CLOUD_GLSL`), and
- * the night map sampled with its gradients. The clouds are painted into
- * the ground's colour only by `uCloudInSurface`; a page with the cloud
- * shell sets it to 0 and the ground keeps its colour (round-6 plan G6-2).
- * The soft shadow (`uCloudShadow`, DEC-G6-4) reads the cloud where the
- * sun's ray through this point crosses the shell, `uCloudShellM` above:
- * the point moved toward the sun by h / (R sin(elevation)) radians, the
- * elevation floored at 0.05 so a low sun reaches no further than 20 h. By
- * day only, after the paint, before the grade.
+ * alpha (the imagery tiles carry the water mask there, 1 on land and 0 on
+ * water, so the glint follows the imagery's own coastline at the imagery's
+ * resolution; the alpha is then set back to opaque), the shared cloud
+ * block (`GLOBE_CLOUD_GLSL`), and the night map sampled with its
+ * gradients. The clouds are painted into the ground's colour only by
+ * `uCloudInSurface`; a page with the cloud shell sets it to 0 and the
+ * ground keeps its colour. The soft shadow (`uCloudShadow`) reads the
+ * cloud where the sun's ray through this point crosses the shell,
+ * `uCloudShellM` above: the point moved toward the sun by h / (R
+ * sin(elevation)) radians, the elevation floored at 0.05 so a low sun
+ * reaches no further than 20 h. By day only, after the paint, before the
+ * grade.
  */
 const FRAGMENT_SAMPLES = /* glsl */ `
 float globeWater = 1.0 - diffuseColor.a;

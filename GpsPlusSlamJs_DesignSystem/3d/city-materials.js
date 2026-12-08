@@ -1,6 +1,6 @@
 /**
- * The dense city's varied materials (round-3 plan 2026-09-27-0532,
- * DEC-FB3-3): which catalog entries a building may wear, which N of them the
+ * The dense city's varied materials:
+ * which catalog entries a building may wear, which N of them the
  * city uses, which lot wears which, and how the lots split into one
  * instanced mesh per material. Also the lots' fixed hash, which the stand-in
  * scene draws every "random" choice from (here because this module is
@@ -20,19 +20,19 @@ export const CITY_POOL_CATEGORIES = ["standard", "physical"];
 /**
  * Entries left out although their category qualifies: the old white and
  * gold ramp (catalog/ramp.js) is a sky-judging reference, and its gold
- * nearly duplicates the standard gold (round-3 review, finding 5).
+ * nearly duplicates the standard gold.
  */
 const POOL_EXCLUDED_IDS = /^ramp-/;
 /** The material classes of those categories. */
 const POOL_TYPES = ["MeshStandardMaterial", "MeshPhysicalMaterial"];
 
-/** The material counts the cost sweep covers (plan §6). */
+/** The material counts the cost sweep covers. */
 export const CITY_MATERIAL_COUNTS = [4, 8, 12];
 /** The page's default count. */
 export const DEFAULT_CITY_MATERIALS = 12;
 
 /**
- * The owner's A/B (DEC-FB3-3): every city material at one roughness, the
+ * An A/B: every city material at one roughness, the
  * rest (colour, metalness) as the entry has it. `mixed` leaves each entry's
  * own roughness.
  */
@@ -99,7 +99,7 @@ function spread(entries, count) {
 /**
  * `n` distinct entries: half dielectric and half metal while the pool has
  * both (a city is mostly paint and plaster; the pool is three quarters
- * metal, round-3 review finding 5), each half cycling its colour families
+ * metal), each half cycling its colour families
  * with roughness spread from mirror to matte. Dielectrics first.
  *
  * @throws RangeError for an `n` that is not an integer in 1..pool.length.

@@ -21,7 +21,7 @@ export interface HudTargetMarker {
 }
 
 /** Stable per-target state key for the app's single anchor (the HUD keys
- * hysteresis state by id — 2026-07-20 per-target config plan). */
+ * hysteresis state by id). */
 const ANCHOR_TARGET_ID = "anchor";
 
 /**

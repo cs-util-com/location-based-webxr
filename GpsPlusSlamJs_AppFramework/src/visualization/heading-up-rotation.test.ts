@@ -1,12 +1,12 @@
 /**
  * Unit tests for the heading-up minimap rotation helper.
  *
- * Why this matters: heading-up mode (2026-06-29 plan) spins the flat CSS3D
- * minimap so the user's heading points up. These tests pin the rotation
- * MECHANICS — that the map only ever spins in its own plane (its world-up
- * normal is invariant) and that the in-plane north edge rotates by the heading
- * about the vertical axis. The PERCEIVED sign (does it turn the way the user
- * expects on a north-up basemap) is a device spot-check, not asserted here.
+ * Why this matters: heading-up mode spins the flat CSS3D minimap so the user's
+ * heading points up. These tests pin the rotation MECHANICS: that the map only
+ * ever spins in its own plane (its world-up normal is invariant) and that the
+ * in-plane north edge rotates by the heading about the vertical axis. The
+ * PERCEIVED sign (does it turn the way the user expects on a north-up basemap)
+ * is a device spot-check, not asserted here.
  */
 
 import { describe, it, expect } from 'vitest';

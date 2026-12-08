@@ -1,12 +1,11 @@
 /**
- * The terrain lab's credits (terrain plan 2026-09-27-0605 §3, §4 "Data";
- * research 2026-09-27-0600 §5.4): the AWS Terrain Tiles ask every source to
+ * The terrain lab's credits: the AWS Terrain Tiles ask every source to
  * be credited "in a place that is reasonable to the medium", with the texts
  * of tilezen/joerd `docs/attribution.md` (read 2026-09-28), and the
  * registry asks for a dated citation.
  *
  * WHY THE LAB CARRIES ITS OWN LIST: the Osm library's `TERRARIUM_ATTRIBUTION`
- * names none of these sources. That gap is filed as its own fix (plan §8);
+ * names none of these sources. That gap is filed as its own fix;
  * until it lands, this list is the complete one.
  *
  * @see terrain-credits.js.md

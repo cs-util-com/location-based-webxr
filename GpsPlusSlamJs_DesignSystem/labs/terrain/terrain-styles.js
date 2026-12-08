@@ -1,8 +1,7 @@
 /**
- * The terrain lab's styles B, D and E and the style registry (terrain plan
- * 2026-09-27-0605 §4 "Styles", DEC-TR-2 and DEC-TR-6, milestone T2; the
- * colours and rules are research 2026-09-27-0600 §3 and §6.2-§6.5's
- * designs, a starting point to tune by eye, not a measurement).
+ * The terrain lab's styles B, D and E and the style registry (the colours
+ * and rules are designs, a starting point to tune by eye, not a
+ * measurement).
  *
  * - B "Natural colour": vegetation, meadow, rock and snow from height,
  *   slope, aspect and latitude alone (no imagery). The tree and snow lines
@@ -30,7 +29,7 @@ import {
 
 const DEG = Math.PI / 180;
 
-/** The styles, in the order the plate lists them, with the plan's letters. */
+/** The styles, in the order the plate lists them, with their letters. */
 export const TERRAIN_STYLES = Object.freeze({
   pastel: Object.freeze({ id: "pastel", letter: "A", label: "Pastel atlas" }),
   natural: Object.freeze({
@@ -45,7 +44,7 @@ export const TERRAIN_STYLES = Object.freeze({
   }),
   swiss: Object.freeze({ id: "swiss", letter: "D", label: "Swiss classic" }),
   clay: Object.freeze({ id: "clay", letter: "E", label: "Clay" }),
-  // Globe round-5 plan 2026-10-01-0945 §3.3: the relief coloured from the
+  // The relief coloured from the
   // globe's imagery (`terrain-globe-colour.js`), lit by the sun term.
   "globe-albedo": Object.freeze({
     id: "globe-albedo",
@@ -77,7 +76,7 @@ export const SHADER_STYLE = Object.freeze({
 });
 
 /**
- * Tree line from latitude (research §3): 3750 m below 30°, rising 130 m a
+ * Tree line from latitude: 3750 m below 30°, rising 130 m a
  * degree from 50° to 30°, and 75 m a degree from 70° to 50°. Fitted to five
  * table points with errors up to about 500 m (worst in continental
  * interiors and the southern hemisphere): a slider default, not a fact.
@@ -90,7 +89,7 @@ export function treeLineM(latDeg) {
 }
 
 /**
- * Snow line from latitude (research §3): 5000 m below 30°, falling linearly
+ * Snow line from latitude: 5000 m below 30°, falling linearly
  * to 3000 m at 46° and to sea level at 70°. Wet maritime ranges sit lower
  * than this: a slider default, not a fact.
  */
@@ -101,11 +100,11 @@ export function snowLineM(latDeg) {
   return Math.max(0, 3000 - 125 * (a - 46));
 }
 
-/** Style B's colours and rules (research §6.2). */
+/** Style B's colours and rules. */
 export const NATURAL = Object.freeze({
   /**
-   * The lowland (globe round-5 plan §3.3, the owner's feedback 2026-10-01
-   * §4: "the lowest levels read as plain green"; like the pastel atlas,
+   * The lowland (so the lowest levels do not read as plain green; like
+   * the pastel atlas,
    * lighter, mixed greens): light fields at sea level (`lowlandLight`) to
    * the mid green (`lowland`) at `lowlandRampM`, mixed toward the wood
    * (`lowlandWood`) where the land is rugged (the relief spread, as style
@@ -331,7 +330,7 @@ export function naturalColour(p, o = {}, style = NATURAL) {
   return mix(col, [1, 1, 1], lift).map((v) => Math.min(1, v));
 }
 
-/** Style D's colours and parameters (research §6.4). */
+/** Style D's colours and parameters. */
 export const SWISS = Object.freeze({
   /** [height m, sRGB hex], rising: higher is lighter. */
   land: Object.freeze([
@@ -429,7 +428,7 @@ export function swissColour(p, o = {}, style = SWISS) {
 }
 
 /**
- * Style E's colours and shading (research §6.5): a plaster model, shaded
+ * Style E's colours and shading: a plaster model, shaded
  * by style A's four lights with a NEUTRAL shadow and a white lift, so no
  * shade adds a hue.
  */

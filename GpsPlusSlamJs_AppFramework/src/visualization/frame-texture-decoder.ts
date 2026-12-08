@@ -1,26 +1,24 @@
 /**
- * Frame texture decoder — F3.5b of
- * the tracking quality regression and replay gaps user feedback.
+ * Frame texture decoder.
  *
  * Decodes a JPEG blob into a `THREE.Texture` via `createImageBitmap`.
  * Compatible with the `decodeTexture` slot of
  * `wireFrameTileSubscribers` (the recorder's frame-tile pipeline) and the
  * TourViewer's image planes.
  *
- * **Orientation contract (2026-06-13 fix,
- * the frame tile rendering bugs user feedback
- * Finding 2 / D2):** the returned texture is **upright** — the same way the
- * source JPEG looks in an `<img>`. three.js cannot apply its default
+ * **Orientation contract:** the returned texture is **upright**, the same way
+ * the source JPEG looks in an `<img>`. three.js cannot apply its default
  * `texture.flipY` to an `ImageBitmap` source (the WebGL `UNPACK_FLIP_Y_WEBGL`
  * flip does not affect `ImageBitmap` uploads), so wrapping a default
- * `createImageBitmap(blob)` in a `THREE.Texture` renders **vertically flipped**.
- * We therefore ask the browser for a pre-flipped bitmap via
- * `{ imageOrientation: 'flipY' }` and set `texture.flipY = false` so three.js
- * does not also try (and only warn) — the bitmap is already correctly oriented.
- * The geometry/basis path is proven flip-free (see the D2 elimination test in
- * `frame-tile-visualizer.test.ts`), so this decode-time flip is the complete fix.
+ * `createImageBitmap(blob)` in a `THREE.Texture` renders **vertically
+ * flipped**. We therefore ask the browser for a pre-flipped bitmap via `{
+ * imageOrientation: 'flipY' }` and set `texture.flipY = false` so three.js does
+ * not also try (and only warn); the bitmap is already correctly oriented. The
+ * geometry/basis path is proven flip-free (see the geometry-elimination test in
+ * `frame-tile-visualizer.test.ts`), so this decode-time flip is the complete
+ * fix.
  *
- * **Display-resolution downscale (D7-resolution, 2026-06-16 user feedback):**
+ * **Display-resolution downscale:**
  * an optional `divisor` (>1) re-samples the decoded bitmap to `1/divisor` of
  * each dimension before wrapping it in a `THREE.Texture`. This cuts per-tile GPU
  * texture memory (a partial mitigation for the OOM/crash track) without touching

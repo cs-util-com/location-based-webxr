@@ -1,6 +1,6 @@
 /**
- * The terrain lab's sun term (globe round-5 plan 2026-10-01-0945 §3.3 "One
- * light first"): the relief lit by the globe's own sun, so the continuity
+ * The terrain lab's sun term ("one light first"): the relief lit by the
+ * globe's own sun, so the continuity
  * metric, the colour approaches and the later cloud-shadow port all share
  * one light.
  *
@@ -54,7 +54,7 @@ const DEG = Math.PI / 180;
  */
 export const MIN_SUN_Z = Math.sin(2 * DEG);
 
-// The sky fill's parameters and level (DEC-GL5-11) are the Globe
+// The sky fill's parameters and level are the Globe
 // package's (`/globe/sky-level.js`), the one implementation the globe's
 // surface reads too, re-exported above.
 
@@ -74,8 +74,8 @@ export function sunEnu({ elevationRad, azimuthRad }) {
 
 /**
  * The classic map light, styles B and D's own (north-west, 45° up): derived
- * from style B's light, so the map lights have one source (review
- * 2026-10-01-1650 m7; a test holds style D's to the same).
+ * from style B's light, so the map lights have one source (a test holds
+ * style D's to the same).
  */
 export const MAP_KEY_LIGHT = Object.freeze(
   sunEnu({
@@ -86,7 +86,7 @@ export const MAP_KEY_LIGHT = Object.freeze(
 
 /**
  * The line the page shows while the relief is lit by the globe's sun and
- * that sun is on or below the horizon (review 2026-10-01-1650 m3): the
+ * that sun is on or below the horizon: the
  * imagery styles open on the clock's present, so at night they open dark,
  * and without a word that reads as a fault. Null while the sun is up.
  * `timeMs` names the moment (UTC), when known.
@@ -177,7 +177,7 @@ export function sunRelativeShade(n, sun, visibility = 1) {
  * term + (1 - `shadow`) x the sky level (`skyLevel`) x the sky view. While
  * the sun stands above the sky floor, open flat ground in a clear sky gets
  * exactly max(0, L.z), the globe's dot(N, L), whatever the shadow share;
- * below it the sky holds the floor (DEC-GL5-11). The visibility (a cloud's
+ * below it the sky holds the floor. The visibility (a cloud's
  * shadow) dims the direct term only, never the sky. RangeError for a
  * shadow share or a floor outside 0-1.
  *

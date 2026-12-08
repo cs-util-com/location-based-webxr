@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's sun term (globe round-5 plan 2026-10-01-0945
- * §3.3 "One light first").
+ * Tests for the terrain lab's sun term ("one light first").
  *
  * Why this file matters: the relief's sun must be the globe's sun, and the
  * relief's lit flat ground must be what the globe draws for the same ground,
@@ -429,7 +428,7 @@ describe("the map styles under the sun", () => {
     MAP_KEY_LIGHT.forEach((v, i) => close(v, fixed[i], 1e-12, `[${i}]`));
   });
 
-  // Review 2026-10-01-1650 m7: the map key light had two sources (literals
+  // The map key light had two sources (literals
   // here, the azimuths in the styles). It is now style B's light, and style
   // D, which the shader lights with the same uniform, must agree with it.
   it("is style B's light, and style D's is the same", () => {
@@ -478,7 +477,7 @@ describe("the sun-lit colour (what the globe draws)", () => {
     assert.deepEqual(sunLitColour(albedo, 0.4), farColour(albedo, 0.4));
   });
 
-  // Review 2026-10-01-1650 nit: the relief follows the globe lab's
+  // The relief follows the globe lab's
   // `sunIntensity` key. The intensity and the light multiply, so a page at
   // another intensity is the default page at a scaled light, and the
   // default IS the globe's.
@@ -526,7 +525,7 @@ describe("the globe's intensity", () => {
   });
 });
 
-describe("the sun-down note (review 2026-10-01-1650 m3)", () => {
+describe("the sun-down note", () => {
   // The imagery styles open under the globe's sun at the clock's present,
   // so at night they open black. The page says why instead of looking
   // broken; while the sun is up it says nothing.
@@ -537,7 +536,7 @@ describe("the sun-down note (review 2026-10-01-1650 m3)", () => {
     const note = sunDownNote(-0.3, t);
     assert.match(note, /below the horizon/);
     assert.match(note, /2026-06-21 23:00 UTC/);
-    // The sky fill fades through the twilight (DEC-GL5-11), so just below
+    // The sky fill fades through the twilight, so just below
     // the horizon the relief is dim, not black: the note says so.
     assert.match(note, /twilight/);
     assert.match(note, /#time=/);
@@ -546,7 +545,7 @@ describe("the sun-down note (review 2026-10-01-1650 m3)", () => {
   });
 });
 
-describe("the cloud-shadow seat in the shader (review 2026-10-01-1650 m4)", () => {
+describe("the cloud-shadow seat in the shader", () => {
   // Every direct sun term must go through `terrainSunVisibility`, so the
   // cloud-shadow port dims all of them. The far field once lit its texels
   // with the bare `max(0.0, uSun.z)`, bypassing the seat. In the shader the

@@ -3,9 +3,7 @@
  *
  * Structural port of the stock three.js `webxr_ar_hittest` example
  * (button → AR session → hit-test reticle → tap-to-place), adapted for a
- * GPS-aligned framework. See ../README.md for the "ladder" narrative and the
- * plan doc
- * the threejs arbutton minimal ar example user feedback.
+ * GPS-aligned framework. See ../README.md for the "ladder" narrative.
  *
  * What is testable vs. glue:
  * - The reticle view-model (the framework's `hit-test-reticle.ts`) and status
@@ -157,7 +155,7 @@ function main(): void {
 
   // Status panel: skips redundant DOM writes and flashes transient hints
   // (e.g. when the user taps before the first GPS fix, honouring the
-  // async/feedback UX rule). Extracted to status-panel.ts (PR #177 review)
+  // async/feedback UX rule). Extracted to status-panel.ts
   // so the cache/hint interaction is unit-tested.
   const { refreshStatus, showHint } = createStatusPanel({
     statusEl,
@@ -290,8 +288,8 @@ function main(): void {
           // The store lives for the whole page while startSession() fires on
           // EVERY `running` transition — without the shared teardown a
           // re-entry blends the dead session's odometry-origin GPS pairs
-          // into the new alignment solve (PR #363 review caught the
-          // call missing while the import landed).
+          // into the new alignment solve (the call was once missing while the
+          // import had landed).
           teardownArSessionState(store);
         },
       },

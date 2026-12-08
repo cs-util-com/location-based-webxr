@@ -1,6 +1,6 @@
 /**
- * The terrain lab's data chain, decoded tiles to the metric grid (terrain
- * plan 2026-09-27-0605 §4 "Data", §9 finding 5): stitch the tiles
+ * The terrain lab's data chain, decoded tiles to the metric grid: stitch
+ * the tiles
  * (`terrain-mosaic.js`), resample onto the ENU grid with OsmDemo's
  * `buildHeightfieldData`, make it datum-relative with OsmDemo's
  * `terrainTextureFrom`, and mark the posts that had no data.
@@ -50,7 +50,7 @@ export async function reliefField({ decoded, range, spec, deps }) {
   const side = spec.side;
   const n = side * side;
   // The page allocates its textures from `spec.side`: a field of another
-  // side would be read with the wrong row stride (review finding 4).
+  // side would be read with the wrong row stride.
   if (field.hasData && field.side !== side) {
     throw new Error(
       `heightfield side ${field.side} is not the spec's ${side}; the grid would be misread`,

@@ -1,16 +1,15 @@
 /**
- * The frame-hitch recorder's in-page sweep (globe zoom frame-hitch plan
- * 2026-10-03-2017 §4.4, §4.3): the cell list of `quick` and `full` and the
- * time estimate shown before Run. Pure.
+ * The frame-hitch recorder's in-page sweep: the cell list of `quick` and
+ * `full` and the time estimate shown before Run. Pure.
  *
  * @see globe-perf-sweep.ts.md
  */
 import { PERF_PLACES, perfZoomDurationMs } from "./globe-perf-path.js";
 
-/** What a cell may vary (§4.3), one at a time around the defaults. */
+/** What a cell may vary, one at a time around the defaults. */
 export interface PerfFactors {
   readonly decadesPerS: number;
-  /** The controls' height adjustment (H5): 1 on, 0 off. */
+  /** The controls' height adjustment: 1 on, 0 off. */
   readonly adjustHeight: 0 | 1;
   readonly reliefCacheMiB: number;
   readonly parseJobs: number;
@@ -22,7 +21,7 @@ export interface PerfFactors {
 export interface PerfCell extends PerfFactors {
   readonly place: string;
   readonly repeat: number;
-  /** The sweep's first cell run again at the end (§4.1, heat). */
+  /** The sweep's first cell run again at the end (heat). */
   readonly heatCheck: boolean;
   /** The full sweep pauses before this cell (two halves, against heat). */
   readonly pauseBefore: boolean;
@@ -32,18 +31,18 @@ export interface PerfCell extends PerfFactors {
    */
   readonly hooks: boolean;
   /**
-   * How the zoom is driven (§4.2): `place` sets the camera on the path
-   * each frame (runs compare); `controls` feeds the controls' own wheel
-   * input on the same altitude law, so the zoom-point raycasts a pinch or
-   * a wheel costs (H5) are counted too.
+   * How the zoom is driven: `place` sets the camera on the path each
+   * frame (runs compare); `controls` feeds the controls' own wheel input
+   * on the same altitude law, so the zoom-point raycasts a pinch or a
+   * wheel costs are counted too.
    */
   readonly drive: "place" | "controls";
 }
 
-/** A sweep's name: the plan's two, and the recorder's own cost (§4.1). */
+/** A sweep's name: the two sweeps, and the recorder's own cost. */
 export type PerfSweep = "quick" | "full" | "overhead";
 
-/** The defaults every cell varies around (one factor at a time, §4.3). */
+/** The defaults every cell varies around (one factor at a time). */
 export const PERF_DEFAULT_CELL: PerfFactors = Object.freeze({
   decadesPerS: 0.5,
   adjustHeight: 1,
@@ -53,10 +52,10 @@ export const PERF_DEFAULT_CELL: PerfFactors = Object.freeze({
   pixelRatio: 2,
 });
 
-/** Repeats per cell (§4.3). */
+/** Repeats per cell. */
 const REPEATS = 3;
 
-/** The Alps' one-factor variants of `full` (§4.4). */
+/** The Alps' one-factor variants of `full`. */
 const FULL_VARIANTS: readonly Partial<PerfFactors>[] = [
   { decadesPerS: 0.25 },
   { decadesPerS: 1 },
@@ -71,7 +70,7 @@ const FULL_VARIANTS: readonly Partial<PerfFactors>[] = [
 
 /** Moving the camera to a new place and letting it settle (ms). */
 const MOVE_MS = 8_000;
-/** The idle calibration before the first run (§4.1). */
+/** The idle calibration before the first run. */
 const CALIBRATION_MS = 2_000;
 
 const cell = (
@@ -111,8 +110,8 @@ const variantCells = (): PerfCell[] =>
  * controls, then the first cell again (the heat check). `full`: `quick`'s
  * thirteen, then (after a pause) the Alps varied
  * one factor at a time, three repeats each, then the first cell again.
- * `overhead` (§4.1, the recorder's own cost): the Alps at the defaults,
- * six runs alternating the hooks off and on, so heat weighs on both kinds
+ * `overhead` (the recorder's own cost): the Alps at the defaults, six
+ * runs alternating the hooks off and on, so heat weighs on both kinds
  * alike. RangeError for another name.
  */
 export function perfSweepCells(sweep: PerfSweep): PerfCell[] {
@@ -159,12 +158,12 @@ export interface PerfOverheadRun {
 }
 
 /**
- * The recorder's own cost (§4.1): the mean p50 and p95 of the runs with
- * the hooks on minus those with them off, against the spread (max - min)
- * of the off runs, the noise floor. `pass` when both differences stay
- * within their spreads; `passAt` the same with the spread scaled by 0.5,
- * 1 and 2 (the bound swept, the sweep rule of 2026-09-13). Null without two usable runs of each kind (a run
- * whose percentiles are null is not usable).
+ * The recorder's own cost: the mean p50 and p95 of the runs with the hooks on
+ * minus those with them off, against the spread (max - min) of the off runs,
+ * the noise floor. `pass` when both differences stay within their spreads;
+ * `passAt` the same with the spread scaled by 0.5, 1 and 2 (the bound swept,
+ * the sweep rule of 2026-09-13). Null without two usable runs of each kind (a
+ * run whose percentiles are null is not usable).
  */
 export function perfOverheadVerdict(runs: readonly PerfOverheadRun[]): {
   offSpread: { p50: number; p95: number };

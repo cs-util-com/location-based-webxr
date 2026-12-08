@@ -1,9 +1,8 @@
 # city-materials.js - the dense city's varied materials
 
-- Purpose: round-3 plan 2026-09-27-0532, DEC-FB3-3 (the owner: "could the
-  city's buildings use the catalog's materials at random? Matte and shiny
-  mixed would show the reflections in the distance and answer whether many
-  shiny surfaces cost more"). Which catalog entries a building may wear,
+- Purpose: the city's buildings wear the catalog's materials at random, matte
+  and shiny mixed, to show the reflections in the distance and answer whether
+  many shiny surfaces cost more. Which catalog entries a building may wear,
   which N of them the city uses, the "all shiny / all matte" A/B, and the
   lot split into one instanced mesh per material. Pure (no three), so
   `node --test` runs it.
@@ -38,11 +37,11 @@
     mostly paint and plaster; round-3 review, finding 5).
   - The material stream is seed + 0.5, which is no lot's base stream: the
     first cut used seed + 5, another lot's seed, so a lot's material
-    equalled a neighbour's height draw (review finding 10).
+    equalled a neighbour's height draw.
   - For any split and any n, the groups' `countBelow(ranks, n)` add up to
     min(n, lots): the nearest n lots, whatever the number of meshes. That
     is what makes the material count change the DRAWS and nothing else.
-  - The catalog has no `physical` entry yet (2026-09-27), so the pool is
+  - The catalog has no `physical` entry yet, so the pool is
     the 24 standard entries (red dielectric; gold, copper and steel metals;
     six roughnesses each), the ramp row excluded.
 - Examples:

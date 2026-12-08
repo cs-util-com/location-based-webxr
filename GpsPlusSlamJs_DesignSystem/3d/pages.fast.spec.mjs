@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The design system's fast browser tier (plan 2026-10-04-1002, DEC-DSE-1):
+ * The design system's fast browser tier:
  * every page opens, reaches its ready signal, compiles the shader variants
  * its switches select, and draws something, with no page error, no console
  * error and no request to a path the dev server does not have. Nothing here
@@ -212,7 +212,7 @@ const toneCurve = (page) =>
 /**
  * The globe lab, opened once for its two tests, ten frames drawn. On
  * SwiftShader a frame of this page takes about 1-2 s, so one test doing
- * every part once sat at its 180 s budget (2026-11-02); a serial group keeps
+ * every part once sat at its 180 s budget; a serial group keeps
  * one budget per test and moves only the boot (36-52 s) into `beforeAll`.
  * The space-shell test is last: it is the only one that moves the camera
  * and changes the hash.

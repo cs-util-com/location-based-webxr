@@ -2,7 +2,7 @@
  * Tests for the design-system dev server's route table.
  *
  * Why this file matters: the 3D look-dev page imports the framework's
- * TypeScript SOURCE through this server (plan 2026-09-23-0048 §4.1), and the
+ * TypeScript SOURCE through this server, and the
  * server binds 0.0.0.0 for phone rounds on the LAN. Two things must hold:
  * every page import resolves to the right file (a wrong mapping is a 404 the
  * page reports as a blank canvas), and no request escapes the three
@@ -96,7 +96,7 @@ describe("resolveRequest", () => {
   }
 });
 
-// WHY (terrain plan 2026-09-27-0605 §9, review finding 2): the terrain lab
+// WHY: the terrain lab
 // decodes Terrarium tiles with the Osm LIBRARY's own decoder, so no second
 // copy of the 256 m-per-red-step encoding exists. No route reached that
 // package before; without this one every lab import 404s, and the lab shows
@@ -133,8 +133,8 @@ describe("defaultRoutes", () => {
   });
 
   // The Osm library's source imports `h3-js` by its bare name, so a lab that
-  // loads it (the globe's arrival prefetch, round-5 plan 2026-10-01-0945
-  // §3.6) maps that name here in its import map. Without the route the
+  // loads it (the globe's arrival prefetch) maps that name here in its
+  // import map. Without the route the
   // module graph fails at the first `/osm-lib/` file that needs H3.
   it("serves h3-js's browser ES build unchanged, with its licence", () => {
     const h3 = join(REPO, "GpsPlusSlamJs_Osm", "node_modules", "h3-js");
@@ -174,7 +174,7 @@ describe("contentType", () => {
   });
 });
 
-// WHY (globe city plan 2026-10-05-0040 §12.4 R1): the globe lab runs
+// WHY: the globe lab runs
 // OsmDemo's worker, whose modules import packages by their bare names.
 // Import maps do not apply inside a worker, so through the plain routes that
 // worker could not load at all. The worker view `/w/<path>` serves the same

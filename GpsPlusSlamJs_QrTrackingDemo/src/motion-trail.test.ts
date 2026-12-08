@@ -1,5 +1,5 @@
 /**
- * The demo's motion trail (plan §26): the code's last ~2 s of positions.
+ * The demo's motion trail: the code's last ~2 s of positions.
  *
  * Why these tests matter: the owner asked for a short trail to SEE a
  * hand-held code's path next to its motion mode. It must forget old points

@@ -1,13 +1,12 @@
 /**
- * Tests for the frame-hitch recorder's per-frame core (globe zoom frame-hitch
- * plan 2026-10-03-2017 §4.1, PERF-1).
+ * Tests for the frame-hitch recorder's per-frame core.
  *
  * Why this file matters: an event must land in the frame whose interval it
  * lengthened. The recorder closes a frame at the NEXT frame's start, with
  * that start minus its own as the interval and the events marked in between
- * as its events; a run feeds exactly those pairs to the frame run (PERF-0's
+ * as its events; a run feeds exactly those pairs to the frame run (the framework's
  * `createFrameRun`, injected here as a recording fake). The count-only
- * factors (§4.3) are summed per run and their worst frame kept, and the
+ * factors are summed per run and their worst frame kept, and the
  * time inside the lab's frame is kept apart from the gap outside it.
  */
 import { strict as assert } from "node:assert";

@@ -159,7 +159,7 @@ export async function installAnchorStarterFakes(page, options = {}) {
         // The REAL session-end callback and the REAL store, captured so the
         // teardown spec can end the session the way the system does and
         // assert the store state — a wired-boolean alone cannot prove the
-        // callback tears anything down (PR #364 review: only the
+        // callback tears anything down (once only the
         // start-failure path did).
         control.fireSessionEnd = callbacks?.onSessionEnd ?? null;
         control.trackingStore = callbacks?.tracking?.store ?? null;

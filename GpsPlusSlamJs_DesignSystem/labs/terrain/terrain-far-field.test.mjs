@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's far field, style C (terrain plan 2026-09-27-0605
- * §4, §5 T2, §9 findings 11 and 12; research 2026-09-27-0600 §6.3).
+ * Tests for the terrain lab's far field, style C.
  *
  * Why this file matters: style C's whole promise is that the terrain seen
  * from far away is the globe's own picture, so the later dive has no seam.
@@ -49,7 +48,7 @@ const frameAt = (origin) => {
   };
 };
 
-// Why (review 2026-10-01, m7): the far field must read the finest level
+// Why: the far field must read the finest level
 // the globe commits, or the dive from the globe crosses from 2.4 km
 // texels to 4.9 km ones exactly where it meets the terrain. Level 5 (round
 // 4, DEC-GL4-3): 64 x 32 tiles of 5.625 degrees, about 2.4 km a pixel
@@ -265,7 +264,7 @@ describe("farWeights", () => {
   it("is the near style alone when the far field is off", () => {
     assert.deepEqual(farWeights(5e6, { on: false }), { near: 1, relief: 0 });
   });
-  // Research §6.3's defaults: the near style from 1500 km down to 300 km.
+  // The defaults: the near style from 1500 km down to 300 km.
   it("blends the near style in between high and low", () => {
     assert.equal(farWeights(1_600_000, { on: true }).near, 0);
     assert.equal(farWeights(250_000, { on: true }).near, 1);

@@ -4,7 +4,7 @@
  * Two concerns, both deliberately pure so they can be unit-tested without a
  * WebXR session:
  *
- * 1. `decideTapPlacement` — the GPS gate. Per the plan's RECORDED decision, a
+ * 1. `decideTapPlacement`: the GPS gate. By a deliberate decision, a
  *    tap is ignored until the first GPS fix has arrived (show a brief
  *    "waiting for GPS…" hint instead of placing). This preserves the
  *    shared-start-pose invariant for the contrast demo in Step 4: both the root

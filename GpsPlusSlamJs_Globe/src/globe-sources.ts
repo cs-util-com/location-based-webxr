@@ -1,8 +1,8 @@
 /**
- * The globe's one imagery registry (globe plan 2026-09-26-0539 §7.7): every
- * source the globe can load, with what loads it and its credit. The globe
- * takes imagery only from here, so nothing can load without a credit. The
- * files are committed under `assets/` by `scripts/fetch-globe-assets.mjs`.
+ * The globe's one imagery registry: every source the globe can load, with
+ * what loads it and its credit. The globe takes imagery only from here, so
+ * nothing can load without a credit. The files are committed under
+ * `assets/` by `scripts/fetch-globe-assets.mjs`.
  *
  * @see globe-sources.ts.md
  */
@@ -33,14 +33,13 @@ export interface GlobeSource {
   readonly colorSpace: "srgb" | "linear";
   /**
    * A grey map, sent to the GPU as one channel (red), a quarter of the
-   * memory (round-3 plan 2026-10-08-2345 M1).
+   * memory.
    */
   readonly grey?: true;
   /**
    * A global map's full size, cut into pieces (each under the repo's 2 MiB
    * file ceiling) that the globe joins on the GPU; `path` is then the
-   * map's small preview, shown until the pieces are in (round-3 plan
-   * 2026-10-08-2345 DEC-R3-15).
+   * map's small preview, shown until the pieces are in.
    */
   readonly pieces?: GlobeMapPieces;
   readonly credit: GlobeCredit;
@@ -77,13 +76,11 @@ export const GIBS_ACKNOWLEDGEMENT =
 
 export const GLOBE_SOURCES: readonly GlobeSource[] = [
   {
-    // WebP (round-4 plan 2026-09-28-2105 DEC-GL4-3/10), its alpha the water
-    // mask (the next entry).
+    // WebP, its alpha the water mask (the next entry).
     id: "blue-marble",
     kind: "tiles",
     path: "/globe-assets/blue-marble-4326/{z}/{x}/{y}.webp",
-    // Levels 0-5 (level 5: round-4 plan 2026-09-28-2105 DEC-GL4-3, about
-    // 2.4 km a pixel at the equator).
+    // Levels 0-5 (level 5: about 2.4 km a pixel at the equator).
     levels: 6,
     projection: "EPSG:4326",
     colorSpace: "srgb",
@@ -121,8 +118,7 @@ export const GLOBE_SOURCES: readonly GlobeSource[] = [
     id: "clouds",
     kind: "equirect",
     // The preview, 1,024 x 512, loaded with the first look; then NASA's
-    // full 8,192 x 4,096 map in four pieces replaces it (round-3 plan
-    // 2026-10-08-2345 §18, DEC-R3-13..15).
+    // full 8,192 x 4,096 map in four pieces replaces it.
     path: "/globe-assets/equirect/clouds-1024.webp",
     pieces: {
       path: "/globe-assets/equirect/clouds-8192-{col}-{row}.webp",
@@ -136,7 +132,7 @@ export const GLOBE_SOURCES: readonly GlobeSource[] = [
     grey: true,
     // The 2002 Blue Marble's clouds: Visible Earth's record (57747) now
     // redirects to a generic page, so the credit links the live page of
-    // its successor by the same author (round-3 plan M1).
+    // its successor by the same author.
     credit: {
       short: "NASA Visible Earth",
       full: "NASA Visible Earth, Blue Marble clouds (R. Stöckli)",

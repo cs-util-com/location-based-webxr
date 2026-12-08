@@ -22,7 +22,7 @@ timestepS=1/60 }`. Returns `{ rapier, world, step(), dispose() }`.
   occupancy grid/AABBs live in — so gravity is `(0,-9.81,0)` and no basis change
   is needed between grid, collider and bodies. Rendered balls are parented under a
   `WEBXR_TO_NUE` group (main.ts), the same chain as the mesh, so physics and the
-  visible mesh coincide. (Pins design §6 / follow-up F5.)
+  visible mesh coincide. (Pins the coordinate-basis risk.)
 - **Fixed timestep** (default 1/60) → deterministic, reproducible stepping (the
   headless test relies on it).
 - `initRapier()` must be awaited before `createPhysicsWorld()`; `dispose()` frees

@@ -1,7 +1,7 @@
 # terrain-relief-fetch.js - the relief region's height tiles
 
 - Purpose: fetch a relief region's Terrarium tiles on the page's thread
-  (terrain plan 2026-09-27-0605 §9 finding 4: a worker's requests are
+  (a worker's requests are
   outside the smokes' routing, so "no request leaves the machine" would
   pass vacuously). One implementation for the terrain lab and the globe
   lab's detail region.

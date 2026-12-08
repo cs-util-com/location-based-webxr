@@ -10,10 +10,9 @@ ray-marched pass over a cloud shell around the Earth whose parameters move
 with the altitude, so the "layers" are its parameter sets along the descent
 . Between two stations two fields of fixed cell scales are mixed with
 weights whose squares sum to 1: no opacity dip, but the pattern morphs from
-one field into the other over each band (the R4d milestone review, finding
-3: a departure from DEC-R3-6's "one field", for the owner's eye; a cell
-scale sliding with the altitude moved the clouds by tens of km per percent
-of descent). The pass itself is
+one field into the other over each band (a departure from a single field,
+judged by eye; a cell scale sliding with the altitude moved the clouds by
+tens of km per percent of descent). The pass itself is
 `globe-cloud-shell-volume-pass.ts` (moved out of the globe lab).
 
 ## Public API
@@ -37,7 +36,7 @@ thicknessScale, noiseShare }`, one parameter set at the altitude it
   from about 1,050 km), `maxSteps` 12 (the shader's loop bound),
   `maxOctaves` 7.
 - `cloudShellNoiseCascade(altitudeKm, { topKm, bottomKm, fields,
-topScale })` (round-5 plan C2): the noise's two fields and their weights
+topScale })`: the noise's two fields and their weights
   at an altitude: `fields` + 1 fixed-scale fields with their own lattice
   offsets (scales falling geometrically from `topScale` to 1, the last
   the slab's own: scale 1, no offset), the progress linear in the
@@ -62,33 +61,32 @@ octaves, thicknessScale, noiseShare, aerial, cells, cellMix }`: the top set abov
   summing to 1 (the field's spread kept through the mix, so the cover and
   the opacity hold); RangeError outside 0-1.
 - `cloudShellStationsFor({ topKm, midKm, cellScale, thicknessScale,
-noiseShare, ceilingKm })`: the law's stations from a page's knobs (the
-  R4d review, findings 9 and 11): the bottom (the slab's own set) at the
-  slab's ceiling or 30 km, whichever is higher; each station at least 1.5x
-  the one below, so the law and the shares never refuse the knobs.
-  RangeError for a knob that is not positive and finite.
+noiseShare, ceilingKm })`: the law's stations from a page's knobs: the
+  bottom (the slab's own set) at the slab's ceiling or 30 km, whichever is
+  higher; each station at least 1.5x the one below, so the law and the
+  shares never refuse the knobs. RangeError for a knob that is not
+  positive and finite.
 - `cloudShellPixelWeight({ shellIn, slab, shellAlpha, slabAlpha })`: the
-  shell's weight at one pixel in its mix with the slab (the R4d review,
-  finding 1; round 5): `shellIn` x (1 - `slab` x r), r = min(1,
-  `slabAlpha` / `shellAlpha`), the share of the shell's cloud the slab
-  draws there (1 where the shell draws none). The hand-over's 1 - `slab`
-  where the two draw the same cloud; where the slab draws less (its fade
-  ring, beyond its disc, a clear patch) the shell fills it, so the mix's
-  alpha is never below the shell's. GLSL twin: the lab's composite.
-  RangeError for a share or alpha outside 0..1.
-- `cloudShellShadowStrengths({ strength, shellIn })` (the cloud-shadows
-  plan 2026-10-13-1951, M2 and M1): `{ shell, mapFactor }`, the shell's
-  own shadow at `strength` x `shellIn`, all the way to the ground (the
-  owner's DEC-SH-1, shadows at every height: near the ground the shell's
-  field and deck are the slab's own, C4, so its shadow lies under the low
-  clouds too and theirs, `cloudShadowFrom=1`, is not needed), and the
-  factor on the blurry map shadow, 1 - `shellIn` (never both); `strength`
-  0 leaves the map shadow as it was. RangeError for a value outside 0..1.
-- `CLOUD_HIGH_LAYER` (§11, DEC-R5-6, the owner's A): the persistent high
-  layer's defaults: `altitudeKm` 9 (its middle over the ground),
-  `cellScale` 6, `offsetCells` [311, 211] (its own patch of the lattice),
-  `noiseShare` 0.3 (flat, translucent columns), `cover` 0.35 of the map's
-  (0.6 read as a veil over everything from 150 km), `thicknessScale` 1.
+  shell's weight at one pixel in its mix with the slab: `shellIn` x (1 -
+  `slab` x r), r = min(1, `slabAlpha` / `shellAlpha`), the share of the
+  shell's cloud the slab draws there (1 where the shell draws none). The
+  hand-over's 1 - `slab` where the two draw the same cloud; where the
+  slab draws less (its fade ring, beyond its disc, a clear patch) the
+  shell fills it, so the mix's alpha is never below the shell's. GLSL
+  twin: the lab's composite. RangeError for a share or alpha outside
+  0..1.
+- `cloudShellShadowStrengths({ strength, shellIn })`: `{ shell, mapFactor }`,
+  the shell's own shadow at `strength` x `shellIn`, all the way to the
+  ground (shadows at every height: near the ground the shell's field and
+  deck are the slab's own, so its shadow lies under the low clouds too
+  and theirs, `cloudShadowFrom=1`, is not needed), and the factor on the
+  blurry map shadow, 1 - `shellIn` (never both); `strength` 0 leaves the
+  map shadow as it was. RangeError for a value outside 0..1.
+- `CLOUD_HIGH_LAYER`: the persistent high layer's defaults: `altitudeKm`
+  9 (its middle over the ground), `cellScale` 6, `offsetCells` [311, 211]
+  (its own patch of the lattice), `noiseShare` 0.3 (flat, translucent
+  columns), `cover` 0.35 of the map's (0.6 read as a veil over everything
+  from 150 km), `thicknessScale` 1.
 - `cloudLayerOver(front, back)`: premultiplied "over" of two `[r, g, b,
 a]`; the lab's composite puts the high layer in front from above and
   behind from below. RangeError for an alpha outside 0..1 or a value that
@@ -130,9 +128,9 @@ chartKm }`: the geodetic latitude and longitude from the normal
 - C2 per pixel: the shares sum to 1 per altitude, and below the slab's
   ceiling the shell gives up the slab's share only of the cloud the slab
   draws at that pixel: a far cloud keeps the shell's full weight (the
-  global mix drew far clouds at 1 - s; finding 1), and the slab's fade ring
-  (its clouds go before its weight does) is filled by the shell (a disc
-  mask in its place lost 23-35 % beyond the disc at 25-18 km, measured).
+  global mix drew far clouds at 1 - s), and the slab's fade ring (its
+  clouds go before its weight does) is filled by the shell (a disc mask
+  in its place lost 23-35 % beyond the disc at 25-18 km, measured).
 - The drawers share 1 at every altitude (the C2 invariant of
   `globe-cloud-volume.ts`, over three drawers); `flatCloudShare` takes the
   shell's top and band and multiplies its weakening by the flat drawer.
