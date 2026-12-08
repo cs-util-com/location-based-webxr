@@ -51,8 +51,8 @@ bound removes.
     alone (the measurement sweeps that set the floor).
   - Pass `odometry` on every call of one tracker or on none: a fix folded
     without it never gets its odometry folded later.
-- `GpsExtentPoint` - that input shape; `GpsExtentOdometry` - the odometry
-  input (`ArrayLike<number>` per fix).
+- `GpsExtentPoint` - that input shape. Each odometry entry is an
+  `ArrayLike<number>` (north at 0, east at 2).
 
 ## Invariants & assumptions
 

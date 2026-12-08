@@ -38,7 +38,7 @@ export interface GpsExtentPoint {
 }
 
 /** An odometry position, NUE metres in the odometry frame (x north, z east). */
-export type GpsExtentOdometry = ArrayLike<number>;
+type GpsExtentOdometry = ArrayLike<number>;
 
 export interface GpsExtentTracker {
   /**
