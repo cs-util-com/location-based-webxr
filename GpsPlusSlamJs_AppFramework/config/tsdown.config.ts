@@ -373,6 +373,9 @@ const entryFiles = [
   // Viewer (moved from the RecorderApp 2026-09-28).
   'src/utils/build-info.ts',
   'src/utils/concurrency.ts',
+  // The one CRC-32 (ZIP entries, PNG chunks); the recorder's burst lab
+  // deep-imports it through the ./utils/* exports wildcard.
+  'src/utils/crc32.ts',
   // The teardown helper that runs every dispose step, deep-imported by the
   // RecorderApp's replay layers.
   'src/utils/run-all-then-throw.ts',
