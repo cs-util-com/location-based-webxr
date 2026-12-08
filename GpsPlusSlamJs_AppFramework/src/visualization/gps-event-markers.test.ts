@@ -9,10 +9,21 @@
  * - Validate proper cleanup on clearAll
  */
 
+import '../test-setup';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { configureStore } from '@reduxjs/toolkit';
 import { GpsEventVisualizer } from './gps-event-markers';
-import type { LatLong, Vector3 } from 'gps-plus-slam-js';
+import {
+  gpsDataReducer,
+  revisitCorrectionReceived,
+  setZeroPos,
+  type LatLong,
+  type Vector3,
+} from 'gps-plus-slam-js';
 import * as THREE from 'three';
+import { createRevisitCorrectionRegistry } from '../ar/revisit-correction-registry';
+import { odometryFrameReducer } from '../state/odometry-frame-slice';
+import { correctionOf } from '../test-utils/revisit-correction-fixtures';
 
 // Mock the webxr-session module
 vi.mock('../ar/webxr-session', () => ({
@@ -44,6 +55,86 @@ describe('GpsEventVisualizer', () => {
       visualizer.setZeroRef(zero);
 
       expect(visualizer.getZeroRef()).toEqual(zero);
+    });
+  });
+
+  describe('fused marker placement hook (revisit correction)', () => {
+    /**
+     * Why this test matters: a cyan marker shows where the odometry was
+     * when its GPS fix came in. After a drift correction the odometry path
+     * before the correction's last node moves; a marker left at its raw
+     * place would sit off the corrected path, and one placed after the last
+     * node must stay where it is. The hook hands each marker to the revisit
+     * registry with its pose time, which does the re-placing.
+     */
+    it("A cyan marker before the correction's last node moves; one after it does not.", () => {
+      const store = configureStore({
+        reducer: {
+          gpsData: gpsDataReducer,
+          odometryFrame: odometryFrameReducer,
+        },
+        middleware: (d) =>
+          d({ serializableCheck: false, immutableCheck: false }),
+      });
+      store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
+      const registry = createRevisitCorrectionRegistry({
+        group: mockArWorldGroup,
+      });
+      registry.attach(store);
+      visualizer.setSceneSource({
+        getScene: () => mockScene,
+        getArWorldGroup: () => mockArWorldGroup,
+        onFusedPlaced: (marker, capturedAt) =>
+          registry.register(marker, capturedAt),
+      });
+      visualizer.setZeroRef({ lat: 47.5, lon: 8.7 });
+
+      visualizer.addGpsEvent([0, 0, 0], [2, 0.5, -4], undefined, 15_000);
+      visualizer.addGpsEvent([0, 0, 0], [3, 0.5, -6], undefined, 31_000);
+      const [early, late] = mockArWorldGroup.children.filter((c) =>
+        c.name.startsWith('fused-')
+      );
+      const earlyBefore = early!.position.clone();
+      const lateBefore = late!.position.clone();
+      store.dispatch(
+        revisitCorrectionReceived(
+          correctionOf([
+            [10_000, 0, 0, 0, 0],
+            [20_000, 0.8, 0.1, -0.5, 4],
+            [30_000, 1.6, 0.3, -1.1, 9],
+          ])
+        )
+      );
+
+      expect(early!.position.distanceTo(earlyBefore)).toBeGreaterThan(0.5);
+      expect(late!.position.distanceTo(lateBefore)).toBeLessThan(1e-9);
+      expect(registry.size).toBe(2);
+      registry.dispose();
+      visualizer.setSceneSource(null);
+    });
+
+    /**
+     * Why this test matters: a marker without a pose time (a recording from
+     * before the field existed) or a hook that throws must not cost the
+     * marker itself; the hook is never called without a finite time.
+     */
+    it('builds the marker and skips the hook without a finite time or when it throws', () => {
+      const hook = vi.fn(() => {
+        throw new Error('boom');
+      });
+      visualizer.setSceneSource({
+        getScene: () => mockScene,
+        getArWorldGroup: () => mockArWorldGroup,
+        onFusedPlaced: hook,
+      });
+      visualizer.setZeroRef({ lat: 47.5, lon: 8.7 });
+      visualizer.addGpsEvent([0, 0, 0], [1, 0, 0]);
+      visualizer.addGpsEvent([0, 0, 0], [1, 0, 0], undefined, Number.NaN);
+      expect(hook).not.toHaveBeenCalled();
+      visualizer.addGpsEvent([0, 0, 0], [1, 0, 0], undefined, 5_000);
+      expect(hook).toHaveBeenCalledTimes(1);
+      expect(visualizer.getCounts().fused).toBe(3);
+      visualizer.setSceneSource(null);
     });
   });
 

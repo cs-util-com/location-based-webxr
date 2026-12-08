@@ -79,7 +79,8 @@ camera follower) construct directly and will propagate a throw to
   that way — a `showError` dep here would re-merge the two halves.
 
 - **AR-space content correction** (`wire-ar-space-correction.ts`) is wired before the GPS markers, from `arWorldGroup`, `store` and `arSpaceCorrection.applyEnabled`, and registered on the session scope so it is disposed after everything wired later. When on, fused GPS markers go into its `arContent` group (the marker scene source is restored on teardown), and the frame tiles and the QR debug axis and cube report each raw pose write through its `onPlaced`. When off, nothing is passed on and the scene is exactly as before.
-- **Revisit correction** ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)) is wired right after it. It is gated on `revisitCorrection.enabled` (default off) through `scope.wire`, and lands in `resources.revisitCorrection` (nulled on teardown). It gets the AR-space correction's `onPlaced` as `arSpacePlaced`, and the frame tiles go through the revisit wiring's `onPlaced` alone, which hands every tile write on to the AR-space hook (so a relocalization stays applied after a later drift correction); with the revisit correction off or without a worker, the tiles go to the AR-space hook directly. The QR debug objects and the GPS markers stay with the AR-space correction only.
+- **Revisit correction** ([`wire-revisit-correction.ts`](wire-revisit-correction.ts.md)) is wired right after it. It is gated on `revisitCorrection.enabled` (default off) through `scope.wire`, and lands in `resources.revisitCorrection` (nulled on teardown). It gets the AR-space correction's `onPlaced` as `arSpacePlaced`, and the frame tiles go through the revisit wiring's `onPlaced` alone, which hands every tile write on to the AR-space hook (so a relocalization stays applied after a later drift correction); with the revisit correction off or without a worker, the tiles go to the AR-space hook directly. The QR debug axis and cube take the same hook as the tiles (the cube is registered again at each sighting, with that sighting's time). The cyan GPS markers reach it through the marker scene source's `onFusedPlaced`, with the time their odometry pose was read; their group is `arContent`, or `arWorldGroup` itself when the AR-space correction is off. So a drift correction re-places all three alike.
+- **Revisit stats row** ([`revisit-stats-row.ts`](revisit-stats-row.ts.md)): with the stats overlay and the revisit correction both on, the overlay carries the line "revisit: switch G, jump J m" (the latest stored correction), wired through `scope.wire` after the revisit correction and removed on teardown.
 
 ## Examples
 
@@ -113,8 +114,9 @@ the wiring suites that already pin this behaviour:
   — the shared stacks' option mapping for both the live and the replay variant.
 - `main.visualization-toggles-wiring.test.ts` — each `visualization` toggle's
   effect and its read-once-at-Enter-AR semantics; the frame cache is dropped
-  even when the tile teardown throws.
-- `main.qr-wiring.test.ts` — QR producer wiring and teardown.
+  even when the tile teardown throws; the revisit stats row only with the
+  revisit correction on, stopped on re-enter.
+- `main.qr-wiring.test.ts`: QR producer wiring and teardown; with the revisit correction on, the QR debug objects and the cyan markers' scene source get its tile hook.
 - `main.map-toggle-wiring.test.ts` — ref-point views' `getMap` seam.
 - `utils/ar-session-scope.test.ts` — the teardown semantics this module leans
   on (reverse order, once-only, throw isolation).

@@ -54,7 +54,9 @@ export interface ARPose {
   /**
    * When the pose was read: the XR frame's time on the capture clock (epoch
    * ms, `performance.timeOrigin` plus the frame time), as camera frames and
-   * revisit corrections are dated. Set only on the session's latest pose.
+   * revisit corrections are dated. Set on every pose the XR frame loop
+   * builds (`extractPoseFromViewer`); absent on a pose made elsewhere, such
+   * as a test's or a replay's.
    */
   readonly capturedAt?: number;
 }

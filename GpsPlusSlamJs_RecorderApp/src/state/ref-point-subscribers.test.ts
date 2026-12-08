@@ -10,17 +10,25 @@
  * when the selector returns the same reference twice in a row.
  */
 
+import { validateLicenseKey } from 'gps-plus-slam-app-framework/core';
+import { COMMUNITY_LICENSE_KEY } from 'gps-plus-slam-app-framework/licensing';
 import { describe, it, expect, vi } from 'vitest';
 import { wireRefPointSubscribers } from './ref-point-subscribers';
 import type { RecorderStore } from './recorder-store';
 import type { RefPointEntry } from './ref-points-slice';
 import type { LatLong } from 'gps-plus-slam-app-framework/state';
 
+// The display selector reads the library's revisit map (a licensed export).
+validateLicenseKey(COMMUNITY_LICENSE_KEY);
+
 interface MockState {
   // Only the shape the selectors read from: `selectRefPointEntries` reads
   // `refPoints.entries`, `selectZeroReference` reads `gpsData.zero`.
   refPoints: { entries: readonly RefPointEntry[] };
-  gpsData?: { zero: LatLong | null } | null;
+  gpsData?: {
+    zero: LatLong | null;
+    gpsEvents?: { alignmentMatrix: number[] | null };
+  } | null;
 }
 
 function makeEntry(id: string, timestamp = 0): RefPointEntry {
@@ -64,6 +72,40 @@ function makeVisualizer() {
 }
 
 describe('wireRefPointSubscribers', () => {
+  // Why: a live mark's sphere sits at the current alignment times its AR
+  // pose. The entries stay the same array while a new alignment (or drift
+  // correction) arrives, so the sphere must be synced again on that change.
+  it('syncs a live mark again at its new place when the alignment changes', () => {
+    const v = makeVisualizer();
+    const mark: RefPointEntry = {
+      ...makeEntry('a', 2000),
+      capturedAt: 1990,
+      position: [3, 0, -4],
+      frame: 0,
+    };
+    const entries = [mark];
+    const zero = { lat: 50, lon: 8 };
+    const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const { store, setState } = makeMockStore({
+      refPoints: { entries },
+      gpsData: { zero, gpsEvents: { alignmentMatrix: identity } },
+    });
+    wireRefPointSubscribers(store, v);
+    expect(v.syncRefPoints).toHaveBeenCalledTimes(1);
+    const first = v.syncRefPoints.mock.calls[0]![0] as RefPointEntry[];
+
+    const shifted = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
+    setState({
+      refPoints: { entries },
+      gpsData: { zero, gpsEvents: { alignmentMatrix: shifted } },
+    });
+    expect(v.syncRefPoints).toHaveBeenCalledTimes(2);
+    const second = v.syncRefPoints.mock.calls[1]![0] as RefPointEntry[];
+    const north =
+      (second[0]!.gpsPoint!.latitude - first[0]!.gpsPoint!.latitude) * 111_195;
+    expect(north).toBeCloseTo(10, 1);
+  });
+
   it('performs an initial sync on attach', () => {
     const v = makeVisualizer();
     const a = makeEntry('a', 1);

@@ -329,7 +329,9 @@ describe('wireStoreSubscribers', () => {
   });
 
   it('adds GPS event markers incrementally for new events', () => {
-    // Why: core responsibility — new GPS events must produce visualization markers
+    // Why: core responsibility: new GPS events must produce visualization
+    // markers, each with the time its odometry pose was read, so a drift
+    // correction can re-place the cyan marker by it.
     const gpsPoint1 = {
       id: 'gps-1',
       zeroRef: { lat: 50, lon: 8 },
@@ -338,6 +340,9 @@ describe('wireStoreSubscribers', () => {
       coordinates: [1, 0, 0] as Vector3,
       weight: 1,
       timestamp: Date.now(),
+      // When the odometry pose was read: the marker's time for a drift
+      // correction. The second point has none and falls back to its fix time.
+      odomCapturedAt: Date.now() - 40,
     };
     const odom1: Vector3 = [0.5, 0, 0.5];
 
@@ -374,7 +379,8 @@ describe('wireStoreSubscribers', () => {
     expect(deps.gpsEventVisualizer.addGpsEvent).toHaveBeenCalledWith(
       gpsPoint1.coordinates,
       odom1,
-      undefined
+      undefined,
+      gpsPoint1.odomCapturedAt
     );
 
     // Second update: 2 GPS events — only the new one should be added
@@ -396,7 +402,8 @@ describe('wireStoreSubscribers', () => {
     expect(deps.gpsEventVisualizer.addGpsEvent).toHaveBeenLastCalledWith(
       gpsPoint2.coordinates,
       odom2,
-      undefined
+      undefined,
+      gpsPoint2.timestamp
     );
   });
 
@@ -473,7 +480,8 @@ describe('wireStoreSubscribers', () => {
     expect(deps.gpsEventVisualizer.addGpsEvent).toHaveBeenCalledWith(
       gpsPoint.coordinates,
       odom,
-      { horizontal: 4.5, vertical: 12 }
+      { horizontal: 4.5, vertical: 12 },
+      gpsPoint.timestamp
     );
   });
 
@@ -513,7 +521,8 @@ describe('wireStoreSubscribers', () => {
     expect(deps.gpsEventVisualizer.addGpsEvent).toHaveBeenCalledWith(
       gpsPoint.coordinates,
       odom,
-      undefined
+      undefined,
+      gpsPoint.timestamp
     );
   });
 
@@ -557,7 +566,8 @@ describe('wireStoreSubscribers', () => {
     expect(deps.gpsEventVisualizer.addGpsEvent).toHaveBeenCalledWith(
       gpsPoint.coordinates,
       odom,
-      { horizontal: 4.5, vertical: undefined }
+      { horizontal: 4.5, vertical: undefined },
+      gpsPoint.timestamp
     );
   });
 
@@ -1029,6 +1039,9 @@ describe('wireStoreSubscribers', () => {
       coordinates: [1, 0, 0] as Vector3,
       weight: 1,
       timestamp: Date.now(),
+      // When the odometry pose was read: the marker's time for a drift
+      // correction. The second point has none and falls back to its fix time.
+      odomCapturedAt: Date.now() - 40,
     };
     const odom1: Vector3 = [0.5, 0, 0.5];
 
