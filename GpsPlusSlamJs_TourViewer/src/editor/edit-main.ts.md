@@ -564,7 +564,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   tour has nothing positioned to frame (the globe opens such a tour over
   the whole Earth and does not fly to them), and a search over the
   tour's items: the 3D view's tree has no filter yet.
-- **Tour details (W2 of the tour editor plan 2026-10-17-1816).** The
+- **Tour details.** The
   tour's name in the top bar (`#tour-name`, a button) opens the details
   dialog (`details-dialog.ts`, `#details-modal`): name, description, cover
   and contact. The cover picker is drawn here: "None" and the session's
@@ -678,7 +678,7 @@ browser, offered back by the next open (`editor-draft.ts`).
     (the photos' copy).
     The outcome carries where the changes are now (`doneSaved()`), so the
     dialog's first line and steps follow.
-- **Undo and redo (W2 of the tour editor plan 2026-10-17-1816).** Ctrl+Z
+- **Undo and redo.** Ctrl+Z
   undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on a Mac; by the key's letter,
   as Ctrl+S): one step of the session's edit stack (`editor.undo()` /
   `redo()`), over every edit kind - a text, a move, a delete, the "needs
@@ -693,7 +693,7 @@ browser, offered back by the next open (`editor-draft.ts`).
   undo. A photo brought back after a save wrote its delete is drawn from
   the picture the session kept (`pictureOf`).
   - **A step across an in-place save writes the file again once the steps
-    pause (D33, owner decision of the tour editor plan §32).** The open
+    pause.** The open
     drops every draft record of an id the file on disk lacks, so a delete
     saved in place, then undone and the page reloaded before the next save,
     lost the note. `resaveIfDue` runs `RESAVE_QUIET_MS` after the last step

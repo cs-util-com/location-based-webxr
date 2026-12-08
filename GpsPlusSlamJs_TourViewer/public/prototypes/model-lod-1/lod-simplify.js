@@ -13,7 +13,7 @@
 //   by more than `maxTurnDeg` or become degenerate.
 // - Manifold: the link condition is checked for every collapse.
 //
-// Speed (optimization rounds, 2026-11-08; see the model LOD spike findings):
+// Speed:
 // - typed arrays throughout, per-vertex triangle lists pooled in one
 //   Int32Array, no allocation per collapse;
 // - an indexed binary heap over vertices with decrease/increase-key;

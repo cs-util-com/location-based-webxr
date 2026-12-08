@@ -518,7 +518,7 @@ describe("Download all", () => {
 describe("camera start and photo storage", () => {
   // Why: "starting" and "failed" are what the finder chip says; a photo, a
   // move or a reset must not wipe them, and nothing else may be stored.
-  it("keeps the camera start status through plan changes", () => {
+  it("keeps camera start status through plan changes", () => {
     const s = run([A.cameraStartSet("starting")]);
     expect(s.cameraStart).toBe("starting");
     expect(run([A.planMoved(3), A.planReset()], s).cameraStart).toBe(

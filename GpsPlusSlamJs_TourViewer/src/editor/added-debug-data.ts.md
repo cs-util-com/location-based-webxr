@@ -2,9 +2,8 @@
 
 ## Purpose
 
-The tour file leaves the debug data out by default (debug-captures plan
-the debug captures and codes in store plan,
-M2, decision E2), so the desktop editor lets the creator add it back
+The tour file leaves the debug data out by default, so the desktop editor
+lets the creator add it back
 beside the tour: a debug bundle (`../debug-bundle.ts`) or a
 plain Recorder zip, shown on the debug layer and never saved. Nothing on
 the map says whose captures they are, so the line ahead of the layer's

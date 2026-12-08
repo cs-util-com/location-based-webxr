@@ -154,7 +154,7 @@ stations reordered, a cut station as the target, a stale id).
 `pasteScaleRefusal`: the first part of a planned paste that would not
 keep its size in another station, null for what stays in its station, is
 gone or keeps its size.
-`clipboard.lookup-memo.test.ts`: the lookup built once per document
+`clipboard.lookup-memo.test.ts`: one lookup built per document
 state over a shell draw's questions, and anew for an edited state.
 The wiring is covered by `editor-shell/editor-shell.test.ts` (the Edit
 menu's states) and `playwright-tests/editor3d-clipboard.spec.js`.

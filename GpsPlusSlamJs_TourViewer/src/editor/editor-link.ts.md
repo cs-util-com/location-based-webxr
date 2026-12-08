@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The desktop editor opens a hosted tour from its link (tour editor plan
-2026-10-17-1816, W1 step 5). The zip is fetched whole through the viewer's
+The desktop editor opens a hosted tour from its link. The zip is fetched
+whole through the viewer's
 own transport - the framework's `openRemoteArchive`, so the Drive proxy,
 the transport cap and the refusal causes are the viewer's - and handed to
 the editor's one open path (`edit-main.ts` `openFile`, then

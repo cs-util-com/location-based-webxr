@@ -467,7 +467,7 @@ describe("the run's start time", () => {
       at(shoot("light-s1/L2", "p2"), T1),
     ]);
     expect(skipped.startedAt).toBe(T0);
-    // A refused action stamps nothing: the very same plan comes back.
+    // A refused action stamps nothing: that exact plan comes back.
     expect(run([at(shoot("no-such-shot", "p1"), T0)])).toBe(EMPTY_PLAN);
     // A non-time stamps nothing; the next shot with a time does not either,
     // since the run has started by then.

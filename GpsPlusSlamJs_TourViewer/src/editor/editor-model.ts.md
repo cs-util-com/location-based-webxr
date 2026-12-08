@@ -6,9 +6,7 @@ What the desktop editor (`/tour/edit.html`) shows of a tour, as data: its
 items (codes, pins, photos, stations) with their positions. Built on
 the summary's model (`summary-model.ts` `buildSummaryModel`) and the one
 naming rule (`object-describe.ts`), so a code and a note carry the same
-name on the phone and on the desktop. Design:
-the tour desktop editor and scan data design
-§9. Pure.
+name on the phone and on the desktop. Pure.
 
 ## Public API
 

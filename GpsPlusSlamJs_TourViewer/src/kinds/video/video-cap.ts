@@ -1,5 +1,5 @@
 /**
- * The play cap of free videos (station blocks design §6): at most
+ * The play cap of free videos: at most
  * `VIDEO_PLAY_CAP` play at once, and at most one with its sound. The
  * first to start play; a later start waits, in the order it asked, until
  * one of them stops (paused, left, ended, gone). The newest start with
@@ -14,7 +14,7 @@
  */
 
 /** How many free videos play at once: a guess at what a mid-range phone
- *  decodes smoothly (design §6). One stuttering pair on a phone would
+ *  decodes smoothly. One stuttering pair on a phone would
  *  lower it to one. */
 export const VIDEO_PLAY_CAP = 2;
 

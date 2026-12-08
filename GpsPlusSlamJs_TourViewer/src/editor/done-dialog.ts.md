@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Opened by File's "Share and publish…" (once "Done"). What is left to do when a creator leaves the desktop editor (tour editor
-plan 2026-10-17-1816, W2, D18, D19): where the changes are, how the tour
+Opened by File's "Share and publish…". What is left to do when a creator
+leaves the desktop editor: where the changes are, how the tour
 at its link is updated for the host it lives on, that a file at a shared
 link is public as soon as it is uploaded, and - while the file still
 carries the walk recording - that the walk goes public with it unless it

@@ -497,7 +497,7 @@ describe("createEditorSession", () => {
   });
 
   // Why: a block's other text fields (a short text's description
-  // here) are edited through the same tour document as its caption: one
+  // here) are edited through that shared tour document as its caption: one
   // undo step each, counted as a change, written by the save; a text
   // over its cap is refused in words and changes nothing.
   it("edits a short text's description as one step, saved, undone, and refuses one over its cap", async () => {
@@ -1138,8 +1138,8 @@ describe("createEditorSession, the draft", () => {
 describe("createEditorSession, the tour's needs-no-GPS setting", () => {
   // Why (owner Q-QF-1): "needs no GPS" is a tour-level edit like any
   // other - it is a pending change until a save writes it, the saved
-  // tour.json carries `needsNoGps: true` (version 3, minor 0 since the
-  // tour editor plan's W3), and turning it off writes the tour exactly as
+  // tour.json carries `needsNoGps: true` (version 3, minor 0), and turning it
+  // off writes the tour exactly as
   // before (no field at all, false is never written).
   it("writes needsNoGps: true when on, and leaves the field out when off", async () => {
     const { session, manifest } = await opened([pin("a")], { title: "T" });
@@ -1320,7 +1320,7 @@ describe("createEditorSession, the tour's needs-no-GPS setting", () => {
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): the tour's name,
+ * Why: the tour's name,
  * description, cover and contact are edited in the editor's "Tour
  * details" dialog. Each must be a pending change like a note's (counted,
  * backed up by the draft, saved by itself), reach `tour.json` by the
@@ -1739,7 +1739,7 @@ describe("createEditorSession, the tour details (W2)", () => {
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): undo covered only a delete,
+ * Why: undo covered only a delete,
  * for 8 s, and was lost to any save. Ctrl+Z / Ctrl+Shift+Z now walk an
  * edit stack in the session, over every edit kind - a text, a move, a
  * delete, the "needs no GPS" setting, the tour details, a restore. An undo

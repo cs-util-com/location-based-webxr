@@ -51,7 +51,7 @@ test("the visitor's What happens? links the privacy page, says what stays on the
   await page.locator("#visitor-what summary").click();
   const what = page.locator("#visitor-what");
   // The tour's own download is a request the servers see, so "sends
-  // nothing anywhere" overclaimed (the M4b milestone review #4).
+  // nothing anywhere" overclaimed.
   await expect(what).toContainText(
     "The app sends none of your data: no camera image, no location. No sign-up, no account.",
   );

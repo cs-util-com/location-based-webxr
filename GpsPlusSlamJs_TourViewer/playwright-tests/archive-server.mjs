@@ -22,12 +22,12 @@
  *   in-flight-warm window the clear-cache-during-warm spec needs.
  * - `/no-cors/tour.zip` - the archive WITHOUT CORS headers: a host that
  *   blocks browsers, which the "download the file and open it here"
- *   advice exists for (tour kit plan K0).
+ *   advice exists for.
  * - `/ranges-ok/no-gps-tour.zip` - the default tour with its `tour.json`
- *   marked `needsNoGps` (Tour Viewer QR-first, owner decision Q-QF-1): its
+ *   marked `needsNoGps`: its
  *   visitor is never asked for the location.
- * - `/ranges-ok/details-tour.zip` - a tour carrying its details (tour
- *   editor plan 2026-10-17-1816, W2): a name, a description, a
+ * - `/ranges-ok/details-tour.zip` - a tour carrying its details: a name, a
+ *   description, a
  *   contact, and a cover that is its SECOND photo (3 px wide; the first is
  *   1 px), so a page that took the first photo is told apart.
  * - `/ranges-ok/unfinished-tour.zip` - a tour not finished yet: a name,
@@ -142,7 +142,7 @@ async function buildZip({ withLevel = true, needsNoGps = false } = {}) {
       );
     }
   }
-  // An authored QR level (QR-pose plan M4): the viewer spec relocalizes
+  // An authored QR level: the viewer spec relocalizes
   // against it. Geo sits ~13 m from the spec's zero reference.
   if (withLevel) {
     await writer.add(
@@ -168,8 +168,8 @@ async function buildZip({ withLevel = true, needsNoGps = false } = {}) {
       ),
     );
   }
-  // A placed pin (guided-setup plan M3/M4): the creator's finish must write
-  // it back, and a visitor (M5) places it.
+  // A placed pin: the creator's finish must write
+  // it back, and a visitor places it.
   if (withLevel) {
     await writer.add(
       "tour.json",
@@ -275,10 +275,10 @@ const DEG_PER_M_LAT = 8.9832e-6;
 const DEG_PER_M_LON = 1.32966e-5;
 
 /**
- * The stations tour (tour kit plan K4): fixed order; "The gate" at the
+ * The stations tour: fixed order; "The gate" at the
  * fixture's printed code (2 m north, 1 m east: the lock that passes the
  * scan gate places the visitor inside its radius - a lock is no arrival of
- * its own, tour editor plan D16), "The well" 30 m north (found by
+ * its own), "The well" 30 m north (found by
  * walking), "The tower" 300 m east (skipped). The gate and the well each
  * hold one pin, so the e2e suite can see which station's content stands in
  * the scene (only the present one's).
@@ -1135,7 +1135,7 @@ const CORS_HEADERS = {
     "content-range,content-length,etag,content-disposition",
 };
 
-/** The Drive-shaped routes (Drive replace plan §5 #12): the proxy's own
+/** The Drive-shaped routes: the proxy's own
  *  path, so the app treats the tour as a Drive tour without any Google
  *  host. `e2e-drive` carries a file name the link does not; the other id
  *  sends none (the fallback). */
@@ -1247,7 +1247,7 @@ createServer((req, res) => {
     return;
   }
   if (url.pathname === "/no-cors/tour.zip") {
-    // A host that blocks browsers (tour kit plan K0): the archive is there,
+    // A host that blocks browsers: the archive is there,
     // but no answer carries CORS headers, so the browser refuses the read.
     res
       .writeHead(200, { "content-length": String(zipBytes.length) })

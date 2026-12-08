@@ -481,7 +481,7 @@ test("'Can't get there?' opens the list on its row; the confirm skips, the row's
 test("a row's metres change in place as the visitor walks: the row and the focus on it survive", async ({
   page,
 }) => {
-  // Why this test matters: the sheet redraws on every guide call, and a
+  // Why this test matters: every guide call redraws the sheet, and a
   // row rebuilt for a new metre or direction word drops a tap in flight
   // and the keyboard's or screen reader's focus. The sub line and the
   // title's accessible name are written in place; the row is the same

@@ -5,15 +5,13 @@
 The Tour Viewer's editor page, for a computer (and a phone without AR):
 open a tour zip, a link or the example, edit its stations, pins, photos
 and other blocks in the 3D view on the globe, and save the tour back into
-its file or as a copy. Design and decisions:
-the tour desktop editor and scan data design
-(§5, §9). The page has no 2D map: the 3D view is the editor, and where it
-cannot open a page says so (`#view3d-failed`).
+its file or as a copy. The page has no 2D map: the 3D view is the editor,
+and where it cannot open a page says so (`#view3d-failed`).
 
 A Vite build entry (`vite.config.ts`, `edit`), so it is built and reachable
 on a deployed branch preview at `/tour/edit.html`; linked from the setup
 page's "You already have a tour?" box and from step 5 on a device without
-AR (tour editor plan 2026-10-17-1816, W1).
+AR.
 
 ## Structure
 
@@ -151,8 +149,7 @@ AR (tour editor plan 2026-10-17-1816, W1).
   "Back to the tour page" link (`back-to-tour-page`, `./`, so it reaches
   the viewer's own index wherever the site serves it; the editor's
   `beforeunload` guard still asks before unsaved changes go).
-- `#details-modal` - "Tour details" (W2 of the tour editor plan
-  2026-10-17-1816): `#details-form` with `#details-name` (the format keeps
+- `#details-modal` - "Tour details": `#details-form` with `#details-name` (the format keeps
   80 characters), `#details-description` (2000), `#details-covers` (the
   cover radios `edit-main.ts` draws; `#details-covers-none` when the tour
   has no photo to choose), `#details-contact` (320), `#details-no-gps` (the tour's "needs no GPS")
@@ -162,8 +159,7 @@ AR (tour editor plan 2026-10-17-1816, W1).
   field's `maxlength` is TWICE the format's limit (160, 4000, 640): the
   attribute counts UTF-16 units, the format code points, and a character
   outside the Basic Multilingual Plane (an emoji) is two units - a cap at
-  the format's number stopped 80 emoji at 40 (the r875 milestone review
-  #8). The save's check decides and says why; `src/page-contracts.test.ts`
+  the format's number stopped 80 emoji at 40. The save's check decides and says why; `src/page-contracts.test.ts`
   holds the caps. The phone's `#tour-name-input` (`index.html`) keeps 80:
   the phone writes that field's value without the format's check, so its
   cap is the only bound there until the phone adopts the details rule.
@@ -187,7 +183,7 @@ AR (tour editor plan 2026-10-17-1816, W1).
 - Its look is `src/editor/editor.css` (paper tokens of its own), not
   `design.css` - a `<link>` in the head, not an import of `edit-main.ts`:
   a module's CSS arrives with the module, so the page painted unstyled
-  until the module had loaded (tour editor plan 2026-10-17-1816, W1).
+  until the module had loaded.
 - The editor holds no 2D map: Leaflet is the visitor's summary map's
   alone (`src/summary-map-view.ts`), and nothing under `src/editor/`
   imports it. The visitor page never imports `src/editor/`

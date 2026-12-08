@@ -18,7 +18,7 @@ export const E2E_QR_ARCHIVE = "http://127.0.0.1:5197/ranges-ok/tour.zip";
 /**
  * The printed code the AR specs pretend to scan: a launch link whose `qr`
  * payload is the local test archive, as step 3 prints it. Since step 4
- * opens the tour a code names (scan-to-open plan §9), a payload naming
+ * opens the tour a code names, a payload naming
  * anything else would send a creator spec's scan to that host - a real
  * network request - and switch away from the tour the spec opened.
  */

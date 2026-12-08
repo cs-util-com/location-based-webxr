@@ -9,15 +9,12 @@ origin on the ellipsoid) placed in ECEF, in which the stations layer works
 as it does on the flat ground. The globe moves its frame under a camera
 flown far from it (`recentreFrame`, every 20 km of drift below 150 km);
 with the tour's frame in ECEF below the frame, a recentre moves nothing in
-the layer and every station stays at its geo pose. This is the placement
-GV0 measured and chose (results doc §5: within 0.0007 mm at every drift up
-to 6,000 km, where a root baked once moves by the whole drift), the same
-the globe's city uses.
+the layer and every station stays at its geo pose. This placement stays
+within 0.0007 mm at every drift up to 6,000 km (where a root baked once
+moves by the whole drift), the same the globe's city uses.
 
-The plan's step 4 named a per-object `place()` (one north-up-east matrix
-per object). The editor never used it: the stations layer draws in one
-tour frame, so the layer offers exactly that path (`mountTour`) and the
-tests pin it.
+The stations layer draws in one tour frame, so the layer offers that
+path (`mountTour`) rather than a per-object matrix, and the tests pin it.
 
 ## Public API
 

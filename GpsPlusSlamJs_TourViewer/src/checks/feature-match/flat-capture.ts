@@ -350,7 +350,7 @@ export function startFlatCapture(
         return b;
       }),
     );
-    // Suggest the class furthest from its plan.
+    // Suggest whichever class is furthest from its target plan.
     const fewest = classSummary(progress).sort(
       (a, b) => a.started - b.started,
     )[0];

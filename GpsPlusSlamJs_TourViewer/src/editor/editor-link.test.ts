@@ -1,6 +1,5 @@
 /**
- * The editor opens a tour from its link (tour editor plan 2026-10-17-1816,
- * W1 step 5).
+ * The editor opens a tour from its link.
  *
  * Why these tests matter: a creator whose tour is hosted had to download
  * the zip before the editor could open it. The link is fetched whole

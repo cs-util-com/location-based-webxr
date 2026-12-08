@@ -102,7 +102,7 @@ describe("narrationStatus", () => {
     expect(status.timing?.segments).toHaveLength(3);
   });
 
-  it("counts the sentences the timing does not voice as notes", async () => {
+  it("counts unvoiced sentences as notes", async () => {
     const body = `${BODY} Nobody knows who paid.`;
     const status = await narrationStatus(body, {
       hasVoice: true,

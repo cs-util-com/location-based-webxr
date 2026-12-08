@@ -38,7 +38,7 @@ when their text changes).
 
 ## Invariants & assumptions
 
-- **Why distance, not a station's code** (tour editor plan D9, D16): a
+- **Why distance, not a station's code**: a
   station is reached by its radius alone on the phone's best position, and
   carries no code of its own. Without location that position is the
   camera's odometry from the last code, whose drift grows with every metre

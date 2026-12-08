@@ -413,10 +413,10 @@ describe("holdEditorLock", () => {
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): the open dialog's fine print
+ * Why: the open dialog's fine print
  * said "Save gives you a new copy" in every browser, which is wrong where
  * the file picker lets Save write the chosen file itself (and autosave
- * does). The words follow what this browser can do. And (W6): it said
+ * does). The words follow what this browser can do. Also, it said
  * "nothing is uploaded" while the map's tiles come from OpenStreetMap -
  * it now says what does leave the computer.
  */

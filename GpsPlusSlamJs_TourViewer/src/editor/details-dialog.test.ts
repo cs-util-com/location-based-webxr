@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (tour editor plan 2026-10-17-1816, W2): the
+ * Why these tests matter: the
  * tour's name, description, cover and contact had no place in the editor;
  * the dialog is that place. These pin what a creator relies on: it opens
  * with the details as they stand, Apply hands the whole form to the

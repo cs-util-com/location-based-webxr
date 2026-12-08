@@ -414,7 +414,7 @@ test("a station's Name and Description are labelled fields: the description grow
   // editor: the name was an unlabelled borderless title, the description
   // one row high. Both are now labelled fields, found by their labels as
   // a screen reader finds them; the description grows with its text; and
-  // every edit goes through the shared tour document: one undo step per
+  // every edit goes through one shared tour document: one undo step per
   // field, counted as a change, backed up by the draft, saved.
   test.slow();
   const zip = await twoPinTour();
@@ -527,7 +527,7 @@ test("a short text's caption and Description are typed in the inspector: one ste
   // Why (B2c): a block's other text fields are typed in the inspector by
   // the format's caps (block-fields.ts). The field is found by its label,
   // its count is the format's and is read with it (aria-describedby), an
-  // edit is one undo step through the shared tour document, a text over
+  // edit is one undo step through that shared tour document, a text over
   // the cap changes nothing, and what was typed is saved.
   test.slow();
   await openTour(page, await twoPinTour());

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Two pages in one file (guided-setup plan DEC-N1, 2026-09-08): the plain
+Two pages in one file: the plain
 page is the CREATOR'S guided setup, a `?qr=` launch is the VISITOR'S
 screen. Everything marked `.creator-only` is hidden for a visitor
 (`visitor-screen.ts`); `#visitor-screen` is hidden for a creator. The
@@ -91,8 +91,7 @@ cap), share of svh)`); the page uses `l`,
      needs a file before it gives a link and not after Done saved one),
      `#link-field` (new tour, share, link), `#start-code-hangs` ("Start at
      the code", the link answer's way to step 5 for a code that already
-     hangs), `#start-file` (`#open-file`, "Open it from this device", tour
-     kit plan K0; a file has no link, so its code is printed once the zip is
+     hangs), `#start-file` (`#open-file`, "Open it from this device"; a file has no link, so its code is printed once the zip is
      hosted) and `#start-later` (`#start-here`, "Save the tour file and
      start", with the indoor limit); every panel ends in "Back to the
      question" (`.start-back-button`). `#link-field` holds `#open-form`
@@ -101,20 +100,19 @@ cap), share of svh)`); the page uses `l`,
      the check found (`link-check.ts`). The shortener advice and its bit.ly warning live
      here, where the check that counts runs. The picker itself (`#file-input`) and the line naming a
      file-opened tour (`#file-status`) and the open tour's signature lines
-     (`#tour-trust`, tour kit plan K1: who signed it or that nobody did,
+     (`#tour-trust`: who signed it or that nobody did,
      trust warnings, linked tours; `white-space: pre-line`) sit under
      `#error`, outside the
      wizard, so a visitor reaches them too - with `#file-advice`, the
      "Open the downloaded file" button shown under a "host blocks
      browsers" error.
   3. **Print** (`#print-panel`): the link in the codes ("Link in the QR
-     code", `#print-url-ask`, only while no tour is open), then the tour's own name (`#tour-name-input`,
-     W2 of the tour editor plan 2026-10-17-1816: apart from the poster's
+     code", `#print-url-ask`, only while no tour is open), then the tour's own name (`#tour-name-input`:
+     apart from the poster's
      title, it shows the open tour's title, and a changed one renames the
      tour, saved by the next Finish - an emptied one removes the title,
      `tour-name-field.ts`; no `maxlength`, which counts UTF-16 units: a
-     name over 80 characters is refused in `#tour-name-error`, plan §23
-     #8); by PDF only since polish round M0b - a
+     name over 80 characters is refused in `#tour-name-error`); by PDF only - a
      PDF of N numbered posters (`#print-count` between the big - and +
      `#print-count-down` / `#print-count-up`, three by default), each
      carrying the poster text of `#poster-title`, `#poster-explanation`
@@ -147,7 +145,7 @@ cap), share of svh)`); the page uses `l`,
      device still holds for this tour, offered with three answers rather
      than applied (F13). The paste form F12 added here (`#tour-missing`) is gone: the
      printed code carries the tour's link, so reading it in AR opens the
-     tour (scan-to-open plan §2).
+     tour.
   6. **Done** (`#step-done`): `#finish-block` (the rebuilt zip's status,
      the save, the summary and `#replace-help`), opened by the Finish
      (polish round M2, B9). For a tour with no link (started on this
@@ -203,8 +201,7 @@ none`), its `.scan-card-panel` darker than the prototype's, with the
   at 360x640, 320x640, 412x915 and 915x412 (under the readout and Done,
   under the readout's two clamped lines whatever it says, above the
   strip, the centre clear, hidden while the size offer shows).
-- **"You already have a tour?"** (`#have-tour`, creator-only, tour editor
-  plan 2026-10-17-1816 W1): BELOW the map and the steps, so the first-time
+- **"You already have a tour?"** (`#have-tour`, creator-only): BELOW the map and the steps, so the first-time
   story stays first. Two halves, chosen by CSS from the page's AR check
   (`#enter-ar[data-ar-state]`, written by `ar-entry.ts`): `unsupported`
   (a computer) shows `.have-tour-desktop` - one line
@@ -621,8 +618,7 @@ setup page in a new tab, polish round A8), `visitor-safety`, `visitor-privacy`,
 `finish-status`, `finish-download`, `make-code` (owns `make-code-start`), `debug-save` ("Save the debug data"
 after a Finish that left the walk out, above the replace steps:
 `debug-save-text`, `debug-save-btn`, `debug-save-status`;
-`creator-debug-save.ts`), `summary` (the summary after Finish,
-authoring plan 2026-09-28-0953 M3b: owns `summary-codes`, `summary-map`,
+`creator-debug-save.ts`), `summary` (the summary after Finish: owns `summary-codes`, `summary-map`,
 `summary-map-status`, `summary-start-ar`; written by `summary-panel.ts`,
 its map by the lazily imported `summary-map-view.ts`), `replace-help` (owns
 `replace-help-generic`, `replace-help-drive`, `replace-drive-copy`)), `visitor-screen`,
@@ -656,8 +652,7 @@ asserts that nothing is offered).
 link and the GPS track (M1a review finding 5); `recording-notice` carries
 "Reload the page to record." once an unrecorded AR session has run, or the
 low-storage warning after the box is ticked (`recording-panel.ts`).
-The troubleshooting recording (authoring recording plan 2026-09-28-0953,
-M1a): `#recording-block` sits in step 4 BEFORE `#ar-root` - its switch
+The troubleshooting recording: `#recording-block` sits in step 4 BEFORE `#ar-root` - its switch
 arms the recording before AR starts and Save is a page action, so neither
 belongs over the camera. It is NOT `.creator-only` since M1b: `main.ts` shows
 it only with `?debug=1`, for a creator (since polish round M3, Q-Data) and
@@ -674,7 +669,7 @@ height down, below the overlay's edge (seen on a phone;
 `playwright-tests/ar-layout.spec.js` pins every panel control on screen at
 360x640, 360x800 and 390x844). `#size-offer` is the panel's FIRST child,
 above `#setup-status`.
-The visitor's stations (tour kit plan K4): `#station-line` (the next
+The visitor's stations: `#station-line` (the next
 station and its distance, `aria-live`), `#station-skip` (first "Can't get
 there?", then the labelled skip), the story panel `#scene-panel` and
 `#scene-play-next` ("Play: <title>", a station waiting behind the story
@@ -729,13 +724,13 @@ segments in the prototype's paper colours (`--walk-away-found` #0f766e,
 `--walk-away-left` #ddd6c7, also its rows' border, on rows of
 `--walk-away-row` #fff). The walk's
 colours are `--walk-*` tokens on `html`; design.css's `.radar`,
-`.toast` and `.hint` classes are not used (plan §1.2). The walk's
+`.toast` and `.hint` classes are not used. The walk's
 surfaces set `font-variant-numeric: lining-nums`, since the app font's
 old-style numerals shrink a row's number and a distance next to the prototype's;
 `.walk-distance` sets `lining-nums tabular-nums` together, since its own
 value replaces the inherited one.
 `#ar-debug` (a `<pre>` in `#ar-root`, hidden unless `?debug=1`) holds the
-QR readout (QR near-frontal pose plan §66).
+QR readout.
 Renaming one is an e2e-breaking change. `#ar-hint`, `#ar-status`,
 `#ar-debug`, `#travel-log-tools` (with `#travel-log-copy`,
 `#travel-log-download` and `#travel-log-mark`), `#enter-ar` and `#setup-panel` must stay children of `#ar-root` (WebXR
@@ -745,7 +740,7 @@ the creator's; `visitor-screen.ts` re-words it for a visitor.
 
 ## Invariants & assumptions
 
-- **The first paint has its mode** (tour editor plan 2026-10-17-1816, W1):
+- **The first paint has its mode**:
   `<script id="first-paint-mode">`, a classic inline script and the
   body's FIRST child, sets `body[data-mode]` before anything is painted.
   The paper, the hidden header and the closed steps are keyed on it, and
@@ -818,7 +813,7 @@ the size default.
   range label (after a tap) and the chip under the radar, 6 px apart, right-aligned, at most the radar plus
   36 px wide. Frozen: the canvas grayscale(1) brightness(.85).
 - Tokens: `--walk-gps: #93c5fd`, `--walk-weak: #fbbf24`, `--walk-radar`
-  (app-local, plan §6 Q2; `walk-radar.test.ts` holds the canvas to them,
+  (app-local; `walk-radar.test.ts` holds the canvas to them,
   and every `rgb()` tint of the walk CSS to a `--walk-*` colour or a
   neutral: the stylesheet validator refuses `color-mix()`).
 - The direction arrows: `#walk-distance-arrow` and `#walk-distance-text`

@@ -82,8 +82,8 @@ export function adoptsSavedFile(win: PickerWindow & SavePickerWindow): boolean {
 }
 
 /**
- * The open dialog's fine print about Save, true for this browser (tour
- * editor plan 2026-10-17-1816, W2): where the file picker exists, a chosen
+ * The open dialog's fine print about Save, true for this browser: where the
+ * file picker exists, a chosen
  * file is written in place (and saved by itself after a change); a tour
  * from a link or the sample asks where to save it as it opens (or at its
  * first Save) and is saved into that file from then on where the browser

@@ -34,8 +34,7 @@ site worker; a forwarder costs one small file.
 
 Nothing in the app links here any more: the visitor's "What happens?", the
 setup page's footer (`#setup-foot`) and the editor link `/legal/` directly.
-The facts the Tour Viewer's part of the privacy text rests on are listed in
-the legal pages design doc (section 1) and in the earlier history of this file; a
+The Tour Viewer's part of the privacy text lives in `/legal/`; a
 change of what the app sends or stores changes `/legal/` in the same
 commit.
 

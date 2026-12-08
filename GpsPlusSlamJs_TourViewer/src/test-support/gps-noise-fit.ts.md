@@ -2,10 +2,9 @@
 
 ## Purpose
 
-Two measurement kernels for the D20 recalibration on real recordings
-(Tour Viewer authoring plan 2026-09-28-0953 §3.6; results in
-the private docs of the primary repo): the first-order
-Gauss-Markov model (per-axis sigma, time constant tau) that best describes a
+Two measurement kernels for recalibrating GPS noise on real recordings: the
+first-order Gauss-Markov model (per-axis sigma, time constant tau) that best
+describes a
 real walk's GPS error, and the bearing an alignment gives the AR frame's
 north axis, which is what the compass comparison subtracts. Pure.
 Both are measurement only, so the module lives in `src/test-support/`:

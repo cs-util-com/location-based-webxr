@@ -47,7 +47,7 @@ Eight beats, stepped with the arrow in the dashed demo bar at the top right (das
 4. Walk to the film (a tap from 9 m: "Walk closer · 4 m"; the glow fills; the film starts on entering its reach; the pin's panel closed when its place was left).
 5. Into the story circle while the film plays (tap: the story's voice and captions win, the film plays on quietly; stepping out pauses it, stepping back resumes it).
 6. The story asks (gold flame over the well, the question in the subtitle line, everything else dims; the panel with four answers opens on a tap; a wrong then a right answer).
-7. Position weak (no distances, the ground glows stop filling, the thread shrinks to an 8 m direction; a tap on the far model lights its notes, a tap on a note reads it).
+7. Position weak (no distances, the ground glows stop filling, the thread shrinks to an 8 m direction; a tap on that far model lights its notes, a tap on a note reads it).
 8. Leave for the next stop (the thread swings to the next station's column, the station folds into embers, "Next: The Old Gate · 36 m").
 
 The measuring hook (top right, under the demo bar): HUD footprint (share of the view covered by HUD boxes), HUD element count, overlapping HUD boxes (outlined red), and **world cues**: the share of the view covered by guidance in the 3D scene, occluded by the square. The info page ("i") has the numbers per beat, the knobs, and the slowest recent frame.

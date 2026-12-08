@@ -39,7 +39,7 @@ The photo test's protocol as plain data. A run is a list of scenes; each scene i
 - `pairsUsing(pairs, shot)`: the pairs naming `shot`, i.e. what a retake measures again (F1: 7).
 - `readyPairs(pairs, photos)`: the pairs whose two shots have a photo.
 - `resultKey(pair, idA, idB)`: `<pair id>@<photo id A>+<photo id B>`, the key a measured result is stored under; any retake makes it stale.
-- `readyResultKeys(pairs, photos)`: the result keys of the ready pairs, each with its pair (a `Map` in pair order); the slice keeps results only for these, the store keeps their records and the zip writes one folder per entry.
+- `readyResultKeys(pairs, photos)`: the result keys of the ready pairs, each with its pair (a `Map` in pair order); only these keys stay in the slice's results, the store keeps their records and the zip writes one folder per entry.
 - `ShotLight` (re-exported from `bench-export.ts`): the `LightCheck` values plus `"not-darker-than-dimmed"`.
 - `lightOf(shot, photos)`: a light shot's check against its scene's L1 (L2 by the control rule `1a`, L3 by `1b`, L4 by `1c`), and L4 against L3 (`"not-darker-than-dimmed"` when L4 passes against L1 but is brighter than L3); null for any other shot or while a photo it needs is missing.
 - `needsRetake(shot, photos)`: its light check exists and is not `"ok"`.

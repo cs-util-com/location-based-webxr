@@ -13,8 +13,7 @@ import {
 import { stationBlocks } from "./tour-fixture.mjs";
 
 /**
- * Stations in the creator's AR view, end to end (tour editor plan
- * 2026-10-17-1816, W3 "AR authoring", D20, D21). Why these tests matter:
+ * Stations in the creator's AR view, end to end. Why these tests matter:
  * the unit tests prove the rule and the words, but only the composed page
  * shows that the line over the camera, the ring on the ground, the
  * placement's note and the written tour all tell the same story - a pin
@@ -162,7 +161,7 @@ test("the creator's open station is named and ringed; a pin inside joins it, lea
 test("'New station here' makes the next pin start its own station within the radius; the Finish writes it apart (D8)", async ({
   page,
 }) => {
-  // Why (owner decision D8 of the editor round-2 plan): places closer than
+  // Why: places closer than
   // about 40 m cannot be separated by any automatic radius. Only the
   // composed page shows the chip's armed state, the line, the placement's
   // note and the written tour telling the same story: a pin 5 m from the
@@ -372,7 +371,7 @@ test("a recording without tour.json is a tour from the open: a fresh pin's stati
 test("a Finish leaves the walk out of the tour file, and the Done step saves it apart as the debug data on a tap", async ({
   page,
 }) => {
-  // Why (M2 of the debug-captures plan, E2, Q-F): the tour file people
+  // Why: the tour file people
   // open does not carry the walk by default, and the file at the link may
   // be the creator's only copy - so the Done step offers it as a file of
   // its own, above the replace steps, behind a button (a second automatic

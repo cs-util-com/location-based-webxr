@@ -120,7 +120,7 @@ describe("one run or save at a time, properties", () => {
           expect(z.phase !== "preparing" || m <= measureProgress(s).total).toBe(
             true,
           );
-          // The results the zip holds are results this plan still has, so
+          // Every result held in a zip still belongs to this plan, so
           // the results done since never count below zero.
           expect(
             z.phase !== "preparing" ||
@@ -154,7 +154,7 @@ describe("one run or save at a time, properties", () => {
       }),
     );
 
-  /** Only valid photos, lost photos, the zip and results: pairs come and go while a zip is prepared. */
+  /** Only valid photos, lost photos, a zip and results: pairs come and go while a zip is prepared. */
   const zipStep: fc.Arbitrary<Step> = fc.oneof(
     shotTaken,
     fc.constantFrom(...SHOTS).map((s) => A.planShotLost(s)),

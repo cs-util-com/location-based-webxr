@@ -1,10 +1,9 @@
 /**
  * TEST ONLY (imported by `*.test.ts` files alone, never by the app): the
- * QR-first M0 replay instrument (QR-first alignment plan 2026-10-14-0445,
- * §3 M0, §7 #1-#8). It answers one question first - when a held code and
+ * QR-hold replay instrument. It answers one question first - when a held code and
  * the alignment part ways, is it because GPS PULLS the alignment off the
  * kept pose, or because the kept pose, frozen at the last lock, stops
- * matching odometry that drifted? - and gives the levers of M2 their knobs.
+ * matching odometry that drifted? - and gives the alignment levers their knobs.
  *
  * Three parts:
  *
@@ -17,16 +16,16 @@
  *   another vote, can make it non-zero) and DRIFT (the fresh pose against
  *   the kept one, in odometry: no GPS involved). Exactly: total = pull + the
  *   alignment's turn of the drift (property-tested). The plain "code
- *   residual" of plan §3 is `pull` at a moment with no fresh pose: a
+ *   residual" is `pull` at a moment with no fresh pose: a
  *   diagnostic only, because the keep-alive re-votes the very pose it is
- *   measured against (§7 #4).
+ *   measured against.
  * - **Knobs.** {@link VotePathKnobs}: the keep-alive's hold and fade (time,
- *   or lever L1's distance measured from the kept pose:
+ *   or distance measured from the kept pose:
  *   {@link createDistanceHold}), votes per lock and per fix, ring radius,
- *   synthetic accuracy, the accuracy exponent (global, from the zero on:
- *   §7 #6), the soft trim, the compass (off, or biased:
+ *   synthetic accuracy, the accuracy exponent (global, from the zero on),
+ *   the soft trim, the compass (off, or biased:
  *   {@link withCompassBias}), GPS on or ignored, and whether a re-sighting's
- *   own votes are withheld (the witness rule of §7 #4).
+ *   own votes are withheld (the witness rule).
  * - **The engine.** {@link replayVotePath} drives one ordered list of
  *   {@link ReplayEvent}s - from a recording ({@link parseViewerRecording}) or
  *   a synthetic scenario - through the viewer's own vote path: the
@@ -52,7 +51,7 @@
  * is read as more than it is): the moved-code veto's moment (or none, per
  * `veto`), the device fixes and their odometry. A distance hold (L1)
  * replaces the keep-alive's time hold and its pose freshness rule, but not
- * the core's recency kernel (§7 #7 names it; a core change).
+ * the core's recency kernel (a core change).
  *
  * The engine stores its own dispatches in `dispatched` (gpsData actions only)
  * so a test can compare them to a recording's or to the production path's.
@@ -346,8 +345,8 @@ export function isSyntheticEvent(event: RecordGpsEventPayload): boolean {
   return typeof p.id === "string" && p.id.startsWith("qr-");
 }
 
-/** How lever L1 measures "the walk since the last lock", from the KEPT pose
- *  (§7 #1): straight-line reach now, the largest reach so far, or the path
+/** How distance hold measures "the walk since the last lock", from the KEPT
+ *  pose: straight-line reach now, the largest reach so far, or the path
  *  length (every step summed: the measure the core dropped as jittery). */
 type DistanceMeasure = "reach" | "excursion" | "path";
 
@@ -410,7 +409,7 @@ export interface VotePathKnobs {
   readonly syntheticAccuracyM: number;
   /** `gpsAccuracyExponent` for the whole session from the zero on (the core
    *  default, 0.1, when absent): global, so it re-weights GPS-only solving
-   *  too (§7 #6). */
+   *  too. */
   readonly accuracyExponent?: number;
   /** The solver keys the sink turns on before the first vote; null = the
    *  core's shipped hard trim. */
@@ -423,7 +422,7 @@ export interface VotePathKnobs {
    *  one, ring only) - the "GPS ignored" arm. */
   readonly gps: "on" | "off";
   /** Withhold the votes of every voted sighting of a code after its first
-   *  one, so later sightings are pure witnesses (§7 #4). */
+   *  one, so later sightings are pure witnesses. */
   readonly witnessResightings?: boolean;
   /** `as-recorded`: the recording's moved-code veto retracts the votes where
    *  it did; `none`: no veto (today's rule did not veto the 2026-10-10

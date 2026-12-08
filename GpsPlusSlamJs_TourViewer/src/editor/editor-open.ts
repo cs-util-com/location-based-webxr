@@ -103,7 +103,7 @@ export function droppedDetailsLine(
 
 /**
  * Said once a tour opened with station descriptions or card images its
- * reader dropped (format minor 2; G2 build plan 2026-10-21-2247, Q14): a
+ * reader dropped (format minor 2): a
  * card image whose photo or image asset is gone, or a value a hand edit
  * broke. Which stations, by the names the rail shows (`stationTitle`
  * against `manifest`, never the random id), and that the next save writes

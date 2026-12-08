@@ -10,11 +10,11 @@ The page as a whole is described below, whichever module implements a rule:
 - `bench-engine.ts`: Options, Speed test, the synthetic run, results table, pictures, report, Copy log and log.
 - `plan-io.ts`: what both views do with the run plan in the browser: the camera start, the countdown, the photo, Download all (one zip, a folder per ready pair) and the summary.
 - `guided-view.ts`: the default view, three scenes one photo at a time (intro, scene strip, step card, viewfinder with countdown, the end view with the measuring per scene and one download, a menu, and the measure sheet holding the measuring block). Its rules are in `guided-view.ts.md`.
-- `cockpit-view.ts` (`?ui=cockpit`): the viewfinder and one fixed dock over the same run plan, the next shot coming up by itself, and a drawer with the shots, the guide, the results (the measuring block, the flat target) and the settings. Its rules are in `cockpit-view.ts.md`.
+- `cockpit-view.ts` (`?ui=cockpit`): viewfinder and one fixed dock over that shared run plan, the next shot coming up by itself, and a drawer with the shots, the guide, the results (the measuring block, the flat target) and the settings. Its rules are in `cockpit-view.ts.md`.
 
 ## Picking the view
 
-An inline script in the page head reads `?ui`: `cockpit` sets `<html data-ui="cockpit">`, anything else `data-ui="guided"`. Each view's styles are scoped to its own `data-ui` (`guided-view.css`, `cockpit-view.css`); the flat target rules are a style of their own (`flat-style`), on in both views. The entry reads `data-ui` and starts the camera on that view's video and that view; the other view's markup stays hidden. Both views walk the one run plan in the store, so switching views keeps the shots taken.
+An inline script in the page head reads `?ui`: `cockpit` sets `<html data-ui="cockpit">`, anything else `data-ui="guided"`. Each view's styles are scoped to its own `data-ui` (`guided-view.css`, `cockpit-view.css`); the flat target rules are a style of their own (`flat-style`), on in both views. The entry reads `data-ui` and starts the camera on that view's video and that view; the other view's markup stays hidden. Both views walk a single run plan in the store, so switching views keeps the shots taken.
 
 ## Public API
 

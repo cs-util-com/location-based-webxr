@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (B2c of the station-blocks plan): the inspector
+ * Why these tests matter: the inspector
  * learns a field set per block kind - a short text's description, a
  * picture's title, caption and alt text, a model's title - each capped by
  * the format's own rule (`TOUR_BLOCK_TEXT_RULES`) and counted by the

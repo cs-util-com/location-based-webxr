@@ -315,7 +315,7 @@ function apply(p: RunPlan, a: PlanAction): RunPlan | null {
   }
 }
 
-/** Applies `a`; a refused action returns the very same plan. */
+/** Applies `a`; a refused action returns that exact plan unchanged. */
 export const planReducer = (p: RunPlan, a: PlanAction): RunPlan =>
   apply(p, a) ?? p;
 

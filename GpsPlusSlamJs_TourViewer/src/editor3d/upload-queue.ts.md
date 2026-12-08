@@ -1,8 +1,7 @@
 # upload-queue.ts - staged first uploads
 
-- Purpose: the per-frame queue behind the globe editor's staged uploads
-  (the full-globe editor plan 2026-10-27-1850, GV1b step 7). The page
-  queues each station's first drawing - its materials compiled, its
+- Purpose: the per-frame queue behind the globe editor's staged uploads. The
+  page queues each station's first drawing - its materials compiled, its
   textures uploaded - and shows the station only once that job ran, so a
   large tour is drawn over several frames instead of in one long first
   frame.

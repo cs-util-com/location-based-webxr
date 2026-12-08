@@ -399,7 +399,7 @@ describe("createEditorDraft", () => {
   });
 
   it("a download whose bytes have another key moves the draft there: the edit after it is offered under the new key, the original still offers what it did", async () => {
-    // Why (debug-captures plan, Q-I): the first save of a tour without an
+    // Why: the first save of a tour without an
     // id writes one, so the file it makes - downloaded, not written in
     // place - opens under the id's key. The draft must follow it there, or
     // an edit made after the download is lost to the file the creator
@@ -1574,7 +1574,7 @@ describe("createEditorDraft, a refused first meta write and a reopen after a key
 });
 
 /**
- * Why (tour editor plan 2026-10-17-1816, W2): the tour's details join
+ * Why: the tour's details join
  * "needs no GPS" in the ONE settings record, by the same rules - kept
  * while the file does not carry them, offered by a later open, spent by a
  * file that does. A record written before the details existed carries no

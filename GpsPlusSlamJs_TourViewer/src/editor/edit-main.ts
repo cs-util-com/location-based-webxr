@@ -4088,7 +4088,7 @@ function startNew(scan: File | null): void {
 }
 
 /**
- * A hosted tour, from its link (tour editor plan 2026-10-17-1816, W1): the
+ * A hosted tour, from its link: the
  * viewer's transport fetches it whole, then it opens as a chosen file does
  * (no file handle: Save downloads the new copy), with the held scan
  * beside it. Where to save it is asked first, in the click.

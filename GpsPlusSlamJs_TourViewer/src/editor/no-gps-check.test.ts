@@ -67,7 +67,7 @@ const USABLE = level({ physicalSizeM: 0.2, geo: AT });
 
 describe("checkNoGps", () => {
   it("reaches as far as a code event does: 40 m walked", () => {
-    // Why: the same drift argument ties notes to a code event within 40 m
+    // Why: that drift argument ties notes to a code event within 40 m
     // walked (`visit-settle.ts`); one number for one argument.
     expect(NO_GPS_CODE_REACH_M).toBe(CODE_EVENT_REACH_M);
     expect(NO_GPS_CODE_REACH_M).toBe(40);

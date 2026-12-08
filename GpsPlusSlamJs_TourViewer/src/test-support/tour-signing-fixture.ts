@@ -1,13 +1,13 @@
 /**
  * TEST ONLY (imported by `*.test.ts` files alone, never by the app): builds tour zips that carry a `manifest.json` (and, from the
- * signature step on, a `manifest.sig.json`) the way the format prescribes
- * (tour kit plan K1, §8 D4), so the verification tests have honest
+ * signature step on, a `manifest.sig.json`) the way the format prescribes,
+ * so the verification tests have honest
  * fixtures. Never imported by production code and never shipped in an
- * app: key creation, signing and export for creators are K2's.
+ * app.
  *
- * The hashes are taken the way the READER takes them, which is the point
- * of §8 D4: the files are packed into a zip first, then read back through
- * zip.js and the K0 capped reader (`readZipEntryBlob`), and each entry's
+ * The hashes are taken the way the READER takes them: the files are packed
+ * into a zip first, then read back through
+ * zip.js and the capped reader (`readZipEntryBlob`), and each entry's
  * DECOMPRESSED bytes are hashed. A fixture that hashed its input strings
  * instead would agree with the verifier by construction and prove nothing
  * about the read path.

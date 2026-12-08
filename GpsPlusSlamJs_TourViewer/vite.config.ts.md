@@ -18,10 +18,9 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
 - `build.rollupOptions.input`: `index.html` (the app); `splat/index.html`,
   the splat trainer page (`splat/index.html.md`), linked from nothing and
   reachable at `/tour/splat/`; `splat-scene-check.html`, the check page of
-  the splat trainer's reader (`splat-scene-check.html.md`). And `edit.html`, the desktop editor (M6 E1, `edit.html.md`),
+  the splat trainer's reader (`splat-scene-check.html.md`). And `edit.html`, the desktop editor (`edit.html.md`),
   reachable at `/tour/edit.html` and linked from the setup page's "You
-  already have a tour?" box and step 5 on a device without AR (tour editor
-  plan 2026-10-17-1816, W1). And `legal.html`, which forwards to the
+  already have a tour?" box and step 5 on a device without AR. And `legal.html`, which forwards to the
   site-wide legal page at `/legal/` (`legal.html.md`), at `/tour/legal.html`.
   And `characters.html`, the character maker and the library of characters
   on this device (`characters.html.md`), at `/tour/characters.html`.
@@ -64,8 +63,7 @@ The Tour Viewer's Vite config: the dev server (the e2e's too) and the build.
 
 - The stamp exists for the creator's troubleshooting recording: `main.ts`
   hands the framework's `getBuildInfo` to the recording's save, and its
-  `session.json` carries `build` (authoring recording plan 2026-09-28-0953,
-  §7a finding 2). In the dev server Vite's client assigns the
+  `session.json` carries `build`. In the dev server Vite's client assigns the
   `globalThis.__NAME__` properties; in a build the expressions are replaced
   in place, the framework's `dist` included.
 - A version that cannot be read fails the config (the build and the dev

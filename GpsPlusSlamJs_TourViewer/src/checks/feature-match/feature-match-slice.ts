@@ -701,7 +701,7 @@ function zipKeys(s: Draft): Pick<RunZip, "missingKeys" | "doneKeys"> {
   };
 }
 
-/** Drops the stored ids and results the plan no longer names. */
+/** Drops stored ids and results the plan no longer names. */
 function keepNamed(s: Draft): void {
   const ids = new Set(planPhotoIds(plain(s.plan)));
   if (s.storedIds.some((id) => !ids.has(id))) {

@@ -1,6 +1,6 @@
 /**
- * The words of the editor's "Add debug data…" (debug-captures plan
- * 2026-10-20-1159, M2 step 5, Q-C): an added debug bundle or plain Recorder
+ * The words of the editor's "Add debug data…": an added debug bundle or plain
+ * Recorder
  * zip is shown on the debug layer, never refused for being another tour's,
  * and the line under the layer says whose it is; and the button through
  * one add (`createAddDebugButton`). Pure but for that button; the page

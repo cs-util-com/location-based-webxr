@@ -1,6 +1,6 @@
 /**
- * The editor opens a tour from its link (tour editor plan 2026-10-17-1816,
- * W1 step 5): the hosted zip is fetched whole through the viewer's own
+ * The editor opens a tour from its link: the hosted zip is fetched whole
+ * through the viewer's own
  * transport (the framework's `openRemoteArchive`: the Drive proxy, the
  * transport cap, the refusal causes) and handed to the editor's one open
  * path as a File, so a linked tour is opened, checked and saved exactly as

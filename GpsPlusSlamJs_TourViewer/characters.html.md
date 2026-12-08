@@ -1,6 +1,6 @@
 # characters.html
 
-**Purpose:** the character maker page: the library of guide characters on this device and the six steps that make one from a picture an image AI drew. Its own Vite entry (`vite.config.ts`); the script is `src/characters/maker-main.ts` and the styles `src/characters/maker.css`. The page does not load the app's design system: it keeps the prototype's look.
+**Purpose:** the character maker page: a library of guide characters on this device and the six steps that make one from a picture an image AI drew. Its own Vite entry (`vite.config.ts`); the script is `src/characters/maker-main.ts` and the styles `src/characters/maker.css`. The page does not load the app's design system: it keeps the prototype's look.
 
 ## Markup contract
 

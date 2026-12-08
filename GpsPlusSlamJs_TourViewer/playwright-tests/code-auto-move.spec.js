@@ -12,9 +12,8 @@ import {
 import { E2E_QR_ARCHIVE, E2E_QR_TEXT } from "./qr-fixture.mjs";
 
 /**
- * The automatic move of a stored code, end to end (code book plan M6 v5.1;
- * the owner's decisions: the system decides by itself whether a poster
- * moved, one reliable walk is enough, no question).
+ * The automatic move of a stored code, end to end: the system decides by
+ * itself whether a poster moved, one reliable walk is enough, no question.
  *
  * Why these tests matter: the unit tests prove the rule, the fit and the
  * settle's wiring one by one; only the composed page shows that a creator

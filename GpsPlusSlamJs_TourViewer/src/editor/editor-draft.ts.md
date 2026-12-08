@@ -7,9 +7,7 @@ kept in this browser so a closed tab, a crash or a file that no longer
 reads does not lose it, and offered back by the next open of the same
 tour. The phone's records and rules (`draft-persistence.ts`,
 `authoring-draft.ts`) and its per-id queue (`gps-plus-slam-app-framework/utils/keyed-chain`), under the
-editor's own namespace, one tab at a time. Design:
-the tour desktop editor and scan data design
-§9, "E2c".
+editor's own namespace, one tab at a time.
 
 ## Public API
 
@@ -44,8 +42,8 @@ the tour desktop editor and scan data design
     (`draft-shared-behaviour.test.ts`, "a refused settings write is
     written again by the next change ...").
   - `saveSettings(settings)` - the tour's settings
-    (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, the
-    details since W2 of the tour editor plan, and the station poses) as they
+    (`EditorTourSettings`: `{ needsNoGps, details?, stations? }`, including
+    the tour's details and the station poses) as they
     stand now: the
     `settings` record is written while it differs from the file on disk
     (or from a build's value), removed once it does not; whether it landed.
@@ -130,7 +128,7 @@ the tour desktop editor and scan data design
     source, the setting's keep is decided again; when `fileKey` is another
     key, the draft moves to it synchronously and the old namespace is
     emptied.
-  - `writes().moved(fileKey)` (debug-captures plan, Q-I) - a download
+  - `writes().moved(fileKey)` - a download
     landed whose bytes have `fileKey` (the first save of a tour without an
     id writes one): the draft follows the key as above, carrying
     everything - nothing is spent - and the old namespace keeps what it

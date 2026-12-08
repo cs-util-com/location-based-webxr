@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Why these tests matter (tour kit plan K0, K-D1): a link only works when
+ * Why these tests matter: a link only works when
  * its host lets browsers read the file. "Open a file" is the way around a
  * host that does not: the tour is downloaded, then opened from the device.
  * These specs drive the REAL file chooser (Playwright's `filechooser`

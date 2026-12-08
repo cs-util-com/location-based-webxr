@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (tour editor plan 2026-10-17-1816, W2, D18, D19):
+ * Why these tests matter:
  * "Done" is where a creator leaves the editor, and the only place that
  * tells them what is left to do: where the changes are, how the tour at
  * its link is updated (per host), that a file at a link is public at once,

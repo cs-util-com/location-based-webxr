@@ -2,7 +2,7 @@
  * The model views' check page (`check.html?view=model-views`): one tour model
  * in one world view, with the visitor's notes, card and toy, in a plain
  * daylight scene. Linked from nothing. Two modes, read from the URL
- * (`checkPageMode`): for a person, a demo (the stand-in with its notes,
+ * (`checkPageMode`): for a person, a demo (a stand-in with its notes,
  * sections and clip, a bar to switch the view, a drag to orbit it); with
  * `?hook=1`, an empty scene the layout e2e and a side-by-side check drive
  * through `window.__modelViewsCheck` (installed in both modes).

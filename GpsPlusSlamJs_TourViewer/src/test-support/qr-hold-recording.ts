@@ -3,7 +3,7 @@
  * Tour Viewer VISITOR recording (`contextTag` `tour-viewing`, the
  * `tourViewing/*` log of `viewing-log.ts`) into the replay events of
  * `qr-hold-replay.ts`, with every synthetic event the phone cast set aside
- * for the regeneration check (QR-first plan 2026-10-14-0445, §7 #5).
+ * for the regeneration check.
  *
  * How each recorded action is read:
  *

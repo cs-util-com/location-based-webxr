@@ -1,11 +1,11 @@
 /**
  * TEST SUPPORT: the codes module as it was before the codes moved into the
- * store (debug-captures plan M3a), kept verbatim but for its inputs as the
+ * store, kept verbatim but for its inputs as the
  * reference model of `creator-codes-store.property.test.ts`: the closure
  * state over `code-book.ts` that every rule of the store must reproduce.
  *
- * The one owner of the codes while authoring (code book refactor plan M4a,
- * the M2 milestone review's #1): the code in hand, its measurement, the
+ * The one owner of the codes while authoring: the code in hand, its
+ * measurement, the
  * visit's sighting of it, the visit's latest sighting of every stored code,
  * and the levels a Finish of this page wrote. Every creator module reads
  * and writes them through this module.
@@ -13,7 +13,7 @@
  * Its API is per code wherever the callers allow (`hasStoredPose`,
  * `references`); "in hand" is the one-code view today's callers need,
  * over the code book (`code-book.ts`) holding every code. All of it is
- * private here (code book plan M5d-2): the tour's close reaches it through
+ * private here: the tour's close reaches it through
  * {@link CreatorCodes.reset}.
  */
 
@@ -73,7 +73,7 @@ export function wireReferenceCodes(deps: {
   let handMeasurement: CodeMeasurement | null = null;
   /** The running visit's latest stable sighting of the code in hand (or
    *  of a code seen while the hand was empty): what a later visit is
-   *  corrected through (D10b) and what hides the entry hint (§3.2a).
+   *  corrected through and what hides the entry hint.
    *  Cleared at each visit's end - odometry does not carry over. */
   let visitSighting: CodeSighting | null = null;
   /**
@@ -87,7 +87,7 @@ export function wireReferenceCodes(deps: {
    * The one write of the book. The code in hand's text wins for its own
    * code: a change that replaced it (a draft restored over a code with no
    * live change, a dropped measurement) is undone, as the hand still
-   * holds it (code book plan M5d-2, the review's #1).
+   * holds it.
    */
   function setBook(next: CodeBook): void {
     const before = book;

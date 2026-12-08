@@ -1,6 +1,6 @@
 /**
- * The desktop editor's "Share and publish" dialog (tour editor plan 2026-10-17-1816,
- * W2, D18, D19): what is left to do when the creator leaves the editor -
+ * The desktop editor's "Share and publish" dialog: what is left to do when
+ * the creator leaves the editor -
  * where the changes are, how the tour at its link is updated (per host,
  * `tour-host.ts`), that a file at a link is public at once, and, while the
  * file still carries the walk, that the walk goes public with it unless it
