@@ -104,6 +104,128 @@ function expected(state: RootWithRefPointDisplay, t: number, p: Vector3) {
   return fusedGpsFromOdom(ALIGNMENT, webxrToNUE(corrected), ZERO);
 }
 
+/**
+ * An alignment turned by `yaw` about up (column-major, NUE in and out)
+ * that puts the odometry point `nue` at the world point `target`.
+ */
+function alignmentPlacing(yaw: number, nue: Vector3, target: Vector3): Matrix4 {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const turned = [c * nue[0] + s * nue[2], nue[1], -s * nue[0] + c * nue[2]];
+  return [
+    c,
+    0,
+    -s,
+    0,
+    0,
+    1,
+    0,
+    0,
+    s,
+    0,
+    c,
+    0,
+    target[0] - turned[0]!,
+    target[1] - turned[1]!,
+    target[2] - turned[2]!,
+    1,
+  ];
+}
+
+/** Ground distance in metres between two places near `ZERO`. */
+function metresBetween(
+  a: { latitude: number; longitude: number },
+  b: { lat: number; lon: number }
+): number {
+  const north = (a.latitude - b.lat) * 111_195;
+  const east =
+    (a.longitude - b.lon) * 111_195 * Math.cos((ZERO.lat * Math.PI) / 180);
+  return Math.hypot(north, east);
+}
+
+describe('ref point display before the first correction', () => {
+  // Why: before any drift correction covers a mark's time, the current
+  // alignment has followed GPS along the recent drifted path, so the old
+  // raw pose lands where the drift puts it (7 to 17 m off on real walks,
+  // against 3 m for the snapshot). The mark must not be shown farther
+  // from the spot the user marked than its stored snapshot.
+  it('is not shown farther from the marked spot than its snapshot', () => {
+    const store = liveStore();
+    const nue = webxrToNUE(POSE);
+    // The spot the user marked, in the world frame (NUE metres).
+    const spot: Vector3 = [30, 0, -20];
+    const spotPlace = fusedGpsFromOdom(
+      alignmentPlacing(0, [0, 0, 0], [0, 0, 0]),
+      spot,
+      ZERO
+    );
+    // At the mark the alignment put the pose 1 m north of the spot.
+    const aThen = alignmentPlacing(0.3, nue, [spot[0] + 1, spot[1], spot[2]]);
+    const atMark = fusedGpsFromOdom(aThen, nue, ZERO);
+    const snapshot = {
+      ...RAW_GPS,
+      latitude: atMark.lat,
+      longitude: atMark.lon,
+    };
+    store.dispatch(mark({ gpsPoint: snapshot }));
+    // Since then the odometry drifted 10 m and the alignment, following GPS
+    // along the drifted path, turned a little as well.
+    const aNow = alignmentPlacing(0.45, nue, [
+      spot[0] + 6,
+      spot[1],
+      spot[2] - 8,
+    ]);
+    const state = store.getState();
+    const shown = createRefPointDisplaySelector()({
+      ...state,
+      gpsData: {
+        ...state.gpsData!,
+        gpsEvents: { ...state.gpsData!.gpsEvents, alignmentMatrix: aNow },
+      },
+    })[0]!;
+    const snapshotOff = metresBetween(snapshot, spotPlace);
+    expect(snapshotOff).toBeCloseTo(1, 2);
+    expect(metresBetween(shown.gpsPoint!, spotPlace)).toBeLessThanOrEqual(
+      snapshotOff + 0.5
+    );
+  });
+
+  // Why: a correction covers a mark only up to its last node; a mark made
+  // after it is mapped by the identity, so it would again be the current
+  // alignment times the old raw pose. It keeps its snapshot until a later
+  // correction reaches past its time, then follows `A_now * f(p)` at once.
+  it('keeps the snapshot of a mark after the last node until a correction covers it', () => {
+    const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    store.dispatch(mark({ capturedAt: 35_000 }));
+    const select = createRefPointDisplaySelector();
+    expect(select(aligned(store.getState()))[0]!.gpsPoint).toEqual(SNAPSHOT);
+
+    const later = correctionOf(
+      [
+        [10_000, 0, 0, 0, 0],
+        [20_000, 0.8, 0.1, -0.5, 4],
+        [30_000, 1.6, 0.3, -1.1, 9],
+        [40_000, 2.1, 0.3, -1.6, 12],
+      ],
+      { generation: 2 }
+    );
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: later,
+    });
+    const state = aligned(store.getState());
+    const shown = select(state)[0]!;
+    const want = expected(state, 35_000, POSE);
+    expect(shown.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    expect(shown.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
+    expect(shown.gpsPoint).not.toEqual(SNAPSHOT);
+  });
+});
+
 describe('ref point display place', () => {
   // Why: the point must stay on the spot the user marked. After a drift
   // correction the AR content moves onto the corrected path; a point left
@@ -113,11 +235,9 @@ describe('ref point display place', () => {
     const store = liveStore();
     store.dispatch(mark());
     const select = createRefPointDisplaySelector();
+    // No correction covers the mark yet: it shows its snapshot.
     const before = select(aligned(store.getState()))[0]!;
-    expect(before.gpsPoint?.latitude).toBeCloseTo(
-      fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO).lat,
-      12
-    );
+    expect(before.gpsPoint).toEqual(SNAPSHOT);
 
     store.dispatch({
       type: 'gpsData/revisitCorrectionReceived',
@@ -140,18 +260,21 @@ describe('ref point display place', () => {
     expect(store.getState().refPoints.entries[0]!.gpsPoint).toEqual(SNAPSHOT);
   });
 
-  // Why: the map is solved on the raw pairs with the alignment switch off,
-  // so the point must then sit at the alignment times its raw pose.
-  it('uses the raw pose with the alignment switch off', () => {
+  // Why: with the alignment switch off the alignment is solved on the raw
+  // pairs, as before the first correction, so it follows GPS along the
+  // drifted path and would put the old raw pose off by the drift since the
+  // mark. No correction covers the mark then, and it keeps its snapshot.
+  it('keeps the snapshot with the alignment switch off', () => {
     const store = liveStore(false);
     store.dispatch(mark());
     store.dispatch({
       type: 'gpsData/revisitCorrectionReceived',
       payload: DRIFT,
     });
-    const shown = createRefPointDisplaySelector()(aligned(store.getState()));
-    const want = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
-    expect(shown[0]!.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    const state = aligned(store.getState());
+    const shown = createRefPointDisplaySelector()(state);
+    expect(shown).toBe(state.refPoints.entries);
+    expect(shown[0]!.gpsPoint).toEqual(SNAPSHOT);
   });
 
   // Why: an imported point has no pose; it must stay at its GPS place.
@@ -181,6 +304,10 @@ describe('ref point display place', () => {
     store.dispatch(mark());
     store.dispatch(originReset(null));
     store.dispatch(mark({ id: '8a30', capturedAt: 16_000 }));
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
     const shown = createRefPointDisplaySelector()(aligned(store.getState()));
     expect(shown[0]!.gpsPoint).toEqual(SNAPSHOT);
     expect(shown[1]!.gpsPoint).not.toEqual(SNAPSHOT);
@@ -283,6 +410,10 @@ describe('ref point display place', () => {
   it('gives the same array while nothing it reads changed', () => {
     const store = liveStore();
     store.dispatch(mark());
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
     const select = createRefPointDisplaySelector();
     const first = select(store.getState());
     store.dispatch({ type: 'unrelated/tick' });
@@ -306,6 +437,10 @@ describe('ref point display place', () => {
     );
     store.dispatch(mark({ id: 'inf-time', capturedAt: Infinity }));
     store.dispatch(mark({ id: 'good' }));
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
     const state = aligned(store.getState());
     const shown = createRefPointDisplaySelector()(state);
     expect(shown.slice(0, 3).map((e) => e.gpsPoint)).toEqual([
@@ -336,6 +471,10 @@ describe('ref point display place', () => {
   it('shows an entry that throws while placed as recorded, the others moved', () => {
     const store = liveStore();
     store.dispatch(mark({ id: 'good' }));
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
     const state = aligned(store.getState());
     const good = state.refPoints.entries[0]!;
     const throwing = Object.defineProperty({ ...good, id: 'bad' }, 'position', {

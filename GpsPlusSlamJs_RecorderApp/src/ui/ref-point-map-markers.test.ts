@@ -51,6 +51,7 @@ import {
 import L from 'leaflet';
 import type { RefPointEntry } from '../state/ref-points-slice';
 import type { RecorderStore } from '../state/recorder-store';
+import { correctionOf } from 'gps-plus-slam-app-framework/test-utils/revisit-correction-fixtures';
 import { VIS_COLORS } from 'gps-plus-slam-app-framework/visualization/vis-colors';
 
 // The display selector reads the library's revisit map (a licensed export).
@@ -102,13 +103,19 @@ function createFakeStore(initialEntries: RefPointEntry[]) {
       state = { ...state };
       listeners.forEach((fn) => fn());
     },
-    /** A new alignment in force (a GPS fix's solve), entries unchanged. */
+    /**
+     * A new alignment in force (a GPS fix's solve), entries unchanged, with
+     * a correction (no drift) whose last node lies after the marks' times,
+     * so a live mark is placed by its pose.
+     */
     setAlignment(alignmentMatrix: number[]) {
       state = {
         ...state,
         gpsData: {
           zero: { lat: 49, lon: 8 },
           gpsEvents: { alignmentMatrix },
+          revisitCorrections: { live: COVERING },
+          revisitAlignmentEnabled: true,
         },
       } as typeof state;
       listeners.forEach((fn) => fn());
@@ -120,6 +127,11 @@ function createFakeStore(initialEntries: RefPointEntry[]) {
 }
 
 const mapStub = {} as L.Map;
+
+const COVERING = correctionOf([
+  [1000, 0, 0, 0, 0],
+  [3000, 0, 0, 0, 0],
+]);
 
 beforeEach(() => {
   createdLayers = [];
@@ -191,8 +203,8 @@ describe('wireRefPointMapMarkers', () => {
     expect(createdLayers[0]!.remove).not.toHaveBeenCalled();
   });
 
-  // Why: a live mark is shown at the current alignment times its AR pose,
-  // so the dot must follow each new alignment (and drift correction) while
+  // Why: a live mark is shown at the current alignment times its AR pose
+  // once a correction covers its time, so the dot must follow each new alignment (and drift correction) while
   // the entries themselves stay the same array.
   it('re-renders a live mark when the alignment changes, at its new place', () => {
     const mark = entry('cell-a', 2000, {

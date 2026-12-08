@@ -8,9 +8,10 @@ and the `RefPointVisualizer`. Subscribes to the recorder-side slice
 for ref points in the recorder.
 
 The entries are read as shown (`selectRefPointDisplayEntries`,
-`ref-point-display.ts`): a live mark sits at the current alignment times
-its corrected AR pose, so the spheres follow a new alignment or drift
-correction.
+`ref-point-display.ts`): a live mark whose time a revisit correction
+covers sits at the current alignment times its corrected AR pose, so the
+spheres follow a new alignment or drift correction; before that it sits at
+its stored snapshot.
 
 ## Public API
 
@@ -53,7 +54,8 @@ correction.
   null-visualizer no-op, and unsubscribe detaches. Zero-reference reactivity:
   pushes store zero on attach, skips when the store has none, re-pushes on a
   changed zero, and does not re-push when the zero is unchanged. A live
-  mark is synced again at its new place when only the alignment changes.
+  mark a correction covers is synced again at its new place when only the
+  alignment changes.
 
 ## Related docs
 
