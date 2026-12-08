@@ -433,9 +433,9 @@ describe('map-toggle → ref-point marker refresh wiring', () => {
     const overlay = mockLeafletOverlayInstances[0]!;
     expect(overlay.setGpsPosition).toHaveBeenCalledTimes(1);
     expect(overlay.setGpsPosition).toHaveBeenCalledWith(47.37, 8.54);
-    expect(
-      overlay.setGpsPosition.mock.invocationCallOrder[0]!
-    ).toBeLessThan(overlay.toggle.mock.invocationCallOrder[0]!);
+    expect(overlay.setGpsPosition.mock.invocationCallOrder[0]!).toBeLessThan(
+      overlay.toggle.mock.invocationCallOrder[0]!
+    );
 
     // Once the overlay already holds a position, a later toggle leaves it alone.
     overlay.getGpsPosition.mockReturnValue({ lat: 47.37, lng: 8.54 });
