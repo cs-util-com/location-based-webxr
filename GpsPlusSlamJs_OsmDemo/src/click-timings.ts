@@ -63,7 +63,6 @@
  * handler but does not end there.
  *
  * @see click-timings.ts.md
- * @see the osm demo click path stage timing plan
  */
 
 import type { DemoStageTimings } from "./demo-pipeline.js";
@@ -172,12 +171,9 @@ export interface ClickTimings {
   /**
    * `fetchMs` minus the per-tile parts and the merge inside it.
    *
-   * **The mini-residual §10.2 of the plan promised and the first cut did not
-   * deliver.** It is the loop's own overhead — working-set arithmetic, `loaded`
-   * lookups, await hops — and, more usefully, anything a source spends without
-   * reporting. It was the stated reason the milestone-1 cache-probe gap was
-   * deferred rather than closed blind; producing `fetchMs` and never
-   * subtracting anything from it made that reasoning empty.
+   * **The fetch-loop mini-residual.** It is the loop's own overhead -
+   * working-set arithmetic, `loaded` lookups, await hops - and anything a
+   * source spends without reporting.
    */
   readonly fetchUnattributedMs: number;
   /**
@@ -198,8 +194,7 @@ export interface ClickTimings {
    * Whether the parts add up well enough to draw a conclusion from.
    *
    * `false` means the breakdown is lying somewhere and no ranking may be read
-   * off it — the plan's §0.3 item 2, expressed as data rather than as a rule
-   * someone has to remember.
+   * off it, expressed as data rather than as a rule someone has to remember.
    */
   readonly reconciles: boolean;
   readonly tilesFetched: number;
@@ -267,13 +262,13 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
   const rawBoundaryMs = input.roundTripMs - w.workerTotalMs - queueMs;
   const boundaryMs = Math.max(0, rawBoundaryMs);
 
-  // `always` marks the NINE STAGES §2 enumerates. They print even at zero,
-  // because for two of them the zero is the answer: `parse` is genuinely 0 on a
-  // cache hit (§6.1) and `terrain-wait` is 0 on a widening ring and non-zero on
-  // a new position (§2 stage 6) — and those two zeros are exactly what
-  // discriminates §3's competing predictions. Dropping them would leave the
-  // line unable to falsify the thing it was built to test, and would reproduce
-  // the absent-vs-zero confusion the source-level type spends a whole field
+  // `always` marks the NINE primary stages. They print even at zero, because
+  // for two of them the zero is the answer: `parse` is genuinely 0 on a cache
+  // hit and `terrain-wait` is 0 on a widening ring and non-zero on a new
+  // position - and those two zeros discriminate competing explanations of
+  // where click time goes. Dropping them would leave the line unable to
+  // falsify the thing it was built to test, and would reproduce the
+  // absent-vs-zero confusion the source-level type spends a whole field
   // preventing. The sub-splits of stages 1–2 are the noise, and they drop.
   //
   // THE FOURTH ELEMENT IS `counted`, and only the per-tile split of stages 1–2
@@ -321,7 +316,7 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
     always,
     // AGAINST THE WALL CLOCK, never against the sum. Shares computed against
     // the sum always total 100 %, so a breakdown missing a third of the click
-    // would look complete — the exact reading this plan exists to prevent.
+    // would look complete - the exact misreading this breakdown prevents.
     share: wallMs > 0 ? Math.max(0, value) / wallMs : 0,
   }));
 
@@ -402,12 +397,11 @@ export function composeClickTimings(input: ClickTimingInput): ClickTimings {
     // double-counted, which is no more trustworthy than something missing.
     //
     // AND A ZERO-WALL PASS DOES NOT RECONCILE. An instrument that measured
-    // nothing must not report that its nothing adds up — that is §0.2's
-    // "silence reads as measured" reproduced in the one artefact the owner is
-    // meant to read.
-    // AND A CLAMPED INPUT DOES NOT RECONCILE — see `clamped` above. A stage
-    // that arrived negative was produced by a clock that disagreed with
-    // itself, and no ranking may be read off a line containing one.
+    // nothing must not report that its nothing adds up - silence must never
+    // read as measured. AND A CLAMPED INPUT DOES NOT RECONCILE — see
+    // `clamped` above. A stage that arrived negative was produced by a clock
+    // that disagreed with itself, and no ranking may be read off a line
+    // containing one.
     reconciles:
       rawBoundaryMs >= 0 &&
       !clamped &&
@@ -437,9 +431,9 @@ function pct(share: number): string {
  * One line per pass, for the console.
  *
  * **EVERY STAGE CARRIES ITS SHARE.** A stage number without its denominator is
- * the form of evidence this whole plan exists to replace — "merge is 12 ms" is
- * useless until it is "…of a 4 200 ms click" — and it is easy to emit by
- * accident. The wall clock leads for the same reason.
+ * misleading - "merge is 12 ms" is useless until it is "…of a 4 200 ms click"
+ * - and it is easy to emit by accident. The wall clock leads for the same
+ * reason.
  *
  * Zero-cost stages are dropped from the line, because on passes 2 and 3 most of
  * them are legitimately zero and printing fourteen `0 ms` entries would bury

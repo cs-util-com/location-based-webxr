@@ -33,9 +33,9 @@ import {
 describe("the grid's construction settings", () => {
   it("uses the framework's recommended cell size and carve threshold EXPLICITLY", () => {
     // Both values exist as framework exports precisely so consumers do not
-    // fall back to the constructor's laxer defaults (plan §1.3/§2.6). Asserted
-    // against the exports rather than literals, so a framework re-tuning flows
-    // through instead of silently diverging.
+    // fall back to the constructor's laxer defaults. Asserted against the
+    // exports rather than literals, so a framework re-tuning flows through
+    // instead of silently diverging.
     const pipeline = createArDepthPipeline();
 
     expect(pipeline.grid.cellSizeM).toBe(DEFAULT_OCCUPANCY_CELL_SIZE_M);
@@ -74,7 +74,7 @@ describe("fold and clear", () => {
   it("clears the grid — the tracking-reset hygiene hook", () => {
     // After `odometryTrackingRestarted` the odometry frame the cells were
     // measured in NO LONGER EXISTS; stale cells would produce a
-    // plausible-looking, wrong floor inside the acceptance band (plan §2.4).
+    // plausible-looking, wrong floor inside the acceptance band.
     const pipeline = createArDepthPipeline();
     pipeline.fold(
       makeWorldPointSample(

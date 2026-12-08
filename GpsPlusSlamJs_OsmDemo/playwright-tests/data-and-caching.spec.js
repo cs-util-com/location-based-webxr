@@ -234,9 +234,9 @@ test.describe("the terrain load and the refresh", () => {
     // The DEM cannot have answered — nothing has released it — so a query here
     // proves the two are in flight together.
     //
-    // GIVEN THE REPAINT BUDGET RATHER THAN Playwright's default 5 s (§2). The
+    // GIVEN THE REPAINT BUDGET RATHER THAN Playwright's default 5 s. The
     // ordering claim is unchanged; what changed is how long the page takes to
-    // GET to its first Overpass call. §2 added a shader to the default ground,
+    // GET to its first Overpass call: the slope shader on the default ground,
     // and headless Chromium compiles and rasterises on the CPU — so under
     // three-worker contention the boot no longer fits in five seconds. It
     // passes standalone in 22 s. Raising a *timeout* is safe here in a way that

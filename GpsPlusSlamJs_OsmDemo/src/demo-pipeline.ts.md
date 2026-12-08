@@ -226,7 +226,7 @@ serialisable. This drives the real producer and round-trips what it emits.
 
 ## `DemoSnapshot.timings` — stages 1–5, and why only five
 
-Added 2026-08-11 (click-path plan §8 milestone 2). `update` owns fetch, parse,
+`update` owns fetch, parse,
 merge, score and derive; the terrain join, the mesh build, the structured clone
 and the draw happen outside it and are added by the worker handler and the page.
 **Reporting all nine from here would produce a "complete" breakdown quietly

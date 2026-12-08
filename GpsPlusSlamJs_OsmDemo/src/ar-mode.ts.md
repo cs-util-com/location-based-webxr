@@ -31,17 +31,15 @@ the two are one decision.
 ## Public API
 
 - `ArModeDeps` — `{ container, store, buildingView, origin, sceneAnchor, enuFrameAt, onError, onEnded?, autoElevation?, … }`.
-  - `autoElevation` — **presence IS the switch** for the automatic elevation
-    offset (plan §2.6). `main.ts` omits the whole group when the URL kill
+  - `autoElevation` - **presence IS the switch** for the automatic elevation
+    offset. `main.ts` omits the whole group when the URL kill
     switch (`?autoElevation=off`) is set; with it absent this module requests
     no depth sensing, builds no grid and ticks no estimator — the session is
     byte-identical to the pre-auto behaviour, which is what makes the kill
     switch a real field A/B. Its `terrainHeightM` is the AR-datum-gated DEM
     sampler (`terrainReadout`'s height — the same two gates the HUD's terrain
     line uses).
-  - `sunShadow?` - the AR sun shadow prototype (`?sunShadow=1`, plan
-    the ar sun shadow prototype plan
-    §10, M3c; review fixes §11.1). **Absent or false leaves the session as it
+  - `sunShadow?` - the AR sun shadow prototype (`?sunShadow=1`). **Absent or false leaves the session as it
     was:** no shadow maps, no props, no casting (the view still re-applies a
     casting of "off" after each rebuild, which writes `castShadow = false`
     on meshes that never cast). True calls
@@ -68,14 +66,12 @@ the two are one decision.
       how long engagement takes **while a user stands still** — never measured,
       and **unmeasurable here**: the estimator's confidence is built from depth
       observations that need motion, so every fixture that reaches an engaged
-      state does so by walking. See
-      the ar entry gate fallback may be the normal path followup.
+      state does so by walking.
     - **Its absence is also a measurement:** no call in a whole session means
-      the estimator never engaged, which is the outcome that followup considers
-      most likely.
+      the estimator never engaged while standing still.
     - **Relative to the first frame, not to `elapsed`**, which is page-relative.
       A stamp that forgot to subtract would grow with how long the tab had been
-      open — the same trap the fps sampler and the descent clock document, and
+      open - the same trap the fps sampler and the descent clock note, and
       the test walks from a page clock of 30 s precisely so it can fail on it.
     - **Latched on its own flag**, because engagement is hysteretic: keying off
       `engaged` alone would re-announce every boundary crossing.
@@ -206,8 +202,7 @@ cold review showed would have left a permanently opaque sphere.
     check** is now simply: confirm no clip/fog anomaly with depth sensing on
     (see `ar-depth-pipeline.ts.md`).
   - **The grid is cleared AND the auto estimator is reset in the same
-    `onRestarted` callback that re-bases the odometry** (plan §2.4;
-    cold-review F2 added the reset): stale cells from a dead odometry frame
+    `onRestarted` callback that re-bases the odometry**: stale cells from a dead odometry frame
     produce a plausible-looking, wrong floor inside the estimator's
     acceptance band, and the estimator's own window holds samples from the
     same dead frame — its hold branch would keep publishing a dead-frame
@@ -241,7 +236,7 @@ cold review showed would have left a permanently opaque sphere.
   - **`geometricOffset` doubles as the estimator's `anchorOffsetNue`**, so the
     frame the city is attached in and the frame hits are compared in cannot
     disagree.
-- **Frame note for future consumers (plan §2.6):** the offset moves the CITY
+- **Frame note for future consumers:** the offset moves the CITY
   SUBTREE only. Anything anchored in the GPS-world frame **outside** that
   subtree — framework `GpsAnchor` consumers, the AnchorStarter pattern — will
   disagree with the corrected city by exactly `autoM + manualTrimM`. Harmless
@@ -378,4 +373,4 @@ spy pipeline to pin the lifecycle wiring itself — every captured sample reache
 `fold`, `clear` runs in the same callback as the `odometryTrackingRestarted`
 dispatch, and no pipeline exists without the dep.
 
-- Design system (adoption plan M6b): the bottom stack is `.hud-bottom`, its control row a `.row`. The `ar-*` names stay as hooks for the tests and the e2e; the look comes from the vendored `design.css`, and `index.html` keeps only the behavioural rules (pointer-events, line breaks, placement).
+- Design system: the bottom stack is `.hud-bottom`, its control row a `.row`. The `ar-*` names stay as hooks for the tests and the e2e; the look comes from the vendored `design.css`, and `index.html` keeps only the behavioural rules (pointer-events, line breaks, placement).

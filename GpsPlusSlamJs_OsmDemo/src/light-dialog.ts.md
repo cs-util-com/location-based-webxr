@@ -2,9 +2,7 @@
 
 ## Purpose
 
-OsmDemo's light dialog (plan
-the osm demo light settings dialog plan,
-DEC-LIGHT-1..6): the owner tunes the noon lighting live, reads the lit-surface
+OsmDemo's light dialog: tunes noon lighting live, reads the lit-surface
 brightness and the heat-grid margin, and copies the result to paste back. A
 DOM panel whose dependencies are passed in, so it is tested in jsdom without
 WebGL.
@@ -120,8 +118,7 @@ WebGL.
   still follows the thumb on `input`. Every other value is cheap (uniforms,
   a fog distance) and stays live.
 - **The brightness is read on `change` (release), not on `input`,** and
-  without the margin's second render. Each reading is a full-frame readback
-  (plan §7 item 4).
+  without the margin's second render. Each reading is a full-frame readback.
 - **The async-action rule from the root CLAUDE.md:**
   - The check shows "Measuring…" with the button disabled, measures after a
     paint, then shows the result, or "Could not measure: …" when the
@@ -135,9 +132,8 @@ WebGL.
 - **The margin applies to this view only.** The text names the ground
   mode. It is not the DEC-R4-5 sweep, which covers every sun point.
   It measures the view as drawn, cosmetic woods included, so at a mapped
-  wood it can read "below the bound": the owner relaxed DEC-R4-5 for wooded
-  scenes (2026-11-08, city objects plan 2026-11-07-2315 section 17), and the
-  e2e sweep in `scene-3d.spec.js` runs with the `woods` layer off for that
+  wood it can read "below the bound": wooded scenes relax the heat-ramp
+  loudness rule, and the e2e sweep in `scene-3d.spec.js` runs with the `woods` layer off for that
   reason. The bound itself is unchanged.
 - **Escape closes it from anywhere while it is open.** The listener is on
   the document and only while open, and it calls `preventDefault`: the dialog

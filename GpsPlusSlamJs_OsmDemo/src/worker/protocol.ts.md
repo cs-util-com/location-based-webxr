@@ -16,7 +16,7 @@ union, and two runtime guards. No behaviour.
   objects M2a it carries `cosmeticTrees` (the woods layer's invented trees,
   plain placements, structured-cloned like `trees`); since objects M5
   `furniture` (`City.furniture`, mapped lamps and bollards, plain placements).
-- `UpdateResult`, `TerrainResult` — the two compound results.
+- `UpdateResult`, `TerrainResult` - the two compound replies.
   - `TerrainResult.demSourceId` — the worker provider's own `sourceId`
     (`mapterhorn+terrarium`), reported **on the result rather than shared as a
     constant** so the label the AR readout renders can only describe the
@@ -120,14 +120,14 @@ to the plain object it clones into, passing for exactly the value that fails).
 list is a `Record` over the union too, so it cannot fall behind) and rejects
 unknown kinds, a missing id and a malformed abort.
 
-## `groundTint` (colour schemes plan 2026-11-10-0841 S3)
+## `groundTint`
 
 `TransferableMesh.groundTint?: GroundTint` - the land-use tint over the build
 window. Cloneable (a typed array, numbers, the palette as an array of plain
 objects); COPIED rather than
 transferred (about 2 MB at most), see `demo-worker.ts`.
 
-## `colourScheme` (colour schemes plan 2026-11-10-0841 section 4.4)
+## `colourScheme`
 
 - Request: `update.request.colourScheme?` - the scheme's NAME; omitted is the
   default. The worker refuses a name outside the table as that scheme's build

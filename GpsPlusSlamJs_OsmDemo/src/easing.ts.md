@@ -27,9 +27,8 @@ The demo's easing curves. Today: one, `smoothstep`.
 
 ## Why the module exists
 
-`smoothstep` was defined three times in this package — `ar-descent.ts`,
-`ar-entry-dom-veil.ts`, `ar-entry-veil.ts` — character for character, the third
-added on 2026-08-23 while its own plan quoted the "search before adding" rule.
+`smoothstep` was defined three times in this package - `ar-descent.ts`,
+`ar-entry-dom-veil.ts`, `ar-entry-veil.ts` - character for character.
 A fourth instance was inline and unnamed, in `terrain-slope.ts`'s
 `slopeTreatmentStrength`. Three of the four call sites are the AR entry's
 fades, which are meant to match; sharing the curve makes that a fact rather

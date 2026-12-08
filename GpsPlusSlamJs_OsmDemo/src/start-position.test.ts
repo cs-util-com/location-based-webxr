@@ -99,8 +99,8 @@ describe("?site= — the rule that replaces the shared table (DEC-R6b-1)", () =>
    * replacement guarantee is REACHABILITY — every corpus site must stay
    * visitable — and it is enforced here and nowhere else.
    *
-   * Reachability rather than dropdown membership, because the note was emphatic
-   * that Sylt must not be offered. See the round-7 plan §1.
+   * Reachability rather than dropdown membership keeps the picker curated
+   * while ensuring every corpus site remains visitable via `?site=<id>`.
    */
 
   it("reaches EVERY corpus site — the anti-drift guarantee", () => {

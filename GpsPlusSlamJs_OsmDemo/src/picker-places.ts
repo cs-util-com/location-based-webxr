@@ -17,10 +17,9 @@
  * every entry in `CORPUS_SITES`. That keeps the property that actually mattered
  * while letting the dropdown drop the beach the owner did not want to see.
  *
- * WHY REACHABILITY RATHER THAN "the corpus is a subset of this list". The note
- * was unambiguous — _"Sylt auf jeden Fall rausschmeißen"_ — and a containment
- * rule stated over the dropdown would put it straight back. See the round-7 plan
- * §1 for the full argument.
+ * WHY REACHABILITY RATHER THAN "the corpus is a subset of this list". Keeping
+ * the dropdown curated without dropping test sites requires separating URL
+ * reachability from dropdown membership.
  *
  * THESE ENTRIES CARRY NO FIXTURE (DEC-R6b-2), and that costs nothing at runtime:
  * `site-picker.ts` has never loaded a captured extract for any place, corpus or

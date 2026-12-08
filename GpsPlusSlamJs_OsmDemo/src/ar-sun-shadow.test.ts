@@ -1,5 +1,5 @@
 /**
- * Tests for OsmDemo's AR sun shadow pieces (plan 2026-09-23-2343, M3).
+ * Tests for OsmDemo's AR sun shadow pieces.
  *
  * Why this file matters: the prototype must be invisible unless asked for
  * (the switch), must never let the X-ray shells or trees cast (their real
@@ -19,7 +19,7 @@ import {
 } from "./ar-sun-shadow";
 
 describe("sunShadowEnabled", () => {
-  // Default OFF, unlike ?autoElevation (plan §7 item 17).
+  // Default OFF, unlike ?autoElevation.
   it("is on only for 1, on or true", () => {
     for (const on of [
       "?sunShadow=1",

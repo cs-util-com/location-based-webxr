@@ -1,18 +1,18 @@
 /**
  * @vitest-environment jsdom
  *
- * The keyboard shortcut registry (§1.4 step 5 / §3.4).
+ * The keyboard shortcut registry.
  *
  * OPTS INTO jsdom, like `hud-panels.test.ts` and for the same reason: the
  * behaviour worth pinning IS the DOM wiring. "Does a keypress reach the handler
  * while the user is typing in a field" cannot be asked of a pure function,
  * because the answer lives entirely in how the listener is attached.
  *
- * WHY THESE TESTS MATTER. The demo had NO hotkey infrastructure before round 6 —
- * the only `keydown` listener in `src/` was on the header-collapse button. Three
- * separate stages now want one (§1's time of day, §3's look presets, §6's event
- * clock), so the thing worth getting right is not any individual binding but the
- * two properties that make a shared registry safe:
+ * WHY THESE TESTS MATTER. The demo had NO hotkey infrastructure before round
+ * 6 — the only `keydown` listener in `src/` was on the header-collapse
+ * button. Three separate features now want one (time of day, look presets,
+ * event clock), so the thing worth getting right is not any individual
+ * binding but the two properties that make a shared registry safe:
  *
  * - **No two features may claim the same key.** A duplicate is silent: both
  *   handlers run, or one shadows the other depending on registration order, and
@@ -92,8 +92,7 @@ describe("HotkeyRegistry", () => {
 
   // A slider or a checkbox is an INPUT but takes no text: after dragging the
   // sun's time slider or ticking a layer, "t" must still step the sun
-  // (plan 2026-09-24-0706; the date field's focus trap, M2 review finding
-  // 4, would otherwise come back for every non-text control).
+  // (otherwise every non-text control would trap shortcuts like a date field).
   it("still works after a slider or a checkbox took focus", () => {
     const registry = new HotkeyRegistry(document);
     const handler = vi.fn();

@@ -65,12 +65,9 @@ describe("before AR is possible", () => {
   });
 
   it("has no reachable disabled state at all", () => {
-    // WHY THIS IS WORTH ASSERTING. The round-three plan first designed a
-    // disabled-but-tappable button that would explain itself in a toast; the
-    // cold review showed no input could produce a disabled state once the fix
-    // gate went, so it would have shipped inert — the same failure the previous
-    // round's review found three times. The decision was deleted. This test is
-    // what stops it being re-introduced by accident.
+    // WHY THIS IS WORTH ASSERTING. No input can produce a disabled state once
+    // the fix gate is gone, so a disabled-but-tappable button would be dead
+    // code. This test stops it from being re-introduced by accident.
     for (const support of ["checking", "supported", "unsupported"] as const) {
       for (const willLocateFirst of [true, false]) {
         for (const active of [true, false]) {

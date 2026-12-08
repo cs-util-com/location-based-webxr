@@ -1,6 +1,6 @@
 /**
  * Packs the scored-cell array into typed arrays, so it can be TRANSFERRED
- * across the worker boundary instead of structured-cloned (round 10 §3).
+ * across the worker boundary instead of structured-cloned.
  *
  * WHY THIS EXISTS. `refresh-payload.test.ts` measures the clone of the plain
  * object array at 3.2 ms for one ring and **35.1 ms for the 24 206 cells the

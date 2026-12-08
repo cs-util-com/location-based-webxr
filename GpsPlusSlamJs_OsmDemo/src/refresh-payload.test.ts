@@ -1,10 +1,8 @@
 /**
- * WHY THIS TEST EXISTS (round 10 §2, §7).
+ * WHY THIS TEST EXISTS.
  *
- * The round-10 plan claims three things about what a refresh costs, and all
- * three were read off the code rather than observed. This file MEASURES them,
- * so the plan's numbers are evidence instead of argument — and so the stages
- * that follow have a before/after figure rather than a feeling.
+ * This file measures three refresh-cost claims directly rather than reading
+ * them off the code, so numbers stay evidence instead of argument.
  *
  * The measurements are written as assertions with generous bounds, not as
  * `console.log`. A logged number is read once and then rots; an assertion fails
@@ -327,13 +325,13 @@ describe("what one refresh actually transfers", () => {
     // already in memory?" is that it is in the WORKER's memory and every byte is
     // deep-copied into the page's.
     //
-    // WHY THIS ONE KEEPS ITS CLOCK (2026-08-20 wall-clock review). It is a
-    // LOWER bound, so it fails only if the machine is FAST — contention, which
-    // is what makes every other timing assertion here flaky, can only push the
-    // measurement further from failing. The one thing that could trip it is
-    // future hardware, and 35.1 ms measured against a 5 ms floor is ~7x of
-    // headroom in that direction. The claim is also irreducibly about time:
-    // "this is a visible main-thread pause" has no structural restatement.
+    // WHY THIS ONE KEEPS ITS CLOCK. It is a LOWER bound, so it fails only if
+    // the machine is FAST — contention, which is what makes every other
+    // timing assertion here flaky, can only push the measurement further from
+    // failing. The one thing that could trip it is future hardware, and 35.1
+    // ms measured against a 5 ms floor is ~7x of headroom in that direction.
+    // The claim is also irreducibly about time: "this is a visible
+    // main-thread pause" has no structural restatement.
     expect(cloneMs).toBeGreaterThan(5);
   });
 

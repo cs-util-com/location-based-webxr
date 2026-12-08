@@ -1,20 +1,19 @@
 /**
  * The sun clock: where the REAL sun is for the map's place and a date, and
- * how the time control moves it (plan 2026-09-23-2149, M2; owner decisions
- * DEC-SUN-1..8). Replaces the "plausible day" of `sun-position.ts`'s
- * retired `sunAt`.
+ * how the time control moves it. Replaces the "plausible day" of
+ * `sun-position.ts`'s retired `sunAt`.
  *
  * THE MODEL. An instant (epoch ms) at a place. Its date is the local
  * APPARENT solar date at the place's longitude (`solarDateAt`), so "today"
  * means today at the anchor, whatever the browser's time zone.
  *
- * THE CONTROL IS A PER-DAY ORDERED STOP LIST (plan §7, finding 2): the
- * elevation-grid crossings near the horizon on both limbs (fine steps, where
- * dawn and dusk change fastest; DEC-SUN-7), a clock grid above that, solar
- * noon, the golden hour, and civil dawn and dusk. A step is the next stop in
- * the direction of travel, walking over days with no showable sun (the
- * night, DEC-SUN-5; polar night). So forward-then-back is the identity, the
- * range never leaves −6° (DEC-SUN-1), and dusk is always landed on exactly.
+ * THE CONTROL IS A PER-DAY ORDERED STOP LIST: the elevation-grid crossings
+ * near the horizon on both limbs (fine steps, where dawn and dusk change
+ * fastest), a clock grid above that, solar noon, the golden hour, and civil
+ * dawn and dusk. A step is the next stop in the direction of travel, walking
+ * over days with no showable sun (night and polar night). So forward-then-back
+ * is the identity, the range never leaves −6°, and dusk is always landed on
+ * exactly.
  *
  * @see sun-clock.ts.md
  */
@@ -225,11 +224,11 @@ const dayNumber = (d: SolarDate) =>
   Date.UTC(d.year, d.month - 1, d.day) / 86_400_000;
 
 /**
- * The instant on `date` nearest a phase (plan §7 finding 3; M2 review
- * finding 3): the same elevation on the same limb; where the sun never
- * climbs that high, the date's noon (the highest sun, so noon stays noon as
- * autumn days lower it); where it never drops that low, the date's boot
- * (the lowest sun); in polar night, the boot's snap in `direction`.
+ * The instant on `date` nearest a phase: the same elevation on the same limb;
+ * where the sun never climbs that high, the date's noon (the highest sun, so
+ * noon stays noon as autumn days lower it); where it never drops that low,
+ * the date's boot (the lowest sun); in polar night, the boot's snap in
+ * `direction`.
  */
 function nearestPhase(
   date: SolarDate,

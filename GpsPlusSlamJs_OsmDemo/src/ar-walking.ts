@@ -1,14 +1,14 @@
 /**
  * Walking while an AR session is live — when to refetch, and when to warn.
  *
- * **THE FAILURE THIS MODULE EXISTS TO PREVENT IS SILENT WORK** (plan §2.6). The
- * demo has no GPS→position path today; every position change comes from the
- * map, and `positionChanged` fires `loadTerrain` and `refresh` on each one with
- * no gate. Wiring the framework's GPS watch in looks like one line, and that
- * line starves the cycle: `refresh` is `latestOnly`, so a new run aborts the one
- * in flight. At 1 Hz against a 15–90 s pass, every run is aborted by the next
- * and **nothing ever publishes** — no error, no empty state, just a view that
- * never changes while the worker runs flat out.
+ * **THE FAILURE THIS MODULE EXISTS TO PREVENT IS SILENT WORK.** The demo has
+ * no GPS→position path today; every position change comes from the map, and
+ * `positionChanged` fires `loadTerrain` and `refresh` on each one with no
+ * gate. Wiring the framework's GPS watch in looks like one line, and that
+ * line starves the cycle: `refresh` is `latestOnly`, so a new run aborts the
+ * one in flight. At 1 Hz against a 15–90 s pass, every run is aborted by the
+ * next and **nothing ever publishes** — no error, no empty state, just a view
+ * that never changes while the worker runs flat out.
  *
  * So there are two conditions, and the gate is closed by EITHER: the user has
  * not moved far enough, or a pass is already running.
@@ -78,7 +78,7 @@ export const AR_REFRESH_DISTANCE_M = 100;
  * Below the re-anchor threshold so the two cannot collide: the user has to hear
  * about the drift before the distance at which un-suppressed code would have
  * re-taken the origin. At 2 km the projection error is ~1.1 m and growing
- * quadratically; at 10 km it is ~19 m (§2.4).
+ * quadratically; at 10 km it is ~19 m.
  */
 export const FAR_TRAVEL_WARN_M = 2000;
 
@@ -121,7 +121,7 @@ export function shouldRefreshFor(input: RefreshGateInput): boolean {
 /**
  * What to tell the user about how far they have walked, or `null` for nothing.
  *
- * **REPORT, DO NOT CORRECT** (§2.4). `zero` is immutable and re-anchoring
+ * **REPORT, DO NOT CORRECT.** `zero` is immutable and re-anchoring
  * mid-session would reintroduce the disagreement the fixed-origin work removed,
  * so the honest response to drift is to name it, with the number.
  *

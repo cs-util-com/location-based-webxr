@@ -1,5 +1,5 @@
 /**
- * Tests for the light dialog's readouts (plan 2026-09-24-2140).
+ * Tests for the light dialog's readouts.
  *
  * Why this file matters: the owner tunes by these two numbers, and a
  * readout that counted the wrong pixels would steer him wrong while looking

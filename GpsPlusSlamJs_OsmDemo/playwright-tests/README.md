@@ -36,9 +36,8 @@ $env:PLAYWRIGHT_CAPTURE=1; pnpm run test:e2e 2>&1 | Out-String
 
 **Use it whenever you change anything that renders**, and then actually open the
 images — the Read tool displays them. This is not a nicety: a green suite is
-consistent with the entire 3D scene being blank, which is exactly what happened
-across ten work items when `scene.environment` broke every `MeshStandardMaterial`
-(round-2 plan §7). Nothing failed, so nothing was captured, so there was nothing
+consistent with the entire 3D scene being blank, which happened when
+`scene.environment` broke every `MeshStandardMaterial`. Nothing failed, so nothing was captured, so there was nothing
 to look at — and when a test finally did fail, one glance at
 `test-results/*.png` showed the cause that counter-based reasoning had missed
 for days.

@@ -12,7 +12,7 @@ patch that consumes them is `ground-slope-shader.ts`.
 - `LinearRgb` - `readonly [r, g, b]`, each in [0, 1].
 - `GroundSlopeColours` - `{cool, warm, isoline, rim}`.
 - `DEFAULT_GROUND_SLOPE_COLOURS` - the GLSL literals the shader carried before
-  the colour schemes (colour schemes plan 2026-11-10-0841 section 4.4), frozen.
+  the colour schemes, frozen.
 - (internal) `slopeColourList(colours)` - the four in a fixed order; not exported.
 - `validateGroundSlopeColours(colours)` - `RangeError` for a triple that is
   not three finite numbers in [0, 1]; returns its input.

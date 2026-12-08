@@ -21,7 +21,7 @@
   living next to its writer.
 - `lightQuery(search: string, value: string | null): string` and
   `writeLight(url: PlaceUrl, value: string | null): void` — the third writer,
-  owning `light` only (the light dialog, plan 2026-09-24-2140). `null` removes
+  owning `light` only (the light dialog). `null` removes
   the key, so the shipped look leaves the URL clean. The value comes from
   `serializeLightSettings` and is read back by `parseLightSettings`
   (`light-settings.ts`).
@@ -142,7 +142,7 @@ writePlace(placeUrl, { position });
 
 No test data required.
 
-## `scheme` (colour schemes plan 2026-11-10-0841, D6)
+## `scheme`
 
 The fourth writer: `schemeQuery(search, name | null)` / `writeScheme(url, name | null)`
 own `scheme` only; `null` (the default scheme) removes the key, so

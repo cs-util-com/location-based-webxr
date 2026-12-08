@@ -21,9 +21,9 @@
  * nobody editing `mesh-layers.ts` for the desktop look is thinking about a mode
  * that removes their environment map.
  *
- * **What this canNOT prove is that pixels appear** — that needs a GL context and
- * ultimately a phone, and §6 of the plan says so. It proves the specific
- * property whose absence would make them not appear.
+ * **What this canNOT prove is that pixels appear** - that needs a GL context
+ * and ultimately a phone. It proves the specific property whose absence would
+ * make them not appear.
  *
  * @see ar-scene-environment.ts.md
  */
@@ -224,9 +224,9 @@ describe("AR content — visible without an environment map", () => {
     // edge in mid-air against the real world.
     //
     // THE CELL FACES ARE EXCLUDED, and that is a real exception rather than a
-    // convenience: `fog` is a deliberate preset AXIS (§3, DEC-R6-22) and the
-    // "prototype" preset sets it false. The next test pins what actually has to
-    // hold for it.
+    // convenience: `fog` is a deliberate preset AXIS and the "prototype"
+    // preset sets it false. The next test pins what actually has to hold for
+    // it.
     for (const { material, where } of meshLayerMaterials()) {
       // `fog` lives on the fog-aware subclasses rather than on `Material`, so
       // it is read through one of them. `not.toBe(false)` rather than
@@ -264,8 +264,8 @@ describe("AR content — the cell grid's fog axis", () => {
     // still clears it; two (~425 m) do not, and on that day "prototype" becomes
     // a hard clip in AR rather than a no-op.
     //
-    // §6 of the shiny-surfaces plan would take the reach to ~600 m with a
-    // resolution ladder. The default must not be the preset that clips.
+    // A resolution ladder would take the reach to ~600 m, so the default must
+    // not be the preset that clips.
     const shipped = CELL_PRESETS.find((p) => p.name === DEFAULT_CELL_PRESET);
     expect(shipped).toBeDefined();
     expect(cellFaceMaterial(shipped as CellPreset).fog).toBe(true);

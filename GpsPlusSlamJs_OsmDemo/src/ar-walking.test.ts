@@ -1,14 +1,14 @@
 /**
  * Walking while AR is live — the gate, the warning, and the frozen anchor.
  *
- * WHY THIS IS ITS OWN MILESTONE. The demo has no GPS→position path today: every
+ * WHY THIS IS ITS OWN MODULE. The demo has no GPS→position path today: every
  * position change comes from the map. Wiring the framework's GPS watch in is
- * "one line", and **that line starves the cycle** (plan §2.6).
- * `positionChanged` fires `loadTerrain` and `refresh` on every change with no
- * gate; `refresh` is `latestOnly` and aborts the run in flight. At 1 Hz against
- * a pass that takes tens of seconds, no ring ever publishes and the AR view
- * stays empty forever — the failure mode being one of continuous, invisible
- * work rather than an error.
+ * "one line", and **that line starves the cycle**. `positionChanged` fires
+ * `loadTerrain` and `refresh` on every change with no gate; `refresh` is
+ * `latestOnly` and aborts the run in flight. At 1 Hz against a pass that
+ * takes tens of seconds, no ring ever publishes and the AR view stays empty
+ * forever — the failure mode being one of continuous, invisible work rather
+ * than an error.
  *
  * @see ar-walking.ts.md
  */
@@ -57,10 +57,10 @@ describe("the distance gate", () => {
   });
 
   it("stays shut while a pass is in flight, however far the user has walked", () => {
-    // The second half of §2.6's rule, and it is NOT implied by the distance
-    // test: someone walking fast crosses the threshold again before a slow pass
-    // finishes, and re-triggering there aborts the run that was about to
-    // publish. The gate has to be closed by EITHER condition.
+    // The in-flight guard is NOT implied by the distance test: someone
+    // walking fast crosses the threshold again before a slow pass finishes,
+    // and re-triggering there aborts the run that was about to publish. The
+    // gate has to be closed by EITHER condition.
     expect(
       shouldRefreshFor({
         from: ORIGIN,
@@ -85,9 +85,9 @@ describe("the distance gate", () => {
 
   it("does not fire for a stationary user with a jittering fix", () => {
     // THE REASON THE THRESHOLD IS NOT 10 m. An urban GPS fix wanders 10–30 m
-    // while the phone sits still (§2.6 calls fix quality the elephant), so a
-    // threshold inside that band makes standing on a street corner pay for a
-    // full 21 MB fetch and a re-scored working set, over and over.
+    // while the phone sits still, so a threshold inside that band makes
+    // standing on a street corner pay for a full 21 MB fetch and a re-scored
+    // working set, over and over.
     //
     // THE COST IS WASTE, NOT STARVATION, and this comment said starvation until
     // the r509 review. `passInFlight` makes starvation impossible at any
@@ -152,7 +152,7 @@ describe("the far-travel warning", () => {
   });
 
   it("warns from the threshold", () => {
-    // `>=`, and the plan says so outright (§2.4: "`>= 2000` is the rule").
+    // `>= 2000` is the inclusive threshold.
     expect(farTravelMessage(FAR_TRAVEL_WARN_M)).not.toBeNull();
   });
 

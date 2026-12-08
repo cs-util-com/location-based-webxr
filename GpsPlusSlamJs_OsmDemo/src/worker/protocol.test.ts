@@ -26,9 +26,9 @@ const EVERY_KIND = {
 describe("isWorkerEnvelope", () => {
   // WHY: the worker's `message` handler drops anything this guard rejects,
   // and a dropped request is a promise that never settles. `terrainUpgrade`
-  // was missing from the guard's set (2026-10-06, the globe city plan's
-  // review R19), so OsmDemo's DEM upgrade waited forever and never reached
-  // the page; nothing failed, because every test used a fake worker.
+  // was missing from the guard's set, so OsmDemo's DEM upgrade waited forever
+  // and never reached the page; nothing failed, because every test used a
+  // fake worker.
   it.each(Object.keys(EVERY_KIND))("accepts a %s request", (kind) => {
     expect(isWorkerEnvelope({ id: 1, kind, payload: {} })).toBe(true);
   });

@@ -1,6 +1,6 @@
 /**
  * Where the sun is, as a physical position rather than as a function of the
- * camera (§1, DEC-R6-3).
+ * camera.
  *
  * WHAT THIS REPLACES, AND WHY THE OLD ANSWER WAS RIGHT AT THE TIME. `sun.ts`
  * made the sun's AZIMUTH follow the camera's with a fixed 45° offset, so the
@@ -11,21 +11,19 @@
  * worked because the sky was a painted texture that could simply be rotated to
  * match.
  *
- * WHY IT CANNOT SURVIVE §1. The sky is now three's `Sky` shader, a real
- * atmospheric-scattering model whose horizon glow, colour and brightness are all
- * derived from the sun's actual position. A sun that follows the camera makes
- * that entire sky rotate as you pan: the glow slides along the horizon and the
- * whole world reads as broken rather than as lit. The two are incompatible, and
- * DEC-R6-3 chose the physical sun.
+ * WHY IT CANNOT SURVIVE A PHYSICAL SKY. The sky is now three's `Sky` shader,
+ * a real atmospheric-scattering model whose horizon glow, colour and
+ * brightness are all derived from the sun's actual position. A sun that
+ * follows the camera makes that entire sky rotate as you pan: the glow slides
+ * along the horizon and the whole world reads as broken rather than as lit.
+ * The two are incompatible, so the sun is physical.
  *
  * WHAT PAYS FOR THE REVERSAL. Two things, and they are the reason this is not
  * simply a regression:
  *
- * - **§2's slope treatment does not depend on the light direction at all.**
+ * - **The slope treatment does not depend on the light direction at all.**
  *   Contour lines of constant steepness are visible from every azimuth, so the
- *   relief DEC-R4-6 was protecting is now carried by geometry rather than by a
- *   highlight. That is why the two stages are coupled: if §2 slips, this should
- *   slip with it.
+ *   relief is carried by geometry rather than by a highlight.
  * - **A physical sun is what makes the environment map affordable.**
  *   `PMREMGenerator.fromScene` is a render pass; under a camera-following sun it
  *   would run on every drag, which is exactly the per-frame cost DEC-R3-9's
@@ -68,9 +66,8 @@ export interface SunAngles {
  * which is the definition of flat.
  *
  * (The "plausible day" that lived here, `sunAt` with a fixed 55° noon, is
- * retired: the real sun for a place and a date is `sun-clock.ts`, plan
- * 2026-09-23-2149. This module stays import-free, because the look-dev page
- * loads `sunDirection` from it.)
+ * retired: the real sun for a place and a date is `sun-clock.ts`. This module
+ * stays import-free, because the look-dev page loads `sunDirection` from it.)
  */
 export const MIN_SUN_EYE_ANGLE_RAD = Math.PI / 8;
 

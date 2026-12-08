@@ -93,8 +93,8 @@ SLAM, which is a separate concern.
   compare against nothing.
 - **`declared` ignores the distance entirely.** It is a statement about the kind
   of change, not its size.
-- **Under AR, pass `frozen: true` — and that is NOT the same as leaving
-  `declared` unset** (plan §2.4, AR milestone 3). AR never sets `declared`, so
+- **Under AR, pass `frozen: true` - and that is NOT the same as leaving
+  `declared` unset.** AR never sets `declared`, so
   the origin looks safe already; but `nextAnchor` re-anchors on **distance**
   independently past `REANCHOR_THRESHOLD_M`, so a long walk or one wild fix
   moves the frame under a live session with nothing in AR's code having asked
