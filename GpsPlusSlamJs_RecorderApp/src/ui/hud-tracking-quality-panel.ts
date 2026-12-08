@@ -56,11 +56,11 @@ export function updateTrackingQuality(report: TrackingQualityReport): void {
   }
 
   // Sub-scores (detail panel). Compass / Heading Δ / drift, Obs count, and
-  // walked distance were removed in Findings 2 & 3 (2026-05-23 field test):
-  // compass is unobservable on the iPhone hardware in use, and Obs/Walked
-  // are diagnostic noise the user cannot act on. The fields remain on the
-  // report so background metrics and tests can still consume them.
-  // ΣΔrot / ΣΔpos (Finding 6) sit next to Conv so the user can debug an
+  // walked distance are omitted from the HUD: compass is unobservable on the
+  // target phone hardware, and Obs/Walked are diagnostic noise the user cannot
+  // act on. The fields remain on the report so background metrics and tests
+  // can still consume them.
+  // ΣΔrot / ΣΔpos sit next to Conv so the user can debug an
   // unstable convergence reading by reading the raw accumulated motion.
   const { subScores, diagnostics } = report;
   setDetail('tq-convergence', `Conv: ${pct(subScores.convergence)}`);

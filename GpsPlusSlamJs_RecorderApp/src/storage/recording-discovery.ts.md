@@ -126,7 +126,7 @@ const discovery = await discoverScenariosFromZipMetadata(folderHandle);
 - `recording-discovery.property.test.ts` — randomized checks of the sort,
   dedupe, zip-only-filtering and directory-vs-file invariants, plus "no false
   positives from timestamp-only filenames".
-- `replay-zip-discovery.test.ts` — bug-exploration tests documenting the
-  2026-03-01 user-feedback bugs and pinning the fix.
+- `replay-zip-discovery.test.ts` - regression tests covering timestamp-only
+  zip filenames and metadata-based scenario discovery.
 - Test utility: `MockFSDirectoryHandle` from the framework's
   `test-utils/browser-mocks`.

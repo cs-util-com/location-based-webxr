@@ -1,13 +1,10 @@
 /**
  * Unit tests for the sync + AbsCompass HUD status rows.
  *
- * Moved from `hud.test.ts` when the panel was extracted (simplify-loop
- * Area 5 stage B, 2026-07-24), with one deliberate change: the
- * `initUI(...)` calls and the full minimal HUD DOM were dropped — the rows
- * own their elements and read none of `initUI`'s state, so the tests now
- * pin that independence too. Assertions are unchanged. The sync tests keep
- * the `vi.resetModules()` + dynamic-import pattern because the module holds
- * the refresh-timer interval as module state.
+ * The status rows own their elements and read none of `initUI`'s state, so
+ * these tests run without `initUI(...)` or the full HUD DOM to pin that
+ * independence. The sync tests keep the `vi.resetModules()` + dynamic-import
+ * pattern because the module holds the refresh-timer interval as module state.
  *
  * @vitest-environment jsdom
  */

@@ -33,7 +33,7 @@ Exactly three exports.
 
 ### `DEFAULT_SYNC_INTERVAL_MS`
 
-`60_000`. Agreed in a user-feedback session; the production call site passes no
+`60_000`. The production call site passes no
 `intervalMs`, so this is the interval that actually ships.
 
 `SyncStatus` (`{ state: 'idle' | 'active' | 'syncing'; lastSyncTime: number | null; lastError: string | null }`)

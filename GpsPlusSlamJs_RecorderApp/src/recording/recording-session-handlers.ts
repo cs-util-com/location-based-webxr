@@ -1,8 +1,7 @@
 /**
  * Recording Session Handlers
  *
- * Encapsulates all recording-session lifecycle state and event handlers,
- * extracted from main.ts (Finding #7 — main.ts decomposition, Step 3).
+ * Encapsulates all recording-session lifecycle state and event handlers.
  *
  * The factory pattern allows main.ts to inject dependencies that change
  * over the app lifecycle (store, scenario name, recording options, etc.).

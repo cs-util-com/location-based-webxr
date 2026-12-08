@@ -125,7 +125,7 @@ export interface CompassDebugOptions {
   /** GPS-free compass↔WebXR consistency gate (`setCompassWebXRConsistencyEnabled`). */
   webXRConsistency: boolean;
   /**
-   * 2026-07-19 field-test combo (`setCompassExperimentEnabled`): rotation
+   * Experimental combo (`setCompassExperimentEnabled`): rotation
    * prior + trust tolerance 15° + C′ compass-guided pair selection. The combo
    * lives in the library; this is a single boolean. Default OFF.
    */
@@ -535,7 +535,7 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     // ar/depth-sampler.ts for the history).
     intervalMs: DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS, // 200 — five samples per second
     gridSize: DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE, // 24×24 = 576 points per sample
-    rgb: true, // RGB voxel coloring (Iter 8)
+    rgb: true, // RGB voxel coloring
   },
   images: {
     enabled: true,
@@ -799,7 +799,7 @@ export interface CompassStoreOptions {
  * option BY NAME rather than spreading over a defaults object, and
  * `createSlamAppStore` then guards `if (compassVoteWeight !== undefined)`, so
  * an explicit `undefined` and an absent key are indistinguishable at every
- * layer. Audited 2026-08-29. If a future consumer ever merges these with
+ * layer. If a future consumer ever merges these with
  * `{ ...defaults, ...options }`, THAT is where the hazard would become real.
  */
 export function compassStoreOptions(

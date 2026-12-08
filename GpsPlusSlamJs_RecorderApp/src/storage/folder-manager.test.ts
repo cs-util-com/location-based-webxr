@@ -1,8 +1,7 @@
 /**
  * Folder Manager Tests
  *
- * Tests for the folder-manager module extracted from main.ts
- * (Finding #7 — main.ts decomposition, Step 4).
+ * Tests for the folder-manager module.
  *
  * Tests the factory function `createFolderManager(deps)` which encapsulates:
  * - handleOpenFolder: folder picker + ref point import + scenario discovery
@@ -1407,7 +1406,7 @@ describe('createFolderManager', () => {
      * Why this test matters:
      * Starting a recording while the indexing pass is still running must still
      * populate ref points when the pass finishes. Root cause when this failed:
-     * built a new store whose `scenario` slice was empty (the selection
+     * `handleStartRecording` built a new store whose `scenario` slice was empty (the selection
      * travelled only via the session metadata's `contextTag`), so a refresh
      * that read `scenario.currentScenarioName` from the current store
      * silently returned early. The reset that replaced the new store keeps

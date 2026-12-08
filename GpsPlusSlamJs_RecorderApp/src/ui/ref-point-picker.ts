@@ -5,10 +5,7 @@
  * That is the only thing it does: since the H3 migration the ref-point ID is
  * the cell the user stands in (`ref-point-handlers.ts`), and a re-observation
  * of a nearby point never opens this prompt - the handler resolves it by
- * proximity and marks it in one tap. Until 2026-09-04 this module also
- * carried a suggestion list (search filter, unused/used partition, click to
- * select); its only caller passed an empty list, so none of it could ever
- * show. Collapsed by owner decision (simplify loop, 2026-09-04 interview).
+ * proximity and marks it in one tap.
  *
  * Public API:
  * - showRefPointPicker(): Promise<RefPointPickerResult | null>
@@ -190,7 +187,7 @@ export function showRefPointPicker(): Promise<RefPointPickerResult | null> {
   return new Promise((resolve) => {
     // Defense in depth: if a previous resolver is still pending (e.g. due to
     // concurrent calls that bypassed the caller's guard), resolve it with null
-    // to prevent orphaned promises. (2026-02-27 Issue 2 recurring fix)
+    // to prevent orphaned promises.
     if (currentResolver) {
       log.warn('Overwriting pending resolver — resolving previous with null');
       const staleResolver = currentResolver;

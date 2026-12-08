@@ -63,8 +63,8 @@ export interface SessionSummaryInputs {
   /** Current alignment matrix, or null before the first alignment. */
   alignmentMatrix: Matrix4 | null;
   /**
-   * NUE positions of the alignment-snapshot markers — the caller reads them
-   * from `gpsEventVisualizer.getAlignmentSnapshotPositions()` (Issue #1).
+   * NUE positions of the alignment-snapshot markers - the caller reads them
+   * from `gpsEventVisualizer.getAlignmentSnapshotPositions()`.
    * Mapped to GPS coords iff the first GPS point provides a `zeroRef`.
    */
   alignmentSnapshotNuePositions: readonly Vector3[];
@@ -154,7 +154,7 @@ function integrateOdometryDistanceMeters(
 }
 
 /**
- * Convert alignment snapshot NUE positions to GPS coordinates (Issue #1).
+ * Convert alignment snapshot NUE positions to GPS coordinates.
  * Without a zeroRef no NUE→GPS mapping exists, so the path is empty.
  */
 function mapSnapshotsToGps(

@@ -1356,9 +1356,8 @@ describe('averageGpsPerRefPoint accuracy gate (D6a)', () => {
     expect(REF_POINT_ACCURACY_GATE_M).toBe(20);
   });
 
-  // Why: the whole point of D6(a) item 1 — one indoor-poisoned fix must not
-  // drag the displayed position (2026-05-24 poisoning analysis: phantom
-  // fixes sit 51–74 m off with correspondingly bad accuracy).
+  // Why: one indoor-poisoned fix must not drag the displayed position
+  // (phantom fixes sit 51-74 m off with correspondingly bad accuracy).
   it('excludes observations whose latLongAccuracy exceeds the gate', () => {
     const result = averageGpsPerRefPoint([
       defOf([

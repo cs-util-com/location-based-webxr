@@ -7,13 +7,9 @@
  * `CombinedRootState` for recorder consumers. The framework does not
  * ship a `createRecorderStore`; that wrapper lives here in the app.
  *
- * Historical note: during Iter 1–3 of the
- * AppFramework / RecorderApp boundary migration
- * this module also re-exported the framework/state surface so consumers
- * only needed a path swap. That re-export layer is gone — consumers now
- * import each symbol from its true source (e.g. recording actions from
- * `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions and
- * raw sensor types from `gps-plus-slam-app-framework/state`, scenario
+ * Consumers import each symbol from its own source (e.g. recording actions
+ * from `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions
+ * and raw sensor types from `gps-plus-slam-app-framework/state`, scenario
  * actions from `./scenario-slice`).
  *
  * NOTE: The recorder app takes no direct dependency on `gps-plus-slam-js`;
@@ -88,7 +84,7 @@ export interface CombinedRootState extends LibraryRootState {
 }
 
 /**
- * Per-marker live-history cap the recorder opts into (D-B refinement): a longer
+ * Per-marker live-history cap the recorder opts into: a longer
  * debug trail than the framework default (32) WITHOUT moving that shared default
  * for one consumer. The action LOG still captures every detection regardless of
  * the cap; this only bounds the live reduced state the debug viz reads.
@@ -96,9 +92,9 @@ export interface CombinedRootState extends LibraryRootState {
 export const RECORDER_QR_MAX_HISTORY = 100;
 
 /**
- * Recorder store handle. Same shape as before the Iter 1 split — the
- * framework's `SlamAppStore` already provides this surface; we just narrow
- * the state type to `CombinedRootState` for recorder consumers.
+ * Recorder store handle: the framework's `SlamAppStore` already provides
+ * this surface; we narrow the state type to `CombinedRootState` for
+ * recorder consumers.
  */
 export interface RecorderStore {
   getState: () => CombinedRootState;

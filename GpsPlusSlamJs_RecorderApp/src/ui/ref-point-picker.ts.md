@@ -1,6 +1,6 @@
 # ref-point-picker.ts
 
-**Purpose:** the name prompt shown when a NEW reference point is marked. It asks for a display name and nothing else. Since the H3 migration the ref-point ID is the cell the user stands in, and a nearby re-observation never opens the prompt (`ref-point-handlers.ts` resolves it by proximity in one tap). Until 2026-09-04 this module also carried a suggestion list — search filter, unused/used partition, click to select — that its only caller bypassed with an empty list, so none of it could ever show; collapsed by owner decision (simplify loop, 2026-09-04 interview).
+**Purpose:** the name prompt shown when a NEW reference point is marked. It asks for a display name and nothing else. The ref-point ID is the H3 cell the user stands in, and a nearby re-observation never opens the prompt (`ref-point-handlers.ts` resolves it by proximity in one tap).
 
 ## Public API
 

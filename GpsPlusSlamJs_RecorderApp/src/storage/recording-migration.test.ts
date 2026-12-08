@@ -1199,20 +1199,19 @@ describe('recording-migration', () => {
     });
 
     // =======================================================================
-    // Step 8: tighten payload validation at the action-loader boundary
-    // (§G.8). The loader is the single normalization point — malformed
-    // `markReferencePoint` payloads must not silently synthesise a broken
-    // `refPoints/addRefPointEntry` whose GPS the H3 matcher and selectors
-    // would later read as `undefined`. Drop + warn instead of dropping
-    // silently (the old listener middleware behaviour the review flagged).
+    // Payload validation at the action-loader boundary. The loader is the
+    // single normalization point - malformed `markReferencePoint` payloads
+    // must not silently synthesise a broken `refPoints/addRefPointEntry`
+    // whose GPS the H3 matcher and selectors would later read as `undefined`.
+    // Drop + warn instead of dropping silently.
     // =======================================================================
 
-    describe('refPoints injection payload validation (Step 8)', () => {
+    describe('refPoints injection payload validation', () => {
       /**
        * Why this test matters:
-       * Before Step 8, any `rawGpsPoint` *object* passed the gate — even one
-       * with no coordinates. The synthesised entry then carried a GPS point
-       * whose `latitude`/`longitude` were `undefined`, which the H3 matcher
+       * Any `rawGpsPoint` *object* without numeric coordinates must be rejected;
+       * otherwise the synthesised entry carries a GPS point whose
+       * `latitude`/`longitude` are `undefined`, which the H3 matcher
        * and `selectKnownAnchorsByCell` read straight into NaN math. Validate
        * the coordinates at the loader boundary so a malformed mark produces
        * no entry at all.

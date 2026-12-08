@@ -473,7 +473,7 @@ describe('external-file-storage', () => {
   });
 
   // ============================================================================
-  // Soft Reset Tests (Issue 4 — retain read permission on new recording)
+  // Soft Reset Tests (retain read permission on new recording)
   // ============================================================================
 
   describe('resetForNewRecording', () => {

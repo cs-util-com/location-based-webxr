@@ -1347,7 +1347,7 @@ describe('settings-modal', () => {
       expect(cb?.checked).toBe(true);
     });
 
-    it('vote-weight slider defaults to 0.1 (census optimum), persists a change, and populates from a saved value', () => {
+    it('vote-weight slider defaults to 0.1, persists a change, and populates from a saved value', () => {
       // Why: the slider controls the compass vote weight (default 0.1,
       // measured optimum). It must round-trip through save/load like the
       // sibling compass toggles and render its value.
@@ -1373,13 +1373,11 @@ describe('settings-modal', () => {
     });
 
     it('vote-weight slider matches its sibling sliders: accessible name, shared track classes, constraints injected from COMPASS_DEBUG_CONSTRAINTS', () => {
-      // Why: PR 205 review (coderabbit) — the slider shipped without the
-      // aria-label and shared track styling every other modal slider carries
-      // (browser-default track, no accessible name), and with min/max/step
-      // hardcoded in the HTML although initSettingsModal injects them from
-      // COMPASS_DEBUG_CONSTRAINTS (the single source of truth). Class parity
-      // with a sibling slider pins the visual consistency; the constraint
-      // assertions prove the injection covers the removed HTML attributes.
+      // Why: the slider must carry the same aria-label and shared track
+      // styling as every other modal slider, and get its min/max/step injected
+      // from COMPASS_DEBUG_CONSTRAINTS (the single source of truth) rather
+      // than hardcoded in the HTML. Class parity with a sibling slider pins
+      // visual consistency; the constraint assertions prove the injection.
       initSettingsModal();
       showSettingsModal();
       const slider = document.getElementById(
@@ -1748,10 +1746,9 @@ describe('settings-modal', () => {
     });
 
     it('shows sub-second image intervals in ms (splat-scan cadence)', () => {
-      // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.min dropped to
-      // 250 ms (2026-07-10 splat-orbit finding) and `(250/1000).toFixed(1)`
-      // would render a misleading "0.3s" — sub-second values must show exact
-      // milliseconds (mirroring the QR interval display).
+      // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.min is 250 ms and
+      // `(250/1000).toFixed(1)` would render a misleading "0.3s" - sub-second
+      // values must show exact milliseconds (mirroring the QR interval display).
       const slider = document.getElementById(
         'images-interval'
       ) as HTMLInputElement;
@@ -1765,10 +1762,9 @@ describe('settings-modal', () => {
 
     it('shows quarter-second image intervals ≥1s with exact decimals', () => {
       // Why this test matters: IMAGE_CONSTRAINTS.intervalMs.step is 250 ms,
-      // so 1250/1750 are reachable slider values — `toFixed(1)` would render
-      // them as a misleading "1.3s"/"1.8s" (PR #178 review). Quarter-second
-      // values must show two decimals while half-second multiples keep the
-      // clean one-decimal form.
+      // so 1250/1750 are reachable slider values - `toFixed(1)` would render
+      // them as a misleading "1.3s"/"1.8s". Quarter-second values must show
+      // two decimals while half-second multiples keep the one-decimal form.
       const slider = document.getElementById(
         'images-interval'
       ) as HTMLInputElement;
@@ -1858,11 +1854,11 @@ describe('settings-modal', () => {
     });
 
     /**
-     * Why this test matters (occupancy-grid-settings review, item 1): the
-     * voxel-size slider is shown in centimetres for readability but the stored
-     * option is in metres. Moving the slider must (a) update the cm label and
-     * (b) write metres into the working option (cm / 100) — a unit mismatch
-     * would silently feed the grid a 100× wrong cell size.
+     * Why this test matters: the voxel-size slider is shown in centimetres
+     * for readability but the stored option is in metres. Moving the slider
+     * must (a) update the cm label and (b) write metres into the working
+     * option (cm / 100) - a unit mismatch would silently feed the grid a
+     * 100× wrong cell size.
      */
     it('updates voxel size display in cm and stores metres', () => {
       const slider = document.getElementById(
@@ -1892,9 +1888,9 @@ describe('settings-modal', () => {
       expect(getWorkingOptions()?.occupancy.minConfidence).toBe(6);
     });
 
-    // The page installs the framework's slider guard once, in `main.ts`
-    // (owner report 2026-09-30); these tests install it the same way, so they
-    // pin that the modal's own listeners are shielded by the page-wide guard.
+    // The page installs the framework's slider guard once, in `main.ts`;
+    // these tests install it the same way, so they pin that the modal's own
+    // listeners are shielded by the page-wide guard.
     describe('touch gestures under the page-wide slider guard', () => {
       let disposeGuard: () => void;
       beforeEach(() => {
@@ -1905,12 +1901,12 @@ describe('settings-modal', () => {
       });
 
       /**
-       * Why this test matters (user feedback 2026-07-27): the settings panel
-       * scrolls and its full-width sliders sit under the swiping finger, so a
-       * plain downward swipe used to rewrite whatever option it passed over.
-       * This pins the guard end-to-end through the production HTML — the swipe
-       * must leave both the label and the working copy untouched, while an
-       * explicit sideways drag still edits the option.
+       * Why this test matters: the settings panel scrolls and its full-width
+       * sliders sit under the swiping finger, so a plain downward swipe would
+       * rewrite whatever option it passes over without the guard. This pins
+       * the guard end-to-end through the production HTML - the swipe must
+       * leave both the label and the working copy untouched, while an explicit
+       * sideways drag still edits the option.
        */
       it('ignores a vertical scroll swipe over a slider', () => {
         const slider = document.getElementById(
@@ -1932,7 +1928,7 @@ describe('settings-modal', () => {
         expect(valueDisplay?.textContent).toBe(labelBefore);
       });
 
-      it('applies a short tap on a slider (owner decision 2026-07-28)', () => {
+      it('applies a short tap on a slider', () => {
         // Why this test matters: the guard commits a tap by dispatching a fresh
         // `input` event on release — this pins that the modal's binding listener
         // actually receives it and writes the working copy, not just that the

@@ -282,7 +282,7 @@ describe('dispatchWheelSettings - the preset is recorded, not just applied', () 
   });
 });
 
-describe('dispatchWheelSettings - pair selection never re-arms a silenced compass (PR #407 review)', () => {
+describe('dispatchWheelSettings - pair selection never re-arms a silenced compass', () => {
   // Why this test matters: "GPS only" is the control arm of every A/B made
   // with the slider. Two taps in either order must end in the same config,
   // or the tester's control arm silently runs compass-guided pair selection.
@@ -736,7 +736,7 @@ describe('the sun check toggle', () => {
     expect(wheel.touched()).toBe(false);
     expect(store.dispatched).toEqual([]);
   });
-  // WHY (the async-UI rule's failure path, M3 review finding 6): a callback
+  // WHY (async-UI failure path): a callback
   // that rejects must leave the box unchecked and usable, never stuck
   // disabled; the success path must show the box on.
   it('reverts to unchecked and usable when the app rejects, and shows success', async () => {
@@ -755,7 +755,7 @@ describe('the sun check toggle', () => {
     expect(ok.box!.disabled).toBe(false);
   });
 
-  // WHY (M3 review finding 3): the check can turn itself off when an AR
+  // WHY: the check can turn itself off when an AR
   // session attaches; the app then sets the box, or it would read "on".
   it('shows a state the app changed', () => {
     const { wheel, box } = mountWith(() => Promise.resolve(true));

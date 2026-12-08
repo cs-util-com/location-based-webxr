@@ -8,7 +8,7 @@
  * tests keep covering the wiring (that performStop feeds the right closure
  * values in); these tests pin the derivation itself:
  *   - distance integration over NUE odometry positions (3D Euclidean sum),
- *   - NUE→GPS alignment-snapshot mapping incl. the zeroRef gate (Issue #1),
+ *   - NUE→GPS alignment-snapshot mapping incl. the zeroRef gate,
  *   - assembly of the remaining SessionSummaryData fields.
  *
  * Uses the REAL `calcGpsCoords` / `computeFusedPath` / mapping helpers (the
@@ -97,7 +97,7 @@ describe('buildSessionSummary — distance integration', () => {
   });
 });
 
-describe('buildSessionSummary — NUE→GPS alignment-snapshot mapping (Issue #1)', () => {
+describe('buildSessionSummary - NUE→GPS alignment-snapshot mapping', () => {
   it('maps snapshot NUE positions to lat/lng via calcGpsCoords against the first zeroRef', () => {
     const snapshots: Vector3[] = [
       [10, 0, 5],

@@ -191,8 +191,7 @@ describe('listScenariosFromFolder — properties', () => {
 describe('listSessionZipsInScenario — properties', () => {
   it('result is always sorted by filename in reverse order (most recent first)', async () => {
     // Property: session entries are always sorted by filename in reverse order
-    // (Z→A) regardless of insertion order. Reverse-chronological = most recent on top
-    // (UX feedback 2026-03-23 Issue 3).
+    // (Z→A) regardless of insertion order (reverse-chronological = most recent on top).
     await fc.assert(
       fc.asyncProperty(
         fc.array(arbDateComponents, { minLength: 0, maxLength: 8 }),

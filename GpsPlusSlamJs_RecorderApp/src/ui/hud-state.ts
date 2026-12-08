@@ -42,12 +42,7 @@ export const hudState: {
   callbacks: UICallbacks | null;
   /** Permission status for Enter-AR button validation. */
   permissionsReady: boolean;
-  /**
-   * Storage status for Enter-AR button validation (Issue 1a-fix).
-   * (The parallel `folderSelected` flag was removed 2026-07-10,
-   * quality-review D-3 — it was write-only production state; only a test
-   * read it.)
-   */
+  /** Storage status for Enter-AR button validation. */
   saveLocationSelected: boolean;
   /** Why Enter AR waits for the unfinished-zips sheet: `checking` until
    *  its first load answers (so a page whose sheet never loads stays

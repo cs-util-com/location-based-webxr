@@ -5,10 +5,6 @@
  * Shows the raw GPS path as a yellow polyline when a recording session
  * is selected, so the user can see where the recording took place
  * before starting replay.
- *
- * User Feedback Issue #1 (2026-03-23):
- * "On the initial selection screen [...] when I select it I can see
- * on the 2D map the full raw GPS path of the recording."
  */
 
 import L from 'leaflet';

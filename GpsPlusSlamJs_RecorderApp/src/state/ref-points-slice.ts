@@ -1,5 +1,5 @@
 /**
- * Flat `refPoints` slice — the future single source of truth for
+ * Flat `refPoints` slice: the single source of truth for
  * reference-point entries in the recorder app.
  *
  * Each `RefPointEntry` represents either:

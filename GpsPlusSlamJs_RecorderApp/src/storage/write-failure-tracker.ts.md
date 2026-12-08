@@ -3,9 +3,8 @@
 ## Purpose
 
 Tracks consecutive file write failures during recording sessions and warns users
-when storage may be unavailable (e.g., disk full, permission revoked).
-
-Addresses **Field Test Readiness Issue #7**: Silent image write failures.
+when storage may be unavailable (e.g., disk full, permission revoked),
+preventing silent image write failures.
 
 ## Public API
 

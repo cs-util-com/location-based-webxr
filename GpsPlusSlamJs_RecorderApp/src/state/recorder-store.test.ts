@@ -1,10 +1,8 @@
 ﻿/**
  * Recorder Store Tests
  *
- * Combined library + recorder Redux store integration tests. Migrated from
- * the framework's old `state/store.test.ts` as part of Iter 1 of the
- * AppFramework / RecorderApp boundary migration — the recorder now owns
- * `createRecorderStore`, so its tests live alongside it.
+ * Combined library + recorder Redux store integration tests. The recorder
+ * owns createRecorderStore, so its tests live alongside it.
  *
  * Tests verify that:
  * 1. The library store is properly integrated.
@@ -511,8 +509,7 @@ describe('Recorder Store', () => {
     });
 
     it('persists the compass opt-in AFTER setZeroPos so replay re-enables it (recording-fidelity)', async () => {
-      // Field finding (2026-06-27): in-house recordings (64c6a294, e7431b85)
-      // showed the compass opt-in actions persisted BEFORE the first setZeroPos,
+      // Regression guard: compass opt-in actions previously persisted BEFORE the first setZeroPos,
       // so replay dropped them (gpsData is null until setZeroPos) and the override
       // looked OFF on replay even though it worked live. Root cause: the framework
       // applied the opt-ins from a `store.subscribe` listener, which fires INSIDE
@@ -572,7 +569,7 @@ describe('Recorder Store', () => {
       }
     });
 
-    it('forwards the 2026-07-19 field-test opt-ins to the framework store (experiment + Robust-solver comparison)', async () => {
+    it('forwards the experimental compass opt-ins to the framework store (experiment + consensus-solver comparison)', async () => {
       // Why: the recorder settings toggles reach the solve only through this
       // forwarding chain (compassDebug → createRecorderStore →
       // createSlamAppStore → recorded gpsData actions). Pin that both new
@@ -597,7 +594,7 @@ describe('Recorder Store', () => {
       expect(gpsData?.compassVoteWeight).toBe(0.1);
     });
 
-    it('should use per-instance action indices, not shared across stores (Bug 10)', async () => {
+    it('should use per-instance action indices, not shared across stores', async () => {
       /**
        * Why this test matters:
        * actionIndex was a module-level variable shared across all store
@@ -674,10 +671,10 @@ describe('Recorder Store', () => {
 
   describe('Failed Write Tracking', () => {
     /**
-     * TDD tests for Issue #1 Part B: Track failed writes.
+     * Track failed writes.
      *
      * WHY THESE TESTS MATTER:
-     * User feedback showed that write operations can fail silently
+     * Write operations can fail silently
      * (NoModificationAllowedError), resulting in 0-byte files.
      * The user needs visibility into failed writes both during recording
      * (via toast) and after (in session summary).
@@ -873,13 +870,13 @@ describe('Recorder Store', () => {
   describe('StorageBackend injection', () => {
     /**
      * Why these tests matter:
-     * Finding F2: The store hard-imports writeAction from file-system.ts, forcing
-     * tests to use vi.mock(). A StorageBackend option decouples the store from
-     * concrete persistence, enabling clean testing and replay mode.
+     * A StorageBackend option decouples the store from concrete persistence
+     * instead of hard-importing writeAction from file-system.ts, enabling
+     * clean testing and replay mode.
      */
 
     it('should accept a storageBackend option and use it for persistence', () => {
-      // Why: Core F2 behavior — injected backend replaces the hard-coded import
+      // Why: injected backend replaces the hard-coded import
       const mockBackend = {
         writeAction: vi.fn().mockResolvedValue(undefined),
         writeFrame: vi.fn().mockResolvedValue(undefined),
@@ -998,9 +995,9 @@ describe('Recorder Store', () => {
     });
   });
 
-  describe('writeFrame and writeSessionMetadata delegation (A1)', () => {
+  describe('writeFrame and writeSessionMetadata delegation', () => {
     /**
-     * Why these tests matter (Finding A1 — Architecture Audit):
+     * Why these tests matter:
      * main.ts imports writeFrame/writeSessionMetadata directly from file-system.ts,
      * bypassing the StorageBackend abstraction. This means NullStorageBackend is
      * ineffective for frame/metadata writes during replay/testing.
@@ -1064,8 +1061,7 @@ describe('Recorder Store', () => {
     });
 
     it('should use NullStorageBackend for writeFrame in replay mode — no side effects', async () => {
-      // Why: In replay mode, frame writes must be silently suppressed.
-      // Before A1 fix, main.ts called file-system.ts directly, ignoring NullStorageBackend.
+      // Why: In replay mode, frame writes must be silently suppressed via NullStorageBackend.
       const backend = new NullStorageBackend();
       const frameSpy = vi.spyOn(backend, 'writeFrame');
       const metaSpy = vi.spyOn(backend, 'writeSessionMetadata');
@@ -1090,8 +1086,8 @@ describe('Recorder Store', () => {
     });
   });
 
-  describe('Routing State (Bug 2 — SPA audit)', () => {
-    // Why: Bug 2 requires currentScreen to live in Redux, not a module
+  describe('Routing State', () => {
+    // Why: currentScreen lives in Redux, not a module
     // variable. The store must include routing state and handle routing/
     // prefixed actions.
 

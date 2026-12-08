@@ -195,8 +195,7 @@ export function setFolderImportExpanded(
   const hintEl = document.getElementById('folder-import-hint');
   if (hintEl) {
     // The hint explains WHY the section auto-expanded, so it is gated on
-    // `expanded` — a hint under a collapsed section would be inconsistent
-    // state (PR #63 review).
+    // `expanded` - a hint under a collapsed section would be inconsistent state.
     if (expanded && hint && hint.trim()) {
       hintEl.textContent = hint;
       hintEl.classList.remove('hidden');
@@ -208,11 +207,10 @@ export function setFolderImportExpanded(
 }
 
 /**
- * State of the folder-import progress display (D2, 2026-07-05 folder-import
- * feedback): `progress` while the eager ref-point indexing pass runs (one
- * event per ZIP), `done` as the durable end state, `null` to reset/hide
- * (failure and abort paths — the error itself surfaces via the toast/error
- * channel, not the bar).
+ * State of the folder-import progress display: `progress` while the eager
+ * ref-point indexing pass runs (one event per ZIP), `done` as the durable
+ * end state, `null` to reset/hide (failure and abort paths - the error
+ * itself surfaces via the toast/error channel, not the bar).
  */
 export type FolderImportProgressState =
   | { kind: 'progress'; done: number; total: number }

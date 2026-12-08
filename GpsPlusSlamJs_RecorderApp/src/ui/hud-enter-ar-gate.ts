@@ -105,7 +105,7 @@ export function updatePermissionStatus(result: PermissionCheckResult): void {
   // Update internal state
   hudState.permissionsReady = result.allMandatoryReady;
 
-  // Update File Storage status (shown first per user feedback Issue #1)
+  // Update File Storage status (shown first in the permission list)
   updateSinglePermissionStatus(
     'perm-filestorage-status',
     result.fileSystem.supported,

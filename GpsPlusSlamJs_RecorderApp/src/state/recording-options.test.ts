@@ -294,7 +294,7 @@ describe('recording-options', () => {
       // CHANGED 2026-08-20: that used to mean "the gate stays off", because the
       // threshold was an unvalidated placeholder. It is now corpus-tuned and
       // enabled, so an options blob that never expressed a preference gets the
-      // gate. Deliberate: the default is enabled on corpus-tuned thresholds.
+      // gate.
       // An explicit 'enabled: false' is still preserved (next test but one).
       const result = validateImageOptions({ quality: 0.5 });
       expect(result.qualityFilter).toEqual(
@@ -718,8 +718,8 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why these matter: `occluderMeshMode` (2026-06-30 F2/F2b) picks the
-     * persistent-occluder mesher. Since 2026-07-01 it defaults to `'smooth'`
+     * Why these matter: `occluderMeshMode` picks the
+     * persistent-occluder mesher. It defaults to `'smooth'`
      * (Naive Surface Nets) — the smoothest, lightest mesh, shipped as the default
      * occluder now that the persistent occluder is ON by default. It must still
      * preserve a known mode and reject any corrupt/legacy/unknown value back to
@@ -875,8 +875,8 @@ describe('recording-options', () => {
 
     it('falls back to each field default for non-boolean values', () => {
       // Stage 0 falls back to its default-ON; the experimental flags fall back
-      // OFF — a garbage persisted value never silently enables Stage C / gate /
-      // the 2026-07-19 field-test experiments.
+      // OFF - a garbage persisted value never silently enables Stage C, the
+      // consistency gate, or the experimental compass toggles.
       expect(
         validateCompassDebugOptions({
           coldStartOverride: 'no' as unknown as boolean,
@@ -936,7 +936,7 @@ describe('recording-options', () => {
       // Why: the vote weight feeds straight into the steady-state compass
       // blend — a garbage persisted value must neither crash the library
       // action (which throws outside [0,1]) nor silently distort the solve.
-      // The fallback matches the 0.1 default (census optimum, 2026-07-20).
+      // The fallback matches the 0.1 default.
       expect(validateCompassDebugOptions({ voteWeight: 0.3 }).voteWeight).toBe(
         0.3
       );
@@ -1732,10 +1732,9 @@ describe('recording-options', () => {
     });
 
     /**
-     * Why this test matters: the 2026-07-10 splat-orbit measurement
-     * showed the old 1000 ms minimum caps a slow object orbit at ~1 frame/s —
-     * too sparse for Gaussian-splat reconstruction (50–150+ frames/object).
-     * min/step were lowered 1000/500 → 250/250 so the slider reaches 4 Hz.
+     * Why this test matters: a 1000 ms minimum caps a slow object orbit at
+     * ~1 frame/s - too sparse for Gaussian-splat reconstruction (50-150+
+     * frames/object). min/step of 250/250 lets the slider reach 4 Hz.
      * Overlap safety: `captureInProgress` serialises captures and the
      * interval is measured from the ACTUAL capture time, so an interval
      * faster than the readback+encode path self-limits instead of queueing.

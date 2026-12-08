@@ -151,7 +151,7 @@ describe('Reference Point Picker', () => {
     });
   });
 
-  describe('Issue 5: confirm button disable after click', () => {
+  describe('confirm button disable after click', () => {
     // Why: Prevents multiple clicks on confirm from creating duplicates
     // when the picker is shown multiple times via rapid button taps.
     it('should disable confirm button after first confirm click', async () => {
@@ -236,7 +236,7 @@ describe('Reference Point Picker', () => {
     });
 
     /**
-     * Why this test matters (2026-02-27 Issue 2 — recurring multi-click bug):
+     * Why this test matters (multi-click guard):
      * If showRefPointPicker is called while a previous promise is still pending
      * (e.g., due to a race condition bypassing the caller's guard), the old
      * resolver must be resolved with null to prevent orphaned promises. Without
@@ -265,7 +265,7 @@ describe('Reference Point Picker', () => {
     });
   });
 
-  describe('Issue 7: browser back button closes picker (navigation integration)', () => {
+  describe('browser back button closes picker (navigation integration)', () => {
     let pushStateSpy: ReturnType<typeof vi.spyOn>;
     let backSpy: ReturnType<typeof vi.spyOn>;
 
@@ -344,13 +344,11 @@ describe('Reference Point Picker', () => {
   });
 
   // =========================================================================
-  // Bug investigation: naming inconsistencies in 2026-03-08 recordings
+  // Ref point naming consistency
   // =========================================================================
-  describe('Bug investigation: ref point naming (2026-03-08)', () => {
-    // Context: Cross-recording analysis showed that same-name ref points
-    // are 100-500m apart while different-name points can be at the same
-    // physical spot. User reports having to press OK multiple times in the
-    // dialog. Tests below probe specific failure modes.
+  describe('ref point naming consistency', () => {
+    // Context: Ensures the picker never leaks previous input or stale state
+    // between sessions so each ref point gets the intended name.
 
     it('should not leak typed value from a previous picker session into the next', async () => {
       // Why: If the input retains text from a previous session, the user

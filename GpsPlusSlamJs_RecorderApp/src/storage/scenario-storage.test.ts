@@ -1,21 +1,19 @@
 /**
  * Scenario Storage Tests
  *
- * Covers the recorder-owned scenario directory layer that was carved out of the
- * framework's `storage/file-system.ts` in Iter 7 of the AppFramework /
- * RecorderApp boundary migration (see
- * the appframework vs recorderapp boundary analysis).
+ * Covers the recorder-owned scenario directory layer built on top of the
+ * framework's generic OPFS primitives.
  *
  * Why these tests matter:
  * - They pin the exact `scenarios/{name}/recording-{ts}/{actions,images}` OPFS
- *   layout the recorder depends on — the contract Iter 0 promised but never
- *   shipped. A regression here silently breaks every recorder ZIP export, which
- *   resolves sessions by that path.
+ *   layout the recorder depends on. A regression here silently breaks every
+ *   recorder ZIP export, which resolves sessions by that path.
  * - They prove the recorder can reproduce the scenario behaviour on top of the
  *   framework's *generic* OPFS primitives, so the framework never needs to know
- *   about scenarios (the whole point of the migration).
+ *   about scenarios.
  * - They guard the cross-store invariant (module-level scenario state, not
- *   per-backend-instance) that Issue #12 relies on.
+ *   per-backend-instance) so a selection made during setup survives into a new
+ *   recording store.
  *
  * @vitest-environment jsdom
  */
@@ -392,8 +390,8 @@ describe('scenario-storage — getScenarioDirectoryHandle (side-effect-free)', (
    * A FILE occupying a scenario name makes getDirectoryHandle reject with
    * TypeMismatchError — that scenario is genuinely unusable, and pretending
    * it "does not exist" (null) would silently drop its indexed points. The
-   * loud failure is deliberate (mirrors the createSession probe decision,
-   * §PR 158: unknown probe outcomes rethrow rather than mislabel).
+   * loud failure is deliberate: unknown probe outcomes rethrow rather than
+   * mislabelling the error as "does not exist".
    */
   it('rethrows TypeMismatchError when a file occupies the scenario name', async () => {
     const scenRoot = await resolvePath(opfsRoot, 'gps-plus-slam', 'scenarios');

@@ -17,14 +17,14 @@ and in 3D before the first recording starts.
     and both views start again from the reset state.
   - `getMap` is late-binding (the minimap is created lazily on the first map
     toggle); main's `handleToggleMap` calls `refreshMapMarkers()` right after
-    `mapOverlay.toggle()` whenever the map ends up visible — NOT at overlay
+    `mapOverlay.toggle()` whenever the map ends up visible - NOT at overlay
     creation, because the inner Leaflet map exists only after `show()`
-    (2026-07-06 round-4 fix; re-shows refresh too, since store-event-free
+    (re-shows refresh too, since store-event-free
     phases like AR_READY never trigger the wirer's subscriber).
   - The map wirer's `getStartTime` reads `sessionMetadata.startTime` from the
     store, before a session everything renders prior/green, a
     recording's captures render red (identical to the summary map). Marker
-    size 20 px (F5-A AR readability) via the shared renderer option.
+    size 20 px for AR readability via the shared renderer option.
   - `unsubscribe()` detaches the recording-counter listener and tears down the active pair
     (the map wirer removes its drawn layers).
 

@@ -111,16 +111,15 @@ describe('Bug 1: Replay mode zip discovery', () => {
 
 import { discoverScenariosFromZipMetadata } from './recording-discovery';
 
-describe('Bug 1 fix: discoverScenariosFromZipMetadata finds timestamp-only zips (2026-03-01)', () => {
+describe('discoverScenariosFromZipMetadata finds timestamp-only zips', () => {
   // Why this suite matters:
-  // These tests verify the fix for Bug 1 end-to-end using real zip bytes
-  // produced by produceTestZip. They prove the user's exact scenario now
-  // works: a folder with timestamp-only zips is fully discoverable.
+  // These tests verify end-to-end using real zip bytes produced by
+  // produceTestZip that a folder with timestamp-only zips is fully discoverable.
 
   it('discovers scenario from a timestamp-only zip filename via session.json metadata', async () => {
-    // Why: The user's zip was named "2026-03-01_09-08-48utc.zip" — no
-    // scenario prefix. discoverScenariosFromZipMetadata reads session.json
-    // inside the zip to find the scenario name. This is the core fix.
+    // Why: A zip named "2026-03-01_09-08-48utc.zip" has no scenario prefix;
+    // discoverScenariosFromZipMetadata reads session.json inside the zip to
+    // find the scenario name.
     const testZip = await produceTestZip({ scenarioName: 'UserSession' });
     const root = new MockFSDirectoryHandle('UserRecordings');
     root.addFile('2026-03-01_09-08-48utc.zip', testZip.zipData);
@@ -265,7 +264,7 @@ describe('Bug 2: Sessions not listed for unzipped recording folder', () => {
     const scenarioHandle = await root.getDirectoryHandle('MyScenario');
     const sessions = await listSessionZipsInScenario(scenarioHandle);
     expect(sessions).toHaveLength(2);
-    // Reverse-alphabetical order (newest first, Issue #3 2026-03-23)
+    // Reverse-alphabetical order (newest first)
     expect(sessions[0].filename).toBe('2026-03-01_09-08-48utc.zip');
     expect(sessions[1].filename).toBe('2026-02-28_15-30-00utc.zip');
   });
@@ -281,27 +280,17 @@ import {
 } from 'gps-plus-slam-app-framework/storage/zip-reader';
 import { produceTestZip } from 'gps-plus-slam-app-framework/test-utils/zip-round-trip-helpers';
 
-describe('Issue 1 precondition: session.json present in produced zips (post-F2 fix)', () => {
+describe('precondition: session.json present in produced zips', () => {
   // Context:
-  // The selected fix for Issue 1 (Option D) reads session.json from each
-  // root-level zip to extract the scenarioName. This ONLY works if the
-  // recording app actually writes session.json into the zip.
-  //
-  // The F2 fix reordered handleStopRecording() so writeSessionMetadata()
-  // runs BEFORE the final sync. These tests prove the positive case —
-  // zips produced by the corrected pipeline contain session.json with
-  // the correct scenarioName.
-  //
-  // Historical note: The original tests here loaded a static pre-F2-fix
-  // zip (TestDataJs/2026-03-01_09-08-48utc.zip) and asserted session.json
-  // was ABSENT. That zip was deleted because it was produced by an outdated
-  // app version. These round-trip tests replace it with self-contained,
-  // deterministic verification using produceTestZip().
+  // Metadata-based discovery reads session.json from each root-level zip to
+  // extract the scenarioName. This requires handleStopRecording() to run
+  // writeSessionMetadata() BEFORE the final sync. These tests prove that
+  // zips produced by the pipeline contain session.json with the expected
+  // scenarioName.
 
   it('produced zip contains session.json with scenarioName', async () => {
-    // Why: proves the F2 fix works — zips produced by the current pipeline
-    // include session.json. This is the core precondition for Issue 1's
-    // Option D fix (read scenarioName from session.json inside each zip).
+    // Why: Zips produced by the pipeline must include session.json so
+    // discovery can read scenarioName from inside each zip.
     const testZip = await produceTestZip({ scenarioName: 'MyScenario' });
     const entries = await readZipEntries(testZip.zipData);
     const sessionEntry = entries.find(
@@ -311,12 +300,8 @@ describe('Issue 1 precondition: session.json present in produced zips (post-F2 f
   });
 
   it('loadSessionMetadata returns correct metadata from produced zip', async () => {
-    // Why: loadSessionMetadata is the exact function the Issue 1 fix will
-    // use to extract scenarioName from each root-level zip. This test
-    // validates the full chain: produce zip → loadSessionMetadata → get
-    // scenarioName (carried in the opaque `contextTag` field post-Iter 0
-    // of the AppFramework/RecorderApp boundary migration). If this passes,
-    // Issue 1 Option D can rely on it.
+    // Why: Validates the full chain: produce zip -> loadSessionMetadata ->
+    // read scenarioName (carried in the opaque `contextTag` field).
     const testZip = await produceTestZip({ scenarioName: 'ParkWalk' });
     const metadata = await loadSessionMetadata(testZip.zipData);
     expect(metadata).not.toBeNull();

@@ -7,11 +7,6 @@
  * - Cyan polyline: Fused GPS+SLAM aligned positions
  * - Markers: Reference points with labels
  *
- * User Feedback Issue #4 (2026-01-27):
- * "In the final report screen when I clicked 'Stop' I would like to be able
- * to see the map with the path the user walked (both the raw GPS path and
- * the fused GPS+SLAM path)."
- *
  * The shell lives in the framework
  * (`gps-plus-slam-app-framework/visualization/summary-map-shell`): the map,
  * the basemap, the shared trajectory layers, the fullscreen toggle and the
@@ -59,7 +54,7 @@ export interface SummaryMapData {
    * (session-summary) always passes the real session start time.
    */
   startTime?: number;
-  /** Alignment snapshot GPS positions (red dots) — Issue #1 */
+  /** Alignment snapshot GPS positions (red dots) */
   alignmentSnapshots?: GpsCoord[];
 }
 
@@ -106,8 +101,8 @@ const FULLSCREEN = {
  * Centred on the FINAL user position of the recording (last raw GPS
  * reading, falling back to the last fused position), never fitted to all
  * elements: when prior ref points sit far away from each other that
- * bounds-fit zooms the recording down to a useless dot (user feedback
- * 2026-06-02). Reference points are drawn but never extend the view.
+ * bounds-fit zooms the recording down to a useless dot. Reference points are
+ * drawn but never extend the view.
  *
  * @param container - DOM element to render the map into
  * @param data - GPS paths and reference points to display

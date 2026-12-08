@@ -6,12 +6,8 @@ Resolves the recorder's `scenarios/{name}/{session}/` OPFS layout to a session
 directory handle and hands it to the framework's layout-agnostic
 `exportSessionHandleAsZip`. **The framework owns the ZIP schema**
 (`session.json` / `actions/` / `images/` + extension contributors); this module
-owns only the scenario path resolution and the external-file write.
-
-Carved out of the framework's `storage/zip-export.ts` scenario branch in Iter 7C
-of the AppFramework/RecorderApp boundary migration, so the framework no longer
-knows what a "scenario" is. See
-boundary analysis.
+owns only the scenario path resolution and the external-file write, keeping
+the framework scenario-agnostic.
 
 ## Public API
 

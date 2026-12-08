@@ -294,7 +294,7 @@ export function initNavigation(
       currentStore?.getState().routing.currentScreen ?? 'setup';
 
     if (leavingScreen === 'recording') {
-      // Issue 5: Delegate to callback — it handles confirmation dialog,
+      // Delegate to callback - it handles confirmation dialog,
       // stopping recording on confirm, or re-pushing state on cancel.
       // Fire-and-forget: the callback owns the async flow.
       log.info('Back during recording — delegating to onBackDuringRecording');

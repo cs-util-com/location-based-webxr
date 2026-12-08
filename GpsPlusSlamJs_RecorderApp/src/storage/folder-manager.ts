@@ -2,8 +2,7 @@
  * Folder Manager
  *
  * Encapsulates folder/save-location selection, scenario management, and
- * OPFS scenario caching, extracted from main.ts (Finding #7 — main.ts
- * decomposition, Step 4).
+ * OPFS scenario caching.
  *
  * `FolderManagerDeps` injects exactly two kinds of dependency, and nothing
  * else belongs in it:

@@ -155,7 +155,7 @@ export function initUI(cbs: UICallbacks): void {
     validateEnterButton();
   });
 
-  // Initialize help section collapsed state from localStorage (Issue 2 - User Feedback)
+  // Initialize help section collapsed state from localStorage
   initHelpSection();
 
   // Set initial hint state
@@ -362,10 +362,8 @@ export function resetUIForNewRecording(options: ResetUIOptions): void {
  * Show AR ready controls (after AR session starts, before recording begins).
  *
  * Per the Application State Machine (README.md#application-state-machine):
- * In AR_READY state, the Start button is visible so the user can
- * explicitly choose when to begin recording.
- *
- * Issue #2 fix: Previously this showed Stop button, which was confusing.
+ * In AR_READY state, the Start button is visible (not the Stop button) so the
+ * user can explicitly choose when to begin recording.
  */
 
 const DEFAULT_REF_POINT_LABEL = '📍 Mark Point';
@@ -542,7 +540,7 @@ export {
   getSaveLocationSelected,
 } from './hud-enter-ar-gate';
 
-// --- Help Section (Issue 2 - User Feedback 2026-01-27) ---
+// --- Help Section ---
 
 /**
  * localStorage keys for the help section.

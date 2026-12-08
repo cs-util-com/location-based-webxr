@@ -6,10 +6,6 @@
  * pin the recorder's path resolution + error messages and prove the round-trip
  * packages the framework-owned session tree plus a contributor subdir.
  *
- * Carved out of the framework's `zip-export.ts` scenario branch in Iter 7C of
- * the AppFramework / RecorderApp boundary migration (see
- * the appframework vs recorderapp boundary analysis).
- *
  * @vitest-environment jsdom
  */
 

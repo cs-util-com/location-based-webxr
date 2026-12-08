@@ -3,9 +3,8 @@
  *
  * Why these tests matter:
  * The recording-session-handlers module encapsulates all recording lifecycle
- * state and event handlers extracted from main.ts (Finding #7 — main.ts
- * decomposition, Step 3). These tests verify each handler's behavior in
- * isolation, ensuring the extraction preserves the exact same behavior.
+ * state and event handlers. These tests verify each handler's behavior in
+ * isolation.
  *
  * @vitest-environment jsdom
  */
@@ -2326,7 +2325,7 @@ describe('handleStopRecording', () => {
   });
 
   it('should generate ZIP from OPFS when no external save location', async () => {
-    // Why: Issue 3 — summary always needs ZIP data for share button
+    // Why: summary always needs ZIP data for the share button
     mockGetSaveFileHandle.mockReturnValue(null);
     await handlers.handleStopRecording();
     expect(mockExportSessionAsZip).toHaveBeenCalled();
@@ -2551,8 +2550,8 @@ describe('handleStopRecording', () => {
     expect(mockSyncManagerInstance.stop).not.toHaveBeenCalled();
   });
 
-  it('should call exportSessionAsZip on main thread (Bug 12 — known limitation)', async () => {
-    // Why: Bug 12 documents that ZIP export runs on the main thread, blocking
+  it('should call exportSessionAsZip on main thread (known limitation)', async () => {
+    // Why: ZIP export currently runs on the main thread, blocking
     // the UI during stop-recording. This test verifies the current behavior so
     // any future Worker-offload refactor has a baseline to replace.
     // When offloaded, this test should be updated to verify Worker usage.
@@ -2579,7 +2578,7 @@ describe('handleStopRecording', () => {
     expect(mockHideFrameCount).toHaveBeenCalled();
   });
 
-  it('should hide recording controls before showing summary (Bug 8)', async () => {
+  it('should hide recording controls before showing summary', async () => {
     // Why: Recording controls (Stop, Ref Point, pulsing indicator) must be
     // hidden when transitioning to the summary screen. Leaving them visible
     // causes CSS animation waste, accessibility issues, and potential touch
@@ -2588,7 +2587,7 @@ describe('handleStopRecording', () => {
     expect(mockHideRecordingControls).toHaveBeenCalled();
   });
 
-  it('should capture endTime at stop and use consistently in metadata and summary (Issue #4)', async () => {
+  it('should capture endTime at stop and use consistently in metadata and summary', async () => {
     // Why: Both session metadata (endedAt) and the summary panel (endTime)
     // must use the same timestamp — the moment recording stopped, not a
     // later time after async operations (sync, ZIP export) have completed.
@@ -2701,7 +2700,7 @@ describe('handleStopRecording', () => {
     expect(metadataCall.build).toBeUndefined();
   });
 
-  it('should include alignment snapshot GPS path in summary data (Issue #1)', async () => {
+  it('should include alignment snapshot GPS path in summary data', async () => {
     // Why: alignment snapshots must be converted to GPS coords and included in
     // the summary so the summary map can render red dots at alignment positions.
     //
@@ -2943,7 +2942,7 @@ describe('tracker proxy methods', () => {
   });
 });
 
-describe('AbsCompass HUD timer — factory-pattern isolation (PR #126)', () => {
+describe('AbsCompass HUD timer - factory-pattern isolation', () => {
   // The sidecar documents the factory invariant: "Each call to
   // createRecordingSessionHandlers returns independent state. No module-level
   // mutable state." The live AbsCompass HUD refresh timer must therefore be

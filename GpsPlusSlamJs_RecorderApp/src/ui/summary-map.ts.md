@@ -4,8 +4,6 @@
 
 Leaflet-based 2D map displayed in the session summary panel after a recording ends. Shows the recorded GPS path and reference point locations.
 
-**User Feedback Reference:** Issue #4 (2026-01-27) - "In the final report screen when I clicked 'Stop' I would like to be able to see the map with the path the user walked."
-
 **The shell lives in the framework**
 ([summary-map-shell.ts.md](../../../GpsPlusSlamJs_AppFramework/src/visualization/summary-map-shell.ts.md)):
 the map, the OSM basemap, the shared trajectory layers, the fullscreen toggle

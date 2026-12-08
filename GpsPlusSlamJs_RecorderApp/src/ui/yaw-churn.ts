@@ -1,10 +1,7 @@
 /**
- * Live yaw churn for the debug wheel's readout (2026-09-02, owner request at
- * the stage-2 interview): the median |Δyaw| per GPS fix over the last N steps,
- * the same per-fix step magnitude the rotation-first search ranked its grid
- * on (private repo, `rotation-walk-metric.ts`: `collectStepMagnitudes` over
- * the steady-state window), computed on the phone so a preset switch shows
- * up as a number within a minute rather than only as a feeling.
+ * Live yaw churn for the debug wheel's readout: the median |Δyaw| per GPS fix
+ * over the last N steps, computed on the phone so a preset switch shows up as
+ * a number within a minute rather than only as a feeling.
  *
  * One sample per fix: the tracker records a yaw only when the fix count grew
  * since its last sample, so the store's many non-GPS updates (frames, compass

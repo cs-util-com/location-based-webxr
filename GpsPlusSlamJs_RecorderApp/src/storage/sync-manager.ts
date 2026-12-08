@@ -19,7 +19,7 @@ const log = createLogger('SyncManager');
 // Constants
 // ============================================================================
 
-/** Default sync interval: 60 seconds (balances crash safety and write overhead). */
+/** Default sync interval: 60 seconds. */
 export const DEFAULT_SYNC_INTERVAL_MS = 60_000;
 
 // ============================================================================

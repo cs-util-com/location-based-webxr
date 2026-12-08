@@ -5,8 +5,8 @@
  * that shows recent log entries when the user taps the status area.
  *
  * Why this test matters:
- * - User feedback Issue #5 requested a way to view detailed logs
- *   during field testing to verify everything is working correctly.
+ * - Users need a way to view detailed logs during field testing to verify
+ *   everything is working correctly.
  * - The panel should be expandable (tap to show), scrollable,
  *   and update in real-time.
  *

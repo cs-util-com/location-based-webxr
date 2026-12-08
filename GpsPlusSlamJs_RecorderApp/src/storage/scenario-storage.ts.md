@@ -63,7 +63,7 @@ recorder.
 - **Scenario state is module-level, not per-backend-instance.** The recorder
   builds a fresh store + backend per recording, while the current scenario is
   selected on a _previous_ store during setup. Per-instance state would drop
-  that selection (Issue #12), so all `ScenarioWrappingStorageBackend` instances
+  that selection, so all `ScenarioWrappingStorageBackend` instances
   share this module's state.
 - Byte-level writes are NOT reimplemented: `startSession` /
   `createSession` call the framework's `opfs-storage.setSessionHandles(...)` so

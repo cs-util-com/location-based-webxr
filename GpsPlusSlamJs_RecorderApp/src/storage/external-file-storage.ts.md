@@ -29,7 +29,7 @@ Handles the dual-picker flow for external file storage. This replaces the broken
 - `generateSessionFilename(date?: Date): string` — Generates a timestamp-only filename like `2026-01-30_14-30-45utc.zip`. No scenario prefix.
 - `resetExternalStorageState(): void` — Clears stored handles (for testing or new sessions).
 
-### Soft Reset (Issue 4)
+### Soft Reset
 
 - `resetForNewRecording(): void` — Clears only the save file handle while preserving the read folder handle, enabling folder reuse across recordings.
 - `hasReadFolderPermission(): Promise<boolean>` — Checks whether the stored read folder handle still has read permission using `queryPermission({ mode: 'read' })`. Does **not** prompt the user. Returns `false` if no handle exists or if `queryPermission` throws.

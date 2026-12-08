@@ -2,9 +2,8 @@
  * Unit tests for the recorder's toast notification component.
  *
  * Why this test matters:
- * - User Feedback Issue #1 Part B: users need real-time feedback when file
- *   write operations fail, not just a count at the end. The toast provides
- *   immediate visibility into data loss.
+ * - Users need real-time feedback when file write operations fail, not just a
+ *   count at the end. The toast provides immediate visibility into data loss.
  * - Under WebXR DOM Overlay only the element passed to `initAR` (`#app`) and
  *   its descendants composite over the camera feed. A toast on `document.body`
  *   fired and was never seen during a recording. Descendant-of-`#app` is the
@@ -344,8 +343,7 @@ describe('Toast Notification', () => {
       // Why: `initToast()` runs at boot, and the recorder's `#app` is in the
       // static markup — but a test context (or a future teardown) can replace
       // it. Binding the root once at module load would leave the toast writing
-      // into a detached element, which is the same silent-invisibility bug D4
-      // was about.
+      // into a detached element, reproducing the silent-invisibility bug.
       initToast();
       show('Before');
       expect(toastElement()?.parentElement).toBe(document.body);

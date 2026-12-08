@@ -12,11 +12,7 @@ and supplies the recorder-only slices via `extraReducers`:
 - `qrDetected` — framework-owned QR slice, mounted here with a longer
   live-history cap (`RECORDER_QR_MAX_HISTORY`).
 
-Historical note: during Iter 1–3 of the
-boundary migration
-this module also re-exported the framework/state surface so consumers only
-needed a path swap. That re-export layer has been removed — consumers now
-import each symbol from its true source (recording actions from
+Consumers import each symbol from its own source (recording actions from
 `gps-plus-slam-app-framework/state/recording-slice`, GPS/QR actions and raw
 sensor types from `gps-plus-slam-app-framework/state`, scenario actions from
 [scenario-slice.ts](scenario-slice.ts.md), etc.).

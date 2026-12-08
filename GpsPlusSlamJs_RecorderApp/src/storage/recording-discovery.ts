@@ -260,14 +260,13 @@ export async function discoverScenariosFromZipMetadata(
   );
 
   // Group by scenarioName from metadata.
-  // The framework now stores the recorder's scenario name in the opaque
-  // `contextTag` field (post-Iter 0 of the AppFramework/RecorderApp boundary
-  // migration). Older zips used a dedicated `scenarioName` field — fall back
-  // to it for backwards compatibility with previously-exported recordings.
+  // The framework stores the recorder's scenario name in the opaque
+  // `contextTag` field. Older zips used a dedicated `scenarioName` field -
+  // fall back to it for backwards compatibility with previously-exported
+  // recordings.
   for (const { name, handle, metadata } of metadataResults) {
     // Merge missing metadata and "Default Scenario" into the same canonical
-    // group (UX feedback 2026-03-23 Issue 2) — shared resolver, see
-    // resolveScenarioNameFromMetadata.
+    // group via the shared resolver (see resolveScenarioNameFromMetadata).
     const scenarioName = resolveScenarioNameFromMetadata(metadata);
 
     const h3Cells = parseH3Cells(metadata?.h3Cells);

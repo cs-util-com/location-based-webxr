@@ -2,10 +2,8 @@
  * Toast Notification Component
  *
  * A toast notification system for displaying temporary messages to users.
- * Primarily used for alerting users of write failures.
- *
- * User Feedback Issue #1 Part B: Users need real-time feedback
- * when file write operations fail, not just a count at the end.
+ * Primarily used for alerting users of file write failures in real time
+ * rather than only as a count at the end.
  *
  * WHAT THIS MODULE OWNS, since 2026-08-24: the recorder's PLACEMENT (a
  * document-level singleton inside the AR overlay root) and its LOOK (Tailwind
@@ -53,8 +51,7 @@ const TOAST_CONTAINER_ID = 'toast-container';
  * `domOverlay = { root: container }`. Under WebXR DOM Overlay only this element
  * and its descendants composite over the camera feed, so the toast container
  * must mount INSIDE it (not as a sibling on `document.body`) to be visible in
- * an immersive-ar session. See 2026-06-05 HUD-stacking finding (Finding 3) and
- * 2026-06-16 user-feedback Finding 4 / D4.
+ * an immersive-ar session.
  */
 const AR_OVERLAY_ROOT_ID = 'app';
 

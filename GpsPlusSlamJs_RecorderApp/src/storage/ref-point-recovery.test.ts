@@ -265,8 +265,8 @@ describe('ref-point-recovery', () => {
     /**
      * Why this test matters:
      * The literal "Default Scenario" written into metadata must land in the
-     * same canonical bucket as missing metadata (UX feedback 2026-03-23
-     * Issue 2) — otherwise the same recordings split into two groups.
+     * same canonical bucket as missing metadata - otherwise the same
+     * recordings split into two groups.
      */
     it('canonicalizes an explicit "Default Scenario" metadata value into the same bucket as missing metadata', async () => {
       const { indexRefPointDefinitionsFromFolder } =
