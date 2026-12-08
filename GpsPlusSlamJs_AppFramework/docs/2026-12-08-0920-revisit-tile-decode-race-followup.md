@@ -6,7 +6,9 @@ A Recorder frame tile is placed after its texture decodes
 (`GpsPlusSlamJs_RecorderApp/src/visualization/frame-tile-visualizer.ts`),
 asynchronously, and only then registered with the revisit correction
 registry (`src/ar/revisit-correction-registry.ts`) under its capture time.
-A frame move (a relocalization, a tracking restart) freezes every
+A freezing frame move (a tracking restart, an AR loop closure; with the
+AR-space hook wired, as in the Recorder, a relocalization does not freeze:
+the hook moves the content instead) freezes every
 registered object. When the move is dispatched before an earlier tile's
 decode ends, the late tile registers in the new frame: no correction is in
 force, so it keeps its raw pose, and the next correction of the new segment
@@ -22,4 +24,4 @@ What closes it: either the registry takes a late object with its capture
 time and places it by the correction that was in force for its frame (the
 frozen frame's last correction), or the replay holds the frame move until
 the pending decodes end; with a test that delays a decode past a
-relocalization in a replay and compares the tile with live.
+tracking restart in a replay and compares the tile with live.

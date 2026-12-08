@@ -416,7 +416,9 @@ describe('replay revisit drift correction', () => {
     // 10000x with the texture decode stubbed to resolve at once: each tile
     // is placed before the next action. The fixture's tile is captured after
     // the relocalization, so a slower decode would still place it in its own
-    // frame; a tile captured before a frame move whose decode ends after it
+    // frame; a tile captured before a freezing frame move (a tracking
+    // restart; not this relocalization, which the AR-space hook handles)
+    // whose decode ends after it
     // is the known limit, not covered here; filed in
     // GpsPlusSlamJs_AppFramework/docs/2026-12-08-0920-revisit-tile-decode-race-followup.md
     await controller.play(10_000);
