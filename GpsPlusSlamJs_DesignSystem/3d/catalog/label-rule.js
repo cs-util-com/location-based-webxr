@@ -1,5 +1,5 @@
 /**
- * Which catalog labels show, and how strongly (W5 plan 2026-09-26-0549, M1):
+ * Which catalog labels show, and how strongly:
  * only the nearest K, each faded by its distance. Pure, so `node --test`
  * runs it; the page applies the result to its CSS2D labels every frame.
  *
@@ -8,10 +8,10 @@
 
 /**
  * K from the research (8-24). The fade was the research's 25-70 m until the
- * owner found the labels appeared too close and asked for about twice the
- * distance (round-3 plan 2026-09-27-0532 §2): 50-140 m. From the catalog
+ * labels were found to appear too close; it is now about twice the
+ * distance: 50-140 m. From the catalog
  * view every sphere is now inside 140 m, so K decides how many show there
- * (K swept over 16, 24 and 41 in the round-3 record).
+ * (K was swept over 16, 24 and 41).
  */
 export const LABEL_RULE = { k: 16, fadeNearM: 50, fadeFarM: 140 };
 

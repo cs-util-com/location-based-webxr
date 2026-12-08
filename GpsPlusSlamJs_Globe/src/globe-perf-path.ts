@@ -1,14 +1,13 @@
 /**
- * The frame-hitch recorder's flight paths (globe zoom frame-hitch plan
- * 2026-10-03-2017 §4.2): the places, the time-driven zoom for a real GPU
- * (a real phone) and the frame-stepped zoom for SwiftShader. Pure: a
- * run's altitudes are a function of its time or its frame index alone, so
- * runs compare.
+ * The frame-hitch recorder's flight paths: the places, the time-driven
+ * zoom for a real GPU (a real phone) and the frame-stepped zoom for
+ * SwiftShader. Pure: a run's altitudes are a function of its time or its
+ * frame index alone, so runs compare.
  *
  * @see globe-perf-path.ts.md
  */
 
-/** The plan's places (§4.2): open ocean, the Alps, near the pole, a city. */
+/** The recorder's places: open ocean, the Alps, near the pole, a city. */
 export const PERF_PLACES = Object.freeze([
   Object.freeze({ id: "ocean", lat: 0, lng: -160 }),
   Object.freeze({ id: "alps", lat: 46.5, lng: 9.0 }),
@@ -25,12 +24,12 @@ export const PERF_PATH = Object.freeze({
   settleMs: 2_000,
 });
 
-/** The frame-stepped path's settle checkpoints, km (§4.2). */
+/** The frame-stepped path's settle checkpoints, km. */
 export const PERF_CHECKPOINTS_KM: readonly number[] = Object.freeze([
   5_000, 2_000, 1_600, 1_200, 300, 30,
 ]);
 
-/** The held altitude for the frame-stepped path's one E change, km (§4.2). */
+/** The held altitude for the frame-stepped path's one E change, km. */
 export const PERF_E_CHECK_KM = 1_000;
 
 const legMs = (decadesPerS: number): number =>
@@ -51,7 +50,7 @@ export function perfZoomDurationMs(options: { decadesPerS: number }): number {
 }
 
 /**
- * The time-driven zoom (§4.2) at `tMs` since its start: a hold at the top
+ * The time-driven zoom at `tMs` since its start: a hold at the top
  * (`settleMs`), down at `decadesPerS` in the logarithm of the altitude to
  * the bottom, a hold there, and back up at the same speed. `done` once the
  * climb is over. RangeError for a non-finite time or a speed not > 0.
@@ -101,11 +100,11 @@ export interface PerfStep {
 }
 
 /**
- * The frame-stepped zoom (§4.2): one fixed step of `1 / stepsPerDecade`
- * in the logarithm of the altitude per frame, from the top to the bottom
- * and back. On the way down each settle checkpoint is visited exactly
- * (the step is cut short to land on it), so the counts are taken at the
- * same altitudes in every run. RangeError for a step count that is not a
+ * The frame-stepped zoom: one fixed step of `1 / stepsPerDecade` in the
+ * logarithm of the altitude per frame, from the top to the bottom and
+ * back. On the way down each settle checkpoint is visited exactly (the
+ * step is cut short to land on it), so the counts are taken at the same
+ * altitudes in every run. RangeError for a step count that is not a
  * positive integer.
  */
 export function perfStepPath(options: { stepsPerDecade: number }): PerfStep[] {
@@ -160,14 +159,14 @@ export function perfStepPath(options: { stepsPerDecade: number }): PerfStep[] {
 const WHEEL_SHARE_PER_DELTA_Y = 0.25 * 0.0025;
 
 /**
- * The controls-driven mode (§4.2, H5): the wheel `deltaY` (pixels) that
- * takes the camera from `altitudeM` to `targetM` in one frame under the
- * controls' zoom law; negative zooms in. A step is capped at half the
- * distance in and double it out, so one frame never jumps past the
- * target. Close to the ground the controls zoom toward the point under the
- * pointer instead, by the same share of that distance, so the step is
- * approximate there and the next frame corrects it. RangeError for an
- * altitude or a target that is not finite and > 0.
+ * The controls-driven mode: the wheel `deltaY` (pixels) that takes the
+ * camera from `altitudeM` to `targetM` in one frame under the controls'
+ * zoom law; negative zooms in. A step is capped at half the distance in
+ * and double it out, so one frame never jumps past the target. Close to
+ * the ground the controls zoom toward the point under the pointer instead,
+ * by the same share of that distance, so the step is approximate there and
+ * the next frame corrects it. RangeError for an altitude or a target that
+ * is not finite and > 0.
  */
 export function perfWheelDeltaY(altitudeM: number, targetM: number): number {
   for (const [name, v] of [

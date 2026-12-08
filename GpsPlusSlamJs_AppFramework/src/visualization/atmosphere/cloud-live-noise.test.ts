@@ -1,13 +1,12 @@
 /**
- * Why this file matters: the owner saw the volumetric clouds as "carpet
- * tiles that are all identical" (2026-10-08) and asked that a repeating
- * pattern must never be recognisable. The live noise (round-3 plan
- * 2026-10-08-2345, N1, DEC-R3-4) evaluates the clouds' value-noise fBm per
- * octave, each octave with its own rotation, lacunarity and anchor, from a
- * 1,024^2 lattice. These tests hold the parts a later change could quietly
- * break: the lattice, the octaves' periods, the anchoring that keeps the
- * shader's numbers small, the anti-aliasing fade, the cover's threshold
- * table and the shader text that mirrors the CPU twin.
+ * Why this file matters: the volumetric clouds read as "carpet tiles that are
+ * all identical", and a repeating pattern must never be recognisable. The live
+ * noise evaluates the clouds' value-noise fBm per octave, each octave with its
+ * own rotation, lacunarity and anchor, from a 1,024^2 lattice. These tests hold
+ * the parts a later change could quietly break: the lattice, the octaves'
+ * periods, the anchoring that keeps the shader's numbers small, the
+ * anti-aliasing fade, the cover's threshold table and the shader text that
+ * mirrors the CPU twin.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -111,8 +110,8 @@ describe('cloudLiveOctaves', () => {
     }
   });
 
-  // The plan's periods (§6): each octave alone repeats at the lattice size
-  // times its cell, and the largest shapes only every 6,144 km.
+  // The periods: each octave alone repeats at the lattice size times its cell,
+  // and the largest shapes only every 6,144 km.
   it('repeats each octave alone at 6,144, 2,968, 1,507, 707 and 348 km', () => {
     const periods = cloudLiveOctaves().map((o) => o.cellKm * 1024);
     expect(periods.slice(0, 5).map(Math.round)).toEqual([
@@ -147,12 +146,11 @@ describe('cloudLiveOctaves', () => {
   });
 });
 
-// WHY (the N1 milestone review, round-3 plan §19 item 2): the tile is
-// 0.7 fBm + 0.3 fBm at three times the frequency, so it carries more fine
-// detail than live's gain-0.5 octaves (octaves 3-6: 1.6 % of the variance).
-// The fine gain (the amplitude ratio from octave 2 on) is the knob; the
-// spread is kept, so the cover's table still holds and the slab's columns
-// rise as high.
+// WHY: the tile is 0.7 fBm + 0.3 fBm at three times the frequency, so it
+// carries more fine detail than live's gain-0.5 octaves (octaves 3-6: 1.6 % of
+// the variance). The fine gain (the amplitude ratio from octave 2 on) is the
+// knob; the spread is kept, so the cover's table still holds and the slab's
+// columns rise as high.
 describe('the fine gain', () => {
   it('is today’s schedule at its default, and shifts the variance to the fine octaves', () => {
     expect(cloudLiveAmplitudes()).toEqual(
@@ -215,8 +213,8 @@ describe('cloudLiveBasis', () => {
     }
   });
 
-  // A caller writes the anchor every frame (§19 item 8): into its own
-  // array, nothing allocated, the same numbers.
+  // A caller writes the anchor every frame: into its own array, nothing
+  // allocated, the same numbers.
   it('writes into a given array', () => {
     const out: number[] = [];
     const anchor = { originKm: [5.5, 6.5] as const, rotationRad: 0.2 };
@@ -302,10 +300,10 @@ describe('cloudLiveSample', () => {
     }
   });
 
-  // The anti-aliasing (plan §10 item 5): an octave whose cells shrink below
-  // a pixel's footprint fades to its mean, so a far or coarsely marched
-  // sample never aliases; a footprint larger than every cell is the mean.
-  // Without the spread kept, the sum's spread falls with the footprint.
+  // The anti-aliasing: an octave whose cells shrink below a pixel's footprint
+  // fades to its mean, so a far or coarsely marched sample never aliases; a
+  // footprint larger than every cell is the mean. Without the spread kept, the
+  // sum's spread falls with the footprint.
   it('fades each octave to its mean as the footprint outgrows its cells', () => {
     const plain = { restoreSpread: false };
     const variance = (footprintKm: number, options = plain) => {
@@ -337,14 +335,14 @@ describe('cloudLiveSample', () => {
     );
   });
 
-  // WHY (the N1 milestone review, round-3 plan §19 item 1): with the fade
-  // alone the field went to its mean at one base cell, so the cover drawn
-  // with the footprint-0 threshold flipped to clear (asked 0.3: 0.00 at a
-  // 6 km footprint) or overcast (0.7: 1.00); the tile's mipmaps do the same
-  // from about 4 km (0.19 / 0.84), measured in cloud-live-noise.sweep.test.ts
-  // (SWEEP_AA). The fade keeps the field's spread (its deviation scaled by
-  // the spread at footprint 0 over the spread left, at most x4) and ends
-  // at 4 cells, so the cover drawn holds to a 16 km footprint.
+  // WHY: with the fade alone the field went to its mean at one base cell, so
+  // the cover drawn with the footprint-0 threshold flipped to clear (asked 0.3:
+  // 0.00 at a 6 km footprint) or overcast (0.7: 1.00); the tile's mipmaps do
+  // the same from about 4 km (0.19 / 0.84), measured in
+  // cloud-live-noise.sweep.test.ts (SWEEP_AA). The fade keeps the field's
+  // spread (its deviation scaled by the spread at footprint 0 over the spread
+  // left, at most x4) and ends at 4 cells, so the cover drawn holds to a 16 km
+  // footprint.
   it('keeps the drawn cover as the footprint grows, to 16 km', () => {
     const next = random(17);
     const points = Array.from({ length: 4000 }, () => [
@@ -425,14 +423,13 @@ describe('the live field against the baked tile', () => {
     expect(Math.abs(field.std - tile.std) / tile.std).toBeLessThan(0.03);
   });
 
-  // WHY (the N1 milestone review, round-3 plan §19 item 4): shifts along
-  // the axes could never find an octave's repeat (a 64^2 lattice passed
-  // them): each octave repeats along its OWN rotated period vectors. A
-  // window shifted along an octave's period vector correlates by about that
-  // octave's share of the variance. Positive control: with a 256^2 lattice
-  // the base octave (75 % of the variance) repeats every 1,536 km and reads
-  // about 0.75 there. With 1,024^2 it repeats only every 6,144 km (it reads
-  // as much there: beyond any view), and no octave inside 3,000 km reads
+  // WHY: shifts along the axes could never find an octave's repeat (a 64^2
+  // lattice passed them): each octave repeats along its OWN rotated period
+  // vectors. A window shifted along an octave's period vector correlates by
+  // about that octave's share of the variance. Positive control: with a 256^2
+  // lattice the base octave (75 % of the variance) repeats every 1,536 km and
+  // reads about 0.75 there. With 1,024^2 it repeats only every 6,144 km (it
+  // reads as much there: beyond any view), and no octave inside 3,000 km reads
   // more than octave 1's share (19 %).
   it('repeats each octave only along its own period vectors, by about its share', () => {
     const anchor = { originKm: [321.5, -77.25] as const, rotationRad: 0.3 };
@@ -612,9 +609,9 @@ describe('CLOUD_LIVE_NOISE_GLSL', () => {
     expect(glsl).toContain('f * f * (3.0 - 2.0 * f)');
     expect(glsl).toContain('(i + f + 0.5) / ATM_LIVE_SIZE');
     expect(glsl).toMatch(/if \(w <= 0\.0\) break;/);
-    // At most the octaves asked (the march's knob, §19 item 5).
+    // At most the octaves asked (the march's knob).
     expect(glsl).toContain('if (float(k) >= octaves) break;');
-    // The spread kept as octaves fade, capped (§19 item 1), as the twin.
+    // The spread kept as octaves fade, capped, as the twin.
     expect(glsl).toContain(
       'if (spread > 0.0) sum *= min(sqrt(ATM_LIVE_SPREAD0 / spread), ATM_LIVE_MAX_GAIN);'
     );

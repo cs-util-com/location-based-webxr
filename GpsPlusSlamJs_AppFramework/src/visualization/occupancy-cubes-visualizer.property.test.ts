@@ -1,6 +1,6 @@
 /**
  * Property tests for `pickNearestSubset` — the viewer-local over-cap cube
- * selector (Issue B1 of the 2026-06-22 cube cadence/locality plan).
+ * selector.
  *
  * Why this test file matters:
  * The whole point of B1 is "draw the cells around the user, not a random
@@ -119,7 +119,7 @@ describe('pickNearestSubset', () => {
     expect(pickNearestSubset(points, -5, [0, 0, 0], (p) => p)).toHaveLength(0);
   });
 
-  // --- Radius pre-filter (Step 1.1 of the 2026-07-03 long-session fps plan) ---
+  // --- Radius pre-filter ---
   // Why these properties matter: on a long walk the over-cap sort runs over
   // every minConfidence-passing cell ever seen (~40k after 5 min in the
   // 2026-07-02 corpus). The radius pre-filter bounds the scored/sorted set to

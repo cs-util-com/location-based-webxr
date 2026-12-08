@@ -35,17 +35,16 @@ export type HudLookOptions = Pick<
  *   applies (an empty string would read as black — see design-token.ts.md).
  * - Image toggle: URL-loaded textures are owned (and disposed) by the HUD, so
  *   re-creation on toggle/slider changes leaks nothing.
- * - Entrance toggle (HUD diamond entrance plan, M4): with image indicators
+ * - Entrance toggle: with image indicators
  *   AND the entrance on, and both tokens readable, the circle is the
  *   framework's `circleEntrance` (the diamond building itself up) and
  *   `circleSprite` is OMITTED — the two are mutually exclusive, and the
  *   framework would otherwise load a texture it never binds. With the
- *   entrance off, the static SVG sprite is what it was: the owner's on-device
+ *   entrance off, the static SVG sprite is what it was: the on-device
  *   A/B, and the entrance spec's baseline. The tokens are required rather
  *   than defaulted so a missing sheet cannot paint the marker in a colour the
  *   design system does not know. ONE boolean decides both halves of the
- *   exclusion — never a string key re-derived from an object (M4 milestone
- *   review, 2026-09-06).
+ *   exclusion, never a string key re-derived from an object.
  */
 export function hudLookOptions(config: HudDemoConfig): HudLookOptions {
   const accent = readCssToken("--accent");

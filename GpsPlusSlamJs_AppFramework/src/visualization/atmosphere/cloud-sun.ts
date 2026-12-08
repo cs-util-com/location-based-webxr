@@ -1,7 +1,7 @@
 /**
- * The sun through clouds (round-3 plan 2026-09-27-0532, stream D;
- * DEC-FB3-6): how the sun DISC and the light scattered FORWARD out of a
- * cloud look when a cloud is in front of the sun. CPU twins and their GLSL.
+ * The sun through clouds: how the sun DISC and the light scattered FORWARD out
+ * of a cloud look when a cloud is in front of the sun. CPU twins and their
+ * GLSL.
  *
  * - **The disc dims much faster than the sky behind the cloud.** The disc is
  *   ~15 000 times brighter than the sky around it, so dimming it only as much

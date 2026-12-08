@@ -1,7 +1,7 @@
 /**
  * The globe's detail shader and the Osm library's ENU frame use one ruler.
  *
- * WHY (globe city plan 2026-10-05-0040 §14, D-K7): the detail texture is
+ * WHY: the detail texture is
  * baked in the Osm library's `enuFrameAt` metres (`globe-detail-region.js`)
  * and sampled in the globe's shader with `GLOBE_DETAIL`'s copy of the same
  * numbers (the Globe package does not depend on the library). When the

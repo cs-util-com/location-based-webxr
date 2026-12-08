@@ -1,7 +1,5 @@
 /**
- * The stencil fill between the relief and the globe (round-6 plan
- * 2026-10-04-1050 G6-1; owner decision 2026-10-04 after the hole
- * measurement).
+ * The stencil fill between the relief and the globe.
  *
  * Why this test matters: zooming out and in fast dives, a carrier's own
  * tiles lag the camera, and the background showed through. The relief now

@@ -6,7 +6,7 @@ Pure target feed for the wayfinding HUD: maps the app's single anchor marker to 
 
 ## Public API
 
-- `hudTargetsFromMarker(marker: HudTargetMarker | null): WayfindingTarget[]` — `[]` when `marker` is null or `marker.visible` is false; otherwise `[{ id: "anchor", position: marker.getWorldPosition(new Vector3()) }]` (fresh literal per call; the constant id is the HUD's per-target state key, 2026-07-20 per-target config plan).
+- `hudTargetsFromMarker(marker: HudTargetMarker | null): WayfindingTarget[]` - `[]` when `marker` is null or `marker.visible` is false; otherwise `[{ id: "anchor", position: marker.getWorldPosition(new Vector3()) }]` (fresh literal per call; the constant id is the HUD's per-target state key).
 - `HudTargetMarker` — the structural slice needed (`visible` + `getWorldPosition`); matches both a real `THREE.Object3D` and the duck-typed e2e fake marker.
 
 ## Invariants & assumptions

@@ -1,7 +1,7 @@
 # terrain-sun.js: the relief lit by the globe's sun
 
 - Purpose: one light for the terrain lab's relief, the globe's own sun
-  (globe round-5 plan 2026-10-01-0945 §3.3 "One light first"), so the
+  ("one light first"), so the
   hand-over continuity metric, the colour approaches built on the globe
   imagery and the later cloud-shadow port share it.
 - Public API:
@@ -15,7 +15,7 @@
     implementation that the globe's surface reads too, so the
     relief and the globe's flat ground take the same fill at a low sun.
     `node --test` resolves the path with `test-route-loader.mjs`.
-  - `SKY_FILL` `{ floor, twilightDeg: 6 }` (DEC-GL5-11): the sky fill's
+  - `SKY_FILL` `{ floor, twilightDeg: 6 }`: the sky fill's
     declared parameters. `floor` (0-1, in units of open flat ground under
     a zenith sun) is the least sky level while the sun is up; the page's
     `sky` key overrides it. `twilightDeg` is the depth below the horizon
@@ -53,8 +53,8 @@
     (albedo / π x intensity x light), Neutral tone mapping, sRGB; the far
     field's `farColour` is its one implementation. Not modelled: the
     material's GGX specular (roughness 0.9; a small share on dark ground,
-    estimated 15-20 % of the diffuse for dark Alpine albedo by the review
-    2026-10-01-1650, not measured) and the atmosphere's veil.
+    estimated 15-20 % of the diffuse for dark Alpine albedo, not measured)
+    and the atmosphere's veil.
   - `SUN_GLSL`: the shader's copy, with `terrainSunVisibility(enu, heightM,
 toSun)` returning 1 (the cloud-shadow port's seat) and `skyLevel()`
     (the shared `skyLevelOf` from `SKY_LEVEL_GLSL`, its twilight baked from
@@ -70,7 +70,7 @@ toSun)` returning 1 (the cloud-shadow port's seat) and `skyLevel()`
     shadow share: the globe's dot(N, L) with no sky light, so the relief
     and the globe agree on flat ground at the hand-over, and the sky fill
     only redistributes light where the relief differs from flat.
-  - THE LOW-SUN SKY (DEC-GL5-11): below that sun the sky holds the floor,
+  - THE LOW-SUN SKY: below that sun the sky holds the floor,
     so a face the sun does not reach keeps (1 - shadow) x floor x svf
     instead of a share of the vanishing sin h (0.2 x sin 11° before, under
     one 8-bit level on dark ground). The change is declared and bounded:
@@ -97,11 +97,11 @@ toSun)` returning 1 (the cloud-shadow port's seat) and `skyLevel()`
     but never black: at shadow 0.8 it keeps the 0.2 sky share of its sky
     level, at a low sun the floor's. In the shader every direct term goes
     through `terrainSunVisibility`, the far field's flat-ground light
-    included (review 2026-10-01-1650 m4; a test reads the shader source for
+    included (a test reads the shader source for
     a bare sun height, allowed only in `skyLevel` and the relative shade's
     floor).
-  - THE FILL COUPLING, for the cloud-shadow port (review 2026-10-01-1650
-    m4): the sky level comes from the sun's height and the floor, not from
+  - THE FILL COUPLING, for the cloud-shadow port:
+    the sky level comes from the sun's height and the floor, not from
     the cloud cover, so under a FULL cloud shadow (visibility 0) only the
     `shadow` share goes: open flat ground keeps (1 - shadow) x its sky
     level, as if the sky above the cloud still lit it. Physically an

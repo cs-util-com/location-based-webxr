@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The clouds on their own shell (round-6 plan 2026-10-04-1050 G6-2,
- * DEC-G6-3/4), measured in the browser.
+ * The clouds on their own shell, measured in the browser.
  *
  * Why this file matters: the owner saw the relief turn into a black-and-white
  * relief under a passing cloud: the clouds were painted into the ground's
@@ -30,7 +29,7 @@ const TARGET = { latitude: 46.5, longitude: 9.0 };
 // uniform and faint there (measured at the landing: at most 2.7 levels, 0
 // of 96 points past 3). At 10 km the ground under the hidden shell read
 // 10.7 levels off the cloud-free ground (2 and 50 km: 0), not attributed
-// yet: filed in the r790 validation findings.
+// yet.
 const BASE =
   "spinMs=0&turnMs=0&time=2026-03-20T11:00:00Z&cloudDrift=0&relief=1&reliefHeights=synthetic&detail=0";
 /** The hold's altitude, km. */

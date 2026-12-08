@@ -196,7 +196,7 @@ function flag(argv, name) {
 }
 
 /**
- * Refuses a posting run with no history file (PR #338 review).
+ * Refuses a posting run with no history file.
  *
  * `readJson`'s `{}` fallback makes a missing `--history` indistinguishable
  * from "never posted anything": every `minIntervalMs` check takes the

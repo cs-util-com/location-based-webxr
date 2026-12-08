@@ -4,8 +4,7 @@
 
 The entry document of the landing app served at the **root** (`/`) of
 `gps.csutil.com`. It carries the entire chapter copy as **real DOM text**
-(SEO, accessibility, and the no-WebGL floor — the plan's "Content in DOM"
-decision), the per-palette CSS (five palettes, see `src/theme.ts`), and
+(SEO, accessibility, and the no-WebGL floor), the per-palette CSS (five palettes, see `src/theme.ts`), and
 the mount points for the 3D scroll story that `src/main.ts` boots behind
 the copy.
 
@@ -28,7 +27,7 @@ the copy.
   Verified against `GpsPlusSlamJs_MinimalExample/src/main.ts` and the
   framework's `GpsAnchorOptions` (see the HTML comment above the block
   for exact line refs). Since round-9 R9-5 it is a `<details
-  id="hero-snippet">` expander: ships COLLAPSED (phones keep their
+id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   fold, no-JS floor safe), `src/hero-snippet.ts` opens it at boot on
   desktop-class viewports (>720×500).
 - `<main id="story">` — seven `<section class="chapter" id="chapter-<id>">`
@@ -134,5 +133,4 @@ build is `vite build` at base `/` orchestrated by `scripts/build-site.mjs`.
   boot + chapter activation without console errors, canvas (or the
   no-WebGL floor), navigation, theme toggle persistence, reduced motion.
 - Fine-grained visual quality (composition per chapter, both themes on
-  real displays) remains the manual pass defined in the plan's
-  verification section.
+  real displays) remains a manual pass.

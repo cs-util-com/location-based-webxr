@@ -1,5 +1,5 @@
 /**
- * The material catalog's static index (W5 plan 2026-09-26-0549, M1): one
+ * The material catalog's static index: one
  * module per category, imported statically, because the deploy builder
  * follows only static imports.
  */
@@ -10,7 +10,7 @@ import { STANDARD_ENTRIES } from "./standard.js";
 
 /**
  * Grid order: the standard rows, the old white and gold ramp as the third
- * row (round-3 plan 2026-09-27-0532, DEC-FB3-1; its gold under the standard
+ * row (its gold under the standard
  * gold, so the near-duplicate reads column for column), then the classic
  * and toon row. Each run of 12 is one row (CATALOG_LAYOUT.perRow).
  */

@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The band's hand-over without holes (round-6 plan 2026-10-04-1050 G6-1,
- * DEC-G6-2), measured in the browser.
+ * The band's hand-over without holes,
+ * measured in the browser.
  *
  * Why this file matters: the owner saw the whole Earth turn blue at the
  * switch between the globe and the relief. The relief took pixels by
@@ -39,7 +39,7 @@ const FILLS_FRAME_KM = 2_100;
 
 /**
  * The zoom out and the return start parked at 150 km, the hold these checks
- * were written at, not at a landing's 2 km (city plan K4). Both cross the
+ * were written at, not at a landing's 2 km. Both cross the
  * band at 2,000 km within a wheel budget, and a wheel step scales the
  * altitude by a fixed factor, so from 2 km the budget ended at 15 km
  * (measured): the band was never reached.

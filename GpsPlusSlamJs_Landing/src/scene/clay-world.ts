@@ -26,8 +26,8 @@ import { buildUseCaseVignettes, VIGNETTES_NAME } from "./use-case-vignettes";
 
 /**
  * Procedural low-poly "clay world": the miniature landscape every chapter
- * plays in. All content is generated (no GLTF downloads — the plan's asset
- * budget) and DETERMINISTIC via a seeded LCG, so tests can pin structure
+ * plays in. All content is generated (no GLTF downloads, to keep the asset
+ * budget small) and DETERMINISTIC via a seeded LCG, so tests can pin structure
  * and two page loads look identical.
  *
  * The story timeline addresses parts of the world by the names in
@@ -555,7 +555,7 @@ function buildArContent(): Group {
     bar.castShadow = false;
     label.add(bar);
   });
-  // LEFT of the pin from the dive camera's view (round-2 feedback R12:
+  // LEFT of the pin from the dive camera's view (because
   // on the right it was off-screen on phones until it faded out).
   label.position.set(
     WORLD_ANCHORS.statue.x - 1.9,

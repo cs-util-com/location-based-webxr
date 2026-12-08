@@ -1,7 +1,5 @@
 /**
- * Keeping the relief's decoded heights past their tiles (owner decision
- * 2026-10-04, DEC-N1 in 2026-10-04-2023-globe-next-steps-and-framework-
- * release-plan.md).
+ * Keeping the relief's decoded heights past their tiles.
  *
  * Why this test matters: the owner zoomed out and back in and saw the
  * elevation load again. Leaving the band drains the relief's tiles, and the

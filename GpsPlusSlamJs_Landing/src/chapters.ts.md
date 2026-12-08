@@ -17,7 +17,7 @@ the story timeline's per-chapter staging.
 
 ## Invariants & assumptions
 
-- **Order is a product decision** (plan doc "Proposed chapter order"): the
+- **Order is a product decision**: the
   dive comes after the fusion proof so visitors understand WHAT is stable
   before seeing it first-person. Test-pinned.
 - Ids are unique; each has a matching `<section>` in `index.html`

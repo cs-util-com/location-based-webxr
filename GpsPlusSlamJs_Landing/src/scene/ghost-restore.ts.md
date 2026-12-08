@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The "make the invisible visible" message as a toy (catalog №3): clicking
-the castle vignette (via the §2 plumbing) briefly SOLIDIFIES the
+The "make the invisible visible" message as a toy: clicking
+the castle vignette (via `egg-picker.ts`) briefly SOLIDIFIES the
 translucent AR-blue ghost of the broken tower while dimming the ruin,
 holds ~1.5 s, then melts back.
 

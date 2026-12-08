@@ -1,10 +1,9 @@
 /**
- * The `?qrperf` tally of the motion detector's readings (QR near-frontal
- * pose plan §26, §30): the modes shown and their switches, the still
- * signals' distribution, the candidate runs that began while still, and a
- * log of each confirmed switch with the size state at that moment - what
- * the owner's phone repeat of tests A and E must answer. Fed by
- * `fused-tally.ts`. See motion-tally.ts.md.
+ * The `?qrperf` tally of the motion detector's readings: the modes shown
+ * and their switches, the still signals' distribution, the candidate runs
+ * that began while still, and a log of each confirmed switch with the
+ * size state at that moment - what the phone repeat of tests A and E
+ * must answer. Fed by `fused-tally.ts`. See motion-tally.ts.md.
  */
 
 import type { QrFusedPose } from "gps-plus-slam-app-framework/ar/qr";
@@ -70,7 +69,7 @@ export interface MotionTallySummary {
   candidateRuns: { moving: RunLengths; turning: RunLengths };
   /** The first LOG_CAP confirmed switches, and how many more there were. */
   switchLog: { log: MotionSwitch[]; dropped: number };
-  /** The still turn signal per code-size band (newest view's edge; plan §34 R2). */
+  /** The still turn signal per code-size band (newest view's edge). */
   stillTurnSignalByEdgePx: Banded<BandPercentiles>;
   /**
    * Readings while the mode was moving or turning: how many, how many had no

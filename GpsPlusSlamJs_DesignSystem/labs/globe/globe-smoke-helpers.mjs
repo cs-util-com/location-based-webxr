@@ -2,7 +2,7 @@
 /**
  * The globe lab's smoke helpers, shared by `globe.smoke.spec.mjs` and
  * `globe-sky.smoke.spec.mjs` (moved here unchanged from the first when the
- * second arrived, round-3 plan 2026-09-27-0532 §4 F). Not a spec: the
+ * second arrived). Not a spec: the
  * Playwright config matches `*.smoke.spec.mjs` only.
  */
 import { expect } from "@playwright/test";
@@ -24,7 +24,7 @@ import { OSM_TILES_BASE_URL } from "/osm-lib/source/osm-tiles-routes.js";
  */
 export function plainGlobe(hash) {
   const named = new URLSearchParams(hash);
-  // The city's warm-up at load (K0, the city plan 2026-10-05-0040) is on by
+  // The city's warm-up at load is on by
   // default; a smoke that does not name it keeps the old behaviour: no
   // city data before a press (most smokes use `at=` only for the view).
   const warm = named.has("cityWarm") ? "" : "cityWarm=0&";
@@ -124,15 +124,14 @@ export async function applyHash(page, hash) {
 }
 
 /**
- * The look before round 4 (plan 2026-09-28-2105 DEC-GL4-1 made the owner's
- * tuned values the defaults: sun 5, night lights 0.7, disc 1°, glow 0.95,
- * stars to 7.5 at gain 4, Milky Way 0.03; round 5 added stars to 8.5 and
- * navy space 0.1). Every pixel floor in the globe
+ * The look before the tuned values became the defaults (those are sun 5,
+ * night lights 0.7, disc 1°, glow 0.95, stars to 7.5 at gain 4, Milky Way
+ * 0.03, then stars to 8.5 and navy space 0.1). Every pixel floor in the globe
  * smokes was measured on this look, so a view that measures pixels pins it
  * rather than re-measuring against a brighter default.
  */
 const PRE_ROUND4_LOOK = {
-  // The plain globe: the relief is the default since F2a (DEC-GL5-15), and
+  // The plain globe: the relief is the default since F2a, and
   // these floors were measured without it.
   relief: "0",
   // No city data before a press (K0 warms it from load by default).
@@ -172,7 +171,7 @@ export function withPreRound4Look(hash) {
  * settles in a fixed number of FRAMES (about 176 at a 5 km hold), so the
  * time is frames x frame time, which is what moves: measured 2026-10-09,
  * 2.2 s a frame with the clouds read bilinearly and 2.5-2.7 s through the
- * B-spline (round-3 plan M1), so 222-227 s and 264-267 s after the press,
+ * B-spline, so 222-227 s and 264-267 s after the press,
  * where the waits had 90-180 s and r802's runs passed some of them with
  * seconds to spare. What the tests check comes after the settle; a frozen
  * page still fails, at this budget.
@@ -230,7 +229,7 @@ const isCityData = (url) =>
     url.pathname.startsWith("/elevation-tiles-prod/"));
 
 /**
- * Answers the pin's arrival prefetch (round-5 plan 2026-10-01-0945 §3.6)
+ * Answers the pin's arrival prefetch
  * here, so no smoke ever sends a request to the donated Overpass servers,
  * the project's tile host or the DEM hosts: the tile host with a 404
  * (`tileHostNotStored`), Overpass with an empty tile, a DEM tile with a few bytes,
@@ -299,8 +298,7 @@ const isOverpassHost = (url) =>
  * (the Globe package's `src/test-utils/synthetic-heights.ts`), so the city and the relief read
  * the same numbers. Returns the requests seen, `first` naming the host the
  * city's data was asked of first (`tileHost` or `overpass`). (Moved from
- * `globe-city.smoke.spec.mjs` when a second spec needed it, round-4 plan
- * 2026-10-11-0122.)
+ * `globe-city.smoke.spec.mjs` when a second spec needed it.)
  */
 export async function routeCityFixture(context, page, overpass) {
   const cors = {

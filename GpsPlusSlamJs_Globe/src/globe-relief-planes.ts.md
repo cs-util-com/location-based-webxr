@@ -1,7 +1,7 @@
 # globe-relief-planes.ts - the relief's part of the clip planes
 
 - Purpose: the clearance and peak the camera's clip planes take from the
-  drawn relief (F2 plan F2a, M4), moved out of the globe lab.
+  drawn relief, moved out of the globe lab.
 - Public API:
   - `RELIEF_PEAK_M` (8,850): the highest real peak.
   - `createReliefPlanes({ ellipsoid, group, camera, radiusM, sampleGround,

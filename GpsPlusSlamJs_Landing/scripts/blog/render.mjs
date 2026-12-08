@@ -3,7 +3,7 @@
  * render.mjs — turns parsed wiki posts into the static HTML served at
  * `gps.csutil.com/blog/`.
  *
- * These pages are the CANONICAL copies (plan decision D6). The syndicated
+ * These pages are the CANONICAL copies. The syndicated
  * copies on dev.to and the indexable GitHub wiki copy both point here, so the
  * head of every page — title, description, canonical link — is the load
  * bearing part of this module, not the styling.

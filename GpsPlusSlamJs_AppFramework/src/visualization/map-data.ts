@@ -6,9 +6,7 @@
  * - the 2D session-summary map (`createSummaryMap`).
  *
  * Before this builder existed the two maps were fed by separate code paths and
- * visibly diverged (see
- * the unified trajectory map user feedback,
- * Findings 1–2). `buildMapData` is a PURE function: both consumers call it —
+ * visibly diverged. `buildMapData` is a PURE function: both consumers call it:
  * the summary once from the final store state, the live/replay path on every
  * relevant store change — and render the same `MapData` through the shared
  * overlay-drawing module.
@@ -23,9 +21,7 @@
  * position). Reference points are a RECORDER concept and are deliberately NOT
  * modelled here — the recorder draws them via its own helper
  * (`ui/draw-ref-point-markers.ts`) so the framework stays ref-point-agnostic
- * and the dependency direction (recorder → framework) is preserved. See
- * the unified trajectory map phase3 plan
- * § Step 5.
+ * and the dependency direction (recorder → framework) is preserved.
  */
 
 import type { LatLong, Matrix4, Quaternion, Vector3 } from 'gps-plus-slam-js';
@@ -44,8 +40,7 @@ export interface MapData {
    * caller provided an explicit value, this is the latest FUSED pose
    * (GPS-converted tip of `fusedPath`), so the dot keeps moving indoors where
    * the raw fix freezes; the last raw GPS fix is only the pre-alignment
-   * fallback. See
-   * the recorder live map user dot fused pose user feedback.
+   * fallback.
    */
   userPosition: GpsCoord | null;
   /** Raw GPS samples (yellow polyline + per-event accuracy circles). */
@@ -57,9 +52,7 @@ export interface MapData {
   /**
    * Absolute view-direction bearing (degrees clockwise from true geographic
    * north, `[0, 360)`) for the user-position heading line, or null when
-   * undefined (no rotation/alignment yet, or camera near-vertical). See
-   * Finding 2 of
-   * the map rings transparency and view direction user feedback.
+   * undefined (no rotation/alignment yet, or camera near-vertical).
    *
    * Optional only so pre-existing direct `MapData` literals (e.g. the static
    * summary map, which is out of scope and draws no heading line) keep
@@ -126,10 +119,10 @@ export function buildMapData(input: MapDataInput): MapData {
     zeroRef: input.zeroRef ?? null,
   });
 
-  // Default userPosition chain (2026-07-06 fused-dot feedback): the blue dot
-  // sits on the tip of the fused polyline whenever an alignment exists —
-  // reuse the just-computed fusedPath, no second odometry→GPS conversion.
-  // Raw GPS is only the pre-alignment fallback (dot stays visible at startup).
+  // Default userPosition chain: the blue dot sits on the tip of the fused
+  // polyline whenever an alignment exists, reuse the just-computed fusedPath,
+  // no second odometry→GPS conversion. Raw GPS is only the pre-alignment
+  // fallback (dot stays visible at startup).
   const lastFused = fusedPath[fusedPath.length - 1];
   const lastRaw = rawGpsPath[rawGpsPath.length - 1];
   const userPosition =

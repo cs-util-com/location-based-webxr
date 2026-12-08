@@ -1,8 +1,7 @@
 /**
- * The first-person (eye-height) camera mode's rules (tour editor plan
- * 2026-10-17-1816 §13, "Camera at eye height"; G0 spikes Q3): frame time
- * was not the blocker at eye height (p95 at most 3.4 ms on a desktop); the
- * globe's camera rules were. This mode has its own:
+ * The first-person (eye-height) camera mode's rules: frame time was not
+ * the blocker at eye height (p95 at most 3.4 ms on a desktop); the globe's
+ * camera rules were. This mode has its own:
  *
  * - a clearance of an eye height over the drawn ground, not the flight's
  *   100 m (`GLOBE_FLIGHT.clearanceM`, which lifts the lab's camera every

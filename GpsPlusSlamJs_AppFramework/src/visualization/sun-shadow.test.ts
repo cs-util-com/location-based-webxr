@@ -1,6 +1,5 @@
 /**
- * Tests for the sun shadow's three.js half (AR sun shadow plan
- * 2026-09-23-2343, M2), without a GPU.
+ * Tests for the sun shadow's three.js half, without a GPU.
  *
  * Why this file matters: the phone's cost lives in WHEN the shadow map is
  * re-rendered. `autoUpdate` must stay off and `needsUpdate` must be set only

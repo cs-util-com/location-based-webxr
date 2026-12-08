@@ -1,5 +1,5 @@
 /**
- * The `?qrperf` size bands (plan §34 R2).
+ * The `?qrperf` size bands.
  *
  * Why these tests matter: every pixel threshold in the QR pipeline is
  * absolute, and the next field round must show how the pixel signals grow

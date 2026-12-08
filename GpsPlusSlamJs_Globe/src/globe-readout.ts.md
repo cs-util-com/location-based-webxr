@@ -1,11 +1,10 @@
 # globe-readout.ts - the globe's distance readout
 
-- Purpose: round-4 plan 2026-09-28-2105 DEC-GL4-5. The owner asked to see
-  the current distance in the globe's bottom text, so he can name the
-  altitudes where the flight's cloud fade should start. This module turns
-  the lab's numbers (the camera's altitude above the WGS84 ellipsoid, and
-  during the pin's dive the camera's distance to the target's surface
-  point) into one line, and throttles how often the lab writes it.
+- Purpose: the current distance in the globe's bottom text, so a tester can name
+  the altitudes where the flight's cloud fade should start. This module turns the
+  lab's numbers (the camera's altitude above the WGS84 ellipsoid, and during the
+  pin's dive the camera's distance to the target's surface point) into one line,
+  and throttles how often the lab writes it.
 - Public API:
   - `GLOBE_READOUT.intervalMs` (250): the shortest time between two writes.
   - `formatDistance(metres)` -> text: whole km from 100 km ("20,180 km",
@@ -22,10 +21,9 @@
     "Altitude 1,234 km"; below `groundBelowM` with the ground under the
     camera known (`groundM`, m above the ellipsoid; null or absent: not
     named; the sea drawn at 0, as the clearance takes it) " · 150 m above
-    ground" (round-4 plan 2026-10-11-0122 DEC-R4-1:
-    the owner read the r812 altitude as the height above the roofs, which
-    it was not); then " · 1,300 km to the target" when `targetDistanceM`
-    is not null. A camera under the drawn ground reads "0 m above ground".
+    ground" (an altitude alone reads like the height above the roofs, which
+    it is not); then " · 1,300 km to the target" when `targetDistanceM` is
+    not null. A camera under the drawn ground reads "0 m above ground".
   - `GLOBE_READOUT.landedWaitMs` (8,000) and `landedLineText({ aboveGroundM,
 altitudeM, waitedMs })`: the continuous flight's landed line,
     "Arrived, 158 m above the ground." from the camera's height above the

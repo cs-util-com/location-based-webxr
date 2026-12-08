@@ -1,10 +1,9 @@
 /**
- * Property tests for the speed dust (round-3 plan 2026-10-08-2345 D1).
- * Why this file matters: its promises hold for ANY walk of the camera
- * (stops, reversals, jumps) and any frame rate, which fixed cases cannot
- * cover: the field never clumps, a steady motion reads the same speed at
- * any rate, and the drift over a second is the same at any rate up to the
- * per-frame cap.
+ * Property tests for the speed dust. Why this file matters: its promises
+ * hold for ANY walk of the camera (stops, reversals, jumps) and any frame
+ * rate, which fixed cases cannot cover: the field never clumps, a steady
+ * motion reads the same speed at any rate, and the drift over a second is
+ * the same at any rate up to the per-frame cap.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

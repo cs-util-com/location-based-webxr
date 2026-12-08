@@ -1,7 +1,6 @@
 // @ts-check
 /**
- * The globe lab's imagery depth, sky and time (round-2 plan 2026-09-26-2055
- * M3 c-f, round-3 plan 2026-09-27-0532 §4 F): level 4 of the imagery, the
+ * The globe lab's imagery depth, sky and time: level 4 of the imagery, the
  * clock the lab owns, the cloud drift it drives, the background pass with
  * the sun disc and the procedural stars, and the device line.
  *
@@ -12,7 +11,7 @@
  * Earth, which a far plane or a depth test would otherwise clip or hide
  * silently: only pixels can show it is where the sun says, and not over the
  * Earth. Kept out of `globe.smoke.spec.mjs` so the globe's streams merge in
- * small pieces (round-3 plan §4).
+ * small pieces.
  */
 import { expect, test } from "@playwright/test";
 
@@ -45,7 +44,7 @@ async function bootLab(page, hash) {
   return errors;
 }
 
-// WHY (round-2 plan 2026-09-26-2055 DEC-FB2-4): level 4 of the Blue Marble
+// WHY: level 4 of the Blue Marble
 // pyramid is committed for closer views. It must be served, requested and
 // loaded where a level-3 texel is too coarse for the error target, without
 // a tile error. (Whether a level-4 tile is DRAWN is not asserted: at 0.25
@@ -96,7 +95,7 @@ const twoFrames = (page) =>
       ),
   );
 
-// WHY (round-3 plan §4 F, §8 finding 17): the dive's hand-over will pass
+// WHY: the dive's hand-over will pass
 // "the globe's time" on, and every probe in the globe smokes pins `time=`.
 // A pinned clock must therefore stand still across frames (a clock that crept
 // would move the sun under a probe), a typed offset must read as the same
@@ -144,7 +143,7 @@ test("the lab's clock: pinned stands still, timeScale runs it", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (stream F review, finding 1): a fast clock must not strobe the
+// WHY: a fast clock must not strobe the
 // clouds. The drift per real second, measured over half a second of the
 // page's own clock: at 600x it must be the 1x rate (0.5 °/s); it was
 // 300 °/s. No settle: this reads the page's state.
@@ -161,7 +160,7 @@ test("at 600x the clouds drift at the real-time rate", async ({ page }) => {
     let d = (b.cloudLonOffsetRad - a.cloudLonOffsetRad) % turn;
     if (d > Math.PI) d -= turn;
     if (d < -Math.PI) d += turn;
-    // The rate at the camera's altitude (round-5 plan §9): far out here.
+    // The rate at the camera's altitude: far out here.
     return { degPerS: (d * 180) / Math.PI / seconds, drift: b.cloudDriftNow };
   });
   console.log(
@@ -171,7 +170,7 @@ test("at 600x the clouds drift at the real-time rate", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-// WHY (round-5 plan 2026-10-12-0612 §9, DEC-R5-3; the owner on r826): one
+// WHY: one
 // drift rate read too slow while the whole Earth was in view and far too
 // fast near the clouds. The page must take the rate for the camera's
 // altitude (the far rate above 20,000 km, proportional below), and the
@@ -217,7 +216,7 @@ test("the clouds drift slower the nearer the camera is to the ground", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (stream F review, finding 12): the hour label must follow a running
+// WHY: the hour label must follow a running
 // clock (it stood at the pin's hour) and say the speed it runs at.
 test("the hour label follows a running clock and names its speed", async ({
   page,
@@ -235,7 +234,7 @@ test("the hour label follows a running clock and names its speed", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (stream F review, finding 6): a speed change from the plate must
+// WHY: a speed change from the plate must
 // carry on from the current instant; it rewound to the old pin.
 test("a speed change from the plate carries on from the current instant", async ({
   page,
@@ -267,15 +266,15 @@ const angleBetween = (a, b) => {
   return Math.min(d, 2 * Math.PI - d);
 };
 
-// WHY (round-2 plan 2026-09-26-2055 M3f): the clouds are a layer of their
+// WHY: the clouds are a layer of their
 // own, so they drift over the ground with the globe's clock. The offset must
 // be a function of the instant (a pinned link shows the same clouds on every
 // load; two pinned times a known distance apart), and it must reach the
 // pixels: with the drift on, the same view at the same instant shows the
 // clouds elsewhere, and with the clouds off it cannot (the control that
 // proves the difference is the clouds, not anything else).
-// Since round 5 (plan 2026-10-12-0612, C1) the drift runs in real time while
-// the hour is held, and since its §9 it is summed per frame: a new hour
+// The drift runs in real time while
+// the hour is held, and it is summed per frame: a new hour
 // seeds the offset at rate x the instant, and from there it moves by at
 // most the far rate x the real time since. So each reading is bounded by
 // the window around its hash change (the exact equality this test asserted
@@ -374,7 +373,7 @@ const BESIDE = { lat: 0, lng: -148.14 };
 const BEHIND = { lat: 0, lng: -178.14 };
 const at = ({ lat, lng }) => `at=${lat},${lng}&spinMs=0&turnMs=0&${NOON}`;
 
-// WHY (round-2 plan M3e): the sun is a disc with a soft glow, drawn where the
+// WHY: the sun is a disc with a soft glow, drawn where the
 // sun direction says, in a background pass. Where: the brightest pixels near
 // the projected sun direction must be centred on it (a mirrored or unsynced
 // sky camera puts them elsewhere), white (tone mapping of the disc), black
@@ -451,7 +450,7 @@ test("the sun is a disc with a soft glow, where the sun is", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (round-2 plan M3d/e): the sky is drawn FIRST and without depth, so the
+// WHY: the sky is drawn FIRST and without depth, so the
 // Earth must cover it: with the sun straight behind the Earth, the Earth's
 // pixels are the same with the sky pass on and off. A sky drawn after the
 // Earth, or one that wrote depth, would put a white disc on the night side.
@@ -479,7 +478,7 @@ test("the Earth covers the sky: the sun behind it does not show through", async 
   expect(errors).toEqual([]);
 });
 
-// WHY (round-2 plan M3d, owner decision on Q2: procedural stars): the stars
+// WHY (procedural stars): the stars
 // fill space behind the Earth and the Earth covers them. In the view with
 // the sun behind the Earth (no glow in space), the Milky Way off: with the
 // stars on, pixels brighter than the threshold appear OUTSIDE the Earth's
@@ -525,13 +524,13 @@ test("procedural stars shine in space, and never over the Earth", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (round-2 plan M3d): the stars turn with Greenwich sidereal time, and
+// WHY: the stars turn with Greenwich sidereal time, and
 // the sun is placed by the framework's solar position; both must share one
 // frame, or the stars would wheel against the sun. At the March equinox
 // the sun's right ascension is 0h, and at the June solstice 6h (90°): the
 // sun's ECEF longitude plus the sidereal angle must give exactly that.
 // Two instants, so a flipped sign cannot pass both. And through what is
-// RENDERED (stream F review, finding 5): the sun's celestial direction at
+// RENDERED: the sun's celestial direction at
 // those instants, turned by the rotation the sky pass draws the stars with,
 // must land on the direction the sky pass draws the sun in.
 test("the star frame and the sun agree: right ascension 0h at the equinox, 6h at the solstice", async ({
@@ -582,7 +581,7 @@ test("the star frame and the sun agree: right ascension 0h at the equinox, 6h at
   expect(errors).toEqual([]);
 });
 
-// WHY (stream F review, finding 2): the faintest-star limit must reach the
+// WHY: the faintest-star limit must reach the
 // pixels. Stars past it used a point size of 0, which WebGL leaves undefined
 // and ANGLE draws as one pixel, so the limit hid nothing. In space beside
 // the Earth, with the Milky Way off, the light from the stars must fall as
@@ -623,7 +622,7 @@ test("the faintest-star limit reaches the pixels", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-// WHY (stream F review, finding 3): Neutral tone mapping squares values
+// WHY: Neutral tone mapping squares values
 // under 0.08, which crushed the faint band to nothing. The Milky Way must
 // show: beside the Earth, looking 30° past the galactic centre, the pixels
 // around the centre's projected point are brighter with the band on than
@@ -684,7 +683,7 @@ test("the Milky Way is visible towards the galactic centre", async ({
   expect(errors).toEqual([]);
 });
 
-// WHY (terrain plan 2026-09-27-0605 §7): the terrain dive needs float
+// WHY: the terrain dive needs float
 // textures filtered linearly, which not every phone offers. The lab states
 // it in a line the owner can read on his phone before that work starts.
 test("the device line says whether float textures filter linearly", async ({

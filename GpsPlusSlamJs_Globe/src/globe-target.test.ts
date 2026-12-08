@@ -103,7 +103,7 @@ describe("chooseGlobeTarget", () => {
     }
   });
 
-  it("is OsmDemo's opening frame by default (owner decision, plan §9)", () => {
+  it("is OsmDemo's opening frame by default", () => {
     expect(GLOBE_FALLBACK_TARGET).toEqual({ lat: 40.7677, lng: -73.9807 });
   });
 

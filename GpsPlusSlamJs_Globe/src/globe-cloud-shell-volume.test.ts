@@ -3,11 +3,10 @@
  * "almost gone between about 700 and 30 km" and asked for volumetric clouds
  * in layers, coarse from about 700 km, finer from about 200 km, today's
  * slab from about 30 km, handing over as smoothly as today's volume fades
- * in (round-4 plan 2026-10-11-0122, DEC-R4-5). The plan's §6 item 8
- * reconciles that with DEC-R3-6 (one ground-anchored field, never two
- * fields stacked): ONE spherical pass whose parameters move with the
- * altitude, so the "layers" are its parameter sets along the descent. What
- * must never happen, and what these tests hold:
+ * in, with one ground-anchored field, never two fields stacked: ONE
+ * spherical pass whose parameters move with the altitude, so the "layers"
+ * are its parameter sets along the descent. What must never happen, and
+ * what these tests hold:
  *
  * - **A jump between layers**: the law's parameters are continuous in the
  *   altitude and reach each station's set exactly (a mutant that steps
@@ -378,13 +377,13 @@ describe("cloudShellAsin", () => {
   });
 });
 
-// WHY (R4d milestone review, finding 1, 2026-10-12): the shell and the slab
-// were mixed by one weight for the whole screen (the shell 1 - s, the slab
-// s), but the slab exists only within its disc (80 km, cleared from 56 km):
-// at the owner's oblique pose from 15 to 40 km every cloud beyond the disc
-// was drawn at 1 - s and gone at 15 km. Per pixel, the shell gives up only
-// what the slab draws there (round 5: by the slab's own alpha against the
-// shell's, since a disc mask missed the slab's faster fade in its ring).
+// WHY: the shell and the slab were mixed by one weight for the whole screen
+// (the shell 1 - s, the slab s), but the slab exists only within its disc
+// (80 km, cleared from 56 km): at an oblique pose from 15 to 40 km every
+// cloud beyond the disc was drawn at 1 - s and gone at 15 km. Per pixel,
+// the shell gives up only what the slab draws there (round 5: by the slab's
+// own alpha against the shell's, since a disc mask missed the slab's faster
+// fade in its ring).
 describe("cloudShellPixelWeight", () => {
   // Far from the slab's disc, or in a clear patch, the slab draws nothing:
   // the shell keeps its whole weight whatever the slab's share.
@@ -476,13 +475,12 @@ describe("cloudShellPixelWeight", () => {
   });
 });
 
-// WHY (R4d milestone review, findings 9 and 11, 2026-10-12): the law's
-// bottom station (the slab's own set) was fixed at 30 km while the slab's
-// ceiling is a knob (10-100 km, 40 by default), so between the ceiling and
-// 30 km the shell mixed with the slab while still mid-law (two fields, its
-// aerial and thickness off the slab's), and with the ceiling near 100 km
-// the patterns dissolved into each other; and a top at the ceiling (both
-// knobs in range) threw in every frame.
+// WHY: the law's bottom station (the slab's own set) was fixed at 30 km
+// while the slab's ceiling is a knob (10-100 km, 40 by default), so
+// between the ceiling and 30 km the shell mixed with the slab while still
+// mid-law (two fields, its aerial and thickness off the slab's), and with
+// the ceiling near 100 km the patterns dissolved into each other; and a
+// top at the ceiling (both knobs in range) threw in every frame.
 describe("cloudShellStationsFor", () => {
   const knobs = {
     topKm: 700,
@@ -564,13 +562,13 @@ describe("cloudShellStationsFor", () => {
   });
 });
 
-// WHY (round-5 plan 2026-10-12-0612 C2; the owner on r822): the clouds
-// morphing into each other on the way down was "cool", "realistic", "a
-// feature", but between about 300 and 150 km "nothing moves": the station
-// law's smoothstep has no slope at its stations. The noise now runs down a
-// cascade of fixed-scale, decorrelated fields, two at a time, with weights
-// cos and sin of the progress: the squares sum to 1 (no opacity dip) and
-// the morph's speed is the same at every altitude (no static stretch).
+// WHY: the clouds morphing into each other on the way down was "cool",
+// "realistic", "a feature", but between about 300 and 150 km "nothing
+// moves": the station law's smoothstep has no slope at its stations. The
+// noise now runs down a cascade of fixed-scale, decorrelated fields, two
+// at a time, with weights cos and sin of the progress: the squares sum to
+// 1 (no opacity dip) and the morph's speed is the same at every altitude
+// (no static stretch).
 describe("cloudShellNoiseCascade", () => {
   const cascade = { topKm: 1_050, bottomKm: 40, fields: 3, topScale: 4 };
 
@@ -683,14 +681,13 @@ describe("cloudShellNoiseCascade", () => {
 });
 
 describe("cloudShellShadowStrengths", () => {
-  // WHY (the cloud-shadows plan 2026-10-13-1951, M2 and M1; the owner,
-  // 2026-10-14: shadows at every height). The shell draws its own shadow,
-  // so the blurry map shadow steps back where the shell draws (never both),
-  // and it keeps its strength all the way down: at its bottom station its
-  // field and deck are the slab's own, so it lies under the low clouds too
-  // (it faded with the slab's share before, and the ground below 10 km lost
-  // its shadows: 0 darkened points at 10 and 5 km, measured). Off (strength
-  // 0) nothing changes.
+  // WHY: shadows at every height. The shell draws its own shadow, so the
+  // blurry map shadow steps back where the shell draws (never both), and it
+  // keeps its strength all the way down: at its bottom station its field
+  // and deck are the slab's own, so it lies under the low clouds too (it
+  // faded with the slab's share before, and the ground below 10 km lost its
+  // shadows: 0 darkened points at 10 and 5 km, measured). Off (strength 0)
+  // nothing changes.
   it("replaces the map shadow where the shell draws and keeps its strength to the ground", () => {
     const off = cloudShellShadowStrengths({ strength: 0, shellIn: 1 });
     expect(off).toEqual({ shell: 0, mapFactor: 1 });
@@ -716,8 +713,8 @@ describe("cloudShellShadowStrengths", () => {
 });
 
 describe("CLOUD_HIGH_LAYER", () => {
-  // WHY (round-5 plan §11, DEC-R5-6, the owner's A): a thin, wispy, coarse
-  // layer well above the clouds, so clouds sit over clouds at every height.
+  // WHY: a thin, wispy, coarse layer well above the clouds, so clouds sit
+  // over clouds at every height.
   it("sits well above the deck, coarse, wispy and thinner than the map", () => {
     expect(CLOUD_HIGH_LAYER.altitudeKm).toBe(9);
     expect(CLOUD_HIGH_LAYER.cellScale).toBe(6);

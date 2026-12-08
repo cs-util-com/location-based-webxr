@@ -18,8 +18,8 @@ body {
 }
 
 /*
- * THE PLATE NEVER SCROLLS; ITS BODY DOES (programme plan 2026-09-26-0539,
- * W1 M2). A scrolling plate carried the design-system stripe away with its
+ * THE PLATE NEVER SCROLLS; ITS BODY DOES.
+ * A scrolling plate carried the design-system stripe away with its
  * content, and on a phone the plate covered the scene, so it collapses from
  * its header and per section (panel.js).
  */
@@ -105,7 +105,7 @@ body {
   display: none;
 }
 
-/* The material catalog's labels (W5 plan 2026-09-26-0549, M1): an overlay
+/* The material catalog's labels: an overlay
    right after the canvas, so the panel (a later sibling) stays above it. */
 .lookdev-catalog-labels {
   position: fixed;
@@ -123,8 +123,8 @@ body {
   white-space: nowrap;
 }
 
-/* The ambient occlusion switch's tier note (round-3 plan 2026-09-27-0532,
-   stream C): shown on the phone tier only; `hidden` must beat the flex. */
+/* The ambient occlusion switch's tier note: shown on the phone tier only;
+   `hidden` must beat the flex. */
 .lookdev-ao-tier[hidden] {
   display: none;
 }

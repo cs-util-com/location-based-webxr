@@ -1,6 +1,6 @@
 /**
- * Getting the frame-hitch recorder's export off a phone (globe zoom
- * frame-hitch plan 2026-10-03-2017 §4.1, DEC-PERF-1): Copy (the clipboard,
+ * Getting the frame-hitch recorder's export off a phone:
+ * Copy (the clipboard,
  * from the button's tap), Download (a .json file), and a selectable box as
  * the last resort when either refuses. The browser parts are injected, so
  * it runs under `node --test`.

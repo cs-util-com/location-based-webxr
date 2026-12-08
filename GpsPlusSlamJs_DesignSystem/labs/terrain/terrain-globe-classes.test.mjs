@@ -1,6 +1,5 @@
 /**
- * Tests for the terrain lab's style `globe-classes` (C2; globe round-5 plan
- * 2026-10-01-0945 §3.3).
+ * Tests for the terrain lab's style `globe-classes` (C2).
  *
  * Why this file matters: C2's whole claim is that the imagery decides HOW
  * MUCH of each class an imagery pixel holds and the relief decides WHERE

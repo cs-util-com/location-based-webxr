@@ -9,8 +9,8 @@ import {
 import { clayMesh, namedGroup } from "./palette";
 
 /**
- * Hidden bird egg (catalog №10): a small low-poly songbird perched
- * somewhere in the world; clicking it (via the §2 plumbing) opens the
+ * Hidden bird egg: a small low-poly songbird perched
+ * somewhere in the world; clicking it (via `egg-picker.ts`) opens the
  * cs-util X profile in a new tab.
  *
  * NON-blue on purpose — blue stays reserved for AR/tech content per the

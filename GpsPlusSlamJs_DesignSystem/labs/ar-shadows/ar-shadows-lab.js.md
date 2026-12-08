@@ -67,6 +67,6 @@ fallback, mutation, showRoom })`: rebuilds the occluder and the rig.
 - Tests: `3d/pages.fast.spec.mjs` (stage `test:e2e`) opens the lab and
   checks that it draws. The measurements were in
   `ar-shadows.smoke.spec.mjs` (removed; in git history; restore it before a
-  change to the shadows): claims A1-A10 of the plan's M2, swept over margins
+  change to the shadows): claims A1-A10, swept over margins
   2-8 texels, suns 20-80 degrees and maps R 5/10 m × N 512-2048. Measured
   2026-09-26: zero violations at 2 texels everywhere; the spec asserted at 3.

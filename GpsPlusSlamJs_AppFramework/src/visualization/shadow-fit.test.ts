@@ -2,10 +2,10 @@
  * Unit tests for the shadow fit's examples and its input validation.
  *
  * Why this file matters: these helpers sit between the orbit camera and the
- * shadow camera, so a NaN that slipped through would freeze the cached map
- * or place the light at infinity without any error; every bad input must
- * throw instead. The worked examples pin the plan's numbers (a step table,
- * a ramp, a fade far plane) so a changed default is a visible diff.
+ * shadow camera, so a NaN that slipped through would freeze the cached map or
+ * place the light at infinity without any error; every bad input must throw
+ * instead. The worked examples pin the design numbers (a step table, a ramp, a
+ * fade far plane) so a changed default is a visible diff.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';

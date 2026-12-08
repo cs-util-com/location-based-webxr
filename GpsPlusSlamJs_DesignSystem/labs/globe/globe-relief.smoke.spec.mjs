@@ -1,14 +1,14 @@
 // @ts-check
 /**
- * The relief in the flight (round-5 plan 2026-10-01-0945 §3.5, F1;
- * DEC-GL5-9): with `relief=1` the library's terrain tiles are the surface,
+ * The relief in the flight:
+ * with `relief=1` the library's terrain tiles are the surface,
  * exaggerated by altitude, and a landing holds the oblique view.
  *
  * Why this file matters: this is what a viewer sees on the way in. The
  * camera held over the target (the lab's park, as a landing there leaves
  * it) must look at it with the pitch law's depression, the relief drawn and exaggerated as the law says
- * for that altitude, and the ground filling the frame to its top edge
- * (round-5 §3.5's metric); the pitch is swept over the plan's 30-60
+ * for that altitude, and the ground filling the frame to its top edge;
+ * the pitch is swept over 30-60
  * degrees. Heights are synthetic (generated in the page): nothing leaves
  * 127.0.0.1 (the city data is routed by the helper).
  *
@@ -23,8 +23,8 @@ import { RELIEF_SETTLE_MS, bootGlobe } from "./globe-smoke-helpers.mjs";
 
 const TARGET = { latitude: 46.5, longitude: 9.0 };
 // `reliefNear=3`: these tests are about the exaggerated relief (its law, the
-// band, the clearance over a ridge drawn three times as high). Since the
-// owner's D-K1 (city plan 2026-10-05-0040 §11) the default is true heights,
+// band, the clearance over a ridge drawn three times as high). The
+// default is true heights,
 // E 1, at which they would pass while testing nothing; the default's own
 // test is the last one in this file.
 const BASE =
@@ -117,7 +117,7 @@ async function parkAndSettle(page, hash, km, { globe = false } = {}) {
   return errors;
 }
 
-// WHY (§3.5, F1): the oblique approach holds at 150 km looking at the
+// WHY: the oblique approach holds at 150 km looking at the
 // target 45 degrees down, with the relief at the law's exaggeration for
 // that altitude, and ground filling the frame's top edge.
 test("the hold over the target is oblique, with the relief exaggerated by altitude", async ({
@@ -145,7 +145,7 @@ test("the hold over the target is oblique, with the relief exaggerated by altitu
   expect(Math.max(...top.slice(0, 3))).toBeGreaterThan(10);
 });
 
-// WHY (§3.5): the low pitch is swept over the plan's 30-60 degrees; at
+// WHY: the low pitch is swept over 30-60 degrees; at
 // each the hold looks at the target with that depression, and at 150 km
 // the ground still reaches the top edge (the horizon's dip there is 12.3
 // degrees; with fovY 50 the top ray is pitch - 25 below the horizontal).
@@ -297,9 +297,9 @@ async function settleBoth(page, label) {
   }
 }
 
-// WHY (one-scene plan §3.2 and §6; F1): above the band the globe's own
+// WHY: above the band the globe's own
 // surface draws, below it the relief's tiles, and between them a dithered
-// cross-fade. What this check measures (review 2026-10-03-1835 major 3):
+// cross-fade. What this check measures:
 // at a FIXED view, a 0.1 step of the share moves a tenth of the pixels
 // from one carrier to the other, so the step is a tenth of the two
 // carriers' distance (the full swap) by construction. It bounds that
@@ -392,7 +392,7 @@ test("the band's cross-fade between the globe and the relief is continuous, and 
   for (const max of worst) expect(max).toBeLessThanOrEqual(STEP);
 });
 
-// WHY (one-scene plan §3.4; review 2026-10-03-1835 major 1): the clearance
+// WHY: the clearance
 // once came from a single ray at the pin press, from orbit, where no relief
 // was loaded, so it was 0. Now every frame the camera is kept above the
 // drawn ground under it by the clearance. Held at 5 km across a ridge of
@@ -444,7 +444,7 @@ for (const [label, lat] of [
   });
 }
 
-// WHY (review 2026-10-03-1835 major 3): the dither is a screen pattern, so
+// WHY: the dither is a screen pattern, so
 // a moving camera slides the ground under it and the fade could shimmer.
 // The camera is parked at 31 heights through the band (about three real
 // frames of a descent apart), over the same loaded tiles (frozen), three
@@ -501,7 +501,7 @@ test("the band's fade does not shimmer under a moving camera", async ({
   expect(excess).toBeLessThanOrEqual(MARGIN);
 });
 
-// WHY (review 2026-10-03-1835 major 4): "outside the band the other carrier
+// WHY: "outside the band the other carrier
 // fetches nothing" was true by construction and unmeasured, and the
 // globe's 64 MB cache stayed resident down to the hold. On a phone's
 // viewport (390 x 844 at DPR 2): above the band the relief has fetched
@@ -510,7 +510,7 @@ test("the band's fade does not shimmer under a moving camera", async ({
 // two caches together stay under 72 MiB there (the relief's own 64 MB
 // budget plus an eighth), reported at x0.5 and x2. Since round 6 the
 // drain keeps the globe's coarsest tiles on purpose: they are the stencil
-// fill behind the relief (plan 2026-10-04-1050 G6-1). Kept: more than
+// fill behind the relief. Kept: more than
 // nothing (the fill needs them) and at most 8 MiB, the same eighth of the
 // globe's 64 MB budget (4.0 MiB measured on 2026-10-05). The relief's
 // device class is pinned to the phone: read from the input, a headless
@@ -553,8 +553,8 @@ test("outside the band the other carrier fetches nothing and holds no memory, on
     return { requests: s.tileRequestsByLevel, at: performance.now() };
   });
   await page.waitForFunction((at) => performance.now() - at > 5_000, t0.at);
-  // The release spreads its disposals over frames (bandDrainTiles, perf
-  // plan 2026-10-03-2017 H4): read once the globe's drain has finished.
+  // The release spreads its disposals over frames (bandDrainTiles): read
+  // once the globe's drain has finished.
   await page.waitForFunction(
     () => window.__globeLab.state().relief.lastRelease.globe?.drainedAt != null,
     null,
@@ -578,7 +578,7 @@ test("outside the band the other carrier fetches nothing and holds no memory, on
   await context.close();
 });
 
-// WHY (review 2026-10-03-1835 minor 9): the detail test proved the wiring
+// WHY: the detail test proved the wiring
 // (the frame changes); this proves the PLACE. A planted grid brightens the
 // ground east of the target by 1.6 and leaves the west alone; from the
 // hold, looking north, east is the frame's right. The right of the frame
@@ -630,7 +630,7 @@ test("a planted detail grid lands where it is placed: east of the target brighte
   expect(drift).toBeLessThanOrEqual(0.5);
 });
 
-// WHY (frame-hitch review 2026-10-03-2017 H4): releasing a carrier's cache
+// WHY: releasing a carrier's cache
 // at the very frame it leaves the band made a zoom that wobbles over an
 // edge unload, reload and recompile again and again. A carrier is released
 // only after it has stayed out of the band for `bandReleaseMs`. Five quick
@@ -640,7 +640,7 @@ test("a planted detail grid lands where it is placed: east of the target brighte
 // 2, 5 and 10 s. Timed from the test, the release came a constant 2.6-2.8 s
 // after the hold, for every hold: the test's own latency (the hash, the
 // polling, frames of about 0.5 s under SwiftShader) and the release's
-// dispose burst, which is logged here for the frame-hitch plan (H4).
+// dispose burst, which is logged here.
 test("a carrier's cache is released only after it stays out of the band", async ({
   page,
 }) => {
@@ -715,7 +715,7 @@ test("a carrier's cache is released only after it stays out of the band", async 
   }
 });
 
-// WHY (owner, 2026-10-06, city plan §11 D-K1): true heights everywhere by
+// WHY: true heights everywhere by
 // default, so the city's buildings can stand on the relief as drawn. A link
 // without `reliefNear` lands with the relief at E 1, its drawn ground the
 // synthetic heights themselves (the crest's 1.6-2.2 km, not 4.8-6.6 km).

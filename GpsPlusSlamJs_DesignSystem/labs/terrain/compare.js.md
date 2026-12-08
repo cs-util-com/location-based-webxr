@@ -1,7 +1,7 @@
 # compare.js: the terrain colour comparison page
 
-- Purpose: judge the relief colour approaches end to end (globe round-5
-  plan 2026-10-01-0945 §3.3): ONE terrain lab in a frame
+- Purpose: judge the relief colour approaches end to end:
+  ONE terrain lab in a frame
   (`compare.html`), driven through its test hooks along its fly-in onto the
   Alps (`flyInPoseAtAltitude`), captured at 300, 100, 30 and 10 km at a
   day and a low sun, one row per approach (`COMPARE_VARIANTS`). Style C
@@ -11,8 +11,7 @@
   and `window.__terrainCompare = { done, error, rows, buffer, pixelRatio }`),
   never asserting:
   - the colour difference (CIE76) at the hand-over altitude (150 km, the
-    fly-in's pose there) to the globe's pixel, two ways (review
-    2026-10-01-1650 M2):
+    fly-in's pose there) to the globe's pixel, two ways:
     - `point`: each ground point of a 21 x 21 grid 4 km apart, its rendered
       pixel against the bilinear imagery there under the sun. Relief
       shading counts as colour error here, although the globe at that

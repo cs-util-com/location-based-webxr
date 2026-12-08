@@ -6,7 +6,7 @@
  * When the device cannot run `immersive-ar` (round-8 Z6 detection) AND
  * the viewport is desktop-class, the CTA's `#qr-handoff` container gains
  * a client-generated QR code of the LIVE URL. Runtime generation is
- * deliberate (v2 doc §3.3): the QR encodes `location.href`, so preview
+ * deliberate: the QR encodes `location.href`, so preview
  * and staging origins stay correct without a rebuild.
  */
 import { renderSVG } from "uqr";

@@ -1,5 +1,5 @@
 /**
- * Why these tests matter (QR-first M1b-2 milestone review #5): the
+ * Why these tests matter: the
  * needs-no-GPS warnings sit in a polite live region, and the page redraws
  * them on every `refresh()` - each save, move, delete and restore. Putting
  * identical lines back as new nodes makes screen readers announce the same

@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The CPU fallback sky (plan M3): what a device WITHOUT float render targets
-gets instead of `SkyAtmosphere`. Flat colours (zenith, horizon, lit ground),
-the sun light and the exposure, from the same physical model and on the same
-scale, so a caller can paint `scene.background`, `scene.fog.color` and a
-`HemisphereLight` that agree with what the full sky would have shown.
+The CPU fallback sky: what a device WITHOUT float render targets gets instead of
+`SkyAtmosphere`. Flat colours (zenith, horizon, lit ground), the sun light and
+the exposure, from the same physical model and on the same scale, so a caller
+can paint `scene.background`, `scene.fog.color` and a `HemisphereLight` that
+agree with what the full sky would have shown.
 
 ## Public API
 

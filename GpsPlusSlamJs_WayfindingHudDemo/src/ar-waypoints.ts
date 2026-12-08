@@ -2,8 +2,7 @@
  * Example-waypoint layout for the AR mode — pure math, no WebXR.
  *
  * Spawned on the first XR frame around the user's start pose so the HUD
- * demonstrates itself immediately (2026-07-17 AR-onboarding revision of the
- * demo plan): without them, a freshly tap-placed waypoint 1–3 m away shows
+ * demonstrates itself immediately: without them, a freshly tap-placed waypoint 1–3 m away shows
  * NO indicator at all (on-screen targets inside the activation distance
  * start `hidden` by design) — a first-time tester read that as broken.
  *

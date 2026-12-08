@@ -67,7 +67,7 @@ integration over `createEnableGpsArController` + `registerXrFrameUpdate`.
 - **Delta #2 — parenting.** The reticle (and any placed content) is added under
   `getArWorldGroup()` (AR-local space), **not** the GPS-aligned scene root
   (`getScene()`). This is the single line a porting developer is most likely to
-  get wrong (Finding 2 in the plan doc).
+  get wrong.
 - The `XrFrameContext` handed to the registered update is valid **only
   synchronously** inside the callback — the example never stashes `frame` /
   `session` for later use.

@@ -1,8 +1,7 @@
 /**
- * Property tests for the hex-tiled cloud octave (hex-tiling plan
- * 2026-10-07-0919, H1). Why this file matters: the field is read at every
- * pixel at every drift offset; a jump anywhere is a seam on the sky, and
- * no fixed list of points crosses every cell edge.
+ * Property tests for the hex-tiled cloud octave. Why this file matters: the
+ * field is read at every pixel at every drift offset; a jump anywhere is a seam
+ * on the sky, and no fixed list of points crosses every cell edge.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';

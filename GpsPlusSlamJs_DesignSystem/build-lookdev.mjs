@@ -1,6 +1,6 @@
 /**
- * Builds the deployable 3D look-dev page (plan 2026-09-23-0048, DEC-SKY-2:
- * "a deploy copy step so PR previews work on phones").
+ * Builds the deployable 3D look-dev page (a deploy copy step so PR
+ * previews work on phones).
  *
  * NO BUNDLER, ON PURPOSE. The page is no-build, and its dev server already
  * knows how to turn every import into a file (`serve-routes.mjs`). This
@@ -22,7 +22,7 @@
  * `<outDir>/design.css`, `<outDir>/fw/…`, `<outDir>/osm/…`,
  * `<outDir>/vendor/three/…`, plus an `index.html` that lists every page.
  *
- * LAB PAGES (programme plan 2026-09-26-0539, DEC-PRG-2): every
+ * LAB PAGES: every
  * `labs/<name>/index.html` is a small prototype page, and every further
  * top-level `.html` in its folder (the terrain lab's `compare.html`) is
  * another, each deployed exactly like the main page. The builder DISCOVERS
@@ -64,7 +64,7 @@ const SPECIFIER =
 const STYLESHEET = /<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g;
 /**
  * A module Worker, `new Worker(new URL("x", import.meta.url), …)`: resolved
- * against the module that names it. Terrain plan 2026-09-27-0605 §9, finding 3.
+ * against the module that names it.
  */
 const WORKER_BY_URL =
   /new\s+(?:Shared)?Worker\s*\(\s*new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g;
@@ -79,8 +79,8 @@ const META_URL =
   /new\s+URL\s*\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g;
 /**
  * A dynamic `import("x")` with a literal specifier: a module loaded later
- * (the globe's arrival prefetch at the pin press, round-5 plan
- * 2026-10-01-0945 §3.6). Shipped like a static import, resolved with the
+ * (the globe's arrival prefetch at the pin press). Shipped like a static
+ * import, resolved with the
  * same import map; left out when `followDynamic` is false, which is how a
  * test reads a page's BOOT graph. Only OUR sources' dynamic imports are
  * followed, never a vendored library's: 3d-tiles-renderer's chunks import
@@ -339,7 +339,7 @@ export function buildLookdev({
           queue.push({ url: resolveSpecifier(match[1], url, scope), worker });
         }
       }
-      // WORKERS AND import.meta.url REFERENCES (terrain plan §9, finding 3):
+      // WORKERS AND import.meta.url REFERENCES:
       // not imports, so the specifier scan above cannot see them.
       const workers = [
         ...[...text.matchAll(WORKER_BY_URL)].map((m) =>

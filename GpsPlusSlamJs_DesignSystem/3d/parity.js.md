@@ -2,8 +2,7 @@
 
 - Purpose: read a few texels back from each GPU look-up table and compare
   them with the framework's CPU twin of the same computation. The only
-  check that the GLSL computes what the tested TypeScript computes (plan
-  review finding 9).
+  check that the GLSL computes what the tested TypeScript computes.
 - Public API: `lutParity(atmosphere, { sunCosZenith })` →
   `{ transmittance, multiScattering, skyView, samples }`, the worst relative
   error per LUT plus every sample (`lut, x, y, gpu, cpu, error`).

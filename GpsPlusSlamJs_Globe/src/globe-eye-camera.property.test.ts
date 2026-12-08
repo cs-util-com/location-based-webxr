@@ -5,8 +5,8 @@
  * its floor, never farther than the ground's share or the item's share
  * (unless the floor puts it there), so an item beyond twice the floor is
  * never clipped, and it never grows when the camera comes closer to the
- * ground or to an item. Invariants, not the formula restated (G1 review
- * L7): a wrong share or a wrong min/max fails one of them.
+ * ground or to an item. Invariants, not the formula restated: a wrong
+ * share or a wrong min/max fails one of them.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";

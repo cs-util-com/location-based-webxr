@@ -6,9 +6,7 @@ Install deterministic fakes over the app's DEV-only test seam
 (`window.__anchorStarterSeams`) plus a control surface
 (`window.__anchorStarterTest`) so Playwright can drive the full application
 flow (boot → guidance → soft-gated placement → `?show=` round-trip →
-copy-link) without real WebXR or GPS. See the plan
-the anchor starter e2e test plan
-§5–§6 and the seam itself in [`../src/seams.ts`](../src/seams.ts) /
+copy-link) without real WebXR or GPS. See the seam itself in [`../src/seams.ts`](../src/seams.ts) /
 [`../src/seams.ts.md`](../src/seams.ts.md).
 
 ## Public API

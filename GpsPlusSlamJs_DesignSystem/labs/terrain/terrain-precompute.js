@@ -1,13 +1,12 @@
 /**
- * The terrain lab's per-region precompute (terrain plan 2026-09-27-0605 §4
- * "Precompute", §9 findings 13-14; research 2026-09-27-0600 §6-§7): the
+ * The terrain lab's per-region precompute: the
  * gradient, the local relief at a large and a small scale, the relief
  * spread, the sky-view factor, and their packing into the two textures the
  * shader reads.
  *
  * WHY ON THE CPU, from full-precision heights: half floats step 1 m at
  * 1024-2048 m, which differenced over 500 m posts is a slope error the
- * slope boost then multiplies (research §4.3). The shader reads slopes, it
+ * slope boost then multiplies. The shader reads slopes, it
  * never derives them.
  *
  * Grids are row-major, `side * side`, row 0 at the SOUTH edge (the order
@@ -116,7 +115,7 @@ export function localRelief(h, side, sigmaTexels) {
 
 /**
  * The standard deviation of height within the blur's footprint, metres:
- * how rugged the land around a point is (research §6.1's `reliefStd`, which
+ * how rugged the land around a point is (`reliefStd`, which
  * drives style A's green). In doubles: the variance is a small difference
  * of large squares.
  */
@@ -186,7 +185,7 @@ export function skyView(h, side, spacingM, { directions, steps }) {
 const byte = (v) => Math.min(255, Math.max(0, Math.round(v)));
 
 /**
- * The two textures' bytes (plan §4, §9 finding 13): RGBA16F as half-float
+ * The two textures' bytes: RGBA16F as half-float
  * bits (R height, G gradient east, B gradient north, A local relief) and
  * RGBA8 per `AUX_ENCODING`. `toHalf` is three's `DataUtils.toHalfFloat`,
  * injected so this module stays dependency-free. `svf` may be null before

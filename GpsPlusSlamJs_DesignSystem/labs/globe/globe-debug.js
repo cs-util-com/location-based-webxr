@@ -1,6 +1,6 @@
 /**
- * The globe lab's Debug panel (round-6 plan 2026-10-04-1050 G6-0,
- * DEC-G6-6): a small button, always there. Opened, it shows the altitude
+ * The globe lab's Debug panel:
+ * a small button, always there. Opened, it shows the altitude
  * and distance live, records frame times and events while the owner zooms
  * by hand (touches do not void it, unlike `#perf=1`'s scripted runs), and
  * Copy puts the device, the live state, the recording and the event log on
@@ -131,8 +131,8 @@ export function createGlobeDebug({ log, live, device }) {
   };
 
   /**
-   * The page's link with `view=` set to the live pose (volume-cloud plan
-   * §16), so an export pasted back opens exactly this view; null without a
+   * The page's link with `view=` set to the live pose,
+   * so an export pasted back opens exactly this view; null without a
    * readable pose.
    */
   const viewLink = (s) => {

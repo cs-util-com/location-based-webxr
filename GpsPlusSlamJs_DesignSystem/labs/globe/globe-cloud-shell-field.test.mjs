@@ -1,6 +1,6 @@
 /**
- * The spherical cloud volume's two-field mix (round-4 plan 2026-10-11-0122,
- * R4d; `cloudShellFieldWeights` in the Globe package, the march's
+ * The spherical cloud volume's two-field mix (`cloudShellFieldWeights` in
+ * the Globe package, the march's
  * `shellNoise` in the Globe package's `globe-cloud-shell-volume-pass.ts`).
  *
  * Why this file matters: between two stations the shell mixes two fields of

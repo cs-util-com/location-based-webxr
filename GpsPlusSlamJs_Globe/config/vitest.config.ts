@@ -26,7 +26,7 @@ export default defineConfig({
     ],
     globals: true,
     // The globe's logic is tested under Node; its browser check is the
-    // design system's globe lab smoke (plan 2026-09-26-0539 §7.1).
+    // design system's globe lab smoke.
     environment: "node",
     include: ["src/**/*.test.ts"],
     silent: true,

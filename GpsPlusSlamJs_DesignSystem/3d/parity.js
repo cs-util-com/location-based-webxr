@@ -1,6 +1,5 @@
 /**
- * GPU/CPU parity for the atmosphere's look-up tables (plan 2026-09-23-0048
- * §5, review finding 9).
+ * GPU/CPU parity for the atmosphere's look-up tables.
  *
  * The LUT shaders cannot be tested in CI's Node (no GPU), and a wrong shader
  * does not error, it just draws a subtly wrong sky. So the page reads a
@@ -146,7 +145,7 @@ function toSrgb8(linear) {
  *
  * This is the only check of the sky pass's LOOKUP path (view direction →
  * sky-view LUT coordinate), its scale and its colour space; `lutParity` only
- * checks what the LUTs contain (M1 milestone review, finding 6).
+ * checks what the LUTs contain.
  */
 export function skyPixelExpected(atmosphere, { direction, sunDirection }) {
   const params = {
