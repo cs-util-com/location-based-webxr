@@ -175,6 +175,10 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(plain.quality.edgeWidthChangeUnsharpened).toBe(
       plain.quality.edgeWidthChange
     );
+    // The change before the mask rests on its own pairs, reported with it.
+    expect(sharp.quality.edgePairsUnsharpened).toBe(plain.quality.edgePairs);
+    expect(plain.quality.edgePairsUnsharpened).toBe(plain.quality.edgePairs);
+    expect(sharp.quality.edgePairsUnsharpened).toBeGreaterThan(20);
   });
 
   // Why this test matters: the noise gate decides whether a burst is
@@ -221,7 +225,7 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(Math.abs(withFlow.quality.edgeWidthChange)).toBeLessThan(0.05);
     expect(without.quality.edgeWidthChange).toBeGreaterThan(0.07);
     expect(without.quality.edgeWidthChange).toBeGreaterThan(
-      2 * withFlow.quality.edgeWidthChange
+      2 * Math.abs(withFlow.quality.edgeWidthChange) + 0.02
     );
   });
 

@@ -31,9 +31,11 @@ and export the last completed burst as a ZIP via
 - Capture refuses settings over the memory budget with an error and keeps
   AR running: the page never offers them, but a browser can restore a form
   state it never offered.
-- The merge starts once `endSession()` has resolved, so the immersive
-  teardown never waits behind a merge that holds the main thread for
-  seconds.
+- The merge starts once AR has ended, so the immersive teardown never
+  waits behind a merge that holds the main thread for seconds: on
+  whichever comes first of `endSession()` resolving and the session's
+  `'end'` event, and only once, so an `end()` that never settles does not
+  lose the burst.
 - The merge runs through `defer`, after the page has shown `merging`, using
   the settings captured at the start of the burst (scale and the merge
   picked for 1x) and the collector's `skippedDuplicates` count.
@@ -91,4 +93,5 @@ small store; see
   export handler, and the real merge and ZIP builder on tiny frames (a
   pass-through spy on `buildBurstExportZip` shows that no PNG is encoded
   before the deferred callback runs, and a session whose end is still
-  pending starts no merge until it resolves).
+  pending starts no merge until it resolves or its `'end'` event fires,
+  and then only one).

@@ -471,6 +471,8 @@ interface LabMergedFrameRecord {
 type LabQuality = QualityComparison & {
   /** The edge width change before the unsharp mask (equal to `edgeWidthChange` when none was applied). */
   readonly edgeWidthChangeUnsharpened: number;
+  /** The edges that change rests on (the mask can move edges across the width and contrast limits). */
+  readonly edgePairsUnsharpened: number;
 };
 
 interface LabMergeDiagnostics {
@@ -575,6 +577,7 @@ function runDrizzle(
   const quality = {
     ...compared,
     edgeWidthChangeUnsharpened: compared.edgeWidthChange,
+    edgePairsUnsharpened: compared.edgePairs,
   };
   const report = now() - t0;
   const t = r.timingsMs;
@@ -617,28 +620,32 @@ function formatNoiseLine(q: QualityComparison): string {
   );
 }
 
-/** A change as a signed percentage with one decimal. */
+/** A change as a signed percentage with one decimal, or `n/a` when not measured. */
 const signedPct = (change: number) => {
+  if (!Number.isFinite(change)) return 'n/a';
   const pct = change * 100;
   return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)} %`;
 };
+
+const edges = (n: number) => `${n} edge${n === 1 ? '' : 's'}`;
 
 /**
  * The edge line: median 10-90 % width on the single frame and the merge,
  * the change, the edges measured and those lost in the merge, and after
  * an unsharp mask the change the merge made before it.
  */
-function formatEdgeLine(q: LabQuality, sharpened: boolean): string {
+export function formatEdgeLine(q: LabQuality, sharpened: boolean): string {
   if (q.edgePairs === 0 || !Number.isFinite(q.edgeWidthChange)) {
     const lost = q.edgesLost > 0 ? `, ${q.edgesLost} lost in the merge` : '';
     return `10-90 % edge width: n/a (no edge measured in both images${lost})`;
   }
   const before = sharpened
-    ? `; before the unsharp mask ${signedPct(q.edgeWidthChangeUnsharpened)}`
+    ? `; before the unsharp mask ${signedPct(q.edgeWidthChangeUnsharpened)} ` +
+      `(${edges(q.edgePairsUnsharpened)})`
     : '';
   return (
     `10-90 % edge width: single ${num(q.edgeWidthSingle)} px, merge ${num(q.edgeWidthMerged)} px ` +
-    `(${signedPct(q.edgeWidthChange)}, ${q.edgePairs} edge${q.edgePairs === 1 ? '' : 's'}, ` +
+    `(${signedPct(q.edgeWidthChange)}, ${edges(q.edgePairs)}, ` +
     `${q.edgesLost} lost in the merge)${before}`
   );
 }

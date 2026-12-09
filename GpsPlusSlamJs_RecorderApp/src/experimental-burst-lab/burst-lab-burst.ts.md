@@ -59,6 +59,8 @@ robust merge at 1x by default, the drizzle merge on request and always at
   shifts across an integer boundary (`-0.01` and `+0.01`) report a small
   spread rather than `0.98`. Near zero means a 2x merge cannot recover
   sub-pixel detail.
+- `formatEdgeLine(quality, sharpened)` - formats the edge line described
+  under `lines` below; a change that could not be measured prints `n/a`.
 - `formatPlacementLine(methods, scale, reference)` - formats the placement
   summary line counting only placed frames (`method !== 'none'`, weight > 0)
   as merged alongside the selected count.
@@ -80,9 +82,10 @@ robust merge at 1x by default, the drizzle merge on request and always at
   - `diagnostics.quality` is `compareQuality` on luma (single against
     merge): `noiseSingle`, `noiseMerged`, `noiseReduction`,
     `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`,
-    `edgesLost`, plus `edgeWidthChangeUnsharpened` (the change before the
-    robust merge's unsharp mask; equal to `edgeWidthChange` when no mask
-    ran and for drizzle);
+    `edgesLost`, plus `edgeWidthChangeUnsharpened` and
+    `edgePairsUnsharpened` (the change before the robust merge's unsharp
+    mask and the edges it rests on; equal to `edgeWidthChange` and
+    `edgePairs` when no mask ran and for drizzle);
     `diagnostics.gate` (`merged` or `skipped`) and `diagnostics.sharpened`
     come from the robust merge (`merged` and `false` for drizzle);
   - `diagnostics.stagesMs` is the time per stage in run order, ending in
@@ -95,7 +98,8 @@ report`; drizzle `select, register, drizzle, report` (the report is
     spread, the noise line (`noise: single S grey levels, merge M
 (reduction Rx)`), the edge line (`10-90 % edge width: single A px,
 merge B px (+C %, N edges, K lost in the merge)`, then `; before the
-unsharp mask +D %` when the mask ran, or `n/a (no edge measured in both
+unsharp mask +D % (M edges)` when the mask ran (`n/a` for D without an
+    edge), or `n/a (no edge measured in both
 images)` with `, K lost in the merge` when K > 0), for robust the
     noise gate and unsharp mask line, and the merge time by stage
     (`merge T ms on this device (robust: select ... ms, ...)`). A number
@@ -140,5 +144,7 @@ images)` with `, K lost in the merge` when K > 0), for robust the
   above 1.8 for 8 frames) and an edge width that does not widen on a
   synthetic square scene, before the unsharp mask too, with no edge lost
   in the merge, the noise gate line, the per-frame gain and offset of a
-  robust merge, the inverse gain recorded for a frame exposed 1.2x, and
+  robust merge, the inverse gain recorded for a frame exposed 1.2x, the
+  edge line printing `n/a` rather than `NaN %` for a change before the
+  mask that has no edge, and
   the memory budget over the whole settings grid.

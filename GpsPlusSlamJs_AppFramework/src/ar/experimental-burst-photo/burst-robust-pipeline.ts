@@ -31,6 +31,7 @@ import {
 } from './burst-pipeline.js';
 import {
   compareQuality,
+  type EdgeSite,
   estimateNoiseSigma,
   findEdgeSites,
   measureEdgeWidths,
@@ -101,11 +102,17 @@ interface RobustQuality extends QualityComparison {
   /** Whether the unsharp mask was applied (only when the noise stayed at or below the single frame's). */
   readonly sharpened: boolean;
   /**
-   * `edgeWidthChange` of the merge before the unsharp mask, at the same
-   * sites (equal to `edgeWidthChange` when the mask was not applied): the
-   * mask narrows edges, which can hide a merge that blurred them.
+   * `edgeWidthChange` of the merge before the unsharp mask, from the same
+   * candidate sites (equal to `edgeWidthChange` when the mask was not
+   * applied): the mask narrows edges, which can hide a merge that blurred
+   * them. NaN when no site pairs up.
    */
   readonly edgeWidthChangeUnsharpened: number;
+  /**
+   * The sites that change rests on. The mask moves edges across the width
+   * and contrast limits, so this can differ from `edgePairs`.
+   */
+  readonly edgePairsUnsharpened: number;
 }
 
 export interface RobustMergeResult {
@@ -371,17 +378,17 @@ function sharpenIfQuiet(
     : { image: merged, sharpened: false };
 }
 
-/** The edge width change of the merge before sharpening, at the single frame's edge sites. */
+/** The edge width change of the merge before sharpening and its pairs, at the single frame's edge sites. */
 function unsharpenedEdgeChange(
   refLuma: FloatImage,
-  merged: FloatImage
-): number {
-  const w = measureEdgeWidths(
-    refLuma,
-    luminance(merged),
-    findEdgeSites(refLuma)
-  );
-  return w.second / w.first - 1;
+  merged: FloatImage,
+  sites: readonly EdgeSite[]
+): { change: number; pairs: number } {
+  const w = measureEdgeWidths(refLuma, luminance(merged), sites);
+  return {
+    change: w.pairs > 0 ? w.second / w.first - 1 : Number.NaN,
+    pairs: w.pairs,
+  };
 }
 
 const measuredTiles = (p: Placed): number =>
@@ -430,10 +437,11 @@ export function mergeBurstRobust(
     : sharpenIfQuiet(merged, noise, o);
   const t6 = now();
 
-  const report = compareQuality(refLuma, luminance(image), noise);
-  const edgeWidthChangeUnsharpened = sharpened
-    ? unsharpenedEdgeChange(refLuma, merged)
-    : report.edgeWidthChange;
+  const sites = findEdgeSites(refLuma);
+  const report = compareQuality(refLuma, luminance(image), noise, sites);
+  const unsharpened = sharpened
+    ? unsharpenedEdgeChange(refLuma, merged, sites)
+    : { change: report.edgeWidthChange, pairs: report.edgePairs };
   const t7 = now();
 
   return {
@@ -446,7 +454,8 @@ export function mergeBurstRobust(
       gate: skip ? 'skipped' : 'merged',
       ...report,
       sharpened,
-      edgeWidthChangeUnsharpened,
+      edgeWidthChangeUnsharpened: unsharpened.change,
+      edgePairsUnsharpened: unsharpened.pairs,
     },
     timingsMs: {
       select: t1 - t0,

@@ -500,7 +500,8 @@ export interface QualityComparison {
 /**
  * Compare a merge with the single frame, both one-channel luma of one
  * size. The blocks and sites are picked on the single frame; pass its
- * `estimateNoiseSigma` result when it is already known.
+ * `estimateNoiseSigma` result and its `findEdgeSites` when they are
+ * already known.
  */
 export function compareQuality(
   single: FloatImage,
@@ -508,11 +509,12 @@ export function compareQuality(
   singleNoise: {
     sigma: number;
     blocks: readonly number[];
-  } = estimateNoiseSigma(single)
+  } = estimateNoiseSigma(single),
+  singleSites: readonly EdgeSite[] = findEdgeSites(single)
 ): QualityComparison {
   assertSameSize(single, merged, 'compareQuality');
   const noiseMerged = noiseSigmaInBlocks(merged, singleNoise.blocks);
-  const widths = measureEdgeWidths(single, merged, findEdgeSites(single));
+  const widths = measureEdgeWidths(single, merged, singleSites);
   return {
     noiseSingle: singleNoise.sigma,
     noiseMerged,

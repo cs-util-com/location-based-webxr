@@ -29,7 +29,7 @@ gives both:
   NaN and 0 pairs when none is. `lost` counts the sites measured in the
   first image but not in the second (a site the first cannot measure is
   skipped).
-- `compareQuality(single, merged, singleNoise?)` - `QualityComparison`
+- `compareQuality(single, merged, singleNoise?, singleSites?)` - `QualityComparison`
   `{ noiseSingle, noiseMerged, noiseReduction, edgeWidthSingle,
 edgeWidthMerged, edgeWidthChange, edgePairs, edgesLost }`: the merge
   measured on the single frame's flat blocks and edge sites.
@@ -37,7 +37,8 @@ edgeWidthMerged, edgeWidthChange, edgePairs, edgesLost }`: the merge
   `edgeWidthChange` is merged over single minus 1 (negative is sharper);
   `edgesLost` counts the single frame's edges the merge no longer has as
   one step, such as an edge a ghost doubled. Pass the single frame's
-  `estimateNoiseSigma` result when it is already known.
+  `estimateNoiseSigma` result and `findEdgeSites` when they are already
+  known.
 - All take one-channel luma (else `RangeError`). `compareQuality` and
   `measureEdgeWidths` take two images of one size, and
   `noiseSigmaInBlocks` takes integer block indices inside the grid (else

@@ -35,7 +35,10 @@ earlier merge the lab can still select.
     `edgesLost` (edges of the single frame the merge no longer has as one
     step), `edgeWidthChangeUnsharpened` (the same change for the merge
     before the unsharp mask, so the mask cannot hide a blurred merge;
-    equal to `edgeWidthChange` when unsharpened), `sharpened`.
+    equal to `edgeWidthChange` when unsharpened, NaN when no edge pairs
+    up), `edgePairsUnsharpened` (the edges that change rests on: the mask
+    moves edges across the width and contrast limits, so it can differ
+    from `edgePairs`), `sharpened`.
   - `timingsMs`: select, gate, register, flow, merge, sharpen, report and
     total.
   - `RangeError` for no frames, frames of different size or channel
@@ -60,8 +63,8 @@ earlier merge the lab can still select.
 6. Sharpen: an unsharp mask, kept only when the sharpened noise on the
    reference's flat blocks stays at or below the single frame's.
 7. Report: `compareQuality` of the result against the reference, both
-   measured on the reference's flat blocks and edge sites; when
-   sharpened, the edge widths of the merge before the mask as well.
+   measured on the reference's flat blocks and edge sites (found once);
+   when sharpened, the edge widths of the merge before the mask as well.
 
 ## Invariants & assumptions
 
@@ -83,8 +86,8 @@ earlier merge the lab can still select.
   moving through the burst, the merge skipped below the noise gate, the
   gate between bursts of 0.8 and 1.3 grey levels of noise, the sharpened
   merge narrower than the single frame at no more noise (and a strong
-  amount refused), the edge change before the mask reported and within a
-  few %, the tile flow applied in the warp (frames bent by a smooth
+  amount refused), the edge change before the mask reported with its own
+  edge count, the tile flow applied in the warp (frames bent by a smooth
   local field no homography absorbs: edge width within 5 % with the
   flow, clearly wider without), stage timings summing to the total,
   colour frames, and the error cases.

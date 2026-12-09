@@ -77,8 +77,8 @@ It is **linked from nothing** and is reached by typing its URL.
        R reads higher than against a typical frame;
    - the edge line,
      `10-90 % edge width: single A px, merge B px (+C %, N edges, K lost in the merge)`,
-     followed by `; before the unsharp mask +D %` when the mask was
-     applied:
+     followed by `; before the unsharp mask +D % (M edges)` when the mask
+     was applied:
      - A is the median distance in px over which an edge of the single
        frame rises from 10 % to 90 % of its step, from a step model fitted
        across the strongest edges (5 parallel lines each);
@@ -86,8 +86,11 @@ It is **linked from nothing** and is reached by typing its URL.
      - negative is sharper; a clearly positive C means the merge blurred,
        usually from misregistration. The unsharp mask narrows edges by
        about 15 % on synthetic scenes, so it can hide a merge that blurred:
-       D is the same change measured on the merge before the mask, and a
-       good merge keeps D within a few %;
+       D is the same change measured on the merge before the mask, over
+       the M edges measured there (the mask can move an edge across the
+       width and contrast limits, so M can differ from N), and a good
+       merge keeps D within a few %. D reads `n/a` when no edge pairs up
+       before the mask;
      - K counts the edges measured in the single frame but not in the
        merge: a ghost doubles an edge, so no single step fits it. The
        width compares only the N edges measured in both, so a large K
@@ -133,7 +136,8 @@ and handed to `storage/share-or-download.ts` as
   - `quality`: the numbers behind the noise, edge and gate lines
     (`noiseSingle`, `noiseMerged`, `noiseReduction`, `edgeWidthSingle`,
     `edgeWidthMerged`, `edgeWidthChange`, `edgeWidthChangeUnsharpened`
-    (the change before the unsharp mask), `edgePairs`, `edgesLost`,
+    (the change before the unsharp mask), `edgePairs`,
+    `edgePairsUnsharpened` (the edges that change rests on), `edgesLost`,
     `gate`, `sharpened`; `null` where nothing could be measured);
   - `skippedDuplicates`: number of duplicate camera frames skipped;
   - `summary`: the summary lines shown on the page;

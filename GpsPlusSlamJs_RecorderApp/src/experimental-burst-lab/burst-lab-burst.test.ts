@@ -11,6 +11,7 @@ import {
   createBurstCollector,
   cropGrab,
   formatFrameDiffLine,
+  formatEdgeLine,
   formatPlacementLine,
   formatShiftSpreadLine,
   frameDifferenceStats,
@@ -615,6 +616,39 @@ describe('burst diagnostics', () => {
       '3 merged (4 selected) at 2x, reference frame 1; placed by image 1, by pose 1, unplaced 1'
     );
   });
+
+  // Why this test matters: the unsharp mask can lift edges past the width
+  // and contrast limits, so the merge before it may have no edge in common
+  // with the single frame while the sharpened merge has. The line must then
+  // say the change is not measured, not print "NaN %", and each change must
+  // name the edges it rests on.
+  it('prints n/a, not NaN, for a change before the mask that has no edge', () => {
+    const quality = {
+      noiseSingle: 4,
+      noiseMerged: 2,
+      noiseReduction: 2,
+      edgeWidthSingle: 2.5,
+      edgeWidthMerged: 2.2,
+      edgeWidthChange: -0.12,
+      edgePairs: 40,
+      edgesLost: 1,
+      edgeWidthChangeUnsharpened: Number.NaN,
+      edgePairsUnsharpened: 0,
+    };
+    expect(formatEdgeLine(quality, true)).toBe(
+      '10-90 % edge width: single 2.50 px, merge 2.20 px (-12.0 %, 40 edges, 1 lost in the merge); before the unsharp mask n/a (0 edges)'
+    );
+    expect(
+      formatEdgeLine(
+        {
+          ...quality,
+          edgeWidthChangeUnsharpened: 0.02,
+          edgePairsUnsharpened: 38,
+        },
+        true
+      )
+    ).toMatch(/; before the unsharp mask \+2\.0 % \(38 edges\)$/);
+  });
 });
 
 describe('runLabMerge', () => {
@@ -741,7 +775,7 @@ describe('runLabMerge', () => {
       /noise: single [\d.]+ grey levels, merge [\d.]+ \(reduction [\d.]+x\)/
     );
     expect(text).toMatch(
-      /10-90 % edge width: single [\d.]+ px, merge [\d.]+ px \([+-][\d.]+ %, \d+ edges?, 0 lost in the merge\); before the unsharp mask [+-][\d.]+ %/
+      /10-90 % edge width: single [\d.]+ px, merge [\d.]+ px \([+-][\d.]+ %, \d+ edges?, 0 lost in the merge\); before the unsharp mask [+-][\d.]+ % \(\d+ edges?\)/
     );
     expect(text).toMatch(
       /noise gate: merged; unsharp mask (applied|not applied)/

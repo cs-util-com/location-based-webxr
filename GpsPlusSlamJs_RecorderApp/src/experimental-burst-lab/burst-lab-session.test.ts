@@ -163,6 +163,8 @@ function harness(
     grabs: () => grabs,
     ended: () => ended,
     finishEnd: () => finishEnd(),
+    /** Fire the session's 'end' event while end() itself stays pending. */
+    fireEndEvent: () => endListeners.forEach((l) => l()),
     runDeferred: () => deferred.splice(0).forEach((fn) => fn()),
     /** Make the view's showResult throw, as the page does without a 2D context. */
     failShowResult: (error: Error) => {
@@ -292,6 +294,25 @@ describe('the burst lab session', () => {
     await flush();
     h.runDeferred();
     expect(h.results).toHaveLength(0);
+    h.finishEnd();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: end() is the browser's promise; one that never
+  // settles must not lose the burst. The session's 'end' event says the
+  // same thing, so whichever comes first starts the merge, and only once.
+  it("starts the merge on the session's 'end' event when end() stays pending", async () => {
+    const h = harness({ endPending: true });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    h.fireEndEvent();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
     h.finishEnd();
     await flush();
     h.runDeferred();

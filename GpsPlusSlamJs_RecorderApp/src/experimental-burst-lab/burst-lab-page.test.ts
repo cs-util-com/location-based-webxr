@@ -90,6 +90,7 @@ function fakeResult(
         edgePairs: 3,
         edgesLost: 0,
         edgeWidthChangeUnsharpened: 0,
+        edgePairsUnsharpened: 0,
       },
       gate: 'merged',
       sharpened: false,
