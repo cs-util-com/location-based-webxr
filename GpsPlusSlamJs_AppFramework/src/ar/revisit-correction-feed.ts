@@ -573,7 +573,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   function onReset(reason: string, t: number): void {
     resetsCounted++;
     recordNote(REVISIT_RESET_NOTE_KIND, {
-      t,
+      t: Number.isFinite(t) ? t : null,
       reason,
       resets: resetsCounted,
     });

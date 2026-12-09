@@ -154,4 +154,31 @@ describe('startRevisitCorrectionFeed frame cost', () => {
     ).toEqual({ t: 5, reason: 'no reason', resets: 1 });
     feed.dispose();
   });
+
+  // Why: the reset message is the library's, and a note detail is flat and
+  // JSON-safe, as every check record's: a time that is not a finite number
+  // must reach the recording as null, not as NaN.
+  it('records a reset message without a finite time with t null', () => {
+    const feed = startRevisitCorrectionFeed({
+      createWorker: worker,
+      licenseKey: 'k',
+      now: () => 7,
+    });
+    const store = configureStore({
+      reducer: { gpsData: gpsDataReducer, odometryFrame: odometryFrameReducer },
+    });
+    const seen: UnknownAction[] = [];
+    const dispatch = store.dispatch;
+    store.dispatch = ((a: UnknownAction) => {
+      seen.push(a);
+      return dispatch(a);
+    }) as typeof store.dispatch;
+    feed.attach(store);
+    handed.worker!.postMessage({ type: 'reset', reason: 'pose gap' });
+    const notes = seen.filter((a) => a.type === 'diagnostics/note');
+    expect(
+      (notes[0] as unknown as { payload: { detail: unknown } }).payload.detail
+    ).toEqual({ t: null, reason: 'pose gap', resets: 1 });
+    feed.dispose();
+  });
 });
