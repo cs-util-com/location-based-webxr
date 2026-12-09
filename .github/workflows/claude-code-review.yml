@@ -64,7 +64,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/bot-review" --silent || echo "label already removed"
+        # Only a 404 means the label is already gone; any other error fails
+        # the run, so a label that stays on cannot pass unseen.
+        shell: bash
+        run: |
+          if out=$(gh api -X DELETE "repos/$REPO/issues/$PR/labels/bot-review" 2>&1); then
+            echo "label removed"
+          elif [[ "$out" == *"HTTP 404"* ]]; then
+            echo "label already removed"
+          else
+            echo "$out" >&2
+            exit 1
+          fi
 
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -85,8 +96,6 @@ jobs:
           # Posts a tracking comment with progress checkboxes while the review runs.
           track_progress: true
 
-          # The action's own label filter, matching the job's `if` above.
-          label_trigger: bot-review
 
           prompt: |
             REPO: ${{ github.repository }}
@@ -115,7 +124,9 @@ jobs:
           #
           # `--permission-mode acceptEdits`: this action version starts in auto
           # mode, where a safety review may allow calls no rule names. The
-          # earlier mode keeps `--allowedTools` the bot's whole allow list.
+          # earlier mode allows only what is listed: `--allowedTools` below
+          # plus the tools the action adds itself (Read, Glob, Grep, LS, its
+          # comment and CI tools and its git wrappers).
           claude_args: |
             --model claude-opus-5-5
             --permission-mode acceptEdits
@@ -125,6 +136,8 @@ jobs:
         # The action logs only how many calls were denied; this prints which
         # ones (tool and command), so the allow list can be judged on data.
         if: always() && steps.review.outputs.execution_file != ''
+        # Explicit bash runs with pipefail, so a jq failure reaches the fallback.
+        shell: bash
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |

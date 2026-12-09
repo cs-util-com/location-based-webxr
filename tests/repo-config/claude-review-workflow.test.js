@@ -36,7 +36,6 @@ import { parse as parseYaml } from 'yaml';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const workflowPath = '.github/workflows/claude-code-review.yml';
 const workflow = parseYaml(readFileSync(resolve(repoRoot, workflowPath), 'utf8'));
-const LABEL = 'bot-review';
 
 function steps() {
   const list = workflow?.jobs?.review?.steps;
@@ -62,23 +61,30 @@ describe('claude-code-review.yml trigger', () => {
     expect([...types].sort()).toEqual(['labeled', 'opened', 'ready_for_review', 'reopened']);
   });
 
-  it('reviews on a label event only for the bot-review label', () => {
-    const condition = String(workflow?.jobs?.review?.if ?? '');
-    expect(condition).toContain("github.event.action != 'labeled'");
-    expect(condition).toContain(`github.event.label.name == '${LABEL}'`);
-    // The existing skips stay: drafts and fork PRs.
-    expect(condition).toContain('github.event.pull_request.draft == false');
-    expect(condition).toContain('github.event.pull_request.head.repo.full_name == github.repository');
-    // The action's own label filter agrees with the job's.
-    expect(reviewStep().with?.label_trigger).toBe(LABEL);
+  it('listens to pull_request alone, so pull_request_target cannot slip in', () => {
+    // pull_request_target would run with secrets on fork code.
+    expect(Object.keys(workflow?.on ?? {})).toEqual(['pull_request']);
+  });
+
+  it('reviews on a label event only for the bot-review label, and keeps the draft and fork skips', () => {
+    // The job's `if` is the only label filter: the action's `label_trigger`
+    // input applies to issue events, not to pull_request ones.
+    expect(workflow?.jobs?.review?.if).toBe(
+      'github.event.pull_request.draft == false && ' +
+        'github.event.pull_request.head.repo.full_name == github.repository && ' +
+        "(github.event.action != 'labeled' || github.event.label.name == 'bot-review')",
+    );
+    expect(reviewStep().with?.label_trigger).toBeUndefined();
   });
 
   it('gives a run for any other label its own concurrency group, so it cancels no review', () => {
     const { group, 'cancel-in-progress': cancel } = workflow?.concurrency ?? {};
     expect(cancel).toBe(true);
-    expect(String(group)).toContain(`github.event.label.name != '${LABEL}'`);
-    expect(String(group)).toContain('github.run_id');
-    expect(String(group)).toContain('github.event.pull_request.number');
+    expect(group).toBe(
+      "${{ github.event.action == 'labeled' && github.event.label.name != 'bot-review' " +
+        "&& format('claude-code-review-other-label-{0}', github.run_id) " +
+        "|| format('claude-code-review-{0}', github.event.pull_request.number) }}",
+    );
   });
 
   it('takes the label off before the review starts, so it can be requested again', () => {
@@ -86,6 +92,11 @@ describe('claude-code-review.yml trigger', () => {
     const removal = before.find((s) => /DELETE[^\n]*\/labels\/bot-review/.test(String(s?.run ?? '')));
     expect(removal, 'a step before the review that deletes the label').toBeDefined();
     expect(String(removal.if)).toContain("github.event.action == 'labeled'");
+    // Only a 404 means the label is already gone; any other error fails the
+    // step, so a label that stays on cannot pass unseen.
+    expect(removal.shell).toBe('bash');
+    expect(String(removal.run)).toContain('HTTP 404');
+    expect(String(removal.run)).not.toMatch(/--silent \|\| echo/);
   });
 });
 
@@ -116,6 +127,8 @@ describe('claude-code-review.yml cost controls', () => {
     const listing = after.find((s) => String(s?.run ?? '').includes('permission_denials'));
     expect(listing, 'a step after the review that reads permission_denials').toBeDefined();
     expect(String(listing.if)).toContain('always()');
+    // Explicit bash runs with pipefail, so a jq failure reaches the fallback.
+    expect(listing.shell).toBe('bash');
     expect(String(listing.env?.EXECUTION_FILE)).toContain('steps.review.outputs.execution_file');
   });
 
