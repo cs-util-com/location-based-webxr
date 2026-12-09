@@ -4,9 +4,8 @@
 
 The one copy of where invented trees may stand: the global wood grid, the
 orchard grid, the spacing along a tree row, the leaf-type rules and the road
-and building exclusions. Read by `cosmetic-trees.ts` (one build window) and
-`forest-tiles.ts` (one map tile), so both plant a wood's trees in the same
-places.
+and building exclusions. Read by `forest-tiles.ts`, so every map tile
+plants a wood's trees in the same places.
 
 ## Public API
 
@@ -78,9 +77,7 @@ for (const spot of woodGridSpots(rings, "way/1", 0.006, new Set())) {
 `tree-grid.test.ts`: a tree a tenth of a millimetre either side of the road
 clearance and of the mapped-tree clearance gets the same verdict from a near
 frame and a frame 5 km north (both fail when measured in the caller's frame).
-Otherwise through its two callers: `cosmetic-trees.test.ts`,
-`cosmetic-trees.property.test.ts`, `forest-tiles.test.ts`,
-`forest-tiles.property.test.ts`, and the site tests
-`testdata/sites/site-cosmetic-trees.test.ts` (counts unchanged by the move)
-and `testdata/sites/site-forest-tiles.test.ts` (both callers give identical
-counts at one density, which shows the rules are shared).
+The tree-row clearance is held on `inventForestTrees` there too. Otherwise
+through its caller: `forest-tiles.test.ts`, `forest-tiles.property.test.ts`,
+and the site test `testdata/sites/site-forest-tiles.test.ts` (the old
+window-wide generator's counts, pinned, at its density).

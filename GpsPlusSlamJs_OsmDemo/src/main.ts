@@ -49,6 +49,7 @@ import {
   writeLight,
   writeScheme,
   writePlace,
+  forestsAtBoot,
 } from "./url-state.js";
 import { createLightDialog } from "./light-dialog.js";
 import {
@@ -63,6 +64,9 @@ import { createSunFollow } from "./sun-follow.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
+import { FOREST_FAR_M } from "osm-h3/three";
+import { createForestLayer } from "./forest-layer.js";
+import { attachForestsSwitch, forestTreesNote } from "./forests-switch.js";
 import {
   describeGeoEvent,
   geoEventButtonLabel,
@@ -196,12 +200,14 @@ import {
   createDemoStore,
   inventedRoofsChanged,
   markingsChanged,
+  forestsChanged,
   selectAmbientOcclusion,
   selectCityShadows,
   cityShadowsChanged,
   selectColourScheme,
   selectInventedRoofs,
   selectMarkings,
+  selectForests,
   selectLayers,
   selectOsmView,
   selectSun,
@@ -380,8 +386,14 @@ async function main(): Promise<void> {
   // the UI needs: the category list for the picker and the provenance tier. The
   // table itself stays over there, next to the scorer and `explainCell`, which
   // are the only things that read it.
+  // The `forestdensity` sweep reaches the worker's forest tiles here.
+  const forestDensityPerHa = readWoodsKnobs(
+    window.location.search,
+    false,
+  ).forestDensityPerHa;
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
+    ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
   });
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
@@ -458,6 +470,9 @@ async function main(): Promise<void> {
     // THE ZEBRAS AND PEDESTRIAN AREAS too (?markings=off), read-only alike.
     markings:
       new URLSearchParams(window.location.search).get("markings") !== "off",
+    // THE FORESTS (?forests=off), read-only alike: the switch changes the
+    // choice, never the link (`url-state.ts`).
+    forests: forestsAtBoot(window.location.search),
     // THE LINK CAN SWITCH THE STREET FURNITURE OFF (?furniture=off), read-only
     // like the roofs: the layer box changes it, never the link.
     initialLayers: toggleLayer(
@@ -521,10 +536,12 @@ async function main(): Promise<void> {
    * then, so a drag during boot is dropped rather than crashing.
    */
   let reportCameraView: (view: CameraView) => void = () => undefined;
+  /** The forests follow the camera target; a forward reference alike. */
+  let followForests: (view: CameraView) => void = () => undefined;
 
-  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1),
-  // read-only boot overrides with no app control: read once here, never
-  // written back. The governor runs only on a coarse pointer (a phone).
+  // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
+  // ?forestdensity=, ?forestnear=), read-only boot overrides with no app
+  // control: read once here, never written back. The governor runs only on a coarse pointer (a phone).
   const woodsKnobs = readWoodsKnobs(
     window.location.search,
     window.matchMedia("(pointer: coarse)").matches,
@@ -534,8 +551,13 @@ async function main(): Promise<void> {
     initialSun: sunAnglesAt(sunBootInstant, bootPlace),
     woodsAuto: woodsKnobs.auto,
     perfReadout: woodsKnobs.perf,
+    forestNearM: woodsKnobs.forestNearM,
+    forestDensityPerHa: woodsKnobs.forestDensityPerHa,
     cameraDamping: cameraDampingEnabled(window.location.search),
-    onCameraMove: (view) => reportCameraView(view),
+    onCameraMove: (view) => {
+      reportCameraView(view);
+      followForests(view);
+    },
     // A cell selection dispatches the SAME action a 2D cell click does: the panel
     // does not know, and must not know, which view the selection came from. A POI
     // selection is a different kind of answer and gets its own action (W12).
@@ -1312,6 +1334,57 @@ async function main(): Promise<void> {
   // looking at. See `scene-anchor.ts`.
   const anchors = createAnchorHolder(start);
 
+  // THE FORESTS (`forest-layer.ts`): tiles asked from the worker around the
+  // camera target, drawn by the view's forest renderer in the scene's frame.
+  // The switch is not a rebuild: off frees the tiles, on asks for them again.
+  const forestSwitchState = {
+    selected: () => selectForests(store.getState()),
+    subscribe: (listener: () => void) => store.subscribe(listener),
+  };
+  // Declared before the layer it drives: `setEnabled` reads the layer only
+  // on a click, after both exist.
+  const forestsSwitch = attachForestsSwitch({
+    box: el<HTMLInputElement>("forests"),
+    status: el("forests-status"),
+    store: forestSwitchState,
+    choose: (on) => store.dispatch(forestsChanged(on)),
+    setEnabled: (on) => forestLayer.setEnabled(on),
+    onError: (error) =>
+      toast.show(
+        `forests: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+  });
+  const forestLayer = createForestLayer({
+    client: {
+      forestTile: (key, priority, signal) =>
+        worker.call("forestTile", { key, priority }, { signal }),
+    },
+    drawer: buildingView.attachForests(
+      enuFrameAt(anchors.origin),
+      FOREST_FAR_M,
+    ),
+    pane: el("scene"),
+    requestRender: () => buildingView.repaint(),
+    farM: FOREST_FAR_M,
+    nearM: woodsKnobs.forestNearM,
+    now: () => performance.now(),
+    onState: (state) => {
+      forestsSwitch.layerState(state);
+      // The status line's forest count follows the tiles landing or leaving.
+      if (state !== "loading") writeStatus();
+    },
+    onFailure: (error) => forestsSwitch.failed(error),
+  });
+  forestLayer.setEnabled(forestSwitchState.selected());
+  buildingView.bindForestLayer(forestLayer, forestSwitchState.selected);
+  const frameOfTarget = (view: CameraView): LatLng =>
+    enuFrameAt(anchors.origin).toLatLng({
+      x: view.target.x,
+      y: -view.target.z,
+    });
+  followForests = (view) => forestLayer.setTarget(frameOfTarget(view));
+  forestLayer.setTarget(frameOfTarget(buildingView.cameraView()));
+
   const refresh = createRefreshCycle({
     store,
     actions,
@@ -1394,6 +1467,8 @@ async function main(): Promise<void> {
         schemeSwitch.meshDrawn(built.mesh.colourScheme);
         roofsSwitch.meshDrawn(built.mesh.inventedRoofs);
         markingsSwitch.meshDrawn(built.mesh.markings);
+        // New features or a new window: the forest tiles that waited ask again.
+        forestLayer.dataChanged();
         return;
       }
       if (latestMesh === undefined) return;
@@ -2703,7 +2778,12 @@ async function main(): Promise<void> {
       // ground. It is not a layer (`ALL_LAYERS` means things drawn
       // independently; this is one thing drawn three ways and is exclusive),
       // which is exactly why it needs the extras seam rather than the registry.
-      world: [el("ground-mode-label")],
+      // THE FORESTS SWITCH too: what the world holds, not how it is drawn.
+      world: [
+        el("ground-mode-label"),
+        el("forests-label"),
+        el("forests-status"),
+      ],
       look: [
         el("invented-roofs-label"),
         el("invented-roofs-status"),
@@ -2919,6 +2999,8 @@ async function main(): Promise<void> {
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
       buildingView.setTerrain(terrain, centreEnu);
+      // The forests stand on the ground: each tile is re-heighted in turn.
+      forestLayer.terrainChanged();
       // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK (DEC-M4). Their height
       // is measured from this field, so replacing it without re-deriving them
       // is what left them ~100 m under the AR city. See `drawQuestBeacons`.
@@ -3260,9 +3342,9 @@ async function main(): Promise<void> {
       // silently produces nothing is indistinguishable from one that produced
       // nothing because there is nothing there.
       mesh === undefined || mesh.poi === 0 ? "" : `${mesh.poi} POI`,
-      // The woods layer's invented trees (objects M2a), reported like the POI:
-      // a count is how a user tells "switched off" from "no woods here".
-      mesh === undefined || mesh.woods === 0 ? "" : `${mesh.woods} woods`,
+      // The forests' trees drawn, reported like the POI: a count is how a
+      // user tells "switched off" from "no woods here".
+      forestTreesNote(buildingView.forestTreesDrawn()),
       // The furniture layer's lamps and bollards, the same way;
       // the count is what was built, the 80 m cut decides what a frame draws.
       mesh === undefined || mesh.furniture === 0
@@ -3430,6 +3512,8 @@ async function main(): Promise<void> {
       // The agent goes with it. It is standing where the user WAS, and after a
       // teleport that is a different city.
       if (anchor.reanchored) buildingView.clearRoute();
+      // The forests move with the frame: placements only, no tile refetched.
+      if (anchor.reanchored) forestLayer.setFrame(enuFrameAt(anchors.origin));
       // THE SUN FOLLOWS THE ANCHOR, keeping its phase (the same elevation on
       // the same limb): golden hour in Cologne stays golden hour in Tokyo.
       if (anchor.reanchored) {

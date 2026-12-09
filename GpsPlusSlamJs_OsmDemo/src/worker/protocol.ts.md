@@ -12,10 +12,10 @@ union, and two runtime guards. No behaviour.
   is generic over it, and the worker's `handle` switches on it. Adding a call
   means editing exactly this one type plus the two places the compiler then
   points at.
+- `init` may carry `forestDensityPerHa`: the forests' wood density for this
+  page (the `forestdensity` knob); absent keeps the library's default.
 - `TransferableMesh` — built geometry plus the status-line counters. Since
-  objects M2a it carries `cosmeticTrees` (the woods layer's invented trees,
-  plain placements, structured-cloned like `trees`); since objects M5
-  `furniture` (`City.furniture`, mapped lamps and bollards, plain placements).
+  objects M5 it carries `furniture` (`City.furniture`, mapped lamps and bollards, plain placements).
 - `UpdateResult`, `TerrainResult` - the two compound replies.
   - `TerrainResult.demSourceId` — the worker provider's own `sourceId`
     (`mapterhorn+terrarium`), reported **on the result rather than shared as a

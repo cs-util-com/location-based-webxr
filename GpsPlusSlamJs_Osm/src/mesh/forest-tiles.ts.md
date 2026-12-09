@@ -146,7 +146,8 @@ if (result.status === "ok") {
   transform (identity in its own frame; without the x scale a frame 5 km
   north is off by more than 10 cm; a tile across the antimeridian a few
   hundred metres away); a wood at 60/ha, with a hole, outside
-  building and `building:part` outlines but not underground ones, outside a
+  building and `building:part` outlines (every outer ring of a multipolygon
+  building) but not underground ones, outside a
   mast with a height but not one without, road margins 0, 1 and 2 m, the
   road clearance capped at the exclusion reach (a 60 m road 25 m outside
   leaves the edge planted; through the tile it clears exactly 20 m), an

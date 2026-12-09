@@ -1,0 +1,84 @@
+# `worker/forest-provider.ts`
+
+## Purpose
+
+The worker's forest tiles. The page asks for one zoom-16 tile at a time
+(`forestTile` in `protocol.ts`); the provider builds it from the worker's
+features and heights with the library's `buildForestTile`, queues it below
+mesh and terrain jobs, and keeps it in a cache bounded by bytes. It is a pure
+core: `demo-worker.ts` only says where the inputs come from and when the
+worker is busy.
+
+## Public API
+
+- `createForestProvider({ world, schedule, now, tileOptions?, cacheBytes?, onBuilt? })`
+  returns a `ForestProvider`:
+  - `request(key, priority, signal?)`: a promise of a `ForestTileReply`.
+    - `ok`: `tile` (the caller's own copy of the words, free to transfer),
+      `source` (`built`, `cached` or `reheighted`), `generationMs` (0 for a
+      plain hit) and `cacheBytes`.
+    - `not-ready` with `missingCells`: a covering fetch cell is not loaded.
+    - `outside-window`: the tile is not wholly inside the worker's terrain
+      window, or there is no window yet.
+    - An abort before the tile runs rejects with an `AbortError`.
+  - `resume()`: starts the queue again once `world.busy()` is false.
+  - `cacheBytes()`: the bytes of the cached words.
+- `ForestWorld`: `busy`, `featuresVersion`, `features`, `generationOf(cell)`,
+  `heights()` (`{ stamp, heightAt(lat, lng) }`) and `window()`.
+
+## Invariants & assumptions
+
+- **One tile per macrotask** (`schedule`), the smallest priority first, ties
+  in request order. A message that arrives behind a run of forest jobs waits
+  for at most one tile.
+- **No tile starts while `world.busy()`**, so a mesh build that awaits a tile
+  load or the terrain gate is not stretched by forest tiles in its gaps. The
+  worker calls `resume()` when its busy count returns to zero.
+- **Readiness** is the library's (`buildForestTile`): a tile is built only
+  when every fetch cell that overlaps its box grown by the exclusion reach is
+  loaded and the tile lies inside the window. Neither `not-ready` nor
+  `outside-window` is cached; the page asks again after new data.
+- **The cache key** is `forestTileCacheKey`: the tile key, every generation
+  option and the load generation of each covering cell, so a cell that
+  reloads makes the entry stale. The worker's cells never reload today, so
+  it passes a constant generation for a loaded cell.
+- **A new heightfield re-heights**: an entry built under an older height
+  stamp is re-sampled with `reheightForestTile` (same trees, new grounds) and
+  stored under the new stamp; it is not regenerated.
+- **The cache keeps its own buffer**: every `ok` reply carries a slice, which
+  the worker transfers (`mesh-transfer.ts`).
+- **Least recently used goes first** past the byte bound (`cacheBytes`, 8 MiB by default); the entry just
+  stored always stays.
+- **Features** are indexed once per `featuresVersion` with the library's
+  `createForestFeatureIndex`, and each tile gets only the features that
+  reach it.
+
+## Examples
+
+```ts
+const provider = createForestProvider({
+  world,
+  schedule: (run) => setTimeout(run, 0),
+  now: () => performance.now(),
+});
+const reply = await provider.request("16/34186/22009", 120, signal);
+if (reply.status === "ok") self.postMessage(reply, [reply.tile.words.buffer]);
+```
+
+## Tests
+
+`worker/forest-provider.test.ts`, on a hand-run event loop:
+
+- a tile whose covering cell is still loading answers `not-ready`, and after
+  it loads gives the same bytes as a fully loaded world;
+- a reloaded covering cell makes the cached tile stale;
+- the cached buffer stays usable after a reply's copy was transferred;
+- a new heightfield re-heights a cached tile without building it;
+- least-recently-used eviction past the byte bound;
+- `outside-window` beyond the window and with no window, never built;
+- the features re-indexed when the data changes;
+- a mesh request behind five forest jobs runs after at most one tile;
+- an awaiting build (a tile load, then the terrain gate) runs no tile in its
+  gaps, and the queue resumes after it;
+- the smallest priority first; a cancelled request never built and rejected
+  as aborted; a tile over a never-loading cell answered at once.

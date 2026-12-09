@@ -95,6 +95,12 @@ export interface DemoRootState {
    */
   readonly inventedRoofs: boolean;
   /**
+   * Whether the forests are drawn (the World section's switch). Not a build
+   * choice: the forest tiles come from their own worker calls, so the switch
+   * shows or frees them without rebuilding the city.
+   */
+  readonly forests: boolean;
+  /**
    * Whether the city paints zebra crossings and draws the mapped pedestrian
    * areas (the layer list's switch), a build choice like the roofs.
    */
@@ -137,6 +143,8 @@ export interface CreateDemoStoreOptions {
   readonly colourScheme?: LookChoice;
   /** The switch at boot, from the link (`?roofs=off`); on when absent. */
   readonly inventedRoofs?: boolean;
+  /** The switch at boot, from the link (`?forests=off`); on when absent. */
+  readonly forests?: boolean;
   /** The switch at boot, from the link (`?markings=off`); on when absent. */
   readonly markings?: boolean;
   /**
@@ -265,7 +273,7 @@ export function inventedRoofsChanged(on: boolean): {
 }
 
 /**
- * A build-choice switch's reducer (the roofs, the markings); a payload that
+ * A switch's reducer (the roofs, the markings, the forests); a payload that
  * is not a boolean is ignored.
  */
 function booleanChoiceReducer(type: string, initial: boolean) {
@@ -281,6 +289,21 @@ function booleanChoiceReducer(type: string, initial: boolean) {
 /** Whether the city invents roofs. */
 export function selectInventedRoofs(state: DemoRootState): boolean {
   return state.inventedRoofs;
+}
+
+const FORESTS_CHANGED = "forests/changed";
+
+/** The forests switch's choice (or a revert of it). */
+export function forestsChanged(on: boolean): {
+  readonly type: typeof FORESTS_CHANGED;
+  readonly payload: boolean;
+} {
+  return { type: FORESTS_CHANGED, payload: on };
+}
+
+/** Whether the forests are drawn. */
+export function selectForests(state: DemoRootState): boolean {
+  return state.forests;
 }
 
 const MARKINGS_CHANGED = "markings/changed";
@@ -602,6 +625,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
         MARKINGS_CHANGED,
         options.markings ?? true,
       ),
+      forests: booleanChoiceReducer(FORESTS_CHANGED, options.forests ?? true),
       sun: sunReducer(sun),
       sunDriver: sunDriverReducer,
       lookWeightsOverride: (

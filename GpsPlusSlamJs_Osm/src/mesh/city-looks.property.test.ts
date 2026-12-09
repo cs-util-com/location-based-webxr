@@ -51,7 +51,6 @@ function options(
   return {
     window: s.window,
     roads: true,
-    cosmeticTrees: true,
     groundTint: true,
     inventedRoofs,
     ...extra,
@@ -108,8 +107,8 @@ function chunkPairMismatch(
 
 /** Every tree's look-`k` colour against the fixed build's colour. */
 function treeMismatch(looks: City, fixed: City, k: number): string | undefined {
-  const a = [...looks.trees, ...looks.cosmeticTrees];
-  const b = [...fixed.trees, ...fixed.cosmeticTrees];
+  const a = looks.trees;
+  const b = fixed.trees;
   if (a.length !== b.length)
     return `tree count ${a.length} against ${b.length}`;
   for (let i = 0; i < a.length; i++) {
@@ -275,7 +274,7 @@ describe("a build without looks carries no look data", () => {
     for (const chunk of [...city.buildings, ...city.roads]) {
       expect("lookColours" in chunk).toBe(false);
     }
-    for (const tree of [...city.trees, ...city.cosmeticTrees]) {
+    for (const tree of city.trees) {
       expect("lookColours" in tree).toBe(false);
     }
     expect(city.groundTint).toBeDefined();

@@ -457,9 +457,7 @@ async function run(variant, api) {
   const { features } = parseOverpassJson(fixture.payload);
   const frame = enuFrameAt(fixture.centre);
   const ground = cityGround(frame, undefined);
-  // The fixture's box is the data fetched, so the build window; today's
-  // side now carries the library's cosmetic woods, which the other side
-  // omits with today's trees.
+  // The fixture's box is the data fetched, so the build window.
   const city = buildCity(features, ground, {
     roads: true,
     window: fixture.bbox,

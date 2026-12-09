@@ -17,7 +17,7 @@ the counters and the layers only OsmDemo draws.
 ## Public API
 
 - `DRAWN_BY_MESH` — the layer ids whose geometry comes out of the worker's mesh
-  (`buildings`, `trees`, `woods`, `plates`, ...). The declared truth the table is checked
+  (`buildings`, `trees`, `plates`, ...). The declared truth the table is checked
   against.
 - `MeshLayers` — `Partial<Record<MeshLayerKind, boolean>>` (the union is module-
   internal; reach it via `MeshLayerDescriptor["layer"]` if ever needed). Partial
@@ -32,10 +32,6 @@ the counters and the layers only OsmDemo draws.
   Every built object carries `userData.cityLayer` set to its row's layer
   unless its builder set one (the furniture's): the city shadows' layer table
   (`city-shadows.ts`) reads it.
-- `showCosmetic(root, visible)` - shows or hides every object under `root`
-  tagged `userData.cosmetic` (the woods layer), leaving mapped objects alone.
-  Absolute, so idempotent after a rebuild. `BuildingView.setArShellMaterial`
-  calls it: the woods are off in AR (owner decision, objects M2a).
 - `showFurniture(root, visible)` - shows or hides every object under `root`
   tagged `cityLayer: "furniture"` (the furniture layer). Absolute, so
   idempotent after a rebuild. `BuildingView.setArShellMaterial` calls it:
@@ -164,16 +160,6 @@ the two tagged materials scale, idempotent, bad gains refused):
   and scale, and the `sharedResources` flag that stops `clear()` disposing a
   geometry every later frame depends on.
 
-## The woods layer
-
-- Row `woods`: `cosmeticTreeObjects(mesh.cosmeticTrees)` from the Osm library,
-  the invented trees of woods, orchards and tree rows (`mesh/cosmetic-trees.ts`).
-  On by default (owner), counter `woods`. Its instanced meshes carry
-  `userData.cosmetic = true` and are never in the pick set: picking one
-  resolves to no feature, because there is none.
-- Hidden in AR by `showCosmetic` (above). Tests: `mesh-layers.test.ts`
-  ("the woods layer", "showCosmetic"), `building-view-content.test.ts`.
-
 ## The furniture layer
 
 - Row `furniture`: `streetFurnitureObjects(mesh.furniture)` from the Osm
@@ -181,8 +167,8 @@ the two tagged materials scale, idempotent, bad gains refused):
   kinds; benches and bins are the `poi` layer's), one instanced mesh per model,
   drawing the items within 80 m of the camera and repacking after it moves
   4 m. Counter `furniture` is what was built, not what the cut draws.
-- Tagged `cityLayer: "furniture"`, NOT `cosmetic`: the items are mapped, so
-  they keep their own flag. On by default, off with the
+- Tagged `cityLayer: "furniture"`: the items are mapped, so they keep their
+  own flag. On by default, off with the
   layer switch at draw time (no rebuild) or `?furniture=off` at boot.
 - Hidden in AR by `showFurniture` (above); a hidden mesh is never rendered, so
   its cut does not repack in AR. Tests: `mesh-layers.test.ts` ("the furniture
@@ -207,10 +193,9 @@ buildings counter; the status line shows it beside the guessed heights.
 ## The tree form
 
 `MeshLayerContext.treeForm` (`?treeform=trunk`, read by `main.ts` through
-`woods-readout.ts`) reaches both tree rows, the mapped `trees` and the
-invented `woods`, as the library's `TreeObjectOptions.form`; absent draws
-the crown-only default. Both rows take it so a trunk-form measurement
-covers every tree. Tested in `mesh-layers.test.ts` ("the tree form").
+`woods-readout.ts`) reaches the `trees` row as the library's `TreeObjectOptions.form`; absent
+draws the crown-only default. The forests have their own geometry and do
+not take it. Tested in `mesh-layers.test.ts` ("the tree form").
 
 ## The time-of-day blend
 

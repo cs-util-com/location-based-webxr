@@ -176,10 +176,10 @@ so the one state DEC-U9 exists for was never painted), and `[hidden]` must be
 given precedence over `header label { display: inline-flex }`, or the attribute
 is set and nothing happens.
 
-## `woods` joins `world` (objects M2a, 2026-11-08)
+## The old `woods` layer is gone
 
-- Label "woods", beside "trees": invented trees in mapped woods, orchards and
-  tree rows. The switch is the owner's on/off for them (default on).
+- Its invented trees moved to the forests, whose switch sits in the settings
+  drawer's World section (`forests-switch.ts`), not in this layer list.
 
 ## `furniture` joins `world` (objects M5, 2026-11-11)
 

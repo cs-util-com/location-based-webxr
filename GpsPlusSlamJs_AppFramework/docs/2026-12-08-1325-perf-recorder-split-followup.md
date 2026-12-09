@@ -9,6 +9,10 @@
 - `now.shadows`
 - `sunSteps` and the `== Sun steps ==` section
 
+## Progress
+
+- The seam exists: `PerfReportInput.sections` takes caller-supplied sections (lines plus JSON by name); OsmDemo's `forests` block is the first. The fields listed above still live in the framework types.
+
 ## Proposed change
 
 Before a second consumer (such as the Tour Viewer globe) uses `utils/perf-recorder.ts`, split the report so that:

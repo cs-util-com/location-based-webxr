@@ -104,9 +104,8 @@ async function start(id, target, heights, firstRings) {
       const city = buildCity(data.features, data.ground, {
         withinM: TERRAIN_EXTENT_M,
         roads: true,
-        // The fetched data's box; the cosmetic woods stay off on the globe.
+        // The fetched data's box.
         window: data.window,
-        cosmeticTrees: false,
         // As the Globe package's worker core: no furniture is drawn, and
         // invented roofs more than double a warm delivery.
         furniture: [],

@@ -156,7 +156,9 @@ default removes, a property over arbitrary queries, no write when unchanged).
 `roofs=off` (invented roofs off), `markings=off` (no zebras or pedestrian
 areas), `furniture=off` (the street furniture layer off), `ao=off` (the
 ambient occlusion off), `woodsauto=off` (the woods governor never thins the
-woods), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
+forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
+`forestdensity=` and `forestnear=` (the forests' trees a hectare and near
+ring, `woods-readout.ts` `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
 frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test

@@ -32,6 +32,7 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   cameraQuery,
+  forestsAtBoot,
   MAX_DISTANCE_M,
   parseCameraTarget,
   placeQuery,
@@ -542,6 +543,50 @@ describe("the colour scheme in the link", () => {
     expect(replace).not.toHaveBeenCalled();
     writeScheme({ search: "", replace }, "night");
     expect(replace).toHaveBeenCalledWith("?scheme=night");
+  });
+});
+
+// Why this test matters: the forests boot on, and `forests=off` is a
+// read-only boot override (a link or bookmark can boot them off for a
+// comparison). The app must never write the key: no writer adds it, and
+// none removes it, so the switch is not remembered across reloads unless
+// the link itself says so.
+describe("the forests boot override (read-only, forests=off)", () => {
+  it("boots off only for forests=off", () => {
+    expect(forestsAtBoot("")).toBe(true);
+    expect(forestsAtBoot("?forests=on")).toBe(true);
+    expect(forestsAtBoot("?forests=0")).toBe(true);
+    expect(forestsAtBoot("?forests=")).toBe(true);
+    expect(forestsAtBoot("?forests=off")).toBe(false);
+    expect(forestsAtBoot("?lat=1&forests=off&lng=2")).toBe(false);
+  });
+
+  it("is never written nor dropped by the place, camera, light and scheme writers", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -80, max: 80, noNaN: true }),
+        fc.double({ min: -179, max: 179, noNaN: true }),
+        fc.boolean(),
+        fc.constantFrom(null, "v1:gain=1.8"),
+        fc.constantFrom(null, "dusk"),
+        (lat, lng, off, light, scheme) => {
+          const start = off ? "?forests=off" : "";
+          const written = schemeQuery(
+            lightQuery(
+              cameraQuery(placeQuery(start, { position: { lat, lng } }), {
+                target: { lat, lng },
+                distanceM: 300,
+              }),
+              light,
+            ),
+            scheme,
+          );
+          expect(new URLSearchParams(written).get("forests")).toBe(
+            off ? "off" : null,
+          );
+        },
+      ),
+    );
   });
 });
 

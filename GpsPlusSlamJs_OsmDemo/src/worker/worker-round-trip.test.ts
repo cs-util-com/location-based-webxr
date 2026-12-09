@@ -213,3 +213,25 @@ describe("a time-of-day build across the worker boundary", () => {
     expect(chunk.lookColours[0]?.byteLength).toBe(0);
   });
 });
+
+describe("a forest tile across the worker boundary", () => {
+  // WHY: a forest tile's words are the reply's own copy (the worker's cache
+  // keeps its buffer), so they are moved rather than copied, and the page
+  // must receive every word. A reply without a tile moves nothing.
+  it("moves the tile's words and delivers them intact", () => {
+    const words = new Uint32Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const reply = {
+      status: "ok",
+      tile: { key: "16/1/2", words },
+      source: "built",
+      generationMs: 1,
+      cacheBytes: 32,
+    };
+    const transfer = transferablesOf("forestTile", reply);
+    expect(transfer).toEqual([words.buffer]);
+    const arrived = structuredClone(reply, { transfer });
+    expect(Array.from(arrived.tile.words)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(words.byteLength).toBe(0);
+    expect(transferablesOf("forestTile", { status: "not-ready" })).toEqual([]);
+  });
+});

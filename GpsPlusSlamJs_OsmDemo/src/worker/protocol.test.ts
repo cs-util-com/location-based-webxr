@@ -21,6 +21,7 @@ const EVERY_KIND = {
   planRoute: true,
   terrain: true,
   terrainUpgrade: true,
+  forestTile: true,
 } satisfies Record<WorkerCallKind, true>;
 
 describe("isWorkerEnvelope", () => {

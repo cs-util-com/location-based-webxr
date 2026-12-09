@@ -48,7 +48,6 @@ import {
   buildingObjects,
   geometryFrom,
   roadObjects,
-  cosmeticTreeObjects,
   streetFurnitureObjects,
   treeObjects,
   type TreeForm,
@@ -76,7 +75,6 @@ import type { TransferableMesh } from "./worker/protocol.js";
 export const DRAWN_BY_MESH = [
   "buildings",
   "trees",
-  "woods",
   "furniture",
   "plates",
   "poi",
@@ -117,8 +115,6 @@ export interface BuildingStats {
    */
   readonly barriers: number;
   readonly trees: number;
-  /** Invented trees drawn (woods, orchards, tree rows; the `woods` layer). */
-  readonly woods: number;
   /** Street lamps and bollards built (the `furniture` layer); the cut
    * decides how many of them are drawn in a given frame. */
   readonly furniture: number;
@@ -155,7 +151,6 @@ const NO_STATS: BuildingStats = {
   inventedRoofCount: 0,
   barriers: 0,
   trees: 0,
-  woods: 0,
   furniture: 0,
   plates: 0,
   plateTriangles: 0,
@@ -449,16 +444,6 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
     // disposes them (three.js would silently draw nothing afterwards).
     build: (mesh, context) => treeObjects(mesh.trees, treeOptions(context)),
     counters: (mesh) => ({ trees: mesh.trees.length }),
-  },
-  {
-    layer: "woods",
-    // The library's `cosmeticTreeObjects`: the invented trees of woods,
-    // orchards and tree rows, on the same shared resources as `trees`, each
-    // mesh flagged `userData.cosmetic` (hidden in AR, never a pick target),
-    // instances in the build's rank order.
-    build: (mesh, context) =>
-      cosmeticTreeObjects(mesh.cosmeticTrees, treeOptions(context)),
-    counters: (mesh) => ({ woods: mesh.cosmeticTrees.length }),
   },
   {
     layer: "furniture",
@@ -825,22 +810,9 @@ export function applySurfaceGain(root: THREE.Object3D, gain: number): void {
 }
 
 /**
- * Shows or hides the COSMETIC objects under `root` (those tagged
- * `userData.cosmetic`, i.e. the woods layer's invented trees). Owner decision
- * (objects M2a): the woods are off in AR, where an invented tree would stand
- * in the real street. Absolute, so re-applying after a rebuild is idempotent;
- * mapped objects are never touched.
- */
-export function showCosmetic(root: THREE.Object3D, visible: boolean): void {
-  root.traverse((object) => {
-    if (object.userData["cosmetic"] === true) object.visible = visible;
-  });
-}
-
-/**
  * Shows or hides the STREET FURNITURE under `root` (objects tagged
- * `cityLayer: "furniture"`). Owner decision: lamps and bollards are not drawn in AR. Its own flag rather than
- * `cosmetic`: the furniture is mapped, not invented. A hidden instanced mesh
+ * `cityLayer: "furniture"`). Lamps and bollards are not drawn in AR. Its
+ * own flag: the furniture is mapped, not invented. A hidden instanced mesh
  * is never rendered, so it never repacks its cut either. Absolute, so
  * re-applying after a rebuild is idempotent.
  */

@@ -103,7 +103,6 @@ const NO_MESH: TransferableMesh = {
   buildKey: "test",
   buildings: [],
   trees: [],
-  cosmeticTrees: [],
   furniture: [],
   plates: [],
   plateCount: 0,

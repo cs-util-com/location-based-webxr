@@ -15,7 +15,7 @@ import { FOUR_LOOKS } from "../test-utils/rule-looks.js";
  * repeats the colour picks and one byte buffer per look per chunk, so its
  * cost should be a small fraction of the build (estimated +7-11 % at four
  * looks). If it grows towards a second build, the design (geometry once) has
- * regressed. The options are the OSM demo's full pass: roads, cosmetic trees,
+ * regressed. The options are the OSM demo's full pass: roads,
  * the ground tint and invented roofs. Two dense sites, Cologne's cathedral
  * and Heidelberg's old town. The looks are the rule looks of the property
  * test (material walls, tower rules, jitter, roads by surface on), not tone
@@ -52,7 +52,6 @@ describe("buildCity in one scheme and in looks", () => {
       const base: CityOptions = {
         window: site.bbox,
         roads: true,
-        cosmeticTrees: true,
         groundTint: true,
         inventedRoofs: true,
       };

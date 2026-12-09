@@ -306,6 +306,13 @@ export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
   };
 }
 
+/** An app's own section of a report: human lines and its JSON. */
+export interface PerfSection {
+  /** One line each; a line break inside one is flattened. */
+  readonly lines: readonly string[];
+  readonly json: unknown;
+}
+
 export interface PerfReportInput {
   /** Report title line (first line of the report). */
   readonly title: string;
@@ -342,6 +349,11 @@ export interface PerfReportInput {
       readonly lastMapFrameMs: number | undefined;
     };
   };
+  /**
+   * The app's own sections by name (OsmDemo's `forests`), printed after the
+   * readout as `== name ==` and kept in the JSON under `sections`.
+   */
+  readonly sections?: Readonly<Record<string, PerfSection>>;
 }
 
 const JSON_HEADING = '== JSON ==';
@@ -476,8 +488,8 @@ const queryText = (query: Readonly<Record<string, string | null>>): string =>
     .join(' ');
 
 /**
- * The report: a few human lines per section (summary, readout, the newest
- * bursts, sun steps, device, settings), then the whole of it, timeline
+ * The report: a few human lines per section (summary, readout, the app's
+ * own sections, the newest bursts, sun steps, device, settings), then the whole of it, timeline
  * included, as one JSON line after `== JSON ==`, the last section, so
  * `reportJson` can always find it.
  */
@@ -515,6 +527,12 @@ export function buildPerfReport(input: PerfReportInput): string {
               lastMapFrameMs: tenth(now.shadows.lastMapFrameMs),
             },
     },
+    sections: Object.fromEntries(
+      Object.entries(input.sections ?? {}).map(([name, section]) => [
+        name,
+        section.json,
+      ])
+    ),
     device,
     settings,
     timeline: {
@@ -553,6 +571,11 @@ export function buildPerfReport(input: PerfReportInput): string {
     line(now.readout),
     `${cost === '-' ? 'draw cost -' : cost} · ${now.inventedTrees.toLocaleString('en-US')} invented trees`,
     '',
+    ...Object.entries(input.sections ?? {}).flatMap(([name, section]) => [
+      `== ${line(name)} ==`,
+      ...section.lines.map(line),
+      '',
+    ]),
     '== Bursts ==',
     `the newest ${Math.min(BURST_LINES, timeline.bursts.length)} of ${timeline.bursts.length + timeline.droppedBursts}; the JSON has every kept one`,
     ...timeline.bursts.slice(-BURST_LINES).map(burstLine),

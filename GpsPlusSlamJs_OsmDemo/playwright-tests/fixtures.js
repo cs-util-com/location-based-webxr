@@ -42,25 +42,37 @@ const here = dirname(fileURLToPath(import.meta.url));
  */
 export const SUN_PIN_DATE = "2026-09-23";
 
-/** An app URL with the suite's sun date, unless it already pins one. */
+/**
+ * An app URL with the suite's sun date, unless it already pins one, and with
+ * the forests off (`forests=off`), unless it already says.
+ *
+ * THE FORESTS ARE OFF BY DEFAULT IN THE SUITE: their trees stand in the
+ * pixels, draw counts and light readings most specs measure, and their tiles
+ * arrive after the refresh, so a spec that does not test them would race
+ * them. A spec that does passes `forests=on` (any value but `off` is on) or
+ * turns the switch on.
+ */
 export function withPinnedSunDate(url) {
   if (typeof url !== "string" || !url.startsWith("/")) return url;
   const parsed = new URL(url, "http://pin.invalid");
   if (!parsed.pathname.endsWith("/") && !parsed.pathname.endsWith(".html"))
     return url;
-  if (parsed.searchParams.has("date")) return url;
-  parsed.searchParams.set("date", SUN_PIN_DATE);
+  const params = parsed.searchParams;
+  if (params.has("date") && params.has("forests")) return url;
+  if (!params.has("date")) params.set("date", SUN_PIN_DATE);
+  if (!params.has("forests")) params.set("forests", "off");
   return parsed.pathname + parsed.search + parsed.hash;
 }
 
 /**
- * A page URL's query WITHOUT the suite's sun pin, for assertions about the
- * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
- * the pin survives every write).
+ * A page URL's query WITHOUT the suite's sun pin and forests default, for
+ * assertions about the app's own URL keys (`url-state.ts` keeps parameters it
+ * does not own, so both survive every write).
  */
 export function appSearch(url) {
   const params = new URL(url).searchParams;
   params.delete("date");
+  params.delete("forests");
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
 }
@@ -548,6 +560,16 @@ export async function waitForRefresh(page) {
   await expect(page.locator("#status")).not.toContainText("widening", {
     timeout: 30000,
   });
+
+  // AND FOR THE FORESTS: their tiles are asked after the city is built and
+  // land later, so a test that captures pixels or counts after this helper
+  // would race them. `data-forests` is `off` (switched off, the suite's
+  // default, or AR) or `ready` (every wanted tile drawn), never `loading`.
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-forests",
+    /^(off|ready)$/,
+    { timeout: 60000 },
+  );
 }
 
 /**

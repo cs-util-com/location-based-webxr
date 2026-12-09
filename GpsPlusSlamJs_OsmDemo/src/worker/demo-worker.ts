@@ -63,6 +63,7 @@ import {
   type LatLng,
   type OsmFeature,
   type RuleTable,
+  type ForestTileOptions,
 } from "osm-h3";
 
 import { planRouteWithIndex } from "../agent-route.js";
@@ -84,6 +85,7 @@ import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice, lookBuildOf, type LookChoice } from "../look-choice.js";
 import { transferablesOf } from "./mesh-transfer.js";
+import { createForestProvider } from "./forest-provider.js";
 import {
   meshBuildChoices,
   meshBuildKey,
@@ -183,6 +185,13 @@ let terrain: HeightfieldData | undefined;
  */
 let terrainCentre:
   { lat: number; lng: number; undulationM: number | undefined } | undefined;
+
+/**
+ * The frame origin {@link terrain} was sampled in: what its x and y MEAN.
+ * Set beside it, so the forest tiles, which sample heights by lat/lng, read
+ * the field in the frame it was built for.
+ */
+let terrainFrameOrigin: LatLng | undefined;
 
 /**
  * Releases a mesh build that is waiting for its own position's terrain (W3).
@@ -339,13 +348,12 @@ function buildMesh(
   // THE ROADS (shared with the globe): PER-VERTEX terrain, like the plates (a
   // road is a long surface, and one sample would cut into the hill at one end
   // and float at the other), chunked and coloured by class and surface. THE
-  // WINDOW is the fetched tiles cut to the drawn ground: a forest relation
-  // reaches far past both, and a tree beyond the drawn terrain would stand on
-  // nothing. No overlap, no fetched ground: no woods.
+  // WINDOW is the fetched tiles cut to the drawn ground: a relation
+  // reaches far past both. No overlap, no fetched ground: the drawn ground
+  // alone.
   const window = fetchedWindow(loadedTiles, plateClip);
   const city = buildCity(all, options, {
     window: window ?? plateClip,
-    cosmeticTrees: window !== undefined,
     // LAMPS AND BOLLARDS ONLY: the POI
     // layer already draws benches and bins. Built whatever the layer switch
     // says: the switch filters at draw time, like every other layer.
@@ -468,7 +476,6 @@ function buildMesh(
   return {
     buildings,
     trees,
-    cosmeticTrees: city.cosmeticTrees,
     furniture: city.furniture,
     plates: chunkMeshes(
       plates,
@@ -522,6 +529,71 @@ const obstacleIndex = createObstacleIndexCache((features, inventedRoofs) =>
 
 /** Bumped whenever the held terrain is replaced; an input to the planner. */
 let terrainStamp = 0;
+
+/**
+ * Mesh and terrain handlers currently running (`update`, `terrain`,
+ * `terrainUpgrade`). While any runs no forest tile starts, so a build that
+ * awaits a tile load or the terrain gate is not stretched by forest tiles
+ * in its gaps (`forest-provider.ts`).
+ */
+let meshOrTerrainJobs = 0;
+
+/**
+ * The window the forest tiles must lie in: the fetched tiles cut to the
+ * drawn ground, as of the last `update`.
+ */
+let forestWindow: ReturnType<typeof fetchedWindow>;
+
+/** The held field's sampler by lat/lng, the frame cached per origin. */
+let forestFrame:
+  { origin: LatLng; frame: ReturnType<typeof enuFrameAt> } | undefined;
+
+function groundAtLatLng(lat: number, lng: number): number {
+  const field = fieldFor(terrain);
+  if (field === undefined || terrainFrameOrigin === undefined) return 0;
+  if (forestFrame?.origin !== terrainFrameOrigin) {
+    forestFrame = {
+      origin: terrainFrameOrigin,
+      frame: enuFrameAt(terrainFrameOrigin),
+    };
+  }
+  return field.heightAt(forestFrame.frame.toEnu({ lat, lng }));
+}
+
+/** A macrotask per call, without the clamped delay of nested timers. */
+function macrotask(): (run: () => void) => void {
+  const runs: (() => void)[] = [];
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => runs.shift()?.();
+  return (run) => {
+    runs.push(run);
+    channel.port2.postMessage(undefined);
+  };
+}
+
+/**
+ * The forest provider (`forest-provider.ts`) with `tileOptions` (the page's
+ * `forestdensity` knob reaches it through `init`, which replaces the
+ * provider before any forest request is sent). A fetch cell is never
+ * reloaded here (tiles are only added), so a loaded cell's generation is
+ * constant.
+ */
+const makeForests = (tileOptions: ForestTileOptions) =>
+  createForestProvider({
+    tileOptions,
+    world: {
+      busy: () => meshOrTerrainJobs > 0,
+      featuresVersion: () => state?.pipeline.loadedTileCount() ?? 0,
+      features: () => state?.pipeline.features().values() ?? [],
+      generationOf: (cell) =>
+        state?.pipeline.hasTile(cell) === true ? 1 : undefined,
+      heights: () => ({ stamp: terrainStamp, heightAt: groundAtLatLng }),
+      window: () => forestWindow,
+    },
+    schedule: macrotask(),
+    now: nowMs,
+  });
+let forests = makeForests({});
 
 /**
  * What the mesh currently on screen was built from (F1d).
@@ -688,7 +760,12 @@ async function handle<K extends WorkerCallKind>(
       const store = await openOsmStore({ warn: osmStoreWarn });
       const loaded = await loadRuleTable({ store });
       // The static tile host only on an explicit true (main reads `tiles=off`).
-      const { staticTiles } = payload as WorkerCalls["init"]["request"];
+      const { staticTiles, forestDensityPerHa } =
+        payload as WorkerCalls["init"]["request"];
+      // The `forestdensity` sweep: a new provider, before any tile is asked.
+      if (forestDensityPerHa !== undefined) {
+        forests = makeForests({ woodDensityPerHa: forestDensityPerHa });
+      }
       const source = createOsmTileSource(store, {
         staticTiles: staticTiles === true,
         // THE PAGE'S "LOADING" TEXT HANGS ON THIS. A cached tile is local
@@ -906,6 +983,10 @@ async function handle<K extends WorkerCallKind>(
       //
       // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
       lastMeshBuild = { centre: position, terrainStamp };
+      forestWindow = fetchedWindow(
+        snapshot.loadedTiles,
+        clipBoxAround(snapshot.position, TERRAIN_EXTENT_M),
+      );
       return {
         snapshot,
         mesh,
@@ -948,6 +1029,11 @@ async function handle<K extends WorkerCallKind>(
         // exists to catch, one layer down.
         terrainGate.settle({ ...centre, undulationM: geoidUndulationM });
       }
+    }
+
+    case "forestTile": {
+      const { key, priority } = payload as WorkerCalls["forestTile"]["request"];
+      return forests.request(key, priority, signal);
     }
 
     case "terrainUpgrade": {
@@ -1287,6 +1373,7 @@ function describeCurrentTerrain(
   // review against the commit before the terrain cache landed, where there was
   // no check here at all and the hole was real.
   terrain = field.hasData ? field : undefined;
+  terrainFrameOrigin = frameOrigin;
   // RECORDED EVEN WHEN THE FIELD IS EMPTY. This is what the mesh build's join
   // reads to decide whether it already has the terrain for its own position, and
   // "the DEM failed here" is an answer to that question. Recording it only on
@@ -1376,6 +1463,9 @@ self.addEventListener("message", (event: MessageEvent) => {
   // `.finally` below, and needs no try/finally threaded through a handler whose
   // only exit is a `return` sixty lines down.
   if (kind === "update") updatesInFlight += 1;
+  const meshOrTerrain =
+    kind === "update" || kind === "terrain" || kind === "terrainUpgrade";
+  if (meshOrTerrain) meshOrTerrainJobs += 1;
 
   // EVERY path replies. An exception in a worker rejects nothing on the main
   // thread, so a request whose failure is not turned into a message is a promise
@@ -1409,6 +1499,10 @@ self.addEventListener("message", (event: MessageEvent) => {
       // rebuild for the rest of the session — a failure that looks exactly like
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
+      if (meshOrTerrain) {
+        meshOrTerrainJobs -= 1;
+        if (meshOrTerrainJobs === 0) forests.resume();
+      }
       inFlight.delete(id);
     });
 });

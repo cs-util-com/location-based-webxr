@@ -8,10 +8,8 @@ export type {
   TreeObjectOptions,
 } from "./city-objects.js";
 export {
-  applyWoodsShare,
   buildingObjects,
   cityObjects,
-  cosmeticTreeObjects,
   disposeCityObjects,
   geometryFrom,
   roadObjects,

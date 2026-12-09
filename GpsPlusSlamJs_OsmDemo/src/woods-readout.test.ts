@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { FOREST_RUNGS } from "osm-h3/three";
+import { FOREST_NEAR_M, FOREST_RUNGS } from "osm-h3/three";
 
 import {
   createFrameWindow,
   createWoodsMeter,
   describeWoodsReadout,
+  forestSetting,
   readWoodsKnobs,
-  woodsShare,
 } from "./woods-readout.js";
 import { createPerfRecorder } from "./perf-log.js";
 
@@ -41,6 +41,46 @@ describe("readWoodsKnobs", () => {
     expect(readWoodsKnobs("?perf=1", false).perf).toBe(true);
     expect(readWoodsKnobs("?perf=0", false).perf).toBe(false);
     expect(readWoodsKnobs("?lat=1&perf=1&lng=2", false).perf).toBe(true);
+  });
+  // WHY THIS TEST MATTERS. The phone sweeps (30, 60 and 120 trees a
+  // hectare; a near ring of 250, 400 and 700 m) run from a link, without a
+  // build. A mistyped value must open the defaults, not a forest of zero
+  // trees or a near ring the renderer rejects.
+  it("reads forestdensity and forestnear, and falls back on any value out of range", () => {
+    expect(readWoodsKnobs("", false).forestDensityPerHa).toBeUndefined();
+    expect(readWoodsKnobs("?forestdensity=120", false).forestDensityPerHa).toBe(
+      120,
+    );
+    expect(
+      readWoodsKnobs("?forestdensity=0", false).forestDensityPerHa,
+    ).toBeUndefined();
+    expect(
+      readWoodsKnobs("?forestdensity=5000", false).forestDensityPerHa,
+    ).toBeUndefined();
+    expect(
+      readWoodsKnobs("?forestdensity=lots", false).forestDensityPerHa,
+    ).toBeUndefined();
+    expect(readWoodsKnobs("", false).forestNearM).toBe(FOREST_NEAR_M);
+    expect(readWoodsKnobs("?forestnear=700", false).forestNearM).toBe(700);
+    expect(readWoodsKnobs("?forestnear=10", false).forestNearM).toBe(
+      FOREST_NEAR_M,
+    );
+    expect(readWoodsKnobs("?forestnear=99999", false).forestNearM).toBe(
+      FOREST_NEAR_M,
+    );
+  });
+});
+
+describe("forestSetting", () => {
+  // WHY THIS TEST MATTERS. `forestnear` is the full forests' near ring; the
+  // lower rungs must still shrink it, or a 700 m sweep would never step down
+  // to the 250 m ring the ladder's savings were measured with.
+  it("puts the forestnear radius on rung 0 and caps the lower rungs' rings at it", () => {
+    expect(forestSetting(0, FOREST_NEAR_M)).toEqual(FOREST_RUNGS[0]);
+    expect(forestSetting(0, 700)).toEqual({ ...FOREST_RUNGS[0], nearM: 700 });
+    expect(forestSetting(1, 700)).toEqual(FOREST_RUNGS[1]);
+    expect(forestSetting(1, 200)).toEqual({ ...FOREST_RUNGS[1], nearM: 200 });
+    expect(forestSetting(3, 200).share).toBe(FOREST_RUNGS[3]?.share);
   });
 });
 
@@ -122,7 +162,6 @@ describe("createWoodsMeter", () => {
     expect(changes).toEqual([1]);
     expect(meter.rung()).toBe(1);
     expect(meter.setting()).toBe(FOREST_RUNGS[1]);
-    expect(meter.woodsShare()).toBe(0.5);
   });
 
   // WHY THIS TEST MATTERS. The meter must run the governor on the forests'
@@ -143,7 +182,7 @@ describe("createWoodsMeter", () => {
     }
     expect(down).toEqual([1, 2, 3]);
     expect(meter.setting()).toBe(FOREST_RUNGS[3]);
-    expect(meter.woodsShare()).toBe(0.0625);
+    expect(meter.setting()).toBe(FOREST_RUNGS[3]);
     // An idle pause past every rest, then fast frames: one rung up per 12 s.
     t += 400_000;
     meter.frame(t, false);
@@ -155,13 +194,16 @@ describe("createWoodsMeter", () => {
     }
     expect(up).toEqual([2, 1, 0]);
     expect(meter.rung()).toBe(0);
-    expect(meter.woodsShare()).toBe(1);
+    expect(meter.setting()).toBe(FOREST_RUNGS[0]);
   });
 
-  // Until the forests are drawn the rung thins the old woods; every rung
-  // must draw fewer of them than the one above, and none may draw none.
-  it("maps every rung to a smaller old-woods share, never zero", () => {
-    expect(FOREST_RUNGS.map(woodsShare)).toEqual([1, 0.5, 0.25, 0.0625]);
+  // WHY THIS TEST MATTERS. A `forestnear` sweep must reach the renderer
+  // through the meter: the setting it hands the view is the one drawn.
+  it("hands the view the forestnear ring at rung 0", () => {
+    expect(createWoodsMeter(false, undefined, 700).setting()).toEqual({
+      ...FOREST_RUNGS[0],
+      nearM: 700,
+    });
   });
 
   it("never moves the share with auto off, and still reads the frame time", () => {
@@ -239,6 +281,6 @@ describe("createWoodsMeter", () => {
       { from: 1, to: 0, mode: "full" },
     ]);
     expect(meter.rung()).toBe(0);
-    expect(meter.woodsShare()).toBe(1);
+    expect(meter.setting()).toBe(FOREST_RUNGS[0]);
   });
 });

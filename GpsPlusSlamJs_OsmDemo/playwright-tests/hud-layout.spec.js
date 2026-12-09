@@ -609,7 +609,7 @@ test.describe("the command bar at 1280 x 720", () => {
       ["checkbox", "areas", "layer-areas"],
       ["checkbox", "buildings", "layer-buildings"],
       ["checkbox", "trees", "layer-trees"],
-      ["checkbox", "woods", "layer-woods"],
+      ["checkbox", "forests", "forests"],
       ["checkbox", "furniture", "layer-furniture"],
       ["checkbox", "landuse", "layer-plates"],
       ["checkbox", "land-use colours", "layer-tint"],

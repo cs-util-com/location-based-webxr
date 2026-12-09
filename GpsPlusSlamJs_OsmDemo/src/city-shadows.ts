@@ -43,6 +43,12 @@ const GROUND_LAYER = "ground";
 /** The userData key a mesh layer's objects carry (`drawMeshLayers`). */
 export const CITY_LAYER_KEY = "cityLayer";
 
+/**
+ * The forests' layer tag (`view-forests.ts` puts it on the renderer's root):
+ * their near crowns and stand-ins receive the city's shadows, and cast none.
+ */
+export const FORESTS_SHADOW_LAYER = "forests";
+
 const NONE: ShadowFlags = Object.freeze({ cast: false, receive: false });
 const CAST: ShadowFlags = Object.freeze({ cast: true, receive: true });
 const RECEIVE: ShadowFlags = Object.freeze({ cast: false, receive: true });
@@ -53,7 +59,7 @@ const NOT_IN_CITY = { off: NONE, ar: NONE } as const;
 
 /**
  * OsmDemo's layer table. In `city`: buildings (barriers are part of their
- * mesh) cast and receive; the ground, roads, trees and the woods receive;
+ * mesh) cast and receive; the ground, roads, trees and the forests receive;
  * heat cells, plates, areas, furniture and POI pins neither (the heat ramp
  * stays the loudest thing). Trees do not cast: their cost was never
  * measured. In `ar` and `off` the rows reproduce the flags from before the
@@ -65,7 +71,7 @@ export const CITY_SHADOW_LAYERS: ShadowLayerTable = Object.freeze({
     buildings: { ...NOT_IN_CITY, city: CAST },
     roads: { ...NOT_IN_CITY, city: RECEIVE },
     trees: { ...NOT_IN_CITY, city: RECEIVE },
-    woods: { ...NOT_IN_CITY, city: RECEIVE },
+    [FORESTS_SHADOW_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [GROUND_LAYER]: { ...NOT_IN_CITY, city: RECEIVE },
     [AR_CASTER_LAYER]: { off: NONE, ar: ONLY_CAST, city: NONE },
     [AR_SHADOW_PLANE_LAYER]: { off: RECEIVE, ar: RECEIVE, city: RECEIVE },
@@ -185,8 +191,6 @@ export interface CityShadows {
   resume(): void;
   /** The casters were rebuilt or added (a build, props, beacons). */
   castersChanged(): void;
-  /** The woods governor moved the woods' share. */
-  woodsChanged(): void;
   /** The view placed the sun along this unit direction. */
   sunChanged(sunDir: Vec3): void;
   /** Before each render: the maps this frame renders. */
@@ -302,7 +306,6 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   let controller: TwoMapSunShadow | undefined;
   let rendersBefore = 0;
   let buildGeneration = 0;
-  let woodsGeneration = 0;
   let castingGeneration = 0;
   let casterCount = 0;
   let sunDir: Vec3 | undefined;
@@ -363,12 +366,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   };
 
   const generation = (): string =>
-    casterGeneration(
-      buildGeneration,
-      { woods: woodsGeneration },
-      mode,
-      CITY_SHADOW_LAYERS,
-    );
+    casterGeneration(buildGeneration, {}, mode, CITY_SHADOW_LAYERS);
 
   const live = (): boolean => !disposed;
 
@@ -415,10 +413,6 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
       if (!live()) return;
       buildGeneration += 1;
       applyMode();
-    },
-    woodsChanged() {
-      if (!live()) return;
-      woodsGeneration += 1;
     },
     sunChanged(dir) {
       if (!live()) return;

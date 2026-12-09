@@ -1,7 +1,8 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * three OsmDemo knobs (`woodsauto`, `treeform`, `perf`).
+ * five OsmDemo knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`,
+ * `forestnear`).
  *
  * PRIVATE BY CONSTRUCTION. Nothing here sees a location, a camera position,
  * a tile or a cell: `pickQueryKnobs` drops every other query key.
@@ -23,7 +24,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform and perf knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity and forestnear knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -74,11 +75,14 @@ export function createPerfRecorder(
 }
 
 export type QueryKnobs = Readonly<
-  Record<"woodsauto" | "treeform" | "perf", string | null>
+  Record<
+    "woodsauto" | "treeform" | "perf" | "forestdensity" | "forestnear",
+    string | null
+  >
 >;
 
 /**
- * The woods knobs from a query string, and nothing else: the link also
+ * The woods and forest knobs from a query string, and nothing else: the link also
  * carries the place and the camera, which the report must never contain.
  */
 export function pickQueryKnobs(search: string): QueryKnobs {
@@ -87,5 +91,7 @@ export function pickQueryKnobs(search: string): QueryKnobs {
     woodsauto: params.get("woodsauto"),
     treeform: params.get("treeform"),
     perf: params.get("perf"),
+    forestdensity: params.get("forestdensity"),
+    forestnear: params.get("forestnear"),
   };
 }

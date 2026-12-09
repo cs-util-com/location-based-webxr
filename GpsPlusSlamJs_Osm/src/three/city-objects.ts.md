@@ -39,34 +39,18 @@ three-free; three.js is an optional peer, loaded only by this entry.
   `roadObjects(chunks, { looks })` as `buildingObjects`', on the raw
   decode row.
 - `setTreeLookWeights(objects, lookWeights)` → mixes the crown colours of
-  every tree mesh among `objects` baked in looks (mapped and invented,
-  both forms) by the normalised look weights, in linear space, on the CPU
+  every tree mesh among `objects` baked in looks (both forms) by the normalised look weights, in linear space, on the CPU
   (`tree-looks.ts`; the trunk form through its last sort's slots,
   `trunk-trees.ts`). Returns the trees recoloured; meshes without looks
   are left alone; `RangeError` for weights that are not one finite value
   at or above 0 per look.
-- `cosmeticTreeObjects(placements, { form? })` → `treeObjects` for
-  `City.cosmeticTrees`, each mesh's `userData` gaining `cosmetic: true`
-  so an app can hide the invented trees (OsmDemo's `woods` layer, AR)
-  without touching the mapped ones. Instances keep the build's rank order
-  within each form (`packInstances` preserves order), so drawing the first n
-  thins a wood evenly (for the phone
-  governor).
-- `applyWoodsShare(objects, share)` → draws `share` of the invented trees
-  among `objects`: `count = ceil(capacity x share)` on each crown-form
-  cosmetic mesh (a rank prefix), the share handed to the sort of each
-  trunk-form one (`setTreeLodShare`). Mapped trees and every other object
-  are left alone. Returns the invented trees now drawn (each counted once).
-  RangeError for a share outside (0, 1]. OsmDemo derives the share from
-  the woods governor's rung (`woods-readout.ts` `woodsShare`, the rung
-  setting's `farDensity x share`).
-- `cityObjects(city, { furnitureCutM?, treeForm? })` → buildings, then trees, then the
-  cosmetic trees (when the city has them), then roads (when the city has
+- `cityObjects(city, { furnitureCutM?, treeForm? })` → buildings, then trees, then roads (when the city has
   them), then the street furniture (when the city has it;
   `streetFurnitureObjects` in `street-furniture.ts`, drawn within
   `furnitureCutM` of the eye, default 80 m), for a `buildCity` result.
-  `treeForm` draws the mapped and the invented trees in that form (default
-  `crown`).
+  `treeForm` draws the mapped trees in that form (default `crown`). The
+  invented trees of woods, orchards and rows are not here: the forest
+  renderer (`forest-renderer.ts`) draws them from forest tiles.
 - `disposeCityObjects(objects)` → disposes each mesh's geometry and
   materials, skipping any object flagged `sharedResources`.
 
@@ -136,12 +120,7 @@ resources, none for no trees; the instance colour converted from sRGB; the
 three forms (triangle counts, vertex shade, unit bounds, the material); disposal freeing a building's own geometry and
 material and never the trees' shared geometry; the road row's material,
 layer flag and zero lift, and roads in `cityObjects` only when built; the
-cosmetic meshes flagged, one per form, in rank order, and drawn by
-`cityObjects` only when the city has them; the woods share as a rank prefix
-that leaves the mapped trees alone, in both forms, and its RangeError; the
-crown form unless the trunk form is asked for. `city-objects.property.test.ts`:
-a smaller share draws a subset of a larger one and full draws every tree, in
-both forms. The crown geometry lives in `crown-hull.ts`. `street-furniture.test.ts` covers
+crown form unless the trunk form is asked for. The crown geometry lives in `crown-hull.ts`. `street-furniture.test.ts` covers
 the furniture in `cityObjects` (its cut, and never freed). OsmDemo's
 `mesh-layers.test.ts` covers the rows that delegate here. The looks
 option and the tree mix: `look-colours.test.ts`, `tree-looks.test.ts`.

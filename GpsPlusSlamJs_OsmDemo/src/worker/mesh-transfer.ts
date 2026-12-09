@@ -6,6 +6,7 @@
  * @see mesh-transfer.ts.md
  */
 
+import type { ForestTileReply } from "./forest-provider.js";
 import type { UpdateResult, WorkerCallKind } from "./protocol.js";
 
 /**
@@ -22,6 +23,8 @@ import type { UpdateResult, WorkerCallKind } from "./protocol.js";
  *   worker holding a zero-length array. Buildings would silently drop to flat ground
  *   on the following refresh, which reads as a terrain bug rather than as a
  *   memory-ownership one.
+ * - **forestTile**: the tile's words, a copy the provider made for this reply
+ *   (its cache keeps its own buffer).
  * - **init / explain**: small plain objects with nothing worth transferring.
  *
  * Until this existed the package's `Float32Array` output was only transfer**able**,
@@ -32,6 +35,14 @@ export function transferablesOf(
   kind: WorkerCallKind,
   value: unknown,
 ): Transferable[] {
+  if (kind === "forestTile") {
+    // THE REPLY'S OWN COPY: the provider slices the cached words for every
+    // reply, so moving them never detaches the cache.
+    const reply = value as ForestTileReply | undefined;
+    return reply?.status === "ok"
+      ? [reply.tile.words.buffer as ArrayBuffer]
+      : [];
+  }
   if (kind !== "update") return [];
   const update = (value as UpdateResult | undefined)?.mesh;
   // A REGIONS-ONLY REPLY TRANSFERS NOTHING. It has no `buildings` or

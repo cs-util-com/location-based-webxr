@@ -26,7 +26,6 @@ import {
   drawMeshLayers,
   meshLayerSelection,
   poiMarkerPosition,
-  showCosmetic,
   showFurniture,
 } from "./mesh-layers.js";
 import type { TransferableMesh } from "./worker/protocol.js";
@@ -75,18 +74,6 @@ function fullMesh(): TransferableMesh {
         colour: 0x737c66,
       },
     ],
-    cosmeticTrees: [
-      {
-        feature: "way/77",
-        position: { x: 30, y: 40 },
-        groundHeightM: 53,
-        heightM: 12,
-        crownDiameterM: 7,
-        rotationY: 0.2,
-        variant: "needleleaved",
-        colour: 0x52665c,
-      },
-    ],
     furniture: [
       {
         key: "node/9001",
@@ -132,7 +119,6 @@ function emptyMesh(): TransferableMesh {
     // still a draw call and a disposal obligation.
     buildings: [],
     trees: [],
-    cosmeticTrees: [],
     furniture: [],
     plates: [],
     plateCount: 0,
@@ -196,17 +182,17 @@ describe("MESH_LAYERS — the table itself", () => {
     // field that can only ever be wrong.
     const { objects } = drawMeshLayers(fullMesh());
     // Buildings, plates, roads, one area slab, one instanced tree mesh, one
-    // instanced woods mesh, one instanced lamp mesh, one instanced POI mesh.
-    expect(objects).toHaveLength(8);
+    // instanced lamp mesh, one instanced POI mesh.
+    expect(objects).toHaveLength(7);
   });
 });
 
 describe("drawMeshLayers — what reaches the scene", () => {
   it("draws every layer that is on", () => {
     const { objects } = drawMeshLayers(fullMesh(), ALL_ON);
-    // Buildings, plates, roads, one area slab, one tree, one woods mesh, one
-    // lamp mesh, one POI marker.
-    expect(objects).toHaveLength(8);
+    // Buildings, plates, roads, one area slab, one tree, one lamp mesh, one
+    // POI marker.
+    expect(objects).toHaveLength(7);
     for (const object of objects) expect(object).toBeInstanceOf(THREE.Object3D);
   });
 
@@ -224,7 +210,6 @@ describe("drawMeshLayers — what reaches the scene", () => {
         "poi",
         "roads",
         "trees",
-        "woods",
       ].sort(),
     );
   });
@@ -234,7 +219,6 @@ describe("drawMeshLayers — what reaches the scene", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -260,7 +244,6 @@ describe("drawMeshLayers — what reaches the scene", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       poi: false,
       roads: false,
@@ -277,7 +260,6 @@ describe("drawMeshLayers — what reaches the scene", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       poi: false,
       roads: false,
@@ -375,7 +357,6 @@ describe("per-feature colour reaches the geometry (W22/W23)", () => {
     const { objects } = drawMeshLayers(mesh, {
       buildings: layer === "buildings",
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       roads: layer === "roads",
@@ -425,7 +406,6 @@ describe("per-feature colour reaches the geometry (W22/W23)", () => {
     const { objects } = drawMeshLayers(mesh, {
       buildings: true,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       roads: false,
@@ -452,7 +432,6 @@ describe("materials — what the light has to work with (W13)", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       roads: false,
@@ -515,7 +494,6 @@ describe("materials — what the light has to work with (W13)", () => {
         {
           buildings: false,
           trees: false,
-          woods: false,
           furniture: false,
           plates: false,
           roads: false,
@@ -582,7 +560,6 @@ describe("drawMeshLayers — trees are instanced, one mesh per variant (W6)", ()
     const { objects } = drawMeshLayers(mesh, {
       buildings: false,
       trees: true,
-      woods: false,
       furniture: false,
       plates: false,
       roads: false,
@@ -685,7 +662,6 @@ describe("drawMeshLayers — POI markers get their own models (W19)", () => {
     const { objects } = drawMeshLayers(mesh, {
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       roads: false,
@@ -817,7 +793,6 @@ describe("drawMeshLayers — region slabs", () => {
         ...ALL_ON,
         buildings: false,
         trees: false,
-        woods: false,
         furniture: false,
         plates: false,
         poi: false,
@@ -841,7 +816,6 @@ describe("drawMeshLayers — region slabs", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -861,7 +835,6 @@ describe("drawMeshLayers — region slabs", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -906,7 +879,6 @@ describe("drawMeshLayers — the counters", () => {
       inventedRoofCount: 5,
       barriers: 4,
       trees: 1,
-      woods: 1,
       furniture: 1,
       plates: 3,
       plateTriangles: 1,
@@ -925,7 +897,6 @@ describe("drawMeshLayers — the counters", () => {
       ...ALL_ON,
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -933,7 +904,7 @@ describe("drawMeshLayers — the counters", () => {
       areas: false,
     });
     for (const value of Object.values(stats)) expect(value).toBe(0);
-    expect(Object.keys(stats)).toHaveLength(16);
+    expect(Object.keys(stats)).toHaveLength(15);
   });
 });
 
@@ -971,7 +942,6 @@ describe("the transparent layers composite deterministically", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -1007,7 +977,6 @@ describe("the transparent layers composite deterministically", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -1040,7 +1009,6 @@ describe("region slabs carry their identity into the scene", () => {
     const { objects } = drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: false,
-      woods: false,
       furniture: false,
       plates: false,
       poi: false,
@@ -1182,77 +1150,6 @@ describe("applySurfaceGain - the noon brightening", () => {
 });
 
 /**
- * WHY THESE TESTS MATTER. The woods are invented trees, on by default and
- * switchable: the `woods` row must draw exactly the cosmetic placements,
- * flagged `userData.cosmetic` so AR and picking can tell them from mapped
- * trees, and switching it off must remove them while the mapped trees stay.
- */
-describe("drawMeshLayers - the woods layer", () => {
-  const only = (woods: boolean) =>
-    drawMeshLayers(fullMesh(), {
-      buildings: false,
-      trees: true,
-      woods,
-      furniture: false,
-      plates: false,
-      roads: false,
-      poi: false,
-      areas: false,
-    });
-
-  it("draws the cosmetic trees, flagged, beside the mapped ones", () => {
-    const { objects, stats } = only(true);
-    const cosmetic = objects.filter((o) => o.userData["cosmetic"] === true);
-    expect(cosmetic).toHaveLength(1);
-    expect((cosmetic[0] as THREE.InstancedMesh).count).toBe(1);
-    expect(objects.filter((o) => o.userData["cosmetic"] !== true)).toHaveLength(
-      1,
-    );
-    expect(stats.woods).toBe(1);
-    expect(stats.trees).toBe(1);
-  });
-
-  it("removes only them when switched off", () => {
-    const { objects, stats } = only(false);
-    expect(objects.some((o) => o.userData["cosmetic"] === true)).toBe(false);
-    expect(objects).toHaveLength(1);
-    expect(stats.woods).toBe(0);
-    expect(stats.trees).toBe(1);
-  });
-});
-
-/**
- * WHY THIS TEST MATTERS. Owner decision for objects M2a: the cosmetic woods
- * are OFF in AR (they would stand in the real street). The view calls this
- * on AR entry and exit and after every rebuild, so it must hide only the
- * cosmetic objects and restore them exactly.
- */
-describe("showCosmetic", () => {
-  it("hides only the cosmetic objects and shows them again", () => {
-    const { objects } = drawMeshLayers(fullMesh(), {
-      buildings: false,
-      trees: true,
-      woods: true,
-      furniture: false,
-      plates: false,
-      roads: false,
-      poi: false,
-      areas: false,
-    });
-    const root = new THREE.Group();
-    root.add(...objects);
-    const cosmetic = objects.find((o) => o.userData["cosmetic"] === true)!;
-    const mapped = objects.find((o) => o.userData["cosmetic"] !== true)!;
-    showCosmetic(root, false);
-    expect(cosmetic.visible).toBe(false);
-    expect(mapped.visible).toBe(true);
-    showCosmetic(root, true);
-    expect(cosmetic.visible).toBe(true);
-    expect(mapped.visible).toBe(true);
-  });
-});
-
-/**
  * WHY THESE TESTS MATTER. Street lamps and bollards are on by default and NOT
  * in AR. The `furniture` row must draw the library's instanced furniture,
  * tagged as furniture but NOT cosmetic (they are mapped, so picking may treat
@@ -1265,7 +1162,6 @@ describe("drawMeshLayers - the furniture layer", () => {
     drawMeshLayers(fullMesh(), {
       buildings: false,
       trees: true,
-      woods: false,
       furniture,
       plates: false,
       roads: false,
@@ -1312,10 +1208,8 @@ describe("drawMeshLayers - the furniture layer", () => {
 
 describe("the tree form", () => {
   // WHY THIS TEST MATTERS. `?treeform=trunk` reaches the library only through
-  // the render context, and both tree rows must honour it: a link that drew
-  // trunks for the mapped trees but crowns for the woods would be a mixed
-  // picture nobody asked for, and a measurement of the trunk form's cost
-  // would quietly measure half of it.
+  // the render context, and the tree row must honour it, or a measurement of
+  // the trunk form's cost would quietly measure the crown form.
   const onlyTrees = {
     ...ALL_ON,
     buildings: false,
@@ -1333,7 +1227,7 @@ describe("the tree form", () => {
       }).objects.map((object) => object.userData["treeForm"] as unknown),
     );
 
-  it("draws the trunk form for both tree rows when the context asks for it", () => {
+  it("draws the trunk form for the tree row when the context asks for it", () => {
     expect(forms("trunk")).toEqual(new Set(["trunk"]));
   });
 

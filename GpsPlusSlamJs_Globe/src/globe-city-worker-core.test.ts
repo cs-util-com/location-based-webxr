@@ -183,15 +183,13 @@ describe("createCityWorkerCore", () => {
       tiles: { loaded: 4, missing: ["t"] },
       groundM: 515.5,
     });
-    // The build window is the delivery's; the cosmetic woods stay off on
-    // the globe, which does not draw them, so the worker builds nothing it
-    // would not draw.
+    // The build window is the delivery's, and the worker builds nothing the
+    // globe would not draw.
     expect(f.built).toEqual([
       {
         withinM: 3000,
         roads: true,
         window: { south: 48.1, west: 11.5, north: 48.2, east: 11.6 },
-        cosmeticTrees: false,
         // The globe draws no street furniture, so it builds none: the
         // library default is all four kinds.
         furniture: [],

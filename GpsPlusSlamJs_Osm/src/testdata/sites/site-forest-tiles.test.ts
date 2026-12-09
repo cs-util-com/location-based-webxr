@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import { loadSite } from "../../test-utils/load-fixtures.js";
 import { parseOverpassJson } from "../../model/overpass-parser.js";
 import type { LatLng } from "../../model/osm-feature.js";
-import { enuFrameAt } from "../../mesh/enu.js";
-import { buildCity } from "../../mesh/city.js";
 import { FOREST_TREE_WORDS } from "../../mesh/forest-tile-pack.js";
 import {
   buildForestTile,
@@ -14,8 +12,9 @@ import {
 } from "../../mesh/forest-tiles.js";
 
 /**
- * WHY THESE TESTS MATTER. Forest tiles replace the window-wide generator, so
- * on real captured data they must plant what it planted, at the new density:
+ * WHY THESE TESTS MATTER. Forest tiles replaced a window-wide generator, so
+ * on real captured data they must plant what it planted (its counts are
+ * pinned as `old`), at the new density:
  * woods at 60 trees per hectare instead of 200 (about 0.3 times as many),
  * orchards and rows exactly as before (their spacing did not change), and
  * the same exclusions (at 200 per hectare the counts are identical, which
@@ -80,12 +79,6 @@ describe.each(CASES)("forest tiles on $id", ({ id, old, neu, tiles }) => {
   });
 
   it("keeps the old generator's counts at its density, and its orchards and rows at 60/ha", () => {
-    const city = buildCity(
-      features,
-      { frame: enuFrameAt(site.centre) },
-      { window: box },
-    );
-    expect(bySource(city.cosmeticTrees.map((t) => t.source))).toEqual(old);
     const at200 = inventForestTrees(
       features,
       { box, owns: inBox },

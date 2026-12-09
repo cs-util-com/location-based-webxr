@@ -1197,18 +1197,18 @@ async function underTheWorldSteps(page) {
     // it is the one thing that DOES look like ground from below — and since W9
     // the plates, the roads and the region slabs are on by default and lie flat
     // on the same surface, which is the same problem three more times over.
-    // THE WOODS TOO (objects M2a): their invented trees stand on the ground
-    // and are not what this step asks about; with them on, the rotation's
-    // settle poll never saw two equal frames and the step timed out, while
-    // the same test passed on the commit before the woods layer existed.
-    // The street furniture stands on the ground the same way.
+    // THE FORESTS TOO: their invented trees stand on the ground and are not
+    // what this step asks about; with them on, the rotation's settle poll
+    // never saw two equal frames and the step timed out. The suite boots
+    // them off (`forests=off`), held here so a boot that changed it fails
+    // loudly. The street furniture stands on the ground the same way.
+    await expect(page.locator("#forests")).not.toBeChecked();
     for (const layer of [
       "cells",
       "plates",
       "roads",
       "areas",
       "poi",
-      "woods",
       "furniture",
     ]) {
       const box = page.locator(`#layer-${layer}`);
@@ -1300,8 +1300,8 @@ async function underTheWorldSteps(page) {
     // there between two boots. Proven to go red with the hide step removed.
     await setting(page, "#layer-buildings", (c) => c.uncheck());
     await setting(page, "#layer-trees", (c) => c.uncheck());
-    // The cosmetic woods (objects M2a) are trees too, and the fixture maps a wood.
-    await setting(page, "#layer-woods", (c) => c.uncheck());
+    // The forests are trees too, and the fixture maps a wood: off at boot.
+    await expect(page.locator("#forests")).not.toBeChecked();
     // The street furniture stands up from the ground too.
     await setting(page, "#layer-furniture", (c) => c.uncheck());
     const geometryEdges = (count) => count - skyOnly.count;
@@ -1344,7 +1344,6 @@ async function openSkyOnlyPage(page) {
       "poi",
       "buildings",
       "trees",
-      "woods",
       "furniture",
     ]) {
       const box = sky.locator(`#layer-${layer}`);
@@ -1921,7 +1920,7 @@ test.describe("the time of day", () => {
    * fixing the backdrop or re-judging the decision that made it so (the
    * natural-light EV in `atmosphere-rig.ts` is exactly that, measured). The
    * one re-judgement so far changed the SCENE, not the bound: wooded scenes
-   * relax the rule, so the check runs with the cosmetic woods off and the
+   * relax the rule, so the check runs with the forests off and the
    * bound stays 5 (see `expectHeatRampLoudest`).
    *
    * **AND THE CITY MUST STAY VISIBLE, because the margin alone rewards
@@ -2100,7 +2099,6 @@ test.describe("the time of day", () => {
           tier,
         );
         // The scene `expectHeatRampLoudest` measures the lit surfaces in.
-        await setting(page, "#layer-woods", (c) => c.uncheck());
         await setting(page, "#layer-tint", (c) => c.uncheck());
         await page.locator("#layer-cells").uncheck();
         for (const [
@@ -2163,12 +2161,12 @@ async function expectHeatRampLoudest(
   minBuildingLuma = null,
 ) {
   const DEFAULT_MODE = "cpu-slope";
-  // THE SCENE THIS RULE IS ABOUT HAS NO COSMETIC WOODS. Wooded scenes relax
-  // the heat-ramp loudness rule: where a wood is mapped, the invented crowns
-  // may outshine the heat grid. The fixture maps a wood, so the check runs with
-  // the `woods` layer off; the bound itself is unchanged. The woods stay on by
-  // default, so they are switched back on before returning.
-  await setting(page, "#layer-woods", (c) => c.uncheck());
+  // THE SCENE THIS RULE IS ABOUT HAS NO FORESTS. Wooded scenes relax the
+  // heat-ramp loudness rule: where a wood is mapped, the invented crowns may
+  // outshine the heat grid. The fixture maps a wood, so the check runs with
+  // the forests off (the suite's `forests=off` boot, held here); the bound
+  // itself is unchanged.
+  await expect(page.locator("#forests")).not.toBeChecked();
   // THE LAND-USE TINT OFF TOO: `litSurfaceLuma` counts warm low-chroma
   // pixels, and O2's commercial, park, farmland and sand colours pass that
   // filter while today's ground fails it, so with the tint on this gate would
@@ -2203,7 +2201,6 @@ async function expectHeatRampLoudest(
       minBuildingLuma,
     );
   }
-  await setting(page, "#layer-woods", (c) => c.check());
   await setting(page, "#layer-tint", (c) => c.check());
 }
 
@@ -2798,11 +2795,12 @@ test.describe("the light dialog", () => {
       await page.locator("#light-gainMax").press("Escape");
       await expect(dialog).toBeHidden();
       await page.locator("#layer-cells").uncheck();
-      // WOODS OFF, as in the DEC-R4-5 check above (r1158): the fixture maps a
-      // wood, and its crowns stand in front of the lit facades. With them on
-      // the readout read 24.9 at this view against 65.3 without them, so the
-      // levers would be judged on the trees rather than on the lit city.
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      // FORESTS OFF, as in the heat-ramp check above: the fixture maps a
+      // wood, and its crowns stand in front of the lit facades. With the old
+      // invented woods on, the readout read 24.9 at this view against 65.3
+      // without them, so the levers would be judged on the trees rather than
+      // on the lit city. The suite boots them off; held here.
+      await expect(page.locator("#forests")).not.toBeChecked();
       // And the land-use tint off, for the reason `expectHeatRampLoudest`
       // gives: the readout counts warm low-chroma pixels, which O2's ground
       // colours are, and the levers are about the lit city.
@@ -2833,8 +2831,9 @@ test.describe("the light dialog", () => {
       const tuned = await readoutLuma(page);
       await page.reload();
       await waitForRefresh(page);
-      // The same view as before the reload: the woods and the tint boot on.
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      // The same view as before the reload: the tint boots on, and the
+      // forests stay off (the reload keeps `forests=off`).
+      await expect(page.locator("#forests")).not.toBeChecked();
       await setting(page, "#layer-tint", (c) => c.uncheck());
       await settledChroma(page);
       await setting(page, "#light-open", (c) => c.click());
@@ -3085,7 +3084,7 @@ test.describe("the ambient occlusion", () => {
       const tint = page.locator("#layer-tint");
       await expect(tint).toBeChecked();
       await page.locator("#layer-cells").uncheck();
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      await expect(page.locator("#forests")).not.toBeChecked();
 
       await setting(page, "#layer-tint", (c) => c.uncheck());
       await stashStableFrame(page);
@@ -3182,13 +3181,13 @@ test.describe("the ambient occlusion", () => {
 
 test.describe("the woods governor's frame readout (?perf=1)", () => {
   // WHY THIS TEST MATTERS: the readout is what the owner reads on his phone
-  // to learn whether the woods cost frames, so it must appear for `perf=1`,
+  // to learn whether the forests cost frames, so it must appear for `perf=1`,
   // must show a measured frame time once frames are CHAINED (a drag's
   // damping), and must never appear without the knob: the default picture
   // and every pixel assertion stay as they were. On a desktop pointer the
   // governor is off, so the forests stay at rung 0. The "never without the
   // knob" half is asserted on the city-look test's boot, which has no knob.
-  test("perf=1 shows the frame time after a drag, with the woods full on a desktop", async ({
+  test("perf=1 shows the frame time after a drag, with the forests at rung 0 on a desktop", async ({
     page,
   }) => {
     await stubNetwork(page);
@@ -3252,6 +3251,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     for (const heading of [
       "== Summary ==",
       "== Readout ==",
+      "== forests ==",
       "== Bursts ==",
       "== Sun steps ==",
       "== Device ==",
@@ -3260,13 +3260,18 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     ]) {
       expect(report).toContain(heading);
     }
-    expect(report).toContain("query woodsauto=(unset) treeform=(unset) perf=1");
+    expect(report).toContain(
+      "query woodsauto=(unset) treeform=(unset) perf=1 forestdensity=(unset) forestnear=(unset)",
+    );
     expect(report).not.toContain("50.9231");
     expect(report).not.toContain("6.9445");
     const json = JSON.parse(
       report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
     );
     expect(json.format).toBe("osmdemo-perf-log/3");
+    // The suite boots the forests off: the block says so, with no tiles.
+    expect(json.sections.forests.on).toBe(false);
+    expect(json.sections.forests.state).toBe("off");
     expect(json.now.mode).toBe("off");
     expect(json.device.devicePixelRatio).toBeGreaterThan(0);
     // Each burst carries what its first frame drew, read from the renderer.

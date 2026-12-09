@@ -6,8 +6,8 @@ The package's one min-and-max of a list of numbers. It replaces
 `Math.min(...xs)` / `Math.max(...xs)` in production code, because a spread
 passes one argument per element and overflows the call stack for a long
 list (measured in Node: fine at 100 000 elements, `RangeError` from 125 000).
-`elevation/heightfield.ts`'s `peakToTrough` and `mesh/cosmetic-trees.ts`'s
-`ringBounds` are older folds of the same kind over their own shapes.
+`elevation/heightfield.ts`'s `peakToTrough` is an older fold of the same
+kind over its own shape.
 
 ## Public API
 

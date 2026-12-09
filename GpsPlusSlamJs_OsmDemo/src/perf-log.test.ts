@@ -262,10 +262,20 @@ describe("percentile", () => {
 describe("pickQueryKnobs", () => {
   // THE PRIVACY PROMISE: the link carries the place (lat, lng, the camera),
   // and the exported report must carry none of it.
-  it("keeps only woodsauto, treeform and perf", () => {
+  // The forest sweeps' two knobs joined on purpose: a phone file must say
+  // which density and near ring it measured.
+  it("keeps only woodsauto, treeform, perf, forestdensity and forestnear", () => {
     expect(
-      pickQueryKnobs("?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk"),
-    ).toEqual({ woodsauto: null, treeform: "trunk", perf: "1" });
+      pickQueryKnobs(
+        "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700",
+      ),
+    ).toEqual({
+      woodsauto: null,
+      treeform: "trunk",
+      perf: "1",
+      forestdensity: null,
+      forestnear: "700",
+    });
   });
 });
 

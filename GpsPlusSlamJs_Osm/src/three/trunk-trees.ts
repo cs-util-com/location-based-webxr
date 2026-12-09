@@ -23,10 +23,6 @@
  * frame (a consumer may move the city under a parent), and `frustumCulled`
  * is off because `count` changes under three.
  *
- * THE WOODS SHARE. For invented trees only the first `ceil(total x share)`
- * trees in rank order take part in the sort (`setTreeLodShare`), so the
- * governor thins this form exactly as it thins the crown-only one.
- *
  * @see trunk-trees.ts.md
  */
 
@@ -157,12 +153,11 @@ function shared(): NonNullable<typeof resources> {
 
 type Part = "crown" | "trunk";
 
-/** Per form: its trees, its four meshes, the share and the last sort. */
+/** Per form: its trees, its four meshes and the last sort. */
 interface FormLod {
   readonly layout: FormLayout;
   readonly meshes: Record<Part, Record<Level, THREE.InstancedMesh>>;
-  share: number;
-  /** False until the first sort and after a share change. */
+  /** False until the first sort. */
   sorted: boolean;
   /** The eye of the last sort, reused rather than replaced. */
   readonly sortedAt: { x: number; y: number; z: number };
@@ -303,7 +298,6 @@ export function trunkTreeObjects(
     const form: FormLod = {
       layout,
       meshes: { crown: meshesOf("crown"), trunk: meshesOf("trunk") },
-      share: 1,
       sorted: false,
       sortedAt: { x: 0, y: 0, z: 0 },
       slots: new Int32Array(layout.total),
@@ -362,10 +356,9 @@ function sortForm(
   const { centres, crownMatrices, trunkMatrices, colours, total } = form.layout;
   const { crown, trunk } = form.meshes;
   const nearSquared = TREE_LOD_NEAR_M * TREE_LOD_NEAR_M;
-  const taking = Math.ceil(total * form.share);
   let near = 0;
   let far = 0;
-  for (let i = 0; i < taking; i++) {
+  for (let i = 0; i < total; i++) {
     const isNear = squaredDistance(centres, i, eye) < nearSquared;
     const level: Level = isNear ? "near" : "far";
     const slot = isNear ? near++ : far++;
@@ -375,7 +368,7 @@ function sortForm(
     const tint = crown[level].instanceColor;
     if (tint !== null) copyItem(colours, i, tint.array, slot, 3);
   }
-  form.taken = taking;
+  form.taken = total;
   drawLevels(form, near, far);
 }
 
@@ -421,26 +414,6 @@ export function repackTreeLod(
   last.z = eye.z;
   sortForm(form, eye);
   return true;
-}
-
-/**
- * Sets the share of a trunk-form mesh's trees that take part in its sort,
- * and makes the next sort run whatever the eye did. The trees this share
- * draws, counted once per form (on its near crown mesh, 0 on the other
- * three), or undefined for a mesh this module did not make. `share` is
- * validated by the caller (`applyWoodsShare`).
- */
-export function setTreeLodShare(
-  mesh: THREE.InstancedMesh,
-  share: number,
-): number | undefined {
-  const entry = lodStates.get(mesh);
-  if (entry === undefined) return undefined;
-  entry.form.share = share;
-  entry.form.sorted = false;
-  return entry.part === "crown" && entry.level === "near"
-    ? Math.ceil(entry.form.layout.total * share)
-    : 0;
 }
 
 /**

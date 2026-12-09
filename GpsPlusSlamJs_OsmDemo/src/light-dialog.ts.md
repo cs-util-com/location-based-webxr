@@ -131,9 +131,9 @@ WebGL.
     claim was about the settings copied.
 - **The margin applies to this view only.** The text names the ground
   mode. It is not the DEC-R4-5 sweep, which covers every sun point.
-  It measures the view as drawn, cosmetic woods included, so at a mapped
+  It measures the view as drawn, forests included, so at a mapped
   wood it can read "below the bound": wooded scenes relax the heat-ramp
-  loudness rule, and the e2e sweep in `scene-3d.spec.js` runs with the `woods` layer off for that
+  loudness rule, and the e2e sweep in `scene-3d.spec.js` runs with the forests off (`?forests=off`) for that
   reason. The bound itself is unchanged.
 - **Escape closes it from anywhere while it is open.** The listener is on
   the document and only while open, and it calls `preventDefault`: the dialog
@@ -209,8 +209,8 @@ dialog.toggle();
     view booting in the tuned look (the same brightness within 2);
   - the readouts' parity with the sweep's independent inline measures on the
     same view. Measured 2026-09-24: lit 65.0 vs 65.0 and 64.9 vs 64.9, margin
-    5.31 vs 5.31 and 5.49 vs 5.49 (two runs), before the cosmetic woods.
-  - **the expected margin at that view, woods on:** the parity step runs at
+    5.31 vs 5.31 and 5.49 vs 5.49 (two runs), before the invented woods.
+  - **the expected margin at that view, invented woods on:** the parity step runs at
     the boot state (June noon, ambient occlusion off, the fixture's mapped
     wood and the tint on), where the margin read 1.99 in every run on
     2026-11-15, below the bound by design (see "The margin applies to this

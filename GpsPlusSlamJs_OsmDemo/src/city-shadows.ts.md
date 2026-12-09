@@ -15,7 +15,7 @@ the globe city can wire the same pieces with its own table.
 - `CITY_SHADOW_LAYERS: ShadowLayerTable`: per layer and caster mode, the
   mesh's `castShadow` and `receiveShadow`.
   - `city`: `buildings` (barriers are part of their mesh) cast and receive;
-    `ground`, `roads`, `trees` and `woods` receive; furniture, plates, areas,
+    `ground`, `roads`, `trees` and the forests (`FORESTS_SHADOW_LAYER`, the tag `view-forests.ts` puts on the forest renderer) receive; furniture, plates, areas,
     cells, POI pins and untagged meshes neither. Trees do not cast: their
     map cost was never measured.
   - `ar` and `off`: the AR prototype's flags from before, unchanged: the
@@ -72,9 +72,8 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     unless the relief is the one it holds (the same field handed over
     again by a change of the displacement path).
   - `castersChanged()`: a build, AR props or beacons: bumps the build
-    generation and re-writes the flags. `woodsChanged()`: the woods
-    governor's step, a layer generation that counts only while the woods
-    cast (never, with this table).
+    generation and re-writes the flags. The forests cast nothing, so their
+    tiles and the governor's steps are no caster change.
   - `sunChanged(dir)`: the unit direction the view placed the sun along.
   - `frame({ target, cameraDistanceM })`: before each render: the
     controller's `update` with the city box (measured once per caster
@@ -121,7 +120,7 @@ if (plan.again) requestFrame();
 
 `city-shadows.test.ts` (real three, no renderer): the table in the `city`
 mode, and the AR prototype's flags in `ar` and `off`; a build re-renders
-both maps and a ground move the far map only; a woods step renders nothing;
+both maps and a ground move the far map only;
 suspend releases (intensity 0, no map) and resume renders both once; the
 order "resume, then AR dispose" keeps the city casting; random event orders
 match `applyShadowCasting(castingMode(held))`; the tier off leaves the sun

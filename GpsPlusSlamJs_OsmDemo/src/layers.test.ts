@@ -37,9 +37,6 @@ describe("the layer set", () => {
       "areas",
       "buildings",
       "trees",
-      // The invented trees of mapped woods, orchards and rows: their own
-      // switch, on by default.
-      "woods",
       // Mapped street lamps and bollards: on by default, not in AR.
       "furniture",
       "plates",
@@ -110,7 +107,6 @@ describe("the layer set", () => {
         "roads",
         "tint",
         "trees",
-        "woods",
       ].sort(),
     );
   });

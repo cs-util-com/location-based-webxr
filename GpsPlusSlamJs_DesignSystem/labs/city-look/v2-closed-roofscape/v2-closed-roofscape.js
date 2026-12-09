@@ -154,7 +154,6 @@ function buildingsFor(features, ctx) {
   const { buildings } = ctx.buildCity(kept, ctx.ground, {
     roads: false,
     window: ctx.fixture.bbox,
-    cosmeticTrees: false,
     // The variant invents its own roofs; the library's would stack on them.
     inventedRoofs: false,
   });

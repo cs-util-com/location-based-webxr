@@ -231,7 +231,7 @@ describe("a scheme's colours land in the buffers by the layer's rule", () => {
       window: heidelberg.bbox,
       colours: { ...DEFAULT_CITY_COLOUR_SCHEME, trees },
     });
-    const all = [...built.trees, ...built.cosmeticTrees];
+    const all = built.trees;
     expect(all.length).toBeGreaterThan(10);
     for (const t of all) {
       // Blue is the largest channel of 0x204060 at any jitter.

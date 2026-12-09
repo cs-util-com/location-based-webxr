@@ -6,7 +6,7 @@
  * tested there; what can break here is the DATA (a layer that casts or
  * receives where it must not, or the AR prototype's flags changing) and the
  * EVENTS (a build that does not reach the controller as a caster change, a
- * woods step that re-renders a map, a suspend that keeps 64 MiB of maps, a
+ * suspend that keeps 64 MiB of maps, a
  * late AR dispose that wipes the city's casters).
  */
 import * as THREE from "three";
@@ -31,6 +31,7 @@ import {
   CITY_SHADOW_LAYERS,
   cityBoxOf,
   createCityShadows,
+  FORESTS_SHADOW_LAYER,
   groundReliefOf,
   followCityShadows,
   parseCityShadows,
@@ -63,7 +64,7 @@ function city() {
     buildings: tagged("buildings"),
     roads: tagged("roads"),
     trees: tagged("trees"),
-    woods: tagged("woods"),
+    forests: tagged(FORESTS_SHADOW_LAYER),
     furniture: tagged("furniture"),
     plates: tagged("plates"),
     areas: tagged("areas"),
@@ -140,7 +141,7 @@ function consume(c: City): [boolean, boolean] {
 
 describe("CITY_SHADOW_LAYERS", () => {
   // The city mode's casters and receivers: buildings cast; the ground,
-  // roads and trees receive; cells, plates, areas, furniture and pins
+  // roads, trees and forests receive; cells, plates, areas, furniture and pins
   // neither (the heat ramp must stay the loudest thing).
   it("flags the city's casters and receivers in the city mode", () => {
     const c = city();
@@ -150,7 +151,7 @@ describe("CITY_SHADOW_LAYERS", () => {
       buildings: [true, true],
       roads: [false, true],
       trees: [false, true],
-      woods: [false, true],
+      forests: [false, true],
       furniture: [false, false],
       plates: [false, false],
       areas: [false, false],
@@ -176,7 +177,7 @@ describe("CITY_SHADOW_LAYERS", () => {
       "buildings",
       "roads",
       "trees",
-      "woods",
+      "forests",
       "cells",
       "ground",
     ]) {
@@ -208,18 +209,6 @@ describe("createCityShadows: events", () => {
     c.ground.position.x = 600;
     c.shadows.frame(c.view);
     expect(consume(c)).toEqual([false, true]);
-  });
-
-  // Trees do not cast, so a woods governor step must re-render nothing
-  // (and so cannot thin the woods further in a timelapse).
-  it("renders no map for a woods step", () => {
-    const c = city();
-    c.shadows.setTier("high");
-    c.shadows.frame(c.view);
-    consume(c);
-    c.shadows.woodsChanged();
-    c.shadows.frame(c.view);
-    expect(consume(c)).toEqual([false, false]);
   });
 
   // The maps are freed while AR owns the GPU and rendered once on return.
