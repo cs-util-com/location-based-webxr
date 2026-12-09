@@ -175,10 +175,17 @@ describe('startRevisitCorrectionFeed frame cost', () => {
     }) as typeof store.dispatch;
     feed.attach(store);
     handed.worker!.postMessage({ type: 'reset', reason: 'pose gap' });
+    // Number(null) is 0, a real-looking capture time: only a number counts.
+    handed.worker!.postMessage({ type: 'reset', reason: 'pose gap', t: null });
     const notes = seen.filter((a) => a.type === 'diagnostics/note');
-    expect(
-      (notes[0] as unknown as { payload: { detail: unknown } }).payload.detail
-    ).toEqual({ t: null, reason: 'pose gap', resets: 1 });
+    expect(notes).toHaveLength(2);
+    const details = notes.map(
+      (n) => (n as unknown as { payload: { detail: unknown } }).payload.detail
+    );
+    expect(details).toEqual([
+      { t: null, reason: 'pose gap', resets: 1 },
+      { t: null, reason: 'pose gap', resets: 2 },
+    ]);
     feed.dispose();
   });
 });

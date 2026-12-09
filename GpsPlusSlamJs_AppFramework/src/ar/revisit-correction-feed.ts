@@ -305,7 +305,7 @@ function observingResets(
         if (m?.type === 'reset') {
           onReset(
             typeof m.reason === 'string' ? m.reason : 'no reason',
-            Number(m.t)
+            typeof m.t === 'number' ? m.t : Number.NaN
           );
         }
       }
