@@ -3,11 +3,11 @@
  * fewer of them (the owner's rule: above 50 ms a frame the library lowers
  * the density on the phone by itself; the desktop stays full).
  *
- * WHAT IT SETS. A share of the invented trees, on a ladder of 1, 0.5 and
- * 0.25 and never 0: the owner asked for less density, not for no woods. The
- * share is drawn as a rank prefix of each instanced mesh
- * (`applyWoodsShare`), so thinning is spatially even, needs no rebuild and
- * keeps the woods' outline.
+ * WHAT IT SETS. A rung on a ladder of `rungs` (default 4): rung 0 is the
+ * full forest, each rung below draws fewer trees, and the last is never no
+ * forest (the rule asks for less density, not for no woods). The
+ * governor moves only the index; the consumer maps it to a setting, the
+ * forests through `forest-rungs.ts` (`forestRung`).
  *
  * WHAT IT MEASURES. A consumer may draw on demand (OsmDemo draws a frame only
  * when something moved), so the time since the last frame is often idle time.
@@ -38,14 +38,14 @@
  * - the worthwhile test: when thinning bought less than `worthwhile` of the
  *   frame time, measured against the full woods, the woods were not the
  *   cost, so they come back in full and the step-down rests for `restS`;
- * - a thinned share that stayed under `slowMs` for `fastS` has bought its
- *   time. A later slow verdict there is a new one: the half steps on to a
- *   quarter and remembers the slowness that sent it, and the quarter is
- *   worthwhile against that or the full woods; a quarter that had bought
- *   its time has no rung left and keeps that purchase until it steps up. A
+ * - a thinned rung that stayed under `slowMs` for `fastS` has bought its
+ *   time. A later slow verdict there is a new one: it steps on a rung and
+ *   remembers the slowness that sent it, and the next rung is worthwhile
+ *   against that or the full woods; the last rung, once it had bought its
+ *   time, has no rung left and keeps that purchase until it steps up. A
  *   rung re-entered from below counts as bought: the rung under it paid;
- * - a share left for being too slow is not returned to within `restS` of
- *   leaving it, so the governor does not pop between 1 and 0.5.
+ * - a rung left for being too slow is not returned to within `restS` of
+ *   leaving it, so the governor does not pop between two rungs.
  * Rests run on the clock passed in (wall time), so idle time counts toward
  * them; the verdicts run on counted frames only.
  *
@@ -65,7 +65,7 @@ export const WOODS_GOVERNOR = Object.freeze({
   fastS: 12,
   /** The share of the frame time thinning must save. */
   worthwhile: 0.15,
-  /** How long a too-slow share and a worthless step are remembered (s). */
+  /** How long a too-slow rung and a worthless step are remembered (s). */
   restS: 300,
   /** How much of a frame reaches the average. */
   smoothing: 0.1,
@@ -81,19 +81,22 @@ export const WOODS_GOVERNOR = Object.freeze({
    * `gapMs` apart from this).
    */
   spikeLimit: 4,
-  /** The ladder, from full to the fewest; never 0. */
-  shares: Object.freeze([1, 0.5, 0.25] as const),
+  /**
+   * The ladder's default length: rung 0 is full, the last the fewest, never
+   * none. Four is the forest ladder (`FOREST_RUNGS`).
+   */
+  rungs: 4,
 });
 
 /**
- * `off`: auto is off; `full`: every tree drawn; `thinned`: a rung down;
- * `resting`: full after a step that bought nothing, not stepping down.
+ * `off`: auto is off; `full`: rung 0; `thinned`: a rung down; `resting`:
+ * rung 0 after a step that bought nothing, not stepping down.
  */
 export type WoodsGovernorMode = "off" | "full" | "thinned" | "resting";
 
 export interface WoodsGovernorState {
-  /** The share of the invented trees to draw, one of `WOODS_GOVERNOR.shares`. */
-  readonly share: number;
+  /** The rung, 0 (full) to the ladder's length minus one (the fewest). */
+  readonly rung: number;
   readonly mode: WoodsGovernorMode;
   /** The smoothed counted-frame interval (ms), undefined before the first. */
   readonly averageMs: number | undefined;
@@ -110,14 +113,20 @@ export interface WoodsGovernor {
 }
 
 /**
- * The governor; with `auto` false it never moves the share (desktop) and
- * still measures, so a readout can show the frame time there too.
+ * The governor on a ladder of `rungs` (a whole number of at least 1,
+ * RangeError otherwise); with `auto` false it never moves the rung
+ * (desktop) and still measures, so a readout can show the frame time there
+ * too.
  */
 export function createWoodsGovernor({
   auto = true,
-}: { readonly auto?: boolean } = {}): WoodsGovernor {
+  rungs = WOODS_GOVERNOR.rungs,
+}: { readonly auto?: boolean; readonly rungs?: number } = {}): WoodsGovernor {
+  if (!Number.isInteger(rungs) || rungs < 1) {
+    throw new RangeError(`woods governor: ${rungs} rungs is not a ladder`);
+  }
   const G = WOODS_GOVERNOR;
-  const lowest = G.shares.length - 1;
+  const lowest = rungs - 1;
   const restMs = G.restS * 1000;
   let steps = 0;
   let last: number | undefined;
@@ -126,7 +135,7 @@ export function createWoodsGovernor({
   let fastFor = 0;
   /** The average when the thinning began, for the worthwhile test. */
   let slowAt = 0;
-  /** The average when a thinned share that had bought its time got slow. */
+  /** The average when a thinned rung that had bought its time got slow. */
   let againAt: number | undefined;
   /** The average stayed under `slowMs` for `fastS` at this rung. */
   let bought = false;
@@ -155,7 +164,10 @@ export function createWoodsGovernor({
   /** No step-down before this time (the worthwhile test's rest). */
   let restUntil = Number.NEGATIVE_INFINITY;
   /** When each rung was left for being too slow. */
-  const leftAt: number[] = G.shares.map(() => Number.NEGATIVE_INFINITY);
+  const leftAt: number[] = Array.from(
+    { length: rungs },
+    () => Number.NEGATIVE_INFINITY,
+  );
 
   /** A new rung: its purchase and its average start over. */
   const enter = (rung: number): void => {
@@ -177,7 +189,7 @@ export function createWoodsGovernor({
       againAt = now;
     } else if (bought) {
       // The fewest woods bought their time: no rung left, and the purchase
-      // holds until a step up, so a phone that heats up keeps its quarter
+      // holds until a step up, so a phone that heats up keeps its last rung
       // rather than getting every tree back with a rest.
       return;
     } else if (
@@ -263,7 +275,6 @@ export function createWoodsGovernor({
       count(atMs, ms);
     },
     state() {
-      const share = G.shares[steps] ?? 1;
       const mode: WoodsGovernorMode = !auto
         ? "off"
         : steps > 0
@@ -271,7 +282,7 @@ export function createWoodsGovernor({
           : last !== undefined && last < restUntil
             ? "resting"
             : "full";
-      return { share, mode, averageMs: average };
+      return { rung: steps, mode, averageMs: average };
     },
   };
 }

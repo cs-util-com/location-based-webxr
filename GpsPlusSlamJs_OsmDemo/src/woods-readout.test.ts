@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
+import { FOREST_RUNGS } from "osm-h3/three";
+
 import {
   createFrameWindow,
   createWoodsMeter,
   describeWoodsReadout,
   readWoodsKnobs,
+  woodsShare,
 } from "./woods-readout.js";
 import { createPerfRecorder } from "./perf-log.js";
 
 /**
- * The woods governor's link knobs and its `?perf=1` readout: what the owner
- * reads on his phone to learn whether the woods push it over 50 ms, which
- * share it settles at, and whether the worthwhile test fires. The knobs are
+ * The woods governor's link knobs and its `?perf=1` readout: what a tester
+ * reads on a phone to learn whether the trees push it over 50 ms, which rung
+ * and setting it settles at, and whether the worthwhile test fires. The knobs are
  * read-only boot overrides; the readout's numbers are pure so the sentence
  * can be pinned without a GPU.
  */
@@ -64,18 +67,19 @@ describe("createFrameWindow", () => {
 });
 
 describe("describeWoodsReadout", () => {
-  it("says the frame time, the woods' share and mode, the invented trees and the cost", () => {
+  it("says the frame time, the rung, its mode and setting, the invented trees and the cost", () => {
     expect(
       describeWoodsReadout({
         averageMs: 61.24,
         p95Ms: 88,
-        share: 0.5,
+        rung: 1,
+        setting: { nearM: 250, farDensity: 0.5, share: 1 },
         mode: "thinned",
         inventedTrees: 1234,
         drawCost: { calls: 120, triangles: 456789 },
       }),
     ).toBe(
-      "frame 61.2 ms · p95 88.0 ms · woods 50 % (thinned) · 1,234 invented trees · 120 draws / 456,789 tri",
+      "frame 61.2 ms · p95 88.0 ms · forests rung 1 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri",
     );
   });
 
@@ -86,32 +90,43 @@ describe("describeWoodsReadout", () => {
       describeWoodsReadout({
         averageMs: undefined,
         p95Ms: undefined,
-        share: 1,
+        rung: 0,
+        setting: { nearM: 400, farDensity: 1, share: 1 },
         mode: "off",
         inventedTrees: 0,
         drawCost: undefined,
       }),
-    ).toBe("frame - ms · p95 - ms · woods 100 % (off) · 0 invented trees");
+    ).toBe(
+      "frame - ms · p95 - ms · forests rung 0 (off) · near 400 m, far 100 %, share 100 % · 0 invented trees",
+    );
   });
 });
 
 describe("createWoodsMeter", () => {
   // WHY THIS TEST MATTERS. The view hands the meter each frame and applies a
-  // share only when it CHANGES: re-applying an unchanged share every frame
+  // rung only when it CHANGES: re-applying an unchanged one every frame
   // would re-sort the trunk form's trees on every drag frame, the cost the
   // 2 m re-sort rule exists to avoid. And the readout must count only chained
   // intervals, or an idle pause between drags reads as a slow frame.
-  it("reports a new share once, when the governor moves it", () => {
+  it("reports a new rung once, when the governor moves it", () => {
     const meter = createWoodsMeter(true);
     const changes: number[] = [];
-    // 60 ms a frame at full woods, 40 ms once thinned: the step buys time,
+    // 60 ms a frame at full forests, 40 ms once thinned: the step buys time,
     // so the governor keeps it (a steady 60 ms would send it back to full).
-    for (let t = 0; t <= 8_000; t += meter.share() === 1 ? 60 : 40) {
-      const share = meter.frame(t, t > 0);
-      if (share !== undefined) changes.push(share);
+    for (let t = 0; t <= 8_000; t += meter.rung() === 0 ? 60 : 40) {
+      const rung = meter.frame(t, t > 0);
+      if (rung !== undefined) changes.push(rung);
     }
-    expect(changes).toEqual([0.5]);
-    expect(meter.share()).toBe(0.5);
+    expect(changes).toEqual([1]);
+    expect(meter.rung()).toBe(1);
+    expect(meter.setting()).toBe(FOREST_RUNGS[1]);
+    expect(meter.woodsShare()).toBe(0.5);
+  });
+
+  // Until the forests are drawn the rung thins the old woods; every rung
+  // must draw fewer of them than the one above, and none may draw none.
+  it("maps every rung to a smaller old-woods share, never zero", () => {
+    expect(FOREST_RUNGS.map(woodsShare)).toEqual([1, 0.5, 0.25, 0.0625]);
   });
 
   it("never moves the share with auto off, and still reads the frame time", () => {
@@ -120,7 +135,7 @@ describe("createWoodsMeter", () => {
       expect(meter.frame(t, t > 0)).toBeUndefined();
     }
     expect(meter.describe(0, undefined)).toMatch(
-      /^frame 60\.0 ms · p95 60\.0 ms · woods 100 % \(off\)/,
+      /^frame 60\.0 ms · p95 60\.0 ms · forests rung 0 \(off\)/,
     );
   });
 
@@ -132,37 +147,42 @@ describe("createWoodsMeter", () => {
     meter.frame(10_016, false);
     meter.frame(10_032, true);
     expect(meter.describe(3, undefined)).toBe(
-      "frame 16.0 ms · p95 16.0 ms · woods 100 % (off) · 3 invented trees",
+      "frame 16.0 ms · p95 16.0 ms · forests rung 0 (off) · near 400 m, far 100 %, share 100 % · 3 invented trees",
     );
   });
 
-  // WHY THIS TEST MATTERS. The `?perf=1` log is fed by the meter, so a share
-  // change reaches it with the governor's mode and average at that moment,
-  // and the frames it records follow the same chained rule.
-  it("feeds a perf recorder its frames and each share change", () => {
+  // WHY THIS TEST MATTERS. The `?perf=1` log is fed by the meter, so a rung
+  // change reaches it with its setting and the governor's mode and average
+  // at that moment, and the frames it records follow the same chained rule.
+  it("feeds a perf recorder its frames and each rung change", () => {
     const recorder = createPerfRecorder();
     const meter = createWoodsMeter(true, recorder);
-    for (let t = 0; t <= 8_000; t += meter.share() === 1 ? 60 : 40) {
+    for (let t = 0; t <= 8_000; t += meter.rung() === 0 ? 60 : 40) {
       meter.frame(t, t > 0);
     }
     const timeline = recorder.snapshot();
     expect(timeline.bursts.map((burst) => burst.atMs)).toEqual([0]);
     expect(timeline.intervalCount).toBeGreaterThan(100);
-    expect(timeline.shareChanges).toHaveLength(1);
-    const change = timeline.shareChanges[0];
-    expect(change).toMatchObject({ from: 1, to: 0.5, mode: "thinned" });
+    expect(timeline.rungChanges).toHaveLength(1);
+    const change = timeline.rungChanges[0];
+    expect(change).toMatchObject({
+      from: 0,
+      to: 1,
+      setting: { nearM: 250, farDensity: 0.5, share: 1 },
+      mode: "thinned",
+    });
     expect(change?.averageMs).toBeGreaterThan(50);
-    expect(meter.state()).toMatchObject({ share: 0.5, mode: "thinned" });
+    expect(meter.state()).toMatchObject({ rung: 1, mode: "thinned" });
   });
 
   // A meter that recorded only step-downs would leave a log in which the
-  // woods never come back: the step up must reach the recorder too.
+  // forests never come back: the step up must reach the recorder too.
   it("records a step down and the step back up", () => {
     const recorder = createPerfRecorder();
     const meter = createWoodsMeter(true, recorder);
     let t = 0;
     meter.frame(t, false);
-    while (meter.share() === 1 && t < 10_000) {
+    while (meter.rung() === 0 && t < 10_000) {
       t += 100;
       meter.frame(t, true);
     }
@@ -174,15 +194,16 @@ describe("createWoodsMeter", () => {
       meter.frame(t, true);
     }
     expect(
-      recorder.snapshot().shareChanges.map(({ from, to, mode }) => ({
+      recorder.snapshot().rungChanges.map(({ from, to, mode }) => ({
         from,
         to,
         mode,
       })),
     ).toEqual([
-      { from: 1, to: 0.5, mode: "thinned" },
-      { from: 0.5, to: 1, mode: "full" },
+      { from: 0, to: 1, mode: "thinned" },
+      { from: 1, to: 0, mode: "full" },
     ]);
-    expect(meter.share()).toBe(1);
+    expect(meter.rung()).toBe(0);
+    expect(meter.woodsShare()).toBe(1);
   });
 });

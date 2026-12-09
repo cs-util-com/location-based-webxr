@@ -733,7 +733,10 @@ field ask that raised the default was literally about zooming further out.
 ## The woods governor and the `?perf=1` readout (city objects M2b)
 
 - **Options:** `woodsAuto` (absent: off) lets the library's woods governor
-  thin the invented woods; `perfReadout` (absent: hidden) mounts the frame
+  step the forests down its rung ladder (`forestRung`); until the forests
+  are drawn, the rung thins the invented woods to its setting's
+  `farDensity x share` (1, 0.5, 0.25, 0.0625, `woods-readout.ts`
+  `woodsShare`); `perfReadout` (absent: hidden) mounts the frame
   readout, a `data-testid="perf-readout"` line over the pane's top-left
   corner, removed by `dispose()`. It and the `?stats` panel start just below
   the command bar (`--hud-bar-h`), because the bar covers the pane's top strip. `main.ts` reads both from the link
@@ -748,23 +751,24 @@ field ask that raised the default was literally about zooming further out.
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
   frames and lose its woods.
-- **Order in the frame:** the governor is fed BEFORE the render, and a share
-  it just moved is applied then (`applyWoodsShare` on the group), so the frame
-  that crossed the line already draws fewer trees; an unchanged share is
-  never re-applied. `render()` re-applies the current share to every rebuild,
+- **Order in the frame:** the governor is fed BEFORE the render, and a rung
+  it just moved is applied then (`applyWoodsShare` on the group, at the
+  rung's woods share), so the frame that crossed the line already draws
+  fewer trees; an unchanged rung is never re-applied. `render()` re-applies
+  the current rung's share to every rebuild,
   so a refetch on a slow phone keeps its thinned woods. The readout is
   written AFTER the render, with this frame's draws and triangles.
-- **Desktop:** auto is off, so the share stays 1; the readout still shows the
+- **Desktop:** auto is off, so the rung stays 0; the readout still shows the
   measured frame time and p95.
 - **The perf log** (`perf-log.ts`, `perf-log-panel.ts`): with `perfReadout`
   the view also creates a bounded frame recorder, hands it to the woods meter
-  (every frame and share change reach it), hands it each frame's draws and
+  (every frame and rung change, with its setting, reach it), hands it each frame's draws and
   triangles right after the scene's render (`drawn`, the same capture as the
   readout's, before the AO's renders reset the counters), and mounts a file
   export button (`data-testid="perf-log-export"`, "Share perf log" on a
   coarse-pointer device with file sharing, "Download perf log" otherwise)
   under the readout. A click builds the report from the recorder, the
-  governor's state, whether the governor may thin (`woodsAuto`, the knobs'
+  governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the invented trees, the
   device (canvas, WebGL context) and the three query knobs, and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
@@ -776,11 +780,12 @@ field ask that raised the default was literally about zooming further out.
 
 Open the branch preview's OsmDemo at the place, with `&perf=1` added, drag
 and orbit for some seconds, then read the line: `frame` (smoothed
-counted-frame ms), `p95` (last 10 s), `woods N % (mode)`, the invented trees
-drawn, draws and triangles. Repeat with `&woodsauto=off` for the full woods,
+counted-frame ms), `p95` (last 10 s), `forests rung N (mode)` with the rung's
+setting (near radius, stand-in density, share), the invented trees drawn,
+draws and triangles. Repeat with `&woodsauto=off` for the full woods,
 and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
-3000 frame intervals, 1000 bursts with their draw cost and 500 share changes
+3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes
 (it says how many older ones were dropped, and whether it is still whole
 enough to replay), the device and the knobs, and no location.
 

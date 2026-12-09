@@ -4,6 +4,15 @@
 
 ### ⚠️ Breaking changes
 
+- **The perf recorder logs rung changes, not share changes**
+  (`utils/perf-recorder`): `shareChange()` is `rungChange()`, whose entry is
+  `{ atMs, from, to, setting, mode, averageMs }`; the timeline's
+  `shareChanges` and `droppedShareChanges` are `rungChanges` and
+  `droppedRungChanges`, the limits' `shareChanges` key is `rungChanges`, and
+  the report's `now.share` is `now.rung` with `now.setting` (numbers by
+  name). The summary reads `rung changes N` and
+  `forests rung N (mode) · <setting>`.
+
 - **`RevisitSwitchEvent` has a new required field `tSwitch`**, the
   correction's own switch time, beside `t`, the time the page received it.
   Code that builds a `RevisitSwitchEvent` (a test double, a wrapper) must
@@ -224,7 +233,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

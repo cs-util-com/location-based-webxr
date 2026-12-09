@@ -3186,7 +3186,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
   // must show a measured frame time once frames are CHAINED (a drag's
   // damping), and must never appear without the knob: the default picture
   // and every pixel assertion stay as they were. On a desktop pointer the
-  // governor is off, so the woods stay at 100 %. The "never without the
+  // governor is off, so the forests stay at rung 0. The "never without the
   // knob" half is asserted on the city-look test's boot, which has no knob.
   test("perf=1 shows the frame time after a drag, with the woods full on a desktop", async ({
     page,
@@ -3196,7 +3196,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     await waitForRefresh(page);
     const readout = page.getByTestId("perf-readout");
     await expect(readout).toBeVisible();
-    await expect(readout).toContainText("woods 100 % (off)");
+    await expect(readout).toContainText("forests rung 0 (off)");
 
     const box = await page.locator("#scene canvas").boundingBox();
     if (box === null) throw new Error("no canvas box");
@@ -3213,7 +3213,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       /^frame \d+\.\d ms · p95 \d+\.\d ms · /,
       REPAINT,
     );
-    await expect(readout).toContainText("woods 100 % (off)");
+    await expect(readout).toContainText("forests rung 0 (off)");
   });
 
   // WHY THIS TEST MATTERS: the exported perf log file is how a device's
@@ -3266,7 +3266,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     const json = JSON.parse(
       report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
     );
-    expect(json.format).toBe("osmdemo-perf-log/2");
+    expect(json.format).toBe("osmdemo-perf-log/3");
     expect(json.now.mode).toBe("off");
     expect(json.device.devicePixelRatio).toBeGreaterThan(0);
     // Each burst carries what its first frame drew, read from the renderer.

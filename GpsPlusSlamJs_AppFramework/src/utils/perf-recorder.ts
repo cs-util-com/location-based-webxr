@@ -2,7 +2,7 @@
  * Bounded frame-time perf recorder and report builder.
  *
  * Keeps a session's timeline (chained frame intervals, burst starts with
- * their draw cost and slowest frame, quality-share changes, and sun steps)
+ * their draw cost and slowest frame, quality rung changes, and sun steps)
  * and builds a human-and-machine-readable report with a trailing JSON line.
  *
  * Pure: no DOM, no renderer, no location. Callers feed frame timestamps,
@@ -22,7 +22,7 @@ const DEFAULT_PERF_GAP_MS = 250;
 const PERF_LOG_LIMITS = Object.freeze({
   intervals: 3000,
   bursts: 1000,
-  shareChanges: 500,
+  rungChanges: 500,
   sunSteps: 1000,
 });
 
@@ -63,11 +63,18 @@ export function createRing<T>(capacity: number): Ring<T> {
   };
 }
 
-/** One move of the quality share, and the governor's state just after it. */
-interface ShareChange {
+/** A quality setting as numbers by name (e.g. a forest rung's radius). */
+type PerfSetting = Readonly<Record<string, number>>;
+
+/**
+ * One move of the quality governor's rung, the setting it moved to, and the
+ * governor's state just after it.
+ */
+interface RungChange {
   readonly atMs: number;
   readonly from: number;
   readonly to: number;
+  readonly setting: PerfSetting;
   readonly mode: string;
   readonly averageMs: number | undefined;
 }
@@ -124,8 +131,8 @@ export interface PerfTimeline {
   /** The newest bursts: each starts with an unchained frame after a pause. */
   readonly bursts: readonly PerfBurst[];
   readonly droppedBursts: number;
-  readonly shareChanges: readonly ShareChange[];
-  readonly droppedShareChanges: number;
+  readonly rungChanges: readonly RungChange[];
+  readonly droppedRungChanges: number;
   /** The newest sun steps, oldest first. */
   readonly sunSteps: readonly SunStepTiming[];
   readonly droppedSunSteps: number;
@@ -136,7 +143,7 @@ export interface PerfRecorder {
   frame(atMs: number, chained: boolean): void;
   /** What the frame just drawn cost (`renderer.info.render` after the render). */
   drawn(cost: DrawCost): void;
-  shareChange(change: ShareChange): void;
+  rungChange(change: RungChange): void;
   /** One sun step, timed (`SunStepTiming`). */
   sunStep(timing: SunStepTiming): void;
   snapshot(): PerfTimeline;
@@ -160,7 +167,7 @@ export function createPerfRecorder(
 ): PerfRecorder {
   const intervals = createRing<readonly [number, number]>(limits.intervals);
   const bursts = createRing<OpenBurst>(limits.bursts);
-  const shareChanges = createRing<ShareChange>(limits.shareChanges);
+  const rungChanges = createRing<RungChange>(limits.rungChanges);
   const sunSteps = createRing<SunStepTiming>(
     limits.sunSteps ?? PERF_LOG_LIMITS.sunSteps
   );
@@ -213,8 +220,8 @@ export function createPerfRecorder(
         current.drawCost = lastCost;
       }
     },
-    shareChange(change) {
-      shareChanges.push(change);
+    rungChange(change) {
+      rungChanges.push({ ...change, setting: { ...change.setting } });
     },
     sunStep(timing) {
       sunSteps.push({ ...timing });
@@ -228,8 +235,8 @@ export function createPerfRecorder(
       gapMs,
       bursts: bursts.items().map(copyBurst),
       droppedBursts: bursts.dropped(),
-      shareChanges: shareChanges.items(),
-      droppedShareChanges: shareChanges.dropped(),
+      rungChanges: rungChanges.items(),
+      droppedRungChanges: rungChanges.dropped(),
       sunSteps: sunSteps.items(),
       droppedSunSteps: sunSteps.dropped(),
     }),
@@ -267,7 +274,7 @@ export interface FrameSummary {
   readonly p99Ms: number | undefined;
   /**
    * Whether the timeline is whole since load, so replaying it through the
-   * governor gives its share changes: false after any ring dropped one, and
+   * governor gives its rung changes: false after any ring dropped one, and
    * false when a frame time is finer than the report's 0.1 ms, since the
    * replay reads the rounded times and could then differ.
    */
@@ -293,7 +300,7 @@ export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
     replayable:
       timeline.droppedIntervals === 0 &&
       timeline.droppedBursts === 0 &&
-      timeline.droppedShareChanges === 0 &&
+      timeline.droppedRungChanges === 0 &&
       timeline.intervals.every(([atMs]) => onGrid(atMs)) &&
       timeline.bursts.every((burst) => onGrid(burst.atMs)),
   };
@@ -304,21 +311,24 @@ export interface PerfReportInput {
   readonly title: string;
   /** Privacy statement line below the title, describing what this caller filters. */
   readonly privacyNote: string;
-  /** Format identifier in the JSON block (e.g. `"osmdemo-perf-log/2"`). */
+  /** Format identifier in the JSON block (e.g. `"osmdemo-perf-log/3"`). */
   readonly format: string;
   /** When the report is taken, ms from page start. */
   readonly nowMs: number;
   readonly device: PerfDevice;
   readonly settings: {
     readonly query: Readonly<Record<string, string | null>>;
-    /** Whether the governor may thin the woods. */
+    /** Whether the governor may thin the forests. */
     readonly governorOn: boolean;
     /** The governor's constants. */
     readonly governor: unknown;
   };
   readonly timeline: PerfTimeline;
   readonly now: {
-    readonly share: number;
+    /** The governor's rung, 0 the full quality. */
+    readonly rung: number;
+    /** What the rung draws. */
+    readonly setting: PerfSetting;
     readonly mode: string;
     readonly averageMs: number | undefined;
     /** The readout line as shown. */
@@ -352,7 +362,11 @@ const line = (text: string | null): string =>
 const size = (value: PerfDevice['screenCss']): string =>
   value === null ? '-' : `${value.width}x${value.height}`;
 
-const percent = (share: number): string => `${Math.round(share * 100)} %`;
+/** A setting in words: `nearM 250, farDensity 0.5`. */
+const settingText = (setting: PerfSetting): string =>
+  Object.entries(setting)
+    .map(([name, value]) => `${line(name)} ${value}`)
+    .join(', ');
 
 /** A draw cost in words, `-` when unmeasured or nothing drawn. */
 const costText = (cost: DrawCost | null | undefined): string =>
@@ -393,16 +407,16 @@ function summaryLines(input: PerfReportInput, summary: FrameSummary): string[] {
       ` · raw mean ${ms(summary.rawMeanMs)} ms (${summary.longGaps} lone gaps over ${timeline.gapMs} ms included)` +
       ` · p50 ${ms(summary.p50Ms)} ms · p95 ${ms(summary.p95Ms)} ms · p99 ${ms(summary.p99Ms)} ms`,
     `bursts ${timeline.bursts.length + timeline.droppedBursts}` +
-      ` · share changes ${timeline.shareChanges.length + timeline.droppedShareChanges}`,
+      ` · rung changes ${timeline.rungChanges.length + timeline.droppedRungChanges}`,
     summary.replayable
       ? 'replayable yes (the timeline is whole since load)'
       : timeline.droppedIntervals +
             timeline.droppedBursts +
-            timeline.droppedShareChanges >
+            timeline.droppedRungChanges >
           0
         ? 'replayable no (a ring dropped its oldest entries)'
         : 'replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)',
-    `woods ${percent(now.share)} (${now.mode}) · governor average ${ms(now.averageMs)} ms`,
+    `forests rung ${now.rung} (${now.mode}) · ${settingText(now.setting)} · governor average ${ms(now.averageMs)} ms`,
     ...(now.shadows === undefined
       ? []
       : [
@@ -485,7 +499,8 @@ export function buildPerfReport(input: PerfReportInput): string {
       replayable: summary.replayable,
     },
     now: {
-      share: now.share,
+      rung: now.rung,
+      setting: now.setting,
       mode: now.mode,
       averageMs: tenth(now.averageMs),
       readout: now.readout,
@@ -510,14 +525,15 @@ export function buildPerfReport(input: PerfReportInput): string {
       droppedIntervals: timeline.droppedIntervals,
       bursts: timeline.bursts.map(burstJson),
       droppedBursts: timeline.droppedBursts,
-      shareChanges: timeline.shareChanges.map((change) => ({
+      rungChanges: timeline.rungChanges.map((change) => ({
         atMs: tenth(change.atMs),
         from: change.from,
         to: change.to,
+        setting: change.setting,
         mode: change.mode,
         averageMs: tenth(change.averageMs),
       })),
-      droppedShareChanges: timeline.droppedShareChanges,
+      droppedRungChanges: timeline.droppedRungChanges,
       sunSteps: timeline.sunSteps.map((s) => [
         tenth(s.atMs),
         tenth(s.gpuWaitMs),
@@ -558,7 +574,8 @@ export function buildPerfReport(input: PerfReportInput): string {
 /**
  * The JSON block of a report; throws when there is none or it is broken.
  * CRLF line ends read as LF. It checks no format version: a reader that
- * relies on the shape checks `format` itself first.
+ * relies on the shape checks `format` itself first (OsmDemo's
+ * `readPerfReportJson`).
  */
 export function reportJson(report: string): unknown {
   const text = report.replace(/\r\n/g, '\n');

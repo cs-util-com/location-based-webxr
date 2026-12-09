@@ -2,11 +2,16 @@
  * The woods governor's link knobs and its `?perf=1` readout.
  *
  * WHY THIS EXISTS. The governor (`osm-h3/three`'s
- * `woods-governor.ts`) thins the invented woods on a phone that draws a
- * frame in more than 50 ms. Nobody has measured a phone yet, so the owner
- * reads this line on his: whether the woods push it over 50 ms at all, which
- * share it settles at, and whether the worthwhile test fires (the mode reads
+ * `woods-governor.ts`) steps the forests down a rung ladder
+ * (`forest-rungs.ts`) on a phone that draws a frame in more than 50 ms.
+ * Nobody has measured a phone yet, so a tester reads this line on one:
+ * whether the trees push it over 50 ms at all, which rung and setting it
+ * settles at, and whether the worthwhile test fires (the mode reads
  * `resting`).
+ *
+ * UNTIL THE FORESTS ARE DRAWN, the rung thins the old invented woods by
+ * `woodsShare`: the setting's `farDensity x share` (1, 0.5, 0.25, 0.0625),
+ * so every rung still draws fewer trees.
  *
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
  * switches the governor off for a measurement, `treeform=trunk` draws the
@@ -22,6 +27,8 @@
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
 import {
   createWoodsGovernor,
+  forestRung,
+  type ForestRung,
   type TreeForm,
   type WoodsGovernorMode,
   type WoodsGovernorState,
@@ -93,7 +100,8 @@ export function createFrameWindow(windowMs = 10_000): FrameWindow {
 export interface WoodsReadout {
   readonly averageMs: number | undefined;
   readonly p95Ms: number | undefined;
-  readonly share: number;
+  readonly rung: number;
+  readonly setting: ForestRung;
   readonly mode: WoodsGovernorMode;
   readonly inventedTrees: number;
   readonly drawCost: DrawCost | undefined;
@@ -102,17 +110,24 @@ export interface WoodsReadout {
 const ms = (value: number | undefined): string =>
   value === undefined ? "-" : value.toFixed(1);
 
+const percent = (share: number): string => `${Math.round(share * 100)} %`;
+
+/** The old woods' share at a rung's setting: the stand-ins' share of trees. */
+export const woodsShare = (setting: ForestRung): number =>
+  setting.farDensity * setting.share;
+
 /**
  * One line: the smoothed counted-frame time, its p95 over the last 10 s, the
- * woods' share and the governor's mode, the invented trees drawn, and the
- * last frame's draws and triangles (`describeDrawCost`, dropped while
- * unmeasured).
+ * forests' rung, the governor's mode and the rung's setting, the invented
+ * trees drawn, and the last frame's draws and triangles (`describeDrawCost`,
+ * dropped while unmeasured).
  */
 export function describeWoodsReadout(readout: WoodsReadout): string {
   return [
     `frame ${ms(readout.averageMs)} ms`,
     `p95 ${ms(readout.p95Ms)} ms`,
-    `woods ${Math.round(readout.share * 100)} % (${readout.mode})`,
+    `forests rung ${readout.rung} (${readout.mode})`,
+    `near ${readout.setting.nearM} m, far ${percent(readout.setting.farDensity)}, share ${percent(readout.setting.share)}`,
     `${readout.inventedTrees.toLocaleString("en-US")} invented trees`,
     describeDrawCost(readout.drawCost),
   ]
@@ -124,21 +139,25 @@ export function describeWoodsReadout(readout: WoodsReadout): string {
 export interface WoodsMeter {
   /**
    * One drawn frame at `atMs` (the rAF timestamp); `chained` when it was
-   * requested from within the previous frame's callback. Returns the share
-   * to apply when the governor just moved it, otherwise undefined.
+   * requested from within the previous frame's callback. Returns the rung
+   * when the governor just moved it, otherwise undefined.
    */
   frame(atMs: number, chained: boolean): number | undefined;
-  /** The share the woods should be drawn at now. */
-  share(): number;
+  /** The rung now, 0 the full forests. */
+  rung(): number;
+  /** What the rung draws (`forestRung`). */
+  setting(): ForestRung;
+  /** The share the old woods are drawn at now (`woodsShare`). */
+  woodsShare(): number;
   /** The readout line for the trees drawn and the last frame's cost. */
   describe(inventedTrees: number, drawCost: DrawCost | undefined): string;
-  /** The governor's state now: share, mode and smoothed interval. */
+  /** The governor's state now: rung, mode and smoothed interval. */
   state(): WoodsGovernorState;
 }
 
 /**
  * The meter; `recorder` (the `?perf=1` log, `perf-log.ts`) receives every
- * frame and every share change, and is absent when the log is off, so
+ * frame and every rung change, and is absent when the log is off, so
  * nothing is recorded then.
  */
 export function createWoodsMeter(
@@ -148,7 +167,7 @@ export function createWoodsMeter(
   const governor = createWoodsGovernor({ auto });
   const intervals = createFrameWindow();
   let lastMs: number | undefined;
-  let share = governor.state().share;
+  let rung = governor.state().rung;
   return {
     frame(atMs, chained) {
       // The same rule as the governor's: only a chained frame's interval is
@@ -158,26 +177,30 @@ export function createWoodsMeter(
       recorder?.frame(atMs, chained);
       governor.frame(atMs, chained);
       const state = governor.state();
-      const next = state.share;
-      if (next === share) return undefined;
-      recorder?.shareChange({
+      const next = state.rung;
+      if (next === rung) return undefined;
+      recorder?.rungChange({
         atMs,
-        from: share,
+        from: rung,
         to: next,
+        setting: { ...forestRung(next) },
         mode: state.mode,
         averageMs: state.averageMs,
       });
-      share = next;
+      rung = next;
       return next;
     },
-    share: () => share,
+    rung: () => rung,
+    setting: () => forestRung(rung),
+    woodsShare: () => woodsShare(forestRung(rung)),
     state: () => governor.state(),
     describe(inventedTrees, drawCost) {
       const state = governor.state();
       return describeWoodsReadout({
         averageMs: state.averageMs,
         p95Ms: intervals.p95(),
-        share: state.share,
+        rung: state.rung,
+        setting: forestRung(state.rung),
         mode: state.mode,
         inventedTrees,
         drawCost,

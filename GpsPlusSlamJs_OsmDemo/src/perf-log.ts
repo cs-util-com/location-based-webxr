@@ -12,6 +12,7 @@
 import {
   buildPerfReport as buildFrameworkPerfReport,
   createPerfRecorder as createFrameworkPerfRecorder,
+  reportJson,
   type PerfLogLimits,
   type PerfRecorder,
   type PerfReportInput as FrameworkPerfReportInput,
@@ -23,7 +24,11 @@ export type { PerfRecorder };
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
   "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform and perf knobs.";
-const OSMDEMO_FORMAT = "osmdemo-perf-log/2";
+/**
+ * The JSON's shape version: 3 logs the governor's rung and its forest
+ * setting (2 logged the woods' share).
+ */
+export const OSMDEMO_FORMAT = "osmdemo-perf-log/3";
 
 export type PerfReportInput = Omit<
   FrameworkPerfReportInput,
@@ -38,6 +43,26 @@ export function buildPerfReport(input: PerfReportInput): string {
     privacyNote: OSMDEMO_PRIVACY_NOTE,
     format: OSMDEMO_FORMAT,
   });
+}
+
+/**
+ * The JSON block of an OsmDemo perf log, checked to be this format: a log
+ * of another version has another shape (format 2 has `share`, not `rung`),
+ * and reading it as this one would give wrong numbers without an error.
+ * Throws when there is no JSON block, it is broken, or its format differs.
+ */
+export function readPerfReportJson(report: string): unknown {
+  const json = reportJson(report);
+  const format =
+    typeof json === "object" && json !== null && "format" in json
+      ? json.format
+      : undefined;
+  if (format !== OSMDEMO_FORMAT) {
+    throw new Error(
+      `not an ${OSMDEMO_FORMAT} perf log: format ${String(format)}`,
+    );
+  }
+  return json;
 }
 
 /** Create a perf recorder defaulting to the woods governor's gap threshold. */

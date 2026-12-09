@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { createWoodsGovernor, WOODS_GOVERNOR } from "./woods-governor.js";
 
 /**
- * Whatever the frames, the governor's share stays on its ladder (never no
- * woods), moves one rung at a time except for the worthwhile test's return
- * to full, and is a function of its input alone: the same frames give the
- * same shares, which is what makes a phone reading reproducible here.
+ * Whatever the frames and the ladder's length, the governor's rung stays on
+ * its ladder (never past the last, so never no woods), moves one rung at a
+ * time except for the worthwhile test's return to full, and is a function
+ * of its input alone: the same frames give the same rungs, which is what
+ * makes a phone reading reproducible here.
  */
 const frames = fc.array(
   fc.record({
@@ -17,32 +18,36 @@ const frames = fc.array(
   { maxLength: 400 },
 );
 
-function shares(
+const ladders = fc.integer({ min: 1, max: 6 });
+
+function rungs(
   input: readonly { ms: number; chained: boolean }[],
   auto = true,
+  length: number = WOODS_GOVERNOR.rungs,
 ): number[] {
-  const governor = createWoodsGovernor({ auto });
+  const governor = createWoodsGovernor({ auto, rungs: length });
   const out: number[] = [];
   let at = 0;
   for (const { ms, chained } of input) {
     at += ms;
     governor.frame(at, chained);
-    out.push(governor.state().share);
+    out.push(governor.state().rung);
   }
   return out;
 }
 
 describe("woods governor properties", () => {
-  it("keeps the share on the ladder and moves it one rung at a time, or back to full", () => {
+  it("keeps the rung on the ladder and moves it one rung at a time, or back to full", () => {
     fc.assert(
-      fc.property(frames, (input) => {
-        const ladder: readonly number[] = WOODS_GOVERNOR.shares;
-        let before = 1;
-        for (const share of shares(input)) {
-          expect(ladder).toContain(share);
-          const step = ladder.indexOf(share) - ladder.indexOf(before);
-          expect(step === 0 || Math.abs(step) === 1 || share === 1).toBe(true);
-          before = share;
+      fc.property(frames, ladders, (input, length) => {
+        let before = 0;
+        for (const rung of rungs(input, true, length)) {
+          expect(Number.isInteger(rung)).toBe(true);
+          expect(rung).toBeGreaterThanOrEqual(0);
+          expect(rung).toBeLessThan(length);
+          const step = rung - before;
+          expect(step === 0 || Math.abs(step) === 1 || rung === 0).toBe(true);
+          before = rung;
         }
       }),
     );
@@ -50,16 +55,18 @@ describe("woods governor properties", () => {
 
   it("is deterministic", () => {
     fc.assert(
-      fc.property(frames, (input) => {
-        expect(shares(input)).toEqual(shares(input));
+      fc.property(frames, ladders, (input, length) => {
+        expect(rungs(input, true, length)).toEqual(rungs(input, true, length));
       }),
     );
   });
 
   it("never moves with auto off", () => {
     fc.assert(
-      fc.property(frames, (input) => {
-        expect(shares(input, false).every((share) => share === 1)).toBe(true);
+      fc.property(frames, ladders, (input, length) => {
+        expect(rungs(input, false, length).every((rung) => rung === 0)).toBe(
+          true,
+        );
       }),
     );
   });
@@ -87,7 +94,7 @@ describe("woods governor properties", () => {
           expect(governor.state().averageMs).toBe(
             sorted[(sorted.length - 1) >> 1],
           );
-          expect(governor.state().share).toBe(1);
+          expect(governor.state().rung).toBe(0);
         }
         const seeded = governor.state().averageMs ?? Number.NaN;
         const fourth = four[3];
@@ -108,7 +115,7 @@ describe("woods governor properties", () => {
     fc.assert(
       fc.property(frames, (input) => {
         const idle = input.map((frame) => ({ ...frame, chained: false }));
-        expect(shares(idle).every((share) => share === 1)).toBe(true);
+        expect(rungs(idle).every((rung) => rung === 0)).toBe(true);
       }),
     );
   });

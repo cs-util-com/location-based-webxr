@@ -1,6 +1,5 @@
 import {
   createRing,
-  reportJson,
   sortedPercentile as percentile,
   summarizeFrames,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
@@ -9,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPerfReport,
   createPerfRecorder,
+  OSMDEMO_FORMAT,
   pickQueryKnobs,
+  readPerfReportJson as reportJson,
   type PerfReportInput,
 } from "./perf-log.js";
 
@@ -46,11 +47,12 @@ function input(overrides: Partial<PerfReportInput> = {}): PerfReportInput {
     settings: {
       query: { woodsauto: null, treeform: "trunk", perf: "1" },
       governorOn: true,
-      governor: { slowMs: 50, shares: [1, 0.5, 0.25] },
+      governor: { slowMs: 50, rungs: 4 },
     },
     timeline: recorder.snapshot(),
     now: {
-      share: 0.5,
+      rung: 1,
+      setting: { nearM: 250, farDensity: 0.5, share: 1 },
       mode: "thinned",
       averageMs: 41.25,
       readout: "frame 41.3 ms · p95 60.0 ms",
@@ -109,7 +111,7 @@ describe("createPerfRecorder", () => {
 
   // The governor ignores a frame not after the last one entirely, so the
   // recorder must too: a log that measured the next interval from the
-  // ignored time would not replay to the governor's share changes.
+  // ignored time would not replay to the governor's rung changes.
   it("ignores a frame not after the last one, as the governor does", () => {
     const recorder = createPerfRecorder();
     recorder.frame(100, false);
@@ -202,17 +204,19 @@ describe("createPerfRecorder", () => {
     });
   });
 
-  it("keeps the share changes with their mode and average", () => {
+  it("keeps the rung changes with their setting, mode and average", () => {
     const recorder = createPerfRecorder();
-    recorder.shareChange({
+    const setting = { nearM: 250, farDensity: 0.5, share: 1 };
+    recorder.rungChange({
       atMs: 2500,
-      from: 1,
-      to: 0.5,
+      from: 0,
+      to: 1,
+      setting,
       mode: "thinned",
       averageMs: 61.2,
     });
-    expect(recorder.snapshot().shareChanges).toEqual([
-      { atMs: 2500, from: 1, to: 0.5, mode: "thinned", averageMs: 61.2 },
+    expect(recorder.snapshot().rungChanges).toEqual([
+      { atMs: 2500, from: 0, to: 1, setting, mode: "thinned", averageMs: 61.2 },
     ]);
   });
 
@@ -220,7 +224,7 @@ describe("createPerfRecorder", () => {
     const recorder = createPerfRecorder({
       intervals: 2,
       bursts: 2,
-      shareChanges: 2,
+      rungChanges: 2,
     });
     recorder.frame(0, false);
     recorder.frame(10, true);
@@ -279,7 +283,7 @@ describe("buildPerfReport", () => {
     ]) {
       expect(report).toContain(heading);
     }
-    expect(report).toContain("woods 50 % (thinned)");
+    expect(report).toContain("forests rung 1 (thinned)");
     expect(report).toContain("TestPhone/1.0");
     expect(report).toContain("Test GPU");
     expect(report).toContain("12 draws");
@@ -321,7 +325,8 @@ describe("buildPerfReport", () => {
           gpuVendor: null,
         },
         now: {
-          share: 1,
+          rung: 0,
+          setting: { nearM: 400, farDensity: 1, share: 1 },
           mode: "off",
           averageMs: undefined,
           readout: "frame - ms",
@@ -422,7 +427,7 @@ describe("buildPerfReport, the replay and the draw cost", () => {
     const recorder = createPerfRecorder({
       intervals: 1,
       bursts: 10,
-      shareChanges: 10,
+      rungChanges: 10,
     });
     recorder.frame(0, false);
     recorder.frame(16, true);
@@ -470,7 +475,7 @@ describe("buildPerfReport, the replay and the draw cost", () => {
       format: string;
       timeline: { bursts: unknown[] };
     };
-    expect(json.format).toBe("osmdemo-perf-log/2");
+    expect(json.format).toBe("osmdemo-perf-log/3");
     expect(json.timeline.bursts).toEqual([
       {
         atMs: 1000,
@@ -546,7 +551,7 @@ describe("the sun steps in the perf log", () => {
     const recorder = createPerfRecorder({
       intervals: 10,
       bursts: 10,
-      shareChanges: 10,
+      rungChanges: 10,
       sunSteps: 2,
     });
     for (const atMs of [1, 2, 3]) {
@@ -562,10 +567,37 @@ describe("reportJson", () => {
   // Files saved or opened on Windows may carry CRLF line ends; reportJson must still parse them.
   it("reads a report with CRLF line ends", () => {
     const report = buildPerfReport(input()).replace(/\n/g, "\r\n");
-    expect(reportJson(report)).toMatchObject({ format: "osmdemo-perf-log/2" });
+    expect(reportJson(report)).toMatchObject({ format: "osmdemo-perf-log/3" });
   });
 
   it("throws on a text without the JSON block", () => {
     expect(() => reportJson("no json here")).toThrow();
+  });
+
+  // WHY THIS TEST MATTERS. Format 2 logged the woods' share where format 3
+  // logs the rung; a reader that took an old file as the new shape would
+  // read a share of 0.5 as no rung at all and judge the governor on it.
+  it("refuses a log of another format", () => {
+    const report = buildPerfReport(input());
+    expect(OSMDEMO_FORMAT).toBe("osmdemo-perf-log/3");
+    for (const format of ["osmdemo-perf-log/2", "globe-perf-log/1"]) {
+      const other = report.replace(OSMDEMO_FORMAT, format);
+      expect(() => reportJson(other)).toThrow(format);
+    }
+    const unversioned = report.replace(`"format":"${OSMDEMO_FORMAT}",`, "");
+    expect(() => reportJson(unversioned)).toThrow("format undefined");
+    expect(() => reportJson("x\n== JSON ==\n[1]\n")).toThrow(
+      "format undefined",
+    );
+  });
+
+  it("names the rung, its mode and setting in the summary and the JSON", () => {
+    const report = buildPerfReport(input());
+    expect(report).toContain(
+      "forests rung 1 (thinned) · nearM 250, farDensity 0.5, share 1",
+    );
+    expect(reportJson(report)).toMatchObject({
+      now: { rung: 1, setting: { nearM: 250, farDensity: 0.5, share: 1 } },
+    });
   });
 });

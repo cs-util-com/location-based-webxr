@@ -445,9 +445,9 @@ export function cosmeticTreeObjects(
  * Draws `share` of the invented trees (`userData.cosmetic`) among
  * `objects`: a rank prefix of each mesh, `ceil(total x share)` trees, so
  * the woods thin evenly with no rebuild and `1` brings every tree back
- * (`woods-governor.ts` picks the share). Mapped trees and everything else
- * are left alone. Returns the invented trees now drawn. RangeError for a
- * share outside (0, 1].
+ * (OsmDemo derives the share from the woods governor's rung). Mapped trees
+ * and everything else are left alone. Returns the invented trees now drawn.
+ * RangeError for a share outside (0, 1].
  */
 export function applyWoodsShare(
   objects: Iterable<THREE.Object3D>,

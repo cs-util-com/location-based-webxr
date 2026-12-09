@@ -66,3 +66,4 @@ export {
   FOREST_FAR_M,
   FOREST_NEAR_M,
 } from "./forest-renderer.js";
+export { FOREST_RUNGS, forestRung } from "./forest-rungs.js";
