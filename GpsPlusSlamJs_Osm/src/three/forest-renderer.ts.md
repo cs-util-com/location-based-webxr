@@ -16,7 +16,9 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
   - `looks` defaults to the default scheme's forest tones. `standInShadows` defaults to true.
 - `ForestRenderer`:
   - `object`: the group.
-  - `addTile(tile)`: adds a tile, replacing one with the same key. `removeTile(key)` returns false when no tile has the key.
+  - `addTile(tile)`: adds a tile. It throws RangeError when the tile's counts do not match its records (whole, non-negative, `broadleafCount + needleCount` equal to the word count / 4).
+    - A tile with a key already held replaces it in place: the placement, a near tile's material and the batch's object stay, the tile's attributes are swapped and its batch is rebuilt once.
+  - `removeTile(key)` returns false when no tile has the key.
   - `setRung({ nearM, farDensity, share })`:
     - each near run draws its prefix `max(ceil(n * share), trees with rank < farRankLimit)`;
     - the stand-ins draw only ranks below `farRankLimit = min(256, ceil(256 * share * farDensity))`;
@@ -30,10 +32,10 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
     - `draws` counts the visible draws with trees, after culling against `camera` when one is given.
     - `gpuBytes` is the tree records on the GPU.
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
-  - `stats()` and `rings()` are diagnostics for tests and a debug readout, not for the frame loop: they decode every resident tree and allocate per tree.
-  - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`.
+  - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
+  - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
 - `FOREST_NEAR_M` (400) and `FOREST_FAR_M` (2500) are the defaults.
-- `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye.
+- `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
 - `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
 - `batchOf(key)` gives `{ batch, slot }`: the zoom-14 parent `14/(x>>2)/(y>>2)` and `slot = (x & 3) + 4 * (y & 3)`.
 - `FOREST_NEAR_PROGRAM`, `FOREST_STAND_IN_PROGRAM` and `FOREST_STAND_IN_SHADOW_PROGRAM` are the program cache keys.
@@ -46,7 +48,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
   - Its geometry borrows the shared crown's attributes and adds its own `forestTree` attribute over the tile's words, so a near tile costs its 16 B per tree a second time.
   - Its object is placed by the tile's placement (position `(offsetX, 0, -offsetY)`, `scale.x` = `xScale`), with the tile's own bounding sphere, so three culls it per tile.
   - The shader divides a crown's x by `xScale` and multiplies the normal's x by it, so the crowns stay round and lit right under the object's scale.
-- **The pick is wide enough.** A tree drawn near is within its hand-off, at most 1.2 `nearM` (3D, so at most that horizontally). Picking every tile whose box is within 1.25 `nearM` horizontally therefore holds every tree the near ring may draw.
+- **The pick is wide enough.** A tree drawn near is within its hand-off, at most 1.2 `nearM`, measured in 3D from the eye to the tree's foot. The foot lies in the tile's box, so the box is at most that far, and picking every tile whose box is within 1.25 `nearM` in 3D holds every tree the near ring may draw. An eye high above the woods (600 m with the defaults) picks none.
 - **Stand-in batches.** One draw per zoom-14 parent (16 slots) holds the trees of up to 16 resident tiles, concatenated in key order, with each tree's slot byte rewritten to its tile's slot.
   - The slot indexes a `vec4 forestSlots[16]` uniform holding each tile's placement.
   - A batch is rebuilt whole on every add or remove.
@@ -59,6 +61,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 - **Shadows.**
   - The near crowns are Lambert: they receive the scene's shadows through three's lighting, so under the two-map shadow they take the near map inside its square and the far map outside it.
   - The stand-ins shade the sun (directional light 0) by the far map only (directional shadow 1), behind `FOREST_FAR_SHADOW && USE_SHADOWMAP && NUM_DIR_LIGHT_SHADOWS >= 2`.
+  - With one shadow map (`NUM_DIR_LIGHT_SHADOWS == 1`, the low shadow tier) they read that map, directional shadow 0, with its own settings.
   - The far map is read with the sun's shadow intensity (directional shadow 0), as the framework's two-map chunk does for the near crowns, so a low sun weakens both rings alike.
   - The stand-in vertex shader declares its quad's facing normal as `transformedNormal` before `shadowmap_vertex`, which older three (the 0.170 peer floor) reads with no `HAS_NORMAL` guard.
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
@@ -107,8 +110,13 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - the recorded culled near draw counts at 50 and 60 deg N;
 - `setVisible(false)` leaving no visible object;
 - the shared palette mix;
-- `dispose` freeing only its own buffers, with the shared attributes removed first;
+- `dispose` freeing only its own buffers, with the shared attributes (position, normal, color) removed first, and `addTile` and `setFrame` throwing after it;
+- a replaced tile keeping its near material and batch object, with its new trees drawn;
+- a batch freeing its old buffer when rebuilt;
+- no near tile for an eye 600 m above the woods;
+- the batches culled by their new bounds after a 5 km re-anchor, as a fresh renderer in that frame culls them;
+- a RangeError for a tile whose counts do not match its records;
 - the near patch strings, its one cache key, the per-tile placement, and the error for a missing include;
-- the stand-ins' far-map lookup with the sun's intensity, the declared normal before the shadow include, and the shadowless twin under another cache key.
+- the stand-ins' far-map lookup with the sun's intensity, the one-map branch, the slot index, the declared normal before the shadow include, and the shadowless twin under another cache key.
 
 `forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte.

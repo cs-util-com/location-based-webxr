@@ -109,11 +109,11 @@ interface NearObjects {
 }
 
 interface Entry {
-  readonly tile: ForestTile;
+  tile: ForestTile;
   readonly batch: string;
   readonly slot: number;
-  readonly extent: ForestTileExtent | undefined;
-  readonly localSphere: THREE.Sphere | undefined;
+  extent: ForestTileExtent | undefined;
+  localSphere: THREE.Sphere | undefined;
   readonly placement: THREE.Vector4;
   near: NearObjects | undefined;
 }
@@ -167,6 +167,7 @@ class Forest implements ForestRenderer {
   private readonly uniforms: SharedUniforms;
   private share = 1;
   private readonly standInShadows: boolean;
+  private disposed = false;
 
   private readonly looks: readonly ForestLook[];
 
@@ -203,7 +204,13 @@ class Forest implements ForestRenderer {
   }
 
   addTile(tile: ForestTile): void {
-    if (this.entries.has(tile.key)) this.removeTile(tile.key);
+    this.checkLive("addTile");
+    checkCounts(tile);
+    const held = this.entries.get(tile.key);
+    if (held !== undefined) {
+      this.replaceTile(held, tile);
+      return;
+    }
     const { batch, slot } = batchOf(tile.key);
     const extent = forestTileExtent(tile);
     const entry: Entry = {
@@ -220,6 +227,29 @@ class Forest implements ForestRenderer {
     this.entries.set(tile.key, entry);
     this.rebuildBatch(batch);
     this.pickNear(entry);
+  }
+
+  /**
+   * Swaps a tile's trees in place: the placement, the near material and the
+   * batch stay, so no program is released and the batch is rebuilt once.
+   */
+  private replaceTile(entry: Entry, tile: ForestTile): void {
+    entry.tile = tile;
+    entry.extent = forestTileExtent(tile);
+    entry.localSphere = entry.extent && forestExtentSphere(entry.extent);
+    if (entry.near !== undefined) {
+      const material = entry.near.material;
+      this.releaseNearMeshes(entry.near);
+      entry.near = this.makeNear(entry, material);
+    }
+    this.rebuildBatch(entry.batch);
+    this.pickNear(entry);
+  }
+
+  private checkLive(what: string): void {
+    if (this.disposed) {
+      throw new Error(`forest renderer: ${what} after it was disposed`);
+    }
   }
 
   removeTile(key: string): boolean {
@@ -270,6 +300,7 @@ class Forest implements ForestRenderer {
   }
 
   setFrame(frame: EnuFrame): void {
+    this.checkLive("setFrame");
     this.frame = frame;
     for (const entry of this.entries.values()) {
       forestPlacementUniform(
@@ -358,6 +389,7 @@ class Forest implements ForestRenderer {
     this.entries.clear();
     this.batches.clear();
     this.object.removeFromParent();
+    this.disposed = true;
   }
 
   private countDraws(
@@ -413,8 +445,10 @@ class Forest implements ForestRenderer {
     ];
   }
 
-  private makeNear(entry: Entry): NearObjects {
-    const material = nearMaterial(this.uniforms, entry.placement);
+  private makeNear(
+    entry: Entry,
+    material = nearMaterial(this.uniforms, entry.placement),
+  ): NearObjects {
     const tile = entry.tile;
     const runs = [
       [0, tile.broadleafCount],
@@ -470,13 +504,18 @@ class Forest implements ForestRenderer {
   private dropNear(entry: Entry): void {
     const near = entry.near;
     if (near === undefined) return;
+    this.releaseNearMeshes(near);
+    near.material.dispose();
+    entry.near = undefined;
+  }
+
+  /** Frees a near tile's meshes and their own buffers, not its material. */
+  private releaseNearMeshes(near: NearObjects): void {
     for (const mesh of near.meshes) {
       if (mesh === undefined) continue;
       mesh.removeFromParent();
       releaseGeometry(mesh.geometry, SHARED_CROWN_ATTRIBUTES);
     }
-    near.material.dispose();
-    entry.near = undefined;
   }
 
   /** Rebuilds a batch's one buffer from the tiles it now holds. */
@@ -569,6 +608,24 @@ export function batchOf(key: string): { batch: string; slot: number } {
   return { batch: `14/${x >> 2}/${y >> 2}`, slot: (x & 3) + 4 * (y & 3) };
 }
 
+/** RangeError unless the run counts are whole and cover the records exactly. */
+function checkCounts(tile: ForestTile): void {
+  const n = tile.words.length / FOREST_TREE_WORDS;
+  const { broadleafCount: b, needleCount: c } = tile;
+  if (
+    !Number.isInteger(n) ||
+    !Number.isInteger(b) ||
+    !Number.isInteger(c) ||
+    b < 0 ||
+    c < 0 ||
+    b + c !== n
+  ) {
+    throw new RangeError(
+      `forest tile ${tile.key}: ${b} + ${c} trees do not match ${tile.words.length} words`,
+    );
+  }
+}
+
 /** How many of the `count` trees from `first` have a rank below `limit`. */
 function ranksBelow(
   words: Uint32Array,
@@ -589,7 +646,12 @@ function ranksBelow(
   return lo;
 }
 
-/** The horizontal distance from the eye to a tile's box of feet in the frame. */
+/**
+ * The distance from the eye to a tile's box in the frame: the box of the
+ * feet across, the lowest ground to the highest crown top up. It is never
+ * more than the distance to any foot, so a pick by it misses no tree the
+ * 3D hand-off draws near.
+ */
 function boxDistance(
   e: ForestTileExtent,
   placement: THREE.Vector4,
@@ -599,9 +661,12 @@ function boxDistance(
   const x1 = e.maxX * placement.w + placement.x;
   const z0 = -e.maxNorth + placement.z;
   const z1 = -e.minNorth + placement.z;
+  const y0 = e.minGround + placement.y;
+  const y1 = e.maxTop + placement.y;
   const dx = Math.max(0, x0 - eye.x, eye.x - x1);
+  const dy = Math.max(0, y0 - eye.y, eye.y - y1);
   const dz = Math.max(0, z0 - eye.z, eye.z - z1);
-  return Math.hypot(dx, dz);
+  return Math.hypot(dx, dy, dz);
 }
 
 function frameSphere(
@@ -784,6 +849,9 @@ void main() {
 #if defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2
   DirectionalLightShadow forestFar = directionalLightShadows[ 1 ];
   farShadow = receiveShadow ? getShadow( directionalShadowMap[ 1 ], forestFar.shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, forestFar.shadowBias, forestFar.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
+#elif defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 1
+  DirectionalLightShadow forestSun = directionalLightShadows[ 0 ];
+  farShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], forestSun.shadowMapSize, forestSun.shadowIntensity, forestSun.shadowBias, forestSun.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
 #endif
   vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
 #if NUM_HEMI_LIGHTS > 0

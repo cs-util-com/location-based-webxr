@@ -21,6 +21,7 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import {
   forestCrownGeometry,
   forestPlacementUniform,
+  forestStandInQuad,
   forestTileExtent,
   forestTreeInFrame,
 } from "./forest-geometry.js";
@@ -48,8 +49,8 @@ const GROUND_M = 200;
 const tiles = new Map<string, ForestTile>();
 
 /** A tile fully covered by one untyped wood (a quarter conifers). */
-function tileFor(key: string): ForestTile {
-  const cached = tiles.get(key);
+function tileFor(key: string, densityPerHa = 12): ForestTile {
+  const cached = tiles.get(`${key}@${densityPerHa}`);
   if (cached !== undefined) return cached;
   const b = forestTileBounds(key);
   const g = 0.002;
@@ -73,10 +74,10 @@ function tileFor(key: string): ForestTile {
       heightAt: () => GROUND_M,
       loadedCells: { has: () => true },
     },
-    { woodDensityPerHa: 12 },
+    { woodDensityPerHa: densityPerHa },
   );
   if (result.status !== "ok") throw new Error(`${key}: ${result.status}`);
-  tiles.set(key, result.tile);
+  tiles.set(`${key}@${densityPerHa}`, result.tile);
   return result.tile;
 }
 
@@ -205,9 +206,11 @@ describe("objects", () => {
     const near = meshes(forest, "near");
     for (const m of near) {
       const needle = (m.userData["forest"] as { needle: boolean }).needle;
-      expect(m.geometry.getAttribute("position")).toBe(
-        forestCrownGeometry(needle).getAttribute("position"),
-      );
+      for (const name of ["position", "normal", "color"]) {
+        expect(m.geometry.getAttribute(name)).toBe(
+          forestCrownGeometry(needle).getAttribute(name),
+        );
+      }
       expect(m.geometry.getAttribute("position").count / 3).toBe(
         needle ? 14 : 64,
       );
@@ -596,6 +599,7 @@ describe("state", () => {
         // three frees every attribute still on a geometry it disposes.
         expect(this.getAttribute("position")).toBeUndefined();
         expect(this.getAttribute("color")).toBeUndefined();
+        expect(this.getAttribute("normal")).toBeUndefined();
       }),
     );
     const materials = own.map((m) => vi.spyOn(m.material, "dispose"));
@@ -680,5 +684,139 @@ describe("programs", () => {
     expect(b.customProgramCacheKey()).toBe(FOREST_STAND_IN_PROGRAM);
     expect(a.lights && a.fog).toBe(true);
     expect(a.vertexShader).toContain("if (!forestFarDraws(t)) gl_Position");
+    // The slot index the CPU writes into byte 3 of word 3 (`batchOf`).
+    expect(a.vertexShader).toContain(
+      "forestDecode(forestTree, forestSlots[(forestTree.w >> 24u) & 15u]);",
+    );
+  });
+
+  // WHY: the low shadow tier has one map, the sun's; without a branch for
+  // it the stand-ins would stand unshadowed next to shadowed near crowns.
+  it("shades the stand-ins by the sun's one map when there is no far map", () => {
+    const a = meshes(setup(BASE, 100).forest, "stand-in")[0]!
+      .material as THREE.ShaderMaterial;
+    expect(a.fragmentShader).toContain(
+      "#elif defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 1",
+    );
+    expect(a.fragmentShader).toContain(
+      "getShadow( directionalShadowMap[ 0 ], forestSun.shadowMapSize, forestSun.shadowIntensity, forestSun.shadowBias, forestSun.shadowRadius, vDirectionalShadowCoord[ 0 ] )",
+    );
+  });
+});
+
+describe("lifecycle", () => {
+  const keyAt = (at: LatLng) => forestTileKey(at.lat, at.lng);
+
+  // WHY: a refetched tile replaces its old self; disposing its near
+  // material can release the shared near program, and recompiling it costs
+  // a phone a visible stall. The replace keeps the material and the batch
+  // and swaps only the trees.
+  it("replaces a tile in place, keeping its near material and batch", () => {
+    const { forest, frame } = setup(BASE, 100);
+    forest.setEye(eyeAt(frame, BASE));
+    const key = keyAt(BASE);
+    const ofTile = () =>
+      meshes(forest, "near").filter(
+        (m) => (m.userData["forest"] as { tile: string }).tile === key,
+      );
+    const material = ofTile()[0]!.material;
+    const standIn = meshes(forest, "stand-in").find(
+      (m) =>
+        (m.userData["forest"] as { batch: string }).batch ===
+        batchOf(key).batch,
+    )!;
+    const standInMaterial = standIn.material;
+    const disposed = [
+      ...meshes(forest, "near"),
+      ...meshes(forest, "stand-in"),
+    ].map((m) => vi.spyOn(m.material, "dispose"));
+    const tiles = forest.stats().tiles;
+    const next = tileFor(key, 6);
+    forest.addTile(next);
+    const after = ofTile();
+    expect(after.length).toBeGreaterThan(0);
+    for (const m of after) expect(m.material).toBe(material);
+    expect(after.reduce((n, m) => n + treeWords(m).length, 0)).toBe(
+      next.words.length,
+    );
+    expect(meshes(forest, "stand-in")).toContain(standIn);
+    expect(standIn.material).toBe(standInMaterial);
+    for (const s of disposed) expect(s).not.toHaveBeenCalled();
+    expect(forest.stats().tiles).toBe(tiles);
+  });
+
+  // WHY: the hand-off is a 3D distance; an eye high above the woods (a
+  // drone view) has every tree past its hand-off, so a near tile there
+  // would only hold collapsed crowns.
+  it("picks no near tile for an eye 600 m above the woods", () => {
+    const { forest, frame } = setup(BASE, 300);
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    expect(forest.stats().nearTiles).toBeGreaterThan(0);
+    forest.setEye(eye.clone().add(new THREE.Vector3(0, 600, 0)));
+    expect(forest.stats().nearTiles).toBe(0);
+  });
+
+  // WHY: each rebuild uploads a new batch buffer; the old one must be freed
+  // (but not the shared quad it borrows).
+  it("frees a batch's old buffer when it rebuilds it", () => {
+    const { forest, keys } = setup(BASE, 700);
+    const batch = batchOf(keys[0]!).batch;
+    const members = keys.filter((k) => batchOf(k).batch === batch).sort();
+    expect(members.length).toBeGreaterThan(1);
+    const mesh = meshes(forest, "stand-in").find(
+      (m) => (m.userData["forest"] as { batch: string }).batch === batch,
+    )!;
+    const old = mesh.geometry;
+    const freed = vi.spyOn(old, "dispose").mockImplementation(function (
+      this: THREE.BufferGeometry,
+    ) {
+      expect(this.getAttribute("position")).toBeUndefined();
+    });
+    forest.removeTile(members[0]!);
+    expect(freed).toHaveBeenCalledOnce();
+    expect(mesh.geometry).not.toBe(old);
+    expect(forestStandInQuad().count).toBe(6);
+  });
+
+  // WHY: a re-anchor moves every batch in the frame; a batch keeping its
+  // old bounds would be culled where it no longer is.
+  it("culls the batches by their new bounds after a 5 km re-anchor", () => {
+    const woods = offset(BASE, 0, 3000);
+    const moved = enuFrameAt(offset(BASE, 5000, 0));
+    const anchored = setup(woods, 400, enuFrameAt(BASE)).forest;
+    anchored.setFrame(moved);
+    const fresh = setup(woods, 400, moved).forest;
+    const eye = eyeAt(moved, BASE);
+    anchored.setEye(eye);
+    fresh.setEye(eye);
+    const east = cameraAt(eye, eye.clone().add(new THREE.Vector3(1, 0, 0)));
+    const draws = fresh.stats(east).draws;
+    expect(draws).toBeGreaterThan(0);
+    expect(anchored.stats(east).draws).toBe(draws);
+  });
+
+  // WHY: the renderer slices each run by the counts; counts that do not
+  // match the records would draw another tile's trees or read past the end.
+  it("refuses a tile whose counts do not match its records", () => {
+    const parent = new THREE.Scene();
+    const forest = createForestRenderer({ parent, frame: enuFrameAt(BASE) });
+    const tile = tileFor(keyAt(BASE));
+    expect(() =>
+      forest.addTile({ ...tile, broadleafCount: tile.broadleafCount + 1 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      forest.addTile({ ...tile, words: tile.words.subarray(0, 6) }),
+    ).toThrow(RangeError);
+    expect(forest.stats().tiles).toBe(0);
+  });
+
+  // WHY: a disposed renderer has left its parent; a tile added to it would
+  // allocate buffers nobody frees.
+  it("refuses tiles and re-anchors once disposed", () => {
+    const { forest } = setup(BASE, 100);
+    forest.dispose();
+    expect(() => forest.addTile(tileFor(keyAt(BASE)))).toThrow(/disposed/);
+    expect(() => forest.setFrame(enuFrameAt(BASE))).toThrow(/disposed/);
   });
 });
