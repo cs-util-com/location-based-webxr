@@ -129,7 +129,13 @@ describe('buildBurstExportZip', () => {
   // field and the absence of GPS location data.
   it('packs burst.json, single.png, merged.png and every kept frame PNG', async () => {
     const frames = [0, 1, 2, 3].map((i) => syntheticFrame(i, 16));
-    const settings = { frames: 4, cropSize: 16, scale: 2, spacingMs: 100 };
+    const settings = {
+      frames: 4,
+      cropSize: 16,
+      scale: 2,
+      spacingMs: 100,
+      merge: 'robust' as const,
+    };
     const result = runLabMerge(frames, { scale: 2, skippedDuplicates: 3 });
     const build = {
       commitHash: 'abc1234',
@@ -186,7 +192,30 @@ describe('buildBurstExportZip', () => {
     meta.frames.forEach((entry, i) => {
       expect(entry.gain).toBe(result.frames[i]!.gain);
       expect(entry.peak).toBe(result.frames[i]!.peak);
+      expect(entry.offset).toBe(result.frames[i]!.offset);
     });
+    // The merge that ran, its time per stage and its quality report, so a
+    // burst read offline says what produced merged.png and what it cost.
+    expect(meta.merge).toBe('drizzle');
+    expect(meta.timingsMs).toEqual(result.diagnostics.stagesMs);
+    expect(Object.keys(meta.timingsMs)).toEqual([
+      'select',
+      'register',
+      'drizzle',
+      'report',
+      'total',
+    ]);
+    expect(Object.keys(meta.quality).sort()).toEqual([
+      'edgePairs',
+      'edgeWidthChange',
+      'edgeWidthMerged',
+      'edgeWidthSingle',
+      'gate',
+      'noiseMerged',
+      'noiseReduction',
+      'noiseSingle',
+      'sharpened',
+    ]);
     expect(typeof meta.frames[1]!.gain).toBe('number');
     // Privacy invariant: no GPS/location fields are ever written.
     expect(jsonText).not.toMatch(/latitude|longitude|gps/i);

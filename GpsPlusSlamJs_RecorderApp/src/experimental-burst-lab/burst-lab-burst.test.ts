@@ -12,7 +12,6 @@ import {
   LAB_MERGE_BUDGET_BYTES,
   labMergeBytes,
   runLabMerge,
-  sharpnessComparison,
   subpixelShiftSpread,
   withinLabBudget,
   type LabFrame,
@@ -106,6 +105,46 @@ function sceneFrame(shiftX: number): LabFrame {
       intrinsics: { fx: 500, fy: 500, cx: 32, cy: 32 },
       timeMs: 0,
       readbackMs: 1,
+    },
+    size
+  );
+}
+
+/** Share of a pixel inside [lo, hi] with edges blurred over about 2 px. */
+function coverage(t: number, lo: number, hi: number): number {
+  const ramp = (v: number) => Math.min(1, Math.max(0, v / 2 + 0.5));
+  return ramp(t - lo) * ramp(hi - t);
+}
+
+/**
+ * A 64 x 64 crop of a bright square on a flat grey ground with soft edges
+ * and Gaussian noise of `sigma`: flat areas for the noise measure, straight
+ * edges for the edge width.
+ */
+function squareFrame(
+  rng: () => number,
+  index: number,
+  sigma: number
+): LabFrame {
+  const size = 64;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v =
+        70 + 110 * coverage(x + 0.5, 18, 46) * coverage(y + 0.5, 18, 46);
+      for (let ch = 0; ch < 3; ch++) {
+        data[(y * size + x) * 4 + ch] = v + sigma * gaussian(rng);
+      }
+      data[(y * size + x) * 4 + 3] = 255;
+    }
+  }
+  return cropGrab(
+    {
+      rgba: { data, width: size, height: size },
+      pose: STILL,
+      intrinsics: { fx: 500, fy: 500, cx: 32, cy: 32 },
+      timeMs: 33 * index,
+      readbackMs: 4,
     },
     size
   );
@@ -375,8 +414,9 @@ describe('burst diagnostics', () => {
     expect(text).toContain('frame diff to ref (luma MAD): min 0.00, max 0.00');
     expect(text).toContain('sub-pixel shift spread: x 0.00 px, y 0.00 px');
     expect(text).toMatch(
-      /sharpness: single [\d.]+, merge [\d.]+ \([+-][\d.]+%\)/
+      /noise: single [\d.]+ grey levels, merge [\d.]+ \(reduction [\d.]+x\)/
     );
+    expect(text).not.toContain('sharpness');
   });
 
   // Why this test matters: frameDifferenceStats must measure luma MAD after
@@ -396,14 +436,12 @@ describe('burst diagnostics', () => {
         index: 0,
         method: 'reference',
         transform: { dx: 0, dy: 0, rotationRad: 0 },
-        peak: 1,
         gain: 1,
       },
       {
         index: 1,
         method: 'image',
         transform: { dx: 0, dy: 0, rotationRad: 0 },
-        peak: 1,
         gain: 2,
       },
     ]);
@@ -415,14 +453,12 @@ describe('burst diagnostics', () => {
         index: 0,
         method: 'reference',
         transform: { dx: 0, dy: 0, rotationRad: 0 },
-        peak: 1,
         gain: 1,
       },
       {
         index: 1,
         method: 'none',
         transform: { dx: 5, dy: 5, rotationRad: 0 },
-        peak: 0,
         gain: 1,
       },
     ]);
@@ -442,14 +478,12 @@ describe('burst diagnostics', () => {
           index: 0,
           method: 'reference',
           transform: { dx: 0, dy: 0, rotationRad: 0 },
-          peak: 1,
           gain: 1,
         },
         {
           index: 1,
           method: 'image',
           transform: { dx, dy: 0, rotationRad: 0 },
-          peak: 1,
           gain: 1,
         },
       ]);
@@ -475,32 +509,22 @@ describe('burst diagnostics', () => {
     );
   });
 
-  // Why this test matters: sharpnessComparison uses the same Laplacian
-  // variance measure as frame selection and reports percentage gain safely
-  // even when single sharpness is zero.
-  it('computes sharpness comparison and percentage gain', () => {
-    const f = noisyFrame(lcg(21), 0);
-    const same = sharpnessComparison(f.image, f.image);
-    expect(same.single).toBeGreaterThan(0);
-    expect(same.merged).toBeCloseTo(same.single, 5);
-    expect(same.gainPct).toBeCloseTo(0, 5);
-  });
-
-  // Why this test matters: a flat crop (a white wall) has zero Laplacian
-  // variance; the gain must read 0 %, not Infinity or NaN, so the summary
-  // line stays a number.
-  it('reports a 0 % gain when the single frame has zero sharpness', () => {
-    const flat = {
-      data: new Float32Array(8 * 8 * 3).fill(90),
-      width: 8,
-      height: 8,
-      channels: 3,
-    } as const;
-    const textured = noisyFrame(lcg(23), 0).image;
-    const result = sharpnessComparison(flat, textured);
-    expect(result.single).toBe(0);
-    expect(result.merged).toBeGreaterThan(0);
-    expect(result.gainPct).toBe(0);
+  // Why this test matters: the robust merge fits a brightness offset as
+  // well as a gain (the frame is about reference / gain + offset). A
+  // difference measure that ignored the offset would read an exposure
+  // change as a misplaced frame.
+  it('undoes the fitted brightness offset as well as the gain', () => {
+    const base = noisyFrame(lcg(19), 0);
+    const shiftedExposure: LabFrame = {
+      ...base,
+      image: { ...base.image, data: base.image.data.map((v) => v / 2 + 10) },
+    };
+    const still = { dx: 0, dy: 0, rotationRad: 0 };
+    const stats = frameDifferenceStats([base, shiftedExposure], 0, [
+      { index: 0, method: 'reference', transform: still, gain: 1, offset: 0 },
+      { index: 1, method: 'image', transform: still, gain: 2, offset: 10 },
+    ]);
+    expect(stats.max).toBeCloseTo(0, 4);
   });
 
   // Why this test matters: a frame that registration could not place gets
@@ -565,6 +589,115 @@ describe('runLabMerge', () => {
     expect(() => runLabMerge([noisyFrame(lcg(1), 0)], { scale: 1 })).toThrow(
       RangeError
     );
+  });
+
+  // Why this test matters: the robust merge is the new 1x default, and a
+  // tester comparing it with the drizzle merge on the phone has to know
+  // which one ran and what each stage cost.
+  it('runs the robust merge at 1x by default and times each stage', () => {
+    const rng = lcg(29);
+    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 8));
+    const result = runLabMerge(frames, { scale: 1 });
+    expect(result.method).toBe('robust');
+    expect(Object.keys(result.diagnostics.stagesMs)).toEqual([
+      'select',
+      'gate',
+      'register',
+      'flow',
+      'merge',
+      'sharpen',
+      'report',
+      'total',
+    ]);
+    expect(result.lines.join('\n')).toMatch(
+      /merge \d+ ms on this device \(robust: select \d+ ms, gate \d+ ms, register \d+ ms, flow \d+ ms, merge \d+ ms, sharpen \d+ ms, report \d+ ms\)/
+    );
+  });
+
+  // Why this test matters: the drizzle merge stays selectable at 1x so the
+  // two can be compared on one scene, and it is the only merge at 2x.
+  it('keeps the drizzle merge selectable at 1x and uses it at 2x', () => {
+    const rng = lcg(31);
+    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 8));
+    const at1x = runLabMerge(frames, { scale: 1, merge: 'drizzle' });
+    expect(at1x.method).toBe('drizzle');
+    expect(Object.keys(at1x.diagnostics.stagesMs)).toEqual([
+      'select',
+      'register',
+      'drizzle',
+      'report',
+      'total',
+    ]);
+    expect(at1x.lines.join('\n')).toMatch(
+      /merge \d+ ms on this device \(drizzle: select \d+ ms, register \d+ ms, drizzle \d+ ms, report \d+ ms\)/
+    );
+    const at2x = runLabMerge(frames, { scale: 2, merge: 'robust' });
+    expect(at2x.method).toBe('drizzle');
+    expect(at2x.merged.width).toBe(128);
+  });
+
+  // Why this test matters: the Laplacian variance rose with noise, so it
+  // could praise a merge that only added grain. The page now states the
+  // noise reduction and the 10-90 % edge width change against the single
+  // frame; on a still burst of 8 frames with noise of 8 grey levels the
+  // noise must drop by about the square root of the kept frames while the
+  // edges do not widen.
+  it('reports the noise reduction and the edge width change', () => {
+    const rng = lcg(37);
+    const frames = Array.from({ length: 8 }, (_, i) => squareFrame(rng, i, 8));
+    const result = runLabMerge(frames, { scale: 1 });
+    const q = result.diagnostics.quality;
+    // Independent noise of 8 per channel is 8 * |(0.299, 0.587, 0.114)| in luma.
+    const lumaSigma = 8 * Math.hypot(0.299, 0.587, 0.114);
+    expect(Math.abs(q.noiseSingle / lumaSigma - 1)).toBeLessThan(0.15);
+    expect(q.noiseReduction).toBeGreaterThan(1.8);
+    expect(q.edgePairs).toBeGreaterThan(0);
+    // The merge keeps the width (a few % either way) and the unsharp mask
+    // then narrows it by about 15 %, so the change must not read as a blur.
+    expect(q.edgeWidthChange).toBeLessThan(0.1);
+    expect(result.diagnostics.gate).toBe('merged');
+    const text = result.lines.join('\n');
+    expect(text).toMatch(
+      /noise: single [\d.]+ grey levels, merge [\d.]+ \(reduction [\d.]+x\)/
+    );
+    expect(text).toMatch(
+      /10-90 % edge width: single [\d.]+ px, merge [\d.]+ px \([+-][\d.]+ %, \d+ edges?\)/
+    );
+    expect(text).toMatch(
+      /noise gate: merged; unsharp mask (applied|not applied)/
+    );
+  });
+
+  // Why this test matters: below about one grey level of noise there is
+  // nothing to remove and a merge can only blur; the page must say that
+  // the gate kept the single frame instead of reporting a merge.
+  it('says when the noise gate kept the single frame', () => {
+    const rng = lcg(41);
+    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 0));
+    const result = runLabMerge(frames, { scale: 1 });
+    expect(result.diagnostics.gate).toBe('skipped');
+    expect(result.lines.join('\n')).toMatch(
+      /noise gate: merge skipped, the single frame's noise [\d.]+ is below 1 grey level/
+    );
+    expect(result.frames.filter((f) => f.method !== 'unselected')).toHaveLength(
+      1
+    );
+  });
+
+  // Why this test matters: burst.json records the robust merge's fitted
+  // brightness per frame; the drizzle-only registration peak has no
+  // meaning there and must read null, not a made-up number.
+  it('records the fitted gain and offset per robust frame', () => {
+    const rng = lcg(43);
+    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 8));
+    const result = runLabMerge(frames, { scale: 1 });
+    const placed = result.frames.filter((f) => f.method !== 'unselected');
+    expect(placed).toHaveLength(4);
+    for (const f of placed) {
+      expect(f.peak).toBeNull();
+      expect(Number.isFinite(f.gain)).toBe(true);
+      expect(Number.isFinite(f.offset)).toBe(true);
+    }
   });
 });
 

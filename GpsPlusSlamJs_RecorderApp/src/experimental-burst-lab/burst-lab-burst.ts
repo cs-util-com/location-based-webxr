@@ -2,8 +2,10 @@
  * EXPERIMENTAL burst photo lab: the pure part. Crops each camera grab to
  * its centre square, collects the burst (skipping duplicates and enforcing
  * frame spacing), runs the framework's experimental burst merge with the
- * pose seeds, and computes diagnostics (timing, frame difference, sub-pixel
- * shift spread, sharpness gain).
+ * pose seeds (the robust merge at 1x by default, the drizzle merge on
+ * request and always at 2x), and computes diagnostics (timing, frame
+ * difference, sub-pixel shift spread, noise reduction, edge width change,
+ * time per stage).
  *
  * Sidecar: `burst-lab-burst.ts.md`.
  */
@@ -17,14 +19,21 @@ import {
   type FloatImage,
   type RgbaPixels,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
-import { mergeBurst } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pipeline';
+import {
+  mergeBurst,
+  type BurstFrame,
+} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pipeline';
 import { transformFromPoses } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pose-seed';
+import {
+  compareQuality,
+  type QualityComparison,
+} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-quality';
+import { mergeBurstRobust } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-robust-pipeline';
 import {
   applyTransform,
   invertTransform,
   type BurstTransform,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-transform';
-import { sharpnessScore } from 'gps-plus-slam-app-framework/ar/image-quality';
 import type {
   CameraIntrinsics,
   Pose,
@@ -202,11 +211,13 @@ export interface LabBudgetSettings {
 }
 
 /**
- * Buffer bytes a lab merge holds at its peak, the end of the drizzle: per
+ * Buffer bytes a drizzle merge holds at its peak, the end of the drizzle: per
  * burst pixel the float RGB frame and its luma (16 bytes), per output
  * pixel the drizzle's float64 sums, its weights, the bicubic fill and the
  * output (52 bytes). Measured in Node over the settings grid, the peak
- * resident memory grows by this plus 20 to 50 MB.
+ * resident memory grows by this plus 20 to 50 MB. The robust 1x merge
+ * holds the same 16 bytes per burst pixel and no float64 sums; its peak is
+ * not measured, and the cap counts it with this model.
  */
 export function labMergeBytes(settings: LabBudgetSettings): number {
   const { frames, cropSize, scale } = settings;
@@ -264,8 +275,10 @@ export interface PlacedFrameInfo {
   readonly index: number;
   readonly transform: BurstTransform;
   readonly method: PlacementMethod;
-  readonly peak: number;
+  /** Factor that brings the frame's brightness to the reference's. */
   readonly gain: number;
+  /** Fitted brightness offset of the frame (robust merge; default 0): reference = gain * (frame - offset). */
+  readonly offset?: number;
 }
 
 export interface FrameDifferenceStats {
@@ -280,7 +293,8 @@ function warpedLumaMad(
   refLuma: FloatImage,
   frameLuma: FloatImage,
   transform: BurstTransform,
-  gain: number
+  gain: number,
+  offset: number
 ): number | null {
   const { width: w, height: h } = refLuma;
   const cx = w / 2;
@@ -293,7 +307,8 @@ function warpedLumaMad(
       const [fx, fy] = applyTransform(inv, x + 0.5, y + 0.5, cx, cy);
       if (fx < 0.5 || fx > w - 0.5 || fy < 0.5 || fy > h - 0.5) continue;
       sum += Math.abs(
-        gain * sampleBilinear(frameLuma, fx, fy) - refLuma.data[y * w + x]!
+        gain * (sampleBilinear(frameLuma, fx, fy) - offset) -
+          refLuma.data[y * w + x]!
       );
       count += 1;
     }
@@ -303,7 +318,8 @@ function warpedLumaMad(
 
 /**
  * Mean absolute luma difference of each placed non-reference frame against
- * the reference after applying its placement transform and exposure gain,
+ * the reference after applying its placement transform, exposure gain and
+ * brightness offset,
  * over pixels that fall inside the frame. Near zero means the burst holds
  * copies.
  */
@@ -325,7 +341,8 @@ export function frameDifferenceStats(
       refLuma,
       luminance(frame.image),
       info.transform,
-      info.gain
+      info.gain,
+      info.offset ?? 0
     );
     if (mad !== null) perFrame.push(mad);
   }
@@ -378,28 +395,6 @@ export function subpixelShiftSpread(
   };
 }
 
-export interface SharpnessComparison {
-  readonly single: number;
-  readonly merged: number;
-  readonly gainPct: number;
-}
-
-/**
- * Variance-of-Laplacian sharpness (the same measure frame selection uses)
- * of the upscaled single frame and the merge, plus percentage gain.
- */
-export function sharpnessComparison(
-  single: FloatImage,
-  merged: FloatImage
-): SharpnessComparison {
-  const sl = luminance(single);
-  const ml = luminance(merged);
-  const s = sharpnessScore(sl.data, sl.width, sl.height);
-  const m = sharpnessScore(ml.data, ml.width, ml.height);
-  const gainPct = s > 0 ? ((m - s) / s) * 100 : 0;
-  return { single: s, merged: m, gainPct };
-}
-
 /** The frame-difference line; "no placed frame" keeps that case apart from zero-difference copies. */
 export function formatFrameDiffLine(diff: FrameDifferenceStats): string {
   return diff.perFrame.length === 0
@@ -435,9 +430,14 @@ export function formatPlacementLine(
   );
 }
 
+/** Which merge runs: the robust one (1x only) or the drizzle one. */
+export type LabMergeMethod = 'robust' | 'drizzle';
+
 export interface LabMergeOptions {
   /** Output pixels per input pixel, 1 or 2. */
   readonly scale: number;
+  /** The merge at 1x (default `robust`); 2x always runs the drizzle merge, the only one that adds pixels. */
+  readonly merge?: LabMergeMethod;
   /** Depth the pose seed assumes for the scene, metres (default 2). */
   readonly sceneDepthM?: number;
   /** Number of duplicate camera frames skipped while capturing (default 0). */
@@ -450,23 +450,35 @@ interface LabMergedFrameRecord {
   readonly index: number;
   readonly method: PlacementMethod | 'unselected';
   readonly transform: BurstTransform | null;
+  /** Drizzle registration peak; `null` for the robust merge and unselected frames. */
   readonly peak: number | null;
   readonly gain: number | null;
+  /** Robust fitted brightness offset; `null` for the drizzle merge and unselected frames. */
+  readonly offset: number | null;
 }
 
 interface LabMergeDiagnostics {
   readonly timing: BurstTimingStats;
   readonly frameDiff: FrameDifferenceStats;
   readonly shiftSpread: SubpixelShiftSpread;
-  readonly sharpness: SharpnessComparison;
+  /** Noise and 10-90 % edge width of the merge against the single frame, on luma. */
+  readonly quality: QualityComparison;
+  /** `skipped`: the robust merge's noise gate kept the single frame (always `merged` for drizzle). */
+  readonly gate: 'merged' | 'skipped';
+  /** Whether the robust merge applied its unsharp mask (always false for drizzle). */
+  readonly sharpened: boolean;
+  /** Time per stage in ms, in run order, ending with `total`. */
+  readonly stagesMs: Readonly<Record<string, number>>;
 }
 
 export interface LabMergeResult {
-  /** The sharpest frame, bicubic-upscaled to the merge's size. */
+  /** The reference (sharpest) frame, bicubic-upscaled to the merge's size. */
   readonly single: RgbaPixels;
   readonly merged: RgbaPixels;
   /** Index of the reference (sharpest) frame in the burst. */
   readonly reference: number;
+  /** The merge that ran. */
+  readonly method: LabMergeMethod;
   /** Placement outcome per input frame (in capture order). */
   readonly frames: readonly LabMergedFrameRecord[];
   /** Diagnostic numbers behind the summary lines. */
@@ -475,13 +487,177 @@ export interface LabMergeResult {
   readonly lines: readonly string[];
 }
 
+/** Noise (grey levels) below which the robust merge keeps the single frame. */
+const LAB_NOISE_GATE = 1;
+
+/** What either merge hands to the shared diagnostics. */
+interface MergeRun {
+  readonly image: FloatImage;
+  readonly reference: number;
+  readonly placed: readonly PlacedFrameInfo[];
+  readonly records: readonly LabMergedFrameRecord[];
+  readonly quality: QualityComparison;
+  readonly gate: 'merged' | 'skipped';
+  readonly sharpened: boolean;
+  readonly stagesMs: Readonly<Record<string, number>>;
+}
+
+function runRobust(
+  burst: readonly BurstFrame[],
+  now: (() => number) | undefined
+): MergeRun {
+  const r = mergeBurstRobust(burst, {
+    noiseGate: LAB_NOISE_GATE,
+    ...(now ? { now } : {}),
+  });
+  const t = r.timingsMs;
+  const { gate, sharpened, ...quality } = r.quality;
+  return {
+    image: r.image,
+    reference: r.reference,
+    placed: r.frames,
+    records: r.frames.map((f) => ({
+      index: f.index,
+      method: f.method,
+      transform: f.transform,
+      peak: null,
+      gain: f.gain,
+      offset: f.offset,
+    })),
+    quality,
+    gate,
+    sharpened,
+    stagesMs: {
+      select: t.select,
+      gate: t.gate,
+      register: t.register,
+      flow: t.flow,
+      merge: t.merge,
+      sharpen: t.sharpen,
+      report: t.report,
+      total: t.total,
+    },
+  };
+}
+
+function runDrizzle(
+  burst: readonly BurstFrame[],
+  scale: number,
+  single: (reference: number) => FloatImage,
+  now: () => number
+): MergeRun {
+  const r = mergeBurst(burst, {
+    scale,
+    keepFraction: scale === 1 ? 0.5 : 1,
+    now,
+  });
+  const t0 = now();
+  const quality = compareQuality(
+    luminance(single(r.reference)),
+    luminance(r.image)
+  );
+  const report = now() - t0;
+  const t = r.timingsMs;
+  return {
+    image: r.image,
+    reference: r.reference,
+    placed: r.frames,
+    records: r.frames.map((f) => ({
+      index: f.index,
+      method: f.method,
+      transform: f.transform,
+      peak: f.peak,
+      gain: f.gain,
+      offset: null,
+    })),
+    quality,
+    gate: 'merged',
+    sharpened: false,
+    stagesMs: {
+      select: t.select,
+      register: t.register,
+      drizzle: t.merge,
+      report,
+      total: t.total + report,
+    },
+  };
+}
+
 const ms = (v: number) => `${Math.round(v)} ms`;
+
+/** A number with `digits` decimals, or "n/a" when there is none (no flat block, no edge). */
+const num = (v: number, digits = 2) =>
+  Number.isFinite(v) ? v.toFixed(digits) : 'n/a';
+
+/** The noise line: the single frame's noise, the merge's on the same flat blocks, and their ratio. */
+function formatNoiseLine(q: QualityComparison): string {
+  return (
+    `noise: single ${num(q.noiseSingle)} grey levels, merge ${num(q.noiseMerged)} ` +
+    `(reduction ${num(q.noiseReduction)}x)`
+  );
+}
+
+/** The edge line: median 10-90 % width on the single frame and the merge, and the change. */
+function formatEdgeLine(q: QualityComparison): string {
+  if (q.edgePairs === 0 || !Number.isFinite(q.edgeWidthChange)) {
+    return '10-90 % edge width: n/a (no edge found on the single frame)';
+  }
+  const pct = q.edgeWidthChange * 100;
+  return (
+    `10-90 % edge width: single ${num(q.edgeWidthSingle)} px, merge ${num(q.edgeWidthMerged)} px ` +
+    `(${pct >= 0 ? '+' : ''}${pct.toFixed(1)} %, ${q.edgePairs} edge${q.edgePairs === 1 ? '' : 's'})`
+  );
+}
+
+function formatGateLine(run: MergeRun): string {
+  if (run.gate === 'skipped') {
+    return (
+      `noise gate: merge skipped, the single frame's noise ${num(run.quality.noiseSingle)} ` +
+      `is below ${LAB_NOISE_GATE} grey level`
+    );
+  }
+  return run.sharpened
+    ? 'noise gate: merged; unsharp mask applied'
+    : 'noise gate: merged; unsharp mask not applied (it would have left more noise than the single frame)';
+}
+
+function formatStagesLine(
+  method: LabMergeMethod,
+  stagesMs: Readonly<Record<string, number>>
+): string {
+  const stages = Object.entries(stagesMs)
+    .filter(([name]) => name !== 'total')
+    .map(([name, v]) => `${name} ${ms(v)}`)
+    .join(', ');
+  return `merge ${ms(stagesMs['total'] ?? 0)} on this device (${method}: ${stages})`;
+}
+
+function frameRecords(
+  count: number,
+  records: readonly LabMergedFrameRecord[]
+): LabMergedFrameRecord[] {
+  const byIndex = new Map(records.map((r) => [r.index, r]));
+  return Array.from(
+    { length: count },
+    (_, index) =>
+      byIndex.get(index) ?? {
+        index,
+        method: 'unselected',
+        transform: null,
+        peak: null,
+        gain: null,
+        offset: null,
+      }
+  );
+}
 
 /**
  * Merge the burst. Every frame is seeded from its pose relative to the
- * first; at 1x the sharpest half is kept, at 2x every frame (the sweep
- * shows super-resolution needs them all). Throws `RangeError` for fewer
- * than two frames (the framework's own errors pass through).
+ * first. At 1x the robust merge runs by default (every frame, trimmed
+ * mean) and the drizzle merge on request (the sharpest half); at 2x the
+ * drizzle merge runs on every frame (the sweep shows super-resolution
+ * needs them all). Throws `RangeError` for fewer than two frames (the
+ * framework's own errors pass through).
  */
 export function runLabMerge(
   frames: readonly LabFrame[],
@@ -503,72 +679,60 @@ export function runLabMerge(
       depth
     ),
   }));
-  const result = mergeBurst(burst, {
-    scale: options.scale,
-    keepFraction: options.scale === 1 ? 0.5 : 1,
-    ...(options.now ? { now: options.now } : {}),
-  });
-  const reference = frames[result.reference]!;
-  const singleFloat = resizeBicubic(reference.image, options.scale);
-  const t = result.timingsMs;
+  const method: LabMergeMethod =
+    options.scale === 1 ? (options.merge ?? 'robust') : 'drizzle';
+  const singleOf = (reference: number) =>
+    resizeBicubic(frames[reference]!.image, options.scale);
+  const run =
+    method === 'robust'
+      ? runRobust(burst, options.now)
+      : runDrizzle(
+          burst,
+          options.scale,
+          singleOf,
+          options.now ?? (() => performance.now())
+        );
+  const singleFloat = singleOf(run.reference);
   const readback = frames.reduce((s, f) => s + f.readbackMs, 0) / frames.length;
   const timing = burstTimingStats(frames, options.skippedDuplicates ?? 0);
-  const frameDiff = frameDifferenceStats(
-    frames,
-    result.reference,
-    result.frames
-  );
-  const placedTransforms = result.frames
+  const frameDiff = frameDifferenceStats(frames, run.reference, run.placed);
+  const placedTransforms = run.placed
     .filter((f) => f.method !== 'none')
     .map((f) => f.transform);
   const shiftSpread = subpixelShiftSpread(placedTransforms);
-  const sharpness = sharpnessComparison(singleFloat, result.image);
 
-  const byIndex = new Map(result.frames.map((f) => [f.index, f]));
-  const frameRecords: LabMergedFrameRecord[] = frames.map((_, index) => {
-    const info = byIndex.get(index);
-    if (!info) {
-      return {
-        index,
-        method: 'unselected',
-        transform: null,
-        peak: null,
-        gain: null,
-      };
-    }
-    return {
-      index,
-      method: info.method,
-      transform: info.transform,
-      peak: info.peak,
-      gain: info.gain,
-    };
-  });
-
-  const gainSign = sharpness.gainPct >= 0 ? '+' : '';
   const skipped = timing.skippedDuplicates;
   return {
     single: floatImageToRgba(singleFloat),
-    merged: floatImageToRgba(result.image),
-    reference: result.reference,
-    frames: frameRecords,
-    diagnostics: { timing, frameDiff, shiftSpread, sharpness },
+    merged: floatImageToRgba(run.image),
+    reference: run.reference,
+    method,
+    frames: frameRecords(frames.length, run.records),
+    diagnostics: {
+      timing,
+      frameDiff,
+      shiftSpread,
+      quality: run.quality,
+      gate: run.gate,
+      sharpened: run.sharpened,
+      stagesMs: run.stagesMs,
+    },
     lines: [
       `${frames.length} frames over ${ms(timing.spanMs)} ` +
         `(gaps: mean ${ms(timing.meanGapMs)}, max ${ms(timing.maxGapMs)}; ` +
         `${skipped} duplicate${skipped === 1 ? '' : 's'} skipped), ` +
         `${first.image.width} px crop, readback ${readback.toFixed(1)} ms per frame`,
       formatPlacementLine(
-        result.frames.map((f) => f.method),
+        run.placed.map((f) => f.method),
         options.scale,
-        result.reference
+        run.reference
       ),
       formatFrameDiffLine(frameDiff),
       formatShiftSpreadLine(shiftSpread, placedTransforms.length),
-      `sharpness: single ${sharpness.single.toFixed(1)}, merge ${sharpness.merged.toFixed(1)} ` +
-        `(${gainSign}${sharpness.gainPct.toFixed(1)}%)`,
-      `merge ${ms(t.total)} on this device (select ${ms(t.select)}, register ${ms(t.register)}, ` +
-        `drizzle ${ms(t.merge)})`,
+      formatNoiseLine(run.quality),
+      formatEdgeLine(run.quality),
+      ...(method === 'robust' ? [formatGateLine(run)] : []),
+      formatStagesLine(method, run.stagesMs),
     ],
   };
 }

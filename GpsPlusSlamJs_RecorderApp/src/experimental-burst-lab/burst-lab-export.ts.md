@@ -23,11 +23,20 @@ RGB PNG encoder.
   - `burst.json`:
     - `build`: build stamp from `getBuildInfo()` (or `null` when not
       injected);
-    - `settings`: `{ frames, cropSize, scale, spacingMs }`;
+    - `settings`: `{ frames, cropSize, scale, spacingMs, merge }` (`merge`
+      is the merge picked for 1x);
     - `reference`: 0-based index of the reference frame;
+    - `merge`: the merge that ran, `robust` or `drizzle` (2x is always
+      `drizzle`);
+    - `timingsMs`: time per merge stage in ms, in run order, ending in
+      `total` (`LabMergeResult.diagnostics.stagesMs`);
+    - `quality`: `noiseSingle`, `noiseMerged`, `noiseReduction`,
+      `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`,
+      `edgePairs`, `gate` and `sharpened` (a number the merge could not
+      measure, NaN, is written as `null` by JSON);
     - `skippedDuplicates`: count of skipped duplicate camera frames;
     - `summary`: the summary lines shown on the page;
-    - `frames`: per kept frame `{ index, file, timeMs, readbackMs, pose: { position, quaternion }, intrinsics, method, shift, peak, gain }`; `peak` (registration peak) and `gain` (the exposure gain the merge applied) are `null` for an unselected frame.
+    - `frames`: per kept frame `{ index, file, timeMs, readbackMs, pose: { position, quaternion }, intrinsics, method, shift, peak, gain, offset }`; `peak` (drizzle registration peak, `null` for robust), `gain` (the exposure gain the merge applied) and `offset` (robust fitted brightness offset, `null` for drizzle) are `null` for an unselected frame.
   - `single.png`: sharpest frame (bicubic-upscaled to the merge's size).
   - `merged.png`: merged result.
   - `frames/frame-00.png`, `frames/frame-01.png`, ...: every kept crop
@@ -48,7 +57,8 @@ RGB PNG encoder.
 - `burst-lab-export.test.ts`: PNG header and lossless pixel round-trip
   (small and multi-DEFLATE-block images), full ZIP round-trip via
   `@zip.js/zip.js` verifying every entry name, dimensions, `burst.json`
-  fields (`peak` and `gain` per frame included), absence of location
+  fields (`peak`, `gain` and `offset` per frame, `merge`, `timingsMs`
+  and the `quality` keys included), absence of location
   data, the 8-bit frame copy, and UTC filename formatting.
 - `burst-lab-export.property.test.ts`: deterministic `fast-check` RGB
   round-trip and independent PNG chunk CRC-32 verification across random

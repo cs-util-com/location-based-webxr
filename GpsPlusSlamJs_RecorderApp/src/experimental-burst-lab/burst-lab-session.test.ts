@@ -106,7 +106,13 @@ function harness(
     scene,
     view,
     settings: () =>
-      options.settings ?? { frames: 4, cropSize: 16, scale: 1, spacingMs: 0 },
+      options.settings ?? {
+        frames: 4,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'robust',
+      },
     defer: (fn) => deferred.push(fn),
     exportZip: (blob, filename) => {
       exported.push({ blob, filename });
@@ -247,7 +253,27 @@ describe('the burst lab session', () => {
     h.runDeferred();
     expect(h.results).toHaveLength(1);
     expect(h.results[0]!.lines.join(' ')).toContain('4 frames');
+    expect(h.results[0]!.method).toBe('robust');
     expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: the merge picked on the page is the merge that
+  // runs; a selector the session ignored would compare a merge with itself.
+  it('runs the merge picked in the settings', async () => {
+    const h = harness({
+      settings: {
+        frames: 4,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'drizzle',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 6; i++) h.frame();
+    h.runDeferred();
+    expect(h.results[0]!.method).toBe('drizzle');
   });
 
   // Why this test matters: without a camera image (camera-access not
@@ -390,7 +416,13 @@ function liveHarness() {
     overlayRoot: {} as Element,
     scene,
     view,
-    settings: () => ({ frames: 4, cropSize: 16, scale: 1, spacingMs: 0 }),
+    settings: () => ({
+      frames: 4,
+      cropSize: 16,
+      scale: 1,
+      spacingMs: 0,
+      merge: 'robust',
+    }),
     defer: () => undefined,
   });
   return { lab, states, statuses, sessions, starts };
@@ -487,7 +519,13 @@ describe('the burst lab session and the memory budget', () => {
   // keeps running so the operator can pick smaller settings.
   it('refuses to capture a burst over the memory budget', async () => {
     const h = harness({
-      settings: { frames: 16, cropSize: 768, scale: 2, spacingMs: 100 },
+      settings: {
+        frames: 16,
+        cropSize: 768,
+        scale: 2,
+        spacingMs: 100,
+        merge: 'robust',
+      },
     });
     await h.lab.toggle();
     h.lab.capture();
@@ -506,7 +544,13 @@ describe('the burst lab session spacing, duplicates and export', () => {
   // calling grab() until the interval has elapsed.
   it('skips GPU readbacks during the spacing interval and skips duplicates', async () => {
     const h = harness({
-      settings: { frames: 3, cropSize: 16, scale: 1, spacingMs: 100 },
+      settings: {
+        frames: 3,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 100,
+        merge: 'robust',
+      },
     });
     await h.lab.toggle();
     h.lab.capture();
@@ -533,7 +577,13 @@ describe('the burst lab session spacing, duplicates and export', () => {
   // a duplicate counts as a frame without a new camera image.
   it('gives up when the camera image stops advancing (all duplicates)', async () => {
     const h = harness({
-      settings: { frames: 4, cropSize: 16, scale: 1, spacingMs: 0 },
+      settings: {
+        frames: 4,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'robust',
+      },
     });
     await h.lab.toggle();
     h.lab.capture();

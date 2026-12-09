@@ -7,7 +7,11 @@
  * Sidecar: `burst-lab-page.ts.md`.
  */
 
-import { withinLabBudget, type LabMergeResult } from './burst-lab-burst';
+import {
+  withinLabBudget,
+  type LabMergeMethod,
+  type LabMergeResult,
+} from './burst-lab-burst';
 
 export type LabState =
   | 'checking'
@@ -23,6 +27,8 @@ export interface LabSettings {
   readonly cropSize: number;
   readonly scale: number;
   readonly spacingMs: number;
+  /** The merge at 1x; 2x always runs drizzle. */
+  readonly merge: LabMergeMethod;
 }
 
 export interface BurstLabView {
@@ -100,7 +106,8 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     HTMLSelectElement,
   ];
   const spacing = byId<HTMLSelectElement>(doc, 'bl-spacing');
-  const allSelects = [...budgetSelects, spacing];
+  const mergeSelect = byId<HTMLSelectElement>(doc, 'bl-merge');
+  const allSelects = [...budgetSelects, spacing, mergeSelect];
   const status = byId(doc, 'bl-status');
   const results = byId(doc, 'bl-results');
   const summary = byId(doc, 'bl-summary');
@@ -122,6 +129,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     cropSize: Number(crop.value),
     scale: Number(scale.value),
     spacingMs: Number(spacing.value),
+    merge: mergeSelect.value === 'drizzle' ? 'drizzle' : 'robust',
   });
 
   const budgetKeys = ['frames', 'cropSize', 'scale'] as const;

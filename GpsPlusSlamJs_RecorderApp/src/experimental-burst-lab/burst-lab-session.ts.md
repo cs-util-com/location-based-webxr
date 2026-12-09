@@ -32,8 +32,8 @@ and export the last completed burst as a ZIP via
   AR running: the page never offers them, but a browser can restore a form
   state it never offered.
 - The merge runs through `defer`, after the page has shown `merging`, using
-  the settings captured at the start of the burst and the collector's
-  `skippedDuplicates` count.
+  the settings captured at the start of the burst (scale and the merge
+  picked for 1x) and the collector's `skippedDuplicates` count.
 - `save()` is a no-op before a merge succeeds or while another save is in
   flight; it locks the Save button via `view.setSaving(true/false)`, yields
   once through `defer` so `Saving...` paints before the synchronous PNG

@@ -3,7 +3,8 @@
 ## Purpose
 
 DOM side of `experimental-burst-photo-lab.html`: the Start AR and Capture
-burst buttons, the four settings (frames, crop, scale, frame spacing), the
+burst buttons, the five settings (frames, crop, scale, frame spacing,
+merge at 1x), the
 status line, the 1:1 scrollable result viewer (one image pixel per CSS
 pixel at zoom 1x, not per device pixel; 1x/2x/4x nearest-neighbour
 zoom and in-place single/merge toggle), the summary list, and the Save
@@ -15,7 +16,8 @@ burst button.
   `settings` and `connect`.
   - `view.status(text, tone)`, `view.setState(state)`,
     `view.showResult(result)`, and `view.setSaving(saving)`.
-  - `settings()` reads the selects as `{ frames, cropSize, scale, spacingMs }`.
+  - `settings()` reads the selects as `{ frames, cropSize, scale, spacingMs, merge }`;
+    `merge` is `robust` (default) or `drizzle`.
   - On creation and on each change of a budget-affecting select (`frames`,
     `crop`, `scale`), every option that would take the merge over the
     memory budget (`withinLabBudget`, with the other two settings as
@@ -23,7 +25,9 @@ burst button.
   - `connect({ toggle, capture, save })` wires the three buttons.
 - `LabState`: `checking`, `unavailable`, `idle`, `starting`, `running`,
   `capturing`, `merging`. Each sets both button labels and enabled states;
-  all four settings and Save burst are locked while capturing and merging.
+  all five settings and Save burst are locked while capturing and merging.
+  The merge select adds no async work (the merge already runs behind the
+  `merging` state), so it needs no in-progress state of its own.
 
 ## Invariants
 

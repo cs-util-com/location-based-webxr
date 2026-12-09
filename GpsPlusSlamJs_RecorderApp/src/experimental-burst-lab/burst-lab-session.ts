@@ -134,6 +134,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     try {
       const result = runLabMerge(frames, {
         scale: settings.scale,
+        merge: settings.merge,
         skippedDuplicates,
       });
       view.showResult(result);
