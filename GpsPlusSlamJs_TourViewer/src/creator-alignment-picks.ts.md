@@ -47,10 +47,11 @@ code, this is where they will live.
 - The walked distance (R1, R3 of D33) is the device fixes' and odometry's,
   stamped on each alignment.
 - The extent reads the raw stored odometry within one odometry frame
-  (`updateFromState`), the walked distance the revisit-corrected poses: the
-  extent is folded once per fix and never revisits a pose a later
-  correction rewrites, while the walked distance is measured again on every
-  read, so it can follow the corrected path.
+  (`updateFromState`), the walked distance the revisit-corrected poses. Both
+  are folded once per fix and never revisit a pose a later correction
+  rewrites: the raw poses are never rewritten within a frame, so the extent
+  folded from them stays exact, while the walked distance keeps each step
+  as corrected when it was folded (`walked-distance-tracker.ts`).
 
 ## Tests
 

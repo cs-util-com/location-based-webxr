@@ -88,9 +88,10 @@ bound removes.
   immature). Not measured on recordings.
 - **Raw odometry, not revisit-corrected.** The fold is incremental, and a
   revisit correction rewrites the corrected poses of the past, which a
-  fold never revisits; the raw array only grows within a frame. The Tour
-  Viewer's walked distance reads the corrected poses instead
-  (`walked-distance.ts`), because it is re-measured, not folded.
+  fold never revisits; the raw array only grows within a frame, so the
+  folded extent stays exact. The Tour Viewer's walked distance
+  (`walked-distance-tracker.ts`) folds the corrected poses, so it keeps
+  each step as corrected when it was folded.
 - **Odometry of device fixes only, bad entries skipped.** A synthetic fix's
   odometry is not folded; a missing entry, or one with a non-finite north
   or east, is skipped like a bad fix. An odometry list shorter than the GPS
