@@ -109,7 +109,7 @@ describe('claude-code-review.yml cost controls', () => {
     expect(modes).toEqual(['acceptEdits']);
   });
 
-  it('prints the denied tool calls after every review, even a failed one', () => {
+  it('prints which tool calls were denied, also when the run failed', () => {
     // The action logs only a count of denied calls; without their names the
     // allow list cannot be judged on data.
     const after = steps().slice(reviewStepIndex() + 1);
