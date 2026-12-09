@@ -558,7 +558,9 @@ export function inventForestTrees(
  * element in two versions (an edit between the fetches), so the pick must not
  * depend on arrival order: the highest `version` wins (none counts as 0), and
  * a tie goes to the smaller canonical content, so any input order gives the
- * same tile.
+ * same tile. Plain `out geom` payloads carry no version, so there the content
+ * decides. `mergeTiles` answers a different question (which fetch of a tile
+ * is newest) and keeps `fetchedAt`.
  */
 function uniqueByKey(features: Iterable<OsmFeature>): OsmFeature[] {
   const byKey = new Map<string, OsmFeature>();

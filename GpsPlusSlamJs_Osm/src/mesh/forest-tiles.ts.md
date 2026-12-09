@@ -37,7 +37,9 @@ rowSpacingM: 8, roadMarginM: 1 }`.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
     order; of two copies of one element the highest `version` wins, a tie
-    by canonical content, so arrival order never changes the tile), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
+    by canonical content, so arrival order never changes the tile. The
+    version arrives only with `out meta`; the plain `out geom` payloads
+    carry none, so there the content decides), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
     optional `window` (the terrain window);
   - `{ status: "outside-window" }` when the box is not wholly inside `window`;
     `{ status: "not-ready", missingCells }` while a covering cell is missing;
@@ -156,7 +158,8 @@ if (result.status === "ok") {
 - `forest-tiles.property.test.ts`: seams (tiles over a random window hold
   the window's own generation, to 1 cm, one to one, with two overlapping
   woods of opposite leaf types); determinism under input
-  order and repeats; frame independence at 0-70 deg within 1 cm for frames up
+  order and repeats, and under any order of three edited copies of one wood
+  at mixed versions; frame independence at 0-70 deg within 1 cm for frames up
   to 5 km away; wood density within 10 % at 30, 60 and 120/ha on random star
   woods above 5 ha; orchards and rows independent of the wood density;
   ownership bounds on all four edges.

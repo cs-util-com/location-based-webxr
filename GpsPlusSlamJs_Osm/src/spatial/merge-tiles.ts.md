@@ -68,6 +68,12 @@ serving old data under a new timestamp. **If `out meta geom` is ever cleared,
 add `version` as the primary key and demote `fetchedAt` to the tie-break** — the
 shape here does not need to change.
 
+The model now carries an optional `version` (the parser keeps it when a
+payload has one), and the forest tiles' de-duplication uses it first. That
+pick has no fetch time to go by: one tile's input gathers several cells, so
+it needs an order that does not depend on arrival. Here `fetchedAt` is still
+the key, since the plain `out geom` payloads merged here carry no version.
+
 ## Examples
 
 ```ts
