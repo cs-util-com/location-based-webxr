@@ -37,6 +37,18 @@
 
 ### Added
 
+- **The revisit correction feed records every segment reset as it
+  happens.** Each reset the client counts (the app's: a frame move or a new
+  recording; the client's own: a pose jump or gap) goes into the attached
+  store as a `diagnostics/note` of kind `revisit-reset` with its time `t`,
+  its `reason` and the running count `resets`, so a recording shows when
+  each reset came between its checks; their count matches `workerResets`
+  in the stats. `RevisitSwitchEvent` gains `tSwitch`, the correction's own
+  switch time, beside `t`, the time the page received it. The RecorderApp's
+  `revisit-switch` note now names the receive time `tReceived` (it was
+  `tSwitch`, which in older recordings holds the receive time) and carries
+  the correction's switch time as `tSwitch`.
+
 - **`JSON_FILE_TYPE` from `storage`** (`storage/zip-export`): file type
   descriptor (`application/json`, `.json`) alongside `ZIP_FILE_TYPE` and
   `PDF_FILE_TYPE` for `shareOrDownloadBlob` and `prefersFileShare`.

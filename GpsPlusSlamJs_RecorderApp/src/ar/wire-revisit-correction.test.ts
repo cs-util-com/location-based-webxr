@@ -573,6 +573,21 @@ describe('wireRevisitCorrection', () => {
       expect(applied).toEqual([d.applyMs]);
     });
 
+    // Why: the note's time used to be named `tSwitch` while it carried the
+    // page's receive time; the correction's own switch time comes earlier
+    // (the worker solves it, then posts it). An analysis that reads the
+    // lag between them, or lines the switch up with the checks, needs both,
+    // each under its own name.
+    it('A revisit-switch note carries the receive time and the correction switch time apart', () => {
+      const { worker, notes, rec } = recording();
+      vi.advanceTimersByTime(2_500); // the page receives it 2.5 s later
+      worker.emit({ type: 'correction', correction: CORRECTION() });
+      rec.finish();
+      const d = ofKind(notes, 'revisit-switch')[0]!.detail;
+      expect(d.tReceived).toBe(T_SWITCH + 2_500);
+      expect(d.tSwitch).toBe(T0 + 20_000);
+    });
+
     // Why: a Stop in the second after a switch is common (the user stops
     // where the loop closed); the switch must still reach the zip, saying
     // how much of the second after it covered.

@@ -472,6 +472,46 @@ describe('createRevisitCorrectionFeed', () => {
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
   });
 
+  // Why: a field recording showed its worker resets only in the final
+  // stats, so an analysis could not tell which checks came before and after
+  // each one. Every reset the client counts, the app's and the client's own
+  // (a pose jump), must reach the recording as a note at its time, one per
+  // counted reset.
+  it('records one reset note per reset the client counts, at its time', () => {
+    const { store, feed, setClock } = setup();
+    const seen: UnknownAction[] = [];
+    const dispatch = store.dispatch;
+    store.dispatch = ((a: UnknownAction) => {
+      seen.push(a);
+      return dispatch(a);
+    }) as typeof store.dispatch;
+    setClock(61_000);
+    store.dispatch(originReset(null)); // the app's reset
+    setClock(70_100);
+    feed.renderPose(70_000, [0, 1.5, 0]);
+    feed.renderPose(70_033, [8, 1.5, 0]); // the client's own: a pose jump
+    const resetNotes = seen
+      .filter((a) => a.type === 'diagnostics/note')
+      .map(
+        (a) =>
+          (a as unknown as { payload: { kind: string; atMs: number } }).payload
+      )
+      .filter((p) => p.kind === 'revisit-reset');
+    expect(resetNotes).toEqual([
+      {
+        kind: 'revisit-reset',
+        atMs: 61_000,
+        detail: { t: 61_000, reason: 'odometry frame moved', resets: 1 },
+      },
+      {
+        kind: 'revisit-reset',
+        atMs: 70_100,
+        detail: { t: 70_000, reason: 'pose jump', resets: 2 },
+      },
+    ]);
+    expect(resetNotes).toHaveLength(feed.statsDetail()!.workerResets as number);
+  });
+
   // Why: posted, throttled and skipped captures are what tell a dead
   // feature from a quiet one; the copy log must carry them.
   it('appends a stats line with the client counters and the skips', () => {
@@ -726,6 +766,7 @@ describe('revisit correction feed: what a recording keeps', () => {
         segment: 0,
         jumpM: CORRECTION.jumpM,
         t,
+        tSwitch: CORRECTION.tSwitch,
         outcome: 'stored',
         reason: null,
         applyMs: 7,
