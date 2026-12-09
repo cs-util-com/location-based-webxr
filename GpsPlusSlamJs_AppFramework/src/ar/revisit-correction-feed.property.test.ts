@@ -6,11 +6,13 @@
  * store must end up holding exactly the corrections whose first node lies
  * after the last frame move before them, in arrival order, and the worker
  * must receive one reset per frame move at the clock time of that move.
+ * The recording must hold one `revisit-reset` note per counted reset, at
+ * the same times, as many as the client's `resets`.
  */
 import '../test-setup';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, type UnknownAction } from '@reduxjs/toolkit';
 import {
   gpsDataReducer,
   setZeroPos,
@@ -65,6 +67,16 @@ describe('revisit correction feed properties', () => {
             d({ serializableCheck: false, immutableCheck: false }),
         });
         store.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
+        const resetNotes: Record<string, unknown>[] = [];
+        const dispatch = store.dispatch;
+        store.dispatch = ((a: UnknownAction) => {
+          const p = (a as { payload?: { kind?: string; detail?: never } })
+            .payload;
+          if (a.type === 'diagnostics/note' && p?.kind === 'revisit-reset') {
+            resetNotes.push(p.detail!);
+          }
+          return dispatch(a);
+        }) as typeof store.dispatch;
         feed.attach(store);
         const seen: number[] = [];
         store.subscribe(() => {
@@ -110,6 +122,11 @@ describe('revisit correction feed properties', () => {
         expect(
           posted.filter((m) => m.type === 'reset').map((m) => m.t)
         ).toEqual(moves);
+        expect(resetNotes.map((d) => d.t)).toEqual(moves);
+        expect(resetNotes.map((d) => d.resets)).toEqual(
+          moves.map((_, i) => i + 1)
+        );
+        expect(resetNotes).toHaveLength(feed.stats()!.resets);
       }),
       { numRuns: 200 }
     );

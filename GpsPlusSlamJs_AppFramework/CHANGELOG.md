@@ -4,6 +4,18 @@
 
 ### ⚠️ Breaking changes
 
+- **`RevisitSwitchEvent` has a new required field `tSwitch`**, the
+  correction's own switch time, beside `t`, the time the page received it.
+  Code that builds a `RevisitSwitchEvent` (a test double, a wrapper) must
+  set it.
+
+- **The RecorderApp's `revisit-switch` note changed the meaning of
+  `tSwitch`.** It held the time the page received the correction; it now
+  holds the correction's own switch time, and the receive time moved to
+  the new field `tReceived`. A note with `tReceived` comes from a new
+  recording, whose `tSwitch` is the switch time; a note without it comes
+  from an older recording, whose `tSwitch` is the receive time.
+
 - **`LeafletMapOverlay.updatePosition()` takes no arguments.** It was
   `updatePosition(dtSeconds = 0, camera?)`; a frame loop that passes either
   argument no longer compiles. Heading-up mode no longer reads the camera:
@@ -36,6 +48,14 @@
   must rename that slice key.
 
 ### Added
+
+- **The revisit correction feed records every segment reset as it
+  happens.** Each reset the client counts (the app's: a frame move or a new
+  recording; the client's own: a pose jump or gap) goes into the attached
+  store as a `diagnostics/note` of kind `revisit-reset` with its time `t`,
+  its `reason` and the running count `resets`, so a recording shows when
+  each reset came between its checks; their count matches `workerResets`
+  in the stats.
 
 - **`JSON_FILE_TYPE` from `storage`** (`storage/zip-export`): file type
   descriptor (`application/json`, `.json`) alongside `ZIP_FILE_TYPE` and

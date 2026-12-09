@@ -26,7 +26,9 @@
  * reset, skip and stop), with a stats line of the client's counters added
  * when it is read: a diagnostic buffer for the copy entry, not app state.
  * Every check record also goes into the attached store as a
- * `diagnostics/note` (kind `revisit-check`), so a recording carries them.
+ * `diagnostics/note` (kind `revisit-check`), so a recording carries them,
+ * and so does every segment reset the client counts (kind `revisit-reset`),
+ * the app's and the client's own, at the moment it counts it.
  *
  * Sidecar: `revisit-correction-feed.ts.md`.
  */
@@ -75,6 +77,9 @@ const FRAME_STOP_CHECK_INTERVAL_MS = 1000;
 /** The `diagnostics/note` kind of a recorded check record. */
 const REVISIT_CHECK_NOTE_KIND = 'revisit-check';
 
+/** The `diagnostics/note` kind of a segment reset the client counted. */
+const REVISIT_RESET_NOTE_KIND = 'revisit-reset';
+
 /** The store surface the feed uses. */
 interface RevisitFeedStore {
   getState(): RootWithOdometryFrame & RootWithRevisitCorrection;
@@ -95,6 +100,11 @@ export interface RevisitSwitchEvent {
   readonly jumpM: number;
   /** When the page received it, on the capture clock (epoch ms). */
   readonly t: number;
+  /**
+   * The correction's own switch time (`RevisitCorrection.tSwitch`, the
+   * capture time it was switched in at), before `t`.
+   */
+  readonly tSwitch: number;
   /**
    * `stored`: the store holds it now; `not-stored`: the store kept another
    * one, has no GPS zero yet, threw, or no recording was attached;
@@ -260,6 +270,50 @@ function projectionCopy(
   return Array.from(next);
 }
 
+/**
+ * `worker` as the client sees it, calling `onReset` for every segment reset
+ * the client posts. The client counts a reset (`resets` in its stats) and
+ * posts it in one step, the app's (`resetSegment`) and its own (a pose jump
+ * or gap in `addRenderPose`) alike, so this sees each counted reset, with
+ * its reason and time, as it happens.
+ */
+function observingResets(
+  worker: RevisitWorkerLike,
+  onReset: (reason: string, t: number) => void
+): RevisitWorkerLike {
+  return {
+    get onmessage() {
+      return worker.onmessage;
+    },
+    set onmessage(handler) {
+      worker.onmessage = handler;
+    },
+    get onerror() {
+      return worker.onerror;
+    },
+    set onerror(handler) {
+      worker.onerror = handler;
+    },
+    postMessage(message, transfer) {
+      const m = message as { type?: unknown; reason?: unknown; t?: unknown };
+      try {
+        if (transfer === undefined) worker.postMessage(message);
+        else worker.postMessage(message, transfer);
+      } finally {
+        // The client counted the reset before posting it: the note follows
+        // that count even when the post throws.
+        if (m?.type === 'reset') {
+          onReset(
+            typeof m.reason === 'string' ? m.reason : 'no reason',
+            typeof m.t === 'number' ? m.t : Number.NaN
+          );
+        }
+      }
+    },
+    terminate: () => worker.terminate(),
+  };
+}
+
 /** The feed plus what its own XR frame hook needs. */
 interface FeedParts {
   readonly feed: RevisitCorrectionFeed;
@@ -303,6 +357,12 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   );
   /** Why the feature is off, or null while it is on. */
   let offReason: string | null = null;
+  // Before the client is made: a reset it posts while constructed is then
+  // counted (without a note, no store yet), never a throw that turns the
+  // feature off.
+  let store: RevisitFeedStore | null = null;
+  /** The resets the client counted so far (its `resets`). */
+  let resetsCounted = 0;
 
   let client: RevisitCorrectionClient | null = null;
   let worker: RevisitWorkerLike | null = null;
@@ -311,7 +371,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     if (worker === null || worker === undefined) {
       throw new Error('no worker');
     }
-    client = createRevisitCorrectionClient(worker, {
+    client = createRevisitCorrectionClient(observingResets(worker, onReset), {
       ...options.tuning,
       licenseKey: options.licenseKey,
     });
@@ -322,7 +382,6 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     note(`off: ${offReason}`, 'warn');
   }
 
-  let store: RevisitFeedStore | null = null;
   let unsubscribe: (() => void) | null = null;
   let seenMoves = 0;
   /** The last reset the app drove; corrections up to it are stale. */
@@ -433,6 +492,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
         segment: c.segment,
         jumpM: c.jumpM,
         t,
+        tSwitch: c.tSwitch,
         outcome,
         reason,
         applyMs,
@@ -494,20 +554,29 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     );
   }
 
-  /** Records a check record into the attached store; never throws. */
-  function recordCheck(r: RevisitCheckRecord): void {
+  /** Records a note into the attached store; never throws. */
+  function recordNote(kind: string, detail: NoteDetail): void {
     if (store === null) return;
     try {
-      store.dispatch(
-        recordDiagnostic({
-          kind: REVISIT_CHECK_NOTE_KIND,
-          atMs: now(),
-          detail: detailOf(r),
-        })
-      );
+      store.dispatch(recordDiagnostic({ kind, atMs: now(), detail }));
     } catch (error) {
-      log.error(`revisit check record not recorded: ${String(error)}`);
+      log.error(`revisit note ${kind} not recorded: ${String(error)}`);
     }
+  }
+
+  /** Records a check record into the attached store; never throws. */
+  function recordCheck(r: RevisitCheckRecord): void {
+    recordNote(REVISIT_CHECK_NOTE_KIND, detailOf(r));
+  }
+
+  /** One counted reset, as the client posts it to the worker. */
+  function onReset(reason: string, t: number): void {
+    resetsCounted++;
+    recordNote(REVISIT_RESET_NOTE_KIND, {
+      t: Number.isFinite(t) ? t : null,
+      reason,
+      resets: resetsCounted,
+    });
   }
 
   if (client !== null) {
