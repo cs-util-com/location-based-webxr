@@ -2,7 +2,7 @@
 
 Status: open. Filed 2026-12-08.
 
-Three points left open when the reference points started to follow the
+Four points left open when the reference points started to follow the
 alignment and the revisit drift correction (`src/state/ref-point-display.ts`).
 
 ## The fused snapshot is taken after the name picker
@@ -45,3 +45,17 @@ type so carries a field that is never stored, and a caller can pass a
 What closes it: a separate payload type,
 `Omit<RefPointEntry, 'frame'> & { frameMovesSincePose?: number }`, with
 `frameMovesSincePose` taken off `RefPointEntry`.
+
+## Tiles and marks between two segments
+
+A mark whose time lies after a finished segment's last node and before a
+longer new segment's start keeps its snapshot: no node corrects the drift
+from its time to the new segment's start. The framework registry still
+places revisit content in that window by the chained correction
+(`inForce.at` falls back to the finished segments below the open segment's
+start), so a tile and a mark made at the same moment there can disagree in
+one scene.
+
+What closes it: a decision on which rule the window follows, the registry's
+chain or the uncovered snapshot, applied to both, with a test that places a
+tile and a mark at the same time in that window.

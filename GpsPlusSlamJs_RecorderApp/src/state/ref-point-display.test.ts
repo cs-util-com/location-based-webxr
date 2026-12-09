@@ -280,8 +280,12 @@ describe('ref point display before the first correction', () => {
     });
     store.dispatch(mark({ capturedAt: 35_000 }));
     store.dispatch(mark({ id: '8a21', capturedAt: 55_000 }));
+    store.dispatch(mark({ id: '8a22', capturedAt: 50_000 }));
     const state = aligned(store.getState());
-    const [between, inNew] = createRefPointDisplaySelector()(state);
+    const [between, inNew, atStart] = createRefPointDisplaySelector()(state);
+    // The lookup gives a new segment's start to the finished segment, so a
+    // mark exactly there keeps its snapshot too.
+    expect(atStart!.gpsPoint).toEqual(SNAPSHOT);
     // The library does move the pose at 35 s here.
     const identity = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
     const mapped = expected(state, 35_000, POSE);

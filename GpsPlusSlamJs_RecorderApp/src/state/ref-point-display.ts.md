@@ -123,7 +123,8 @@ visualizer.syncRefPoints(shown);
   node and the new segment keeps its snapshot (the library moves nothing
   there under a one-node new segment); under a three-node new segment a
   mark between the segments keeps its snapshot although the chain moves
-  it, and one inside the new segment follows the map; a mark without a
+  it, one exactly at the new segment's start keeps it too, and one inside
+  the new segment follows the map; a mark without a
   snapshot is placed by its pose until covered; a one-node correction
   covers nothing; a marked point
   shows its snapshot before a correction and sits at the alignment times
