@@ -1,0 +1,83 @@
+# `three/forest-geometry.ts`
+
+## Purpose
+
+What the forest renderer's two rings share, in one place: the crown and stand-in geometry, the GLSL that decodes a packed tree (`mesh/forest-tile-pack.ts`) into the frame and decides which ring draws it, the CPU mirror of that GLSL, and the CPU mix of the forest tones over the colour looks. The near crowns and the stand-ins read the same record through the same code, so they cannot disagree about where a tree stands or where its hand-off lies.
+
+## Public API
+
+- Crown sizing, in shares of the tree height (the record's height is the whole tree):
+  - `FOREST_BROAD_LIFT` 0.28 and `FOREST_BROAD_CROWN` 0.78: a broadleaf crown's foot and height;
+  - `FOREST_NEEDLE_LIFT_M` 0.5: a conifer crown's foot in metres; its height is the tree's.
+  - The width is the record's crown width.
+- `FOREST_TONE_SLOTS` (16, `FOREST_MAX_TONES`): palette slots per leaf form.
+- Types:
+  - `ForestPlacement`: `{ offsetX, offsetY, xScale }` (`forestTileTransform`);
+  - `ForestLook`: the two forest tone lists of a colour scheme;
+  - `ForestRing`: `"none" | "near" | "far"`;
+  - `ForestRingLimits`: `{ nearM, farM, farRankLimit }`;
+  - `ForestTileExtent`.
+- `forestCrownGeometry(needle)`: the shared unit crown of a leaf form (`FOREST_BROADLEAF_CROWN` or `FOREST_NEEDLE_CROWN`). It is made on first use, flagged `userData.sharedResources` and never disposed.
+- `forestStandInQuad()`: the shared stand-in quad, 6 positions over -1..1, never disposed.
+- `forestPlacementUniform(p, out?)`: the `forestTile` vec4, `(offsetX, 0, -offsetY, xScale)`.
+- `forestTileExtent(tile)`: the tile's trees in its own coordinates:
+  - the box of the feet, the lowest ground, the highest crown top and the widest half width;
+  - `undefined` for an empty tile.
+- `forestExtentSphere(extent)`: the sphere holding every crown of an extent, in the tile's coordinates (x east, y up, z minus north).
+- `forestTreeInFrame(words, index, uniform)`: a tree's foot in the frame, in the GLSL's float32 steps.
+- `forestHandOffM(nearM, dither)`: `nearM * (0.8 + 0.4 * dither / 255)`.
+- `forestTreeRing(words, index, uniform, eye, ring, inNearPrefix)`: the CPU mirror of the ring decision.
+- `FOREST_TREE_GLSL` (GLSL ES 3.00): the `uvec4 forestTree` attribute and the shared uniforms (`forestEye`, `forestRing`, `forestTones[32]`). It also defines:
+  - `forestDecode(w, tile)`: foot in the tile and in the frame, size, form, seed, yaw, rank, dither;
+  - `forestCrownLift` and `forestCrownHeight`;
+  - `forestYaw`, `forestToneOf`, `forestHandOff`, `forestNearDraws` and `forestFarDraws`.
+- `mixForestTones(looks, weights, out)`: writes the palette uniform, broadleaf slots then conifer slots, as linear RGB triples. It throws RangeError when:
+  - there are no looks;
+  - the weight count is not the look count;
+  - a weight is negative or not finite.
+
+## Invariants & assumptions
+
+- **One decode, both rings.** The frame position is `(x*xScale + offsetX, ground, -y + offsetZ)` in both shaders. The hand-off distance is measured from it to `forestEye`, in 3D:
+  - the near ring draws a tree when `d <= handOff`;
+  - the stand-ins draw it when `handOff < d <= farM` and `rank < farRankLimit`;
+  - no distance is drawn by both.
+- **Collapsed, not discarded.** A tree its ring does not draw has its vertices moved outside the clip volume (`vec4(2, 2, 2, 1)`), so it costs the vertex work and no fragments.
+- **The mirror follows the GLSL's float32 steps**, so a test of the mirror is a test of the placement arithmetic the GPU does (the uniforms are float32).
+- **Signed 16-bit offsets** are decoded by arithmetic (`v >= 32768 ? v - 65536 : v`), not by a signed right shift, so they do not depend on how a driver shifts a negative int.
+- **The palette has 16 slots per form**:
+  - slot `j` of a list of `n` tones holds tone `j mod n`, so a tree with colour seed `s` shows tone `(s mod 16) mod n` of each look;
+  - a list of 6 tones gives its first four tones 3 slots each and the last two 2 slots each;
+  - the mix is in linear light (three's `setHex(rgb, SRGBColorSpace)`), as the city's other look mixes are.
+- **Unit crowns**: foot at y 0, top at y 1, radius at most 0.5. The shaders scale them by the width and the crown height, and yaw them by the record's yaw.
+
+## Examples
+
+```ts
+const u = forestPlacementUniform(forestTileTransform(tile.key, frame));
+const foot = forestTreeInFrame(tile.words, 0, u); // THREE.Vector3 in the frame
+const ring = forestTreeRing(
+  tile.words,
+  0,
+  u,
+  eye,
+  { nearM: 400, farM: 2500, farRankLimit: 256 },
+  true,
+);
+```
+
+## Tests
+
+`forest-geometry.test.ts`:
+
+- the crowns' 64 and 14 triangles and their unit box;
+- the crowns are made once and flagged shared;
+- the frame placement of a tree;
+- the dithered hand-off between 0.8 and 1.2 `nearM`;
+- each distance goes to exactly one ring;
+- no near draw outside the prefix, and the far rank cap;
+- the extent sphere holds every crown;
+- the palette mix in linear light and its slot rule, and its RangeErrors;
+- the GLSL carries the crown constants and the palette size.
+
+The renderer's tests (`forest-renderer.test.ts`) cover the mirror over whole tiles.

@@ -1,0 +1,631 @@
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+
+import { DEFAULT_CITY_COLOUR_SCHEME } from "../mesh/colour-scheme.js";
+import { enuFrameAt, type EnuFrame } from "../mesh/enu.js";
+import {
+  FOREST_TREE_BYTES,
+  FOREST_TREE_WORDS,
+} from "../mesh/forest-tile-pack.js";
+import {
+  buildForestTile,
+  forestTileBounds,
+  forestTileCentre,
+  forestTileKey,
+  forestTileTransform,
+  forestTilesAround,
+  forestTreeLatLng,
+  type ForestTile,
+} from "../mesh/forest-tiles.js";
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import {
+  forestCrownGeometry,
+  forestPlacementUniform,
+  forestTileExtent,
+  forestTreeInFrame,
+} from "./forest-geometry.js";
+import {
+  FOREST_NEAR_PICK,
+  FOREST_NEAR_PROGRAM,
+  FOREST_STAND_IN_PROGRAM,
+  FOREST_STAND_IN_SHADOW_PROGRAM,
+  batchOf,
+  createForestRenderer,
+  type ForestRenderer,
+} from "./forest-renderer.js";
+
+/**
+ * WHY THESE TESTS MATTER. The forest renderer draws tens of thousands of
+ * trees from packed records with no matrix per tree, in two rings that must
+ * hand each tree over without drawing it twice or dropping it, re-anchor
+ * without a re-upload, cull per tile, and free only what it owns. WebGL does
+ * not run here: the objects, uniforms, shader strings and the CPU mirror of
+ * the ring decision are what is checked (as in `city-objects.test.ts`).
+ */
+
+const GROUND_M = 200;
+const tiles = new Map<string, ForestTile>();
+
+/** A tile fully covered by one untyped wood (a quarter conifers). */
+function tileFor(key: string): ForestTile {
+  const cached = tiles.get(key);
+  if (cached !== undefined) return cached;
+  const b = forestTileBounds(key);
+  const g = 0.002;
+  const ring: LatLng[] = [
+    { lat: b.south - g, lng: b.west - g },
+    { lat: b.south - g, lng: b.east + g },
+    { lat: b.north + g, lng: b.east + g },
+    { lat: b.north + g, lng: b.west - g },
+    { lat: b.south - g, lng: b.west - g },
+  ];
+  const wood: OsmFeature = {
+    type: "way",
+    id: 1,
+    tags: { landuse: "forest" },
+    geometry: ring,
+  };
+  const result = buildForestTile(
+    key,
+    {
+      features: [wood],
+      heightAt: () => GROUND_M,
+      loadedCells: { has: () => true },
+    },
+    { woodDensityPerHa: 12 },
+  );
+  if (result.status !== "ok") throw new Error(`${key}: ${result.status}`);
+  tiles.set(key, result.tile);
+  return result.tile;
+}
+
+const treeCount = (t: ForestTile) => t.words.length / FOREST_TREE_WORDS;
+
+function setup(
+  centre: LatLng,
+  radiusM: number,
+  frame: EnuFrame = enuFrameAt(centre),
+  extra: { standInShadows?: boolean } = {},
+) {
+  const parent = new THREE.Scene();
+  const forest = createForestRenderer({ parent, frame, ...extra });
+  const keys = forestTilesAround(centre, radiusM);
+  for (const key of keys) forest.addTile(tileFor(key));
+  return { parent, forest, frame, keys };
+}
+
+type ForestMesh = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
+
+function meshes(
+  forest: ForestRenderer,
+  kind: "near" | "stand-in",
+): ForestMesh[] {
+  return forest.object.children.filter(
+    (o): o is ForestMesh =>
+      (o.userData["forest"] as { kind?: string } | undefined)?.kind === kind,
+  );
+}
+
+const treeWords = (m: ForestMesh) =>
+  m.geometry.getAttribute("forestTree").array as Uint32Array;
+
+/** The eye 1.7 m above the ground at `at`, in `frame`. */
+function eyeAt(frame: EnuFrame, at: LatLng): THREE.Vector3 {
+  const p = frame.toEnu(at);
+  return new THREE.Vector3(p.x, GROUND_M + 1.7, -p.y);
+}
+
+/** A point `m` metres north and east of `at`. */
+function offset(at: LatLng, northM: number, eastM: number): LatLng {
+  const f = enuFrameAt(at);
+  return f.toLatLng({ x: eastM, y: northM });
+}
+
+function cameraAt(eye: THREE.Vector3, look: THREE.Vector3): THREE.Camera {
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 10000);
+  camera.position.copy(eye);
+  camera.lookAt(look);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+const BASE: LatLng = { lat: 50.0003, lng: 8.0004 };
+
+describe("createForestRenderer", () => {
+  // WHY: a ring radius of 0 or a far edge inside the near ring would hide
+  // every tree or draw every tree twice.
+  it.each([
+    ["nearM 0", { nearM: 0 }],
+    ["nearM NaN", { nearM: Number.NaN }],
+    ["farM below nearM", { nearM: 500, farM: 400 }],
+    ["no looks", { looks: [] }],
+    ["five looks", { looks: Array(5).fill(DEFAULT_CITY_COLOUR_SCHEME) }],
+  ])("refuses %s", (_name, over) => {
+    expect(() =>
+      createForestRenderer({
+        parent: new THREE.Group(),
+        frame: enuFrameAt(BASE),
+        ...over,
+      }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("objects", () => {
+  // WHY: the forest is decoration (the picking and the tour logic skip
+  // cosmetic objects), takes the scene's shadows and casts none (its shadow
+  // would cost a second pass over every crown).
+  it("flags every object cosmetic, receiving and casting no shadow", () => {
+    const { forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const all = [...meshes(forest, "near"), ...meshes(forest, "stand-in")];
+    expect(meshes(forest, "near").length).toBeGreaterThan(0);
+    expect(forest.object.userData["cosmetic"]).toBe(true);
+    for (const m of all) {
+      expect(m.userData["cosmetic"]).toBe(true);
+      expect(m.castShadow).toBe(false);
+      expect(m.receiveShadow).toBe(true);
+    }
+  });
+
+  // WHY: the near ring's cost per tree is its crown; the broadleaf and
+  // conifer draws must use the 64- and 14-triangle crowns.
+  it("draws each near run with its crown", () => {
+    const { forest, frame } = setup(BASE, 100);
+    forest.setEye(eyeAt(frame, BASE));
+    const near = meshes(forest, "near");
+    for (const m of near) {
+      const needle = (m.userData["forest"] as { needle: boolean }).needle;
+      expect(m.geometry.getAttribute("position")).toBe(
+        forestCrownGeometry(needle).getAttribute("position"),
+      );
+      expect(m.geometry.getAttribute("position").count / 3).toBe(
+        needle ? 14 : 64,
+      );
+    }
+    expect(near.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("GPU bytes", () => {
+  // WHY: the forest budget is set in bytes per tree; the stat must be the
+  // real buffers, 16 B per resident tree plus 16 B per near-resident tree.
+  it("are 16 B x (resident + near-resident) and the buffers' own size", () => {
+    const { forest, frame, keys } = setup(BASE, 700);
+    const resident = keys.reduce((n, k) => n + treeCount(tileFor(k)), 0);
+    forest.setEye(new THREE.Vector3(1e6, 0, 1e6));
+    expect(forest.stats().nearTiles).toBe(0);
+    expect(forest.stats().gpuBytes).toBe(FOREST_TREE_BYTES * resident);
+
+    forest.setEye(eyeAt(frame, BASE));
+    const near = meshes(forest, "near");
+    const nearResident = near.reduce((n, m) => n + treeWords(m).length / 4, 0);
+    const buffers = [...near, ...meshes(forest, "stand-in")].reduce(
+      (n, m) => n + treeWords(m).byteLength,
+      0,
+    );
+    expect(nearResident).toBeGreaterThan(0);
+    expect(forest.stats().gpuBytes).toBe(
+      FOREST_TREE_BYTES * (resident + nearResident),
+    );
+    expect(forest.stats().gpuBytes).toBe(buffers);
+  });
+
+  // WHY: a batch is rebuilt whole on each change; after a removal it must
+  // hold exactly the remaining tiles, each with its slot written in.
+  it("rebuilds a batch to exactly the remaining tiles", () => {
+    const { forest, keys } = setup(BASE, 700);
+    const batch = batchOf(keys[0]!).batch;
+    const members = keys.filter((k) => batchOf(k).batch === batch).sort();
+    expect(members.length).toBeGreaterThan(1);
+    forest.removeTile(members[0]!);
+    const left = members.slice(1);
+    const mesh = meshes(forest, "stand-in").find(
+      (m) => (m.userData["forest"] as { batch: string }).batch === batch,
+    )!;
+    const words = treeWords(mesh);
+    const expected = left.flatMap((k) => {
+      const w = Array.from(tileFor(k).words);
+      for (let i = 3; i < w.length; i += 4) {
+        w[i] = ((w[i]! & 0xffffff) | (batchOf(k).slot << 24)) >>> 0;
+      }
+      return w;
+    });
+    expect(Array.from(words)).toEqual(expected);
+    expect(mesh.geometry.instanceCount).toBe(expected.length / 4);
+    expect(forest.removeTile(members[0]!)).toBe(false);
+  });
+});
+
+describe("decode in the frame", () => {
+  /** Max error over a tile's trees, stand-in and near, in metres. */
+  function worstError(
+    forest: ForestRenderer,
+    frame: EnuFrame,
+    key: string,
+  ): number {
+    const tile = tileFor(key);
+    const { batch, slot } = batchOf(key);
+    const standIn = meshes(forest, "stand-in").find(
+      (m) => (m.userData["forest"] as { batch: string }).batch === batch,
+    )!;
+    const slots = (standIn.material as THREE.ShaderMaterial).uniforms[
+      "forestSlots"
+    ]!.value as THREE.Vector4[];
+    const near = meshes(forest, "near").filter(
+      (m) => (m.userData["forest"] as { tile: string }).tile === key,
+    );
+    expect(near.length).toBeGreaterThan(0);
+    const broad = near.find(
+      (m) => !(m.userData["forest"] as { needle: boolean }).needle,
+    )!;
+    broad.updateMatrix();
+    let worst = 0;
+    for (let i = 0; i < treeCount(tile); i++) {
+      const p = frame.toEnu(forestTreeLatLng(tile, i));
+      const truth = new THREE.Vector3(p.x, GROUND_M, -p.y);
+      worst = Math.max(
+        worst,
+        forestTreeInFrame(tile.words, i, slots[slot]!).distanceTo(truth),
+      );
+      if (i < tile.broadleafCount) {
+        // The near object places its local foot (x, ground, -y) by its matrix.
+        const local = forestTreeInFrame(
+          tile.words,
+          i,
+          new THREE.Vector4(0, 0, 0, 1),
+        );
+        worst = Math.max(
+          worst,
+          local.applyMatrix4(broad.matrix).distanceTo(truth),
+        );
+      }
+    }
+    return worst;
+  }
+
+  // WHY: a 5 km re-anchor must not move a tree; the placement is a float32
+  // uniform and the record a centimetre offset, so 1 cm is the budget.
+  it.each([0, 50, 65])(
+    "is within 1 cm 5 km from the frame at %d deg N, also after a re-anchor",
+    (lat) => {
+      const at = { lat: lat + 0.0003, lng: 8.0004 };
+      const key = forestTileKey(at.lat, at.lng);
+      const frame = enuFrameAt(offset(forestTileCentre(key), 3000, 4000));
+      const parent = new THREE.Scene();
+      const forest = createForestRenderer({ parent, frame });
+      forest.addTile(tileFor(key));
+      forest.setEye(eyeAt(frame, at));
+      expect(worstError(forest, frame, key)).toBeLessThan(0.01);
+
+      const attributes = [
+        ...meshes(forest, "near"),
+        ...meshes(forest, "stand-in"),
+      ].map(
+        (m) => m.geometry.getAttribute("forestTree") as THREE.BufferAttribute,
+      );
+      const versions = attributes.map((a) => a.version);
+      const moved = enuFrameAt(offset(forestTileCentre(key), -4000, -3000));
+      forest.setFrame(moved);
+      forest.setEye(eyeAt(moved, at));
+      expect(worstError(forest, moved, key)).toBeLessThan(0.01);
+      const after = [
+        ...meshes(forest, "near"),
+        ...meshes(forest, "stand-in"),
+      ].map(
+        (m) => m.geometry.getAttribute("forestTree") as THREE.BufferAttribute,
+      );
+      expect(after).toEqual(attributes);
+      after.forEach((a, k) => expect(a.version).toBe(versions[k]));
+    },
+  );
+});
+
+describe("the rings", () => {
+  /** Every tree the far rank cap keeps and the far edge reaches, per ring. */
+  function census(
+    forest: ForestRenderer,
+    frame: EnuFrame,
+    eye: THREE.Vector3,
+    limit: number,
+  ) {
+    let near = 0;
+    let far = 0;
+    for (const [key, rings] of forest.rings()) {
+      const tile = tileFor(key);
+      const u = forestPlacementUniform(forestTileTransform(key, frame));
+      rings.forEach((ring, i) => {
+        const rank = (tile.words[i * 4 + 3]! >>> 8) & 0xff;
+        const d = forestTreeInFrame(tile.words, i, u).distanceTo(eye);
+        if (rank < limit && d <= 2500)
+          expect(ring, `${key} tree ${i} at ${d} m`).not.toBe("none");
+        if (ring === "near") near++;
+        if (ring === "far") far++;
+      });
+    }
+    return { near, far };
+  }
+
+  // WHY: the hand-off is decided per tree in two shaders; each kept tree
+  // must be drawn by exactly one of them at any eye, and a re-anchor must
+  // not change which.
+  it("draws each kept tree in exactly one ring, also after a re-anchor", () => {
+    const { forest, frame } = setup(BASE, 700);
+    const eye = eyeAt(frame, offset(BASE, 120, -80));
+    forest.setEye(eye);
+    const before = census(forest, frame, eye, 256);
+    expect(before.near).toBeGreaterThan(100);
+    expect(before.far).toBeGreaterThan(100);
+    const rings = forest.rings();
+
+    const moved = enuFrameAt(offset(BASE, 2000, 2000));
+    forest.setFrame(moved);
+    const movedEye = eyeAt(moved, offset(BASE, 120, -80));
+    forest.setEye(movedEye);
+    expect(census(forest, moved, movedEye, 256)).toEqual(before);
+    expect(forest.rings()).toEqual(rings);
+  });
+
+  // WHY: a thinner rung must thin both rings consistently: the stand-ins
+  // keep a rank-capped subset, and every tree they keep is also in the near
+  // prefix, so nothing vanishes as the eye approaches it.
+  it("keeps the far subset inside the near prefix on a thinner rung", () => {
+    const { forest, frame } = setup(BASE, 700);
+    forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.6 });
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const limit = Math.ceil(256 * 0.6 * 0.5);
+    const { near, far } = census(forest, frame, eye, limit);
+    expect(near).toBeGreaterThan(0);
+    expect(far).toBeGreaterThan(0);
+  });
+
+  // WHY: the prefix counts are the near ring's thinning: ceil(n x share) of
+  // each run, grown to hold every tree the stand-ins keep.
+  it("draws each near run's prefix", () => {
+    const { forest, frame } = setup(BASE, 200);
+    forest.setEye(eyeAt(frame, BASE));
+    forest.setRung({ nearM: 400, farDensity: 0.5, share: 0.5 });
+    const limit = Math.ceil(256 * 0.5 * 0.5);
+    for (const m of meshes(forest, "near")) {
+      const words = treeWords(m);
+      const n = words.length / 4;
+      let below = 0;
+      while (below < n && ((words[below * 4 + 3]! >>> 8) & 0xff) < limit)
+        below++;
+      expect(m.geometry.instanceCount).toBe(
+        Math.max(Math.ceil(n * 0.5), below),
+      );
+    }
+    forest.setRung({ nearM: 400, farDensity: 1, share: 1 });
+    for (const m of meshes(forest, "near")) {
+      expect(m.geometry.instanceCount).toBe(treeWords(m).length / 4);
+    }
+    expect(() =>
+      forest.setRung({ nearM: 400, farDensity: 1.5, share: 1 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      forest.setRung({ nearM: 3000, farDensity: 1, share: 1 }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("culling", () => {
+  // WHY: only tiles that can hold a tree inside the widest hand-off (1.2
+  // nearM) are drawn near; a tile any further is pure cost.
+  it("keeps near exactly the tiles within 1.25 nearM", () => {
+    const { forest, frame, keys } = setup(BASE, 900);
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const nearKeys = new Set(
+      meshes(forest, "near").map(
+        (m) => (m.userData["forest"] as { tile: string }).tile,
+      ),
+    );
+    for (const key of keys) {
+      const e = forestTileExtent(tileFor(key))!;
+      const u = forestPlacementUniform(forestTileTransform(key, frame));
+      const dx = Math.max(
+        0,
+        e.minX * u.w + u.x - eye.x,
+        eye.x - (e.maxX * u.w + u.x),
+      );
+      const dz = Math.max(
+        0,
+        -e.maxNorth + u.z - eye.z,
+        eye.z - (-e.minNorth + u.z),
+      );
+      expect(nearKeys.has(key)).toBe(
+        Math.hypot(dx, dz) <= 400 * FOREST_NEAR_PICK,
+      );
+    }
+    expect(nearKeys.size).toBeLessThan(keys.length);
+  });
+
+  // WHY: each tile and batch is its own draw with its own bounds, so three
+  // skips what the camera cannot see.
+  it("culls near tiles behind the camera and batches it looks away from", () => {
+    const { forest, frame } = setup(BASE, 600);
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const all = forest.stats().draws;
+    const north = cameraAt(
+      eye,
+      eye.clone().add(new THREE.Vector3(0, -0.3, -1)),
+    );
+    expect(forest.stats(north).draws).toBeLessThan(all);
+
+    const east = setup(offset(BASE, 0, 3000), 400, frame);
+    east.forest.setEye(eye);
+    const away = cameraAt(eye, eye.clone().add(new THREE.Vector3(-1, 0, 0)));
+    const toward = cameraAt(eye, eye.clone().add(new THREE.Vector3(1, 0, 0)));
+    expect(east.forest.stats(away).draws).toBe(0);
+    expect(east.forest.stats(toward).draws).toBeGreaterThan(0);
+  });
+
+  // WHY: recorded so a change to the tile size, the pick radius or the
+  // bounds shows as a change in draw calls (eye 1.7 m up, looking north and
+  // a little down, 60 deg by 16:9).
+  it.each([
+    [50, 24, 14],
+    [60, 38, 18],
+  ])(
+    "at %d deg N draws %d near meshes, %d after culling",
+    (lat, total, culled) => {
+      const at = { lat: lat + 0.0003, lng: 8.0004 };
+      const { forest, frame } = setup(at, 650);
+      const eye = eyeAt(frame, at);
+      forest.setEye(eye);
+      const camera = cameraAt(
+        eye,
+        eye.clone().add(new THREE.Vector3(0, -0.2, -1)),
+      );
+      const near = meshes(forest, "near");
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
+      );
+      forest.object.updateWorldMatrix(true, true);
+      expect([
+        near.length,
+        near.filter((m) => frustum.intersectsObject(m)).length,
+      ]).toEqual([total, culled]);
+    },
+  );
+});
+
+describe("state", () => {
+  // WHY: the switch hides the forest without rebuilding it.
+  it("hides every object with setVisible(false)", () => {
+    const { parent, forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const visible = () => {
+      let n = 0;
+      parent.traverseVisible((o) => {
+        if (o instanceof THREE.Mesh) n++;
+      });
+      return n;
+    };
+    expect(visible()).toBeGreaterThan(0);
+    forest.setVisible(false);
+    expect(visible()).toBe(0);
+    expect(forest.stats().draws).toBe(0);
+    forest.setVisible(true);
+    expect(visible()).toBeGreaterThan(0);
+  });
+
+  // WHY: the tones of every material come from one shared palette uniform,
+  // so a look change is one CPU mix and no rebuild.
+  it("mixes the looks into the one shared palette", () => {
+    const red = {
+      forestBroadleafTones: [0xff0000],
+      forestNeedleTones: [0xff0000],
+    };
+    const blue = {
+      forestBroadleafTones: [0x0000ff],
+      forestNeedleTones: [0x0000ff],
+    };
+    const parent = new THREE.Scene();
+    const frame = enuFrameAt(BASE);
+    const forest = createForestRenderer({ parent, frame, looks: [red, blue] });
+    forest.addTile(tileFor(forestTileKey(BASE.lat, BASE.lng)));
+    const standIn = meshes(forest, "stand-in")[0]!;
+    const tones = (standIn.material as THREE.ShaderMaterial).uniforms[
+      "forestTones"
+    ]!.value as Float32Array;
+    expect([tones[0], tones[2]]).toEqual([1, 0]);
+    forest.setLookWeights([0, 1]);
+    expect([tones[0], tones[2]]).toEqual([0, 1]);
+    expect(() => forest.setLookWeights([1])).toThrow(RangeError);
+  });
+
+  // WHY: the crowns and the stand-in quad are shared by every tile and every
+  // forest; disposing one tile or one forest must free its own buffers and
+  // never those.
+  it("frees its own buffers only, never the shared crowns", () => {
+    const { parent, forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const own = [...meshes(forest, "near"), ...meshes(forest, "stand-in")];
+    const spies = own.map((m) =>
+      vi.spyOn(m.geometry, "dispose").mockImplementation(function (
+        this: THREE.BufferGeometry,
+      ) {
+        // three frees every attribute still on a geometry it disposes.
+        expect(this.getAttribute("position")).toBeUndefined();
+        expect(this.getAttribute("color")).toBeUndefined();
+      }),
+    );
+    const materials = own.map((m) => vi.spyOn(m.material, "dispose"));
+    const crown = vi.spyOn(forestCrownGeometry(false), "dispose");
+    forest.dispose();
+    for (const s of [...spies, ...materials]) expect(s).toHaveBeenCalled();
+    expect(crown).not.toHaveBeenCalled();
+    expect(forestCrownGeometry(false).getAttribute("position").count).toBe(192);
+    expect(parent.children).not.toContain(forest.object);
+  });
+});
+
+describe("programs", () => {
+  const lambert = () => ({
+    vertexShader: THREE.ShaderLib.lambert.vertexShader,
+    fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+    uniforms: {} as Record<string, THREE.IUniform>,
+  });
+
+  // WHY: every near tile must share one program (a program per tile would
+  // compile hundreds) while reading its own placement and the one eye.
+  it("patches the near Lambert to one program with per-tile placement", () => {
+    const { forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const mats = [
+      ...new Set(meshes(forest, "near").map((m) => m.material)),
+    ] as THREE.MeshLambertMaterial[];
+    expect(mats.length).toBeGreaterThan(1);
+    const shaders = mats.map((m) => {
+      const s = lambert();
+      m.onBeforeCompile(s as never, undefined as never);
+      return s;
+    });
+    for (const [k, s] of shaders.entries()) {
+      expect(mats[k]!.customProgramCacheKey()).toBe(FOREST_NEAR_PROGRAM);
+      expect(s.vertexShader).toContain(
+        "ForestTree forestT = forestDecode(forestTree, forestTile);",
+      );
+      expect(s.vertexShader).toContain("vColor.rgb *= forestToneOf(forestT);");
+      expect(s.vertexShader).toMatch(
+        /#include <project_vertex>\nif \(!forestNearDraws\(forestT\)\) gl_Position/,
+      );
+      expect(s.vertexShader).toContain("transformed.x /= forestTile.w;");
+      expect(s.uniforms["forestEye"]).toBe(shaders[0]!.uniforms["forestEye"]);
+    }
+    expect(shaders[0]!.uniforms["forestTile"]).not.toBe(
+      shaders[1]!.uniforms["forestTile"],
+    );
+    const broken = { ...lambert(), vertexShader: "void main() {}" };
+    expect(() =>
+      mats[0]!.onBeforeCompile(broken as never, undefined as never),
+    ).toThrow(/project_vertex|common/);
+  });
+
+  // WHY: the stand-ins beyond the near shadow map take their shade from the
+  // far map; a renderer without the two-map shadow needs a program that
+  // does not reference it, under a different cache key.
+  it("reads the far shadow map in the stand-ins, with a shadowless twin", () => {
+    const shadowed = setup(BASE, 100).forest;
+    const plain = setup(BASE, 100, undefined, { standInShadows: false }).forest;
+    const a = meshes(shadowed, "stand-in")[0]!.material as THREE.ShaderMaterial;
+    const b = meshes(plain, "stand-in")[0]!.material as THREE.ShaderMaterial;
+    expect(a.fragmentShader).toContain("getShadow( directionalShadowMap[ 1 ]");
+    expect(a.fragmentShader).toContain(
+      "#if defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2",
+    );
+    expect(a.defines).toHaveProperty("FOREST_FAR_SHADOW");
+    expect(b.defines).not.toHaveProperty("FOREST_FAR_SHADOW");
+    expect(a.customProgramCacheKey()).toBe(FOREST_STAND_IN_SHADOW_PROGRAM);
+    expect(b.customProgramCacheKey()).toBe(FOREST_STAND_IN_PROGRAM);
+    expect(a.lights && a.fog).toBe(true);
+    expect(a.vertexShader).toContain("if (!forestFarDraws(t)) gl_Position");
+  });
+});

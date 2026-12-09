@@ -75,3 +75,32 @@ export function crownHull(
   geometry.computeVertexNormals();
   return geometry;
 }
+
+/** A crown profile: `crownHull(sides, rings)`. */
+export interface CrownProfile {
+  readonly sides: number;
+  readonly rings: readonly (readonly [number, number])[];
+}
+
+/**
+ * The forest look's broadleaf crown: a near-sphere of unit diameter, a
+ * little fuller above its middle, 8 sides by 4 rings (64 triangles).
+ */
+export const FOREST_BROADLEAF_CROWN: CrownProfile = Object.freeze({
+  sides: 8,
+  rings: Object.freeze([
+    [0.14, 0.34],
+    [0.38, 0.49],
+    [0.64, 0.48],
+    [0.87, 0.33],
+  ] as const),
+});
+
+/**
+ * The forest look's conifer crown: a 7-sided cone of unit base diameter on
+ * a nearly flat foot (14 triangles).
+ */
+export const FOREST_NEEDLE_CROWN: CrownProfile = Object.freeze({
+  sides: 7,
+  rings: Object.freeze([[0.03, 0.5]] as const),
+});
