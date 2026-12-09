@@ -10,7 +10,8 @@ honest refusal.
 
 - `DEFAULT_MAX_FIXED_ROTATION_SPREAD_DEG`, `DEFAULT_RECENCY_HALF_LIFE_S` —
   both **guesses until the field probe measures them**.
-- `QR_MINT_HEADING_UNCERTAIN_EXTENT_M = 10` - the GPS extent (m) under which
+- `QR_MINT_HEADING_UNCERTAIN_EXTENT_M = 10` - the GPS extent (m), bounded by
+  the device's own odometry extent as the feeders read it, under which
   a level is saved but marked `headingUncertain` (saved, because refusing it would lose a short session); the
   measured reason and the swept values (5 / 10 / 15 m) are in its doc comment.
 - `qrMintHeadingMarker(gpsExtentM): { alignmentGpsExtentM?, headingUncertain? }`

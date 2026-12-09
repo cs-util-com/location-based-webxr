@@ -138,6 +138,9 @@ export function createArParentTarget(
   }
 
   refresh();
+  // The fixes already stored belong to the frame they were made in: folded
+  // now, before a frame move can come as the first store change.
+  extent.updateFromState(store.getState());
   const unsubscribe =
     typeof store.subscribe === 'function'
       ? store.subscribe(() => {

@@ -262,7 +262,7 @@ interface FixSnapshot {
    *  the measured positions this fixture generated. */
   readonly gpsExtentM: number;
   /** The same, as the shipped `createGpsExtentTracker` reads it from the
-   *  store's GPS list alone; the sweeps' bins read this one. */
+   *  store's GPS list alone, pinned to the fixture's own extent. */
   readonly storeExtentM: number;
   /** The extent the shipped feeders hand the mint: the same tracker's
    *  `updateFromState`, bounded by the device's own odometry extent. */

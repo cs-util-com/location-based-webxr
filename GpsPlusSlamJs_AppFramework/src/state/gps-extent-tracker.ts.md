@@ -100,10 +100,15 @@ bound removes.
   re-projection of an older code's anchor, not a walk; an unrecognised stamp
   is never rounded to device (`gpsPointSourceOf`). The same rule as the
   session metadata's coverage index.
-- **Noise included.** At 5 m GPS accuracy a phone standing still spans 3-5 m;
-  the measurements that set the floors bin by this same number
-  (`qr-anchor-mint.start-at-code.test.ts` pins that the tracker and the
-  fixture's own extent agree to 1 cm).
+- **Noise included.** At 5 m GPS accuracy a phone standing still spans 3-5 m
+  of GPS extent (`qr-anchor-mint.start-at-code.test.ts` pins that the
+  tracker's GPS-only extent and the fixture's own agree to 1 cm). With
+  odometry the device extent bounds it, so the shipped value reads lower
+  on a short walk. The start-at-code `extent` sweep bins the bounded value
+  the mint gets: under the 10 m uncertain-heading marker it marks 78 % of
+  360 short-walk codes against 74 % on the GPS-only extent, and the
+  unmarked codes keep a heading p50/p90 of 3.4/8 degrees either way, so the
+  marker still holds at 10 m and only marks a few more codes.
 - **A new list starts over.** The store's list is append-only within one
   store; a list shorter than the last one, or whose first fix has another
   `id` or `timestamp`, is a new list (a Start Recording store swap, a

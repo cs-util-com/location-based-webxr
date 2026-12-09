@@ -285,6 +285,38 @@ describe('createArParentTarget', () => {
     expect(target.isMature()).toBe(false);
   });
 
+  // Why: fixes already stored when the target is made belong to the frame
+  // they were made in. Folded only at the first store change, a frame move
+  // as that change would count them with the new frame, and the jump
+  // between the two frames would mature the session.
+  it('is not mature on a frame move as the first store change', () => {
+    const fixes = line(15, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 10),
+      odometryPositions: odometryOf(line(10, 5)),
+    });
+    const target = createArParentTarget(store);
+    store.set((s) => ({
+      ...s,
+      odometryFrame: { moves: 1 },
+      gpsData: {
+        ...s.gpsData,
+        gpsEvents: {
+          ...s.gpsData.gpsEvents,
+          gpsPositions: fixes,
+          odometryPositions: [
+            ...s.gpsData.gpsEvents.odometryPositions,
+            ...odometryOf(line(5, 5)).map(
+              ([n, u, e]) => [n + 40, u, e] as [number, number, number]
+            ),
+          ],
+        },
+      },
+    }));
+    expect(target.isMature()).toBe(false);
+  });
+
   // Why: for any fixes, however far apart, maturity must never come while
   // the device's own movement (its odometry extent) is under the floor;
   // the floor is the evidence that the yaw is observable.
