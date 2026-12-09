@@ -99,7 +99,7 @@ describe("visitorStartView", () => {
       subline: "This tour is not finished yet.",
       description: null,
       coverPath: null,
-      pageTitle: "Tour Viewer",
+      pageTitle: null,
     });
   });
 
@@ -165,12 +165,14 @@ describe("visitorStartView", () => {
     expect(visitorStartView(null).description).toBeNull();
   });
 
-  it("names the page after the tour, else the app", () => {
+  it("names the page after the tour, else leaves the page's own title", () => {
     expect(visitorStartView(tour({ title: " Harbour " })).pageTitle).toBe(
       "Harbour",
     );
-    expect(visitorStartView(tour({})).pageTitle).toBe("Tour Viewer");
-    expect(visitorStartView(null).pageTitle).toBe("Tour Viewer");
+    // null: the page's own title, read from index.html by wireVisitorStart,
+    // so that file stays the one copy of it.
+    expect(visitorStartView(tour({})).pageTitle).toBeNull();
+    expect(visitorStartView(null).pageTitle).toBeNull();
   });
 
   // (A test that the cover was never taken from a debug camera capture
@@ -226,6 +228,9 @@ describe("visitorStartView", () => {
 });
 
 describe("wireVisitorStart", () => {
+  /** What index.html's <title> says when the module is wired. */
+  const PAGE_TITLE = "The page's own title";
+
   // Why: the cover is read from the zip after the open; a newer tour
   // opened meanwhile must not get the older one's photo, a photo that
   // fails the page's picture check is not shown, and a closed tour leaves
@@ -237,7 +242,7 @@ describe("wireVisitorStart", () => {
       title: { textContent: "" },
       subline: { textContent: "", hidden: true },
       description: { textContent: "", hidden: true },
-      page: { title: "" },
+      page: { title: PAGE_TITLE },
       cover: { hidden: true },
       coverImage: { src: "" },
     };
@@ -312,7 +317,16 @@ describe("wireVisitorStart", () => {
     expect(dom.subline.textContent).toBe("");
     expect(dom.cover.hidden).toBe(true);
     expect(revoked).toEqual(["blob:1"]);
-    expect(dom.page.title).toBe("Tour Viewer");
+    // Why: the tab goes back to the page's own title, read when the module
+    // was wired, never a copy of it that drifts when index.html changes.
+    expect(dom.page.title).toBe(PAGE_TITLE);
+  });
+
+  it("keeps the page's own title for a tour without a name", () => {
+    const { dom, start } = setup();
+    start.present(named, () => Promise.resolve(new Blob(["x"])));
+    start.present(tour({}), () => Promise.resolve(new Blob(["x"])));
+    expect(dom.page.title).toBe(PAGE_TITLE);
   });
 
   it("writes the description under the subline, and hides it for none", () => {

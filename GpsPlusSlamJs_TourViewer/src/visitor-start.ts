@@ -27,12 +27,10 @@ export interface VisitorStartView {
    *  capture. */
   coverPath: string | null;
   /** The tab's title, which a shared link's title shows too: the tour's
-   *  name, else the app's. */
-  pageTitle: string;
+   *  name, or null for the page's own title (index.html's, which
+   *  wireVisitorStart reads when it is wired). */
+  pageTitle: string | null;
 }
-
-/** The page's own title (`index.html`), for a tour without a name. */
-const APP_TITLE = "Tour Viewer";
 
 /** A tour without a name still reads as a tour. */
 const UNNAMED = "An AR tour";
@@ -52,7 +50,7 @@ const NO_TOUR: VisitorStartView = {
   subline: null,
   description: null,
   coverPath: null,
-  pageTitle: APP_TITLE,
+  pageTitle: null,
 };
 
 /** The chosen cover, else the first placed photo; never a debug camera
@@ -85,7 +83,7 @@ export function visitorStartView(
     subline: sublineFor(manifest),
     description: description === "" ? null : description,
     coverPath: coverPathOf(manifest),
-    pageTitle: name === "" ? APP_TITLE : name,
+    pageTitle: name === "" ? null : name,
   };
 }
 
@@ -123,6 +121,8 @@ export function wireVisitorStart(deps: {
   checkPicture: (blob: Blob) => Promise<string | null>;
 }): VisitorStart {
   const { dom } = deps;
+  /** The page's own title, so index.html stays its one copy. */
+  const ownTitle = dom.page.title;
   /** Bumped per present/clear: a cover read for an older tour is dropped. */
   let generation = 0;
   let coverUrl: string | null = null;
@@ -140,7 +140,7 @@ export function wireVisitorStart(deps: {
     dom.subline.hidden = view.subline === null;
     dom.description.textContent = view.description ?? "";
     dom.description.hidden = view.description === null;
-    dom.page.title = view.pageTitle;
+    dom.page.title = view.pageTitle ?? ownTitle;
   }
 
   async function showCover(
