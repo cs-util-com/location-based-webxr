@@ -81,6 +81,6 @@ const ring = forestTreeRing(
 - the palette mix in linear light and its slot rule, and its RangeErrors (weights, and a tone list empty or past 16);
 - the GLSL carries the crown constants and the palette size.
 
-`forest-geometry.property.test.ts`: the hand-off inside 0.8-1.2 `nearM` and growing with the dither byte; a tree within the far edge and under the rank cap drawn by one ring, and none past the edge; the culling sphere holding every crown of a random tile; each palette slot inside the mixed looks' tones.
+`forest-geometry.property.test.ts`: the hand-off inside 0.8-1.2 `nearM` and growing with the dither byte; a tree drawn near inside the low hand-off, drawn by some ring within the far edge under the rank cap, and none past the edge; the culling sphere holding every crown of a random tile; each palette slot inside the mixed looks' tones.
 
 The renderer's tests (`forest-renderer.test.ts`) cover the mirror over whole tiles.

@@ -94,6 +94,7 @@ describe("happy path", () => {
     const result = parseOverpassJson(
       wrap([{ ...NODE, version: 7 }, WAY, { ...WAY, id: 4, version: "x" }]),
     );
+    expect(result.features).toHaveLength(3);
     const [node, way, bad] = result.features;
     expect(node?.version).toBe(7);
     expect(way !== undefined && "version" in way).toBe(false);

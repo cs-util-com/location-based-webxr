@@ -18,6 +18,7 @@ import {
   forestHandOffM,
   forestPlacementUniform,
   forestTileExtent,
+  forestTreeInFrame,
   forestTreeRing,
   mixForestTones,
 } from "./forest-geometry.js";
@@ -77,7 +78,7 @@ describe("forest geometry properties", () => {
     );
   });
 
-  it("draws a tree inside the far edge and under the rank cap in exactly one ring", () => {
+  it("draws a tree near inside the low hand-off, in some ring inside the far edge under the rank cap, and none past the far edge", () => {
     fc.assert(
       fc.property(
         treeArb,
@@ -98,11 +99,12 @@ describe("forest geometry properties", () => {
           const ring = { nearM, farM: 2500, farRankLimit };
           const eye = new THREE.Vector3(ex, t.groundM + ey, ez);
           const got = forestTreeRing(words, 0, u, eye, ring, true);
-          const foot = new THREE.Vector3(t.x * 0.7 + 10, t.groundM, -t.y - 20);
-          const d = foot.distanceTo(eye);
+          const d = forestTreeInFrame(words, 0, u).distanceTo(eye);
           // Away from the two edges by a float step, the answer is forced.
           const mustDraw = d < ring.farM - 0.01 && t.rank < farRankLimit;
           const mustSkip = d > ring.farM + 0.01;
+          const mustNear = d < 0.8 * nearM - 0.01;
+          expect(mustNear && got !== "near").toBe(false);
           expect(mustDraw && got === "none").toBe(false);
           expect(mustSkip && got !== "none").toBe(false);
           expect(forestTreeRing(words, 0, u, eye, ring, false)).toBe(
