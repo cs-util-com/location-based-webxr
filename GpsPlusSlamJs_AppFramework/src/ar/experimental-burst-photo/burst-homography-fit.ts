@@ -430,8 +430,8 @@ function refitPhotometric(
     let sti = 0;
     for (let y = margin; y < reference.height - margin; y++) {
       for (let x = margin; x < w - margin; x++) {
-        const fx = landsInside(hn, n, f, x, y);
-        if (!fx) continue;
+        const inside = landsInside(hn, n, f, x, y);
+        if (!inside) continue;
         const tv = t.data[y * w + x]!;
         const iv = i.data[y * w + x]!;
         const r = Math.abs(iv - gain * tv - offset);
@@ -475,7 +475,11 @@ function mean(data: Float32Array): number {
   return s / data.length;
 }
 
-/** Iterate one level; false when its first step already finds no texture. */
+/**
+ * Iterate one level; false when its first step already fails: too few
+ * template pixels land inside the frame, or the normal equations hold no
+ * texture to solve.
+ */
 function fitLevel(
   ref: FloatImage,
   frame: FloatImage,

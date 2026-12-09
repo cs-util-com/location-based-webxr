@@ -13,7 +13,7 @@ export type PointMap = (x: number, y: number, out: Float64Array) => void;
 
 export interface WarpResult {
   readonly image: FloatImage;
-  /** 1 where the mapped point lies inside the frame, 0 where the sample is missing. */
+  /** 1 where the mapped point lies inside the frame's border (the outer half pixel included), 0 where the sample is missing. */
   readonly valid: Uint8Array;
 }
 
@@ -192,6 +192,13 @@ function writerFor(c: number): TapWriter {
   };
 }
 
+/**
+ * Inside the frame's border. The outer half pixel, between the border and
+ * the outer pixel centres, counts as present: its taps repeat the edge
+ * pixel, a nearest-pixel guess at most half a pixel out. Marking it
+ * missing would drop whole border rows for registration shifts of a
+ * hundredth of a pixel.
+ */
 const insideFrame = (px: number, py: number, fw: number, fh: number) =>
   px >= 0 && px <= fw && py >= 0 && py <= fh;
 
@@ -203,8 +210,9 @@ const finitePoint = (px: number, py: number) =>
  * grid from `frame`: reference pixel centre (x + 0.5, y + 0.5) takes the
  * lanczos3 sample at `map(x + 0.5, y + 0.5)`. Weights are normalised to
  * sum 1, taps beyond the border repeat the edge pixel, and a sample whose
- * point lies outside the frame is marked invalid (its value is still
- * written, from the clamped taps).
+ * point lies outside the frame's border is marked invalid (its value is
+ * still written, from the clamped taps). A point in the outer half pixel
+ * is valid and reads partly repeated edge pixels.
  */
 export function warpBand(
   frame: FloatImage,

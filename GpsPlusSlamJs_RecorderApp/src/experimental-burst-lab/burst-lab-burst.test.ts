@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import {
+  applyHomography,
+  invertHomography,
+  transformFromHomography,
+  type Homography,
+} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-homography';
+import {
   burstTimingStats,
   createBurstCollector,
   cropGrab,
@@ -489,6 +495,75 @@ describe('burst diagnostics', () => {
       ]);
     expect(placed(1).max).toBeLessThan(1e-3);
     expect(placed(-1).min).toBeGreaterThan(5);
+  });
+
+  // Why this test matters: the robust merge aligns each frame by a
+  // homography, so its frame difference must be measured through that
+  // homography. Its rigid read-back drops scale and perspective and would
+  // report a well-placed frame as misplaced.
+  it('measures a robust frame through its homography', () => {
+    const size = 64;
+    const smooth = (x: number, y: number, ch: number) =>
+      128 +
+      60 * Math.sin(0.2 * x + 0.1 * y + ch) +
+      40 * Math.cos(0.15 * y - 0.07 * x);
+    // Reference to frame: 3 % larger about the centre, with a little perspective.
+    const c = size / 2;
+    const refToFrame: Homography = [
+      1.03,
+      0,
+      c - 1.03 * c,
+      0,
+      1.03,
+      c - 1.03 * c,
+      2e-4,
+      0,
+      1 - 2e-4 * c,
+    ];
+    const frameToRef = invertHomography(refToFrame)!;
+    const render = (warp: boolean): LabFrame => {
+      const data = new Float32Array(size * size * 3);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const [u, v] = warp
+            ? applyHomography(frameToRef, x + 0.5, y + 0.5)
+            : [x + 0.5, y + 0.5];
+          for (let ch = 0; ch < 3; ch++) {
+            data[(y * size + x) * 3 + ch] = smooth(u - 0.5, v - 0.5, ch);
+          }
+        }
+      }
+      return {
+        image: { width: size, height: size, channels: 3, data },
+        pose: STILL,
+        intrinsics: INTRINSICS,
+        timeMs: 0,
+        readbackMs: 1,
+      };
+    };
+    const rigid = transformFromHomography(refToFrame, size, size)!;
+    const placements = (withHomography: boolean) => [
+      {
+        index: 0,
+        method: 'reference' as const,
+        transform: { dx: 0, dy: 0, rotationRad: 0 },
+        gain: 1,
+      },
+      {
+        index: 1,
+        method: 'image' as const,
+        transform: rigid,
+        gain: 1,
+        ...(withHomography ? { refToFrame } : {}),
+      },
+    ];
+    const frames = [render(false), render(true)];
+    expect(frameDifferenceStats(frames, 0, placements(true)).max).toBeLessThan(
+      1
+    );
+    expect(
+      frameDifferenceStats(frames, 0, placements(false)).max
+    ).toBeGreaterThan(3);
   });
 
   // Why this test matters: when no non-reference frame was placed, printing

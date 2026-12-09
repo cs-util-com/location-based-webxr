@@ -27,6 +27,11 @@ resample blurs a half-pixel-shifted edge by about a fifth (20 % wider
 - Taps beyond the border repeat the edge pixel. A point outside
   `[0, width] x [0, height]` is marked invalid; its value is still written
   from the clamped taps so a caller that ignores `valid` sees no garbage.
+- The outer half pixel (between the image edge and the first pixel
+  centre) counts as present: there the clamped taps give a slightly
+  extrapolated value. Narrowing the mask to the pixel centres dropped
+  every frame's border row and column and cost the robust merge about a
+  tenth of its noise reduction at the borders of a small lab image.
 
 ## Invariants & assumptions
 
@@ -41,4 +46,6 @@ resample blurs a half-pixel-shifted edge by about a fifth (20 % wider
 - `burst-warp.test.ts` - the kernel's zeros and a mid value, an edge
   warped forward and back by a half-pixel shift and a small roll (10-90 %
   width within 3 %), placement on a smooth image, invalid samples outside
-  the frame, and a band equal to the same rows of the whole warp.
+  the frame, a band equal to the same rows of the whole warp, and the
+  validity mask's edge (a point in the outer half pixel present, one
+  beyond it absent).

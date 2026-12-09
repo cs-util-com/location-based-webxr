@@ -155,3 +155,26 @@ describe('warpByHomography', () => {
     }
   });
 });
+
+describe('the warp validity mask', () => {
+  // Why this test matters: the trimmed mean trusts the mask. A point past
+  // the frame's border has no pixel behind it and must be missing, while
+  // the outer half pixel inside the border stays present: marking it
+  // missing drops whole border rows of every frame registered a hundredth
+  // of a pixel off, and the rim then gets far less noise reduction.
+  it('marks points past the border missing and keeps the outer half pixel', () => {
+    const frame = createFloatImage(8, 8);
+    frame.data.fill(100);
+    const shifted =
+      (dx: number) => (x: number, y: number, out: Float64Array) => {
+        out[0] = x + dx;
+        out[1] = y;
+      };
+    // Column 0 maps to 0.4 (outer half pixel) and to -0.1 (past the border).
+    expect(warpBand(frame, shifted(-0.1), 8, 0, 1).valid[0]).toBe(1);
+    expect(warpBand(frame, shifted(-0.6), 8, 0, 1).valid[0]).toBe(0);
+    // Column 7 maps to 7.9 and to 8.1.
+    expect(warpBand(frame, shifted(0.4), 8, 0, 1).valid[7]).toBe(1);
+    expect(warpBand(frame, shifted(0.6), 8, 0, 1).valid[7]).toBe(0);
+  });
+});

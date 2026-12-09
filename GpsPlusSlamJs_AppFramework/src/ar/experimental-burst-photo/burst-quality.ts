@@ -63,6 +63,14 @@ function assertLuma(img: FloatImage, who: string): void {
     );
 }
 
+/** Blocks and sites of one image index the other only when both share a size. */
+function assertSameSize(a: FloatImage, b: FloatImage, who: string): void {
+  if (a.width !== b.width || a.height !== b.height)
+    throw new RangeError(
+      `${who}: needs two images of one size, got ${a.width} x ${a.height} and ${b.width} x ${b.height}`
+    );
+}
+
 /**
  * The flattest quarter of the 16 x 16 blocks (at least one), as block
  * indices `by * cols + bx`, ranked by the mean squared gradient of the
@@ -117,6 +125,13 @@ export function noiseSigmaInBlocks(
   assertLuma(luma, 'noiseSigmaInBlocks');
   const w = luma.width;
   const cols = Math.floor(w / QUALITY_BLOCK);
+  const count = cols * Math.floor(luma.height / QUALITY_BLOCK);
+  for (const block of blocks) {
+    if (!Number.isInteger(block) || block < 0 || block >= count)
+      throw new RangeError(
+        `noiseSigmaInBlocks: block ${block} is outside the image's ${count} blocks`
+      );
+  }
   const d = luma.data;
   const b = QUALITY_BLOCK;
   const half = (b - 1) / 2;
@@ -162,7 +177,8 @@ export function estimateNoiseSigma(luma: FloatImage): {
  * One edge site per 16 x 16 block: the pixel of largest Sobel magnitude,
  * kept when that magnitude is at least 48 (about 6 grey levels per pixel);
  * the 256 strongest, strongest first.
- * Sites lie at least 8 px inside the image, so a profile stays inside.
+ * Sites lie at least 11 px inside the image, so a profile and the
+ * lanczos3 taps of its samples stay inside.
  */
 export function findEdgeSites(luma: FloatImage): EdgeSite[] {
   assertLuma(luma, 'findEdgeSites');
@@ -176,14 +192,15 @@ export function findEdgeSites(luma: FloatImage): EdgeSite[] {
   return sites.sort((a, b) => b.strength - a.strength).slice(0, MAX_SITES);
 }
 
-/** The pixel of largest Sobel magnitude in block (bx, by), at least `MIN_SOBEL`, at least 8 px inside the image. */
+/** The pixel of largest Sobel magnitude in block (bx, by), at least `MIN_SOBEL`, at least 11 px inside the image. */
 function strongestEdgeInBlock(
   luma: FloatImage,
   bx: number,
   by: number
 ): EdgeSite | null {
   const { width: w, height: h, data: d } = luma;
-  const margin = PROFILE_HALF + 2;
+  // Profile reach along and across the edge, plus the lanczos3 taps.
+  const margin = PROFILE_HALF + LINES_HALF + 3;
   let site: EdgeSite | null = null;
   let best = MIN_SOBEL;
   const yEnd = Math.min(h - margin, by + QUALITY_BLOCK);
@@ -429,6 +446,7 @@ export function measureEdgeWidths(
 ): EdgeWidths {
   assertLuma(first, 'measureEdgeWidths');
   assertLuma(second, 'measureEdgeWidths');
+  assertSameSize(first, second, 'measureEdgeWidths');
   const a: number[] = [];
   const b: number[] = [];
   for (const s of sites) {
@@ -476,6 +494,7 @@ export function compareQuality(
     blocks: readonly number[];
   } = estimateNoiseSigma(single)
 ): QualityComparison {
+  assertSameSize(single, merged, 'compareQuality');
   const noiseMerged = noiseSigmaInBlocks(merged, singleNoise.blocks);
   const widths = measureEdgeWidths(single, merged, findEdgeSites(single));
   return {

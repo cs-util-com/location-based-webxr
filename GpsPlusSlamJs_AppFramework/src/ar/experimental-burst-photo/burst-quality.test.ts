@@ -145,3 +145,40 @@ describe('compareQuality', () => {
     expect(q.edgePairs).toBeGreaterThan(20);
   });
 });
+
+describe('the quality inputs', () => {
+  // Why this test matters: the comparison reads the single frame's blocks
+  // and edge sites in the merge. Two images of different sizes would put
+  // those indices and sites on unrelated places and still print a
+  // plausible report, so a mismatch must fail loudly.
+  it('refuses images of different sizes and block indices outside the image', () => {
+    const a = createFloatImage(64, 64);
+    const b = createFloatImage(48, 64);
+    expect(() => compareQuality(a, b)).toThrow(RangeError);
+    expect(() => measureEdgeWidths(a, b, [])).toThrow(RangeError);
+    // 64 px holds 4 x 4 blocks: index 16 is past the last one.
+    expect(() => noiseSigmaInBlocks(a, [16])).toThrow(RangeError);
+    expect(() => noiseSigmaInBlocks(a, [-1])).toThrow(RangeError);
+  });
+
+  // Why this test matters: an edge profile reads lanczos3 samples up to
+  // 6 px along and 2 px across the edge, each with taps 3 px further out.
+  // A site closer to the border than that reads repeated edge pixels as
+  // part of its plateau, which bends the fitted width.
+  it('keeps edge sites far enough inside for the whole sample support', () => {
+    const size = 64;
+    const img = createFloatImage(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        img.data[y * size + x] = x < 10 ? 50 : 150;
+      }
+    }
+    const sites = findEdgeSites(img);
+    for (const s of sites) {
+      expect(s.x).toBeGreaterThanOrEqual(11);
+      expect(s.y).toBeGreaterThanOrEqual(11);
+      expect(s.x).toBeLessThan(size - 11);
+      expect(s.y).toBeLessThan(size - 11);
+    }
+  });
+});

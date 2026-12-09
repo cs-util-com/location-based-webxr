@@ -34,7 +34,11 @@ edgeWidthMerged, edgeWidthChange, edgePairs }`: the merge measured on the
   over merged (2 means half the noise); `edgeWidthChange` is merged over
   single minus 1 (negative is sharper). Pass the single frame's
   `estimateNoiseSigma` result when it is already known.
-- All take one-channel luma (else `RangeError`).
+- All take one-channel luma (else `RangeError`). `compareQuality` and
+  `measureEdgeWidths` take two images of one size, and
+  `noiseSigmaInBlocks` takes integer block indices inside the grid (else
+  `RangeError`), so a mismatch fails loudly instead of reading the wrong
+  pixels.
 
 ## How it works
 
@@ -68,6 +72,12 @@ edgeWidthMerged, edgeWidthChange, edgePairs }`: the merge measured on the
   the reduction reads low.
 - The width of a sharpened edge is that of the fitted step, which ignores
   the overshoot of the unsharp mask.
+- Edge sites lie at least 11 px inside the image, so the profile and its
+  parallel lines never sample beyond it.
+- The thresholds are absolute (a Sobel magnitude of at least 48, a width
+  of at most 8 px), so on a 2x drizzle image, where an edge spans twice
+  as many pixels, fewer sites count and the edge line reads `n/a` more
+  often.
 
 ## Tests
 
@@ -77,4 +87,5 @@ edgeWidthMerged, edgeWidthChange, edgePairs }`: the merge measured on the
   standard deviation, the width of edges blurred by sigma 1 and 1.5
   (2.563 sigma) within 5 %, a noisy edge's width without bias, and no
   width for a flat image; a merge with half the noise compared with
-  its single frame.
+  its single frame; images of two sizes and block indices outside the
+  grid refused, and edge sites kept 11 px inside the image.

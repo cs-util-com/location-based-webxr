@@ -23,6 +23,10 @@ import {
   mergeBurst,
   type BurstFrame,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pipeline';
+import {
+  applyHomography,
+  type Homography,
+} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-homography';
 import { transformFromPoses } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pose-seed';
 import {
   compareQuality,
@@ -279,6 +283,8 @@ export interface PlacedFrameInfo {
   readonly gain: number;
   /** Fitted brightness offset of the frame (robust merge; default 0): reference = gain * (frame - offset). */
   readonly offset?: number;
+  /** Reference pixel to frame pixel (robust merge): when present the difference is measured through it, not through `transform`. */
+  readonly refToFrame?: Homography;
 }
 
 export interface FrameDifferenceStats {
@@ -288,24 +294,34 @@ export interface FrameDifferenceStats {
   readonly max: number;
 }
 
+/** Reference pixel to frame pixel for a placement: its homography when it has one, else the inverse of its rigid transform. */
+function refToFramePoint(
+  info: PlacedFrameInfo,
+  w: number,
+  h: number
+): (x: number, y: number) => [number, number] {
+  const hom = info.refToFrame;
+  if (hom) return (x, y) => applyHomography(hom, x, y);
+  const inv = invertTransform(info.transform);
+  return (x, y) => applyTransform(inv, x, y, w / 2, h / 2);
+}
+
 /** Mean absolute luma difference of one warped, exposure-matched frame against `refLuma` on in-bounds pixels. */
 function warpedLumaMad(
   refLuma: FloatImage,
   frameLuma: FloatImage,
-  transform: BurstTransform,
-  gain: number,
-  offset: number
+  info: PlacedFrameInfo
 ): number | null {
   const { width: w, height: h } = refLuma;
-  const cx = w / 2;
-  const cy = h / 2;
-  const inv = invertTransform(transform);
+  const toFrame = refToFramePoint(info, w, h);
+  const gain = info.gain;
+  const offset = info.offset ?? 0;
   let sum = 0;
   let count = 0;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const [fx, fy] = applyTransform(inv, x + 0.5, y + 0.5, cx, cy);
-      if (fx < 0.5 || fx > w - 0.5 || fy < 0.5 || fy > h - 0.5) continue;
+      const [fx, fy] = toFrame(x + 0.5, y + 0.5);
+      if (!(fx >= 0.5 && fx <= w - 0.5 && fy >= 0.5 && fy <= h - 0.5)) continue;
       sum += Math.abs(
         gain * (sampleBilinear(frameLuma, fx, fy) - offset) -
           refLuma.data[y * w + x]!
@@ -318,8 +334,8 @@ function warpedLumaMad(
 
 /**
  * Mean absolute luma difference of each placed non-reference frame against
- * the reference after applying its placement transform, exposure gain and
- * brightness offset,
+ * the reference after applying its placement (the homography when it has
+ * one, else the rigid transform), exposure gain and brightness offset,
  * over pixels that fall inside the frame. Near zero means the burst holds
  * copies.
  */
@@ -337,13 +353,7 @@ export function frameDifferenceStats(
     if (info.method === 'reference' || info.method === 'none') continue;
     const frame = frames[info.index];
     if (!frame) continue;
-    const mad = warpedLumaMad(
-      refLuma,
-      luminance(frame.image),
-      info.transform,
-      info.gain,
-      info.offset ?? 0
-    );
+    const mad = warpedLumaMad(refLuma, luminance(frame.image), info);
     if (mad !== null) perFrame.push(mad);
   }
 

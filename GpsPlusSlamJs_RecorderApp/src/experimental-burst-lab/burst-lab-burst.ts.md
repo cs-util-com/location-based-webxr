@@ -44,9 +44,10 @@ robust merge at 1x by default, the drizzle merge on request and always at
   applying its placement transform, exposure gain and brightness offset
   (`reference = gain * (frame - offset)`, offset 0 when absent; in-bounds
   pixels only), min and max. Near zero means the burst holds copies.
-  - For the robust merge the transform is the rigid read-back of the
-    fitted homography, so perspective the homography models raises the
-    difference a little.
+  - For the robust merge the frame is read through its fitted homography
+    (`refToFrame`), so perspective and scale do not raise the difference;
+    the tile flow's local correction is not applied, so local motion
+    still shows.
 
 - `formatFrameDiffLine(diff)` and `formatShiftSpreadLine(spread, placedCount)` -
   format those two diagnostics. With no placed non-reference frame the
