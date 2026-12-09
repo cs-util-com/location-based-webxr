@@ -507,6 +507,59 @@ describe("createCapturePickTracker - each photo through the first settled alignm
   });
 });
 
+describe("createCapturePickTracker - the default extent reads the replayed state", () => {
+  // Why these tests matter: every other pick-tracker test injects
+  // `extentOf`, and the default reads the state through a cast. If the
+  // fields it reads drifted (the fixes' coordinates, the index-parallel
+  // odometry), the extent would read 0 forever, no photo would ever settle
+  // on a mature moment and every capture would silently fall back to the
+  // end-of-walk alignment. These two walks pin the default through the
+  // replayed state: one where the device walked with its fixes, one where
+  // only the fixes spread.
+  const capture = {
+    type: "gpsData/add2dImage",
+    payload: { imageFile: "images/early.jpg" },
+  };
+  const tick = { type: "gpsData/recordGpsEvent", payload: {} };
+  const fixes = Array.from({ length: 6 }, (_, i) => ({
+    id: `fix-${i}`,
+    timestamp: 1000 * i,
+    coordinates: [10 * i, 0, 0] as [number, number, number],
+  }));
+  function replayed(deviceMoved: boolean): PickTrackerState[] {
+    // Fix i is 10 i m north; the photo comes after the second fix (10 m),
+    // the walk reaches 40 m at the fifth, then ends at 50 m.
+    return [2, 5, 6].map((count, k) => ({
+      gpsData: {
+        zero: { lat: 47.5, lon: 8.7 },
+        gpsEvents: {
+          gpsPositions: fixes.slice(0, count),
+          odometryPositions: fixes
+            .slice(0, count)
+            .map((f) => (deviceMoved ? [...f.coordinates] : [0, 0, 0])),
+          alignmentMatrix: translation([1, 3, 9][k]!, 0, 0),
+          alignmentRotation: [0, 0, 0, 1] as const,
+        },
+      },
+    }));
+  }
+  function pickOf(states: PickTrackerState[]) {
+    const t = createCapturePickTracker();
+    t.observe(capture, states[0]!);
+    t.observe(tick, states[1]!);
+    t.observe(tick, states[2]!);
+    return t.alignmentFor("images/early.jpg")?.matrix;
+  }
+
+  it("settles a photo on the first moment the fixes and the device spanned 40 m", () => {
+    expect(pickOf(replayed(true))).toEqual(translation(3, 0, 0));
+  });
+
+  it("does not settle a photo on fixes that spread while the device stood still", () => {
+    expect(pickOf(replayed(false))).toEqual(translation(9, 0, 0));
+  });
+});
+
 describe("computeCaptureGeoJoin - across a relocalization", () => {
   // Why these tests matter: once the recorder records every ARCore
   // relocalization, a photo taken before one sits in the old raw frame

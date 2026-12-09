@@ -204,7 +204,9 @@ const poses = computeCaptureGeoJoin(state);
 `capture-geo-join.test.ts` — every decline reason non-vacuously, the
 hand-checkable translation transform (absolute altitude, magnitude guard
 against a degrees/metres confusion), the rotation composition, the
-assess-first throw. `capture-geo-join.property.test.ts` — the round-trip
+assess-first throw, and the pick tracker's default extent read from the
+replayed state (a photo settles once fixes and device span 40 m, not when
+only the fixes spread). `capture-geo-join.property.test.ts` — the round-trip
 property: geo re-projected into the zero's NUE equals the aligned odom
 position for arbitrary translations and capture positions (mm-level
 geodesy tolerance); and the relocalization property: over 1 to 3 random
