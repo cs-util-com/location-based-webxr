@@ -1,19 +1,31 @@
-// Repo-meta test: pins the two cost controls of the Claude review workflow.
+// Repo-meta test: pins the cost controls and the trigger of the Claude review workflow.
 //
-// Why this test matters: the review bot runs on every same-repo PR push and is
-// the costliest CI job per run. Two settings keep that cost bounded, and both
-// are one-line edits that nothing else would notice drifting:
-//   1. The model is an exact ID, not a floating alias, so a silent alias
-//      move cannot change what every review costs.
-//   2. PRs that change only throwaway prototype pages skip the review via
+// Why this test matters: the review bot is the costliest CI job per run, and
+// each setting below is a one-line edit that nothing else would notice drifting:
+//   1. The bot reads a PR when it is opened, reopened or marked ready, and
+//      after that only when someone adds the `bot-review` label. A push alone
+//      starts no review: re-reading every push made most runs re-runs.
+//   2. The label is taken off when the run starts, so adding it again
+//      requests another read; a label that stayed on could never fire again.
+//   3. Any other label (such as `full-ci`) neither starts a review nor
+//      cancels a running one: only a run that reviews joins the PR's
+//      concurrency group.
+//   4. The model is an exact ID, not a floating alias, and the action is
+//      pinned to a full commit SHA, so neither can move silently.
+//   5. The action version's default permission mode would let a safety
+//      review allow calls the `--allowedTools` list does not name; the
+//      workflow keeps the earlier `acceptEdits` mode, so that list stays
+//      the bot's whole allow list.
+//   6. PRs that change only throwaway prototype pages skip the review via
 //      `paths-ignore`. GitHub skips a `pull_request` workflow only when EVERY
 //      changed file matches an ignore pattern, so a PR that also touches any
 //      other file is still reviewed. The ignore list must stay limited to the
 //      prototype galleries: widening it (to docs, Markdown or source) would
 //      silently remove the only automated reader of those changes.
 //
-// Coverage limits: GitHub's path-filter evaluation itself cannot run locally;
-// this test pins the configuration that feeds it, not its behaviour on a PR.
+// Coverage limits: GitHub's event filtering, expression evaluation and path
+// filters cannot run locally; this test pins the configuration that feeds
+// them, not their behaviour on a PR.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -24,25 +36,87 @@ import { parse as parseYaml } from 'yaml';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const workflowPath = '.github/workflows/claude-code-review.yml';
 const workflow = parseYaml(readFileSync(resolve(repoRoot, workflowPath), 'utf8'));
+const LABEL = 'bot-review';
 
-function reviewStep() {
-  const steps = workflow?.jobs?.review?.steps;
-  if (!Array.isArray(steps)) throw new Error(`${workflowPath} is missing jobs.review.steps`);
-  const step = steps.find(
-    (s) => typeof s?.uses === 'string' && s.uses.startsWith('anthropics/claude-code-action@'),
-  );
-  if (!step) throw new Error(`${workflowPath} has no anthropics/claude-code-action step`);
-  return step;
+function steps() {
+  const list = workflow?.jobs?.review?.steps;
+  if (!Array.isArray(list)) throw new Error(`${workflowPath} is missing jobs.review.steps`);
+  return list;
 }
 
+function reviewStepIndex() {
+  const index = steps().findIndex(
+    (s) => typeof s?.uses === 'string' && s.uses.startsWith('anthropics/claude-code-action@'),
+  );
+  if (index < 0) throw new Error(`${workflowPath} has no anthropics/claude-code-action step`);
+  return index;
+}
+
+function reviewStep() {
+  return steps()[reviewStepIndex()];
+}
+
+describe('claude-code-review.yml trigger', () => {
+  it('runs on open, reopen, ready and a label, never on a push', () => {
+    const types = workflow?.on?.pull_request?.types ?? [];
+    expect([...types].sort()).toEqual(['labeled', 'opened', 'ready_for_review', 'reopened']);
+  });
+
+  it('reviews on a label event only for the bot-review label', () => {
+    const condition = String(workflow?.jobs?.review?.if ?? '');
+    expect(condition).toContain("github.event.action != 'labeled'");
+    expect(condition).toContain(`github.event.label.name == '${LABEL}'`);
+    // The existing skips stay: drafts and fork PRs.
+    expect(condition).toContain('github.event.pull_request.draft == false');
+    expect(condition).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    // The action's own label filter agrees with the job's.
+    expect(reviewStep().with?.label_trigger).toBe(LABEL);
+  });
+
+  it('gives a run for any other label its own concurrency group, so it cancels no review', () => {
+    const { group, 'cancel-in-progress': cancel } = workflow?.concurrency ?? {};
+    expect(cancel).toBe(true);
+    expect(String(group)).toContain(`github.event.label.name != '${LABEL}'`);
+    expect(String(group)).toContain('github.run_id');
+    expect(String(group)).toContain('github.event.pull_request.number');
+  });
+
+  it('takes the label off before the review starts, so it can be requested again', () => {
+    const before = steps().slice(0, reviewStepIndex());
+    const removal = before.find((s) => /DELETE[^\n]*\/labels\/bot-review/.test(String(s?.run ?? '')));
+    expect(removal, 'a step before the review that deletes the label').toBeDefined();
+    expect(String(removal.if)).toContain("github.event.action == 'labeled'");
+  });
+});
+
 describe('claude-code-review.yml cost controls', () => {
+  it('pins the action to a full commit SHA', () => {
+    expect(reviewStep().uses).toMatch(/^anthropics\/claude-code-action@[0-9a-f]{40}$/);
+  });
+
   it('pins the review model to an exact model ID through claude_args', () => {
-    // The pinned action version has no `model` input; its docs route the model
-    // through `claude_args: --model <id>`. Opus 5, not 5.5: the pinned action
-    // ended every 5.5 run at once with an error, so no PR was reviewed.
+    // `--model` in `claude_args` is the action's documented way to choose the
+    // model. Opus 5.5 needs a Claude Code release that knows its ID; the
+    // pinned action version installs one.
     const args = String(reviewStep().with?.claude_args ?? '');
     const models = [...args.matchAll(/--model\s+(\S+)/g)].map((m) => m[1]);
-    expect(models).toEqual(['claude-opus-5']);
+    expect(models).toEqual(['claude-opus-5-5']);
+  });
+
+  it('keeps the allow list strict with the acceptEdits permission mode', () => {
+    const args = String(reviewStep().with?.claude_args ?? '');
+    const modes = [...args.matchAll(/--permission-mode\s+(\S+)/g)].map((m) => m[1]);
+    expect(modes).toEqual(['acceptEdits']);
+  });
+
+  it('prints the denied tool calls after every review, even a failed one', () => {
+    // The action logs only a count of denied calls; without their names the
+    // allow list cannot be judged on data.
+    const after = steps().slice(reviewStepIndex() + 1);
+    const listing = after.find((s) => String(s?.run ?? '').includes('permission_denials'));
+    expect(listing, 'a step after the review that reads permission_denials').toBeDefined();
+    expect(String(listing.if)).toContain('always()');
+    expect(String(listing.env?.EXECUTION_FILE)).toContain('steps.review.outputs.execution_file');
   });
 
   it('skips PRs that change only prototype gallery files, and nothing else', () => {
