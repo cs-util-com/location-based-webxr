@@ -13,7 +13,7 @@ The woods governor now steps the forest ladder (`osm-h3/three` `FOREST_RUNGS`, f
 
 - Before, the last woods share was 0.25, so a slow phone always kept at least a quarter of the old woods.
 - Now the last rung keeps 6.25 % of them. A phone that walks the whole ladder (still over 50 ms a frame at rung 2) shows a nearly bare map of invented trees.
-- This is deliberate for now: the share mirrors the stand-in trees each rung keeps, so a phone measured on the old woods steps the same ladder it will step on the forests, and its perf log reads the same rungs.
+- This is deliberate for now: the share follows the stand-in density each rung keeps (`farDensity x share`), so the old woods thin roughly as the stand-ins will and the perf log names the same rungs. It is an approximation, not a prediction: it leaves out the near trees that join the stand-ins as `nearM` shrinks (0.5 against 0.508 of the stand-ins at rung 1) and the different cost of a forest tree, so near the 15 % worthwhile line the old woods can step where the forests would rest. Which rung a phone reaches on the forests is measured once they are drawn.
 
 ## When it ends
 
