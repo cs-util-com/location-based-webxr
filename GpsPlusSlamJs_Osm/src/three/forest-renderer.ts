@@ -39,6 +39,11 @@ export const FOREST_NEAR_M = 400;
 export const FOREST_FAR_M = 2500;
 /** Near tiles are those whose box comes within this many `nearM` of the eye. */
 export const FOREST_NEAR_PICK = 1.25;
+/**
+ * A near tile stays near until its box is this many `nearM` away, so an eye
+ * that jitters on the pick edge does not rebuild the tile every frame.
+ */
+export const FOREST_NEAR_DROP = 1.35;
 /** The tiles of one stand-in batch: a zoom-14 parent holds 4 x 4 zoom-16 tiles. */
 const FOREST_BATCH_SLOTS = 16;
 
@@ -346,6 +351,7 @@ class Forest implements ForestRenderer {
   dispose(): void {
     for (const entry of this.entries.values()) this.dropNear(entry);
     for (const batch of this.batches.values()) {
+      batch.mesh.removeFromParent();
       releaseGeometry(batch.mesh.geometry, ["position"]);
       batch.mesh.material.dispose();
     }
@@ -381,10 +387,12 @@ class Forest implements ForestRenderer {
 
   /** Makes or drops the entry's near objects for the current eye and rung. */
   private pickNear(entry: Entry): void {
+    const limit =
+      this.nearM *
+      (entry.near === undefined ? FOREST_NEAR_PICK : FOREST_NEAR_DROP);
     const wanted =
       entry.extent !== undefined &&
-      boxDistance(entry.extent, entry.placement, this.eye) <=
-        this.nearM * FOREST_NEAR_PICK;
+      boxDistance(entry.extent, entry.placement, this.eye) <= limit;
     if (wanted && entry.near === undefined) {
       entry.near = this.makeNear(entry);
     } else if (!wanted) {

@@ -30,15 +30,18 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
     - `draws` counts the visible draws with trees, after culling against `camera` when one is given.
     - `gpuBytes` is the tree records on the GPU.
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
+  - `stats()` and `rings()` are diagnostics for tests and a debug readout, not for the frame loop: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`.
 - `FOREST_NEAR_M` (400) and `FOREST_FAR_M` (2500) are the defaults.
-- `FOREST_NEAR_PICK` (1.25): a tile is near when its box comes within `1.25 * nearM` of the eye.
+- `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye.
+- `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
 - `batchOf(key)` gives `{ batch, slot }`: the zoom-14 parent `14/(x>>2)/(y>>2)` and `slot = (x & 3) + 4 * (y & 3)`.
 - `FOREST_NEAR_PROGRAM`, `FOREST_STAND_IN_PROGRAM` and `FOREST_STAND_IN_SHADOW_PROGRAM` are the program cache keys.
 
 ## Invariants & assumptions
 
-- **Near tiles.** A near tile is an object of its own, made when the tile becomes near and disposed when it stops being near (no hysteresis).
+- **Near tiles.** A near tile is an object of its own, made when the tile becomes near and disposed when it stops being near.
+  - The pick and drop radii differ (1.25 and 1.35 `nearM`). The eye is an AR pose that jitters by centimetres every frame, so one edge would rebuild a tile's geometry, material and buffer on alternating frames, and recompile the near program when the last near tile went.
   - It has two draws, broadleaf and conifer, and only when the run has trees.
   - Its geometry borrows the shared crown's attributes and adds its own `forestTree` attribute over the tile's words, so a near tile costs its 16 B per tree a second time.
   - Its object is placed by the tile's placement (position `(offsetX, 0, -offsetY)`, `scale.x` = `xScale`), with the tile's own bounding sphere, so three culls it per tile.
@@ -97,7 +100,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - exactly one ring per kept tree, also after a re-anchor;
 - a thinner rung keeping the far subset inside the near prefix, and the prefix counts of `setRung`;
 - culling:
-  - near exactly the tiles within 1.25 `nearM`;
+  - near exactly the tiles within 1.25 `nearM`, and a near tile kept out to 1.35 `nearM`;
   - a near tile behind the camera, and a camera looking away from a batch;
   - the recorded culled near draw counts at 50 and 60 deg N;
 - `setVisible(false)` leaving no visible object;
@@ -105,3 +108,5 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - `dispose` freeing only its own buffers, with the shared attributes removed first;
 - the near patch strings, its one cache key, the per-tile placement, and the error for a missing include;
 - the stand-ins' far-map lookup and its shadowless twin under another cache key.
+
+`forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte.

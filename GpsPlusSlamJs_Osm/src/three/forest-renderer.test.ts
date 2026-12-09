@@ -25,6 +25,7 @@ import {
   forestTreeInFrame,
 } from "./forest-geometry.js";
 import {
+  FOREST_NEAR_DROP,
   FOREST_NEAR_PICK,
   FOREST_NEAR_PROGRAM,
   FOREST_STAND_IN_PROGRAM,
@@ -130,6 +131,34 @@ function cameraAt(eye: THREE.Vector3, look: THREE.Vector3): THREE.Camera {
 }
 
 const BASE: LatLng = { lat: 50.0003, lng: 8.0004 };
+
+/** The horizontal distance from `eye` to the box of tile `key`'s trees. */
+function boxDistanceOf(
+  key: string,
+  frame: EnuFrame,
+  eye: THREE.Vector3,
+): number {
+  const e = forestTileExtent(tileFor(key))!;
+  const u = forestPlacementUniform(forestTileTransform(key, frame));
+  const dx = Math.max(
+    0,
+    e.minX * u.w + u.x - eye.x,
+    eye.x - (e.maxX * u.w + u.x),
+  );
+  const dz = Math.max(
+    0,
+    -e.maxNorth + u.z - eye.z,
+    eye.z - (-e.minNorth + u.z),
+  );
+  return Math.hypot(dx, dz);
+}
+
+const nearTileKeys = (forest: ForestRenderer) =>
+  new Set(
+    meshes(forest, "near").map(
+      (m) => (m.userData["forest"] as { tile: string }).tile,
+    ),
+  );
 
 describe("createForestRenderer", () => {
   // WHY: a ring radius of 0 or a far edge inside the near ring would hide
@@ -417,29 +446,41 @@ describe("culling", () => {
     const { forest, frame, keys } = setup(BASE, 900);
     const eye = eyeAt(frame, BASE);
     forest.setEye(eye);
-    const nearKeys = new Set(
-      meshes(forest, "near").map(
-        (m) => (m.userData["forest"] as { tile: string }).tile,
-      ),
-    );
+    const nearKeys = nearTileKeys(forest);
     for (const key of keys) {
-      const e = forestTileExtent(tileFor(key))!;
-      const u = forestPlacementUniform(forestTileTransform(key, frame));
-      const dx = Math.max(
-        0,
-        e.minX * u.w + u.x - eye.x,
-        eye.x - (e.maxX * u.w + u.x),
-      );
-      const dz = Math.max(
-        0,
-        -e.maxNorth + u.z - eye.z,
-        eye.z - (-e.minNorth + u.z),
-      );
       expect(nearKeys.has(key)).toBe(
-        Math.hypot(dx, dz) <= 400 * FOREST_NEAR_PICK,
+        boxDistanceOf(key, frame, eye) <= 400 * FOREST_NEAR_PICK,
       );
     }
     expect(nearKeys.size).toBeLessThan(keys.length);
+  });
+
+  // WHY: the eye is an AR pose that jitters; a tile on one hard edge would
+  // build and free its buffers on alternating frames. A near tile is kept
+  // out to the wider drop radius, a far one picked only inside the pick one.
+  it("keeps a near tile out to FOREST_NEAR_DROP nearM, picks one at FOREST_NEAR_PICK", () => {
+    const { forest, frame, keys } = setup(BASE, 900);
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    const before = nearTileKeys(forest);
+    const pick = 400 * FOREST_NEAR_PICK;
+    const drop = 400 * FOREST_NEAR_DROP;
+    const inBand = (eye: THREE.Vector3) =>
+      [...before].some((k) => {
+        const d = boxDistanceOf(k, frame, eye);
+        return d > pick && d <= drop;
+      });
+    let eye = start;
+    for (let m = 10; !inBand(eye) && m <= 400; m += 10) {
+      eye = start.clone().add(new THREE.Vector3(m, 0, 0));
+    }
+    expect(inBand(eye)).toBe(true);
+    forest.setEye(eye);
+    const after = nearTileKeys(forest);
+    for (const key of keys) {
+      const d = boxDistanceOf(key, frame, eye);
+      expect(after.has(key)).toBe(before.has(key) ? d <= drop : d <= pick);
+    }
   });
 
   // WHY: each tile and batch is its own draw with its own bounds, so three
@@ -564,6 +605,7 @@ describe("state", () => {
     expect(crown).not.toHaveBeenCalled();
     expect(forestCrownGeometry(false).getAttribute("position").count).toBe(192);
     expect(parent.children).not.toContain(forest.object);
+    expect(forest.object.children).toHaveLength(0);
   });
 });
 
