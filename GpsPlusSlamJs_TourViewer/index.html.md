@@ -7,7 +7,7 @@ page is the CREATOR'S guided setup, a `?qr=` launch is the VISITOR'S
 screen. Everything marked `.creator-only` is hidden for a visitor
 (`visitor-screen.ts`); `#visitor-screen` is hidden for a creator. The
 head carries a meta description of what the app is for (what a search
-result or a shared link shows).
+result or a shared link shows), and with it the search and link-preview tags: a title that says what the page does for a visitor, one meta description (held to 50 to 200 characters), a canonical link to `https://gps.csutil.com/tour/`, and Open Graph `og:type`, `og:url`, `og:title`, `og:description`, `og:image` (the landing's `/og-card.png` by its absolute URL) plus `twitter:card`. `tests/repo-config/site-search-metadata.test.js` checks them for every page the site build ships.
 
 - The setup (`wizard.ts`): collapsible steps, one open at a time, each
   with an `<h2>` inside its summary (valid markup; how a screen reader

@@ -10,6 +10,8 @@ landing page.
 
 ## Structure
 
+- The head carries the search and link-preview tags: a title that says what the page does for a visitor, one meta description (held to 50 to 200 characters), a canonical link to `https://gps.csutil.com/legal/`, and Open Graph `og:type`, `og:url`, `og:title`, `og:description`, `og:image` (the landing's `/og-card.png` by its absolute URL) plus `twitter:card`. `tests/repo-config/site-search-metadata.test.js` checks them for every page the site build ships. None of it is visible text, so the
+  pinned hash of the visible text does not move with it.
 - Two sections, `#notice` and `#privacy`, so every link can name its
   section (`/legal/#privacy`).
 - No script and no external file: an inline style block with its own

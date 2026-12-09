@@ -158,6 +158,33 @@ describe('the multi-app site build', () => {
     expect(osm).toBeLessThan(check);
   });
 
+  it('writes the site sitemap after the last build and requires the crawler files', () => {
+    // The sitemap is derived from the folders in dist-site, so it must be
+    // written after every build that adds one (the blog and look-dev steps
+    // come last), or a page is silently left out. The tree check then makes
+    // a missing robots.txt, llms.txt, sitemap or favicon fail the deploy.
+    const sitemap = SCRIPT.indexOf('writeSiteSitemap({ siteDir: distSite })');
+    const blog = SCRIPT.indexOf("'build-blog.mjs'");
+    const lookdev = SCRIPT.indexOf('buildLookdev({');
+    const globeCopy = SCRIPT.indexOf('copyGlobeAssets({');
+    const treeCheck = SCRIPT.lastIndexOf('assertSiteTree();');
+    for (const [name, at] of Object.entries({ sitemap, blog, lookdev, globeCopy, treeCheck })) {
+      expect(at, `${name} is missing`).toBeGreaterThan(-1);
+    }
+    expect(blog).toBeLessThan(sitemap);
+    expect(lookdev).toBeLessThan(sitemap);
+    expect(globeCopy).toBeLessThan(sitemap);
+    expect(sitemap).toBeLessThan(treeCheck);
+
+    const tree = SCRIPT.slice(
+      SCRIPT.indexOf('function assertSiteTree()'),
+      SCRIPT.indexOf('const missing', SCRIPT.indexOf('function assertSiteTree()'))
+    );
+    for (const file of ['sitemap.xml', 'robots.txt', 'llms.txt', 'favicon.ico']) {
+      expect(tree, `assertSiteTree does not require ${file}`).toContain(`'${file}'`);
+    }
+  });
+
   it('keeps the header comment honest about which apps it deploys', () => {
     // The header draws the output tree, and it is the only place a reader
     // learns what the deployed site contains. A new app whose build is added

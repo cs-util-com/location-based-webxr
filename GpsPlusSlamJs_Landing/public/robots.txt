@@ -2,6 +2,11 @@
 User-agent: *
 Allow: /
 
+# The site's sitemap, written by the site build from the pages it deploys.
+# Without it the only way a crawler learns about the app pages is the links
+# on the landing page.
+Sitemap: https://gps.csutil.com/sitemap.xml
+
 # The blog's sitemap. Without this line the only inbound path to /blog/ is the
 # footer link on the landing page, and a canonical copy nothing points at loses
 # the search result to the copy GitHub hosts — which is the whole reason the

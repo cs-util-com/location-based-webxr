@@ -29,6 +29,29 @@
     <meta property="og:image:height" content="800" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://gps.csutil.com/og-card.png" />
+    <!-- The one address search engines should list this page under, so a
+         preview host or a ?qr= link is never indexed as a second copy. -->
+    <link rel="canonical" href="https://gps.csutil.com/" />
+    <!-- Plain data for search engines: what the project is and where its
+         code, licence and package live. No script runs from it. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Location-based WebXR",
+        "description": "An Apache-2.0 framework plus demo apps for location-based AR on the web: it fuses GPS with WebXR tracking, so AR runs in the mobile browser with no app to install.",
+        "url": "https://gps.csutil.com/",
+        "codeRepository": "https://github.com/cs-util-com/location-based-webxr",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "programmingLanguage": "TypeScript",
+        "relatedLink": "https://www.npmjs.com/package/gps-plus-slam-app-framework"
+      }
+    </script>
+    <!-- A file icon before the inline one: search engines show the site
+         icon next to results and fetch it by its address, which an inline
+         data: icon does not have. Browsers keep showing the inline icon,
+         the last one listed. -->
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='40' fill='%23ef4444'/%3E%3Ccircle cx='50' cy='50' r='15' fill='%23fff'/%3E%3C/svg%3E"

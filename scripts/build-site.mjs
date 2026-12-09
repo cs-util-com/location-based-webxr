@@ -29,6 +29,8 @@
  *     lookdev/          ← the design system's 3D look-dev page (not a Vite app)
  *     globe-assets/     ← the Globe's imagery, ONE copy for every page that
  *                         loads the globe (the editor's globe view, lookdev)
+ *     sitemap.xml       ← every page above, written last (site-sitemap.mjs)
+ *     robots.txt, llms.txt, favicon.ico ← the Landing app's public/ files
  *
  * `base` and `outDir` are passed as build-time CLI flags so the committed app
  * vite configs stay at their `/` + `dist` defaults (dev/USB-debugging unchanged).
@@ -65,6 +67,7 @@ import {
   siteAppDirs,
   copyGlobeAssets,
 } from './globe-assets-deploy.mjs';
+import { writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
 import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
 
@@ -221,8 +224,14 @@ function assertSiteTree() {
     // The 3D look-dev page and the index that forwards /lookdev/ to it.
     'lookdev/index.html',
     'lookdev/3d/index.html',
-    // Carries the `Sitemap:` line that points crawlers at blog/sitemap.xml.
+    // Names both sitemaps (this one and blog/sitemap.xml) for crawlers.
     'robots.txt',
+    // The site's own sitemap, written from the folders above
+    // (writeSiteSitemap), and the files crawlers and browsers ask the site
+    // root for by name (from the Landing app's public/ folder).
+    'sitemap.xml',
+    'llms.txt',
+    'favicon.ico',
   ];
   const missing = required.filter((rel) => !existsSync(join(distSite, rel)));
   if (missing.length > 0) {
@@ -455,6 +464,13 @@ const namingGlobeAssets = assertGlobeAssetsShipped({
   appDirs: siteAppDirs(distSite),
 });
 console.log(`  named by ${namingGlobeAssets.length} chunk(s), all served`);
+
+// The site sitemap lists the folders the steps above wrote, so it comes after
+// the last of them: an app added to this script is listed without an edit,
+// and the look-dev page and the globe's imagery are left out by name.
+console.log('• Writing the site sitemap (/sitemap.xml)');
+const sitemapPages = writeSiteSitemap({ siteDir: distSite });
+console.log(`  ${sitemapPages.length} pages: ${sitemapPages.join(' ')}`);
 
 assertLandingHtml(join(distSite, 'index.html'));
 

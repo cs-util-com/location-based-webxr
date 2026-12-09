@@ -28,6 +28,13 @@ output directory (`dist-site/`) that Cloudflare serves as static assets:
   the site root, because the Globe asks for it by root-absolute paths: the
   Tour Viewer's editor on the globe view and the look-dev labs share it
   (`scripts/globe-assets-deploy.mjs`). About 2 736 files, 12.58 MB.
+- `dist-site/sitemap.xml` - every page above as an absolute URL on
+  `https://gps.csutil.com`, written last from the folders the build made
+  (`scripts/site-sitemap.mjs`); `lookdev/` and `globe-assets/` are left
+  out.
+- `dist-site/robots.txt`, `llms.txt`, `favicon.ico` - the Landing app's
+  `public/` files, which crawlers and browsers ask the site root for by
+  name. `robots.txt` names both sitemaps (this one and the blog's).
 
 Invoked via the root script `pnpm run build:site`. This is the command the
 Cloudflare Git integration runs.
@@ -61,11 +68,18 @@ sub-build fails or any post-build assertion fails.
    got 404s while every dev-server run was green). That no VISITOR page's
    bundle names the folder is held by the Tour Viewer's
    `src/app-bundle.test.ts`, on the bundle's chunk graph.
+6b. Write `dist-site/sitemap.xml` (`writeSiteSitemap`): the root and every
+   top-level folder with an `index.html`, except `assets/`, `lookdev/`
+   and `globe-assets/`. It runs after every build step, so it sees every
+   folder they wrote; an app added to this script is listed unasked.
 7. Assert the landing HTML still links every demo app (`/starter/`,
    `/minimal/`, `/qr-demo/`, `/recorder/`, `/physics/`, `/wayfinding/`,
    `/osm/`, `/tour/`) and `/blog/`, and that every local asset URL it
    references exists (`assertLandingHtml`).
-8. Assert the combined tree contains the required files (`assertSiteTree`).
+8. Assert the combined tree contains the required files (`assertSiteTree`),
+   among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:
+   a crawler file lost from `public/` or a sitemap step that did not run
+   fails the deploy instead of 404-ing.
 
 `base` and `outDir` are passed as **CLI flags**, so the committed app vite
 configs stay at their `/` + `dist` defaults — local `vite dev` and the USB
@@ -132,14 +146,24 @@ trainer worker names allowed by `script-src`; see
 (`assertSplatPolicyShipped`) runs right after the Tour Viewer build; the
 test file runs with the root's unit tests.
 
+`scripts/site-sitemap.test.mjs` - which folders the sitemap lists and the
+XML it writes; see `scripts/site-sitemap.mjs.md`.
+
+`tests/repo-config/site-search-metadata.test.js` - every page the script
+ships (read from its `--filter`/`--base` pairs and `SITE_WIDE_PAGES`)
+has a title, one description of 50 to 200 characters, a canonical link to
+its production address and the Open Graph title, description and URL; and
+the Landing's `robots.txt`, `llms.txt` and `favicon.ico` are what a
+crawler expects.
+
 `scripts/globe-assets-deploy.test.mjs` - the copy (the `.md` notes left
 out, a missing or empty source refused) and the guard (red for a chunk naming
 the folder without it, or with it empty; green with it, or with no chunk
 naming it), on temp folders.
 
 `tests/repo-config/build-site-wiring.test.js` — **a wiring test, not a build**
-(H11, repo-hygiene loop, owner interview 2026-07-20). It pins the five things
-that exist only in this script and fail only in production:
+It pins the six things that exist only in this script and fail only in
+production:
 
 - the landing app builds **first**, into the shared root, and is the only thing
   that claims `/`;
@@ -149,7 +173,9 @@ that exist only in this script and fail only in production:
 - every subpath app's `--base` **matches** its `--outDir` directory;
 - every built subpath directory is followed by the bare-absolute-URL guard, for
   its own base;
-- the header's output tree names every directory the script actually builds.
+- the header's output tree names every directory the script actually builds;
+- the sitemap is written after the blog, look-dev and globe steps and before
+  the tree check, and the tree check requires the four crawler files.
 
 **Mutation-verified:** deleting the `build:osm` call fails one test; pointing
 one app's `--base` at another's directory fails another.
