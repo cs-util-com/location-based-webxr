@@ -76,7 +76,10 @@ export interface ForestLayerStats {
   readonly pending: number;
   /** Generation times of the tiles the worker built, ms, newest last. */
   readonly generationMs: readonly number[];
-  /** When every tile within `nearM` of the first target was drawn, ms. */
+  /**
+   * When every tile within `nearM` of the first target was drawn, ms;
+   * undefined until then (a refusal or a pending tile is not a drawn one).
+   */
   readonly firstNearMs: number | undefined;
   /** The worker cache's bytes, as of the last reply. */
   readonly cacheBytes: number;
@@ -129,7 +132,14 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
 
   function publish(): void {
     const pending = wanted.filter((key) => notReady.has(key)).length;
-    const stale = wanted.some((key) => held.get(key)?.fresh === false);
+    // A stale tile whose re-ask failed or waits for data stays drawn as it
+    // is; only one still to be answered keeps the layer loading.
+    const stale = wanted.some(
+      (key) =>
+        held.get(key)?.fresh === false &&
+        !notReady.has(key) &&
+        !unwanted.has(key),
+    );
     const next: ForestLayerState = !active()
       ? "off"
       : inFlight.size > 0 || stale
@@ -142,7 +152,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     if (
       firstNearMs === undefined &&
       nearKeys !== undefined &&
-      nearKeys.every((k) => held.has(k) || notReady.has(k) || unwanted.has(k))
+      nearKeys.every((k) => held.has(k))
     ) {
       firstNearMs = now();
     }

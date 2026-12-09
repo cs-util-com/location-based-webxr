@@ -28,7 +28,8 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 - **Held tiles are dropped only 300 m past `farM`**, so camera jitter keeps them.
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
 - **`onState` fires only on a change**, and `onFailure` once per failed tile.
-- **`firstNearMs`** is the clock when every tile within `nearM` of the first target was drawn, pending or not wanted.
+- **`firstNearMs`** is the clock when every tile within `nearM` of the first target was drawn. A tile that is pending or not wanted does not count as drawn, so the boot's refusals (the worker has no window before its first update) do not stamp it; a near tile that is never drawn leaves it unmeasured.
+- **A failed re-ask after a terrain change** leaves the old tile drawn and does not keep the layer `loading`.
 
 ## Examples
 
@@ -62,6 +63,8 @@ layer.setTarget(cameraTarget);
 - `ready` is always reachable:
   - a tile over a never-loading cell counted as pending, and drawn later;
   - never asking for a tile outside the worker's window;
-  - a failed tile reported, with the state still settling.
+  - a failed tile reported, with the state still settling;
+  - settling when a tile's re-heighting after a terrain change fails.
+- The perf numbers: the first near tiles stamped only once they are drawn.
 
 The e2e in `playwright-tests/layers-and-ground.spec.js` ("the forests switch").

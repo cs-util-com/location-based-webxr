@@ -45,7 +45,7 @@ const WIDE = { south: 49.9, west: 7.9, north: 50.1, east: 8.1 };
 interface World {
   stamp: number;
   lift: number;
-  window: typeof WIDE;
+  window: typeof WIDE | undefined;
   missing: Set<string>;
 }
 
@@ -298,5 +298,56 @@ describe("forest layer: ready is always reachable", () => {
     await settle(t.layer);
     expect(t.onFailure).toHaveBeenCalledOnce();
     expect(t.pane.dataset["forests"]).toBe("ready");
+  });
+
+  // WHY: after a terrain change every held tile is stale until its
+  // re-heighted copy arrives. A re-ask that fails leaves the old tile drawn
+  // and must not count as stale for good, or `data-forests` stays loading
+  // and every wait on it (the switch, the e2e fixture) hangs.
+  it("settles when a tile's re-heighting after a terrain change fails", async () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const count = t.drawer.held.size;
+    t.client.forestTile.mockImplementationOnce(() =>
+      Promise.reject(new Error("bad height")),
+    );
+    t.world.stamp = 2;
+    t.layer.terrainChanged();
+    await settle(t.layer);
+    expect(t.onFailure).toHaveBeenCalledOnce();
+    expect(t.pane.dataset["forests"]).toBe("ready");
+    expect(t.drawer.held.size).toBe(count);
+  });
+});
+
+describe("forest layer: the perf numbers", () => {
+  // WHY: the perf log's "first near tiles" is the time until the trees
+  // around the first view are drawn. At boot the worker has no window yet
+  // and answers every tile outside-window; stamping then would log the
+  // round trip of a refusal instead of the time to the first trees.
+  it("stamps the first near tiles only once they are drawn", async () => {
+    let clock = 0;
+    const t = setup({ window: undefined });
+    const layer = createForestLayer({
+      client: t.client,
+      drawer: t.drawer,
+      pane: t.pane,
+      requestRender: t.requestRender,
+      farM: FAR_M,
+      nearM: 300,
+      now: () => clock,
+    });
+    clock = 5;
+    layer.setTarget(BASE);
+    await settle(layer);
+    expect(t.drawer.held.size).toBe(0);
+    expect(layer.stats().firstNearMs).toBeUndefined();
+    clock = 40;
+    t.world.window = WIDE;
+    layer.dataChanged();
+    await settle(layer);
+    expect(t.drawer.held.size).toBeGreaterThan(0);
+    expect(layer.stats().firstNearMs).toBe(40);
   });
 });
