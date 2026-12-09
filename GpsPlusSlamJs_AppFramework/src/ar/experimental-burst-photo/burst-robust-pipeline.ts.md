@@ -1,0 +1,81 @@
+# burst-robust-pipeline.ts (EXPERIMENTAL)
+
+## Purpose
+
+Part of the experimental burst photo merge: the 1x pipeline built to beat
+the best single frame on noise without blurring its edges. The drizzle
+pipeline (`burst-pipeline.ts`) stays for 2x super-resolution and as the
+earlier merge the lab can still select.
+
+## Public API
+
+- `mergeBurstRobust(frames, options)` returns
+  `{ image, reference, kept, sharpness, frames, quality, timingsMs }`.
+  - `frames`: `{ image, seed? }[]` (`BurstFrame`), one or three channels,
+    one size.
+  - Options:
+    - `keepFraction` (0, 1], default 1: the trimmed mean wants every frame.
+    - `registration`: `pose-seeded` (default), `image-only` or
+      `pose-only` (the pose seed, no image fit).
+    - `rule`: `trimmed` (default) or `mean`; `trimFraction` [0, 0.5),
+      default 0.25.
+    - `tileFlow` (default true), `tileSize` (at least 16, default 64).
+    - `sharpenAmount` (default 0.5, 0 for none), `sharpenSigma`
+      (default 1).
+    - `noiseGate` grey levels (default 1, 0 disables).
+    - `now`: the clock for the timings (default `performance.now`).
+  - Result `frames`: per kept frame its `refToFrame` homography, the rigid
+    `transform` read back from it, how it was placed (`reference`,
+    `image`, `seed` or `none`), the exposure `gain` and `offset`, and the
+    tiles of the flow measured.
+  - `quality`: `gate` (`merged` or `skipped`), `noiseSingle`,
+    `noiseMerged`, `noiseReduction` (single over merged: 2 means half the
+    noise), `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`
+    (merged over single minus 1: negative is sharper), `edgePairs`,
+    `sharpened`.
+  - `timingsMs`: select, gate, register, flow, merge, sharpen, report and
+    total.
+  - `RangeError` for no frames, frames of different size or channel
+    count, or an option out of range.
+
+## How it works
+
+1. Select: variance of the Laplacian per frame; the sharpest is the
+   reference.
+2. Gate: the reference's noise (`estimateNoiseSigma`). Below `noiseGate`
+   or with one frame kept, the result is the reference unchanged: a
+   frame that is already clean cannot gain from a merge, only lose edges
+   to misregistration. `kept` and `frames` then hold the reference only.
+3. Register: `fitHomography` on luma, seeded by the pose transform; gain
+   and offset come with it. A frame without an image fit keeps its pose
+   seed, and one with neither is left out.
+4. Flow: `estimateTileFlow` per image-placed frame against one shared
+   prepared reference.
+5. Merge: in bands of 32 rows every frame is warped with lanczos3 through
+   homography plus flow and the band merged by `mergeStack`; the
+   reference band is copied, not resampled.
+6. Sharpen: an unsharp mask, kept only when the sharpened noise on the
+   reference's flat blocks stays at or below the single frame's.
+7. Report: `compareQuality` of the result against the reference, both
+   measured on the reference's flat blocks and edge sites.
+
+## Invariants & assumptions
+
+- Pure and synchronous; on a phone it should run off the render loop.
+- The result has the reference frame's geometry at 1x.
+- Memory: the warped stack holds one band of every frame, not whole
+  frames.
+- Cost in Node for 8 frames of 768 x 768 RGB on a desktop under load
+  from other jobs: 6.2 to 6.6 s (register 2.1-2.4 s, flow 0.8 s, merge
+  2.8-2.9 s, sharpen 0.15 s, report 0.2 s, select and gate 0.2 s),
+  against 1.4 s for the drizzle merge of 4 kept frames in the same run.
+  Register and merge dominate; on a phone expect several times that.
+
+## Tests
+
+- `burst-robust-pipeline.test.ts` - on 8 frames of a synthetic disc
+  scene moved by small homographies: noise cut by more than 1.8 with the
+  edge width within 5 %, no ghost of a square moving through the burst,
+  the merge skipped below the noise gate, the sharpened merge narrower
+  than the single frame at no more noise (and a strong amount refused),
+  stage timings summing to the total, colour frames, and the error cases.

@@ -306,24 +306,44 @@ function convolve1d(
   dx: number,
   dy: number
 ): FloatImage {
-  const { width, height, channels, data } = img;
+  const { width, height, channels: c, data } = img;
   const r = (kernel.length - 1) / 2;
-  const out = createFloatImage(width, height, channels);
-  const tap = (x: number, y: number, ch: number, k: number) => {
-    const xi = Math.min(width - 1, Math.max(0, x + k * dx));
-    const yi = Math.min(height - 1, Math.max(0, y + k * dy));
-    return kernel[k + r]! * data[(yi * width + xi) * channels + ch]!;
-  };
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      for (let ch = 0; ch < channels; ch++) {
+  const out = createFloatImage(width, height, c);
+  // Line length, line count, element stride along a line, and between
+  // the starts of two lines.
+  const g =
+    dx === 1 && dy === 0
+      ? { len: width, lines: height, step: c, lineStep: width * c }
+      : { len: height, lines: width, step: width * c, lineStep: c };
+  // One line at a time, padded with its edge values: the same sums in the
+  // same order as clamping every tap, without a clamp per tap.
+  const buf = new Float64Array(g.len + 2 * r);
+  for (let line = 0; line < g.lines; line++) {
+    for (let ch = 0; ch < c; ch++) {
+      const base = line * g.lineStep + ch;
+      loadPaddedLine(buf, data, base, g.step, g.len, r);
+      for (let i = 0; i < g.len; i++) {
         let acc = 0;
-        for (let k = -r; k <= r; k++) acc += tap(x, y, ch, k);
-        out.data[(y * width + x) * channels + ch] = acc;
+        for (let k = 0; k < kernel.length; k++) acc += kernel[k]! * buf[i + k]!;
+        out.data[base + i * g.step] = acc;
       }
     }
   }
   return out;
+}
+
+/** Copy one line into `buf` from index `r`, then repeat its end values `r` times on each side. */
+function loadPaddedLine(
+  buf: Float64Array,
+  data: Float32Array,
+  base: number,
+  step: number,
+  len: number,
+  r: number
+): void {
+  for (let i = 0; i < len; i++) buf[i + r] = data[base + i * step]!;
+  buf.fill(buf[r]!, 0, r);
+  buf.fill(buf[r + len - 1]!, r + len);
 }
 
 /**
