@@ -31,8 +31,8 @@
   `forestRung(rung)` map the woods governor's rung to the forest renderer's
   setting, from `{ nearM: 400, farDensity: 1, share: 1 }` to
   `{ nearM: 250, farDensity: 0.25, share: 0.25 }` over four rungs, each
-  step cutting at least 45 % of the trees drawn in each ring, and never no
-  forest.
+  step cutting at least 45 % of the trees drawn in each ring for a wood
+  spread evenly around the eye, and never no forest.
 - **Buildings, roads and trees can draw a mix of their looks** (`three`):
   `buildingObjects` and `roadObjects` take `{ looks }`, a shared
   `LookMix` (`createLookMix`, `setTrimWeights`): a chunk's

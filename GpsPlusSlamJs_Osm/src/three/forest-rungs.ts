@@ -3,8 +3,9 @@
  * (`woods-governor.ts`) means for the forest renderer (`setRung`).
  *
  * WHY THESE FOUR. Every step cuts a comparable share of the trees each ring
- * draws, at least 45 %, so a phone bound by the stand-ins and one bound by
- * the near crowns both see each step buy time. A first step that shrank only
+ * draws, at least 45 % for a wood spread evenly around the eye (the trees
+ * of a ring in proportion to its area), so a phone bound by the stand-ins
+ * and one bound by the near crowns both see each step buy time. A first step that shrank only
  * the near ring would save nothing on a stand-in-bound phone (the trees it
  * moves out of the near ring become stand-ins), the worthwhile test would
  * rest the governor at full forests, and it would never try the lower rungs.
