@@ -45,6 +45,12 @@ import { TREE_PALETTE, type TreeKey } from "./trees.js";
 export const MAX_CITY_LOOKS = 4;
 
 /**
+ * The most tones in one forest tone list: the forest renderer holds each
+ * list in a 16-entry uniform array per look.
+ */
+export const FOREST_MAX_TONES = 16;
+
+/**
  * Every colour of a city. No field is optional: a scheme lists every colour,
  * so a missing entry is a validation error rather than a silent fallback to
  * the default (which would leave a scheme half switched). Write one by
@@ -94,7 +100,23 @@ export interface CityColourScheme
   readonly trees: ReadonlyMap<TreeKey, Rgb>;
   /** The land-use tint's class colours. */
   readonly landUse: ReadonlyMap<GroundClass, Rgb>;
+  /**
+   * Forest tile crowns (`three/forest-renderer.ts`), broadleaf: a tree takes
+   * the tone its colour seed picks, 1..`FOREST_MAX_TONES` tones. `buildCity`
+   * never reads it.
+   */
+  readonly forestBroadleafTones: readonly Rgb[];
+  /** Forest tile crowns, conifers: as `forestBroadleafTones`. */
+  readonly forestNeedleTones: readonly Rgb[];
 }
+
+/** The forest look's crown greens: varied broadleaf, darker conifers. */
+const FOREST_BROADLEAF_TONES: readonly Rgb[] = Object.freeze([
+  0x3f6b2a, 0x4a7530, 0x36602a, 0x557d33, 0x2f5a26, 0x5e8236,
+]);
+const FOREST_NEEDLE_TONES: readonly Rgb[] = Object.freeze([
+  0x24452a, 0x2a4d2d, 0x1f3f27, 0x30552f,
+]);
 
 /** Today's colours, built from the tables that own them. */
 export const DEFAULT_CITY_COLOUR_SCHEME: CityColourScheme = Object.freeze({
@@ -105,6 +127,8 @@ export const DEFAULT_CITY_COLOUR_SCHEME: CityColourScheme = Object.freeze({
   ground: DEFAULT_GROUND_RGB,
   trees: TREE_PALETTE,
   landUse: DEFAULT_LAND_USE_RGB,
+  forestBroadleafTones: FOREST_BROADLEAF_TONES,
+  forestNeedleTones: FOREST_NEEDLE_TONES,
 });
 
 /**
@@ -129,7 +153,10 @@ const LIST_FIELDS = [
   "pitchedRoofs",
   "flatRoofs",
   "towerWalls",
+  "forestBroadleafTones",
+  "forestNeedleTones",
 ] as const;
+const FOREST_FIELDS = ["forestBroadleafTones", "forestNeedleTones"] as const;
 const MAP_FIELDS = [
   "roads",
   "roadSurfaces",
@@ -155,7 +182,8 @@ function rgbText(value: unknown): string {
 /**
  * The scheme, checked: an object with every field of
  * `DEFAULT_CITY_COLOUR_SCHEME`, booleans as booleans, every colour an
- * integer in 0..0xffffff, every tone list non-empty, and every map a `Map`
+ * integer in 0..0xffffff, every tone list non-empty (a forest list at most
+ * `FOREST_MAX_TONES` long), and every map a `Map`
  * holding exactly the default's keys (a missing key is a colour the scheme
  * forgot; an extra one is a typo that would never be read). `towerFromM` is
  * a number above 0 (infinite allowed), `wallJitterL` a finite number in
@@ -182,9 +210,21 @@ export function validateCityColourScheme(scheme: unknown): CityColourScheme {
     }
   }
   for (const field of LIST_FIELDS) validateList(field, s[field]);
+  validateForestLists(s);
   for (const field of MAP_FIELDS) validateMap(field, s[field]);
   validateWallRules(s);
   return scheme as CityColourScheme;
+}
+
+/** Each forest tone list (already a valid list) within `FOREST_MAX_TONES`. */
+function validateForestLists(s: Record<string, unknown>): void {
+  for (const field of FOREST_FIELDS) {
+    if ((s[field] as unknown[]).length > FOREST_MAX_TONES) {
+      throw new RangeError(
+        `colour scheme ${field} holds at most ${FOREST_MAX_TONES} tones`,
+      );
+    }
+  }
 }
 
 /** `towerFromM`, `wallJitterL` and `materialWalls`, as documented above. */

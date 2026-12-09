@@ -24,6 +24,10 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
     `defaultRoad`, `markings` (zebra paint, raw like the roads).
   - `barriers` (per `BarrierKind`), `barrierMaterials`.
   - `trees` (per `TreeKey`), `landUse` (per `GroundClass`).
+  - `forestBroadleafTones`, `forestNeedleTones` - the forest tile crowns'
+    tones (`three/forest-renderer.ts` picks one per tree by its colour seed),
+    1..`FOREST_MAX_TONES` each; the default is the forest look's six
+    broadleaf and four darker conifer greens. `buildCity` never reads them.
   - It is the union of `PaletteColours`, `RoadColours` and `BarrierColours`,
     the parts each colour function reads, so a scheme can be passed straight
     to `seededBuildingColours`, `roadColour` and `barrierColour`.
@@ -33,7 +37,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   `DEFAULT_GROUND_RGB`, `DEFAULT_LAND_USE_RGB`), never a copy of them.
 - `validateCityColourScheme(unknown) -> CityColourScheme` - throws
   `RangeError` naming the first problem: not an object, a flag not boolean,
-  a colour that is not an integer in 0..0xffffff, an empty tone list, a map
+  a colour that is not an integer in 0..0xffffff, an empty tone list, a
+  forest tone list over `FOREST_MAX_TONES`, a map
   that is not a `Map`, a map missing one of the default's keys, or holding a
   key the default does not have, a `towerFromM` that is not a number above
   0 (infinite is allowed), a `wallJitterL` outside 0..`MAX_WALL_JITTER_L`
@@ -43,6 +48,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   such a key would never be read) or a value that is not a colour.
   Returns its argument unchanged.
 - `MAX_WALL_JITTER_L` (module-local) - 20, the largest `wallJitterL`.
+- `FOREST_MAX_TONES` - 16, the longest forest tone list (the renderer's
+  uniform array per look).
 
 ## Invariants & assumptions
 
@@ -83,14 +90,17 @@ const city = buildCity(features, ground, {
 
 - `colour-scheme.test.ts` - validation cases (the wall rules' fields too,
   and a scheme using them that passes), the buildCity boundary, the
-  linear-versus-raw rule for a scheme's colours, trees from a scheme, D7 for
+  linear-versus-raw rule for a scheme's colours, trees from a scheme, the
+  default forest tones and their cap, the colour tag rule for
   buildings and barriers, `roadsBySurface` at the Heidelberg fixture.
 - `colour-scheme.property.test.ts` - any well-shaped scheme validates (with
+  forest lists of 1-16 tones,
   arbitrary tower, material and jitter values); with tags painted over and
   the jitter off every building colour is a scheme tone; every road
   colour comes from the scheme.
 - `colour-identity.test.ts` - the default, absent or explicit, reproduces
-  the golden digests recorded before schemes at twelve sites.
+  the golden digests recorded before schemes at twelve sites, and a scheme
+  with other forest tones still does (a city build never reads them).
 
 ## `MAX_CITY_LOOKS`
 

@@ -556,6 +556,36 @@ describe("woods", () => {
     expect(tileOf([w, w]).words).toEqual(tileOf([w]).words);
   });
 
+  // WHY: neighbouring fetch cells can deliver one wood in two versions (an
+  // edit landed between the two fetches). The tile must not depend on which
+  // copy arrived first, or two workers cache different bytes under one key.
+  it("keeps the newest version of a repeated wood, in either order", () => {
+    const old: OsmFeature = {
+      ...wood(square(-100, -100, 100, 100)),
+      version: 3,
+    };
+    const edited: OsmFeature = {
+      ...old,
+      version: 4,
+      tags: { landuse: "forest", leaf_type: "needleleaved" },
+    };
+    const newest = tileOf([edited]).words;
+    expect(tileOf([old, edited]).words).toEqual(newest);
+    expect(tileOf([edited, old]).words).toEqual(newest);
+    expect(newest).not.toEqual(tileOf([old]).words);
+  });
+
+  // WHY: Overpass sends no version without `out meta`, so the usual tie
+  // must still be broken by content, not by arrival order.
+  it("breaks a version tie by content, in either order", () => {
+    const a = wood(square(-100, -100, 100, 100));
+    const b: OsmFeature = {
+      ...a,
+      tags: { landuse: "forest", leaf_type: "needleleaved" },
+    };
+    expect(tileOf([a, b]).words).toEqual(tileOf([b, a]).words);
+  });
+
   it("scales with the wood density option", () => {
     const counts = [30, 60, 120].map(
       (woodDensityPerHa) =>

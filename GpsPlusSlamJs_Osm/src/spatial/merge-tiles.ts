@@ -74,7 +74,9 @@ export interface MergedTiles {
  * overwhelming majority of cases (a newer fetch usually carries newer data) and
  * its one blind spot is a stale mirror serving old data under a new timestamp.
  * If `out meta geom` is ever cleared, add version as the primary key and demote
- * `fetchedAt` to the tie-break; the shape here does not need to change.
+ * `fetchedAt` to the tie-break; the shape here does not need to change. (The
+ * model already carries an optional `version`, which the forest tiles'
+ * de-duplication reads first; these `out geom` payloads carry none.)
  */
 export function mergeTiles(tiles: readonly OsmTileResult[]): MergedTiles {
   const features = new Map<OsmFeatureKey, OsmFeature>();

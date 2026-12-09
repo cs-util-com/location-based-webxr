@@ -54,3 +54,15 @@ export {
   lookDecodeTexture,
   setTrimWeights,
 } from "./look-colours.js";
+export type { ForestLook } from "./forest-geometry.js";
+export type {
+  ForestRenderer,
+  ForestRendererOptions,
+  ForestRendererStats,
+  ForestRung,
+} from "./forest-renderer.js";
+export {
+  createForestRenderer,
+  FOREST_FAR_M,
+  FOREST_NEAR_M,
+} from "./forest-renderer.js";

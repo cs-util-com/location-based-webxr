@@ -86,6 +86,21 @@ describe("happy path", () => {
     ]);
   });
 
+  // WHY: a payload fetched with `out meta` carries each element's edit
+  // version; a consumer that must pick between two copies of one element
+  // (forest tiles) keeps the newest, so the version has to survive parsing,
+  // and an element without one must not grow the field.
+  it("keeps an element's version when the payload has one, and only then", () => {
+    const result = parseOverpassJson(
+      wrap([{ ...NODE, version: 7 }, WAY, { ...WAY, id: 4, version: "x" }]),
+    );
+    expect(result.features).toHaveLength(3);
+    const [node, way, bad] = result.features;
+    expect(node?.version).toBe(7);
+    expect(way !== undefined && "version" in way).toBe(false);
+    expect(bad !== undefined && "version" in bad).toBe(false);
+  });
+
   it("surfaces the copyright string and the planet timestamp for attribution/provenance", () => {
     const result = parseOverpassJson(wrap([NODE]));
     expect(result.copyright).toContain("openstreetmap.org");

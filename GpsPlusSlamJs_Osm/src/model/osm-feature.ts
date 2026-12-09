@@ -34,6 +34,11 @@ export type OsmElementType = "node" | "way" | "relation";
 export interface OsmNode {
   readonly type: "node";
   readonly id: number;
+  /**
+   * The element's edit version, present only when the payload carries one
+   * (Overpass `out meta`); `out geom` alone sends none.
+   */
+  readonly version?: number;
   readonly position: LatLng;
   readonly tags: OsmTags;
 }
@@ -41,6 +46,11 @@ export interface OsmNode {
 export interface OsmWay {
   readonly type: "way";
   readonly id: number;
+  /**
+   * The element's edit version, present only when the payload carries one
+   * (Overpass `out meta`); `out geom` alone sends none.
+   */
+  readonly version?: number;
   /**
    * Inline geometry from Overpass `out geom`. Never node references — resolving
    * those client-side is the fragile step the C# reference's `.ToComplete()`
@@ -65,6 +75,11 @@ export interface OsmRelationMember {
 export interface OsmRelation {
   readonly type: "relation";
   readonly id: number;
+  /**
+   * The element's edit version, present only when the payload carries one
+   * (Overpass `out meta`); `out geom` alone sends none.
+   */
+  readonly version?: number;
   readonly members: readonly OsmRelationMember[];
   readonly tags: OsmTags;
 }

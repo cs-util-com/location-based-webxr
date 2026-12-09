@@ -14,6 +14,9 @@ feature model. This is the package's outermost trust boundary.
   - `osmBaseTimestamp` — `osm3s.timestamp_osm_base`, i.e. how fresh the
     underlying planet data is.
 - `SkippedElement`, `ParseResult`.
+- Each feature keeps the element's `version` when the payload has one
+  (`out meta`) and it is a whole number of at least 1; otherwise the field is
+  left out.
 
 ## Invariants & assumptions
 
@@ -62,7 +65,7 @@ if (skipped.length > 0) {
   provenance fields); six malformed payload shapes; eight malformed element
   shapes; the "good elements either side of a bad one survive" case; clipped
   geometry with `null` entries both above and below the 2-position floor; tag
-  coercion; and relation-member handling.
+  coercion; relation-member handling; and the version kept only when valid.
 
 ## Performance
 

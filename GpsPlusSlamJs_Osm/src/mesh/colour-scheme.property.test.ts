@@ -33,6 +33,8 @@ const scheme: fc.Arbitrary<CityColourScheme> = fc
     pitchedRoofs: fc.array(rgb, { minLength: 1, maxLength: 8 }),
     flatRoofs: fc.array(rgb, { minLength: 1, maxLength: 8 }),
     towerWalls: fc.array(rgb, { minLength: 1, maxLength: 8 }),
+    forestBroadleafTones: fc.array(rgb, { minLength: 1, maxLength: 16 }),
+    forestNeedleTones: fc.array(rgb, { minLength: 1, maxLength: 16 }),
     towerFromM: fc.oneof(
       fc.double({ min: 0.1, max: 1000, noNaN: true }),
       fc.constant(Number.POSITIVE_INFINITY),

@@ -364,4 +364,47 @@ describe("forest tile bounds", () => {
       { numRuns: 15 },
     );
   });
+
+  // Two copies of one element that differ (an edit between two fetches)
+  // must resolve to the same copy whatever the order, also among three
+  // copies at mixed versions: the pick has to be a total order.
+  it("gives identical bytes whatever order edited copies of one element arrive in", () => {
+    const versionArb = fc.oneof(
+      fc.constant(undefined),
+      fc.integer({ min: 1, max: 3 }),
+    );
+    fc.assert(
+      fc.property(
+        placeArb,
+        spikesArb,
+        fc.tuple(versionArb, versionArb, versionArb),
+        fc.integer({ min: 0, max: 1000 }),
+        (centre, spikes, versions, seed) => {
+          const features = sceneAround(centre, spikes, "mixed");
+          const wood = features[0]!;
+          const copies = [
+            { ...wood, tags: { ...wood.tags, leaf_type: "needleleaved" } },
+            { ...wood, tags: { ...wood.tags, leaf_type: "broadleaved" } },
+            wood,
+          ].map((f, k) =>
+            versions[k] === undefined ? f : { ...f, version: versions[k] },
+          );
+          const all = [...features.slice(1), ...copies];
+          const order = (s: number) =>
+            all
+              .map((f, k) => ({ f, s: (k * 7919 + s * 104729) % 1009 }))
+              .sort((a, b) => a.s - b.s)
+              .map(({ f }) => f);
+          const key = forestTileKey(centre.lat, centre.lng);
+          const a = tileOf(key, all);
+          const b = tileOf(key, order(seed));
+          const c = tileOf(key, [...all].reverse());
+          expect(b.words).toEqual(a.words);
+          expect(c.words).toEqual(a.words);
+          expect(c.counts).toEqual(a.counts);
+        },
+      ),
+      { numRuns: 15 },
+    );
+  });
 });
