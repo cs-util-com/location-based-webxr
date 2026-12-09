@@ -14,7 +14,7 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
 - `describeWoodsReadout({ averageMs, p95Ms, rung, setting, mode, inventedTrees, drawCost })`: one line, e.g. `frame 61.2 ms · p95 88.0 ms · forests rung 1 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri`; `-` for an unmeasured time, the cost dropped while unmeasured (`describeDrawCost`).
 - `woodsShare(setting)`: the old invented woods' share at a rung's setting, `farDensity x share` (1, 0.5, 0.25, 0.0625 over the four rungs), until the forests replace those woods.
 - `createWoodsMeter(auto, recorder?)`: what `building-view.ts` holds. The optional `recorder` (`perf-log.ts`, only with `?perf=1`) receives every frame and every rung change with its setting and the governor's mode and average just after it.
-  - `frame(atMs, chained)`: feeds the library's `createWoodsGovernor` (4 rungs) and the window; returns the rung when the governor just moved it, otherwise undefined.
+  - `frame(atMs, chained)`: feeds the library's `createWoodsGovernor`, on a ladder as long as `FOREST_RUNGS`, and the window; returns the rung when the governor just moved it, otherwise undefined.
   - `rung()`, `setting()`: the current rung and what it draws.
   - `woodsShare()`: the old woods' share at the current rung.
   - `describe(inventedTrees, drawCost)`: the readout line.

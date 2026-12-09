@@ -4,7 +4,12 @@ import {
   sortedPercentile as percentile,
   summarizeFrames,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
-import { createWoodsGovernor, forestRung, WOODS_GOVERNOR } from "osm-h3/three";
+import {
+  createWoodsGovernor,
+  FOREST_RUNGS,
+  forestRung,
+  WOODS_GOVERNOR,
+} from "osm-h3/three";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -90,7 +95,10 @@ function replay(json: ReplayJson): unknown[] {
     ...json.timeline.bursts.map((burst) => [burst.atMs, false] as const),
     ...json.timeline.intervals.map(([atMs]) => [atMs, true] as const),
   ].sort((a, b) => a[0] - b[0]);
-  const governor = createWoodsGovernor({ auto: json.settings.governorOn });
+  const governor = createWoodsGovernor({
+    auto: json.settings.governorOn,
+    rungs: FOREST_RUNGS.length,
+  });
   let rung = governor.state().rung;
   const changes: unknown[] = [];
   for (const [atMs, chained] of frames) {

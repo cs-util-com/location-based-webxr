@@ -27,6 +27,7 @@
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
 import {
   createWoodsGovernor,
+  FOREST_RUNGS,
   forestRung,
   type ForestRung,
   type TreeForm,
@@ -164,7 +165,9 @@ export function createWoodsMeter(
   auto: boolean,
   recorder?: PerfRecorder,
 ): WoodsMeter {
-  const governor = createWoodsGovernor({ auto });
+  // The ladder is the forests': its length comes from them, so every rung
+  // the governor returns has a setting.
+  const governor = createWoodsGovernor({ auto, rungs: FOREST_RUNGS.length });
   const intervals = createFrameWindow();
   let lastMs: number | undefined;
   let rung = governor.state().rung;
