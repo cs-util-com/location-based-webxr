@@ -33,6 +33,9 @@ function treesDrawn(rung: Rung): { near: number; standIns: number } {
 }
 
 describe("FOREST_RUNGS", () => {
+  // The four settings are the swept ladder: the governor's sweeps and the
+  // cuts per ring below rest on these exact values, so a changed value must
+  // fail here and send its author to re-run them.
   it("is the ladder from full forests to the fewest", () => {
     expect(FOREST_RUNGS).toEqual([
       { nearM: 400, farDensity: 1, share: 1 },
@@ -92,6 +95,8 @@ describe("FOREST_RUNGS", () => {
 });
 
 describe("forestRung", () => {
+  // The view applies what `forestRung` returns; rung 0 must be the full
+  // forests themselves, and the last rung the fewest, not a copy or a guess.
   it("gives the setting of a rung", () => {
     expect(forestRung(0)).toBe(FOREST_RUNGS[0]);
     expect(forestRung(3)).toEqual({
@@ -101,6 +106,8 @@ describe("forestRung", () => {
     });
   });
 
+  // `forestRung` runs inside the meter's frame on the render path: an index
+  // off the ladder must fail loudly, not hand `undefined` on as a setting.
   it("throws RangeError for a rung off the ladder", () => {
     for (const rung of [-1, 4, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => forestRung(rung)).toThrow(RangeError);

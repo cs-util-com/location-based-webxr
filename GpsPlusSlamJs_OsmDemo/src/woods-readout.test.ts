@@ -67,6 +67,8 @@ describe("createFrameWindow", () => {
 });
 
 describe("describeWoodsReadout", () => {
+  // The line is what a tester reads on the phone: it must name the rung and
+  // its setting, not only a number, so the reading needs no lookup table.
   it("says the frame time, the rung, its mode and setting, the invented trees and the cost", () => {
     expect(
       describeWoodsReadout({

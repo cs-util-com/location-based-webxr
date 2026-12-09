@@ -591,6 +591,9 @@ describe("reportJson", () => {
     );
   });
 
+  // A tester reads the summary and a script reads the JSON: both must say
+  // which rung the governor chose and what it draws, or a phone's log cannot
+  // tell a thinned forest from a full one.
   it("names the rung, its mode and setting in the summary and the JSON", () => {
     const report = buildPerfReport(input());
     expect(report).toContain(
