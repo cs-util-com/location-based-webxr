@@ -26,17 +26,28 @@ import { selectRevisitCorrection } from './revisit-correction-registry';
 /** A worker stand-in: keeps what is posted, plays back what the worker would send. */
 function fakeWorker() {
   const posted: { type: string; [k: string]: unknown }[] = [];
+  // The transfer list of each post, by the same index as `posted`.
+  const transfers: (Transferable[] | undefined)[] = [];
   const worker: RevisitWorkerLike & {
     posted: typeof posted;
+    transfers: typeof transfers;
+    throwOnReset: boolean;
     terminated: boolean;
     emit(data: unknown): void;
   } = {
     posted,
+    transfers,
+    throwOnReset: false,
     terminated: false,
     onmessage: null,
     onerror: null,
-    postMessage(message) {
+    postMessage(message, transfer?: Transferable[]) {
       posted.push(message as (typeof posted)[number]);
+      transfers.push(transfer);
+      const type = (message as { type?: unknown }).type;
+      if (worker.throwOnReset && type === 'reset') {
+        throw new Error('worker gone');
+      }
     },
     terminate() {
       worker.terminated = true;
@@ -46,6 +57,20 @@ function fakeWorker() {
     },
   };
   return worker;
+}
+
+/** The `revisit-reset` notes dispatched into `store` from now on. */
+function resetNotesOf(store: ReturnType<typeof newStore>) {
+  const notes: { atMs: number; detail: Record<string, unknown> }[] = [];
+  const dispatch = store.dispatch;
+  store.dispatch = ((a: UnknownAction) => {
+    const p = (a as { payload?: { kind?: string } }).payload;
+    if (a.type === 'diagnostics/note' && p?.kind === 'revisit-reset') {
+      notes.push(p as (typeof notes)[number]);
+    }
+    return dispatch(a);
+  }) as typeof store.dispatch;
+  return notes;
 }
 
 /** The log lines without the stats line `logText` appends. */
@@ -218,8 +243,13 @@ describe('createRevisitCorrectionFeed', () => {
   it('resets on a store swap and dispatches into the new store only', () => {
     const { worker, store, feed } = setup();
     const next = newStore();
+    const oldNotes = resetNotesOf(store);
+    const newNotes = resetNotesOf(next);
     feed.attach(next);
     expect(resets(worker).map((m) => m.reason)).toEqual(['new recording']);
+    // The reset note belongs to the recording the reset starts.
+    expect(newNotes.map((n) => n.detail.reason)).toEqual(['new recording']);
+    expect(oldNotes).toEqual([]);
     const fresh = correctionOf(
       [
         [60_000, 0, 0, 0, 0],
@@ -300,7 +330,7 @@ describe('createRevisitCorrectionFeed', () => {
   // Why: the capture must cross with its raw pose and projection, on the
   // capture clock; a malformed one is skipped, never thrown into the app.
   it('posts a capture with its pose, projection and depth', () => {
-    const { worker, feed } = setup();
+    const { worker, feed, store } = setup();
     const depth = {
       cameraPosition: [1, 1.5, -2],
       cameraRotation: [0, 0, 0, 1],
@@ -318,6 +348,14 @@ describe('createRevisitCorrectionFeed', () => {
     expect(frame.t).toBe(40_000);
     expect(frame.position).toEqual([1, 1.5, -2]);
     expect(Array.from(frame.depth!.points)).toEqual([0.5, 0.5, 2]);
+    // The depth buffer is handed over, not copied; a reset carries nothing
+    // to hand over.
+    const at = worker.posted.findIndex((m) => m.type === 'frame');
+    expect(worker.transfers[at]).toEqual([frame.depth!.points.buffer]);
+    store.dispatch(originReset(null));
+    const resetAt = worker.posted.findIndex((m) => m.type === 'reset');
+    expect(resetAt).toBeGreaterThanOrEqual(0);
+    expect(worker.transfers[resetAt]).toBeUndefined();
     expect(feed.offerCapture(capture(45_000), { projection: [1, 2, 3] })).toBe(
       false
     );
@@ -472,9 +510,9 @@ describe('createRevisitCorrectionFeed', () => {
     expect(JSON.parse(JSON.stringify(payload))).toEqual(payload);
   });
 
-  // Why: a field recording showed its worker resets only in the final
-  // stats, so an analysis could not tell which checks came before and after
-  // each one. Every reset the client counts, the app's and the client's own
+  // Why: an analysis of a recording must tell which checks came before
+  // and after each worker reset, and the final stats give only their
+  // count. Every reset the client counts, the app's and the client's own
   // (a pose jump), must reach the recording as a note at its time, one per
   // counted reset.
   it('records one reset note per reset the client counts, at its time', () => {
@@ -510,6 +548,27 @@ describe('createRevisitCorrectionFeed', () => {
       },
     ]);
     expect(resetNotes).toHaveLength(feed.statsDetail()!.workerResets as number);
+  });
+
+  // Why: the client counts a reset before it posts it, so a post that
+  // throws (a worker gone) still leaves a counted reset; the notes must
+  // follow the count, or their number no longer matches the stats.
+  it('records the reset note even when posting the reset throws', () => {
+    const { worker, store, feed, setClock } = setup();
+    const notes = resetNotesOf(store);
+    worker.throwOnReset = true;
+    setClock(61_000);
+    try {
+      store.dispatch(originReset(null));
+    } catch {
+      // Whether the throw reaches the dispatcher is the client's business.
+    }
+    expect(notes).toEqual([
+      expect.objectContaining({
+        detail: { t: 61_000, reason: 'odometry frame moved', resets: 1 },
+      }),
+    ]);
+    expect(notes).toHaveLength(feed.statsDetail()!.workerResets as number);
   });
 
   // Why: posted, throttled and skipped captures are what tell a dead

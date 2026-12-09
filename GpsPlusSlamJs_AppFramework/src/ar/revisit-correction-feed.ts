@@ -295,14 +295,20 @@ function observingResets(
       worker.onerror = handler;
     },
     postMessage(message, transfer) {
-      if (transfer === undefined) worker.postMessage(message);
-      else worker.postMessage(message, transfer);
       const m = message as { type?: unknown; reason?: unknown; t?: unknown };
-      if (m?.type !== 'reset') return;
-      onReset(
-        typeof m.reason === 'string' ? m.reason : 'no reason',
-        Number(m.t)
-      );
+      try {
+        if (transfer === undefined) worker.postMessage(message);
+        else worker.postMessage(message, transfer);
+      } finally {
+        // The client counted the reset before posting it: the note follows
+        // that count even when the post throws.
+        if (m?.type === 'reset') {
+          onReset(
+            typeof m.reason === 'string' ? m.reason : 'no reason',
+            Number(m.t)
+          );
+        }
+      }
     },
     terminate: () => worker.terminate(),
   };
@@ -567,7 +573,7 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   function onReset(reason: string, t: number): void {
     resetsCounted++;
     recordNote(REVISIT_RESET_NOTE_KIND, {
-      t: Number.isFinite(t) ? t : null,
+      t,
       reason,
       resets: resetsCounted,
     });
