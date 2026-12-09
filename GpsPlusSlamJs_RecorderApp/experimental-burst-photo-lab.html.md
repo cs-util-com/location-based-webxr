@@ -56,8 +56,8 @@ It is **linked from nothing** and is reached by typing its URL.
      the tile flow;
    - spread of the registered sub-pixel shifts in x and y (near zero means
      the 2x merge cannot recover detail; `n/a` below two placed frames);
-   - the noise line, `noise: single S grey levels, merge M (reduction
-Rx)`:
+   - the noise line,
+     `noise: single S grey levels, merge M (reduction Rx)`:
      - S is the single frame's noise: the standard deviation of luma
        (0-255) left after fitting a plane to each 16 x 16 block, the
        median over the flattest quarter of the blocks;
@@ -68,8 +68,8 @@ Rx)`:
        processed, correlated noise gives less;
      - a scene with no plain area has no flat block, so texture counts as
        noise and R reads close to 1: include some plain surface;
-   - the edge line, `10-90 % edge width: single A px, merge B px (+C %,
-N edges)`:
+   - the edge line,
+     `10-90 % edge width: single A px, merge B px (+C %, N edges)`:
      - A is the median distance in px over which an edge of the single
        frame rises from 10 % to 90 % of its step, from a step model fitted
        across the strongest edges (5 parallel lines each);

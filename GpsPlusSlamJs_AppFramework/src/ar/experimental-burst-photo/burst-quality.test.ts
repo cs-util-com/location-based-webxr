@@ -170,10 +170,14 @@ describe('the quality inputs', () => {
     const img = createFloatImage(size, size);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        img.data[y * size + x] = x < 10 ? 50 : 150;
+        // An edge near the border above, and one in the middle below so
+        // the test cannot pass by finding no site at all.
+        const step = y < 32 ? 10 : 32;
+        img.data[y * size + x] = x < step ? 50 : 150;
       }
     }
     const sites = findEdgeSites(img);
+    expect(sites.length).toBeGreaterThan(0);
     for (const s of sites) {
       expect(s.x).toBeGreaterThanOrEqual(11);
       expect(s.y).toBeGreaterThanOrEqual(11);
