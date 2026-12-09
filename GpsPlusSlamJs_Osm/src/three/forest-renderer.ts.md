@@ -59,6 +59,8 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 - **Shadows.**
   - The near crowns are Lambert: they receive the scene's shadows through three's lighting, so under the two-map shadow they take the near map inside its square and the far map outside it.
   - The stand-ins shade the sun (directional light 0) by the far map only (directional shadow 1), behind `FOREST_FAR_SHADOW && USE_SHADOWMAP && NUM_DIR_LIGHT_SHADOWS >= 2`.
+  - The far map is read with the sun's shadow intensity (directional shadow 0), as the framework's two-map chunk does for the near crowns, so a low sun weakens both rings alike.
+  - The stand-in vertex shader declares its quad's facing normal as `transformedNormal` before `shadowmap_vertex`, which older three (the 0.170 peer floor) reads with no `HAS_NORMAL` guard.
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
   - No forest object casts a shadow.
 - **The fit with the two-map shadow**, recorded:
@@ -107,6 +109,6 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - the shared palette mix;
 - `dispose` freeing only its own buffers, with the shared attributes removed first;
 - the near patch strings, its one cache key, the per-tile placement, and the error for a missing include;
-- the stand-ins' far-map lookup and its shadowless twin under another cache key.
+- the stand-ins' far-map lookup with the sun's intensity, the declared normal before the shadow include, and the shadowless twin under another cache key.
 
 `forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte.

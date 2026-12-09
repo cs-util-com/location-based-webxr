@@ -660,6 +660,17 @@ describe("programs", () => {
     const a = meshes(shadowed, "stand-in")[0]!.material as THREE.ShaderMaterial;
     const b = meshes(plain, "stand-in")[0]!.material as THREE.ShaderMaterial;
     expect(a.fragmentShader).toContain("getShadow( directionalShadowMap[ 1 ]");
+    // The far map is read with the sun's intensity, as the near crowns'
+    // two-map chunk does, so a low sun weakens both rings alike.
+    expect(a.fragmentShader).toContain(
+      "directionalLightShadows[ 0 ].shadowIntensity",
+    );
+    expect(a.fragmentShader).not.toContain("forestFar.shadowIntensity");
+    // Older three reads `transformedNormal` in `shadowmap_vertex` with no
+    // guard; the quad declares its own facing normal before the include.
+    expect(a.vertexShader).toMatch(
+      /vec3 transformedNormal = vForestF;\s*#include <shadowmap_vertex>/,
+    );
     expect(a.fragmentShader).toContain(
       "#if defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2",
     );

@@ -745,6 +745,7 @@ void main() {
   vForestR = normalize((viewMatrix * vec4(r, 0.0)).xyz);
   vForestU = normalize((viewMatrix * vec4(u, 0.0)).xyz);
   vForestF = normalize((viewMatrix * vec4(f, 0.0)).xyz);
+  vec3 transformedNormal = vForestF;
   #include <shadowmap_vertex>
   #include <fog_vertex>
 }
@@ -782,7 +783,7 @@ void main() {
   float farShadow = 1.0;
 #if defined( FOREST_FAR_SHADOW ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS >= 2
   DirectionalLightShadow forestFar = directionalLightShadows[ 1 ];
-  farShadow = receiveShadow ? getShadow( directionalShadowMap[ 1 ], forestFar.shadowMapSize, forestFar.shadowIntensity, forestFar.shadowBias, forestFar.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
+  farShadow = receiveShadow ? getShadow( directionalShadowMap[ 1 ], forestFar.shadowMapSize, directionalLightShadows[ 0 ].shadowIntensity, forestFar.shadowBias, forestFar.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
 #endif
   vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
 #if NUM_HEMI_LIGHTS > 0
