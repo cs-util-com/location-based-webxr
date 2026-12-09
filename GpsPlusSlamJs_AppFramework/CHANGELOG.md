@@ -213,7 +213,9 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   parent target's `isMature()` feeds it, so one far-off first fix with the
   device standing still no longer ends the follow phase. On a walk whose first
   fix was far off, maturity now comes later (once the device itself has
-  walked the 40 m floor). Called without `odometry`, `update` is unchanged.
+  walked the 40 m floor), and a walk whose frame moves come more often than
+  every 40 m of walking never matures. Called without `odometry`, `update`
+  is unchanged.
 
 - **Needs `gps-plus-slam-js` 1.29.0 or later**: the dependency range is
   raised to `^1.29.0`. The library's 1.27.0 ships

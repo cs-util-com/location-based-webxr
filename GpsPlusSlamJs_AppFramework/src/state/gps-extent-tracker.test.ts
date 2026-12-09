@@ -177,6 +177,47 @@ describe('createGpsExtentTracker', () => {
     );
   });
 
+  // Why this test matters: a new list (a store swap, a tracking restart
+  // that clears the fixes) is a new session; the odometry extent of the
+  // frames before it, kept across a frame move, must not carry into it,
+  // or the new session would start as walked as the old one ended.
+  it('drops the earlier frames odometry extent on a new list', () => {
+    const tracker = createGpsExtentTracker();
+    const old = [fix(0, 0), fix(40, 0)];
+    tracker.update(
+      old,
+      [
+        [0, 0, 0],
+        [30, 0, 0],
+      ],
+      0
+    );
+    // A frame move keeps the 30 m of the frame before it.
+    expect(
+      tracker.update(
+        [...old, fix(45, 0)],
+        [
+          [0, 0, 0],
+          [30, 0, 0],
+          [90, 0, 0],
+        ],
+        1
+      )
+    ).toBeCloseTo(30, 9);
+    // A shorter list, after the move: a new session that walked 5 m.
+    const fresh = [fix(0, 0), fix(60, 0)];
+    expect(
+      tracker.update(
+        fresh,
+        [
+          [0, 0, 0],
+          [5, 0, 0],
+        ],
+        1
+      )
+    ).toBeCloseTo(5, 9);
+  });
+
   // Why this test matters: the Tour Viewer folds the extent on every store
   // change (the authoring settle's maturity, D33), and a GPS list is
   // external data: a fix without coordinates (an older stored shape, a

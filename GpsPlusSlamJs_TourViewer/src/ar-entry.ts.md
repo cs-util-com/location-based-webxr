@@ -278,6 +278,8 @@ started while its file was still being read says it is not finished.
 pins the withheld button and hint (and its `data-start` mark), the tap
 that asks for nothing, the
 button while the manifest is pending, during a session and for a creator.
+`ar-entry.test.ts` also reads the GPS line's extent bounded by the device's
+own movement, as the code mint reads it.
 `ar-entry.test.ts` drives the real `wireArEntry` through "Enter AR" and the
 session-end callback it hands the AR controller: the QR controller is
 disposed and the fused pose source dropped (QR near-frontal pose plan §64

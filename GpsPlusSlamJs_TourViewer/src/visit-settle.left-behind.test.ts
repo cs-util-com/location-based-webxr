@@ -285,9 +285,12 @@ interface NoteAfterSpec {
 interface FixSnapshot {
   readonly tS: number;
   readonly alignment: number[] | null;
-  /** The session's GPS extent as the shipped `createGpsExtentTracker`
-   *  reads it from the store (what D28's maturity floor reads). */
+  /** The session's GPS extent as `createGpsExtentTracker` reads it from
+   *  the store's GPS list alone; the sweeps' floors and bins read this. */
   readonly extentM: number;
+  /** The extent the page feeds the settle: the same tracker's
+   *  `updateFromState`, bounded by the device's own odometry extent. */
+  readonly deviceExtentM: number;
   /** How far the author has walked, as the shipped
    *  `createWalkedDistanceTracker` reads it from the store. */
   readonly walkedM: number;
@@ -530,6 +533,7 @@ function runVisit(spec: VisitSpec): Visit {
     ? Array.from({ length: count }, () => [0, 0])
     : gaussMarkovGpsErrors(stream(spec.seed, 2), count, ACCURACY_M);
   const extent = createGpsExtentTracker();
+  const deviceExtent = createGpsExtentTracker();
   const walked = createWalkedDistanceTracker();
   const fixes: FixSnapshot[] = [];
   let zero: LatLong | null = null;
@@ -563,6 +567,7 @@ function runVisit(spec: VisitSpec): Visit {
       tS: i,
       alignment: a === null ? null : Array.from(a),
       extentM: extent.update(selectGpsPositions(store.getState())),
+      deviceExtentM: deviceExtent.updateFromState(store.getState()),
       walkedM: walked.update({
         gpsPositions: selectGpsPositions(store.getState()),
         odometryPositions: selectOdometryPositions(store.getState()),
@@ -895,7 +900,7 @@ function settleAsShipped(
     tracker.noteAlignment({
       alignmentMatrix: fix.alignment,
       zero: visit.zero,
-      gpsExtentM: fix.extentM,
+      gpsExtentM: fix.deviceExtentM,
       walkedM: fix.walkedM,
       // As the page passes it: the mint gate's view travels with a pick.
       alignmentInfo: INFO,
@@ -924,7 +929,7 @@ function settleAsShipped(
       : {}),
     picks: tracker.picks(),
     alignmentInfo: INFO,
-    alignmentGpsExtentM: visit.fixes.at(-1)?.extentM,
+    alignmentGpsExtentM: visit.fixes.at(-1)?.deviceExtentM,
     gpsAccuracyM: ACCURACY_M,
     nowIso: NOW_ISO,
   });
@@ -1652,7 +1657,7 @@ function measureRelation(
   const code = codeSeenAt(visit, 2);
   const pinLocal = odomNueAt(visit, visit.pinWorld, visit.placedS);
   const lastBefore = [...visit.fixes].reverse().find((f) => f.tS <= measureS);
-  if ((lastBefore?.extentM ?? 0) >= MATURE_GPS_EXTENT_M) {
+  if ((lastBefore?.deviceExtentM ?? 0) >= MATURE_GPS_EXTENT_M) {
     matureAtMeasure.count += 1;
   }
   const record = (

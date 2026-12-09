@@ -105,7 +105,6 @@ import {
   createSlamAppStore,
   recordGpsEvent,
   selectAlignmentMatrix,
-  selectGpsPositions,
   setZeroPos,
 } from "gps-plus-slam-app-framework/state";
 import { MATURE_GPS_EXTENT_M } from "gps-plus-slam-app-framework/state/alignment-maturity";
@@ -210,7 +209,9 @@ interface Note {
 interface Fix {
   readonly tS: number;
   readonly alignment: number[] | null;
-  readonly extentM: number;
+  /** The session's GPS extent as the page feeds the picks: bounded by
+   *  the device's own odometry extent (`updateFromState`). */
+  readonly deviceExtentM: number;
 }
 
 interface TwoCodeVisit {
@@ -373,7 +374,7 @@ function runVisit(spec: TwoCodeSpec): TwoCodeVisit {
   const errors: NE[] = exact
     ? Array.from({ length: count }, () => [0, 0])
     : gaussMarkovGpsErrors(stream(spec.seed, 2), count, spec.accuracyM);
-  const extent = createGpsExtentTracker();
+  const deviceExtent = createGpsExtentTracker();
   const fixes: Fix[] = [];
   let zero: LatLong | null = null;
   errors.forEach((err, i) => {
@@ -405,7 +406,7 @@ function runVisit(spec: TwoCodeSpec): TwoCodeVisit {
     fixes.push({
       tS: i,
       alignment: a === null ? null : Array.from(a),
-      extentM: extent.update(selectGpsPositions(store.getState())),
+      deviceExtentM: deviceExtent.updateFromState(store.getState()),
     });
   });
   if (zero === null) throw new Error("a visit needs at least one fix");
@@ -535,7 +536,9 @@ function ownPick(visit: TwoCodeVisit, tS: number): number[] {
   const from = Math.floor(tS);
   const found = visit.fixes.find(
     (f) =>
-      f.tS >= from && f.alignment !== null && f.extentM >= MATURE_GPS_EXTENT_M,
+      f.tS >= from &&
+      f.alignment !== null &&
+      f.deviceExtentM >= MATURE_GPS_EXTENT_M,
   );
   return found?.alignment ?? endAlignment(visit);
 }

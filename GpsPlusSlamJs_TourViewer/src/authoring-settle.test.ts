@@ -1212,7 +1212,8 @@ describe(
       // A GPS extent of 59 m, and an odometry that stands still at A, then
       // walks 20 m before B (under the maturity floor, which the device's
       // own extent bounds; the tie does not depend on it): each note is
-      // tied to the code it was placed beside (D2).
+      // tied to the code it was placed beside, since a note placed by a
+      // code must stay by that code however the alignment moves.
       const fixes = Array.from({ length: 60 }, (_, i) => ({
         id: `fix-${String(i)}`,
         timestamp: 1_000 + i * 1000,
@@ -1319,7 +1320,8 @@ describe(
       // A GPS extent of 59 m, and an odometry that stands still at A, then
       // walks 20 m before B (under the maturity floor, which the device's
       // own extent bounds; the tie does not depend on it): each note is
-      // tied to the code it was placed beside (D2).
+      // tied to the code it was placed beside, since a note placed by a
+      // code must stay by that code however the alignment moves.
       const fixes = Array.from({ length: 60 }, (_, i) => ({
         id: `fix-${String(i)}`,
         timestamp: 1_000 + i * 1000,
@@ -5229,6 +5231,85 @@ describe(
       expect(settled.objects.find((o) => o.id === pin.id)?.basis).toBe(
         "code-corrected",
       );
+    });
+  },
+);
+
+describe(
+  "a mature per-moment pick with the nearest-code tie",
+  { timeout: SLOW_MS },
+  () => {
+    /**
+     * The settled alignment of a pin placed beside stored code A while
+     * code B is in hand, the device having walked `walkM` before the
+     * visit's events (then standing still, so the tie is as in the test
+     * above), with the GPS alignment drifting after the pin when `drift`.
+     */
+    async function pinBesideStoredCode(walkM: number, drift: boolean) {
+      const a = authoring();
+      a.setAlignment(yawAlignment(0, [0, 400, 0]));
+      await a.mint();
+      const stored = a.codes.inHand()!;
+      a.endVisit();
+      setLevels(
+        a.ctx,
+        new Map([
+          [stored.id, parseQrLevel(JSON.parse(stored.json) as unknown)],
+        ]),
+      );
+      a.beginVisit();
+      const fixes = Array.from({ length: 60 }, (_, i) => ({
+        id: `fix-${String(i)}`,
+        timestamp: 1_000 + i * 1000,
+        coordinates: [i, 0, 0],
+        latitude: ZERO.lat,
+        longitude: ZERO.lon,
+      }));
+      a.setWalk({
+        fixes,
+        odometry: fixes.map((_, i) => [Math.min(i, walkM), 0, 0]),
+      });
+      a.setAlignment(yawAlignment(30, [20, 401, -8]));
+      a.setZero(ZERO);
+      await a.mint(
+        new Matrix4().makeTranslation(20, 0, 0),
+        "https://gps.csutil.com/tour/?qr=second",
+        10_000,
+      );
+      a.seeTheCode(undefined, TEXT, 20_000);
+      await flush();
+      await a.placePin("Beside A", [3, 0, 1]);
+      if (drift) a.setAlignment(yawAlignment(38, [26, 401, -3]));
+      a.endVisit();
+      const pin = a.ctx.tourDocument
+        .entries()
+        .find(
+          (p) =>
+            p.object.kind === "shortText" && p.object.caption === "Beside A",
+        )!.object;
+      return a
+        .settledLogs()
+        .at(-1)!
+        .payload.objects.find((o) => o.id === pin.id)!;
+    }
+
+    // Why this test matters: the fixtures above keep the device standing
+    // still, so their picks are never mature and the settle falls back to
+    // the end alignment. A device that walked past the maturity floor
+    // makes the pick at the pin's own moment mature: the pin stays tied to
+    // the stored code beside it and settles through that pick, not
+    // through the drift that came after it.
+    it("ties a pin to the stored code beside it through its mature pick", async () => {
+      const steady = await pinBesideStoredCode(45, false);
+      const drifted = await pinBesideStoredCode(45, true);
+      expect(drifted.basis).toBe("code-corrected");
+      expect(drifted.usedAlignment).toEqual(steady.usedAlignment);
+      // Immature (the device stood still), the drift after the pin does
+      // reach it: the mature pick is what kept it out above.
+      const stillSteady = await pinBesideStoredCode(0, false);
+      const stillDrifted = await pinBesideStoredCode(0, true);
+      expect(stillDrifted.basis).toBe("code-corrected");
+      expect(stillDrifted.usedAlignment).not.toEqual(stillSteady.usedAlignment);
     });
   },
 );

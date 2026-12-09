@@ -36,8 +36,10 @@ up).
     device fixes only (synthetic code votes span tens of metres per lock and
     would end the follow phase early), bounded by the extent of those
     fixes' raw odometry within one odometry frame
-    (`tracker.updateFromState`: a far first fix with the device standing
-    still is not mature, and neither is a jump across a frame move); sticky once true, through a data reset too.
+    (`tracker.updateFromState`, folded on every store change until mature,
+    so two frame moves between two reads are each seen: a far first fix
+    with the device standing still is not mature, and neither is a jump
+    across a frame move); sticky once true, through a data reset too.
   - `sessionElapsedS(elapsedS)`: seconds since the first `tick`; 0 for a
     non-finite input.
   - `tick(elapsedS)`: starts the session clock on its first call and
@@ -85,7 +87,8 @@ up).
 ## Tests
 
 - `ar-parent-target.test.ts`: T follows the store, bad matrices ignored, the
-  epoch read, maturity from device fixes only and sticky, the session clock,
+  epoch read, maturity from device fixes only and sticky, not mature on two
+  frame moves between two maturity reads, the session clock,
   the dev jump composition and its refusals, the page readers (dev jump
   and deferral switch, `anchors=ab` included, the jump clamped), `defersAnchors()` and its
   A/B alternation at the period edges, the registry.

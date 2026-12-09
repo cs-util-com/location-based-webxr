@@ -244,6 +244,47 @@ describe('createArParentTarget', () => {
     expect(target.isMature()).toBe(false);
   });
 
+  // Why: the AR loop does not ask for maturity on every store change, and
+  // two relocalizations can come between two asks. Folded only when asked,
+  // the fixes of both new frames would count as one span, and the jump
+  // between those frames would mature the session.
+  it('is not mature on two frame moves between two maturity reads', () => {
+    const fixes = line(15, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 5),
+      odometryPositions: odometryOf(line(5, 5)),
+    });
+    const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+    const shifted = (north: number) =>
+      odometryOf(line(5, 5)).map(
+        ([n, u, e]) => [n + north, u, e] as [number, number, number]
+      );
+    // Each new frame: 5 m walked, read 40 m apart from the other.
+    for (const [moves, north, upTo] of [
+      [1, 40, 10],
+      [2, 0, 15],
+    ] as const) {
+      store.set((s) => ({
+        ...s,
+        odometryFrame: { moves },
+        gpsData: {
+          ...s.gpsData,
+          gpsEvents: {
+            ...s.gpsData.gpsEvents,
+            gpsPositions: fixes.slice(0, upTo),
+            odometryPositions: [
+              ...s.gpsData.gpsEvents.odometryPositions,
+              ...shifted(north),
+            ],
+          },
+        },
+      }));
+    }
+    expect(target.isMature()).toBe(false);
+  });
+
   // Why: for any fixes, however far apart, maturity must never come while
   // the device's own movement (its odometry extent) is under the floor;
   // the floor is the evidence that the yaw is observable.

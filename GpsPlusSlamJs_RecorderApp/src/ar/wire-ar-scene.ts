@@ -63,6 +63,23 @@ import { createGpsExtentTracker } from 'gps-plus-slam-app-framework/state/gps-ex
  */
 const LIVE_FRAME_BLOB_CACHE_MAX_BYTES = 64 * 1024 * 1024;
 
+/**
+ * The alignment the save-time QR mint places a code through, read live from
+ * `state`: the matrix, the zero, the fix count and the GPS extent `tracker`
+ * folds, bounded by the device's own movement (its odometry extent).
+ */
+export function readQrMintAlignment(
+  state: ReturnType<RecorderStore['getState']>,
+  tracker: ReturnType<typeof createGpsExtentTracker>
+) {
+  return {
+    alignmentMatrix: selectAlignmentMatrix(state),
+    zero: selectZeroReference(state),
+    alignmentSampleCount: selectGpsPositions(state).length,
+    gpsExtentM: tracker.updateFromState(state),
+  };
+}
+
 export interface WireArSceneDeps {
   /** Alignment-following group; raw-WebXR content parents here. */
   readonly arWorldGroup: THREE.Group;
@@ -320,17 +337,7 @@ export function wireArScene({
       // closed (D28 revised), and an alignment matrix is a DERIVED value
       // that must not enter the action stream (decision D-A). No GPS
       // accuracy is supplied, so minted levels carry none.
-      readAlignment: () => {
-        const state = store.getState();
-        const gpsPositions = selectGpsPositions(state);
-        return {
-          alignmentMatrix: selectAlignmentMatrix(state),
-          zero: selectZeroReference(state),
-          alignmentSampleCount: gpsPositions.length,
-          // Bounded by the device's own movement (its odometry extent).
-          gpsExtentM: gpsExtent.updateFromState(state),
-        };
-      },
+      readAlignment: () => readQrMintAlignment(store.getState(), gpsExtent),
       // A code whose level is missing, unreachable or not ours must SAY so
       // on the HUD. Without this the level-consuming mode is silent for
       // exactly the codes it cannot use, which is the failure the QR row was

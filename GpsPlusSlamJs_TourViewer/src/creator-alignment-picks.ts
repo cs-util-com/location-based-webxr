@@ -42,8 +42,9 @@ export interface CreatorAlignmentPicks {
   noteSighting(sighting: CodeSighting): void;
   /** The picks so far (`visit-alignment-picks.ts`). */
   picks(): ReturnType<VisitAlignmentTracker["picks"]>;
-  /** The session's GPS extent now (the D31 marker), bounded by the
-   *  device's odometry extent like the picks' maturity. */
+  /** The session's GPS extent now, bounded by the device's odometry
+   *  extent like the picks' maturity: a re-minted code stores it with its
+   *  alignment, so a later visit can tell how settled that alignment was. */
   gpsExtent(): number;
   /** A new visit's picks start empty. */
   reset(): void;

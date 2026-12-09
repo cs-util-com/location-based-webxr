@@ -142,6 +142,10 @@ export function createArParentTarget(
     typeof store.subscribe === 'function'
       ? store.subscribe(() => {
           refresh();
+          // The extent folds per store change, not per maturity read: a
+          // frame move is seen as it happens, so two moves between two
+          // reads never fold both new frames into one span.
+          if (!mature) extent.updateFromState(store.getState());
         })
       : () => undefined;
 

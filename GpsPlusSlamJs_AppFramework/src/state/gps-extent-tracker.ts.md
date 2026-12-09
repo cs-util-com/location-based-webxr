@@ -73,9 +73,19 @@ bound removes.
   `odometryFrame` the odometry extent starts over, and the result keeps the
   largest extent within one frame: a move delays maturity, never grants it
   (unit and property test). Fixes stored before the move but first folded
-  after it count with the new frame; a caller that updates on every store
-  change has none. A tracker created after earlier moves folds the fixes
-  already stored as one frame.
+  after it count with the new frame, and two moves between two folds join
+  the frames in between into one; a caller that updates on every store
+  change has neither. The AR parent target does so until it is mature; the
+  other callers fold when they read (a photo's pick, a code's mint, the
+  Tour Viewer's entry), where a fold that spans a move is rare and only
+  delays or hastens maturity by the fixes in between. A tracker created
+  after earlier moves folds the fixes already stored as one frame. The
+  clean long-term fix is the GPS count at each frame move, kept in the
+  store, so a late fold splits the fixes at the moves themselves.
+- **Frequent frame moves delay maturity for good.** Maturity needs 40 m
+  within one frame, so a walk whose frame moves come more often than every
+  40 m of walking never matures (the follow phase does not end, picks stay
+  immature). Not measured on recordings.
 - **Raw odometry, not revisit-corrected.** The fold is incremental, and a
   revisit correction rewrites the corrected poses of the past, which a
   fold never revisits; the raw array only grows within a frame. The Tour
@@ -119,11 +129,15 @@ const gpsExtentM = extent.updateFromState(store.getState());
   device-only, incremental folding, starting over on a shrunk or replaced
   list, a non-finite coordinate skipped, a fix without coordinates skipped;
   with odometry, the smaller of the two extents; odometry of device fixes
-  only, bad positions skipped; no odometry distance across a frame move.
+  only, bad positions skipped; no odometry distance across a frame move;
+  the earlier list's odometry extent dropped on a new list.
 - `gps-extent-tracker.property.test.ts` - equals the brute-force extent after
   every growing prefix of random lists with synthetic points mixed in; with
   odometry, equals the smaller of the two brute-force extents; with a frame
   move before each call, the odometry extent is the largest within a frame.
 - Callers: `../ar/ar-parent-target.test.ts` (not mature on a far first fix
   while the device moved under 10 m; not mature on odometry that spans the
-  floor only across a frame move; a property over odometry inside 20 m).
+  floor only across a frame move, nor on two moves between two reads; a
+  property over odometry inside 20 m). `../ar/qr/qr-anchor-mint.start-at-code.test.ts`
+  and the Tour Viewer's settle sweeps feed the shipped mint and settle
+  through `updateFromState`.
