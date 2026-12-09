@@ -286,4 +286,58 @@ describe("FOREST_TREE_GLSL", () => {
     expect(FOREST_TREE_GLSL).toContain("attribute uvec4 forestTree;");
     expect(FOREST_TREE_GLSL).toContain("0.8 + 0.4 * t.dither / 255.0");
   });
+
+  // WHY: no WebGL runs here, so nothing executes this GLSL against its CPU
+  // mirror. Its decode and ring tests are pinned word for word: any edit
+  // fails here, and whoever makes it must bring the mirror
+  // (`forestTreeInFrame`, `forestTreeRing`, `decodeTree`) along.
+  it.each([
+    [
+      "forestSigned16",
+      `int forestSigned16(uint v) {
+  int i = int(v & 65535u);
+  return i >= 32768 ? i - 65536 : i;
+}`,
+    ],
+    [
+      "forestDecode",
+      `ForestTree forestDecode(uvec4 w, vec4 tile) {
+  ForestTree t;
+  float fx = float(forestSigned16(w.x)) / 100.0;
+  float fy = float(forestSigned16(w.x >> 16u)) / 100.0;
+  float ground = uintBitsToFloat(w.y);
+  t.local = vec3(fx, ground, -fy);
+  t.base = vec3(fx * tile.w + tile.x, ground + tile.y, -fy + tile.z);
+  t.height = float(w.z & 255u) / 10.0;
+  t.width = float((w.z >> 8u) & 255u) / 20.0;
+  t.needle = ((w.z >> 16u) & 1u) == 1u;
+  t.seed = (w.z >> 24u) & 255u;
+  t.yaw = float(w.w & 255u) * (6.283185307179586 / 256.0);
+  t.rank = float((w.w >> 8u) & 255u);
+  t.dither = float((w.w >> 16u) & 255u);
+  return t;
+}`,
+    ],
+    [
+      "forestHandOff",
+      `float forestHandOff(ForestTree t) {
+  return forestRing.x * (0.8 + 0.4 * t.dither / 255.0);
+}`,
+    ],
+    [
+      "forestNearDraws",
+      `bool forestNearDraws(ForestTree t) {
+  return distance(t.base, forestEye) <= forestHandOff(t);
+}`,
+    ],
+    [
+      "forestFarDraws",
+      `bool forestFarDraws(ForestTree t) {
+  float d = distance(t.base, forestEye);
+  return d > forestHandOff(t) && d <= forestRing.y && t.rank < forestRing.z;
+}`,
+    ],
+  ])("pins the GLSL text of %s", (_name, text) => {
+    expect(FOREST_TREE_GLSL).toContain(text);
+  });
 });

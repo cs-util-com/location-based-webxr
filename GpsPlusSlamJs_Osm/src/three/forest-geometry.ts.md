@@ -44,7 +44,7 @@ What the forest renderer's two rings share, in one place: the crown and stand-in
   - the stand-ins draw it when `handOff < d <= farM` and `rank < farRankLimit`;
   - no distance is drawn by both.
 - **Collapsed, not discarded.** A tree its ring does not draw has its vertices moved outside the clip volume (`vec4(2, 2, 2, 1)`), so it costs the vertex work and no fragments.
-- **The mirror follows the GLSL's float32 steps**, so a test of the mirror is a test of the placement arithmetic the GPU does (the uniforms are float32).
+- **The mirror follows the GLSL's float32 steps** (the uniforms are float32). The tests check the placement arithmetic on the mirror, and pin the GLSL text of `forestSigned16`, `forestDecode`, `forestHandOff`, `forestNearDraws` and `forestFarDraws` word for word, so a change to either side fails a test. No test runs the GLSL on a GPU.
 - **Signed 16-bit offsets** are decoded by arithmetic (`v >= 32768 ? v - 65536 : v`), not by a signed right shift, so they do not depend on how a driver shifts a negative int.
 - **The palette has 16 slots per form**:
   - slot `j` of a list of `n` tones holds tone `j mod n`, so a tree with colour seed `s` shows tone `(s mod 16) mod n` of each look;

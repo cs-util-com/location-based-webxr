@@ -25,9 +25,11 @@ import {
 
 /**
  * Whatever the trees, the eye and the looks: the hand-off stays in its
- * dithered band, a tree inside the far edge and under the rank cap is drawn
- * by one ring (never none, never both), the culling sphere holds every
- * crown, and each palette slot lies inside the looks' tones it mixes.
+ * dithered band; a tree inside 0.8 nearM is drawn near, a tree inside the
+ * far edge and under the rank cap by some ring, and a tree past the far edge
+ * by none; a tree outside the near prefix is never drawn near; the culling
+ * sphere holds every crown; and each palette slot lies inside the looks'
+ * tones it mixes.
  */
 
 const treeArb: fc.Arbitrary<ForestTreeFields> = fc.record({
