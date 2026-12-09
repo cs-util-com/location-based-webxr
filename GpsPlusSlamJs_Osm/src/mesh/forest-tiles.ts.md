@@ -36,7 +36,8 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   changes the key when it loads) but is not cached either.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
-    order; a repeat must be an identical copy), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
+    order; of two copies of one element the highest `version` wins, a tie
+    by canonical content, so arrival order never changes the tile), `heightAt(lat, lng)`, `loadedCells.has(cell)`,
     optional `window` (the terrain window);
   - `{ status: "outside-window" }` when the box is not wholly inside `window`;
     `{ status: "not-ready", missingCells }` while a covering cell is missing;
@@ -146,7 +147,8 @@ if (result.status === "ok") {
   leaves the edge planted; through the tile it clears exactly 20 m), an
   overlapped cell planted once by the wood whose key sorts first in any input
   order, leaf shares, sizes,
-  order, the rank prefix spread, repeats, density scaling; orchards (rotated
+  order, the rank prefix spread, repeats, two versions of one wood in
+  either order (the newest wins) and a version tie, density scaling; orchards (rotated
   grid, own spacing); rows (spacing, scale, mapped-tree clearance); ground
   heights and re-height; empty and polar tiles; readiness (missing cell,
   window, a road 10 m past the edge); option

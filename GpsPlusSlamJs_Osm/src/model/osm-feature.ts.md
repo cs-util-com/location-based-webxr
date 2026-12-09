@@ -10,7 +10,8 @@ The typed OSM domain model: a **raw element graph**, not GeoJSON.
   and h3-js, **not** the core library's `LatLong.longitude`.
 - `OsmTags` — `Readonly<Record<string, string>>`, raw and unnormalised.
 - `OsmNode` / `OsmWay` / `OsmRelation` / `OsmRelationMember`.
-- `OsmFeature` — the discriminated union over `type`.
+- `OsmFeature` — the discriminated union over `type`. Each element may carry
+  an optional `version` (its edit version, sent only with `out meta`).
 - `OsmFeatureKey` — `` `${type}/${id}` ``.
 - `featureKey(feature)` → `OsmFeatureKey`.
 - `getOsmDebugUrl(type, id)` → openstreetmap.org permalink.

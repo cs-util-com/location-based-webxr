@@ -102,6 +102,16 @@ function parseElement(raw: unknown, index: number): ElementOutcome {
   const key = `${type}/${id}`;
   const tags = parseTags(raw["tags"]);
 
+  return withVersion(parseTyped(raw, type, id, key, tags), raw["version"]);
+}
+
+function parseTyped(
+  raw: Record<string, unknown>,
+  type: string,
+  id: number,
+  key: string,
+  tags: OsmTags,
+): ElementOutcome {
   switch (type) {
     case "node":
       return parseNode(raw, id, key, tags);
@@ -112,6 +122,26 @@ function parseElement(raw: unknown, index: number): ElementOutcome {
     default:
       return skip(key, `unknown element type "${type}"`);
   }
+}
+
+/**
+ * The element's edit version (`out meta`) when it is a whole number of at
+ * least 1; anything else leaves the field out, so a payload without meta
+ * parses to exactly the objects it always did.
+ */
+function withVersion(
+  outcome: ElementOutcome,
+  version: unknown,
+): ElementOutcome {
+  if (
+    !("feature" in outcome) ||
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1
+  ) {
+    return outcome;
+  }
+  return { feature: { ...outcome.feature, version } };
 }
 
 function parseNode(

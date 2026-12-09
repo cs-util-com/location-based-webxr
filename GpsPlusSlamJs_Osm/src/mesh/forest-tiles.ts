@@ -38,7 +38,7 @@
 import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
-import { featureKey } from "../model/osm-feature.js";
+import { featureKey, sameFeatureContent } from "../model/osm-feature.js";
 import { toGeometry, type OsmGeometry } from "../model/osm-geometry.js";
 import { clipToBbox, type Bbox } from "../spatial/clip.js";
 import { FETCH_RES } from "../spatial/resolutions.js";
@@ -113,7 +113,8 @@ export interface ForestTileInput {
    * The features touching the tile's box grown by the exclusion reach:
    * woods, orchards, rows, mapped trees, roads, buildings, building parts
    * and tall structures with a height (a mast, a chimney), in lat/lng. Order
-   * does not matter; a repeat must be an identical copy of its feature.
+   * does not matter; of two copies of one element the highest `version`
+   * wins, a tie by content, so the arrival order never shows.
    */
   readonly features: Iterable<OsmFeature>;
   /** Ground height under a point, the consumer's datum, metres. */
@@ -553,19 +554,51 @@ export function inventForestTrees(
 }
 
 /**
- * The first copy of each feature key, in key order. Repeats must be identical
- * copies (the same feature fetched by two cells): two different versions
- * under one key would make the result depend on which arrived first.
+ * One copy of each feature key, in key order. Two cells can deliver one
+ * element in two versions (an edit between the fetches), so the pick must not
+ * depend on arrival order: the highest `version` wins (none counts as 0), and
+ * a tie goes to the smaller canonical content, so any input order gives the
+ * same tile.
  */
 function uniqueByKey(features: Iterable<OsmFeature>): OsmFeature[] {
   const byKey = new Map<string, OsmFeature>();
   for (const f of features) {
     const key = featureKey(f);
-    if (!byKey.has(key)) byKey.set(key, f);
+    const held = byKey.get(key);
+    if (held === undefined || preferred(f, held)) byKey.set(key, f);
   }
   return [...byKey.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([, f]) => f);
+}
+
+/** Should `incoming` replace `held`, a copy of the same element? */
+function preferred(incoming: OsmFeature, held: OsmFeature): boolean {
+  const a = incoming.version ?? 0;
+  const b = held.version ?? 0;
+  if (a !== b) return a > b;
+  if (sameFeatureContent(incoming, held)) return false;
+  return canonicalContent(incoming) < canonicalContent(held);
+}
+
+/** Tags in key order plus the geometry, as one comparable string. */
+function canonicalContent(f: OsmFeature): string {
+  const tags = Object.entries(f.tags).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const shape =
+    f.type === "node"
+      ? [f.position.lat, f.position.lng]
+      : f.type === "way"
+        ? f.geometry.map((p) => [p.lat, p.lng])
+        : f.members.map((m) => [
+            m.type,
+            m.ref,
+            m.role,
+            m.position === undefined ? null : [m.position.lat, m.position.lng],
+            m.geometry?.map((p) => [p.lat, p.lng]) ?? null,
+          ]);
+  return JSON.stringify([tags, shape]);
 }
 
 function sortedSources(all: readonly OsmFeature[]): Source[] {
