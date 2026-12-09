@@ -107,6 +107,24 @@ describe('startRevisitCorrectionFeed frame cost', () => {
     });
     expect(feed.isEnabled()).toBe(true);
     expect(feed.configDetail().reason).toBeNull();
+    // The reset is counted even with no store to note it into: the next
+    // note's `resets` is what shows it.
+    const store = configureStore({
+      reducer: { gpsData: gpsDataReducer, odometryFrame: odometryFrameReducer },
+    });
+    const seen: UnknownAction[] = [];
+    const dispatch = store.dispatch;
+    store.dispatch = ((a: UnknownAction) => {
+      seen.push(a);
+      return dispatch(a);
+    }) as typeof store.dispatch;
+    feed.attach(store);
+    handed.worker!.postMessage({ type: 'reset', reason: 'pose jump', t: 9 });
+    const notes = seen.filter((a) => a.type === 'diagnostics/note');
+    expect(notes).toHaveLength(1);
+    expect(
+      (notes[0] as unknown as { payload: { detail: unknown } }).payload.detail
+    ).toEqual({ t: 9, reason: 'pose jump', resets: 2 });
     feed.dispose();
   });
 
