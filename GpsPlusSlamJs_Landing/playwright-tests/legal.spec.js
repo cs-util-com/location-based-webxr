@@ -48,9 +48,9 @@ test("the legal page loads with both sections, the contact address, no placehold
     "one page load in ten",
   );
   await expect(privacy.locator("b", { hasText: "object" })).toBeVisible();
-  await expect(page.getByTestId("last-updated")).toHaveText(
-    /Last updated: \d{4}-\d{2}-\d{2}\./,
-  );
+  // The page states no "Last updated" date: a hand-written one is easily
+  // left behind by a change and then tells the reader something false.
+  await expect(page.locator("main")).not.toContainText(/last updated/i);
 
   // Nothing scrolls sideways on a phone.
   await page.setViewportSize({ width: 360, height: 640 });

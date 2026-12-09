@@ -103,18 +103,17 @@ Where each claim comes from:
   wiring: the strip call and the refusal in `tour-files.ts`, and every
   named constant and message above, so a renamed case fails there.
 
-## Ready, not in effect: the usage-statistics paragraph
+## Ready, unpublished: the usage-statistics paragraph
 
 An HTML comment after the hosting part ("This website (every app)") holds a
 finished `#privacy-statistics` part for usage statistics: what a cookieless
 counting tool receives, why (legitimate interest), how long it is kept, and
 how to object (the browser's Global Privacy Control or Do Not Track, or a
-mail to the operator). It opens with `NOT IN EFFECT` and says what the
-commit that adds a statistics tool must do with it: uncomment it, fill in
-its brackets (tool, company, region, retention, whether the tool honours
-the browser signal), check every claim against the tool's configuration,
-drop "no usage statistics" from "In short", and move the date and the
-pinned hash. It covers cookieless counting only; a tool that sets cookies,
+mail to the operator). It opens with `NOT IN EFFECT: this paragraph is
+unpublished` and says what a commit that publishes it must do: uncomment
+it, fill in its brackets (tool, company, region, retention, whether the
+tool honours the browser signal), check every claim against the tool's
+configuration, and move the pinned hash. It covers cookieless counting only; a tool that sets cookies,
 reads device storage or follows visitors across sites needs consent first.
 
 - A comment is not visible text, so it does not change the pinned hash
@@ -123,7 +122,10 @@ reads device storage or follows visitors across sites needs consent first.
 - `tests/repo-config/legal-page.test.js` holds it there, marked, with no
   `--` and no nested `<!` inside (a comment ends at `-->` and must not
   nest; keeping every `--` out keeps it unambiguous), and checks that the
-  visible text still says "no usage statistics".
+  visible text says nothing about usage statistics: neither that there are
+  none ("In short" no longer says so) nor a promise to name them before
+  they start (the "Changes" paragraph names only error reporting), since
+  page views may be counted by the site's host.
 
 ## Invariants
 
@@ -182,13 +184,13 @@ reads device storage or follows visitors across sites needs consent first.
     entries that load nothing from other hosts. They carry no link to this
     page, by decision (the repo-config test lists them as exempt).
 - A change of what any app sends or stores changes this page in the same
-  commit, and with it the "Last updated" date and the pinned hash.
-- "Last updated" is written by hand, never at build time: a build changes
-  nothing a reader is told. The HTML comment above it says when to change
-  it; `tests/repo-config/legal-page.test.js` pins a hash of the visible
-  text together with the date. That makes every change of either a
-  deliberate edit of the test file; it cannot force the date to move with
-  the text (a typo fix updates the hash alone).
+  commit, and with it the pinned hash.
+- The page shows no "Last updated" date: a hand-written one is easily left
+  behind by a change and then tells the reader something false, and one set
+  at build time would claim a change on every deploy.
+  `tests/repo-config/legal-page.test.js` pins a hash of the visible text,
+  so every change of it is a deliberate edit of the test file, and fails
+  when a date comes back.
 - No clause makes the reader responsible for checking the page for
   changes; the "Changes" paragraph promises the order of events instead.
 - The page names no jurisdiction.
@@ -213,12 +215,12 @@ Viewer's old `/tour/legal.html` forwards here.
 
 ## Tests
 
-- `tests/repo-config/legal-page.test.js` - the date and the visible text
-  change together; the contact address is `support@csutil.com` and no
+- `tests/repo-config/legal-page.test.js` - the visible text is pinned
+  by hash and shows no date; the contact address is `support@csutil.com` and no
   placeholder is shown; every deployed app links `/legal/`; the site build emits
   and exempts the page; the ready usage-statistics paragraph stays a
   marked comment; the Recorder's error-service region matches the
   text.
 - `playwright-tests/legal.spec.js` - the page loads with both sections, the
-  contact address and no placeholder, the privacy claims held to the code are there, nothing
+  contact address and no placeholder, the privacy claims held to the code are there, no "Last updated" date, nothing
   scrolls sideways on a phone, no console errors.

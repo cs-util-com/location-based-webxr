@@ -3,14 +3,12 @@
 //
 // Why this test matters: the page exists for people to find it and to tell
 // them the truth, and each of the ways it can fail is silent:
-// - its "Last updated" date is written by hand (a build-time date would claim
-//   a change on every deploy), so the text can change while the date does
-//   not, or the date can be bumped for nothing. What the pin below enforces,
-//   exactly: any change to the visible text, and any change to the date,
-//   fails here until THIS FILE is edited to match. It does not, and cannot,
-//   force the date to move when the text does (a typo fix updates the hash
-//   alone); it makes every change a deliberate edit of this file, in which
-//   the author decides whether the date moves too;
+// - its visible text can change without anyone checking that it is still
+//   true. The pin below makes any change to the visible text fail here until
+//   THIS FILE is edited to match, so every change is a deliberate one;
+// - the page shows no "Last updated" date: a date written by hand is easily
+//   left behind by a change, and one set at build time would claim a change
+//   on every deploy, so the page states none and nothing brings one back;
 // - an app added to the site build without a link to the page leaves its
 //   visitors with no way to reach it;
 // - the site build must emit the page and let every app link it by its
@@ -38,8 +36,7 @@ const PAGE = read(PAGE_PATH);
 
 /**
  * The page's text as a reader sees it: what is inside <main>, without
- * comments, style or tags, entities decoded, whitespace collapsed, and
- * without the "Last updated" sentence (the date is pinned on its own).
+ * comments, style or tags, entities decoded, whitespace collapsed.
  * Markup and style changes therefore do not trip the hash; a word does.
  */
 function visibleText(html) {
@@ -54,40 +51,31 @@ function visibleText(html) {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/Last updated: \d{4}-\d{2}-\d{2}\./, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 /**
- * The pinned pair. When the page's visible text changes in substance, set
- * `date` to the day of the change, put the same date on the page, and paste
- * the new hash the failure prints. For a typo fix, update only the hash.
+ * The pinned hash of the visible text. When the text changes, check that it
+ * is still true of the code, then paste the new hash the failure prints.
  */
-const PINNED = {
-  date: '2026-12-06',
-  sha256: 'c6e4c7bac4bfe99beb4b1385af562c24d0b209444381be18a520a6e19e54d6e7',
-};
+const PINNED_SHA256 = '60e62071a2de7c5c9718bfd975774e45323f02acb13277ec3efb5cd0e2e4b677';
 
-describe('the legal page date and text', () => {
-  it('shows the pinned "Last updated" date', () => {
-    const match = PAGE.match(/Last updated: (\d{4}-\d{2}-\d{2})\./);
-    expect(match, 'the page lost its "Last updated: YYYY-MM-DD." line').not.toBeNull();
-    expect(match?.[1]).toBe(PINNED.date);
-  });
-
-  it('has the visible text the pinned date belongs to', () => {
+describe('the legal page text', () => {
+  it('has the pinned visible text', () => {
     const hash = createHash('sha256').update(visibleText(PAGE)).digest('hex');
     expect(
       hash,
-      `${PAGE_PATH} text changed: update "Last updated" on the page if the ` +
-        `change is one of substance, and set PINNED in this file to the same ` +
-        `date and to sha256 ${hash}`
-    ).toBe(PINNED.sha256);
+      `${PAGE_PATH} text changed: check it is still true of the code, then ` +
+        `set PINNED_SHA256 in this file to ${hash}`
+    ).toBe(PINNED_SHA256);
   });
 
-  it('keeps the comment that says when the date changes, directly above it', () => {
-    expect(PAGE).toMatch(/<!--[^]*?legal-page\.test\.js[^]*?-->\s*<p class="updated"/);
+  it('shows no "Last updated" date', () => {
+    // A hand-written date is easily left behind by a change and then tells
+    // the reader something false; the page states none.
+    expect(visibleText(PAGE)).not.toMatch(/last updated|\b\d{4}-\d{2}-\d{2}\b/i);
+    expect(PAGE).not.toContain('data-testid="last-updated"');
   });
 
   it('does not make the reader responsible for checking it for changes', () => {
@@ -98,11 +86,12 @@ describe('the legal page date and text', () => {
   });
 
   it('keeps a ready usage-statistics paragraph in a comment, marked not in effect, and out of the visible text', () => {
-    // Why: the day a statistics tool is added, its paragraph must be ready
-    // (what it collects, why, how to object), but until then the page must
-    // not say a word of it: the summary still promises no usage statistics.
-    // The paragraph lives in an HTML comment, which the reader never sees
-    // and the visible-text hash above ignores.
+    // Why: the paragraph (what a statistics tool collects, why, how to
+    // object) stays ready but unpublished, in an HTML comment, which the
+    // reader never sees and the visible-text hash above ignores. Page views
+    // may be counted by the site's host, so the visible text must neither
+    // claim there are no usage statistics nor promise to name them before
+    // they start.
     const comment = PAGE.match(/<!--\s*NOT IN EFFECT[^]*?-->/)?.[0];
     expect(comment, 'the ready usage-statistics paragraph is missing').toBeDefined();
     expect(comment).toMatch(/publish it only in the commit\s+that adds/i);
@@ -116,7 +105,7 @@ describe('the legal page date and text', () => {
     expect(body).not.toContain('--');
     expect(body).not.toContain('<!');
     expect(visibleText(PAGE)).not.toMatch(/counts page views/);
-    expect(visibleText(PAGE)).toMatch(/no usage statistics/);
+    expect(visibleText(PAGE)).not.toMatch(/usage statistics/i);
   });
 
   it('keeps both sections and the contact address, and shows no placeholder', () => {
