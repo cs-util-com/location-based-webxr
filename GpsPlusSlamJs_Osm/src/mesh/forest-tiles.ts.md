@@ -20,6 +20,9 @@ rowSpacingM: 8, roadMarginM: 1 }`.
 - `forestTilesAround(centre, radiusM) → keys` of every tile whose box comes
   within the radius, nearest first (ties by key); RangeError for a radius
   outside 0-50 km or a bad centre.
+- `forestTileReachBounds(key) → Bbox`: the box grown by
+  `FOREST_EXCLUSION_REACH_M`, longitudes not wrapped; every feature that can
+  change the tile touches it (`forest-feature-index.ts` picks by it).
 - `forestTileFetchCells(key) → sorted H3 res-7 cells` overlapping the box
   grown by `FOREST_EXCLUSION_REACH_M` (polygon overlap).
 - `forestTileTransform(key, frame) → { offsetX, offsetY, xScale }`: a tree

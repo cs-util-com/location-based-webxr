@@ -191,6 +191,49 @@ Four things worth knowing before you rely on the output:
   regions merge as more data loads, both ids change. Do not persist them as
   long-lived keys.
 
+### Forests: tiles and their renderer
+
+Trees are generated per zoom-16 tile, off the main thread, and drawn by one
+renderer with a near ring of full crowns and a far ring of stand-ins.
+
+```ts
+import {
+  buildForestTile,
+  createForestFeatureIndex,
+  forestTileCacheKey,
+  forestTilesAround,
+  DEFAULT_FOREST_TILE_OPTIONS,
+} from "osm-h3";
+import { createForestRenderer, forestRung, FOREST_FAR_M } from "osm-h3/three";
+
+// In a worker: one tile per message, from the merged features.
+const index = createForestFeatureIndex(merged.features.values());
+const result = buildForestTile(
+  key,
+  { features: index.near(key), heightAt, loadedCells, window },
+  DEFAULT_FOREST_TILE_OPTIONS,
+);
+// result.kind: "ok" (cache it under forestTileCacheKey), "not-ready"
+// (ask again when result.missingCells have loaded) or "outside-window".
+
+// On the page: one renderer under a scene node, fed the "ok" tiles.
+const forest = createForestRenderer({ parent: scene, frame });
+for (const key of forestTilesAround(position, FOREST_FAR_M)) request(key);
+forest.addTile(tile); // replaces a held tile of the same key in place
+forest.setRung(forestRung(3)); // from the frame-time governor
+// Every frame, before rendering, with the eye in the parent's space:
+forest.setEye(parentLocalEye);
+```
+
+- A tile's trees are a pure function of its key, the features near it, the
+  heights and the options, so a cached tile is the same bytes as a fresh one.
+  Tiles are packed 16 B per tree: `packForestTrees` writes them and
+  `decodeForestTree` reads one back.
+- `addTile` and `removeTile` only mark the tile's batch; the batch is rebuilt
+  once at the next `setEye`, `stats`, `rings` or `setFrame`.
+- Every object the renderer adds carries `userData.cosmetic`, so a pick or a
+  collision pass can skip it.
+
 ## Installation
 
 ```bash

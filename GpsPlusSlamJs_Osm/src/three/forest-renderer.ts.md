@@ -17,7 +17,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 - `ForestRenderer`:
   - `object`: the group.
   - `addTile(tile)`: adds a tile. It throws RangeError when the tile's counts do not match its records (whole, non-negative, `broadleafCount + needleCount` equal to the word count / 4).
-    - A tile with a key already held replaces it in place: the placement, a near tile's material and the batch's object stay, the tile's attributes are swapped and its batch is rebuilt once.
+    - A tile with a key already held replaces it in place: the placement, a near tile's material and the batch's object stay, the tile's attributes are swapped and its batch is marked dirty.
   - `removeTile(key)` returns false when no tile has the key.
   - `setRung({ nearM, farDensity, share })`:
     - each near run draws its prefix `max(ceil(n * share), trees with rank < farRankLimit)`;
@@ -51,7 +51,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 - **The pick is wide enough.** A tree drawn near is within its hand-off, at most 1.2 `nearM`, measured in 3D from the eye to the tree's foot. The foot lies in the tile's box, so the box is at most that far, and picking every tile whose box is within 1.25 `nearM` in 3D holds every tree the near ring may draw. An eye high above the woods (600 m with the defaults) picks none.
 - **Stand-in batches.** One draw per zoom-14 parent (16 slots) holds the trees of up to 16 resident tiles, concatenated in key order, with each tree's slot byte rewritten to its tile's slot.
   - The slot indexes a `vec4 forestSlots[16]` uniform holding each tile's placement.
-  - A batch is rebuilt whole on every add or remove.
+  - An add, replace or remove marks the tile's batch dirty. The dirty batches are rebuilt whole, each once, at the next `setEye`, `stats`, `rings` or `setFrame`, so 16 tiles of one parent streamed in a row upload that batch once. The app calls `setEye` before each render.
   - Its bounding sphere is in the frame and is recomputed by `setFrame`.
 - **GPU bytes** are 16 B x (resident trees + near-resident trees), the byte lengths of the `forestTree` attributes. The crowns and the quad are shared and counted nowhere.
 - **Exactly one ring.** Both shaders decide from the same frame position and the same dithered hand-off. Within `farM`, every tree with `rank < farRankLimit` is drawn by exactly one ring:
@@ -113,6 +113,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - `dispose` freeing only its own buffers, with the shared attributes (position, normal, color) removed first, and `addTile` and `setFrame` throwing after it;
 - a replaced tile keeping its near material and batch object, with its new trees drawn;
 - a batch freeing its old buffer when rebuilt;
+- a run of adds to one batch rebuilding it once, at the next `setEye`, and not before;
 - no near tile for an eye 600 m above the woods;
 - the batches culled by their new bounds after a 5 km re-anchor, as a fresh renderer in that frame culls them;
 - a RangeError for a tile whose counts do not match its records;

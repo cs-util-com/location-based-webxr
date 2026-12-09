@@ -254,12 +254,16 @@ export {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
+  forestTileReachBounds,
   forestTileTransform,
   forestTilesAround,
   forestTreeLatLng,
   inventForestTrees,
   reheightForestTile,
 } from "./forest-tiles.js";
+// The features that can change one forest tile, picked from a whole city.
+export type { ForestFeatureIndex } from "./forest-feature-index.js";
+export { createForestFeatureIndex } from "./forest-feature-index.js";
 export type {
   ForestLeaf,
   ForestSource,

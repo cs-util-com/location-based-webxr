@@ -330,6 +330,15 @@ function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
 }
 
 /**
+ * The tile's box grown by `FOREST_EXCLUSION_REACH_M`, as a lat/lng box: every
+ * feature that can change the tile touches it. Longitudes are not wrapped.
+ */
+export function forestTileReachBounds(key: string): Bbox {
+  const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
+  return { south: sw.lat, west: sw.lng, north: ne.lat, east: ne.lng };
+}
+
+/**
  * The fetch cells (H3 res 7) overlapping the tile's box grown by
  * `FOREST_EXCLUSION_REACH_M`, sorted: the cells a tile waits for, and whose
  * load generations its cache key names.
