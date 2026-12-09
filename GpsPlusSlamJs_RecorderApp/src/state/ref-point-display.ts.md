@@ -54,7 +54,12 @@ without one is placed by its uncorrected pose under the current alignment.
   after a finished segment's last node is not covered, even where a later
   segment of two nodes or more chains a move onto it: no node corrects the
   drift from that time to the next segment's start, as after the last node
-  of a single segment. Before that, the alignment the mark would be placed
+  of a single segment. Content the revisit registry places for such a time
+  does follow the chain, so the mark and that content can disagree in that
+  window. A mark exactly at a new segment's start is held by the finished
+  segment (the library's lookup gives it the boundary, where both maps
+  agree) and so keeps its snapshot too: a one-millisecond edge with the
+  snapshot as the fallback. Before that, the alignment the mark would be placed
   by was solved on raw pairs (no correction, or the switch off) or maps `t`
   by the identity (at or after the last node): it has followed GPS along the
   recent drifted path, so the old raw pose would land off by the drift since

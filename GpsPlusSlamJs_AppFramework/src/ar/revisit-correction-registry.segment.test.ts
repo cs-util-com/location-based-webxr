@@ -58,6 +58,8 @@ describe('selectRevisitSegmentAt', () => {
     expect(held(0)).toBe(0);
     expect(held(10_000)).toBe(0);
     expect(held(40_000)).toBe(0);
+    // At a segment start both maps agree; the lookup gives the boundary to
+    // the finished segment, and a caller that reads node times relies on it.
     expect(held(50_000)).toBe(0);
     expect(held(50_001)).toBe(1);
     expect(held(75_000)).toBe(1);

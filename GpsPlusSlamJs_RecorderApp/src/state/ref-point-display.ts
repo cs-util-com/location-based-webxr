@@ -22,7 +22,11 @@
  * A time after a finished segment's last node is not covered even where
  * the later segments' chain moves it: no node corrects the drift between
  * that time and the next segment's start, as after the last node of a
- * single segment. Until then
+ * single segment. Content the revisit registry places for such a time
+ * does follow the chain, so the mark and that content can disagree in
+ * that window. A mark exactly at a new segment's start is held by the
+ * finished segment (the library's lookup gives it the boundary) and so
+ * keeps its snapshot too. Until then
  * the mark is shown at its stored snapshot (`gpsPoint`, the alignment at the mark times its
  * pose): the current alignment has followed GPS along the recent, drifted
  * path, so it would put the old raw pose where the drift since the mark
