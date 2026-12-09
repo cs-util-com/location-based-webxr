@@ -1,12 +1,24 @@
 import '../test-setup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as Lib from 'gps-plus-slam-js';
-import type { RevisitWorkerLike } from 'gps-plus-slam-js';
+import { gpsDataReducer, type RevisitWorkerLike } from 'gps-plus-slam-js';
+import { configureStore, type UnknownAction } from '@reduxjs/toolkit';
 import { startRevisitCorrectionFeed } from './revisit-correction-feed';
+import { odometryFrameReducer } from '../state/odometry-frame-slice';
 import { clearXrFrameUpdates, runXrFrameUpdates } from './xr-frame-loop';
 
 /** The client's `getStats` calls, counted through a wrapped client. */
 const statsCalls = vi.hoisted(() => ({ n: 0 }));
+
+/** A reset message the wrapped client posts while it is constructed. */
+const resetOnCreate = vi.hoisted(() => ({
+  message: null as null | Record<string, unknown>,
+}));
+
+/** The worker as the feed hands it to the client (its reset wrapper). */
+const handed = vi.hoisted(() => ({
+  worker: null as null | { postMessage(message: unknown): void },
+}));
 
 vi.mock('gps-plus-slam-js', async (importOriginal) => {
   const lib = await importOriginal<typeof Lib>();
@@ -15,6 +27,10 @@ vi.mock('gps-plus-slam-js', async (importOriginal) => {
     createRevisitCorrectionClient: (
       ...args: Parameters<typeof lib.createRevisitCorrectionClient>
     ) => {
+      handed.worker = args[0];
+      if (resetOnCreate.message !== null) {
+        args[0].postMessage(resetOnCreate.message);
+      }
       const client = lib.createRevisitCorrectionClient(...args);
       const getStats = client.getStats.bind(client);
       client.getStats = () => {
@@ -45,7 +61,10 @@ const POSE = {
   ],
 };
 
-afterEach(() => clearXrFrameUpdates());
+afterEach(() => {
+  clearXrFrameUpdates();
+  resetOnCreate.message = null;
+});
 
 describe('startRevisitCorrectionFeed frame cost', () => {
   // Why: the stop check builds the client's stats object; on every render
@@ -71,6 +90,50 @@ describe('startRevisitCorrectionFeed frame cost', () => {
       });
     }
     expect(statsCalls.n).toBeLessThanOrEqual(1);
+    feed.dispose();
+  });
+
+  // Why: the feed sees each reset the client posts through a wrapper around
+  // the worker. A client that posts a reset while it is constructed must
+  // not reach the feed's state before it exists: that would throw inside
+  // the start and turn the whole feature off for the session, blamed on
+  // the worker, instead of leaving one reset without a note.
+  it('stays on when the client posts a reset while it is constructed', () => {
+    resetOnCreate.message = { type: 'reset', reason: 'early', t: 5 };
+    const feed = startRevisitCorrectionFeed({
+      createWorker: worker,
+      licenseKey: 'k',
+      now: () => 0,
+    });
+    expect(feed.isEnabled()).toBe(true);
+    expect(feed.configDetail().reason).toBeNull();
+    feed.dispose();
+  });
+
+  // Why: the reset message is the library's; a reason that is not a string
+  // must not reach the recording as the text "undefined".
+  it('records a reset message without a reason as "no reason"', () => {
+    const feed = startRevisitCorrectionFeed({
+      createWorker: worker,
+      licenseKey: 'k',
+      now: () => 7,
+    });
+    const store = configureStore({
+      reducer: { gpsData: gpsDataReducer, odometryFrame: odometryFrameReducer },
+    });
+    const seen: UnknownAction[] = [];
+    const dispatch = store.dispatch;
+    store.dispatch = ((a: UnknownAction) => {
+      seen.push(a);
+      return dispatch(a);
+    }) as typeof store.dispatch;
+    feed.attach(store);
+    handed.worker!.postMessage({ type: 'reset', t: 5 });
+    const notes = seen.filter((a) => a.type === 'diagnostics/note');
+    expect(notes).toHaveLength(1);
+    expect(
+      (notes[0] as unknown as { payload: { detail: unknown } }).payload.detail
+    ).toEqual({ t: 5, reason: 'no reason', resets: 1 });
     feed.dispose();
   });
 });

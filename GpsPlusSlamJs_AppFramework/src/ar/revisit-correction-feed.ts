@@ -298,7 +298,11 @@ function observingResets(
       if (transfer === undefined) worker.postMessage(message);
       else worker.postMessage(message, transfer);
       const m = message as { type?: unknown; reason?: unknown; t?: unknown };
-      if (m?.type === 'reset') onReset(String(m.reason), Number(m.t));
+      if (m?.type !== 'reset') return;
+      onReset(
+        typeof m.reason === 'string' ? m.reason : 'no reason',
+        Number(m.t)
+      );
     },
     terminate: () => worker.terminate(),
   };
@@ -347,6 +351,12 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
   );
   /** Why the feature is off, or null while it is on. */
   let offReason: string | null = null;
+  // Before the client is made: a reset it posts while constructed is then
+  // counted (without a note, no store yet), never a throw that turns the
+  // feature off.
+  let store: RevisitFeedStore | null = null;
+  /** The resets the client counted so far (its `resets`). */
+  let resetsCounted = 0;
 
   let client: RevisitCorrectionClient | null = null;
   let worker: RevisitWorkerLike | null = null;
@@ -366,9 +376,6 @@ function createFeed(options: RevisitCorrectionFeedOptions): FeedParts {
     note(`off: ${offReason}`, 'warn');
   }
 
-  let store: RevisitFeedStore | null = null;
-  /** The resets the client counted so far (its `resets`). */
-  let resetsCounted = 0;
   let unsubscribe: (() => void) | null = null;
   let seenMoves = 0;
   /** The last reset the app drove; corrections up to it are stale. */
