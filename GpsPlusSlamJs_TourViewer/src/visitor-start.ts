@@ -27,8 +27,9 @@ export interface VisitorStartView {
    *  capture. */
   coverPath: string | null;
   /** The tab's title, which a shared link's title shows too: the tour's
-   *  name, or null for the page's own title (index.html's, which
-   *  wireVisitorStart reads when it is wired). */
+   *  name ("An AR tour" for an open tour without one), or null with no tour
+   *  open, for the page's own title (index.html's, which wireVisitorStart
+   *  reads when it is wired). */
   pageTitle: string | null;
 }
 
@@ -75,7 +76,8 @@ function coverPathOf(manifest: TourManifest): string | null {
 export function visitorStartView(
   manifest: TourManifest | null,
 ): VisitorStartView {
-  if (manifest === null) return { ...NO_TOUR, subline: NOT_FINISHED };
+  if (manifest === null)
+    return { ...NO_TOUR, subline: NOT_FINISHED, pageTitle: UNNAMED };
   const name = manifest.title?.trim() ?? "";
   const description = manifest.description?.trim() ?? "";
   return {
@@ -83,7 +85,7 @@ export function visitorStartView(
     subline: sublineFor(manifest),
     description: description === "" ? null : description,
     coverPath: coverPathOf(manifest),
-    pageTitle: name === "" ? null : name,
+    pageTitle: name === "" ? UNNAMED : name,
   };
 }
 

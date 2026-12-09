@@ -99,7 +99,7 @@ describe("visitorStartView", () => {
       subline: "This tour is not finished yet.",
       description: null,
       coverPath: null,
-      pageTitle: null,
+      pageTitle: "An AR tour",
     });
   });
 
@@ -165,14 +165,14 @@ describe("visitorStartView", () => {
     expect(visitorStartView(null).description).toBeNull();
   });
 
-  it("names the page after the tour, else leaves the page's own title", () => {
+  it("names the page after the tour, and a tour without a name as a tour", () => {
     expect(visitorStartView(tour({ title: " Harbour " })).pageTitle).toBe(
       "Harbour",
     );
-    // null: the page's own title, read from index.html by wireVisitorStart,
-    // so that file stays the one copy of it.
-    expect(visitorStartView(tour({})).pageTitle).toBeNull();
-    expect(visitorStartView(null).pageTitle).toBeNull();
+    // Why: a visitor holds a tour, not the creator's app: an unnamed one
+    // reads "An AR tour" in the tab, like on the page.
+    expect(visitorStartView(tour({})).pageTitle).toBe("An AR tour");
+    expect(visitorStartView(null).pageTitle).toBe("An AR tour");
   });
 
   // (A test that the cover was never taken from a debug camera capture
@@ -322,11 +322,13 @@ describe("wireVisitorStart", () => {
     expect(dom.page.title).toBe(PAGE_TITLE);
   });
 
-  it("keeps the page's own title for a tour without a name", () => {
+  it("names the tab 'An AR tour' for a tour without a name", () => {
+    // Why: the page's own title names the creator's app; a visitor of an
+    // unnamed tour sees the same wording as the page heading instead.
     const { dom, start } = setup();
     start.present(named, () => Promise.resolve(new Blob(["x"])));
     start.present(tour({}), () => Promise.resolve(new Blob(["x"])));
-    expect(dom.page.title).toBe(PAGE_TITLE);
+    expect(dom.page.title).toBe("An AR tour");
   });
 
   it("writes the description under the subline, and hides it for none", () => {
