@@ -531,6 +531,8 @@ export interface PickTrackerState {
       readonly alignmentRotation: Quat;
     };
   } | null;
+  /** The store's frame-move count (`selectOdometryFrameMoves`). */
+  readonly odometryFrame?: { readonly moves: number };
 }
 
 /** Each camera capture's alignment by D33's rule, built during the replay. */
@@ -586,12 +588,10 @@ export function createCapturePickTracker(options?: {
   const extentTracker = createGpsExtentTracker();
   const extentOf =
     options?.extentOf ??
+    // A replayed state is the store's own: its GPS list holds store fixes.
     ((state: PickTrackerState) =>
-      extentTracker.update(
-        (state.gpsData?.gpsEvents.gpsPositions ?? []) as Parameters<
-          typeof extentTracker.update
-        >[0],
-        state.gpsData?.gpsEvents.odometryPositions ?? [],
+      extentTracker.updateFromState(
+        state as unknown as Parameters<typeof extentTracker.updateFromState>[0],
       ));
   /** Settled picks: they never move again. */
   const settled = new Map<string, CaptureMoment>();

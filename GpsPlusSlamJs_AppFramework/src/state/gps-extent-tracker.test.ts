@@ -140,6 +140,43 @@ describe('createGpsExtentTracker', () => {
     expect(short.update([fix(0, 0), fix(0, 50)], [[0, 0, 0]])).toBe(0);
   });
 
+  // Why this test matters: a frame move (a tracking restart, a loop
+  // closure, a relocalization) leaves the stored odometry in the old frame
+  // while new poses come in the new one, so a distance across the move is
+  // no distance the device walked. Compared across it, 10 m of walking and
+  // a 30 m jump read as 40 m and mature the alignment on the noise this
+  // bound is there to reject. The odometry extent is the largest one
+  // within a frame.
+  it('does not compare odometry across a frame move', () => {
+    const tracker = createGpsExtentTracker();
+    const before = [fix(0, 0), fix(25, 0)];
+    expect(
+      tracker.update(
+        before,
+        [
+          [0, 0, 0],
+          [10, 0, 0],
+        ],
+        0
+      )
+    ).toBeCloseTo(10, 9);
+    const after = [...before, fix(50, 0), fix(60, 0)];
+    const odometry: [number, number, number][] = [
+      [0, 0, 0],
+      [10, 0, 0],
+      [40, 0, 0],
+      [44, 0, 0],
+    ];
+    // The frame moved: the new poses read 30 m past the old ones.
+    expect(tracker.update(after, odometry, 1)).toBeCloseTo(10, 9);
+    // The same frame again: the new frame's extent grows from its own fixes.
+    const more = [...after, fix(70, 0)];
+    expect(tracker.update(more, [...odometry, [56, 0, 0]], 1)).toBeCloseTo(
+      16,
+      9
+    );
+  });
+
   // Why this test matters: the Tour Viewer folds the extent on every store
   // change (the authoring settle's maturity, D33), and a GPS list is
   // external data: a fix without coordinates (an older stored shape, a

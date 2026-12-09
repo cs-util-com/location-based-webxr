@@ -62,8 +62,10 @@ capture and never runs a join.
   `alignmentFor(imageFile)` gives that `{ matrix, rotation, epoch }`, or
   undefined for a photo it never saw. `extentOf` defaults to the
   framework's `createGpsExtentTracker` over the store's device fixes,
-  bounded by their odometry extent (`PickTrackerState` carries
-  `gpsEvents.odometryPositions`, index-parallel to `gpsPositions`).
+  bounded by their odometry extent within one odometry frame
+  (`updateFromState`; `PickTrackerState` carries
+  `gpsEvents.odometryPositions`, index-parallel to `gpsPositions`, and the
+  optional `odometryFrame` count).
   - **The fit epoch follows the matrix, not the moment.** A
     relocalization leaves `alignmentMatrix` untouched, so the tracker
     remembers the observation count at the last change of its 16 values

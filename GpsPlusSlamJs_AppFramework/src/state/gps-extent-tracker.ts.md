@@ -39,8 +39,8 @@ bound removes.
 ## Public API
 
 - `createGpsExtentTracker(): GpsExtentTracker`
-- `tracker.update(points, odometry?): number` - the extent (m) of `points`,
-  folding only the fixes added since the last call.
+- `tracker.update(points, odometry?, odometryFrame?): number` - the extent
+  (m) of `points`, folding only the fixes added since the last call.
   - `points` are store `GpsPoint`s, or anything with `id`, `timestamp`,
     `coordinates` (NUE metres, x north, y up, z east) and an optional
     `source`.
@@ -51,6 +51,13 @@ bound removes.
     alone (the measurement sweeps that set the floor).
   - Pass `odometry` on every call of one tracker or on none: a fix folded
     without it never gets its odometry folded later.
+  - `odometryFrame` is the store's frame-move count
+    (`selectOdometryFrameMoves`); see "Within one frame" below.
+- `tracker.updateFromState(state): number` - `update` with the store's
+  device fixes, raw stored odometry and frame-move count: the maturity
+  extent every app reads (the AR parent target, the Recorder's QR mint, the
+  Tour Viewer's picks, settle marker, capture pick tracker and `?debug=1`
+  GPS line).
 - `GpsExtentPoint` - that input shape. Each odometry entry is an
   `ArrayLike<number>` (north at 0, east at 2).
 
@@ -58,10 +65,22 @@ bound removes.
 
 - **Horizontal only.** Height is no baseline for yaw.
 - **Bounded by the device.** With odometry the result never exceeds either
-  extent (property test). The raw stored odometry is folded: a frame change
-  moves it rigidly (yaw and translation), which keeps every horizontal
-  distance, so an incremental fold stays true; a loop closure re-registers
-  it in place by a small amount, which the fold does not revisit.
+  extent (property test).
+- **Within one frame.** A frame move (a tracking restart, a loop closure, a
+  relocalization, the reference-space reset) leaves the stored odometry in
+  the old frame while new poses come in the new one, so a distance across
+  the move is no walk (`segmenting-actions.ts.md`). On a change of
+  `odometryFrame` the odometry extent starts over, and the result keeps the
+  largest extent within one frame: a move delays maturity, never grants it
+  (unit and property test). Fixes stored before the move but first folded
+  after it count with the new frame; a caller that updates on every store
+  change has none. A tracker created after earlier moves folds the fixes
+  already stored as one frame.
+- **Raw odometry, not revisit-corrected.** The fold is incremental, and a
+  revisit correction rewrites the corrected poses of the past, which a
+  fold never revisits; the raw array only grows within a frame. The Tour
+  Viewer's walked distance reads the corrected poses instead
+  (`walked-distance.ts`), because it is re-measured, not folded.
 - **Odometry of device fixes only, bad entries skipped.** A synthetic fix's
   odometry is not folded; a missing entry, or one with a non-finite north
   or east, is skipped like a bad fix. An odometry list shorter than the GPS
@@ -91,11 +110,7 @@ bound removes.
 ```ts
 const extent = createGpsExtentTracker();
 // on every read of the alignment:
-const state = store.getState();
-const gpsExtentM = extent.update(
-  selectGpsPositions(state),
-  selectRawOdometryPositions(state)
-);
+const gpsExtentM = extent.updateFromState(store.getState());
 ```
 
 ## Tests
@@ -104,9 +119,11 @@ const gpsExtentM = extent.update(
   device-only, incremental folding, starting over on a shrunk or replaced
   list, a non-finite coordinate skipped, a fix without coordinates skipped;
   with odometry, the smaller of the two extents; odometry of device fixes
-  only, bad positions skipped.
+  only, bad positions skipped; no odometry distance across a frame move.
 - `gps-extent-tracker.property.test.ts` - equals the brute-force extent after
   every growing prefix of random lists with synthetic points mixed in; with
-  odometry, equals the smaller of the two brute-force extents.
+  odometry, equals the smaller of the two brute-force extents; with a frame
+  move before each call, the odometry extent is the largest within a frame.
 - Callers: `../ar/ar-parent-target.test.ts` (not mature on a far first fix
-  while the device moved under 10 m; a property over odometry inside 20 m).
+  while the device moved under 10 m; not mature on odometry that spans the
+  floor only across a frame move; a property over odometry inside 20 m).

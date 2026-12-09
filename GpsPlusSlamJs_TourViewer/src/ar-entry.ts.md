@@ -156,8 +156,9 @@ veto memory (`isCodeIgnored`: every vetoed code of the tour, across AR
 entries), not only the latest veto the line names;
 `renderDebugReadout` passes the live checks' snapshot and the ignored
 codes to the `?debug=1` block, the session's GPS quality from device
-fixes only (median accuracy, extent through the framework's
-`createGpsExtentTracker`, fix count; recomputed only when the GPS list
+fixes only (median accuracy, the extent maturity reads through the
+framework's `createGpsExtentTracker().updateFromState`, bounded by the
+device's odometry, fix count; recomputed only when the GPS list
 changed, since the block re-renders per frame; polish round C4) and
 whether this entry records (the depth sampler runs only for a recorded
 entry; C7).

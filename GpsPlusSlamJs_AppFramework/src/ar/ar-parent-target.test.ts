@@ -47,6 +47,7 @@ interface FakeState {
     };
   };
   qrDetected?: { frameEpoch?: unknown };
+  odometryFrame?: { moves: number };
 }
 
 function fakeStore(initial: Partial<FakeState['gpsData']['gpsEvents']> = {}) {
@@ -205,6 +206,41 @@ describe('createArParentTarget', () => {
       odometryPositions: [[0, 0, 0], ...odometryOf(near)],
     });
     const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+  });
+
+  // Why: a frame move (a tracking restart, a relocalization) leaves the
+  // stored odometry in the old frame, so 10 m walked before it and a 30 m
+  // jump after it read as 40 m. Tracking loss is when the alignment is
+  // worst; counting that jump as walked would mature it there.
+  it('is not mature on odometry that spans the floor only across a frame move', () => {
+    const fixes = line(10, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 5),
+      // 10 m walked in the first frame.
+      odometryPositions: odometryOf(line(5, 10)),
+    });
+    const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+    store.set((s) => ({
+      ...s,
+      odometryFrame: { moves: 1 },
+      gpsData: {
+        ...s.gpsData,
+        gpsEvents: {
+          ...s.gpsData.gpsEvents,
+          gpsPositions: fixes,
+          // The new frame reads 30 m on; the device walks 5 m in it.
+          odometryPositions: [
+            ...s.gpsData.gpsEvents.odometryPositions,
+            ...odometryOf(line(5, 5)).map(
+              ([n, u, e]) => [n + 40, u, e] as [number, number, number]
+            ),
+          ],
+        },
+      },
+    }));
     expect(target.isMature()).toBe(false);
   });
 

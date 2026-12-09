@@ -29,7 +29,7 @@ code, this is where they will live.
   - `noteMeasurement(atMs, levelId)` - a code measured in this visit (its
     own pick per code since M4c-2), at the tap's
     moment (the caller syncs first, once the level's id has resolved).
-  - `picks()` - the picks so far; `gpsExtent(positions)` - the session's GPS
+  - `picks()` - the picks so far; `gpsExtent()` - the session's GPS
     extent bounded by the device's odometry extent (40 m maturity, D34; the
     D31 marker of a re-minted code).
   - `reset()` - a new visit's picks start empty.
@@ -45,6 +45,11 @@ code, this is where they will live.
   tracker has not seen yet.
 - The walked distance (R1, R3 of D33) is the device fixes' and odometry's,
   stamped on each alignment.
+- The extent reads the raw stored odometry within one odometry frame
+  (`updateFromState`), the walked distance the revisit-corrected poses: the
+  extent is folded once per fix and never revisits a pose a later
+  correction rewrites, while the walked distance is measured again on every
+  read, so it can follow the corrected path.
 
 ## Tests
 

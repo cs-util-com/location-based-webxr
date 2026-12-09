@@ -36,8 +36,6 @@
 import * as THREE from 'three';
 import {
   selectAlignmentMatrix,
-  selectGpsPositions,
-  selectRawOdometryPositions,
   selectZeroReference,
 } from '../state/app-selectors';
 import { isMatureAlignment } from '../utils/alignment-maturity';
@@ -167,10 +165,7 @@ export function createArParentTarget(
     isMature() {
       if (mature) return true;
       const state = store.getState();
-      const gpsExtentM = extent.update(
-        selectGpsPositions(state),
-        selectRawOdometryPositions(state)
-      );
+      const gpsExtentM = extent.updateFromState(state);
       mature = isMatureAlignment({
         alignmentMatrix: selectAlignmentMatrix(state),
         zero: selectZeroReference(state),

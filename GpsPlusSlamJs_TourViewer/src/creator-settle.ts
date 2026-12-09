@@ -676,9 +676,7 @@ export function wireCreatorSettle(deps: {
     const allPicks = deps.alignmentPicks.picks();
     // The end alignment's extent: the D31 marker of a code re-minted
     // through it (R7 of D33).
-    const alignmentGpsExtentM = deps.alignmentPicks.gpsExtent(
-      selectGpsPositions(state),
-    );
+    const alignmentGpsExtentM = deps.alignmentPicks.gpsExtent();
     const gpsAccuracyM = deps.alignmentInfo().gpsAccuracyM;
     const endQuality = {
       extentM: alignmentGpsExtentM ?? null,

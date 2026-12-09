@@ -98,6 +98,59 @@ describe('createGpsExtentTracker (property)', () => {
     );
   });
 
+  // Why this test matters: across a frame move the stored odometry is in
+  // two frames, and a distance between them is no walk. With a frame move
+  // before each call, the odometry extent must be the largest one within a
+  // frame (the fixes first seen by one call share its frame), never one
+  // across frames.
+  it('with frame moves, compares odometry only within a frame', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            n: fc.double({ min: -500, max: 500, noNaN: true }),
+            e: fc.double({ min: -500, max: 500, noNaN: true }),
+            on: fc.double({ min: -60, max: 60, noNaN: true }),
+            oe: fc.double({ min: -60, max: 60, noNaN: true }),
+          }),
+          { minLength: 0, maxLength: 30 }
+        ),
+        fc.array(fc.integer({ min: 0, max: 30 }), { maxLength: 6 }),
+        (raw, cuts) => {
+          const points: GpsExtentPoint[] = raw.map((p, i) => ({
+            id: `p${String(i)}`,
+            timestamp: i,
+            coordinates: [p.n, 0, p.e],
+          }));
+          const odometry = raw.map(
+            (p) => [p.on, 0, p.oe] as [number, number, number]
+          );
+          const tracker = createGpsExtentTracker();
+          const prefixLengths = [...cuts, points.length]
+            .map((c) => Math.min(c, points.length))
+            .sort((a, b) => a - b);
+          let from = 0;
+          let withinFrames = 0;
+          prefixLengths.forEach((len, frame) => {
+            const prefix = points.slice(0, len);
+            withinFrames = Math.max(
+              withinFrames,
+              bruteOdometryExtent(
+                points.slice(from, len),
+                odometry.slice(from, len)
+              )
+            );
+            from = Math.max(from, len);
+            const want = Math.min(bruteExtent(prefix), withinFrames);
+            expect(
+              tracker.update(prefix, odometry.slice(0, len), frame)
+            ).toBeCloseTo(want, 6);
+          });
+        }
+      )
+    );
+  });
+
   // Why this test matters: the incremental fold is the only thing standing
   // between the frame loop and an O(n^2) pass per frame, and it must never
   // differ from the definition, whatever slices of the list it is shown.

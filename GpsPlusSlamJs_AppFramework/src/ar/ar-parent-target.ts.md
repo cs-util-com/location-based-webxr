@@ -35,8 +35,9 @@ up).
   - `isMature()`: `isMatureAlignment` over the session's GPS extent of
     device fixes only (synthetic code votes span tens of metres per lock and
     would end the follow phase early), bounded by the extent of those
-    fixes' raw odometry (a far first fix with the device standing still is
-    not mature); sticky once true, through a data reset too.
+    fixes' raw odometry within one odometry frame
+    (`tracker.updateFromState`: a far first fix with the device standing
+    still is not mature, and neither is a jump across a frame move); sticky once true, through a data reset too.
   - `sessionElapsedS(elapsedS)`: seconds since the first `tick`; 0 for a
     non-finite input.
   - `tick(elapsedS)`: starts the session clock on its first call and

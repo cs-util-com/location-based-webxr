@@ -27,6 +27,18 @@
  */
 
 import { GPS_POINT_SOURCE_DEVICE, gpsPointSourceOf } from 'gps-plus-slam-js';
+import {
+  selectGpsPositions,
+  selectRawOdometryPositions,
+} from './app-selectors';
+import {
+  selectOdometryFrameMoves,
+  type RootWithOdometryFrame,
+} from './odometry-frame-slice';
+
+/** The store state `updateFromState` reads. */
+type GpsExtentState = Parameters<typeof selectGpsPositions>[0] &
+  RootWithOdometryFrame;
 
 /** The fields of a store `GpsPoint` the extent reads. */
 export interface GpsExtentPoint {
@@ -50,11 +62,26 @@ export interface GpsExtentTracker {
    * restart) and is folded from scratch. Pass `odometry` on every call of
    * one tracker or on none: a fix folded without it never gets its odometry
    * folded later.
+   *
+   * `odometryFrame` is the store's frame-move count
+   * (`selectOdometryFrameMoves`). The stored odometry is not moved when
+   * the frame moves, so a distance across a move is no walk: on a change
+   * the odometry extent starts over for the new frame, and the result
+   * keeps the largest extent within one frame.
    */
   update(
     points: readonly GpsExtentPoint[],
-    odometry?: readonly GpsExtentOdometry[]
+    odometry?: readonly GpsExtentOdometry[],
+    odometryFrame?: number
   ): number;
+  /**
+   * `update` with the store's device fixes, their raw stored odometry and
+   * the frame-move count: the maturity extent every app reads. Raw, not
+   * revisit-corrected: the fold is incremental, and a correction rewrites
+   * past corrected poses, which a fold never revisits; the raw array only
+   * grows within a frame.
+   */
+  updateFromState(state: GpsExtentState): number;
 }
 
 /** The horizontal (north, east) of a fix that counts, or `null`: device
@@ -107,7 +134,11 @@ function createSpan(): {
 export function createGpsExtentTracker(): GpsExtentTracker {
   /** Device fixes folded so far, and their odometry. */
   let gps = createSpan();
+  /** The odometry span of the current frame, and the largest one of the
+   *  frames before it. */
   let odom = createSpan();
+  let odomEarlierFrames = 0;
+  let frame: number | undefined;
   let folded = 0;
   let first: { id: string; timestamp: number } | null = null;
 
@@ -127,26 +158,50 @@ export function createGpsExtentTracker(): GpsExtentTracker {
     if (one !== null) odom.add(one);
   }
 
-  return {
-    update(points, odometry) {
-      if (!sameList(points)) {
-        gps = createSpan();
+  function update(
+    points: readonly GpsExtentPoint[],
+    odometry?: readonly GpsExtentOdometry[],
+    odometryFrame?: number
+  ): number {
+    if (!sameList(points)) {
+      gps = createSpan();
+      odom = createSpan();
+      odomEarlierFrames = 0;
+      folded = 0;
+      first = null;
+    }
+    if (odometryFrame !== frame) {
+      // The fixes folded from here on are in the new frame (fixes stored
+      // before the move and not yet folded are counted with it: one call
+      // per store change keeps that to none).
+      if (frame !== undefined) {
+        odomEarlierFrames = Math.max(odomEarlierFrames, odom.value);
         odom = createSpan();
-        folded = 0;
-        first = null;
       }
-      const head = points[0];
-      if (first === null && head !== undefined) {
-        first = { id: head.id, timestamp: head.timestamp };
-      }
-      for (let i = folded; i < points.length; i += 1) {
-        const p = points[i];
-        if (p !== undefined) fold(p, odometry?.[i]);
-      }
-      folded = points.length;
-      return odometry === undefined
-        ? gps.value
-        : Math.min(gps.value, odom.value);
+      frame = odometryFrame;
+    }
+    const head = points[0];
+    if (first === null && head !== undefined) {
+      first = { id: head.id, timestamp: head.timestamp };
+    }
+    for (let i = folded; i < points.length; i += 1) {
+      const p = points[i];
+      if (p !== undefined) fold(p, odometry?.[i]);
+    }
+    folded = points.length;
+    return odometry === undefined
+      ? gps.value
+      : Math.min(gps.value, Math.max(odomEarlierFrames, odom.value));
+  }
+
+  return {
+    update,
+    updateFromState(state) {
+      return update(
+        selectGpsPositions(state),
+        selectRawOdometryPositions(state),
+        selectOdometryFrameMoves(state)
+      );
     },
   };
 }
