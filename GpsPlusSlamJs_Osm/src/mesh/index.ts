@@ -233,6 +233,52 @@ export {
   cosmeticRank,
   cosmeticTreeSource,
 } from "./cosmetic-trees.js";
+// Invented trees per zoom-16 map tile, packed 16 bytes a tree for drawing
+// without matrices; positions come from the same grid as the window builder.
+export type {
+  ForestArea,
+  ForestTile,
+  ForestTileInput,
+  ForestTileOptions,
+  ForestTileResult,
+  InventedForestTree,
+} from "./forest-tiles.js";
+export {
+  DEFAULT_FOREST_TILE_OPTIONS,
+  FOREST_EXCLUSION_REACH_M,
+  FOREST_MAX_LAT,
+  FOREST_TILE_ZOOM,
+  buildForestTile,
+  forestTileBounds,
+  forestTileCacheKey,
+  forestTileCentre,
+  forestTileFetchCells,
+  forestTileKey,
+  forestTileTransform,
+  forestTilesAround,
+  forestTreeLatLng,
+  inventForestTrees,
+  reheightForestTile,
+} from "./forest-tiles.js";
+export type {
+  ForestLeaf,
+  ForestSource,
+  ForestTreeFields,
+  PackedForestTrees,
+} from "./forest-tile-pack.js";
+export {
+  FOREST_MAX_HEIGHT_M,
+  FOREST_MAX_OFFSET_M,
+  FOREST_MAX_WIDTH_M,
+  FOREST_TREE_BYTES,
+  FOREST_TREE_WORDS,
+  decodeForestTree,
+  forestTreeCount,
+  forestTreeGround,
+  packForestTrees,
+  setForestTreeGround,
+  writeForestTree,
+} from "./forest-tile-pack.js";
 export type { CityColourScheme } from "./colour-scheme.js";
 export {
   DEFAULT_CITY_COLOUR_SCHEME,

@@ -4,8 +4,9 @@
 
 Invents the trees that a mapped wood (`landuse=forest`, `natural=wood`), an
 orchard (`landuse=orchard`) or a tree row (`natural=tree_row`) implies but does
-not map one by one, as `TreePlacement`s flagged `cosmetic: true`. Port of the O1
-quiet-greens lab.
+not map one by one, as `TreePlacement`s flagged `cosmetic: true`. Port of the
+quiet-greens lab. Where a tree stands (the grids, the leaf rules, the
+exclusions) is decided in `tree-grid.ts`, shared with `forest-tiles.ts`.
 
 ## Public API
 
@@ -25,11 +26,11 @@ quiet-greens lab.
   `source` (`wood` | `orchard` | `tree_row`) and `cosmetic: true`; its `feature`
   is the wood, orchard or row it was invented for.
 - `cosmeticTreeSource(feature)`: which source a feature is, or undefined (nodes
-  never are).
+  never are); re-exported from `tree-grid.ts`.
 - `cosmeticRank(key)`: the seeded rank in [0, 1) the output is sorted by.
 - Exported constants: `ORCHARD_HEIGHT_M` 4.5, `TREE_ROW_SPACING_M` 8.
-  Module-private: `WOOD_HEIGHT_FACTOR` 1.5, `ORCHARD_SPACING_M` 6,
-  `TREE_ROW_CLEAR_M` 4 (no caller outside the module).
+  Module-private: `WOOD_HEIGHT_FACTOR` 1.5, `ORCHARD_SPACING_M` 6. The row
+  clearance (4 m) is `tree-grid.ts`'s `ROW_MAPPED_TREE_CLEAR_M`.
 
 ## Invariants & assumptions
 
@@ -50,13 +51,15 @@ cos(row centre))` degrees wide; the tree stands at 0.15 + 0.7 * hash of the
   Unknown leaf type becomes broadleaved; height 4.5 m jittered.
 - **Rows: every 8 m along each line, half a step in**, the whole line walked in
   a frame at its first vertex (indices do not depend on the window); a tree
-  within 4 m of a mapped `natural=tree` is dropped. Rows are NOT excluded from
+  within 4 m of a mapped `natural=tree` is dropped (`nearMappedTree`, measured
+  at the row tree). Rows are NOT excluded from
   roads or buildings (a mapped row stands along a road by definition; O1 did
   the same). A closed row (mapped as a ring) is walked along its ring.
 - **Exclusions (woods and orchards)**: inside an `excludeRings` ring, or within
   `roadWidthM(tags) / 2 + roadMarginM` of any `isRoad` way (the library's widths,
   not O1's own table), bucketed on 16 m cells, bucketing only what touches the
-  window.
+  window (`treeExclusion` in `tree-grid.ts`). The road distance is measured in
+  a frame anchored at the tree, so no frame decides a tree at the clearance.
 - **No spread over candidates**: each source's candidates are appended one by
   one, never `push(...list)`, which throws `RangeError: Maximum call stack size
 exceeded` above roughly 100-125 k elements; one forest covering the OSM
