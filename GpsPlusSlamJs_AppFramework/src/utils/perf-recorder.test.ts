@@ -45,7 +45,8 @@ function sampleInput(
     },
     timeline: recorder.snapshot(),
     now: {
-      share: 1,
+      rung: 0,
+      setting: { nearM: 400 },
       mode: 'off',
       averageMs: 24,
       readout: 'frame 24.0 ms',
@@ -128,5 +129,91 @@ describe('perf-recorder', () => {
       format: 'globe-perf-log/1',
     });
     expect(() => reportJson('missing marker')).toThrow();
+  });
+
+  // Why: a perf log is read on another machine to see which rung the
+  // governor chose and when; each change must carry the setting it moved to,
+  // and a later change to the caller's object must not rewrite the log.
+  it('records rung changes with their setting and reports the rung now', () => {
+    const recorder = createPerfRecorder();
+    const setting = { nearM: 250, farDensity: 0.5 };
+    recorder.rungChange({
+      atMs: 2500.04,
+      from: 0,
+      to: 1,
+      setting,
+      mode: 'thinned',
+      averageMs: 61.23,
+    });
+    setting.nearM = 1;
+    const timeline = recorder.snapshot();
+    expect(timeline.rungChanges).toEqual([
+      {
+        atMs: 2500.04,
+        from: 0,
+        to: 1,
+        setting: { nearM: 250, farDensity: 0.5 },
+        mode: 'thinned',
+        averageMs: 61.23,
+      },
+    ]);
+    expect(timeline.droppedRungChanges).toBe(0);
+    const report = buildPerfReport(
+      sampleInput({
+        timeline,
+        now: {
+          rung: 1,
+          setting: { nearM: 250, farDensity: 0.5 },
+          mode: 'thinned',
+          averageMs: 41,
+          readout: 'frame 41.0 ms',
+          drawCost: undefined,
+          inventedTrees: 0,
+        },
+      })
+    );
+    expect(report).toContain('rung changes 1');
+    expect(report).toContain(
+      'forests rung 1 (thinned) · nearM 250, farDensity 0.5 · governor average 41.0 ms'
+    );
+    expect(reportJson(report)).toMatchObject({
+      now: { rung: 1, setting: { nearM: 250, farDensity: 0.5 } },
+      timeline: {
+        rungChanges: [
+          {
+            atMs: 2500,
+            from: 0,
+            to: 1,
+            setting: { nearM: 250, farDensity: 0.5 },
+            mode: 'thinned',
+            averageMs: 61.2,
+          },
+        ],
+        droppedRungChanges: 0,
+      },
+    });
+  });
+
+  // Why: once the rung-change ring drops its oldest entry, a replay from the
+  // session's start can no longer reproduce the log.
+  it('is not replayable once the rung-change ring dropped an entry', () => {
+    const recorder = createPerfRecorder({
+      intervals: 10,
+      bursts: 10,
+      rungChanges: 1,
+    });
+    const change = {
+      atMs: 1,
+      from: 0,
+      to: 1,
+      setting: {},
+      mode: 'thinned',
+      averageMs: 60,
+    };
+    recorder.rungChange(change);
+    expect(summarizeFrames(recorder.snapshot()).replayable).toBe(true);
+    recorder.rungChange({ ...change, atMs: 2, from: 1, to: 2 });
+    expect(recorder.snapshot().droppedRungChanges).toBe(1);
+    expect(summarizeFrames(recorder.snapshot()).replayable).toBe(false);
   });
 });

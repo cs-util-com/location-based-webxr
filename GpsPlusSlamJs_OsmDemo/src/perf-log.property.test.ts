@@ -1,17 +1,22 @@
 import fc from "fast-check";
 import {
   createRing,
-  reportJson,
   sortedPercentile as percentile,
   summarizeFrames,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
-import { createWoodsGovernor, WOODS_GOVERNOR } from "osm-h3/three";
+import {
+  createWoodsGovernor,
+  FOREST_RUNGS,
+  forestRung,
+  WOODS_GOVERNOR,
+} from "osm-h3/three";
 import { describe, expect, it } from "vitest";
 
 import {
   buildPerfReport,
   createPerfRecorder,
   pickQueryKnobs,
+  readPerfReportJson as reportJson,
   type PerfRecorder,
   type PerfReportInput,
 } from "./perf-log.js";
@@ -77,34 +82,38 @@ interface ReplayJson {
   readonly timeline: {
     readonly intervals: readonly (readonly [number, number])[];
     readonly bursts: readonly { readonly atMs: number }[];
-    readonly shareChanges: readonly unknown[];
+    readonly rungChanges: readonly unknown[];
   };
 }
 
 const tenth = (value: number | undefined): number | null =>
   value === undefined ? null : Math.round(value * 10) / 10;
 
-/** The share changes a fresh governor makes on the report's frames. */
+/** The rung changes a fresh governor makes on the report's frames. */
 function replay(json: ReplayJson): unknown[] {
   const frames = [
     ...json.timeline.bursts.map((burst) => [burst.atMs, false] as const),
     ...json.timeline.intervals.map(([atMs]) => [atMs, true] as const),
   ].sort((a, b) => a[0] - b[0]);
-  const governor = createWoodsGovernor({ auto: json.settings.governorOn });
-  let share = governor.state().share;
+  const governor = createWoodsGovernor({
+    auto: json.settings.governorOn,
+    rungs: FOREST_RUNGS.length,
+  });
+  let rung = governor.state().rung;
   const changes: unknown[] = [];
   for (const [atMs, chained] of frames) {
     governor.frame(atMs, chained);
     const state = governor.state();
-    if (state.share === share) continue;
+    if (state.rung === rung) continue;
     changes.push({
       atMs,
-      from: share,
-      to: state.share,
+      from: rung,
+      to: state.rung,
+      setting: forestRung(state.rung),
       mode: state.mode,
       averageMs: tenth(state.averageMs),
     });
-    share = state.share;
+    rung = state.rung;
   }
   return changes;
 }
@@ -137,7 +146,8 @@ function replayInput(
     },
     timeline: recorder.snapshot(),
     now: {
-      share: 1,
+      rung: 0,
+      setting: { ...forestRung(0) },
       mode: "off",
       averageMs: undefined,
       readout: "",
@@ -172,7 +182,7 @@ describe("perf log properties", () => {
         const recorder = createPerfRecorder({
           intervals: cap,
           bursts: cap,
-          shareChanges: cap,
+          rungChanges: cap,
         });
         for (const [atMs, chained] of seq) recorder.frame(atMs, chained);
         const timeline = recorder.snapshot();
@@ -272,13 +282,13 @@ describe("perf log properties", () => {
   // WHY THIS TEST MATTERS. The log exists so the governor can be judged
   // from a phone without the phone: replaying its frames through a fresh
   // governor (with the logged auto setting) must give exactly the logged
-  // share changes, mode and average included. A report that dropped or
-  // reordered a frame, or mislabelled a share change, would replay
+  // rung changes, setting, mode and average included. A report that dropped
+  // or reordered a frame, or mislabelled a rung change, would replay
   // differently. The replay reads only the frame times, so it does not
   // check the logged interval lengths (the unit tests pin those). Times are
   // whole milliseconds so the report's tenth-of-a-millisecond rounding is
   // exact.
-  it("replaying the report through the governor gives its share changes", () => {
+  it("replaying the report through the governor gives its rung changes", () => {
     fc.assert(
       fc.property(fc.boolean(), segments, (auto, segs) => {
         const recorder = createPerfRecorder();
@@ -296,7 +306,7 @@ describe("perf log properties", () => {
           buildPerfReport(replayInput(auto, recorder)),
         ) as ReplayJson;
         expect(json.summary.replayable).toBe(true);
-        expect(replay(json)).toEqual(json.timeline.shareChanges);
+        expect(replay(json)).toEqual(json.timeline.rungChanges);
       }),
       { examples: [[true, DOWN_AND_UP]] },
     );
@@ -333,7 +343,8 @@ describe("perf log properties", () => {
             },
             timeline: recorder.snapshot(),
             now: {
-              share: 1,
+              rung: 0,
+              setting: { ...forestRung(0) },
               mode: "off",
               averageMs,
               readout: text,

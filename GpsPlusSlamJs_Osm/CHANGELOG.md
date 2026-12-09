@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **Breaking: the woods governor moves a rung index** (`three`):
+  `createWoodsGovernor` takes `{ rungs }` (default 4, a `RangeError` unless
+  an integer of at least 1), `WOODS_GOVERNOR.shares` is replaced by
+  `WOODS_GOVERNOR.rungs`, and `state()` returns `{ rung, mode, averageMs }`
+  in place of `{ share, ... }`. Its rules are unchanged; a consumer maps the
+  rung to a setting (`forestRung` for the forests).
 - **The package is named `osm-h3`** (was `gps-plus-slam-osm`, never
   published). Imports change from `gps-plus-slam-osm` and
   `gps-plus-slam-osm/<entry>` to `osm-h3` and `osm-h3/<entry>`; the entry
@@ -21,6 +27,12 @@
 
 ### Added
 
+- **The forests' rung ladder** (`three`): `FOREST_RUNGS` and
+  `forestRung(rung)` map the woods governor's rung to the forest renderer's
+  setting, from `{ nearM: 400, farDensity: 1, share: 1 }` to
+  `{ nearM: 250, farDensity: 0.25, share: 0.25 }` over four rungs, each
+  step cutting at least 45 % of the trees drawn in each ring for a wood
+  spread evenly around the eye, and never no forest.
 - **Buildings, roads and trees can draw a mix of their looks** (`three`):
   `buildingObjects` and `roadObjects` take `{ looks }`, a shared
   `LookMix` (`createLookMix`, `setTrimWeights`): a chunk's

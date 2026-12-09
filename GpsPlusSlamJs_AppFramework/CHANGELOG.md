@@ -4,6 +4,15 @@
 
 ### ⚠️ Breaking changes
 
+- **The perf recorder logs rung changes, not share changes**
+  (`utils/perf-recorder`): `shareChange()` is `rungChange()`, whose entry is
+  `{ atMs, from, to, setting, mode, averageMs }`; the timeline's
+  `shareChanges` and `droppedShareChanges` are `rungChanges` and
+  `droppedRungChanges`, the limits' `shareChanges` key is `rungChanges`, and
+  the report's `now.share` is `now.rung` with `now.setting` (numbers by
+  name). The summary reads `rung changes N` and
+  `forests rung N (mode) · <setting>`.
+
 - **`RevisitSwitchEvent` has a new required field `tSwitch`**, the
   correction's own switch time, beside `t`, the time the page received it.
   Code that builds a `RevisitSwitchEvent` (a test double, a wrapper) must

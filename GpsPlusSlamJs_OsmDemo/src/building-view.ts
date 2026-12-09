@@ -647,7 +647,7 @@ export class BuildingView {
    * draws on demand and an idle pause between two drags is not a slow frame.
    */
   private readonly woods: WoodsMeter;
-  /** The invented trees drawn at the current share, for the readout. */
+  /** The invented trees drawn at the current rung, for the readout. */
   private inventedTrees = 0;
   /** The `?perf=1` line, mounted only when asked for. */
   private readonly perfReadout: HTMLElement | undefined;
@@ -2154,15 +2154,19 @@ export class BuildingView {
   }
 
   /**
-   * Feeds the woods governor one frame and applies a share it just moved.
-   * BEFORE the render, so the frame that crossed the line already draws the
-   * thinner woods. Only a changed share is applied: re-applying every frame
-   * would re-sort the trunk form's trees on every drag frame.
+   * Feeds the woods governor one frame and applies a rung it just moved, as
+   * the old woods' share of that rung's setting (`woodsShare`) until the
+   * forests are drawn. BEFORE the render, so the frame that crossed the line
+   * already draws the thinner woods. Only a changed rung is applied:
+   * re-applying every frame would re-sort the trunk form's trees on every
+   * drag frame.
    */
   private meterWoods(atMs: number, chained: boolean): void {
-    const share = this.woods.frame(atMs, chained);
-    if (share === undefined) return;
-    this.inventedTrees = applyWoodsShare(this.group.children, share);
+    if (this.woods.frame(atMs, chained) === undefined) return;
+    this.inventedTrees = applyWoodsShare(
+      this.group.children,
+      this.woods.woodsShare(),
+    );
     this.cityShadows.woodsChanged();
   }
 
@@ -2192,6 +2196,7 @@ export class BuildingView {
       timeline: recorder.snapshot(),
       now: {
         ...state,
+        setting: { ...this.woods.setting() },
         readout: this.perfReadout?.textContent ?? "",
         drawCost: this.lastDrawCost,
         inventedTrees: this.inventedTrees,
@@ -2261,11 +2266,11 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const { stats } = this.cityLook.draw(mesh, layers, context);
-    // New woods arrive whole; the governor's share holds across a rebuild,
+    // New woods arrive whole; the governor's rung holds across a rebuild,
     // or every refetch on a slow phone would bring the full woods back.
     this.inventedTrees = applyWoodsShare(
       this.group.children,
-      this.woods.share(),
+      this.woods.woodsShare(),
     );
     // RE-APPLIED AFTER EVERY REBUILD. The objects above are brand new and carry
     // the desktop material; without this a refetch mid-session would silently

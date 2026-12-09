@@ -1,12 +1,40 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  createWoodsGovernor,
+  createWoodsGovernor as createLadderGovernor,
   WOODS_GOVERNOR,
-  type WoodsGovernor,
+  type WoodsGovernorState,
 } from "./woods-governor.js";
 
 /**
+ * THE OLD LADDER. These scenarios and the sidecar's sweep tables were made
+ * on the woods' three shares, 1, 0.5 and 0.25, so they run on a ladder of
+ * three rungs and read each rung as its old share: the rules are the same
+ * on any ladder, and a frame time modelled on the share stays the one the
+ * tables describe. The default ladder of four is tested beside the forest
+ * rungs (`forest-rungs.test.ts`).
+ */
+const OLD_SHARES = [1, 0.5, 0.25] as const;
+
+interface WoodsGovernor {
+  frame(atMs: number, chained: boolean): void;
+  state(): WoodsGovernorState & { readonly share: number };
+}
+
+function createWoodsGovernor(
+  options: { readonly auto?: boolean } = {},
+): WoodsGovernor {
+  const governor = createLadderGovernor({ ...options, rungs: 3 });
+  return {
+    frame: (atMs, chained) => governor.frame(atMs, chained),
+    state: () => {
+      const state = governor.state();
+      return { ...state, share: OLD_SHARES[state.rung] ?? Number.NaN };
+    },
+  };
+}
+
+/*
  * The phone's woods governor: above 50 ms a frame it thins the invented
  * woods, and only for frames that belong to a burst, because OsmDemo draws
  * on demand. These scenarios pin the owner's rule and the guards around it:
@@ -48,6 +76,15 @@ function firstStepAt(
 }
 
 describe("createWoodsGovernor", () => {
+  // The ladder is the consumer's; a length that is no ladder is a caller's
+  // mistake, not a governor that never moves.
+  it("throws RangeError for a ladder that is not a whole number of rungs", () => {
+    for (const rungs of [0, -1, 2.5, Number.NaN]) {
+      expect(() => createLadderGovernor({ rungs })).toThrow(RangeError);
+    }
+    expect(createLadderGovernor().state().rung).toBe(0);
+  });
+
   // The owner's rule itself: a steady 60 ms frame is a phone too slow for the
   // woods, and two seconds of it is the verdict.
   it("steps down to half after about two seconds of 60 ms frames", () => {

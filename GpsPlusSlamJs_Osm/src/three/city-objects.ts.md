@@ -57,8 +57,9 @@ three-free; three.js is an optional peer, loaded only by this entry.
   cosmetic mesh (a rank prefix), the share handed to the sort of each
   trunk-form one (`setTreeLodShare`). Mapped trees and every other object
   are left alone. Returns the invented trees now drawn (each counted once).
-  RangeError for a share outside (0, 1]. The share comes from
-  `woods-governor.ts`.
+  RangeError for a share outside (0, 1]. OsmDemo derives the share from
+  the woods governor's rung (`woods-readout.ts` `woodsShare`, the rung
+  setting's `farDensity x share`).
 - `cityObjects(city, { furnitureCutM?, treeForm? })` → buildings, then trees, then the
   cosmetic trees (when the city has them), then roads (when the city has
   them), then the street furniture (when the city has it;
