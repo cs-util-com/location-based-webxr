@@ -44,7 +44,7 @@ The coding standards (test-first development, sidecar docs, the Redux store for 
 3. **Run the tests** before pushing: see [Running Tests](#running-tests).
 4. **Open a PR** into `main` with a clear description of what and why.
 5. **CI runs automatically** and must pass: each push runs the jobs the change affects, with a subset of the browser tests; adding the `full-ci` label runs the whole root test cascade and all of them.
-6. **Address review feedback**: maintainers may request changes.
+6. **Address review feedback**: maintainers may request changes. An automated review reads a PR from a branch of this repository when it is opened, reopened or marked ready for review; a push starts no new one. To have it read the current state again (after a fix, or before a merge), add the `bot-review` label: the review takes the label off when it starts, so adding it again requests another read.
 7. **Merge**: PRs are merged with a normal merge commit, never squashed, so each commit of the branch stays in the history.
 
 ### What Makes a Good PR
