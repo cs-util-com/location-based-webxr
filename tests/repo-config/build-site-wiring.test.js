@@ -198,6 +198,8 @@ describe('the multi-app site build', () => {
       expect(SCRIPT.lastIndexOf(step), step).toBeLessThan(check);
     }
     expect(SCRIPT.slice(check + call.length, done).trim()).toBe('');
+    // And nothing after the final log line either.
+    expect(SCRIPT.slice(done).trim()).toBe("console.log('✓ dist-site/ built and verified');");
   });
 
   it('keeps the header comment honest about which apps it deploys', () => {

@@ -11,7 +11,7 @@ Every app below runs at gps.csutil.com in the browser. The framework is publishe
 - [Recorder](https://gps.csutil.com/recorder/): record GPS, AR tracking, camera and depth on an Android phone, then replay the walk or export it for 3D reconstruction.
 - [Anchor Starter](https://gps.csutil.com/starter/): place a GPS-anchored object in AR and share a link that puts it back at the same physical spot.
 - [Minimal example](https://gps.csutil.com/minimal/): the smallest app on the framework; tap to place anchors and watch GPS and AR tracking drift apart.
-- [QR-tracking demo](https://gps.csutil.com/qr-demo/): pins a 3D axis and cube to a printed QR code in AR; with depth sensing it measures the code's real size, otherwise you enter the size.
+- [QR-tracking demo](https://gps.csutil.com/qr-demo/): pins a 3D axis and cube to a printed QR code in AR, sized from the depth map; needs a phone with depth sensing.
 - [Physics demo](https://gps.csutil.com/physics/): physics balls bounce off a live 3D mesh of the real room in AR, or of a recorded walk replayed on the desktop.
 - [Wayfinding HUD demo](https://gps.csutil.com/wayfinding/): edge arrows, rings and distance labels guide you to waypoints, in AR or in a simulated scene on the desktop.
 - [OpenStreetMap demo](https://gps.csutil.com/osm/): OpenStreetMap data scored into a 4 m hex grid on a map, beside the same buildings in 3D, to find spawn points and open ground for location-based games.
