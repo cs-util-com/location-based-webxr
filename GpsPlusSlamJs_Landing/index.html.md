@@ -82,10 +82,10 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   one `application/ld+json` block describing the project as a
   schema.org `SoftwareSourceCode` (name, description, URL,
   `codeRepository`, the Apache-2.0 licence URL, TypeScript, the npm
-  package as `relatedLink`; plain data, no script runs from it), and a
+  package as `sameAs`; plain data, no script runs from it), and a
   `/favicon.ico` icon link before the inline SVG one: search engines
-  fetch the site icon by its address, which a `data:` icon has not, while
-  browsers keep showing the inline icon, the last one listed. These head
+  fetch the site icon by its address, which a `data:` icon has not;
+  browsers pick one of the two by type and size, and both draw the same mark. These head
   tags are checked with every other shipped page's by
   `tests/repo-config/site-search-metadata.test.js`.
 

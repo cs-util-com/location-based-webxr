@@ -67,7 +67,7 @@ import {
   siteAppDirs,
   copyGlobeAssets,
 } from './globe-assets-deploy.mjs';
-import { writeSiteSitemap } from './site-sitemap.mjs';
+import { assertSitemapCurrent, writeSiteSitemap } from './site-sitemap.mjs';
 import { assertNoSourceMapsDeployed } from './source-maps-deploy.mjs';
 import { assertSplatPolicyShipped } from './splat-csp-deploy.mjs';
 
@@ -475,4 +475,6 @@ console.log(`  ${sitemapPages.length} pages: ${sitemapPages.join(' ')}`);
 assertLandingHtml(join(distSite, 'index.html'));
 
 assertSiteTree();
+// Last: a step added after the sitemap would ship a page it leaves out.
+assertSitemapCurrent({ siteDir: distSite });
 console.log('✓ dist-site/ built and verified');

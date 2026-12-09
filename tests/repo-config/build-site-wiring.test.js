@@ -185,6 +185,21 @@ describe('the multi-app site build', () => {
     }
   });
 
+  it('ends with the sitemap check, after every step that writes into the site', () => {
+    // Why: a step added after the sitemap would ship a folder the sitemap
+    // leaves out. assertSitemapCurrent compares the written file with the
+    // final tree; it only catches that if nothing runs after it.
+    const call = 'assertSitemapCurrent({ siteDir: distSite });';
+    const check = SCRIPT.lastIndexOf(call);
+    const done = SCRIPT.lastIndexOf("console.log('✓ dist-site/ built and verified');");
+    expect(check, 'the sitemap check is missing').toBeGreaterThan(-1);
+    expect(done).toBeGreaterThan(check);
+    for (const step of ['run(', 'buildLookdev({', 'copyGlobeAssets({', 'writeSiteSitemap(', 'assertSiteTree();']) {
+      expect(SCRIPT.lastIndexOf(step), step).toBeLessThan(check);
+    }
+    expect(SCRIPT.slice(check + call.length, done).trim()).toBe('');
+  });
+
   it('keeps the header comment honest about which apps it deploys', () => {
     // The header draws the output tree, and it is the only place a reader
     // learns what the deployed site contains. A new app whose build is added

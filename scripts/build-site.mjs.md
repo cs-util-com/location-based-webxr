@@ -80,6 +80,9 @@ sub-build fails or any post-build assertion fails.
    among them `sitemap.xml`, `robots.txt`, `llms.txt` and `favicon.ico`:
    a crawler file lost from `public/` or a sitemap step that did not run
    fails the deploy instead of 404-ing.
+9. Assert, as the last step, that `sitemap.xml` still matches the tree
+   (`assertSitemapCurrent`): a step added after the sitemap would ship a
+   page the sitemap leaves out.
 
 `base` and `outDir` are passed as **CLI flags**, so the committed app vite
 configs stay at their `/` + `dist` defaults — local `vite dev` and the USB
@@ -152,7 +155,8 @@ XML it writes; see `scripts/site-sitemap.mjs.md`.
 `tests/repo-config/site-search-metadata.test.js` - every page the script
 ships (read from its `--filter`/`--base` pairs and `SITE_WIDE_PAGES`)
 has a title, one description of 50 to 200 characters, a canonical link to
-its production address and the Open Graph title, description and URL; and
+its production address and the Open Graph title, description and URL (no
+URL on the two pages whose state lives in the query string); and
 the Landing's `robots.txt`, `llms.txt` and `favicon.ico` are what a
 crawler expects.
 
@@ -175,7 +179,9 @@ production:
   its own base;
 - the header's output tree names every directory the script actually builds;
 - the sitemap is written after the blog, look-dev and globe steps and before
-  the tree check, and the tree check requires the four crawler files.
+  the tree check, and the tree check requires the four crawler files;
+- the build ends with the sitemap check, after every step that writes into
+  the site.
 
 **Mutation-verified:** deleting the `build:osm` call fails one test; pointing
 one app's `--base` at another's directory fails another.

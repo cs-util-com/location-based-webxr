@@ -83,10 +83,27 @@ function metaContent(html, key) {
 
 const PAGES = shippedPages();
 
+/** Every `vite build` call of the script, matched or not by shippedPages. */
+const VITE_BUILDS = [...SCRIPT.matchAll(/'vite',\s*'build',/g)].length;
+const SITE_WIDE = [
+  ...(SCRIPT.match(/const SITE_WIDE_PAGES = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'\/[\w-]+\/'/g),
+].length;
+
+/**
+ * Pages whose state lives in the query string (`/starter/?show=...`,
+ * `/tour/?qr=...`). They carry no og:url: a link preview treats og:url as
+ * the object it links to, so a shared link with its state would open the
+ * bare app. Their canonical link stays, for search.
+ */
+const NO_OG_URL = new Set(['/starter/', '/tour/']);
+
 describe('the pages the site build ships', () => {
   it('are found in the build script, so the checks below are not vacuous', () => {
-    // The landing, eight apps and the legal page at the time of writing.
-    expect(PAGES.length).toBeGreaterThanOrEqual(10);
+    // One page per `vite build` of the script plus the site-wide pages:
+    // a build call the pattern above misses fails here instead of going
+    // unchecked.
+    expect(VITE_BUILDS).toBeGreaterThan(0);
+    expect(PAGES.length).toBe(VITE_BUILDS + SITE_WIDE);
     expect(PAGES.map((p) => p.base)).toContain('/');
     expect(PAGES.map((p) => p.base)).toContain('/legal/');
     for (const { file } of PAGES) expect(existsSync(file), file).toBe(true);
@@ -116,10 +133,41 @@ describe('the pages the site build ships', () => {
       it('carries the Open Graph tags a link preview reads', () => {
         expect(metaContent(html, 'og:title')[0] ?? '').not.toBe('');
         expect(metaContent(html, 'og:description')[0] ?? '').not.toBe('');
-        expect(metaContent(html, 'og:url')).toEqual([url]);
+        // og:url, when present, is the canonical address; the pages that
+        // keep their state in the query string have none (NO_OG_URL).
+        const ogUrl = metaContent(html, 'og:url');
+        expect(ogUrl).toEqual(NO_OG_URL.has(base) ? [] : [url]);
       });
     });
   }
+});
+
+describe('the landing page structured data', () => {
+  it('uses only properties schema.org defines for SoftwareSourceCode', () => {
+    // A property of another type (relatedLink is WebPage's) is dropped by
+    // the parsers that read this block, so the link it carries is lost.
+    const html = readFileSync(join(LANDING, 'index.html'), 'utf-8');
+    const block = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+    expect(block, 'the landing page has a JSON-LD block').toBeDefined();
+    const data = JSON.parse(block ?? '{}');
+    expect(data['@type']).toBe('SoftwareSourceCode');
+    const known = new Set([
+      '@context',
+      '@type',
+      'name',
+      'description',
+      'url',
+      'codeRepository',
+      'license',
+      'programmingLanguage',
+      'sameAs',
+      'author',
+      'keywords',
+      'runtimePlatform',
+    ]);
+    for (const key of Object.keys(data)) expect(known.has(key), key).toBe(true);
+    expect(data.sameAs).toContain('https://www.npmjs.com/package/gps-plus-slam-app-framework');
+  });
 });
 
 describe('the files at the site root', () => {

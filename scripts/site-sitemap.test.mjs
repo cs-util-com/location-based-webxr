@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   SITE_ORIGIN,
+  assertSitemapCurrent,
   sitemapPaths,
   sitemapXml,
   writeSiteSitemap,
@@ -159,5 +160,28 @@ describe('writeSiteSitemap', () => {
       expect(url.pathname.endsWith('/')).toBe(true);
     }
     expect(locs).not.toContain(`${SITE_ORIGIN}/lookdev/`);
+  });
+});
+
+describe('assertSitemapCurrent', () => {
+  // Why: the sitemap lists the folders that exist when it is written; a
+  // build step added after it would ship a page the sitemap leaves out.
+  // The build ends with this check, so that order mistake fails the deploy.
+  it('passes for the sitemap just written', () => {
+    siteTree();
+    writeSiteSitemap({ siteDir: root });
+    expect(() => assertSitemapCurrent({ siteDir: root })).not.toThrow();
+  });
+
+  it('fails when a page folder appears after the sitemap was written', () => {
+    siteTree();
+    writeSiteSitemap({ siteDir: root });
+    put('late-app/index.html');
+    expect(() => assertSitemapCurrent({ siteDir: root })).toThrow(/late-app/);
+  });
+
+  it('fails when there is no sitemap', () => {
+    siteTree();
+    expect(() => assertSitemapCurrent({ siteDir: root })).toThrow(/sitemap\.xml/);
   });
 });

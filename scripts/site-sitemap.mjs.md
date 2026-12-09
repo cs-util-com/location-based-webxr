@@ -22,6 +22,9 @@ ones it reaches through the landing page's links. The site build
   `recorder/`, `/recorder` or `/a&b/`).
 - `writeSiteSitemap({ siteDir })` -> the paths written: writes
   `<siteDir>/sitemap.xml` from the two above.
+- `assertSitemapCurrent({ siteDir })`: the build's last step. Error when
+  `sitemap.xml` is missing or no longer equals what the tree gives now (a
+  step wrote pages after the sitemap), naming the pages the tree has.
 
 ## Invariants & assumptions
 
@@ -52,6 +55,7 @@ const pages = writeSiteSitemap({ siteDir: distSite });
 every app folder, `/`, `/blog/` and `/legal/` listed once and the
 developer folders not; a new app listed unasked; a folder without an index
 page skipped; a tree without a root page refused; the exact XML for two
-paths, its tags balanced; the refused paths; and the written file's URLs
-all absolute https on the production origin. Where it is called in the
+paths, its tags balanced; the refused paths; the written file's URLs
+all absolute https on the production origin; and the check passing right
+after the write, failing for a page folder added later and for no sitemap. Where it is called in the
 build is pinned by `tests/repo-config/build-site-wiring.test.js`.

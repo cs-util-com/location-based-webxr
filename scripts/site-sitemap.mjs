@@ -9,7 +9,7 @@
  * listed without an edit here.
  */
 
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** The production origin every sitemap URL is written on. */
@@ -84,4 +84,24 @@ export function writeSiteSitemap({ siteDir }) {
   const paths = sitemapPaths(siteDir);
   writeFileSync(join(siteDir, 'sitemap.xml'), sitemapXml(paths));
   return paths;
+}
+
+/**
+ * Check that the site's `sitemap.xml` still lists exactly its pages: the
+ * build's last step, so a step that writes a page folder after the sitemap
+ * fails the deploy instead of shipping a page the sitemap leaves out.
+ *
+ * @param {{ siteDir: string }} where absolute path of the built site
+ * @throws Error when `sitemap.xml` is missing or differs from the tree,
+ *   naming the pages the tree has now.
+ */
+export function assertSitemapCurrent({ siteDir }) {
+  const file = join(siteDir, 'sitemap.xml');
+  if (!existsSync(file)) throw new Error(`${file} is missing: the sitemap step did not run`);
+  const paths = sitemapPaths(siteDir);
+  if (readFileSync(file, 'utf8') !== sitemapXml(paths)) {
+    throw new Error(
+      `sitemap.xml no longer matches the site (a step wrote pages after it); the site has: ${paths.join(' ')}`
+    );
+  }
 }
