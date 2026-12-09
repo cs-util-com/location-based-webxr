@@ -224,6 +224,35 @@ describe("the governor on the forest ladder", () => {
     });
   }
 
+  // WHY THIS TEST MATTERS. The docs give the forest share under which a
+  // stand-in-bound phone rests at full forests; it follows from the first
+  // step's stand-in cut and the 15 % worthwhile rule (rest while share x cut
+  // < 0.15), with steady frames seeding the averages exactly and the
+  // hand-off at `nearM`. The rule only judges a second slow verdict, so the
+  // edge holds for a device still over the line at rung 1 (from 60 ms here;
+  // at 55 ms rung 1 is under it and simply stays). Pinned here so the
+  // documented number and the governor on either side of it cannot drift
+  // apart.
+  it("rests a stand-in-bound device just under the 30.49 % edge and steps one just over it", () => {
+    const first = treesDrawn(forestRung(1)).standIns;
+    const edge = WOODS_GOVERNOR.worthwhile / (1 - first);
+    expect(edge).toBeCloseTo(0.3049, 4);
+    const slowAtOne = FULL_MS.filter(
+      (full) => frameAt(full, edge, 1)(1) > WOODS_GOVERNOR.slowMs,
+    );
+    expect(slowAtOne).toHaveLength(FULL_MS.length - 1);
+    const wrong: string[] = [];
+    for (const full of slowAtOne) {
+      if (!settle(frameAt(full, edge - 0.001, 1)).rested) {
+        wrong.push(`${full} ms under the edge did not rest`);
+      }
+      if (settle(frameAt(full, edge + 0.001, 1)).rested) {
+        wrong.push(`${full} ms over the edge rested`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   // The worthwhile test still does its job: forests at 10 % of the frame
   // are not what makes it slow, so they stay full and the step-down rests.
   it("rests at full forests when they are 10 % of the frame", () => {

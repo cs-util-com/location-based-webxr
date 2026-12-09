@@ -125,6 +125,39 @@ describe("createWoodsMeter", () => {
     expect(meter.woodsShare()).toBe(0.5);
   });
 
+  // WHY THIS TEST MATTERS. The meter must run the governor on the forests'
+  // own ladder: a shorter one stops above the last rung, a longer one steps
+  // past it to a rung with no setting. And the step back to the full forests
+  // returns rung 0, which the view must apply like any other rung: a falsy
+  // check in place of `undefined` would keep the old woods thinned for good.
+  it("walks the whole forest ladder down to its last rung and reports the way back to rung 0", () => {
+    const meter = createWoodsMeter(true);
+    const frameMs = [120, 100, 80, 60];
+    const down: number[] = [];
+    let t = 0;
+    meter.frame(t, false);
+    while (t < 60_000) {
+      t += frameMs[meter.rung()] ?? 60;
+      const rung = meter.frame(t, true);
+      if (rung !== undefined) down.push(rung);
+    }
+    expect(down).toEqual([1, 2, 3]);
+    expect(meter.setting()).toBe(FOREST_RUNGS[3]);
+    expect(meter.woodsShare()).toBe(0.0625);
+    // An idle pause past every rest, then fast frames: one rung up per 12 s.
+    t += 400_000;
+    meter.frame(t, false);
+    const up: (number | undefined)[] = [];
+    for (let i = 0; i < 60_000 / 16; i++) {
+      t += 16;
+      const rung = meter.frame(t, true);
+      if (rung !== undefined) up.push(rung);
+    }
+    expect(up).toEqual([2, 1, 0]);
+    expect(meter.rung()).toBe(0);
+    expect(meter.woodsShare()).toBe(1);
+  });
+
   // Until the forests are drawn the rung thins the old woods; every rung
   // must draw fewer of them than the one above, and none may draw none.
   it("maps every rung to a smaller old-woods share, never zero", () => {

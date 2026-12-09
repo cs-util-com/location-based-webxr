@@ -4,7 +4,7 @@
 
 `GpsPlusSlamJs_AppFramework/src/utils/perf-recorder.ts` holds the shared frame-time recorder and report builder moved out of OsmDemo, and still carries OsmDemo's woods-specific fields directly in its types and report output:
 
-- `now.share`, `now.mode`, `now.inventedTrees`
+- `now.rung`, `now.setting`, `now.mode`, `now.inventedTrees`
 - `settings.governorOn`
 - `now.shadows`
 - `sunSteps` and the `== Sun steps ==` section
