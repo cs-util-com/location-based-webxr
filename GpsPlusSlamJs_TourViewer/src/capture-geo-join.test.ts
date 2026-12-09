@@ -526,7 +526,10 @@ describe("createCapturePickTracker - the default extent reads the replayed state
     timestamp: 1000 * i,
     coordinates: [10 * i, 0, 0] as [number, number, number],
   }));
-  function replayed(deviceMoved: boolean): PickTrackerState[] {
+  function replayed(
+    deviceMoved: boolean,
+    frameMoves: readonly number[] = [0, 0, 0],
+  ): PickTrackerState[] {
     // Fix i is 10 i m north; the photo comes after the second fix (10 m),
     // the walk reaches 40 m at the fifth, then ends at 50 m.
     return [2, 5, 6].map((count, k) => ({
@@ -541,6 +544,7 @@ describe("createCapturePickTracker - the default extent reads the replayed state
           alignmentRotation: [0, 0, 0, 1] as const,
         },
       },
+      odometryFrame: { moves: frameMoves[k]! },
     }));
   }
   function pickOf(states: PickTrackerState[]) {
@@ -557,6 +561,13 @@ describe("createCapturePickTracker - the default extent reads the replayed state
 
   it("does not settle a photo on fixes that spread while the device stood still", () => {
     expect(pickOf(replayed(false))).toEqual(translation(9, 0, 0));
+  });
+
+  it("does not settle a photo on odometry that spans 40 m only across a frame move", () => {
+    // The frame moves after the photo: the earlier frame spans 10 m, the
+    // new one folds the fixes from 20 m to 50 m, 30 m. A guard that read
+    // no frame would compare across the move and settle at 40 m.
+    expect(pickOf(replayed(true, [0, 1, 1]))).toEqual(translation(9, 0, 0));
   });
 });
 
