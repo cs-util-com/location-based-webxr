@@ -75,6 +75,11 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
     header);
   - writes an `index.html` that lists every page by its `<title>`, with
     relative links. It used to redirect to `3d/`, which would hide the labs.
+  - marks every page it writes (the main page, each lab, the index) with
+    `<meta name="robots" content="noindex" />`, right after `<head>` (else
+    after the doctype, else first): the pages are deployed on the public
+    site for phone previews and linked from nowhere, and a crawler that
+    finds one address must not list a developer tool.
   - A module or stylesheet shared by several pages is written once.
 - Invariants & assumptions:
   - Labs are discovered, never listed: adding `labs/<name>/index.html` is
@@ -103,7 +108,9 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
   nothing outside the output, the index. With a temp fixture package:
   entry discovery (main page first, labs sorted, folders without an index
   ignored), a lab's modules and stylesheets crawled, and the index listing
-  every page by title instead of redirecting. The real terrain lab builds as
+  every page by title instead of redirecting; every page written (index,
+  main page, lab) carries the noindex tag exactly once, and inside the head
+  when the page has one. The real terrain lab builds as
   a closed graph: its worker, the Osm library under `osm-lib/` and OsmDemo's
   heightfield under `osm/`, stripped and rebased, its fixtures not shipped.
   A dynamic import is shipped with its graph and left out when

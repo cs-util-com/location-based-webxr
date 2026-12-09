@@ -26,13 +26,7 @@ export interface VisitorStartView {
    *  placed photo, as an archive path; or null - never a debug camera
    *  capture. */
   coverPath: string | null;
-  /** The tab's title, which a shared link's title shows too: the tour's
-   *  name, else the app's. */
-  pageTitle: string;
 }
-
-/** The page's own title (`index.html`), for a tour without a name. */
-const APP_TITLE = "Tour Viewer";
 
 /** A tour without a name still reads as a tour. */
 const UNNAMED = "An AR tour";
@@ -52,7 +46,6 @@ const NO_TOUR: VisitorStartView = {
   subline: null,
   description: null,
   coverPath: null,
-  pageTitle: APP_TITLE,
 };
 
 /** The chosen cover, else the first placed photo; never a debug camera
@@ -85,7 +78,6 @@ export function visitorStartView(
     subline: sublineFor(manifest),
     description: description === "" ? null : description,
     coverPath: coverPathOf(manifest),
-    pageTitle: name === "" ? APP_TITLE : name,
   };
 }
 
@@ -140,7 +132,8 @@ export function wireVisitorStart(deps: {
     dom.subline.hidden = view.subline === null;
     dom.description.textContent = view.description ?? "";
     dom.description.hidden = view.description === null;
-    dom.page.title = view.pageTitle;
+    // The tab, which a shared link's title shows too, says what the heading says.
+    dom.page.title = view.title;
   }
 
   async function showCover(

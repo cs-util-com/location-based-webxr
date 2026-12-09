@@ -77,6 +77,17 @@ id="hero-snippet">` expander: ships COLLAPSED (phones keep their
   `pnpm run shoot -- fusion` capture, dark palette, checked in
   statically). Regenerate it when the scene/copy changes materially;
   validate with a social-card validator after each deploy.
+  It also carries a canonical link to `https://gps.csutil.com/` (a
+  preview host or a `?qr=` address is never indexed as a second copy),
+  one `application/ld+json` block describing the project as a
+  schema.org `SoftwareSourceCode` (name, description, URL,
+  `codeRepository`, the Apache-2.0 licence URL, TypeScript, the npm
+  package as `sameAs`; plain data, no script runs from it), and a
+  `/favicon.ico` icon link before the inline SVG one: search engines
+  fetch the site icon by its address, which a `data:` icon has not;
+  browsers pick one of the two by type and size, and both draw the same mark. These head
+  tags are checked with every other shipped page's by
+  `tests/repo-config/site-search-metadata.test.js`.
 
 ## The legal link
 

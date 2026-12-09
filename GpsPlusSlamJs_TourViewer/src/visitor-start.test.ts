@@ -99,7 +99,6 @@ describe("visitorStartView", () => {
       subline: "This tour is not finished yet.",
       description: null,
       coverPath: null,
-      pageTitle: "Tour Viewer",
     });
   });
 
@@ -165,14 +164,6 @@ describe("visitorStartView", () => {
     expect(visitorStartView(null).description).toBeNull();
   });
 
-  it("names the page after the tour, else the app", () => {
-    expect(visitorStartView(tour({ title: " Harbour " })).pageTitle).toBe(
-      "Harbour",
-    );
-    expect(visitorStartView(tour({})).pageTitle).toBe("Tour Viewer");
-    expect(visitorStartView(null).pageTitle).toBe("Tour Viewer");
-  });
-
   // (A test that the cover was never taken from a debug camera capture
   // stood here: a tour without a placed photo once took its first captured
   // frame. The field that named the frames is gone from the format, so
@@ -226,6 +217,10 @@ describe("visitorStartView", () => {
 });
 
 describe("wireVisitorStart", () => {
+  /** What index.html's <title> says when the module is wired; every
+   *  view replaces it with the heading. */
+  const PAGE_TITLE = "The page's own title";
+
   // Why: the cover is read from the zip after the open; a newer tour
   // opened meanwhile must not get the older one's photo, a photo that
   // fails the page's picture check is not shown, and a closed tour leaves
@@ -237,7 +232,7 @@ describe("wireVisitorStart", () => {
       title: { textContent: "" },
       subline: { textContent: "", hidden: true },
       description: { textContent: "", hidden: true },
-      page: { title: "" },
+      page: { title: PAGE_TITLE },
       cover: { hidden: true },
       coverImage: { src: "" },
     };
@@ -312,7 +307,18 @@ describe("wireVisitorStart", () => {
     expect(dom.subline.textContent).toBe("");
     expect(dom.cover.hidden).toBe(true);
     expect(revoked).toEqual(["blob:1"]);
-    expect(dom.page.title).toBe("Tour Viewer");
+    // Why: a visitor's tab and heading agree after a tour closes, as they
+    // do while it is open.
+    expect(dom.page.title).toBe("An AR tour");
+  });
+
+  it("names the tab 'An AR tour' for a tour without a name", () => {
+    // Why: the page's own title names the creator's app; a visitor of an
+    // unnamed tour sees the same wording as the page heading instead.
+    const { dom, start } = setup();
+    start.present(named, () => Promise.resolve(new Blob(["x"])));
+    start.present(tour({}), () => Promise.resolve(new Blob(["x"])));
+    expect(dom.page.title).toBe("An AR tour");
   });
 
   it("writes the description under the subline, and hides it for none", () => {

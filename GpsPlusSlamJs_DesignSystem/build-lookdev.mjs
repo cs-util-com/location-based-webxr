@@ -29,6 +29,11 @@
  * them from the folder, so workstreams adding labs in parallel never edit
  * a shared list.
  *
+ * NOINDEX: every page written (the labs and the index too) carries
+ * `<meta name="robots" content="noindex" />`. The pages are deployed on the
+ * public site for phone previews and linked from nowhere; a crawler that
+ * finds one address must not list a developer tool in search results.
+ *
  * Called by the workspace's `scripts/build-site.mjs`; returns the written
  * paths (relative to `outDir`).
  */
@@ -100,6 +105,20 @@ const DYNAMIC_IMPORT = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
 const COMMENTS = /\/\*[\s\S]*?\*\/|(^|[\s;])\/\/[^\n]*/gm;
 /** What the crawl follows as a module rather than copying as an asset. */
 const MODULE_FILE = /\.m?js$/;
+
+const NOINDEX = '<meta name="robots" content="noindex" />';
+
+/**
+ * The page with the noindex tag added: right after `<head>` when the page
+ * has one, else after the doctype, else first. A tag before `<html>` still
+ * ends up in the head, but only through the parser's error recovery.
+ */
+function withNoindex(html) {
+  const head = /<head\b[^>]*>/i.exec(html) ?? /^\s*<!doctype[^>]*>/i.exec(html);
+  if (head === null) return `${NOINDEX}\n${html}`;
+  const at = head.index + head[0].length;
+  return `${html.slice(0, at)}\n${NOINDEX}${html.slice(at)}`;
+}
 
 /** The page's import map; a page without modules that need one has none. */
 function readImportMap(html) {
@@ -300,7 +319,7 @@ export function buildLookdev({
     const html = load(entry);
     sources.push(html);
     const imports = readImportMap(html);
-    emit(entry, rebase(html, base));
+    emit(entry, withNoindex(rebase(html, base)));
     pages.push({ entry, title: readTitle(html, entry) });
     for (const match of html.matchAll(STYLESHEET)) {
       if (/^[a-z]+:/i.test(match[1])) continue; // an external font sheet
@@ -403,6 +422,7 @@ export function buildLookdev({
     "/index.html",
     '<!doctype html>\n<meta charset="utf-8" />\n' +
       '<meta name="viewport" content="width=device-width, initial-scale=1" />\n' +
+      `${NOINDEX}\n` +
       "<title>Look-dev</title>\n<h1>Look-dev pages</h1>\n<ul>\n" +
       items +
       "\n</ul>\n",

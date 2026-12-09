@@ -26,6 +26,14 @@ All loaded in `<head>` — removal breaks functionality.
 | `charset`  | `UTF-8`                                                                       | Emoji in button labels (📍, ⛶, ✕)            |
 | Favicon    | Inline SVG data URI (red circle)                                              | No external request needed                   |
 
+The head also carries the search and link-preview tags: a title that says
+what the page does for a visitor, one meta description (held to 50 to 200
+characters), a canonical link to `https://gps.csutil.com/recorder/`, and
+Open Graph `og:type`, `og:url`, `og:title`, `og:description`, `og:image`
+(the landing's `/og-card.png` by its absolute URL) plus `twitter:card`.
+`tests/repo-config/site-search-metadata.test.js` checks them for every page
+the site build ships.
+
 ---
 
 ## Contractual Anchors

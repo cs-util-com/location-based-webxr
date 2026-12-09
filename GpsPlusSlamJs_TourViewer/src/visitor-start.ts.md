@@ -28,11 +28,11 @@ plus a small wiring that writes the page and loads the photo from the zip.
     world's image file (its `imageAsset` path, in station order,
     `tourObjects`), else `null`. Never a debug
     camera capture: a visitor never sees one.
-  - `pageTitle`: the tab's title, which a shared link's title shows too:
-    the tour's name, else "Tour Viewer".
 - `wireVisitorStart({ dom, createObjectUrl, revokeObjectUrl, checkPicture }): VisitorStart`
   - `dom`: `title`, `subline`, `description` (hidden without one),
-    `page` (the document, for its `title`), `cover` (the figure, hidden without a
+    `page` (the document, for its `title`, which always says what the
+    heading says: the tour's name, else `"An AR tour"`, also after
+    `clear`), `cover` (the figure, hidden without a
     photo), `coverImage` (decorative, `alt=""` in the markup: the title
     names the tour). Structural types, so the node unit tests pass plain
     objects.
@@ -53,7 +53,7 @@ plus a small wiring that writes the page and loads the photo from the zip.
   first placed photo).
 - **Open-graph previews are not covered:** a crawler reads the static
   `<title>` of `index.html` and runs no script, so a shared link's
-  preview card still says "Tour Viewer"; the tab's title (and a link
+  preview card still shows the page's own title; the tab's title (and a link
   copied from it) says the tour's name.
 - **A newer tour wins:** each `present` / `clear` bumps a generation; a
   cover that finishes loading for an older tour is dropped (checked both

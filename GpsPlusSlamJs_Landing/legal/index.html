@@ -3,24 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Legal notice and privacy - gps.csutil.com</title>
+    <title>Legal notice and privacy - Location-based WebXR</title>
     <meta
       name="description"
-      content="Who runs gps.csutil.com, and what each app on it sends and stores."
+      content="Who runs gps.csutil.com and how to reach them, and what each app on the site sends and stores, from hosting to error reports and map requests."
     />
+    <link rel="canonical" href="https://gps.csutil.com/legal/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://gps.csutil.com/legal/" />
+    <meta
+      property="og:title"
+      content="Legal notice and privacy - Location-based WebXR"
+    />
+    <meta
+      property="og:description"
+      content="Who runs gps.csutil.com and how to reach them, and what each app on the site sends and stores, from hosting to error reports and map requests."
+    />
+    <meta property="og:image" content="https://gps.csutil.com/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- The site-wide legal notice and privacy page, served at /legal/ and
          linked from the foot of every app (index.html.md beside this file).
          One page, two sections (#notice, #privacy), no script and no
          external file, so it loads the same from every app. The visible
-         text is held to its "Last updated" date by
-         tests/repo-config/legal-page.test.js. -->
+         text is pinned by tests/repo-config/legal-page.test.js. -->
     <style>
       :root {
         color-scheme: dark;
 
         --bg: #0b0b0d;
         --text: #e7e7ea;
-        --muted: #b6b6bd;
         --card: #1b1b20;
         --card-border: #34343c;
         --link: #9db8ff;
@@ -32,7 +43,6 @@
 
           --bg: #f2f1ed;
           --text: #1b1b20;
-          --muted: #5a5a63;
           --card: #fff;
           --card-border: #ddd9d2;
           --link: #2954cc;
@@ -128,12 +138,6 @@
       .card p:last-child {
         margin-bottom: 0;
       }
-
-      .updated {
-        margin-top: 36px;
-        color: var(--muted);
-        font-size: 0.9rem;
-      }
     </style>
   </head>
   <body>
@@ -180,16 +184,16 @@
       <section id="privacy" aria-labelledby="privacy-title">
         <h2 id="privacy-title">Privacy</h2>
         <p>
-          <b>In short:</b> no accounts, no advertising, no usage statistics, and
-          the apps set no cookies. The camera, your location and the motion
-          sensors are used on your device; the apps do not send the camera image
-          or the sensor readings anywhere, and your location leaves your device
-          in two ways only, both described below: the map apps ask map services
-          for map images and map data of the area you are in, and the anchor
-          starter writes a placed marker's position into its link. What does
-          leave your device: ordinary web requests, to this website and to the
-          services named below, and, in the Recorder, the Tour Viewer and the
-          map demo, error reports.
+          <b>In short:</b> no accounts, no advertising, and the apps set no
+          cookies. The camera, your location and the motion sensors are used on
+          your device; the apps do not send the camera image or the sensor
+          readings anywhere, and your location leaves your device in two ways
+          only, both described below: the map apps ask map services for map
+          images and map data of the area you are in, and the anchor starter
+          writes a placed marker's position into its link. What does leave your
+          device: ordinary web requests, to this website and to the services
+          named below, and, in the Recorder, the Tour Viewer and the map demo,
+          error reports.
         </p>
         <p>
           Responsible for this website and the data described here: the operator
@@ -222,14 +226,13 @@
             keeping it secure and finding its faults.
           </li>
         </ul>
-        <!-- NOT IN EFFECT: no statistics tool runs on this website. A ready
+        <!-- NOT IN EFFECT: this paragraph is unpublished. A ready
              paragraph for usage statistics; publish it only in the commit
              that adds such a tool. In that commit: uncomment it, name the
              tool and fill in the brackets, check every claim against the
-             tool's real configuration, take "no usage statistics" out of
-             "In short", and move the "Last updated" date and the pinned
-             hash. It covers cookieless counting only: a tool that sets a
-             cookie, reads anything stored on the device or follows a
+             tool's real configuration, and move the pinned hash. It
+             covers cookieless counting only: a tool that sets a cookie,
+             reads anything stored on the device or follows a
              visitor across sites needs consent asked first, and a banner,
              which this paragraph does not provide. Check too whether the
              tool's script reading device properties (screen size, device
@@ -354,19 +357,19 @@
           data out" in the editor's "Done editing" dialog takes it out of the
           tour file. A photo you take with the camera is saved as a new image
           that holds no location or other EXIF data. A picture file you add
-          (JPEG, PNG, WebP, GIF or AVIF) is stored without where and when it
-          was taken and without its other metadata (EXIF, XMP, IPTC, comments
-          and text) from the moment it comes in, also when the editor keeps it
-          as it is rather than making it smaller; only a note of which way up
-          a photo stands is kept. A picture file the editor cannot read to its
-          end is not added. This takes out the metadata, not what the picture
-          shows, and not data hidden in its pixels. A new item is titled with
-          its file's name, which can carry the date a photo was taken. A 3D
-          model file you add is kept as it is, with any pictures and data
-          inside it; the pictures a .gltf model names beside it go in without
-          their metadata, and one the editor cannot read is left out. A
-          tour saved, or unsaved changes kept, by an earlier version of the
-          editor can still hold pictures with their metadata.
+          (JPEG, PNG, WebP, GIF or AVIF) is stored without where and when it was
+          taken and without its other metadata (EXIF, XMP, IPTC, comments and
+          text) from the moment it comes in, also when the editor keeps it as it
+          is rather than making it smaller; only a note of which way up a photo
+          stands is kept. A picture file the editor cannot read to its end is
+          not added. This takes out the metadata, not what the picture shows,
+          and not data hidden in its pixels. A new item is titled with its
+          file's name, which can carry the date a photo was taken. A 3D model
+          file you add is kept as it is, with any pictures and data inside it;
+          the pictures a .gltf model names beside it go in without their
+          metadata, and one the editor cannot read is left out. A tour saved, or
+          unsaved changes kept, by an earlier version of the editor can still
+          hold pictures with their metadata.
         </p>
 
         <h3 id="privacy-recorder">Recorder (/recorder/)</h3>
@@ -501,18 +504,8 @@
         <p>
           We change this page before we change what the apps do with your data,
           and anything that needs your consent will ask for it first. If we add
-          error reporting to another app, or usage statistics, this page will
-          name the service, what it receives and for how long before it starts.
-        </p>
-
-        <!-- Update this date whenever the visible text of this page changes
-             in substance (not for a typo or a style fix), and in the same
-             commit update the date and hash pinned in
-             tests/repo-config/legal-page.test.js, which fails until the two
-             agree. The date is not set at build time: a build changes
-             nothing a reader is told. -->
-        <p class="updated" data-testid="last-updated">
-          Last updated: 2026-12-06.
+          error reporting to another app, this page will name the service, what
+          it receives and for how long before it starts.
         </p>
       </section>
     </main>

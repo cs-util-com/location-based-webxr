@@ -162,6 +162,43 @@ describe("buildLookdev with a lab", () => {
     // A list, not the old redirect: a redirect would hide the labs.
     assert.doesNotMatch(index, /http-equiv="refresh"/);
   });
+
+  // WHY: the look-dev pages are deployed on the public site for phone
+  // previews and linked from nowhere, but a crawler that finds one address
+  // would index a developer tool. Every page the build writes says noindex.
+  it("marks every page it writes noindex, once", () => {
+    for (const rel of [
+      "index.html",
+      "3d/index.html",
+      "labs/water/index.html",
+    ]) {
+      const page = readFileSync(join(out, rel), "utf8");
+      const tags = page.match(/<meta name="robots" content="noindex" \/>/g);
+      assert.equal(tags?.length, 1, rel);
+    }
+  });
+});
+
+describe("buildLookdev with a page that has a head", () => {
+  // WHY: a tag the parser meets before <html> still lands in the head, but
+  // only with parse errors; a page that has a head gets the tag inside it.
+  it("puts the noindex tag inside the head", () => {
+    const root = fixture({
+      "3d/index.html":
+        '<!doctype html>\n<html lang="en">\n<head>\n<title>Main</title>\n</head>\n<body></body>\n</html>\n',
+    });
+    const out = mkdtempSync(join(tmpdir(), "lookdev-head-"));
+    try {
+      buildLookdev({ outDir: out, base: "/lookdev/", packageRoot: root });
+      const page = readFileSync(join(out, "3d", "index.html"), "utf8");
+      const tag = page.indexOf('<meta name="robots" content="noindex" />');
+      assert.ok(tag > page.indexOf("<head>"), "after <head>");
+      assert.ok(tag < page.indexOf("</head>"), "before </head>");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("buildLookdev", () => {

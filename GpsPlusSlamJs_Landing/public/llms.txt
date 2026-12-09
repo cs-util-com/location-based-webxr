@@ -1,0 +1,25 @@
+# Location-based WebXR
+
+> An Apache-2.0 framework plus demo apps for location-based AR on the web. It fuses GPS with WebXR tracking, so AR content stays at its place in the world and runs in the mobile browser with no app to install. The AR apps need an Android phone with Chrome.
+
+Every app below runs at gps.csutil.com in the browser. The framework is published on npm as `gps-plus-slam-app-framework`; the source code, the demo apps and this site are in one GitHub repository, and the blog's articles are written in that repository's wiki.
+
+## Apps
+
+- [Landing page](https://gps.csutil.com/): what the framework does and how GPS and AR tracking are fused, with links to every demo.
+- [Tour Viewer](https://gps.csutil.com/tour/): make an AR walking tour without programming; visitors open it by scanning a printed code.
+- [Recorder](https://gps.csutil.com/recorder/): record GPS, AR tracking, camera and depth on an Android phone, then replay the walk or export it for 3D reconstruction.
+- [Anchor Starter](https://gps.csutil.com/starter/): place a GPS-anchored object in AR and share a link that puts it back at the same physical spot.
+- [Minimal example](https://gps.csutil.com/minimal/): the smallest app on the framework; tap to place anchors and watch GPS and AR tracking drift apart.
+- [QR-tracking demo](https://gps.csutil.com/qr-demo/): pins a 3D axis and cube to a printed QR code in AR, sized from the depth map; needs a phone with depth sensing.
+- [Physics demo](https://gps.csutil.com/physics/): physics balls bounce off a live 3D mesh of the real room in AR, or of a recorded walk replayed on the desktop.
+- [Wayfinding HUD demo](https://gps.csutil.com/wayfinding/): edge arrows, rings and distance labels guide you to waypoints, in AR or in a simulated scene on the desktop.
+- [OpenStreetMap demo](https://gps.csutil.com/osm/): OpenStreetMap data scored into a 4 m hex grid on a map, beside the same buildings in 3D, to find spawn points and open ground for location-based games.
+
+## Project
+
+- [Blog](https://gps.csutil.com/blog/): articles about the project.
+- [Source code on GitHub](https://github.com/cs-util-com/location-based-webxr): the framework, the demo apps and this site.
+- [npm package](https://www.npmjs.com/package/gps-plus-slam-app-framework): the framework, `gps-plus-slam-app-framework`.
+- [Licence](https://github.com/cs-util-com/location-based-webxr/blob/main/LICENSE): Apache-2.0 for the framework; see the repository for the bundled parts.
+- [Legal notice and privacy](https://gps.csutil.com/legal/): who runs the site and what each app sends and stores.
