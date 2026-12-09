@@ -72,7 +72,8 @@ const HINT_NUE = new THREE.Vector3(40, 0, -2);
 const TOL = 1e-6;
 
 /** The part of the store the binding reads: zero, alignment, the GPS
- *  positions whose spread makes the alignment mature, the frame epoch. */
+ *  positions (and the device's odometry at each) whose spread makes the
+ *  alignment mature, the frame epoch. */
 function makeStore(extentM: number) {
   const listeners = new Set<() => void>();
   let alignment: number[] = new THREE.Matrix4().toArray();
@@ -85,7 +86,12 @@ function makeStore(extentM: number) {
   const build = () => ({
     gpsData: {
       zero: ZERO,
-      gpsEvents: { alignmentMatrix: alignment, gpsPositions: positions },
+      gpsEvents: {
+        alignmentMatrix: alignment,
+        gpsPositions: positions,
+        // The device walked to each fix: maturity is bounded by its extent.
+        odometryPositions: positions.map((p) => p.coordinates),
+      },
     },
     qrDetected: { frameEpoch: epoch },
   });

@@ -222,6 +222,26 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **Alignment maturity counts how far the device moved, not only how far the
+  GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
+  odometryFrame?)` takes the store's odometry of the same fixes
+  (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
+  smaller of the GPS extent and the odometry extent of the device fixes,
+  compared only within one odometry frame (`selectOdometryFrameMoves`: a
+  tracking restart or a relocalization is no walk). New
+  `tracker.updateFromState(state)` reads all three from the store. The AR
+  parent target's `isMature()` feeds it, so one far-off first fix with the
+  device standing still no longer ends the follow phase. On a walk whose first
+  fix was far off, maturity now comes later (once the device itself has
+  walked the 40 m floor), and a walk whose frame moves come more often than
+  every 40 m of walking never matures. The same bounded extent reaches the
+  QR mint, so a level's `mintQuality.alignmentGpsExtentM` and its 10 m
+  `headingUncertain` marker read it too: a short walk can now be marked
+  where its GPS spread alone was over 10 m (on the start-at-code sweep, 78 %
+  of short-walk codes marked against 74 %, with the same heading error on
+  the unmarked ones). Levels saved before this keep the GPS-only number.
+  Called without `odometry`, `update` is unchanged.
+
 - **Needs `gps-plus-slam-js` 1.29.0 or later**: the dependency range is
   raised to `^1.29.0`. The library's 1.27.0 ships
   `gps-plus-slam-js/revisit-worker`, which the revisit correction feed uses;

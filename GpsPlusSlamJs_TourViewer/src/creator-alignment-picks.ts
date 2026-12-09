@@ -42,12 +42,10 @@ export interface CreatorAlignmentPicks {
   noteSighting(sighting: CodeSighting): void;
   /** The picks so far (`visit-alignment-picks.ts`). */
   picks(): ReturnType<VisitAlignmentTracker["picks"]>;
-  /** The session's GPS extent over these fixes (the D31 marker). */
-  gpsExtent(
-    positions: Parameters<
-      ReturnType<typeof createGpsExtentTracker>["update"]
-    >[0],
-  ): number;
+  /** The session's GPS extent now, bounded by the device's odometry
+   *  extent like the picks' maturity: a re-minted code stores it with its
+   *  alignment, so a later visit can tell how settled that alignment was. */
+  gpsExtent(): number;
   /** A new visit's picks start empty. */
   reset(): void;
   /** A code's sightings and measurement pick of this visit are void. */
@@ -97,7 +95,7 @@ export function wireCreatorAlignmentPicks(deps: {
     alignmentPicks.noteAlignment({
       alignmentMatrix,
       zero,
-      gpsExtentM: gpsExtent.update(positions),
+      gpsExtentM: gpsExtent.updateFromState(state),
       walkedM: walkedDistance.update({
         gpsPositions: positions,
         odometryPositions: selectOdometryPositions(state),
@@ -137,7 +135,7 @@ export function wireCreatorAlignmentPicks(deps: {
       alignmentPicks.noteSighting(sighting, Date.now());
     },
     picks: () => alignmentPicks.picks(),
-    gpsExtent: (positions) => gpsExtent.update(positions),
+    gpsExtent: () => gpsExtent.updateFromState(arStore.getState()),
     reset: resetAlignmentPicks,
     forgetCode: (levelId) => {
       alignmentPicks.forgetCode(levelId);

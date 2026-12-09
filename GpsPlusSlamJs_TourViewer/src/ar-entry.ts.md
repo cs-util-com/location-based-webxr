@@ -156,8 +156,9 @@ veto memory (`isCodeIgnored`: every vetoed code of the tour, across AR
 entries), not only the latest veto the line names;
 `renderDebugReadout` passes the live checks' snapshot and the ignored
 codes to the `?debug=1` block, the session's GPS quality from device
-fixes only (median accuracy, extent through the framework's
-`createGpsExtentTracker`, fix count; recomputed only when the GPS list
+fixes only (median accuracy, the extent maturity reads through the
+framework's `createGpsExtentTracker().updateFromState`, bounded by the
+device's odometry, fix count; recomputed only when the GPS list
 changed, since the block re-renders per frame; polish round C4) and
 whether this entry records (the depth sampler runs only for a recorded
 entry; C7).
@@ -277,6 +278,8 @@ started while its file was still being read says it is not finished.
 pins the withheld button and hint (and its `data-start` mark), the tap
 that asks for nothing, the
 button while the manifest is pending, during a session and for a creator.
+`ar-entry.test.ts` also reads the GPS line's extent bounded by the device's
+own movement, as the code mint reads it.
 `ar-entry.test.ts` drives the real `wireArEntry` through "Enter AR" and the
 session-end callback it hands the AR controller: the QR controller is
 disposed and the fused pose source dropped (QR near-frontal pose plan §64

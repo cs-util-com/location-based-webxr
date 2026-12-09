@@ -525,6 +525,35 @@ describe("wireArEntry QR readout and visitor hint", () => {
     );
   });
 
+  // Why: the extent on the GPS line is the one maturity reads, bounded by
+  // how far the device itself moved: GPS fixes 40 m apart while the phone
+  // walked under 5 m are no baseline for a heading.
+  it("reads the GPS line's extent bounded by the device's own movement", () => {
+    const h = harness();
+    h.arStore.dispatch(setZeroPos({ lat: 47.5, lon: 8.7 }));
+    for (let i = 0; i < 10; i += 1) {
+      h.arStore.dispatch(
+        recordGpsEvent({
+          odomPosition: [i * 0.5, 0, 0],
+          odomRotation: [0, 0, 0, 1],
+          rawGpsPoint: {
+            id: `fix-${String(i)}`,
+            latitude: 47.5 + i * 4e-5,
+            longitude: 8.7,
+            altitude: 400,
+            latLongAccuracy: 5,
+            timestamp: 1_790_000_000_000 + i * 1000,
+          },
+        } as never),
+      );
+    }
+    h.ctx.debug = true;
+    h.entry.renderArStatus();
+    const m = /extent ([\d.]+) m/.exec(h.dom.arDebug.textContent);
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeLessThan(5);
+  });
+
   // Why (PR #583 review, rejected with this test): the review read the GPS
   // line's fix count as missing fixes that carry no accuracy (the field is
   // optional), so a device sending none would read "no fix yet" while their

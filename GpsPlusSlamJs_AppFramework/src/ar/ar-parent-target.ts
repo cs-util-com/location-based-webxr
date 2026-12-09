@@ -9,7 +9,9 @@
  * - the odometry frame epoch (`state.qrDetected.frameEpoch`, read
  *   structurally, 0 when the app has no such slice);
  * - whether the alignment is mature (`isMatureAlignment` over the session's
- *   GPS extent of device fixes), sticky once reached;
+ *   GPS extent of device fixes, bounded by the extent of their odometry:
+ *   one far-off first fix must not mature it while the device has barely
+ *   moved), sticky once reached;
  * - seconds since the session's first frame.
  *
  * In development builds only, `?devWorldJumpM=<m>` and/or
@@ -34,7 +36,6 @@
 import * as THREE from 'three';
 import {
   selectAlignmentMatrix,
-  selectGpsPositions,
   selectZeroReference,
 } from '../state/app-selectors';
 import { isMatureAlignment } from '../utils/alignment-maturity';
@@ -137,10 +138,17 @@ export function createArParentTarget(
   }
 
   refresh();
+  // The fixes already stored belong to the frame they were made in: folded
+  // now, before a frame move can come as the first store change.
+  extent.updateFromState(store.getState());
   const unsubscribe =
     typeof store.subscribe === 'function'
       ? store.subscribe(() => {
           refresh();
+          // The extent folds per store change, not per maturity read: a
+          // frame move is seen as it happens, so two moves between two
+          // reads never fold both new frames into one span.
+          if (!mature) extent.updateFromState(store.getState());
         })
       : () => undefined;
 
@@ -164,7 +172,7 @@ export function createArParentTarget(
     isMature() {
       if (mature) return true;
       const state = store.getState();
-      const gpsExtentM = extent.update(selectGpsPositions(state));
+      const gpsExtentM = extent.updateFromState(state);
       mature = isMatureAlignment({
         alignmentMatrix: selectAlignmentMatrix(state),
         zero: selectZeroReference(state),

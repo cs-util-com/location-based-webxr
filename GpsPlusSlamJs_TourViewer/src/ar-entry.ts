@@ -533,7 +533,8 @@ export function wireArEntry(deps: {
     const device = deviceGpsQuality(positions);
     gpsQuality = {
       accuracyM: device.accuracyM,
-      extentM: gpsExtent.update(positions),
+      // The extent maturity reads: bounded by the device's odometry.
+      extentM: gpsExtent.updateFromState(arStore.getState()),
       fixes: device.fixes,
     };
     return gpsQuality;

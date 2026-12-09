@@ -61,7 +61,11 @@ capture and never runs a join.
   40 m), else the last usable one; a settled pick never moves.
   `alignmentFor(imageFile)` gives that `{ matrix, rotation, epoch }`, or
   undefined for a photo it never saw. `extentOf` defaults to the
-  framework's `createGpsExtentTracker` over the store's device fixes.
+  framework's `createGpsExtentTracker` over the store's device fixes,
+  bounded by their odometry extent within one odometry frame
+  (`updateFromState`; `PickTrackerState` carries
+  `gpsEvents.odometryPositions`, index-parallel to `gpsPositions`, and the
+  optional `odometryFrame` count).
   - **The fit epoch follows the matrix, not the moment.** A
     relocalization leaves `alignmentMatrix` untouched, so the tracker
     remembers the observation count at the last change of its 16 values
@@ -200,7 +204,10 @@ const poses = computeCaptureGeoJoin(state);
 `capture-geo-join.test.ts` — every decline reason non-vacuously, the
 hand-checkable translation transform (absolute altitude, magnitude guard
 against a degrees/metres confusion), the rotation composition, the
-assess-first throw. `capture-geo-join.property.test.ts` — the round-trip
+assess-first throw, and the pick tracker's default extent read from the
+replayed state (a photo settles once fixes and device span 40 m, not when
+only the fixes spread, nor on odometry that spans 40 m only across a frame
+move). `capture-geo-join.property.test.ts`: the round-trip
 property: geo re-projected into the zero's NUE equals the aligned odom
 position for arbitrary translations and capture positions (mm-level
 geodesy tolerance); and the relocalization property: over 1 to 3 random

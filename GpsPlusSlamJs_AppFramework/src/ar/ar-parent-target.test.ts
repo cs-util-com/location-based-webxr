@@ -8,6 +8,7 @@
  * input (device fixes only, never the synthetic code votes) is pinned too.
  */
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import * as THREE from 'three';
 import {
   GPS_POINT_SOURCE_DEVICE,
@@ -41,9 +42,12 @@ interface FakeState {
     gpsEvents: {
       alignmentMatrix: readonly number[] | null;
       gpsPositions: FakePoint[];
+      /** NUE odometry of each fix, index-parallel to `gpsPositions`. */
+      odometryPositions: [number, number, number][];
     };
   };
   qrDetected?: { frameEpoch?: unknown };
+  odometryFrame?: { moves: number };
 }
 
 function fakeStore(initial: Partial<FakeState['gpsData']['gpsEvents']> = {}) {
@@ -54,6 +58,8 @@ function fakeStore(initial: Partial<FakeState['gpsData']['gpsEvents']> = {}) {
       gpsEvents: {
         alignmentMatrix: initial.alignmentMatrix ?? null,
         gpsPositions: initial.gpsPositions ?? [],
+        odometryPositions:
+          initial.odometryPositions ?? odometryOf(initial.gpsPositions ?? []),
       },
     },
   };
@@ -69,6 +75,11 @@ function fakeStore(initial: Partial<FakeState['gpsData']['gpsEvents']> = {}) {
     },
   };
   return store as typeof store & SubscribableStore;
+}
+
+/** The odometry of fixes taken where the device was: their coordinates. */
+function odometryOf(points: readonly FakePoint[]): [number, number, number][] {
+  return points.map((p) => [...p.coordinates]);
 }
 
 let pointId = 0;
@@ -154,6 +165,10 @@ describe('createArParentTarget', () => {
         gpsEvents: {
           ...s.gpsData.gpsEvents,
           gpsPositions: [...s.gpsData.gpsEvents.gpsPositions, ...line(5, 40)],
+          odometryPositions: odometryOf([
+            ...s.gpsData.gpsEvents.gpsPositions,
+            ...line(5, 40),
+          ]),
         },
       },
     }));
@@ -163,10 +178,184 @@ describe('createArParentTarget', () => {
       ...s,
       gpsData: {
         ...s.gpsData,
-        gpsEvents: { alignmentMatrix: null, gpsPositions: [] },
+        gpsEvents: {
+          alignmentMatrix: null,
+          gpsPositions: [],
+          odometryPositions: [],
+        },
       },
     }));
     expect(target.isMature()).toBe(true);
+  });
+
+  // Why: one far-off first fix (a cold start is often 20 m off) spans 45 m
+  // of GPS on its own. Anchors freeze at maturity, so maturity reached while
+  // the device moved under 10 m freezes them at the cold-start error.
+  it('is not mature on a far first fix while the device moved under 10 m', () => {
+    const a = makeNonTrivialAlignment(5);
+    const far: FakePoint = {
+      id: 'cold',
+      timestamp: 0,
+      coordinates: [45, 0, 0],
+    };
+    const near = line(8, 6);
+    const store = fakeStore({
+      alignmentMatrix: a,
+      gpsPositions: [far, ...near],
+      // The device itself walked 6 m north from where the first fix came.
+      odometryPositions: [[0, 0, 0], ...odometryOf(near)],
+    });
+    const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+  });
+
+  // Why: a frame move (a tracking restart, a relocalization) leaves the
+  // stored odometry in the old frame, so 10 m walked before it and a 30 m
+  // jump after it read as 40 m. Tracking loss is when the alignment is
+  // worst; counting that jump as walked would mature it there.
+  it('is not mature on odometry that spans the floor only across a frame move', () => {
+    const fixes = line(10, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 5),
+      // 10 m walked in the first frame.
+      odometryPositions: odometryOf(line(5, 10)),
+    });
+    const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+    store.set((s) => ({
+      ...s,
+      odometryFrame: { moves: 1 },
+      gpsData: {
+        ...s.gpsData,
+        gpsEvents: {
+          ...s.gpsData.gpsEvents,
+          gpsPositions: fixes,
+          // The new frame reads 30 m on; the device walks 5 m in it.
+          odometryPositions: [
+            ...s.gpsData.gpsEvents.odometryPositions,
+            ...odometryOf(line(5, 5)).map(
+              ([n, u, e]) => [n + 40, u, e] as [number, number, number]
+            ),
+          ],
+        },
+      },
+    }));
+    expect(target.isMature()).toBe(false);
+  });
+
+  // Why: the AR loop does not ask for maturity on every store change, and
+  // two relocalizations can come between two asks. Folded only when asked,
+  // the fixes of both new frames would count as one span, and the jump
+  // between those frames would mature the session.
+  it('is not mature on two frame moves between two maturity reads', () => {
+    const fixes = line(15, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 5),
+      odometryPositions: odometryOf(line(5, 5)),
+    });
+    const target = createArParentTarget(store);
+    expect(target.isMature()).toBe(false);
+    const shifted = (north: number) =>
+      odometryOf(line(5, 5)).map(
+        ([n, u, e]) => [n + north, u, e] as [number, number, number]
+      );
+    // Each new frame: 5 m walked, read 40 m apart from the other.
+    for (const [moves, north, upTo] of [
+      [1, 40, 10],
+      [2, 0, 15],
+    ] as const) {
+      store.set((s) => ({
+        ...s,
+        odometryFrame: { moves },
+        gpsData: {
+          ...s.gpsData,
+          gpsEvents: {
+            ...s.gpsData.gpsEvents,
+            gpsPositions: fixes.slice(0, upTo),
+            odometryPositions: [
+              ...s.gpsData.gpsEvents.odometryPositions,
+              ...shifted(north),
+            ],
+          },
+        },
+      }));
+    }
+    expect(target.isMature()).toBe(false);
+  });
+
+  // Why: fixes already stored when the target is made belong to the frame
+  // they were made in. Folded only at the first store change, a frame move
+  // as that change would count them with the new frame, and the jump
+  // between the two frames would mature the session.
+  it('is not mature on a frame move as the first store change', () => {
+    const fixes = line(15, 60);
+    const store = fakeStore({
+      alignmentMatrix: makeNonTrivialAlignment(5),
+      gpsPositions: fixes.slice(0, 10),
+      odometryPositions: odometryOf(line(10, 5)),
+    });
+    const target = createArParentTarget(store);
+    store.set((s) => ({
+      ...s,
+      odometryFrame: { moves: 1 },
+      gpsData: {
+        ...s.gpsData,
+        gpsEvents: {
+          ...s.gpsData.gpsEvents,
+          gpsPositions: fixes,
+          odometryPositions: [
+            ...s.gpsData.gpsEvents.odometryPositions,
+            ...odometryOf(line(5, 5)).map(
+              ([n, u, e]) => [n + 40, u, e] as [number, number, number]
+            ),
+          ],
+        },
+      },
+    }));
+    expect(target.isMature()).toBe(false);
+  });
+
+  // Why: for any fixes, however far apart, maturity must never come while
+  // the device's own movement (its odometry extent) is under the floor;
+  // the floor is the evidence that the yaw is observable.
+  it('is never mature while the odometry extent is under the floor (property)', () => {
+    const coordinate = fc.double({ min: -200, max: 200, noNaN: true });
+    // Inside a 19.9 m radius: any two odometry positions are under 40 m apart.
+    const inDisc = fc
+      .tuple(
+        fc.double({ min: 0, max: 19.9, noNaN: true }),
+        fc.double({ min: 0, max: 2 * Math.PI, noNaN: true })
+      )
+      .map(
+        ([r, th]) =>
+          [r * Math.cos(th), 0, r * Math.sin(th)] as [number, number, number]
+      );
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(coordinate, coordinate, inDisc), {
+          minLength: 1,
+          maxLength: 40,
+        }),
+        (fixes) => {
+          const points: FakePoint[] = fixes.map(([n, e], i) => ({
+            id: `f${String(i)}`,
+            timestamp: i,
+            coordinates: [n, 0, e],
+          }));
+          const store = fakeStore({
+            alignmentMatrix: makeNonTrivialAlignment(6),
+            gpsPositions: points,
+            odometryPositions: fixes.map(([, , o]) => o),
+          });
+          const target = createArParentTarget(store);
+          expect(target.isMature()).toBe(false);
+          target.dispose();
+        }
+      ),
+      { numRuns: 200 }
+    );
   });
 
   it('starts the session clock at the first tick', () => {

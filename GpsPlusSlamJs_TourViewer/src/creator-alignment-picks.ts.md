@@ -29,8 +29,10 @@ code, this is where they will live.
   - `noteMeasurement(atMs, levelId)` - a code measured in this visit (its
     own pick per code since M4c-2), at the tap's
     moment (the caller syncs first, once the level's id has resolved).
-  - `picks()` - the picks so far; `gpsExtent(positions)` - the session's GPS
-    extent (40 m maturity, D34; the D31 marker of a re-minted code).
+  - `picks()` - the picks so far; `gpsExtent()` - the session's GPS
+    extent bounded by the device's odometry extent (the picks mature at
+    40 m; a re-minted code stores it with its alignment, so a later visit
+    can tell how settled that alignment was).
   - `reset()` - a new visit's picks start empty.
   - `forgetCode(levelId)` - a size adoption: that code's measurement pick
     of this visit goes and its sightings are marked `otherSize` (kept for
@@ -44,9 +46,20 @@ code, this is where they will live.
   tracker has not seen yet.
 - The walked distance (R1, R3 of D33) is the device fixes' and odometry's,
   stamped on each alignment.
+- The extent reads the raw stored odometry within one odometry frame
+  (`updateFromState`), the walked distance the revisit-corrected poses. Both
+  are folded once per fix and never revisit a pose a later correction
+  rewrites: the raw poses are never rewritten within a frame, so the extent
+  folded from them stays exact, while the walked distance keeps each step
+  as corrected when it was folded (`walked-distance-tracker.ts`).
 
 ## Tests
 
 Composed, through `wireCreatorSetup`: `authoring-settle.test.ts` (each
 object settled through its own moment's pick, the measured code's pick, the
-end-alignment fallback). The tracker itself: `visit-alignment-picks.test.ts`.
+end-alignment fallback; GPS fixes spread over 100 m with the device standing
+still are not mature; a mature per-moment pick ties a pin to the stored code
+beside it, which the immature path does not).
+`creator-alignment-picks.test.ts`: `gpsExtent()` is the session GPS extent
+bounded by the device's own movement. The tracker itself:
+`visit-alignment-picks.test.ts`.

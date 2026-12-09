@@ -59,9 +59,12 @@ camera follower) construct directly and will propagate a throw to
   comment). Likewise the frame tiles: `visualization/frame-tile-stack.ts`,
   with the live-only `maxTiles` cap passed here and omitted by replay.
 - **The QR block reads the alignment live, with the GPS extent.** Its
-  `readAlignment` returns the store's alignment matrix, zero, GPS fix count
+  `readAlignment` (`readQrMintAlignment(state, tracker)`, exported for its
+  test) returns the store's alignment matrix, zero, GPS fix count
   and the session's GPS extent (a `createGpsExtentTracker` per QR wiring,
-  incremental, starting over by itself on a new GPS list). The extent is what
+  incremental, starting over by itself on a new GPS list), bounded by the
+  extent of the same fixes' raw odometry, so a far-off first fix with the
+  device standing still does not count as walked metres. The extent is what
   the sighting feeder needs to tell when an alignment is mature enough to
   mint a code through (40 m since D34; D28 revised); without it every code would fall
   back to the alignment at save.
@@ -118,5 +121,8 @@ the wiring suites that already pin this behaviour:
   revisit correction on, stopped on re-enter.
 - `main.qr-wiring.test.ts`: QR producer wiring and teardown; with the revisit correction on, the QR debug objects and the cyan markers' scene source get its tile hook.
 - `main.map-toggle-wiring.test.ts` — ref-point views' `getMap` seam.
+- `wire-ar-scene.qr-alignment.test.ts`: the QR block's alignment read gives
+  the GPS extent bounded by the device's own movement (a GPS line walked
+  while the device moved under 5 m reads under 5 m).
 - `utils/ar-session-scope.test.ts` — the teardown semantics this module leans
   on (reverse order, once-only, throw isolation).

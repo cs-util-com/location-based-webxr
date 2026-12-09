@@ -14,8 +14,12 @@ import {
   computeCaptureGeoJoin,
   createCapturePickTracker,
   type CaptureWorldPose,
+  type PickTrackerState,
   type ReplayedJoinState,
 } from "./capture-geo-join";
+
+/** A replayed state both the join and the pick tracker read. */
+type JoinAndPickState = ReplayedJoinState & PickTrackerState;
 
 // Activates the library's gated math (fusedGpsFromOdom) — the documented
 // test path this suite already uses elsewhere.
@@ -47,7 +51,7 @@ function baseState(overrides?: {
     : never;
   pairCount?: number;
   alignmentRotation?: readonly [number, number, number, number];
-}): ReplayedJoinState {
+}): JoinAndPickState {
   return {
     gpsData: {
       zero: { lat: 47.5, lon: 8.7 },
@@ -56,6 +60,7 @@ function baseState(overrides?: {
         alignmentMatrix: overrides?.matrix ?? translation(2, 0, 3),
         alignmentRotation: overrides?.alignmentRotation ?? [0, 0, 0, 1],
         gpsAccuracyMedian: 4.2,
+        odometryPositions: [],
       },
       odometryPath: {
         points: overrides?.points ?? [
@@ -424,6 +429,7 @@ describe("createCapturePickTracker - each photo through the first settled alignm
                 alignmentMatrix: matrix,
                 alignmentRotation: [0, 0, 0, 1] as const,
                 gpsAccuracyMedian: 4,
+                odometryPositions: [],
               },
               odometryPath: { points: [] },
             },
@@ -498,6 +504,70 @@ describe("createCapturePickTracker - each photo through the first settled alignm
     const north = (lat: number) => (lat - 47.5) * 111_320;
     expect(north(viaFinal!.geo.lat)).toBeCloseTo(10, 0);
     expect(north(viaPick!.geo.lat)).toBeCloseTo(4, 0);
+  });
+});
+
+describe("createCapturePickTracker - the default extent reads the replayed state", () => {
+  // Why these tests matter: every other pick-tracker test injects
+  // `extentOf`, and the default reads the state through a cast. If the
+  // fields it reads drifted (the fixes' coordinates, the index-parallel
+  // odometry), the extent would read 0 forever, no photo would ever settle
+  // on a mature moment and every capture would silently fall back to the
+  // end-of-walk alignment. These two walks pin the default through the
+  // replayed state: one where the device walked with its fixes, one where
+  // only the fixes spread.
+  const capture = {
+    type: "gpsData/add2dImage",
+    payload: { imageFile: "images/early.jpg" },
+  };
+  const tick = { type: "gpsData/recordGpsEvent", payload: {} };
+  const fixes = Array.from({ length: 6 }, (_, i) => ({
+    id: `fix-${i}`,
+    timestamp: 1000 * i,
+    coordinates: [10 * i, 0, 0] as [number, number, number],
+  }));
+  function replayed(
+    deviceMoved: boolean,
+    frameMoves: readonly number[] = [0, 0, 0],
+  ): PickTrackerState[] {
+    // Fix i is 10 i m north; the photo comes after the second fix (10 m),
+    // the walk reaches 40 m at the fifth, then ends at 50 m.
+    return [2, 5, 6].map((count, k) => ({
+      gpsData: {
+        zero: { lat: 47.5, lon: 8.7 },
+        gpsEvents: {
+          gpsPositions: fixes.slice(0, count),
+          odometryPositions: fixes
+            .slice(0, count)
+            .map((f) => (deviceMoved ? [...f.coordinates] : [0, 0, 0])),
+          alignmentMatrix: translation([1, 3, 9][k]!, 0, 0),
+          alignmentRotation: [0, 0, 0, 1] as const,
+        },
+      },
+      odometryFrame: { moves: frameMoves[k]! },
+    }));
+  }
+  function pickOf(states: PickTrackerState[]) {
+    const t = createCapturePickTracker();
+    t.observe(capture, states[0]!);
+    t.observe(tick, states[1]!);
+    t.observe(tick, states[2]!);
+    return t.alignmentFor("images/early.jpg")?.matrix;
+  }
+
+  it("settles a photo on the first moment the fixes and the device spanned 40 m", () => {
+    expect(pickOf(replayed(true))).toEqual(translation(3, 0, 0));
+  });
+
+  it("does not settle a photo on fixes that spread while the device stood still", () => {
+    expect(pickOf(replayed(false))).toEqual(translation(9, 0, 0));
+  });
+
+  it("does not settle a photo on odometry that spans 40 m only across a frame move", () => {
+    // The frame moves after the photo: the earlier frame spans 10 m, the
+    // new one folds the fixes from 20 m to 50 m, 30 m. A guard that read
+    // no frame would compare across the move and settle at 40 m.
+    expect(pickOf(replayed(true, [0, 1, 1]))).toEqual(translation(9, 0, 0));
   });
 });
 
@@ -755,7 +825,7 @@ describe("computeCaptureGeoJoin - across a relocalization", () => {
     // only after the jump, so the photo's pick is a post-jump moment whose
     // matrix is still the epoch-0 fit.
     const fit = baseState({ points: [early] });
-    const afterJump: ReplayedJoinState = {
+    const afterJump: JoinAndPickState = {
       ...fit,
       arSpaceCorrection: { observations: [jump] },
     };

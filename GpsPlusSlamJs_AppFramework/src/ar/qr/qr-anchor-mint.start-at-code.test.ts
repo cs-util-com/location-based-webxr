@@ -262,8 +262,11 @@ interface FixSnapshot {
    *  the measured positions this fixture generated. */
   readonly gpsExtentM: number;
   /** The same, as the shipped `createGpsExtentTracker` reads it from the
-   *  store's GPS list (what the Recorder's feeder hands the mint). */
+   *  store's GPS list alone, pinned to the fixture's own extent. */
   readonly storeExtentM: number;
+  /** The extent the shipped feeders hand the mint: the same tracker's
+   *  `updateFromState`, bounded by the device's own odometry extent. */
+  readonly deviceExtentM: number;
 }
 
 interface Recording {
@@ -445,6 +448,7 @@ function runRecording(spec: RecordingSpec): Recording {
   const measuredSoFar: NE[] = [];
   let extent = 0;
   const extentTracker = createGpsExtentTracker();
+  const deviceTracker = createGpsExtentTracker();
   let zero: LatLong | null = null;
   errors.forEach((err, i) => {
     const pos = phoneAt(waypoints, i).at;
@@ -484,6 +488,7 @@ function runRecording(spec: RecordingSpec): Recording {
       sampleCount: selectGpsPositions(store.getState()).length,
       gpsExtentM: extent,
       storeExtentM: extentTracker.update(selectGpsPositions(store.getState())),
+      deviceExtentM: deviceTracker.updateFromState(store.getState()),
     });
   });
   if (zero === null) throw new Error('a recording needs at least one fix');
@@ -1102,7 +1107,7 @@ function asCurrent(rec: Recording, fix: FixSnapshot): QrMintAlignmentNow {
     alignmentMatrix: fix.alignment,
     zero: rec.zero,
     alignmentSampleCount: fix.sampleCount,
-    gpsExtentM: fix.storeExtentM,
+    gpsExtentM: fix.deviceExtentM,
     segment: 0,
   };
 }
