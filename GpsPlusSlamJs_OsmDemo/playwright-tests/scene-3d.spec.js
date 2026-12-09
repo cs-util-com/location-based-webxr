@@ -1332,8 +1332,11 @@ async function openSkyOnlyPage(page) {
     // `ao=off` for the same reason as the boot of the test that calls this:
     // the AO's second pass makes every software-rendered frame slower, so
     // the damping tail in `rotateUnder` outlasts its settle wait. And
-    // `damping=off` as there, so both pages reach the same pose.
-    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off`);
+    // `damping=off` as there, so both pages reach the same pose. And
+    // `forests=off` by hand: this page is not the suite's `page`, so its
+    // navigation does not get the suite's default, and the trees would be
+    // geometry the sky baseline must not hold.
+    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off&forests=off`);
     await waitForRefresh(sky);
     await setting(sky, "#ground-mode", (c) => c.selectOption("none"));
     for (const layer of [
@@ -2853,19 +2856,25 @@ test.describe("the light dialog", () => {
 
 /*
  * The ambient occlusion's bounds at the June-noon boot view, drawn with the
- * demo's display exponent 1 (measured 2026-11-13, SwiftShader, 639 x 720):
- * 19.4 % of the pixels darkened by 3 or more (largest drop 81 levels), the
- * frame's mean luma 35.18 against 37.07 without it (0.949), the lit surfaces
- * 24.5 against 26.0 (0.942). With the framework's default exponent 1 / 2.2
- * the same frame measured 12.9 % (largest drop 55), 0.975 and 0.973.
+ * demo's display exponent 1 (SwiftShader, 639 x 720, the forests off as the
+ * suite boots them): 1.16 % of the pixels darkened by 3 or more (5334 of
+ * 460080, largest drop 100 levels), the frame's mean luma 48.28 against 48.40
+ * without it (0.998), the lit surfaces 57.0 against 58.3 (0.978). With the
+ * forests on the same view measured 1.13 % (5205), 0.997 and 0.990: the
+ * forest trees add no darkening of their own.
+ *
+ * WHY SO MUCH LESS THAN BEFORE: the old invented woods filled this view with
+ * dense crowns, and the AO darkened 19.4 % of it (mean luma 0.949, lit
+ * surfaces 0.942). Without them the view is mostly open ground and roofs,
+ * where the AO darkens only the wall feet and the kerbs.
  *
  * AO_DARKENED_SHARE_MIN says it does something: about a tenth of the measured
  * share, so only an AO that stopped drawing (or lost most of its radius)
- * fails it. The two ratios say it does not darken too much: 0.9 leaves the
- * measured values a margin of about 0.05, so an AO about twice as strong
- * fails, and any bound above 0.94 would fail the shipped look itself.
+ * fails it. The two ratios say it does not darken too much: 0.9 was set when
+ * the measured values were about 0.95, and any bound above 0.94 would have
+ * failed the look of that time; on today's view they leave a wide margin.
  */
-const AO_DARKENED_SHARE_MIN = 0.02;
+const AO_DARKENED_SHARE_MIN = 0.001;
 const AO_FRAME_LUMA_RATIO_MIN = 0.9;
 const AO_LIT_LUMA_RATIO_MIN = 0.9;
 
