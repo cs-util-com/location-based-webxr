@@ -41,6 +41,8 @@ function harness(
     sceneRejects?: boolean;
     /** session.end() rejects without firing 'end'. */
     endRejects?: boolean;
+    /** session.end() settles only when the test calls `finishEnd()`. */
+    endPending?: boolean;
     settings?: LabSettings;
     exportOutcome?: ShareOrDownloadResult | Error;
   } = {}
@@ -62,13 +64,25 @@ function harness(
   };
   const endListeners: Array<() => void> = [];
   let ended = 0;
+  let finishEnd = () => undefined as void;
   const session: XrSessionLike = {
     end: () => {
       ended++;
       if (options.endRejects) {
         return Promise.reject(new Error('session already gone'));
       }
-      for (const l of endListeners) l();
+      const done = () => {
+        for (const l of endListeners) l();
+      };
+      if (options.endPending) {
+        return new Promise<void>((resolve) => {
+          finishEnd = () => {
+            done();
+            resolve();
+          };
+        });
+      }
+      done();
       return Promise.resolve();
     },
     addEventListener: (_type, listener) => endListeners.push(listener),
@@ -148,12 +162,18 @@ function harness(
     frame,
     grabs: () => grabs,
     ended: () => ended,
+    finishEnd: () => finishEnd(),
     runDeferred: () => deferred.splice(0).forEach((fn) => fn()),
     /** Make the view's showResult throw, as the page does without a 2D context. */
     failShowResult: (error: Error) => {
       showError = error;
     },
   };
+}
+
+/** Let pending promise callbacks run. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
 describe('the burst lab session', () => {
@@ -250,10 +270,32 @@ describe('the burst lab session', () => {
     expect(h.ended()).toBe(1);
     expect(h.states.at(-1)).toBe('merging');
     expect(h.results).toHaveLength(0);
+    await flush();
     h.runDeferred();
     expect(h.results).toHaveLength(1);
     expect(h.results[0]!.lines.join(' ')).toContain('4 frames');
     expect(h.results[0]!.method).toBe('robust');
+    expect(h.states.at(-1)).toBe('idle');
+  });
+
+  // Why this test matters: the merge holds the main thread for seconds.
+  // Started before the session has ended, it would hold the immersive
+  // session's teardown behind it and leave the phone frozen in AR; the
+  // merge must wait until the session has ended.
+  it('starts the merge only after the session has ended', async () => {
+    const h = harness({ endPending: true });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    expect(h.ended()).toBe(1);
+    expect(h.states.at(-1)).toBe('merging');
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(0);
+    h.finishEnd();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
     expect(h.states.at(-1)).toBe('idle');
   });
 
@@ -272,6 +314,7 @@ describe('the burst lab session', () => {
     await h.lab.toggle();
     h.lab.capture();
     for (let i = 0; i < 6; i++) h.frame();
+    await flush();
     h.runDeferred();
     expect(h.results[0]!.method).toBe('drizzle');
   });
@@ -297,6 +340,7 @@ describe('the burst lab session', () => {
     await h.lab.toggle();
     h.lab.capture();
     for (let i = 0; i < 4; i++) h.frame();
+    await flush();
     h.runDeferred();
     expect(h.statuses.at(-1)).toEqual([
       'The merge failed: no 2D canvas context',
@@ -356,8 +400,7 @@ describe('the burst lab session', () => {
     await h.lab.toggle();
     h.lab.capture();
     for (let i = 0; i < 4; i++) h.frame();
-    await Promise.resolve();
-    await Promise.resolve();
+    await flush();
     h.runDeferred();
     expect(h.results).toHaveLength(1);
     expect(h.states.at(-1)).toBe('idle');
@@ -566,6 +609,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
 
     expect(h.grabs()).toBe(4); // 3 kept + 1 duplicate; 3 spacing frames skipped
     expect(h.ended()).toBe(1);
+    await flush();
     h.runDeferred();
     expect(h.results).toHaveLength(1);
     expect(h.results[0]!.lines.join('\n')).toContain('1 duplicate skipped');
@@ -612,6 +656,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
     await h.lab.toggle();
     h.lab.capture();
     for (let i = 0; i < 4; i++) h.frame();
+    await flush();
     h.runDeferred();
 
     vi.mocked(buildBurstExportZip).mockClear();
@@ -641,6 +686,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
       await o.lab.toggle();
       o.lab.capture();
       for (let i = 0; i < 4; i++) o.frame();
+      await flush();
       o.runDeferred();
       const saved = o.lab.save();
       o.runDeferred();
@@ -656,6 +702,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
     await failing.lab.toggle();
     failing.lab.capture();
     for (let i = 0; i < 4; i++) failing.frame();
+    await flush();
     failing.runDeferred();
     const failPromise = failing.lab.save();
     failing.runDeferred();

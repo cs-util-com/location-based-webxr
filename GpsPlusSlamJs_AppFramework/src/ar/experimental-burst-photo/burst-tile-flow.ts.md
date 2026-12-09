@@ -55,6 +55,7 @@ measures that residual per tile and interpolates it.
 ## Tests
 
 - `burst-tile-flow.test.ts` - a known smooth field of up to 2.5 px
+  (`smoothShiftField` of `burst-test-texture.ts`)
   recovered to 0.1 px RMS between the outer tile centres, a flat tile
   rejected and filled from its neighbours, a tile moved by 6 px rejected,
   and the given homography and photometric fit used (no false shift from

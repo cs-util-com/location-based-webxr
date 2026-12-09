@@ -54,6 +54,12 @@ export interface EdgeWidths {
   readonly second: number;
   /** Sites measured in both images. */
   readonly pairs: number;
+  /**
+   * Sites measured in the first image but not in the second: there the
+   * second no longer holds one blurred step (a ghost or a misregistered
+   * frame doubles an edge, a strong blur flattens it).
+   */
+  readonly lost: number;
 }
 
 function assertLuma(img: FloatImage, who: string): void {
@@ -398,9 +404,10 @@ function pivot(a: Float64Array, x: Float64Array, col: number): boolean {
  * bilinear would widen a 2.6 px edge by about 7 %) is averaged over five
  * parallel lines 1 px apart along the edge, then a blurred step
  * `lo + (hi - lo) * Phi((t - c) / s)` is fitted to it and the width is
- * 2.563 s. Reading the 10 % and 90 % crossings directly let the noise of a
- * single frame cut them short (about 10 % narrow at 4 grey levels of
- * noise), which made a clean merge look blurred. NaN when the plateaus
+ * 2.563 s. The fit, not the 10 % and 90 % crossings, gives the width:
+ * the noise of a single frame cuts the crossings short (about 10 % narrow
+ * at 4 grey levels of noise), which would make a clean merge look
+ * blurred. NaN when the plateaus
  * (medians at |t| >= 4) differ by under 30 grey levels, the fit does not
  * settle, its centre lies more than 2 px off the site, or the width
  * exceeds 8 px.
@@ -437,7 +444,9 @@ function edgeWidthAt(luma: FloatImage, site: EdgeSite): number {
 /**
  * Median 10-90 % widths of the same edge sites in two one-channel images
  * of one size, over the sites measured in both: a paired comparison, so
- * the change is not an artefact of measuring different edges.
+ * the change is not an artefact of measuring different edges. The sites
+ * measured only in the first are counted as `lost`, so the edges the
+ * pairing leaves out still show.
  */
 export function measureEdgeWidths(
   first: FloatImage,
@@ -449,19 +458,24 @@ export function measureEdgeWidths(
   assertSameSize(first, second, 'measureEdgeWidths');
   const a: number[] = [];
   const b: number[] = [];
+  let lost = 0;
   for (const s of sites) {
     const wa = edgeWidthAt(first, s);
+    if (!Number.isFinite(wa)) continue;
     const wb = edgeWidthAt(second, s);
-    if (Number.isFinite(wa) && Number.isFinite(wb)) {
-      a.push(wa);
-      b.push(wb);
+    if (!Number.isFinite(wb)) {
+      lost += 1;
+      continue;
     }
+    a.push(wa);
+    b.push(wb);
   }
-  if (a.length === 0) return { first: NaN, second: NaN, pairs: 0 };
+  if (a.length === 0) return { first: NaN, second: NaN, pairs: 0, lost };
   return {
     first: interpolatingMedian(a),
     second: interpolatingMedian(b),
     pairs: a.length,
+    lost,
   };
 }
 
@@ -479,6 +493,8 @@ export interface QualityComparison {
   readonly edgeWidthChange: number;
   /** Edge sites measured in both. */
   readonly edgePairs: number;
+  /** Edge sites measured in the single frame but not in the merge (a doubled or flattened edge). */
+  readonly edgesLost: number;
 }
 
 /**
@@ -505,5 +521,6 @@ export function compareQuality(
     edgeWidthMerged: widths.second,
     edgeWidthChange: widths.second / widths.first - 1,
     edgePairs: widths.pairs,
+    edgesLost: widths.lost,
   };
 }

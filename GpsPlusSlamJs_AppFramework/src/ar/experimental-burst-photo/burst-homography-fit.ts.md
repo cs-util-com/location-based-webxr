@@ -40,11 +40,12 @@ real burst; this fit places them to a tenth of a pixel on synthetic data.
   0.002 pixels, coarser ones at 0.01 level pixels (the next level refines
   what they leave). A level samples every k-th row and column so it uses
   about 70 000 pixels (every third at 768 px).
-- The bilinear sampling inside the fit damps fine contrast, which biased
-  the gain low by about 0.7 %. Once the geometry is final, gain and offset
-  are fitted again, with capped-influence weights, on the half-size level: the frame
-  warped with lanczos3 and both sides blurred by sigma 2 full-size pixels
-  (a bilinear warp there still left the gain 0.5 % low).
+- The bilinear sampling inside the fit damps fine contrast, which biases
+  the gain low by about 0.7 %. So once the geometry is final, gain and
+  offset are fitted again, with capped-influence weights, on the
+  half-size level: the frame warped with lanczos3 and both sides blurred
+  by sigma 2 full-size pixels (a bilinear warp there would still leave
+  the gain 0.5 % low).
 - A gain outside [0.25, 4], a non-finite map or a corner more than a
   quarter of the shorter edge from the seed returns the seed.
 

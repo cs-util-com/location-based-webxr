@@ -208,8 +208,10 @@ describe('buildBurstExportZip', () => {
     expect(Object.keys(meta.quality).sort()).toEqual([
       'edgePairs',
       'edgeWidthChange',
+      'edgeWidthChangeUnsharpened',
       'edgeWidthMerged',
       'edgeWidthSingle',
+      'edgesLost',
       'gate',
       'noiseMerged',
       'noiseReduction',

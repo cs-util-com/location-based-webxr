@@ -467,12 +467,18 @@ interface LabMergedFrameRecord {
   readonly offset: number | null;
 }
 
+/** Noise and edge width of the merge against the single frame, on luma. */
+type LabQuality = QualityComparison & {
+  /** The edge width change before the unsharp mask (equal to `edgeWidthChange` when none was applied). */
+  readonly edgeWidthChangeUnsharpened: number;
+};
+
 interface LabMergeDiagnostics {
   readonly timing: BurstTimingStats;
   readonly frameDiff: FrameDifferenceStats;
   readonly shiftSpread: SubpixelShiftSpread;
   /** Noise and 10-90 % edge width of the merge against the single frame, on luma. */
-  readonly quality: QualityComparison;
+  readonly quality: LabQuality;
   /** `skipped`: the robust merge's noise gate kept the single frame (always `merged` for drizzle). */
   readonly gate: 'merged' | 'skipped';
   /** Whether the robust merge applied its unsharp mask (always false for drizzle). */
@@ -506,7 +512,7 @@ interface MergeRun {
   readonly reference: number;
   readonly placed: readonly PlacedFrameInfo[];
   readonly records: readonly LabMergedFrameRecord[];
-  readonly quality: QualityComparison;
+  readonly quality: LabQuality;
   readonly gate: 'merged' | 'skipped';
   readonly sharpened: boolean;
   readonly stagesMs: Readonly<Record<string, number>>;
@@ -562,10 +568,14 @@ function runDrizzle(
     now,
   });
   const t0 = now();
-  const quality = compareQuality(
+  const compared = compareQuality(
     luminance(single(r.reference)),
     luminance(r.image)
   );
+  const quality = {
+    ...compared,
+    edgeWidthChangeUnsharpened: compared.edgeWidthChange,
+  };
   const report = now() - t0;
   const t = r.timingsMs;
   return {
@@ -607,15 +617,29 @@ function formatNoiseLine(q: QualityComparison): string {
   );
 }
 
-/** The edge line: median 10-90 % width on the single frame and the merge, and the change. */
-function formatEdgeLine(q: QualityComparison): string {
+/** A change as a signed percentage with one decimal. */
+const signedPct = (change: number) => {
+  const pct = change * 100;
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)} %`;
+};
+
+/**
+ * The edge line: median 10-90 % width on the single frame and the merge,
+ * the change, the edges measured and those lost in the merge, and after
+ * an unsharp mask the change the merge made before it.
+ */
+function formatEdgeLine(q: LabQuality, sharpened: boolean): string {
   if (q.edgePairs === 0 || !Number.isFinite(q.edgeWidthChange)) {
-    return '10-90 % edge width: n/a (no edge found on the single frame)';
+    const lost = q.edgesLost > 0 ? `, ${q.edgesLost} lost in the merge` : '';
+    return `10-90 % edge width: n/a (no edge measured in both images${lost})`;
   }
-  const pct = q.edgeWidthChange * 100;
+  const before = sharpened
+    ? `; before the unsharp mask ${signedPct(q.edgeWidthChangeUnsharpened)}`
+    : '';
   return (
     `10-90 % edge width: single ${num(q.edgeWidthSingle)} px, merge ${num(q.edgeWidthMerged)} px ` +
-    `(${pct >= 0 ? '+' : ''}${pct.toFixed(1)} %, ${q.edgePairs} edge${q.edgePairs === 1 ? '' : 's'})`
+    `(${signedPct(q.edgeWidthChange)}, ${q.edgePairs} edge${q.edgePairs === 1 ? '' : 's'}, ` +
+    `${q.edgesLost} lost in the merge)${before}`
   );
 }
 
@@ -740,7 +764,7 @@ export function runLabMerge(
       formatFrameDiffLine(frameDiff),
       formatShiftSpreadLine(shiftSpread, placedTransforms.length),
       formatNoiseLine(run.quality),
-      formatEdgeLine(run.quality),
+      formatEdgeLine(run.quality, run.sharpened),
       ...(method === 'robust' ? [formatGateLine(run)] : []),
       formatStagesLine(method, run.stagesMs),
     ],

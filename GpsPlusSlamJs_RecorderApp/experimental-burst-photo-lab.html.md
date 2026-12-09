@@ -32,9 +32,9 @@ It is **linked from nothing** and is reached by typing its URL.
      change.
    - merge at 1x: **Robust** (default: homography and tile flow
      registration, lanczos3 warp, 25 % trimmed mean, noise gate, unsharp
-     mask when the noise allows it) or **Drizzle** (the previous merge of
-     the sharpest half). 2x always runs drizzle, the only merge that adds
-     pixels;
+     mask when the noise allows it) or **Drizzle** (a shift-and-add of
+     the sharpest half, kept for comparison). 2x always runs drizzle, the
+     only merge that adds pixels;
    - options over the merge's memory budget (160 MB of buffers) are
      disabled: 8 frames at 768 px and 2x, and 16 frames at 768 px.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
@@ -66,21 +66,36 @@ It is **linked from nothing** and is reached by typing its URL.
        noise a plain mean gives about the square root of N, the trimmed
        mean a little less (2.6 instead of 2.8 for 8 frames); the phone's
        processed, correlated noise gives less;
-     - a scene with no plain area has no flat block, so texture counts as
-       noise and R reads close to 1: include some plain surface;
+     - a scene with no plain area has no flat block: the flattest blocks
+       still hold texture, and both noise readings include it. R then
+       mixes noise removal with texture loss, so a merge that blurs fine
+       texture also reads as a reduction. Read R only on a scene with
+       some plain surface, and check it against the edge line;
+     - the reference is the sharpest frame by the variance of the
+       Laplacian, which noise also raises, so it can be the noisiest
+       frame of the burst. S is then above the burst's typical noise and
+       R reads higher than against a typical frame;
    - the edge line,
-     `10-90 % edge width: single A px, merge B px (+C %, N edges)`:
+     `10-90 % edge width: single A px, merge B px (+C %, N edges, K lost in the merge)`,
+     followed by `; before the unsharp mask +D %` when the mask was
+     applied:
      - A is the median distance in px over which an edge of the single
        frame rises from 10 % to 90 % of its step, from a step model fitted
        across the strongest edges (5 parallel lines each);
      - B is the same at the same places in the merge, C = B / A - 1;
      - negative is sharper; a clearly positive C means the merge blurred,
        usually from misregistration. The unsharp mask narrows edges by
-       about 15 % on synthetic scenes; without it a good merge stays
-       within a few %;
-     - `n/a` when the single frame has no usable edge;
-     - this replaces the variance of the Laplacian, which rose with noise
-       and so read a working denoise as a loss;
+       about 15 % on synthetic scenes, so it can hide a merge that blurred:
+       D is the same change measured on the merge before the mask, and a
+       good merge keeps D within a few %;
+     - K counts the edges measured in the single frame but not in the
+       merge: a ghost doubles an edge, so no single step fits it. The
+       width compares only the N edges measured in both, so a large K
+       means the merge lost edges the width does not show;
+     - `n/a (no edge measured in both images)` when no edge pairs up,
+       with `, K lost in the merge` when the single frame had some;
+     - the variance of the Laplacian is not used: it rises with noise and
+       so reads a working denoise as a loss;
    - robust only, the gate line: `noise gate: merged; unsharp mask applied`
      (or `not applied`, when sharpening would have left more noise than
      the single frame), or `merge skipped` when the single frame's noise is
@@ -117,8 +132,9 @@ and handed to `storage/share-or-download.ts` as
   - `timingsMs`: the merge time per stage in ms, ending in `total`;
   - `quality`: the numbers behind the noise, edge and gate lines
     (`noiseSingle`, `noiseMerged`, `noiseReduction`, `edgeWidthSingle`,
-    `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`, `gate`,
-    `sharpened`; `null` where nothing could be measured);
+    `edgeWidthMerged`, `edgeWidthChange`, `edgeWidthChangeUnsharpened`
+    (the change before the unsharp mask), `edgePairs`, `edgesLost`,
+    `gate`, `sharpened`; `null` where nothing could be measured);
   - `skippedDuplicates`: number of duplicate camera frames skipped;
   - `summary`: the summary lines shown on the page;
   - `frames`: array in capture order, each with `index`, `file`, `timeMs`,
@@ -149,7 +165,11 @@ and handed to `storage/share-or-download.ts` as
     that a 2x merge would recover.
 - The readback runs on the main thread inside the XR frame, so the burst
   runs at whatever rate the readback allows; its time is shown.
-- The merge runs on the main thread after AR ends; a worker is a follow-up.
+- The merge runs on the main thread once the AR session has ended, so the
+  immersive teardown never waits behind it. The page then freezes for
+  the whole merge: the robust merge of 8 frames at 768 px takes about
+  6.5 s in Node on a desktop, so expect 20 to 30 s on a phone, and more
+  for 16 frames. Moving the merge to a worker is a follow-up.
 - The pose seed assumes a scene about 2 m away; parallax at other depths is
   left to the image registration.
 - The drizzle merge refines only the shift from the image; roll comes

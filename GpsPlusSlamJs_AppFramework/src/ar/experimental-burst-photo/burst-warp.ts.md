@@ -23,13 +23,14 @@ resample blurs a half-pixel-shifted edge by about a fifth (20 % wider
 
 - Pixel centres at `i + 0.5`. Each output pixel asks `map` for its frame
   point and sums the 6 x 6 taps around it, weights from a 1024-steps-per-
-  unit table (linearly interpolated) and normalised to sum 1.
+  unit table (the nearest entry, 1/1024 px steps, far below what the
+  kernel resolves) and normalised to sum 1.
 - Taps beyond the border repeat the edge pixel. A point outside
   `[0, width] x [0, height]` is marked invalid; its value is still written
   from the clamped taps so a caller that ignores `valid` sees no garbage.
 - The outer half pixel (between the image edge and the first pixel
   centre) counts as present: there the clamped taps give a slightly
-  extrapolated value. Narrowing the mask to the pixel centres dropped
+  extrapolated value. A mask narrowed to the pixel centres would drop
   every frame's border row and column and cost the robust merge about a
   tenth of its noise reduction at the borders of a small lab image.
 
@@ -49,3 +50,6 @@ resample blurs a half-pixel-shifted edge by about a fifth (20 % wider
   the frame, a band equal to the same rows of the whole warp, and the
   validity mask's edge (a point in the outer half pixel present, one
   beyond it absent).
+- `burst-warp.property.test.ts` - over random homographies, a constant
+  image of one to four channels warps to the same constant at every
+  output pixel (the kernel weights sum to 1, the clamped taps included).

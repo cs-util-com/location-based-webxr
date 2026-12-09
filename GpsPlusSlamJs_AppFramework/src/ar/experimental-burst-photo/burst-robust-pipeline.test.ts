@@ -3,7 +3,7 @@ import { mulberry32 } from '../../utils/mulberry32.js';
 import { createFloatImage, type FloatImage } from './burst-image.js';
 import type { BurstFrame } from './burst-pipeline.js';
 import { mergeBurstRobust } from './burst-robust-pipeline.js';
-import { renderDiscScene } from './burst-test-texture.js';
+import { renderDiscScene, smoothShiftField } from './burst-test-texture.js';
 import { applyTransform, type BurstTransform } from './burst-transform.js';
 
 const SIZE = 256;
@@ -153,6 +153,75 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(strong.quality.sharpened).toBe(false);
     expect(strong.quality.noiseMerged).toBeLessThanOrEqual(
       strong.quality.noiseSingle
+    );
+  });
+
+  // Why this test matters: the unsharp mask narrows edges by about 15 %,
+  // enough to hide a merge that blurred them by as much. The report must
+  // also give the edge width change of the merge before the mask, equal to
+  // that of the same merge run without sharpening.
+  it('reports the edge width change before the unsharp mask', () => {
+    const burst = discBurst(4, 44);
+    const sharp = mergeBurstRobust(burst.frames);
+    const plain = mergeBurstRobust(burst.frames, { sharpenAmount: 0 });
+    expect(sharp.quality.sharpened).toBe(true);
+    expect(sharp.quality.edgeWidthChangeUnsharpened).toBeCloseTo(
+      plain.quality.edgeWidthChange,
+      9
+    );
+    expect(sharp.quality.edgeWidthChange).toBeLessThan(
+      sharp.quality.edgeWidthChangeUnsharpened - 0.05
+    );
+    expect(plain.quality.edgeWidthChangeUnsharpened).toBe(
+      plain.quality.edgeWidthChange
+    );
+  });
+
+  // Why this test matters: the noise gate decides whether a burst is
+  // merged at all, at about one grey level. A burst just below it must keep
+  // the single frame and one just above it must merge, so the value of the
+  // gate is pinned, not only its existence.
+  it('gates at about one grey level of noise', () => {
+    const below = mergeBurstRobust(discBurst(0.8, 48).frames);
+    expect(below.quality.noiseSingle).toBeGreaterThan(0.7);
+    expect(below.quality.gate).toBe('skipped');
+    const above = mergeBurstRobust(discBurst(1.3, 49).frames);
+    expect(above.quality.noiseSingle).toBeLessThan(1.45);
+    expect(above.quality.gate).toBe('merged');
+  });
+
+  // Why this test matters: a homography cannot hold parallax or rolling
+  // shutter, and the tile flow is what corrects the rest in the warp. On a
+  // burst whose frames are bent by a smooth field half a period across the
+  // image, half one way and half the other, the merge with the flow must
+  // keep the edges within 5 % and the merge without it must blur them.
+  it('applies the tile flow in the warp', () => {
+    const rng = mulberry32(51);
+    const frames: BurstFrame[] = Array.from({ length: FRAMES }, (_, k) => {
+      const a = k % 2 === 0 ? 0.7 : -0.7;
+      const image = renderDiscScene(
+        SIZE,
+        SIZE,
+        (x, y) => {
+          const [sx, sy] = smoothShiftField(2 * x, 2 * y);
+          return [x + a * sx, y + a * sy];
+        },
+        { noiseSigma: 3, rng, edgeSigma: 0.6 }
+      );
+      return { image, seed: { dx: 0, dy: 0, rotationRad: 0 } };
+    });
+    const withFlow = mergeBurstRobust(frames, { sharpenAmount: 0 });
+    const without = mergeBurstRobust(frames, {
+      sharpenAmount: 0,
+      tileFlow: false,
+    });
+    expect(withFlow.frames.filter((f) => f.method === 'image')).toHaveLength(
+      FRAMES - 1
+    );
+    expect(Math.abs(withFlow.quality.edgeWidthChange)).toBeLessThan(0.05);
+    expect(without.quality.edgeWidthChange).toBeGreaterThan(0.07);
+    expect(without.quality.edgeWidthChange).toBeGreaterThan(
+      2 * withFlow.quality.edgeWidthChange
     );
   });
 

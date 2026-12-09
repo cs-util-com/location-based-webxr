@@ -79,7 +79,10 @@ robust merge at 1x by default, the drizzle merge on request and always at
     and an unselected frame has `null` in all of them;
   - `diagnostics.quality` is `compareQuality` on luma (single against
     merge): `noiseSingle`, `noiseMerged`, `noiseReduction`,
-    `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`;
+    `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`,
+    `edgesLost`, plus `edgeWidthChangeUnsharpened` (the change before the
+    robust merge's unsharp mask; equal to `edgeWidthChange` when no mask
+    ran and for drizzle);
     `diagnostics.gate` (`merged` or `skipped`) and `diagnostics.sharpened`
     come from the robust merge (`merged` and `false` for drizzle);
   - `diagnostics.stagesMs` is the time per stage in run order, ending in
@@ -91,7 +94,9 @@ report`; drizzle `select, register, drizzle, report` (the report is
     counts and methods, frame luma MAD to reference, sub-pixel shift
     spread, the noise line (`noise: single S grey levels, merge M
 (reduction Rx)`), the edge line (`10-90 % edge width: single A px,
-merge B px (+C %, N edges)`, or `n/a` without an edge), for robust the
+merge B px (+C %, N edges, K lost in the merge)`, then `; before the
+unsharp mask +D %` when the mask ran, or `n/a (no edge measured in both
+images)` with `, K lost in the merge` when K > 0), for robust the
     noise gate and unsharp mask line, and the merge time by stage
     (`merge T ms on this device (robust: select ... ms, ...)`). A number
     the merge could not measure prints `n/a`.
@@ -133,6 +138,7 @@ merge B px (+C %, N edges)`, or `n/a` without an edge), for robust the
   with its stage timings, the drizzle merge selectable at 1x and used at
   2x, the noise reduction (luma noise within 15 % of the truth, reduction
   above 1.8 for 8 frames) and an edge width that does not widen on a
-  synthetic square scene, the noise gate line, the per-frame gain and
-  offset of a robust merge, and the memory budget over the whole settings
-  grid.
+  synthetic square scene, before the unsharp mask too, with no edge lost
+  in the merge, the noise gate line, the per-frame gain and offset of a
+  robust merge, the inverse gain recorded for a frame exposed 1.2x, and
+  the memory budget over the whole settings grid.

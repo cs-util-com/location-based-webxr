@@ -144,6 +144,28 @@ describe('compareQuality', () => {
     expect(Math.abs(q.edgeWidthChange)).toBeLessThan(0.05);
     expect(q.edgePairs).toBeGreaterThan(20);
   });
+
+  // Why this test matters: a ghost or a misregistered frame doubles an
+  // edge, and a doubled edge no longer fits one blurred step. Pairing only
+  // the sites measured in both images would drop exactly those edges and
+  // report the rest as unchanged, so the edges the merge lost must be
+  // counted and shown.
+  it('counts the edges a ghost doubles as lost in the merge', () => {
+    const single = discScene(1, 1, 71);
+    const moved = renderDiscScene(SIZE, SIZE, (x, y) => [x - 7, y]);
+    const ghosted = discScene(1, 1, 72);
+    for (let i = 0; i < ghosted.data.length; i++)
+      ghosted.data[i] = 0.5 * (ghosted.data[i]! + moved.data[i]!);
+    const q = compareQuality(single, ghosted);
+    const sites = findEdgeSites(single).length;
+    // The ghost lies 7 px along x, so only edges that face along x double.
+    expect(q.edgesLost).toBeGreaterThan(0.2 * sites);
+    expect(q.edgesLost + q.edgePairs).toBeLessThanOrEqual(sites);
+    const clean = compareQuality(single, discScene(1, 0.5, 73));
+    expect(clean.edgesLost).toBeLessThan(0.1 * clean.edgePairs);
+    const w = measureEdgeWidths(single, ghosted, findEdgeSites(single));
+    expect(w.lost).toBe(q.edgesLost);
+  });
 });
 
 describe('the quality inputs', () => {

@@ -32,6 +32,8 @@ import {
 import {
   compareQuality,
   estimateNoiseSigma,
+  findEdgeSites,
+  measureEdgeWidths,
   noiseSigmaInBlocks,
   type QualityComparison,
 } from './burst-quality.js';
@@ -98,6 +100,12 @@ interface RobustQuality extends QualityComparison {
   readonly gate: 'merged' | 'skipped';
   /** Whether the unsharp mask was applied (only when the noise stayed at or below the single frame's). */
   readonly sharpened: boolean;
+  /**
+   * `edgeWidthChange` of the merge before the unsharp mask, at the same
+   * sites (equal to `edgeWidthChange` when the mask was not applied): the
+   * mask narrows edges, which can hide a merge that blurred them.
+   */
+  readonly edgeWidthChangeUnsharpened: number;
 }
 
 export interface RobustMergeResult {
@@ -363,6 +371,19 @@ function sharpenIfQuiet(
     : { image: merged, sharpened: false };
 }
 
+/** The edge width change of the merge before sharpening, at the single frame's edge sites. */
+function unsharpenedEdgeChange(
+  refLuma: FloatImage,
+  merged: FloatImage
+): number {
+  const w = measureEdgeWidths(
+    refLuma,
+    luminance(merged),
+    findEdgeSites(refLuma)
+  );
+  return w.second / w.first - 1;
+}
+
 const measuredTiles = (p: Placed): number =>
   p.flow ? p.flow.measured.reduce((s, m) => s + m, 0) : 0;
 
@@ -410,6 +431,9 @@ export function mergeBurstRobust(
   const t6 = now();
 
   const report = compareQuality(refLuma, luminance(image), noise);
+  const edgeWidthChangeUnsharpened = sharpened
+    ? unsharpenedEdgeChange(refLuma, merged)
+    : report.edgeWidthChange;
   const t7 = now();
 
   return {
@@ -418,7 +442,12 @@ export function mergeBurstRobust(
     kept: used,
     sharpness,
     frames: placed.map((p) => ({ ...p.info, flowTiles: measuredTiles(p) })),
-    quality: { gate: skip ? 'skipped' : 'merged', ...report, sharpened },
+    quality: {
+      gate: skip ? 'skipped' : 'merged',
+      ...report,
+      sharpened,
+      edgeWidthChangeUnsharpened,
+    },
     timingsMs: {
       select: t1 - t0,
       gate: t2 - t1,

@@ -200,8 +200,11 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     captureSettings = null;
     setState('merging');
     view.status(`Merging ${frames.length} frames...`, 'info');
-    void endSession();
-    deps.defer(() => merge(settings, frames, skippedDuplicates));
+    // The merge holds the main thread for seconds: it starts once the
+    // session has ended, so the immersive teardown never waits behind it.
+    void endSession().then(() =>
+      deps.defer(() => merge(settings, frames, skippedDuplicates))
+    );
   };
 
   /** Count a frame without a new camera image; past the limit, give up with `reason`. */

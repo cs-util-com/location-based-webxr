@@ -41,6 +41,20 @@ function textureAt(x: number, y: number, phaseShift = 0): number {
   return v;
 }
 
+/**
+ * A smooth shift field, up to about 2.5 px, that a frame can be rendered
+ * through: a quarter period across a 256 px frame, so evaluated at twice
+ * the coordinates it bends a frame by half a period, which a homography
+ * cannot hold.
+ */
+export function smoothShiftField(x: number, y: number): [number, number] {
+  const k = (2 * Math.PI) / 1024;
+  return [
+    2 * Math.sin(k * x + 0.5) + 0.5 * Math.sin(k * y),
+    1.5 * Math.cos(k * (x + y)),
+  ];
+}
+
 function noiseNeedsRng(): number {
   throw new RangeError('renderTexture: noiseSigma > 0 needs a seeded rng');
 }

@@ -711,12 +711,13 @@ describe('runLabMerge', () => {
     expect(at2x.merged.width).toBe(128);
   });
 
-  // Why this test matters: the Laplacian variance rose with noise, so it
-  // could praise a merge that only added grain. The page now states the
-  // noise reduction and the 10-90 % edge width change against the single
-  // frame; on a still burst of 8 frames with noise of 8 grey levels the
-  // noise must drop by about the square root of the kept frames while the
-  // edges do not widen.
+  // Why this test matters: a Laplacian variance rises with noise, so it
+  // would praise a merge that only added grain. The page states the noise
+  // reduction and the 10-90 % edge width change against the single frame;
+  // on a still burst of 8 frames with noise of 8 grey levels the noise
+  // must drop by about the square root of the kept frames while the edges
+  // do not widen, before the unsharp mask as well as after it, and no
+  // edge may be lost in the merge.
   it('reports the noise reduction and the edge width change', () => {
     const rng = lcg(37);
     const frames = Array.from({ length: 8 }, (_, i) => squareFrame(rng, i, 8));
@@ -727,16 +728,20 @@ describe('runLabMerge', () => {
     expect(Math.abs(q.noiseSingle / lumaSigma - 1)).toBeLessThan(0.15);
     expect(q.noiseReduction).toBeGreaterThan(1.8);
     expect(q.edgePairs).toBeGreaterThan(0);
-    // The merge keeps the width (a few % either way) and the unsharp mask
-    // then narrows it by about 15 %, so the change must not read as a blur.
-    expect(q.edgeWidthChange).toBeLessThan(0.1);
+    // The merge keeps the width within a few %, and the unsharp mask then
+    // narrows it by about 15 %; the change before the mask is what shows
+    // a blurring merge.
+    expect(result.diagnostics.sharpened).toBe(true);
+    expect(Math.abs(q.edgeWidthChangeUnsharpened)).toBeLessThan(0.08);
+    expect(q.edgeWidthChange).toBeLessThan(q.edgeWidthChangeUnsharpened);
+    expect(q.edgesLost).toBe(0);
     expect(result.diagnostics.gate).toBe('merged');
     const text = result.lines.join('\n');
     expect(text).toMatch(
       /noise: single [\d.]+ grey levels, merge [\d.]+ \(reduction [\d.]+x\)/
     );
     expect(text).toMatch(
-      /10-90 % edge width: single [\d.]+ px, merge [\d.]+ px \([+-][\d.]+ %, \d+ edges?\)/
+      /10-90 % edge width: single [\d.]+ px, merge [\d.]+ px \([+-][\d.]+ %, \d+ edges?, 0 lost in the merge\); before the unsharp mask [+-][\d.]+ %/
     );
     expect(text).toMatch(
       /noise gate: merged; unsharp mask (applied|not applied)/
@@ -773,6 +778,25 @@ describe('runLabMerge', () => {
       expect(Number.isFinite(f.gain)).toBe(true);
       expect(Number.isFinite(f.offset)).toBe(true);
     }
+  });
+
+  // Why this test matters: the fit gives the frame's gain against the
+  // reference, and burst.json records the factor that brings the frame
+  // back (its inverse). A slip in that inversion would record 1.2 for a
+  // frame exposed 1.2x and the export would read the exposure backwards.
+  it('records the inverse gain of a frame exposed 1.2x', () => {
+    const rng = lcg(47);
+    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 6));
+    const bright = frames[2]!;
+    frames[2] = {
+      ...bright,
+      image: { ...bright.image, data: bright.image.data.map((v) => 1.2 * v) },
+    };
+    const result = runLabMerge(frames, { scale: 1 });
+    const gains = result.frames.map((f) => f.gain!);
+    const others = gains.filter((_, i) => i !== 2);
+    // Against every other frame, so it holds whichever frame is the reference.
+    for (const g of others) expect(gains[2]! / g).toBeCloseTo(1 / 1.2, 2);
   });
 });
 

@@ -40,3 +40,7 @@ rigid `BurstTransform` the drizzle merge and the lab page use.
 
 - `burst-homography.test.ts` - a rigid transform round trip, inverse and
   composition order, and the rigid read-back of a fitted map.
+- `burst-homography.property.test.ts` - over random homographies: the
+  inverse undoes the map, the product applies its right factor first and
+  is associative on points, and a rigid transform survives the trip
+  through a homography.

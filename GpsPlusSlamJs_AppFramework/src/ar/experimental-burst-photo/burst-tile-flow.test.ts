@@ -2,20 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../utils/mulberry32.js';
 import { createFloatImage, type FloatImage } from './burst-image.js';
 import { IDENTITY_HOMOGRAPHY } from './burst-homography.js';
-import { renderTextureMapped } from './burst-test-texture.js';
+import {
+  renderTextureMapped,
+  smoothShiftField as shiftField,
+} from './burst-test-texture.js';
 import { estimateTileFlow, sampleFlow } from './burst-tile-flow.js';
 
 const SIZE = 256;
 const TILE = 64;
-
-/** A smooth field, up to about 2.5 px, that the frame is rendered through. */
-function shiftField(x: number, y: number): [number, number] {
-  const k = (2 * Math.PI) / 1024;
-  return [
-    2 * Math.sin(k * x + 0.5) + 0.5 * Math.sin(k * y),
-    1.5 * Math.cos(k * (x + y)),
-  ];
-}
 
 /**
  * The residual flow d(p) with frame(p + d(p)) = reference(p), for a frame

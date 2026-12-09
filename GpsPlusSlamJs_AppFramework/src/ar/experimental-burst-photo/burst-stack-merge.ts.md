@@ -44,3 +44,7 @@ two, so a plain mean would smear it into a ghost.
   4 sigma of the merged noise (the plain mean leaves more than 10 grey
   levels), noise reduction on a static scene, gain, offset and invalid
   samples, and the trim count on 7 samples.
+- `burst-stack-merge.property.test.ts` - over random stacks of one to
+  nine samples, with gains, offsets and invalid samples, for both rules:
+  a pixel is counted exactly when a sample is present, and each merged
+  value lies between the gain- and offset-corrected samples present.

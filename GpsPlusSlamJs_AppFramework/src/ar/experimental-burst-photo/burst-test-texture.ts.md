@@ -24,10 +24,15 @@ tests.
   and scaled with the width. Large flat areas and known edges: the scene
   the noise and edge-width report needs, which the wave texture (no flat
   area) cannot give.
+- `smoothShiftField(x, y)` - a smooth local shift of up to about 2.5 px,
+  `[dx, dy]` at a pixel point, for the tile flow and the pipeline's flow
+  test. Over one 256 px frame it is close to affine; evaluated at
+  doubled coordinates it bends by half a period, which no homography
+  absorbs.
 - Repeatable noise comes from the framework's `utils/mulberry32`.
 
 ## Invariants & assumptions
 
-- The spectrum must stay broadband: an early version with eight pure tones
-  made phase correlation ill-posed (window leakage dominated the whitened
+- The spectrum must stay broadband: a texture of a few pure tones makes
+  phase correlation ill-posed (window leakage dominates the whitened
   spectrum), which no real scene does.

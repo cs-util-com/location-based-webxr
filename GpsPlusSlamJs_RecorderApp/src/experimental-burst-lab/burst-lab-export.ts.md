@@ -32,7 +32,8 @@ RGB PNG encoder.
       `total` (`LabMergeResult.diagnostics.stagesMs`);
     - `quality`: `noiseSingle`, `noiseMerged`, `noiseReduction`,
       `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`,
-      `edgePairs`, `gate` and `sharpened` (a number the merge could not
+      `edgeWidthChangeUnsharpened`, `edgePairs`, `edgesLost`, `gate` and
+      `sharpened` (a number the merge could not
       measure, NaN, is written as `null` by JSON);
     - `skippedDuplicates`: count of skipped duplicate camera frames;
     - `summary`: the summary lines shown on the page;
