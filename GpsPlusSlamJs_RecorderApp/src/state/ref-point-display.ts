@@ -15,15 +15,19 @@
  *
  * A correction covers `t` when the solve maps pairs through one (`f` is
  * not null: the alignment switch is on and a correction is stored) and the
- * latest correction has at least two nodes and one after `t`. Until then
+ * live segment that holds `t` has at least two nodes and one after `t`.
+ * That segment is the one the library maps `t` by: a new segment can start
+ * without a frame move (a node desync, a capture clock restart), and a
+ * finished segment keeps its map for the times it holds. Until then
  * the mark is shown at its stored snapshot (`gpsPoint`, the alignment at the mark times its
  * pose): the current alignment has followed GPS along the recent, drifted
  * path, so it would put the old raw pose where the drift since the mark
  * puts it (7 to 17 m off on real walks, against 3 m for the snapshot). The
  * switch to the corrected place is instant, as a live correction's is. A
  * mark without a snapshot (made while there was no alignment or zero) is
- * placed by its uncorrected pose under the current alignment instead: its
- * only other place is its single raw GPS fix.
+ * placed by its uncorrected pose under the current alignment instead: that
+ * matches the AR scene, which places content by the same alignment, and it
+ * is the same rule that takes over once a correction covers the mark.
  *
  * Everything else is shown where the entry says (`gpsPoint`, the fused
  * snapshot taken at the mark, else `rawGpsPoint`): a mark with a snapshot
@@ -57,6 +61,11 @@ import type { CombinedRootState } from './recorder-store';
 import { selectRefPointEntries, type RefPointEntry } from './ref-points-slice';
 
 const log = createLogger('RefPointDisplay');
+
+/** One stored revisit correction: a segment's nodes and maps. */
+type RevisitCorrection = NonNullable<
+  ReturnType<typeof selectRevisitCorrection>
+>;
 
 /** The part of the root state a display place is derived from. */
 export type RootWithRefPointDisplay = Pick<
@@ -92,13 +101,43 @@ function livePose(
   return { position, t };
 }
 
+function segmentStart(correction: RevisitCorrection): number {
+  return correction.segmentStartT ?? correction.nodeTimes[0] ?? Infinity;
+}
+
+/**
+ * The live segment that holds `t`, or null without a correction: the
+ * library's lookup for the map it applies at `t`. A segment runs from its
+ * start (`segmentStartT`, else its first node time) to the next one's start
+ * inclusive, and the first one also holds every time before it. A new
+ * segment can start without a frame move (a node desync, a capture clock
+ * restart), so a mark's time can lie in a finished segment, which keeps
+ * its map.
+ */
+function segmentHolding(
+  state: RootWithRefPointDisplay,
+  t: number
+): RevisitCorrection | null {
+  const open = selectRevisitCorrection(state);
+  if (open === null) return null;
+  const finished = state.gpsData?.revisitFinishedCorrections?.live ?? [];
+  const segments = [...finished, open].sort(
+    (a, b) => segmentStart(a) - segmentStart(b)
+  );
+  let holder = segments[0]!;
+  for (const segment of segments) {
+    if (segmentStart(segment) < t) holder = segment;
+  }
+  return holder;
+}
+
 /**
  * The pose moved by the revisit map for its time, or null while no
  * correction covers `t`: the alignment switch off, no correction yet, a
- * correction of one node (every time clamps to it, so the map is the
- * identity everywhere), or `t` at or after the latest correction's last
- * node (where the map is the identity). See the module comment for what
- * is shown then.
+ * segment of one node holding `t` (every time clamps to it, so the map is
+ * the identity everywhere), or `t` at or after the last node of the
+ * segment that holds it (where the map is the identity). See the module
+ * comment for what is shown then.
  */
 function coveredPose(
   state: RootWithRefPointDisplay,
@@ -107,7 +146,7 @@ function coveredPose(
 ): Vector3 | null {
   const f = selectRevisitCorrectionInRawFrameAt(state, t);
   if (f === null) return null;
-  const times = selectRevisitCorrection(state)?.nodeTimes;
+  const times = segmentHolding(state, t)?.nodeTimes;
   if (times === undefined || times.length < 2) return null;
   if (!(t < times[times.length - 1]!)) return null;
   return f.correctPosition(t, position);
@@ -116,8 +155,8 @@ function coveredPose(
 /**
  * The pose a live mark is placed by, or null when it is shown at its
  * snapshot: the covered pose, else for a mark without a snapshot (made
- * while there was no alignment or zero) its uncorrected pose, since its
- * only other place is its single raw GPS fix.
+ * while there was no alignment or zero) its uncorrected pose, which
+ * matches the AR scene and follows the rule that takes over once covered.
  */
 function placedPose(
   entry: RefPointEntry,

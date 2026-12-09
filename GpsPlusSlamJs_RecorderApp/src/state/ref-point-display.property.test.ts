@@ -83,13 +83,18 @@ const beforeCorrection = fc.record({
   error: fc.tuple(uniformIn(-3, 3), uniformIn(-3, 3)),
   drift: fc.tuple(uniformIn(-20, 20), uniformIn(-20, 20)),
   alignmentOn: fc.boolean(),
+  // A stored correction that ends at or before the mark (one to four
+  // nodes, the last at the mark's time or up to 10 s before it).
+  stale: fc.array(node, { minLength: 1, maxLength: 4 }),
+  staleEnd: fc.constantFrom(0, 5_000, 10_000),
 });
 
 describe('ref point display place (property)', () => {
   // Why: before a correction covers a mark's time, the current alignment
   // times the old raw pose lands where the drift since the mark puts it.
   // For any drift and alignment change, a mark must not be shown farther
-  // from the marked spot than its stored snapshot (0.5 m tolerance).
+  // from the marked spot than its stored snapshot (0.5 m tolerance), with
+  // a correction stored that ends at or before the mark.
   it('is never farther from the marked spot than its snapshot before a correction', () => {
     fc.assert(
       fc.property(beforeCorrection, (sc) => {
@@ -101,6 +106,21 @@ describe('ref point display place (property)', () => {
             }),
         });
         store.dispatch(setZeroPos(sc.zero));
+        // The mark is at 15 s; the correction ends at or before it, so a
+        // rule that counted it as covering the mark would fail here.
+        const n = sc.stale.length;
+        store.dispatch({
+          type: 'gpsData/revisitCorrectionReceived',
+          payload: correctionOf(
+            sc.stale.map(([x, y, z, yawDeg], i) => [
+              15_000 - sc.staleEnd - 5_000 * (n - 1 - i),
+              x,
+              y,
+              z,
+              yawDeg,
+            ])
+          ),
+        });
         const nue = [-sc.pose[2], sc.pose[1], sc.pose[0]];
         const spot = sc.spot;
         const aThen = alignmentPlacing(sc.yawThen, nue, [
@@ -161,7 +181,9 @@ describe('ref point display place (property)', () => {
   // fused path for the same pose and time, for any alignment, zero,
   // correction and time. Uncovered (switch off, one node, or at or after
   // the last node), a mark with a snapshot must be shown as recorded and
-  // one without by its uncorrected pose (its raw fix is the worse place).
+  // one without by its uncorrected pose (that matches the AR scene and is
+  // the rule that takes over once covered). One segment only: a time held
+  // by a finished segment is pinned in the unit tests.
   it('equals the alignment times the library-corrected pose once covered', () => {
     fc.assert(
       fc.property(scenario, (sc) => {

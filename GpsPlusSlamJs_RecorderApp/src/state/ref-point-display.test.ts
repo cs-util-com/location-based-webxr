@@ -1,6 +1,7 @@
 /**
  * Where a reference point is shown: the current alignment times its
- * corrected AR pose for a live mark, its recorded GPS place otherwise.
+ * corrected AR pose for a live mark once a correction covers its time;
+ * before that, its stored snapshot; its recorded GPS place otherwise.
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -119,8 +120,17 @@ describe('ref point display before the first correction', () => {
   // raw pose lands where the drift puts it (7 to 17 m off on real walks,
   // against 3 m for the snapshot). The mark must not be shown farther
   // from the spot the user marked than its stored snapshot.
+  // A correction that ends before the mark is stored, so a rule that
+  // counted any stored correction as covering would fail here.
   it('is not shown farther from the marked spot than its snapshot', () => {
     const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: correctionOf([
+        [5_000, 0, 0, 0, 0],
+        [10_000, 0.8, 0.1, -0.5, 4],
+      ]),
+    });
     const nue = webxrToNUE(POSE);
     // The spot the user marked, in the world frame (NUE metres).
     const spot: Vector3 = [30, 0, -20];
@@ -194,10 +204,57 @@ describe('ref point display before the first correction', () => {
     expect(shown.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
     expect(shown.gpsPoint).not.toEqual(SNAPSHOT);
   });
+  // Why: the map is the identity at the last node, so a mark made right
+  // at it would be the current alignment times the old raw pose, the
+  // drifted place. Coverage is strict: such a mark keeps its snapshot.
+  it('keeps the snapshot of a mark at the last node time', () => {
+    const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    store.dispatch(mark({ capturedAt: 30_000 }));
+    const shown = createRefPointDisplaySelector()(
+      aligned(store.getState())
+    )[0]!;
+    expect(shown.gpsPoint).toEqual(SNAPSHOT);
+  });
+
+  // Why: the worker starts a new segment without a frame move (a node
+  // desync, a capture clock restart). The alignment solve still maps a
+  // pair at the mark's time by the finished segment that holds it, so the
+  // mark must follow that map; read from the new one-node segment alone,
+  // it would keep its snapshot off the corrected AR content.
+  it('follows the finished segment that holds its time after a new segment starts', () => {
+    const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: correctionOf([[50_000, 0.2, 0, 0.1, 1]], {
+        segment: 1,
+        generation: 2,
+      }),
+    });
+    store.dispatch(mark());
+    store.dispatch(mark({ id: '8a20', capturedAt: 35_000 }));
+    const state = aligned(store.getState());
+    const [held, between] = createRefPointDisplaySelector()(state);
+    const want = expected(state, 15_000, POSE);
+    expect(held!.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    expect(held!.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
+    expect(held!.gpsPoint).not.toEqual(SNAPSHOT);
+    // After the finished segment's last node and before the new one's
+    // first, the map is the identity: no correction covers that time.
+    expect(between!.gpsPoint).toEqual(SNAPSHOT);
+  });
+
   // Why: a mark made while there was no alignment or zero carries no
   // snapshot, so "as recorded" is its single raw GPS fix (5 to 15 m of
-  // noise). Its pose under the alignment is the better place then, so it
-  // must be placed by the pose until a correction covers it.
+  // noise), off the AR scene. Its pose under the alignment matches the
+  // scene and is the rule that takes over once a correction covers it.
   it('places a mark without a snapshot by its pose until a correction covers it', () => {
     const store = liveStore();
     const { gpsPoint: _none, ...noSnapshot } = mark().payload;

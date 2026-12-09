@@ -636,7 +636,12 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
       - When alignment matrix changes, spheres automatically align (they're in GPS world space)
       - When user marks new ref point in current session, add red sphere immediately
     - <a id="where-a-reference-point-is-shown"></a>**Where a reference point is shown** (the sphere, the live map dot and the summary map dot, one rule for all three, `src/state/ref-point-display.ts`):
-      - A live mark (one with the raw AR pose it was marked at) is shown at the current alignment times that pose, corrected by the library's revisit drift correction for the time the pose was read (with "revisit alignment" off, the raw pose). So it stays on the marked spot while the alignment and the drift correction change, like the AR content. The recording keeps the fused place taken at the mark unchanged.
+      - A live mark is one with the raw AR pose it was marked at and the time that pose was read. Four rules place it:
+        - A covered mark (a revisit drift correction reaches past its time: the segment that holds the time has two nodes or more and one after it) is shown at its corrected pose: the current alignment times that pose, corrected by the library's revisit map for its time. So it stays on the marked spot while the alignment and the drift correction change, like the AR content.
+        - An uncovered mark is shown at its snapshot, the fused place taken at the mark: before a correction covers its time, the current alignment has followed GPS along the recent drifted path and would put the old pose off by the drift since the mark.
+        - An uncovered mark without a snapshot (made while there was no alignment or zero) is shown at its uncorrected pose under the current alignment, which matches the AR scene and is the rule that takes over once a correction covers it.
+        - With "revisit alignment" off, no correction covers a mark, so a mark is shown at its snapshot (without one, at its uncorrected pose, as above).
+      - The recording keeps the fused place taken at the mark unchanged.
       - An imported point, a mark without a pose, a mark from before an odometry frame move (a tracking restart, a loop closure, a relocalization or an origin reset) and every point while there is no alignment stay at their recorded place.
       - The place is derived from the store on read, so a replay shows it where the live session did, with one exception: the recorded corrections and alignment come back with the actions, but an origin reset is not recorded, so a replay counts fewer frame moves, and a mark made before an origin reset that no recorded frame move follows shows at its pose there instead of its snapshot.
     - **Purpose of visualization:**

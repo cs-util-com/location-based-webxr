@@ -8,8 +8,10 @@
  * ids via an id-based diff.
  *
  * The entries are read as shown (`selectRefPointDisplayEntries`): a live
- * mark sits at the current alignment times its corrected AR pose, so a new
- * alignment or drift correction re-syncs the spheres with the same entries.
+ * mark sits at the current alignment times its corrected AR pose once a
+ * correction covers its time; before that, at its stored snapshot. So a
+ * new alignment or drift correction re-syncs the spheres with the same
+ * entries.
  */
 
 import type { RecorderStore } from './recorder-store';
