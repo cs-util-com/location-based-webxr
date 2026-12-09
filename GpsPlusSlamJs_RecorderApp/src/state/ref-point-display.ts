@@ -3,18 +3,43 @@
  * on the maps, derived from the store on read.
  *
  * A live mark carries the raw AR pose read when it was made (`position`,
- * raw WebXR) and that read's time (`capturedAt`). It is shown at the
- * current alignment times that pose, corrected by the library's revisit
- * map for its time: `getAlignmentMatrix(state) · webxrToNUE(f.correctPosition(t, p))`
- * with `f` the map the alignment solve applies to a pair at `t`
- * (`selectRevisitCorrectionInRawFrameAt`, null with the alignment switch
- * off, when the raw pose is used; a mark recorded without `capturedAt` is
- * mapped by its save time, the closest time it has). So the point stays on the spot the user
- * marked while the alignment and the drift correction change, as the AR
- * content does.
+ * raw WebXR) and that read's time (`capturedAt`). Once a revisit
+ * correction covers that time it is shown at the current alignment times
+ * that pose, corrected by the library's revisit map for its time:
+ * `getAlignmentMatrix(state) · webxrToNUE(f.correctPosition(t, p))` with
+ * `f` the map the alignment solve applies to a pair at `t`
+ * (`selectRevisitCorrectionInRawFrameAt`; a mark recorded without
+ * `capturedAt` is mapped by its save time, the closest time it has). So
+ * the point stays on the spot the user marked while the alignment and the
+ * drift correction change, as the AR content does.
+ *
+ * A correction covers `t` when the solve maps pairs through one (`f` is
+ * not null: the alignment switch is on and a correction is stored) and the
+ * live segment that holds `t` (`selectRevisitSegmentAt`, the one the
+ * library maps `t` by) has at least two nodes and one after `t`. A new
+ * segment can start without a frame move (a node desync, a capture clock
+ * restart), and a finished segment keeps its map for the times it holds.
+ * A time after a finished segment's last node is not covered even where
+ * the later segments' chain moves it: no node corrects the drift between
+ * that time and the next segment's start, as after the last node of a
+ * single segment. Content the revisit registry places for such a time
+ * does follow the chain, so the mark and that content can disagree in
+ * that window. A mark exactly at a new segment's start is held by the
+ * finished segment (the library's lookup gives it the boundary) and so
+ * keeps its snapshot too. Until then
+ * the mark is shown at its stored snapshot (`gpsPoint`, the alignment at the mark times its
+ * pose): the current alignment has followed GPS along the recent, drifted
+ * path, so it would put the old raw pose where the drift since the mark
+ * puts it (7 to 17 m off on real walks, against 3 m for the snapshot). The
+ * switch to the corrected place is instant, as a live correction's is. A
+ * mark without a snapshot (made while there was no alignment or zero) is
+ * placed by its uncorrected pose under the current alignment instead: that
+ * matches the AR scene, which places content by the same alignment, and it
+ * is the same rule that takes over once a correction covers the mark.
  *
  * Everything else is shown where the entry says (`gpsPoint`, the fused
- * snapshot taken at the mark, else `rawGpsPoint`): an imported point or a
+ * snapshot taken at the mark, else `rawGpsPoint`): a mark with a snapshot
+ * no correction covers yet (above), an imported point or a
  * legacy mark without a pose, an entry whose pose belongs to an earlier
  * odometry frame (a frame move since, `RefPointEntry.frame`), every entry
  * while there is no alignment or zero, and an entry whose pose, time or
@@ -35,7 +60,10 @@ import {
 } from 'gps-plus-slam-app-framework/state';
 import { webxrToNUE, type Vector3 } from 'gps-plus-slam-app-framework/core';
 import { fusedGpsFromOdom } from 'gps-plus-slam-app-framework/utils/fused-path';
-import { selectRevisitCorrectionInRawFrameAt } from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
+import {
+  selectRevisitCorrectionInRawFrameAt,
+  selectRevisitSegmentAt,
+} from 'gps-plus-slam-app-framework/ar/revisit-correction-registry';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 import type { CombinedRootState } from './recorder-store';
 import { selectRefPointEntries, type RefPointEntry } from './ref-points-slice';
@@ -76,14 +104,42 @@ function livePose(
   return { position, t };
 }
 
-/** The pose moved by the revisit map for its time, or the raw pose with the alignment switch off. */
-function correctedPose(
+/**
+ * The pose moved by the revisit map for its time, or null while no
+ * correction covers `t`: the alignment switch off, no correction yet, a
+ * segment of one node holding `t` (every time clamps to it, so the map is
+ * the identity everywhere), or `t` at or after the last node of the
+ * segment that holds it (where the map is the identity). See the module
+ * comment for what is shown then.
+ */
+function coveredPose(
   state: RootWithRefPointDisplay,
   position: Vector3,
   t: number
-): Vector3 {
+): Vector3 | null {
   const f = selectRevisitCorrectionInRawFrameAt(state, t);
-  return f === null ? position : f.correctPosition(t, position);
+  if (f === null) return null;
+  const times = selectRevisitSegmentAt(state, t)?.nodeTimes;
+  if (times === undefined || times.length < 2) return null;
+  if (!(t < times[times.length - 1]!)) return null;
+  return f.correctPosition(t, position);
+}
+
+/**
+ * The pose a live mark is placed by, or null when it is shown at its
+ * snapshot: the covered pose, else for a mark without a snapshot (made
+ * while there was no alignment or zero) its uncorrected pose, which
+ * matches the AR scene and follows the rule that takes over once covered.
+ */
+function placedPose(
+  entry: RefPointEntry,
+  state: RootWithRefPointDisplay,
+  position: Vector3,
+  t: number
+): Vector3 | null {
+  const covered = coveredPose(state, position, t);
+  if (covered !== null) return covered;
+  return entry.gpsPoint === undefined ? position : null;
 }
 
 /**
@@ -100,7 +156,8 @@ function displayed(
   const pose = livePose(entry, frameMoves);
   if (alignment === null || zero === null || pose === null) return entry;
   const { position, t } = pose;
-  const corrected = correctedPose(state, position, t);
+  const corrected = placedPose(entry, state, position, t);
+  if (corrected === null) return entry;
   const gps = fusedGpsFromOdom(alignment, webxrToNUE(corrected), zero);
   if (!Number.isFinite(gps.lat) || !Number.isFinite(gps.lon)) return entry;
   const base: RawGpsPoint = entry.gpsPoint ?? entry.rawGpsPoint;

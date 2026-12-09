@@ -114,6 +114,35 @@ export function selectRevisitCorrectionInRawFrameAt(
   return getRevisitCorrectionInRawFrameAt(state as LibraryState, t, source);
 }
 
+/**
+ * The stored correction of `source` (`'live'` by default) whose segment
+ * holds `t`, or null without one: the segment the library maps a pose
+ * captured at `t` by. A segment runs from its start (`segmentStartT`, else
+ * its first node time) to the next one's start inclusive, and the first
+ * one also holds every earlier time. A new segment can start without a
+ * frame move (a node desync, a capture clock restart), so `t` can lie in
+ * a finished segment (`gpsData.revisitFinishedCorrections`). Segments from
+ * before a frame move are included: content from an earlier frame is the
+ * caller's to leave out.
+ */
+export function selectRevisitSegmentAt(
+  state: RootWithRevisitCorrection,
+  t: number,
+  source = 'live'
+): RevisitCorrection | null {
+  const open = selectRevisitCorrection(state, source);
+  if (open === null) return null;
+  const finished = state.gpsData?.revisitFinishedCorrections?.[source] ?? [];
+  const segments = [...finished, open].sort(
+    (a, b) => segmentStart(a) - segmentStart(b)
+  );
+  let holder = segments[0]!;
+  for (const segment of segments) {
+    if (segmentStart(segment) < t) holder = segment;
+  }
+  return holder;
+}
+
 /** The store surface the registry reads. */
 interface RevisitCorrectionStore {
   getState(): RootWithOdometryFrame &
