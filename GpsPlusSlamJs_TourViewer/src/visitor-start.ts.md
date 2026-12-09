@@ -28,15 +28,11 @@ plus a small wiring that writes the page and loads the photo from the zip.
     world's image file (its `imageAsset` path, in station order,
     `tourObjects`), else `null`. Never a debug
     camera capture: a visitor never sees one.
-  - `pageTitle`: the tab's title, which a shared link's title shows too:
-    the tour's name, `"An AR tour"` for an open tour without one (a
-    zip without `tour.json` included), and `null` with no tour open: the
-    page's own title.
 - `wireVisitorStart({ dom, createObjectUrl, revokeObjectUrl, checkPicture }): VisitorStart`
   - `dom`: `title`, `subline`, `description` (hidden without one),
-    `page` (the document, for its `title`; the title it has when wired is
-    the page's own, written back on `clear`,
-    so `index.html` stays its one copy), `cover` (the figure, hidden without a
+    `page` (the document, for its `title`, which always says what the
+    heading says: the tour's name, else `"An AR tour"`, also after
+    `clear`), `cover` (the figure, hidden without a
     photo), `coverImage` (decorative, `alt=""` in the markup: the title
     names the tour). Structural types, so the node unit tests pass plain
     objects.

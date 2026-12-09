@@ -26,11 +26,6 @@ export interface VisitorStartView {
    *  placed photo, as an archive path; or null - never a debug camera
    *  capture. */
   coverPath: string | null;
-  /** The tab's title, which a shared link's title shows too: the tour's
-   *  name ("An AR tour" for an open tour without one), or null with no tour
-   *  open, for the page's own title (index.html's, which wireVisitorStart
-   *  reads when it is wired). */
-  pageTitle: string | null;
 }
 
 /** A tour without a name still reads as a tour. */
@@ -51,7 +46,6 @@ const NO_TOUR: VisitorStartView = {
   subline: null,
   description: null,
   coverPath: null,
-  pageTitle: null,
 };
 
 /** The chosen cover, else the first placed photo; never a debug camera
@@ -76,8 +70,7 @@ function coverPathOf(manifest: TourManifest): string | null {
 export function visitorStartView(
   manifest: TourManifest | null,
 ): VisitorStartView {
-  if (manifest === null)
-    return { ...NO_TOUR, subline: NOT_FINISHED, pageTitle: UNNAMED };
+  if (manifest === null) return { ...NO_TOUR, subline: NOT_FINISHED };
   const name = manifest.title?.trim() ?? "";
   const description = manifest.description?.trim() ?? "";
   return {
@@ -85,7 +78,6 @@ export function visitorStartView(
     subline: sublineFor(manifest),
     description: description === "" ? null : description,
     coverPath: coverPathOf(manifest),
-    pageTitle: name === "" ? UNNAMED : name,
   };
 }
 
@@ -123,8 +115,6 @@ export function wireVisitorStart(deps: {
   checkPicture: (blob: Blob) => Promise<string | null>;
 }): VisitorStart {
   const { dom } = deps;
-  /** The page's own title, so index.html stays its one copy. */
-  const ownTitle = dom.page.title;
   /** Bumped per present/clear: a cover read for an older tour is dropped. */
   let generation = 0;
   let coverUrl: string | null = null;
@@ -142,7 +132,8 @@ export function wireVisitorStart(deps: {
     dom.subline.hidden = view.subline === null;
     dom.description.textContent = view.description ?? "";
     dom.description.hidden = view.description === null;
-    dom.page.title = view.pageTitle ?? ownTitle;
+    // The tab, which a shared link's title shows too, says what the heading says.
+    dom.page.title = view.title;
   }
 
   async function showCover(

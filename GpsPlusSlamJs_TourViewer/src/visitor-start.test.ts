@@ -99,7 +99,6 @@ describe("visitorStartView", () => {
       subline: "This tour is not finished yet.",
       description: null,
       coverPath: null,
-      pageTitle: "An AR tour",
     });
   });
 
@@ -165,16 +164,6 @@ describe("visitorStartView", () => {
     expect(visitorStartView(null).description).toBeNull();
   });
 
-  it("names the page after the tour, and a tour without a name as a tour", () => {
-    expect(visitorStartView(tour({ title: " Harbour " })).pageTitle).toBe(
-      "Harbour",
-    );
-    // Why: a visitor holds a tour, not the creator's app: an unnamed one
-    // reads "An AR tour" in the tab, like on the page.
-    expect(visitorStartView(tour({})).pageTitle).toBe("An AR tour");
-    expect(visitorStartView(null).pageTitle).toBe("An AR tour");
-  });
-
   // (A test that the cover was never taken from a debug camera capture
   // stood here: a tour without a placed photo once took its first captured
   // frame. The field that named the frames is gone from the format, so
@@ -228,7 +217,8 @@ describe("visitorStartView", () => {
 });
 
 describe("wireVisitorStart", () => {
-  /** What index.html's <title> says when the module is wired. */
+  /** What index.html's <title> says when the module is wired; every
+   *  view replaces it with the heading. */
   const PAGE_TITLE = "The page's own title";
 
   // Why: the cover is read from the zip after the open; a newer tour
@@ -317,9 +307,9 @@ describe("wireVisitorStart", () => {
     expect(dom.subline.textContent).toBe("");
     expect(dom.cover.hidden).toBe(true);
     expect(revoked).toEqual(["blob:1"]);
-    // Why: the tab goes back to the page's own title, read when the module
-    // was wired, never a copy of it that drifts when index.html changes.
-    expect(dom.page.title).toBe(PAGE_TITLE);
+    // Why: a visitor's tab and heading agree after a tour closes, as they
+    // do while it is open.
+    expect(dom.page.title).toBe("An AR tour");
   });
 
   it("names the tab 'An AR tour' for a tour without a name", () => {
