@@ -334,12 +334,29 @@ export function mixForestTones(
       `the forest has ${looks.length} looks, got ${list.length} weights`,
     );
   }
+  for (const [k, look] of looks.entries()) {
+    checkTones(k, "forestBroadleafTones", look.forestBroadleafTones);
+    checkTones(k, "forestNeedleTones", look.forestNeedleTones);
+  }
   out.fill(0);
   for (const [k, look] of looks.entries()) {
     const w = list[k] ?? 0;
     if (w === 0) continue;
     addTones(look.forestBroadleafTones, w, out, 0);
     addTones(look.forestNeedleTones, w, out, FOREST_TONE_SLOTS);
+  }
+}
+
+/** RangeError unless `tones` can fill the slots: 1 to `FOREST_TONE_SLOTS`. */
+function checkTones(
+  look: number,
+  name: string,
+  tones: readonly number[],
+): void {
+  if (tones.length < 1 || tones.length > FOREST_TONE_SLOTS) {
+    throw new RangeError(
+      `look ${look} ${name} needs 1-${FOREST_TONE_SLOTS} tones, got ${tones.length}`,
+    );
   }
 }
 

@@ -34,7 +34,8 @@ What the forest renderer's two rings share, in one place: the crown and stand-in
 - `mixForestTones(looks, weights, out)`: writes the palette uniform, broadleaf slots then conifer slots, as linear RGB triples. It throws RangeError when:
   - there are no looks;
   - the weight count is not the look count;
-  - a weight is negative or not finite.
+  - a weight is negative or not finite;
+  - a look's broadleaf or conifer tone list is empty or longer than the 16 slots (it would paint black or drop its tail).
 
 ## Invariants & assumptions
 
@@ -77,7 +78,9 @@ const ring = forestTreeRing(
 - each distance goes to exactly one ring;
 - no near draw outside the prefix, and the far rank cap;
 - the extent sphere holds every crown;
-- the palette mix in linear light and its slot rule, and its RangeErrors;
+- the palette mix in linear light and its slot rule, and its RangeErrors (weights, and a tone list empty or past 16);
 - the GLSL carries the crown constants and the palette size.
+
+`forest-geometry.property.test.ts`: the hand-off inside 0.8-1.2 `nearM` and growing with the dither byte; a tree within the far edge and under the rank cap drawn by one ring, and none past the edge; the culling sphere holding every crown of a random tile; each palette slot inside the mixed looks' tones.
 
 The renderer's tests (`forest-renderer.test.ts`) cover the mirror over whole tiles.

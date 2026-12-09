@@ -250,6 +250,23 @@ describe("mixForestTones", () => {
     expect(() => mixForestTones([s], [-1], out)).toThrow(RangeError);
     expect(() => mixForestTones([], [], out)).toThrow(RangeError);
   });
+
+  // WHY: an empty tone list would paint its slots black and a list past
+  // the slot count would drop its tail, both silently; the look enters the
+  // renderer here, so it is checked here.
+  it("refuses a tone list it cannot fill the slots from", () => {
+    const tones17 = Array.from({ length: FOREST_TONE_SLOTS + 1 }, () => 1);
+    expect(() => mixForestTones([look([], [1])], [1], out)).toThrow(
+      /forestBroadleafTones/,
+    );
+    expect(() => mixForestTones([look([1], [])], [1], out)).toThrow(RangeError);
+    expect(() => mixForestTones([look(tones17, [1])], [1], out)).toThrow(
+      RangeError,
+    );
+    expect(() => mixForestTones([look([1], tones17)], [1], out)).toThrow(
+      /forestNeedleTones/,
+    );
+  });
 });
 
 describe("FOREST_TREE_GLSL", () => {
