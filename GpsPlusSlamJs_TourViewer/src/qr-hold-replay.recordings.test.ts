@@ -10,12 +10,14 @@
  * live only in the private repo. Nothing is unzipped by hand: the
  * framework's zip reader does the reading.
  *
- * Why this file matters: before any lever of M2 is judged on a field
- * recording, the replay must be shown to BE the phone - first the store
- * against the alignment the phone logged, then the regenerated votes
- * against the recorded ones at today's values. Only then does it attribute
- * the re-sighting residual to GPS pull or odometry drift, across the knobs.
- * It prints `QRH` lines; the dated results doc carries the reading.
+ * Why this file matters: before a lever is judged on a field recording, the
+ * replay must be shown to BE the phone - first the store against the
+ * alignment the phone logged, then the regenerated votes against the
+ * recorded ones at today's values. On the phone's library the store
+ * reproduces every logged alignment exactly; on this package's library it
+ * is held to the differences the library changes since then explain
+ * (`PHONE_DIFFS`). Only then does it attribute the re-sighting residual to
+ * GPS pull or odometry drift, across the knobs. It prints `QRH` lines.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -104,28 +106,34 @@ const maxAbsDiff = (
 /** The alignment height, `matrix[13]` (column-major, north-up-east). */
 const HEIGHT_ENTRY = 13;
 
-/**
- * The phone logged its alignments with library 1.26.0; this package runs
- * 1.30.0, so the replay cannot reproduce them to float precision. Each logged
- * alignment, in log order, is pinned instead to two values this library
- * gives (each to 5e-4): the largest matrix entry difference (`max`), and the
- * largest one off the height entry (`offHeight`), held below 1e-5 where it is
- * pinned as 0:
- * - `offHeight` is the whole difference 1.29.0 gave, unchanged: rotation and
- *   horizontal position differ at `placed`, the first five casts and
- *   `codeIgnored`, and the difference dies out as votes add up.
- * - `max` moved with 1.30.0 through the height alone (0.10 to 0.18 m in the
- *   casts, which with 1.29.0 matched the phone's height to 5e-7 or better):
- *   1.30.0 weights the vertical accuracy with exponent 5 for the first 20 s
- *   after the first fix with altitude and 1 after that, leaves fixes without
- *   altitude out, and takes a 10 % trimmed mean of the per-fix offsets.
- * Any other change in the store or core moves one of these values.
- */
-const PHONE_DIFFS: readonly {
+interface PhoneDiff {
   readonly type: string;
   readonly max: number;
   readonly offHeight: number;
-}[] = [
+}
+
+/**
+ * The phone logged its alignments with library 1.26.0, and replayed on
+ * 1.26.0 the store reproduces every one of them exactly. This package runs
+ * 1.30.0, so each logged alignment, in log order, is pinned instead to two
+ * values (each to 5e-4): the largest matrix entry difference (`max`), and the
+ * largest one off the height entry (`offHeight`), held below 1e-5 where it is
+ * pinned as 0. Replaying this recording on each library version since names
+ * the change behind every difference:
+ * - `offHeight`, rotation and horizontal position at `placed`, the first five
+ *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a code's
+ *   rotation against the compass cold start once its votes span 5 m (the
+ *   first casts, up to 0.075), and 1.28.0 reads the compass through the
+ *   WebXR camera pose (up to 0.458, at `placed`). 1.27.0, 1.29.0 and 1.30.0
+ *   change none of it.
+ * - `max` adds the height, which 1.30.0 alone moved (0.10 to 0.18 m in the
+ *   casts, which before matched the phone's height to 5e-7 or better): it
+ *   weights the vertical accuracy with exponent 5 for the first 20 s after
+ *   the first fix with altitude and 1 after that, leaves fixes without
+ *   altitude out, and takes a 10 % trimmed mean of the per-fix offsets.
+ * Any other change in the store or core moves one of these values.
+ */
+const PHONE_DIFFS: readonly PhoneDiff[] = [
   { type: "placed", max: 0.4577, offHeight: 0.4577 },
   { type: "votesCast", max: 0.1522, offHeight: 0.1087 },
   { type: "votesCast", max: 0.1839, offHeight: 0.0088 },
@@ -139,12 +147,6 @@ const PHONE_DIFFS: readonly {
   { type: "votesCast", max: 0.1043, offHeight: 0 },
   { type: "codeIgnored", max: 0.1618, offHeight: 0.1618 },
 ];
-
-interface PhoneDiff {
-  readonly type: string;
-  readonly max: number;
-  readonly offHeight: number;
-}
 
 const phoneDiff = (
   type: string,
@@ -227,9 +229,10 @@ describe.runIf(MODE === "recording")(
 
     it("tier 1: the recorded actions, replayed verbatim, differ from the phone's logged alignment only by the pinned library changes", () => {
       // Why: the store and core in this package must BE the phone's before
-      // anything regenerated is compared with it. The phone ran an older
-      // library, so each logged alignment is held to its pinned difference
-      // (PHONE_DIFFS: the 1.30.0 height change and the older differences).
+      // anything regenerated is compared with it. On the phone's library the
+      // replay matches every logged alignment exactly; on this one it must
+      // differ by exactly the pinned library changes (PHONE_DIFFS), so any
+      // other change in the store or core turns this red.
       const store = createReplayStore();
       const diffs: string[] = [];
       const got: PhoneDiff[] = [];
