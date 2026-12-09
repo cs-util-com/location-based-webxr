@@ -91,7 +91,7 @@ const city = buildCity(features, ground, {
 - `colour-scheme.test.ts` - validation cases (the wall rules' fields too,
   and a scheme using them that passes), the buildCity boundary, the
   linear-versus-raw rule for a scheme's colours, trees from a scheme, the
-  default forest tones and their cap, D7 for
+  default forest tones and their cap, the colour tag rule for
   buildings and barriers, `roadsBySurface` at the Heidelberg fixture.
 - `colour-scheme.property.test.ts` - any well-shaped scheme validates (with
   forest lists of 1-16 tones,

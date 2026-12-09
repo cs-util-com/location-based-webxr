@@ -14,9 +14,9 @@ feature model. This is the package's outermost trust boundary.
   - `osmBaseTimestamp` — `osm3s.timestamp_osm_base`, i.e. how fresh the
     underlying planet data is.
 - `SkippedElement`, `ParseResult`.
-- Each feature keeps the element's `version` when the payload has one (`out
-meta`) and it is a whole number of at least 1; otherwise the field is left
-  out.
+- Each feature keeps the element's `version` when the payload has one
+  (`out meta`) and it is a whole number of at least 1; otherwise the field is
+  left out.
 
 ## Invariants & assumptions
 
