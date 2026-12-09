@@ -266,4 +266,29 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       });
     }
   }
+
+  // WHY: the forest tones colour only the forest renderer's tiles; a city
+  // build must not read them, so a scheme that changes nothing else still
+  // draws the golden city.
+  it("ignores the forest tones", () => {
+    const id = "woodland-hinterzarten";
+    const site = loadSite(id);
+    const city = buildCity(
+      parseOverpassJson(site.payload).features,
+      { frame: enuFrameAt(site.centre) },
+      {
+        window: site.bbox,
+        roads: { markings: false },
+        cosmeticTrees: true,
+        inventedRoofs: false,
+        palette: "seeded",
+        colours: {
+          ...DEFAULT_CITY_COLOUR_SCHEME,
+          forestBroadleafTones: [0xff0000],
+          forestNeedleTones: [0x0000ff],
+        },
+      },
+    );
+    expect(digestsOf(city)).toEqual(GOLDEN[id].seeded);
+  });
 });

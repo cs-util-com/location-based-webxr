@@ -282,6 +282,7 @@ export {
 export type { CityColourScheme } from "./colour-scheme.js";
 export {
   DEFAULT_CITY_COLOUR_SCHEME,
+  FOREST_MAX_TONES,
   MAX_CITY_LOOKS,
   validateCityColourScheme,
 } from "./colour-scheme.js";

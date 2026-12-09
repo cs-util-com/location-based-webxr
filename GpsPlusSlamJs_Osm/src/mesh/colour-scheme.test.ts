@@ -7,6 +7,7 @@ import { seededBuildingColours } from "./building-palette.js";
 import { buildCity } from "./city.js";
 import {
   DEFAULT_CITY_COLOUR_SCHEME,
+  FOREST_MAX_TONES,
   validateCityColourScheme,
   type CityColourScheme,
 } from "./colour-scheme.js";
@@ -67,6 +68,19 @@ describe("DEFAULT_CITY_COLOUR_SCHEME", () => {
     expect(DEFAULT_CITY_COLOUR_SCHEME.roadsBySurface).toBe(true);
     expect(DEFAULT_CITY_COLOUR_SCHEME.honourColourTags).toBe(true);
   });
+
+  // WHY: the forest renderer picks a crown's tone from these lists by its
+  // colour seed; the default must be the greens the forest look was chosen
+  // in (six broadleaf, four darker conifer tones), within the renderer's cap.
+  it("holds the forest look's broadleaf and conifer tones", () => {
+    expect(DEFAULT_CITY_COLOUR_SCHEME.forestBroadleafTones).toEqual([
+      0x3f6b2a, 0x4a7530, 0x36602a, 0x557d33, 0x2f5a26, 0x5e8236,
+    ]);
+    expect(DEFAULT_CITY_COLOUR_SCHEME.forestNeedleTones).toEqual([
+      0x24452a, 0x2a4d2d, 0x1f3f27, 0x30552f,
+    ]);
+    expect(FOREST_MAX_TONES).toBe(16);
+  });
 });
 
 describe("validateCityColourScheme", () => {
@@ -95,6 +109,12 @@ describe("validateCityColourScheme", () => {
     ],
     ["a non-boolean material flag", { ...d, honourMaterialTags: "yes" }],
     ["an empty tower list", { ...d, towerWalls: [] }],
+    ["an empty broadleaf forest list", { ...d, forestBroadleafTones: [] }],
+    [
+      "a conifer forest list over the renderer's cap",
+      { ...d, forestNeedleTones: Array<number>(FOREST_MAX_TONES + 1).fill(0) },
+    ],
+    ["a bad forest tone", { ...d, forestNeedleTones: [0x24452a, -1] }],
     ["a tower height of NaN", { ...d, towerFromM: Number.NaN }],
     ["a tower height of 0", { ...d, towerFromM: 0 }],
     ["a negative tower height", { ...d, towerFromM: -5 }],
