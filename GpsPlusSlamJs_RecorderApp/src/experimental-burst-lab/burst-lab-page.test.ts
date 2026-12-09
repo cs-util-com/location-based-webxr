@@ -74,12 +74,27 @@ function fakeResult(
     single: pixels,
     merged: pixels,
     reference: 0,
+    method: 'robust',
     frames: [],
     diagnostics: {
       timing: { spanMs: 0, meanGapMs: 0, maxGapMs: 0, skippedDuplicates: 0 },
       frameDiff: { perFrame: [], min: 0, max: 0 },
       shiftSpread: { spreadX: 0, spreadY: 0 },
-      sharpness: { single: 10, merged: 12, gainPct: 20 },
+      quality: {
+        noiseSingle: 4,
+        noiseMerged: 2,
+        noiseReduction: 2,
+        edgeWidthSingle: 2,
+        edgeWidthMerged: 2,
+        edgeWidthChange: 0,
+        edgePairs: 3,
+        edgesLost: 0,
+        edgeWidthChangeUnsharpened: 0,
+        edgePairsUnsharpened: 0,
+      },
+      gate: 'merged',
+      sharpened: false,
+      stagesMs: { total: 1 },
     },
     lines,
   };
@@ -163,29 +178,47 @@ describe('the burst lab page', () => {
   });
 
   // Why this test matters: the settings are the sweep on the phone (burst
-  // size, crop, scale, frame spacing); the page must default spacing to
-  // 100 ms and hand over whatever the tester picks.
-  it('reads the selected settings including frame spacing', () => {
+  // size, crop, scale, frame spacing, merge); the page must default
+  // spacing to 100 ms and the merge to the robust one, keep the drizzle
+  // merge selectable, and hand over whatever the tester picks.
+  it('reads the selected settings including frame spacing and merge', () => {
     const { page } = connect();
     expect(page.settings()).toEqual({
       frames: 8,
       cropSize: 512,
       scale: 1,
       spacingMs: 100,
+      merge: 'robust',
     });
     expect(
       [...el<HTMLSelectElement>('bl-spacing').options].map((o) => o.value)
     ).toEqual(['0', '50', '100', '200']);
+    expect(
+      [...el<HTMLSelectElement>('bl-merge').options].map((o) => o.value)
+    ).toEqual(['robust', 'drizzle']);
     el<HTMLSelectElement>('bl-frames').value = '16';
     el<HTMLSelectElement>('bl-crop').value = '256';
     el<HTMLSelectElement>('bl-scale').value = '2';
     el<HTMLSelectElement>('bl-spacing').value = '200';
+    el<HTMLSelectElement>('bl-merge').value = 'drizzle';
     expect(page.settings()).toEqual({
       frames: 16,
       cropSize: 256,
       scale: 2,
       spacingMs: 200,
+      merge: 'drizzle',
     });
+  });
+
+  // Why this test matters: a setting changed mid-capture would label the
+  // burst with a merge that did not run; the merge select locks with the
+  // others while the page is busy.
+  it('locks the merge select while capturing', () => {
+    const { page } = connect();
+    page.view.setState('capturing');
+    expect(el<HTMLSelectElement>('bl-merge').disabled).toBe(true);
+    page.view.setState('idle');
+    expect(el<HTMLSelectElement>('bl-merge').disabled).toBe(false);
   });
 
   // Why this test matters: the three largest combinations are over the

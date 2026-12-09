@@ -4,8 +4,9 @@
 
 The pure part of the burst photo lab: turns camera grabs into burst frames,
 collects the burst (skipping duplicate camera images and enforcing frame
-spacing), runs the framework's experimental burst merge on it, and computes
-diagnostic summary lines.
+spacing), runs one of the framework's experimental burst merges on it (the
+robust merge at 1x by default, the drizzle merge on request and always at
+2x), and computes diagnostic summary lines.
 
 ## Public API
 
@@ -40,8 +41,14 @@ diagnostic summary lines.
   largest inter-frame gap, and skipped duplicate count.
 - `frameDifferenceStats(frames, reference, placed)` - mean absolute luma
   difference of each placed non-reference frame to the reference after
-  applying its placement transform and exposure gain (in-bounds pixels
-  only), min and max. Near zero means the burst holds copies.
+  applying its placement transform, exposure gain and brightness offset
+  (`reference = gain * (frame - offset)`, offset 0 when absent; in-bounds
+  pixels only), min and max. Near zero means the burst holds copies.
+  - For the robust merge the frame is read through its fitted homography
+    (`refToFrame`), so perspective and scale do not raise the difference;
+    the tile flow's local correction is not applied, so local motion
+    still shows.
+
 - `formatFrameDiffLine(diff)` and `formatShiftSpreadLine(spread, placedCount)` -
   format those two diagnostics. With no placed non-reference frame the
   first prints `no placed frame`, and with fewer than two placed frames
@@ -52,30 +59,54 @@ diagnostic summary lines.
   shifts across an integer boundary (`-0.01` and `+0.01`) report a small
   spread rather than `0.98`. Near zero means a 2x merge cannot recover
   sub-pixel detail.
-- `sharpnessComparison(single, merged)` - variance-of-Laplacian sharpness
-  (the same measure frame selection uses) of the upscaled single frame and
-  the merge, plus percentage gain (`0` when the single frame's sharpness
-  is `0`).
-  - Noise raises the variance of the Laplacian too, so a 1x denoise that
-    works can read as a sharpness loss: compare the pictures, not only the
-    number.
+- `formatEdgeLine(quality, sharpened)` - formats the edge line described
+  under `lines` below; a change that could not be measured prints `n/a`.
 - `formatPlacementLine(methods, scale, reference)` - formats the placement
   summary line counting only placed frames (`method !== 'none'`, weight > 0)
   as merged alongside the selected count.
-- `runLabMerge(frames, { scale, sceneDepthM = 2, skippedDuplicates = 0, now })`
-  returns `{ single, merged, reference, frames, diagnostics, lines }`:
+- `runLabMerge(frames, { scale, merge = 'robust', sceneDepthM = 2, skippedDuplicates = 0, now })`
+  returns `{ single, merged, reference, method, frames, diagnostics, lines }`:
   - every frame is seeded by `transformFromPoses` relative to the first;
-  - at 1x the sharpest half is merged, at 2x every frame (the synthetic
-    sweep shows 2x needs them all);
-  - `single` is the sharpest frame, bicubic-upscaled to the merge's size;
-  - `frames` records the placement outcome per input frame in capture order;
+  - `method` is the merge that ran: at 1x `merge` picks it, at 2x it is
+    always `drizzle` (the robust merge has no 2x);
+    - `robust` (`mergeBurstRobust`): every frame, homography and tile
+      flow registration, lanczos3 warp, 25 % trimmed mean, a noise gate
+      at 1 grey level and the unsharp mask when the noise allows it;
+    - `drizzle` (`mergeBurst`): at 1x the sharpest half, at 2x every frame
+      (the synthetic sweep shows 2x needs them all);
+  - `single` is the reference frame, bicubic-upscaled to the merge's size;
+  - `frames` records the placement outcome per input frame in capture
+    order: `peak` is the drizzle registration peak (`null` for robust),
+    `offset` the robust fitted brightness offset (`null` for drizzle),
+    and an unselected frame has `null` in all of them;
+  - `diagnostics.quality` is `compareQuality` on luma (single against
+    merge): `noiseSingle`, `noiseMerged`, `noiseReduction`,
+    `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`,
+    `edgesLost`, plus `edgeWidthChangeUnsharpened` and
+    `edgePairsUnsharpened` (the change before the robust merge's unsharp
+    mask and the edges it rests on; equal to `edgeWidthChange` and
+    `edgePairs` when no mask ran and for drizzle);
+    `diagnostics.gate` (`merged` or `skipped`) and `diagnostics.sharpened`
+    come from the robust merge (`merged` and `false` for drizzle);
+  - `diagnostics.stagesMs` is the time per stage in run order, ending in
+    `total`: robust `select, gate, register, flow, merge, sharpen,
+report`; drizzle `select, register, drizzle, report` (the report is
+    the quality comparison, timed by the lab);
   - `lines` give timing/gaps/duplicates (`1 duplicate skipped`, else
     `N duplicates skipped`)/crop/readback, placed vs selected
-    counts and methods, frame luma MAD to reference, sub-pixel shift spread,
-    sharpness comparison, and merge time by stage.
+    counts and methods, frame luma MAD to reference, sub-pixel shift
+    spread, the noise line (`noise: single S grey levels, merge M
+(reduction Rx)`), the edge line (`10-90 % edge width: single A px,
+merge B px (+C %, N edges, K lost in the merge)`, then `; before the
+unsharp mask +D % (M edges)` when the mask ran (`n/a` for D without an
+    edge), or `n/a (no edge measured in both
+images)` with `, K lost in the merge` when K > 0), for robust the
+    noise gate and unsharp mask line, and the merge time by stage
+    (`merge T ms on this device (robust: select ... ms, ...)`). A number
+    the merge could not measure prints `n/a`.
   - Throws `RangeError` for fewer than two frames.
-- `labMergeBytes({ frames, cropSize, scale })` - the buffer bytes the merge
-  holds at its peak, the end of the drizzle: 16 per burst pixel (the float
+- `labMergeBytes({ frames, cropSize, scale })` - the buffer bytes the
+  drizzle merge holds at its peak, the end of the drizzle: 16 per burst pixel (the float
   RGB frame and its luma) plus 52 per output pixel (the float64 sums, the
   weights, the bicubic fill and the output).
 - `LAB_MERGE_BUDGET_BYTES` (160 MB) and `withinLabBudget(settings)`.
@@ -88,6 +119,9 @@ diagnostic summary lines.
     8 frames at 768 px and 2x (198 MB) and 16 frames at 768 px (182 and
     274 MB); any budget from 122 to 181 MB caps the same three.
   - Provisional: not measured on a phone.
+  - The robust 1x merge holds the same 16 bytes per burst pixel and no
+    float64 sums; its peak is not measured, and the cap counts it with the
+    drizzle model.
 
 ## Invariants
 
@@ -101,7 +135,16 @@ diagnostic summary lines.
   1 is new), the spacing filter and its argument checks, timing/gap stats,
   sub-pixel shift spread across integer boundaries, frame difference after
   the placement shift and the exposure gain, the copies case (three placed
-  frames at zero difference) and the "no placed frame" lines, sharpness
-  comparison including a zero-sharpness single frame, the singular
-  duplicate count, placed vs unplaced merged count, a noisy still burst merging closer to the scene
-  than one frame, and the memory budget over the whole settings grid.
+  frames at zero difference) and the "no placed frame" lines, the
+  brightness offset in the frame difference, the singular duplicate
+  count, placed vs unplaced merged count, a noisy still burst merging
+  closer to the scene than one frame, the robust merge as the 1x default
+  with its stage timings, the drizzle merge selectable at 1x and used at
+  2x, the noise reduction (luma noise within 15 % of the truth, reduction
+  above 1.8 for 8 frames) and an edge width that does not widen on a
+  synthetic square scene, before the unsharp mask too, with no edge lost
+  in the merge, the noise gate line, the per-frame gain and offset of a
+  robust merge, the inverse gain recorded for a frame exposed 1.2x, the
+  edge line printing `n/a` rather than `NaN %` for a change before the
+  mask that has no edge, and
+  the memory budget over the whole settings grid.

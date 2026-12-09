@@ -28,6 +28,7 @@ import {
 import { crc32 } from 'gps-plus-slam-app-framework/utils/crc32';
 import type {
   LabFrame,
+  LabMergeMethod,
   LabMergeResult,
   PlacementMethod,
 } from './burst-lab-burst';
@@ -37,6 +38,8 @@ interface BurstExportSettings {
   readonly cropSize: number;
   readonly scale: number;
   readonly spacingMs: number;
+  /** The merge picked for 1x (2x always runs drizzle; `merge` at the top says what ran). */
+  readonly merge: LabMergeMethod;
 }
 
 interface BurstExportFrameEntry {
@@ -51,16 +54,27 @@ interface BurstExportFrameEntry {
   readonly intrinsics: CameraIntrinsics;
   readonly method: PlacementMethod | 'unselected';
   readonly shift: BurstTransform | null;
-  /** Registration peak, or `null` when the frame was not selected. */
+  /** Drizzle registration peak, or `null` (robust merge, or not selected). */
   readonly peak: number | null;
   /** Exposure gain the merge applied, or `null` when not selected. */
   readonly gain: number | null;
+  /** Robust fitted brightness offset, or `null` (drizzle merge, or not selected). */
+  readonly offset: number | null;
 }
 
 export interface BurstExportJson {
   readonly build: BuildInfo | null;
   readonly settings: BurstExportSettings;
   readonly reference: number;
+  /** The merge that ran. */
+  readonly merge: LabMergeMethod;
+  /** Time per merge stage in ms, in run order, ending with `total`. */
+  readonly timingsMs: Readonly<Record<string, number>>;
+  /** Noise and edge width against the single frame, the noise gate and the unsharp mask (a number the merge could not measure is `null`). */
+  readonly quality: LabMergeResult['diagnostics']['quality'] & {
+    readonly gate: 'merged' | 'skipped';
+    readonly sharpened: boolean;
+  };
   readonly skippedDuplicates: number;
   readonly summary: readonly string[];
   readonly frames: readonly BurstExportFrameEntry[];
@@ -220,6 +234,33 @@ export function burstExportFilename(now: Date = new Date()): string {
   return `burst-lab-${formatTimestamp(now)}.zip`;
 }
 
+type PlacementFields = Pick<
+  BurstExportFrameEntry,
+  'method' | 'shift' | 'peak' | 'gain' | 'offset'
+>;
+
+/** A frame's placement as `burst.json` holds it; a frame without a record reads as unselected. */
+function placementFields(
+  rec: LabMergeResult['frames'][number] | undefined
+): PlacementFields {
+  if (!rec) {
+    return {
+      method: 'unselected',
+      shift: null,
+      peak: null,
+      gain: null,
+      offset: null,
+    };
+  }
+  return {
+    method: rec.method,
+    shift: rec.transform,
+    peak: rec.peak,
+    gain: rec.gain,
+    offset: rec.offset,
+  };
+}
+
 /**
  * Pack the burst crops, `single.png`, `merged.png` and `burst.json` into a
  * store-mode ZIP blob via the framework's `packFilesAsZip`. Carries only
@@ -243,10 +284,7 @@ export async function buildBurstExportZip(
         quaternion: frame.pose.rotation,
       },
       intrinsics: frame.intrinsics,
-      method: rec?.method ?? 'unselected',
-      shift: rec?.transform ?? null,
-      peak: rec?.peak ?? null,
-      gain: rec?.gain ?? null,
+      ...placementFields(rec),
     };
   });
 
@@ -254,6 +292,13 @@ export async function buildBurstExportZip(
     build,
     settings,
     reference: result.reference,
+    merge: result.method,
+    timingsMs: result.diagnostics.stagesMs,
+    quality: {
+      ...result.diagnostics.quality,
+      gate: result.diagnostics.gate,
+      sharpened: result.diagnostics.sharpened,
+    },
     skippedDuplicates: result.diagnostics.timing.skippedDuplicates,
     summary: result.lines,
     frames: frameEntries,

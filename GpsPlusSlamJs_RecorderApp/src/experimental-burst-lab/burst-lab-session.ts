@@ -118,6 +118,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
   let lastExport: BurstExportInput | null = null;
   let saving = false;
   let misses = 0;
+  /** Starts the merge of a full burst once AR has ended; null when none waits. */
+  let pendingMerge: (() => void) | null = null;
   /** Counts starts, so a late result of an older start leaves a newer one alone. */
   let starts = 0;
 
@@ -134,6 +136,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     try {
       const result = runLabMerge(frames, {
         scale: settings.scale,
+        merge: settings.merge,
         skippedDuplicates,
       });
       view.showResult(result);
@@ -152,7 +155,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
 
   const onEnd = () => {
     session = null;
-    if (state === 'merging') return;
+    if (state === 'merging') {
+      pendingMerge?.();
+      return;
+    }
     if (state === 'capturing') {
       collector = null;
       captureSettings = null;
@@ -199,8 +205,16 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     captureSettings = null;
     setState('merging');
     view.status(`Merging ${frames.length} frames...`, 'info');
-    void endSession();
-    deps.defer(() => merge(settings, frames, skippedDuplicates));
+    // The merge holds the main thread for seconds: it starts once the
+    // session has ended, so the immersive teardown never waits behind it.
+    // The end() promise or the 'end' event, whichever comes first, says so.
+    const start = () => {
+      if (pendingMerge !== start) return;
+      pendingMerge = null;
+      deps.defer(() => merge(settings, frames, skippedDuplicates));
+    };
+    pendingMerge = start;
+    void endSession().then(start);
   };
 
   /** Count a frame without a new camera image; past the limit, give up with `reason`. */

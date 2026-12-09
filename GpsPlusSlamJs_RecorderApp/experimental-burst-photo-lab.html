@@ -138,10 +138,10 @@
         <h1>EXPERIMENTAL burst photo lab</h1>
         <div class="bl-intro">
           <p>
-            Takes a burst of camera frames in AR, merges the sharpest of them
-            into one picture and lets you flip in place between the merge and
-            the sharpest single frame, with diagnostics and a local ZIP export.
-            Android Chrome with ARCore only. Nothing is uploaded.
+            Takes a burst of camera frames in AR, merges them into one picture
+            and lets you flip in place between the merge and the sharpest single
+            frame, with diagnostics and a local ZIP export. Android Chrome with
+            ARCore only. Nothing is uploaded.
           </p>
           <p>
             Press Start AR, aim at something with fine detail (text, fabric,
@@ -169,6 +169,13 @@
           <select id="bl-scale">
             <option value="1" selected>1x (denoise)</option>
             <option value="2">2x (detail)</option>
+          </select>
+        </label>
+        <label
+          >Merge at 1x
+          <select id="bl-merge">
+            <option value="robust" selected>Robust (trimmed mean)</option>
+            <option value="drizzle">Drizzle (sharpest half)</option>
           </select>
         </label>
         <label
