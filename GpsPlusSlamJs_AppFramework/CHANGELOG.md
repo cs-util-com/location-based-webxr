@@ -233,7 +233,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a
@@ -251,8 +251,17 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   the unmarked ones). Levels saved before this keep the GPS-only number.
   Called without `odometry`, `update` is unchanged.
 
-- **Needs `gps-plus-slam-js` 1.29.0 or later**: the dependency range is
-  raised to `^1.29.0`. The library's 1.27.0 ships
+- **Needs `gps-plus-slam-js` 1.30.0 or later**: the dependency range is
+  raised to `^1.30.0`, for the library's new alignment height, with which
+  every app on the framework places its content: a GPS fix whose altitude
+  the browser reports as `null` no longer counts as altitude 0, which could
+  put content hundreds of metres too low or too high for minutes; after the
+  first 20 s with altitude the height follows the AR tracking's vertical
+  drift instead of averaging the whole walk; and one far-off altitude
+  reading moves it less. The cost: the height steps by more than 3 m a
+  little more often, also at the end of those first 20 s, by about 20 m
+  where the altitudes themselves are tens of metres off. The library has no
+  switch back to the 1.29.0 height. The library's 1.27.0 ships
   `gps-plus-slam-js/revisit-worker`, which the revisit correction feed uses;
   its 1.28.0 reads the compass through the WebXR camera pose, so an app whose
   camera is pitched or rolled no longer has its alignment pulled off the
