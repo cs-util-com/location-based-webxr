@@ -3,10 +3,7 @@
  * settle's code-position rule.
  */
 import { describe, expect, it } from "vitest";
-import {
-  recordGpsEvent,
-  setZeroPos,
-} from "gps-plus-slam-app-framework/state";
+import { recordGpsEvent, setZeroPos } from "gps-plus-slam-app-framework/state";
 import { createTourViewerStore } from "./tour-viewer-session.js";
 import { wireCreatorAlignmentPicks } from "./creator-alignment-picks.js";
 
