@@ -116,10 +116,11 @@ interface PhoneDiff {
  * The phone logged its alignments with library 1.26.0, and replayed on
  * 1.26.0 the store reproduces every one of them exactly. This package runs
  * 1.30.0, so each logged alignment, in log order, is pinned instead to two
- * values (each to 5e-4): the largest matrix entry difference (`max`), and the
- * largest one off the height entry (`offHeight`), held below 1e-5 where it is
- * pinned as 0. Replaying this recording on each library version since names
- * the change behind every difference:
+ * values: the largest matrix entry difference (`max`), and the largest one
+ * off the height entry (`offHeight`). The replay is deterministic, so each
+ * is held to 5e-7, tighter than the 1e-6 the exact match was held to.
+ * Replaying this recording on each library version since names the change
+ * behind every difference:
  * - `offHeight`, rotation and horizontal position at `placed`, the first five
  *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a code's
  *   rotation against the compass cold start once its votes span 5 m (the
@@ -134,18 +135,18 @@ interface PhoneDiff {
  * Any other change in the store or core moves one of these values.
  */
 const PHONE_DIFFS: readonly PhoneDiff[] = [
-  { type: "placed", max: 0.4577, offHeight: 0.4577 },
-  { type: "votesCast", max: 0.1522, offHeight: 0.1087 },
-  { type: "votesCast", max: 0.1839, offHeight: 0.0088 },
-  { type: "votesCast", max: 0.1826, offHeight: 0.0007 },
-  { type: "votesCast", max: 0.1749, offHeight: 0.0001 },
-  { type: "votesCast", max: 0.1644, offHeight: 0 },
-  { type: "votesCast", max: 0.151, offHeight: 0 },
-  { type: "votesCast", max: 0.139, offHeight: 0 },
+  { type: "placed", max: 0.4577317, offHeight: 0.4577317 },
+  { type: "votesCast", max: 0.1521606, offHeight: 0.1087103 },
+  { type: "votesCast", max: 0.1838837, offHeight: 0.0087848 },
+  { type: "votesCast", max: 0.1825867, offHeight: 0.0006657 },
+  { type: "votesCast", max: 0.174881, offHeight: 0.0000501 },
+  { type: "votesCast", max: 0.1643829, offHeight: 0.0000036 },
+  { type: "votesCast", max: 0.1510315, offHeight: 5e-7 },
+  { type: "votesCast", max: 0.1389618, offHeight: 0 },
   { type: "votesCast", max: 0.1194, offHeight: 0 },
-  { type: "votesCast", max: 0.1116, offHeight: 0 },
-  { type: "votesCast", max: 0.1043, offHeight: 0 },
-  { type: "codeIgnored", max: 0.1618, offHeight: 0.1618 },
+  { type: "votesCast", max: 0.111618, offHeight: 0 },
+  { type: "votesCast", max: 0.1042786, offHeight: 0 },
+  { type: "codeIgnored", max: 0.1618183, offHeight: 0.1618183 },
 ];
 
 const phoneDiff = (
@@ -168,10 +169,11 @@ const phoneDiff = (
 function expectPinnedPhoneDiffs(got: readonly (PhoneDiff | undefined)[]): void {
   PHONE_DIFFS.forEach((pin, k) => {
     const d = got[k]!;
-    expect(d.max, `${pin.type} #${String(k)}`).toBeCloseTo(pin.max, 3);
-    const off = `${pin.type} #${String(k)} off the height`;
-    if (pin.offHeight === 0) expect(d.offHeight, off).toBeLessThan(1e-5);
-    else expect(d.offHeight, off).toBeCloseTo(pin.offHeight, 3);
+    expect(d.max, `${pin.type} #${String(k)}`).toBeCloseTo(pin.max, 6);
+    expect(d.offHeight, `${pin.type} #${String(k)} off the height`).toBeCloseTo(
+      pin.offHeight,
+      6,
+    );
   });
 }
 
