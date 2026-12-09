@@ -247,8 +247,49 @@ describe('ref point display before the first correction', () => {
     expect(held!.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
     expect(held!.gpsPoint).not.toEqual(SNAPSHOT);
     // After the finished segment's last node and before the new one's
-    // first, the map is the identity: no correction covers that time.
+    // first, the library moves nothing under a one-node new segment, so
+    // the snapshot is no farther off than the mapped place there.
+    const identity = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    const mapped = expected(state, 35_000, POSE);
+    expect(mapped.lat).toBeCloseTo(identity.lat, 12);
+    expect(mapped.lon).toBeCloseTo(identity.lon, 12);
     expect(between!.gpsPoint).toEqual(SNAPSHOT);
+  });
+
+  // Why: under a new segment of two nodes or more the library moves a pose
+  // between the segments by the later chain, yet no node corrects the
+  // drift from that time to the new segment's start, as after the last
+  // node of a single segment. Such a mark keeps its snapshot; one in the
+  // new segment before its last node follows the map.
+  it('keeps the snapshot of a mark between segments under a longer new segment', () => {
+    const store = liveStore();
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: DRIFT,
+    });
+    store.dispatch({
+      type: 'gpsData/revisitCorrectionReceived',
+      payload: correctionOf(
+        [
+          [50_000, 0, 0, 0, 0],
+          [60_000, 0.9, 0.1, -0.6, 5],
+          [70_000, 1.5, 0.2, -1.2, 8],
+        ],
+        { segment: 1, generation: 2 }
+      ),
+    });
+    store.dispatch(mark({ capturedAt: 35_000 }));
+    store.dispatch(mark({ id: '8a21', capturedAt: 55_000 }));
+    const state = aligned(store.getState());
+    const [between, inNew] = createRefPointDisplaySelector()(state);
+    // The library does move the pose at 35 s here.
+    const identity = fusedGpsFromOdom(ALIGNMENT, webxrToNUE(POSE), ZERO);
+    const mapped = expected(state, 35_000, POSE);
+    expect(Math.abs(mapped.lat - identity.lat)).toBeGreaterThan(1e-7);
+    expect(between!.gpsPoint).toEqual(SNAPSHOT);
+    const want = expected(state, 55_000, POSE);
+    expect(inNew!.gpsPoint?.latitude).toBeCloseTo(want.lat, 12);
+    expect(inNew!.gpsPoint?.longitude).toBeCloseTo(want.lon, 12);
   });
 
   // Why: a mark made while there was no alignment or zero carries no

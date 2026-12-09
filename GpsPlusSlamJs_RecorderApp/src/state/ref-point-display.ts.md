@@ -41,15 +41,20 @@ without one is placed by its uncorrected pose under the current alignment.
   two nodes and one after `t` (`t` strictly before its last node time). A
   one-node segment clamps every time to its node, so its map is the
   identity everywhere and covers nothing.
-- **The segment that holds `t`** is the library's: among the open
-  correction (`selectRevisitCorrection`) and the finished ones
-  (`gpsData.revisitFinishedCorrections.live`), a segment runs from its
-  start (`segmentStartT`, else its first node time) to the next one's
-  start inclusive, and the first one also holds every time before it. The
+- **The segment that holds `t`** is the library's, read through the
+  framework's `selectRevisitSegmentAt`: among the open correction and the
+  finished ones (`gpsData.revisitFinishedCorrections.live`), a segment
+  runs from its start (`segmentStartT`, else its first node time) to the
+  next one's start inclusive, and the first one also holds every time
+  before it. The
   worker starts a new segment without a frame move on a node desync and on
   a capture clock restart, so a mark's time can lie in a finished segment
   whose map is not the identity there; read from the open segment alone,
-  such a mark would keep its snapshot off the corrected AR content. Before that, the alignment the mark would be placed
+  such a mark would keep its snapshot off the corrected AR content. A time
+  after a finished segment's last node is not covered, even where a later
+  segment of two nodes or more chains a move onto it: no node corrects the
+  drift from that time to the next segment's start, as after the last node
+  of a single segment. Before that, the alignment the mark would be placed
   by was solved on raw pairs (no correction, or the switch off) or maps `t`
   by the identity (at or after the last node): it has followed GPS along the
   recent drifted path, so the old raw pose would land off by the drift since
@@ -110,7 +115,10 @@ visualizer.syncRefPoints(shown);
   until a later correction covers it; a mark at the last node time keeps
   its snapshot; after a new segment starts without a frame move, a mark in
   the finished segment follows that segment's map and one between its last
-  node and the new segment keeps its snapshot; a mark without a
+  node and the new segment keeps its snapshot (the library moves nothing
+  there under a one-node new segment); under a three-node new segment a
+  mark between the segments keeps its snapshot although the chain moves
+  it, and one inside the new segment follows the map; a mark without a
   snapshot is placed by its pose until covered; a one-node correction
   covers nothing; a marked point
   shows its snapshot before a correction and sits at the alignment times
