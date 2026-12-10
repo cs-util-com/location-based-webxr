@@ -70,7 +70,8 @@ pass for the ratio.
   images (about 60 kB each at half size, about 216 MB an hour; about
   194 kB at full size, about 698 MB) and the action stream modelled in
   `zip-reader.ts.md` (about 103 MiB, 108 MB, an hour) make up about 324
-  and 806 MB of them; the remaining about 40 to 50 MB an hour comes
+  and 806 MB of them; the remaining about 36 MB (half size) to 50 MB
+  (full size) an hour comes
   from entries and rates that model does not cover, and is not broken
   down here.
 - `maxEntries`: 10,000 = 2.9x, **20,000 = 5.8x**, 50,000 = 14x. Reverses

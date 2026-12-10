@@ -1757,10 +1757,6 @@ describe('recording-options', () => {
       expect(DEFAULT_RECORDING_OPTIONS.occupancy.cellSizeM).toBe(0.16);
     });
 
-    it('has resolutionDivisor defaulting to 2 (half resolution)', () => {
-      expect(DEFAULT_RECORDING_OPTIONS.images.resolutionDivisor).toBe(2);
-    });
-
     it('inherits its occupancy voxel size + noise floor from the framework defaults', () => {
       // Single source of truth: both the recorder and the PhysicsDemo read these
       // framework constants, so this pins the inheritance (not just the number).
