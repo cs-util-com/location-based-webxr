@@ -62,7 +62,23 @@ pass for the ratio.
 - `maxArchiveBytes`: 512 MiB = 2.0x, **1 GiB = 4.0x**, 2 GiB = 7.9x. 512
   MiB leaves too little room for a long walk plus tour media; 2 GiB is past
   what a phone tab holds as one Blob. Reverses if a real recording passes
-  ~1 GB (about 4 times the longest walk recorded so far).
+  ~1 GB (about 4 times the longest walk recorded so far). Hours per
+  1 GiB, projected, not measured on a recording that long:
+  - Parameters: the Recorder's defaults (an image every 1000 ms at half
+    the camera's size and quality 0.7, the default depth rate and grid,
+    revisit matcher `longEdgePx` 480) and the recorded cameras (1920 x
+    823, and 1199 x 1080 in a few recordings).
+  - Images: the recorded mean image size times 3600, about 56 kB each
+    at half size (about 200 MB an hour) and about 194 kB at full size
+    (about 697 MB).
+  - Everything else: about 159 MB an hour (median of the recordings),
+    the action stream modelled in `zip-reader.ts.md` (about 103 MiB,
+    108 MB) plus about 50 MB of other entries at either size, not
+    broken down here.
+  - Totals: about 360 MB an hour at half size, so 1 GiB holds about 3
+    hours (an upper estimate at the default depth settings; denser
+    depth fills it sooner); about 856 MB an hour at full size, about
+    1.25 hours.
 - `maxEntries`: 10,000 = 2.9x, **20,000 = 5.8x**, 50,000 = 14x. Reverses
   if recordings start writing one entry per frame at a higher rate. The
   entry count does NOT bound the directory's bytes (corrected by the K0

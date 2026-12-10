@@ -231,6 +231,21 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **The RecorderApp stores its images at half the camera's size by
+  default** (resolution divisor 2, was 1; the quality stays 0.7 and the
+  range stays 1 to 8). The revisit matcher shrinks every image to its
+  default 480 px long edge anyway. Replayed walks at half size (two walks
+  with corrections, matcher at 480 px) gave no correction later or missing
+  beyond what re-encoding the same images at their own setting gives; the
+  matcher accepted about 7 points fewer image pairs. An image is about
+  56 kB instead of about 194 kB, so an hour of recording is projected at
+  about 360 MB of zip instead of about 856 MB. The COLMAP export and the
+  splat trainer take the stored size as it is (a full splat window of the
+  recorded cameras now trains on about a third to half fewer pixels per
+  photo; splat quality at half size is not measured); the frame tiles,
+  still decoded at half of the stored image, show a quarter of the
+  camera's size. A saved setting is kept.
+
 - **Needs `gps-plus-slam-js` 1.31.0 or later**: the dependency range is
   raised to `^1.31.0`. The revisit correction feed passes no ingest tuning,
   so it takes the library's new defaults: a capture is posted when it comes

@@ -797,7 +797,7 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
   3. Open `http://localhost:5173` in Chrome on the phone.
   4. In Settings:
      - keep "Capture images during recording" on;
-     - set Interval to 1.0s; a setting saved earlier keeps its old interval (Reset restores the defaults);
+     - set Interval to 1.0s and Resolution to ÷2 (half); a setting saved earlier keeps its old interval and resolution (Reset restores the defaults);
      - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them;
      - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
      - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them;

@@ -99,8 +99,9 @@ function imageAction(i: number): unknown {
       rotation: [jitter(i, 0.3), jitter(i, 0.7), jitter(i, 0.2), 0.62],
       screenRotation: 0,
       capturedAt: 1_765_000_000_000 + i * IMAGE_INTERVAL_MS,
-      width: 1920,
-      height: 1440,
+      // A recorded 1920 x 823 camera at the Recorder's default half size.
+      width: 960,
+      height: 411,
     } satisfies Required<Add2dImagePayload>,
   };
 }
