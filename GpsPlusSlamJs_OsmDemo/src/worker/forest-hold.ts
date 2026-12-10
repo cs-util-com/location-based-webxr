@@ -19,19 +19,19 @@ export function holdsForestTiles(kind: string): boolean {
 
 export interface ForestHold {
   /** True while a holding job runs (`ForestWorld.busy`). */
-  busy(): boolean;
+  busy: () => boolean;
   /**
    * Counts a job of `kind` when it holds the tiles; the returned release
    * ends it (a second call does nothing) and resumes the forests at zero.
    */
-  begin(kind: string): () => void;
+  begin: (kind: string) => () => void;
 }
 
 export function createForestHold(resume: () => void): ForestHold {
   let jobs = 0;
   return {
     busy: () => jobs > 0,
-    begin(kind) {
+    begin: (kind) => {
       if (!holdsForestTiles(kind)) return () => undefined;
       jobs += 1;
       let released = false;
