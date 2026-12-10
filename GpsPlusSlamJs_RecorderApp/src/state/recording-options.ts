@@ -204,7 +204,12 @@ export interface DepthCaptureOptions {
 export interface ImageCaptureOptions {
   /** Whether to capture images. Default: true */
   enabled: boolean;
-  /** Interval between captures in milliseconds. Default: 2000 */
+  /**
+   * Interval between captures in milliseconds. Default: 1000, the revisit
+   * correction's ingest interval: with `revisitCorrection` on, every capture
+   * is posted to its worker. Always about twice the photos of a 2000 ms
+   * interval.
+   */
   intervalMs: number;
   /** JPEG quality (0.0 - 1.0). Default: 0.7 */
   quality: number;
@@ -545,7 +550,11 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   },
   images: {
     enabled: true,
-    intervalMs: 2000, // 1 image every 2 seconds
+    // 1 image a second: the revisit correction (opt-in, below) takes one
+    // capture a second, so with it on its corrections come earlier and fit
+    // better. Every recording holds about twice the photos of a 2 s
+    // interval, with the correction on or off.
+    intervalMs: 1000,
     quality: 0.7, // 70% JPEG quality
     resolutionDivisor: 1, // Full native camera resolution
     // Spread so this default object does not ALIAS DEFAULT_MOTION_FILTER /

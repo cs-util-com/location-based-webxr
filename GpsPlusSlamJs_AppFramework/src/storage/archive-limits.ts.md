@@ -19,9 +19,9 @@ SEPARATE caps: transport bytes, entry count and inflated bytes.
 - `ZIP_APPEND_DIRECTORY_LIMITS` (`as const`): the directory caps of a
   recording's zip, 200 000 entries and a 32 MiB directory, in place of the
   defaults' 20 000 and 16 MiB. A recording holds one entry per action and
-  per image (about 25 000 an hour at the Recorder's defaults, see
+  per image (about 29 000 an hour at the Recorder's defaults, see
   `RECORDING_DIRECTORY_LIMITS` in `zip-reader.ts.md`), so the tour
-  defaults would refuse one past about 48 minutes. It lives here, beside
+  defaults would refuse one past about 42 minutes. It lives here, beside
   the defaults it widens, because the in-place append (`zip-append.ts`),
   every recording reader of `zip-reader.ts`, the Recorder's picked-zip
   matcher and the Tour Viewer's splat trainer all use this one object: a

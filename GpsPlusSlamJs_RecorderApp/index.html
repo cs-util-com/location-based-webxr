@@ -1202,7 +1202,7 @@ No errors</pre>
               <div class="space-y-1">
                 <div class="flex justify-between text-xs text-gray-400">
                   <span>Interval</span>
-                  <span id="images-interval-value">2.0s</span>
+                  <span id="images-interval-value">1.0s</span>
                 </div>
                 <input
                   type="range"
@@ -1210,6 +1210,12 @@ No errors</pre>
                   aria-label="Image capture interval"
                   class="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
+                <p class="text-[11px] text-gray-400">
+                  One photo a second by default. Faster settings make bigger
+                  recordings without more drift checks. With "Correct drift on
+                  revisits" on, a photo a second lets its corrections come
+                  earlier and fit better.
+                </p>
               </div>
               <div class="space-y-1">
                 <div class="flex justify-between text-xs text-gray-400">

@@ -747,10 +747,10 @@ describe("readSplatInputs holds the archive caps", () => {
 });
 
 describe("a long recording is read under the recording directory caps", () => {
-  // Why this test matters: a recording writes about 25 000 entries an hour
-  // at the Recorder's default rates (an image and its action every 2 s, a
+  // Why this test matters: a recording writes about 29 000 entries an hour
+  // at the Recorder's default rates (an image and its action every second, a
   // depth sample every 200 ms, a GPS fix a second), so the downloaded-tour
-  // default of 20 000 entries refused any recording past about 48 minutes
+  // default of 20 000 entries refused any recording past about 42 minutes
   // with a cap message, although the Recorder wrote it and its replay
   // picker reads it. The trainer must list a recording under the same caps
   // as the replay path, for its census and for the photos it trains on.

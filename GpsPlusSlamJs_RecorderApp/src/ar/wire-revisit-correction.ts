@@ -75,7 +75,7 @@ type RevisitWorkerLike = NonNullable<
 
 /**
  * A depth sample further than this from a capture is not passed with it, ms.
- * Depth is sampled about every 200 ms and images every 2 s, on their own
+ * Depth is sampled about every 200 ms and images every second, on their own
  * schedules, so the nearest sample is normally within 100 ms; the window
  * leaves room for a slower depth interval. The field test decides whether
  * it should be narrower.

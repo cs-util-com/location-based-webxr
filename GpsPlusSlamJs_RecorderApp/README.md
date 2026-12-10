@@ -569,7 +569,8 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 ### Data Capture
 
-- **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (e.g., ~2s).
+- **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (one a second by default, 250 ms to 10 s in Settings).
+  - _Trade-off of the 1 s default:_ about twice the photos per recording of a 2 s interval (bigger zips, more frame tiles), for revisit corrections that come earlier and fit better when "Correct drift on revisits" is on (it is off by default): the revisit correction takes at most one capture a second, so a 2 s interval leaves every other check unused. The photo cost holds with the correction off too.
   - _Constraint:_ Must be efficient. If live feed capture is too performance-heavy, this feature may be dropped.
   - _Mechanism:_ Dispatch a Redux action upon capture to record the timestamp and link it to the store state (especially the user's pose) for replay.
 - **Depth/Points:** Sample confident 3D points from the AR depth system every second.
@@ -790,15 +791,16 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 - **Using Recordings:** Copy scenario folders into `TestData/` and write integration tests in a dedicated test suite that replays the actions.
 - **Replay Mode:** The app includes a built-in replay mode for desktop debugging — see the "Replay Mode" section above. When opened in a browser without WebXR, it automatically switches to a 3D replay/debug UX.
-- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. The worker runs only in the live AR session, so a replay computes no new correction; it re-places the frame tiles and the fused GPS markers from the recorded corrections, unless **Ignore loop closures** is ticked (a replay draws no QR debug objects). The reference points' place is derived from the store and is the same in a replay, apart from one origin reset case (see [Where a reference point is shown](#where-a-reference-point-is-shown)). It needs `gps-plus-slam-js` 1.29.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
+- **Trying the revisit correction on a phone (experimental, off by default):** it corrects the drift of the captured frame tiles, the fused GPS markers, the QR debug objects and the reference points when you walk back to a place seen earlier. The worker runs only in the live AR session, so a replay computes no new correction; it re-places the frame tiles and the fused GPS markers from the recorded corrections, unless **Ignore loop closures** is ticked (a replay draws no QR debug objects). The reference points' place is derived from the store and is the same in a replay, apart from one origin reset case (see [Where a reference point is shown](#where-a-reference-point-is-shown)). It needs `gps-plus-slam-js` 1.31.0 or later, which the framework's dependency range requires; with the setting off, no worker is started.
   1. Connect an Android phone with USB debugging on and run `adb reverse tcp:5173 tcp:5173`, so the phone reaches the dev server as `localhost` (a secure context, which WebXR needs).
   2. Run `pnpm run dev` in this folder; it builds the framework and serves on port 5173.
   3. Open `http://localhost:5173` in Chrome on the phone.
   4. In Settings:
      - keep "Capture images during recording" on;
+     - set Interval to 1.0s; a setting saved earlier keeps its old interval (Reset restores the defaults);
      - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them;
      - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
-     - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
+     - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them;
      - optionally tick "Performance stats (FPS / ms / MB)" under "Show during recording": with the correction on, the panels get a line "revisit: switch G, jump J m", the latest stored correction's number and how far it moved the camera;
      - tick "Correct drift on revisits" and save.
   5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).

@@ -77,7 +77,7 @@ User-configurable recording options for controlling high-frequency data streams 
 ```typescript
 {
   depth: { enabled: true, intervalMs: 200, gridSize: 24, rgb: true },
-  images: { enabled: true, intervalMs: 2000, quality: 0.7, resolutionDivisor: 1,
+  images: { enabled: true, intervalMs: 1000, quality: 0.7, resolutionDivisor: 1,
             motionFilter: { enabled: true, maxAngularVelocity: 0.6, maxLinearVelocity: 2.5, maxWaitMs: 4000 },
             qualityFilter: { enabled: false, blurRelativeThreshold: 0.5, minMeanLuminance: 10, maxWaitMs: 4000 } },
   occupancy: { cellSizeM: 0.16, minConfidence: 2, persistentOcclusion: true, liveOcclusion: false, occluderDebugStyle: 'off', occluderMeshMode: 'smooth' },
@@ -89,6 +89,10 @@ User-configurable recording options for controlling high-frequency data streams 
   revisitCorrection: { enabled: false, alignment: true }
 }
 ```
+
+### Image interval default
+
+- `images.intervalMs` **1000**: the ingest interval of the library's revisit correction (`minIngestIntervalMs`, 1000 since `gps-plus-slam-js` 1.31.0), so with `revisitCorrection.enabled` on (it is off by default) every capture is posted to the worker, which compares it unless a newer capture is already waiting. At 2000 the worker had a capture to check only every other second; replayed on recorded walks of up to about 16 minutes, checking every second brought the first correction earlier on every walk with one. That is where the claim stops being measured: the worker keeps 1000 keyframes, about 17 minutes at 1 s, and longer walks were not replayed. The cost is about twice the photos per recording, with the correction on or off (bigger zips, twice the frame tiles: the live tile cap bounds them live; a replay and an uncapped live session hold twice the tile textures); the benefit needs the opt-in. The default is not tied to the switch, so a user who turns the correction on needs no second setting. The slider range stays 250 to 10000 ms. Pinned by `recording-options.test.ts` (the default is 1000 and a slider stop; a stored 2000 is kept) and `ar/wire-revisit-correction.test.ts` (a minute at the default posts 60 captures, none throttled).
 
 ### Depth/occupancy defaults — tuned for FAST mesh reconstruction (2026-07-01)
 

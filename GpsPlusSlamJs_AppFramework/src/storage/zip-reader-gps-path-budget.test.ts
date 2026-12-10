@@ -12,8 +12,8 @@
  * the depth settings the Recorder allows.
  *
  * The rates the estimate rests on: one GPS fix a second (with the
- * orientation sensor's reading, as on Chrome for Android), an image every
- * 2 s (the Recorder's default; each writes one `gpsData/add2dImage`
+ * orientation sensor's reading, as on Chrome for Android), an image a
+ * second (the Recorder's default; each writes one `gpsData/add2dImage`
  * action), and a depth sample every `DEFAULT_RECONSTRUCTION_DEPTH_INTERVAL_MS`
  * on a `DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE` grid with colour, packed.
  * The Recorder allows a depth interval of 100 to 5000 ms and a grid of 2
@@ -45,7 +45,7 @@ import { formatActionFilename } from './file-system-utils';
 import { loadGpsPathFromBlob } from './zip-reader';
 
 const GPS_INTERVAL_MS = 1000;
-const IMAGE_INTERVAL_MS = 2000;
+const IMAGE_INTERVAL_MS = 1000;
 const HOUR_MS = 3_600_000;
 const CEILING = DEFAULT_ARCHIVE_LIMITS.maxTotalBytes;
 
@@ -213,7 +213,8 @@ describe('the GPS path read of a long recording with depth on', () => {
     const actions: unknown[] = [];
     for (let t = 0; t < 60_000; t += DEFAULT_DEPTH.intervalMs) {
       if (t % GPS_INTERVAL_MS === 0) actions.push(gpsAction(t / 1000));
-      if (t % IMAGE_INTERVAL_MS === 0) actions.push(imageAction(t / 2000));
+      if (t % IMAGE_INTERVAL_MS === 0)
+        actions.push(imageAction(t / IMAGE_INTERVAL_MS));
       actions.push(
         depthAction(t / DEFAULT_DEPTH.intervalMs, DEFAULT_DEPTH.grid)
       );
@@ -318,9 +319,9 @@ describe('the GPS path read of a long recording with depth on', () => {
     const stated: readonly (readonly [number, number, number])[] = [
       [24, 100, 10.1],
       [24, 200, 20],
-      [24, 500, 48],
-      [24, 1000, 90],
-      [24, 5000, 302],
+      [24, 500, 47],
+      [24, 1000, 88],
+      [24, 5000, 276],
       [32, 100, 5.9],
       [32, 200, 11.7],
       [48, 100, 2.7],
