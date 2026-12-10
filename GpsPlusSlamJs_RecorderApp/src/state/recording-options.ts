@@ -557,11 +557,13 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     intervalMs: 1000,
     quality: 0.7, // 70% JPEG quality
     // Half the camera's size: the revisit matcher shrinks every stored
-    // image to a 480 px long edge, so larger pixels never reach it, and
-    // replayed recordings at half size kept every correction. About 60 kB
-    // an image instead of about 194 kB at full size. A third of the size
-    // puts one common camera under 480 px, where the matcher finds almost
-    // nothing.
+    // image to its default 480 px long edge, so larger pixels never reach
+    // it. Replayed walks at half size gave no correction later or missing
+    // beyond what re-encoding the same images at their own setting gives
+    // (two walks with corrections, matcher at 480 px); the matcher accepted
+    // about 7 points fewer image pairs. About 56 kB an image instead of
+    // about 194 kB at full size. A third of the size would put the
+    // 1199 x 1080 camera (5 of 227 recordings) under 480 px.
     resolutionDivisor: 2,
     // Spread so this default object does not ALIAS DEFAULT_MOTION_FILTER /
     // DEFAULT_CAPTURE_CONFIG.motionFilter — each default group must be its own

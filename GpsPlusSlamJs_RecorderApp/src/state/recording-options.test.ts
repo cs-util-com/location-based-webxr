@@ -417,10 +417,12 @@ describe('recording-options', () => {
 
     it('stores half-size images at quality 0.7 by default, each a slider stop', () => {
       // Why this test matters: the revisit matcher shrinks every stored
-      // image to a 480 px long edge, so pixels above that never reach it;
-      // replayed recordings at half size kept every correction at about a
-      // third of the bytes per image. A third of the size shrinks one
-      // common camera below 480 px. The quality stays at 0.7. Each default
+      // image to its default 480 px long edge, so pixels above that never
+      // reach it; replayed walks at half size gave no correction later or
+      // missing beyond what re-encoding at the images' own setting gives,
+      // at about a third of the bytes per image. A third of the size would
+      // shrink the 1199 x 1080 camera below 480 px. The quality stays at
+      // 0.7. Each default
       // must also be a slider stop, or the settings modal shows a value
       // the user cannot set back.
       const { quality, resolutionDivisor } = DEFAULT_RECORDING_OPTIONS.images;
