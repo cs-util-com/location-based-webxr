@@ -10,12 +10,14 @@
  * live only in the private repo. Nothing is unzipped by hand: the
  * framework's zip reader does the reading.
  *
- * Why this file matters: before any lever of M2 is judged on a field
- * recording, the replay must be shown to BE the phone - first the store
- * against the alignment the phone logged, then the regenerated votes
- * against the recorded ones at today's values. Only then does it attribute
- * the re-sighting residual to GPS pull or odometry drift, across the knobs.
- * It prints `QRH` lines; the dated results doc carries the reading.
+ * Why this file matters: before a lever is judged on a field recording, the
+ * replay must be shown to BE the phone - first the store against the
+ * alignment the phone logged, then the regenerated votes against the
+ * recorded ones at today's values. On the phone's library the store
+ * reproduces every logged alignment exactly; on this package's library it
+ * is held to the differences the library changes since then explain
+ * (`PHONE_DIFFS`). Only then does it attribute the re-sighting residual to
+ * GPS pull or odometry drift, across the knobs. It prints `QRH` lines.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -90,11 +92,167 @@ async function loadRecording(): Promise<RecordedAction[]> {
   );
 }
 
-const maxAbsDiff = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
-  let m = 0;
-  for (let i = 0; i < 16; i += 1) m = Math.max(m, Math.abs(a[i]! - b[i]!));
-  return m;
-};
+/** The alignment height, `matrix[13]` (column-major, north-up-east). */
+const HEIGHT_ENTRY = 13;
+
+interface PhoneDiff {
+  readonly type: string;
+  /**
+   * Per matrix entry, by index: this replay's value minus the phone's. An
+   * entry not listed is 0 (to 5e-7).
+   */
+  readonly entries: Readonly<Record<number, number>>;
+}
+
+/**
+ * The phone logged its alignments with library 1.26.0, and replayed on
+ * 1.26.0 the store reproduces every one of them exactly. This package runs
+ * 1.30.0, so each logged alignment, in log order, is pinned instead to its
+ * signed difference from the phone at every one of the 16 matrix entries
+ * (column-major, north-up-east: 0, 2, 8 and 10 the yaw, 12 north, 13 the
+ * height, 14 east). The replay is deterministic, so each entry is held to
+ * 5e-7: a move of any entry by 1e-6 or more, a flip of its sign, or two
+ * entries swapping their differences turns this red. Replaying this
+ * recording on each library version since names the change behind every
+ * difference:
+ * - Off the height, yaw and horizontal position at `placed`, the first
+ *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a
+ *   code's rotation against the compass cold start once its votes span 5 m
+ *   (the first casts, up to 0.075 in one entry), and 1.28.0 reads the
+ *   compass through the WebXR camera pose (up to 0.458 in one entry, at
+ *   `placed`). 1.27.0, 1.29.0 and 1.30.0 change none of it. The last of
+ *   it, 4.8e-7 east at the sixth cast, is one float32 step at that value
+ *   (5.58 m).
+ * - The height, entry 13, which 1.30.0 alone moved (by 0.10 to 0.18 m in
+ *   the casts, which before matched the phone's height to 5e-7 or better):
+ *   it weights the vertical accuracy with exponent 5 for the first 20 s
+ *   after the first fix with altitude and 1 after that, leaves fixes
+ *   without altitude out, and takes a 10 % trimmed mean of the per-fix
+ *   offsets.
+ */
+const PHONE_DIFFS: readonly PhoneDiff[] = [
+  {
+    type: "placed",
+    entries: {
+      0: 0.0086586,
+      2: 0.1240514,
+      8: -0.1240514,
+      10: 0.0086586,
+      12: -0.0050397,
+      13: -0.0875397,
+      14: -0.4577317,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: {
+      0: -0.010621,
+      2: 0.0313945,
+      8: -0.0313945,
+      10: -0.010621,
+      12: 0.1087103,
+      13: 0.1521606,
+      14: -0.1035705,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: {
+      0: -0.0008859,
+      2: 0.002296,
+      8: -0.002296,
+      10: -0.0008859,
+      12: 0.0087848,
+      13: 0.1838837,
+      14: -0.0073171,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: {
+      0: -0.0000664,
+      2: 0.0001702,
+      8: -0.0001702,
+      10: -0.0000664,
+      12: 0.0006657,
+      13: 0.1825867,
+      14: -0.0005398,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: {
+      0: -0.0000049,
+      2: 0.0000126,
+      8: -0.0000126,
+      10: -0.0000049,
+      12: 0.0000501,
+      13: 0.174881,
+      14: -0.0000401,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: {
+      0: -4e-7,
+      2: 0.000001,
+      8: -0.000001,
+      10: -4e-7,
+      12: 0.0000036,
+      13: 0.1643829,
+      14: -0.0000029,
+    },
+  },
+  {
+    type: "votesCast",
+    entries: { 2: 1e-7, 8: -1e-7, 12: 2e-7, 13: 0.1510315, 14: -5e-7 },
+  },
+  { type: "votesCast", entries: { 13: 0.1389618 } },
+  { type: "votesCast", entries: { 13: 0.1194 } },
+  { type: "votesCast", entries: { 13: 0.111618 } },
+  { type: "votesCast", entries: { 13: 0.1042786 } },
+  {
+    type: "codeIgnored",
+    entries: {
+      0: 0.0068352,
+      2: 0.1198235,
+      8: -0.1198235,
+      10: 0.0068352,
+      12: -0.1618183,
+      13: 0.1338501,
+      14: -0.138697,
+    },
+  },
+];
+
+/** This replay's alignment minus the phone's, entry by entry. */
+const phoneDiff = (
+  mine: ArrayLike<number> | null,
+  phone: ArrayLike<number>,
+): number[] =>
+  Array.from({ length: 16 }, (_, i) =>
+    mine === null ? Number.POSITIVE_INFINITY : mine[i]! - phone[i]!,
+  );
+
+/** The report line's text for one difference. */
+const describeDiff = (type: string, d: readonly number[]): string =>
+  `${type} height ${d[HEIGHT_ENTRY]!.toExponential(2)}, largest off the height ${Math.max(
+    ...d.filter((_, i) => i !== HEIGHT_ENTRY).map(Math.abs),
+  ).toExponential(2)}`;
+
+function expectPinnedPhoneDiffs(
+  got: readonly (readonly number[] | undefined)[],
+): void {
+  PHONE_DIFFS.forEach((pin, k) => {
+    const d = got[k]!;
+    for (let i = 0; i < 16; i += 1) {
+      expect(d[i], `${pin.type} #${String(k)}, entry ${String(i)}`).toBeCloseTo(
+        pin.entries[i] ?? 0,
+        6,
+      );
+    }
+  });
+}
 
 describe.runIf(MODE === "recording")(
   "QR hold replay on a visitor recording",
@@ -148,11 +306,16 @@ describe.runIf(MODE === "recording")(
       expect(parsed.events.length).toBeGreaterThan(0);
     }, 300_000);
 
-    it("tier 1: the recorded actions, replayed verbatim, reproduce the phone's logged alignment", () => {
+    it("tier 1: the recorded actions, replayed verbatim, differ from the phone's logged alignment only by the pinned library changes", () => {
       // Why: the store and core in this package must BE the phone's before
-      // anything regenerated is compared with it (library 1.26.0 on both).
+      // anything regenerated is compared with it. On the phone's library the
+      // replay matches every logged alignment exactly; on this one it must
+      // differ by exactly the pinned library changes (PHONE_DIFFS), so a
+      // change in the store or core that moves any one entry turns this red.
       const store = createReplayStore();
       const diffs: string[] = [];
+      const types: string[] = [];
+      const got: number[][] = [];
       let worst = 0;
       for (const a of actions) {
         if (a.type.startsWith("gpsData/") || a.type.startsWith("qrDetected/")) {
@@ -168,40 +331,46 @@ describe.runIf(MODE === "recording")(
         ) {
           const phone = (a.payload as { alignmentMatrix: number[] })
             .alignmentMatrix;
-          const mine = selectAlignmentMatrix(store.getState());
-          const d =
-            mine === null ? Number.POSITIVE_INFINITY : maxAbsDiff(mine, phone);
-          worst = Math.max(worst, d);
-          diffs.push(`${a.type.split("/")[1]!} ${d.toExponential(2)}`);
+          const type = a.type.split("/")[1]!;
+          const d = phoneDiff(selectAlignmentMatrix(store.getState()), phone);
+          types.push(type);
+          got.push(d);
+          worst = Math.max(worst, ...d.map(Math.abs));
+          diffs.push(describeDiff(type, d));
         }
       }
       say([
         `tier 1 (verbatim vs phone), largest matrix entry difference ${worst.toExponential(2)}: ${diffs.join(", ")}`,
       ]);
-      expect(worst).toBeLessThan(1e-6);
+      expect(types).toEqual(PHONE_DIFFS.map((p) => p.type));
+      expectPinnedPhoneDiffs(got);
     }, 300_000);
 
-    it("tier 2 and 3: regenerated votes equal the recorded ones, and the regenerated replay reproduces the phone", () => {
-      // Why: the brief's correctness rule. Every synthetic event of the
-      // recording was stripped; the engine re-casts them through the
-      // production builder, keep-alive and sink at today's values. Arrival
-      // latencies are swept because the arrival is estimated (§ header of
+    it("tier 2 and 3: regenerated votes equal the recorded ones, and the regenerated replay differs from the phone only by the pinned library changes", () => {
+      // Why: every synthetic event of the recording was stripped; the engine
+      // re-casts them through the production builder, keep-alive and sink at
+      // today's values, and must land on the same pinned differences from the
+      // phone as the verbatim replay (PHONE_DIFFS). Arrival latencies are
+      // swept because the arrival is estimated (§ header of
       // qr-hold-recording.ts).
       for (const latencyMs of [0, 300, 1000]) {
         const p = parseViewerRecording(actions, { latencyMs });
         const lines: string[] = [];
         let worstPhone = 0;
+        const types: (string | undefined)[] = [];
+        const got: (number[] | undefined)[] = [];
         const replay = replayVotePath(p.events, TODAY_KNOBS, {
           after: (_e, index, ctx) => {
-            for (const snap of p.phoneAlignments) {
-              if (snap.afterEvent !== index) continue;
-              const mine = selectAlignmentMatrix(ctx.store.getState());
-              const d =
-                mine === null
-                  ? Number.POSITIVE_INFINITY
-                  : maxAbsDiff(mine, snap.matrix);
-              worstPhone = Math.max(worstPhone, d);
-            }
+            p.phoneAlignments.forEach((snap, k) => {
+              if (snap.afterEvent !== index) return;
+              const d = phoneDiff(
+                selectAlignmentMatrix(ctx.store.getState()),
+                snap.matrix,
+              );
+              types[k] = snap.type.split("/")[1]!;
+              got[k] = d;
+              worstPhone = Math.max(worstPhone, ...d.map(Math.abs));
+            });
           },
         });
         let equal = 0;
@@ -255,7 +424,8 @@ describe.runIf(MODE === "recording")(
           `tier 3 (latency ${String(latencyMs)} ms): regenerated replay vs phone, largest matrix entry difference ${worstPhone.toExponential(2)}`,
         ]);
         expect(countDiffer + valueDiffer).toBe(0);
-        expect(worstPhone).toBeLessThan(1e-6);
+        expect(types).toEqual(PHONE_DIFFS.map((p) => p.type));
+        expectPinnedPhoneDiffs(got);
       }
     }, 900_000);
 
