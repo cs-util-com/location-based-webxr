@@ -6,9 +6,14 @@
  * - WANTED: the tiles within `farM` of the camera target, minus those the
  *   worker answered `outside-window` (never drawable from this window) or
  *   `not-ready` (a covering fetch cell is not loaded; counted as pending),
- *   minus a tile whose generation failed. Both kinds are asked again after
- *   new data (`dataChanged`). That is what makes `ready` always reachable:
- *   a cell the user never reached never loads, and must not block it.
+ *   minus a tile whose generation failed. All three are asked again after
+ *   new data (`dataChanged`), and a failed tile also when the switch turns
+ *   on again (the user's retry). That is what makes `ready` always
+ *   reachable: a cell the user never reached never loads, and must not
+ *   block it.
+ * - SETTLED FOR THE SWITCH: on, once the tiles within `nearM` of the target
+ *   are each drawn or answered (the far ring may still be coming), or at
+ *   once while paused, where nothing is asked; off at once.
  * - OFF FREES, PAUSE KEEPS. The switch off removes every tile and cancels
  *   every request; AR pauses (hidden, no requests) and keeps the tiles, so
  *   leaving AR does not refetch them.
@@ -68,6 +73,12 @@ export interface ForestLayerOptions {
   readonly onFailure?: (error: unknown) => void;
   /** Every change of `state`. */
   readonly onState?: (state: ForestLayerState) => void;
+  /**
+   * The forests are as drawn as the switch asks for now, `on` its value:
+   * off, or on with the near tiles drawn or answered, or on while paused.
+   * Called on every update while that holds.
+   */
+  readonly onSettled?: (on: boolean) => void;
 }
 
 /** What the perf report reads. */
@@ -120,7 +131,11 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   const inFlight = new Map<string, AbortController>();
   const notReady = new Set<string>();
   const unwanted = new Set<string>();
+  /** Tiles whose generation failed: skipped until new data or a switch on. */
+  const failed = new Set<string>();
   let wanted: string[] = [];
+  /** The tiles within `nearM` of the target the ring was asked for. */
+  let near: string[] = [];
   let state: ForestLayerState | undefined;
   let requests = 0;
   let cacheBytes = 0;
@@ -129,6 +144,13 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   let nearKeys: string[] | undefined;
 
   const active = (): boolean => enabled && !paused;
+  /** Answered for now: drawn fresh, or skipped until something changes. */
+  const answered = (key: string): boolean =>
+    !inFlight.has(key) &&
+    (held.get(key)?.fresh === true ||
+      notReady.has(key) ||
+      unwanted.has(key) ||
+      failed.has(key));
 
   function publish(): void {
     const pending = wanted.filter((key) => notReady.has(key)).length;
@@ -138,7 +160,8 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       (key) =>
         held.get(key)?.fresh === false &&
         !notReady.has(key) &&
-        !unwanted.has(key),
+        !unwanted.has(key) &&
+        !failed.has(key),
     );
     const next: ForestLayerState = !active()
       ? "off"
@@ -160,6 +183,8 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       state = next;
       options.onState?.(next);
     }
+    if (!enabled) options.onSettled?.(false);
+    else if (paused || near.every(answered)) options.onSettled?.(true);
   }
 
   function cancelAll(): void {
@@ -171,7 +196,14 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   function ask(): void {
     if (!active() || target === undefined) return;
     for (const key of wanted) {
-      if (inFlight.has(key) || notReady.has(key) || unwanted.has(key)) continue;
+      if (
+        inFlight.has(key) ||
+        notReady.has(key) ||
+        unwanted.has(key) ||
+        failed.has(key)
+      ) {
+        continue;
+      }
       if (held.get(key)?.fresh === true) continue;
       request(key);
     }
@@ -192,7 +224,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       (error: unknown) => {
         if (controller.signal.aborted) return;
         inFlight.delete(key);
-        unwanted.add(key);
+        failed.add(key);
         options.onFailure?.(error);
         publish();
       },
@@ -206,7 +238,10 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     }
     if (reply.status === "outside-window") {
       unwanted.add(key);
-      if (held.delete(key)) drawer.removeTile(key);
+      if (held.delete(key)) {
+        drawer.removeTile(key);
+        requestRender();
+      }
       return;
     }
     cacheBytes = reply.cacheBytes;
@@ -224,14 +259,18 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     if (target === undefined) return;
     askedAt = target;
     wanted = forestTilesAround(target, farM);
-    nearKeys ??= forestTilesAround(target, nearM);
+    near = forestTilesAround(target, nearM);
+    nearKeys ??= near;
     const keep = new Set(forestTilesAround(target, farM + KEEP_SLACK_M));
+    let dropped = false;
     for (const key of [...held.keys()]) {
       if (!keep.has(key)) {
         held.delete(key);
         drawer.removeTile(key);
+        dropped = true;
       }
     }
+    if (dropped) requestRender();
     const want = new Set(wanted);
     for (const [key, controller] of [...inFlight]) {
       if (!want.has(key)) {
@@ -256,6 +295,8 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       if (on === enabled) return;
       enabled = on;
       if (!on) dropAll();
+      // Switching on is the user's retry of a tile that failed.
+      else failed.clear();
       drawer.setVisible(active());
       if (active()) {
         if (target !== undefined) retarget();
@@ -299,6 +340,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     dataChanged() {
       notReady.clear();
       unwanted.clear();
+      failed.clear();
       ask();
       publish();
     },

@@ -19,7 +19,9 @@ worker is busy.
       plain hit) and `cacheBytes`.
     - `not-ready` with `missingCells`: a covering fetch cell is not loaded.
     - `outside-window`: the tile is not wholly inside the worker's terrain
-      window, or there is no window yet.
+      window, or there is no window yet. Checked before the cache, so a
+      tile cached under an earlier window is refused once the window moved
+      off it (`forestTileOutsideWindow`), as a fresh build would be.
     - An abort before the tile runs rejects with an `AbortError`.
   - `resume()`: starts the queue again once `world.busy()` is false.
   - `cacheBytes()`: the bytes of the cached words.
@@ -33,7 +35,8 @@ worker is busy.
   for at most one tile.
 - **No tile starts while `world.busy()`**, so a mesh build that awaits a tile
   load or the terrain gate is not stretched by forest tiles in its gaps. The
-  worker calls `resume()` when its busy count returns to zero.
+  worker's busy count is `forest-hold.ts` (`update` and `terrain` only), and
+  it calls `resume()` when that returns to zero.
 - **Readiness** is the library's (`buildForestTile`): a tile is built only
   when every fetch cell that overlaps its box grown by the exclusion reach is
   loaded and the tile lies inside the window. Neither `not-ready` nor
@@ -43,7 +46,8 @@ worker is busy.
   reloads makes the entry stale. The worker's cells never reload today, so
   it passes a constant generation for a loaded cell.
 - **A new heightfield re-heights**: an entry built under an older height
-  stamp is re-sampled with `reheightForestTile` (same trees, new grounds) and
+  stamp (`forest-ground.ts`: it moves when the held grid is replaced) is
+  re-sampled with `reheightForestTile` (same trees, new grounds) and
   stored under the new stamp; it is not regenerated.
 - **The cache keeps its own buffer**: every `ok` reply carries a slice, which
   the worker transfers (`mesh-transfer.ts`).
@@ -76,6 +80,8 @@ if (reply.status === "ok") self.postMessage(reply, [reply.tile.words.buffer]);
 - a new heightfield re-heights a cached tile without building it;
 - least-recently-used eviction past the byte bound;
 - `outside-window` beyond the window and with no window, never built;
+- a cached tile refused once the window moved off it, and served again
+  when the window holds it;
 - the features re-indexed when the data changes;
 - a mesh request behind five forest jobs runs after at most one tile;
 - an awaiting build (a tile load, then the terrain gate) runs no tile in its

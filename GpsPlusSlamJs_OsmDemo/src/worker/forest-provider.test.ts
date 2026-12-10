@@ -220,6 +220,21 @@ describe("forest provider: readiness and the cache", () => {
     expect(h.built).toEqual([]);
   });
 
+  // WHY: a tile cached under an earlier window must not be served once the
+  // window has moved off it: its trees would stand on ground no longer
+  // drawn, and a fresh provider would refuse the same tile. A cache hit is
+  // checked against the current window like a build.
+  it("refuses a cached tile once the window moved off it", async () => {
+    const h = harness();
+    expect(okTile(await ask(h)).source).toBe("built");
+    const box = forestTileReachBounds(KEY);
+    h.world.window = { ...box, east: (box.west + box.east) / 2 };
+    expect(await ask(h)).toEqual({ status: "outside-window" });
+    h.world.window = WIDE;
+    expect(okTile(await ask(h)).source).toBe("cached");
+    expect(h.built).toEqual([KEY]);
+  });
+
   // WHY: the features are indexed once per data change, not per tile; a
   // tile asked after new data arrives must see the new features.
   it("re-indexes the features when the data changes", async () => {

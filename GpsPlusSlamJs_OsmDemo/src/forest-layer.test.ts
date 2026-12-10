@@ -92,9 +92,11 @@ function setup(world: Partial<World> = {}) {
   };
   let provider = providerFor(w);
   const asked: string[] = [];
+  const signals = new Map<string, AbortSignal>();
   const client = {
     forestTile: vi.fn((key: string, priority: number, signal: AbortSignal) => {
       asked.push(key);
+      signals.set(key, signal);
       return provider.request(key, priority, signal);
     }),
   };
@@ -102,6 +104,7 @@ function setup(world: Partial<World> = {}) {
   const pane = { dataset: {} as Record<string, string | undefined> };
   const requestRender = vi.fn();
   const onFailure = vi.fn();
+  const onSettled = vi.fn();
   const layer = createForestLayer({
     client,
     drawer,
@@ -111,6 +114,7 @@ function setup(world: Partial<World> = {}) {
     nearM: 300,
     now: () => 0,
     onFailure,
+    onSettled,
   });
   return {
     world: w,
@@ -118,9 +122,11 @@ function setup(world: Partial<World> = {}) {
     drawer,
     pane,
     asked,
+    signals,
     client,
     requestRender,
     onFailure,
+    onSettled,
     clearCache: () => (provider = providerFor(w)),
   };
 }
@@ -349,5 +355,156 @@ describe("forest layer: the perf numbers", () => {
     await settle(layer);
     expect(t.drawer.held.size).toBeGreaterThan(0);
     expect(layer.stats().firstNearMs).toBe(40);
+  });
+});
+
+describe("forest layer: following the camera", () => {
+  // WHY: tiles behind a camera that moved on must be freed, or the drawn
+  // forest grows with every walk; but only past the slack, so a camera that
+  // swings back and forth does not drop and refetch the same tiles. The
+  // drop must be drawn at once, as OsmDemo draws only on request.
+  it("drops held tiles only past the slack beyond the far radius, and draws the drop", async () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const before = new Set(t.drawer.held.keys());
+    t.requestRender.mockClear();
+    const moved = at(600, 0);
+    t.layer.setTarget(moved);
+    expect(t.drawer.removeTile).toHaveBeenCalled();
+    expect(t.requestRender).toHaveBeenCalled();
+    const keep = new Set(forestTilesAround(moved, FAR_M + 300));
+    for (const key of t.drawer.held.keys()) expect(keep.has(key)).toBe(true);
+    const wantedNow = new Set(forestTilesAround(moved, FAR_M));
+    const slackKept = [...before].filter(
+      (key) => keep.has(key) && !wantedNow.has(key),
+    );
+    expect(slackKept.length).toBeGreaterThan(0);
+    for (const key of slackKept) expect(t.drawer.held.has(key)).toBe(true);
+  });
+
+  // WHY: a tile asked for a view the camera has left is wasted worker time
+  // in front of the tiles the new view needs; it is cancelled.
+  it("cancels the requests the new target no longer wants", () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    const first = [...t.signals.entries()];
+    expect(first.length).toBeGreaterThan(0);
+    const far = at(5000, 0);
+    t.layer.setTarget(far);
+    const wantedNow = new Set(forestTilesAround(far, FAR_M));
+    for (const [key, signal] of first) {
+      expect(signal.aborted).toBe(!wantedNow.has(key));
+    }
+  });
+
+  // WHY: a camera that moves a few metres (a drag's jitter, the damping)
+  // must not recompute and re-ask the ring on every frame; under 100 m the
+  // asked ring stands, even where a new ring would differ.
+  it("keeps its ring for moves under 100 m", async () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const asked = t.client.forestTile.mock.calls.length;
+    const ring = new Set(forestTilesAround(BASE, FAR_M));
+    const around = enuFrameAt(BASE);
+    const near = [...Array(36).keys()]
+      .map((k) =>
+        around.toLatLng({
+          x: 95 * Math.cos(k / 5.73),
+          y: 95 * Math.sin(k / 5.73),
+        }),
+      )
+      .find((p) => forestTilesAround(p, FAR_M).some((key) => !ring.has(key)));
+    expect(near).toBeDefined();
+    t.layer.setTarget(near!);
+    await settle(t.layer);
+    expect(t.client.forestTile.mock.calls.length).toBe(asked);
+    t.layer.setTarget(around.toLatLng({ x: 400, y: 0 }));
+    await settle(t.layer);
+    expect(t.client.forestTile.mock.calls.length).toBeGreaterThan(asked);
+  });
+
+  // WHY: a held tile the worker now refuses (its window moved off it)
+  // stands on ground no longer drawn; it is removed, and drawn removed.
+  it("removes a held tile the worker answers outside-window, and draws it", async () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    expect(t.drawer.held.size).toBeGreaterThan(0);
+    t.requestRender.mockClear();
+    t.world.window = { south: 0, west: 0, north: 1, east: 1 };
+    t.layer.terrainChanged();
+    await settle(t.layer);
+    expect(t.drawer.held.size).toBe(0);
+    expect(t.requestRender).toHaveBeenCalled();
+    expect(t.pane.dataset["forests"]).toBe("ready");
+  });
+});
+
+describe("forest layer: pause and retry", () => {
+  // WHY: entering AR must stop the forest jobs at once, also those already
+  // asked; an answer arriving in AR would draw into a hidden layer.
+  it("cancels the requests in flight when paused", async () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    const inFlight = [...t.signals.values()];
+    expect(inFlight.length).toBeGreaterThan(0);
+    t.layer.setPaused(true);
+    for (const signal of inFlight) expect(signal.aborted).toBe(true);
+    await settle(t.layer);
+    expect(t.drawer.held.size).toBe(0);
+  });
+
+  // WHY: a tile that failed once (a bad height) is skipped so the layer
+  // settles; switching the forests off and on is the user's retry, and it
+  // must ask that tile again rather than leave a hole for the session.
+  it("asks a failed tile again when switched off and on", async () => {
+    const t = setup();
+    t.client.forestTile.mockImplementationOnce(() =>
+      Promise.reject(new Error("bad height")),
+    );
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const failedKey = t.client.forestTile.mock.calls[0]![0];
+    expect(t.drawer.held.has(failedKey)).toBe(false);
+    t.layer.setEnabled(false);
+    t.layer.setEnabled(true);
+    await settle(t.layer);
+    expect(t.drawer.held.has(failedKey)).toBe(true);
+  });
+});
+
+describe("forest layer: settled for the switch", () => {
+  // WHY: the switch's busy label must end when the trees around the view
+  // are drawn, not after the whole far ring (about 150 tiles on a phone,
+  // many seconds). The near tiles are asked first, so the layer reports
+  // settled while far tiles are still on their way.
+  it("reports settled once the near tiles are drawn, before the far ones", async () => {
+    const t = setup();
+    t.onSettled.mockClear();
+    let heldAtSettle = -1;
+    t.onSettled.mockImplementation((on: boolean) => {
+      if (on && heldAtSettle < 0) heldAtSettle = t.drawer.held.size;
+    });
+    t.layer.setTarget(BASE);
+    expect(t.onSettled).not.toHaveBeenCalledWith(true);
+    await settle(t.layer);
+    const nearKeys = forestTilesAround(BASE, 300);
+    expect(heldAtSettle).toBeGreaterThanOrEqual(nearKeys.length);
+    expect(heldAtSettle).toBeLessThan(t.drawer.held.size);
+  });
+
+  // WHY: switched on in AR, nothing is asked until AR ends; the switch
+  // must not stay busy all that time. Off settles at once too.
+  it("settles at once when off, and when switched on while paused", () => {
+    const t = setup();
+    t.layer.setTarget(BASE);
+    t.layer.setPaused(true);
+    t.onSettled.mockClear();
+    t.layer.setEnabled(false);
+    expect(t.onSettled).toHaveBeenLastCalledWith(false);
+    t.layer.setEnabled(true);
+    expect(t.onSettled).toHaveBeenLastCalledWith(true);
   });
 });

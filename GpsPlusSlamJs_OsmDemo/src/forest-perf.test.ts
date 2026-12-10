@@ -22,7 +22,7 @@ const LAYER = {
 };
 
 describe("forestsPerfSection", () => {
-  // WHY THIS TEST MATTERS. Phone check #1 is read from this block alone:
+  // WHY THIS TEST MATTERS. A phone check is read from this block alone:
   // the switch, the rung and its setting, what was drawn near and far, the
   // tile generation cost, the time to the first near forest and memory.
   // A field missing here is a measurement the phone run cannot repeat.

@@ -65,8 +65,7 @@ test.describe("the layer toggles", () => {
       // SEVEN OF TEN START ON (the land-use `tint`, on,
       // with the colour schemes; `furniture`, on, with the street furniture;
       // the old `woods` layer left when the forests got their own switch).
-      // Round 4 turned every
-      // layer on; round 8 took plates and cells back off after a session saw the
+      // Every layer was on once; plates and cells went back off after a session saw the
       // demo with the terrain relief carrying the ground; the underground
       // diagnostic joined them off by default. Both halves are asserted, because
       // an accidental flip in either direction matters and "at least one is on"
@@ -522,7 +521,21 @@ test.describe("the layer toggles", () => {
     await expect(scene).toHaveAttribute("data-forests", "off");
     await expect.poll(trees, REPAINT).toBe(0);
     const asked = await requests();
+    // A camera move while off must ask nothing either: drag the view well
+    // past the layer's 100 m re-ask distance, then read again.
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    await expectNoPanelOpen(page);
+    const dragX = box.x + box.width * 0.25;
+    const dragY = box.y + box.height / 2;
+    await page.mouse.move(dragX, dragY);
+    await page.mouse.down();
+    await page.mouse.move(dragX + box.width * 0.4, dragY + box.height * 0.3, {
+      steps: 4,
+    });
+    await page.mouse.up();
     await waitForRefresh(page);
+    await expect(scene).toHaveAttribute("data-forests", "off");
     expect(await requests()).toBe(asked);
 
     await setting(page, "#forests", (c) => c.check());

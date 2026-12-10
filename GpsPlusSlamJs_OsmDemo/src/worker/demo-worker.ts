@@ -85,6 +85,8 @@ import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice, lookBuildOf, type LookChoice } from "../look-choice.js";
 import { transferablesOf } from "./mesh-transfer.js";
+import { createForestGround } from "./forest-ground.js";
+import { createForestHold } from "./forest-hold.js";
 import { createForestProvider } from "./forest-provider.js";
 import {
   meshBuildChoices,
@@ -531,12 +533,11 @@ const obstacleIndex = createObstacleIndexCache((features, inventedRoofs) =>
 let terrainStamp = 0;
 
 /**
- * Mesh and terrain handlers currently running (`update`, `terrain`,
- * `terrainUpgrade`). While any runs no forest tile starts, so a build that
- * awaits a tile load or the terrain gate is not stretched by forest tiles
- * in its gaps (`forest-provider.ts`).
+ * The jobs that hold the forest tiles back (`forest-hold.ts`): while a mesh
+ * build or a terrain load runs no forest tile starts, so the build is not
+ * stretched by forest tiles in its gaps.
  */
-let meshOrTerrainJobs = 0;
+const forestHold = createForestHold(() => forests.resume());
 
 /**
  * The window the forest tiles must lie in: the fetched tiles cut to the
@@ -544,21 +545,14 @@ let meshOrTerrainJobs = 0;
  */
 let forestWindow: ReturnType<typeof fetchedWindow>;
 
-/** The held field's sampler by lat/lng, the frame cached per origin. */
-let forestFrame:
-  { origin: LatLng; frame: ReturnType<typeof enuFrameAt> } | undefined;
-
-function groundAtLatLng(lat: number, lng: number): number {
-  const field = fieldFor(terrain);
-  if (field === undefined || terrainFrameOrigin === undefined) return 0;
-  if (forestFrame?.origin !== terrainFrameOrigin) {
-    forestFrame = {
-      origin: terrainFrameOrigin,
-      frame: enuFrameAt(terrainFrameOrigin),
-    };
-  }
-  return field.heightAt(forestFrame.frame.toEnu({ lat, lng }));
-}
+/**
+ * The heights the forest trees stand on: the held grid, with a stamp that
+ * moves when that grid is replaced (`forest-ground.ts`).
+ */
+const forestGround = createForestGround({
+  held: () => ({ terrain, origin: terrainFrameOrigin }),
+  fieldOf: fieldFor,
+});
 
 /** A macrotask per call, without the clamped delay of nested timers. */
 function macrotask(): (run: () => void) => void {
@@ -582,12 +576,12 @@ const makeForests = (tileOptions: ForestTileOptions) =>
   createForestProvider({
     tileOptions,
     world: {
-      busy: () => meshOrTerrainJobs > 0,
+      busy: forestHold.busy,
       featuresVersion: () => state?.pipeline.loadedTileCount() ?? 0,
       features: () => state?.pipeline.features().values() ?? [],
       generationOf: (cell) =>
         state?.pipeline.hasTile(cell) === true ? 1 : undefined,
-      heights: () => ({ stamp: terrainStamp, heightAt: groundAtLatLng }),
+      heights: forestGround,
       window: () => forestWindow,
     },
     schedule: macrotask(),
@@ -1463,9 +1457,8 @@ self.addEventListener("message", (event: MessageEvent) => {
   // `.finally` below, and needs no try/finally threaded through a handler whose
   // only exit is a `return` sixty lines down.
   if (kind === "update") updatesInFlight += 1;
-  const meshOrTerrain =
-    kind === "update" || kind === "terrain" || kind === "terrainUpgrade";
-  if (meshOrTerrain) meshOrTerrainJobs += 1;
+  // The forest tiles wait while a mesh build or a terrain load runs.
+  const releaseForests = forestHold.begin(kind);
 
   // EVERY path replies. An exception in a worker rejects nothing on the main
   // thread, so a request whose failure is not turned into a message is a promise
@@ -1499,10 +1492,7 @@ self.addEventListener("message", (event: MessageEvent) => {
       // rebuild for the rest of the session — a failure that looks exactly like
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
-      if (meshOrTerrain) {
-        meshOrTerrainJobs -= 1;
-        if (meshOrTerrainJobs === 0) forests.resume();
-      }
+      releaseForests();
       inFlight.delete(id);
     });
 });

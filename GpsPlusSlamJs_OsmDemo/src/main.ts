@@ -66,7 +66,11 @@ import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
 import { FOREST_FAR_M } from "osm-h3/three";
 import { createForestLayer } from "./forest-layer.js";
-import { attachForestsSwitch, forestTreesNote } from "./forests-switch.js";
+import {
+  attachForestsSwitch,
+  createTreeCountFollower,
+  forestTreesNote,
+} from "./forests-switch.js";
 import {
   describeGeoEvent,
   geoEventButtonLabel,
@@ -1354,6 +1358,14 @@ async function main(): Promise<void> {
         `forests: ${error instanceof Error ? error.message : String(error)}`,
       ),
   });
+  // The status line's forest count follows the tiles landing and leaving,
+  // also while the layer stays ready (a camera walk), a few times a second.
+  const followTreeCount = createTreeCountFollower({
+    count: () => buildingView.forestTreesDrawn(),
+    write: () => writeStatus(),
+    delayMs: 250,
+    schedule: (run, ms) => setTimeout(run, ms),
+  });
   const forestLayer = createForestLayer({
     client: {
       forestTile: (key, priority, signal) =>
@@ -1364,15 +1376,17 @@ async function main(): Promise<void> {
       FOREST_FAR_M,
     ),
     pane: el("scene"),
-    requestRender: () => buildingView.repaint(),
+    requestRender: () => {
+      buildingView.repaint();
+      followTreeCount();
+    },
     farM: FOREST_FAR_M,
     nearM: woodsKnobs.forestNearM,
     now: () => performance.now(),
     onState: (state) => {
-      forestsSwitch.layerState(state);
-      // The status line's forest count follows the tiles landing or leaving.
       if (state !== "loading") writeStatus();
     },
+    onSettled: (on) => forestsSwitch.settled(on),
     onFailure: (error) => forestsSwitch.failed(error),
   });
   forestLayer.setEnabled(forestSwitchState.selected());

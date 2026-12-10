@@ -61,15 +61,20 @@ const MAX_FOREST_DENSITY = 2000;
 /** The shortest `forestnear` ring; the longest is the stand-ins' far edge. */
 const MIN_FOREST_NEAR_M = 50;
 
-/** A knob's number when it is finite and inside (low, high]. */
+/**
+ * A knob's number when it is finite and inside (low, high], or [low, high]
+ * with `lowIncluded`.
+ */
 function numberIn(
   text: string | null,
   low: number,
   high: number,
+  lowIncluded = false,
 ): number | undefined {
   if (text === null || text.trim() === "") return undefined;
   const value = Number(text);
-  return Number.isFinite(value) && value > low && value <= high
+  const aboveLow = lowIncluded ? value >= low : value > low;
+  return Number.isFinite(value) && aboveLow && value <= high
     ? value
     : undefined;
 }
@@ -95,8 +100,12 @@ export function readWoodsKnobs(
       MAX_FOREST_DENSITY,
     ),
     forestNearM:
-      numberIn(params.get("forestnear"), MIN_FOREST_NEAR_M - 1, FOREST_FAR_M) ??
-      FOREST_NEAR_M,
+      numberIn(
+        params.get("forestnear"),
+        MIN_FOREST_NEAR_M,
+        FOREST_FAR_M,
+        true,
+      ) ?? FOREST_NEAR_M,
   };
 }
 

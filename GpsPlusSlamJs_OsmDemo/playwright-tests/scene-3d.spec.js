@@ -2855,28 +2855,32 @@ test.describe("the light dialog", () => {
 });
 
 /*
- * The ambient occlusion's bounds at the June-noon boot view, drawn with the
- * demo's display exponent 1 (SwiftShader, 639 x 720, the forests off as the
- * suite boots them): 1.16 % of the pixels darkened by 3 or more (5334 of
- * 460080, largest drop 100 levels), the frame's mean luma 48.28 against 48.40
- * without it (0.998), the lit surfaces 57.0 against 58.3 (0.978). With the
- * forests on the same view measured 1.13 % (5205), 0.997 and 0.990: the
- * forest trees add no darkening of their own.
+ * The ambient occlusion's bounds, measured at its own view: the June noon
+ * booted on the fixture's building cluster (`AO_VIEW`, its middle) and
+ * zoomed in by one wheel turn of -1200, so walls, wall feet and the street
+ * between the houses fill most of the frame. Drawn with the demo's display
+ * exponent 1 (SwiftShader, 639 x 720, the forests off as the suite boots
+ * them): 9.92 % of the pixels darkened by 3 or more (45632 of 460080),
+ * largest drop 71 levels, the frame's mean luma 45.13 against 45.98 without
+ * it (0.982), the lit surfaces 59.3 against 60.5 (0.980).
  *
- * WHY SO MUCH LESS THAN BEFORE: the old invented woods filled this view with
- * dense crowns, and the AO darkened 19.4 % of it (mean luma 0.949, lit
- * surfaces 0.942). Without them the view is mostly open ground and roofs,
- * where the AO darkens only the wall feet and the kerbs.
+ * WHY NOT THE BOOT VIEW: it is mostly open park, and since the old invented
+ * woods left it the AO darkened only 1.16 % of it (frame 0.998, lit 0.978),
+ * too little for a bound between "it draws" and "it draws too much".
  *
- * AO_DARKENED_SHARE_MIN says it does something: about a tenth of the measured
- * share, so only an AO that stopped drawing (or lost most of its radius)
- * fails it. The two ratios say it does not darken too much: 0.9 was set when
- * the measured values were about 0.95, and any bound above 0.94 would have
- * failed the look of that time; on today's view they leave a wide margin.
+ * AO_DARKENED_SHARE_MIN says it does something: about a tenth of the
+ * measured share, so only an AO that stopped drawing (or lost most of its
+ * radius) fails it. The two ratios and the largest drop say it does not
+ * darken too much: each bound sits at about one and a half times the
+ * measured darkening (frame 1.8 % -> 2.8 %, lit 2.0 % -> 3.0 %, drop 71 ->
+ * 105), so an AO about twice as strong fails all three. Measured with
+ * the blend's darkening doubled: frame 0.963, lit 0.959, drop 130.
  */
-const AO_DARKENED_SHARE_MIN = 0.001;
-const AO_FRAME_LUMA_RATIO_MIN = 0.9;
-const AO_LIT_LUMA_RATIO_MIN = 0.9;
+const AO_VIEW = { lat: 50.9233, lng: 6.943, wheel: -1200 };
+const AO_DARKENED_SHARE_MIN = 0.01;
+const AO_FRAME_LUMA_RATIO_MIN = 0.972;
+const AO_LIT_LUMA_RATIO_MIN = 0.97;
+const AO_MAX_DROP_MAX = 105;
 
 test.describe("the ambient occlusion", () => {
   const JUNE_NOON = `/?lat=${50.9231}&lng=${6.9445}&date=2026-06-21&time=12:00`;
@@ -2930,6 +2934,39 @@ test.describe("the ambient occlusion", () => {
       [onKey, offKey],
     );
 
+  /**
+   * Boots the June noon on the building cluster and zooms in (`AO_VIEW`),
+   * then waits until the picture stands still. A wheel, never a click: a
+   * click on the canvas picks.
+   */
+  const bootAoView = async (page) => {
+    await stubNetwork(page);
+    await page.goto(
+      `/?lat=${AO_VIEW.lat}&lng=${AO_VIEW.lng}&date=2026-06-21&time=12:00`,
+    );
+    await waitForRefresh(page);
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    await expectNoPanelOpen(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, AO_VIEW.wheel);
+    let previous = "";
+    await expect
+      .poll(
+        async () => {
+          const now = await page.evaluate(() => {
+            const el = document.querySelector("#scene canvas");
+            return el instanceof HTMLCanvasElement ? el.toDataURL() : "";
+          });
+          const stable = now === previous;
+          previous = now;
+          return stable;
+        },
+        { timeout: 30000, intervals: [500] },
+      )
+      .toBe(true);
+    await waitForRefresh(page);
+  };
   /** Boots the June noon with the network stubbed, and waits for the scene. */
   const bootJuneNoon = async (page, extra = "") => {
     await stubNetwork(page);
@@ -2941,7 +2978,7 @@ test.describe("the ambient occlusion", () => {
    * returns the dialog's lit-surface reading taken with the box set.
    *
    * NO POINTER EVENTS: the frames compared must come from a scene nothing
-   * has touched. Only the canvas picks now (`pick-gesture.ts`), but the
+   * touches between them (the view is set before, by `bootAoView`). Only the canvas picks now (`pick-gesture.ts`), but the
    * keyboard keeps these steps independent of that guard. The l key opens
    * the dialog, Escape closes it, and the box is changed as its change event.
    */
@@ -2983,7 +3020,7 @@ test.describe("the ambient occlusion", () => {
   test("at the June noon the AO is on by default, only darkens, is bounded and switches off exactly", async ({
     page,
   }) => {
-    await bootJuneNoon(page);
+    await bootAoView(page);
     await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "on");
     /** Sets the box and stores the settled frame under `key`. */
     const frameWith = async (on, key) => {
@@ -3010,6 +3047,7 @@ test.describe("the ambient occlusion", () => {
     expect(r.darkened / r.n).toBeGreaterThan(AO_DARKENED_SHARE_MIN);
     expect(r.meanOn / r.meanOff).toBeGreaterThan(AO_FRAME_LUMA_RATIO_MIN);
     expect(litOn / litOff).toBeGreaterThan(AO_LIT_LUMA_RATIO_MIN);
+    expect(r.maxDrop, "the largest drop").toBeLessThan(AO_MAX_DROP_MAX);
   });
 
   // WHY THIS TEST MATTERS: the AO's normal/depth pass does not run the GPU

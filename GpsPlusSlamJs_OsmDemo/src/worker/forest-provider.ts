@@ -27,6 +27,7 @@ import {
   createForestFeatureIndex,
   forestTileCacheKey,
   forestTileFetchCells,
+  forestTileOutsideWindow,
   reheightForestTile,
   DEFAULT_FOREST_TILE_OPTIONS,
   type Bbox,
@@ -176,8 +177,13 @@ export function createForestProvider(
     }
     const heights = world.heights();
     const cacheKey = forestTileCacheKey(key, tileOptions, generations);
+    // CHECKED BEFORE THE CACHE: a tile cached under an earlier window is
+    // refused once the window moved off it, as a fresh build would be.
+    if (window === undefined || forestTileOutsideWindow(key, window)) {
+      return { status: "outside-window" };
+    }
     const hit = missingCells.length === 0 ? cache.get(cacheKey) : undefined;
-    if (hit !== undefined && window !== undefined) {
+    if (hit !== undefined) {
       cache.delete(cacheKey);
       if (hit.stamp === heights.stamp) {
         cache.set(cacheKey, hit);
@@ -188,7 +194,6 @@ export function createForestProvider(
       store(cacheKey, { tile, stamp: heights.stamp }, hit);
       return ok(tile, "reheighted", now() - start);
     }
-    if (window === undefined) return { status: "outside-window" };
     const start = now();
     const result = buildForestTile(
       key,

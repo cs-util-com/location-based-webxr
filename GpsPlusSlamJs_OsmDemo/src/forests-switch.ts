@@ -5,10 +5,12 @@
  *
  * WHY THE SHARED SWITCH. Its busy state, its end on the durable state and
  * its revert on its own failure are what the async-UI rule asks for; the
- * forests differ only in what "drawn" means. Here the layer's `ready` (every
- * wanted tile drawn) ends an "on", and its `off` ends an "off" at once,
- * since switching off only frees tiles. A failed tile generation reverts a
- * pending "on" and is surfaced either way.
+ * forests differ only in what "drawn" means. Here the layer's settled
+ * signal ends the switch: on once the trees around the view are drawn (the
+ * far ring may still be coming), or at once while AR pauses the layer
+ * (nothing is asked until AR ends); off at once, since switching off only
+ * frees tiles. A failed tile generation reverts a pending "on" and is
+ * surfaced either way.
  *
  * @see forests-switch.ts.md
  */
@@ -17,7 +19,6 @@ import {
   attachBuildChoiceSwitch,
   type BuildChoiceSwitchOptions,
 } from "./build-choice-switch.js";
-import type { ForestLayerState } from "./forest-layer.js";
 
 export interface ForestsSwitchOptions {
   readonly box: HTMLInputElement;
@@ -32,8 +33,8 @@ export interface ForestsSwitchOptions {
 }
 
 export interface ForestsSwitch {
-  /** The forest layer's state changed (`ForestLayerOptions.onState`). */
-  layerState(state: ForestLayerState): void;
+  /** The forest layer settled with `on` (`ForestLayerOptions.onSettled`). */
+  settled(on: boolean): void;
   /** A tile's generation failed (`ForestLayerOptions.onFailure`). */
   failed(error: unknown): void;
 }
@@ -52,9 +53,8 @@ export function attachForestsSwitch(
     applying: (on) => (on ? "Planting forests..." : "Removing forests..."),
   });
   return {
-    layerState(state) {
-      if (state === "ready") control.meshDrawn(true);
-      else if (state === "off") control.meshDrawn(false);
+    settled(on) {
+      control.meshDrawn(on);
     },
     failed(error) {
       options.onError(error);
@@ -70,4 +70,38 @@ export function attachForestsSwitch(
 export function forestTreesNote(count: number): string {
   if (!(count > 0)) return "";
   return count === 1 ? "1 forest tree" : `${count} forest trees`;
+}
+
+export interface TreeCountFollowerOptions {
+  /** The forest trees drawn now. */
+  readonly count: () => number;
+  /** Rewrites the status line. */
+  readonly write: () => void;
+  readonly delayMs: number;
+  /** Runs `run` after `ms` (`setTimeout`). */
+  readonly schedule: (run: () => void, ms: number) => unknown;
+}
+
+/**
+ * The status line's forest count, following the tiles: the returned call is
+ * made on every tile landing or leaving; the line is rewritten at most once
+ * per `delayMs`, and only when the count changed.
+ */
+export function createTreeCountFollower(
+  options: TreeCountFollowerOptions,
+): () => void {
+  const { count, write, delayMs, schedule } = options;
+  let written: number | undefined;
+  let waiting = false;
+  return () => {
+    if (waiting) return;
+    waiting = true;
+    schedule(() => {
+      waiting = false;
+      const now = count();
+      if (now === written) return;
+      written = now;
+      write();
+    }, delayMs);
+  };
 }

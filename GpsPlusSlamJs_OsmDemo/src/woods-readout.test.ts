@@ -69,6 +69,16 @@ describe("readWoodsKnobs", () => {
       FOREST_NEAR_M,
     );
   });
+
+  // WHY: the shortest near ring is 50 m; a value just under it (a typo of
+  // 50) must open the default ring like any other out-of-range value, and
+  // 50 itself is a valid sweep.
+  it("takes a forestnear of 50 m and refuses anything under it", () => {
+    expect(readWoodsKnobs("?forestnear=50", false).forestNearM).toBe(50);
+    expect(readWoodsKnobs("?forestnear=49.5", false).forestNearM).toBe(
+      FOREST_NEAR_M,
+    );
+  });
 });
 
 describe("forestSetting", () => {

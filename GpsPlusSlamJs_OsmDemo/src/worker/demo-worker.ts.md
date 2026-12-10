@@ -159,13 +159,17 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
 - `forestTile` requests go to `forest-provider.ts`. The worker supplies:
   - the merged features, re-indexed when `loadedTileCount` changes;
   - a loaded fetch cell's generation, a constant 1 (cells are only added);
-  - the heights: the held field sampled by lat/lng in `terrainFrameOrigin`,
-    the frame origin it was sampled in (set beside `terrain`), with
-    `terrainStamp` as the stamp, so a new field re-heights cached tiles;
+  - the heights (`forest-ground.ts`): the held grid sampled by lat/lng in
+    `terrainFrameOrigin`, the frame origin it was sampled in, with a stamp
+    that moves when that grid is replaced (not `terrainStamp`, which moves
+    earlier, when the DEM cache improves), so a new grid re-heights cached
+    tiles;
   - the window: the same `fetchedWindow`, recorded after each `update`;
-  - the busy flag: a count of running `update`, `terrain` and
-    `terrainUpgrade` handlers, kept in the message listener; when it returns
-    to zero the listener calls `resume()`.
+  - the busy flag (`forest-hold.ts`): a count of running `update` and
+    `terrain` handlers, kept in the message listener; when it returns to
+    zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
+    idles in the DEM race (up to its 30 s deadline) and then describes the
+    held field in one synchronous turn.
 - The provider starts at the library's default density; an `init` carrying
   `forestDensityPerHa` (the page's `forestdensity` knob) replaces it with
   one at that density before any tile is asked.

@@ -1,5 +1,5 @@
 /**
- * The perf log's `forests` block: what phone check #1 reads about the
+ * The perf log's `forests` block: what a phone check reads about the
  * forests, built from the renderer's and the layer's numbers.
  *
  * PURE, like `woods-readout.ts`: the view hands in the numbers, the lines
