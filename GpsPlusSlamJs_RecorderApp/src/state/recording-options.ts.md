@@ -96,22 +96,23 @@ User-configurable recording options for controlling high-frequency data streams 
 
 ### Image size default
 
-- `images.resolutionDivisor` **2**: each stored JPEG is half the camera's width and height, at the unchanged quality 0.7.
+- `images.resolutionDivisor` **2**: each stored JPEG is half the camera's width and height (rounded down), at the unchanged quality 0.7.
+  - Not every stored JPEG: without the camera blit or a camera texture, the capture falls back to encoding the canvas at its own size (`canvas.toBlob` in the framework's `ar/webxr-session.ts`), and the divisor is not applied. Such a frame records its true `width`/`height`, so the readers below stay consistent; it should be rare once camera access works.
   - The revisit matcher shrinks every stored image to its `longEdgePx` (default 480) before it matches, so pixels above that never reach it.
   - Recorded walks replayed at half size gave no correction later or missing beyond what re-encoding the same images at their own setting gives; the matcher accepted about 7 points fewer image pairs (88.8 % against 95.6 % for the re-encode alone). On the raw replay one first correction came 15.8 s later; re-encoding at the images' own setting delays it the same way.
-  - The conditions: only two walks recorded at native camera size make corrections, and the matcher ran at `longEdgePx` 480. At 640, half of a 1199 px camera (600 px) is below the matcher's input size, so this result does not carry over.
-  - The recordings come from two camera sizes: 1920 x 823 (960 x 411 at half size) and, in 5 of 227 recordings, 1199 x 1080 (600 x 540). A third of the size would put the 1199 x 1080 camera under 480 px. Nothing keeps a smaller camera's stored long edge at 480 px or more; the follow-up is [the stored image long edge note](../../docs/2026-12-10-1832-stored-image-long-edge-floor-followup.md).
+  - The conditions: only two walks recorded at native camera size make corrections, and the matcher ran at `longEdgePx` 480. At 640, half of a 1199 px camera (599 px) is below the matcher's input size, so this result does not carry over.
+  - The recordings come from two camera sizes: 1920 x 823 (960 x 411 at half size) and, in 5 of 227 recordings, 1199 x 1080 (599 x 540). A third of the size would put the 1199 x 1080 camera under 480 px. Nothing keeps a smaller camera's stored long edge at 480 px or more; the follow-up is [the stored image long edge note](../../docs/2026-12-10-1832-stored-image-long-edge-floor-followup.md).
   - Size: recorded half-size captures average about 56 kB, against about 194 kB at full size. An hour at an image a second is projected at about 360 MB of zip instead of about 856 MB (the breakdown and its parameters are in the framework's `storage/archive-limits.ts.md`).
   - The slider range stays 1 to 8, and a saved setting keeps its divisor (Reset restores the defaults).
 - What the readers of the images get at half size:
   - The COLMAP export writes `cameras.txt` from the frames' recorded `width`/`height`, which are the encoded JPEG's own size, and scales the intrinsics to it (`pinholeFromProjection`), so the export stays consistent at any divisor; it copies the images as they are.
   - The Tour Viewer's splat trainer trains on the photos as stored. Splat.js keeps a window's photos under `frames * width * height * 12` bytes of 700e6, caps the long side at 1600 px and never goes under 320 px.
-    - For the recorded cameras, a full window of 100 half-size photos is under that budget, so it trains at the half size itself: 960 x 411 instead of about 1166 x 500 for the 1920 x 823 camera, 600 x 540 instead of about 805 x 725 for the 1199 x 1080 camera. That is about a third to almost half fewer pixels per photo.
+    - For the recorded cameras, a full window of 100 half-size photos is under that budget, so it trains at the half size itself: 960 x 411 instead of about 1166 x 500 for the 1920 x 823 camera, 599 x 540 instead of about 805 x 725 for the 1199 x 1080 camera. That is about a third to almost half fewer pixels per photo.
     - A small window trains at the half size instead of the full size (up to 1600 px on the long side).
     - Splat quality at half size is not measured.
     - The 1 GiB archive cap it reads under is projected to hold about 3 hours of recording instead of about 1.25.
   - The frame tiles decode the stored JPEG at `frameTileDisplay.divisor` (default 2), so their texture is a quarter of the camera's width and height (480 x 206 for the 1920 x 823 camera, 300 x 270 for 1199 x 1080) on a tile 10 cm along its long edge. Their shape follows the aspect ratio only, so it does not change.
-  - The image quality gate decodes each encoded blob down to a 320 px long edge before it scores it (`MAX_ANALYZE_EDGE` of the Recorder's `image-quality.worker.ts`), so a half-size blob gives an analysis buffer of the same size; its blur threshold is relative to the recording's own recent scores.
+  - The image quality gate decodes each encoded blob down to a 320 px long edge before it scores it (`MAX_ANALYZE_EDGE` of the Recorder's `image-quality.worker.ts`), and it shrinks only a blob whose long edge is over 320 px, so a half-size blob gives an analysis buffer of the same size as long as the camera's long edge is over 640 px (both recorded cameras are). Its blur threshold is relative to the recording's own recent scores.
 - Pinned by `recording-options.test.ts` (the defaults and slider stops; a stored divisor of 1 is kept).
 
 ### Depth/occupancy defaults — tuned for FAST mesh reconstruction (2026-07-01)

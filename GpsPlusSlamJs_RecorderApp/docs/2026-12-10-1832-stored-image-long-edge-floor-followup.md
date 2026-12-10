@@ -6,10 +6,10 @@ The Recorder stores its images at half the camera's size by default (`images.res
 
 - The revisit matcher shrinks every stored image to its `longEdgePx` (default 480) before it matches.
 - A camera with a long edge under 960 px stores images below 480 px at divisor 2, so the matcher gets fewer pixels than it is tuned for.
-  - At a `longEdgePx` of 640, the 1199 x 1080 camera already falls short: half of 1199 px is 600 px.
+  - At a `longEdgePx` of 640, the 1199 x 1080 camera already falls short: half of 1199 px is 599 px (the capture rounds down).
 - The divisor 2 default rests on a replay sweep that covered only two camera sizes:
   - 1920 x 823 (960 x 411 at half size);
-  - 1199 x 1080 (600 x 540), 5 of 227 recordings.
+  - 1199 x 1080 (599 x 540), 5 of 227 recordings.
 - No other camera size, and no smaller phone camera, was measured.
 
 ## Options
