@@ -406,12 +406,41 @@ describe('recording-options', () => {
 
     /**
      * Why this test matters:
-     * resolutionDivisor controls capture resolution scaling.
-     * Default must be 1 (full resolution) and validation must clamp out-of-range values.
+     * resolutionDivisor controls capture resolution scaling. A stored group
+     * without it takes the default (2, half size) and validation must clamp
+     * out-of-range values.
      */
-    it('defaults resolutionDivisor to 1 when not provided', () => {
+    it('defaults resolutionDivisor to 2 when not provided', () => {
       const result = validateImageOptions({});
-      expect(result.resolutionDivisor).toBe(1);
+      expect(result.resolutionDivisor).toBe(2);
+    });
+
+    it('stores half-size images at quality 0.7 by default, each a slider stop', () => {
+      // Why this test matters: the revisit matcher shrinks every stored
+      // image to a 480 px long edge, so pixels above that never reach it;
+      // replayed recordings at half size kept every correction at about a
+      // third of the bytes per image. A third of the size shrinks one
+      // common camera below 480 px. The quality stays at 0.7. Each default
+      // must also be a slider stop, or the settings modal shows a value
+      // the user cannot set back.
+      const { quality, resolutionDivisor } = DEFAULT_RECORDING_OPTIONS.images;
+      expect(quality).toBe(0.7);
+      expect(resolutionDivisor).toBe(2);
+      const isStop = (
+        value: number,
+        range: { min: number; max: number; step: number }
+      ): boolean => {
+        const steps = (value - range.min) / range.step;
+        return (
+          value >= range.min &&
+          value <= range.max &&
+          Math.abs(steps - Math.round(steps)) < 1e-9
+        );
+      };
+      expect(isStop(quality, IMAGE_CONSTRAINTS.quality)).toBe(true);
+      expect(
+        isStop(resolutionDivisor, IMAGE_CONSTRAINTS.resolutionDivisor)
+      ).toBe(true);
     });
 
     it('preserves valid resolutionDivisor', () => {
@@ -1461,6 +1490,20 @@ describe('recording-options', () => {
       expect(DEFAULT_RECORDING_OPTIONS.images.intervalMs).toBe(1000);
     });
 
+    it('keeps a saved full-size image setting after the default became half size', () => {
+      // Why this test matters: the smaller images reach only new users and
+      // a reset. A user who saved settings under the old full-size default
+      // keeps it, as the changelog and the README field steps say, so a
+      // load must not swap a stored, valid divisor for the new default.
+      localStorageMock.getItem.mockReturnValueOnce(
+        JSON.stringify({ images: { resolutionDivisor: 1 } })
+      );
+
+      const result = loadRecordingOptions();
+      expect(result.images.resolutionDivisor).toBe(1);
+      expect(DEFAULT_RECORDING_OPTIONS.images.resolutionDivisor).toBe(2);
+    });
+
     it('merges partial stored options with defaults (schema evolution)', () => {
       // Simulate older version that only had depth.enabled stored
       const partialStored = { depth: { enabled: false } };
@@ -1714,8 +1757,8 @@ describe('recording-options', () => {
       expect(DEFAULT_RECORDING_OPTIONS.occupancy.cellSizeM).toBe(0.16);
     });
 
-    it('has resolutionDivisor defaulting to 1 (full resolution)', () => {
-      expect(DEFAULT_RECORDING_OPTIONS.images.resolutionDivisor).toBe(1);
+    it('has resolutionDivisor defaulting to 2 (half resolution)', () => {
+      expect(DEFAULT_RECORDING_OPTIONS.images.resolutionDivisor).toBe(2);
     });
 
     it('inherits its occupancy voxel size + noise floor from the framework defaults', () => {

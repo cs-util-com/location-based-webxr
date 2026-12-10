@@ -62,7 +62,11 @@ pass for the ratio.
 - `maxArchiveBytes`: 512 MiB = 2.0x, **1 GiB = 4.0x**, 2 GiB = 7.9x. 512
   MiB leaves too little room for a long walk plus tour media; 2 GiB is past
   what a phone tab holds as one Blob. Reverses if a real recording passes
-  ~1 GB (about 4 times the longest walk recorded so far).
+  ~1 GB (about 4 times the longest walk recorded so far). At the
+  Recorder's defaults (an image a second at half the camera's size and
+  quality 0.7, about 60 kB each) a recording grows by about 360 MB an
+  hour, so 1 GiB holds about 3 hours; at full size (about 194 kB an
+  image, about 856 MB an hour) it held about 1.2 hours.
 - `maxEntries`: 10,000 = 2.9x, **20,000 = 5.8x**, 50,000 = 14x. Reverses
   if recordings start writing one entry per frame at a higher rate. The
   entry count does NOT bound the directory's bytes (corrected by the K0

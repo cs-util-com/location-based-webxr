@@ -213,7 +213,7 @@ export interface ImageCaptureOptions {
   intervalMs: number;
   /** JPEG quality (0.0 - 1.0). Default: 0.7 */
   quality: number;
-  /** Resolution divisor: 1 = full native resolution, 2 = half, 4 = quarter. Default: 1 */
+  /** Resolution divisor: 1 = full native resolution, 2 = half, 4 = quarter. Default: 2 */
   resolutionDivisor: number;
   /**
    * Motion gate — skip motion-blurred frames by deferring a due capture until
@@ -556,7 +556,13 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
     // interval, with the correction on or off.
     intervalMs: 1000,
     quality: 0.7, // 70% JPEG quality
-    resolutionDivisor: 1, // Full native camera resolution
+    // Half the camera's size: the revisit matcher shrinks every stored
+    // image to a 480 px long edge, so larger pixels never reach it, and
+    // replayed recordings at half size kept every correction. About 60 kB
+    // an image instead of about 194 kB at full size. A third of the size
+    // puts one common camera under 480 px, where the matcher finds almost
+    // nothing.
+    resolutionDivisor: 2,
     // Spread so this default object does not ALIAS DEFAULT_MOTION_FILTER /
     // DEFAULT_CAPTURE_CONFIG.motionFilter — each default group must be its own
     // object so an accidental in-place mutation cannot leak across them.

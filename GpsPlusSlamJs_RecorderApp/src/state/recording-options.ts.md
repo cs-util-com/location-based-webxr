@@ -77,7 +77,7 @@ User-configurable recording options for controlling high-frequency data streams 
 ```typescript
 {
   depth: { enabled: true, intervalMs: 200, gridSize: 24, rgb: true },
-  images: { enabled: true, intervalMs: 1000, quality: 0.7, resolutionDivisor: 1,
+  images: { enabled: true, intervalMs: 1000, quality: 0.7, resolutionDivisor: 2,
             motionFilter: { enabled: true, maxAngularVelocity: 0.6, maxLinearVelocity: 2.5, maxWaitMs: 4000 },
             qualityFilter: { enabled: false, blurRelativeThreshold: 0.5, minMeanLuminance: 10, maxWaitMs: 4000 } },
   occupancy: { cellSizeM: 0.16, minConfidence: 2, persistentOcclusion: true, liveOcclusion: false, occluderDebugStyle: 'off', occluderMeshMode: 'smooth' },
@@ -93,6 +93,16 @@ User-configurable recording options for controlling high-frequency data streams 
 ### Image interval default
 
 - `images.intervalMs` **1000**: the ingest interval of the library's revisit correction (`minIngestIntervalMs`, 1000 since `gps-plus-slam-js` 1.31.0), so with `revisitCorrection.enabled` on (it is off by default) every capture is posted to the worker, which compares it unless a newer capture is already waiting. At 2000 the worker had a capture to check only every other second; replayed on recorded walks of up to about 16 minutes, checking every second brought the first correction earlier on every walk with one. That is where the claim stops being measured: the worker keeps 1000 keyframes, about 17 minutes at 1 s, and longer walks were not replayed. The cost is about twice the photos per recording, with the correction on or off (bigger zips, twice the frame tiles: the live tile cap bounds them live; a replay and an uncapped live session hold twice the tile textures); the benefit needs the opt-in. The default is not tied to the switch, so a user who turns the correction on needs no second setting. The slider range stays 250 to 10000 ms. Pinned by `recording-options.test.ts` (the default is 1000 and a slider stop; a stored 2000 is kept) and `ar/wire-revisit-correction.test.ts` (a minute at the default posts 60 captures, none throttled).
+
+### Image size default
+
+- `images.resolutionDivisor` **2**: each stored JPEG is half the camera's width and height, at the unchanged quality 0.7. The revisit matcher shrinks every stored image to a 480 px long edge before it matches, so pixels above that never reach it, and recorded walks replayed at half size gave no new false correction and no lost or later one. Recorded half-size captures average about 60 kB, against about 194 kB at full size, so an hour at the default rates (an image a second) writes about 360 MB of zip instead of about 856 MB. A third of the size puts one common camera under 480 px, where the matcher finds almost nothing. The slider range stays 1 to 8, and a saved setting keeps its divisor (Reset restores the defaults).
+- What the readers of the images get at half size:
+  - The COLMAP export writes `cameras.txt` from the frames' recorded `width`/`height`, which are the encoded JPEG's own size, and scales the intrinsics to it (`pinholeFromProjection`), so the export stays consistent at any divisor; it copies the images as they are.
+  - The Tour Viewer's splat trainer trains on the photos as stored. Splat.js keeps a window's photos under `frames * width * height * 12` bytes of 700e6, caps the long side at 1600 px and never goes under 320 px: a full window of 100 half-size 960 x 720 photos is shrunk a little (to about 880 x 660, nearly what 100 full-size photos were shrunk to), while a small window trains at 960 x 720 instead of up to 1600 x 1200. The 1 GiB archive cap it reads under now holds about 3 hours of recording instead of about 1.2.
+  - The frame tiles decode the stored JPEG at `frameTileDisplay.divisor` (default 2), so their texture is a quarter of the camera's width and height (480 x 360 for a 1920 x 1440 camera, 320 x 240 for 1280 x 960) on a tile 10 cm along its long edge. Their shape follows the aspect ratio only, so it does not change.
+  - The image quality gate decodes each encoded blob down to a 320 px long edge before it scores it (`MAX_ANALYZE_EDGE` of the Recorder's `image-quality.worker.ts`), so a half-size blob gives an analysis buffer of the same size; its blur threshold is relative to the recording's own recent scores.
+- Pinned by `recording-options.test.ts` (the defaults and slider stops; a stored divisor of 1 is kept).
 
 ### Depth/occupancy defaults — tuned for FAST mesh reconstruction (2026-07-01)
 
