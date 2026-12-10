@@ -143,6 +143,22 @@ describe('hiddenFromAoNormals', () => {
   // The rule decides what the AO's depth contains. Everything that writes
   // depth in the frame must be there (or its creases vanish); everything
   // that does not must be absent (or it occludes what is behind it).
+  // An object that places its geometry in its own vertex shader (the
+  // forest renderer's packed trees) draws at a wrong place under the
+  // normal pass's override material; it opts out, and with a group its
+  // children go too.
+  it('leaves out an object that asks to be left out of the normal pass', () => {
+    const mesh = new THREE.Mesh(undefined, new THREE.MeshStandardMaterial());
+    mesh.userData['aoNormals'] = false;
+    expect(hiddenFromAoNormals(mesh)).toBe(true);
+    const group = new THREE.Group();
+    group.userData['aoNormals'] = false;
+    expect(hiddenFromAoNormals(group)).toBe(true);
+    const asked = new THREE.Mesh(undefined, new THREE.MeshStandardMaterial());
+    asked.userData['aoNormals'] = true;
+    expect(hiddenFromAoNormals(asked)).toBe(false);
+  });
+
   it('leaves out sprites, lines and points', () => {
     expect(hiddenFromAoNormals(new THREE.Sprite())).toBe(true);
     expect(hiddenFromAoNormals(new THREE.Line())).toBe(true);

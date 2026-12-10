@@ -142,12 +142,16 @@ export function aoNoiseTexture(
 }
 
 /**
- * Whether the AO's normal/depth pass must leave `object` out: sprites, lines
- * and points, and a mesh none of whose materials is visible, opaque and
- * depth-writing (the sky, transparent overlays). Anything not drawn itself
- * (a group) is never left out: its children decide.
+ * Whether the AO's normal/depth pass must leave `object` out: an object
+ * that asks to (`userData.aoNormals === false`, a group with all its
+ * children: geometry placed by its own vertex shader, which the pass's
+ * override material does not run), sprites, lines and points, and a mesh
+ * none of whose materials is visible, opaque and depth-writing (the sky,
+ * transparent overlays). Any other object not drawn itself (a group) is
+ * never left out: its children decide.
  */
 export function hiddenFromAoNormals(object: THREE.Object3D): boolean {
+  if (object.userData?.['aoNormals'] === false) return true;
   const flags = object as unknown as Record<string, unknown>;
   if (
     flags['isSprite'] === true ||
