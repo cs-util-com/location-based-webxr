@@ -654,7 +654,7 @@ describe('createRevisitCorrectionFeed', () => {
     feed.attach(store);
     for (let i = 0; i < 5; i++) store.dispatch(originReset(null));
     expect(eventLines(feed.logText())).toHaveLength(2);
-    // The default holds a long session's check lines (one per 2 s capture).
+    // The default holds a long session's check lines (one a second).
     const roomy = createRevisitCorrectionFeed({
       createWorker: () => fakeWorker(),
       licenseKey: 'k',

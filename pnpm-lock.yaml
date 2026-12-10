@@ -111,8 +111,8 @@ importers:
         specifier: 3.4.4
         version: 3.4.4
       gps-plus-slam-js:
-        specifier: ^1.30.0
-        version: 1.30.0
+        specifier: ^1.31.0
+        version: 1.31.0
       redux:
         specifier: ^5.0.1
         version: 5.0.1
@@ -3629,8 +3629,8 @@ packages:
       vitest:
         optional: true
 
-  gps-plus-slam-js@1.30.0:
-    resolution: {integrity: sha512-HF0fQRmZ87TGYcGtyGXVj8vjXXBQvrt9bBy9K9naDbHG4rZYz5wwG71fWczFbDGnhkt7Ec+3AuVvulpoh0xjXA==}
+  gps-plus-slam-js@1.31.0:
+    resolution: {integrity: sha512-z5JudCL1bWwb18PA4YLO6vuXtieev63tX4MMD7WcAuAsMROBAXqrsYwzFwqcla1DdrB87U5+FK0GeyIsmH8Dyg==}
     engines: {node: '>=26.0.0'}
 
   graceful-fs@4.2.11:
@@ -7393,7 +7393,7 @@ snapshots:
       '@reduxjs/toolkit': 2.12.0
       '@zip.js/zip.js': 2.11.2
       gl-matrix: 3.4.4
-      gps-plus-slam-js: 1.30.0
+      gps-plus-slam-js: 1.31.0
       h3-js: 4.5.0
       redux: 5.0.1
       three: 0.185.1
@@ -7406,7 +7406,7 @@ snapshots:
       - react
       - react-redux
 
-  gps-plus-slam-js@1.30.0:
+  gps-plus-slam-js@1.31.0:
     dependencies:
       '@noble/curves': 2.4.0
       '@reduxjs/toolkit': 2.12.0
