@@ -64,9 +64,15 @@ pass for the ratio.
   what a phone tab holds as one Blob. Reverses if a real recording passes
   ~1 GB (about 4 times the longest walk recorded so far). At the
   Recorder's defaults (an image a second at half the camera's size and
-  quality 0.7, about 60 kB each) a recording grows by about 360 MB an
-  hour, so 1 GiB holds about 3 hours; at full size (about 194 kB an
-  image, about 856 MB an hour) it held about 1.2 hours.
+  quality 0.7) recorded zips grow by about 360 MB an hour, so 1 GiB
+  holds about 3 hours; at full size (about 856 MB an hour) it held about
+  1.2 hours. Those totals are measured on whole recorded zips. The
+  images (about 60 kB each at half size, about 216 MB an hour; about
+  194 kB at full size, about 698 MB) and the action stream modelled in
+  `zip-reader.ts.md` (about 103 MiB, 108 MB, an hour) make up about 324
+  and 806 MB of them; the remaining about 40 to 50 MB an hour comes
+  from entries and rates that model does not cover, and is not broken
+  down here.
 - `maxEntries`: 10,000 = 2.9x, **20,000 = 5.8x**, 50,000 = 14x. Reverses
   if recordings start writing one entry per frame at a higher rate. The
   entry count does NOT bound the directory's bytes (corrected by the K0
