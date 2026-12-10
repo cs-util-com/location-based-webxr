@@ -97,138 +97,160 @@ const HEIGHT_ENTRY = 13;
 
 interface PhoneDiff {
   readonly type: string;
-  /** Signed: this replay's height minus the phone's, `matrix[13]`. */
-  readonly height: number;
-  /** The signed differences of the 15 entries off the height, summed. */
-  readonly offHeightSum: number;
-  /** Their absolute values, summed. */
-  readonly offHeightAbs: number;
+  /**
+   * Per matrix entry, by index: this replay's value minus the phone's. An
+   * entry not listed is 0 (to 5e-7).
+   */
+  readonly entries: Readonly<Record<number, number>>;
 }
 
 /**
  * The phone logged its alignments with library 1.26.0, and replayed on
  * 1.26.0 the store reproduces every one of them exactly. This package runs
- * 1.30.0, so each logged alignment, in log order, is pinned instead to
- * three values: the signed height difference (`height`), and the sum of
- * the signed (`offHeightSum`) and of the absolute (`offHeightAbs`)
- * differences of the other 15 entries. The replay is deterministic, so
- * each is held to 5e-7. A move of any single entry by 1e-6 or more turns a
- * pin red (the height directly, any other entry through both sums, as a
- * move changes the signed sum by its own size), and so does a flip of the
- * height's sign; only moves of several entries at once that leave both
- * sums unchanged would pass. Replaying this recording on each library
- * version since names the change behind every difference:
- * - Off the height, rotation and horizontal position at `placed`, the first
+ * 1.30.0, so each logged alignment, in log order, is pinned instead to its
+ * signed difference from the phone at every one of the 16 matrix entries
+ * (column-major, north-up-east: 0, 2, 8 and 10 the yaw, 12 north, 13 the
+ * height, 14 east). The replay is deterministic, so each entry is held to
+ * 5e-7: a move of any entry by 1e-6 or more, a flip of its sign, or two
+ * entries swapping their differences turns this red. Replaying this
+ * recording on each library version since names the change behind every
+ * difference:
+ * - Off the height, yaw and horizontal position at `placed`, the first
  *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a
  *   code's rotation against the compass cold start once its votes span 5 m
  *   (the first casts, up to 0.075 in one entry), and 1.28.0 reads the
  *   compass through the WebXR camera pose (up to 0.458 in one entry, at
  *   `placed`). 1.27.0, 1.29.0 and 1.30.0 change none of it. The last of
- *   it, 4.8e-7 in the east position at the sixth cast, is one float32 step
- *   at that value (5.58 m).
- * - The height, which 1.30.0 alone moved (by 0.10 to 0.18 m in the casts,
- *   which before matched the phone's height to 5e-7 or better): it weights
- *   the vertical accuracy with exponent 5 for the first 20 s after the
- *   first fix with altitude and 1 after that, leaves fixes without altitude
- *   out, and takes a 10 % trimmed mean of the per-fix offsets.
+ *   it, 4.8e-7 east at the sixth cast, is one float32 step at that value
+ *   (5.58 m).
+ * - The height, entry 13, which 1.30.0 alone moved (by 0.10 to 0.18 m in
+ *   the casts, which before matched the phone's height to 5e-7 or better):
+ *   it weights the vertical accuracy with exponent 5 for the first 20 s
+ *   after the first fix with altitude and 1 after that, leaves fixes
+ *   without altitude out, and takes a 10 % trimmed mean of the per-fix
+ *   offsets.
  */
 const PHONE_DIFFS: readonly PhoneDiff[] = [
   {
     type: "placed",
-    height: -0.0875397,
-    offHeightSum: -0.4454541,
-    offHeightAbs: 0.7281914,
+    entries: {
+      0: 0.0086586,
+      2: 0.1240514,
+      8: -0.1240514,
+      10: 0.0086586,
+      12: -0.0050397,
+      13: -0.0875397,
+      14: -0.4577317,
+    },
   },
   {
     type: "votesCast",
-    height: 0.1521606,
-    offHeightSum: -0.0161022,
-    offHeightAbs: 0.2963117,
+    entries: {
+      0: -0.010621,
+      2: 0.0313945,
+      8: -0.0313945,
+      10: -0.010621,
+      12: 0.1087103,
+      13: 0.1521606,
+      14: -0.1035705,
+    },
   },
   {
     type: "votesCast",
-    height: 0.1838837,
-    offHeightSum: -0.0003041,
-    offHeightAbs: 0.0224656,
+    entries: {
+      0: -0.0008859,
+      2: 0.002296,
+      8: -0.002296,
+      10: -0.0008859,
+      12: 0.0087848,
+      13: 0.1838837,
+      14: -0.0073171,
+    },
   },
   {
     type: "votesCast",
-    height: 0.1825867,
-    offHeightSum: -0.0000069,
-    offHeightAbs: 0.0016787,
+    entries: {
+      0: -0.0000664,
+      2: 0.0001702,
+      8: -0.0001702,
+      10: -0.0000664,
+      12: 0.0006657,
+      13: 0.1825867,
+      14: -0.0005398,
+    },
   },
   {
     type: "votesCast",
-    height: 0.174881,
-    offHeightSum: 0.0000001,
-    offHeightAbs: 0.0001253,
+    entries: {
+      0: -0.0000049,
+      2: 0.0000126,
+      8: -0.0000126,
+      10: -0.0000049,
+      12: 0.0000501,
+      13: 0.174881,
+      14: -0.0000401,
+    },
   },
   {
     type: "votesCast",
-    height: 0.1643829,
-    offHeightSum: 0,
-    offHeightAbs: 0.0000091,
+    entries: {
+      0: -4e-7,
+      2: 0.000001,
+      8: -0.000001,
+      10: -4e-7,
+      12: 0.0000036,
+      13: 0.1643829,
+      14: -0.0000029,
+    },
   },
   {
     type: "votesCast",
-    height: 0.1510315,
-    offHeightSum: -0.0000002,
-    offHeightAbs: 0.0000008,
+    entries: { 2: 1e-7, 8: -1e-7, 12: 2e-7, 13: 0.1510315, 14: -5e-7 },
   },
-  { type: "votesCast", height: 0.1389618, offHeightSum: 0, offHeightAbs: 0 },
-  { type: "votesCast", height: 0.1194, offHeightSum: 0, offHeightAbs: 0 },
-  { type: "votesCast", height: 0.111618, offHeightSum: 0, offHeightAbs: 0 },
-  { type: "votesCast", height: 0.1042786, offHeightSum: 0, offHeightAbs: 0 },
+  { type: "votesCast", entries: { 13: 0.1389618 } },
+  { type: "votesCast", entries: { 13: 0.1194 } },
+  { type: "votesCast", entries: { 13: 0.111618 } },
+  { type: "votesCast", entries: { 13: 0.1042786 } },
   {
     type: "codeIgnored",
-    height: 0.1338501,
-    offHeightSum: -0.2868448,
-    offHeightAbs: 0.5538328,
+    entries: {
+      0: 0.0068352,
+      2: 0.1198235,
+      8: -0.1198235,
+      10: 0.0068352,
+      12: -0.1618183,
+      13: 0.1338501,
+      14: -0.138697,
+    },
   },
 ];
 
+/** This replay's alignment minus the phone's, entry by entry. */
 const phoneDiff = (
-  type: string,
   mine: ArrayLike<number> | null,
   phone: ArrayLike<number>,
-): PhoneDiff => {
-  if (mine === null) {
-    const none = Number.POSITIVE_INFINITY;
-    return { type, height: none, offHeightSum: none, offHeightAbs: none };
-  }
-  let offHeightSum = 0;
-  let offHeightAbs = 0;
-  for (let i = 0; i < 16; i += 1) {
-    if (i === HEIGHT_ENTRY) continue;
-    const d = mine[i]! - phone[i]!;
-    offHeightSum += d;
-    offHeightAbs += Math.abs(d);
-  }
-  return {
-    type,
-    height: mine[HEIGHT_ENTRY]! - phone[HEIGHT_ENTRY]!,
-    offHeightSum,
-    offHeightAbs,
-  };
-};
+): number[] =>
+  Array.from({ length: 16 }, (_, i) =>
+    mine === null ? Number.POSITIVE_INFINITY : mine[i]! - phone[i]!,
+  );
 
-/** The largest of a difference's three values, for the report line. */
-const largest = (d: PhoneDiff): number =>
-  Math.max(Math.abs(d.height), Math.abs(d.offHeightSum), d.offHeightAbs);
+/** The report line's text for one difference. */
+const describeDiff = (type: string, d: readonly number[]): string =>
+  `${type} height ${d[HEIGHT_ENTRY]!.toExponential(2)}, largest off the height ${Math.max(
+    ...d.filter((_, i) => i !== HEIGHT_ENTRY).map(Math.abs),
+  ).toExponential(2)}`;
 
-function expectPinnedPhoneDiffs(got: readonly (PhoneDiff | undefined)[]): void {
+function expectPinnedPhoneDiffs(
+  got: readonly (readonly number[] | undefined)[],
+): void {
   PHONE_DIFFS.forEach((pin, k) => {
     const d = got[k]!;
-    const at = `${pin.type} #${String(k)}`;
-    expect(d.height, `${at} height`).toBeCloseTo(pin.height, 6);
-    expect(d.offHeightSum, `${at} off the height, signed`).toBeCloseTo(
-      pin.offHeightSum,
-      6,
-    );
-    expect(d.offHeightAbs, `${at} off the height, absolute`).toBeCloseTo(
-      pin.offHeightAbs,
-      6,
-    );
+    for (let i = 0; i < 16; i += 1) {
+      expect(d[i], `${pin.type} #${String(k)}, entry ${String(i)}`).toBeCloseTo(
+        pin.entries[i] ?? 0,
+        6,
+      );
+    }
   });
 }
 
@@ -292,7 +314,8 @@ describe.runIf(MODE === "recording")(
       // change in the store or core that moves any one entry turns this red.
       const store = createReplayStore();
       const diffs: string[] = [];
-      const got: PhoneDiff[] = [];
+      const types: string[] = [];
+      const got: number[][] = [];
       let worst = 0;
       for (const a of actions) {
         if (a.type.startsWith("gpsData/") || a.type.startsWith("qrDetected/")) {
@@ -309,22 +332,17 @@ describe.runIf(MODE === "recording")(
           const phone = (a.payload as { alignmentMatrix: number[] })
             .alignmentMatrix;
           const type = a.type.split("/")[1]!;
-          const d = phoneDiff(
-            type,
-            selectAlignmentMatrix(store.getState()),
-            phone,
-          );
+          const d = phoneDiff(selectAlignmentMatrix(store.getState()), phone);
+          types.push(type);
           got.push(d);
-          worst = Math.max(worst, largest(d));
-          diffs.push(
-            `${type} height ${d.height.toExponential(2)}, off the height ${d.offHeightSum.toExponential(2)} signed, ${d.offHeightAbs.toExponential(2)} absolute`,
-          );
+          worst = Math.max(worst, ...d.map(Math.abs));
+          diffs.push(describeDiff(type, d));
         }
       }
       say([
-        `tier 1 (verbatim vs phone), largest pinned value ${worst.toExponential(2)}: ${diffs.join(", ")}`,
+        `tier 1 (verbatim vs phone), largest matrix entry difference ${worst.toExponential(2)}: ${diffs.join(", ")}`,
       ]);
-      expect(got.map((d) => d?.type)).toEqual(PHONE_DIFFS.map((p) => p.type));
+      expect(types).toEqual(PHONE_DIFFS.map((p) => p.type));
       expectPinnedPhoneDiffs(got);
     }, 300_000);
 
@@ -339,18 +357,19 @@ describe.runIf(MODE === "recording")(
         const p = parseViewerRecording(actions, { latencyMs });
         const lines: string[] = [];
         let worstPhone = 0;
-        const got: (PhoneDiff | undefined)[] = [];
+        const types: (string | undefined)[] = [];
+        const got: (number[] | undefined)[] = [];
         const replay = replayVotePath(p.events, TODAY_KNOBS, {
           after: (_e, index, ctx) => {
             p.phoneAlignments.forEach((snap, k) => {
               if (snap.afterEvent !== index) return;
               const d = phoneDiff(
-                snap.type.split("/")[1]!,
                 selectAlignmentMatrix(ctx.store.getState()),
                 snap.matrix,
               );
+              types[k] = snap.type.split("/")[1]!;
               got[k] = d;
-              worstPhone = Math.max(worstPhone, largest(d));
+              worstPhone = Math.max(worstPhone, ...d.map(Math.abs));
             });
           },
         });
@@ -402,10 +421,10 @@ describe.runIf(MODE === "recording")(
         say([
           `tier 2 (latency ${String(latencyMs)} ms): ${String(equal)} casts equal, ${String(countDiffer)} differ in count, ${String(valueDiffer)} in value; soft-trim switches recorded ${String(p.recordedOverrides.length)} ${JSON.stringify(p.recordedOverrides.map((o) => o.payload))}, regenerated ${String(overrides.length)} ${JSON.stringify(overrides.map((o) => o.payload))}`,
           ...lines,
-          `tier 3 (latency ${String(latencyMs)} ms): regenerated replay vs phone, largest pinned value ${worstPhone.toExponential(2)}`,
+          `tier 3 (latency ${String(latencyMs)} ms): regenerated replay vs phone, largest matrix entry difference ${worstPhone.toExponential(2)}`,
         ]);
         expect(countDiffer + valueDiffer).toBe(0);
-        expect(got.map((d) => d?.type)).toEqual(PHONE_DIFFS.map((p) => p.type));
+        expect(types).toEqual(PHONE_DIFFS.map((p) => p.type));
         expectPinnedPhoneDiffs(got);
       }
     }, 900_000);
