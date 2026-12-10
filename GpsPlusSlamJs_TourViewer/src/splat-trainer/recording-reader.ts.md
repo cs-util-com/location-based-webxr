@@ -25,7 +25,7 @@ creator can read. Nothing decodes a photo here.
     entries, a 32 MiB directory, the same object the Recorder's in-place
     append checks). A recording holds one entry per action and per image,
     about 29 000 an hour at the Recorder's defaults, so the tour defaults
-    (20 000 entries) would refuse one past about 41 minutes. The other caps
+    (20 000 entries) would refuse one past about 42 minutes. The other caps
     (archive size, entry and total inflation) stay the tour defaults: a
     trainer input is a user-picked file like any tour.
   - `onProgress(done, total)` (`ReadProgress`) - text entries read of

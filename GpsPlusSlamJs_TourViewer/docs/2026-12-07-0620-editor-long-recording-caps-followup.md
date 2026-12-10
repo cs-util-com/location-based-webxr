@@ -2,9 +2,9 @@
 
 The splat trainer now lists a recording's zip under the framework's
 `RECORDING_DIRECTORY_LIMITS` (200 000 entries, a 32 MiB directory), as
-the replay path does. A recording writes about 25 000 entries an hour at
+the replay path does. A recording writes about 29 000 entries an hour at
 the Recorder's defaults, so the downloaded-tour default of 20 000
-entries refuses one past about 48 minutes. Two editor paths still list
+entries refuses one past about 42 minutes. Two editor paths still list
 at the defaults.
 
 ## The editor's file classifier refuses a long recording
@@ -19,7 +19,7 @@ at the defaults.
   to open here (the limit is 20000)."
 - **Why it matters:** the editor refuses, with a cap message, a
   recording the Recorder wrote and the replay picker reads: any walk
-  past about 48 minutes at the default settings.
+  past about 42 minutes at the default settings.
 - **Why it was not fixed with the trainer:** the classifier does not
   know whether a picked file is a tour or a recording until it has
   listed it. Listing every picked file under the recording caps widens

@@ -245,11 +245,13 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   2 s; the range stays 250 ms to 10 s). With the opt-in revisit correction
   on, every capture reaches it and its corrections come earlier; every
   recording, with it on or off, holds about twice the photos. A saved
-  setting is kept.
+  setting is kept. The earlier corrections were measured on replayed walks
+  of up to about 16 minutes; the worker keeps 1000 keyframes, about 17
+  minutes at 1 s, and longer walks are not measured yet.
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-odometryFrame?)` takes the store's odometry of the same fixes
+  odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

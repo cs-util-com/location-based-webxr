@@ -62,7 +62,7 @@ const log = createLogger('RevisitCorrection');
 
 /**
  * Lines kept in the log by default; the oldest go first. One check line per
- * posted capture (at most one a second at the library's default ingest
+ * posted capture (about one a second at the library's default ingest
  * interval) fills it in about 50 minutes. Every check line is also a
  * `revisit-check` note in the recording, so a line the cap drops is not lost.
  */

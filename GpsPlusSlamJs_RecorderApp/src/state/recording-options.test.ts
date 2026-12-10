@@ -1447,6 +1447,20 @@ describe('recording-options', () => {
       expect(result).toEqual(stored);
     });
 
+    it('keeps a saved 2000 ms image interval after the default became 1000', () => {
+      // Why this test matters: the 1 s default reaches only new users and
+      // a reset. A user who saved settings under the old 2 s default keeps
+      // 2000, as the changelog and the README field steps say, so a load
+      // must not swap a stored, valid interval for the new default.
+      localStorageMock.getItem.mockReturnValueOnce(
+        JSON.stringify({ images: { intervalMs: 2000 } })
+      );
+
+      const result = loadRecordingOptions();
+      expect(result.images.intervalMs).toBe(2000);
+      expect(DEFAULT_RECORDING_OPTIONS.images.intervalMs).toBe(1000);
+    });
+
     it('merges partial stored options with defaults (schema evolution)', () => {
       // Simulate older version that only had depth.enabled stored
       const partialStored = { depth: { enabled: false } };
