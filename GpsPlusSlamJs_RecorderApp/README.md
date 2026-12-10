@@ -570,7 +570,7 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 ### Data Capture
 
 - **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (one a second by default, 250 ms to 10 s in Settings).
-  - _Trade-off of the 1 s default:_ about twice the photos per recording of a 2 s interval (bigger zips, more frame tiles), for revisit corrections that come earlier and fit better: the revisit correction checks at most one capture a second, so a 2 s interval leaves every other check unused.
+  - _Trade-off of the 1 s default:_ about twice the photos per recording of a 2 s interval (bigger zips, more frame tiles), for revisit corrections that come earlier and fit better when "Correct drift on revisits" is on (it is off by default): the revisit correction takes at most one capture a second, so a 2 s interval leaves every other check unused. The photo cost holds with the correction off too.
   - _Constraint:_ Must be efficient. If live feed capture is too performance-heavy, this feature may be dropped.
   - _Mechanism:_ Dispatch a Redux action upon capture to record the timestamp and link it to the store state (especially the user's pose) for replay.
 - **Depth/Points:** Sample confident 3D points from the AR depth system every second.

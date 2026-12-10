@@ -236,14 +236,16 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
   so it takes the library's new defaults: a capture is posted when it comes
   at least 0.9 of 1000 ms after the last one (was 2000 ms), and a check
   compares at most 10 candidates. A feeder at 1 s or slower has every
-  capture checked, and the feed records about twice the `revisit-check`
+  capture posted (the worker compares it unless a newer one is waiting),
+  and the feed records about twice the `revisit-check`
   notes and corrections of before; its log still keeps 3000 lines, about
   50 minutes at one check a second.
 
 - **The RecorderApp captures an image every second by default** (was every
-  2 s; the range stays 250 ms to 10 s): every capture reaches the revisit
-  correction, whose corrections come earlier, for about twice the photos
-  per recording. A saved setting is kept.
+  2 s; the range stays 250 ms to 10 s). With the opt-in revisit correction
+  on, every capture reaches it and its corrections come earlier; every
+  recording, with it on or off, holds about twice the photos. A saved
+  setting is kept.
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
