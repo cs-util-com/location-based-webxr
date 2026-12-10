@@ -77,6 +77,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 - **Re-anchor**: `setFrame` changes uniforms, object transforms and bounding spheres only. The tree buffers are not re-uploaded (their attributes and versions are unchanged).
 - **Disposal** removes the borrowed shared attributes from a geometry before disposing it, because three frees every attribute still on a disposed geometry. The shared crowns and quad are never freed.
 - Every object carries `userData.cosmetic` and `userData.forest` (`{ kind: "near", tile, needle }` or `{ kind: "stand-in", batch }`).
+- Every object, the root included, carries `userData.aoNormals = false`: an override material (an ambient occlusion's normal pass) does not decode the packed trees and would draw each mesh's base crown stacked at its origin, so such a pass leaves the forest out.
 - `scale.x` also stretches a near tile's bounding sphere by `xScale`. That is under 0.2 % within 5 km of the frame, and it is what three's culling reads.
 
 ## Examples
@@ -99,6 +100,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 
 - option RangeErrors;
 - the cosmetic and shadow flags;
+- every object asking to be left out of a normal pass;
 - the crowns each run draws (64 and 14 triangles);
 - GPU bytes equal to 16 B x (resident + near-resident) and to the buffers, and a rebuilt batch holding exactly the remaining tiles with their slots;
 - the decode within 1 cm against a frame 5 km away at 0, 50 and 65 deg N, stand-in and near, also after `setFrame`, with the same attributes at the same versions;

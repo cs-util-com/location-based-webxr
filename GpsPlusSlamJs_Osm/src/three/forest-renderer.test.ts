@@ -208,6 +208,19 @@ describe("objects", () => {
     }
   });
 
+  // WHY: an override material (the ambient occlusion's normal pass) does
+  // not decode the packed trees, so each mesh would draw its base crown
+  // stacked at its origin. Every forest object asks to be left out of such
+  // a pass with `userData.aoNormals === false`.
+  it("asks to be left out of a normal pass", () => {
+    const { forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const all = [...meshes(forest, "near"), ...meshes(forest, "stand-in")];
+    expect(all.length).toBeGreaterThan(0);
+    expect(forest.object.userData["aoNormals"]).toBe(false);
+    for (const m of all) expect(m.userData["aoNormals"]).toBe(false);
+  });
+
   // WHY: the near ring's cost per tree is its crown; the broadleaf and
   // conifer draws must use the 64- and 14-triangle crowns.
   it("draws each near run with its crown", () => {

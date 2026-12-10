@@ -202,6 +202,9 @@ class Forest implements ForestRenderer {
     );
     this.object.name = "forest";
     this.object.userData["cosmetic"] = true;
+    // Its trees are placed by its own vertex shader, which an override
+    // material (the AO's normal pass) does not run.
+    this.object.userData["aoNormals"] = false;
     options.parent.add(this.object);
   }
 
@@ -493,6 +496,7 @@ class Forest implements ForestRenderer {
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.userData["cosmetic"] = true;
+      mesh.userData["aoNormals"] = false;
       mesh.userData["forest"] = {
         kind: "near",
         tile: tile.key,
@@ -603,6 +607,7 @@ class Forest implements ForestRenderer {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.userData["cosmetic"] = true;
+    mesh.userData["aoNormals"] = false;
     mesh.userData["forest"] = { kind: "stand-in", batch: key };
     this.object.add(mesh);
     return { mesh, slots };

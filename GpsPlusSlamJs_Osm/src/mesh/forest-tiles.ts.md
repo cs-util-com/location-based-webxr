@@ -37,6 +37,11 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   again when the window moves, and a newer terrain is applied with
   `reheightForestTile`. A `not-ready` answer heals itself (its missing cell
   changes the key when it loads) but is not cached either.
+- `forestTileOutsideWindow(key, window) → boolean`: whether
+  `buildForestTile` would answer `outside-window` (the box not wholly
+  inside `window`; never for a tile poleward of `FOREST_MAX_LAT`). The
+  builder uses it, and a consumer checks a cached tile with it after its
+  window moved.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
     order; of two copies of one element the highest `version` wins, a tie

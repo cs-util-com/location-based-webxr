@@ -442,7 +442,10 @@ export function buildForestTile(
   if (Math.abs(centre.lat) > FOREST_MAX_LAT) {
     return { status: "ok", tile: packTile(key, centre, [], input.heightAt) };
   }
-  if (input.window !== undefined && !boxInside(bounds, input.window)) {
+  if (
+    input.window !== undefined &&
+    forestTileOutsideWindow(key, input.window)
+  ) {
     return { status: "outside-window" };
   }
   const missingCells = forestTileFetchCells(key).filter(
@@ -461,6 +464,18 @@ export function buildForestTile(
     opts,
   );
   return { status: "ok", tile: packTile(key, centre, trees, input.heightAt) };
+}
+
+/**
+ * Whether `buildForestTile` answers `outside-window` for `key` in `window`:
+ * the tile's box is not wholly inside it. A tile poleward of
+ * `FOREST_MAX_LAT` (always empty) never is. For a consumer that holds a tile
+ * built under an earlier window and must refuse it as a new build would.
+ */
+export function forestTileOutsideWindow(key: string, window: Bbox): boolean {
+  const bounds = boundsOf(parseKey(key));
+  if (Math.abs(centreOf(bounds).lat) > FOREST_MAX_LAT) return false;
+  return !boxInside(bounds, window);
 }
 
 function checkInput(input: ForestTileInput): void {

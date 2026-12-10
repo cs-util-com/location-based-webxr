@@ -242,6 +242,7 @@ export {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
+  forestTileOutsideWindow,
   forestTileReachBounds,
   forestTileTransform,
   forestTilesAround,

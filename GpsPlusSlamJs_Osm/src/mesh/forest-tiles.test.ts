@@ -12,6 +12,7 @@ import {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
+  forestTileOutsideWindow,
   forestTileTransform,
   forestTilesAround,
   forestTreeLatLng,
@@ -785,6 +786,34 @@ describe("readiness", () => {
     expect(buildForestTile(KEY, input([], { window: cut }))).toEqual({
       status: "outside-window",
     });
+  });
+
+  // WHY: a consumer that cached a tile under an earlier window must refuse
+  // it once the window moves off it, exactly as a fresh build would; one
+  // check, shared with the builder, keeps the two answers the same.
+  it("says outside-window for exactly the tiles the builder refuses", () => {
+    const b = forestTileBounds(KEY);
+    const inside = {
+      south: b.south - 0.01,
+      west: b.west - 0.01,
+      north: b.north + 0.01,
+      east: b.east + 0.01,
+    };
+    for (const window of [
+      inside,
+      { ...inside, east: (b.west + b.east) / 2 },
+      { ...inside, south: (b.south + b.north) / 2 },
+      { ...b },
+    ]) {
+      const built = buildForestTile(KEY, input([], { window }));
+      expect(forestTileOutsideWindow(KEY, window)).toBe(
+        built.status === "outside-window",
+      );
+    }
+    expect(forestTileOutsideWindow(KEY, inside)).toBe(false);
+    expect(forestTileOutsideWindow(KEY, { ...b, north: b.north - 1e-6 })).toBe(
+      true,
+    );
   });
 
   it("waits for every covering cell, and then a road 10 m past the edge clears its trees", () => {

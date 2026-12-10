@@ -213,7 +213,7 @@ const result = buildForestTile(
   { features: index.near(key), heightAt, loadedCells, window },
   DEFAULT_FOREST_TILE_OPTIONS,
 );
-// result.kind: "ok" (cache it under forestTileCacheKey), "not-ready"
+// result.status: "ok" (cache it under forestTileCacheKey), "not-ready"
 // (ask again when result.missingCells have loaded) or "outside-window".
 
 // On the page: one renderer under a scene node, fed the "ok" tiles.
