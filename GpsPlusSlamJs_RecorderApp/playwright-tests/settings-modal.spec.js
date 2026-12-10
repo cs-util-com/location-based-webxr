@@ -58,7 +58,8 @@ test.describe('Settings Modal', () => {
       // framework DEFAULT_RECONSTRUCTION_DEPTH_GRID_SIZE shared with the
       // PhysicsDemo.
       await expect(page.locator('#depth-grid-value')).toHaveText('24×24');
-      await expect(page.locator('#images-interval-value')).toHaveText('2.0s');
+      // 1.0s: one capture per revisit correction ingest interval.
+      await expect(page.locator('#images-interval-value')).toHaveText('1.0s');
       await expect(page.locator('#images-quality-value')).toHaveText('70%');
     });
 

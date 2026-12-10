@@ -231,9 +231,23 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 ### Changed
 
+- **Needs `gps-plus-slam-js` 1.31.0 or later**: the dependency range is
+  raised to `^1.31.0`. The revisit correction feed passes no ingest tuning,
+  so it takes the library's new defaults: a capture is posted when it comes
+  at least 0.9 of 1000 ms after the last one (was 2000 ms), and a check
+  compares at most 10 candidates. A feeder at 1 s or slower has every
+  capture checked, and the feed records about twice the `revisit-check`
+  notes and corrections of before; its log still keeps 3000 lines, about
+  50 minutes at one check a second.
+
+- **The RecorderApp captures an image every second by default** (was every
+  2 s; the range stays 250 ms to 10 s): every capture reaches the revisit
+  correction, whose corrections come earlier, for about twice the photos
+  per recording. A saved setting is kept.
+
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

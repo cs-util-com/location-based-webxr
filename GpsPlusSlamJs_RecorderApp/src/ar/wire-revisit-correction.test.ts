@@ -32,6 +32,7 @@ import {
   type RecorderStore,
 } from '../state/recorder-store';
 import { createSessionLogCollector } from '../recording/session-log-collector';
+import { DEFAULT_RECORDING_OPTIONS } from '../state/recording-options';
 import {
   DEPTH_PAIR_WINDOW_MS,
   wireRevisitCorrection,
@@ -261,6 +262,27 @@ describe('wireRevisitCorrection', () => {
     expect(posted).toHaveLength(1);
     // Sample 5 is at t, the nearest to t + 10; sample 7 is the latest.
     expect(posted[0]!.frame.depth?.cameraPosition[0]).toBe(5);
+  });
+
+  // Why: the library's client checks a capture only when it comes at
+  // least 0.9 ingest intervals after the last one it posted. A recording
+  // with the default settings captures once a second, so a minute of it
+  // must post 60 captures and hold none back, also when each capture
+  // lands up to one 30 Hz frame early or late.
+  it('a minute at the default image interval posts every capture to the worker', () => {
+    const { worker, wiring: w } = setup();
+    const { intervalMs } = DEFAULT_RECORDING_OPTIONS.images;
+    const start = T0 + 10_000;
+    tick(start - 16);
+    let offered = 0;
+    for (let t = 0; t < 60_000; t += intervalMs) {
+      const frameJitter = offered % 2 === 0 ? 33 : -33;
+      w.onCapture(capture(start + t + frameJitter));
+      offered++;
+    }
+    expect(offered).toBe(60);
+    expect(frames(worker)).toHaveLength(60);
+    expect(w.logText()).toMatch(/stats: posted 60, throttled 0,/);
   });
 
   // Why: the correction must be recorded with the session (the zip is the

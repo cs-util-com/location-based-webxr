@@ -569,7 +569,8 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
 
 ### Data Capture
 
-- **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (e.g., ~2s).
+- **Images:** Capture downsized, compressed JPG screenshots from the AR feed on a regular interval (one a second by default, 250 ms to 10 s in Settings).
+  - _Trade-off of the 1 s default:_ about twice the photos per recording of a 2 s interval (bigger zips, more frame tiles), for revisit corrections that come earlier and fit better: the revisit correction checks at most one capture a second, so a 2 s interval leaves every other check unused.
   - _Constraint:_ Must be efficient. If live feed capture is too performance-heavy, this feature may be dropped.
   - _Mechanism:_ Dispatch a Redux action upon capture to record the timestamp and link it to the store state (especially the user's pose) for replay.
 - **Depth/Points:** Sample confident 3D points from the AR depth system every second.
@@ -798,7 +799,7 @@ The `tracking` Redux slice (driven by `webxr-session.ts` during `initAR()`) dete
      - keep "Capture images during recording" on;
      - keep "Captured camera frames (3D tiles)" on (under "Show during recording"): the tile check below needs them;
      - keep "Sample depth points" on: the worker scales what it recognises with depth, and a capture without depth gives no correction edge;
-     - set "Max live tiles" to 0 (unlimited), or tiles older than about 200 s (100 tiles at one per 2 s) are removed before you come back to them;
+     - set "Max live tiles" to 0 (unlimited), or tiles older than about 100 s (100 tiles at one a second) are removed before you come back to them;
      - optionally tick "Performance stats (FPS / ms / MB)" under "Show during recording": with the correction on, the panels get a line "revisit: switch G, jump J m", the latest stored correction's number and how far it moved the camera;
      - tick "Correct drift on revisits" and save.
   5. Enter AR and press Start Recording. Captures start only with the recording, and the GPS zero is set at the first GPS fix after it; a correction that arrives before that fix is not stored (the log says so).

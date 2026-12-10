@@ -222,6 +222,20 @@ describe('recording-options', () => {
       expect(result).toEqual(DEFAULT_RECORDING_OPTIONS.images);
     });
 
+    it('captures an image every second by default, inside the slider range', () => {
+      // Why this test matters: the revisit correction checks at most one
+      // capture a second, so a slower default leaves half its checks unused;
+      // a faster one doubles the photos again for no extra check. The
+      // default must also be a slider stop, or the settings modal shows a
+      // value the user cannot set back.
+      const { intervalMs } = DEFAULT_RECORDING_OPTIONS.images;
+      expect(intervalMs).toBe(1000);
+      const { min, max, step } = IMAGE_CONSTRAINTS.intervalMs;
+      expect(intervalMs).toBeGreaterThanOrEqual(min);
+      expect(intervalMs).toBeLessThanOrEqual(max);
+      expect((intervalMs - min) % step).toBe(0);
+    });
+
     it('preserves valid values', () => {
       const result = validateImageOptions({
         enabled: false,
@@ -1665,7 +1679,7 @@ describe('recording-options', () => {
 
     it('has reasonable default intervals', () => {
       expect(DEFAULT_RECORDING_OPTIONS.depth.intervalMs).toBe(200);
-      expect(DEFAULT_RECORDING_OPTIONS.images.intervalMs).toBe(2000);
+      expect(DEFAULT_RECORDING_OPTIONS.images.intervalMs).toBe(1000);
     });
 
     /**

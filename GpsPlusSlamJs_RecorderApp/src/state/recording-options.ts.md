@@ -77,7 +77,7 @@ User-configurable recording options for controlling high-frequency data streams 
 ```typescript
 {
   depth: { enabled: true, intervalMs: 200, gridSize: 24, rgb: true },
-  images: { enabled: true, intervalMs: 2000, quality: 0.7, resolutionDivisor: 1,
+  images: { enabled: true, intervalMs: 1000, quality: 0.7, resolutionDivisor: 1,
             motionFilter: { enabled: true, maxAngularVelocity: 0.6, maxLinearVelocity: 2.5, maxWaitMs: 4000 },
             qualityFilter: { enabled: false, blurRelativeThreshold: 0.5, minMeanLuminance: 10, maxWaitMs: 4000 } },
   occupancy: { cellSizeM: 0.16, minConfidence: 2, persistentOcclusion: true, liveOcclusion: false, occluderDebugStyle: 'off', occluderMeshMode: 'smooth' },
@@ -89,6 +89,10 @@ User-configurable recording options for controlling high-frequency data streams 
   revisitCorrection: { enabled: false, alignment: true }
 }
 ```
+
+### Image interval default
+
+- `images.intervalMs` **1000**: the ingest interval of the library's revisit correction (`minIngestIntervalMs`, 1000 since `gps-plus-slam-js` 1.31.0), so every capture is posted to the worker and checked unless it is behind. At 2000 the worker had a capture to check only every other second; replayed on recorded walks, checking every second brought the first correction earlier on every walk with one. The cost is about twice the photos per recording (bigger zips, twice the frame tiles, which the live tile cap bounds). The slider range stays 250 to 10000 ms. Pinned by `recording-options.test.ts` (the default is 1000 and a slider stop) and `ar/wire-revisit-correction.test.ts` (a minute at the default posts 60 captures, none throttled).
 
 ### Depth/occupancy defaults — tuned for FAST mesh reconstruction (2026-07-01)
 

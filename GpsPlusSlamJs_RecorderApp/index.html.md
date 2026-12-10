@@ -193,7 +193,7 @@ The panel aligns its card to the top (`items-start`), and the card starts under 
 | `btn-settings-close`              | `button`           | `settings-modal.ts` | Click hides modal                 |
 | `images-enabled`                  | `input` (checkbox) | `settings-modal.ts` | `.checked` read/set               |
 | `images-interval`                 | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
-| `images-interval-value`           | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "2.0s") |
+| `images-interval-value`           | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "1.0s") |
 | `images-quality`                  | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
 | `images-quality-value`            | `span`             | `settings-modal.ts` | `.textContent` set (e.g., "75%")  |
 | `images-resolution-divisor`       | `input` (range)    | `settings-modal.ts` | `.value` read/set; `input` event  |
