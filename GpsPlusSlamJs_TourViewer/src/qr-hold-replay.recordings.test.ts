@@ -92,86 +92,141 @@ async function loadRecording(): Promise<RecordedAction[]> {
   );
 }
 
-const maxAbsDiff = (
-  a: ArrayLike<number>,
-  b: ArrayLike<number>,
-  skip = -1,
-): number => {
-  let m = 0;
-  for (let i = 0; i < 16; i += 1)
-    if (i !== skip) m = Math.max(m, Math.abs(a[i]! - b[i]!));
-  return m;
-};
-
 /** The alignment height, `matrix[13]` (column-major, north-up-east). */
 const HEIGHT_ENTRY = 13;
 
 interface PhoneDiff {
   readonly type: string;
-  readonly max: number;
-  readonly offHeight: number;
+  /** Signed: this replay's height minus the phone's, `matrix[13]`. */
+  readonly height: number;
+  /** The signed differences of the 15 entries off the height, summed. */
+  readonly offHeightSum: number;
+  /** Their absolute values, summed. */
+  readonly offHeightAbs: number;
 }
 
 /**
  * The phone logged its alignments with library 1.26.0, and replayed on
  * 1.26.0 the store reproduces every one of them exactly. This package runs
- * 1.30.0, so each logged alignment, in log order, is pinned instead to two
- * values: the largest matrix entry difference (`max`), and the largest one
- * off the height entry (`offHeight`). The replay is deterministic, so each
- * is held to 5e-7, tighter than the 1e-6 the exact match was held to.
- * Replaying this recording on each library version since names the change
- * behind every difference:
- * - `offHeight`, rotation and horizontal position at `placed`, the first five
- *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a code's
- *   rotation against the compass cold start once its votes span 5 m (the
- *   first casts, up to 0.075), and 1.28.0 reads the compass through the
- *   WebXR camera pose (up to 0.458, at `placed`). 1.27.0, 1.29.0 and 1.30.0
- *   change none of it.
- * - `max` adds the height, which 1.30.0 alone moved (0.10 to 0.18 m in the
- *   casts, which before matched the phone's height to 5e-7 or better): it
- *   weights the vertical accuracy with exponent 5 for the first 20 s after
- *   the first fix with altitude and 1 after that, leaves fixes without
- *   altitude out, and takes a 10 % trimmed mean of the per-fix offsets.
- * Any other change in the store or core moves one of these values.
+ * 1.30.0, so each logged alignment, in log order, is pinned instead to
+ * three values: the signed height difference (`height`), and the sum of
+ * the signed (`offHeightSum`) and of the absolute (`offHeightAbs`)
+ * differences of the other 15 entries. The replay is deterministic, so
+ * each is held to 5e-7. A move of any single entry by 1e-6 or more turns a
+ * pin red (the height directly, any other entry through both sums, as a
+ * move changes the signed sum by its own size), and so does a flip of the
+ * height's sign; only moves of several entries at once that leave both
+ * sums unchanged would pass. Replaying this recording on each library
+ * version since names the change behind every difference:
+ * - Off the height, rotation and horizontal position at `placed`, the first
+ *   casts and `codeIgnored`, dying out as votes add up: 1.26.2 keeps a
+ *   code's rotation against the compass cold start once its votes span 5 m
+ *   (the first casts, up to 0.075 in one entry), and 1.28.0 reads the
+ *   compass through the WebXR camera pose (up to 0.458 in one entry, at
+ *   `placed`). 1.27.0, 1.29.0 and 1.30.0 change none of it. The last of
+ *   it, 4.8e-7 in the east position at the sixth cast, is one float32 step
+ *   at that value (5.58 m).
+ * - The height, which 1.30.0 alone moved (by 0.10 to 0.18 m in the casts,
+ *   which before matched the phone's height to 5e-7 or better): it weights
+ *   the vertical accuracy with exponent 5 for the first 20 s after the
+ *   first fix with altitude and 1 after that, leaves fixes without altitude
+ *   out, and takes a 10 % trimmed mean of the per-fix offsets.
  */
 const PHONE_DIFFS: readonly PhoneDiff[] = [
-  { type: "placed", max: 0.4577317, offHeight: 0.4577317 },
-  { type: "votesCast", max: 0.1521606, offHeight: 0.1087103 },
-  { type: "votesCast", max: 0.1838837, offHeight: 0.0087848 },
-  { type: "votesCast", max: 0.1825867, offHeight: 0.0006657 },
-  { type: "votesCast", max: 0.174881, offHeight: 0.0000501 },
-  { type: "votesCast", max: 0.1643829, offHeight: 0.0000036 },
-  { type: "votesCast", max: 0.1510315, offHeight: 5e-7 },
-  { type: "votesCast", max: 0.1389618, offHeight: 0 },
-  { type: "votesCast", max: 0.1194, offHeight: 0 },
-  { type: "votesCast", max: 0.111618, offHeight: 0 },
-  { type: "votesCast", max: 0.1042786, offHeight: 0 },
-  { type: "codeIgnored", max: 0.1618183, offHeight: 0.1618183 },
+  {
+    type: "placed",
+    height: -0.0875397,
+    offHeightSum: -0.4454541,
+    offHeightAbs: 0.7281914,
+  },
+  {
+    type: "votesCast",
+    height: 0.1521606,
+    offHeightSum: -0.0161022,
+    offHeightAbs: 0.2963117,
+  },
+  {
+    type: "votesCast",
+    height: 0.1838837,
+    offHeightSum: -0.0003041,
+    offHeightAbs: 0.0224656,
+  },
+  {
+    type: "votesCast",
+    height: 0.1825867,
+    offHeightSum: -0.0000069,
+    offHeightAbs: 0.0016787,
+  },
+  {
+    type: "votesCast",
+    height: 0.174881,
+    offHeightSum: 0.0000001,
+    offHeightAbs: 0.0001253,
+  },
+  {
+    type: "votesCast",
+    height: 0.1643829,
+    offHeightSum: 0,
+    offHeightAbs: 0.0000091,
+  },
+  {
+    type: "votesCast",
+    height: 0.1510315,
+    offHeightSum: -0.0000002,
+    offHeightAbs: 0.0000008,
+  },
+  { type: "votesCast", height: 0.1389618, offHeightSum: 0, offHeightAbs: 0 },
+  { type: "votesCast", height: 0.1194, offHeightSum: 0, offHeightAbs: 0 },
+  { type: "votesCast", height: 0.111618, offHeightSum: 0, offHeightAbs: 0 },
+  { type: "votesCast", height: 0.1042786, offHeightSum: 0, offHeightAbs: 0 },
+  {
+    type: "codeIgnored",
+    height: 0.1338501,
+    offHeightSum: -0.2868448,
+    offHeightAbs: 0.5538328,
+  },
 ];
 
 const phoneDiff = (
   type: string,
   mine: ArrayLike<number> | null,
   phone: ArrayLike<number>,
-): PhoneDiff =>
-  mine === null
-    ? {
-        type,
-        max: Number.POSITIVE_INFINITY,
-        offHeight: Number.POSITIVE_INFINITY,
-      }
-    : {
-        type,
-        max: maxAbsDiff(mine, phone),
-        offHeight: maxAbsDiff(mine, phone, HEIGHT_ENTRY),
-      };
+): PhoneDiff => {
+  if (mine === null) {
+    const none = Number.POSITIVE_INFINITY;
+    return { type, height: none, offHeightSum: none, offHeightAbs: none };
+  }
+  let offHeightSum = 0;
+  let offHeightAbs = 0;
+  for (let i = 0; i < 16; i += 1) {
+    if (i === HEIGHT_ENTRY) continue;
+    const d = mine[i]! - phone[i]!;
+    offHeightSum += d;
+    offHeightAbs += Math.abs(d);
+  }
+  return {
+    type,
+    height: mine[HEIGHT_ENTRY]! - phone[HEIGHT_ENTRY]!,
+    offHeightSum,
+    offHeightAbs,
+  };
+};
+
+/** The largest of a difference's three values, for the report line. */
+const largest = (d: PhoneDiff): number =>
+  Math.max(Math.abs(d.height), Math.abs(d.offHeightSum), d.offHeightAbs);
 
 function expectPinnedPhoneDiffs(got: readonly (PhoneDiff | undefined)[]): void {
   PHONE_DIFFS.forEach((pin, k) => {
     const d = got[k]!;
-    expect(d.max, `${pin.type} #${String(k)}`).toBeCloseTo(pin.max, 6);
-    expect(d.offHeight, `${pin.type} #${String(k)} off the height`).toBeCloseTo(
-      pin.offHeight,
+    const at = `${pin.type} #${String(k)}`;
+    expect(d.height, `${at} height`).toBeCloseTo(pin.height, 6);
+    expect(d.offHeightSum, `${at} off the height, signed`).toBeCloseTo(
+      pin.offHeightSum,
+      6,
+    );
+    expect(d.offHeightAbs, `${at} off the height, absolute`).toBeCloseTo(
+      pin.offHeightAbs,
       6,
     );
   });
@@ -233,8 +288,8 @@ describe.runIf(MODE === "recording")(
       // Why: the store and core in this package must BE the phone's before
       // anything regenerated is compared with it. On the phone's library the
       // replay matches every logged alignment exactly; on this one it must
-      // differ by exactly the pinned library changes (PHONE_DIFFS), so any
-      // other change in the store or core turns this red.
+      // differ by exactly the pinned library changes (PHONE_DIFFS), so a
+      // change in the store or core that moves any one entry turns this red.
       const store = createReplayStore();
       const diffs: string[] = [];
       const got: PhoneDiff[] = [];
@@ -260,14 +315,14 @@ describe.runIf(MODE === "recording")(
             phone,
           );
           got.push(d);
-          worst = Math.max(worst, d.max);
+          worst = Math.max(worst, largest(d));
           diffs.push(
-            `${type} ${d.max.toExponential(2)} (off the height ${d.offHeight.toExponential(2)})`,
+            `${type} height ${d.height.toExponential(2)}, off the height ${d.offHeightSum.toExponential(2)} signed, ${d.offHeightAbs.toExponential(2)} absolute`,
           );
         }
       }
       say([
-        `tier 1 (verbatim vs phone), largest matrix entry difference ${worst.toExponential(2)}: ${diffs.join(", ")}`,
+        `tier 1 (verbatim vs phone), largest pinned value ${worst.toExponential(2)}: ${diffs.join(", ")}`,
       ]);
       expect(got.map((d) => d?.type)).toEqual(PHONE_DIFFS.map((p) => p.type));
       expectPinnedPhoneDiffs(got);
@@ -295,7 +350,7 @@ describe.runIf(MODE === "recording")(
                 snap.matrix,
               );
               got[k] = d;
-              worstPhone = Math.max(worstPhone, d.max);
+              worstPhone = Math.max(worstPhone, largest(d));
             });
           },
         });
@@ -347,7 +402,7 @@ describe.runIf(MODE === "recording")(
         say([
           `tier 2 (latency ${String(latencyMs)} ms): ${String(equal)} casts equal, ${String(countDiffer)} differ in count, ${String(valueDiffer)} in value; soft-trim switches recorded ${String(p.recordedOverrides.length)} ${JSON.stringify(p.recordedOverrides.map((o) => o.payload))}, regenerated ${String(overrides.length)} ${JSON.stringify(overrides.map((o) => o.payload))}`,
           ...lines,
-          `tier 3 (latency ${String(latencyMs)} ms): regenerated replay vs phone, largest matrix entry difference ${worstPhone.toExponential(2)}`,
+          `tier 3 (latency ${String(latencyMs)} ms): regenerated replay vs phone, largest pinned value ${worstPhone.toExponential(2)}`,
         ]);
         expect(countDiffer + valueDiffer).toBe(0);
         expect(got.map((d) => d?.type)).toEqual(PHONE_DIFFS.map((p) => p.type));

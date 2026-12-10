@@ -233,7 +233,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-odometryFrame?)` takes the store's odometry of the same fixes
+  odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a
@@ -255,13 +255,18 @@ odometryFrame?)` takes the store's odometry of the same fixes
   raised to `^1.30.0`, for the library's new alignment height, with which
   every app on the framework places its content: a GPS fix whose altitude
   the browser reports as `null` no longer counts as altitude 0, which could
-  put content hundreds of metres too low or too high for minutes; after the
-  first 20 s with altitude the height follows the AR tracking's vertical
-  drift instead of averaging the whole walk; and one far-off altitude
-  reading moves it less. The cost: the height steps by more than 3 m a
-  little more often, also at the end of those first 20 s, by about 20 m
-  where the altitudes themselves are tens of metres off. The library has no
-  switch back to the 1.29.0 height. The library's 1.27.0 ships
+  put content hundreds of metres too low or too high for minutes (until the
+  first fix with an altitude the height still comes from the placeholder
+  0); after the first 20 s with altitude the height lags the AR tracking's
+  vertical drift about half as much as before, instead of averaging the
+  whole walk; and one far-off altitude reading moves it less. The cost:
+  the height moves more from fix to fix, so content can shift up to about
+  9 cm per fix on a clean walk (the per-fix step grows from 0.008 to
+  0.091 m); late steps are larger (the largest after +120 s grows from
+  0.19 to 1.35 m); and it steps by more than 3 m a little more often, also
+  at the end of those first 20 s, by about 20 m where the altitudes
+  themselves are tens of metres off. The library has no switch back to the
+  1.29.0 height. The library's 1.27.0 ships
   `gps-plus-slam-js/revisit-worker`, which the revisit correction feed uses;
   its 1.28.0 reads the compass through the WebXR camera pose, so an app whose
   camera is pitched or rolled no longer has its alignment pulled off the
