@@ -3,9 +3,9 @@
  * generated one Web Mercator zoom-16 tile at a time and packed for drawing
  * without matrices (`forest-tile-pack.ts`).
  *
- * WHY TILES. The window-wide generator (`cosmetic-trees.ts`) rebuilds every
- * tree of a 4.8 km window on every pass, keeps a cap that cuts a large
- * forest short, and carries each tree as an object with a scene position.
+ * WHY TILES. The window-wide generator these replaced rebuilt every tree of
+ * a 4.8 km window on every pass, kept a cap that cut a large forest short,
+ * and carried each tree as an object with a scene position.
  * A tile is generated once, alone, in a worker, cached by its key, and
  * reused across passes and re-anchors: its trees are stored in its own
  * frame, and the page places it in any scene frame by `forestTileTransform`.
@@ -44,7 +44,6 @@ import { clipToBbox, type Bbox } from "../spatial/clip.js";
 import { FETCH_RES } from "../spatial/resolutions.js";
 import { isBelowSurface } from "../model/below-surface.js";
 import { isBuilding, isBuildingPart } from "./building-heights.js";
-import { ORCHARD_HEIGHT_M, cosmeticRank } from "./cosmetic-trees.js";
 import { isTallStructure, tallStructureHeightM } from "./tall-structures.js";
 import { ENU_METRES_PER_DEG_LAT, enuFrameAt, type EnuFrame } from "./enu.js";
 import {
@@ -79,6 +78,8 @@ import {
 
 /** The Web Mercator zoom of a forest tile (about 393 m across at 50 deg N). */
 export const FOREST_TILE_ZOOM = 16;
+/** An orchard tree's default height, metres. */
+export const ORCHARD_HEIGHT_M = 4.5;
 /** No forest is drawn on tiles whose centre lies poleward of this, degrees. */
 export const FOREST_MAX_LAT = 85;
 /**
@@ -172,6 +173,11 @@ export interface ForestArea {
 }
 
 const TILES = 2 ** FOREST_TILE_ZOOM;
+/**
+ * A tree's seeded rank in [0, 1): a run thins evenly by drawing the lowest
+ * ranks first. The salt `"rank"` is part of the tile bytes, so it stays.
+ */
+const treeRank = (key: string): number => unit(key, "rank");
 /** Web Mercator's latitude limit, degrees. */
 const MERCATOR_MAX_LAT = 85.0511287798066;
 /** `forestTilesAround` refuses a radius above this, metres. */
@@ -330,6 +336,15 @@ function grownCorners(key: string, growM: number): { sw: LatLng; ne: LatLng } {
 }
 
 /**
+ * The tile's box grown by `FOREST_EXCLUSION_REACH_M`, as a lat/lng box: every
+ * feature that can change the tile touches it. Longitudes are not wrapped.
+ */
+export function forestTileReachBounds(key: string): Bbox {
+  const { sw, ne } = grownCorners(key, FOREST_EXCLUSION_REACH_M);
+  return { south: sw.lat, west: sw.lng, north: ne.lat, east: ne.lng };
+}
+
+/**
  * The fetch cells (H3 res 7) overlapping the tile's box grown by
  * `FOREST_EXCLUSION_REACH_M`, sorted: the cells a tile waits for, and whose
  * load generations its cache key names.
@@ -427,7 +442,10 @@ export function buildForestTile(
   if (Math.abs(centre.lat) > FOREST_MAX_LAT) {
     return { status: "ok", tile: packTile(key, centre, [], input.heightAt) };
   }
-  if (input.window !== undefined && !boxInside(bounds, input.window)) {
+  if (
+    input.window !== undefined &&
+    forestTileOutsideWindow(key, input.window)
+  ) {
     return { status: "outside-window" };
   }
   const missingCells = forestTileFetchCells(key).filter(
@@ -446,6 +464,18 @@ export function buildForestTile(
     opts,
   );
   return { status: "ok", tile: packTile(key, centre, trees, input.heightAt) };
+}
+
+/**
+ * Whether `buildForestTile` answers `outside-window` for `key` in `window`:
+ * the tile's box is not wholly inside it. A tile poleward of
+ * `FOREST_MAX_LAT` (always empty) never is. For a consumer that holds a tile
+ * built under an earlier window and must refuse it as a new build would.
+ */
+export function forestTileOutsideWindow(key: string, window: Bbox): boolean {
+  const bounds = boundsOf(parseKey(key));
+  if (Math.abs(centreOf(bounds).lat) > FOREST_MAX_LAT) return false;
+  return !boxInside(bounds, window);
 }
 
 function checkInput(input: ForestTileInput): void {
@@ -709,7 +739,7 @@ function treeAt(
   key: string,
 ): { tree: InventedForestTree; order: number } {
   const cls = resolvedLeafClass(source, sourceClass, key);
-  const order = cosmeticRank(key);
+  const order = treeRank(key);
   const leaf: ForestLeaf =
     cls.leafType === "needleleaved"
       ? "needle"

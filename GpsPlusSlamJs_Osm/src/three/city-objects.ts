@@ -32,11 +32,7 @@ import {
   linearTreeLooks,
   mixTreeLooks,
 } from "./tree-looks.js";
-import {
-  setTreeLodShare,
-  setTrunkTreeLookWeights,
-  trunkTreeObjects,
-} from "./trunk-trees.js";
+import { setTrunkTreeLookWeights, trunkTreeObjects } from "./trunk-trees.js";
 
 /**
  * Wraps a builder's buffers in a geometry. The buffers are already validated.
@@ -425,57 +421,7 @@ export function roadObjects(
 }
 
 /**
- * The invented trees of a city (`City.cosmeticTrees`): `treeObjects` with
- * `userData.cosmetic = true` on each mesh, so an app can hide them (a
- * layer switch, AR) and never confuse them with mapped trees. Each mesh
- * keeps the build's rank order (`packInstances` preserves order within a
- * form), so drawing its first n instances thins a wood evenly
- * (`applyWoodsShare`).
- */
-export function cosmeticTreeObjects(
-  placements: readonly TreePlacement[],
-  options: TreeObjectOptions = {},
-): THREE.InstancedMesh[] {
-  const objects = treeObjects(placements, options);
-  for (const object of objects) object.userData["cosmetic"] = true;
-  return objects;
-}
-
-/**
- * Draws `share` of the invented trees (`userData.cosmetic`) among
- * `objects`: a rank prefix of each mesh, `ceil(total x share)` trees, so
- * the woods thin evenly with no rebuild and `1` brings every tree back
- * (OsmDemo derives the share from the woods governor's rung). Mapped trees
- * and everything else are left alone. Returns the invented trees now drawn.
- * RangeError for a share outside (0, 1].
- */
-export function applyWoodsShare(
-  objects: Iterable<THREE.Object3D>,
-  share: number,
-): number {
-  if (!(share > 0 && share <= 1)) {
-    throw new RangeError(`a woods share is in (0, 1], got ${share}`);
-  }
-  let drawn = 0;
-  for (const object of objects) {
-    if (object.userData["cosmetic"] !== true) continue;
-    if (!(object instanceof THREE.InstancedMesh)) continue;
-    const mesh = object as THREE.InstancedMesh;
-    const sorted = setTreeLodShare(mesh, share);
-    if (sorted !== undefined) {
-      drawn += sorted;
-      continue;
-    }
-    // The capacity: every tree the mesh was built with.
-    mesh.count = Math.ceil(mesh.instanceMatrix.count * share);
-    drawn += mesh.count;
-  }
-  return drawn;
-}
-
-/**
- * The buildings, trees, invented trees (when the city has them), roads (when
- * built) and street furniture (when the city has it) of a city
+ * The buildings, trees, roads (when built) and street furniture (when the city has it) of a city
  * (`buildCity`), as three.js objects. `furnitureCutM`: how far from the eye
  * furniture is drawn (`streetFurnitureObjects`, default 80 m); `treeForm`:
  * how every tree is drawn (default `crown`).
@@ -484,7 +430,6 @@ export function cityObjects(
   city: {
     readonly buildings: readonly MeshChunk[];
     readonly trees: readonly TreePlacement[];
-    readonly cosmeticTrees?: readonly TreePlacement[];
     readonly roads?: readonly MeshChunk[];
     readonly furniture?: readonly FurniturePlacement[];
   },
@@ -498,7 +443,6 @@ export function cityObjects(
   return [
     ...buildingObjects(city.buildings),
     ...treeObjects(city.trees, form),
-    ...cosmeticTreeObjects(city.cosmeticTrees ?? [], form),
     ...roadObjects(city.roads ?? []),
     ...streetFurnitureObjects(
       city.furniture ?? [],

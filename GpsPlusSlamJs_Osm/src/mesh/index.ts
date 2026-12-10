@@ -218,23 +218,11 @@ export {
   unit,
 } from "./stable-jitter.js";
 
-// The city a renderer draws, assembled once for every consumer (it was
-// inline in OsmDemo's worker).
-export type {
-  BuildCosmeticTreesOptions,
-  CosmeticTreePlacement,
-  CosmeticTreeSource,
-} from "./cosmetic-trees.js";
-export {
-  COSMETIC_ROAD_MARGIN_M,
-  COSMETIC_TREE_CAP,
-  COSMETIC_WOOD_DENSITY_PER_M2,
-  buildCosmeticTrees,
-  cosmeticRank,
-  cosmeticTreeSource,
-} from "./cosmetic-trees.js";
+// Which mapped feature a forest tree is invented for (wood, orchard, row).
+export type { CosmeticTreeSource } from "./tree-grid.js";
+export { cosmeticTreeSource } from "./tree-grid.js";
 // Invented trees per zoom-16 map tile, packed 16 bytes a tree for drawing
-// without matrices; positions come from the same grid as the window builder.
+// without matrices; positions come from the shared grid (`tree-grid.ts`).
 export type {
   ForestArea,
   ForestTile,
@@ -254,12 +242,17 @@ export {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
+  forestTileOutsideWindow,
+  forestTileReachBounds,
   forestTileTransform,
   forestTilesAround,
   forestTreeLatLng,
   inventForestTrees,
   reheightForestTile,
 } from "./forest-tiles.js";
+// The features that can change one forest tile, picked from a whole city.
+export type { ForestFeatureIndex } from "./forest-feature-index.js";
+export { createForestFeatureIndex } from "./forest-feature-index.js";
 export type {
   ForestLeaf,
   ForestSource,

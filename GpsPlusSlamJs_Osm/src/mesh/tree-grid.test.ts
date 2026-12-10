@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import { buildCosmeticTrees } from "./cosmetic-trees.js";
+import { inventForestTrees } from "./forest-tiles.js";
 import { enuFrameAt } from "./enu.js";
 import { roadWidthM } from "./roads.js";
 import {
@@ -13,8 +13,8 @@ import {
 } from "./tree-grid.js";
 
 /**
- * WHY THESE TESTS MATTER. The window builder and the tile builder share these
- * rules, and the tile builder builds each tile in its own frame: a clearance
+ * WHY THESE TESTS MATTER. The forest tile builder shares these rules and
+ * builds each tile in its own frame: a clearance
  * measured in a caller's frame would put a tree right at the clearance into
  * one build and not another, because an equirectangular frame fixes its east
  * scale at its origin (about 0.09 % off for a frame 5 km north at 50 deg N).
@@ -30,6 +30,13 @@ const window = {
   south: TREE.lat - 0.01,
   west: TREE.lng - 0.01,
   north: TREE.lat + 0.01,
+  east: TREE.lng + 0.01,
+};
+/** A box around the same tree whose centre is about 4 km north of it. */
+const farBox = {
+  south: TREE.lat - 0.01,
+  west: TREE.lng - 0.01,
+  north: TREE.lat + 0.07,
   east: TREE.lng + 0.01,
 };
 
@@ -93,7 +100,9 @@ describe("the mapped-tree clearance of a row", () => {
     ).toBe(false);
   });
 
-  it("keeps or drops a row tree at the clearance alike in any build frame", () => {
+  // The forest tiles plant each area in a frame of its own: two boxes
+  // around the same row, one tight and one far off-centre, must agree.
+  it("keeps or drops a row tree at the clearance alike in any area's frame", () => {
     for (const [offsetM, kept] of [
       [-0.0001, false],
       [0.0001, true],
@@ -104,13 +113,19 @@ describe("the mapped-tree clearance of a row", () => {
         tags: { natural: "tree" },
         position: mappedAt(-ROW_MAPPED_TREE_CLEAR_M - offsetM),
       };
-      for (const frame of [NEAR, FAR]) {
-        const trees = buildCosmeticTrees([row, mapped], { frame, window });
+      for (const [name, box] of [
+        ["tight", window],
+        ["off-centre", farBox],
+      ] as const) {
+        const trees = inventForestTrees([row, mapped], {
+          box,
+          owns: () => true,
+        });
         const first = trees.some((t) => {
-          const p = spotFrame.toEnu(frame.toLatLng(t.position));
+          const p = spotFrame.toEnu(t.at);
           return Math.hypot(p.x, p.y) < 0.001;
         });
-        expect(first, `offset ${offsetM}, far ${frame === FAR}`).toBe(kept);
+        expect(first, `offset ${offsetM}, ${name}`).toBe(kept);
       }
     }
   });

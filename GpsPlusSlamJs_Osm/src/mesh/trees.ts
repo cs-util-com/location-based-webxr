@@ -72,9 +72,9 @@ export interface TreePlacement {
 /**
  * The `lookColours` field of a placement: each palette's `treeColour` of
  * the tree, or nothing without palettes (so a build without looks adds no
- * field). Shared with `cosmetic-trees.ts`.
+ * field). Shared with `forest-tiles.ts`.
  */
-export function treeLookColours(
+function treeLookColours(
   cls: Pick<TreeClass, "leafType" | "leafCycle">,
   key: string,
   lookPalettes: readonly ReadonlyMap<string, number>[] | undefined,
@@ -350,7 +350,7 @@ export interface BuildTreesOptions {
  * Placements for every `natural=tree` node in `features`.
  *
  * Only individual trees. The trees a wood, an orchard or a tree row implies
- * are invented by `cosmetic-trees.ts`, flagged `cosmetic: true`.
+ * are invented by `forest-tiles.ts`, one map tile at a time.
  */
 export function buildTrees(
   features: Iterable<OsmFeature>,

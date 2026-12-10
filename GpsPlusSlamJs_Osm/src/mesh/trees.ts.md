@@ -81,8 +81,8 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
   packing from `TreePlacement` must apply the reflection itself.
 - **Only `natural=tree` nodes.** `natural=wood`, `landuse=forest`,
   `landuse=orchard` and `natural=tree_row` imply trees nobody mapped one by
-  one; `cosmetic-trees.ts` invents those, as the same placement type flagged `cosmetic: true`, and `buildCity`
-  keeps them in their own field.
+  one; `forest-tiles.ts` invents those, one map tile at a time, and the
+  city build never holds them.
 - **Colour per class, muted, deterministic** (ported from the O1
   quiet-greens lab).
   `TREE_PALETTE` is sRGB, chroma 19 to 40 (max minus min channel) against
@@ -137,5 +137,5 @@ variant-grouped packing, and hash stability.
 ## Looks
 
 - `BuildTreesOptions.lookPalettes`: one tree palette per look. Each placement then carries `lookColours`, one crown colour per look, each exactly the `colour` a build with that palette gives the tree (class pick and jitter included); look 0's is `colour` when `treePalette` is the first palette. Absent: no `lookColours` key.
-- `treeLookColours(cls, key, lookPalettes)`: the helper both tree builders spread into a placement (`{}` without palettes). Not on the package's barrel.
+- `treeLookColours(cls, key, lookPalettes)` (module-private): the helper the tree builder spreads into a placement (`{}` without palettes).
 - Tests: `trees.test.ts` ("buildTrees with look palettes"), `city-looks.property.test.ts`.

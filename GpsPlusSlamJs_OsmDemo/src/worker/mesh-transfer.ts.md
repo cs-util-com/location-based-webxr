@@ -11,7 +11,10 @@ of being copied. Its own module so the list is testable without a worker.
 
 - `update` with a full mesh: every chunk's positions, normals, indices, the
   shell attributes and, for a time-of-day build, every `lookColours` buffer.
-- Anything else (terrain, init, explain, a regions-only update): `[]`.
+- `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
+  copy (the provider's cache keeps its buffer).
+- Anything else (terrain, init, explain, a regions-only update, a forest
+  reply without a tile): `[]`.
 
 ## Invariants & assumptions
 
@@ -31,4 +34,5 @@ self.postMessage(reply, transferablesOf(kind, result));
 
 `worker/worker-round-trip.test.ts`: the look buffers are listed and `colors`
 is not, `structuredClone` with the list delivers them intact, and the source
-buffers are detached afterwards.
+buffers are detached afterwards; a forest tile's words are listed, delivered
+intact and detached, and a forest reply without a tile lists nothing.

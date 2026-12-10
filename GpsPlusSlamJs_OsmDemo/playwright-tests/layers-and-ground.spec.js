@@ -60,12 +60,12 @@ test.describe("the layer toggles", () => {
       // bar, beside the category it colours by.
       await expect(
         page.locator("input[type=checkbox][data-layer]"),
-      ).toHaveCount(11);
+      ).toHaveCount(10);
 
-      // EIGHT OF ELEVEN START ON (DEC-R7b-5, DEC-R7b-6; `woods` joined, on, in
-      // objects M2a; the land-use `tint`, on, with the colour schemes; `furniture`,
-      // on, with the street furniture). Round 4 turned every
-      // layer on; round 8 took plates and cells back off after a session saw the
+      // SEVEN OF TEN START ON (the land-use `tint`, on,
+      // with the colour schemes; `furniture`, on, with the street furniture;
+      // the old `woods` layer left when the forests got their own switch).
+      // Every layer was on once; plates and cells went back off after a session saw the
       // demo with the terrain relief carrying the ground; the underground
       // diagnostic joined them off by default. Both halves are asserted, because
       // an accidental flip in either direction matters and "at least one is on"
@@ -79,7 +79,11 @@ test.describe("the layer toggles", () => {
       await expect(page.locator("#layer-underground")).not.toBeChecked();
       await expect(page.locator("#layer-buildings")).toBeChecked();
       await expect(page.locator("#layer-trees")).toBeChecked();
-      await expect(page.locator("#layer-woods")).toBeChecked();
+      // The forests are a switch of their own, not a layer: the suite boots
+      // them off (`forests=off`, the fixture's default), and the read-only
+      // override must reach the switch. Its default, on, is held by "the
+      // forests switch" below.
+      await expect(page.locator("#forests")).not.toBeChecked();
       await expect(page.locator("#layer-furniture")).toBeChecked();
       await expect(page.locator("#layer-tint")).toBeChecked();
       await expect(page.locator("#layer-areas")).toBeChecked();
@@ -149,23 +153,6 @@ test.describe("the layer toggles", () => {
       await expect(status).toContainText(/[1-9]\d* volumes/);
       await setting(page, "#layer-furniture", (c) => c.check());
       await expect(status).toContainText(/[1-9]\d* furniture/);
-      expect(counts.overpassQuery).toBe(before);
-    });
-
-    await test.step("draws the cosmetic woods by default and removes them when switched off", async () => {
-      // WHY THIS TEST MATTERS (objects M2a, owner decision: woods ON by default,
-      // a switch). The park fixture maps one natural=wood, so the default
-      // build invents trees in it and the status line counts them; switching
-      // the layer off must drop the count (the layer is not built, not merely
-      // hidden) without a refetch, and switching it on brings them back.
-      const status = page.locator("#status");
-      await expect(status).toContainText(/[1-9]\d* woods/);
-      const before = counts.overpassQuery;
-      await setting(page, "#layer-woods", (c) => c.uncheck());
-      await expect(status).not.toContainText(/\d+ woods/);
-      await expect(status).toContainText(/[1-9]\d* volumes/);
-      await setting(page, "#layer-woods", (c) => c.check());
-      await expect(status).toContainText(/[1-9]\d* woods/);
       expect(counts.overpassQuery).toBe(before);
     });
 
@@ -413,8 +400,6 @@ test.describe("the layer toggles", () => {
       "areas",
       "buildings",
       "trees",
-      // The cosmetic woods (objects M2a) are a layer too, on by default.
-      "woods",
       // The street furniture, on by default.
       "furniture",
       "plates",
@@ -497,5 +482,66 @@ test.describe("the layer toggles", () => {
       await setting(page, "#ground-mode", (c) => c.selectOption("cpu"));
       await expect(page.locator("#status")).toContainText(/ground cpu \d/);
     });
+  });
+
+  test("the forests switch: on by default, off frees the trees and asks nothing, on brings the same trees back", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The forests are a switch, not a rebuild: off must
+    // free the drawn trees (not merely hide them) and stop asking the worker
+    // for tiles, and on must bring back exactly the forest it removed, from
+    // the same camera, without a refetch of the map data. The park fixture
+    // maps a wood, so the forests there are not empty. Read from the perf
+    // readout's tree count, which counts what the renderer draws.
+    const counts = await stubNetwork(page);
+    // `forests=on` is the default (anything but `off`); it only keeps the
+    // suite's `forests=off` default away.
+    await page.goto(`${AT_FIXTURE}&perf=1&forests=on`);
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    const readout = page.getByTestId("perf-readout");
+    /** The readout's forest tree count, or -1 before it shows one. */
+    const trees = async () => {
+      const match = /([\d,]+) invented trees/.exec(
+        (await readout.textContent()) ?? "",
+      );
+      return match === null ? -1 : Number(match[1].replaceAll(",", ""));
+    };
+    const requests = async () =>
+      Number(await scene.getAttribute("data-forest-requests"));
+
+    await expect(page.locator("#forests")).toBeChecked();
+    await expect(scene).toHaveAttribute("data-forests", "ready");
+    await expect.poll(trees, REPAINT).toBeGreaterThan(0);
+    const drawn = await trees();
+    const overpass = counts.overpassQuery;
+
+    await setting(page, "#forests", (c) => c.uncheck());
+    await waitForRefresh(page);
+    await expect(scene).toHaveAttribute("data-forests", "off");
+    await expect.poll(trees, REPAINT).toBe(0);
+    const asked = await requests();
+    // A camera move while off must ask nothing either: drag the view well
+    // past the layer's 100 m re-ask distance, then read again.
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    await expectNoPanelOpen(page);
+    const dragX = box.x + box.width * 0.25;
+    const dragY = box.y + box.height / 2;
+    await page.mouse.move(dragX, dragY);
+    await page.mouse.down();
+    await page.mouse.move(dragX + box.width * 0.4, dragY + box.height * 0.3, {
+      steps: 4,
+    });
+    await page.mouse.up();
+    await waitForRefresh(page);
+    await expect(scene).toHaveAttribute("data-forests", "off");
+    expect(await requests()).toBe(asked);
+
+    await setting(page, "#forests", (c) => c.check());
+    await waitForRefresh(page);
+    await expect(scene).toHaveAttribute("data-forests", "ready");
+    await expect.poll(trees, REPAINT).toBe(drawn);
+    expect(counts.overpassQuery).toBe(overpass);
   });
 });

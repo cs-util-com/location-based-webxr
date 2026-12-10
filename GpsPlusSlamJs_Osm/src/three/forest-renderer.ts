@@ -86,7 +86,11 @@ export interface ForestRendererStats {
 export interface ForestRenderer {
   /** The group under `parent` holding every forest object. */
   readonly object: THREE.Group;
-  /** Adds a tile, replacing one of the same key. */
+  /**
+   * Adds a tile, replacing one of the same key. Its stand-in batch is
+   * rebuilt at the next `setEye` (call it before each render), `stats`,
+   * `rings` or `setFrame`, so a run of adds uploads each batch once.
+   */
   addTile(tile: ForestTile): void;
   /** Removes a tile; false when none had the key. */
   removeTile(key: string): boolean;
@@ -162,6 +166,12 @@ class Forest implements ForestRenderer {
   readonly object = new THREE.Group();
   private readonly entries = new Map<string, Entry>();
   private readonly batches = new Map<string, Batch>();
+  /**
+   * Batches whose tiles changed since they were last built. A run of adds to
+   * one zoom-14 parent rebuilds and uploads it once, at the next `setEye`,
+   * `stats`, `rings` or `setFrame`, not once per add.
+   */
+  private readonly dirty = new Set<string>();
   private frame: EnuFrame;
   private readonly eye = new THREE.Vector3();
   private readonly uniforms: SharedUniforms;
@@ -192,6 +202,9 @@ class Forest implements ForestRenderer {
     );
     this.object.name = "forest";
     this.object.userData["cosmetic"] = true;
+    // Its trees are placed by its own vertex shader, which an override
+    // material (the AO's normal pass) does not run.
+    this.object.userData["aoNormals"] = false;
     options.parent.add(this.object);
   }
 
@@ -225,7 +238,7 @@ class Forest implements ForestRenderer {
       near: undefined,
     };
     this.entries.set(tile.key, entry);
-    this.rebuildBatch(batch);
+    this.dirty.add(batch);
     this.pickNear(entry);
   }
 
@@ -242,7 +255,7 @@ class Forest implements ForestRenderer {
       this.releaseNearMeshes(entry.near);
       entry.near = this.makeNear(entry, material);
     }
-    this.rebuildBatch(entry.batch);
+    this.dirty.add(entry.batch);
     this.pickNear(entry);
   }
 
@@ -257,7 +270,7 @@ class Forest implements ForestRenderer {
     if (entry === undefined) return false;
     this.dropNear(entry);
     this.entries.delete(key);
-    this.rebuildBatch(entry.batch);
+    this.dirty.add(entry.batch);
     return true;
   }
 
@@ -295,12 +308,14 @@ class Forest implements ForestRenderer {
   }
 
   setEye(eye: THREE.Vector3Like): void {
+    this.flush();
     this.eye.set(eye.x, eye.y, eye.z);
     for (const entry of this.entries.values()) this.pickNear(entry);
   }
 
   setFrame(frame: EnuFrame): void {
     this.checkLive("setFrame");
+    this.flush();
     this.frame = frame;
     for (const entry of this.entries.values()) {
       forestPlacementUniform(
@@ -315,6 +330,7 @@ class Forest implements ForestRenderer {
   }
 
   rings(): ReadonlyMap<string, readonly ForestRing[]> {
+    this.flush();
     const ring = {
       nearM: this.nearM,
       farM: this.uniforms.forestRing.value.y,
@@ -345,6 +361,7 @@ class Forest implements ForestRenderer {
   }
 
   stats(camera?: THREE.Camera): ForestRendererStats {
+    this.flush();
     let nearTreesDrawn = 0;
     let standInsDrawn = 0;
     for (const list of this.rings().values()) {
@@ -388,6 +405,7 @@ class Forest implements ForestRenderer {
     }
     this.entries.clear();
     this.batches.clear();
+    this.dirty.clear();
     this.object.removeFromParent();
     this.disposed = true;
   }
@@ -478,6 +496,7 @@ class Forest implements ForestRenderer {
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.userData["cosmetic"] = true;
+      mesh.userData["aoNormals"] = false;
       mesh.userData["forest"] = {
         kind: "near",
         tile: tile.key,
@@ -516,6 +535,12 @@ class Forest implements ForestRenderer {
       mesh.removeFromParent();
       releaseGeometry(mesh.geometry, SHARED_CROWN_ATTRIBUTES);
     }
+  }
+
+  /** Rebuilds the batches changed since the last flush. */
+  private flush(): void {
+    for (const key of this.dirty) this.rebuildBatch(key);
+    this.dirty.clear();
   }
 
   /** Rebuilds a batch's one buffer from the tiles it now holds. */
@@ -582,6 +607,7 @@ class Forest implements ForestRenderer {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.userData["cosmetic"] = true;
+    mesh.userData["aoNormals"] = false;
     mesh.userData["forest"] = { kind: "stand-in", batch: key };
     this.object.add(mesh);
     return { mesh, slots };

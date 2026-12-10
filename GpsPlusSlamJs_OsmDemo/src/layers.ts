@@ -38,7 +38,6 @@ export const ALL_LAYERS = [
   "areas",
   "buildings",
   "trees",
-  "woods",
   "furniture",
   "plates",
   "tint",

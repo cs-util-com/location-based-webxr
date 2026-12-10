@@ -50,7 +50,6 @@ const GROUP_OF: Readonly<Record<LayerKind, LayerGroup>> = {
   areas: "overlays",
   buildings: "world",
   trees: "world",
-  woods: "world",
   furniture: "look",
   plates: "world",
   tint: "world",
@@ -188,9 +187,6 @@ const LABELS: Readonly<Record<LayerKind, string>> = {
   areas: "areas",
   buildings: "buildings",
   trees: "trees",
-  // The invented trees of mapped woods, orchards and tree rows, apart from
-  // the mapped "trees".
-  woods: "woods",
   // Mapped street lamps and bollards;
   // benches and bins stay with "poi", so nothing is drawn twice.
   furniture: "furniture",

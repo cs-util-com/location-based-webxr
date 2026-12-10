@@ -14,9 +14,7 @@ import { enuFrameAt } from "./enu.js";
  * the DEFAULT colours, so the paths only a non-default scheme takes (colour
  * tags ignored, car roads by class rather than by surface, tables remapped)
  * were never built on a real city. This builds every fixture site in such a
- * scheme, with the ground tint on, as the OSM demo's worker builds it. (The
- * demo's Heidelberg failure that prompted it was the cosmetic trees' spread
- * overflow, which no scheme causes: see cosmetic-trees.test.ts.)
+ * scheme, with the ground tint on, as the OSM demo's worker builds it.
  */
 
 /** Every colour of a map moved to a different value, keys unchanged. */
@@ -60,7 +58,6 @@ describe("every fixture site builds in a non-default colour scheme", () => {
         {
           window: site.bbox,
           roads: true,
-          cosmeticTrees: true,
           groundTint: true,
           colours: OTHER,
         },

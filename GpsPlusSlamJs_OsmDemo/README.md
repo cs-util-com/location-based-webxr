@@ -110,6 +110,13 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
 - `ar-mode.ts` — the WebXR session lifecycle. Tested against a mocked framework
   session; a real one needs a device.
 - `perf-log.ts`, `perf-log-panel.ts` - the `?perf=1` frame readout's log and file export button (shares on a coarse-pointer device with file sharing, downloads as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json` otherwise, built on the framework's `perf-recorder` and `shareOrDownloadBlob`).
+- `worker/forest-provider.ts`, `forest-layer.ts`, `view-forests.ts`,
+  `forests-switch.ts`, `forest-perf.ts` - the forests: the worker builds each
+  zoom-16 forest tile from the mapped woods and caches it, the page asks for the
+  tiles around the camera and hands them to the library's forest renderer, the
+  World section's switch shows or frees them (`?forests=off` boots them off),
+  AR hides them, and `?perf=1` logs their cost (`forestdensity=` and
+  `forestnear=` are the two measuring knobs).
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

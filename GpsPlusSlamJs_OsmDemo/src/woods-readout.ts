@@ -9,14 +9,15 @@
  * settles at, and whether the worthwhile test fires (the mode reads
  * `resting`).
  *
- * UNTIL THE FORESTS ARE DRAWN, the rung thins the old invented woods by
- * `woodsShare`: the setting's `farDensity x share` (1, 0.5, 0.25, 0.0625),
- * so every rung still draws fewer trees.
+ * THE RUNG IS THE FOREST RENDERER'S SETTING (`forestSetting`): the ladder's
+ * rung, with the `forestnear` ring as the full forests' near radius.
  *
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
  * switches the governor off for a measurement, `treeform=trunk` draws the
- * trunk-and-crown trees, `perf=1` shows this readout. There is no app
- * control for any of them and nothing writes them back.
+ * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
+ * a hectare in a wood) and `forestnear` (the near ring, metres) run the
+ * phone sweeps without a build. There is no app control for any of them and
+ * nothing writes them back.
  *
  * PURE, like `draw-cost.ts`: the view supplies the numbers, the sentence is
  * built here, so it can be pinned without a GPU.
@@ -27,6 +28,8 @@
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
 import {
   createWoodsGovernor,
+  FOREST_FAR_M,
+  FOREST_NEAR_M,
   FOREST_RUNGS,
   forestRung,
   type ForestRung,
@@ -47,6 +50,33 @@ export interface WoodsKnobs {
   readonly treeForm: TreeForm;
   /** Whether the readout is shown. */
   readonly perf: boolean;
+  /** Trees a hectare in a wood; undefined for the tile generator's default. */
+  readonly forestDensityPerHa: number | undefined;
+  /** The full forests' near ring, metres. */
+  readonly forestNearM: number;
+}
+
+/** The `forestdensity` range the tile generator accepts: (0, 2000]. */
+const MAX_FOREST_DENSITY = 2000;
+/** The shortest `forestnear` ring; the longest is the stand-ins' far edge. */
+const MIN_FOREST_NEAR_M = 50;
+
+/**
+ * A knob's number when it is finite and inside (low, high], or [low, high]
+ * with `lowIncluded`.
+ */
+function numberIn(
+  text: string | null,
+  low: number,
+  high: number,
+  lowIncluded = false,
+): number | undefined {
+  if (text === null || text.trim() === "") return undefined;
+  const value = Number(text);
+  const aboveLow = lowIncluded ? value >= low : value > low;
+  return Number.isFinite(value) && aboveLow && value <= high
+    ? value
+    : undefined;
 }
 
 /**
@@ -64,7 +94,30 @@ export function readWoodsKnobs(
     auto: coarsePointer && params.get("woodsauto") !== "off",
     treeForm: params.get("treeform") === "trunk" ? "trunk" : "crown",
     perf: params.get("perf") === "1",
+    forestDensityPerHa: numberIn(
+      params.get("forestdensity"),
+      0,
+      MAX_FOREST_DENSITY,
+    ),
+    forestNearM:
+      numberIn(
+        params.get("forestnear"),
+        MIN_FOREST_NEAR_M,
+        FOREST_FAR_M,
+        true,
+      ) ?? FOREST_NEAR_M,
   };
+}
+
+/**
+ * What `rung` draws with a near ring of `nearM` for the full forests: rung
+ * 0 takes `nearM`, every lower rung keeps its own ring but never wider than
+ * `nearM`, so each step still shrinks or keeps the ring.
+ */
+export function forestSetting(rung: number, nearM: number): ForestRung {
+  const setting = forestRung(rung);
+  const ringM = rung === 0 ? nearM : Math.min(setting.nearM, nearM);
+  return ringM === setting.nearM ? setting : { ...setting, nearM: ringM };
 }
 
 /** The counted-frame intervals of the last `windowMs`, for a percentile. */
@@ -113,14 +166,10 @@ const ms = (value: number | undefined): string =>
 
 const percent = (share: number): string => `${Math.round(share * 100)} %`;
 
-/** The old woods' share at a rung's setting: the stand-ins' share of trees. */
-export const woodsShare = (setting: ForestRung): number =>
-  setting.farDensity * setting.share;
-
 /**
  * One line: the smoothed counted-frame time, its p95 over the last 10 s, the
- * forests' rung, the governor's mode and the rung's setting, the invented
- * trees drawn, and the last frame's draws and triangles (`describeDrawCost`,
+ * forests' rung, the governor's mode and the rung's setting, the forest
+ * trees drawn (they are invented, from the mapped woods), and the last frame's draws and triangles (`describeDrawCost`,
  * dropped while unmeasured).
  */
 export function describeWoodsReadout(readout: WoodsReadout): string {
@@ -146,10 +195,8 @@ export interface WoodsMeter {
   frame(atMs: number, chained: boolean): number | undefined;
   /** The rung now, 0 the full forests. */
   rung(): number;
-  /** What the rung draws (`forestRung`). */
+  /** What the rung draws (`forestSetting` with the meter's near ring). */
   setting(): ForestRung;
-  /** The share the old woods are drawn at now (`woodsShare`). */
-  woodsShare(): number;
   /** The readout line for the trees drawn and the last frame's cost. */
   describe(inventedTrees: number, drawCost: DrawCost | undefined): string;
   /** The governor's state now: rung, mode and smoothed interval. */
@@ -159,11 +206,13 @@ export interface WoodsMeter {
 /**
  * The meter; `recorder` (the `?perf=1` log, `perf-log.ts`) receives every
  * frame and every rung change, and is absent when the log is off, so
- * nothing is recorded then.
+ * nothing is recorded then. `nearM` is the full forests' near ring (the
+ * `forestnear` knob).
  */
 export function createWoodsMeter(
   auto: boolean,
   recorder?: PerfRecorder,
+  nearM: number = FOREST_NEAR_M,
 ): WoodsMeter {
   // The ladder is the forests': its length comes from them, so every rung
   // the governor returns has a setting.
@@ -186,7 +235,7 @@ export function createWoodsMeter(
         atMs,
         from: rung,
         to: next,
-        setting: { ...forestRung(next) },
+        setting: { ...forestSetting(next, nearM) },
         mode: state.mode,
         averageMs: state.averageMs,
       });
@@ -194,8 +243,7 @@ export function createWoodsMeter(
       return next;
     },
     rung: () => rung,
-    setting: () => forestRung(rung),
-    woodsShare: () => woodsShare(forestRung(rung)),
+    setting: () => forestSetting(rung, nearM),
     state: () => governor.state(),
     describe(inventedTrees, drawCost) {
       const state = governor.state();
@@ -203,7 +251,7 @@ export function createWoodsMeter(
         averageMs: state.averageMs,
         p95Ms: intervals.p95(),
         rung: state.rung,
-        setting: forestRung(state.rung),
+        setting: forestSetting(state.rung, nearM),
         mode: state.mode,
         inventedTrees,
         drawCost,

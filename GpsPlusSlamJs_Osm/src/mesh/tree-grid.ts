@@ -3,11 +3,10 @@
  * the spacing along a tree row, the leaf-type rules and the road and
  * building exclusions.
  *
- * ONE COPY FOR EVERY INVENTED-TREE BUILDER. `cosmetic-trees.ts` places the
- * trees of one build window and `forest-tiles.ts` the trees of one map tile;
- * both must agree on where a wood's tree stands, or a tile would draw a
- * different forest than the window it replaces. Every rule that decides a
- * position or a form lives here once, and both callers read it.
+ * ONE COPY OF THE RULES. `forest-tiles.ts` places the trees of one map tile
+ * at a time, and every tile must agree on where a wood's tree stands, or two
+ * tiles would draw a different forest along their seam. Every rule that
+ * decides a position or a form lives here once.
  *
  * THE WOOD GRID IS ANCHORED GLOBALLY, in latitude and longitude, not to any
  * frame: rows of the grid are a fixed number of degrees of latitude tall, and

@@ -1771,6 +1771,14 @@
             zebras and pedestrian areas
           </label>
           <span id="markings-status" role="status" aria-live="polite"></span>
+          <!-- THE FORESTS: trees invented in the mapped woods, orchards and tree
+               rows, generated per tile in the worker. Not a rebuild: off frees
+               the forest tiles, on asks for them again. -->
+          <label class="layer-toggle" id="forests-label">
+            <input type="checkbox" id="forests" checked />
+            forests
+          </label>
+          <span id="forests-status" role="status" aria-live="polite"></span>
           <!-- A DIAGNOSTIC outside the layer registry: it draws nothing in the
                scene. Off by default (DEC-R3-18). -->
           <label class="layer-toggle" id="perf-stats-label">

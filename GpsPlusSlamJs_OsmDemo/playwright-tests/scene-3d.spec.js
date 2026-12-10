@@ -1197,18 +1197,18 @@ async function underTheWorldSteps(page) {
     // it is the one thing that DOES look like ground from below — and since W9
     // the plates, the roads and the region slabs are on by default and lie flat
     // on the same surface, which is the same problem three more times over.
-    // THE WOODS TOO (objects M2a): their invented trees stand on the ground
-    // and are not what this step asks about; with them on, the rotation's
-    // settle poll never saw two equal frames and the step timed out, while
-    // the same test passed on the commit before the woods layer existed.
-    // The street furniture stands on the ground the same way.
+    // THE FORESTS TOO: their invented trees stand on the ground and are not
+    // what this step asks about; with them on, the rotation's settle poll
+    // never saw two equal frames and the step timed out. The suite boots
+    // them off (`forests=off`), held here so a boot that changed it fails
+    // loudly. The street furniture stands on the ground the same way.
+    await expect(page.locator("#forests")).not.toBeChecked();
     for (const layer of [
       "cells",
       "plates",
       "roads",
       "areas",
       "poi",
-      "woods",
       "furniture",
     ]) {
       const box = page.locator(`#layer-${layer}`);
@@ -1300,8 +1300,8 @@ async function underTheWorldSteps(page) {
     // there between two boots. Proven to go red with the hide step removed.
     await setting(page, "#layer-buildings", (c) => c.uncheck());
     await setting(page, "#layer-trees", (c) => c.uncheck());
-    // The cosmetic woods (objects M2a) are trees too, and the fixture maps a wood.
-    await setting(page, "#layer-woods", (c) => c.uncheck());
+    // The forests are trees too, and the fixture maps a wood: off at boot.
+    await expect(page.locator("#forests")).not.toBeChecked();
     // The street furniture stands up from the ground too.
     await setting(page, "#layer-furniture", (c) => c.uncheck());
     const geometryEdges = (count) => count - skyOnly.count;
@@ -1332,8 +1332,11 @@ async function openSkyOnlyPage(page) {
     // `ao=off` for the same reason as the boot of the test that calls this:
     // the AO's second pass makes every software-rendered frame slower, so
     // the damping tail in `rotateUnder` outlasts its settle wait. And
-    // `damping=off` as there, so both pages reach the same pose.
-    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off`);
+    // `damping=off` as there, so both pages reach the same pose. And
+    // `forests=off` by hand: this page is not the suite's `page`, so its
+    // navigation does not get the suite's default, and the trees would be
+    // geometry the sky baseline must not hold.
+    await sky.goto(`${AT_FIXTURE}&ao=off&damping=off&forests=off`);
     await waitForRefresh(sky);
     await setting(sky, "#ground-mode", (c) => c.selectOption("none"));
     for (const layer of [
@@ -1344,7 +1347,6 @@ async function openSkyOnlyPage(page) {
       "poi",
       "buildings",
       "trees",
-      "woods",
       "furniture",
     ]) {
       const box = sky.locator(`#layer-${layer}`);
@@ -1921,7 +1923,7 @@ test.describe("the time of day", () => {
    * fixing the backdrop or re-judging the decision that made it so (the
    * natural-light EV in `atmosphere-rig.ts` is exactly that, measured). The
    * one re-judgement so far changed the SCENE, not the bound: wooded scenes
-   * relax the rule, so the check runs with the cosmetic woods off and the
+   * relax the rule, so the check runs with the forests off and the
    * bound stays 5 (see `expectHeatRampLoudest`).
    *
    * **AND THE CITY MUST STAY VISIBLE, because the margin alone rewards
@@ -2100,7 +2102,6 @@ test.describe("the time of day", () => {
           tier,
         );
         // The scene `expectHeatRampLoudest` measures the lit surfaces in.
-        await setting(page, "#layer-woods", (c) => c.uncheck());
         await setting(page, "#layer-tint", (c) => c.uncheck());
         await page.locator("#layer-cells").uncheck();
         for (const [
@@ -2163,12 +2164,12 @@ async function expectHeatRampLoudest(
   minBuildingLuma = null,
 ) {
   const DEFAULT_MODE = "cpu-slope";
-  // THE SCENE THIS RULE IS ABOUT HAS NO COSMETIC WOODS. Wooded scenes relax
-  // the heat-ramp loudness rule: where a wood is mapped, the invented crowns
-  // may outshine the heat grid. The fixture maps a wood, so the check runs with
-  // the `woods` layer off; the bound itself is unchanged. The woods stay on by
-  // default, so they are switched back on before returning.
-  await setting(page, "#layer-woods", (c) => c.uncheck());
+  // THE SCENE THIS RULE IS ABOUT HAS NO FORESTS. Wooded scenes relax the
+  // heat-ramp loudness rule: where a wood is mapped, the invented crowns may
+  // outshine the heat grid. The fixture maps a wood, so the check runs with
+  // the forests off (the suite's `forests=off` boot, held here); the bound
+  // itself is unchanged.
+  await expect(page.locator("#forests")).not.toBeChecked();
   // THE LAND-USE TINT OFF TOO: `litSurfaceLuma` counts warm low-chroma
   // pixels, and O2's commercial, park, farmland and sand colours pass that
   // filter while today's ground fails it, so with the tint on this gate would
@@ -2203,7 +2204,6 @@ async function expectHeatRampLoudest(
       minBuildingLuma,
     );
   }
-  await setting(page, "#layer-woods", (c) => c.check());
   await setting(page, "#layer-tint", (c) => c.check());
 }
 
@@ -2798,11 +2798,12 @@ test.describe("the light dialog", () => {
       await page.locator("#light-gainMax").press("Escape");
       await expect(dialog).toBeHidden();
       await page.locator("#layer-cells").uncheck();
-      // WOODS OFF, as in the DEC-R4-5 check above (r1158): the fixture maps a
-      // wood, and its crowns stand in front of the lit facades. With them on
-      // the readout read 24.9 at this view against 65.3 without them, so the
-      // levers would be judged on the trees rather than on the lit city.
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      // FORESTS OFF, as in the heat-ramp check above: the fixture maps a
+      // wood, and its crowns stand in front of the lit facades. With the old
+      // invented woods on, the readout read 24.9 at this view against 65.3
+      // without them, so the levers would be judged on the trees rather than
+      // on the lit city. The suite boots them off; held here.
+      await expect(page.locator("#forests")).not.toBeChecked();
       // And the land-use tint off, for the reason `expectHeatRampLoudest`
       // gives: the readout counts warm low-chroma pixels, which O2's ground
       // colours are, and the levers are about the lit city.
@@ -2833,8 +2834,9 @@ test.describe("the light dialog", () => {
       const tuned = await readoutLuma(page);
       await page.reload();
       await waitForRefresh(page);
-      // The same view as before the reload: the woods and the tint boot on.
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      // The same view as before the reload: the tint boots on, and the
+      // forests stay off (the reload keeps `forests=off`).
+      await expect(page.locator("#forests")).not.toBeChecked();
       await setting(page, "#layer-tint", (c) => c.uncheck());
       await settledChroma(page);
       await setting(page, "#light-open", (c) => c.click());
@@ -2853,22 +2855,32 @@ test.describe("the light dialog", () => {
 });
 
 /*
- * The ambient occlusion's bounds at the June-noon boot view, drawn with the
- * demo's display exponent 1 (measured 2026-11-13, SwiftShader, 639 x 720):
- * 19.4 % of the pixels darkened by 3 or more (largest drop 81 levels), the
- * frame's mean luma 35.18 against 37.07 without it (0.949), the lit surfaces
- * 24.5 against 26.0 (0.942). With the framework's default exponent 1 / 2.2
- * the same frame measured 12.9 % (largest drop 55), 0.975 and 0.973.
+ * The ambient occlusion's bounds, measured at its own view: the June noon
+ * booted on the fixture's building cluster (`AO_VIEW`, its middle) and
+ * zoomed in by one wheel turn of -1200, so walls, wall feet and the street
+ * between the houses fill most of the frame. Drawn with the demo's display
+ * exponent 1 (SwiftShader, 639 x 720, the forests off as the suite boots
+ * them): 9.92 % of the pixels darkened by 3 or more (45632 of 460080),
+ * largest drop 71 levels, the frame's mean luma 45.13 against 45.98 without
+ * it (0.982), the lit surfaces 59.3 against 60.5 (0.980).
  *
- * AO_DARKENED_SHARE_MIN says it does something: about a tenth of the measured
- * share, so only an AO that stopped drawing (or lost most of its radius)
- * fails it. The two ratios say it does not darken too much: 0.9 leaves the
- * measured values a margin of about 0.05, so an AO about twice as strong
- * fails, and any bound above 0.94 would fail the shipped look itself.
+ * WHY NOT THE BOOT VIEW: it is mostly open park, and since the old invented
+ * woods left it the AO darkened only 1.16 % of it (frame 0.998, lit 0.978),
+ * too little for a bound between "it draws" and "it draws too much".
+ *
+ * AO_DARKENED_SHARE_MIN says it does something: about a tenth of the
+ * measured share, so only an AO that stopped drawing (or lost most of its
+ * radius) fails it. The two ratios and the largest drop say it does not
+ * darken too much: each bound sits at about one and a half times the
+ * measured darkening (frame 1.8 % -> 2.8 %, lit 2.0 % -> 3.0 %, drop 71 ->
+ * 105), so an AO about twice as strong fails all three. Measured with
+ * the blend's darkening doubled: frame 0.963, lit 0.959, drop 130.
  */
-const AO_DARKENED_SHARE_MIN = 0.02;
-const AO_FRAME_LUMA_RATIO_MIN = 0.9;
-const AO_LIT_LUMA_RATIO_MIN = 0.9;
+const AO_VIEW = { lat: 50.9233, lng: 6.943, wheel: -1200 };
+const AO_DARKENED_SHARE_MIN = 0.01;
+const AO_FRAME_LUMA_RATIO_MIN = 0.972;
+const AO_LIT_LUMA_RATIO_MIN = 0.97;
+const AO_MAX_DROP_MAX = 105;
 
 test.describe("the ambient occlusion", () => {
   const JUNE_NOON = `/?lat=${50.9231}&lng=${6.9445}&date=2026-06-21&time=12:00`;
@@ -2922,6 +2934,39 @@ test.describe("the ambient occlusion", () => {
       [onKey, offKey],
     );
 
+  /**
+   * Boots the June noon on the building cluster and zooms in (`AO_VIEW`),
+   * then waits until the picture stands still. A wheel, never a click: a
+   * click on the canvas picks.
+   */
+  const bootAoView = async (page) => {
+    await stubNetwork(page);
+    await page.goto(
+      `/?lat=${AO_VIEW.lat}&lng=${AO_VIEW.lng}&date=2026-06-21&time=12:00`,
+    );
+    await waitForRefresh(page);
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    await expectNoPanelOpen(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, AO_VIEW.wheel);
+    let previous = "";
+    await expect
+      .poll(
+        async () => {
+          const now = await page.evaluate(() => {
+            const el = document.querySelector("#scene canvas");
+            return el instanceof HTMLCanvasElement ? el.toDataURL() : "";
+          });
+          const stable = now === previous;
+          previous = now;
+          return stable;
+        },
+        { timeout: 30000, intervals: [500] },
+      )
+      .toBe(true);
+    await waitForRefresh(page);
+  };
   /** Boots the June noon with the network stubbed, and waits for the scene. */
   const bootJuneNoon = async (page, extra = "") => {
     await stubNetwork(page);
@@ -2933,7 +2978,7 @@ test.describe("the ambient occlusion", () => {
    * returns the dialog's lit-surface reading taken with the box set.
    *
    * NO POINTER EVENTS: the frames compared must come from a scene nothing
-   * has touched. Only the canvas picks now (`pick-gesture.ts`), but the
+   * touches between them (the view is set before, by `bootAoView`). Only the canvas picks now (`pick-gesture.ts`), but the
    * keyboard keeps these steps independent of that guard. The l key opens
    * the dialog, Escape closes it, and the box is changed as its change event.
    */
@@ -2975,7 +3020,7 @@ test.describe("the ambient occlusion", () => {
   test("at the June noon the AO is on by default, only darkens, is bounded and switches off exactly", async ({
     page,
   }) => {
-    await bootJuneNoon(page);
+    await bootAoView(page);
     await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "on");
     /** Sets the box and stores the settled frame under `key`. */
     const frameWith = async (on, key) => {
@@ -3002,6 +3047,7 @@ test.describe("the ambient occlusion", () => {
     expect(r.darkened / r.n).toBeGreaterThan(AO_DARKENED_SHARE_MIN);
     expect(r.meanOn / r.meanOff).toBeGreaterThan(AO_FRAME_LUMA_RATIO_MIN);
     expect(litOn / litOff).toBeGreaterThan(AO_LIT_LUMA_RATIO_MIN);
+    expect(r.maxDrop, "the largest drop").toBeLessThan(AO_MAX_DROP_MAX);
   });
 
   // WHY THIS TEST MATTERS: the AO's normal/depth pass does not run the GPU
@@ -3085,7 +3131,7 @@ test.describe("the ambient occlusion", () => {
       const tint = page.locator("#layer-tint");
       await expect(tint).toBeChecked();
       await page.locator("#layer-cells").uncheck();
-      await setting(page, "#layer-woods", (c) => c.uncheck());
+      await expect(page.locator("#forests")).not.toBeChecked();
 
       await setting(page, "#layer-tint", (c) => c.uncheck());
       await stashStableFrame(page);
@@ -3182,13 +3228,13 @@ test.describe("the ambient occlusion", () => {
 
 test.describe("the woods governor's frame readout (?perf=1)", () => {
   // WHY THIS TEST MATTERS: the readout is what the owner reads on his phone
-  // to learn whether the woods cost frames, so it must appear for `perf=1`,
+  // to learn whether the forests cost frames, so it must appear for `perf=1`,
   // must show a measured frame time once frames are CHAINED (a drag's
   // damping), and must never appear without the knob: the default picture
   // and every pixel assertion stay as they were. On a desktop pointer the
   // governor is off, so the forests stay at rung 0. The "never without the
   // knob" half is asserted on the city-look test's boot, which has no knob.
-  test("perf=1 shows the frame time after a drag, with the woods full on a desktop", async ({
+  test("perf=1 shows the frame time after a drag, with the forests at rung 0 on a desktop", async ({
     page,
   }) => {
     await stubNetwork(page);
@@ -3252,6 +3298,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     for (const heading of [
       "== Summary ==",
       "== Readout ==",
+      "== forests ==",
       "== Bursts ==",
       "== Sun steps ==",
       "== Device ==",
@@ -3260,13 +3307,18 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     ]) {
       expect(report).toContain(heading);
     }
-    expect(report).toContain("query woodsauto=(unset) treeform=(unset) perf=1");
+    expect(report).toContain(
+      "query woodsauto=(unset) treeform=(unset) perf=1 forestdensity=(unset) forestnear=(unset)",
+    );
     expect(report).not.toContain("50.9231");
     expect(report).not.toContain("6.9445");
     const json = JSON.parse(
       report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
     );
     expect(json.format).toBe("osmdemo-perf-log/3");
+    // The suite boots the forests off: the block says so, with no tiles.
+    expect(json.sections.forests.on).toBe(false);
+    expect(json.sections.forests.state).toBe("off");
     expect(json.now.mode).toBe("off");
     expect(json.device.devicePixelRatio).toBeGreaterThan(0);
     // Each burst carries what its first frame drew, read from the renderer.

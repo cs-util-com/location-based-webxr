@@ -88,7 +88,6 @@ export interface CityWorkerOsm {
       withinM: number;
       roads: boolean;
       window: never;
-      cosmeticTrees: boolean;
       furniture: readonly never[];
       inventedRoofs: boolean;
     },
@@ -282,10 +281,8 @@ export function createCityWorkerCore(deps: CityWorkerDeps): CityWorkerCore {
           {
             withinM: osm.TERRAIN_EXTENT_M,
             roads: true,
-            // The fetched data's box. The cosmetic woods stay off here: the
-            // globe does not draw them, so nothing is built that is not drawn.
+            // The fetched data's box.
             window: data.window as never,
-            cosmeticTrees: false,
             // No street furniture: the globe draws none yet, and the
             // library default builds all four kinds.
             furniture: [],

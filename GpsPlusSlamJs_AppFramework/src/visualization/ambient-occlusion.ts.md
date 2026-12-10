@@ -41,10 +41,13 @@ sky stay exactly where three puts them.
 - `aoNoiseTexture(seed?)`: three's denoise noise (four simplex channels over
   a 64 x 64 repeating RGBA8 `DataTexture`) built from the seeded generator,
   so the AO looks the same on every load. `Math.random` is never used.
-- `hiddenFromAoNormals(object)`: `true` for sprites, lines (`Line2`
+- `hiddenFromAoNormals(object)`: `true` for an object that asks to be
+  left out (`userData.aoNormals === false`; a group so flagged takes its
+  children with it: geometry placed by its own vertex shader, which the
+  pass's override material does not run), for sprites, lines (`Line2`
   included) and points, and for a mesh none of whose materials is visible,
-  opaque and depth-writing. A group, or anything else not drawn itself, is
-  never left out.
+  opaque and depth-writing. Any other group, or anything else not drawn
+  itself, is never left out.
 - `aoBlendFactor(ao, intensity, viewDepthM, fadeStartM, fadeEndM)`: the
   linear factor the blend applies, `1 + (ao - 1) * intensity * keep` with
   `keep = 1 - smoothstep(fadeStart, fadeEnd, viewDepth)` (the package's shared

@@ -23,10 +23,12 @@ import {
   selectEffectiveShadowTier,
   colourSchemeChanged,
   createDemoStore,
+  forestsChanged,
   inventedRoofsChanged,
   markingsChanged,
   selectAmbientOcclusion,
   selectColourScheme,
+  selectForests,
   selectInventedRoofs,
   selectMarkings,
   selectLookWeights,
@@ -425,6 +427,32 @@ describe("the zebras and pedestrian areas switch", () => {
     plain.store.dispatch(markingsChanged(false));
     expect(selectMarkings(plain.store.getState())).toBe(false);
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
+  });
+});
+
+describe("the forests switch", () => {
+  it("starts on, or off from the link, and takes only booleans", () => {
+    // Why this test matters: the forests are on by default and a link can
+    // boot them off (?forests=off) for a comparison; a non-boolean payload
+    // must not flip the switch, and the switch is its own field, so
+    // toggling it leaves the build choices alone (no city rebuild).
+    const plain = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+    });
+    expect(selectForests(plain.store.getState())).toBe(true);
+    const linked = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+      forests: false,
+    });
+    expect(selectForests(linked.store.getState())).toBe(false);
+    plain.store.dispatch({ type: "forests/changed", payload: "off" });
+    expect(selectForests(plain.store.getState())).toBe(true);
+    plain.store.dispatch(forestsChanged(false));
+    expect(selectForests(plain.store.getState())).toBe(false);
+    expect(selectInventedRoofs(plain.store.getState())).toBe(true);
+    expect(selectMarkings(plain.store.getState())).toBe(true);
   });
 });
 

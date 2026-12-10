@@ -69,10 +69,8 @@ filed follow-up.
 - No city stands on invented heights: `buildCity` runs only on the
   library's deliveries, within `TERRAIN_EXTENT_M`.
 - The build window is the delivery's `window` (the loaded tiles' box), and
-  `cosmeticTrees: false`: the globe draws no cosmetic woods, so the worker
-  builds none. Likewise `furniture: []`: the library default builds all four
-  street furniture kinds, and the globe draws none yet (pinned in the test next
-  to `cosmeticTrees: false`). And `inventedRoofs: false`: with the tiles cached
+  `furniture: []`: the library default builds all four street furniture
+  kinds, and the globe draws none yet (pinned in the test). And `inventedRoofs: false`: with the tiles cached
   (a revisit, the Tour Editor's normal case) the build is the delivery, and
   invented roofs multiply it by about 1.9 to 4.5 (Heidelberg and Meggen, the
   central half and the whole of the data box; the library bench

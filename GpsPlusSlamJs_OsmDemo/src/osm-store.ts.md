@@ -107,6 +107,13 @@ deviceClass)`: the tier in effect through the framework's
   (default `true`; `false` for `?markings=off`). `markingsChanged(on)` is its
   action (a non-boolean payload is ignored), `selectMarkings` its selector;
   both choices share one reducer factory.
+- `DemoRootState.forests` - whether the forests are drawn (the World
+  section's switch, `forests-switch.ts`). Starts at
+  `CreateDemoStoreOptions.forests` (default `true`; `false` for
+  `?forests=off`). `forestsChanged(on)` is its action (a non-boolean payload
+  is ignored, the same reducer factory), `selectForests` its selector. Not a
+  build choice: the forest tiles come from their own worker calls, so the
+  switch shows or frees them without rebuilding the city.
 - `selectInventedRoofs(state)`.
 
 ## The time-of-day blend

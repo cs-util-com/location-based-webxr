@@ -25,9 +25,9 @@ import { enuFrameAt } from "./enu.js";
  * roofs themselves are held by `site-invented-roofs.test.ts`.
  *
  * The options mirror the Globe's call (`globe-city-worker-core.ts`: roads on)
- * with the cosmetic trees ON (the Globe has them off today; on here so their
- * colours are held too) and no `withinM` (everything kept, the widest
- * coverage), under both palettes.
+ * and no `withinM` (everything kept, the widest coverage), under both
+ * palettes. The trees digest holds the mapped trees only: the invented ones
+ * moved to the forest tiles, whose colours `forest-tiles.test.ts` holds.
  */
 
 /** sha256 of the parts of a city that carry colour, hex, first 16 chars. */
@@ -45,7 +45,7 @@ function digestChunks(chunks: readonly MeshChunk[]): string {
 
 function digestTrees(city: City): string {
   const hash = createHash("sha256");
-  for (const t of [...city.trees, ...city.cosmeticTrees]) {
+  for (const t of city.trees) {
     hash.update(`${t.feature}:${t.colour};`);
   }
   return hash.digest("hex").slice(0, 16);
@@ -84,30 +84,35 @@ const SITES = [
 
 type Palette = NonNullable<CityOptions["palette"]>;
 
-/** Recorded at 7f1d01edd (before colour schemes). Never re-pin to go green. */
+/**
+ * Recorded at 7f1d01edd (before colour schemes). The trees digests were
+ * recorded again when the invented trees left the city build: they now hold
+ * the mapped trees only, which that move did not touch. Never re-pin to go
+ * green.
+ */
 const GOLDEN: Record<(typeof SITES)[number], Record<Palette, Digests>> = {
   "heidelberg-altstadt": {
     seeded: {
       buildings: "f1e8af72a308c899",
       roads: "0104b1c0ab0e4b3d",
-      trees: "3a55bb83aea3509b",
+      trees: "93f3ae6fa1531927",
     },
     class: {
       buildings: "5e9bcf6e4edb46a0",
       roads: "0104b1c0ab0e4b3d",
-      trees: "3a55bb83aea3509b",
+      trees: "93f3ae6fa1531927",
     },
   },
   "lucerne-meggen": {
     seeded: {
       buildings: "a286747d2a1d164e",
       roads: "07201ae995744723",
-      trees: "820d30e0afe60964",
+      trees: "3473b1fde39e367f",
     },
     class: {
       buildings: "278d36f3e79e20cd",
       roads: "07201ae995744723",
-      trees: "820d30e0afe60964",
+      trees: "3473b1fde39e367f",
     },
   },
   "nyc-park-slope": {
@@ -138,12 +143,12 @@ const GOLDEN: Record<(typeof SITES)[number], Record<Palette, Digests>> = {
     seeded: {
       buildings: "cdb49d71cf51f5f7",
       roads: "ab572d65ed7dcafe",
-      trees: "5dc2a86e8f20bc45",
+      trees: "e2f0094d5501901a",
     },
     class: {
       buildings: "309aeab739d0e06a",
       roads: "ab572d65ed7dcafe",
-      trees: "5dc2a86e8f20bc45",
+      trees: "e2f0094d5501901a",
     },
   },
   "cologne-cathedral": {
@@ -244,7 +249,6 @@ describe("city colours without a scheme are byte-identical to before schemes", (
           // Off reproduces the roads before zebras and pedestrian areas:
           // what this identity guards changed deliberately with them.
           roads: { markings: false },
-          cosmeticTrees: true,
           inventedRoofs: false,
           palette,
         });
@@ -257,7 +261,6 @@ describe("city colours without a scheme are byte-identical to before schemes", (
           // Off reproduces the roads before zebras and pedestrian areas:
           // what this identity guards changed deliberately with them.
           roads: { markings: false },
-          cosmeticTrees: true,
           inventedRoofs: false,
           palette,
           colours: DEFAULT_CITY_COLOUR_SCHEME,
@@ -279,7 +282,6 @@ describe("city colours without a scheme are byte-identical to before schemes", (
       {
         window: site.bbox,
         roads: { markings: false },
-        cosmeticTrees: true,
         inventedRoofs: false,
         palette: "seeded",
         colours: {

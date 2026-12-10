@@ -158,15 +158,14 @@ was drawn. Nothing in the picture says which half is stale.
 current, but a layer may never be _stale_. Absence is visible and self-reporting;
 staleness is invisible and self-consistent.
 
-## `woods` (objects M2a, 2026-11-08)
+## No `woods` layer
 
-- The cosmetic woods, orchards and tree rows (invented positions, crowns only),
-  listed after `trees` and so ON by default (owner decision). Off in AR, which
-  `BuildingView` enforces rather than this registry.
+- The invented trees of woods, orchards and tree rows are the forests, with
+  their own switch (`forests-switch.ts`), not a layer of this registry.
 
 ## `furniture` (objects M5, 2026-11-11)
 
-- Mapped street lamps and bollards, listed after `woods` and so ON by default.
+- Mapped street lamps and bollards, listed after `trees` and so ON by default.
   Off in AR, which `BuildingView` enforces.
   `?furniture=off` boots it off (`main.ts`, through
   `CreateDemoStoreOptions.initialLayers`).

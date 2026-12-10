@@ -117,7 +117,7 @@ describe("buildCity with and without the tint (fixture bbox)", () => {
           buildCity(
             c.features,
             { frame: c.frame },
-            { window: c.window, roads: true, cosmeticTrees: true, groundTint },
+            { window: c.window, roads: true, groundTint },
           );
         }).run({ iterations: 5, warmupIterations: 1 });
       });

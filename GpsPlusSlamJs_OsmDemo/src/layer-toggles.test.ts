@@ -146,7 +146,6 @@ describe("the side-effect note on a layer that does more than its name says", ()
     for (const layer of [
       "buildings",
       "trees",
-      "woods",
       "furniture",
       "roads",
       "poi",
@@ -382,7 +381,6 @@ describe("where an extra control lands inside its group", () => {
       "layer-group-label",
       "layer-buildings",
       "layer-trees",
-      "layer-woods",
       "layer-plates",
       "layer-tint",
       "layer-roads",

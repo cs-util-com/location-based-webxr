@@ -254,11 +254,11 @@ differential rather than argued about. Its only consumer is
   an orchard, 2 tree rows, 126 mapped trees), the scene of the O1 quiet-greens
   lab the owner chose.
 - **Not in `CORPUS_SITES`**: the place table feeds the demo's location picker
-  and every corpus-wide test; this file serves the cosmetic-trees tests only,
+  and every corpus-wide test; this file serves the forest-tile tests only,
   loaded by `loadSite` directly.
 - **Its two forest relations (112835, 67504) reach far outside the box**, which
-  is what the build window test needs: their invented trees must stay inside
-  the capture's `bbox`.
+  is what the forest-tile tests need: their invented trees must stay inside
+  the tiles that own them.
 
 ## `sites/lucerne-meggen.json` and `sites/nyc-park-slope.json` - the road scenes, not corpus sites
 

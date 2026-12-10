@@ -696,15 +696,17 @@ field ask that raised the default was literally about zooming further out.
   is visible and immediate (zoom back in, or turn the dial up), whereas a
   silently truncated share link is neither.
 
-## `setArShellMaterial()` also hides the cosmetic woods (objects M2a)
+## `setArShellMaterial()` also pauses the forests
 
-- Owner decision: the woods layer's invented trees are off in AR, where they
+- The forests' invented trees are off in AR, where they
   would stand in the real street. `setArShellMaterial(material)` calls
-  `showCosmetic(this.group, material === undefined)`, so the switch rides the
-  held shell material, which `render()` re-applies after every rebuild: a
-  refetch during AR cannot bring them back, and leaving AR shows them again.
+  `this.forests?.setAr(material !== undefined)` (`view-forests.ts`: hidden,
+  and the forest layer paused, its tiles kept), so the pause rides the held
+  shell material, which `render()` re-applies after every rebuild: a refetch
+  during AR cannot bring them back, and leaving AR shows them again.
 - Pinned by `building-view-content.test.ts` (a source-text test, as the view
-  cannot be built in vitest) and `mesh-layers.test.ts` ("showCosmetic").
+  cannot be built in vitest) and `view-forests.test.ts` ("pauses the layer
+  in AR").
 - The street furniture is held the same way: `showFurniture(this.group, material === undefined)`, under its own
   `cityLayer` flag because the items are mapped. Hidden, its instanced meshes
   are not rendered, so their 80 m cut does not repack in AR.
@@ -733,10 +735,11 @@ field ask that raised the default was literally about zooming further out.
 ## The woods governor and the `?perf=1` readout (city objects M2b)
 
 - **Options:** `woodsAuto` (absent: off) lets the library's woods governor
-  step the forests down its rung ladder (`forestRung`); until the forests
-  are drawn, the rung thins the invented woods to its setting's
-  `farDensity x share` (1, 0.5, 0.25, 0.0625, `woods-readout.ts`
-  `woodsShare`); `perfReadout` (absent: hidden) mounts the frame
+  step the forests down its rung ladder (`forestRung`, through
+  `woods-readout.ts` `forestSetting`, which caps the rings at `forestNearM`);
+  `forestNearM` (the `forestnear` knob, default `FOREST_NEAR_M`) and
+  `forestDensityPerHa` (the `forestdensity` knob, absent: the library's
+  default) are the forests' near ring and density; `perfReadout` (absent: hidden) mounts the frame
   readout, a `data-testid="perf-readout"` line over the pane's top-left
   corner, removed by `dispose()`. It and the `?stats` panel start just below
   the command bar (`--hud-bar-h`), because the bar covers the pane's top strip. `main.ts` reads both from the link
@@ -750,14 +753,21 @@ field ask that raised the default was literally about zooming further out.
   damping through the controls' `change`, a walk), and only such a frame's
   interval is measured. The first frame of a burst follows an idle pause and
   measures nothing; without this every phone would read its pauses as slow
-  frames and lose its woods.
+  frames and thin its forests.
 - **Order in the frame:** the governor is fed BEFORE the render, and a rung
-  it just moved is applied then (`applyWoodsShare` on the group, at the
-  rung's woods share), so the frame that crossed the line already draws
-  fewer trees; an unchanged rung is never re-applied. `render()` re-applies
-  the current rung's share to every rebuild,
-  so a refetch on a slow phone keeps its thinned woods. The readout is
-  written AFTER the render, with this frame's draws and triangles.
+  it just moved is handed to the forest renderer then (`setRung`), so the
+  frame that crossed the line already draws fewer trees; an unchanged rung
+  is never re-applied. The forests live outside the rebuilt city group, so a
+  refetch keeps the rung. The readout is written AFTER the render, with this
+  frame's draws and triangles.
+- **The forests** (`view-forests.ts`): `attachForests(frame, farM)` creates
+  them under the content root once the scene anchor exists and returns the
+  drawer the page's forest layer (`forest-layer.ts`) drives;
+  `bindForestLayer(layer, enabled)` hands the view the layer (AR pause, perf
+  block) and the switch; `drawFrame` hands the renderer the eye each frame;
+  `forestTreesDrawn()` is the cached count the readout, the perf log and the
+  status line show; `repaint()` asks for one frame when a tile lands;
+  `dispose()` frees them.
 - **Desktop:** auto is off, so the rung stays 0; the readout still shows the
   measured frame time and p95.
 - **The perf log** (`perf-log.ts`, `perf-log-panel.ts`): with `perfReadout`
@@ -769,8 +779,9 @@ field ask that raised the default was literally about zooming further out.
   coarse-pointer device with file sharing, "Download perf log" otherwise)
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
-  `auto`), the readout line, the last draw cost, the invented trees, the
-  device (canvas, WebGL context) and the three query knobs, and hands it off
+  `auto`), the readout line, the last draw cost, the forest trees drawn
+  (`inventedTrees`), the device (canvas, WebGL context), the five query
+  knobs and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,
@@ -782,8 +793,9 @@ Open the branch preview's OsmDemo at the place, with `&perf=1` added, drag
 and orbit for some seconds, then read the line: `frame` (smoothed
 counted-frame ms), `p95` (last 10 s), `forests rung N (mode)` with the rung's
 setting (near radius, stand-in density, share), the invented trees drawn,
-draws and triangles. Repeat with `&woodsauto=off` for the full woods,
-and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
+draws and triangles. Repeat with `&woodsauto=off` for the full forests,
+with `&forestdensity=` and `&forestnear=` to try another density or near
+ring, and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
 3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes
 (it says how many older ones were dropped, and whether it is still whole

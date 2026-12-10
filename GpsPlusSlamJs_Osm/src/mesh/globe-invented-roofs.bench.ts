@@ -20,7 +20,7 @@ import { enuFrameAt, type EnuFrame } from "./enu.js";
  * behind the network; a revisit (the Tour Editor's normal case) does not.
  *
  * The options are the globe worker's (`globe-city-worker-core.ts`):
- * `withinM` the terrain extent, roads on, no cosmetic woods, no furniture.
+ * `withinM` the terrain extent, roads on, no furniture.
  * TWO STAGED SIZES per site: the central half and the whole of the data's
  * 2-98 percentile box, as the globe's first rings and its full delivery.
  * Two sites: Heidelberg (dense old town) and Meggen (a suburb of detached
@@ -153,7 +153,6 @@ function deliver(c: Case, inventedRoofs: boolean): void {
       withinM: TERRAIN_EXTENT_M,
       roads: true,
       window: c.window,
-      cosmeticTrees: false,
       furniture: [],
       inventedRoofs,
     },

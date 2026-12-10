@@ -150,14 +150,31 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   synchronous, enumerated because an unenumerated step in this handler is
   exactly what the residual exists to catch.
 
-## The build window and the cosmetic woods (objects M2a, 2026-11-08)
+## The build window and the forest tiles
 
-- `buildCity` takes a required `window`: `fetchedWindow(loadedTiles,
-plateClip)`, the loaded tiles' boxes cut to the drawn ground. With no
-  loaded tile inside the plate the window falls back to the plate clip and the
-  cosmetic trees are switched off, so nothing is invented on unfetched ground.
-- The mesh carries `cosmeticTrees` (`City.cosmeticTrees`) to the page, for the
-  `woods` layer.
+- `buildCity` takes a required `window`:
+  `fetchedWindow(loadedTiles, plateClip)`, the loaded tiles' boxes cut to the
+  drawn ground, falling back to the plate clip when no loaded tile reaches
+  the plate. It invents no trees: the forests are tiles of their own.
+- `forestTile` requests go to `forest-provider.ts`. The worker supplies:
+  - the merged features, re-indexed when `loadedTileCount` changes;
+  - a loaded fetch cell's generation, a constant 1 (cells are only added);
+  - the heights (`forest-ground.ts`): the held grid sampled by lat/lng in
+    `terrainFrameOrigin`, the frame origin it was sampled in, with a stamp
+    that moves when that grid is replaced (not `terrainStamp`, which moves
+    earlier, when the DEM cache improves), so a new grid re-heights cached
+    tiles;
+  - the window: the same `fetchedWindow`, recorded after each `update`;
+  - the busy flag (`forest-hold.ts`): a count of running `update` and
+    `terrain` handlers, kept in the message listener; when it returns to
+    zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
+    idles in the DEM race (up to its 30 s deadline) and then describes the
+    held field in one synchronous turn.
+- The provider starts at the library's default density; an `init` carrying
+  `forestDensityPerHa` (the page's `forestdensity` knob) replaces it with
+  one at that density before any tile is asked.
+- Each tile is one macrotask through a `MessageChannel`, not `setTimeout`,
+  whose nested-timer clamp would add about 4 ms a tile.
 
 ## Street furniture (objects M5, 2026-11-11)
 

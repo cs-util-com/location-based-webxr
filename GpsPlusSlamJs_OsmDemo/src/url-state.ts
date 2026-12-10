@@ -38,7 +38,8 @@
  * back, so DEC-R12-5 holds and the writers below do not grow. `roofs=off`
  * boots with the invented roofs switched off, `markings=off` without the
  * zebras and pedestrian areas, `furniture=off` with the street furniture
- * layer off (all read in `main.ts`). `ao=off` boots with the ambient
+ * layer off (all read in `main.ts`), `forests=off` with the forests switched
+ * off (`forestsAtBoot`). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
@@ -446,4 +447,13 @@ export function staticTilesEnabled(search: string): boolean {
  */
 export function cameraDampingEnabled(search: string): boolean {
   return new URLSearchParams(search).get("damping") !== "off";
+}
+
+/**
+ * Whether the forests boot on: true unless the query carries `forests=off`.
+ * A read-only boot override (see the header): the switch changes the
+ * choice, never the link, so a reload boots on unless the link says off.
+ */
+export function forestsAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("forests") !== "off";
 }

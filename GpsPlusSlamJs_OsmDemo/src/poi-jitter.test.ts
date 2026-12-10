@@ -24,7 +24,6 @@ import type { TransferableMesh } from "./worker/protocol.js";
 const NO_LAYERS = {
   buildings: false,
   trees: false,
-  woods: false,
   furniture: false,
   plates: false,
   roads: false,

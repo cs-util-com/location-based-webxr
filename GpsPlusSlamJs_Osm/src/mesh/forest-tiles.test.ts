@@ -12,6 +12,7 @@ import {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
+  forestTileOutsideWindow,
   forestTileTransform,
   forestTilesAround,
   forestTreeLatLng,
@@ -19,9 +20,9 @@ import {
   type ForestTile,
   type ForestTileInput,
   type ForestTileOptions,
+  ORCHARD_HEIGHT_M,
 } from "./forest-tiles.js";
 import { FOREST_TREE_WORDS, decodeForestTree } from "./forest-tile-pack.js";
-import { ORCHARD_HEIGHT_M } from "./cosmetic-trees.js";
 
 /**
  * WHY THESE TESTS MATTER. Forest tiles replace the window-wide woods with
@@ -360,6 +361,33 @@ describe("woods", () => {
       Math.abs(p.x) < 40 && Math.abs(p.y) < 40;
     expect(free.some((t) => inHouse(t.p))).toBe(true);
     expect(trees.some((t) => inHouse(t.p))).toBe(false);
+  });
+
+  it("keeps out of every outer ring of a multipolygon building", () => {
+    // Why: a multipolygon building has one outer ring per polygon, and an
+    // exclusion that took only the first would grow trees inside every other
+    // part of it. Two halls in the wood, one relation.
+    const halls = [square(-100, -40, -20, 40), square(20, -40, 100, 40)];
+    const twoHalls: OsmFeature = {
+      type: "relation",
+      id: nextId++,
+      tags: { type: "multipolygon", building: "yes" },
+      members: halls.map((geometry, i) => ({
+        type: "way" as const,
+        ref: 100 + i,
+        role: "outer",
+        geometry,
+      })),
+    };
+    const forest = wood(square(-150, -150, 150, 150));
+    const free = treesOf(tileOf([forest]));
+    const trees = treesOf(tileOf([forest, twoHalls]));
+    for (const x0 of [-100, 20]) {
+      const inHall = (p: { x: number; y: number }) =>
+        p.x > x0 && p.x < x0 + 80 && Math.abs(p.y) < 40;
+      expect(free.some((t) => inHall(t.p))).toBe(true);
+      expect(trees.some((t) => inHall(t.p))).toBe(false);
+    }
   });
 
   it("keeps out of standalone building parts and ignores underground buildings", () => {
@@ -758,6 +786,34 @@ describe("readiness", () => {
     expect(buildForestTile(KEY, input([], { window: cut }))).toEqual({
       status: "outside-window",
     });
+  });
+
+  // WHY: a consumer that cached a tile under an earlier window must refuse
+  // it once the window moves off it, exactly as a fresh build would; one
+  // check, shared with the builder, keeps the two answers the same.
+  it("says outside-window for exactly the tiles the builder refuses", () => {
+    const b = forestTileBounds(KEY);
+    const inside = {
+      south: b.south - 0.01,
+      west: b.west - 0.01,
+      north: b.north + 0.01,
+      east: b.east + 0.01,
+    };
+    for (const window of [
+      inside,
+      { ...inside, east: (b.west + b.east) / 2 },
+      { ...inside, south: (b.south + b.north) / 2 },
+      { ...b },
+    ]) {
+      const built = buildForestTile(KEY, input([], { window }));
+      expect(forestTileOutsideWindow(KEY, window)).toBe(
+        built.status === "outside-window",
+      );
+    }
+    expect(forestTileOutsideWindow(KEY, inside)).toBe(false);
+    expect(forestTileOutsideWindow(KEY, { ...b, north: b.north - 1e-6 })).toBe(
+      true,
+    );
   });
 
   it("waits for every covering cell, and then a road 10 m past the edge clears its trees", () => {

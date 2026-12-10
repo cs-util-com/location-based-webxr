@@ -64,7 +64,6 @@ function meshIn(scheme: string): TransferableMesh {
     colourScheme: scheme,
     buildings: [lookChunk()],
     trees: [],
-    cosmeticTrees: [],
     furniture: [],
     plates: [lookChunk()],
     plateCount: 1,

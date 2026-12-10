@@ -156,7 +156,6 @@ function sizedMesh(
   return {
     buildings: list,
     trees: [],
-    cosmeticTrees: [],
     furniture: [],
     plates: list,
     plateCount: chunks,

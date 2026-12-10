@@ -66,7 +66,6 @@ const LIFT_STEPS: Readonly<Record<LayerKind, number>> = {
   // one of the signs it never belonged in the registry.
   buildings: 0,
   trees: 0,
-  woods: 0,
   furniture: 0,
   poi: 0,
   // The land-use tint is drawn INSIDE the ground's own shader (even though

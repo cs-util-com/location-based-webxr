@@ -10,7 +10,7 @@ import { repackTreeLod } from "./trunk-trees.js";
 
 /**
  * What one look-mix step of the trees costs: `setTreeLookWeights` over every
- * mapped and invented tree of a dense site baked in four looks, in both tree
+ * mapped tree of a dense site baked in four looks, in both tree
  * forms (the trunk form after one LOD sort, so its slot rewrite runs).
  *
  * Why this bench matters: a time of day mixes the tree colours on the CPU at
@@ -63,15 +63,15 @@ describe("setTreeLookWeights at Heidelberg", () => {
       {
         window: site.bbox,
         roads: true,
-        cosmeticTrees: true,
         groundTint: true,
         inventedRoofs: true,
         looks: FOUR_LOOKS,
       },
     );
     for (const form of ["crown", "trunk"] as const) {
-      const all = [...city.trees, ...(city.cosmeticTrees ?? [])];
-      const objects = treeObjects(tiled(all, HEIDELBERG_CROWNS), { form });
+      const objects = treeObjects(tiled(city.trees, HEIDELBERG_CROWNS), {
+        form,
+      });
       for (const mesh of objects) repackTreeLod(mesh, { x: 0, y: 0, z: 0 });
       const times: number[] = [];
       let trees = 0;

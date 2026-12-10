@@ -20,6 +20,9 @@ rowSpacingM: 8, roadMarginM: 1 }`.
 - `forestTilesAround(centre, radiusM) → keys` of every tile whose box comes
   within the radius, nearest first (ties by key); RangeError for a radius
   outside 0-50 km or a bad centre.
+- `forestTileReachBounds(key) → Bbox`: the box grown by
+  `FOREST_EXCLUSION_REACH_M`, longitudes not wrapped; every feature that can
+  change the tile touches it (`forest-feature-index.ts` picks by it).
 - `forestTileFetchCells(key) → sorted H3 res-7 cells` overlapping the box
   grown by `FOREST_EXCLUSION_REACH_M` (polygon overlap).
 - `forestTileTransform(key, frame) → { offsetX, offsetY, xScale }`: a tree
@@ -34,6 +37,11 @@ rowSpacingM: 8, roadMarginM: 1 }`.
   again when the window moves, and a newer terrain is applied with
   `reheightForestTile`. A `not-ready` answer heals itself (its missing cell
   changes the key when it loads) but is not cached either.
+- `forestTileOutsideWindow(key, window) → boolean`: whether
+  `buildForestTile` would answer `outside-window` (the box not wholly
+  inside `window`; never for a tile poleward of `FOREST_MAX_LAT`). The
+  builder uses it, and a consumer checks a cached tile with it after its
+  window moved.
 - `buildForestTile(key, input, options?) → ForestTileResult`:
   - `input`: `features` (everything touching the grown box, lat/lng, any
     order; of two copies of one element the highest `version` wins, a tie
@@ -143,7 +151,8 @@ if (result.status === "ok") {
   transform (identity in its own frame; without the x scale a frame 5 km
   north is off by more than 10 cm; a tile across the antimeridian a few
   hundred metres away); a wood at 60/ha, with a hole, outside
-  building and `building:part` outlines but not underground ones, outside a
+  building and `building:part` outlines (every outer ring of a multipolygon
+  building) but not underground ones, outside a
   mast with a height but not one without, road margins 0, 1 and 2 m, the
   road clearance capped at the exclusion reach (a 60 m road 25 m outside
   leaves the edge planted; through the tile it clears exactly 20 m), an

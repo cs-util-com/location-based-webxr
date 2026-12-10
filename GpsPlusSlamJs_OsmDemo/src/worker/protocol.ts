@@ -26,6 +26,7 @@
  * @see protocol.ts.md
  */
 
+import type { ForestTileReply } from "./forest-provider.js";
 import type {
   GroundTint,
   MeshChunk,
@@ -66,11 +67,6 @@ export interface TransferableMesh {
    */
   readonly buildings: readonly MeshChunk[];
   readonly trees: readonly TreePlacement[];
-  /**
-   * The invented trees of woods, orchards and tree rows (`City.cosmeticTrees`,
-   * rank order), drawn by the `woods` layer; never among `trees`.
-   */
-  readonly cosmeticTrees: readonly TreePlacement[];
   /**
    * Mapped street lamps and bollards (`City.furniture`, input order), drawn
    * by the `furniture` layer. Benches and bins are not here: the POI layer
@@ -381,6 +377,11 @@ export interface WorkerCalls {
        * the URL makes it false; absent counts as off).
        */
       readonly staticTiles?: boolean;
+      /**
+       * Trees a hectare in a wood for the forest tiles (the `forestdensity`
+       * boot knob); absent means the tile generator's default.
+       */
+      readonly forestDensityPerHa?: number;
     };
     readonly result: InitResult;
   };
@@ -643,6 +644,21 @@ export interface WorkerCalls {
      */
     readonly result: readonly RoutePoint[] | undefined;
   };
+  /**
+   * One forest tile (`forest-provider.ts`), built from the worker's own
+   * features and heights. Queued below mesh and terrain jobs, nearest
+   * first; the page cancels a tile it stopped wanting with the ordinary
+   * abort envelope. An `ok` reply's words are moved, not copied.
+   */
+  readonly forestTile: {
+    readonly request: {
+      /** A zoom-16 tile key, `16/x/y`. */
+      readonly key: string;
+      /** The smallest runs first: the page sends the distance in metres. */
+      readonly priority: number;
+    };
+    readonly result: ForestTileReply;
+  };
   readonly terrain: {
     readonly request: {
       /** Where the user is — what the sampled window is FOR. */
@@ -867,6 +883,7 @@ const CALL_KINDS = new Set<string>(
     terrainUpgrade: true,
     cellMesh: true,
     planRoute: true,
+    forestTile: true,
   } satisfies Record<WorkerCallKind, true>),
 );
 

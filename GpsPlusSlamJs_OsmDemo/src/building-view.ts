@@ -40,11 +40,20 @@ import {
   type GroundAppearance,
   type GroundStrategy,
 } from "./ground-mode.js";
-import { TERRAIN_EXTENT_M, TERRAIN_SPACING_M, type Heightfield } from "osm-h3";
-import { applyWoodsShare, WOODS_GOVERNOR } from "osm-h3/three";
+import {
+  DEFAULT_FOREST_TILE_OPTIONS,
+  TERRAIN_EXTENT_M,
+  TERRAIN_SPACING_M,
+  type EnuFrame,
+  type Heightfield,
+} from "osm-h3";
+import { FOREST_NEAR_M, WOODS_GOVERNOR } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
+import { ViewForests, type ViewForestLayer } from "./view-forests.js";
+import type { ForestDrawer } from "./forest-layer.js";
+import { readHeapMemory } from "./forest-perf.js";
 import {
   buildPerfReport,
   createPerfRecorder,
@@ -66,11 +75,7 @@ import {
 } from "./ground-slope-shader.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { landUseTint, type LandUseTint } from "./land-use-tint.js";
-import {
-  applyBuildingSkyLight,
-  showCosmetic,
-  showFurniture,
-} from "./mesh-layers.js";
+import { applyBuildingSkyLight, showFurniture } from "./mesh-layers.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
   gainOf,
@@ -374,11 +379,15 @@ export interface BuildingViewOptions {
    */
   readonly onCameraMove?: (view: CameraView) => void;
   /**
-   * Whether the woods governor may thin the invented woods (`woods-readout.ts`
+   * Whether the woods governor may thin the forests (`woods-readout.ts`
    * `readWoodsKnobs`: a phone, and not `woodsauto=off`). Absent means off:
-   * the frame time is still measured, the woods stay full.
+   * the frame time is still measured, the forests stay full.
    */
   readonly woodsAuto?: boolean;
+  /** The full forests' near ring (`forestnear`); absent means the default. */
+  readonly forestNearM?: number;
+  /** Trees a hectare (`forestdensity`), for the perf log; absent the default. */
+  readonly forestDensityPerHa?: number | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -647,8 +656,11 @@ export class BuildingView {
    * draws on demand and an idle pause between two drags is not a slow frame.
    */
   private readonly woods: WoodsMeter;
-  /** The invented trees drawn at the current rung, for the readout. */
-  private inventedTrees = 0;
+  /** The forests, from `attachForests` on (they need the scene's frame). */
+  private forests: ViewForests | undefined;
+  /** The full forests' near ring and the density in force. */
+  private readonly forestNearM: number;
+  private readonly forestDensityPerHa: number;
   /** The `?perf=1` line, mounted only when asked for. */
   private readonly perfReadout: HTMLElement | undefined;
   /**
@@ -677,7 +689,11 @@ export class BuildingView {
       options.perfReadout === true ? createPerfRecorder() : undefined;
     this.perfRecorder = recorder;
     this.woodsAuto = options.woodsAuto ?? false;
-    this.woods = createWoodsMeter(this.woodsAuto, recorder);
+    this.forestNearM = options.forestNearM ?? FOREST_NEAR_M;
+    this.forestDensityPerHa =
+      options.forestDensityPerHa ??
+      DEFAULT_FOREST_TILE_OPTIONS.woodDensityPerHa;
+    this.woods = createWoodsMeter(this.woodsAuto, recorder, this.forestNearM);
     this.perfLog =
       recorder === undefined
         ? undefined
@@ -2073,6 +2089,8 @@ export class BuildingView {
   private drawFrame(atMs: number): void {
     this.meterWoods(atMs, this.queuedChained);
     this.controls.update();
+    // The near ring follows the eye this frame draws from.
+    this.forests?.setEye(this.camera);
     // BEFORE THE RENDER, so this frame shows where the agent now is rather
     // than where it was one frame ago.
     const walking = this.advanceWalk();
@@ -2154,27 +2172,56 @@ export class BuildingView {
   }
 
   /**
-   * Feeds the woods governor one frame and applies a rung it just moved, as
-   * the old woods' share of that rung's setting (`woodsShare`) until the
-   * forests are drawn. BEFORE the render, so the frame that crossed the line
-   * already draws the thinner woods. Only a changed rung is applied:
-   * re-applying every frame would re-sort the trunk form's trees on every
-   * drag frame.
+   * Feeds the woods governor one frame and hands the forests a rung it just
+   * moved. BEFORE the render, so the frame that crossed the line already
+   * draws the thinner forests. Only a changed rung is applied. The forests
+   * cast no shadows, so the shadow maps need no redraw for it.
    */
   private meterWoods(atMs: number, chained: boolean): void {
     if (this.woods.frame(atMs, chained) === undefined) return;
-    this.inventedTrees = applyWoodsShare(
-      this.group.children,
-      this.woods.woodsShare(),
-    );
-    this.cityShadows.woodsChanged();
+    this.forests?.setRung(this.woods.setting());
+  }
+
+  /** The forest trees drawn now (invented from the mapped woods). */
+  forestTreesDrawn(): number {
+    return this.forests?.treesDrawn(this.camera, performance.now()) ?? 0;
+  }
+
+  /**
+   * Creates the forests under the content root in the scene's ENU `frame`
+   * and returns what the page's forest layer drives. Once; the page calls
+   * it when the scene anchor exists.
+   */
+  attachForests(frame: EnuFrame, farM: number): ForestDrawer {
+    this.forests?.dispose();
+    this.forests = new ViewForests({
+      parent: this.content.root,
+      frame,
+      nearM: this.forestNearM,
+      farM,
+      setting: this.woods.setting(),
+      densityPerHa: this.forestDensityPerHa,
+    });
+    this.forests.setAr(this.arShellMaterial !== undefined);
+    this.requestFrame();
+    return this.forests.drawer;
+  }
+
+  /** Asks for a frame (the view draws on demand): a forest tile arrived. */
+  repaint(): void {
+    this.requestFrame();
+  }
+
+  /** The page's forest layer and switch, for the AR pause and the perf log. */
+  bindForestLayer(layer: ViewForestLayer, enabled: () => boolean): void {
+    this.forests?.bindLayer(layer, enabled);
   }
 
   /** The `?perf=1` line, after the render so it carries this frame's cost. */
   private showPerfReadout(): void {
     if (this.perfReadout === undefined) return;
     this.perfReadout.textContent = this.woods.describe(
-      this.inventedTrees,
+      this.forestTreesDrawn(),
       this.lastDrawCost,
     );
   }
@@ -2199,13 +2246,24 @@ export class BuildingView {
         setting: { ...this.woods.setting() },
         readout: this.perfReadout?.textContent ?? "",
         drawCost: this.lastDrawCost,
-        inventedTrees: this.inventedTrees,
+        inventedTrees: this.forestTreesDrawn(),
         shadows: {
           tier: this.cityShadows.tier,
           renders: this.cityShadows.renders,
           lastMapFrameMs: this.lastShadowFrameMs,
         },
       },
+      sections:
+        this.forests === undefined
+          ? {}
+          : {
+              forests: this.forests.perfSection(
+                this.camera,
+                state.rung,
+                this.woods.setting(),
+                readHeapMemory(performance),
+              ),
+            },
     });
   }
 
@@ -2266,12 +2324,6 @@ export class BuildingView {
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
     const { stats } = this.cityLook.draw(mesh, layers, context);
-    // New woods arrive whole; the governor's rung holds across a rebuild,
-    // or every refetch on a slow phone would bring the full woods back.
-    this.inventedTrees = applyWoodsShare(
-      this.group.children,
-      this.woods.woodsShare(),
-    );
     // RE-APPLIED AFTER EVERY REBUILD. The objects above are brand new and carry
     // the desktop material; without this a refetch mid-session would silently
     // drop the AR look at whatever moment the user walked far enough to trigger
@@ -2822,9 +2874,9 @@ export class BuildingView {
    */
   setArShellMaterial(material: THREE.Material | undefined): void {
     this.arShellMaterial = material;
-    // The cosmetic woods are off in AR (owner decision, objects M2a); held
-    // with the shell material so a rebuild during AR stays hidden too.
-    showCosmetic(this.group, material === undefined);
+    // The forests are off in AR: hidden, and
+    // their layer asks the worker for nothing until AR ends.
+    this.forests?.setAr(material !== undefined);
     // Street lamps and bollards are off in AR too, by the same hold under
     // their own flag.
     showFurniture(this.group, material === undefined);
@@ -2918,6 +2970,9 @@ export class BuildingView {
     // "cancelled FIRST" stays literally true (PR #343 review), and pinned —
     // call and order — by `building-view-content.test.ts`.
     this.questBeacons.dispose();
+    // The forests hang off the content root too, outside the group.
+    this.forests?.dispose();
+    this.forests = undefined;
     this.cityShadows.dispose();
     this.perfReadout?.remove();
     this.perfLog?.dispose();

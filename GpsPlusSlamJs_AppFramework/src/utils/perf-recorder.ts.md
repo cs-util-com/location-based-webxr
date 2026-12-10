@@ -19,13 +19,14 @@ Pure, bounded frame-time perf recorder and report builder shared across apps (Os
   - `snapshot(): PerfTimeline`: returns immutable copies of all rings, drop counts, and running interval totals.
 - `sortedPercentile(sortedAsc, q)`: nearest-rank quantile via `percentileOfSorted`, or `undefined` when empty.
 - `summarizeFrames(timeline): FrameSummary`: computes `frames`, `retained`, `rawMeanMs`, `longGaps`, `p50Ms`, `p95Ms`, `p99Ms`, and `replayable`.
-- `buildPerfReport(input: PerfReportInput): string`: formats the multi-section report (`== Summary ==`, `== Readout ==`, `== Bursts ==`, `== Sun steps ==`, `== Device ==`, `== Settings ==`, `== JSON ==` followed by one JSON line). Callers must supply `title`, `privacyNote`, and `format` so app-specific privacy claims and schema tags never leak across consumers.
+- `buildPerfReport(input: PerfReportInput): string`: formats the multi-section report (`== Summary ==`, `== Readout ==`, the caller's own sections, `== Bursts ==`, `== Sun steps ==`, `== Device ==`, `== Settings ==`, `== JSON ==` followed by one JSON line). Callers must supply `title`, `privacyNote`, and `format` so app-specific privacy claims and schema tags never leak across consumers.
 - `reportJson(report: string): unknown`: parses the trailing JSON line; normalises CRLF to LF; throws if the marker is missing or JSON is invalid. It checks no format version; a reader that relies on the shape checks `format` first (OsmDemo's `readPerfReportJson`).
+- `PerfReportInput.sections` (optional): the caller's own sections by name, each `{ lines, json }` (`PerfSection`). Each prints as `== name ==` and its lines after the readout; a line break inside a line is flattened, so no section can fake another. The JSON keeps each section's `json` under `sections.<name>` (an empty object without any). OsmDemo passes its `forests` block this way.
 - The report's summary names the rung, its mode and its setting (`forests rung 1 (thinned) · nearM 250, farDensity 0.5, share 1 · governor average 41.0 ms`) and counts the rung changes; the JSON carries `now.rung`, `now.setting` and `timeline.rungChanges` / `droppedRungChanges`.
 
 ### Woods-only fields currently carried in the report
 
-The report currently retains OsmDemo's forest-specific fields (`now.rung`, `now.setting`, `now.mode`, `now.inventedTrees`, `settings.governorOn`, `now.shadows`, and `sunSteps` / `== Sun steps ==`). Splitting these out into caller-supplied extra summary lines and extra sections is tracked in `GpsPlusSlamJs_AppFramework/docs/2026-12-08-1325-perf-recorder-split-followup.md` as the first step before a second consumer uses this module.
+The report currently retains OsmDemo's forest-specific fields (`now.rung`, `now.setting`, `now.mode`, `now.inventedTrees`, `settings.governorOn`, `now.shadows`, and `sunSteps` / `== Sun steps ==`). The caller-supplied sections (`sections`) are the seam for that split; moving these fields onto it is tracked in `GpsPlusSlamJs_AppFramework/docs/2026-12-08-1325-perf-recorder-split-followup.md` as the first step before a second consumer uses this module.
 
 ## Invariants & assumptions
 
@@ -65,5 +66,5 @@ const report = buildPerfReport({
 
 ## Tests
 
-- `perf-recorder.test.ts`: ring capacity/order/validation, recorder chained vs burst rules, non-increasing timestamps, draw costs, snapshot isolation, lone-gap counting, percentiles, report sections/JSON/custom header, rung changes with their setting (copied) in the summary and JSON, replayable false once the rung-change ring drops one, and `reportJson` error/CRLF handling.
+- `perf-recorder.test.ts`: ring capacity/order/validation, recorder chained vs burst rules, non-increasing timestamps, draw costs, snapshot isolation, lone-gap counting, percentiles, report sections/JSON/custom header, the caller's own sections (after the readout, flattened lines, JSON by name), rung changes with their setting (copied) in the summary and JSON, replayable false once the rung-change ring drops one, and `reportJson` error/CRLF handling.
 - OsmDemo's `perf-log.test.ts` and `perf-log.property.test.ts` cover OsmDemo integration, governor replay, and query-knob privacy properties.

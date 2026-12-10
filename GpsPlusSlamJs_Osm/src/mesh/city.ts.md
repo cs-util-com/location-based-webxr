@@ -18,7 +18,7 @@ the same ground.
   the field's `heightAt` at a position's ENU metres, or flat (no sampler)
   without a field. One derivation, so every layer stands on one surface.
 - `buildCity(features, ground, { window }) → City` - `{ volumes, barriers,
-buildings, trees, cosmeticTrees, furniture, roads, roadCount,
+buildings, trees, furniture, roads, roadCount,
 fallbackBuildings }`. `fallbackBuildings` counts the
   buildings not drawn as built (a roof drawn as a lid because its mesh did not
   close, a house drawn plain because planning its roof hit a defect, or an
@@ -27,20 +27,16 @@ fallbackBuildings }`. `fallbackBuildings` counts the
   in the build (a consumer that wants them passes `onFallback` to
   `buildBuildings`). `window` (a lat/lng
   `Bbox`) is REQUIRED: the
-  bounding box of the data the caller fetched; everything invented from a
-  relation (the cosmetic trees today) stays inside it. RangeError without it.
-  `cosmeticTrees` are `buildCosmeticTrees`' placements (woods, orchards,
-  tree rows; rank order, `cosmetic: true`), excluded from every outer
-  ring of every built building (each part of a multipolygon, `outerRings`;
-  also those outside `withinM`) and from road half
-  widths, kept within `withinM`; never in `trees`.
+  bounding box of the data the caller fetched; everything the city builds
+  stays inside it. RangeError without it. The invented trees of woods,
+  orchards and tree rows are not built here: `forest-tiles.ts` plants them
+  one map tile at a time.
 - `furniture` are the placements of `buildStreetFurniture` (lamps, bollards,
   benches, bins from mapped nodes; input order), of the kinds in
   `options.furniture` (default all four; `[]` builds none, which the globe
   passes), kept within the window and `withinM`. Never obstacles, and they
   change nothing else the city builds (pinned).
-- `buildCity(features, ground, { window, cosmeticTrees: false })` builds no
-  cosmetic trees (default true, the owner's choice). `volumes` and `barriers` are the builders' own results (a caller
+- `volumes` and `barriers` are the builders' own results (a caller
   that needs them, OsmDemo for its POI hosts and counters, does not build
   twice); `buildings` are `MeshChunk`s with per-vertex `colors` (LINEAR light,
   `linearChunkColours`; `roads` stay raw sRGB),
@@ -160,9 +156,7 @@ building; the shell phase stable and in [0, 1); empty in, empty out;
 `cityGround` flat without a field and reading the field at the position's ENU
 metres; `withinM` dropping what lies outside, keeping all without it, keeping a
 building's parts together (`s3db-parts.test.ts`), and
-refusing a non-positive window; the cosmetic trees on by default, in their
-own field, none when switched off, none inside a built house, within
-`withinM`, and the build refused without a window; roads only when asked (`null` as `false`), zebras and pedestrian areas on
+refusing a non-positive window; the build refused without a window; roads only when asked (`null` as `false`), zebras and pedestrian areas on
 with the roads and off with `markings: false` (and the O3 scene counts in
 `site-roads.test.ts`), paint over and a square under the road on a curved
 ground stub, the roads and paths
@@ -229,13 +223,13 @@ use.
 ## Looks: several schemes in one build
 
 - **`CityOptions.looks`**: up to `MAX_CITY_LOOKS` (4) colour schemes baked in one build. The geometry (buildings, roads, trees, the tint raster) is built once; per look only the colour picks repeat (`seededBuildingColours` or the class colours, `barrierColour`, `roadColour`, the markings colour, the tree palettes, the land-use palette).
-  - Out: `MeshChunk.lookColours` on every building and road chunk, `lookColours` on every tree and cosmetic tree, `GroundTint.lookPalettes` over the one `classes` raster.
+  - Out: `MeshChunk.lookColours` on every building and road chunk, `lookColours` on every tree, `GroundTint.lookPalettes` over the one `classes` raster.
   - Look 0 is what `colors`, `colour` and `palette` are painted in. `colours`, when given too, must be the same object as `looks[0]` (identity, not deep equality: a caller across a worker boundary passes `looks` alone).
   - RangeError, before any geometry is built: not an array, empty, more than 4 ("at most 4"), a malformed look (`looks[i]: ...`), or `colours` other than `looks[0]`.
   - Scheme NAMES are not this module's concern: it takes scheme objects; names resolve in the OSM demo (`colour-schemes.ts`).
 - **Why at most 4**: a renderer mixes the looks with one vec4 of weights and one colour attribute per look; WebGL 2 guarantees only 16 vertex attributes, and 4 keeps a tree instance at four colours (`MAX_CITY_LOOKS` in `colour-scheme.ts`).
 - **The equality it promises**: for every look k, the looks build's look-k colours equal a fixed build with `colours: looks[k]`, vertex for vertex, instance for instance, palette entry for palette entry, over one class raster (`city-looks.property.test.ts`: 12 fixture sites, invented roofs on at Cologne, a non-default first look, and a fast-check property of 1-4 random looks). Validation: `city-looks.test.ts`.
-- **Cost** (`city-looks.bench.ts`, interleaved medians on a desktop shared with other jobs, the full demo pass: roads, cosmetic trees, tint, invented roofs; looks 1-3 are the property test's rule looks, so tower roofs, material tags and wall jitter all run per look):
+- **Cost** (`city-looks.bench.ts`, interleaved medians on a desktop shared with other jobs, the full demo pass: roads, tint, invented roofs (the times below were measured with the invented woods still in the city build); looks 1-3 are the property test's rule looks, so tower roofs, material tags and wall jitter all run per look):
   - Cologne cathedral: about 240-430 ms in one scheme (the machine's load moved the baseline that much between the two runs of 2026-11-19); four looks +10.6 %, -0.2 %.
   - Heidelberg old town: about 300-360 ms in one scheme; four looks +18.5 %, +7.5 %.
   - Run-to-run noise on this machine is about 10 % and the first run was taken under heavy load, so the cost reads as below that noise in three of four readings and +18.5 % in the loaded one: not a second build (+100 %). An earlier sequential tinybench run read +59 % at Cologne and did not repeat once the cases were interleaved, which is why the bench interleaves. A quiet machine would narrow the range.

@@ -98,7 +98,17 @@ function setup(
 
 type ForestMesh = THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
 
+/** The objects of one kind, after the changed batches are rebuilt. */
 function meshes(
+  forest: ForestRenderer,
+  kind: "near" | "stand-in",
+): ForestMesh[] {
+  forest.stats();
+  return unflushed(forest, kind);
+}
+
+/** The objects of one kind as they stand, nothing rebuilt. */
+function unflushed(
   forest: ForestRenderer,
   kind: "near" | "stand-in",
 ): ForestMesh[] {
@@ -196,6 +206,19 @@ describe("objects", () => {
       expect(m.castShadow).toBe(false);
       expect(m.receiveShadow).toBe(true);
     }
+  });
+
+  // WHY: an override material (the ambient occlusion's normal pass) does
+  // not decode the packed trees, so each mesh would draw its base crown
+  // stacked at its origin. Every forest object asks to be left out of such
+  // a pass with `userData.aoNormals === false`.
+  it("asks to be left out of a normal pass", () => {
+    const { forest, frame } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const all = [...meshes(forest, "near"), ...meshes(forest, "stand-in")];
+    expect(all.length).toBeGreaterThan(0);
+    expect(forest.object.userData["aoNormals"]).toBe(false);
+    for (const m of all) expect(m.userData["aoNormals"]).toBe(false);
   });
 
   // WHY: the near ring's cost per tree is its crown; the broadleaf and
@@ -774,9 +797,36 @@ describe("lifecycle", () => {
       expect(this.getAttribute("position")).toBeUndefined();
     });
     forest.removeTile(members[0]!);
+    forest.stats();
     expect(freed).toHaveBeenCalledOnce();
     expect(mesh.geometry).not.toBe(old);
     expect(forestStandInQuad().count).toBe(6);
+  });
+
+  // WHY: tiles stream in one by one, often 16 of one zoom-14 parent in a
+  // row; rebuilding and re-uploading that parent's batch on every add would
+  // upload it 16 times. The changed batches are rebuilt once, at the next
+  // setEye (the app calls it before each render), stats, rings or setFrame.
+  it("rebuilds a batch once for a run of adds, at the next setEye", () => {
+    const parent = new THREE.Scene();
+    const forest = createForestRenderer({ parent, frame: enuFrameAt(BASE) });
+    const batch = batchOf(keyAt(BASE)).batch;
+    const members = forestTilesAround(BASE, 2000)
+      .filter((k) => batchOf(k).batch === batch)
+      .sort();
+    expect(members.length).toBe(16);
+    const away = new THREE.Vector3(1e6, 0, 1e6);
+    forest.setEye(away);
+    const disposed = vi.spyOn(THREE.BufferGeometry.prototype, "dispose");
+    for (const key of members) forest.addTile(tileFor(key));
+    expect(unflushed(forest, "stand-in")).toHaveLength(0);
+    forest.setEye(away);
+    expect(disposed).not.toHaveBeenCalled();
+    disposed.mockRestore();
+    const [mesh] = meshes(forest, "stand-in");
+    expect(mesh?.geometry.instanceCount).toBe(
+      members.reduce((n, k) => n + treeCount(tileFor(k)), 0),
+    );
   });
 
   // WHY: a re-anchor moves every batch in the frame; a batch keeping its

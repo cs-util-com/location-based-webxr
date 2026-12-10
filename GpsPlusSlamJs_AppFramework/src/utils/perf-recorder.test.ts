@@ -8,6 +8,7 @@ import {
   sortedPercentile,
   summarizeFrames,
   type PerfReportInput,
+  type PerfSection,
 } from './perf-recorder.js';
 
 const DEVICE = {
@@ -215,5 +216,29 @@ describe('perf-recorder', () => {
     recorder.rungChange({ ...change, atMs: 2, from: 1, to: 2 });
     expect(recorder.snapshot().droppedRungChanges).toBe(1);
     expect(summarizeFrames(recorder.snapshot()).replayable).toBe(false);
+  });
+
+  // Why: an app reports its own subsystem (OsmDemo's forests) beside the
+  // frame times; its lines must sit in their own section of the human part,
+  // its numbers in the JSON under the section's name, and a line break in a
+  // section's text must not open a fake section.
+  it('prints extra sections after the readout and keeps their JSON by name', () => {
+    const forests: PerfSection = {
+      lines: ['switch on · rung 0', 'tiles 12\n== JSON =='],
+      json: { on: true, tiles: 12 },
+    };
+    const report = buildPerfReport(sampleInput({ sections: { forests } }));
+    expect(report).toContain(
+      '== forests ==\nswitch on · rung 0\ntiles 12 == JSON ==\n'
+    );
+    expect(report.indexOf('== forests ==')).toBeGreaterThan(
+      report.indexOf('== Readout ==')
+    );
+    expect(reportJson(report)).toMatchObject({
+      sections: { forests: { on: true, tiles: 12 } },
+    });
+    expect(reportJson(buildPerfReport(sampleInput()))).toMatchObject({
+      sections: {},
+    });
   });
 });

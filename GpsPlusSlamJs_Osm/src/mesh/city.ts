@@ -34,10 +34,6 @@ import {
 } from "./colour-scheme.js";
 import type { Bbox } from "../spatial/clip.js";
 import {
-  buildCosmeticTrees,
-  type CosmeticTreePlacement,
-} from "./cosmetic-trees.js";
-import {
   chunkMeshes,
   linearChunkColours,
   meshCentroidEnu,
@@ -87,14 +83,9 @@ export interface CityOptions {
   /**
    * The bounding box (lat/lng) of the data the caller fetched. Required: a
    * relation reaches far outside any fetch (a forest, a boundary), and what
-   * is invented from it (cosmetic trees) is placed only inside this box.
+   * is invented from it is placed only inside this box.
    */
   readonly window: Bbox;
-  /**
-   * Also invent the trees of mapped woods, orchards and tree rows
-   * (`buildCosmeticTrees`). Default true (the owner: on); false builds none.
-   */
-  readonly cosmeticTrees?: boolean;
   readonly withinM?: number;
   /**
    * Also build the roads and paths (`buildRoads`: ribbons draped per vertex
@@ -128,7 +119,7 @@ export interface CityOptions {
    * a renderer that mixes them (a time of day between two looks), with the
    * geometry built once. Each look's colours are exactly those a build with
    * `colours` set to that look gives: `MeshChunk.lookColours` per building
-   * and road chunk, `lookColours` per tree and cosmetic tree, and
+   * and road chunk, `lookColours` per tree, and
    * `GroundTint.lookPalettes` over one class raster. Look 0 is the one
    * `colors`, `colour` and `palette` are painted in, so `colours`, when
    * also given, must be the same object as `looks[0]`. Absent: no look data
@@ -190,12 +181,6 @@ export interface City {
   readonly buildings: readonly MeshChunk[];
   /** One placement per `natural=tree` node. */
   readonly trees: readonly TreePlacement[];
-  /**
-   * The invented trees of woods, orchards and tree rows, in rank order,
-   * every one `cosmetic: true`; never in `trees`. Empty with
-   * `cosmeticTrees: false`.
-   */
-  readonly cosmeticTrees: readonly CosmeticTreePlacement[];
   /**
    * The road and path ribbons merged per chunk, a colour per vertex; empty
    * unless `roads` was asked for.
@@ -391,25 +376,12 @@ export function buildCity(
           window: options.window,
           markings: roadMarkingsOn(options.roads),
         });
-  // Every built footprint excludes, not only the kept ones: a house just
-  // outside `withinM` still has no tree growing through it.
-  const cosmeticTrees =
-    options.cosmeticTrees === false
-      ? []
-      : buildCosmeticTrees(all, {
-          ...ground,
-          window: options.window,
-          excludeRings: built.flatMap((v) => v.outerRings),
-          treePalette: colours.trees,
-          ...treeLooks,
-        }).filter((t) => inside(t.position));
   const furniture = cityFurniture(all, ground, options, inside);
   const city = {
     volumes,
     barriers,
     buildings,
     trees,
-    cosmeticTrees,
     furniture,
     roads,
     roadCount,
