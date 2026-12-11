@@ -14,7 +14,7 @@ import type { CameraIntrinsics } from 'gps-plus-slam-app-framework/ar/qr/qr-pose
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
 import {
   packFilesAsZip,
-  type ZipEntryInput,
+  type ZipEntrySource,
 } from 'gps-plus-slam-app-framework/storage/pack-files-as-zip';
 import {
   getBuildInfo,
@@ -256,9 +256,11 @@ function placementFields(
 
 /**
  * Pack the burst frames, `single.png`, `merged.png` and `burst.json` into a
- * store-mode ZIP blob via the framework's `packFilesAsZip`. Carries only
- * AR-local poses (no GPS or location data). Rejects frames of different
- * sizes with a `RangeError`.
+ * store-mode ZIP blob via the framework's `packFilesAsZip`. Every PNG is a
+ * lazy entry, encoded when the writer reaches it, so one PNG is held at a
+ * time next to the ZIP being written. Carries only AR-local poses (no GPS
+ * or location data). Rejects frames of different sizes with a
+ * `RangeError`.
  */
 export async function buildBurstExportZip(
   input: BurstExportInput
@@ -306,14 +308,15 @@ export async function buildBurstExportZip(
     frames: frameEntries,
   };
 
-  const entries: ZipEntryInput[] = [
+  const png = (path: string, rgba: RgbaPixels): ZipEntrySource => ({
+    path,
+    load: () => encodeRgbaPng(rgba),
+  });
+  const entries: ZipEntrySource[] = [
     { path: 'burst.json', data: JSON.stringify(manifest, null, 2) },
-    { path: 'single.png', data: encodeRgbaPng(result.single) },
-    { path: 'merged.png', data: encodeRgbaPng(result.merged) },
-    ...frames.map((frame, index) => ({
-      path: frameFilename(index),
-      data: encodeRgbaPng(frame.rgba),
-    })),
+    png('single.png', result.single),
+    png('merged.png', result.merged),
+    ...frames.map((frame, index) => png(frameFilename(index), frame.rgba)),
   ];
 
   return packFilesAsZip(entries);

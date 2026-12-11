@@ -244,7 +244,7 @@ describe('the burst lab page', () => {
     const note = el('bl-budget');
     expect(disabled()).toEqual(['bl-scale=2', 'bl-merge=robust']);
     expect(note.hidden).toBe(false);
-    expect(note.textContent).toContain('160 MB');
+    expect(note.textContent).toContain('300 MB');
     expect(note.textContent).toMatch(/2x \(detail\): about \d+ MB/);
     expect(note.textContent).toMatch(
       /Robust merge \(trimmed mean\): about \d+ MB/
@@ -258,10 +258,13 @@ describe('the burst lab page', () => {
     expect(disabled()).toEqual([]);
     expect(note.hidden).toBe(true);
     change('bl-crop', '768');
-    expect(disabled()).toEqual(['bl-scale=2']);
+    expect(disabled()).toEqual([]);
     change('bl-merge', 'robust');
-    expect(disabled()).toEqual(['bl-frames=16', 'bl-crop=whole', 'bl-scale=2']);
+    expect(disabled()).toEqual(['bl-crop=whole']);
     expect(note.textContent).toMatch(/Whole frame: about \d+ MB/);
+    change('bl-scale', '2');
+    expect(disabled()).toEqual(['bl-frames=16', 'bl-crop=whole']);
+    expect(note.textContent).toMatch(/16: about \d+ MB/);
   });
 
   it('shows errors in the error tone and clears it again', () => {

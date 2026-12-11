@@ -38,8 +38,9 @@ and export the last completed burst as a ZIP via
 - The page decides whole frames at the nominal 886 x 1920. The first
   frame of a whole-frame burst gives the real size: a burst over the
   budget at that size stops there, before the frame is held, with an
-  error naming the real size and advising a square crop (fewer frames do
-  not shrink the single-frame denoise), and AR keeps running.
+  error naming the real size, and AR keeps running. The error advises 8
+  frames or a square crop when 8 frames fit at that size, else a square
+  crop alone.
 - The merge starts once AR has ended, so the immersive teardown never
   waits behind a merge that holds the main thread for seconds: on
   whichever comes first of `endSession()` resolving and the session's
@@ -55,12 +56,15 @@ and export the last completed burst as a ZIP via
 sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   (cancelled) and `Could not save burst: ...` (error).
 - The last export keeps the burst's own 8-bit frames (16 whole frames
-  hold about 109 MB). A new capture drops them and calls
-  `view.dropBurst()`, so two whole-frame bursts are never held at once;
-  Save is off until the new burst has a result. A save already running
-  keeps the burst it started with.
-- A burst whose frames differ in size (the phone turned mid-burst) is a
-  failed merge with the reason shown.
+  hold about 109 MB). The new burst drops them and calls
+  `view.dropBurst()` when it keeps its first frame, so the session holds
+  one burst at a time; Save is off until the new burst has a result. A
+  burst refused at its first frame leaves the last one saveable. A save
+  already running keeps the burst it started with, so during that save
+  two bursts can be live.
+- A frame of another size than the burst's first (the phone turned
+  mid-burst) ends the burst and AR with the size message of
+  `assertSameFrameSize` and `AR ended.`; it is never kept or merged.
 - A failed start, a failed merge, more than 60 frames in a row without a
   new camera image, and a session that ends mid-burst each show an error
   and return to idle; a partial burst is never merged. A frame without a
@@ -106,5 +110,7 @@ small store; see
   before the deferred callback runs, and a session whose end is still
   pending starts no merge until it resolves or its `'end'` event fires,
   and then only one). It also captures, merges and exports 16 whole
-  non-square frames end to end, drops the last burst on a new capture,
-  and refuses a burst of mixed frame sizes.
+  non-square frames end to end, drops the last burst when the new one
+  keeps its first frame, keeps it saveable when the new one is refused at
+  its first frame, and refuses a burst of mixed frame sizes at the frame
+  that differs.

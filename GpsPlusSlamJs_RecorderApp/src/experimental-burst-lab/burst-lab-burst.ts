@@ -269,7 +269,7 @@ export interface LabFrameSize {
 }
 
 /**
- * Bytes per pixel the single-frame denoise holds at its peak, for one
+ * Bytes per pixel the single-frame denoise allocates, whose sum bounds its peak, for one
  * frame whatever the burst length: the selection luma (4, one frame at a
  * time), the reference in float RGB (12) and its luma (4), the bilateral
  * guide (4) and output (12), the blur (12) and unsharp output (12), two
@@ -282,25 +282,20 @@ const framePixels = (cropSize: LabCropSize, whole: LabFrameSize): number =>
   cropSize === 'whole' ? whole.width * whole.height : cropSize * cropSize;
 
 /**
- * Buffer bytes the merge holds at its peak. The single-frame denoise
- * holds `LAB_DENOISE_BYTES_PER_PIXEL` per frame pixel. The multi-frame
+ * Buffer bytes the merge allocates over `px` pixels per frame. The
+ * single-frame denoise allocates `LAB_DENOISE_BYTES_PER_PIXEL` per frame
+ * pixel: the sum of its buffers, some already garbage when the last is
+ * made, so it bounds the denoise's peak from above. The multi-frame
  * merges hold the burst in float: per burst pixel the float RGB frame and
  * its luma (16 bytes), and per output pixel the drizzle's float64 sums,
- * its weights, the bicubic fill and the output (52 bytes). Measured in
- * Node over the settings grid, the drizzle's peak resident memory grows
- * by this plus 20 to 50 MB. The robust 1x merge holds the same 16 bytes
- * per burst pixel and no float64 sums; its peak is not measured, and the
- * cap counts it with this model. Not counted: the 8-bit burst the page
- * holds for Save (4 bytes per burst pixel). A whole frame counts
- * `wholeFrame`: the nominal size before AR runs, the real camera image
- * size once the first frame is in.
+ * its weights, the bicubic fill and the output (52 bytes), all live at
+ * the end of the drizzle. Measured in Node over the square settings grid,
+ * the drizzle's peak resident memory grows by this plus 20 to 50 MB. The
+ * robust 1x merge holds the same 16 bytes per burst pixel and no float64
+ * sums; its peak is not measured, and the cap counts it with this model.
  */
-export function labMergeBytes(
-  settings: LabBudgetSettings,
-  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
-): number {
-  const { frames, cropSize, scale, merge } = settings;
-  const px = framePixels(cropSize, wholeFrame);
+function mergeBytes(settings: LabBudgetSettings, px: number): number {
+  const { frames, scale, merge } = settings;
   if (scale === 1 && merge === 'denoise') {
     return px * LAB_DENOISE_BYTES_PER_PIXEL;
   }
@@ -308,20 +303,55 @@ export function labMergeBytes(
 }
 
 /**
- * The merge's buffer budget: 160 MB, about half of the 300 MB the largest
- * square setting reached, which risks the tab on a phone, leaving room for
- * WebGL, three.js, the readback and the 8-bit burst. Not measured on a
- * phone, so the number is provisional. It caps 8 frames at 768 px and 2x,
- * 16 frames at 768 px with the robust merge or 2x, and whole frames with
- * the robust merge or 2x; the single-frame denoise of a whole frame (about
- * 150 MB) stays. Any budget from 150 to 181 MB caps the same.
+ * Bytes Save holds over `px` pixels per frame, once the merge's buffers
+ * are gone: the single and merged RGBA (4 bytes per output pixel each),
+ * the stored ZIP (an RGB PNG of about 3 bytes per pixel for every frame,
+ * the single and the merged; the packer gathers it in Blob segments, so
+ * it is held once) and the one PNG being written (the export encodes each
+ * PNG when the ZIP writer reaches it). Not counted: the open segment, at
+ * most about 8 MB. Measured in Node on 16 synthetic whole frames, Save
+ * grew the live memory by 107 to 108 MB over the burst and the result
+ * (the model: 97 MB).
  */
-export const LAB_MERGE_BUDGET_BYTES = 160e6;
+function saveBytes(settings: LabBudgetSettings, px: number): number {
+  const { frames, scale } = settings;
+  const out = scale * scale * px;
+  return 2 * out * 4 + (frames * px + 2 * out) * 3 + out * 3;
+}
+
+/**
+ * The peak bytes the lab holds for one burst: the 8-bit burst (4 bytes
+ * per burst pixel), live from its first frame until the next burst keeps
+ * its first frame, plus the larger of the merge's buffers and Save's. The
+ * two never overlap: Save starts after the merge has returned. A whole
+ * frame counts `wholeFrame`: the nominal size before AR runs, the real
+ * camera image size once the first frame is in. Not counted: WebGL,
+ * three.js, the readback buffer and the page's canvases.
+ */
+export function labPeakBytes(
+  settings: LabBudgetSettings,
+  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
+): number {
+  const px = framePixels(settings.cropSize, wholeFrame);
+  const burst = settings.frames * px * 4;
+  return burst + Math.max(mergeBytes(settings, px), saveBytes(settings, px));
+}
+
+/**
+ * The lab's memory budget for one burst's peak: 300 MB. Provisional, not
+ * measured on a phone. It keeps the default, whole frames with the
+ * single-frame denoise at 1x (about 204 MB at 8 frames, 259 MB at 16),
+ * and caps the multi-frame merges of whole frames and 16 frames at 768 px
+ * and 2x (311 MB). A phone run settles it: a 16-frame whole-frame burst
+ * that records readbackMs in burst.json, merges and survives Save without
+ * the tab being killed.
+ */
+export const LAB_MERGE_BUDGET_BYTES = 300e6;
 
 export const withinLabBudget = (
   settings: LabBudgetSettings,
   wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
-): boolean => labMergeBytes(settings, wholeFrame) <= LAB_MERGE_BUDGET_BYTES;
+): boolean => labPeakBytes(settings, wholeFrame) <= LAB_MERGE_BUDGET_BYTES;
 
 export interface BurstTimingStats {
   readonly spanMs: number;
@@ -666,6 +696,7 @@ function runRobust(
  */
 function runDenoise(
   frames: readonly LabFrame[],
+  floatAt: (index: number) => FloatImage,
   now: (() => number) | undefined
 ): MergeRun {
   const clock = now ?? (() => performance.now());
@@ -676,10 +707,7 @@ function runDenoise(
   });
   const { reference } = selectBurstFrames(sharpness, 1);
   const selectMs = clock() - t0;
-  const r = denoiseSharpenSingle(
-    [floatOf(frames[reference]!)],
-    now ? { now } : {}
-  );
+  const r = denoiseSharpenSingle([floatAt(reference)], now ? { now } : {});
   const t = r.timingsMs;
   return {
     image: r.image,
@@ -892,12 +920,19 @@ export function runLabMerge(
       depth
     ),
   }));
+  // The denoise's reference in float, kept for the single: one conversion.
+  let denoiseFloat: { index: number; image: FloatImage } | null = null;
+  const floatAt = (index: number): FloatImage => {
+    const held = images[index];
+    if (held) return held;
+    if (denoiseFloat?.index !== index) {
+      denoiseFloat = { index, image: floatOf(frames[index]!) };
+    }
+    return denoiseFloat.image;
+  };
   const singleOf = (reference: number) =>
-    resizeBicubic(
-      images[reference] ?? floatOf(frames[reference]!),
-      options.scale
-    );
-  const run = dispatchMerge(method, frames, burst, options, singleOf);
+    resizeBicubic(floatAt(reference), options.scale);
+  const run = dispatchMerge(method, frames, burst, options, floatAt, singleOf);
   const singleFloat = singleOf(run.reference);
   const readback = frames.reduce((s, f) => s + f.readbackMs, 0) / frames.length;
   const timing = burstTimingStats(frames, options.skippedDuplicates ?? 0);
@@ -955,10 +990,11 @@ function dispatchMerge(
   frames: readonly LabFrame[],
   burst: readonly BurstFrame[],
   options: LabMergeOptions,
+  floatAt: (index: number) => FloatImage,
   singleOf: (reference: number) => FloatImage
 ): MergeRun {
   if (method === 'robust') return runRobust(burst, options.now);
-  if (method === 'denoise') return runDenoise(frames, options.now);
+  if (method === 'denoise') return runDenoise(frames, floatAt, options.now);
   return runDrizzle(
     burst,
     options.scale,

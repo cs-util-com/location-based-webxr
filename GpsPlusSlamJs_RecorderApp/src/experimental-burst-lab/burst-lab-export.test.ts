@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { inflateSync } from 'node:zlib';
 import {
   BlobReader,
@@ -17,6 +17,23 @@ import {
   encodeRgbaPng,
   type BurstExportJson,
 } from './burst-lab-export';
+import type * as PackFilesAsZip from 'gps-plus-slam-app-framework/storage/pack-files-as-zip';
+
+/** The entries of every pack, as the export handed them over (a pass-through spy). */
+const packed = vi.hoisted(() => [] as unknown[][]);
+vi.mock(
+  'gps-plus-slam-app-framework/storage/pack-files-as-zip',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof PackFilesAsZip>();
+    return {
+      ...actual,
+      packFilesAsZip: (...args: Parameters<typeof actual.packFilesAsZip>) => {
+        packed.push([...args[0]]);
+        return actual.packFilesAsZip(...args);
+      },
+    };
+  }
+);
 
 const STILL: Pose = { position: [0.1, 0.2, 0.3], rotation: [0, 0, 0, 1] };
 
@@ -336,6 +353,39 @@ describe('buildBurstExportZip', () => {
         build: null,
       })
     ).rejects.toThrow(/frames differ in size: 12 x 20 px and 20 x 12 px/);
+  });
+
+  // Why this test matters: 16 whole frames make about 92 MB of PNGs. Built
+  // all at once next to the 8-bit burst and the ZIP being written, they
+  // put Save over the phone's memory. Every PNG is encoded only when the
+  // ZIP writer reaches its entry, so one PNG at a time is held.
+  it('hands every PNG to the ZIP writer unencoded, to encode when written', async () => {
+    const frames = [0, 1, 2].map((i) => syntheticFrame(i, 12, 20, 'whole'));
+    const result = runLabMerge(frames, { scale: 1 });
+    packed.length = 0;
+    await buildBurstExportZip({
+      frames,
+      settings: {
+        frames: 3,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+      result,
+      build: null,
+    });
+    expect(packed).toHaveLength(1);
+    const lazy = packed[0]!
+      .filter((e) => typeof (e as { load?: unknown }).load === 'function')
+      .map((e) => (e as { path: string }).path);
+    expect(lazy).toEqual([
+      'single.png',
+      'merged.png',
+      'frames/frame-00.png',
+      'frames/frame-01.png',
+      'frames/frame-02.png',
+    ]);
   });
 
   // Why this test matters: deterministic UTC filenames avoid collisions when

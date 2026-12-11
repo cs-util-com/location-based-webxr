@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import {
   floatImageToRgba,
   rgbaToFloatImage,
   type FloatImage,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
+import type * as BurstImage from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
 import { denoiseSharpenSingle } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-denoise';
 import {
   applyHomography,
@@ -25,7 +26,7 @@ import {
   LAB_DENOISE_BYTES_PER_PIXEL,
   LAB_MERGE_BUDGET_BYTES,
   LAB_NOMINAL_WHOLE_FRAME,
-  labMergeBytes,
+  labPeakBytes,
   runLabMerge,
   subpixelShiftSpread,
   withinLabBudget,
@@ -33,6 +34,24 @@ import {
   type LabFrame,
   type LabGrab,
 } from './burst-lab-burst';
+
+/** The mode of every float conversion, in call order (a pass-through spy). */
+const floatConversions = vi.hoisted(() => [] as string[]);
+vi.mock(
+  'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof BurstImage>();
+    return {
+      ...actual,
+      rgbaToFloatImage: (
+        ...args: Parameters<typeof actual.rgbaToFloatImage>
+      ) => {
+        floatConversions.push(args[1]);
+        return actual.rgbaToFloatImage(...args);
+      },
+    };
+  }
+);
 
 const STILL: Pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
 const INTRINSICS = { fx: 600, fy: 600, cx: 3, cy: 2 };
@@ -966,6 +985,31 @@ describe('runLabMerge', () => {
   });
 });
 
+describe('the lab merges and the float burst', () => {
+  // Why this test matters: a whole frame in float RGB is 20 MB, so a
+  // denoise that converted the whole burst would hold 16 of them and break
+  // the memory budget the page trusts. The single-frame denoise converts
+  // only its reference frame (and reuses it for the single); the
+  // multi-frame merges convert each frame once.
+  it('converts only the reference to float RGB for the denoise, each frame once for the multi-frame merges', () => {
+    const frames = Array.from({ length: 8 }, (_, i) =>
+      noisyFrame(lcg(40 + i), i)
+    );
+    const rgbConversions = (run: () => void): number => {
+      floatConversions.length = 0;
+      run();
+      return floatConversions.filter((mode) => mode === 'rgb').length;
+    };
+    expect(
+      rgbConversions(() => runLabMerge(frames, { scale: 1, merge: 'denoise' }))
+    ).toBe(1);
+    expect(
+      rgbConversions(() => runLabMerge(frames, { scale: 1, merge: 'robust' }))
+    ).toBe(8);
+    expect(rgbConversions(() => runLabMerge(frames, { scale: 2 }))).toBe(8);
+  });
+});
+
 describe('the lab memory budget', () => {
   const overBudget = (merge: 'robust' | 'denoise'): string[] => {
     const crops: LabCropSize[] = [256, 512, 768, 'whole'];
@@ -982,25 +1026,22 @@ describe('the lab memory budget', () => {
     return over;
   };
 
-  // Why this test matters: a 16-frame 768 px burst at 2x held about 300 MB
-  // in Node, enough to kill a phone tab mid-merge. The cap is measured over
-  // the whole settings grid. The multi-frame merges hold the burst in
-  // float, so whole frames exceed the budget for them; the single-frame
-  // denoise holds one frame, so the default whole-frame burst still gives
-  // a picture at 1x, and 2x (always the drizzle merge) is capped.
-  it('caps exactly the combinations whose buffers exceed the budget', () => {
-    expect(LAB_MERGE_BUDGET_BYTES).toBe(160e6);
+  // Why this test matters: a tab that runs out of memory on the phone loses
+  // the burst. The cap counts the peak of what is live: the 8-bit burst,
+  // held from capture to the next capture, plus the larger of the merge's
+  // buffers and Save's. The default, whole frames with the single-frame
+  // denoise at 1x, must stay on at 8 and 16 frames; the multi-frame merges
+  // of whole frames and 16 frames at 768 px and 2x are off.
+  it('caps exactly the combinations whose peak exceeds the budget', () => {
+    expect(LAB_MERGE_BUDGET_BYTES).toBe(300e6);
     expect(overBudget('robust')).toEqual([
-      '8/768/2x',
       '8/whole/1x',
       '8/whole/2x',
-      '16/768/1x',
       '16/768/2x',
       '16/whole/1x',
       '16/whole/2x',
     ]);
     expect(overBudget('denoise')).toEqual([
-      '8/768/2x',
       '8/whole/2x',
       '16/768/2x',
       '16/whole/2x',
@@ -1011,9 +1052,10 @@ describe('the lab memory budget', () => {
   // buffers whatever the burst length: the selection luma, the reference
   // in float RGB and its luma, the bilateral guide and output, the blur
   // and unsharp images, two lumas for the report, the bicubic single and
-  // the two RGBA outputs. The whole-frame budget uses a nominal phone
-  // camera image of 886 x 1920 px.
-  it('counts one frame of buffers for the single-frame denoise', () => {
+  // the two RGBA outputs. Their sum bounds its peak. On top, the 8-bit
+  // burst is live (4 bytes per burst pixel). The whole-frame budget uses a
+  // nominal phone camera image of 886 x 1920 px.
+  it('counts the 8-bit burst and one frame of denoise buffers', () => {
     const rgbF32 = 3 * 4;
     const lumaF32 = 4;
     const rgba8 = 4;
@@ -1030,21 +1072,30 @@ describe('the lab memory budget', () => {
       2 * rgba8; // single and merged RGBA
     expect(LAB_DENOISE_BYTES_PER_PIXEL).toBe(perPixel);
     expect(LAB_NOMINAL_WHOLE_FRAME).toEqual({ width: 886, height: 1920 });
-    const whole = 886 * 1920 * perPixel;
+    const px = 886 * 1920;
     for (const frames of [8, 16]) {
       expect(
-        labMergeBytes({ frames, cropSize: 'whole', scale: 1, merge: 'denoise' })
-      ).toBe(whole);
+        labPeakBytes({ frames, cropSize: 'whole', scale: 1, merge: 'denoise' })
+      ).toBe(frames * px * rgba8 + px * perPixel);
     }
-    expect(whole).toBeLessThan(LAB_MERGE_BUDGET_BYTES);
+    expect(
+      labPeakBytes({
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        merge: 'denoise',
+      })
+    ).toBeLessThan(LAB_MERGE_BUDGET_BYTES);
   });
 
   // Why this test matters: the cap trusts this model, so it pins which
   // buffers the model counts: a float32 RGB frame and its float32 luma per
   // burst pixel, and per output pixel the drizzle's float64 RGB sums, its
   // float32 weight, the float32 RGB bicubic fill and the float32 RGB
-  // output. A buffer added to or dropped from the merge must change this.
-  it('counts the burst and the drizzle buffers', () => {
+  // output, on top of the 8-bit burst. A buffer added to or dropped from
+  // the merge must change this.
+  it('counts the 8-bit burst and the multi-frame merge buffers', () => {
+    const rgba8 = 4;
     const rgbF32 = 3 * 4;
     const lumaF32 = 4;
     const perBurstPixel = rgbF32 + lumaF32;
@@ -1057,16 +1108,43 @@ describe('the lab memory budget', () => {
 
     const c = 768;
     expect(
-      labMergeBytes({ frames: 16, cropSize: c, scale: 2, merge: 'denoise' })
-    ).toBe(16 * c * c * perBurstPixel + 2 * c * (2 * c) * perOutputPixel);
+      labPeakBytes({ frames: 16, cropSize: c, scale: 2, merge: 'denoise' })
+    ).toBe(16 * c * c * (rgba8 + perBurstPixel) + 4 * c * c * perOutputPixel);
     expect(
-      labMergeBytes({ frames: 8, cropSize: 512, scale: 1, merge: 'robust' })
-    ).toBe(8 * 512 * 512 * perBurstPixel + 512 * 512 * perOutputPixel);
+      labPeakBytes({ frames: 8, cropSize: 512, scale: 1, merge: 'robust' })
+    ).toBe(
+      8 * 512 * 512 * (rgba8 + perBurstPixel) + 512 * 512 * perOutputPixel
+    );
     // Whole frames count width x height, not a square.
     const px = 886 * 1920;
     expect(
-      labMergeBytes({ frames: 8, cropSize: 'whole', scale: 1, merge: 'robust' })
-    ).toBe(8 * px * perBurstPixel + px * perOutputPixel);
+      labPeakBytes({ frames: 8, cropSize: 'whole', scale: 1, merge: 'robust' })
+    ).toBe(8 * px * (rgba8 + perBurstPixel) + px * perOutputPixel);
+  });
+
+  // Why this test matters: Save runs after the merge's buffers are gone,
+  // with the 8-bit burst still live. It holds the single and merged RGBA
+  // (4 bytes per output pixel each), the stored ZIP (an RGB PNG of 3
+  // bytes per pixel for every frame, the single and the merged) and the
+  // one PNG being written. For a long burst this outgrows the denoise's
+  // buffers, and the peak must be the larger of the two, not their sum.
+  it('counts Save as the peak when it outgrows the merge', () => {
+    const px = 886 * 1920;
+    const frames = 64;
+    const save = 2 * px * 4 + (frames + 2) * px * 3 + px * 3;
+    expect(save).toBeGreaterThan(px * LAB_DENOISE_BYTES_PER_PIXEL);
+    expect(
+      labPeakBytes({ frames, cropSize: 'whole', scale: 1, merge: 'denoise' })
+    ).toBe(frames * px * 4 + save);
+    // At the default, the denoise's buffers are the larger: no sum.
+    expect(
+      labPeakBytes({
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        merge: 'denoise',
+      })
+    ).toBe(16 * px * 4 + px * LAB_DENOISE_BYTES_PER_PIXEL);
   });
 
   // Why this test matters: the page decides with the nominal whole frame,
@@ -1081,14 +1159,14 @@ describe('the lab memory budget', () => {
       merge: 'denoise',
     } as const;
     const big = { width: 1080, height: 2400 };
-    expect(labMergeBytes(settings, big)).toBe(
-      1080 * 2400 * LAB_DENOISE_BYTES_PER_PIXEL
-    );
+    const perPixel = 16 * 4 + LAB_DENOISE_BYTES_PER_PIXEL;
+    expect(labPeakBytes(settings, big)).toBe(1080 * 2400 * perPixel);
     expect(withinLabBudget(settings)).toBe(true);
     expect(withinLabBudget(settings, big)).toBe(false);
+    expect(withinLabBudget({ ...settings, frames: 8 }, big)).toBe(false);
     // A square crop is its own size whatever the camera image is.
-    expect(labMergeBytes({ ...settings, cropSize: 512 }, big)).toBe(
-      512 * 512 * LAB_DENOISE_BYTES_PER_PIXEL
+    expect(labPeakBytes({ ...settings, cropSize: 512 }, big)).toBe(
+      512 * 512 * perPixel
     );
   });
 });

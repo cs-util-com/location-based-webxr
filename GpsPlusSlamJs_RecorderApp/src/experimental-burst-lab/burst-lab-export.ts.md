@@ -47,13 +47,17 @@ RGB PNG encoder.
     `burst.json`.
 - Rejects frames of different sizes with `RangeError`
   (`assertSameFrameSize`).
+- Every PNG (the frames, `single.png` and `merged.png`) is a lazy entry
+  of `packFilesAsZip`: it is encoded when the ZIP writer reaches it, so
+  one PNG is held at a time, and the packer gathers the ZIP in Blob
+  segments, so the ZIP is held once.
 - Size and memory: store mode and stored DEFLATE blocks, so the ZIP is
   about the raw RGB size. Measured in Node on 16 synthetic whole frames
-  (886 x 1920): the ZIP is 91.9 MB and takes about 1.6 to 1.9 s to build
-  on a desktop; the whole ZIP is built in memory, and the peak resident
-  memory grew by 250 to 300 MB over the burst and the merge (the 16 PNGs,
-  about 82 MB, the ZIP, and the writer's copies). Not measured on a
-  phone; streaming the frames into the ZIP one at a time is a follow-up.
+  (886 x 1920): the ZIP is 91.9 MB and takes about 1.9 to 2.2 s to build
+  on a desktop. The live memory grew by 107 to 108 MB over the burst and
+  the result (with every PNG encoded up front and zip.js's `BlobWriter`
+  it grew by 238 to 330 MB). The lab's budget counts this (see
+  `labPeakBytes` in `burst-lab-burst.ts.md`). Not measured on a phone.
 
 ## Invariants
 
@@ -74,7 +78,8 @@ RGB PNG encoder.
   and the `quality` keys included), absence of location
   data, whole non-square frames at full size with `frameSize`, the
   per-frame size and the uncropped intrinsics, a mixed-size burst
-  refused, and UTC filename formatting.
+  refused, every PNG handed to the packer as a lazy entry (a pass-through
+  spy on `packFilesAsZip`), and UTC filename formatting.
 - `burst-lab-export.property.test.ts`: deterministic `fast-check` RGB
   round-trip and independent PNG chunk CRC-32 verification across random
   dimensions and the 65535-byte DEFLATE block boundary.

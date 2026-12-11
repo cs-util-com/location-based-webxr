@@ -23,9 +23,9 @@
 
 import {
   BlobReader,
-  BlobWriter,
   TextReader,
   Uint8ArrayReader,
+  Writer,
   ZipWriter,
 } from '@zip.js/zip.js';
 
@@ -36,6 +36,21 @@ export interface ZipEntryInput {
   readonly path: string;
   readonly data: Blob | Uint8Array | string;
 }
+
+/**
+ * An entry whose payload is made only when the writer reaches it, so a
+ * caller with large payloads holds one at a time instead of all of them.
+ */
+export interface LazyZipEntryInput {
+  readonly path: string;
+  readonly load: () => ZipEntryInput['data'];
+}
+
+/** What the packer writes: an entry with its payload, or a lazy one. */
+export type ZipEntrySource = ZipEntryInput | LazyZipEntryInput;
+
+const isLazy = (entry: ZipEntrySource): entry is LazyZipEntryInput =>
+  'load' in entry && typeof entry.load === 'function';
 
 /** Every failure this module reports. */
 export class ZipPackagingError extends Error {
@@ -53,6 +68,44 @@ export interface PackZipOptions {
    * and the same entries pack to the same bytes. Default: the current time.
    */
   readonly timeless?: boolean;
+}
+
+/** Bytes gathered before they become one Blob segment. */
+const SEGMENT_BYTES = 8_000_000;
+
+/**
+ * Gathers the archive into Blob segments of about `SEGMENT_BYTES` as it is
+ * written, and joins them into one Blob at the end. zip.js's `BlobWriter`
+ * keeps every chunk until close and then copies them into the Blob, so a
+ * large archive is held twice while it closes (measured in Node: a 92 MB
+ * archive held 186 to 281 MB, this writer 99 to 104 MB). A browser can
+ * move each segment out of the page's heap as soon as it is made.
+ */
+class SegmentedBlobWriter extends Writer<Blob> {
+  private readonly segments: Blob[] = [];
+  private pending: Uint8Array[] = [];
+  private pendingBytes = 0;
+
+  override writeUint8Array(array: Uint8Array): Promise<void> {
+    this.pending.push(array);
+    this.pendingBytes += array.length;
+    if (this.pendingBytes >= SEGMENT_BYTES) this.flush();
+    return Promise.resolve();
+  }
+
+  override getData(): Promise<Blob> {
+    this.flush();
+    return Promise.resolve(
+      new Blob(this.segments, { type: 'application/zip' })
+    );
+  }
+
+  private flush(): void {
+    if (this.pending.length === 0) return;
+    this.segments.push(new Blob(this.pending as BlobPart[]));
+    this.pending = [];
+    this.pendingBytes = 0;
+  }
 }
 
 /** The DOS date's first day: the stamp of a timeless archive's entries. */
@@ -95,7 +148,7 @@ export function assertWritableZipEntries(
  * relaxation from quietly widening (PR #438 review).
  */
 export function assertSafeNewZipPaths(
-  entries: readonly ZipEntryInput[],
+  entries: readonly { readonly path: string }[],
   caller: string
 ): void {
   try {
@@ -126,18 +179,35 @@ export function assertWritableZipData(
 
 /**
  * Write `entries` into an uncompressed zip Blob (`application/zip`). An
- * empty list yields a valid, empty archive.
+ * empty list yields a valid, empty archive. A lazy entry is loaded when
+ * the writer reaches it, after the entries before it are written.
  *
  * @throws {ZipPackagingError} when any path is unsafe or duplicated or any
- *   payload is not writable (checked before any bytes are written), or when
- *   the writer fails mid-way (the half-built archive is abandoned).
+ *   payload is not writable (checked before any bytes are written; a lazy
+ *   payload is checked when it loads), or when a load or the writer fails
+ *   mid-way (the half-built archive is abandoned).
  */
 export async function packFilesAsZip(
-  entries: readonly ZipEntryInput[],
+  entries: readonly ZipEntrySource[],
   options: PackZipOptions = {}
 ): Promise<Blob> {
-  assertWritableZipEntries(entries, 'packFilesAsZip');
+  assertSafeNewZipPaths(entries, 'packFilesAsZip');
+  assertWritableZipData(
+    entries.filter((e): e is ZipEntryInput => !isLazy(e)),
+    'packFilesAsZip'
+  );
   return writeStoreZip(entries, 'packFilesAsZip', options);
+}
+
+/** The payload of `entry`, loading a lazy one; checked as the packer checks payloads. */
+function payloadOf(
+  entry: ZipEntrySource,
+  caller: string
+): ZipEntryInput['data'] {
+  if (!isLazy(entry)) return entry.data;
+  const data = entry.load();
+  assertWritableZipData([{ path: entry.path, data }], caller);
+  return data;
 }
 
 /**
@@ -150,11 +220,11 @@ export async function packFilesAsZip(
  * @throws {ZipPackagingError} when the writer fails.
  */
 export async function writeStoreZip(
-  entries: readonly ZipEntryInput[],
+  entries: readonly ZipEntrySource[],
   caller: string,
   options: PackZipOptions = {}
 ): Promise<Blob> {
-  const writer = new ZipWriter(new BlobWriter('application/zip'), {
+  const writer = new ZipWriter(new SegmentedBlobWriter(), {
     level: STORE_LEVEL,
     ...(options.timeless
       ? { lastModDate: TIMELESS_DATE, extendedTimestamp: false }
@@ -162,10 +232,11 @@ export async function writeStoreZip(
   });
   try {
     for (const entry of entries) {
-      await writer.add(entry.path, readerFor(entry.data));
+      await writer.add(entry.path, readerFor(payloadOf(entry, caller)));
     }
     return await writer.close();
   } catch (err) {
+    if (err instanceof ZipPackagingError) throw err;
     throw new ZipPackagingError(
       `${caller}: writing the archive failed: ${
         err instanceof Error ? err.message : String(err)

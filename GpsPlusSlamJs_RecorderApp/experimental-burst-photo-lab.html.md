@@ -45,15 +45,18 @@ It is **linked from nothing** and is reached by typing its URL.
      and a softer centre), hence the default. 2x always runs drizzle, the only merge that adds pixels;
      at 1x drizzle was softer than the best single frame on every phone
      burst measured, so it is not offered there;
-   - options over the merge's memory budget (160 MB of buffers) are
-     disabled, and a note under the settings names each one with the
-     memory it would need: 8 frames at 768 px and 2x, 16 frames at
-     768 px with the robust merge or 2x, and whole frames with the robust
-     merge or 2x. Whole frames at 1x with the single-frame denoise (the
-     default) need about 150 MB and run. The budget counts whole frames
-     at 886 x 1920; a camera image larger than about 1.82 MP is over it,
-     and the burst stops at its first frame with an error naming the
-     real size.
+   - options over the lab's memory budget (300 MB at the burst's peak:
+     the 8-bit burst plus the larger of the merge's buffers and Save's;
+     provisional, not measured on a phone) are disabled, and a note
+     under the settings names each one with the memory it would need:
+     16 frames at 768 px and 2x, and whole frames with the robust merge
+     or 2x. Whole frames at 1x with the single-frame denoise (the
+     default) peak at about 204 MB for 8 frames and 259 MB for 16, and
+     run. The budget counts whole frames at 886 x 1920; a camera image
+     over about 1.97 MP (16 frames) or 2.5 MP (8 frames) is over it, and
+     the burst stops at its first frame with an error naming the real
+     size. A phone run settles the budget: a 16-frame whole-frame burst
+     that records `readbackMs`, merges, and survives Save.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
    steady.
 3. Press **Capture burst**. The page reads back that many distinct camera
@@ -185,9 +188,11 @@ and handed to `storage/share-or-download.ts` as
   matching `burst.json`.
 
 Store mode and stored DEFLATE blocks, so the ZIP is about the raw RGB
-size: 16 whole frames of 886 x 1920 make a 92 MB ZIP, built in memory
-(measured in Node: the peak grew by 250 to 300 MB over the burst and the
-merge; not measured on a phone).
+size: 16 whole frames of 886 x 1920 make a 92 MB ZIP. Each PNG is
+encoded when the ZIP writer reaches it, and the ZIP is gathered in Blob
+segments, so Save holds one PNG and the ZIP once (measured in Node: the
+live memory grew by 107 to 108 MB over the burst and the result; not
+measured on a phone).
 
 ## Limits (how WebXR bounds the gain)
 
@@ -214,7 +219,7 @@ merge; not measured on a phone).
   100 ms spacing that leaves room in the XR frame budget; at 0 ms spacing
   the burst runs at the readback rate.
 - The burst is held as 8-bit RGBA (16 whole frames about 109 MB) until
-  the next capture, outside the merge's budget.
+  the next burst keeps its first frame; the memory budget counts it.
 - The merge runs on the main thread once the AR session has ended, so the
   immersive teardown never waits behind it. The page then freezes for
   the whole merge: the robust merge of 8 frames at 768 px takes about

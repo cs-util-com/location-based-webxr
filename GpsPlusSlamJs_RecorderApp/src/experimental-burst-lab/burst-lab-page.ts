@@ -9,7 +9,7 @@
 
 import {
   LAB_MERGE_BUDGET_BYTES,
-  labMergeBytes,
+  labPeakBytes,
   withinLabBudget,
   type LabBudgetSettings,
   type LabCropSize,
@@ -164,7 +164,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
         option.disabled = !withinLabBudget(candidate);
         if (option.disabled) {
           const label = (option.textContent ?? '').replace(/\s+/g, ' ').trim();
-          over.push(`${label}: about ${mb(labMergeBytes(candidate))}`);
+          over.push(`${label}: about ${mb(labPeakBytes(candidate))}`);
         }
       }
     }

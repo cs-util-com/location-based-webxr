@@ -844,9 +844,9 @@ describe('the burst lab session spacing, duplicates and export', () => {
 
   // Why this test matters: a whole-frame burst is about 109 MB at 16
   // frames. Holding the last one for Save while capturing the next would
-  // double that, so a new capture drops it: the view turns Save off and a
-  // save before the new result does nothing.
-  it('drops the last burst when a new capture starts', async () => {
+  // double that, so the new burst's first kept frame drops it: the view
+  // turns Save off and a save before the new result does nothing.
+  it('drops the last burst when the new burst keeps its first frame', async () => {
     const h = harness();
     await h.lab.toggle();
     h.lab.capture();
@@ -857,6 +857,8 @@ describe('the burst lab session spacing, duplicates and export', () => {
     await h.lab.toggle();
     const dropsBefore = h.drops();
     h.lab.capture();
+    expect(h.drops()).toBe(dropsBefore);
+    h.frame();
     expect(h.drops()).toBe(dropsBefore + 1);
     const saved = h.lab.save();
     h.runDeferred();
@@ -864,10 +866,43 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.exported).toHaveLength(0);
   });
 
+  // Why this test matters: a burst refused at its first frame (the real
+  // camera image is over the memory budget) holds nothing new, so the
+  // last good burst must stay saveable rather than be lost to a refusal.
+  it('keeps the last burst saveable when the next one is refused at its first frame', async () => {
+    const options: { settings: LabSettings } = {
+      settings: {
+        frames: 3,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    };
+    const h = harness(options);
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 3; i++) h.frame();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    await h.lab.toggle();
+    options.settings = { ...options.settings, frames: 16, cropSize: 'whole' };
+    const dropsBefore = h.drops();
+    h.lab.capture();
+    h.frame(grab(0, 0, 1080, 2400), 0);
+    expect(h.statuses.at(-1)?.[0]).toMatch(/memory budget/);
+    expect(h.drops()).toBe(dropsBefore);
+    const saved = h.lab.save();
+    h.runDeferred();
+    await saved;
+    expect(h.exported).toHaveLength(1);
+  });
+
   // Why this test matters: the size of the WebXR camera image depends on
   // the device and its orientation. A burst whose frames differ in size
-  // (the phone turned mid-burst) must be refused with a message that says
-  // so, not merged.
+  // (the phone turned mid-burst) must be refused at the frame that
+  // differs, with a message that says so: not kept, and not merged.
   it('refuses a burst whose frames differ in size', async () => {
     const h = harness({
       settings: {
@@ -883,11 +918,13 @@ describe('the burst lab session spacing, duplicates and export', () => {
     h.frame(grab(0, 0, 24, 40), 0);
     h.frame(grab(33, 1, 24, 40), 33);
     h.frame(grab(66, 2, 40, 24), 66);
+    h.frame(grab(99, 3, 24, 40), 99);
     await flush();
     h.runDeferred();
+    expect(h.grabs()).toBe(3);
     expect(h.results).toHaveLength(0);
     expect(h.statuses.at(-1)).toEqual([
-      'The merge failed: the burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?)',
+      'the burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
       'error',
     ]);
     expect(h.states.at(-1)).toBe('idle');

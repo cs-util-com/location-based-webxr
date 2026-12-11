@@ -16,10 +16,11 @@ import {
   type ShareOrDownloadResult,
 } from 'gps-plus-slam-app-framework/storage';
 import {
+  assertSameFrameSize,
   createBurstCollector,
   frameOfGrab,
   LAB_MERGE_BUDGET_BYTES,
-  labMergeBytes,
+  labPeakBytes,
   runLabMerge,
   withinLabBudget,
   type BurstCollector,
@@ -91,6 +92,9 @@ export interface BurstLab {
  * last kept one) before the capture gives up.
  */
 const MAX_MISSES = 60;
+
+/** The page's shortest burst. */
+const FEWEST_FRAMES = 8;
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -244,34 +248,54 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         : 'the drizzle merge';
     return (
       `${settings.frames} frames at ${size} and ${settings.scale}x with ${method} ` +
-      `need about ${mb(labMergeBytes(settings, whole))} MB, over the lab's memory budget ` +
+      `need about ${mb(labPeakBytes(settings, whole))} MB, over the lab's memory budget ` +
       `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. ` +
       // At the real size only the single-frame denoise of a whole frame
-      // gets here (the page disables the rest), and fewer frames do not
-      // shrink it.
-      (whole
-        ? 'Pick a square crop.'
-        : 'Pick fewer frames, a smaller crop, 1x or the single-frame denoise.')
+      // gets here (the page disables the rest): fewer frames or a square
+      // crop are what can help.
+      (!whole
+        ? 'Pick fewer frames, a smaller crop, 1x or the single-frame denoise.'
+        : withinLabBudget({ ...settings, frames: FEWEST_FRAMES }, whole)
+          ? `Pick ${FEWEST_FRAMES} frames or a square crop.`
+          : 'Pick a square crop.')
     );
   };
 
   /**
-   * The page decided with the nominal whole frame; the first frame tells
-   * the real size. A burst over the budget stops before it is held, and AR
-   * keeps running for smaller settings.
+   * Whether `frame` may join the burst. A frame of another size than the
+   * first ends the burst and AR (the phone turned). The first frame tells
+   * the real size of a whole frame, which the page decided at the nominal
+   * size: a burst over the budget stops before the frame is held, and AR
+   * keeps running for smaller settings. Once the first frame is kept, the
+   * last burst goes, so two bursts are not held at once, and a refused
+   * burst leaves the last one saveable.
    */
-  const refuseRealSize = (
+  const admit = (
     active: BurstCollector,
     settings: LabSettings,
     frame: LabFrame
   ): boolean => {
-    if (active.frames.length > 0 || settings.cropSize !== 'whole') return false;
-    const refusal = overBudget(settings, frame.rgba);
-    if (!refusal) return false;
-    collector = null;
-    captureSettings = null;
-    setState('running');
-    view.status(refusal, 'error');
+    const first = active.frames[0];
+    if (first) {
+      try {
+        assertSameFrameSize([first, frame]);
+      } catch (error) {
+        giveUp(`${message(error)} AR ended.`);
+        return false;
+      }
+      return true;
+    }
+    const refusal =
+      settings.cropSize === 'whole' ? overBudget(settings, frame.rgba) : null;
+    if (refusal) {
+      collector = null;
+      captureSettings = null;
+      setState('running');
+      view.status(refusal, 'error');
+      return false;
+    }
+    lastExport = null;
+    view.dropBurst();
     return true;
   };
 
@@ -284,7 +308,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       return;
     }
     const frame = frameOfGrab(g, captureSettings.cropSize);
-    if (refuseRealSize(collector, captureSettings, frame)) return;
+    if (!admit(collector, captureSettings, frame)) return;
     const duplicatesBefore = collector.skippedDuplicates;
     const full = collector.add(frame);
     if (collector.skippedDuplicates > duplicatesBefore) {
@@ -370,10 +394,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         view.status(refusal, 'error');
         return;
       }
-      // Two whole-frame bursts are never held at once: the last one goes
-      // now, and Save stays off until the new burst has a result.
-      lastExport = null;
-      view.dropBurst();
+      // The last burst stays saveable until this one keeps its first
+      // frame (see admit); a save already running holds its own copy.
       collector = createBurstCollector(settings.frames, {
         spacingMs: settings.spacingMs,
       });
