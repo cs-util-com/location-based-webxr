@@ -394,8 +394,17 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         view.status(refusal, 'error');
         return;
       }
+      // A save holds the burst it packs: a second burst next to it would
+      // be over the budget, so Capture waits for the save to finish.
+      if (saving) {
+        view.status(
+          'Saving the last burst: capture again when it is saved.',
+          'info'
+        );
+        return;
+      }
       // The last burst stays saveable until this one keeps its first
-      // frame (see admit); a save already running holds its own copy.
+      // frame (see admit).
       collector = createBurstCollector(settings.frames, {
         spacingMs: settings.spacingMs,
       });
@@ -405,7 +414,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       view.status('Capturing: hold steady...', 'info');
     },
     async save() {
-      // Held here: a capture started during the save drops lastExport.
+      // Held here: capture() refuses while saving, but the input stays fixed.
       const input = lastExport;
       if (!input || saving) return;
       saving = true;

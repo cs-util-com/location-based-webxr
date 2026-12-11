@@ -645,10 +645,33 @@ describe('the burst lab session and the memory budget', () => {
     expect(tone).toBe('error');
     expect(text).toMatch(/1080 x 2400 px/);
     expect(text).toMatch(/memory budget/);
-    // Fewer frames do not shrink the single-frame denoise: only a square
-    // crop helps, so the advice names that alone.
+    // At this size even 8 frames are over the budget (the burst itself
+    // grows with the frame count), so only a square crop helps.
     expect(text).toMatch(/Pick a square crop\.$/);
-    expect(text).not.toMatch(/fewer frames/);
+    expect(text).not.toMatch(/fewer frames|8 frames/);
+  });
+
+  // Why this test matters: a camera image a little over the nominal size
+  // can be over the budget at 16 frames yet fit at 8, and the advice must
+  // name the fewer frames that would let the burst run.
+  it('advises 8 frames when a whole-frame burst fits with fewer frames', async () => {
+    const h = harness({
+      settings: {
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    h.frame(grab(0, 0, 1080, 2000), 0);
+    expect(h.states.at(-1)).toBe('running');
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/1080 x 2000 px/);
+    expect(text).toMatch(/Pick 8 frames or a square crop\.$/);
   });
 });
 
@@ -783,6 +806,36 @@ describe('the burst lab session spacing, duplicates and export', () => {
       'Could not save burst: disk full',
       'error',
     ]);
+  });
+
+  // Why this test matters: a save holds the burst it packs. A capture
+  // started during it would hold a second burst next to the ZIP, over
+  // the memory budget, so Capture waits until the save is done.
+  it('refuses to capture while a save is running', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    await flush();
+    h.runDeferred();
+    expect(h.states.at(-1)).toBe('idle');
+
+    // The burst ended AR; the tester saves it and starts AR again.
+    const savingPromise = h.lab.save();
+    await settle();
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('running');
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('running');
+    expect(h.statuses.at(-1)).toEqual([
+      'Saving the last burst: capture again when it is saved.',
+      'info',
+    ]);
+    h.runDeferred();
+    await savingPromise;
+
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('capturing');
   });
 
   // Why this test matters: the default is a burst of whole WebXR camera

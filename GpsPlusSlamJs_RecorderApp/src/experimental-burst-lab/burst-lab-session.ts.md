@@ -52,16 +52,17 @@ and export the last completed burst as a ZIP via
 - `save()` is a no-op before a merge succeeds or while another save is in
   flight; it locks the Save button via `view.setSaving(true/false)`, yields
   once through `defer` so `Saving...` paints before the synchronous PNG
-  encoding starts, and reports each outcome: `Burst zip handed to the share
-sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
+  encoding starts, and reports each outcome: `Burst zip handed to the
+share sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   (cancelled) and `Could not save burst: ...` (error).
 - The last export keeps the burst's own 8-bit frames (16 whole frames
   hold about 109 MB). The new burst drops them and calls
   `view.dropBurst()` when it keeps its first frame, so the session holds
   one burst at a time; Save is off until the new burst has a result. A
-  burst refused at its first frame leaves the last one saveable. A save
-  already running keeps the burst it started with, so during that save
-  two bursts can be live.
+  burst refused at its first frame leaves the last one saveable.
+  `capture()` refuses while a save runs (`Saving the last burst: capture
+again when it is saved.`), so a save and a new burst are never live
+  together.
 - A frame of another size than the burst's first (the phone turned
   mid-burst) ends the burst and AR with the size message of
   `assertSameFrameSize` and `AR ended.`; it is never kept or merged.
@@ -112,5 +113,8 @@ small store; see
   and then only one). It also captures, merges and exports 16 whole
   non-square frames end to end, drops the last burst when the new one
   keeps its first frame, keeps it saveable when the new one is refused at
-  its first frame, and refuses a burst of mixed frame sizes at the frame
-  that differs.
+  its first frame, refuses a burst of mixed frame sizes at the frame
+  that differs, refuses Capture while a save runs, and advises 8 frames
+  or a square crop for a whole frame that fits at 8 frames (1080 x 2000
+  px) but only a square crop when even 8 frames are over (1080 x 2400
+  px).
