@@ -28,9 +28,13 @@ and export the last completed burst as a ZIP via
 - No readback before Capture, and no readback while `timeMs` is within the
   configured `spacingMs` interval of the last kept frame: `grab` is called
   only when capturing and `collector.readyFor(timeMs)` is true.
-- Capture refuses settings over the memory budget with an error and keeps
-  AR running: the page never offers them, but a browser can restore a form
-  state it never offered.
+- Each grab becomes a frame through `frameOfGrab` with the crop size
+  captured at the start of the burst: the whole WebXR camera image or its
+  centre square, 8-bit.
+- Capture refuses settings over the memory budget with an error naming
+  the frames, size, scale and method, and keeps AR running: the page
+  never offers them, but a browser can restore a form state it never
+  offered.
 - The merge starts once AR has ended, so the immersive teardown never
   waits behind a merge that holds the main thread for seconds: on
   whichever comes first of `endSession()` resolving and the session's
@@ -45,11 +49,13 @@ and export the last completed burst as a ZIP via
   encoding starts, and reports each outcome: `Burst zip handed to the share
 sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   (cancelled) and `Could not save burst: ...` (error).
-- The last export keeps 8-bit RGBA copies of the frames (`exportFrameOf`),
-  not the float frames: those are three times larger and outside the
-  merge's memory budget. The copies stay until the next merge succeeds
-  (16 frames at 512 px hold about 17 MB), so Save keeps working while a new
-  burst is captured.
+- The last export keeps the burst's own 8-bit frames (16 whole frames
+  hold about 109 MB). A new capture drops them and calls
+  `view.dropBurst()`, so two whole-frame bursts are never held at once;
+  Save is off until the new burst has a result. A save already running
+  keeps the burst it started with.
+- A burst whose frames differ in size (the phone turned mid-burst) is a
+  failed merge with the reason shown.
 - A failed start, a failed merge, more than 60 frames in a row without a
   new camera image, and a session that ends mid-burst each show an error
   and return to idle; a partial burst is never merged. A frame without a
@@ -94,4 +100,6 @@ small store; see
   pass-through spy on `buildBurstExportZip` shows that no PNG is encoded
   before the deferred callback runs, and a session whose end is still
   pending starts no merge until it resolves or its `'end'` event fires,
-  and then only one).
+  and then only one). It also captures, merges and exports 16 whole
+  non-square frames end to end, drops the last burst on a new capture,
+  and refuses a burst of mixed frame sizes.

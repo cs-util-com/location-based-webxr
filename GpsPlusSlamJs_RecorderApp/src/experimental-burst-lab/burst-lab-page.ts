@@ -8,7 +8,11 @@
  */
 
 import {
+  LAB_MERGE_BUDGET_BYTES,
+  labMergeBytes,
   withinLabBudget,
+  type LabBudgetSettings,
+  type LabCropSize,
   type LabOneXMethod,
   type LabMergeResult,
 } from './burst-lab-burst';
@@ -24,7 +28,8 @@ export type LabState =
 
 export interface LabSettings {
   readonly frames: number;
-  readonly cropSize: number;
+  /** `'whole'`: the whole WebXR camera image; a number: its centre square. */
+  readonly cropSize: LabCropSize;
   readonly scale: number;
   readonly spacingMs: number;
   /** The method at 1x; 2x always runs drizzle. */
@@ -36,6 +41,8 @@ export interface BurstLabView {
   setState(state: LabState): void;
   showResult(result: LabMergeResult): void;
   setSaving(saving: boolean): void;
+  /** The last burst is gone (a new capture started): Save stays off until the next result. */
+  dropBurst(): void;
 }
 
 interface BurstLabControls {
@@ -97,17 +104,13 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   const panel = byId(doc, 'bl-panel');
   const start = byId<HTMLButtonElement>(doc, 'bl-start');
   const capture = byId<HTMLButtonElement>(doc, 'bl-capture');
-  const budgetSelects = ['bl-frames', 'bl-crop', 'bl-scale'].map((id) =>
-    byId<HTMLSelectElement>(doc, id)
-  );
-  const [frames, crop, scale] = budgetSelects as [
-    HTMLSelectElement,
-    HTMLSelectElement,
-    HTMLSelectElement,
-  ];
-  const spacing = byId<HTMLSelectElement>(doc, 'bl-spacing');
+  const frames = byId<HTMLSelectElement>(doc, 'bl-frames');
+  const crop = byId<HTMLSelectElement>(doc, 'bl-crop');
+  const scale = byId<HTMLSelectElement>(doc, 'bl-scale');
   const mergeSelect = byId<HTMLSelectElement>(doc, 'bl-merge');
-  const allSelects = [...budgetSelects, spacing, mergeSelect];
+  const spacing = byId<HTMLSelectElement>(doc, 'bl-spacing');
+  const budgetNote = byId(doc, 'bl-budget');
+  const allSelects = [frames, crop, scale, mergeSelect, spacing];
   const status = byId(doc, 'bl-status');
   const results = byId(doc, 'bl-results');
   const summary = byId(doc, 'bl-summary');
@@ -124,28 +127,54 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   let resultWidth = 0;
   let resultHeight = 0;
 
+  const cropOf = (value: string): LabCropSize =>
+    value === 'whole' ? 'whole' : Number(value);
+  const mergeOf = (value: string): LabOneXMethod =>
+    value === 'robust' ? 'robust' : 'denoise';
+
   const settings = (): LabSettings => ({
     frames: Number(frames.value),
-    cropSize: Number(crop.value),
+    cropSize: cropOf(crop.value),
     scale: Number(scale.value),
     spacingMs: Number(spacing.value),
-    merge: mergeSelect.value === 'robust' ? 'robust' : 'denoise',
+    merge: mergeOf(mergeSelect.value),
   });
 
-  const budgetKeys = ['frames', 'cropSize', 'scale'] as const;
-  /** Offer only the options that keep the merge within its memory budget. */
+  /** Each budget select with the setting its option value stands for. */
+  const budgetSelects: ReadonlyArray<
+    [HTMLSelectElement, (value: string) => Partial<LabBudgetSettings>]
+  > = [
+    [frames, (v) => ({ frames: Number(v) })],
+    [crop, (v) => ({ cropSize: cropOf(v) })],
+    [scale, (v) => ({ scale: Number(v) })],
+    [mergeSelect, (v) => ({ merge: mergeOf(v) })],
+  ];
+  const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+  /**
+   * Offer only the options that keep the merge within its memory budget
+   * given the other settings, and say under the settings which ones are
+   * off and what they would need.
+   */
   const applyBudget = () => {
     const current = settings();
-    budgetSelects.forEach((select, i) => {
+    const over: string[] = [];
+    for (const [select, settingOf] of budgetSelects) {
       for (const option of select.options) {
-        option.disabled = !withinLabBudget({
-          ...current,
-          [budgetKeys[i]!]: Number(option.value),
-        });
+        const candidate = { ...current, ...settingOf(option.value) };
+        option.disabled = !withinLabBudget(candidate);
+        if (option.disabled) {
+          const label = (option.textContent ?? '').replace(/\s+/g, ' ').trim();
+          over.push(`${label}: about ${mb(labMergeBytes(candidate))}`);
+        }
       }
-    });
+    }
+    budgetNote.textContent =
+      over.length === 0
+        ? ''
+        : `Off, over the lab's memory budget of ${mb(LAB_MERGE_BUDGET_BYTES)}: ${over.join('; ')}.`;
+    budgetNote.hidden = over.length === 0;
   };
-  for (const select of budgetSelects) {
+  for (const [select] of budgetSelects) {
     select.addEventListener('change', applyBudget);
   }
   applyBudget();
@@ -221,6 +250,10 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     },
     setSaving(next) {
       saving = next;
+      syncSaveButton();
+    },
+    dropBurst() {
+      hasResult = false;
       syncSaveButton();
     },
   };

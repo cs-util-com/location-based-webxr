@@ -23,7 +23,9 @@ It is **linked from nothing** and is reached by typing its URL.
 
 1. Android Chrome with ARCore. Open the page and pick the settings:
    - frames: 8 or 16;
-   - crop: the centre square merged, 256, 512 or 768 px;
+   - crop: **Whole frame** (default: the whole WebXR camera image, about
+     886 x 1920 on the test phones, not square), or the centre square of
+     256, 512 or 768 px, faster to read back, merge and save;
    - scale: 1x (denoise) or 2x (detail);
    - frame spacing: 0 (every new camera image), 50, 100 (default) or
      200 ms between kept frames. A burst of 16 at 100 ms spans about
@@ -44,7 +46,11 @@ It is **linked from nothing** and is reached by typing its URL.
      at 1x drizzle was softer than the best single frame on every phone
      burst measured, so it is not offered there;
    - options over the merge's memory budget (160 MB of buffers) are
-     disabled: 8 frames at 768 px and 2x, and 16 frames at 768 px.
+     disabled, and a note under the settings names each one with the
+     memory it would need: 8 frames at 768 px and 2x, 16 frames at
+     768 px with the robust merge or 2x, and whole frames with the robust
+     merge or 2x. Whole frames at 1x with the single-frame denoise (the
+     default) need about 150 MB and run.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
    steady.
 3. Press **Capture burst**. The page reads back that many distinct camera
@@ -53,7 +59,8 @@ It is **linked from nothing** and is reached by typing its URL.
    ends AR and merges them.
 4. The diagnostics and the 1:1 scrollable viewer appear:
    - burst length, time span, mean and max gap between kept frames,
-     skipped duplicates, crop size and readback time per frame;
+     skipped duplicates, the frame size (`W x H px frames`) and the mean
+     readback time per frame;
    - for a merge, how many frames were merged (placed with weight > 0)
      out of how many were selected, the reference frame, and how many
      were placed by the image, by the pose alone, or not at all; for the
@@ -141,7 +148,10 @@ and handed to `storage/share-or-download.ts` as
 - `burst.json`:
   - `build`: build stamp (`commitHash`, `appVersion`, `libraryVersion`,
     `frameworkVersion`, `buildTime`), or `null` when not injected;
-  - `settings`: `{ frames, cropSize, scale, spacingMs, merge }`;
+  - `settings`: `{ frames, cropSize, scale, spacingMs, merge }`
+    (`cropSize` is `'whole'` or the square's px);
+  - `frameSize`: `{ width, height }` of every frame in px (one size per
+    burst; a burst of mixed sizes is refused);
   - `reference`: 0-based index of the reference (sharpest) frame;
   - `merge`: the method that ran (`robust`, `denoise` or `drizzle`);
   - `timingsMs`: the merge time per stage in ms, ending in `total`;
@@ -155,7 +165,9 @@ and handed to `storage/share-or-download.ts` as
   - `summary`: the summary lines shown on the page;
   - `frames`: array in capture order, each with `index`, `file`, `timeMs`,
     `readbackMs`, `pose` (`position`, `quaternion` in the AR `local` frame),
-    `intrinsics` (`fx`, `fy`, `cx`, `cy` of the crop), `method`
+    `intrinsics` (`fx`, `fy`, `cx`, `cy` of that frame: of the uncropped
+    image for a whole frame, moved with the square for a crop), `width`
+    and `height`, `method`
     (`reference`, `image`, `seed`, `none` or `unselected`), `shift`
     (`{ dx, dy, rotationRad }`; for robust the rigid read-back of the
     fitted homography), `peak` (drizzle registration peak, `null` for
@@ -165,8 +177,14 @@ and handed to `storage/share-or-download.ts` as
 - `single.png`: sharpest single frame (bicubic-upscaled to the merge's
   size), lossless 8-bit RGB PNG.
 - `merged.png`: merged burst result, lossless 8-bit RGB PNG.
-- `frames/frame-00.png`, `frames/frame-01.png`, ...: every kept crop frame
-  as a lossless 8-bit RGB PNG, named by 0-based index matching `burst.json`.
+- `frames/frame-00.png`, `frames/frame-01.png`, ...: every kept frame at
+  its full size as a lossless 8-bit RGB PNG, named by 0-based index
+  matching `burst.json`.
+
+Store mode and stored DEFLATE blocks, so the ZIP is about the raw RGB
+size: 16 whole frames of 886 x 1920 make a 92 MB ZIP, built in memory
+(measured in Node: the peak grew by 250 to 300 MB over the burst and the
+merge; not measured on a phone).
 
 ## Limits (how WebXR bounds the gain)
 
@@ -179,13 +197,30 @@ and handed to `storage/share-or-download.ts` as
     than the synthetic sweep's white noise suggests;
   - the processor's sharpening and low-pass shape the detail above Nyquist
     that a 2x merge would recover.
+- The source is the WebXR camera image (the camera-access texture as the
+  AR session delivers it); the lab reads back the whole image every time
+  and crops afterwards.
 - The readback runs on the main thread inside the XR frame, so the burst
-  runs at whatever rate the readback allows; its time is shown.
+  runs at whatever rate the readback allows; its time is shown and
+  recorded per frame. A whole frame of 886 x 1920 takes about 30 ms,
+  extrapolated, not yet measured at that size: earlier phone
+  measurements of the same readback gave a blit and readback median of
+  6.1 ms at 439 x 1024 and 10.5 ms at 922 x 1024 and a flip of 1.6 and
+  6.4 ms, which scales in pixels to about 19 + 11.5 ms. The first
+  whole-frame export settles it (`readbackMs` per frame). At the default
+  100 ms spacing that leaves room in the XR frame budget; at 0 ms spacing
+  the burst runs at the readback rate.
+- The burst is held as 8-bit RGBA (16 whole frames about 109 MB) until
+  the next capture, outside the merge's budget.
 - The merge runs on the main thread once the AR session has ended, so the
   immersive teardown never waits behind it. The page then freezes for
   the whole merge: the robust merge of 8 frames at 768 px takes about
   6.5 s in Node on a desktop, so expect 20 to 30 s on a phone, and more
-  for 16 frames. Moving the merge to a worker is a follow-up.
+  for 16 frames. The default, the single-frame denoise of a whole frame,
+  took about 2.4 s in Node on a desktop for 16 frames (0.3 s of it
+  picking the sharpest), so expect several seconds on a phone. Moving
+  the merge to a worker, and a multi-frame merge of whole frames, are
+  follow-ups.
 - The pose seed assumes a scene about 2 m away; parallax at other depths is
   left to the image registration.
 - The drizzle merge refines only the shift from the image; roll comes
@@ -207,8 +242,8 @@ and handed to `storage/share-or-download.ts` as
   - `burst-lab-scene.ts` (the renderer's session start and cleanup);
   - `burst-lab-session.ts` (WebXR flow and export orchestration);
   - `burst-lab-page.ts` (DOM: settings, 1:1 viewer, zoom, toggle, Save);
-  - `burst-lab-burst.ts` (pure: crop, spacing, duplicate check, merge,
-    diagnostics);
+  - `burst-lab-burst.ts` (pure: whole frame or crop, spacing, duplicate
+    check, memory budget, merge, diagnostics);
   - `burst-lab-export.ts` (pure: lossless PNG encoder and ZIP builder).
 - A build entry in `config/vite.config.ts`.
 

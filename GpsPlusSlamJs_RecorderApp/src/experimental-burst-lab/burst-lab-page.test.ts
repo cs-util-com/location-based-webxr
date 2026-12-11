@@ -179,15 +179,16 @@ describe('the burst lab page', () => {
 
   // Why this test matters: the settings are the sweep on the phone (burst
   // size, crop, scale, frame spacing, method at 1x); the page must default
-  // spacing to 100 ms and the method to the denoised single frame (the
-  // robust merge failed on a dark burst where the single frame passed),
-  // offer the robust merge beside it, and hand over whatever the tester
-  // picks.
+  // to the whole WebXR camera image (what the multi-frame merge will
+  // read), keep the square crops as faster choices, default spacing to
+  // 100 ms and the method to the denoised single frame (the robust merge
+  // failed on a dark burst where the single frame passed), offer the
+  // robust merge beside it, and hand over whatever the tester picks.
   it('reads the selected settings including frame spacing and merge', () => {
     const { page } = connect();
     expect(page.settings()).toEqual({
       frames: 8,
-      cropSize: 512,
+      cropSize: 'whole',
       scale: 1,
       spacingMs: 100,
       merge: 'denoise',
@@ -198,6 +199,9 @@ describe('the burst lab page', () => {
     expect(
       [...el<HTMLSelectElement>('bl-merge').options].map((o) => o.value)
     ).toEqual(['denoise', 'robust']);
+    expect(
+      [...el<HTMLSelectElement>('bl-crop').options].map((o) => o.value)
+    ).toEqual(['whole', '256', '512', '768']);
     el<HTMLSelectElement>('bl-frames').value = '16';
     el<HTMLSelectElement>('bl-crop').value = '256';
     el<HTMLSelectElement>('bl-scale').value = '2';
@@ -223,30 +227,41 @@ describe('the burst lab page', () => {
     expect(el<HTMLSelectElement>('bl-merge').disabled).toBe(false);
   });
 
-  // Why this test matters: the three largest combinations are over the
-  // merge's memory budget and could kill the tab on a phone. The page
-  // offers only options that stay within it given the other two settings,
-  // and frees them again when a smaller setting is picked.
-  it('disables the options that would exceed the memory budget', () => {
+  // Why this test matters: some combinations are over the merge's memory
+  // budget and could kill the tab on a phone. The page offers only options
+  // that stay within it given the other settings, says why the others are
+  // off, and frees them again when a smaller setting is picked. At the
+  // whole-frame default the denoised single frame still runs; the robust
+  // merge and 2x are off.
+  it('disables the options that would exceed the memory budget and says why', () => {
     connect();
     const disabled = () =>
-      ['bl-frames', 'bl-crop', 'bl-scale'].flatMap((id) =>
+      ['bl-frames', 'bl-crop', 'bl-scale', 'bl-merge'].flatMap((id) =>
         [...el<HTMLSelectElement>(id).options]
           .filter((o) => o.disabled)
           .map((o) => `${id}=${o.value}`)
       );
+    const note = el('bl-budget');
+    expect(disabled()).toEqual(['bl-scale=2', 'bl-merge=robust']);
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toContain('160 MB');
+    expect(note.textContent).toMatch(/2x \(detail\): about \d+ MB/);
+    expect(note.textContent).toMatch(
+      /Robust merge \(trimmed mean\): about \d+ MB/
+    );
+    const change = (id: string, value: string) => {
+      const select = el<HTMLSelectElement>(id);
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    change('bl-crop', '512');
     expect(disabled()).toEqual([]);
-    const crop = el<HTMLSelectElement>('bl-crop');
-    crop.value = '768';
-    crop.dispatchEvent(new Event('change'));
-    expect(disabled()).toEqual(['bl-frames=16', 'bl-scale=2']);
-    crop.value = '512';
-    crop.dispatchEvent(new Event('change'));
-    expect(disabled()).toEqual([]);
-    const frames = el<HTMLSelectElement>('bl-frames');
-    frames.value = '16';
-    frames.dispatchEvent(new Event('change'));
-    expect(disabled()).toEqual(['bl-crop=768']);
+    expect(note.hidden).toBe(true);
+    change('bl-crop', '768');
+    expect(disabled()).toEqual(['bl-scale=2']);
+    change('bl-merge', 'robust');
+    expect(disabled()).toEqual(['bl-frames=16', 'bl-crop=whole', 'bl-scale=2']);
+    expect(note.textContent).toMatch(/Whole frame: about \d+ MB/);
   });
 
   it('shows errors in the error tone and clears it again', () => {
@@ -352,9 +367,8 @@ describe('the burst lab page', () => {
     expect(save.textContent).toBe('Save burst');
   });
 
-  // Why this test matters: a new capture replaces nothing until its merge
-  // is done, but encoding the old burst while the camera is read back or
-  // the merge runs would stall both; Save stays locked in those states.
+  // Why this test matters: encoding a burst while the camera is read back
+  // or the merge runs would stall both; Save stays locked in those states.
   it('locks Save burst while capturing and merging', () => {
     stubCanvas2d();
     const { page } = connect();
@@ -368,6 +382,21 @@ describe('the burst lab page', () => {
     expect(look('capturing')).toBe(true);
     expect(look('merging')).toBe(true);
     expect(look('idle')).toBe(false);
+  });
+
+  // Why this test matters: a new capture drops the last burst, so two
+  // whole-frame bursts are never held at once. Save must then stay off
+  // until the new burst has a result, or it would do nothing.
+  it('keeps Save off after the burst is dropped until the next result', () => {
+    stubCanvas2d();
+    const { page } = connect();
+    page.view.showResult(fakeResult());
+    const save = el<HTMLButtonElement>('bl-save');
+    page.view.dropBurst();
+    page.view.setState('idle');
+    expect(save.disabled).toBe(true);
+    page.view.showResult(fakeResult());
+    expect(save.disabled).toBe(false);
   });
 
   // Why this test matters: a browser that gives no 2D canvas context

@@ -10,20 +10,24 @@ import {
 } from '@zip.js/zip.js';
 import { imageInfo } from 'gps-plus-slam-app-framework/utils/image-header';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
-import { cropGrab, runLabMerge, type LabFrame } from './burst-lab-burst';
+import { frameOfGrab, runLabMerge, type LabFrame } from './burst-lab-burst';
 import {
   buildBurstExportZip,
   burstExportFilename,
   encodeRgbaPng,
-  exportFrameOf,
   type BurstExportJson,
 } from './burst-lab-export';
 
 const STILL: Pose = { position: [0.1, 0.2, 0.3], rotation: [0, 0, 0, 1] };
 
-function syntheticFrame(index: number, size = 16): LabFrame {
-  const data = new Uint8ClampedArray(size * size * 4);
-  for (let y = 0; y < size; y++) {
+function syntheticFrame(
+  index: number,
+  size = 16,
+  height = size,
+  crop: number | 'whole' = size
+): LabFrame {
+  const data = new Uint8ClampedArray(size * height * 4);
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 4;
       data[i] = (x * 13 + index * 7) & 255;
@@ -32,15 +36,15 @@ function syntheticFrame(index: number, size = 16): LabFrame {
       data[i + 3] = 255;
     }
   }
-  return cropGrab(
+  return frameOfGrab(
     {
-      rgba: { data, width: size, height: size },
+      rgba: { data, width: size, height },
       pose: STILL,
-      intrinsics: { fx: 500, fy: 500, cx: size / 2, cy: size / 2 },
+      intrinsics: { fx: 500, fy: 500, cx: size / 2, cy: height / 2 },
       timeMs: index * 100,
       readbackMs: 3.5,
     },
-    size
+    crop
   );
 }
 
@@ -146,7 +150,7 @@ describe('buildBurstExportZip', () => {
     };
 
     const blob = await buildBurstExportZip({
-      frames: frames.map(exportFrameOf),
+      frames,
       settings,
       result,
       build,
@@ -187,7 +191,10 @@ describe('buildBurstExportZip', () => {
       readbackMs: 3.5,
       pose: { position: [0.1, 0.2, 0.3], quaternion: [0, 0, 0, 1] },
       intrinsics: { fx: 500, fy: 500, cx: 8, cy: 8 },
+      width: 16,
+      height: 16,
     });
+    expect(meta.frameSize).toEqual({ width: 16, height: 16 });
     expect(meta.frames[0]!.shift).not.toBeNull();
     meta.frames.forEach((entry, i) => {
       expect(entry.gain).toBe(result.frames[i]!.gain);
@@ -251,24 +258,84 @@ describe('buildBurstExportZip', () => {
     await reader.close();
   });
 
-  // Why this test matters: the page keeps the last burst for Save after
-  // the merge. Float RGB frames take 12 bytes a pixel and sit outside the
-  // merge's memory budget; the kept copy is 8-bit RGBA (4 bytes), carries
-  // the metadata burst.json needs, and holds no reference to the float image.
-  it('keeps an 8-bit copy of a frame for the export', () => {
-    const frame = syntheticFrame(2, 16);
-    const kept = exportFrameOf(frame);
-    expect(kept.rgba.data).toBeInstanceOf(Uint8ClampedArray);
-    expect(kept.rgba.data.length).toBe(16 * 16 * 4);
-    expect([kept.rgba.width, kept.rgba.height]).toEqual([16, 16]);
-    expect(Array.from(kept.rgba.data.subarray(0, 4))).toEqual([14, 22, 6, 255]);
-    expect(kept).toEqual({
-      rgba: kept.rgba,
-      pose: frame.pose,
-      intrinsics: frame.intrinsics,
-      timeMs: frame.timeMs,
-      readbackMs: frame.readbackMs,
+  // Why this test matters: the later multi-frame merge reads the whole
+  // WebXR camera image, which is not square and whose size depends on the
+  // device and its orientation. A whole-frame export must hold every frame
+  // at its full size, record that size once for the burst and per frame,
+  // and keep the intrinsics of the uncropped image.
+  it('exports whole non-square frames at full size with uncropped intrinsics', async () => {
+    const frames = [0, 1, 2].map((i) => syntheticFrame(i, 12, 20, 'whole'));
+    const settings = {
+      frames: 3,
+      cropSize: 'whole' as const,
+      scale: 1,
+      spacingMs: 0,
+      merge: 'denoise' as const,
+    };
+    const result = runLabMerge(frames, { scale: 1 });
+    const blob = await buildBurstExportZip({
+      frames,
+      settings,
+      result,
+      build: null,
     });
+    const reader = new ZipReader(new BlobReader(blob));
+    const entries = await reader.getEntries();
+    const byName = new Map<string, Entry>(entries.map((e) => [e.filename, e]));
+    const bytesOf = async (name: string): Promise<Uint8Array> => {
+      const entry = byName.get(name);
+      if (!entry || entry.directory) throw new Error(`missing file ${name}`);
+      return entry.getData(new Uint8ArrayWriter());
+    };
+    for (const name of [
+      'frames/frame-00.png',
+      'frames/frame-02.png',
+      'single.png',
+      'merged.png',
+    ]) {
+      expect(imageInfo(await bytesOf(name))).toEqual({
+        type: 'png',
+        width: 12,
+        height: 20,
+      });
+    }
+    const json = byName.get('burst.json');
+    if (!json || json.directory) throw new Error('missing burst.json');
+    const meta = JSON.parse(
+      await json.getData(new TextWriter())
+    ) as BurstExportJson;
+    expect(meta.settings.cropSize).toBe('whole');
+    expect(meta.frameSize).toEqual({ width: 12, height: 20 });
+    expect(meta.frames[1]).toMatchObject({
+      width: 12,
+      height: 20,
+      intrinsics: { fx: 500, fy: 500, cx: 6, cy: 10 },
+    });
+    await reader.close();
+  });
+
+  // Why this test matters: burst.json records one frame size for the
+  // burst. Frames of two sizes (the phone turned mid-burst) cannot share
+  // it, so the export refuses them with a message instead of writing a
+  // size that is wrong for some frames.
+  it('refuses frames that differ in size', async () => {
+    const frames = [0, 1, 2].map((i) => syntheticFrame(i, 12, 20, 'whole'));
+    const result = runLabMerge(frames, { scale: 1 });
+    const turned = syntheticFrame(3, 20, 12, 'whole');
+    await expect(
+      buildBurstExportZip({
+        frames: [...frames, turned],
+        settings: {
+          frames: 4,
+          cropSize: 'whole',
+          scale: 1,
+          spacingMs: 0,
+          merge: 'denoise',
+        },
+        result,
+        build: null,
+      })
+    ).rejects.toThrow(/frames differ in size: 12 x 20 px and 20 x 12 px/);
   });
 
   // Why this test matters: deterministic UTC filenames avoid collisions when
