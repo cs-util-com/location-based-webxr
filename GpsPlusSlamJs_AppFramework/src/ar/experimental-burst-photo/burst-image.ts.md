@@ -35,6 +35,12 @@ away with the experiment.
   rather than NaN.
 - `unsharpMask(img, amount, sigma = 1)` - `img + amount * (img - blur)`;
   `amount = 0` returns a copy.
+- `DEFAULT_UNSHARP` (`{ amount: 0.5, sigma: 1 }`) - the unsharp mask the
+  robust merge and the single-frame denoise share, so the two lab
+  choices sharpen alike. It narrows a blurred synthetic edge by about
+  15 %; after the merge or the bilateral filter it gave daylight phone
+  bursts narrower edges than their best single frame (measured offline
+  on two daylight bursts).
 
 ## Invariants & assumptions
 

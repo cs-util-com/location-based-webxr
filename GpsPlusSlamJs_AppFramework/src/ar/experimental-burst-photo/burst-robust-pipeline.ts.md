@@ -21,8 +21,16 @@ earlier merge the lab can still select.
       default 0.25.
     - `tileFlow` (default true), `tileSize` (at least 16, default 64).
     - `sharpenAmount` (default 0.5, 0 for none), `sharpenSigma`
-      (default 1).
-    - `noiseGate` grey levels (default 1, 0 disables).
+      (default 1): `DEFAULT_UNSHARP` of `burst-image.ts`, shared with
+      `burst-denoise.ts`.
+    - `noiseGate` grey levels (default 0, which disables it). A gate of
+      1 kept the single frame on every phone burst: the frames come out
+      of the camera's image processor already denoised and their noise
+      reads about 0.8 to 0.9 grey levels on daylight bursts, while the
+      merge at that noise still gave about half the noise, edges about
+      16 % narrower and about +22 to 26 % Tenengrad over the best single
+      frame (measured offline on two daylight bursts). The gate stays for
+      a caller whose frames gain nothing from a merge.
     - `now`: the clock for the timings (default `performance.now`).
   - Result `frames`: per kept frame its `refToFrame` homography, the rigid
     `transform` read back from it, how it was placed (`reference`,
@@ -48,10 +56,11 @@ earlier merge the lab can still select.
 
 1. Select: variance of the Laplacian per frame; the sharpest is the
    reference.
-2. Gate: the reference's noise (`estimateNoiseSigma`). Below `noiseGate`
-   or with one frame kept, the result is the reference unchanged: a
-   frame that is already clean cannot gain from a merge, only lose edges
-   to misregistration. `kept` and `frames` then hold the reference only.
+2. Gate: the reference's noise (`estimateNoiseSigma`). With a positive
+   `noiseGate` and the noise below it (or not measured: NaN, a frame
+   without a 16 px block), or with one frame kept, the result is the
+   reference unchanged. `kept` and `frames` then hold the reference only.
+   A gate of 0 never skips a burst of two or more frames.
 3. Register: `fitHomography` on luma, seeded by the pose transform; gain
    and offset come with it. A frame without an image fit keeps its pose
    seed, and one with neither is left out.
@@ -83,8 +92,10 @@ earlier merge the lab can still select.
 - `burst-robust-pipeline.test.ts` - on 8 frames of a synthetic disc
   scene moved by small rigid transforms (shift and roll): noise cut by
   more than 1.8 with the edge width within 5 %, no ghost of a square
-  moving through the burst, the merge skipped below the noise gate, the
-  gate between bursts of 0.8 and 1.3 grey levels of noise, the sharpened
+  moving through the burst, the merge skipped below a gate the caller
+  sets, that gate between bursts of 0.8 and 1.3 grey levels of noise, a
+  burst at 0.8 grey levels merged by default, frames too small to
+  measure their noise merged with the gate off, the sharpened
   merge narrower than the single frame at no more noise (and a strong
   amount refused), the edge change before the mask reported with its own
   edge count, the tile flow applied in the warp (frames bent by a smooth

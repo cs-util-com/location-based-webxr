@@ -347,6 +347,14 @@ function loadPaddedLine(
 }
 
 /**
+ * The unsharp mask the burst results share: amount 0.5, sigma 1 px. It
+ * narrows a blurred synthetic edge by about 15 %; after the merge or the
+ * bilateral denoise it gave daylight phone bursts narrower edges than
+ * their best single frame.
+ */
+export const DEFAULT_UNSHARP = { amount: 0.5, sigma: 1 } as const;
+
+/**
  * Unsharp mask: `img + amount * (img - gaussianBlur(img, sigma))`, not
  * clamped (the RGBA conversion clamps). Amount 0 or less returns a copy.
  */
