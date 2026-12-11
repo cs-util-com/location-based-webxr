@@ -143,10 +143,11 @@ describe('denoiseSharpenSingle', () => {
     expect(r.spatialSigma).toBe(1);
   });
 
-  // Why this test matters: the range sigma is one named constant, 1.5
-  // grey levels for now (provisional, see the sidecar), and the filter
-  // must use it whatever noise the frame reads, with the spatial sigma
-  // at 1 px; a change to the value has to be deliberate.
+  // Why this test matters: the range is fixed at 1.5 grey levels (measured
+  // on three phone bursts) so it does not depend on a noise estimate that
+  // can differ between measurements; the filter must use 1.5 whatever
+  // noise the frame reads, with the spatial sigma at 1 px, and a change
+  // to the value has to be deliberate.
   it('filters with a fixed range sigma of 1.5 grey levels whatever the noise', () => {
     expect(BILATERAL_RANGE_SIGMA).toBe(1.5);
     expect(BILATERAL_SPATIAL_SIGMA).toBe(1);

@@ -72,8 +72,8 @@ at 2x always the drizzle merge), and computes diagnostic summary lines.
     pixels);
     - `denoise` (`denoiseSharpenSingle`, the default): the sharpest
       frame (the same choice as the robust merge's reference), a
-      bilateral filter with a range sigma of 1.5 grey levels (provisional,
-      to be re-measured on this filter) and a spatial sigma of 1 px, then
+      bilateral filter with a fixed range sigma of 1.5 grey levels and a
+      spatial sigma of 1 px, then
       the unsharp mask (0.5, sigma 1). Measured offline on three phone
       bursts, two in daylight and one in a dark scene, a single frame
       denoised this way passed in every image region of all three; see

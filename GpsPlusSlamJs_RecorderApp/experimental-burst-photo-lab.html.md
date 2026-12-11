@@ -32,7 +32,7 @@ It is **linked from nothing** and is reached by typing its URL.
      change.
    - method at 1x: **Denoise then sharpen (single frame)** (default:
      the sharpest frame through a bilateral filter with a range of 1.5
-     grey levels for now, then the unsharp mask 0.5 at sigma 1) or **Robust
+     grey levels, then the unsharp mask 0.5 at sigma 1) or **Robust
      merge** (homography and tile flow registration, lanczos3 warp, 25 %
      trimmed mean, the same unsharp mask when the noise allows it). Each
      capture runs the picked method and flips it against **Single**;
@@ -58,7 +58,7 @@ It is **linked from nothing** and is reached by typing its URL.
      out of how many were selected, the reference frame, and how many
      were placed by the image, by the pose alone, or not at all; for the
      single-frame method instead the frame used and the filter's range
-     and spatial sigma (the range a fixed 1.5 grey levels for now) and
+     and spatial sigma (the range a fixed 1.5 grey levels) and
      the unsharp mask, and no frame difference or shift spread line;
    - mean absolute luma difference of each placed frame to the reference,
      after its placement and exposure gain (min and max; near zero means

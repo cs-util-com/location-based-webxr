@@ -43,26 +43,23 @@ merge on one burst.
 
 ## Which value rests on which evidence
 
-- Range sigma 1.5 grey levels is PROVISIONAL. It was measured offline
-  with a different bilateral (guided by the channel mean, window not
-  truncated); this filter guides by luma and truncates its window, so
-  the value has yet to be re-measured on it, and may end up fixed at
-  another value or scaled with the measured noise. It is one constant,
-  `BILATERAL_RANGE_SIGMA`, so the final value is a one-line change.
-- With that other bilateral, range sigma 1.5 grey levels, spatial sigma
-  1 px, then the unsharp mask 0.5 at sigma 1, measured on three phone
-  bursts, two in daylight and one in a dark scene, by Tenengrad, 10-90 %
-  edge width and noise in several image regions of each: 1.5 passed
-  every region of all three bursts.
-  - The dark window is narrow: 1.25 sits at the noise limit (too little
-    denoise) and 1.75 already lost texture in a corner.
-  - A range of 4 did as well as the merge in daylight but flattened the
-    dark scene's texture (a textured corner lost about half its
-    Tenengrad).
-- The range is not scaled with the measured noise. Of `k x noise`, only
-  k = 1 held on every burst, and the noise the phone reports on its
-  frames differs from the offline estimate on the same burst, so a
-  scale tied to it would not carry over (again with the other filter).
+- Range sigma 1.5 grey levels, fixed for every noise level (a
+  provisional default), spatial sigma 1 px, then the unsharp mask 0.5 at
+  sigma 1: measured offline with this filter on three phone bursts, one
+  in a dark scene, by Tenengrad and noise in several image regions of
+  each. The value was chosen on the same bursts it was checked on.
+  - Every judged region passed: noise at most 0.92 times the best
+    frame's, about +26 to 28 % Tenengrad. The thinnest margin is a
+    textured patch of the dark burst.
+  - It replaces a range of 4, which flattened fine texture in the dark
+    scene, losing about half the sharpness on a textured patch.
+- Why fixed and not a multiple of the measured noise: the data does not
+  separate a fixed 1.25 to 1.5 from about 1.1 to 1.25 times the noise,
+  and a fixed value is one parameter and less code, and does not depend
+  on a noise estimate that can differ by about 30 % between two
+  measurements of the same frames.
+- What would reverse it: a scene noisier than about 1.5 grey levels,
+  where a range of 1.5 starts to leave more noise than the best frame.
 - The radius of 2 spatial sigma (5 x 5 at 1 px) matches the common
   choice of a 1.5 to 2 sigma window; the taps beyond it weigh under 2 %
   of the centre's.

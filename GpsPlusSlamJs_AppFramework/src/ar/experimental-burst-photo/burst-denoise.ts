@@ -26,13 +26,13 @@ import {
 } from './burst-quality.js';
 
 /**
- * Range sigma, grey levels: PROVISIONAL, one constant so the final value
- * is a one-line change. 1.5 kept texture in every image region of three
- * phone bursts (two in daylight, one in a dark scene) where 4 flattened
- * the dark scene, but it was measured with a different bilateral (guided
- * by the channel mean, untruncated window); this filter guides by luma
- * and truncates its window at 2 spatial sigma, so the value still has to
- * be re-measured on it, fixed or scaled with the measured noise.
+ * Range sigma, grey levels, fixed for every noise level (a provisional
+ * default). Measured with this filter on three phone bursts, one in a
+ * dark scene: 1.5 passed every judged region, where a range of 4
+ * flattened the dark scene's fine texture. Fixed rather than a multiple
+ * of the measured noise: one parameter, and no dependence on a noise
+ * estimate that can differ by about 30 % between measurements. A scene
+ * noisier than about 1.5 grey levels would need more (see the sidecar).
  */
 export const BILATERAL_RANGE_SIGMA = 1.5;
 
