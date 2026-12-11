@@ -70,6 +70,9 @@ merge on one burst.
 ## Invariants & assumptions
 
 - Pure and synchronous; the input frames are not changed.
+- The centre tap's distance weight and an equal luma's range weight are
+  exactly 1, so a sigma whose square underflows still keeps each pixel
+  (the output is finite for every accepted sigma).
 - The noise is the framework's full-band estimate on luma
   (`estimateNoiseSigma`), the same one the robust merge reports.
 - Cost: one exponential per tap, 25 taps per pixel at sigma 1, about
@@ -81,8 +84,13 @@ merge on one burst.
   more than 2, keeps a 100 grey level step within a grey level where a
   Gaussian blur moves it by tens, weights colour channels alike (channel
   ratios hold), returns a constant image unchanged without touching its
-  input, and refuses bad sigmas; `denoiseSharpenSingle` takes the
+  input, keeps every pixel for sigmas whose square underflows, and
+  refuses bad sigmas; `denoiseSharpenSingle` takes the
   sharpest frame, cuts its noise and narrows its edges, filters with a
   range sigma of 1.5 on a quiet and a noisy frame alike, equals the filter followed by the
   shared unsharp mask, takes a caller's range sigma, times each stage
   and refuses bad input.
+- `burst-denoise.property.test.ts` - on images of 1 to 9 px a side, one
+  or three channels, and sigmas from 1e-200 to 4: a constant image comes
+  back unchanged, the output is finite and within the input's range, and
+  the input is not touched.

@@ -144,7 +144,10 @@ function template(
   stride: number
 ): Template {
   const { width: w, height: h, data } = ref;
-  const cap = Math.ceil((w - 2) / stride) * Math.ceil((h - 2) / stride);
+  // No interior pixel (width or height under 3): no samples, not a negative size.
+  const cap =
+    Math.ceil(Math.max(0, w - 2) / stride) *
+    Math.ceil(Math.max(0, h - 2) / stride);
   const t = new Float32Array(cap);
   const tu = new Float32Array(cap);
   const tv = new Float32Array(cap);

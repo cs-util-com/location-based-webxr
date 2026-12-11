@@ -223,6 +223,21 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(r.quality.gate).toBe('merged');
   });
 
+  // Why this test matters: with the gate off, frames without an interior
+  // pixel (one pixel wide or high) also reach the registration, which
+  // must find no samples there and leave them unplaced, not throw.
+  it('merges a burst of frames without interior pixels without throwing', () => {
+    const frames: BurstFrame[] = [0, 1].map((k) => {
+      const image = createFloatImage(1, 3, 1);
+      image.data.set([10 + k, 20, 30]);
+      return { image, seed: null };
+    });
+    const r = mergeBurstRobust(frames, { tileFlow: false });
+    expect(r.image.width).toBe(1);
+    expect(r.image.height).toBe(3);
+    expect(Array.from(r.image.data).every(Number.isFinite)).toBe(true);
+  });
+
   // Why this test matters: a homography cannot hold parallax or rolling
   // shutter, and the tile flow is what corrects the rest in the warp. On a
   // burst whose frames are bent by a smooth field half a period across the

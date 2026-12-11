@@ -93,7 +93,11 @@ interface BilateralWindow {
   readonly acc: Float64Array;
 }
 
-/** Gaussian distance weights over a (2r+1) x (2r+1) window, row by row. */
+/**
+ * Gaussian distance weights over a (2r+1) x (2r+1) window, row by row.
+ * The centre is set to 1: for a sigma whose square underflows, 0 / 0
+ * would make it NaN (the other taps go to 0, as they should).
+ */
 function spatialKernel(r: number, sigma: number): Float64Array {
   const side = 2 * r + 1;
   const k = new Float64Array(side * side);
@@ -104,6 +108,7 @@ function spatialKernel(r: number, sigma: number): Float64Array {
       );
     }
   }
+  k[r * side + r] = 1;
   return k;
 }
 
@@ -121,7 +126,10 @@ function accumulateWindow(win: BilateralWindow, x: number, y: number): number {
     const row = (yy - y + r) * side - x + r;
     for (let xx = x0; xx <= x1; xx++) {
       const d = guide[yy * w + xx]! - centre;
-      const weight = spatial[row + xx]! * Math.exp(d * d * rangeScale);
+      // An equal luma keeps its full weight, also when the range sigma's
+      // square underflows (0 x -Infinity would be NaN).
+      const range = d === 0 ? 1 : Math.exp(d * d * rangeScale);
+      const weight = spatial[row + xx]! * range;
       weightSum += weight;
       const o = (yy * w + xx) * c;
       for (let ch = 0; ch < c; ch++)

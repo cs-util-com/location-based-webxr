@@ -100,7 +100,8 @@ earlier merge the lab can still select.
   moving through the burst, the merge skipped below a gate the caller
   sets, that gate between bursts of 0.8 and 1.3 grey levels of noise, a
   burst at 0.8 grey levels merged by default, frames too small to
-  measure their noise merged with the gate off, the sharpened
+  measure their noise merged with the gate off, frames without an
+  interior pixel (1 x 3) merged without throwing, the sharpened
   merge narrower than the single frame at no more noise (and a strong
   amount refused), the edge change before the mask reported with its own
   edge count, the tile flow applied in the warp (frames bent by a smooth

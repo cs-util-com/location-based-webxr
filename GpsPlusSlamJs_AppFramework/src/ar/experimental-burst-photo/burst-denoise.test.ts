@@ -97,6 +97,24 @@ describe('bilateralFilter', () => {
     expect(Array.from(img.data).every((v) => v === 42)).toBe(true);
   });
 
+  // Why this test matters: a sigma small enough to underflow its square
+  // must still give the centre pixel its own weight of 1 (0 / 0 or
+  // 0 x -Infinity would be NaN), so the filter keeps every pixel as it is
+  // instead of returning NaN.
+  it('keeps the image for sigmas so small their square underflows', () => {
+    const img = createFloatImage(3, 3, 1);
+    img.data.set([42, 10, 42, 10, 42, 10, 42, 10, 42]);
+    for (const [s, r] of [
+      [1e-200, 4],
+      [1, 1e-160],
+      [1e-200, 1e-160],
+    ] as const) {
+      expect(Array.from(bilateralFilter(img, s, r).data)).toEqual(
+        Array.from(img.data)
+      );
+    }
+  });
+
   // Why this test matters: a zero or non-finite sigma would divide by
   // zero and fill the picture with NaN; it must fail loudly instead.
   it('refuses a sigma that is not finite and positive', () => {
