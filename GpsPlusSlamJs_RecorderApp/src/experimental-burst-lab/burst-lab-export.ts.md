@@ -24,10 +24,10 @@ RGB PNG encoder.
     - `build`: build stamp from `getBuildInfo()` (or `null` when not
       injected);
     - `settings`: `{ frames, cropSize, scale, spacingMs, merge }` (`merge`
-      is the merge picked for 1x);
+      is the method picked for 1x, `robust` or `denoise`);
     - `reference`: 0-based index of the reference frame;
-    - `merge`: the merge that ran, `robust` or `drizzle` (2x is always
-      `drizzle`);
+    - `merge`: the method that ran, `robust`, `denoise` or `drizzle` (2x
+      is always `drizzle`);
     - `timingsMs`: time per merge stage in ms, in run order, ending in
       `total` (`LabMergeResult.diagnostics.stagesMs`);
     - `quality`: `noiseSingle`, `noiseMerged`, `noiseReduction`,

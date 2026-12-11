@@ -4,9 +4,9 @@
 
 The pure part of the burst photo lab: turns camera grabs into burst frames,
 collects the burst (skipping duplicate camera images and enforcing frame
-spacing), runs one of the framework's experimental burst merges on it (the
-robust merge at 1x by default, the drizzle merge on request and always at
-2x), and computes diagnostic summary lines.
+spacing), runs one of the framework's experimental burst methods on it (at
+1x the robust merge by default or the single-frame denoise then sharpen,
+at 2x always the drizzle merge), and computes diagnostic summary lines.
 
 ## Public API
 
@@ -67,18 +67,37 @@ robust merge at 1x by default, the drizzle merge on request and always at
 - `runLabMerge(frames, { scale, merge = 'robust', sceneDepthM = 2, skippedDuplicates = 0, now })`
   returns `{ single, merged, reference, method, frames, diagnostics, lines }`:
   - every frame is seeded by `transformFromPoses` relative to the first;
-  - `method` is the merge that ran: at 1x `merge` picks it, at 2x it is
-    always `drizzle` (the robust merge has no 2x);
+  - `method` is the method that ran: at 1x `merge` (`LabOneXMethod`)
+    picks it, at 2x it is always `drizzle` (the only method that adds
+    pixels);
     - `robust` (`mergeBurstRobust`): every frame, homography and tile
-      flow registration, lanczos3 warp, 25 % trimmed mean, a noise gate
-      at 1 grey level and the unsharp mask when the noise allows it;
-    - `drizzle` (`mergeBurst`): at 1x the sharpest half, at 2x every frame
-      (the synthetic sweep shows 2x needs them all);
+      flow registration, lanczos3 warp, 25 % trimmed mean, and the unsharp
+      mask (0.5, sigma 1) when the noise allows it. The noise gate is off
+      (`LAB_NOISE_GATE = 0`): phone frames come out of the image
+      processor already denoised and their noise reads about 0.8 to 0.9
+      grey levels on daylight bursts, so a gate at 1 grey level skipped
+      every merge. Measured offline on two daylight bursts with the gate
+      at 0: about +22 to 26 % Tenengrad over the best single frame, edges
+      about 16 % narrower and about half the noise;
+    - `denoise` (`denoiseSharpenSingle`): the sharpest frame (the same
+      choice as the robust merge's reference), a bilateral filter, then
+      the same unsharp mask. On those daylight bursts a range sigma of
+      about 4 grey levels and a spatial sigma of 1 px did about as well
+      as the merge by the same measures; the range sigma follows the
+      measured noise above that floor (3 times the noise, not yet
+      measured on phone frames). See `burst-denoise.ts.md` for which
+      value rests on which evidence;
+    - `drizzle` (`mergeBurst`): every frame at 2x (the synthetic sweep
+      shows 2x needs them all). It is no longer offered at 1x: there it
+      was softer than the best single frame on every phone burst measured
+      (about -11 to -16 % Tenengrad);
   - `single` is the reference frame, bicubic-upscaled to the merge's size;
   - `frames` records the placement outcome per input frame in capture
     order: `peak` is the drizzle registration peak (`null` for robust),
     `offset` the robust fitted brightness offset (`null` for drizzle),
-    and an unselected frame has `null` in all of them;
+    and an unselected frame has `null` in all of them. For `denoise` only
+    the frame used is recorded, as `reference` with gain 1; every other
+    frame is `unselected`;
   - `diagnostics.quality` is `compareQuality` on luma (single against
     merge): `noiseSingle`, `noiseMerged`, `noiseReduction`,
     `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`, `edgePairs`,
@@ -86,22 +105,31 @@ robust merge at 1x by default, the drizzle merge on request and always at
     `edgePairsUnsharpened` (the change before the robust merge's unsharp
     mask and the edges it rests on; equal to `edgeWidthChange` and
     `edgePairs` when no mask ran and for drizzle);
-    `diagnostics.gate` (`merged` or `skipped`) and `diagnostics.sharpened`
-    come from the robust merge (`merged` and `false` for drizzle);
+    `diagnostics.gate` (`merged` or `skipped`) comes from the robust
+    merge (`merged` for the others), and `diagnostics.sharpened` says
+    whether an unsharp mask ran (`true` for denoise, `false` for drizzle).
+    For `denoise` the change before the mask is the bilateral filter's
+    alone;
   - `diagnostics.stagesMs` is the time per stage in run order, ending in
     `total`: robust `select, gate, register, flow, merge, sharpen,
-report`; drizzle `select, register, drizzle, report` (the report is
-    the quality comparison, timed by the lab);
+report`; denoise `select, denoise, sharpen, report`; drizzle `select,
+register, drizzle, report` (the report is the quality comparison, timed
+    by the lab);
   - `lines` give timing/gaps/duplicates (`1 duplicate skipped`, else
-    `N duplicates skipped`)/crop/readback, placed vs selected
-    counts and methods, frame luma MAD to reference, sub-pixel shift
-    spread, the noise line (`noise: single S grey levels, merge M
+    `N duplicates skipped`)/crop/readback, then for a merge the placed vs
+    selected counts and methods, frame luma MAD to reference and
+    sub-pixel shift spread, or for `denoise` one line in their place
+    (`single frame F denoised: bilateral, range sigma R grey levels (from
+its noise S), spatial sigma 1 px; then unsharp mask 0.5, sigma 1 px`),
+    the noise line (`noise: single S grey levels, merge M
 (reduction Rx)`), the edge line (`10-90 % edge width: single A px,
 merge B px (+C %, N edges, K lost in the merge)`, then `; before the
 unsharp mask +D % (M edges)` when the mask ran (`n/a` for D without an
     edge), or `n/a (no edge measured in both
-images)` with `, K lost in the merge` when K > 0), for robust the
-    noise gate and unsharp mask line, and the merge time by stage
+images)` with `, K lost in the merge` when K > 0), for robust whether
+    the unsharp mask ran (`unsharp mask applied`, or `not applied` when it
+    would have left more noise than the single frame), and the time by
+    stage
     (`merge T ms on this device (robust: select ... ms, ...)`). A number
     the merge could not measure prints `n/a`.
   - Throws `RangeError` for fewer than two frames.
@@ -139,11 +167,15 @@ images)` with `, K lost in the merge` when K > 0), for robust the
   brightness offset in the frame difference, the singular duplicate
   count, placed vs unplaced merged count, a noisy still burst merging
   closer to the scene than one frame, the robust merge as the 1x default
-  with its stage timings, the drizzle merge selectable at 1x and used at
-  2x, the noise reduction (luma noise within 15 % of the truth, reduction
+  with its stage timings, the drizzle merge at 2x whatever the 1x choice,
+  the denoise choice (the sharpest frame, less noise, narrower edges, its
+  filter line and stage timings, no other frame placed), the noise
+  reduction (luma noise within 15 % of the truth, reduction
   above 1.8 for 8 frames) and an edge width that does not widen on a
   synthetic square scene, before the unsharp mask too, with no edge lost
-  in the merge, the noise gate line, the per-frame gain and offset of a
+  in the merge, the unsharp mask line, a burst whose noise reads below
+  one grey level merging every frame (the gate off), the per-frame gain
+  and offset of a
   robust merge, the inverse gain recorded for a frame exposed 1.2x, the
   edge line printing `n/a` rather than `NaN %` for a change before the
   mask that has no edge, and

@@ -178,9 +178,10 @@ describe('the burst lab page', () => {
   });
 
   // Why this test matters: the settings are the sweep on the phone (burst
-  // size, crop, scale, frame spacing, merge); the page must default
-  // spacing to 100 ms and the merge to the robust one, keep the drizzle
-  // merge selectable, and hand over whatever the tester picks.
+  // size, crop, scale, frame spacing, method at 1x); the page must default
+  // spacing to 100 ms and the method to the robust merge, offer the
+  // single-frame denoise beside it, and hand over whatever the tester
+  // picks.
   it('reads the selected settings including frame spacing and merge', () => {
     const { page } = connect();
     expect(page.settings()).toEqual({
@@ -195,18 +196,18 @@ describe('the burst lab page', () => {
     ).toEqual(['0', '50', '100', '200']);
     expect(
       [...el<HTMLSelectElement>('bl-merge').options].map((o) => o.value)
-    ).toEqual(['robust', 'drizzle']);
+    ).toEqual(['robust', 'denoise']);
     el<HTMLSelectElement>('bl-frames').value = '16';
     el<HTMLSelectElement>('bl-crop').value = '256';
     el<HTMLSelectElement>('bl-scale').value = '2';
     el<HTMLSelectElement>('bl-spacing').value = '200';
-    el<HTMLSelectElement>('bl-merge').value = 'drizzle';
+    el<HTMLSelectElement>('bl-merge').value = 'denoise';
     expect(page.settings()).toEqual({
       frames: 16,
       cropSize: 256,
       scale: 2,
       spacingMs: 200,
-      merge: 'drizzle',
+      merge: 'denoise',
     });
   });
 
