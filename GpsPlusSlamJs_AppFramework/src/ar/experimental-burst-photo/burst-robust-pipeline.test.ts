@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../utils/mulberry32.js';
-import { createFloatImage, type FloatImage } from './burst-image.js';
+import { createFloatImage, cropImage, type FloatImage } from './burst-image.js';
 import type { BurstFrame } from './burst-pipeline.js';
 import { mergeBurstRobust } from './burst-robust-pipeline.js';
 import { renderDiscScene, smoothShiftField } from './burst-test-texture.js';
@@ -116,12 +116,12 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(worst).toBeLessThan(8);
   });
 
-  // Why this test matters: a frame with almost no noise gains nothing
-  // from merging and only risks blur; the gate must skip the merge and
-  // say so, returning the reference frame untouched.
+  // Why this test matters: a caller with frames that need no merge can set
+  // a noise gate; below it the merge must be skipped and say so,
+  // returning the reference frame untouched.
   it('skips the merge below the noise gate', () => {
     const burst = discBurst(0.4, 43);
-    const r = mergeBurstRobust(burst.frames);
+    const r = mergeBurstRobust(burst.frames, { noiseGate: 1 });
     expect(r.quality.gate).toBe('skipped');
     expect(r.quality.noiseSingle).toBeLessThan(1);
     expect(r.kept).toEqual([r.reference]);
@@ -181,17 +181,61 @@ describe('mergeBurstRobust', { timeout: 60_000 }, () => {
     expect(sharp.quality.edgePairsUnsharpened).toBeGreaterThan(20);
   });
 
-  // Why this test matters: the noise gate decides whether a burst is
-  // merged at all, at about one grey level. A burst just below it must keep
-  // the single frame and one just above it must merge, so the value of the
-  // gate is pinned, not only its existence.
-  it('gates at about one grey level of noise', () => {
-    const below = mergeBurstRobust(discBurst(0.8, 48).frames);
+  // Why this test matters: a gate set by the caller compares the measured
+  // noise with its value: a burst just below one grey level must keep the
+  // single frame and one just above it must merge.
+  it('gates at the noise level the caller sets', () => {
+    const below = mergeBurstRobust(discBurst(0.8, 48).frames, {
+      noiseGate: 1,
+    });
     expect(below.quality.noiseSingle).toBeGreaterThan(0.7);
     expect(below.quality.gate).toBe('skipped');
-    const above = mergeBurstRobust(discBurst(1.3, 49).frames);
+    const above = mergeBurstRobust(discBurst(1.3, 49).frames, {
+      noiseGate: 1,
+    });
     expect(above.quality.noiseSingle).toBeLessThan(1.45);
     expect(above.quality.gate).toBe('merged');
+  });
+
+  // Why this test matters: phone frames come out of the camera's image
+  // processor already denoised, and their noise reads about 0.8 to 0.9
+  // grey levels; there the merge still cut the noise by about half and
+  // narrowed the edges. A default gate at one grey level skipped every
+  // such burst, so by default the merge must run at that noise level.
+  it('merges a burst at phone-like noise below one grey level by default', () => {
+    const r = mergeBurstRobust(discBurst(0.8, 48).frames);
+    expect(r.quality.noiseSingle).toBeLessThan(1);
+    expect(r.quality.gate).toBe('merged');
+    expect(r.kept).toHaveLength(FRAMES);
+  });
+
+  // Why this test matters: a gate of 0 disables the gate. A frame too
+  // small for a 16 px noise block has no noise reading (NaN), and NaN is
+  // not at or above any gate, so an unguarded comparison skipped the merge
+  // even with the gate off.
+  it('merges frames too small to measure their noise when the gate is off', () => {
+    const tiny = discBurst(4, 50).frames.map((f) => ({
+      image: cropImage(f.image, 100, 100, 12, 12),
+      seed: f.seed ?? null,
+    }));
+    const r = mergeBurstRobust(tiny, { noiseGate: 0, tileFlow: false });
+    expect(Number.isNaN(r.quality.noiseSingle)).toBe(true);
+    expect(r.quality.gate).toBe('merged');
+  });
+
+  // Why this test matters: with the gate off, frames without an interior
+  // pixel (one pixel wide or high) also reach the registration, which
+  // must find no samples there and leave them unplaced, not throw.
+  it('merges a burst of frames without interior pixels without throwing', () => {
+    const frames: BurstFrame[] = [0, 1].map((k) => {
+      const image = createFloatImage(1, 3, 1);
+      image.data.set([10 + k, 20, 30]);
+      return { image, seed: null };
+    });
+    const r = mergeBurstRobust(frames, { tileFlow: false });
+    expect(r.image.width).toBe(1);
+    expect(r.image.height).toBe(3);
+    expect(Array.from(r.image.data).every(Number.isFinite)).toBe(true);
   });
 
   // Why this test matters: a homography cannot hold parallax or rolling

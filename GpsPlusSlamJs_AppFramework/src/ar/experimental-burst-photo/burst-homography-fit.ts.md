@@ -52,6 +52,8 @@ real burst; this fit places them to a tenth of a pixel on synthetic data.
 ## Invariants & assumptions
 
 - Pure; allocates the pyramids and per-level buffers per call.
+- A level without an interior pixel (width or height under 3) has no
+  samples, so its fit is skipped rather than its buffers sized negative.
 - Luma on the 0-255 scale (the weight floor and the stop test assume it).
 - The scene is close to a plane or far away; parallax that a homography
   cannot hold is left to the tile flow.

@@ -320,16 +320,16 @@ describe('the burst lab session', () => {
     expect(h.states.at(-1)).toBe('idle');
   });
 
-  // Why this test matters: the merge picked on the page is the merge that
+  // Why this test matters: the method picked on the page is the one that
   // runs; a selector the session ignored would compare a merge with itself.
-  it('runs the merge picked in the settings', async () => {
+  it('runs the method picked in the settings', async () => {
     const h = harness({
       settings: {
         frames: 4,
         cropSize: 16,
         scale: 1,
         spacingMs: 0,
-        merge: 'drizzle',
+        merge: 'denoise',
       },
     });
     await h.lab.toggle();
@@ -337,7 +337,7 @@ describe('the burst lab session', () => {
     for (let i = 0; i < 6; i++) h.frame();
     await flush();
     h.runDeferred();
-    expect(h.results[0]!.method).toBe('drizzle');
+    expect(h.results[0]!.method).toBe('denoise');
   });
 
   // Why this test matters: without a camera image (camera-access not

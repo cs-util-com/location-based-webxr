@@ -14,6 +14,7 @@
 import { sharpnessScore } from '../image-quality.js';
 import {
   cropImage,
+  DEFAULT_UNSHARP,
   luminance,
   unsharpMask,
   type FloatImage,
@@ -73,7 +74,7 @@ export interface RobustMergeOptions {
   readonly sharpenAmount?: number;
   /** Unsharp-mask blur sigma, px (default 1). */
   readonly sharpenSigma?: number;
-  /** Skip the merge when the reference's noise is below this, grey levels; 0 disables (default 1). */
+  /** Skip the merge when the reference's noise is below this, grey levels; 0 disables (default 0: phone frames read below 1 and still gain). */
   readonly noiseGate?: number;
   /** Clock in ms for the stage timings (default `performance.now`). */
   readonly now?: () => number;
@@ -157,9 +158,9 @@ function resolveOptions(o: RobustMergeOptions): ResolvedOptions {
     trimFraction: or(o.trimFraction, 0.25),
     tileFlow: or(o.tileFlow, true),
     tileSize: or(o.tileSize, 64),
-    sharpenAmount: or(o.sharpenAmount, 0.5),
-    sharpenSigma: or(o.sharpenSigma, 1),
-    noiseGate: or(o.noiseGate, 1),
+    sharpenAmount: or(o.sharpenAmount, DEFAULT_UNSHARP.amount),
+    sharpenSigma: or(o.sharpenSigma, DEFAULT_UNSHARP.sigma),
+    noiseGate: or(o.noiseGate, 0),
     now: or(o.now, () => performance.now()),
   };
 }
@@ -414,7 +415,9 @@ export function mergeBurstRobust(
 
   const refLuma = lumas[reference]!;
   const noise = estimateNoiseSigma(refLuma);
-  const skip = !(noise.sigma >= o.noiseGate) || kept.length < 2;
+  // A noise that could not be measured (NaN) is below any gate but 0.
+  const skip =
+    (o.noiseGate > 0 && !(noise.sigma >= o.noiseGate)) || kept.length < 2;
   const used = skip ? [reference] : kept;
   const t2 = now();
 

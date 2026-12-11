@@ -172,10 +172,12 @@
           </select>
         </label>
         <label
-          >Merge at 1x
+          >Method at 1x
           <select id="bl-merge">
-            <option value="robust" selected>Robust (trimmed mean)</option>
-            <option value="drizzle">Drizzle (sharpest half)</option>
+            <option value="denoise" selected>
+              Denoise then sharpen (single frame)
+            </option>
+            <option value="robust">Robust merge (trimmed mean)</option>
           </select>
         </label>
         <label

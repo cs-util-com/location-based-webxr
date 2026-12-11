@@ -30,6 +30,7 @@ import type {
   LabFrame,
   LabMergeMethod,
   LabMergeResult,
+  LabOneXMethod,
   PlacementMethod,
 } from './burst-lab-burst';
 
@@ -38,8 +39,8 @@ interface BurstExportSettings {
   readonly cropSize: number;
   readonly scale: number;
   readonly spacingMs: number;
-  /** The merge picked for 1x (2x always runs drizzle; `merge` at the top says what ran). */
-  readonly merge: LabMergeMethod;
+  /** The method picked for 1x (2x always runs drizzle; `merge` at the top says what ran). */
+  readonly merge: LabOneXMethod;
 }
 
 interface BurstExportFrameEntry {

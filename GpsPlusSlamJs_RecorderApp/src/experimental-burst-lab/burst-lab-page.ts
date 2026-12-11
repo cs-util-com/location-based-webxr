@@ -9,7 +9,7 @@
 
 import {
   withinLabBudget,
-  type LabMergeMethod,
+  type LabOneXMethod,
   type LabMergeResult,
 } from './burst-lab-burst';
 
@@ -27,8 +27,8 @@ export interface LabSettings {
   readonly cropSize: number;
   readonly scale: number;
   readonly spacingMs: number;
-  /** The merge at 1x; 2x always runs drizzle. */
-  readonly merge: LabMergeMethod;
+  /** The method at 1x; 2x always runs drizzle. */
+  readonly merge: LabOneXMethod;
 }
 
 export interface BurstLabView {
@@ -129,7 +129,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     cropSize: Number(crop.value),
     scale: Number(scale.value),
     spacingMs: Number(spacing.value),
-    merge: mergeSelect.value === 'drizzle' ? 'drizzle' : 'robust',
+    merge: mergeSelect.value === 'robust' ? 'robust' : 'denoise',
   });
 
   const budgetKeys = ['frames', 'cropSize', 'scale'] as const;

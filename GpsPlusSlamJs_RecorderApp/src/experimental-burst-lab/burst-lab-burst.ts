@@ -1,16 +1,17 @@
 /**
  * EXPERIMENTAL burst photo lab: the pure part. Crops each camera grab to
  * its centre square, collects the burst (skipping duplicates and enforcing
- * frame spacing), runs the framework's experimental burst merge with the
- * pose seeds (the robust merge at 1x by default, the drizzle merge on
- * request and always at 2x), and computes diagnostics (timing, frame
- * difference, sub-pixel shift spread, noise reduction, edge width change,
- * time per stage).
+ * frame spacing), runs one of the framework's experimental burst methods
+ * (at 1x the robust merge with the pose seeds by default, or the
+ * single-frame denoise then sharpen; at 2x always the drizzle merge), and
+ * computes diagnostics (timing, frame difference, sub-pixel shift spread,
+ * noise reduction, edge width change, time per stage).
  *
  * Sidecar: `burst-lab-burst.ts.md`.
  */
 
 import {
+  DEFAULT_UNSHARP,
   floatImageToRgba,
   luminance,
   resizeBicubic,
@@ -19,6 +20,7 @@ import {
   type FloatImage,
   type RgbaPixels,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
+import { denoiseSharpenSingle } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-denoise';
 import {
   mergeBurst,
   type BurstFrame,
@@ -35,6 +37,7 @@ import {
 import { mergeBurstRobust } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-robust-pipeline';
 import {
   applyTransform,
+  IDENTITY_TRANSFORM,
   invertTransform,
   type BurstTransform,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-transform';
@@ -440,14 +443,17 @@ export function formatPlacementLine(
   );
 }
 
-/** Which merge runs: the robust one (1x only) or the drizzle one. */
-export type LabMergeMethod = 'robust' | 'drizzle';
+/** The method picked for 1x: the robust merge, or the sharpest single frame denoised then sharpened. */
+export type LabOneXMethod = 'robust' | 'denoise';
+
+/** The method that ran: the 1x choice, or the drizzle merge at 2x. */
+export type LabMergeMethod = LabOneXMethod | 'drizzle';
 
 export interface LabMergeOptions {
   /** Output pixels per input pixel, 1 or 2. */
   readonly scale: number;
-  /** The merge at 1x (default `robust`); 2x always runs the drizzle merge, the only one that adds pixels. */
-  readonly merge?: LabMergeMethod;
+  /** The method at 1x (default `denoise`); 2x always runs the drizzle merge, the only one that adds pixels. */
+  readonly merge?: LabOneXMethod;
   /** Depth the pose seed assumes for the scene, metres (default 2). */
   readonly sceneDepthM?: number;
   /** Number of duplicate camera frames skipped while capturing (default 0). */
@@ -481,9 +487,9 @@ interface LabMergeDiagnostics {
   readonly shiftSpread: SubpixelShiftSpread;
   /** Noise and 10-90 % edge width of the merge against the single frame, on luma. */
   readonly quality: LabQuality;
-  /** `skipped`: the robust merge's noise gate kept the single frame (always `merged` for drizzle). */
+  /** `skipped`: the robust merge's noise gate kept the single frame (always `merged` for drizzle and denoise). */
   readonly gate: 'merged' | 'skipped';
-  /** Whether the robust merge applied its unsharp mask (always false for drizzle). */
+  /** Whether an unsharp mask was applied (robust when the noise allows it, always for denoise, never for drizzle). */
   readonly sharpened: boolean;
   /** Time per stage in ms, in run order, ending with `total`. */
   readonly stagesMs: Readonly<Record<string, number>>;
@@ -505,8 +511,21 @@ export interface LabMergeResult {
   readonly lines: readonly string[];
 }
 
-/** Noise (grey levels) below which the robust merge keeps the single frame. */
-const LAB_NOISE_GATE = 1;
+/**
+ * Noise (grey levels) below which the robust merge keeps the single
+ * frame: 0, off. Phone frames come out of the image processor already
+ * denoised and read about 0.8 to 0.9 grey levels on daylight bursts, and
+ * there the merge still halved the noise and narrowed the edges, so a
+ * gate at 1 grey level kept the single frame on every burst. It matters
+ * only when the tester picks the merge: then the merge really runs.
+ */
+const LAB_NOISE_GATE = 0;
+
+/** The single-frame filter that ran, for the summary line. */
+interface DenoiseRun {
+  readonly rangeSigma: number;
+  readonly spatialSigma: number;
+}
 
 /** What either merge hands to the shared diagnostics. */
 interface MergeRun {
@@ -518,6 +537,8 @@ interface MergeRun {
   readonly gate: 'merged' | 'skipped';
   readonly sharpened: boolean;
   readonly stagesMs: Readonly<Record<string, number>>;
+  /** Set for the single-frame denoise only. */
+  readonly denoise?: DenoiseRun;
 }
 
 function runRobust(
@@ -558,17 +579,61 @@ function runRobust(
   };
 }
 
+function runDenoise(
+  frames: readonly LabFrame[],
+  now: (() => number) | undefined
+): MergeRun {
+  const r = denoiseSharpenSingle(
+    frames.map((f) => f.image),
+    now ? { now } : {}
+  );
+  const t = r.timingsMs;
+  return {
+    image: r.image,
+    reference: r.reference,
+    placed: [
+      {
+        index: r.reference,
+        method: 'reference',
+        transform: IDENTITY_TRANSFORM,
+        gain: 1,
+      },
+    ],
+    records: [
+      {
+        index: r.reference,
+        method: 'reference',
+        transform: IDENTITY_TRANSFORM,
+        peak: null,
+        gain: 1,
+        offset: null,
+      },
+    ],
+    quality: r.quality,
+    gate: 'merged',
+    sharpened: true,
+    stagesMs: {
+      select: t.select,
+      denoise: t.denoise,
+      sharpen: t.sharpen,
+      report: t.report,
+      total: t.total,
+    },
+    denoise: {
+      rangeSigma: r.rangeSigma,
+      spatialSigma: r.spatialSigma,
+    },
+  };
+}
+
+/** The drizzle merge of every frame (the synthetic sweep shows 2x needs them all). */
 function runDrizzle(
   burst: readonly BurstFrame[],
   scale: number,
   single: (reference: number) => FloatImage,
   now: () => number
 ): MergeRun {
-  const r = mergeBurst(burst, {
-    scale,
-    keepFraction: scale === 1 ? 0.5 : 1,
-    now,
-  });
+  const r = mergeBurst(burst, { scale, keepFraction: 1, now });
   const t0 = now();
   const compared = compareQuality(
     luminance(single(r.reference)),
@@ -650,16 +715,23 @@ export function formatEdgeLine(q: LabQuality, sharpened: boolean): string {
   );
 }
 
-function formatGateLine(run: MergeRun): string {
-  if (run.gate === 'skipped') {
-    return (
-      `noise gate: merge skipped, the single frame's noise ${num(run.quality.noiseSingle)} ` +
-      `is below ${LAB_NOISE_GATE} grey level`
-    );
-  }
+/**
+ * The robust merge's last step: whether the unsharp mask ran. With the
+ * gate at 0 and every frame kept, the lab's robust merge never skips.
+ */
+function formatSharpenLine(run: MergeRun): string {
   return run.sharpened
-    ? 'noise gate: merged; unsharp mask applied'
-    : 'noise gate: merged; unsharp mask not applied (it would have left more noise than the single frame)';
+    ? 'unsharp mask applied'
+    : 'unsharp mask not applied (it would have left more noise than the single frame)';
+}
+
+/** What the single-frame method did, in place of the burst placement lines. */
+function formatDenoiseLine(reference: number, d: DenoiseRun): string {
+  return (
+    `single frame ${reference + 1} denoised: bilateral, range sigma ${num(d.rangeSigma, 1)} grey levels, ` +
+    `spatial sigma ${d.spatialSigma} px; ` +
+    `then unsharp mask ${DEFAULT_UNSHARP.amount}, sigma ${DEFAULT_UNSHARP.sigma} px`
+  );
 }
 
 function formatStagesLine(
@@ -694,11 +766,11 @@ function frameRecords(
 
 /**
  * Merge the burst. Every frame is seeded from its pose relative to the
- * first. At 1x the robust merge runs by default (every frame, trimmed
- * mean) and the drizzle merge on request (the sharpest half); at 2x the
- * drizzle merge runs on every frame (the sweep shows super-resolution
- * needs them all). Throws `RangeError` for fewer than two frames (the
- * framework's own errors pass through).
+ * first. At 1x the sharpest single frame is denoised and sharpened by
+ * default, or on request the robust merge runs (every frame, trimmed
+ * mean); at 2x the drizzle merge runs on every frame. Throws
+ * `RangeError` for fewer than two frames (the framework's own errors pass
+ * through).
  */
 export function runLabMerge(
   frames: readonly LabFrame[],
@@ -721,18 +793,10 @@ export function runLabMerge(
     ),
   }));
   const method: LabMergeMethod =
-    options.scale === 1 ? (options.merge ?? 'robust') : 'drizzle';
+    options.scale === 1 ? (options.merge ?? 'denoise') : 'drizzle';
   const singleOf = (reference: number) =>
     resizeBicubic(frames[reference]!.image, options.scale);
-  const run =
-    method === 'robust'
-      ? runRobust(burst, options.now)
-      : runDrizzle(
-          burst,
-          options.scale,
-          singleOf,
-          options.now ?? (() => performance.now())
-        );
+  const run = dispatchMerge(method, frames, burst, options, singleOf);
   const singleFloat = singleOf(run.reference);
   const readback = frames.reduce((s, f) => s + f.readbackMs, 0) / frames.length;
   const timing = burstTimingStats(frames, options.skippedDuplicates ?? 0);
@@ -743,6 +807,28 @@ export function runLabMerge(
   const shiftSpread = subpixelShiftSpread(placedTransforms);
 
   const skipped = timing.skippedDuplicates;
+  const methodLines = run.denoise
+    ? [formatDenoiseLine(run.reference, run.denoise)]
+    : [
+        formatPlacementLine(
+          run.placed.map((f) => f.method),
+          options.scale,
+          run.reference
+        ),
+        formatFrameDiffLine(frameDiff),
+        formatShiftSpreadLine(shiftSpread, placedTransforms.length),
+      ];
+  const lines = [
+    `${frames.length} frames over ${ms(timing.spanMs)} ` +
+      `(gaps: mean ${ms(timing.meanGapMs)}, max ${ms(timing.maxGapMs)}; ` +
+      `${skipped} duplicate${skipped === 1 ? '' : 's'} skipped), ` +
+      `${first.image.width} px crop, readback ${readback.toFixed(1)} ms per frame`,
+    ...methodLines,
+    formatNoiseLine(run.quality),
+    formatEdgeLine(run.quality, run.sharpened),
+    ...(method === 'robust' ? [formatSharpenLine(run)] : []),
+    formatStagesLine(method, run.stagesMs),
+  ];
   return {
     single: floatImageToRgba(singleFloat),
     merged: floatImageToRgba(run.image),
@@ -758,22 +844,24 @@ export function runLabMerge(
       sharpened: run.sharpened,
       stagesMs: run.stagesMs,
     },
-    lines: [
-      `${frames.length} frames over ${ms(timing.spanMs)} ` +
-        `(gaps: mean ${ms(timing.meanGapMs)}, max ${ms(timing.maxGapMs)}; ` +
-        `${skipped} duplicate${skipped === 1 ? '' : 's'} skipped), ` +
-        `${first.image.width} px crop, readback ${readback.toFixed(1)} ms per frame`,
-      formatPlacementLine(
-        run.placed.map((f) => f.method),
-        options.scale,
-        run.reference
-      ),
-      formatFrameDiffLine(frameDiff),
-      formatShiftSpreadLine(shiftSpread, placedTransforms.length),
-      formatNoiseLine(run.quality),
-      formatEdgeLine(run.quality, run.sharpened),
-      ...(method === 'robust' ? [formatGateLine(run)] : []),
-      formatStagesLine(method, run.stagesMs),
-    ],
+    lines,
   };
+}
+
+/** Runs the merge the lab picked: robust or denoise at 1x, drizzle at 2x. */
+function dispatchMerge(
+  method: LabMergeMethod,
+  frames: readonly LabFrame[],
+  burst: readonly BurstFrame[],
+  options: LabMergeOptions,
+  singleOf: (reference: number) => FloatImage
+): MergeRun {
+  if (method === 'robust') return runRobust(burst, options.now);
+  if (method === 'denoise') return runDenoise(frames, options.now);
+  return runDrizzle(
+    burst,
+    options.scale,
+    singleOf,
+    options.now ?? (() => performance.now())
+  );
 }

@@ -30,11 +30,19 @@ It is **linked from nothing** and is reached by typing its URL.
      1.6 s. Spacing trades natural hand motion (which gives the sub-pixel
      shift diversity a 2x merge needs) against more motion blur and scene
      change.
-   - merge at 1x: **Robust** (default: homography and tile flow
-     registration, lanczos3 warp, 25 % trimmed mean, noise gate, unsharp
-     mask when the noise allows it) or **Drizzle** (a shift-and-add of
-     the sharpest half, kept for comparison). 2x always runs drizzle, the
-     only merge that adds pixels;
+   - method at 1x: **Denoise then sharpen (single frame)** (default:
+     the sharpest frame through a bilateral filter with a range of 1.5
+     grey levels, then the unsharp mask 0.5 at sigma 1) or **Robust
+     merge** (homography and tile flow registration, lanczos3 warp, 25 %
+     trimmed mean, the same unsharp mask when the noise allows it). Each
+     capture runs the picked method and flips it against **Single**;
+     comparing the two methods takes two captures (two bursts), or both
+     run offline on one exported ZIP. On three phone bursts measured
+     offline, two in daylight and one in a dark scene, the single frame
+     passed on all three while the merge failed in the dark (ghosting
+     and a softer centre), hence the default. 2x always runs drizzle, the only merge that adds pixels;
+     at 1x drizzle was softer than the best single frame on every phone
+     burst measured, so it is not offered there;
    - options over the merge's memory budget (160 MB of buffers) are
      disabled: 8 frames at 768 px and 2x, and 16 frames at 768 px.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
@@ -46,9 +54,12 @@ It is **linked from nothing** and is reached by typing its URL.
 4. The diagnostics and the 1:1 scrollable viewer appear:
    - burst length, time span, mean and max gap between kept frames,
      skipped duplicates, crop size and readback time per frame;
-   - how many frames were merged (placed with weight > 0) out of how many
-     were selected, the reference frame, and how many were placed by the
-     image, by the pose alone, or not at all;
+   - for a merge, how many frames were merged (placed with weight > 0)
+     out of how many were selected, the reference frame, and how many
+     were placed by the image, by the pose alone, or not at all; for the
+     single-frame method instead the frame used and the filter's range
+     and spatial sigma (the range a fixed 1.5 grey levels) and
+     the unsharp mask, and no frame difference or shift spread line;
    - mean absolute luma difference of each placed frame to the reference,
      after its placement and exposure gain (min and max; near zero means
      the frames are copies; `no placed frame` when registration placed
@@ -99,14 +110,15 @@ It is **linked from nothing** and is reached by typing its URL.
        with `, K lost in the merge` when the single frame had some;
      - the variance of the Laplacian is not used: it rises with noise and
        so reads a working denoise as a loss;
-   - robust only, the gate line: `noise gate: merged; unsharp mask applied`
-     (or `not applied`, when sharpening would have left more noise than
-     the single frame), or `merge skipped` when the single frame's noise is
-     below 1 grey level: there is nothing to remove and the single frame
-     is the result;
-   - the merge time on the phone, by stage (robust: select, gate,
-     register, flow, merge, sharpen, report; drizzle: select, register,
-     drizzle, report, where report is the noise and edge measurement).
+   - robust only: `unsharp mask applied` (or `not applied`, when
+     sharpening would have left more noise than the single frame). The
+     merge has no noise gate here, so it really runs when picked: the phone's frames come out of its
+     image processor already denoised and read about 0.8 to 0.9 grey
+     levels, and the merge still halves that noise;
+   - the time on the phone, by stage (robust: select, gate, register,
+     flow, merge, sharpen, report; denoise: select, denoise, sharpen,
+     report; drizzle: select, register, drizzle, report, where report is
+     the noise and edge measurement).
 5. Use the toggle button to flip in place between **Merged** and **Single**
    at the same scroll position, and **Zoom** (1x, 2x, 4x,
    nearest-neighbour `image-rendering: pixelated`) or browser pinch-zoom to
@@ -131,7 +143,7 @@ and handed to `storage/share-or-download.ts` as
     `frameworkVersion`, `buildTime`), or `null` when not injected;
   - `settings`: `{ frames, cropSize, scale, spacingMs, merge }`;
   - `reference`: 0-based index of the reference (sharpest) frame;
-  - `merge`: the merge that ran (`robust` or `drizzle`);
+  - `merge`: the method that ran (`robust`, `denoise` or `drizzle`);
   - `timingsMs`: the merge time per stage in ms, ending in `total`;
   - `quality`: the numbers behind the noise, edge and gate lines
     (`noiseSingle`, `noiseMerged`, `noiseReduction`, `edgeWidthSingle`,
