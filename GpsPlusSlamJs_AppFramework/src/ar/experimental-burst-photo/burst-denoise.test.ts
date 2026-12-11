@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../utils/mulberry32.js';
 import {
-  BILATERAL_RANGE_FLOOR,
-  BILATERAL_RANGE_PER_NOISE,
+  BILATERAL_RANGE_SIGMA,
   BILATERAL_SPATIAL_SIGMA,
   bilateralFilter,
-  bilateralRangeSigma,
   denoiseSharpenSingle,
 } from './burst-denoise.js';
 import {
@@ -110,35 +108,13 @@ describe('bilateralFilter', () => {
   });
 });
 
-describe('bilateralRangeSigma', () => {
-  // Why this test matters: the range sigma follows the measured noise.
-  // ISP-denoised daylight phone frames read about 0.8 to 0.9 grey levels,
-  // where the floor of 4 grey levels holds (the value measured on them);
-  // noisier frames need a wider range or the filter keeps their noise as
-  // if it were edges, so above the floor the range grows with the noise.
-  it('keeps the floor on quiet frames and grows with the noise above it', () => {
-    expect(BILATERAL_RANGE_FLOOR).toBe(4);
-    expect(BILATERAL_RANGE_PER_NOISE).toBe(3);
-    expect(BILATERAL_SPATIAL_SIGMA).toBe(1);
-    expect(bilateralRangeSigma(0.85)).toBe(4);
-    expect(bilateralRangeSigma(5)).toBe(15);
-    expect(bilateralRangeSigma(0)).toBe(4);
-  });
-
-  // Why this test matters: an image without a flat block has no noise
-  // reading (NaN); the filter must still run, at the floor.
-  it('falls back to the floor when the noise could not be measured', () => {
-    expect(bilateralRangeSigma(Number.NaN)).toBe(4);
-  });
-});
-
 describe('denoiseSharpenSingle', () => {
   // Why this test matters: the lab compares this single-frame choice with
   // the merge on one burst, so it must take the same reference (the
   // sharpest frame), cut its noise, and leave its edges no wider.
   it('denoises and sharpens the sharpest frame', () => {
-    const sharp = discFrame(3, 21);
-    const soft = gaussianBlur(discFrame(3, 22), 1.5);
+    const sharp = discFrame(1, 21);
+    const soft = gaussianBlur(discFrame(1, 22), 1.5);
     const r = denoiseSharpenSingle([soft, sharp, soft]);
     expect(r.reference).toBe(1);
     expect(r.quality.noiseReduction).toBeGreaterThan(1.3);
@@ -146,8 +122,21 @@ describe('denoiseSharpenSingle', () => {
     expect(r.quality.edgePairs).toBeGreaterThan(10);
     expect(r.quality.edgesLost).toBe(0);
     expect(r.noiseSigma).toBeCloseTo(r.quality.noiseSingle, 9);
-    expect(r.rangeSigma).toBe(bilateralRangeSigma(r.noiseSigma));
     expect(r.spatialSigma).toBe(1);
+  });
+
+  // Why this test matters: the range sigma is one named constant, 1.5
+  // grey levels for now (provisional, see the sidecar), and the filter
+  // must use it whatever noise the frame reads, with the spatial sigma
+  // at 1 px; a change to the value has to be deliberate.
+  it('filters with a fixed range sigma of 1.5 grey levels whatever the noise', () => {
+    expect(BILATERAL_RANGE_SIGMA).toBe(1.5);
+    expect(BILATERAL_SPATIAL_SIGMA).toBe(1);
+    const quiet = denoiseSharpenSingle([discFrame(0.9, 27)]);
+    const noisy = denoiseSharpenSingle([discFrame(5, 28)]);
+    expect(noisy.noiseSigma).toBeGreaterThan(3 * quiet.noiseSigma);
+    expect(quiet.rangeSigma).toBe(1.5);
+    expect(noisy.rangeSigma).toBe(1.5);
   });
 
   // Why this test matters: the result is the bilateral filter followed by
@@ -170,7 +159,7 @@ describe('denoiseSharpenSingle', () => {
   });
 
   // Why this test matters: a range sigma given by the caller overrides the
-  // one derived from the noise, so the lab can sweep it.
+  // fixed default, so the lab can sweep it.
   it('takes a range sigma from the caller', () => {
     const r = denoiseSharpenSingle([discFrame(2, 24)], { rangeSigma: 9 });
     expect(r.rangeSigma).toBe(9);

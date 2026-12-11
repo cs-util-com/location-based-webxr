@@ -1,7 +1,7 @@
 /**
  * EXPERIMENTAL burst photo: the single-frame alternative to the merge.
  * Take the sharpest frame of a burst, denoise it with a bilateral filter
- * whose range follows the measured noise, then apply the unsharp mask the
+ * of a fixed narrow range, then apply the unsharp mask the
  * merge uses, and report the noise and the edge width change against the
  * untouched frame. Pure and synchronous.
  *
@@ -26,30 +26,18 @@ import {
 } from './burst-quality.js';
 
 /**
- * The smallest range sigma, grey levels. About 4 did as well as the
- * merge on ISP-denoised daylight phone frames, whose noise reads 0.8 to
- * 0.9 grey levels (measured offline on two daylight bursts).
+ * Range sigma, grey levels: PROVISIONAL, one constant so the final value
+ * is a one-line change. 1.5 kept texture in every image region of three
+ * phone bursts (two in daylight, one in a dark scene) where 4 flattened
+ * the dark scene, but it was measured with a different bilateral (guided
+ * by the channel mean, untruncated window); this filter guides by luma
+ * and truncates its window at 2 spatial sigma, so the value still has to
+ * be re-measured on it, fixed or scaled with the measured noise.
  */
-export const BILATERAL_RANGE_FLOOR = 4;
+export const BILATERAL_RANGE_SIGMA = 1.5;
 
-/**
- * Range sigma per grey level of measured noise, used once it exceeds the
- * floor: a neighbour that differs by noise alone keeps most of its
- * weight, while a step several times the noise keeps little. Only takes
- * over above about 1.33 grey levels of noise; no measured burst reached
- * that yet (the daylight bursts read 0.8 to 0.9, where the floor holds).
- */
-export const BILATERAL_RANGE_PER_NOISE = 3;
-
-/** Spatial sigma, px: the value measured with the floor on daylight frames. */
+/** Spatial sigma, px: the value the range sigma was measured with. */
 export const BILATERAL_SPATIAL_SIGMA = 1;
-
-/** The range sigma for a measured noise: the floor, or 3 times the noise above it; the floor when the noise is not measured (NaN). */
-export function bilateralRangeSigma(noiseSigma: number): number {
-  return Number.isFinite(noiseSigma)
-    ? Math.max(BILATERAL_RANGE_FLOOR, BILATERAL_RANGE_PER_NOISE * noiseSigma)
-    : BILATERAL_RANGE_FLOOR;
-}
 
 const positive = (v: number): boolean => Number.isFinite(v) && v > 0;
 
@@ -146,7 +134,7 @@ function accumulateWindow(win: BilateralWindow, x: number, y: number): number {
 export interface DenoiseSingleOptions {
   /** Spatial sigma, px (default `BILATERAL_SPATIAL_SIGMA`). */
   readonly spatialSigma?: number;
-  /** Range sigma, grey levels (default `bilateralRangeSigma` of the frame's measured noise). */
+  /** Range sigma, grey levels (default `BILATERAL_RANGE_SIGMA`). */
   readonly rangeSigma?: number;
   /** Unsharp-mask amount after the filter, 0 for none (default `DEFAULT_UNSHARP.amount`). */
   readonly sharpenAmount?: number;
@@ -220,7 +208,7 @@ export function denoiseSharpenSingle(
 
   const refLuma = lumas[reference]!;
   const noise = estimateNoiseSigma(refLuma);
-  const rangeSigma = options.rangeSigma ?? bilateralRangeSigma(noise.sigma);
+  const rangeSigma = options.rangeSigma ?? BILATERAL_RANGE_SIGMA;
   const denoised = bilateralFilter(
     frames[reference]!,
     spatialSigma,

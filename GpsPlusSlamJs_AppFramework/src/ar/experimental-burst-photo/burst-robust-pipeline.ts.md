@@ -30,7 +30,12 @@ earlier merge the lab can still select.
       merge at that noise still gave about half the noise, edges about
       16 % narrower and about +22 to 26 % Tenengrad over the best single
       frame (measured offline on two daylight bursts). The gate stays for
-      a caller whose frames gain nothing from a merge.
+      a caller whose frames gain nothing from a merge. It is no guard
+      against the merge's other failure: on a burst of a dark scene the
+      merge lost about 15 % Tenengrad in the centre and showed ghosting,
+      growing with the frame count (motion or misregistration, not
+      noise), which is why the burst lab's default is the single-frame
+      `denoiseSharpenSingle`.
     - `now`: the clock for the timings (default `performance.now`).
   - Result `frames`: per kept frame its `refToFrame` homography, the rigid
     `transform` read back from it, how it was placed (`reference`,

@@ -658,7 +658,7 @@ describe('runLabMerge', () => {
   it('merges a noisy still burst closer to the scene than one frame', () => {
     const rng = lcg(5);
     const frames = Array.from({ length: 8 }, (_, i) => noisyFrame(rng, i));
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     expect(result.merged.width).toBe(64);
     expect(rmsAgainstScene(result.merged)).toBeLessThan(
       0.75 * rmsAgainstScene(result.single)
@@ -700,13 +700,30 @@ describe('runLabMerge', () => {
     );
   });
 
-  // Why this test matters: the robust merge is the new 1x default, and a
-  // tester comparing it with the drizzle merge on the phone has to know
+  // Why this test matters: measured on three phone bursts, the robust
+  // merge failed on the one of a dark scene (ghosting, about 15 % less
+  // Tenengrad in the centre) while the denoised single frame passed on
+  // all three, so the single frame is the 1x default, filtered with the
+  // fixed range sigma of 1.5 grey levels.
+  it('denoises the sharpest single frame at 1x by default, range sigma 1.5', () => {
+    const rng = lcg(59);
+    const frames = Array.from({ length: 4 }, (_, i) =>
+      squareFrame(rng, i, 1.2)
+    );
+    const result = runLabMerge(frames, { scale: 1 });
+    expect(result.method).toBe('denoise');
+    expect(result.lines.join('\n')).toContain(
+      'range sigma 1.5 grey levels, spatial sigma 1 px; then unsharp mask 0.5, sigma 1 px'
+    );
+  });
+
+  // Why this test matters: the robust merge stays a choice at 1x, and a
+  // tester comparing it with the single frame on the phone has to know
   // which one ran and what each stage cost.
-  it('runs the robust merge at 1x by default and times each stage', () => {
+  it('runs the robust merge at 1x when picked and times each stage', () => {
     const rng = lcg(29);
     const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 8));
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     expect(result.method).toBe('robust');
     expect(Object.keys(result.diagnostics.stagesMs)).toEqual([
       'select',
@@ -753,7 +770,9 @@ describe('runLabMerge', () => {
   // other frame as placed.
   it('denoises and sharpens the sharpest single frame at 1x', () => {
     const rng = lcg(53);
-    const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 6));
+    const frames = Array.from({ length: 4 }, (_, i) =>
+      squareFrame(rng, i, 1.2)
+    );
     const result = runLabMerge(frames, { scale: 1, merge: 'denoise' });
     expect(result.method).toBe('denoise');
     const q = result.diagnostics.quality;
@@ -776,7 +795,7 @@ describe('runLabMerge', () => {
       `single frame ${result.reference + 1} denoised: bilateral, range sigma `
     );
     expect(text).toMatch(
-      /range sigma [\d.]+ grey levels \(from its noise [\d.]+\), spatial sigma 1 px; then unsharp mask 0\.5, sigma 1 px/
+      /range sigma [\d.]+ grey levels, spatial sigma 1 px; then unsharp mask 0\.5, sigma 1 px/
     );
     expect(text).toMatch(
       /merge \d+ ms on this device \(denoise: select \d+ ms, denoise \d+ ms, sharpen \d+ ms, report \d+ ms\)/
@@ -795,7 +814,7 @@ describe('runLabMerge', () => {
   it('reports the noise reduction and the edge width change', () => {
     const rng = lcg(37);
     const frames = Array.from({ length: 8 }, (_, i) => squareFrame(rng, i, 8));
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     const q = result.diagnostics.quality;
     // Independent noise of 8 per channel is 8 * |(0.299, 0.587, 0.114)| in luma.
     const lumaSigma = 8 * Math.hypot(0.299, 0.587, 0.114);
@@ -831,7 +850,7 @@ describe('runLabMerge', () => {
     const frames = Array.from({ length: 4 }, (_, i) =>
       squareFrame(rng, i, 1.2)
     );
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     expect(result.diagnostics.quality.noiseSingle).toBeLessThan(1);
     expect(result.diagnostics.gate).toBe('merged');
     expect(result.frames.filter((f) => f.method !== 'unselected')).toHaveLength(
@@ -845,7 +864,7 @@ describe('runLabMerge', () => {
   it('records the fitted gain and offset per robust frame', () => {
     const rng = lcg(43);
     const frames = Array.from({ length: 4 }, (_, i) => squareFrame(rng, i, 8));
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     const placed = result.frames.filter((f) => f.method !== 'unselected');
     expect(placed).toHaveLength(4);
     for (const f of placed) {
@@ -867,7 +886,7 @@ describe('runLabMerge', () => {
       ...bright,
       image: { ...bright.image, data: bright.image.data.map((v) => 1.2 * v) },
     };
-    const result = runLabMerge(frames, { scale: 1 });
+    const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     const gains = result.frames.map((f) => f.gain!);
     const others = gains.filter((_, i) => i !== 2);
     // Against every other frame, so it holds whichever frame is the reference.

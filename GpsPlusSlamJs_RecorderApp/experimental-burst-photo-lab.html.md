@@ -30,12 +30,15 @@ It is **linked from nothing** and is reached by typing its URL.
      1.6 s. Spacing trades natural hand motion (which gives the sub-pixel
      shift diversity a 2x merge needs) against more motion blur and scene
      change.
-   - method at 1x: **Robust** (default: homography and tile flow
-     registration, lanczos3 warp, 25 % trimmed mean, unsharp mask when
-     the noise allows it) or **Denoise then sharpen (single frame)** (the
-     sharpest frame through a bilateral filter whose range follows its
-     measured noise, then the same unsharp mask), to compare the two on
-     one burst. 2x always runs drizzle, the only merge that adds pixels;
+   - method at 1x: **Denoise then sharpen (single frame)** (default:
+     the sharpest frame through a bilateral filter with a range of 1.5
+     grey levels for now, then the unsharp mask 0.5 at sigma 1) or **Robust
+     merge** (homography and tile flow registration, lanczos3 warp, 25 %
+     trimmed mean, the same unsharp mask when the noise allows it), to
+     compare the two on one burst. On three phone bursts measured
+     offline, two in daylight and one in a dark scene, the single frame
+     passed on all three while the merge failed in the dark (ghosting
+     and a softer centre), hence the default. 2x always runs drizzle, the only merge that adds pixels;
      at 1x drizzle was softer than the best single frame on every phone
      burst measured, so it is not offered there;
    - options over the merge's memory budget (160 MB of buffers) are
@@ -107,7 +110,7 @@ It is **linked from nothing** and is reached by typing its URL.
        so reads a working denoise as a loss;
    - robust only: `unsharp mask applied` (or `not applied`, when
      sharpening would have left more noise than the single frame). The
-     merge has no noise gate here: the phone's frames come out of its
+     merge has no noise gate here, so it really runs when picked: the phone's frames come out of its
      image processor already denoised and read about 0.8 to 0.9 grey
      levels, and the merge still halves that noise;
    - the time on the phone, by stage (robust: select, gate, register,

@@ -452,7 +452,7 @@ export type LabMergeMethod = LabOneXMethod | 'drizzle';
 export interface LabMergeOptions {
   /** Output pixels per input pixel, 1 or 2. */
   readonly scale: number;
-  /** The method at 1x (default `robust`); 2x always runs the drizzle merge, the only one that adds pixels. */
+  /** The method at 1x (default `denoise`); 2x always runs the drizzle merge, the only one that adds pixels. */
   readonly merge?: LabOneXMethod;
   /** Depth the pose seed assumes for the scene, metres (default 2). */
   readonly sceneDepthM?: number;
@@ -516,13 +516,13 @@ export interface LabMergeResult {
  * frame: 0, off. Phone frames come out of the image processor already
  * denoised and read about 0.8 to 0.9 grey levels on daylight bursts, and
  * there the merge still halved the noise and narrowed the edges, so a
- * gate at 1 grey level kept the single frame on every burst.
+ * gate at 1 grey level kept the single frame on every burst. It matters
+ * only when the tester picks the merge: then the merge really runs.
  */
 const LAB_NOISE_GATE = 0;
 
 /** The single-frame filter that ran, for the summary line. */
 interface DenoiseRun {
-  readonly noiseSigma: number;
   readonly rangeSigma: number;
   readonly spatialSigma: number;
 }
@@ -620,7 +620,6 @@ function runDenoise(
       total: t.total,
     },
     denoise: {
-      noiseSigma: r.noiseSigma,
       rangeSigma: r.rangeSigma,
       spatialSigma: r.spatialSigma,
     },
@@ -729,8 +728,8 @@ function formatSharpenLine(run: MergeRun): string {
 /** What the single-frame method did, in place of the burst placement lines. */
 function formatDenoiseLine(reference: number, d: DenoiseRun): string {
   return (
-    `single frame ${reference + 1} denoised: bilateral, range sigma ${num(d.rangeSigma, 1)} grey levels ` +
-    `(from its noise ${num(d.noiseSigma)}), spatial sigma ${d.spatialSigma} px; ` +
+    `single frame ${reference + 1} denoised: bilateral, range sigma ${num(d.rangeSigma, 1)} grey levels, ` +
+    `spatial sigma ${d.spatialSigma} px; ` +
     `then unsharp mask ${DEFAULT_UNSHARP.amount}, sigma ${DEFAULT_UNSHARP.sigma} px`
   );
 }
@@ -767,9 +766,9 @@ function frameRecords(
 
 /**
  * Merge the burst. Every frame is seeded from its pose relative to the
- * first. At 1x the robust merge runs by default (every frame, trimmed
- * mean), or on request the sharpest single frame is denoised and
- * sharpened; at 2x the drizzle merge runs on every frame. Throws
+ * first. At 1x the sharpest single frame is denoised and sharpened by
+ * default, or on request the robust merge runs (every frame, trimmed
+ * mean); at 2x the drizzle merge runs on every frame. Throws
  * `RangeError` for fewer than two frames (the framework's own errors pass
  * through).
  */
@@ -794,7 +793,7 @@ export function runLabMerge(
     ),
   }));
   const method: LabMergeMethod =
-    options.scale === 1 ? (options.merge ?? 'robust') : 'drizzle';
+    options.scale === 1 ? (options.merge ?? 'denoise') : 'drizzle';
   const singleOf = (reference: number) =>
     resizeBicubic(frames[reference]!.image, options.scale);
   const run = dispatchMerge(method, frames, burst, options, singleOf);

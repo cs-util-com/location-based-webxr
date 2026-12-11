@@ -129,7 +129,7 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     cropSize: Number(crop.value),
     scale: Number(scale.value),
     spacingMs: Number(spacing.value),
-    merge: mergeSelect.value === 'denoise' ? 'denoise' : 'robust',
+    merge: mergeSelect.value === 'robust' ? 'robust' : 'denoise',
   });
 
   const budgetKeys = ['frames', 'cropSize', 'scale'] as const;

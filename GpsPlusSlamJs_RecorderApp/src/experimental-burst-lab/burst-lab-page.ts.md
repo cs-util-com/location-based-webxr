@@ -17,8 +17,9 @@ burst button.
   - `view.status(text, tone)`, `view.setState(state)`,
     `view.showResult(result)`, and `view.setSaving(saving)`.
   - `settings()` reads the selects as `{ frames, cropSize, scale, spacingMs, merge }`;
-    `merge` is `robust` (default) or `denoise` (the sharpest single frame
-    denoised then sharpened); any other value reads as `robust`.
+    `merge` is `denoise` (default: the sharpest single frame denoised
+    then sharpened) or `robust` (the robust merge); any other value reads
+    as `denoise`.
   - On creation and on each change of a budget-affecting select (`frames`,
     `crop`, `scale`), every option that would take the merge over the
     memory budget (`withinLabBudget`, with the other two settings as
