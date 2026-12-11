@@ -25,7 +25,7 @@ It is **linked from nothing** and is reached by typing its URL.
    - frames: 8 or 16;
    - crop: **Whole frame** (default: the whole WebXR camera image, about
      886 x 1920 on the test phones, not square), or the centre square of
-     256, 512 or 768 px, faster to read back, merge and save;
+     256, 512 or 768 px, faster to merge and save;
    - scale: 1x (denoise) or 2x (detail);
    - frame spacing: 0 (every new camera image), 50, 100 (default) or
      200 ms between kept frames. A burst of 16 at 100 ms spans about

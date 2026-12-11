@@ -645,6 +645,10 @@ describe('the burst lab session and the memory budget', () => {
     expect(tone).toBe('error');
     expect(text).toMatch(/1080 x 2400 px/);
     expect(text).toMatch(/memory budget/);
+    // Fewer frames do not shrink the single-frame denoise: only a square
+    // crop helps, so the advice names that alone.
+    expect(text).toMatch(/Pick a square crop\.$/);
+    expect(text).not.toMatch(/fewer frames/);
   });
 });
 

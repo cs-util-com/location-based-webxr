@@ -38,7 +38,8 @@ and export the last completed burst as a ZIP via
 - The page decides whole frames at the nominal 886 x 1920. The first
   frame of a whole-frame burst gives the real size: a burst over the
   budget at that size stops there, before the frame is held, with an
-  error naming the real size, and AR keeps running.
+  error naming the real size and advising a square crop (fewer frames do
+  not shrink the single-frame denoise), and AR keeps running.
 - The merge starts once AR has ended, so the immersive teardown never
   waits behind a merge that holds the main thread for seconds: on
   whichever comes first of `endSession()` resolving and the session's

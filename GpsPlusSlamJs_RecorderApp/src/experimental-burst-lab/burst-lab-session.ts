@@ -245,8 +245,13 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     return (
       `${settings.frames} frames at ${size} and ${settings.scale}x with ${method} ` +
       `need about ${mb(labMergeBytes(settings, whole))} MB, over the lab's memory budget ` +
-      `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop, 1x ` +
-      `or the single-frame denoise.`
+      `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. ` +
+      // At the real size only the single-frame denoise of a whole frame
+      // gets here (the page disables the rest), and fewer frames do not
+      // shrink it.
+      (whole
+        ? 'Pick a square crop.'
+        : 'Pick fewer frames, a smaller crop, 1x or the single-frame denoise.')
     );
   };
 
