@@ -1068,4 +1068,27 @@ describe('the lab memory budget', () => {
       labMergeBytes({ frames: 8, cropSize: 'whole', scale: 1, merge: 'robust' })
     ).toBe(8 * px * perBurstPixel + px * perOutputPixel);
   });
+
+  // Why this test matters: the page decides with the nominal whole frame,
+  // but the session knows the real size once the first frame arrives. A
+  // larger camera image must count its own pixels, or a burst the cap was
+  // meant to stop runs over it unseen.
+  it('counts a given whole-frame size instead of the nominal one', () => {
+    const settings = {
+      frames: 16,
+      cropSize: 'whole',
+      scale: 1,
+      merge: 'denoise',
+    } as const;
+    const big = { width: 1080, height: 2400 };
+    expect(labMergeBytes(settings, big)).toBe(
+      1080 * 2400 * LAB_DENOISE_BYTES_PER_PIXEL
+    );
+    expect(withinLabBudget(settings)).toBe(true);
+    expect(withinLabBudget(settings, big)).toBe(false);
+    // A square crop is its own size whatever the camera image is.
+    expect(labMergeBytes({ ...settings, cropSize: 512 }, big)).toBe(
+      512 * 512 * LAB_DENOISE_BYTES_PER_PIXEL
+    );
+  });
 });

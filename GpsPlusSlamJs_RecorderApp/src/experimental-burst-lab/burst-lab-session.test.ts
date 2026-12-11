@@ -617,6 +617,35 @@ describe('the burst lab session and the memory budget', () => {
     expect(tone).toBe('error');
     expect(text).toMatch(/memory budget/);
   });
+
+  // Why this test matters: the page checks whole frames at the nominal
+  // 886 x 1920 px before AR starts. A camera image larger than that is
+  // known only from the first frame, and a burst of it over the budget
+  // must stop there, before more frames are held, naming the real size.
+  it('refuses a whole-frame burst whose real frame size is over the budget', async () => {
+    const h = harness({
+      settings: {
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame(grab(0, 0, 1080, 2400), 0);
+    expect(h.grabs()).toBe(1);
+    h.frame(grab(33, 1, 1080, 2400), 33);
+    expect(h.grabs()).toBe(1);
+    expect(h.states.at(-1)).toBe('running');
+    expect(h.results).toHaveLength(0);
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/1080 x 2400 px/);
+    expect(text).toMatch(/memory budget/);
+  });
 });
 
 describe('the burst lab session spacing, duplicates and export', () => {

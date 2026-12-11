@@ -50,7 +50,10 @@ It is **linked from nothing** and is reached by typing its URL.
      memory it would need: 8 frames at 768 px and 2x, 16 frames at
      768 px with the robust merge or 2x, and whole frames with the robust
      merge or 2x. Whole frames at 1x with the single-frame denoise (the
-     default) need about 150 MB and run.
+     default) need about 150 MB and run. The budget counts whole frames
+     at 886 x 1920; a camera image larger than about 1.82 MP is over it,
+     and the burst stops at its first frame with an error naming the
+     real size.
 2. Press **Start AR**, aim at fine detail (text, fabric, foliage) and hold
    steady.
 3. Press **Capture burst**. The page reads back that many distinct camera

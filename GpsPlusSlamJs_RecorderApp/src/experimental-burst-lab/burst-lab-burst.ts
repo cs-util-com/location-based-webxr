@@ -262,6 +262,12 @@ export interface LabBudgetSettings {
  */
 export const LAB_NOMINAL_WHOLE_FRAME = { width: 886, height: 1920 } as const;
 
+/** A frame size in pixels. */
+export interface LabFrameSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * Bytes per pixel the single-frame denoise holds at its peak, for one
  * frame whatever the burst length: the selection luma (4, one frame at a
@@ -272,10 +278,8 @@ export const LAB_NOMINAL_WHOLE_FRAME = { width: 886, height: 1920 } as const;
  */
 export const LAB_DENOISE_BYTES_PER_PIXEL = 88;
 
-const framePixels = (cropSize: LabCropSize): number =>
-  cropSize === 'whole'
-    ? LAB_NOMINAL_WHOLE_FRAME.width * LAB_NOMINAL_WHOLE_FRAME.height
-    : cropSize * cropSize;
+const framePixels = (cropSize: LabCropSize, whole: LabFrameSize): number =>
+  cropSize === 'whole' ? whole.width * whole.height : cropSize * cropSize;
 
 /**
  * Buffer bytes the merge holds at its peak. The single-frame denoise
@@ -287,11 +291,16 @@ const framePixels = (cropSize: LabCropSize): number =>
  * by this plus 20 to 50 MB. The robust 1x merge holds the same 16 bytes
  * per burst pixel and no float64 sums; its peak is not measured, and the
  * cap counts it with this model. Not counted: the 8-bit burst the page
- * holds for Save (4 bytes per burst pixel).
+ * holds for Save (4 bytes per burst pixel). A whole frame counts
+ * `wholeFrame`: the nominal size before AR runs, the real camera image
+ * size once the first frame is in.
  */
-export function labMergeBytes(settings: LabBudgetSettings): number {
+export function labMergeBytes(
+  settings: LabBudgetSettings,
+  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
+): number {
   const { frames, cropSize, scale, merge } = settings;
-  const px = framePixels(cropSize);
+  const px = framePixels(cropSize, wholeFrame);
   if (scale === 1 && merge === 'denoise') {
     return px * LAB_DENOISE_BYTES_PER_PIXEL;
   }
@@ -309,8 +318,10 @@ export function labMergeBytes(settings: LabBudgetSettings): number {
  */
 export const LAB_MERGE_BUDGET_BYTES = 160e6;
 
-export const withinLabBudget = (settings: LabBudgetSettings): boolean =>
-  labMergeBytes(settings) <= LAB_MERGE_BUDGET_BYTES;
+export const withinLabBudget = (
+  settings: LabBudgetSettings,
+  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
+): boolean => labMergeBytes(settings, wholeFrame) <= LAB_MERGE_BUDGET_BYTES;
 
 export interface BurstTimingStats {
   readonly spanMs: number;

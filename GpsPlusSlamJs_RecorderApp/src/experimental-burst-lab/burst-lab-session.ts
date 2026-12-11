@@ -24,6 +24,7 @@ import {
   withinLabBudget,
   type BurstCollector,
   type LabFrame,
+  type LabFrameSize,
   type LabGrab,
 } from './burst-lab-burst';
 import {
@@ -221,6 +222,54 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (misses > MAX_MISSES) giveUp(reason);
   };
 
+  /**
+   * Says why `settings` are over the memory budget, or null when they are
+   * within it. `whole` is the real camera image size, once known.
+   */
+  const overBudget = (
+    settings: LabSettings,
+    whole?: LabFrameSize
+  ): string | null => {
+    if (withinLabBudget(settings, whole)) return null;
+    const mb = (bytes: number) => Math.round(bytes / 1e6);
+    const size =
+      settings.cropSize !== 'whole'
+        ? `${settings.cropSize} px`
+        : whole
+          ? `whole frames of ${whole.width} x ${whole.height} px`
+          : 'whole frames';
+    const method =
+      settings.scale === 1
+        ? `the ${settings.merge} method`
+        : 'the drizzle merge';
+    return (
+      `${settings.frames} frames at ${size} and ${settings.scale}x with ${method} ` +
+      `need about ${mb(labMergeBytes(settings, whole))} MB, over the lab's memory budget ` +
+      `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop, 1x ` +
+      `or the single-frame denoise.`
+    );
+  };
+
+  /**
+   * The page decided with the nominal whole frame; the first frame tells
+   * the real size. A burst over the budget stops before it is held, and AR
+   * keeps running for smaller settings.
+   */
+  const refuseRealSize = (
+    active: BurstCollector,
+    settings: LabSettings,
+    frame: LabFrame
+  ): boolean => {
+    if (active.frames.length > 0 || settings.cropSize !== 'whole') return false;
+    const refusal = overBudget(settings, frame.rgba);
+    if (!refusal) return false;
+    collector = null;
+    captureSettings = null;
+    setState('running');
+    view.status(refusal, 'error');
+    return true;
+  };
+
   const onFrame = (grab: () => LabGrab | null, timeMs?: number) => {
     if (!collector || !captureSettings || state !== 'capturing') return;
     if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
@@ -229,8 +278,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       miss('No camera image arrived: was camera access granted? AR ended.');
       return;
     }
+    const frame = frameOfGrab(g, captureSettings.cropSize);
+    if (refuseRealSize(collector, captureSettings, frame)) return;
     const duplicatesBefore = collector.skippedDuplicates;
-    const full = collector.add(frameOfGrab(g, captureSettings.cropSize));
+    const full = collector.add(frame);
     if (collector.skippedDuplicates > duplicatesBefore) {
       miss('No new camera image: the camera image is not changing. AR ended.');
       return;
@@ -309,23 +360,9 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       const settings = deps.settings();
       // The page offers only settings within the budget, but a browser
       // can restore a form state it never offered.
-      if (!withinLabBudget(settings)) {
-        const mb = (bytes: number) => Math.round(bytes / 1e6);
-        const size =
-          settings.cropSize === 'whole'
-            ? 'whole frames'
-            : `${settings.cropSize} px`;
-        const method =
-          settings.scale === 1
-            ? `the ${settings.merge} method`
-            : 'the drizzle merge';
-        view.status(
-          `${settings.frames} frames at ${size} and ${settings.scale}x with ${method} ` +
-            `need about ${mb(labMergeBytes(settings))} MB, over the lab's memory budget ` +
-            `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop, 1x ` +
-            `or the single-frame denoise.`,
-          'error'
-        );
+      const refusal = overBudget(settings);
+      if (refusal) {
+        view.status(refusal, 'error');
         return;
       }
       // Two whole-frame bursts are never held at once: the last one goes

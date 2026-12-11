@@ -158,11 +158,12 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
     readback time per frame;
   - Throws `RangeError` for fewer than two frames or frames of different
     sizes.
-- `labMergeBytes({ frames, cropSize, scale, merge })` - the buffer bytes
-  the merge holds at its peak, over width x height pixels (a whole frame
-  counts as `LAB_NOMINAL_WHOLE_FRAME`, 886 x 1920, the WebXR camera image
-  of the test phones in portrait; the real size is known only once the
-  session runs):
+- `labMergeBytes({ frames, cropSize, scale, merge }, wholeFrame?)` - the
+  buffer bytes the merge holds at its peak, over width x height pixels (a
+  whole frame counts as `wholeFrame`, by default
+  `LAB_NOMINAL_WHOLE_FRAME`, 886 x 1920, the WebXR camera image of the
+  test phones in portrait; the real size is known only once the session
+  runs, and the session passes it for the first frame):
   - the single-frame denoise (1x, `denoise`):
     `LAB_DENOISE_BYTES_PER_PIXEL` (88) per frame pixel, whatever the burst
     length: the selection luma 4, the reference in float RGB 12 and its
@@ -176,7 +177,8 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
     output), the drizzle's peak at the end of the drizzle;
   - not counted: the 8-bit burst itself, 4 bytes per burst pixel (about
     109 MB for 16 whole frames), held for the merge and for Save.
-- `LAB_MERGE_BUDGET_BYTES` (160 MB) and `withinLabBudget(settings)`.
+- `LAB_MERGE_BUDGET_BYTES` (160 MB) and `withinLabBudget(settings,
+  wholeFrame?)`.
   - The drizzle model was measured in Node, one process per cell over 8
     and 16 frames, 256, 512 and 768 px crops and 1x and 2x, twice: the
     peak resident memory grows by the model plus 20 to 50 MB, from about
@@ -186,9 +188,10 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
     8-bit burst. It caps 8 frames at 768 px and 2x (198 MB), 16 frames at
     768 px with the robust merge (182 MB) or at 2x (274 MB), and whole
     frames with the robust merge (306 and 524 MB) or at 2x (572 and
-    790 MB). The denoise of a whole frame (150 MB) stays, so the
-    whole-frame default always gives a picture. Any budget from 150 to
-    181 MB caps the same.
+    790 MB). The denoise of a nominal whole frame (150 MB) stays, so the
+    whole-frame default gives a picture on a camera image up to about
+    1.82 MP; a larger one is refused at its first frame. Any budget from
+    150 to 181 MB caps the same.
   - Provisional: not measured on a phone.
   - The robust 1x merge holds the same 16 bytes per burst pixel and no
     float64 sums; its peak is not measured, and the cap counts it with the
