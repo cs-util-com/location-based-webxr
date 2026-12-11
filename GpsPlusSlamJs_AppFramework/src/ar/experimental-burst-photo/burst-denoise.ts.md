@@ -51,8 +51,8 @@ BILATERAL_RANGE_PER_NOISE * noiseSigma)`; the floor for a noise that
   phone bursts, whose noise reads about 0.8 to 0.9 grey levels. There
   this single-frame result did about as well as the robust merge by
   Tenengrad, 10-90 % edge width and noise. The floor of 4 is that value.
-- The factor of 3 above the floor is not measured on phone frames. It
-  follows the usual rule for a bilateral range (a few times the noise):
+- The factor of 3 above the floor takes over only above about 1.33 grey
+  levels of noise, and no measured burst reached that yet. It follows the usual rule for a bilateral range (a few times the noise):
   a neighbour that differs by noise alone keeps most of its weight,
   while a step several times the noise keeps little. On the daylight
   bursts it changes nothing (3 x 0.9 is below the floor); it matters for

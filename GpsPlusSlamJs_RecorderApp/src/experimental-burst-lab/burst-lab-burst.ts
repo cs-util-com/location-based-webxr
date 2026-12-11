@@ -716,11 +716,11 @@ export function formatEdgeLine(q: LabQuality, sharpened: boolean): string {
   );
 }
 
-/** The robust merge's last step: whether the unsharp mask ran. */
+/**
+ * The robust merge's last step: whether the unsharp mask ran. With the
+ * gate at 0 and every frame kept, the lab's robust merge never skips.
+ */
 function formatSharpenLine(run: MergeRun): string {
-  if (run.gate === 'skipped') {
-    return 'noise gate: merge skipped, the single frame is the result';
-  }
   return run.sharpened
     ? 'unsharp mask applied'
     : 'unsharp mask not applied (it would have left more noise than the single frame)';

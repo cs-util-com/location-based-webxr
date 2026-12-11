@@ -105,8 +105,9 @@ at 2x always the drizzle merge), and computes diagnostic summary lines.
     `edgePairsUnsharpened` (the change before the robust merge's unsharp
     mask and the edges it rests on; equal to `edgeWidthChange` and
     `edgePairs` when no mask ran and for drizzle);
-    `diagnostics.gate` (`merged` or `skipped`) comes from the robust
-    merge (`merged` for the others), and `diagnostics.sharpened` says
+    `diagnostics.gate` comes from the robust merge and is always `merged`
+    in the lab (gate 0, every frame kept; the field stays for the export
+    shape), and `merged` for the others, and `diagnostics.sharpened` says
     whether an unsharp mask ran (`true` for denoise, `false` for drizzle).
     For `denoise` the change before the mask is the bilateral filter's
     alone;

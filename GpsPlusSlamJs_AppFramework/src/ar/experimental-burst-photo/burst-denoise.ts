@@ -35,8 +35,9 @@ export const BILATERAL_RANGE_FLOOR = 4;
 /**
  * Range sigma per grey level of measured noise, used once it exceeds the
  * floor: a neighbour that differs by noise alone keeps most of its
- * weight, while a step several times the noise keeps little. Not yet
- * measured on phone frames (only daylight frames, where the floor holds).
+ * weight, while a step several times the noise keeps little. Only takes
+ * over above about 1.33 grey levels of noise; no measured burst reached
+ * that yet (the daylight bursts read 0.8 to 0.9, where the floor holds).
  */
 export const BILATERAL_RANGE_PER_NOISE = 3;
 

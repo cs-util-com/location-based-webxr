@@ -837,7 +837,6 @@ describe('runLabMerge', () => {
     expect(result.frames.filter((f) => f.method !== 'unselected')).toHaveLength(
       4
     );
-    expect(result.lines.join('\n')).not.toContain('merge skipped');
   });
 
   // Why this test matters: burst.json records the robust merge's fitted
