@@ -15,15 +15,23 @@ burst button.
 - `createBurstLabPage(document)` returns the view, the overlay root,
   `settings` and `connect`.
   - `view.status(text, tone)`, `view.setState(state)`,
-    `view.showResult(result)`, and `view.setSaving(saving)`.
+    `view.showResult(result)`, `view.setSaving(saving)`, and
+    `view.dropBurst()` (a new capture dropped the last burst: Save stays
+    off until the next `showResult`).
   - `settings()` reads the selects as `{ frames, cropSize, scale, spacingMs, merge }`;
+    `cropSize` is `'whole'` (default: the whole WebXR camera image) or
+    256, 512 or 768;
     `merge` is `denoise` (default: the sharpest single frame denoised
     then sharpened) or `robust` (the robust merge); any other value reads
     as `denoise`.
   - On creation and on each change of a budget-affecting select (`frames`,
-    `crop`, `scale`), every option that would take the merge over the
-    memory budget (`withinLabBudget`, with the other two settings as
-    selected) is disabled.
+    `crop`, `scale`, `merge`), every option that would take the burst's
+    peak over the memory budget (`withinLabBudget`, with the other
+    settings as selected) is disabled, and `#bl-budget` says which and
+    why. The note reads `Off, over the lab's memory budget of 300 MB:
+    <option label>: about N MB; ...` and is hidden when nothing is off.
+    At the default (8 whole frames, 1x, denoise) 2x and the robust merge
+    are off; 16 whole frames with the denoise stay on.
   - `connect({ toggle, capture, save })` wires the three buttons.
 - `LabState`: `checking`, `unavailable`, `idle`, `starting`, `running`,
   `capturing`, `merging`. Each sets both button labels and enabled states;

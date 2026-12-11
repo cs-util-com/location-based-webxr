@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
+import {
+  floatImageToRgba,
+  rgbaToFloatImage,
+  type FloatImage,
+} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
+import type * as BurstImage from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
+import { denoiseSharpenSingle } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-denoise';
 import {
   applyHomography,
   invertHomography,
@@ -9,21 +16,42 @@ import {
 import {
   burstTimingStats,
   createBurstCollector,
-  cropGrab,
   formatFrameDiffLine,
   formatEdgeLine,
   formatPlacementLine,
   formatShiftSpreadLine,
   frameDifferenceStats,
+  frameOfGrab,
   isDuplicateFrame,
+  LAB_DENOISE_BYTES_PER_PIXEL,
   LAB_MERGE_BUDGET_BYTES,
-  labMergeBytes,
+  LAB_NOMINAL_WHOLE_FRAME,
+  labPeakBytes,
   runLabMerge,
   subpixelShiftSpread,
   withinLabBudget,
+  type LabCropSize,
   type LabFrame,
   type LabGrab,
 } from './burst-lab-burst';
+
+/** The mode of every float conversion, in call order (a pass-through spy). */
+const floatConversions = vi.hoisted(() => [] as string[]);
+vi.mock(
+  'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof BurstImage>();
+    return {
+      ...actual,
+      rgbaToFloatImage: (
+        ...args: Parameters<typeof actual.rgbaToFloatImage>
+      ) => {
+        floatConversions.push(args[1]);
+        return actual.rgbaToFloatImage(...args);
+      },
+    };
+  }
+);
 
 const STILL: Pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
 const INTRINSICS = { fx: 600, fy: 600, cx: 3, cy: 2 };
@@ -44,6 +72,10 @@ function rampGrab(w: number, h: number): LabGrab {
     readbackMs: 1,
   };
 }
+
+/** The float RGB image of a frame, as the merges read it. */
+const floatOf = (frame: LabFrame): FloatImage =>
+  rgbaToFloatImage(frame.rgba, 'rgb');
 
 /** Seeded uniform numbers in [0, 1). */
 function lcg(seed: number): () => number {
@@ -81,7 +113,7 @@ function noisyFrame(rng: () => number, index: number): LabFrame {
       data[(y * size + x) * 4 + 3] = 255;
     }
   }
-  return cropGrab(
+  return frameOfGrab(
     {
       rgba: { data, width: size, height: size },
       pose: STILL,
@@ -105,7 +137,7 @@ function sceneFrame(shiftX: number): LabFrame {
       data[(y * size + x) * 4 + 3] = 255;
     }
   }
-  return cropGrab(
+  return frameOfGrab(
     {
       rgba: { data, width: size, height: size },
       pose: STILL,
@@ -145,7 +177,7 @@ function squareFrame(
       data[(y * size + x) * 4 + 3] = 255;
     }
   }
-  return cropGrab(
+  return frameOfGrab(
     {
       rgba: { data, width: size, height: size },
       pose: STILL,
@@ -178,20 +210,18 @@ function rmsAgainstScene(rgba: {
   return Math.sqrt(s / n);
 }
 
-describe('cropGrab', () => {
-  // Why this test matters: the merge sees only the crop, so the crop must be
-  // the centre of the camera image and its intrinsics must move with it, or
-  // the pose seed points at the wrong pixels.
-  it('takes the centre square as RGB and shifts the principal point', () => {
-    const frame = cropGrab(rampGrab(6, 4), 2);
-    expect([
-      frame.image.width,
-      frame.image.height,
-      frame.image.channels,
-    ]).toEqual([2, 2, 3]);
+describe('frameOfGrab', () => {
+  // Why this test matters: a square crop must be the centre of the camera
+  // image and its intrinsics must move with it, or the pose seed points at
+  // the wrong pixels. The frame stays 8-bit RGBA, a third of a float frame.
+  it('takes the centre square as RGBA and shifts the principal point', () => {
+    const frame = frameOfGrab(rampGrab(6, 4), 2);
+    expect([frame.rgba.width, frame.rgba.height]).toEqual([2, 2]);
+    expect(frame.rgba.data).toBeInstanceOf(Uint8ClampedArray);
+    expect(frame.rgba.data).toHaveLength(2 * 2 * 4);
     // Columns 2-3, rows 1-2 of the ramp.
-    expect(Array.from(frame.image.data.slice(0, 3))).toEqual([2, 1, 7]);
-    expect(Array.from(frame.image.data.slice(9, 12))).toEqual([3, 2, 7]);
+    expect(Array.from(frame.rgba.data.slice(0, 4))).toEqual([2, 1, 7, 255]);
+    expect(Array.from(frame.rgba.data.slice(12, 16))).toEqual([3, 2, 7, 255]);
     expect(frame.intrinsics).toEqual({ fx: 600, fy: 600, cx: 1, cy: 1 });
     expect([frame.timeMs, frame.readbackMs]).toEqual([0, 1]);
   });
@@ -200,9 +230,23 @@ describe('cropGrab', () => {
   // setting chosen before the session told us the size) must not throw in
   // the middle of a burst.
   it('clamps the crop to the shorter image edge', () => {
-    const frame = cropGrab(rampGrab(6, 4), 512);
-    expect([frame.image.width, frame.image.height]).toEqual([4, 4]);
+    const frame = frameOfGrab(rampGrab(6, 4), 512);
+    expect([frame.rgba.width, frame.rgba.height]).toEqual([4, 4]);
     expect(frame.intrinsics.cx).toBe(2);
+  });
+
+  // Why this test matters: the multi-frame merge works on the whole camera
+  // image, which is not square. A whole frame keeps every pixel of the
+  // grab, top-left, and the intrinsics of the uncropped image; a centre
+  // crop or a moved principal point here would mislabel every export.
+  it('keeps the whole non-square image and its uncropped intrinsics', () => {
+    const grab = rampGrab(6, 4);
+    const frame = frameOfGrab(grab, 'whole');
+    expect([frame.rgba.width, frame.rgba.height]).toEqual([6, 4]);
+    expect(Array.from(frame.rgba.data)).toEqual(Array.from(grab.rgba.data));
+    expect(frame.intrinsics).toEqual(INTRINSICS);
+    expect(frame.pose).toBe(grab.pose);
+    expect([frame.timeMs, frame.readbackMs]).toEqual([0, 1]);
   });
 });
 
@@ -213,7 +257,7 @@ describe('isDuplicateFrame', () => {
     for (let i = 0; i < size * size; i++) {
       data.set([value, value, value, 255], i * 4);
     }
-    return cropGrab(
+    return frameOfGrab(
       {
         rgba: { data, width: size, height: size },
         pose: STILL,
@@ -244,30 +288,15 @@ describe('isDuplicateFrame', () => {
     const a = solidFrame(100, 0);
     expect(isDuplicateFrame(a, solidFrame(101, 33))).toBe(false);
     const halfOff = solidFrame(100, 33);
-    const data = Float32Array.from(halfOff.image.data);
-    for (let p = 0; p < data.length / 3; p += 2) {
-      data.fill(101, p * 3, p * 3 + 3);
+    const data = Uint8ClampedArray.from(halfOff.rgba.data);
+    for (let p = 0; p < data.length / 4; p += 2) {
+      data.fill(101, p * 4, p * 4 + 3);
     }
     const halfStep: LabFrame = {
       ...halfOff,
-      image: { ...halfOff.image, data },
+      rgba: { ...halfOff.rgba, data },
     };
     expect(isDuplicateFrame(a, halfStep)).toBe(true);
-  });
-
-  // Why this test matters: an image of fewer than three channels has no
-  // colour to weight, so its luma is channel 0 (as `luminance` reads it).
-  // Weighting it as RGB reads across pixels and past the end, which turns
-  // the measure into NaN and lets a repeated image pass as new.
-  it('reads the luma of a two-channel image from channel 0', () => {
-    const twoChannel = (second: number): LabFrame => {
-      const frame = solidFrame(100, 0);
-      const n = frame.image.width * frame.image.height;
-      const data = new Float32Array(n * 2);
-      for (let p = 0; p < n; p++) data.set([100, second], p * 2);
-      return { ...frame, image: { ...frame.image, channels: 2, data } };
-    };
-    expect(isDuplicateFrame(twoChannel(0), twoChannel(200))).toBe(true);
   });
 });
 
@@ -275,7 +304,7 @@ describe('createBurstCollector', () => {
   const frameAt = (timeMs: number, luma: number): LabFrame => {
     const data = new Uint8ClampedArray(4 * 4 * 4);
     for (let i = 0; i < 16; i++) data.set([luma, luma, luma, 255], i * 4);
-    return cropGrab(
+    return frameOfGrab(
       {
         rgba: { data, width: 4, height: 4 },
         pose: STILL,
@@ -430,13 +459,10 @@ describe('burst diagnostics', () => {
   // placement and exposure gain (matching drizzle) and ignore unplaced
   // frames so auto-exposure drift or failed registration does not distort it.
   it('applies exposure gain and ignores unplaced frames in luma MAD', () => {
-    const base = noisyFrame(lcg(17), 0);
-    const halfBright: LabFrame = {
+    const base = floatOf(noisyFrame(lcg(17), 0));
+    const halfBright: FloatImage = {
       ...base,
-      image: {
-        ...base.image,
-        data: base.image.data.map((v) => v * 0.5),
-      },
+      data: base.data.map((v) => v * 0.5),
     };
     const gainMatched = frameDifferenceStats([base, halfBright], 0, [
       {
@@ -477,8 +503,8 @@ describe('burst diagnostics', () => {
   // placed with its registered shift, and far from one with the shift's
   // sign flipped; a measure that ignored the transform would see neither.
   it('measures the luma difference after applying the placement shift', () => {
-    const ref = sceneFrame(0);
-    const shifted = sceneFrame(1);
+    const ref = floatOf(sceneFrame(0));
+    const shifted = floatOf(sceneFrame(1));
     const placed = (dx: number) =>
       frameDifferenceStats([ref, shifted], 0, [
         {
@@ -522,7 +548,7 @@ describe('burst diagnostics', () => {
       1 - 2e-4 * c,
     ];
     const frameToRef = invertHomography(refToFrame)!;
-    const render = (warp: boolean): LabFrame => {
+    const render = (warp: boolean): FloatImage => {
       const data = new Float32Array(size * size * 3);
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
@@ -534,13 +560,7 @@ describe('burst diagnostics', () => {
           }
         }
       }
-      return {
-        image: { width: size, height: size, channels: 3, data },
-        pose: STILL,
-        intrinsics: INTRINSICS,
-        timeMs: 0,
-        readbackMs: 1,
-      };
+      return { width: size, height: size, channels: 3, data };
     };
     const rigid = transformFromHomography(refToFrame, size, size)!;
     const placements = (withHomography: boolean) => [
@@ -590,10 +610,10 @@ describe('burst diagnostics', () => {
   // difference measure that ignored the offset would read an exposure
   // change as a misplaced frame.
   it('undoes the fitted brightness offset as well as the gain', () => {
-    const base = noisyFrame(lcg(19), 0);
-    const shiftedExposure: LabFrame = {
+    const base = floatOf(noisyFrame(lcg(19), 0));
+    const shiftedExposure: FloatImage = {
       ...base,
-      image: { ...base.image, data: base.image.data.map((v) => v / 2 + 10) },
+      data: base.data.map((v) => v / 2 + 10),
     };
     const still = { dx: 0, dy: 0, rotationRad: 0 };
     const stats = frameDifferenceStats([base, shiftedExposure], 0, [
@@ -884,7 +904,7 @@ describe('runLabMerge', () => {
     const bright = frames[2]!;
     frames[2] = {
       ...bright,
-      image: { ...bright.image, data: bright.image.data.map((v) => 1.2 * v) },
+      rgba: { ...bright.rgba, data: bright.rgba.data.map((v) => 1.2 * v) },
     };
     const result = runLabMerge(frames, { scale: 1, merge: 'robust' });
     const gains = result.frames.map((f) => f.gain!);
@@ -892,34 +912,190 @@ describe('runLabMerge', () => {
     // Against every other frame, so it holds whichever frame is the reference.
     for (const g of others) expect(gains[2]! / g).toBeCloseTo(1 / 1.2, 2);
   });
+
+  // Why this test matters: the burst is held as 8-bit RGBA, and the
+  // single-frame denoise picks its frame one at a time instead of turning
+  // the whole burst into float. It must still pick the frame and give the
+  // picture the framework's denoise gives on the float burst.
+  it('denoises the same frame as the framework does on the float burst', () => {
+    const rng = lcg(61);
+    const frames = Array.from({ length: 5 }, (_, i) =>
+      squareFrame(rng, i, 1 + i)
+    );
+    const result = runLabMerge(frames, { scale: 1, merge: 'denoise' });
+    const expected = denoiseSharpenSingle(frames.map(floatOf));
+    expect(result.reference).toBe(expected.reference);
+    expect(Array.from(result.merged.data)).toEqual(
+      Array.from(floatImageToRgba(expected.image).data)
+    );
+  });
+
+  // Why this test matters: the WebXR camera image is not square. A merge
+  // of whole frames must keep their width and height and say both, or the
+  // result would be cut or stretched.
+  it('keeps the size of whole non-square frames', () => {
+    const rng = lcg(67);
+    const frames = Array.from({ length: 3 }, (_, i) => {
+      const w = 48;
+      const h = 96;
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let p = 0; p < w * h; p++) {
+        const x = p % w;
+        const y = Math.floor(p / w);
+        for (let ch = 0; ch < 3; ch++) {
+          data[p * 4 + ch] = sceneValue(x, y, ch) + 2 * gaussian(rng);
+        }
+        data[p * 4 + 3] = 255;
+      }
+      return frameOfGrab(
+        {
+          rgba: { data, width: w, height: h },
+          pose: STILL,
+          intrinsics: { fx: 500, fy: 500, cx: 24, cy: 48 },
+          timeMs: 33 * i,
+          readbackMs: 4,
+        },
+        'whole'
+      );
+    });
+    for (const scale of [1, 2]) {
+      const result = runLabMerge(frames, { scale });
+      expect([result.merged.width, result.merged.height]).toEqual([
+        48 * scale,
+        96 * scale,
+      ]);
+      expect([result.single.width, result.single.height]).toEqual([
+        48 * scale,
+        96 * scale,
+      ]);
+      expect(result.lines[0]).toContain('48 x 96 px frames');
+    }
+  });
+
+  // Why this test matters: the size of the WebXR camera image depends on
+  // the device and its orientation. A burst whose frames differ in size
+  // (the phone turned mid-burst) cannot be merged pixel by pixel; it must
+  // be refused with a message, not merged into garbage.
+  it('refuses a burst whose frames differ in size', () => {
+    const a = frameOfGrab(rampGrab(6, 4), 'whole');
+    const b = frameOfGrab(rampGrab(4, 6), 'whole');
+    expect(() => runLabMerge([a, a, b], { scale: 1 })).toThrow(
+      /frames differ in size: 6 x 4 px and 4 x 6 px/
+    );
+  });
+});
+
+describe('the lab merges and the float burst', () => {
+  // Why this test matters: a whole frame in float RGB is 20 MB, so a
+  // denoise that converted the whole burst would hold 16 of them and break
+  // the memory budget the page trusts. The single-frame denoise converts
+  // only its reference frame (and reuses it for the single); the
+  // multi-frame merges convert each frame once.
+  it('converts only the reference to float RGB for the denoise, each frame once for the multi-frame merges', () => {
+    const frames = Array.from({ length: 8 }, (_, i) =>
+      noisyFrame(lcg(40 + i), i)
+    );
+    const rgbConversions = (run: () => void): number => {
+      floatConversions.length = 0;
+      run();
+      return floatConversions.filter((mode) => mode === 'rgb').length;
+    };
+    expect(
+      rgbConversions(() => runLabMerge(frames, { scale: 1, merge: 'denoise' }))
+    ).toBe(1);
+    expect(
+      rgbConversions(() => runLabMerge(frames, { scale: 1, merge: 'robust' }))
+    ).toBe(8);
+    expect(rgbConversions(() => runLabMerge(frames, { scale: 2 }))).toBe(8);
+  });
 });
 
 describe('the lab memory budget', () => {
-  // Why this test matters: a 16-frame 768 px burst at 2x held about 300 MB
-  // in Node, enough to kill a phone tab mid-merge. The cap is measured over
-  // the whole settings grid; exactly the three largest combinations are
-  // over it, and every other one must stay selectable.
-  it('caps exactly the combinations whose buffers exceed the budget', () => {
-    expect(LAB_MERGE_BUDGET_BYTES).toBe(160e6);
+  const overBudget = (merge: 'robust' | 'denoise'): string[] => {
+    const crops: LabCropSize[] = [256, 512, 768, 'whole'];
     const over: string[] = [];
     for (const frames of [8, 16]) {
-      for (const cropSize of [256, 512, 768]) {
+      for (const cropSize of crops) {
         for (const scale of [1, 2]) {
-          if (!withinLabBudget({ frames, cropSize, scale })) {
+          if (!withinLabBudget({ frames, cropSize, scale, merge })) {
             over.push(`${frames}/${cropSize}/${scale}x`);
           }
         }
       }
     }
-    expect(over).toEqual(['8/768/2x', '16/768/1x', '16/768/2x']);
+    return over;
+  };
+
+  // Why this test matters: a tab that runs out of memory on the phone loses
+  // the burst. The cap counts the peak of what is live: the 8-bit burst,
+  // held from capture to the next capture, plus the larger of the merge's
+  // buffers and Save's. The default, whole frames with the single-frame
+  // denoise at 1x, must stay on at 8 and 16 frames; the multi-frame merges
+  // of whole frames and 16 frames at 768 px and 2x are off.
+  it('caps exactly the combinations whose peak exceeds the budget', () => {
+    expect(LAB_MERGE_BUDGET_BYTES).toBe(300e6);
+    expect(overBudget('robust')).toEqual([
+      '8/whole/1x',
+      '8/whole/2x',
+      '16/768/2x',
+      '16/whole/1x',
+      '16/whole/2x',
+    ]);
+    expect(overBudget('denoise')).toEqual([
+      '8/whole/2x',
+      '16/768/2x',
+      '16/whole/2x',
+    ]);
+  });
+
+  // Why this test matters: the single-frame denoise holds one frame's
+  // buffers whatever the burst length: the selection luma, the reference
+  // in float RGB and its luma, the bilateral guide and output, the blur
+  // and unsharp images, two lumas for the report, the bicubic single and
+  // the two RGBA outputs. Their sum bounds its peak. On top, the 8-bit
+  // burst is live (4 bytes per burst pixel). The whole-frame budget uses a
+  // nominal phone camera image of 886 x 1920 px.
+  it('counts the 8-bit burst and one frame of denoise buffers', () => {
+    const rgbF32 = 3 * 4;
+    const lumaF32 = 4;
+    const rgba8 = 4;
+    const perPixel =
+      lumaF32 + // selection luma, one frame at a time
+      rgbF32 + // reference in float
+      lumaF32 + // reference luma
+      lumaF32 + // bilateral guide
+      rgbF32 + // bilateral output
+      rgbF32 + // blur
+      rgbF32 + // unsharp output
+      2 * lumaF32 + // report lumas
+      rgbF32 + // bicubic single
+      2 * rgba8; // single and merged RGBA
+    expect(LAB_DENOISE_BYTES_PER_PIXEL).toBe(perPixel);
+    expect(LAB_NOMINAL_WHOLE_FRAME).toEqual({ width: 886, height: 1920 });
+    const px = 886 * 1920;
+    for (const frames of [8, 16]) {
+      expect(
+        labPeakBytes({ frames, cropSize: 'whole', scale: 1, merge: 'denoise' })
+      ).toBe(frames * px * rgba8 + px * perPixel);
+    }
+    expect(
+      labPeakBytes({
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        merge: 'denoise',
+      })
+    ).toBeLessThan(LAB_MERGE_BUDGET_BYTES);
   });
 
   // Why this test matters: the cap trusts this model, so it pins which
   // buffers the model counts: a float32 RGB frame and its float32 luma per
   // burst pixel, and per output pixel the drizzle's float64 RGB sums, its
   // float32 weight, the float32 RGB bicubic fill and the float32 RGB
-  // output. A buffer added to or dropped from the merge must change this.
-  it('counts the burst and the drizzle buffers', () => {
+  // output, on top of the 8-bit burst. A buffer added to or dropped from
+  // the merge must change this.
+  it('counts the 8-bit burst and the multi-frame merge buffers', () => {
+    const rgba8 = 4;
     const rgbF32 = 3 * 4;
     const lumaF32 = 4;
     const perBurstPixel = rgbF32 + lumaF32;
@@ -931,11 +1107,66 @@ describe('the lab memory budget', () => {
     expect([perBurstPixel, perOutputPixel]).toEqual([16, 52]);
 
     const c = 768;
-    expect(labMergeBytes({ frames: 16, cropSize: c, scale: 2 })).toBe(
-      16 * c * c * perBurstPixel + 2 * c * (2 * c) * perOutputPixel
+    expect(
+      labPeakBytes({ frames: 16, cropSize: c, scale: 2, merge: 'denoise' })
+    ).toBe(16 * c * c * (rgba8 + perBurstPixel) + 4 * c * c * perOutputPixel);
+    expect(
+      labPeakBytes({ frames: 8, cropSize: 512, scale: 1, merge: 'robust' })
+    ).toBe(
+      8 * 512 * 512 * (rgba8 + perBurstPixel) + 512 * 512 * perOutputPixel
     );
-    expect(labMergeBytes({ frames: 8, cropSize: 512, scale: 1 })).toBe(
-      8 * 512 * 512 * perBurstPixel + 512 * 512 * perOutputPixel
+    // Whole frames count width x height, not a square.
+    const px = 886 * 1920;
+    expect(
+      labPeakBytes({ frames: 8, cropSize: 'whole', scale: 1, merge: 'robust' })
+    ).toBe(8 * px * (rgba8 + perBurstPixel) + px * perOutputPixel);
+  });
+
+  // Why this test matters: Save runs after the merge's buffers are gone,
+  // with the 8-bit burst still live. It holds the single and merged RGBA
+  // (4 bytes per output pixel each), the stored ZIP (an RGB PNG of 3
+  // bytes per pixel for every frame, the single and the merged) and the
+  // one PNG being written. For a long burst this outgrows the denoise's
+  // buffers, and the peak must be the larger of the two, not their sum.
+  it('counts Save as the peak when it outgrows the merge', () => {
+    const px = 886 * 1920;
+    const frames = 64;
+    const save = 2 * px * 4 + (frames + 2) * px * 3 + px * 3;
+    expect(save).toBeGreaterThan(px * LAB_DENOISE_BYTES_PER_PIXEL);
+    expect(
+      labPeakBytes({ frames, cropSize: 'whole', scale: 1, merge: 'denoise' })
+    ).toBe(frames * px * 4 + save);
+    // At the default, the denoise's buffers are the larger: no sum.
+    expect(
+      labPeakBytes({
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        merge: 'denoise',
+      })
+    ).toBe(16 * px * 4 + px * LAB_DENOISE_BYTES_PER_PIXEL);
+  });
+
+  // Why this test matters: the page decides with the nominal whole frame,
+  // but the session knows the real size once the first frame arrives. A
+  // larger camera image must count its own pixels, or a burst the cap was
+  // meant to stop runs over it unseen.
+  it('counts a given whole-frame size instead of the nominal one', () => {
+    const settings = {
+      frames: 16,
+      cropSize: 'whole',
+      scale: 1,
+      merge: 'denoise',
+    } as const;
+    const big = { width: 1080, height: 2400 };
+    const perPixel = 16 * 4 + LAB_DENOISE_BYTES_PER_PIXEL;
+    expect(labPeakBytes(settings, big)).toBe(1080 * 2400 * perPixel);
+    expect(withinLabBudget(settings)).toBe(true);
+    expect(withinLabBudget(settings, big)).toBe(false);
+    expect(withinLabBudget({ ...settings, frames: 8 }, big)).toBe(false);
+    // A square crop is its own size whatever the camera image is.
+    expect(labPeakBytes({ ...settings, cropSize: 512 }, big)).toBe(
+      512 * 512 * perPixel
     );
   });
 });

@@ -1,42 +1,40 @@
 /**
  * EXPERIMENTAL burst photo lab: lossless PNG encoder and ZIP export builder.
- * Packages every kept crop frame, `single.png`, `merged.png` and `burst.json`
+ * Packages every kept frame (the whole WebXR camera image or its centre
+ * square), `single.png`, `merged.png` and `burst.json`
  * via the framework's `packFilesAsZip` so a tester can share or download a
  * burst from the phone and inspect it offline.
  *
  * Sidecar: `burst-lab-export.ts.md`.
  */
 
-import {
-  floatImageToRgba,
-  type RgbaPixels,
-} from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
+import type { RgbaPixels } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
 import type { BurstTransform } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-transform';
-import type {
-  CameraIntrinsics,
-  Pose,
-} from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
+import type { CameraIntrinsics } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 import { formatTimestamp } from 'gps-plus-slam-app-framework/storage/file-system-utils';
 import {
   packFilesAsZip,
-  type ZipEntryInput,
+  type ZipEntrySource,
 } from 'gps-plus-slam-app-framework/storage/pack-files-as-zip';
 import {
   getBuildInfo,
   type BuildInfo,
 } from 'gps-plus-slam-app-framework/utils/build-info';
 import { crc32 } from 'gps-plus-slam-app-framework/utils/crc32';
-import type {
-  LabFrame,
-  LabMergeMethod,
-  LabMergeResult,
-  LabOneXMethod,
-  PlacementMethod,
+import {
+  assertSameFrameSize,
+  type LabCropSize,
+  type LabFrame,
+  type LabMergeMethod,
+  type LabMergeResult,
+  type LabOneXMethod,
+  type PlacementMethod,
 } from './burst-lab-burst';
 
 interface BurstExportSettings {
   readonly frames: number;
-  readonly cropSize: number;
+  /** `'whole'`: the whole WebXR camera image; a number: its centre square of that many px. */
+  readonly cropSize: LabCropSize;
   readonly scale: number;
   readonly spacingMs: number;
   /** The method picked for 1x (2x always runs drizzle; `merge` at the top says what ran). */
@@ -52,7 +50,11 @@ interface BurstExportFrameEntry {
     readonly position: readonly [number, number, number];
     readonly quaternion: readonly [number, number, number, number];
   };
+  /** Intrinsics of this frame: of the uncropped image for a whole frame, moved with the square for a crop. */
   readonly intrinsics: CameraIntrinsics;
+  /** Size of this frame's PNG in px. */
+  readonly width: number;
+  readonly height: number;
   readonly method: PlacementMethod | 'unselected';
   readonly shift: BurstTransform | null;
   /** Drizzle registration peak, or `null` (robust merge, or not selected). */
@@ -66,6 +68,8 @@ interface BurstExportFrameEntry {
 export interface BurstExportJson {
   readonly build: BuildInfo | null;
   readonly settings: BurstExportSettings;
+  /** Size of every frame in px (one size per burst; it depends on the device and its orientation). */
+  readonly frameSize: { readonly width: number; readonly height: number };
   readonly reference: number;
   /** The merge that ran. */
   readonly merge: LabMergeMethod;
@@ -81,28 +85,9 @@ export interface BurstExportJson {
   readonly frames: readonly BurstExportFrameEntry[];
 }
 
-/** One kept frame as the export holds it: 8-bit RGBA and its metadata. */
-export interface BurstExportFrame {
-  readonly rgba: RgbaPixels;
-  readonly pose: Pose;
-  readonly intrinsics: CameraIntrinsics;
-  readonly timeMs: number;
-  readonly readbackMs: number;
-}
-
-/** An 8-bit RGBA copy of a burst frame (a third of the float frame's bytes). */
-export function exportFrameOf(frame: LabFrame): BurstExportFrame {
-  return {
-    rgba: floatImageToRgba(frame.image),
-    pose: frame.pose,
-    intrinsics: frame.intrinsics,
-    timeMs: frame.timeMs,
-    readbackMs: frame.readbackMs,
-  };
-}
-
 export interface BurstExportInput {
-  readonly frames: readonly BurstExportFrame[];
+  /** The kept frames, 8-bit RGBA, all one size. */
+  readonly frames: readonly LabFrame[];
   readonly settings: BurstExportSettings;
   readonly result: LabMergeResult;
   /** Override build metadata (defaults to `getBuildInfo()` or `null` in dev/tests). */
@@ -120,16 +105,6 @@ const PNG_SIGNATURE = Uint8Array.of(
   0x0a
 );
 
-function adler32(bytes: Uint8Array): number {
-  let s1 = 1;
-  let s2 = 0;
-  for (let i = 0; i < bytes.length; i++) {
-    s1 = (s1 + bytes[i]!) % 65521;
-    s2 = (s2 + s1) % 65521;
-  }
-  return ((s2 << 16) | s1) >>> 0;
-}
-
 function writeU32Be(buf: Uint8Array, offset: number, value: number): void {
   buf[offset] = (value >>> 24) & 0xff;
   buf[offset + 1] = (value >>> 16) & 0xff;
@@ -137,84 +112,101 @@ function writeU32Be(buf: Uint8Array, offset: number, value: number): void {
   buf[offset + 3] = value & 0xff;
 }
 
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  writeU32Be(out, 0, data.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
-  out.set(data, 8);
-  writeU32Be(out, 8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
+/** Write a chunk's length and type at `at`; its data must follow at `at + 8`. Returns the data offset. */
+function startChunk(
+  out: Uint8Array,
+  at: number,
+  type: string,
+  length: number
+): number {
+  writeU32Be(out, at, length);
+  for (let i = 0; i < 4; i++) out[at + 4 + i] = type.charCodeAt(i);
+  return at + 8;
 }
 
-/** Wrap raw scanlines in a valid zlib stream using uncompressed DEFLATE blocks. */
-function zlibStore(raw: Uint8Array): Uint8Array {
-  const MAX_BLOCK = 65535;
-  const blockCount = Math.max(1, Math.ceil(raw.length / MAX_BLOCK));
-  const out = new Uint8Array(2 + raw.length + blockCount * 5 + 4);
+/** Write the CRC of the chunk at `at` once its data is in place. */
+function endChunk(out: Uint8Array, at: number, length: number): void {
+  writeU32Be(
+    out,
+    at + 8 + length,
+    crc32(out.subarray(at + 4, at + 8 + length))
+  );
+}
+
+/** Largest stored DEFLATE block. */
+const MAX_BLOCK = 65535;
+
+/**
+ * Encode top-left RGBA pixels as a lossless 8-bit RGB PNG (uncompressed
+ * DEFLATE blocks: deterministic, synchronous, no DOM dependency). The
+ * scanlines are written straight into the one output buffer, so a whole
+ * frame of the WebXR camera image costs one PNG-sized allocation.
+ */
+export function encodeRgbaPng(rgba: RgbaPixels): Uint8Array {
+  const { width, height, data } = rgba;
+  const stride = 1 + width * 3;
+  const rawLength = height * stride;
+  const blockCount = Math.max(1, Math.ceil(rawLength / MAX_BLOCK));
+  // zlib header, the stored blocks with a 5-byte header each, Adler-32.
+  const zlibLength = 2 + rawLength + blockCount * 5 + 4;
+  const ihdrAt = PNG_SIGNATURE.length;
+  const idatAt = ihdrAt + 12 + 13;
+  const iendAt = idatAt + 12 + zlibLength;
+  const out = new Uint8Array(iendAt + 12);
+  out.set(PNG_SIGNATURE, 0);
+
+  const ihdr = startChunk(out, ihdrAt, 'IHDR', 13);
+  writeU32Be(out, ihdr, width);
+  writeU32Be(out, ihdr + 4, height);
+  out[ihdr + 8] = 8; // 8-bit depth
+  out[ihdr + 9] = 2; // RGB color type
+  out[ihdr + 10] = 0; // deflate compression
+  out[ihdr + 11] = 0; // adaptive filtering
+  out[ihdr + 12] = 0; // no interlace
+  endChunk(out, ihdrAt, 13);
+
+  let dst = startChunk(out, idatAt, 'IDAT', zlibLength);
   // CMF=0x78 (DEFLATE, 32K window), FLG=0x01 (check bits: 0x7801 % 31 === 0).
-  out[0] = 0x78;
-  out[1] = 0x01;
-  let dst = 2;
-  let src = 0;
-  for (let b = 0; b < blockCount; b++) {
-    const len = Math.min(MAX_BLOCK, raw.length - src);
-    const isFinal = b === blockCount - 1;
-    out[dst++] = isFinal ? 0x01 : 0x00;
+  out[dst++] = 0x78;
+  out[dst++] = 0x01;
+  let s1 = 1;
+  let s2 = 0;
+  let written = 0;
+  let leftInBlock = 0;
+  const startBlock = () => {
+    const len = Math.min(MAX_BLOCK, rawLength - written);
+    out[dst++] = written + len === rawLength ? 0x01 : 0x00;
     out[dst++] = len & 0xff;
     out[dst++] = (len >>> 8) & 0xff;
     const nlen = ~len & 0xffff;
     out[dst++] = nlen & 0xff;
     out[dst++] = (nlen >>> 8) & 0xff;
-    out.set(raw.subarray(src, src + len), dst);
-    dst += len;
-    src += len;
-  }
-  writeU32Be(out, dst, adler32(raw));
-  return out;
-}
-
-/**
- * Encode top-left RGBA pixels as a lossless 8-bit RGB PNG (uncompressed
- * DEFLATE blocks: deterministic, synchronous, no DOM dependency).
- */
-export function encodeRgbaPng(rgba: RgbaPixels): Uint8Array {
-  const { width, height, data } = rgba;
-  const stride = 1 + width * 3;
-  const raw = new Uint8Array(height * stride);
+    leftInBlock = len;
+  };
+  const put = (byte: number) => {
+    if (leftInBlock === 0) startBlock();
+    out[dst++] = byte;
+    s1 = (s1 + byte) % 65521;
+    s2 = (s2 + s1) % 65521;
+    leftInBlock -= 1;
+    written += 1;
+  };
+  if (rawLength === 0) startBlock();
   for (let y = 0; y < height; y++) {
-    const rowDst = y * stride;
-    raw[rowDst] = 0; // Filter type 0 (None).
-    const rowSrc = y * width * 4;
+    put(0); // Filter type 0 (None).
+    const row = y * width * 4;
     for (let x = 0; x < width; x++) {
-      const s = rowSrc + x * 4;
-      const d = rowDst + 1 + x * 3;
-      raw[d] = data[s]!;
-      raw[d + 1] = data[s + 1]!;
-      raw[d + 2] = data[s + 2]!;
+      const s = row + x * 4;
+      put(data[s]!);
+      put(data[s + 1]!);
+      put(data[s + 2]!);
     }
   }
+  writeU32Be(out, dst, ((s2 << 16) | s1) >>> 0);
+  endChunk(out, idatAt, zlibLength);
 
-  const ihdr = new Uint8Array(13);
-  writeU32Be(ihdr, 0, width);
-  writeU32Be(ihdr, 4, height);
-  ihdr[8] = 8; // 8-bit depth
-  ihdr[9] = 2; // RGB color type
-  ihdr[10] = 0; // deflate compression
-  ihdr[11] = 0; // adaptive filtering
-  ihdr[12] = 0; // no interlace
-
-  const cIhdr = pngChunk('IHDR', ihdr);
-  const cIdat = pngChunk('IDAT', zlibStore(raw));
-  const cIend = pngChunk('IEND', new Uint8Array(0));
-
-  const out = new Uint8Array(
-    PNG_SIGNATURE.length + cIhdr.length + cIdat.length + cIend.length
-  );
-  let pos = 0;
-  for (const part of [PNG_SIGNATURE, cIhdr, cIdat, cIend]) {
-    out.set(part, pos);
-    pos += part.length;
-  }
+  startChunk(out, iendAt, 'IEND', 0);
+  endChunk(out, iendAt, 0);
   return out;
 }
 
@@ -263,15 +255,23 @@ function placementFields(
 }
 
 /**
- * Pack the burst crops, `single.png`, `merged.png` and `burst.json` into a
- * store-mode ZIP blob via the framework's `packFilesAsZip`. Carries only
- * AR-local poses (no GPS or location data).
+ * Pack the burst frames, `single.png`, `merged.png` and `burst.json` into a
+ * store-mode ZIP blob via the framework's `packFilesAsZip`. Every PNG is a
+ * lazy entry, encoded when the writer reaches it, so one PNG is held at a
+ * time next to the ZIP being written. Carries only AR-local poses (no GPS
+ * or location data). Rejects frames of different sizes with a
+ * `RangeError`.
  */
 export async function buildBurstExportZip(
   input: BurstExportInput
 ): Promise<Blob> {
   const { frames, settings, result } = input;
+  assertSameFrameSize(frames);
   const build = input.build !== undefined ? input.build : readBuildInfo();
+  const frameSize = {
+    width: frames[0]?.rgba.width ?? 0,
+    height: frames[0]?.rgba.height ?? 0,
+  };
 
   const frameEntries: BurstExportFrameEntry[] = frames.map((frame, index) => {
     const rec = result.frames[index];
@@ -285,6 +285,8 @@ export async function buildBurstExportZip(
         quaternion: frame.pose.rotation,
       },
       intrinsics: frame.intrinsics,
+      width: frame.rgba.width,
+      height: frame.rgba.height,
       ...placementFields(rec),
     };
   });
@@ -292,6 +294,7 @@ export async function buildBurstExportZip(
   const manifest: BurstExportJson = {
     build,
     settings,
+    frameSize,
     reference: result.reference,
     merge: result.method,
     timingsMs: result.diagnostics.stagesMs,
@@ -305,14 +308,15 @@ export async function buildBurstExportZip(
     frames: frameEntries,
   };
 
-  const entries: ZipEntryInput[] = [
+  const png = (path: string, rgba: RgbaPixels): ZipEntrySource => ({
+    path,
+    load: () => encodeRgbaPng(rgba),
+  });
+  const entries: ZipEntrySource[] = [
     { path: 'burst.json', data: JSON.stringify(manifest, null, 2) },
-    { path: 'single.png', data: encodeRgbaPng(result.single) },
-    { path: 'merged.png', data: encodeRgbaPng(result.merged) },
-    ...frames.map((frame, index) => ({
-      path: frameFilename(index),
-      data: encodeRgbaPng(frame.rgba),
-    })),
+    png('single.png', result.single),
+    png('merged.png', result.merged),
+    ...frames.map((frame, index) => png(frameFilename(index), frame.rgba)),
   ];
 
   return packFilesAsZip(entries);

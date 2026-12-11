@@ -93,6 +93,10 @@
         font-size: 13px;
       }
 
+      .bl-budget {
+        font-size: 12px;
+      }
+
       .bl-status-error {
         background: #7f1d1d;
         color: #fee2e2;
@@ -138,8 +142,9 @@
         <h1>EXPERIMENTAL burst photo lab</h1>
         <div class="bl-intro">
           <p>
-            Takes a burst of camera frames in AR, merges them into one picture
-            and lets you flip in place between the merge and the sharpest single
+            Takes a burst of camera frames in AR (by default the whole WebXR
+            camera image, or a centre square), merges them into one picture and
+            lets you flip in place between the merge and the sharpest single
             frame, with diagnostics and a local ZIP export. Android Chrome with
             ARCore only. Nothing is uploaded.
           </p>
@@ -159,8 +164,9 @@
         <label
           >Crop
           <select id="bl-crop">
+            <option value="whole" selected>Whole frame</option>
             <option value="256">256 px</option>
-            <option value="512" selected>512 px</option>
+            <option value="512">512 px</option>
             <option value="768">768 px</option>
           </select>
         </label>
@@ -189,6 +195,7 @@
             <option value="200">200 ms</option>
           </select>
         </label>
+        <p id="bl-budget" class="bl-budget" hidden></p>
         <div>
           <button id="bl-start" type="button" disabled>Start AR</button>
           <button id="bl-capture" type="button" disabled>Capture burst</button>

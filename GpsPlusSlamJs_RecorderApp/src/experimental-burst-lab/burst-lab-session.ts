@@ -16,20 +16,21 @@ import {
   type ShareOrDownloadResult,
 } from 'gps-plus-slam-app-framework/storage';
 import {
+  assertSameFrameSize,
   createBurstCollector,
-  cropGrab,
+  frameOfGrab,
   LAB_MERGE_BUDGET_BYTES,
-  labMergeBytes,
+  labPeakBytes,
   runLabMerge,
   withinLabBudget,
   type BurstCollector,
   type LabFrame,
+  type LabFrameSize,
   type LabGrab,
 } from './burst-lab-burst';
 import {
   buildBurstExportZip,
   burstExportFilename,
-  exportFrameOf,
   type BurstExportInput,
 } from './burst-lab-export';
 import type { BurstLabView, LabSettings, LabState } from './burst-lab-page';
@@ -92,6 +93,9 @@ export interface BurstLab {
  */
 const MAX_MISSES = 60;
 
+/** The page's shortest burst. */
+const FEWEST_FRAMES = 8;
+
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -140,9 +144,8 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         skippedDuplicates,
       });
       view.showResult(result);
-      // 8-bit copies: the float frames are three times larger and are not
-      // counted in the merge's memory budget.
-      lastExport = { frames: frames.map(exportFrameOf), settings, result };
+      // The 8-bit frames themselves: Save needs nothing else.
+      lastExport = { frames, settings, result };
       view.status(
         'Done. Flip between Merged and Single below, or Save burst.',
         'info'
@@ -223,6 +226,79 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (misses > MAX_MISSES) giveUp(reason);
   };
 
+  /**
+   * Says why `settings` are over the memory budget, or null when they are
+   * within it. `whole` is the real camera image size, once known.
+   */
+  const overBudget = (
+    settings: LabSettings,
+    whole?: LabFrameSize
+  ): string | null => {
+    if (withinLabBudget(settings, whole)) return null;
+    const mb = (bytes: number) => Math.round(bytes / 1e6);
+    const size =
+      settings.cropSize !== 'whole'
+        ? `${settings.cropSize} px`
+        : whole
+          ? `whole frames of ${whole.width} x ${whole.height} px`
+          : 'whole frames';
+    const method =
+      settings.scale === 1
+        ? `the ${settings.merge} method`
+        : 'the drizzle merge';
+    return (
+      `${settings.frames} frames at ${size} and ${settings.scale}x with ${method} ` +
+      `need about ${mb(labPeakBytes(settings, whole))} MB, over the lab's memory budget ` +
+      `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. ` +
+      // At the real size only the single-frame denoise of a whole frame
+      // gets here (the page disables the rest): fewer frames or a square
+      // crop are what can help.
+      (!whole
+        ? 'Pick fewer frames, a smaller crop, 1x or the single-frame denoise.'
+        : withinLabBudget({ ...settings, frames: FEWEST_FRAMES }, whole)
+          ? `Pick ${FEWEST_FRAMES} frames or a square crop.`
+          : 'Pick a square crop.')
+    );
+  };
+
+  /**
+   * Whether `frame` may join the burst. A frame of another size than the
+   * first ends the burst and AR (the phone turned). The first frame tells
+   * the real size of a whole frame, which the page decided at the nominal
+   * size: a burst over the budget stops before the frame is held, and AR
+   * keeps running for smaller settings. Once the first frame is kept, the
+   * last burst goes, so two bursts are not held at once, and a refused
+   * burst leaves the last one saveable.
+   */
+  const admit = (
+    active: BurstCollector,
+    settings: LabSettings,
+    frame: LabFrame
+  ): boolean => {
+    const first = active.frames[0];
+    if (first) {
+      try {
+        assertSameFrameSize([first, frame]);
+      } catch (error) {
+        giveUp(`${message(error)} AR ended.`);
+        return false;
+      }
+      return true;
+    }
+    const refusal =
+      settings.cropSize === 'whole' ? overBudget(settings, frame.rgba) : null;
+    if (refusal) {
+      collector = null;
+      captureSettings = null;
+      setState('running');
+      view.status(refusal, 'error');
+      return false;
+    }
+    lastExport = null;
+    view.dropBurst();
+    return true;
+  };
+
   const onFrame = (grab: () => LabGrab | null, timeMs?: number) => {
     if (!collector || !captureSettings || state !== 'capturing') return;
     if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
@@ -231,8 +307,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       miss('No camera image arrived: was camera access granted? AR ended.');
       return;
     }
+    const frame = frameOfGrab(g, captureSettings.cropSize);
+    if (!admit(collector, captureSettings, frame)) return;
     const duplicatesBefore = collector.skippedDuplicates;
-    const full = collector.add(cropGrab(g, captureSettings.cropSize));
+    const full = collector.add(frame);
     if (collector.skippedDuplicates > duplicatesBefore) {
       miss('No new camera image: the camera image is not changing. AR ended.');
       return;
@@ -311,16 +389,22 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       const settings = deps.settings();
       // The page offers only settings within the budget, but a browser
       // can restore a form state it never offered.
-      if (!withinLabBudget(settings)) {
-        const mb = (bytes: number) => Math.round(bytes / 1e6);
+      const refusal = overBudget(settings);
+      if (refusal) {
+        view.status(refusal, 'error');
+        return;
+      }
+      // A save holds the burst it packs: a second burst next to it would
+      // be over the budget, so Capture waits for the save to finish.
+      if (saving) {
         view.status(
-          `${settings.frames} frames at ${settings.cropSize} px and ${settings.scale}x ` +
-            `need about ${mb(labMergeBytes(settings))} MB, over the lab's memory budget ` +
-            `of ${mb(LAB_MERGE_BUDGET_BYTES)} MB. Pick fewer frames, a smaller crop or 1x.`,
-          'error'
+          'Saving the last burst: capture again when it is saved.',
+          'info'
         );
         return;
       }
+      // The last burst stays saveable until this one keeps its first
+      // frame (see admit).
       collector = createBurstCollector(settings.frames, {
         spacingMs: settings.spacingMs,
       });
@@ -330,13 +414,15 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       view.status('Capturing: hold steady...', 'info');
     },
     async save() {
-      if (!lastExport || saving) return;
+      // Held here: capture() refuses while saving, but the input stays fixed.
+      const input = lastExport;
+      if (!input || saving) return;
       saving = true;
       view.setSaving(true);
       try {
         // Yield once so "Saving..." paints before synchronous PNG encoding runs.
         await new Promise<void>((resolve) => deps.defer(resolve));
-        const blob = await buildBurstExportZip(lastExport);
+        const blob = await buildBurstExportZip(input);
         const outcome = await exportZip(blob, burstExportFilename());
         if (!outcome.delivered) {
           view.status('Burst zip was not saved.', 'info');

@@ -110,8 +110,10 @@ export { assertSafeZipEntryPaths } from './zip-entry-path.js';
 
 // --- pack-files-as-zip (store-mode writer from in-memory entries) ---
 export {
+  type LazyZipEntryInput,
   type PackZipOptions,
   type ZipEntryInput,
+  type ZipEntrySource,
   ZipPackagingError,
   assertWritableZipEntries,
   packFilesAsZip,

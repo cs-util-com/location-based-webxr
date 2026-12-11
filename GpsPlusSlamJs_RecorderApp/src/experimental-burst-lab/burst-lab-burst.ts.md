@@ -2,22 +2,35 @@
 
 ## Purpose
 
-The pure part of the burst photo lab: turns camera grabs into burst frames,
-collects the burst (skipping duplicate camera images and enforcing frame
+The pure part of the burst photo lab: turns grabs of the WebXR camera
+image into burst frames (the whole image or its centre square, 8-bit
+RGBA), collects the burst (skipping duplicate camera images and enforcing frame
 spacing), runs one of the framework's experimental burst methods on it (at
 1x the single-frame denoise then sharpen by default or the robust merge,
 at 2x always the drizzle merge), and computes diagnostic summary lines.
 
 ## Public API
 
-- `cropGrab(grab, size)` - the centre square of `size` (clamped to the
-  shorter edge) as an RGB float image, the intrinsics moved to the crop,
-  carrying `timeMs` and `readbackMs`.
-- `isDuplicateFrame(prev, next)` - true when the mean absolute luma
-  difference of the two crops is at most `0.5` (0-255 scale). The luma is
-  Rec. 601 for three or more channels and channel 0 below three, as in
-  `luminance`. WebXR exposes no camera image timestamp, so the pixels are
-  the only evidence.
+- `LabFrame` - one burst frame: `rgba` (8-bit, top-left), `pose`,
+  `intrinsics`, `timeMs`, `readbackMs`. Frames stay 8-bit (4 bytes per
+  pixel, 16 whole frames of 886 x 1920 hold about 109 MB); only a merge
+  converts to float, and only what it needs.
+- `frameOfGrab(grab, cropSize)` (`LabCropSize` is `'whole'` or a number) -
+  `'whole'` keeps the grab's RGBA and the intrinsics of the uncropped
+  image unchanged (no copy: the readback returns a fresh buffer per
+  grab); a number cuts the centre square of that size (clamped to the
+  shorter edge) into a new buffer and moves the principal point with it.
+- `assertSameFrameSize(frames)` - throws `RangeError` unless every frame
+  has one size. The message reads: `the burst frames differ in size:
+W x H px and W2 x H2 px (was the phone turned during the burst?)`. The
+  size of the WebXR camera image depends on the device and its
+  orientation; the capture, the merge and the export all refuse a mixed
+  burst.
+- `isDuplicateFrame(prev, next)` - true when the two frames have one size
+  and the mean absolute Rec. 601 luma difference of their RGBA bytes is
+  at most `0.5` (0-255 scale). WebXR exposes no camera image timestamp, so
+  the pixels are the only evidence. It costs about 7 ms per whole frame
+  in Node on a desktop.
   - The threshold is provisional, not measured on a phone: a repeated GPU
     readback differs by 0, and a new camera frame is assumed to differ by
     sensor noise of about 1 luma level or more. What settles it: the
@@ -39,7 +52,8 @@ at 2x always the drizzle merge), and computes diagnostic summary lines.
     against more motion blur and scene change.
 - `burstTimingStats(frames, skippedDuplicates)` - burst span, mean and
   largest inter-frame gap, and skipped duplicate count.
-- `frameDifferenceStats(frames, reference, placed)` - mean absolute luma
+- `frameDifferenceStats(images, reference, placed)` (`images` the float
+  frames the merge ran on) - mean absolute luma
   difference of each placed non-reference frame to the reference after
   applying its placement transform, exposure gain and brightness offset
   (`reference = gain * (frame - offset)`, offset 0 when absent; in-bounds
@@ -66,7 +80,12 @@ at 2x always the drizzle merge), and computes diagnostic summary lines.
   as merged alongside the selected count.
 - `runLabMerge(frames, { scale, merge = 'denoise', sceneDepthM = 2, skippedDuplicates = 0, now })`
   returns `{ single, merged, reference, method, frames, diagnostics, lines }`:
-  - every frame is seeded by `transformFromPoses` relative to the first;
+  - the robust and drizzle merges convert every frame to float RGB and
+    seed it by `transformFromPoses` relative to the first; the denoise
+    converts one frame at a time to luma to pick the sharpest (the
+    framework's `sharpnessScore` and `selectBurstFrames`, so the same frame
+    the framework would pick), then only that frame to float RGB for
+    `denoiseSharpenSingle`. Its `select` stage includes this pick;
   - `method` is the method that ran: at 1x `merge` (`LabOneXMethod`)
     picks it, at 2x it is always `drizzle` (the only method that adds
     pixels);
@@ -136,21 +155,59 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
     stage
     (`merge T ms on this device (robust: select ... ms, ...)`). A number
     the merge could not measure prints `n/a`.
-  - Throws `RangeError` for fewer than two frames.
-- `labMergeBytes({ frames, cropSize, scale })` - the buffer bytes the
-  drizzle merge holds at its peak, the end of the drizzle: 16 per burst pixel (the float
-  RGB frame and its luma) plus 52 per output pixel (the float64 sums, the
-  weights, the bicubic fill and the output).
-- `LAB_MERGE_BUDGET_BYTES` (160 MB) and `withinLabBudget(settings)`.
-  - Measured in Node, one process per cell over 8 and 16 frames, 256, 512
-    and 768 px crops and 1x and 2x, twice: the peak resident memory grows
-    by the model plus 20 to 50 MB, from about 46 MB (8, 256, 1x) to
-    294 MB (16, 768, 2x).
-  - The budget is about half of that 300 MB, which risks the tab on a
-    phone, and leaves room for WebGL, three.js and the readback. It caps
-    8 frames at 768 px and 2x (198 MB) and 16 frames at 768 px (182 and
-    274 MB); any budget from 122 to 181 MB caps the same three.
-  - Provisional: not measured on a phone.
+  - the first line says the frame size (`W x H px frames`) and the mean
+    readback time per frame;
+  - Throws `RangeError` for fewer than two frames or frames of different
+    sizes.
+- `labPeakBytes({ frames, cropSize, scale, merge }, wholeFrame?)` - the
+  peak bytes the lab holds for one burst, over width x height pixels per
+  frame. A whole frame counts as `wholeFrame`, by default
+  `LAB_NOMINAL_WHOLE_FRAME`, 886 x 1920, the WebXR camera image of the
+  test phones in portrait. The real size is known only once the session
+  runs, and the session passes it for the first frame. The peak is the
+  8-bit burst plus the larger of the merge's buffers and Save's; the two
+  never overlap, because Save starts after the merge has returned:
+  - the 8-bit burst: 4 bytes per burst pixel (about 109 MB for 16 whole
+    frames), live from its first frame until the next burst keeps its
+    first frame;
+  - the single-frame denoise (1x, `denoise`):
+    `LAB_DENOISE_BYTES_PER_PIXEL` (88) per frame pixel, whatever the burst
+    length: the selection luma 4, the reference in float RGB 12 and its
+    luma 4, the bilateral guide 4 and output 12, the blur 12, the unsharp
+    output 12, two report lumas 8, the bicubic single 12 and the two RGBA
+    outputs 8. This is the sum of what it allocates, some of it garbage
+    before the last buffer is made, so it bounds the peak from above.
+    Measured in Node on 16 synthetic whole frames: the peak resident
+    memory grew by 130 to 152 MB against the model's 150 MB;
+  - the multi-frame merges (1x `robust`, and 2x, always drizzle): 16 per
+    burst pixel (the float RGB frame and its luma) plus 52 per output
+    pixel (the float64 sums, the weights, the bicubic fill and the
+    output), all live at the end of the drizzle;
+  - Save: the single and merged RGBA (4 bytes per output pixel each), the
+    stored ZIP (about 3 bytes per pixel for every frame, the single and
+    the merged, held once in Blob segments) and the one PNG being
+    written. Measured in Node on 16 synthetic whole frames: Save grew the
+    live memory by 107 to 108 MB over the burst and the result, against
+    the model's 97 MB. The open segment (at most about 8 MB) is not
+    counted;
+  - not counted: WebGL, three.js, the readback buffer and the page's
+    canvases.
+- `LAB_MERGE_BUDGET_BYTES` (300 MB) and `withinLabBudget(settings,
+wholeFrame?)`.
+  - The drizzle model was measured in Node, one process per cell over 8
+    and 16 frames, 256, 512 and 768 px crops and 1x and 2x, twice: the
+    peak resident memory grows by the merge's buffers plus 20 to 50 MB,
+    from about 46 MB (8, 256, 1x) to 294 MB (16, 768, 2x).
+  - Provisional, not measured on a phone. One phone run settles it: a
+    16-frame whole-frame burst that records `readbackMs` in burst.json,
+    merges, and survives Save without the tab being killed.
+  - It keeps the default, whole frames with the single-frame denoise at
+    1x: about 204 MB at 8 frames and 259 MB at 16. It caps the robust
+    merge of whole frames (361 MB at 8 frames, 633 MB at 16), 2x on whole
+    frames (626 and 898 MB) and 16 frames at 768 px and 2x (311 MB).
+  - At the real size, the denoise of 16 whole frames fits a camera image
+    up to about 1.97 MP, and of 8 frames up to 2.5 MP; a larger one is
+    refused at its first frame.
   - The robust 1x merge holds the same 16 bytes per burst pixel and no
     float64 sums; its peak is not measured, and the cap counts it with the
     drizzle model.
@@ -158,11 +215,16 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
 ## Invariants
 
 - No DOM, no WebXR; everything is testable in node.
-- The crop is copied out of the grab, so the readback buffer can be reused.
+- A square crop is copied out of the grab; a whole frame keeps the grab's
+  buffer, which the readback allocates fresh for every grab.
+- The burst is never held in float outside a merge. The denoise converts
+  one frame to float RGB, its reference, and reuses it for the single.
 
 ## Tests
 
-- `burst-lab-burst.test.ts`: the crop and its intrinsics, the clamp,
+- `burst-lab-burst.test.ts`: the square crop as 8-bit RGBA and its
+  intrinsics, the clamp, the whole non-square frame with its uncropped
+  intrinsics,
   duplicate detection and its threshold boundary (a 0.5 luma MAD repeats,
   1 is new), the spacing filter and its argument checks, timing/gap stats,
   sub-pixel shift spread across integer boundaries, frame difference after
@@ -183,5 +245,13 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
   and offset of a
   robust merge, the inverse gain recorded for a frame exposed 1.2x, the
   edge line printing `n/a` rather than `NaN %` for a change before the
-  mask that has no edge, and
-  the memory budget over the whole settings grid.
+  mask that has no edge, the denoise picking and giving the same frame
+  and picture as the framework on the float burst, a whole non-square
+  burst keeping its size at 1x and 2x, a burst of mixed frame sizes
+  refused, the float RGB conversions counted by a pass-through spy (one
+  for an 8-frame denoise, eight for the robust and drizzle merges), the
+  memory budget over the whole settings grid (crops 256 to 768 px and
+  whole, per method), the 8-bit burst with the denoise's per-pixel model
+  and with the drizzle model over width x height, Save as the peak when
+  it outgrows the merge (64 frames), and a given whole-frame size in
+  place of the nominal one.

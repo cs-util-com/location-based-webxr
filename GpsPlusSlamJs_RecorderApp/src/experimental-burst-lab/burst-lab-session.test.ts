@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ShareOrDownloadResult } from 'gps-plus-slam-app-framework/storage';
-import { buildBurstExportZip } from './burst-lab-export';
+import {
+  BlobReader,
+  TextWriter,
+  Uint8ArrayWriter,
+  ZipReader,
+} from '@zip.js/zip.js';
+import { imageInfo } from 'gps-plus-slam-app-framework/utils/image-header';
+import { buildBurstExportZip, type BurstExportJson } from './burst-lab-export';
 import type * as BurstLabExport from './burst-lab-export';
 import type { LabGrab, LabMergeResult } from './burst-lab-burst';
 import type { LabSettings, LabState, BurstLabView } from './burst-lab-page';
@@ -17,18 +24,22 @@ vi.mock('./burst-lab-export', async (importOriginal) => {
   return { ...actual, buildBurstExportZip: vi.fn(actual.buildBurstExportZip) };
 });
 
-/** A 16 x 16 textured grab, still pose, slightly varied per index so consecutive grabs are not duplicates. */
-function grab(timeMs: number, variant = Math.round(timeMs)): LabGrab {
-  const size = 16;
-  const data = new Uint8ClampedArray(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
+/** A textured grab (16 x 16 unless sized), still pose, slightly varied per index so consecutive grabs are not duplicates. */
+function grab(
+  timeMs: number,
+  variant = Math.round(timeMs),
+  width = 16,
+  height = width
+): LabGrab {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
     const v = 128 + 60 * Math.sin(i * 0.7 + variant * 0.1) * Math.cos(i * 0.13);
     data.set([v, v, v, 255], i * 4);
   }
   return {
-    rgba: { data, width: size, height: size },
+    rgba: { data, width, height },
     pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] },
-    intrinsics: { fx: 100, fy: 100, cx: 8, cy: 8 },
+    intrinsics: { fx: 100, fy: 100, cx: width / 2, cy: height / 2 },
     timeMs,
     readbackMs: 2,
   };
@@ -51,6 +62,7 @@ function harness(
   const statuses: Array<[string, 'info' | 'error']> = [];
   const results: LabMergeResult[] = [];
   const savingStates: boolean[] = [];
+  let drops = 0;
   const exported: Array<{ blob: Blob; filename: string }> = [];
   let showError: Error | null = null;
   const view: BurstLabView = {
@@ -61,6 +73,9 @@ function harness(
       results.push(r);
     },
     setSaving: (s) => savingStates.push(s),
+    dropBurst: () => {
+      drops++;
+    },
   };
   const endListeners: Array<() => void> = [];
   let ended = 0;
@@ -157,6 +172,7 @@ function harness(
     results,
     savingStates,
     exported,
+    drops: () => drops,
     requests,
     overlayRoot,
     frame,
@@ -450,6 +466,7 @@ function liveHarness() {
     setState: (s) => states.push(s),
     showResult: () => undefined,
     setSaving: () => undefined,
+    dropBurst: () => undefined,
   };
   const sessions: FakeSession[] = [];
   const xr: XrSystemLike = {
@@ -600,6 +617,62 @@ describe('the burst lab session and the memory budget', () => {
     expect(tone).toBe('error');
     expect(text).toMatch(/memory budget/);
   });
+
+  // Why this test matters: the page checks whole frames at the nominal
+  // 886 x 1920 px before AR starts. A camera image larger than that is
+  // known only from the first frame, and a burst of it over the budget
+  // must stop there, before more frames are held, naming the real size.
+  it('refuses a whole-frame burst whose real frame size is over the budget', async () => {
+    const h = harness({
+      settings: {
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame(grab(0, 0, 1080, 2400), 0);
+    expect(h.grabs()).toBe(1);
+    h.frame(grab(33, 1, 1080, 2400), 33);
+    expect(h.grabs()).toBe(1);
+    expect(h.states.at(-1)).toBe('running');
+    expect(h.results).toHaveLength(0);
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/1080 x 2400 px/);
+    expect(text).toMatch(/memory budget/);
+    // At this size even 8 frames are over the budget (the burst itself
+    // grows with the frame count), so only a square crop helps.
+    expect(text).toMatch(/Pick a square crop\.$/);
+    expect(text).not.toMatch(/fewer frames|8 frames/);
+  });
+
+  // Why this test matters: a camera image a little over the nominal size
+  // can be over the budget at 16 frames yet fit at 8, and the advice must
+  // name the fewer frames that would let the burst run.
+  it('advises 8 frames when a whole-frame burst fits with fewer frames', async () => {
+    const h = harness({
+      settings: {
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    h.frame(grab(0, 0, 1080, 2000), 0);
+    expect(h.states.at(-1)).toBe('running');
+    const [text, tone] = h.statuses.at(-1)!;
+    expect(tone).toBe('error');
+    expect(text).toMatch(/1080 x 2000 px/);
+    expect(text).toMatch(/Pick 8 frames or a square crop\.$/);
+  });
 });
 
 describe('the burst lab session spacing, duplicates and export', () => {
@@ -733,5 +806,180 @@ describe('the burst lab session spacing, duplicates and export', () => {
       'Could not save burst: disk full',
       'error',
     ]);
+  });
+
+  // Why this test matters: a save holds the burst it packs. A capture
+  // started during it would hold a second burst next to the ZIP, over
+  // the memory budget, so Capture waits until the save is done.
+  it('refuses to capture while a save is running', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    await flush();
+    h.runDeferred();
+    expect(h.states.at(-1)).toBe('idle');
+
+    // The burst ended AR; the tester saves it and starts AR again.
+    const savingPromise = h.lab.save();
+    await settle();
+    await h.lab.toggle();
+    expect(h.states.at(-1)).toBe('running');
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('running');
+    expect(h.statuses.at(-1)).toEqual([
+      'Saving the last burst: capture again when it is saved.',
+      'info',
+    ]);
+    h.runDeferred();
+    await savingPromise;
+
+    h.lab.capture();
+    expect(h.states.at(-1)).toBe('capturing');
+  });
+
+  // Why this test matters: the default is a burst of whole WebXR camera
+  // images, which are not square. Sixteen of them must capture, give a
+  // result of the frames' size, and export every frame at full size with
+  // the frame size and the uncropped intrinsics in burst.json.
+  it('captures, merges and exports 16 whole non-square frames', async () => {
+    const h = harness({
+      settings: {
+        frames: 16,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 16; i++) h.frame(grab(i * 33, i, 24, 40), i * 33);
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    const result = h.results[0]!;
+    expect([result.merged.width, result.merged.height]).toEqual([24, 40]);
+    expect(result.lines[0]).toContain('16 frames');
+    expect(result.lines[0]).toContain('24 x 40 px frames');
+
+    const saved = h.lab.save();
+    h.runDeferred();
+    await saved;
+    expect(h.exported).toHaveLength(1);
+    const reader = new ZipReader(new BlobReader(h.exported[0]!.blob));
+    const entries = await reader.getEntries();
+    const frames = entries.filter((e) => e.filename.startsWith('frames/'));
+    expect(frames).toHaveLength(16);
+    for (const entry of frames) {
+      if (entry.directory) throw new Error('unexpected directory');
+      expect(imageInfo(await entry.getData(new Uint8ArrayWriter()))).toEqual({
+        type: 'png',
+        width: 24,
+        height: 40,
+      });
+    }
+    const json = entries.find((e) => e.filename === 'burst.json');
+    if (!json || json.directory) throw new Error('missing burst.json');
+    const meta = JSON.parse(
+      await json.getData(new TextWriter())
+    ) as BurstExportJson;
+    expect(meta.frameSize).toEqual({ width: 24, height: 40 });
+    expect(meta.settings.cropSize).toBe('whole');
+    expect(meta.frames[15]!.intrinsics).toEqual({
+      fx: 100,
+      fy: 100,
+      cx: 12,
+      cy: 20,
+    });
+    await reader.close();
+  });
+
+  // Why this test matters: a whole-frame burst is about 109 MB at 16
+  // frames. Holding the last one for Save while capturing the next would
+  // double that, so the new burst's first kept frame drops it: the view
+  // turns Save off and a save before the new result does nothing.
+  it('drops the last burst when the new burst keeps its first frame', async () => {
+    const h = harness();
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 4; i++) h.frame();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    await h.lab.toggle();
+    const dropsBefore = h.drops();
+    h.lab.capture();
+    expect(h.drops()).toBe(dropsBefore);
+    h.frame();
+    expect(h.drops()).toBe(dropsBefore + 1);
+    const saved = h.lab.save();
+    h.runDeferred();
+    await saved;
+    expect(h.exported).toHaveLength(0);
+  });
+
+  // Why this test matters: a burst refused at its first frame (the real
+  // camera image is over the memory budget) holds nothing new, so the
+  // last good burst must stay saveable rather than be lost to a refusal.
+  it('keeps the last burst saveable when the next one is refused at its first frame', async () => {
+    const options: { settings: LabSettings } = {
+      settings: {
+        frames: 3,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    };
+    const h = harness(options);
+    await h.lab.toggle();
+    h.lab.capture();
+    for (let i = 0; i < 3; i++) h.frame();
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
+    await h.lab.toggle();
+    options.settings = { ...options.settings, frames: 16, cropSize: 'whole' };
+    const dropsBefore = h.drops();
+    h.lab.capture();
+    h.frame(grab(0, 0, 1080, 2400), 0);
+    expect(h.statuses.at(-1)?.[0]).toMatch(/memory budget/);
+    expect(h.drops()).toBe(dropsBefore);
+    const saved = h.lab.save();
+    h.runDeferred();
+    await saved;
+    expect(h.exported).toHaveLength(1);
+  });
+
+  // Why this test matters: the size of the WebXR camera image depends on
+  // the device and its orientation. A burst whose frames differ in size
+  // (the phone turned mid-burst) must be refused at the frame that
+  // differs, with a message that says so: not kept, and not merged.
+  it('refuses a burst whose frames differ in size', async () => {
+    const h = harness({
+      settings: {
+        frames: 3,
+        cropSize: 'whole',
+        scale: 1,
+        spacingMs: 0,
+        merge: 'denoise',
+      },
+    });
+    await h.lab.toggle();
+    h.lab.capture();
+    h.frame(grab(0, 0, 24, 40), 0);
+    h.frame(grab(33, 1, 24, 40), 33);
+    h.frame(grab(66, 2, 40, 24), 66);
+    h.frame(grab(99, 3, 24, 40), 99);
+    await flush();
+    h.runDeferred();
+    expect(h.grabs()).toBe(3);
+    expect(h.results).toHaveLength(0);
+    expect(h.statuses.at(-1)).toEqual([
+      'the burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
+      'error',
+    ]);
+    expect(h.states.at(-1)).toBe('idle');
   });
 });

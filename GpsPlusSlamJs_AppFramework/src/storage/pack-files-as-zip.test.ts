@@ -16,6 +16,7 @@ import {
   TextWriter,
   Uint8ArrayWriter,
   ZipReader,
+  ZipWriter,
   type FileEntry,
 } from '@zip.js/zip.js';
 import { describe, expect, it, vi } from 'vitest';
@@ -116,6 +117,105 @@ describe('packFilesAsZip', () => {
     await expect(
       packFilesAsZip([{ path: 'a.bin', data: broken }])
     ).rejects.toBeInstanceOf(ZipPackagingError);
+  });
+});
+
+describe('packFilesAsZip lazy entries', () => {
+  // Why this test matters: a caller with large payloads (the burst lab's
+  // whole-frame PNGs, about 5 MB each) must not hold them all at once. A
+  // lazy entry is loaded only when the writer reaches it, so loads
+  // interleave with writes; loading every entry first would hold them all.
+  it('loads each lazy entry when the writer reaches it, and writes what it loaded', async () => {
+    const events: string[] = [];
+    const realAdd = ZipWriter.prototype.add;
+    const addSpy = vi
+      .spyOn(ZipWriter.prototype, 'add')
+      .mockImplementation(function (this: ZipWriter<unknown>, ...args) {
+        events.push(`add ${args[0]}`);
+        return realAdd.apply(this, args);
+      });
+    const lazy = (path: string, text: string) => ({
+      path,
+      load: () => {
+        events.push(`load ${path}`);
+        return text;
+      },
+    });
+    try {
+      const blob = await packFilesAsZip([
+        { path: 'eager.txt', data: 'e' },
+        lazy('a.txt', 'aa'),
+        lazy('b.txt', 'bbb'),
+      ]);
+      expect(events).toEqual([
+        'add eager.txt',
+        'load a.txt',
+        'add a.txt',
+        'load b.txt',
+        'add b.txt',
+      ]);
+      const entries = await readAllEntries(blob);
+      const text = async (name: string) =>
+        entries.find((e) => e.filename === name)!.getData(new TextWriter());
+      expect(await text('a.txt')).toBe('aa');
+      expect(await text('b.txt')).toBe('bbb');
+    } finally {
+      addSpy.mockRestore();
+    }
+  });
+
+  // Why this test matters: a lazy entry's payload cannot be checked before
+  // writing starts, so it is checked as it loads. A bad payload or a
+  // failing load must still surface as a ZipPackagingError naming the
+  // entry, never as a raw library error or a partial archive; an unsafe
+  // lazy path is still refused before anything is loaded.
+  it('refuses a bad lazy payload or a failing load as a ZipPackagingError', async () => {
+    await expect(
+      packFilesAsZip([
+        { path: 'a.json', load: () => undefined as unknown as string },
+      ])
+    ).rejects.toThrow(/a\.json.*no writable data/);
+    await expect(
+      packFilesAsZip([
+        {
+          path: 'b.png',
+          load: () => {
+            throw new Error('out of memory');
+          },
+        },
+      ])
+    ).rejects.toThrow(ZipPackagingError);
+    const load = vi.fn(() => 'x');
+    await expect(
+      packFilesAsZip([{ path: '../escape.txt', load }])
+    ).rejects.toBeInstanceOf(ZipPackagingError);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe('packFilesAsZip large archives', () => {
+  // Why this test matters: the archive is gathered into Blob segments as
+  // it is written, so a large archive is not held twice in memory while it
+  // closes. Entries that span several segments must still read back byte
+  // for byte, and the Blob must keep its zip type.
+  it('reads back entries that span several segments byte for byte', async () => {
+    const big = (seed: number) => {
+      const bytes = new Uint8Array(3_500_000);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31 + seed) & 255;
+      return bytes;
+    };
+    const payloads = [big(1), big(2), big(3)];
+    const blob = await packFilesAsZip(
+      payloads.map((data, i) => ({ path: `f${i}.bin`, load: () => data }))
+    );
+    expect(blob.type).toBe('application/zip');
+    const entries = await readAllEntries(blob);
+    for (const [i, data] of payloads.entries()) {
+      const entry = entries.find((e) => e.filename === `f${i}.bin`)!;
+      const read = await entry.getData(new Uint8ArrayWriter());
+      expect(read.length).toBe(data.length);
+      expect(Buffer.compare(read, data)).toBe(0);
+    }
   });
 });
 

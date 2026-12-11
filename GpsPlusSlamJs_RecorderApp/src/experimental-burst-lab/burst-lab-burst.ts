@@ -1,7 +1,8 @@
 /**
- * EXPERIMENTAL burst photo lab: the pure part. Crops each camera grab to
- * its centre square, collects the burst (skipping duplicates and enforcing
- * frame spacing), runs one of the framework's experimental burst methods
+ * EXPERIMENTAL burst photo lab: the pure part. Keeps each grab of the
+ * WebXR camera image whole or cuts its centre square, as 8-bit RGBA,
+ * collects the burst (skipping duplicates and enforcing frame spacing),
+ * runs one of the framework's experimental burst methods
  * (at 1x the robust merge with the pose seeds by default, or the
  * single-frame denoise then sharpen; at 2x always the drizzle merge), and
  * computes diagnostics (timing, frame difference, sub-pixel shift spread,
@@ -23,8 +24,10 @@ import {
 import { denoiseSharpenSingle } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-denoise';
 import {
   mergeBurst,
+  selectBurstFrames,
   type BurstFrame,
 } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-pipeline';
+import { sharpnessScore } from 'gps-plus-slam-app-framework/ar/image-quality';
 import {
   applyHomography,
   type Homography,
@@ -46,13 +49,13 @@ import type {
   Pose,
 } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
 
-/** One camera image read back during the session, with its pose. */
+/** One read-back of the WebXR camera image, with its pose. */
 export interface LabGrab {
-  /** Top-left RGBA of the whole camera image. */
+  /** Top-left RGBA of the whole WebXR camera image. */
   readonly rgba: RgbaPixels;
   /** Camera pose (camera to the session's reference space). */
   readonly pose: Pose;
-  /** Intrinsics of the whole camera image. */
+  /** Intrinsics of the whole WebXR camera image. */
   readonly intrinsics: CameraIntrinsics;
   /** XR frame time in ms (the animation-loop timestamp). */
   readonly timeMs: number;
@@ -60,24 +63,40 @@ export interface LabGrab {
   readonly readbackMs: number;
 }
 
-/** One burst frame: the centre crop of a grab. */
+/** The frame size picked on the page: the whole WebXR camera image, or a centre square of this many px. */
+export type LabCropSize = number | 'whole';
+
+/**
+ * One burst frame: the whole grab or its centre square, as 8-bit RGBA (a
+ * third of a float RGB frame). The merges convert to float themselves.
+ */
 export interface LabFrame {
-  /** RGB, 0-255. */
-  readonly image: FloatImage;
+  readonly rgba: RgbaPixels;
   readonly pose: Pose;
-  /** Intrinsics of the crop (principal point moved with it). */
+  /** Intrinsics of this frame (for a square, the principal point moved with it). */
   readonly intrinsics: CameraIntrinsics;
   readonly timeMs: number;
   readonly readbackMs: number;
 }
 
 /**
- * The centre square of `size` (clamped to the shorter edge) as an RGB
- * float image, with the intrinsics moved to the crop.
+ * The burst frame of a grab: `'whole'` keeps the grab's pixels and
+ * intrinsics as they are; a number cuts the centre square of that size
+ * (clamped to the shorter edge) and moves the principal point with it.
  */
-export function cropGrab(grab: LabGrab, size: number): LabFrame {
+export function frameOfGrab(grab: LabGrab, cropSize: LabCropSize): LabFrame {
+  const { pose, timeMs, readbackMs } = grab;
+  if (cropSize === 'whole') {
+    return {
+      rgba: grab.rgba,
+      pose,
+      intrinsics: grab.intrinsics,
+      timeMs,
+      readbackMs,
+    };
+  }
   const { width, height, data } = grab.rgba;
-  const edge = Math.max(1, Math.min(Math.floor(size), width, height));
+  const edge = Math.max(1, Math.min(Math.floor(cropSize), width, height));
   const x0 = Math.floor((width - edge) / 2);
   const y0 = Math.floor((height - edge) / 2);
   const crop = new Uint8ClampedArray(edge * edge * 4);
@@ -87,17 +106,43 @@ export function cropGrab(grab: LabGrab, size: number): LabFrame {
   }
   const { fx, fy, cx, cy } = grab.intrinsics;
   return {
-    image: rgbaToFloatImage({ data: crop, width: edge, height: edge }, 'rgb'),
-    pose: grab.pose,
+    rgba: { data: crop, width: edge, height: edge },
+    pose,
     intrinsics: { fx, fy, cx: cx - x0, cy: cy - y0 },
-    timeMs: grab.timeMs,
-    readbackMs: grab.readbackMs,
+    timeMs,
+    readbackMs,
   };
 }
 
 /**
+ * Throws `RangeError` when the frames are not all one size. The size of
+ * the WebXR camera image depends on the device and its orientation, so a
+ * phone turned mid-burst gives frames that cannot be merged or share one
+ * size in `burst.json`.
+ */
+export function assertSameFrameSize(
+  frames: readonly { readonly rgba: RgbaPixels }[]
+): void {
+  const first = frames[0];
+  if (!first) return;
+  const { width, height } = first.rgba;
+  for (const { rgba } of frames) {
+    if (rgba.width !== width || rgba.height !== height) {
+      throw new RangeError(
+        `the burst frames differ in size: ${width} x ${height} px and ` +
+          `${rgba.width} x ${rgba.height} px (was the phone turned during the burst?)`
+      );
+    }
+  }
+}
+
+/** The float RGB image of a frame, 0-255, as the merges read it. */
+const floatOf = (frame: LabFrame): FloatImage =>
+  rgbaToFloatImage(frame.rgba, 'rgb');
+
+/**
  * Mean absolute luma difference (0-255) at or below which two consecutive
- * crops are treated as the same camera image. A repeated GPU readback of
+ * frames are treated as the same camera image. A repeated GPU readback of
  * the same texture differs by 0 (or tiny rounding); a new camera frame is
  * expected to differ by sensor noise of about 1 luma level or more.
  * Provisional: not measured on a phone (see the sidecar for the
@@ -105,24 +150,15 @@ export function cropGrab(grab: LabGrab, size: number): LabFrame {
  */
 const DUPLICATE_LUMA_MAD = 0.5;
 
-/** Mean absolute Rec. 601 luma difference between two same-size crops without temporary buffers. */
-function cropLumaMad(a: FloatImage, b: FloatImage): number {
+/** Mean absolute Rec. 601 luma difference between two same-size RGBA frames without temporary buffers. */
+function lumaMad(a: RgbaPixels, b: RgbaPixels): number {
   const n = a.width * a.height;
   if (n === 0) return 0;
   const ad = a.data;
   const bd = b.data;
   let sum = 0;
-  if (a.channels < 3) {
-    // Like `luminance`: below three channels the luma is channel 0.
-    const c1 = a.channels;
-    for (let p = 0; p < n; p++) {
-      sum += Math.abs(ad[p * c1]! - bd[p * c1]!);
-    }
-    return sum / n;
-  }
-  const c = a.channels;
   for (let p = 0; p < n; p++) {
-    const o = p * c;
+    const o = p * 4;
     const la = 0.299 * ad[o]! + 0.587 * ad[o + 1]! + 0.114 * ad[o + 2]!;
     const lb = 0.299 * bd[o]! + 0.587 * bd[o + 1]! + 0.114 * bd[o + 2]!;
     sum += Math.abs(la - lb);
@@ -132,18 +168,17 @@ function cropLumaMad(a: FloatImage, b: FloatImage): number {
 
 /**
  * Whether `next` repeats `prev`'s camera image: a near-exact luma match
- * of the crop (`MAD <= 0.5` on the 0-255 scale). WebXR exposes no camera
+ * of the frame (`MAD <= 0.5` on the 0-255 scale). WebXR exposes no camera
  * image timestamp, so the pixels are the only evidence.
  */
 export function isDuplicateFrame(prev: LabFrame, next: LabFrame): boolean {
   if (
-    prev.image.width !== next.image.width ||
-    prev.image.height !== next.image.height ||
-    prev.image.channels !== next.image.channels
+    prev.rgba.width !== next.rgba.width ||
+    prev.rgba.height !== next.rgba.height
   ) {
     return false;
   }
-  return cropLumaMad(prev.image, next.image) <= DUPLICATE_LUMA_MAD;
+  return lumaMad(prev.rgba, next.rgba) <= DUPLICATE_LUMA_MAD;
 }
 
 export interface BurstCollectorOptions {
@@ -209,40 +244,114 @@ export function createBurstCollector(
   };
 }
 
-/** The three lab settings the memory budget depends on. */
+/** The lab settings the memory budget depends on. */
 export interface LabBudgetSettings {
   readonly frames: number;
-  readonly cropSize: number;
+  readonly cropSize: LabCropSize;
   /** Output pixels per input pixel. */
   readonly scale: number;
+  /** The method at 1x (2x always runs the drizzle merge). */
+  readonly merge: LabOneXMethod;
 }
 
 /**
- * Buffer bytes a drizzle merge holds at its peak, the end of the drizzle: per
- * burst pixel the float RGB frame and its luma (16 bytes), per output
- * pixel the drizzle's float64 sums, its weights, the bicubic fill and the
- * output (52 bytes). Measured in Node over the settings grid, the peak
- * resident memory grows by this plus 20 to 50 MB. The robust 1x merge
- * holds the same 16 bytes per burst pixel and no float64 sums; its peak is
- * not measured, and the cap counts it with this model.
+ * The size the budget assumes for a whole frame: the WebXR camera image
+ * of an ARCore phone in portrait, about 886 x 1920 px. The real size
+ * depends on the device and its orientation and is known only once the
+ * session runs; the page decides before that.
  */
-export function labMergeBytes(settings: LabBudgetSettings): number {
-  const { frames, cropSize, scale } = settings;
-  const out = scale * cropSize;
-  return frames * cropSize * cropSize * 16 + out * out * 52;
+export const LAB_NOMINAL_WHOLE_FRAME = { width: 886, height: 1920 } as const;
+
+/** A frame size in pixels. */
+export interface LabFrameSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 /**
- * The merge's buffer budget: 160 MB, about half of the 300 MB the largest
- * setting reached, which risks the tab on a phone, leaving room for
- * WebGL, three.js and the readback. Not measured on a phone, so the
- * number is provisional. It caps 8 frames at 768 px and 2x, and 16 frames
- * at 768 px at either scale; any budget from 122 to 181 MB caps the same.
+ * Bytes per pixel the single-frame denoise allocates, whose sum bounds its peak, for one
+ * frame whatever the burst length: the selection luma (4, one frame at a
+ * time), the reference in float RGB (12) and its luma (4), the bilateral
+ * guide (4) and output (12), the blur (12) and unsharp output (12), two
+ * lumas for the report (8), the bicubic single (12) and the two RGBA
+ * outputs (8).
  */
-export const LAB_MERGE_BUDGET_BYTES = 160e6;
+export const LAB_DENOISE_BYTES_PER_PIXEL = 88;
 
-export const withinLabBudget = (settings: LabBudgetSettings): boolean =>
-  labMergeBytes(settings) <= LAB_MERGE_BUDGET_BYTES;
+const framePixels = (cropSize: LabCropSize, whole: LabFrameSize): number =>
+  cropSize === 'whole' ? whole.width * whole.height : cropSize * cropSize;
+
+/**
+ * Buffer bytes the merge allocates over `px` pixels per frame. The
+ * single-frame denoise allocates `LAB_DENOISE_BYTES_PER_PIXEL` per frame
+ * pixel: the sum of its buffers, some already garbage when the last is
+ * made, so it bounds the denoise's peak from above. The multi-frame
+ * merges hold the burst in float: per burst pixel the float RGB frame and
+ * its luma (16 bytes), and per output pixel the drizzle's float64 sums,
+ * its weights, the bicubic fill and the output (52 bytes), all live at
+ * the end of the drizzle. Measured in Node over the square settings grid,
+ * the drizzle's peak resident memory grows by this plus 20 to 50 MB. The
+ * robust 1x merge holds the same 16 bytes per burst pixel and no float64
+ * sums; its peak is not measured, and the cap counts it with this model.
+ */
+function mergeBytes(settings: LabBudgetSettings, px: number): number {
+  const { frames, scale, merge } = settings;
+  if (scale === 1 && merge === 'denoise') {
+    return px * LAB_DENOISE_BYTES_PER_PIXEL;
+  }
+  return frames * px * 16 + scale * scale * px * 52;
+}
+
+/**
+ * Bytes Save holds over `px` pixels per frame, once the merge's buffers
+ * are gone: the single and merged RGBA (4 bytes per output pixel each),
+ * the stored ZIP (an RGB PNG of about 3 bytes per pixel for every frame,
+ * the single and the merged; the packer gathers it in Blob segments, so
+ * it is held once) and the one PNG being written (the export encodes each
+ * PNG when the ZIP writer reaches it). Not counted: the open segment, at
+ * most about 8 MB. Measured in Node on 16 synthetic whole frames, Save
+ * grew the live memory by 107 to 108 MB over the burst and the result
+ * (the model: 97 MB).
+ */
+function saveBytes(settings: LabBudgetSettings, px: number): number {
+  const { frames, scale } = settings;
+  const out = scale * scale * px;
+  return 2 * out * 4 + (frames * px + 2 * out) * 3 + out * 3;
+}
+
+/**
+ * The peak bytes the lab holds for one burst: the 8-bit burst (4 bytes
+ * per burst pixel), live from its first frame until the next burst keeps
+ * its first frame, plus the larger of the merge's buffers and Save's. The
+ * two never overlap: Save starts after the merge has returned. A whole
+ * frame counts `wholeFrame`: the nominal size before AR runs, the real
+ * camera image size once the first frame is in. Not counted: WebGL,
+ * three.js, the readback buffer and the page's canvases.
+ */
+export function labPeakBytes(
+  settings: LabBudgetSettings,
+  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
+): number {
+  const px = framePixels(settings.cropSize, wholeFrame);
+  const burst = settings.frames * px * 4;
+  return burst + Math.max(mergeBytes(settings, px), saveBytes(settings, px));
+}
+
+/**
+ * The lab's memory budget for one burst's peak: 300 MB. Provisional, not
+ * measured on a phone. It keeps the default, whole frames with the
+ * single-frame denoise at 1x (about 204 MB at 8 frames, 259 MB at 16),
+ * and caps the multi-frame merges of whole frames and 16 frames at 768 px
+ * and 2x (311 MB). A phone run settles it: a 16-frame whole-frame burst
+ * that records readbackMs in burst.json, merges and survives Save without
+ * the tab being killed.
+ */
+export const LAB_MERGE_BUDGET_BYTES = 300e6;
+
+export const withinLabBudget = (
+  settings: LabBudgetSettings,
+  wholeFrame: LabFrameSize = LAB_NOMINAL_WHOLE_FRAME
+): boolean => labPeakBytes(settings, wholeFrame) <= LAB_MERGE_BUDGET_BYTES;
 
 export interface BurstTimingStats {
   readonly spanMs: number;
@@ -343,20 +452,20 @@ function warpedLumaMad(
  * copies.
  */
 export function frameDifferenceStats(
-  frames: readonly LabFrame[],
+  images: readonly FloatImage[],
   reference: number,
   placed: readonly PlacedFrameInfo[]
 ): FrameDifferenceStats {
-  const refFrame = frames[reference];
-  if (!refFrame) return { perFrame: [], min: 0, max: 0 };
-  const refLuma = luminance(refFrame.image);
+  const refImage = images[reference];
+  if (!refImage) return { perFrame: [], min: 0, max: 0 };
+  const refLuma = luminance(refImage);
   const perFrame: number[] = [];
 
   for (const info of placed) {
     if (info.method === 'reference' || info.method === 'none') continue;
-    const frame = frames[info.index];
-    if (!frame) continue;
-    const mad = warpedLumaMad(refLuma, luminance(frame.image), info);
+    const image = images[info.index];
+    if (!image) continue;
+    const mad = warpedLumaMad(refLuma, luminance(image), info);
     if (mad !== null) perFrame.push(mad);
   }
 
@@ -579,21 +688,33 @@ function runRobust(
   };
 }
 
+/**
+ * The sharpest frame denoised then sharpened. The frame is picked here,
+ * one frame's luma at a time, so the burst is never held in float; the
+ * framework's denoise then runs on that one frame. The luma and the
+ * sharpness score are the framework's own, so it picks the same frame.
+ */
 function runDenoise(
   frames: readonly LabFrame[],
+  floatAt: (index: number) => FloatImage,
   now: (() => number) | undefined
 ): MergeRun {
-  const r = denoiseSharpenSingle(
-    frames.map((f) => f.image),
-    now ? { now } : {}
-  );
+  const clock = now ?? (() => performance.now());
+  const t0 = clock();
+  const sharpness = frames.map((f) => {
+    const luma = rgbaToFloatImage(f.rgba, 'luma');
+    return sharpnessScore(luma.data, luma.width, luma.height);
+  });
+  const { reference } = selectBurstFrames(sharpness, 1);
+  const selectMs = clock() - t0;
+  const r = denoiseSharpenSingle([floatAt(reference)], now ? { now } : {});
   const t = r.timingsMs;
   return {
     image: r.image,
-    reference: r.reference,
+    reference,
     placed: [
       {
-        index: r.reference,
+        index: reference,
         method: 'reference',
         transform: IDENTITY_TRANSFORM,
         gain: 1,
@@ -601,7 +722,7 @@ function runDenoise(
     ],
     records: [
       {
-        index: r.reference,
+        index: reference,
         method: 'reference',
         transform: IDENTITY_TRANSFORM,
         peak: null,
@@ -613,11 +734,11 @@ function runDenoise(
     gate: 'merged',
     sharpened: true,
     stagesMs: {
-      select: t.select,
+      select: selectMs + t.select,
       denoise: t.denoise,
       sharpen: t.sharpen,
       report: t.report,
-      total: t.total,
+      total: selectMs + t.total,
     },
     denoise: {
       rangeSigma: r.rangeSigma,
@@ -765,12 +886,13 @@ function frameRecords(
 }
 
 /**
- * Merge the burst. Every frame is seeded from its pose relative to the
- * first. At 1x the sharpest single frame is denoised and sharpened by
- * default, or on request the robust merge runs (every frame, trimmed
- * mean); at 2x the drizzle merge runs on every frame. Throws
- * `RangeError` for fewer than two frames (the framework's own errors pass
- * through).
+ * Merge the burst. At 1x the sharpest single frame is denoised and
+ * sharpened by default (only that frame is converted to float), or on
+ * request the robust merge runs (every frame, trimmed mean); at 2x the
+ * drizzle merge runs on every frame. The multi-frame merges convert the
+ * burst to float and seed every frame from its pose relative to the
+ * first. Throws `RangeError` for fewer than two frames or frames of
+ * different sizes (the framework's own errors pass through).
  */
 export function runLabMerge(
   frames: readonly LabFrame[],
@@ -779,28 +901,42 @@ export function runLabMerge(
   if (frames.length < 2) {
     throw new RangeError('runLabMerge: needs at least two frames');
   }
+  assertSameFrameSize(frames);
   const depth = options.sceneDepthM ?? 2;
   const first = frames[0]!;
-  const burst = frames.map((f) => ({
-    image: f.image,
+  const { width, height } = first.rgba;
+  const method: LabMergeMethod =
+    options.scale === 1 ? (options.merge ?? 'denoise') : 'drizzle';
+  // Only the multi-frame merges hold the burst in float.
+  const images = method === 'denoise' ? [] : frames.map(floatOf);
+  const burst = images.map((image, i) => ({
+    image,
     seed: transformFromPoses(
       first.pose,
-      f.pose,
-      f.intrinsics,
-      f.image.width,
-      f.image.height,
+      frames[i]!.pose,
+      frames[i]!.intrinsics,
+      width,
+      height,
       depth
     ),
   }));
-  const method: LabMergeMethod =
-    options.scale === 1 ? (options.merge ?? 'denoise') : 'drizzle';
+  // The denoise's reference in float, kept for the single: one conversion.
+  let denoiseFloat: { index: number; image: FloatImage } | null = null;
+  const floatAt = (index: number): FloatImage => {
+    const held = images[index];
+    if (held) return held;
+    if (denoiseFloat?.index !== index) {
+      denoiseFloat = { index, image: floatOf(frames[index]!) };
+    }
+    return denoiseFloat.image;
+  };
   const singleOf = (reference: number) =>
-    resizeBicubic(frames[reference]!.image, options.scale);
-  const run = dispatchMerge(method, frames, burst, options, singleOf);
+    resizeBicubic(floatAt(reference), options.scale);
+  const run = dispatchMerge(method, frames, burst, options, floatAt, singleOf);
   const singleFloat = singleOf(run.reference);
   const readback = frames.reduce((s, f) => s + f.readbackMs, 0) / frames.length;
   const timing = burstTimingStats(frames, options.skippedDuplicates ?? 0);
-  const frameDiff = frameDifferenceStats(frames, run.reference, run.placed);
+  const frameDiff = frameDifferenceStats(images, run.reference, run.placed);
   const placedTransforms = run.placed
     .filter((f) => f.method !== 'none')
     .map((f) => f.transform);
@@ -822,7 +958,7 @@ export function runLabMerge(
     `${frames.length} frames over ${ms(timing.spanMs)} ` +
       `(gaps: mean ${ms(timing.meanGapMs)}, max ${ms(timing.maxGapMs)}; ` +
       `${skipped} duplicate${skipped === 1 ? '' : 's'} skipped), ` +
-      `${first.image.width} px crop, readback ${readback.toFixed(1)} ms per frame`,
+      `${width} x ${height} px frames, readback ${readback.toFixed(1)} ms per frame`,
     ...methodLines,
     formatNoiseLine(run.quality),
     formatEdgeLine(run.quality, run.sharpened),
@@ -854,10 +990,11 @@ function dispatchMerge(
   frames: readonly LabFrame[],
   burst: readonly BurstFrame[],
   options: LabMergeOptions,
+  floatAt: (index: number) => FloatImage,
   singleOf: (reference: number) => FloatImage
 ): MergeRun {
   if (method === 'robust') return runRobust(burst, options.now);
-  if (method === 'denoise') return runDenoise(frames, options.now);
+  if (method === 'denoise') return runDenoise(frames, floatAt, options.now);
   return runDrizzle(
     burst,
     options.scale,
