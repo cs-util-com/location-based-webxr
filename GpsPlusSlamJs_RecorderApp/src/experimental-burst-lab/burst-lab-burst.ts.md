@@ -178,7 +178,7 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
   - not counted: the 8-bit burst itself, 4 bytes per burst pixel (about
     109 MB for 16 whole frames), held for the merge and for Save.
 - `LAB_MERGE_BUDGET_BYTES` (160 MB) and `withinLabBudget(settings,
-  wholeFrame?)`.
+wholeFrame?)`.
   - The drizzle model was measured in Node, one process per cell over 8
     and 16 frames, 256, 512 and 768 px crops and 1x and 2x, twice: the
     peak resident memory grows by the model plus 20 to 50 MB, from about
