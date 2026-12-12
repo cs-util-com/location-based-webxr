@@ -3,8 +3,8 @@
  * WebXR camera image whole or cuts its centre square, as 8-bit RGBA,
  * collects the burst (skipping duplicates and enforcing frame spacing),
  * runs one of the framework's experimental burst methods
- * (at 1x the robust merge with the pose seeds by default, or the
- * single-frame denoise then sharpen; at 2x always the drizzle merge), and
+ * (at 1x the sharpest single frame denoised then sharpened by default, or
+ * the robust merge with the pose seeds; at 2x always the drizzle merge), and
  * computes diagnostics (timing, frame difference, sub-pixel shift spread,
  * noise reduction, edge width change, time per stage).
  *
@@ -596,7 +596,7 @@ interface LabMergeDiagnostics {
   readonly shiftSpread: SubpixelShiftSpread;
   /** Noise and 10-90 % edge width of the merge against the single frame, on luma. */
   readonly quality: LabQuality;
-  /** `skipped`: the robust merge's noise gate kept the single frame (always `merged` for drizzle and denoise). */
+  /** Always `merged` in the lab (the robust merge's noise gate is 0); kept for the export shape. */
   readonly gate: 'merged' | 'skipped';
   /** Whether an unsharp mask was applied (robust when the noise allows it, always for denoise, never for drizzle). */
   readonly sharpened: boolean;

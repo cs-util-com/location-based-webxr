@@ -2,14 +2,15 @@
 
 ## Purpose
 
-An on-phone lab page for the framework's EXPERIMENTAL burst photo merge
+An on-phone lab page for the framework's EXPERIMENTAL burst photo methods
 (`GpsPlusSlamJs_AppFramework/src/ar/experimental-burst-photo/`). It takes a
-burst of camera frames in a WebXR AR session, merges them with the pose
-seeds, shows diagnostics on whether the burst had distinct frames and
-sub-pixel shift diversity and on what the merge did to noise and edges,
-lets the tester flip in place between the
-sharpest single frame and the merge at 1x, 2x or 4x pixels, and exports the
-burst as a local ZIP for offline inspection.
+burst of camera frames in a WebXR AR session and, at 1x, denoises then
+sharpens the sharpest single frame by default, or runs the robust merge
+with the pose seeds when picked; at 2x it runs the drizzle merge. It shows
+diagnostics on whether the burst had distinct frames and sub-pixel shift
+diversity and on what the method did to noise and edges, lets the tester
+flip in place between the sharpest single frame and the result at 1x, 2x
+or 4x pixels, and exports the burst as a local ZIP for offline inspection.
 
 It is **linked from nothing** and is reached by typing its URL.
 `src/experimental-burst-lab/burst-lab-isolation.test.ts` asserts that.
@@ -162,12 +163,13 @@ and handed to `storage/share-or-download.ts` as
   - `reference`: 0-based index of the reference (sharpest) frame;
   - `merge`: the method that ran (`robust`, `denoise` or `drizzle`);
   - `timingsMs`: the merge time per stage in ms, ending in `total`;
-  - `quality`: the numbers behind the noise, edge and gate lines
+  - `quality`: the numbers behind the noise and edge lines
     (`noiseSingle`, `noiseMerged`, `noiseReduction`, `edgeWidthSingle`,
     `edgeWidthMerged`, `edgeWidthChange`, `edgeWidthChangeUnsharpened`
     (the change before the unsharp mask), `edgePairs`,
     `edgePairsUnsharpened` (the edges that change rests on), `edgesLost`,
-    `gate`, `sharpened`; `null` where nothing could be measured);
+    `gate`, always `merged` in the lab, and `sharpened`; `null` where
+    nothing could be measured);
   - `skippedDuplicates`: number of duplicate camera frames skipped;
   - `summary`: the summary lines shown on the page;
   - `frames`: array in capture order, each with `index`, `file`, `timeMs`,
