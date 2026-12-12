@@ -192,6 +192,9 @@ describe('the uniforms and settings', () => {
       { octaves: 2.5 },
       { largeCellM: 48 },
       { largeCellM: 16384 },
+      // One ulp above 128: its log2 rounds to 7, but 8192 over it is not a
+      // whole number of cells.
+      { largeCellM: 128.00000000000003 },
       { sunWeight: 1.5 },
       { sunWeight: Number.NaN },
       { unknown: 1 } as never,
@@ -221,6 +224,16 @@ describe('groundPaintFactor', () => {
         })
       ).toBe(1);
     }
+  });
+
+  // The mirror describes the painted ground: an omitted `on` means on,
+  // unlike the uniforms, which start off. Pinned so neither side flips
+  // without the other's callers being updated.
+  it('paints when `on` is omitted', () => {
+    const at = (state: { on?: boolean }) =>
+      groundPaintFactor(0, 0, 0, [0, 1, 0], [0, 1, 0], state);
+    expect(at({})).not.toBe(1);
+    expect(at({})).toBe(at({ on: true }));
   });
 
   it('refuses a footprint that is negative or not finite', () => {

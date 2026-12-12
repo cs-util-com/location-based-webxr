@@ -118,7 +118,10 @@ const SETTING_RULES: Record<
       typeof v === 'number' &&
       v >= 8 &&
       v <= PAINT_PERIOD_M &&
-      Number.isInteger(Math.log2(v)),
+      // Exactly a power of two: an integer with one bit set (a rounded
+      // log2 lets a value an ulp off through).
+      Number.isInteger(v) &&
+      (v & (v - 1)) === 0,
     range: `a power of two in [8, ${PAINT_PERIOD_M}]`,
   },
   sunWeight: {
@@ -446,9 +449,11 @@ function shade(n: Vec3, s: Vec3): number {
 /**
  * The CPU mirror of the shader: the factor the paint multiplies the ground
  * colour by at scene point (x, z), pixel footprint `footprintM`, unit world
- * normal `normal` and unit sun direction `sunDir`. Exactly 1 with the paint
- * off. RangeError for a footprint that is negative or not finite, or for a
- * bad setting.
+ * normal `normal` and unit sun direction `sunDir`. It describes what the
+ * paint draws, so an omitted `on` means ON here, unlike the uniforms, which
+ * start off so a new install leaves the ground as it was. `on: false` gives
+ * exactly 1, as the shader with `uPaint` 0. RangeError for a footprint that
+ * is negative or not finite, or for a bad setting.
  */
 export function groundPaintFactor(
   x: number,

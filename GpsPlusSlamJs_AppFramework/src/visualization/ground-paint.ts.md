@@ -70,7 +70,10 @@ smoothstep(0, sin 10deg, sunDir.y))`, with the soft Lambert
 objectNormal`: right for rotations and uniform scale, not for a
   non-uniform scale. Instancing is not handled.
 - With the paint off (`uPaint` 0) the shader draws exactly the unpainted
-  colour, and the mirror returns exactly 1.
+  colour, and the mirror with `on: false` returns exactly 1.
+- The mirror describes what the paint draws: an omitted `on` means on
+  there, while the uniforms start off (a new install leaves the ground as
+  it was). Pass `on: false` to mirror an unpainted ground.
 
 ## Examples
 
