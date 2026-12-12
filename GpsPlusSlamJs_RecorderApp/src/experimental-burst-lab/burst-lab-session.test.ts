@@ -338,6 +338,9 @@ describe('the burst lab session', () => {
 
   // Why this test matters: the method picked on the page is the one that
   // runs; a selector the session ignored would compare a merge with itself.
+  // It picks the robust merge because the runner falls back to the
+  // denoise method, so a session that dropped the pick would still pass
+  // with denoise.
   it('runs the method picked in the settings', async () => {
     const h = harness({
       settings: {
@@ -345,7 +348,7 @@ describe('the burst lab session', () => {
         cropSize: 16,
         scale: 1,
         spacingMs: 0,
-        merge: 'denoise',
+        merge: 'robust',
       },
     });
     await h.lab.toggle();
@@ -353,7 +356,7 @@ describe('the burst lab session', () => {
     for (let i = 0; i < 6; i++) h.frame();
     await flush();
     h.runDeferred();
-    expect(h.results[0]!.method).toBe('denoise');
+    expect(h.results[0]!.method).toBe('robust');
   });
 
   // Why this test matters: without a camera image (camera-access not

@@ -34,7 +34,7 @@ RGB PNG encoder.
     - `quality`: `noiseSingle`, `noiseMerged`, `noiseReduction`,
       `edgeWidthSingle`, `edgeWidthMerged`, `edgeWidthChange`,
       `edgeWidthChangeUnsharpened`, `edgePairs`, `edgePairsUnsharpened`,
-      `edgesLost`, `gate` and
+      `edgesLost`, `gate` (always `merged` in the lab) and
       `sharpened` (a number the merge could not
       measure, NaN, is written as `null` by JSON);
     - `skippedDuplicates`: count of skipped duplicate camera frames;

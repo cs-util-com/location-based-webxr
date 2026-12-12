@@ -75,7 +75,7 @@ export interface BurstExportJson {
   readonly merge: LabMergeMethod;
   /** Time per merge stage in ms, in run order, ending with `total`. */
   readonly timingsMs: Readonly<Record<string, number>>;
-  /** Noise and edge width against the single frame, the noise gate and the unsharp mask (a number the merge could not measure is `null`). */
+  /** Noise and edge width against the single frame, and whether the unsharp mask ran (a number the merge could not measure is `null`); `gate` is always `merged` in the lab. */
   readonly quality: LabMergeResult['diagnostics']['quality'] & {
     readonly gate: 'merged' | 'skipped';
     readonly sharpened: boolean;
