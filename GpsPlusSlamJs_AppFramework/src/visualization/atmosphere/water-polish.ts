@@ -35,6 +35,7 @@ import * as THREE from 'three';
 
 import { glslFloat } from '../../utils/glsl-float.js';
 import { smoothstep } from '../../utils/smoothstep.js';
+import { hashNoiseGlsl } from '../hash-noise.js';
 
 /** The switches, in their canonical order (the program key's order). */
 export const WATER_POLISH_SWITCHES = [
@@ -400,22 +401,7 @@ const WAVE_STATEMENT =
   /slope\s*\+=\s*fade\s*\*\s*ak\s*\*\s*cos\(([^;]*)\)\s*\*\s*d\s*;/g;
 
 /** A value noise in [-1, 1] from an integer hash (no texture). */
-const NOISE_GLSL = /* glsl */ `float waterPolishHash(vec2 cell) {
-  uvec2 c = uvec2(ivec2(cell) + ivec2(65536));
-  uint h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u);
-  h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; h ^= h >> 15u;
-  return float(h) * (2.0 / 4294967295.0) - 1.0;
-}
-float waterPolishNoise(vec2 x) {
-  vec2 i = floor(x);
-  vec2 f = x - i;
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = waterPolishHash(i);
-  float b = waterPolishHash(i + vec2(1.0, 0.0));
-  float c = waterPolishHash(i + vec2(0.0, 1.0));
-  float d = waterPolishHash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}`;
+const NOISE_GLSL = hashNoiseGlsl('waterPolish');
 
 /** The GLSL text each anchor gains, for one set of switches. */
 export interface WaterPolishGlsl {
