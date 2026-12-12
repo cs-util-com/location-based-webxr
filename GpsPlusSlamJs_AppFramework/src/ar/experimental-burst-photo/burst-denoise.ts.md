@@ -21,7 +21,8 @@ merge on one burst.
   - Neighbours outside the image are left out, not clamped.
   - `RangeError` for a sigma that is not finite and positive, or a
     spatial sigma above 8 px: the taps per pixel grow with its square
-    (33 x 33 at 8), so a larger value would hold the page for minutes.
+    (33 x 33 at 8, about 40 times the default's 25), so a larger value
+    would hold the page for minutes.
 - `BILATERAL_RANGE_SIGMA` (1.5 grey levels), `BILATERAL_SPATIAL_SIGMA`
   (1 px): the defaults of `denoiseSharpenSingle`.
 - `denoiseSharpenSingle(frames, options)` returns
@@ -82,19 +83,18 @@ merge on one burst.
 - The noise is the framework's full-band estimate on luma
   (`estimateNoiseSigma`), the same one the robust merge reports.
 - Cost: one exponential per tap, 25 taps per pixel at sigma 1, about
-  15 million for a 768 x 768 frame; far below the robust merge.
-  `denoiseSharpenSingle` on one 768 x 768 three-channel frame took about
-  0.55 to 0.6 s in Node 22 on a 4-core cloud container, 0.4 s of it the
-  filter (four runs; a phone is likely slower).
+  15 million for a 768 x 768 frame; far below the robust merge. No wall
+  time is recorded yet on a supported Node version and a named CPU.
 
 ## Tests
 
 - `burst-denoise.test.ts` - the filter cuts the noise of a flat area by
   more than 2, keeps a 100 grey level step within a grey level where a
   Gaussian blur moves it by tens, weights colour channels alike (channel
-  ratios hold), takes its weights from the luma and not the first
-  channel (two colours of equal red and far apart in luma stay apart),
-  reaches exactly `max(1, ceil(2 sigma))` px (at sigma 0.3, 1 and 2.5),
+  ratios hold), takes its weights from the luma and not one channel or
+  the channel mean (two colours of equal red, and two of equal green and
+  equal mean, far apart in luma stay apart), reaches exactly
+  `max(1, ceil(2 sigma))` px (at sigma 0.3, 1, 1.2 and 2.5),
   returns a constant image unchanged without touching its
   input, keeps every pixel for sigmas whose square underflows, and
   refuses bad sigmas and a spatial sigma above 8 px; `denoiseSharpenSingle` takes the

@@ -84,26 +84,33 @@ describe('bilateralFilter', () => {
   });
 
   // Why this test matters: the weights must come from the Rec. 601 luma,
-  // not from one channel. These two colours share their red but differ by
-  // about 140 grey levels of luma; a filter guided by red alone would
-  // average them across the boundary, which proportional channels cannot
-  // reveal.
-  it('weights by the luma, not by the first channel', () => {
-    const img = createFloatImage(16, 8, 3);
-    for (let p = 0; p < 16 * 8; p++) {
-      const right = p % 16 >= 8;
-      img.data.set(right ? [100, 200, 200] : [100, 0, 0], 3 * p);
+  // not from one channel or the channel mean. Each pair below shares a
+  // guide a wrong filter could use (the red; the green and the mean) but
+  // differs by 37 to 140 grey levels of luma, so a filter guided by that
+  // channel would average the two colours across the boundary, which
+  // proportional channels cannot reveal.
+  it('weights by the luma, not by one channel or the channel mean', () => {
+    const pairs = [
+      { left: [100, 0, 0], right: [100, 200, 200], channel: 1 },
+      { left: [0, 100, 200], right: [200, 100, 0], channel: 0 },
+    ] as const;
+    for (const { left, right, channel } of pairs) {
+      const img = createFloatImage(16, 8, 3);
+      for (let p = 0; p < 16 * 8; p++) {
+        img.data.set(p % 16 >= 8 ? right : left, 3 * p);
+      }
+      const out = bilateralFilter(img, 1, 4);
+      const row = 4 * 16;
+      expect(out.data[3 * (row + 7) + channel]!).toBeLessThan(1);
+      expect(out.data[3 * (row + 8) + channel]!).toBeGreaterThan(199);
     }
-    const out = bilateralFilter(img, 1, 4);
-    const row = 4 * 16;
-    expect(out.data[3 * (row + 7) + 1]!).toBeLessThan(1);
-    expect(out.data[3 * (row + 8) + 1]!).toBeGreaterThan(199);
   });
 
   // Why this test matters: the window radius is max(1, ceil(2 sigma)); a
   // pixel exactly that far from an impulse must see it and one a pixel
   // further must not, so a changed radius (a slower filter or a narrower
-  // kernel than documented) fails here.
+  // kernel than documented) fails here. Sigma 1.2 sets ceil (3) apart from
+  // floor and round (2).
   it('reaches exactly max(1, ceil(2 spatialSigma)) px', () => {
     const n = 25;
     const c = 12;
@@ -113,6 +120,7 @@ describe('bilateralFilter', () => {
     for (const [sigma, r] of [
       [0.3, 1],
       [1, 2],
+      [1.2, 3],
       [2.5, 5],
     ] as const) {
       const out = bilateralFilter(img, sigma, 1e6);

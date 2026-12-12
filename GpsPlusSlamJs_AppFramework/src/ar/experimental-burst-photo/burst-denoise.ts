@@ -40,8 +40,9 @@ export const BILATERAL_RANGE_SIGMA = 1.5;
 export const BILATERAL_SPATIAL_SIGMA = 1;
 
 /**
- * Largest spatial sigma, px. The cost per pixel grows with its square
- * (33 x 33 taps at 8), so a larger value would hold the page for minutes.
+ * Largest spatial sigma, px. The cost per pixel grows with its square:
+ * 8 already costs 33 x 33 taps, about 40 times the default's 25, and a
+ * larger value would hold the page for minutes.
  */
 const MAX_SPATIAL_SIGMA = 8;
 
