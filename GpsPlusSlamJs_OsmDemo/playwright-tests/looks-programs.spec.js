@@ -76,6 +76,40 @@ test.describe("the colour-looks programs in WebGL 2", () => {
     }
   });
 
+  test("the painted-ground patch compiles on a lit ground and draws what its CPU mirror computes, across the period's wrap", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The paint is GLSL that only a driver compiles,
+    // and its CPU mirror is what the unit and property tests pin (the
+    // amplitude bound, the per-octave fade, no seam at the wrap). This ties
+    // the two: per pixel, the painted colour over the unpainted one must be
+    // the mirror's factor, over a window that crosses the noise period's
+    // wrap. Then the sun term: a slope facing the sun is brightened by the
+    // mirror's amount, and flat ground is left as it is.
+    //
+    // TOLERANCES: 0.02 in the factor (two 8-bit reads near 150 of 255 round
+    // by up to 0.5 each, at most 0.01 together; a wrong octave, weight,
+    // offset or fade is 0.05 or more at amplitude 0.4); 0.01 for flat ground.
+    await page.goto("/playwright-tests/looks-programs.html");
+    const result = await page.evaluate(async (url) => {
+      /** @type {{ groundPaintCheck: () => { errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, tilted: { got: number, want: number }, flat: number } }} */
+      const harness = await import(url);
+      return harness.groundPaintCheck();
+    }, HARNESS);
+    expect(result.errors).toEqual([]);
+    // The unpainted ground is even and leaves room for the factor's range.
+    expect(result.baseMin).toBeGreaterThanOrEqual(120);
+    expect(result.baseMax).toBeLessThanOrEqual(170);
+    // Not a flat mirror matching a flat frame: the factor varies widely.
+    expect(result.mirrorSpread).toBeGreaterThan(0.3);
+    expect(result.worstMottle).toBeLessThanOrEqual(0.02);
+    expect(result.tilted.want).toBeGreaterThan(1.3);
+    expect(
+      Math.abs(result.tilted.got - result.tilted.want),
+    ).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(result.flat - 1)).toBeLessThanOrEqual(0.01);
+  });
+
   /** Runs the harness's two-map check on a fresh page. */
   const twoMap = async (page, options) => {
     await page.goto("/playwright-tests/looks-programs.html");

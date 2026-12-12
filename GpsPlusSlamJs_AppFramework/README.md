@@ -488,6 +488,10 @@ H3-based proximity matching for GPS-anchored points.
   - `LeafletMapOverlay`: 2D Leaflet map integrated via CSS3D into a 3D scene (needs the optional `leaflet` peer). In heading-up mode, `updatePosition()` points the map's north edge at true north of the scene root (the GPS-world frame, where the camera already carries the alignment); seen through the live camera, the map then shows the live view direction ahead, also between GPS fixes.
   - `buildMapData(input)` / `drawMapData(map, data, options)` / `addAccuracyCircles(...)` — Shared trajectory model and drawing routine (raw GPS, fused path, alignment snapshots, per-event accuracy circles).
   - `createPerfStatsOverlay(options)` — Shared Stats.js FPS/MS/MB panel row.
+- **Ground look**
+  - `installGroundPaint(material, uniforms)` / `createGroundPaintUniforms(settings?)` / `configureGroundPaint(uniforms, settings)`: A shader patch that mottles a lit ground material's colour with world-anchored, texture-free value noise (three octaves, each faded by the pixel's footprint) and can exaggerate its relief toward the sun. It chains onto the material's earlier `onBeforeCompile` and program cache key; off by default.
+  - `createGroundPaintPlane(firstFrame)`: The session's noise plane; `offsetFor(origin)` gives the offset that keeps the pattern on the ground when the scene re-anchors.
+  - `groundPaintFactor(...)`: The patch's CPU mirror, the factor the shader multiplies the colour by.
 - **Camera & housekeeping**
   - `createCameraFollower()` — Camera that tracks a moving target.
   - `buildCameraFrustum(...)`, `isObjectInCameraFrustum(...)`, `isPointInCameraFrustum(...)`, `isSphereInCameraFrustum(...)`: Visibility tests (general-purpose; the anchors' view gate uses its own test, `isAnchorInView` in `ar/anchor-visibility`).
