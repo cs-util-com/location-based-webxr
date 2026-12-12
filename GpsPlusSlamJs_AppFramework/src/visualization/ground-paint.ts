@@ -288,8 +288,14 @@ export function installGroundPaint(
     throw new RangeError('ground paint is already installed on this material');
   }
   installed.add(material);
+  // three's default key (the prototype's) is the hook's text, read when the
+  // key is asked for, which after this install would be the paint's own
+  // hook: keep the earlier hook's text instead, taken now.
+  const earlierText = material.onBeforeCompile.toString();
   const previous = material.onBeforeCompile.bind(material);
-  const previousKey = material.customProgramCacheKey.bind(material);
+  const previousKey = Object.hasOwn(material, 'customProgramCacheKey')
+    ? material.customProgramCacheKey.bind(material)
+    : () => earlierText;
   material.onBeforeCompile = (shader, renderer) => {
     previous(shader, renderer);
     let vertex = shader.vertexShader;

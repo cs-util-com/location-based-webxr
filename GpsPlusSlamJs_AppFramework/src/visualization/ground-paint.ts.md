@@ -14,7 +14,11 @@ and switches it on.
   `MeshStandardMaterial` (and `MeshPhysicalMaterial`),
   `MeshLambertMaterial` or `MeshPhongMaterial`. Chains after the earlier
   `onBeforeCompile` and appends `|ground-paint` to the earlier program
-  cache key. RangeError for another material or a second install; an Error
+  cache key. A material without its own key uses three's default, the
+  hook's text read at key time, which after the install would be the
+  paint's own hook; the patch keeps the earlier hook's text, taken at
+  install, so grounds with and without an earlier hook never share a
+  program. RangeError for another material or a second install; an Error
   at compile when a three.js anchor is missing.
 - `createGroundPaintUniforms(settings?)` / `configureGroundPaint(uniforms,
 settings)`: the uniforms (`uPaint`, `uPaintOffset`, `uPaintAmplitude`,

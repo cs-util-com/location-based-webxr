@@ -81,6 +81,26 @@ describe('installGroundPaint', () => {
     expect(material.customProgramCacheKey()).toBe('earlier|ground-paint');
   });
 
+  // WHY THIS TEST MATTERS: three's default key is the TEXT of the material's
+  // hook, read when the key is asked for. Once the paint replaces the hook,
+  // that text is the paint's own, so a ground with an earlier slope hook and
+  // one without would share a key and three.js would reuse one program for
+  // both. The earlier hook's text must stay in the key.
+  it('keeps an earlier hook in the key when the material has the default key', () => {
+    const hooked = new THREE.MeshLambertMaterial();
+    hooked.onBeforeCompile = (shader) => {
+      shader.fragmentShader += '\n// slope hook';
+    };
+    const plain = new THREE.MeshLambertMaterial();
+    installGroundPaint(hooked, createGroundPaintUniforms());
+    installGroundPaint(plain, createGroundPaintUniforms());
+    expect(hooked.customProgramCacheKey()).not.toBe(
+      plain.customProgramCacheKey()
+    );
+    expect(hooked.customProgramCacheKey()).toContain('// slope hook');
+    expect(hooked.customProgramCacheKey().endsWith('|ground-paint')).toBe(true);
+  });
+
   // WHY THIS TEST MATTERS: the patch anchors on three.js's chunk includes;
   // a three.js update that renames one would leave the patch out silently.
   it("finds every anchor in three.js's lit shader sources", () => {
