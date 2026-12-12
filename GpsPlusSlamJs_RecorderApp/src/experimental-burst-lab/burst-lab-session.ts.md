@@ -110,7 +110,9 @@ small store; see
   pass-through spy on `buildBurstExportZip` shows that no PNG is encoded
   before the deferred callback runs, and a session whose end is still
   pending starts no merge until it resolves or its `'end'` event fires,
-  and then only one). It also captures, merges and exports 16 whole
+  and then only one). It runs the 1x method picked in the settings (both
+  methods in turn, so neither a dropped pick nor a hard-coded method
+  passes). It also captures, merges and exports 16 whole
   non-square frames end to end, drops the last burst when the new one
   keeps its first frame, keeps it saveable when the new one is refused at
   its first frame, refuses a burst of mixed frame sizes at the frame
