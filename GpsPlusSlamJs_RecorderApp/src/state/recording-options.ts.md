@@ -59,6 +59,7 @@ User-configurable recording options for controlling high-frequency data streams 
 | `DEFAULT_RECORDING_OPTIONS`      | Default values (all enabled)                                                                                                          |
 | `DEPTH_CONSTRAINTS`              | Min/max/step for depth options                                                                                                        |
 | `IMAGE_CONSTRAINTS`              | Min/max/step for image options                                                                                                        |
+| `SPLAT_CAPTURE_IMAGE_PRESET`     | The settings modal's "Capture for Gaussian splatting" image fields: `intervalMs` 250, `resolutionDivisor` 3, `quality` 0.7 (below)    |
 | `MOTION_FILTER_CONSTRAINTS`      | **Re-export** of the motion gate's own bounds (`ar/capture-motion-gate`)                                                              |
 | `QUALITY_FILTER_CONSTRAINTS`     | **Re-export** of the quality gate's own bounds (`ar/image-quality`)                                                                   |
 | `OCCUPANCY_CONSTRAINTS`          | Min/max/step for `cellSizeM` (metres) and `minConfidence` (count)                                                                     |
@@ -149,6 +150,14 @@ Earlier passes: intervalMs/gridSize/minConfidence were first re-tuned after user
 
 `images.intervalMs` min/step were lowered 1000/500 → **250/250** (2026-07-10) so splat-style object scans can reach 4 Hz - the capture pipeline self-limits via `captureInProgress` if a device cannot sustain that cadence.
 
+### Gaussian splatting capture preset
+
+- `SPLAT_CAPTURE_IMAGE_PRESET` is `{ intervalMs: 250, resolutionDivisor: 3, quality: 0.7 }`: images at four times the default rate (the slider's floor) at a third of the camera's width and height, at the default quality. The settings modal's "Capture for Gaussian splatting" button writes these three fields; its "Default image capture" button writes them back from `DEFAULT_RECORDING_OPTIONS.images`. `images.enabled`, `motionFilter` and `qualityFilter` are not part of it.
+- Each value is a slider stop inside `IMAGE_CONSTRAINTS`, and `validateImageOptions` returns it unchanged (pinned in `recording-options.test.ts`), so it is stored as any slider value is.
+- Cost: the recording grows with the rate; no recording at these settings is measured.
+- With `revisitCorrection.enabled` on, the extra images are recorded but not posted to the revisit worker: the library's client holds a capture that comes sooner than 0.9 times `minIngestIntervalMs` (1000) after the last one taken, so it still takes about one capture a second. Nothing in the revisit path changes.
+- The defaults are unchanged.
+
 ## Validation mechanism (schema-driven, 2026-07-18; primitive moved to the framework 2026-07-27)
 
 Every group validator is a thin wrapper over the framework's generic `validateOptionFields(options, defaults, specs)` (`gps-plus-slam-app-framework/utils/validate-option-fields`), driven by a per-field spec table (`kind: 'bool' | 'num' | 'enum' | 'custom'`). It replaced ~10 hand-rolled per-field validator bodies and lives in the framework so the framework's own option groups share it:
@@ -210,7 +219,7 @@ const defaults = resetRecordingOptions();
   - Validation: clamps out-of-range, handles invalid types
   - Persistence: load/save/reset with localStorage
   - Schema evolution: partial stored data merges with defaults (incl. pre-`visualization` blobs gaining the all-ON overlay group)
-  - Constraints: bounds are valid, defaults within bounds
+  - Constraints: bounds are valid, defaults within bounds, the splat capture preset is on the slider stops and survives validation
   - **Defaults are never handed out by reference**: `loadRecordingOptions` (nothing stored) and `resetRecordingOptions` return objects whose nested `images.motionFilter` / `images.qualityFilter` are independent of `DEFAULT_RECORDING_OPTIONS`, so the settings modal's in-place mutation cannot poison the module defaults for the session
   - `visualization`: all-ON defaults + boolean-or-default validation per overlay toggle
   - `qr`: OFF-by-default (opt-in), demo-cadence (125 ms) / 1024 px defaults, clamps + NaN→default for `intervalMs`/`captureSize`, schema-evolution merge of a pre-`qr` blob

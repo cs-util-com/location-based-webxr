@@ -30,6 +30,7 @@ import {
   loadRecordingOptions,
   DEFAULT_RECORDING_OPTIONS,
   COMPASS_DEBUG_CONSTRAINTS,
+  type RecordingOptions,
 } from '../state/recording-options';
 
 const { mockGetBuildInfo } = vi.hoisted(() => ({
@@ -131,6 +132,17 @@ describe('loadSettingsModalHtml (production HTML)', () => {
       ],
     ],
     ['the resolution divisor slider', ['id="images-resolution-divisor"']],
+    // The one-tap image capture preset for Gaussian splatting, its way back
+    // to the image defaults, and the hint that names its cost.
+    [
+      'the Gaussian splatting capture preset and its restore button',
+      [
+        'id="btn-images-splat-preset"',
+        'Capture for Gaussian splatting',
+        'id="btn-images-default-preset"',
+        'id="images-splat-preset-hint"',
+      ],
+    ],
     // occupancy.cellSizeM
     [
       'the occupancy voxel-size slider',
@@ -1630,6 +1642,109 @@ describe('settings-modal', () => {
         // is an independent user choice, preserving its default (now true).
         applyChromiumProjectionLayerWorkaround: true,
       });
+    });
+  });
+
+  // Why: the splat preset is a one-tap shortcut for three image sliders. It
+  // must set exactly those three fields (the capture gates and every other
+  // group stay as the user left them), show the new values on the sliders,
+  // and go through the normal Save path. The restore button must bring the
+  // same three fields back to the image defaults and touch nothing else.
+  describe('Gaussian splatting capture preset', () => {
+    // A stored blob with non-default image fields, so both buttons are seen
+    // changing values and the untouched fields are seen kept.
+    const STORED = {
+      images: {
+        enabled: true,
+        intervalMs: 2000,
+        quality: 0.9,
+        resolutionDivisor: 4,
+        motionFilter: { enabled: false },
+      },
+      depth: { enabled: false },
+    };
+
+    function openWithStoredOptions(): RecordingOptions {
+      localStorageMock.getItem.mockReturnValueOnce(JSON.stringify(STORED));
+      initSettingsModal();
+      showSettingsModal();
+      return structuredClone(getWorkingOptions()!);
+    }
+
+    it('sets interval 250 ms, a third of the camera size and quality 0.7, and nothing else', () => {
+      const before = openWithStoredOptions();
+
+      document.getElementById('btn-images-splat-preset')?.click();
+
+      expect(getWorkingOptions()).toEqual({
+        ...before,
+        images: {
+          ...before.images,
+          intervalMs: 250,
+          resolutionDivisor: 3,
+          quality: 0.7,
+        },
+      });
+    });
+
+    it('shows the preset on the image sliders and their labels', () => {
+      openWithStoredOptions();
+
+      document.getElementById('btn-images-splat-preset')?.click();
+
+      const value = (id: string): string =>
+        (document.getElementById(id) as HTMLInputElement).value;
+      expect(value('images-interval')).toBe('250');
+      expect(value('images-resolution-divisor')).toBe('3');
+      expect(value('images-quality')).toBe('0.7');
+      expect(
+        document.getElementById('images-interval-value')?.textContent
+      ).toBe('250 ms');
+      expect(
+        document.getElementById('images-resolution-divisor-value')?.textContent
+      ).toBe('÷3');
+    });
+
+    it('restores the image defaults (1000 ms, half size, quality 0.7) and nothing else', () => {
+      const before = openWithStoredOptions();
+
+      document.getElementById('btn-images-splat-preset')?.click();
+      document.getElementById('btn-images-default-preset')?.click();
+
+      expect(getWorkingOptions()).toEqual({
+        ...before,
+        images: {
+          ...before.images,
+          intervalMs: 1000,
+          resolutionDivisor: 2,
+          quality: 0.7,
+        },
+      });
+    });
+
+    it('names its cost in the hint next to the buttons', () => {
+      const hint = document
+        .getElementById('images-splat-preset-hint')
+        ?.textContent?.replace(/\s+/g, ' ');
+      expect(hint).toContain(
+        'images at about four times the rate of the default at a smaller size'
+      );
+      expect(hint).toContain('grows with the rate');
+    });
+
+    it('saves the preset through the normal validation unchanged', () => {
+      openWithStoredOptions();
+
+      document.getElementById('btn-images-splat-preset')?.click();
+      document.getElementById('btn-settings-save')?.click();
+
+      expect(loadRecordingOptions().images).toEqual(
+        expect.objectContaining({
+          intervalMs: 250,
+          resolutionDivisor: 3,
+          quality: 0.7,
+        })
+      );
     });
   });
 

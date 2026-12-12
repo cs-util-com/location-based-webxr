@@ -51,6 +51,9 @@ The per-control wiring is a data table, `OPTION_BINDINGS` — one entry per form
 | `images-quality-value`                | span     | Display for quality value                                                                                                                                                                        |
 | `images-resolution-divisor`           | range    | Resolution divisor slider (1=full … 8)                                                                                                                                                           |
 | `images-resolution-divisor-value`     | span     | Display: "1× (full)", "÷2 (half)", etc                                                                                                                                                           |
+| `btn-images-splat-preset`             | button   | "Capture for Gaussian splatting": sets `images.intervalMs` 250, `resolutionDivisor` 3, `quality` 0.7 (`SPLAT_CAPTURE_IMAGE_PRESET`)                                                              |
+| `btn-images-default-preset`           | button   | "Default image capture": sets the same three fields back to `DEFAULT_RECORDING_OPTIONS.images` (1000 ms, 2, 0.7)                                                                                 |
+| `images-splat-preset-hint`            | p        | One-line cost hint: images at about four times the rate of the default at a smaller size; the recording grows with the rate                                                                      |
 | `images-motion-filter`                | checkbox | Toggle the blurry-frame motion gate (default on; disabled when capture off)                                                                                                                      |
 | `images-quality-filter`               | checkbox | Toggle the blur/blackness image-content gate (default **on**; disabled when capture off)                                                                                                         |
 | `images-blur-metric`                  | select   | Quality gate: sharpness metric (`variance-of-laplacian` default / `high-frequency-energy-ratio` experimental); membership-validated against `BLUR_METRIC_IDS`; disabled when capture or gate off |
@@ -105,6 +108,10 @@ The per-control wiring is a data table, `OPTION_BINDINGS` — one entry per form
 - The `qr-*` controls write `workingOptions.qr.*` (the recorder's live QR detection). QR is **opt-in** - `qr-enabled` defaults OFF and the interval/capture sliders are disabled until it is checked (mirrors the depth/images gating). `qr-interval` is **ms** and `qr-capture-size` is **px** (both stored as-is, no unit conversion). Read once at the next Enter-AR. See [recording-options.ts.md](../state/recording-options.ts.md) and [qr/wire-qr-recording.ts.md](../qr/wire-qr-recording.ts.md).
 - The `viz-*` checkboxes write `workingOptions.visualization.*` (overlays all default ON). They gate **only** what is drawn live during recording - they never change capture, and replay is never gated. The recorder reads them once at the next Enter-AR (`handleEnterAR`), so toggling mid-session has no retroactive effect. Section heading **"Show during recording (3D debug overlays)"** with the note that they only change the live view. Exception: `viz-stats-overlay` (`visualization.statsOverlay`, default **OFF**) shows the Stats.js perf panels and **also applies to replay**; its help text notes the dom-overlay dependency (with `arCrashIsolation.enableDomOverlay` off it cannot composite in AR). See [recording-options.ts.md](../state/recording-options.ts.md).
 
+- The `btn-images-splat-preset` and `btn-images-default-preset` buttons (image section, below the resolution slider) write only `images.intervalMs`, `images.resolutionDivisor` and `images.quality` into the working copy and re-populate the form, like the minimal AR baseline preset; `images.enabled` and the capture gates stay as the user set them, and nothing is stored until Save, which validates as for a slider change. The preset values are `SPLAT_CAPTURE_IMAGE_PRESET` in [recording-options.ts](../state/recording-options.ts.md); the restore values are the image defaults.
+  - The hint `images-splat-preset-hint` gives the cost: images at about four times the default rate at a smaller size, with the recording growing with the rate. No recording at these settings is measured, so it gives no storage per minute.
+  - With "Correct drift on revisits" on, the extra images are recorded but not posted to the revisit worker: the library's client holds a capture that comes sooner than 0.9 times its `minIngestIntervalMs` (1000) after the last one taken, so the correction still takes about one capture a second. The preset changes nothing in the revisit path.
+
 - The `ar-space-correction-apply` checkbox (in the Relocalization section) binds `arSpaceCorrection.applyEnabled`; like the other capture toggles it takes effect at the next Enter AR or replay.
 - The `revisit-alignment-enabled` checkbox (same section, default **ON**) binds `revisitCorrection.alignment`: the GPS alignment on the revisit-corrected odometry, applied at the next recording. It switches the alignment only; the frame tiles follow revisit corrections either way (the registry reads `getRevisitCorrectionAt`, which ignores the switch).
 - The `revisit-correction-enabled` checkbox (same section, default **OFF**) binds `revisitCorrection.enabled`; read at the next Enter AR. Its help text points to the HUD menu's Copy revisit correction log entry ([hud-menu-items.ts.md](hud-menu-items.ts.md)); this module has no copy button.
@@ -128,12 +135,13 @@ document
 
 ## Tests
 
-- `settings-modal.test.ts` — 137 unit tests
+- `settings-modal.test.ts`: 133 unit tests
   - Binding-table completeness: every `OPTION_BINDINGS` id resolves to the right element kind (checkbox/range/select) in production HTML, and every slider has its `${id}-value` label — a typo'd table id fails here instead of shipping a dead control
   - Production HTML validation: modal and button markup from `index.html`
   - Modal visibility: show/hide behavior
   - Form population: checkboxes, sliders, selects (incl. legacy-field migrations)
   - Slider interactions: value updates + label formats on input, plus the touch-gesture trio (a vertical swipe over a slider changes nothing; a sideways drag and a short tap both do)
+  - Gaussian splatting capture preset: the button sets exactly the three image fields (the rest of the working copy unchanged), the sliders and labels show them ("250 ms", "÷3"), the restore button sets the image defaults back, the hint names the cost, and Save stores the preset unchanged through validation
   - Gating: parent-toggle → sub-control disabling, incl. the compass rules
   - Save/reset/close behavior and persistence round-trips
   - Build label population and graceful fallback when metadata is unavailable

@@ -1241,6 +1241,34 @@ No errors</pre>
                   class="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
               </div>
+              <!-- One-tap preset for Gaussian splatting: sets the interval, -->
+              <!-- quality and resolution sliders above; the second button   -->
+              <!-- sets the same three back to their defaults.               -->
+              <div class="space-y-1">
+                <div class="flex gap-2">
+                  <button
+                    id="btn-images-splat-preset"
+                    type="button"
+                    class="flex-1 px-3 py-2 text-sm bg-blue-700/70 hover:bg-blue-600 text-white rounded"
+                  >
+                    Capture for Gaussian splatting
+                  </button>
+                  <button
+                    id="btn-images-default-preset"
+                    type="button"
+                    class="flex-1 px-3 py-2 text-sm bg-gray-600 hover:bg-gray-500 text-white rounded"
+                  >
+                    Default image capture
+                  </button>
+                </div>
+                <p
+                  id="images-splat-preset-hint"
+                  class="text-[11px] text-gray-400"
+                >
+                  Takes images at about four times the rate of the default at a
+                  smaller size; the recording grows with the rate.
+                </p>
+              </div>
               <!-- Frame-tile DISPLAY resolution. Distinct from the capture    -->
               <!-- "Resolution" slider above: this only downscales the         -->
               <!-- in-AR/replay tile texture to save GPU memory; the saved     -->

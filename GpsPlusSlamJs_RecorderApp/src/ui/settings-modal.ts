@@ -14,8 +14,10 @@ import {
   loadRecordingOptions,
   saveRecordingOptions,
   resetRecordingOptions,
+  DEFAULT_RECORDING_OPTIONS,
   DEPTH_CONSTRAINTS,
   IMAGE_CONSTRAINTS,
+  SPLAT_CAPTURE_IMAGE_PRESET,
   MOTION_FILTER_CONSTRAINTS,
   QUALITY_FILTER_CONSTRAINTS,
   OCCUPANCY_CONSTRAINTS,
@@ -904,6 +906,16 @@ export function initSettingsModal(
     .getElementById('btn-ar-minimal-baseline')
     ?.addEventListener('click', applyMinimalArBaselinePreset);
   document
+    .getElementById('btn-images-splat-preset')
+    ?.addEventListener('click', () => {
+      applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET);
+    });
+  document
+    .getElementById('btn-images-default-preset')
+    ?.addEventListener('click', () => {
+      applyImageCapturePreset(DEFAULT_RECORDING_OPTIONS.images);
+    });
+  document
     .getElementById('btn-clear-refpoint-cache')
     ?.addEventListener('click', () => {
       void handleClearRefPointCache();
@@ -1040,6 +1052,29 @@ function applyMinimalArBaselinePreset(): void {
 
   populateForm(workingOptions);
   log.debug('Applied minimal AR baseline preset');
+}
+
+/**
+ * Write the capture interval, size and quality of an image preset into the
+ * working copy and show them on the sliders. Only these three fields: the
+ * capture gates and `images.enabled` stay as the user set them. Nothing is
+ * saved until Save, which validates as for any slider change.
+ */
+function applyImageCapturePreset(
+  preset: Pick<
+    RecordingOptions['images'],
+    'intervalMs' | 'resolutionDivisor' | 'quality'
+  >
+): void {
+  if (!workingOptions) {
+    return;
+  }
+
+  workingOptions.images.intervalMs = preset.intervalMs;
+  workingOptions.images.resolutionDivisor = preset.resolutionDivisor;
+  workingOptions.images.quality = preset.quality;
+
+  populateForm(workingOptions);
 }
 
 // --- Exported for testing ---
