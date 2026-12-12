@@ -83,6 +83,54 @@ describe('bilateralFilter', () => {
     expect(out.data[i + 2]! / out.data[i]!).toBeCloseTo(0.5, 4);
   });
 
+  // Why this test matters: the weights must come from the Rec. 601 luma,
+  // not from one channel. These two colours share their red but differ by
+  // about 140 grey levels of luma; a filter guided by red alone would
+  // average them across the boundary, which proportional channels cannot
+  // reveal.
+  it('weights by the luma, not by the first channel', () => {
+    const img = createFloatImage(16, 8, 3);
+    for (let p = 0; p < 16 * 8; p++) {
+      const right = p % 16 >= 8;
+      img.data.set(right ? [100, 200, 200] : [100, 0, 0], 3 * p);
+    }
+    const out = bilateralFilter(img, 1, 4);
+    const row = 4 * 16;
+    expect(out.data[3 * (row + 7) + 1]!).toBeLessThan(1);
+    expect(out.data[3 * (row + 8) + 1]!).toBeGreaterThan(199);
+  });
+
+  // Why this test matters: the window radius is max(1, ceil(2 sigma)); a
+  // pixel exactly that far from an impulse must see it and one a pixel
+  // further must not, so a changed radius (a slower filter or a narrower
+  // kernel than documented) fails here.
+  it('reaches exactly max(1, ceil(2 spatialSigma)) px', () => {
+    const n = 25;
+    const c = 12;
+    const img = createFloatImage(n, n, 1);
+    img.data.fill(100);
+    img.data[c * n + c] = 101;
+    for (const [sigma, r] of [
+      [0.3, 1],
+      [1, 2],
+      [2.5, 5],
+    ] as const) {
+      const out = bilateralFilter(img, sigma, 1e6);
+      expect(out.data[c * n + c + r]!).toBeGreaterThan(100);
+      expect(out.data[c * n + c + r + 1]!).toBe(100);
+    }
+  });
+
+  // Why this test matters: the cost grows with the square of the spatial
+  // sigma, so a large value (a typo, a slider) would freeze the page for
+  // minutes; above 8 px the filter must refuse instead.
+  it('refuses a spatial sigma above 8 px', () => {
+    const img = createFloatImage(4, 4, 1);
+    expect(() => bilateralFilter(img, 8, 4)).not.toThrow();
+    expect(() => bilateralFilter(img, 8.01, 4)).toThrow(RangeError);
+    expect(() => bilateralFilter(img, 1e6, 4)).toThrow(RangeError);
+  });
+
   // Why this test matters: the filter is a weighted mean, so a constant
   // image comes back unchanged (edges included) and the input is not
   // touched.
@@ -203,7 +251,8 @@ describe('denoiseSharpenSingle', () => {
   });
 
   // Why this test matters: bad input must fail loudly, not return a
-  // picture that passes for a result.
+  // picture that passes for a result; a spatial sigma above the filter's
+  // cap fails before any frame is scored.
   it('refuses no frames and options out of range', () => {
     const one = [discFrame(2, 26)];
     expect(() => denoiseSharpenSingle([])).toThrow(RangeError);
@@ -211,6 +260,9 @@ describe('denoiseSharpenSingle', () => {
       RangeError
     );
     expect(() => denoiseSharpenSingle(one, { spatialSigma: -1 })).toThrow(
+      RangeError
+    );
+    expect(() => denoiseSharpenSingle(one, { spatialSigma: 9 })).toThrow(
       RangeError
     );
     expect(() => denoiseSharpenSingle(one, { sharpenAmount: -1 })).toThrow(

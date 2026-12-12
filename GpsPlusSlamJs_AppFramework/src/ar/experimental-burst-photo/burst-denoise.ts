@@ -39,7 +39,14 @@ export const BILATERAL_RANGE_SIGMA = 1.5;
 /** Spatial sigma, px: the value the range sigma was measured with. */
 export const BILATERAL_SPATIAL_SIGMA = 1;
 
+/**
+ * Largest spatial sigma, px. The cost per pixel grows with its square
+ * (33 x 33 taps at 8), so a larger value would hold the page for minutes.
+ */
+const MAX_SPATIAL_SIGMA = 8;
+
 const positive = (v: number): boolean => Number.isFinite(v) && v > 0;
+const spatialOk = (v: number): boolean => positive(v) && v <= MAX_SPATIAL_SIGMA;
 
 /**
  * Bilateral filter: each pixel becomes the mean of its neighbours within
@@ -48,16 +55,16 @@ const positive = (v: number): boolean => Number.isFinite(v) && v > 0;
  * (`rangeSigma`, grey levels). The weights come from the luma, so every
  * channel of a neighbour gets the same weight and colours do not shift.
  * Neighbours outside the image are left out. Throws `RangeError` for a
- * sigma that is not finite and positive.
+ * sigma that is not finite and positive, or a spatial sigma above 8 px.
  */
 export function bilateralFilter(
   img: FloatImage,
   spatialSigma: number,
   rangeSigma: number
 ): FloatImage {
-  if (!positive(spatialSigma) || !positive(rangeSigma)) {
+  if (!spatialOk(spatialSigma) || !positive(rangeSigma)) {
     throw new RangeError(
-      `bilateralFilter: sigmas must be finite and positive, got spatial ${spatialSigma}, range ${rangeSigma}`
+      `bilateralFilter: sigmas must be finite and positive, spatial at most ${MAX_SPATIAL_SIGMA}, got spatial ${spatialSigma}, range ${rangeSigma}`
     );
   }
   const { width: w, height: h, channels: c } = img;
@@ -140,7 +147,7 @@ function accumulateWindow(win: BilateralWindow, x: number, y: number): number {
 }
 
 export interface DenoiseSingleOptions {
-  /** Spatial sigma, px (default `BILATERAL_SPATIAL_SIGMA`). */
+  /** Spatial sigma, px, at most 8 (default `BILATERAL_SPATIAL_SIGMA`). */
   readonly spatialSigma?: number;
   /** Range sigma, grey levels (default `BILATERAL_RANGE_SIGMA`). */
   readonly rangeSigma?: number;
@@ -191,8 +198,8 @@ export function denoiseSharpenSingle(
   };
   check(frames.length > 0, 'no frames');
   check(
-    positive(spatialSigma),
-    `spatialSigma must be positive, got ${spatialSigma}`
+    spatialOk(spatialSigma),
+    `spatialSigma must be positive and at most ${MAX_SPATIAL_SIGMA}, got ${spatialSigma}`
   );
   check(
     options.rangeSigma === undefined || positive(options.rangeSigma),
