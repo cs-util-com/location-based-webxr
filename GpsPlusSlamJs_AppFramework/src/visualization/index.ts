@@ -179,6 +179,22 @@ export {
 // here either: their consumers deep-import them, and the Tour Viewer imports
 // the shell DYNAMICALLY so its visitors never download Leaflet.
 
+// --- ground-paint (painted-ground shader patch and its CPU mirror) ---
+export {
+  type GroundPaintFrame,
+  type GroundPaintPlane,
+  type GroundPaintSettings,
+  type GroundPaintState,
+  type GroundPaintUniforms,
+  configureGroundPaint,
+  createGroundPaintPlane,
+  createGroundPaintUniforms,
+  GROUND_PAINT,
+  groundPaintFactor,
+  installGroundPaint,
+  PAINT_PERIOD_M,
+} from './ground-paint.js';
+
 // --- text-sprite ---
 export {
   type TextSprite,

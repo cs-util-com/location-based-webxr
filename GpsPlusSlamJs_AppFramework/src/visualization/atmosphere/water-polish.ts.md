@@ -96,7 +96,11 @@ float phase, inout vec2 slope)` with one statement
   light at all. The look-dev page has no ambient light, probe or hemisphere
   light and always has an environment, so neither shows there; wrapping
   `RE_IndirectDiffuse` waits for a caller that has such a light.
-- The noise is an integer-hash value noise (WebGL2 `uint`), no texture.
+- The noise is an integer-hash value noise (WebGL2 `uint`), no texture:
+  the shared chunk of [hash-noise.ts](../hash-noise.ts) under the prefix
+  `waterPolish`, so the painted ground and the water draw the same noise.
+  `water-polish.noise-text.test.ts` holds the chunk's text as it was before
+  it moved, so the move changed no pixel.
 - `fresnelDamp` changes little on calm water because α² = r⁴ is small: on
   P50 it is a few thousandths even over `lostVariance`'s roughness, so
   1/(1 + 6 α²) stays within a few per cent of 1 at the roughest pixel and
@@ -127,6 +131,9 @@ water.configurePolish({ varianceScale: 0.5 }); // no recompile
   and bounded by the waves' total; roughness never lowered and never above
   1; the damp never brightens; the gust gain averages 1; the second sample
   stays a unit direction on the dispersion curve.
+- `water-polish.noise-text.test.ts`: the noise chunk in the declarations
+  of `gusts` and `antiTiling` is the original text, exactly once, and
+  absent when neither is on.
 - `water-surface-material.test.ts`: the pins, the all-off equality, each
   switch on the real ShaderLib shader with its own program key.
 - GPU: `GpsPlusSlamJs_DesignSystem/3d/water-polish.smoke.spec.mjs` (removed; in git history)

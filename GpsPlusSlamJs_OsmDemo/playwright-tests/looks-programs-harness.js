@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Draws the colour-looks shader programs of `osm-h3/three` in a
+ * Draws the colour-looks shader programs of `osm-h3/three`, and the
+ * framework's painted-ground patch, in a
  * real WebGL 2 context, for `looks-programs.spec.js`. The unit tests check
  * the shader TEXT the patches write; only a GPU driver says whether that
  * text compiles and links, and what it draws. Each check renders the fixed
@@ -17,6 +18,11 @@ import {
   roadObjects,
   setTrimWeights,
 } from "osm-h3/three";
+import {
+  createGroundPaintUniforms,
+  groundPaintFactor,
+  installGroundPaint,
+} from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
 import { withTwoMapShadow } from "gps-plus-slam-app-framework/visualization/two-map-shadow";
 import { createTwoMapSunShadow } from "gps-plus-slam-app-framework/visualization/two-map-sun-shadow";
@@ -449,4 +455,138 @@ export function twoMapShadowCheck(options = {}) {
   shadow.dispose();
   renderer.dispose();
   return { errors, looks };
+}
+
+/** The painted ground's settings in the check: strong, so every step shows. */
+const PAINT = { amplitude: 0.4, largeCellM: 32 };
+
+/**
+ * The plane offset of the check: the plane's x runs from 8138 to 8202 m,
+ * across the period's wrap at 8192 m (scene x = 22).
+ */
+const PAINT_OFFSET = /** @type {const} */ ([8170, 100]);
+
+/**
+ * A 64 m ground plane under an even ambient light, seen from straight
+ * above at 1 m a pixel, with the paint installed when `uniforms` is given.
+ * `tilt` turns the plane about z, so its normal leans toward +x.
+ *
+ * @param {import("gps-plus-slam-app-framework/visualization/ground-paint").GroundPaintUniforms | undefined} uniforms
+ * @param {number} tilt
+ */
+function paintScene(uniforms, tilt) {
+  const scene = new THREE.Scene();
+  // Base level near 150 of 255 (Lambert divides the irradiance by pi), so
+  // the factor's range 0.6 to 1.5 stays inside the 8-bit output.
+  scene.add(new THREE.AmbientLight(0xffffff, Math.PI * 1.2));
+  const material = new THREE.MeshLambertMaterial({
+    color: new THREE.Color(0.5, 0.5, 0.5),
+  });
+  if (uniforms !== undefined) installGroundPaint(material, uniforms);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2),
+    material,
+  );
+  mesh.rotation.z = tilt;
+  scene.add(mesh);
+  return scene;
+}
+
+/**
+ * The painted ground against its CPU mirror: per pixel, the painted red
+ * over the unpainted red, against `groundPaintFactor` at the pixel centre
+ * (footprint 1 m), across the period's wrap; then the sun term on a plane
+ * tilted 30 degrees toward a sun 30 degrees high, and on a flat plane.
+ *
+ * @returns {{ errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, tilted: { got: number, want: number }, flat: number }}
+ */
+export function groundPaintCheck() {
+  const { renderer, errors } = checkedRenderer();
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const half = SIZE / 2;
+  const camera = new THREE.OrthographicCamera(
+    -half,
+    half,
+    half,
+    -half,
+    0.1,
+    100,
+  );
+  camera.position.set(0, 10, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  const mottle = createGroundPaintUniforms({ on: true, ...PAINT });
+  mottle.uPaintOffset.value.set(PAINT_OFFSET[0], PAINT_OFFSET[1]);
+  const plain = draw(renderer, paintScene(undefined, 0), camera);
+  const painted = draw(renderer, paintScene(mottle, 0), camera);
+  let baseMin = 255;
+  let baseMax = 0;
+  let worstMottle = 0;
+  let low = Infinity;
+  let high = -Infinity;
+  for (let j = 0; j < SIZE; j++) {
+    for (let i = 0; i < SIZE; i++) {
+      const k = (j * SIZE + i) * 4;
+      const base = plain[k] ?? 0;
+      baseMin = Math.min(baseMin, base);
+      baseMax = Math.max(baseMax, base);
+      // Pixel (i, j), bottom row first: x = east, z = +half at the bottom.
+      const want = groundPaintFactor(
+        -half + 0.5 + i,
+        half - 0.5 - j,
+        1,
+        [0, 1, 0],
+        [0, 1, 0],
+        { ...PAINT, offset: PAINT_OFFSET },
+      );
+      low = Math.min(low, want);
+      high = Math.max(high, want);
+      const got = (painted[k] ?? 0) / Math.max(1, base);
+      worstMottle = Math.max(worstMottle, Math.abs(got - want));
+    }
+  }
+  // The sun term alone: no mottle, full weight, sun 30 degrees high in +x.
+  const elevation = Math.PI / 6;
+  const sunDir = /** @type {const} */ ([
+    Math.cos(elevation),
+    Math.sin(elevation),
+    0,
+  ]);
+  const sun = createGroundPaintUniforms({
+    on: true,
+    amplitude: 0,
+    sunWeight: 1,
+  });
+  sun.uPaintSunDir.value.set(...sunDir);
+  const centre = (half * SIZE + half) * 4;
+  const ratioAt = (/** @type {number} */ tilt) => {
+    const a = draw(renderer, paintScene(undefined, tilt), camera)[centre] ?? 0;
+    const b = draw(renderer, paintScene(sun, tilt), camera)[centre] ?? 0;
+    return b / Math.max(1, a);
+  };
+  const tilt = -Math.PI / 6;
+  const tilted = {
+    got: ratioAt(tilt),
+    want: groundPaintFactor(
+      0,
+      0,
+      0,
+      [Math.sin(-tilt), Math.cos(tilt), 0],
+      sunDir,
+      { amplitude: 0, sunWeight: 1 },
+    ),
+  };
+  // The uniforms are shared by both planes' materials; the paint is
+  // installed once per material.
+  const flat = ratioAt(0);
+  renderer.dispose();
+  return {
+    errors,
+    baseMin,
+    baseMax,
+    worstMottle,
+    mirrorSpread: high - low,
+    tilted,
+    flat,
+  };
 }
