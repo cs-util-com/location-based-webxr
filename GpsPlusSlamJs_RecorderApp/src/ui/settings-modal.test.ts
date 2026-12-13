@@ -1722,6 +1722,44 @@ describe('settings-modal', () => {
       });
     });
 
+    // Why: with image capture off, the preset would change greyed-out
+    // sliders and the user would record no images at all. Both buttons
+    // follow the image switch, like the sliders they write.
+    it('greys out both buttons while image capture is off', () => {
+      openWithStoredOptions();
+      const imagesEnabled = document.getElementById(
+        'images-enabled'
+      ) as HTMLInputElement;
+      const buttons = [
+        'btn-images-splat-preset',
+        'btn-images-default-preset',
+      ].map((id) => document.getElementById(id) as HTMLButtonElement);
+
+      imagesEnabled.checked = false;
+      imagesEnabled.dispatchEvent(new Event('change'));
+      expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
+
+      imagesEnabled.checked = true;
+      imagesEnabled.dispatchEvent(new Event('change'));
+      expect(buttons.map((b) => b.disabled)).toEqual([false, false]);
+    });
+
+    it('opens with both buttons greyed out when image capture is stored off', () => {
+      localStorageMock.getItem.mockReturnValueOnce(
+        JSON.stringify({ images: { enabled: false } })
+      );
+      initSettingsModal();
+      showSettingsModal();
+
+      expect(
+        (
+          document.getElementById(
+            'btn-images-splat-preset'
+          ) as HTMLButtonElement
+        ).disabled
+      ).toBe(true);
+    });
+
     it('names its cost in the hint next to the buttons', () => {
       const hint = document
         .getElementById('images-splat-preset-hint')

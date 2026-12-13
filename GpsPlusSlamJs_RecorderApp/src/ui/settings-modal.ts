@@ -841,11 +841,33 @@ function populateForm(options: RecordingOptions): void {
   refreshControlStates();
 }
 
-/** Re-evaluate every `enabledWhen` rule against the current DOM state. */
+/**
+ * Action buttons that follow a parent toggle like the sliders they write. The
+ * image presets set three image sliders; with capture off they would change
+ * greyed-out values and the recording would hold no images.
+ */
+const GATED_ACTION_BUTTONS: readonly {
+  id: string;
+  enabledWhen: OptionPredicate;
+}[] = [
+  { id: 'btn-images-splat-preset', enabledWhen: imagesOn },
+  { id: 'btn-images-default-preset', enabledWhen: imagesOn },
+];
+
+/**
+ * Re-evaluate every `enabledWhen` rule (bound controls and gated action
+ * buttons) against the current DOM state.
+ */
 function refreshControlStates(): void {
   for (const { binding, input } of boundControls) {
     if (binding.enabledWhen) {
       input.disabled = !binding.enabledWhen();
+    }
+  }
+  for (const { id, enabledWhen } of GATED_ACTION_BUTTONS) {
+    const button = document.getElementById(id);
+    if (button instanceof HTMLButtonElement) {
+      button.disabled = !enabledWhen();
     }
   }
 }
