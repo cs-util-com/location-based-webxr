@@ -94,7 +94,8 @@ describe('the mottle', () => {
         fc.double({ min: 0, max: 50, noNaN: true }),
         fc.double({ min: 0, max: 0.5, noNaN: true }),
         fc.integer({ min: 1, max: 3 }),
-        fc.integer({ min: 3, max: 13 }),
+        // Cells 8 m to a quarter of the period, the allowed range.
+        fc.integer({ min: 3, max: 11 }),
         (x, z, footprint, amplitude, octaves, log2Cell) => {
           const f = groundPaintFactor(x, z, footprint, UP, UP, {
             amplitude,
@@ -231,9 +232,40 @@ describe('the noise plane', () => {
   });
 
   // WHY THIS TEST MATTERS: the offset jumps by a whole period when the
-  // origin crosses a multiple of it; only a pattern periodic in exactly
-  // that period hides the jump.
-  it('has no seam at the period wrap', () => {
+  // origin crosses a multiple of it. Only a pattern periodic in exactly
+  // that period, at every allowed large cell and octave count, draws the
+  // same ground before and after the jump; a period off by any factor
+  // would move the whole pattern at that moment.
+  it('draws the same ground at an offset and at that offset less a period', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -5000, max: 5000, noNaN: true }),
+        fc.double({ min: -5000, max: 5000, noNaN: true }),
+        uniform(0, PAINT_PERIOD_M),
+        uniform(0, PAINT_PERIOD_M),
+        fc.integer({ min: 3, max: 11 }),
+        fc.integer({ min: 1, max: 3 }),
+        fc.boolean(),
+        (x, z, east, north, log2Cell, octaves, alongEast) => {
+          const settings = { largeCellM: 2 ** log2Cell, octaves };
+          const at = (offset: readonly [number, number]) =>
+            groundPaintFactor(x, z, 0, UP, UP, { ...settings, offset });
+          const wrapped = alongEast
+            ? ([east - PAINT_PERIOD_M, north] as const)
+            : ([east, north - PAINT_PERIOD_M] as const);
+          // Close, not equal: x + offset rounds differently for the two
+          // offsets, by far less than a nanometre.
+          expect(at(wrapped)).toBeCloseTo(at([east, north]), 9);
+        }
+      )
+    );
+  });
+
+  // WHY THIS TEST MATTERS: the noise wraps its cell indices at the period,
+  // so the corners on either side of a multiple of the period come from
+  // opposite ends of the lattice. A wrong wrap (a corner taken from the
+  // wrong end) would show as a step there even with a fixed offset.
+  it('the periodic twin is continuous at its index wrap', () => {
     const step = 0.01;
     fc.assert(
       fc.property(
@@ -291,6 +323,9 @@ describe('the sun term', () => {
     );
   });
 
+  // WHY THIS TEST MATTERS: the sun term ships at weight 0; at that weight
+  // a tilted normal and any sun must give exactly the flat-ground factor, or
+  // turning the paint on would already change the relief.
   it('changes nothing anywhere at weight 0', () => {
     fc.assert(
       fc.property(

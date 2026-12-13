@@ -4,11 +4,13 @@
  * toward the sun, plus the CPU mirror that specifies what it draws.
  *
  * WHY A PATCH AND NOT A MATERIAL. The ground already carries other hooks (a
- * height displacement, a slope treatment). The patch chains onto them:
- * the earlier `onBeforeCompile` runs first, then the paint inserts its code
- * at three.js chunk anchors, and the program cache key keeps the earlier
- * key with `|ground-paint` added. A missing anchor throws at compile, so a
- * three.js update that renames a chunk cannot drop the paint silently.
+ * height displacement, a slope treatment). The patch chains onto them with
+ * the shared chainShaderPatch: the earlier `onBeforeCompile` runs first,
+ * then the paint inserts its code at three.js chunk anchors, and the
+ * program cache key keeps the earlier key with `|ground-paint` added. A
+ * missing anchor throws at compile, so a three.js update that renames a
+ * chunk cannot drop the paint silently. Install the paint after every hook
+ * that sets no cache key (see {@link installGroundPaint}).
  *
  * THE MOTTLE. Up to three octaves of the shared periodic hash noise
  * (hash-noise.ts), cells of `largeCellM` (128 m by default), 4 m and
@@ -35,7 +37,12 @@
  */
 import * as THREE from 'three';
 
+import {
+  chainShaderPatch,
+  insertAfterAnchor,
+} from '../utils/chain-shader-patch.js';
 import { glslFloat } from '../utils/glsl-float.js';
+import { positiveMod } from '../utils/positive-mod.js';
 import { smoothstep } from '../utils/smoothstep.js';
 import {
   hashNoiseFadeGlsl,
@@ -50,6 +57,13 @@ import {
  * exact and every allowed large cell divides it.
  */
 export const PAINT_PERIOD_M = 8192;
+
+/**
+ * The largest allowed large cell: a quarter of the period, so the period
+ * holds at least four large cells and the pattern does not visibly repeat
+ * across the plane.
+ */
+const MAX_LARGE_CELL_M = PAINT_PERIOD_M / 4;
 
 /** The painted ground's constants and defaults. */
 export const GROUND_PAINT = {
@@ -81,7 +95,7 @@ export type GroundPaintSettings = {
   amplitude?: number;
   /** Octaves in use, an integer 1 to 3. */
   octaves?: number;
-  /** The largest cell, a power of two in [8, 8192] metres. */
+  /** The largest cell, a power of two in [8, 2048] metres. */
   largeCellM?: number;
   /** Weight of the sun term in [0, 1]. */
   sunWeight?: number;
@@ -117,12 +131,12 @@ const SETTING_RULES: Record<
     ok: (v) =>
       typeof v === 'number' &&
       v >= 8 &&
-      v <= PAINT_PERIOD_M &&
+      v <= MAX_LARGE_CELL_M &&
       // Exactly a power of two: an integer with one bit set (a rounded
       // log2 lets a value an ulp off through).
       Number.isInteger(v) &&
       (v & (v - 1)) === 0,
-    range: `a power of two in [8, ${PAINT_PERIOD_M}]`,
+    range: `a power of two in [8, ${MAX_LARGE_CELL_M}]`,
   },
   sunWeight: {
     ok: (v) => typeof v === 'number' && v >= 0 && v <= 1,
@@ -250,21 +264,6 @@ const FRAGMENT_COLOR = `
   }
 }`;
 
-/** `source` with `code` after `anchor`; throws when the anchor is missing. */
-function insertAfter(
-  source: string,
-  anchor: string,
-  code: string,
-  stage: string
-): string {
-  if (!source.includes(anchor)) {
-    throw new Error(
-      `ground paint: the ${stage} shader has no "${anchor}" to patch after`
-    );
-  }
-  return source.replace(anchor, `${anchor}${code}`);
-}
-
 const installed = new WeakSet<THREE.Material>();
 
 /**
@@ -273,6 +272,11 @@ const installed = new WeakSet<THREE.Material>();
  * cache key. The uniform objects are shared with the program. RangeError
  * for another material kind or a second install; at compile, an Error when
  * a three.js anchor is missing.
+ *
+ * INSTALL ORDER. Install the paint after every hook that sets no program
+ * cache key (a height displacement, a slope treatment). A keyless hook
+ * chained on after the paint never reaches the key, so two materials that
+ * differ only in that hook would share one program.
  */
 export function installGroundPaint(
   material: THREE.Material,
@@ -291,54 +295,48 @@ export function installGroundPaint(
     throw new RangeError('ground paint is already installed on this material');
   }
   installed.add(material);
-  // three's default key (the prototype's) is the hook's text, read when the
-  // key is asked for, which after this install would be the paint's own
-  // hook: keep the earlier hook's text instead, taken now.
-  const earlierText = material.onBeforeCompile.toString();
-  const previous = material.onBeforeCompile.bind(material);
-  const previousKey = Object.hasOwn(material, 'customProgramCacheKey')
-    ? material.customProgramCacheKey.bind(material)
-    : () => earlierText;
-  material.onBeforeCompile = (shader, renderer) => {
-    previous(shader, renderer);
-    let vertex = shader.vertexShader;
-    vertex = insertAfter(
-      vertex,
-      '#include <common>',
-      VERTEX_DECLARATIONS,
-      'vertex'
-    );
-    vertex = insertAfter(
-      vertex,
-      '#include <defaultnormal_vertex>',
-      VERTEX_NORMAL,
-      'vertex'
-    );
-    vertex = insertAfter(
-      vertex,
-      '#include <project_vertex>',
-      VERTEX_POSITION,
-      'vertex'
-    );
-    let fragment = shader.fragmentShader;
-    fragment = insertAfter(
-      fragment,
-      '#include <common>',
-      FRAGMENT_DECLARATIONS,
-      'fragment'
-    );
-    fragment = insertAfter(
-      fragment,
-      '#include <color_fragment>',
-      FRAGMENT_COLOR,
-      'fragment'
-    );
-    shader.vertexShader = vertex;
-    shader.fragmentShader = fragment;
-    Object.assign(shader.uniforms, uniforms);
-  };
-  material.customProgramCacheKey = () => `${previousKey()}|ground-paint`;
-  material.needsUpdate = true;
+  chainShaderPatch(
+    material,
+    (shader) => {
+      const at = (stage: string) => `ground paint: the ${stage} shader`;
+      let vertex = shader.vertexShader;
+      vertex = insertAfterAnchor(
+        vertex,
+        '#include <common>',
+        VERTEX_DECLARATIONS,
+        at('vertex')
+      );
+      vertex = insertAfterAnchor(
+        vertex,
+        '#include <defaultnormal_vertex>',
+        VERTEX_NORMAL,
+        at('vertex')
+      );
+      vertex = insertAfterAnchor(
+        vertex,
+        '#include <project_vertex>',
+        VERTEX_POSITION,
+        at('vertex')
+      );
+      let fragment = shader.fragmentShader;
+      fragment = insertAfterAnchor(
+        fragment,
+        '#include <common>',
+        FRAGMENT_DECLARATIONS,
+        at('fragment')
+      );
+      fragment = insertAfterAnchor(
+        fragment,
+        '#include <color_fragment>',
+        FRAGMENT_COLOR,
+        at('fragment')
+      );
+      shader.vertexShader = vertex;
+      shader.fragmentShader = fragment;
+      Object.assign(shader.uniforms, uniforms);
+    },
+    'ground-paint'
+  );
 }
 
 /** A local frame: positions in metres east (x) and north (y) of its origin. */
@@ -356,10 +354,6 @@ export type GroundPaintPlane = {
    */
   offsetFor(origin: { lat: number; lng: number }): readonly [number, number];
 };
-
-/** `v` reduced into [0, PAINT_PERIOD_M). */
-const wrapPeriod = (v: number) =>
-  ((v % PAINT_PERIOD_M) + PAINT_PERIOD_M) % PAINT_PERIOD_M;
 
 /**
  * The session's noise plane. `firstFrame` is the local frame of the
@@ -385,7 +379,10 @@ export function createGroundPaintPlane(
           `the first frame placed the origin at a non-finite position ${x}, ${y}`
         );
       }
-      return [wrapPeriod(x), wrapPeriod(y)] as const;
+      return [
+        positiveMod(x, PAINT_PERIOD_M),
+        positiveMod(y, PAINT_PERIOD_M),
+      ] as const;
     },
   };
 }

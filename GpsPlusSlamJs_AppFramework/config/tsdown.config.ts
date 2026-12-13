@@ -625,8 +625,8 @@ const entryFiles = [
   'src/visualization/gps-anchor.ts',
   'src/visualization/gps-compass-cubes.ts',
   'src/visualization/gps-event-markers.ts',
-  // The painted-ground patch, deep-imported by OsmDemo's ground and its
-  // WebGL harness via the `./visualization/*` wildcard.
+  // The painted-ground patch, deep-imported by OsmDemo's WebGL harness via
+  // the `./visualization/*` wildcard.
   'src/visualization/ground-paint.ts',
   'src/visualization/occlusion-mesh.ts',
   // Instanced debug-cube visualizer of the occupancy grid - promoted from the

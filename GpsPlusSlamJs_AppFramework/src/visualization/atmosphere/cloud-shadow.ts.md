@@ -29,7 +29,8 @@ shadows drift with the clouds and fall where the sky draws them.
 - `setEnabled(on)` and `enabled`: a uniform, no recompile.
 - `apply(material)`: patches one lit material (Lambert, Phong, Standard,
   Physical, Toon), chaining its `onBeforeCompile` and adding `|cloud-shadow`
-  to its program key. Idempotent (ownership in a WeakMap). `TypeError` for
+  to its program key through the shared `chainShaderPatch`
+  (`../../utils/chain-shader-patch.ts`). Idempotent (ownership in a WeakMap). `TypeError` for
   a material without three's light loop; `Error` for one another
   `CloudShadow` owns; `CloudShadowAnchorError` at compile time when three's
   `#include <lights_pars_begin>` or the fragment's main is gone. The main

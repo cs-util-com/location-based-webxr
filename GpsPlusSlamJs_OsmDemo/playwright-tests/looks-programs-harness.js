@@ -493,12 +493,50 @@ function paintScene(uniforms, tilt) {
 }
 
 /**
+ * One painted draw against the mirror: per pixel, the painted red over the
+ * unpainted red `plain`, against `groundPaintFactor` at the pixel centre
+ * (footprint 1 m). Returns the worst difference and the mirror's spread.
+ *
+ * @param {Uint8Array} plain
+ * @param {Uint8Array} painted
+ * @param {import("gps-plus-slam-app-framework/visualization/ground-paint").GroundPaintSettings} settings
+ */
+function mottleAgainstMirror(plain, painted, settings) {
+  const half = SIZE / 2;
+  let worstMottle = 0;
+  let low = Infinity;
+  let high = -Infinity;
+  for (let j = 0; j < SIZE; j++) {
+    for (let i = 0; i < SIZE; i++) {
+      const k = (j * SIZE + i) * 4;
+      const base = plain[k] ?? 0;
+      // Pixel (i, j), bottom row first: x = east, z = +half at the bottom.
+      const want = groundPaintFactor(
+        -half + 0.5 + i,
+        half - 0.5 - j,
+        1,
+        [0, 1, 0],
+        [0, 1, 0],
+        { ...settings, offset: PAINT_OFFSET },
+      );
+      low = Math.min(low, want);
+      high = Math.max(high, want);
+      const got = (painted[k] ?? 0) / Math.max(1, base);
+      worstMottle = Math.max(worstMottle, Math.abs(got - want));
+    }
+  }
+  return { worstMottle, mirrorSpread: high - low };
+}
+
+/**
  * The painted ground against its CPU mirror: per pixel, the painted red
  * over the unpainted red, against `groundPaintFactor` at the pixel centre
- * (footprint 1 m), across the period's wrap; then the sun term on a plane
- * tilted 30 degrees toward a sun 30 degrees high, and on a flat plane.
+ * (footprint 1 m), across the period's wrap, at three octaves and at two;
+ * the paint switched off against the plain material; then the sun term on
+ * a plane tilted 30 degrees toward a sun 30 degrees high, and on a flat
+ * plane.
  *
- * @returns {{ errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, tilted: { got: number, want: number }, flat: number }}
+ * @returns {{ errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, twoOctaves: { worstMottle: number, mirrorSpread: number }, offDifference: number, tilted: { got: number, want: number }, flat: number }}
  */
 export function groundPaintCheck() {
   const { renderer, errors } = checkedRenderer();
@@ -521,30 +559,29 @@ export function groundPaintCheck() {
   const painted = draw(renderer, paintScene(mottle, 0), camera);
   let baseMin = 255;
   let baseMax = 0;
-  let worstMottle = 0;
-  let low = Infinity;
-  let high = -Infinity;
-  for (let j = 0; j < SIZE; j++) {
-    for (let i = 0; i < SIZE; i++) {
-      const k = (j * SIZE + i) * 4;
-      const base = plain[k] ?? 0;
-      baseMin = Math.min(baseMin, base);
-      baseMax = Math.max(baseMax, base);
-      // Pixel (i, j), bottom row first: x = east, z = +half at the bottom.
-      const want = groundPaintFactor(
-        -half + 0.5 + i,
-        half - 0.5 - j,
-        1,
-        [0, 1, 0],
-        [0, 1, 0],
-        { ...PAINT, offset: PAINT_OFFSET },
-      );
-      low = Math.min(low, want);
-      high = Math.max(high, want);
-      const got = (painted[k] ?? 0) / Math.max(1, base);
-      worstMottle = Math.max(worstMottle, Math.abs(got - want));
-    }
+  for (let k = 0; k < plain.length; k += 4) {
+    baseMin = Math.min(baseMin, plain[k] ?? 0);
+    baseMax = Math.max(baseMax, plain[k] ?? 0);
   }
+  const threeOctaves = mottleAgainstMirror(plain, painted, PAINT);
+  // Two octaves: the shader's loop stops early and renormalises the
+  // weights over the two in use.
+  const twoSettings = { ...PAINT, octaves: 2 };
+  const two = createGroundPaintUniforms({ on: true, ...twoSettings });
+  two.uPaintOffset.value.set(PAINT_OFFSET[0], PAINT_OFFSET[1]);
+  const twoOctaves = mottleAgainstMirror(
+    plain,
+    draw(renderer, paintScene(two, 0), camera),
+    twoSettings,
+  );
+  // Switched off: the same settings, `on: false`, must draw the plain
+  // material exactly.
+  const off = createGroundPaintUniforms({ on: false, ...PAINT });
+  off.uPaintOffset.value.set(PAINT_OFFSET[0], PAINT_OFFSET[1]);
+  const offDifference = maxDifference(
+    plain,
+    draw(renderer, paintScene(off, 0), camera),
+  );
   // The sun term alone: no mottle, full weight, sun 30 degrees high in +x.
   const elevation = Math.PI / 6;
   const sunDir = /** @type {const} */ ([
@@ -584,8 +621,10 @@ export function groundPaintCheck() {
     errors,
     baseMin,
     baseMax,
-    worstMottle,
-    mirrorSpread: high - low,
+    worstMottle: threeOctaves.worstMottle,
+    mirrorSpread: threeOctaves.mirrorSpread,
+    twoOctaves,
+    offDifference,
     tilted,
     flat,
   };

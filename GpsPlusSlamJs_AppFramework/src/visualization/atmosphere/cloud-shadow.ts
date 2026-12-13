@@ -55,6 +55,10 @@ import {
 } from './cloud-coverage.js';
 import { CLOUD_COLUMN_GLSL } from './cloud-column.js';
 import { glslFloat } from '../../utils/glsl-float.js';
+import {
+  chainShaderPatch,
+  type ShaderPatch,
+} from '../../utils/chain-shader-patch.js';
 
 /** Thrown when three's shader no longer contains the chunk the patch hooks. */
 export class CloudShadowAnchorError extends Error {
@@ -386,24 +390,10 @@ export class CloudShadow {
         `cloud shadow: "${material.name || material.type}" has no light loop (a Lambert, Phong, Standard, Physical or Toon material is needed)`
       );
     }
-    const previousHook = material.onBeforeCompile.bind(material);
-    // An own key describes what was there; three's default (on the
-    // prototype) returns the hook's source, which after this patch would be
-    // this wrapper's for every material.
-    const previousKey: () => string = Object.hasOwn(
-      material,
-      'customProgramCacheKey'
-    )
-      ? material.customProgramCacheKey.bind(material)
-      : (() => {
-          const source = material.onBeforeCompile.toString();
-          return () => source;
-        })();
     const uniforms = this.uniforms;
     const { fragment, suffix } = this.patchText();
     this.patched += 1;
-    material.onBeforeCompile = function (shader, renderer) {
-      previousHook(shader, renderer);
+    const patch: ShaderPatch = (shader) => {
       if (shader.fragmentShader.includes(MARKER)) return;
       if (!shader.fragmentShader.includes(LIT)) {
         throw new CloudShadowAnchorError(LIT);
@@ -417,10 +407,10 @@ export class CloudShadow {
       );
       Object.assign(shader.uniforms, uniforms);
     };
-    material.customProgramCacheKey = () =>
-      `${previousKey()}|cloud-shadow${suffix}`;
+    // The shared chaining keeps the earlier key, or the earlier hook's text
+    // when the material has no key of its own.
+    chainShaderPatch(material, patch, `cloud-shadow${suffix}`);
     OWNER.set(material, this);
-    material.needsUpdate = true;
   }
 
   /**

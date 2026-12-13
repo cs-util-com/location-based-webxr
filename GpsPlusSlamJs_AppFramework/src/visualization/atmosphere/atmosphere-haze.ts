@@ -48,6 +48,10 @@ import {
   type Rgb,
 } from './atmosphere-model.js';
 import { smoothstep } from '../../utils/smoothstep.js';
+import {
+  chainShaderPatch,
+  type ShaderPatch,
+} from '../../utils/chain-shader-patch.js';
 import { checkedVeilStrength } from './horizon-veil.js';
 
 /** Thrown when three's shader no longer contains a chunk the patch hooks. */
@@ -513,27 +517,8 @@ export class AtmosphereHaze {
       );
     }
     if (patch !== undefined && material.onBeforeCompile === patch.hook) return;
-    const previousHook = material.onBeforeCompile.bind(material);
-    // A custom key is an OWN property (three's default lives on the
-    // prototype and returns onBeforeCompile's source, which after this patch
-    // would be the haze wrapper's for every material). Capture the identity
-    // of what was there BEFORE the patch. On a heal, the haze's own key is
-    // still installed and describes the OLD hook, so it is not a prefix.
-    const ownKey =
-      Object.hasOwn(material, 'customProgramCacheKey') &&
-      material.customProgramCacheKey !== patch?.key;
-    const previousKey: () => string = ownKey
-      ? material.customProgramCacheKey.bind(material)
-      : (() => {
-          const source = material.onBeforeCompile.toString();
-          return () => source;
-        })();
     const uniforms = this.uniforms;
-    const hook: THREE.Material['onBeforeCompile'] = function (
-      shader,
-      renderer
-    ) {
-      previousHook(shader, renderer);
+    const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
       // uniforms twice, a compile error three only logs (M3 review,
@@ -566,11 +551,15 @@ export class AtmosphereHaze {
       );
       Object.assign(shader.uniforms, uniforms);
     };
-    const key = () => `${previousKey()}|atmosphere-haze`;
-    material.onBeforeCompile = hook;
-    material.customProgramCacheKey = key;
+    // On a heal, the haze's own key is still installed and describes the
+    // OLD hook, so it is not a prefix: it is passed as the stale key.
+    const { hook, key } = chainShaderPatch(
+      material,
+      hazePatch,
+      'atmosphere-haze',
+      { staleKey: patch?.key }
+    );
     OWNER.set(material, { haze: this, hook, key });
-    material.needsUpdate = true;
   }
 
   /** True when `material` carries this haze's patch, unreplaced. */

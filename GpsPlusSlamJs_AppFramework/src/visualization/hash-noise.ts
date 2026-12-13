@@ -1,6 +1,6 @@
 /**
- * The framework's integer-hash value noise: a GLSL chunk with no texture, its
- * CPU twin, a periodic form, and the per-octave anti-aliasing fade.
+ * The framework's integer-hash value noise: a GLSL chunk with no texture,
+ * the CPU twin of its hash and of its periodic form, and the per-octave anti-aliasing fade.
  *
  * WHY ONE MODULE. Every shader that needs a cheap, texture-free noise (the
  * water polish's gusts and anti-tiling mask, the painted ground's mottling)
@@ -23,6 +23,7 @@
  * @see hash-noise.ts.md
  */
 import { glslFloat } from '../utils/glsl-float.js';
+import { positiveMod } from '../utils/positive-mod.js';
 import { smoothstep } from '../utils/smoothstep.js';
 
 /**
@@ -131,23 +132,6 @@ function interpolate(
   return ab + (cd - ab) * uy;
 }
 
-/** The value noise at (x, y), in [-1, 1] (twin of `<prefix>Noise`). */
-export function hashNoise(x: number, y: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  return interpolate(
-    x - ix,
-    y - iy,
-    hashNoiseHash(ix, iy),
-    hashNoiseHash(ix + 1, iy),
-    hashNoiseHash(ix, iy + 1),
-    hashNoiseHash(ix + 1, iy + 1)
-  );
-}
-
-/** `i` wrapped into [0, period). */
-const wrap = (i: number, period: number) => ((i % period) + period) % period;
-
 /**
  * The value noise with every cell index wrapped into [0, periodCells), so
  * it is equal at x and x + periodCells in both axes (twin of
@@ -166,10 +150,10 @@ export function hashNoisePeriodic(
   }
   const ix = Math.floor(x);
   const iy = Math.floor(y);
-  const x0 = wrap(ix, periodCells);
-  const y0 = wrap(iy, periodCells);
-  const x1 = wrap(ix + 1, periodCells);
-  const y1 = wrap(iy + 1, periodCells);
+  const x0 = positiveMod(ix, periodCells);
+  const y0 = positiveMod(iy, periodCells);
+  const x1 = positiveMod(ix + 1, periodCells);
+  const y1 = positiveMod(iy + 1, periodCells);
   return interpolate(
     x - ix,
     y - iy,

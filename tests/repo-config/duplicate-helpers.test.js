@@ -205,6 +205,23 @@ const CANONICAL = [
     why: "moved from OsmDemo so the AR sun shadow line and the globe lab's recorder read one ring; a second ring with its own rank rule would report a different p95 for the same frames",
   },
   {
+    name: "chainShaderPatch",
+    rule: "shared",
+    home: "GpsPlusSlamJs_AppFramework/src/utils/chain-shader-patch.ts",
+    why: "the cloud shadow, the atmosphere haze and the painted ground each chained a compile hook inline, and the subtle part (three's default key is the hook's text read at key time, so the earlier text must be taken at install) is easy to get wrong in a fourth copy: materials with and without an earlier hook would share one program",
+  },
+  {
+    name: "insertAfterAnchor",
+    rule: "shared",
+    home: "GpsPlusSlamJs_AppFramework/src/utils/chain-shader-patch.ts",
+    why: "a string replacement expands `$&` or `$1` in the inserted GLSL; the shared one uses a function replacer and throws on a missing three.js anchor instead of drawing unpatched",
+  },
+  {
+    name: "positiveMod",
+    rule: "perPackage",
+    why: "a one-liner, but seven unnamed copies of `((v % m) + m) % m` sat in the framework; a name lets the next one be found",
+  },
+  {
     name: "percentile",
     rule: "perPackage",
     why: "the unqualified name says nothing about the rank rule (nearest rank or interpolated), the same reason as `median` below; the framework's private one in sun-check.ts was folded into utils/percentile.ts",

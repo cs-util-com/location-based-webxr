@@ -14,6 +14,7 @@
 
 // A leaf: `cloud-layer.ts` (the CPU twin's two octaves) imports this.
 import { glslFloat } from '../../utils/glsl-float.js';
+import { positiveMod } from '../../utils/positive-mod.js';
 
 export const CLOUD_HEX = {
   /** Cells along a tile's width (a cell is 1 / this tile wide). */
@@ -133,7 +134,7 @@ export function hexCellOffset(
   const p = n * cellsPerTile;
   const k = Math.floor(j / m);
   const jr = j - m * k;
-  const ir = (((i + (m / 2) * k) % p) + p) % p;
+  const ir = positiveMod(i + (m / 2) * k, p);
   return [cellHash(ir, jr, seed), cellHash(ir, jr, seed + 1)];
 }
 

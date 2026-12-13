@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   HASH_NOISE_FADE,
-  hashNoise,
   hashNoiseFadeGlsl,
   hashNoiseGlsl,
   hashNoiseHash,
@@ -56,6 +55,9 @@ describe('hashNoiseHash', () => {
     expect(hashNoiseHash(ix, iy)).toBe(oracleHash(ix, iy));
   });
 
+  // WHY THIS TEST MATTERS: the noise's [-1, 1] bound rests on the hash's,
+  // and a hash that repeats between neighbours (a lost mixing step) draws
+  // visible stripes instead of noise.
   it('stays in [-1, 1] and differs between neighbouring cells', () => {
     const values = new Set<number>();
     for (let i = -20; i < 20; i++) {
@@ -70,20 +72,21 @@ describe('hashNoiseHash', () => {
   });
 });
 
-describe('hashNoise', () => {
+describe('hashNoisePeriodic', () => {
   // WHY THIS TEST MATTERS: at a lattice point the value noise IS the cell's
   // hash; between points it interpolates. A wrong corner order would still
   // look like noise but differ from the shader everywhere.
   it('equals the hash at lattice points and interpolates between them', () => {
-    expect(hashNoise(3, -5)).toBe(hashNoiseHash(3, -5));
-    const a = hashNoiseHash(3, -5);
-    const b = hashNoiseHash(4, -5);
-    // Half-way along x on the lattice row: the smoothstep weight is 0.5.
-    expect(hashNoise(3.5, -5)).toBeCloseTo((a + b) / 2, 12);
+    expect(hashNoisePeriodic(3, 5, 64)).toBe(hashNoiseHash(3, 5));
+    const a = hashNoiseHash(3, 5);
+    const b = hashNoiseHash(4, 5);
+    const c = hashNoiseHash(3, 6);
+    // Half-way along one axis on a lattice line: the smoothstep weight is
+    // 0.5, so the value is the mean of the two corners on that line.
+    expect(hashNoisePeriodic(3.5, 5, 64)).toBeCloseTo((a + b) / 2, 12);
+    expect(hashNoisePeriodic(3, 5.5, 64)).toBeCloseTo((a + c) / 2, 12);
   });
-});
 
-describe('hashNoisePeriodic', () => {
   // WHY THIS TEST MATTERS: the periodic form lets a caller wrap its
   // coordinates by the period with no seam; that holds only if the noise is
   // equal at x and at x + period, in both axes and across negative cells.
@@ -102,8 +105,12 @@ describe('hashNoisePeriodic', () => {
     }
   });
 
-  it('is the plain noise inside the first period', () => {
-    expect(hashNoisePeriodic(5.25, 9.75, 64)).toBe(hashNoise(5.25, 9.75));
+  // WHY THIS TEST MATTERS: the GPU form wraps each cell index with GLSL's
+  // `mod`, which is never negative. The twin must hash the same wrapped
+  // cell, or it differs from the shader at every negative coordinate.
+  it('hashes a negative cell as its wrap into [0, period)', () => {
+    expect(hashNoisePeriodic(-5, -1, 64)).toBe(hashNoiseHash(59, 63));
+    expect(hashNoisePeriodic(64, 130, 64)).toBe(hashNoiseHash(0, 2));
   });
 
   // A period that is not a positive integer has no lattice to wrap.
@@ -139,6 +146,9 @@ describe('octaveFade', () => {
     expect(HASH_NOISE_FADE.endRatio).toBe(CLOUD_LIVE_NOISE.aaEndRatio);
   });
 
+  // WHY THIS TEST MATTERS: a caller with its own swept rule passes other
+  // ratios; a reversed or negative pair would divide by zero or fade the
+  // wrong way, so it is refused where it is passed.
   it('takes other ratios and refuses a reversed or negative pair', () => {
     expect(octaveFade(1, 1, 0.5, 2)).toBeGreaterThan(0);
     expect(octaveFade(2, 1, 0.5, 2)).toBe(0);
@@ -167,6 +177,9 @@ describe('the GLSL chunks', () => {
     expect(glsl).not.toMatch(/waterPolish/);
   });
 
+  // WHY THIS TEST MATTERS: the GPU fade must use the same ratios as the
+  // CPU one, and GLSL needs float literals there (an int is a compile
+  // error three.js only logs).
   it('writes the fade ratios into the fade chunk', () => {
     const glsl = hashNoiseFadeGlsl('p');
     expect(glsl).toContain('smoothstep(0.500000000, 4.00000000,');

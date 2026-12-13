@@ -15,6 +15,7 @@
  */
 
 import type { NearbyPosition } from './nearby-position.js';
+import { positiveMod } from '../../utils/positive-mod.js';
 import {
   DEFAULT_NEARBY_PARAMS,
   checkNearbyParams,
@@ -199,7 +200,7 @@ function inSlot(hz: number, nowMs: number, intervalMs: number): boolean {
   if (hz <= 0) return false;
   const periodMs = 1000 / hz;
   if (periodMs <= intervalMs) return true;
-  const into = ((nowMs % periodMs) + periodMs) % periodMs;
+  const into = positiveMod(nowMs, periodMs);
   return into < intervalMs;
 }
 

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
+import { glslFloat } from '../utils/glsl-float.js';
 import {
   configureGroundPaint,
   createGroundPaintPlane,
@@ -125,6 +126,8 @@ describe('installGroundPaint', () => {
     }
   });
 
+  // WHY THIS TEST MATTERS: a missing anchor must fail loudly at compile; a
+  // patch that skipped it would draw the ground unpainted with no error.
   it('throws at compile when an anchor is missing, instead of drawing unpainted', () => {
     const material = new THREE.MeshStandardMaterial();
     installGroundPaint(material, createGroundPaintUniforms());
@@ -154,11 +157,23 @@ describe('installGroundPaint', () => {
     ).toThrow(RangeError);
   });
 
-  it('bakes the period and the octave weights into the GLSL', () => {
+  // WHY THIS TEST MATTERS: the period, the fine cells and the octave
+  // weights are baked into the GLSL as literals; the CPU mirror reads them
+  // from GROUND_PAINT, so a literal that drifts from the constant makes the
+  // mirror specify a shader the GPU never draws.
+  it('bakes the period, the fine cells and the octave weights into the GLSL', () => {
     const material = new THREE.MeshStandardMaterial();
     installGroundPaint(material, createGroundPaintUniforms());
     const { fragmentShader } = compile(material);
-    expect(fragmentShader).toContain('8192.0');
+    expect(fragmentShader).toContain(`${glslFloat(PAINT_PERIOD_M)} / cell`);
+    const [w0, w1, w2] = GROUND_PAINT.octaveWeights.map((w) => glslFloat(w));
+    expect(fragmentShader).toContain(
+      `float weights[3] = float[3](${w0}, ${w1}, ${w2});`
+    );
+    const [c1, c2] = GROUND_PAINT.fineCellsM.map((c) => glslFloat(c));
+    expect(fragmentShader).toContain(
+      `float cells[3] = float[3](uPaintLargeCell, ${c1}, ${c2});`
+    );
     expect(fragmentShader).toContain('groundPaintNoisePeriodic(');
     expect(fragmentShader).toContain('groundPaintOctaveFade(');
     expect(fragmentShader).toContain('uniform float uPaint;');
@@ -179,6 +194,9 @@ describe('the uniforms and settings', () => {
     expect(u.uPaintOffset.value.toArray()).toEqual([0, 0]);
   });
 
+  // WHY THIS TEST MATTERS: every setting is checked before any is written,
+  // so a refused call leaves the ground exactly as it was instead of half
+  // configured.
   it('writes valid settings and changes nothing on a bad one', () => {
     const u = createGroundPaintUniforms();
     configureGroundPaint(u, { amplitude: 0.05, octaves: 2, largeCellM: 32 });
@@ -192,6 +210,8 @@ describe('the uniforms and settings', () => {
       { octaves: 2.5 },
       { largeCellM: 48 },
       { largeCellM: 16384 },
+      { largeCellM: 8192 },
+      { largeCellM: 4096 },
       // One ulp above 128: its log2 rounds to 7, but 8192 over it is not a
       // whole number of cells.
       { largeCellM: 128.00000000000003 },
@@ -204,6 +224,26 @@ describe('the uniforms and settings', () => {
       );
       expect(u.uPaintSun.value).toBe(0);
     }
+  });
+
+  // WHY THIS TEST MATTERS: at a large cell of the whole period the lattice
+  // has one cell, every corner wraps to the same hash, and the largest
+  // octave turns into one flat shift of the whole map; at half the period
+  // two cells still repeat visibly. A quarter of the period is the largest
+  // cell that still mottles.
+  it('caps the large cell at a quarter of the period', () => {
+    const u = createGroundPaintUniforms();
+    configureGroundPaint(u, { largeCellM: PAINT_PERIOD_M / 4 });
+    expect(u.uPaintLargeCell.value).toBe(2048);
+    for (const largeCellM of [PAINT_PERIOD_M / 2, PAINT_PERIOD_M]) {
+      expect(() => configureGroundPaint(u, { largeCellM })).toThrow(
+        /largeCellM must be a power of two in \[8, 2048\]/
+      );
+      expect(() =>
+        groundPaintFactor(0, 0, 0, [0, 1, 0], [0, 1, 0], { largeCellM })
+      ).toThrow(RangeError);
+    }
+    expect(u.uPaintLargeCell.value).toBe(2048);
   });
 });
 
@@ -236,6 +276,8 @@ describe('groundPaintFactor', () => {
     expect(at({})).toBe(at({ on: true }));
   });
 
+  // WHY THIS TEST MATTERS: the footprint drives the octave fade; a negative
+  // or infinite one would silently take every octave whole or drop them all.
   it('refuses a footprint that is negative or not finite', () => {
     expect(() => groundPaintFactor(0, 0, -1, [0, 1, 0], [0, 1, 0])).toThrow(
       RangeError
@@ -264,6 +306,8 @@ describe('createGroundPaintPlane', () => {
     expect(n).toBeCloseTo(111_000 - 13 * PAINT_PERIOD_M, 6);
   });
 
+  // WHY THIS TEST MATTERS: a NaN offset would reach the shader as a NaN
+  // uniform and blank the ground; the plane refuses it where it enters.
   it('refuses an origin or a frame result that is not finite', () => {
     const plane = createGroundPaintPlane(frame);
     expect(() => plane.offsetFor({ lat: Number.NaN, lng: 0 })).toThrow(
