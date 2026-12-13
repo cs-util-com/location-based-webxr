@@ -79,7 +79,10 @@ RGB PNG encoder.
   data, whole non-square frames at full size with `frameSize`, the
   per-frame size and the uncropped intrinsics, a mixed-size burst
   refused, every PNG handed to the packer as a lazy entry (a pass-through
-  spy on `packFilesAsZip`), and UTC filename formatting.
+  spy on `packFilesAsZip`), no pixels of a frame, the single or the
+  merged read before the packer is called (each image counts the reads
+  of its pixel data, so a closure over a PNG encoded up front fails),
+  and UTC filename formatting.
 - `burst-lab-export.property.test.ts`: deterministic `fast-check` RGB
   round-trip and independent PNG chunk CRC-32 verification across random
   dimensions and the 65535-byte DEFLATE block boundary.
