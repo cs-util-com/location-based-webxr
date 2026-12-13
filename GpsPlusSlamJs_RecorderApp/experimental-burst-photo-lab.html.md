@@ -53,7 +53,10 @@ It is **linked from nothing** and is reached by typing its URL.
      16 frames at 768 px and 2x, and whole frames with the robust merge
      or 2x. Whole frames at 1x with the single-frame denoise (the
      default) peak at about 204 MB for 8 frames and 259 MB for 16, and
-     run. The budget counts whole frames at 886 x 1920; a camera image
+     run. The budget is set to keep that default; one number that does
+     so keeps every lower peak too, which re-enables 8 frames at 768 px
+     and 2x (about 217 MB) and 16 frames at 768 px with the robust merge
+     (about 219 MB). The budget counts whole frames at 886 x 1920; a camera image
      over about 1.97 MP (16 frames) or 2.5 MP (8 frames) is over it, and
      the burst stops at its first frame with an error naming the real
      size. A phone run settles the budget: a 16-frame whole-frame burst
@@ -134,12 +137,12 @@ It is **linked from nothing** and is reached by typing its URL.
      report; drizzle: select, register, drizzle, report, where report is
      the noise and edge measurement).
 5. Use the toggle button to flip in place between **Merged** and **Single**
-   at the same scroll position, and **Zoom** (1x, 2x, 4x,
+   (both pictures keep one size at every zoom), and **Zoom** (1x, 2x, 4x,
    nearest-neighbour `image-rendering: pixelated`) or browser pinch-zoom to
    inspect pixels. 1:1 means one image pixel per CSS pixel, not per device
    pixel.
 6. Press **Save burst** to share or download the burst ZIP; Capture
-   waits until the save is done. Open: Save
+   burst is disabled until the save is done, or has failed. Open: Save
    while an AR session runs (the share sheet over the immersive session)
    is not yet verified on a phone.
 

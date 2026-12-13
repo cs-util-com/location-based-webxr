@@ -13,7 +13,10 @@
 
 import {
   BlobReader,
+  BlobWriter,
+  TextReader,
   TextWriter,
+  Uint8ArrayReader,
   Uint8ArrayWriter,
   ZipReader,
   ZipWriter,
@@ -168,23 +171,29 @@ describe('packFilesAsZip lazy entries', () => {
   // writing starts, so it is checked as it loads. A bad payload or a
   // failing load must still surface as a ZipPackagingError naming the
   // entry, never as a raw library error or a partial archive; an unsafe
-  // lazy path is still refused before anything is loaded.
+  // lazy path is still refused before anything is loaded. A failing load
+  // names its path and keeps the original as `cause`: with dozens of
+  // whole-frame entries, "writing the archive failed" alone says nothing
+  // about which frame could not be made.
   it('refuses a bad lazy payload or a failing load as a ZipPackagingError', async () => {
     await expect(
       packFilesAsZip([
         { path: 'a.json', load: () => undefined as unknown as string },
       ])
     ).rejects.toThrow(/a\.json.*no writable data/);
-    await expect(
-      packFilesAsZip([
-        {
-          path: 'b.png',
-          load: () => {
-            throw new Error('out of memory');
-          },
+    const outOfMemory = new Error('out of memory');
+    const failed = await packFilesAsZip([
+      { path: 'ok.txt', data: 'x' },
+      {
+        path: 'frames/b.png',
+        load: () => {
+          throw outOfMemory;
         },
-      ])
-    ).rejects.toThrow(ZipPackagingError);
+      },
+    ]).catch((err: unknown) => err);
+    expect(failed).toBeInstanceOf(ZipPackagingError);
+    expect((failed as Error).message).toMatch(/frames\/b\.png.*out of memory/);
+    expect((failed as Error).cause).toBe(outOfMemory);
     const load = vi.fn(() => 'x');
     await expect(
       packFilesAsZip([{ path: '../escape.txt', load }])
@@ -216,6 +225,50 @@ describe('packFilesAsZip large archives', () => {
       expect(read.length).toBe(data.length);
       expect(Buffer.compare(read, data)).toBe(0);
     }
+    // The independent central-directory reader: zip.js reading zip.js's
+    // own output would hide an offset the segments shifted.
+    const central = readStoredCentralDirectory(
+      new Uint8Array(await blob.arrayBuffer())
+    );
+    expect(central.map((e) => e.name)).toEqual(['f0.bin', 'f1.bin', 'f2.bin']);
+    for (const entry of central) {
+      expect(entry.stored).toBe(true);
+      expect(entry.compressedSize).toBe(3_500_000);
+      expect(entry.uncompressedSize).toBe(3_500_000);
+    }
+  });
+
+  // Why this test matters: segmenting is a memory measure and must not
+  // change a byte. A timeless archive is compared with what zip.js's own
+  // BlobWriter, which holds the archive in one piece, writes from the same
+  // entries and options; a segment boundary that dropped, doubled or
+  // reordered a chunk would show here even where a reader recovers.
+  it("writes a timeless archive byte for byte as zip.js's BlobWriter does", async () => {
+    const big = new Uint8Array(9_000_000);
+    for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
+    const entries = [
+      { path: 'a.txt', data: 'hello' },
+      { path: 'big.bin', data: big },
+      { path: 'c.bin', data: new Uint8Array([1, 2, 3]) },
+    ];
+    const reference = new ZipWriter(new BlobWriter('application/zip'), {
+      level: 0,
+      lastModDate: new Date(1980, 0, 1),
+      extendedTimestamp: false,
+    });
+    await reference.add('a.txt', new TextReader('hello'));
+    await reference.add('big.bin', new Uint8ArrayReader(big));
+    await reference.add(
+      'c.bin',
+      new Uint8ArrayReader(new Uint8Array([1, 2, 3]))
+    );
+    const expected = new Uint8Array(
+      await (await reference.close()).arrayBuffer()
+    );
+    const packed = await packFilesAsZip(entries, { timeless: true });
+    const actual = new Uint8Array(await packed.arrayBuffer());
+    expect(actual.length).toBe(expected.length);
+    expect(Buffer.compare(actual, expected)).toBe(0);
   });
 });
 

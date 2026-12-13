@@ -58,7 +58,7 @@ export interface XrSystemLike {
 export interface LabScene {
   start(
     session: XrSessionLike,
-    onFrame: (grab: () => LabGrab | null, timeMs?: number) => void
+    onFrame: (grab: () => LabGrab | null, timeMs: number) => void
   ): Promise<void>;
 }
 
@@ -88,10 +88,17 @@ export interface BurstLab {
 }
 
 /**
- * Frames in a row without a new camera image (none, or a duplicate of the
- * last kept one) before the capture gives up.
+ * Time past the frame spacing after which a camera that stops delivering
+ * ends the capture: a repeated image counts from the last kept frame, a
+ * frame without an image (lost tracking, or no camera access) from the
+ * last frame that had one. Both bounds are in time, not frames: the XR
+ * loop runs at 30-60 Hz, so a bound in frames would end a burst after
+ * 1-2 s, inside a short stall. 3 s rides out a camera stall
+ * (relocalisation, exposure re-lock) or a brief loss of tracking and
+ * keeps a tester holding still from waiting long. Provisional: no stall
+ * length was measured on a phone.
  */
-const MAX_MISSES = 60;
+const CAMERA_STALL_MS = 3000;
 
 /** The page's shortest burst. */
 const FEWEST_FRAMES = 8;
@@ -121,7 +128,11 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
   let captureSettings: LabSettings | null = null;
   let lastExport: BurstExportInput | null = null;
   let saving = false;
-  let misses = 0;
+  /**
+   * XR time of the burst's last frame that had a camera image, or of its
+   * first attempt while none had; null before the first attempt.
+   */
+  let lastImageMs: number | null = null;
   /** Starts the merge of a full burst once AR has ended; null when none waits. */
   let pendingMerge: (() => void) | null = null;
   /** Counts starts, so a late result of an older start leaves a newer one alone. */
@@ -220,10 +231,38 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     void endSession().then(start);
   };
 
-  /** Count a frame without a new camera image; past the limit, give up with `reason`. */
-  const miss = (reason: string) => {
-    misses += 1;
-    if (misses > MAX_MISSES) giveUp(reason);
+  /**
+   * A frame without a camera image: give up once it comes more than
+   * `CAMERA_STALL_MS` plus the spacing after the last frame that had one.
+   */
+  const missingImage = (timeMs: number, spacingMs: number) => {
+    lastImageMs ??= timeMs;
+    if (timeMs - lastImageMs <= CAMERA_STALL_MS + spacingMs) return;
+    giveUp(
+      `No camera image with a pose for about ${CAMERA_STALL_MS / 1000} s: AR lost tracking, ` +
+        'or camera access was not granted. AR ended.'
+    );
+  };
+
+  /**
+   * A skipped duplicate: give up once it comes more than
+   * `CAMERA_STALL_MS` plus the spacing after the last kept frame.
+   */
+  const repeatedImage = (
+    lastKept: LabFrame | undefined,
+    frame: LabFrame,
+    spacingMs: number
+  ) => {
+    if (
+      !lastKept ||
+      frame.timeMs - lastKept.timeMs <= CAMERA_STALL_MS + spacingMs
+    ) {
+      return;
+    }
+    giveUp(
+      `No new camera image for about ${CAMERA_STALL_MS / 1000} s: the camera image is not changing ` +
+        '(a stalled camera, or a scene too still to tell frames apart). AR ended.'
+    );
   };
 
   /**
@@ -280,7 +319,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       try {
         assertSameFrameSize([first, frame]);
       } catch (error) {
-        giveUp(`${message(error)} AR ended.`);
+        // The size message is a clause for other sentences; on its own
+        // it starts one.
+        const text = message(error);
+        giveUp(`${text.charAt(0).toUpperCase()}${text.slice(1)} AR ended.`);
         return false;
       }
       return true;
@@ -299,23 +341,24 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     return true;
   };
 
-  const onFrame = (grab: () => LabGrab | null, timeMs?: number) => {
+  const onFrame = (grab: () => LabGrab | null, timeMs: number) => {
     if (!collector || !captureSettings || state !== 'capturing') return;
-    if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
+    if (!collector.readyFor(timeMs)) return;
     const g = grab();
     if (!g) {
-      miss('No camera image arrived: was camera access granted? AR ended.');
+      missingImage(timeMs, captureSettings.spacingMs);
       return;
     }
+    lastImageMs = timeMs;
     const frame = frameOfGrab(g, captureSettings.cropSize);
     if (!admit(collector, captureSettings, frame)) return;
+    const lastKept = collector.frames.at(-1);
     const duplicatesBefore = collector.skippedDuplicates;
     const full = collector.add(frame);
     if (collector.skippedDuplicates > duplicatesBefore) {
-      miss('No new camera image: the camera image is not changing. AR ended.');
+      repeatedImage(lastKept, frame, captureSettings.spacingMs);
       return;
     }
-    misses = 0;
     if (full) finishBurst(collector, captureSettings);
   };
 
@@ -395,26 +438,21 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         return;
       }
       // A save holds the burst it packs: a second burst next to it would
-      // be over the budget, so Capture waits for the save to finish.
-      if (saving) {
-        view.status(
-          'Saving the last burst: capture again when it is saved.',
-          'info'
-        );
-        return;
-      }
+      // be over the budget. The page disables Capture while a save runs;
+      // a click that still arrives is ignored.
+      if (saving) return;
       // The last burst stays saveable until this one keeps its first
       // frame (see admit).
       collector = createBurstCollector(settings.frames, {
         spacingMs: settings.spacingMs,
       });
       captureSettings = settings;
-      misses = 0;
+      lastImageMs = null;
       setState('capturing');
       view.status('Capturing: hold steady...', 'info');
     },
     async save() {
-      // Held here: capture() refuses while saving, but the input stays fixed.
+      // Held here: capture() is ignored while saving, but the input stays fixed.
       const input = lastExport;
       if (!input || saving) return;
       saving = true;

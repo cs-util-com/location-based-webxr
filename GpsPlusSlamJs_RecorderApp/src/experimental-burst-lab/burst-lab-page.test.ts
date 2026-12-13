@@ -370,6 +370,31 @@ describe('the burst lab page', () => {
     expect(save.textContent).toBe('Save burst');
   });
 
+  // Why this test matters: a save holds the burst it packs, and a new
+  // burst next to it would be over the memory budget. Capture is off while
+  // a save runs, also when AR starts during the save, and comes back when
+  // the save ends, however it ended: a button that is offered and then
+  // refuses tells the tester nothing.
+  it('disables Capture burst while a save runs', () => {
+    stubCanvas2d();
+    const { page } = connect();
+    const capture = el<HTMLButtonElement>('bl-capture');
+    page.view.showResult(fakeResult());
+    page.view.setState('running');
+    expect(capture.disabled).toBe(false);
+
+    page.view.setSaving(true);
+    expect(capture.disabled).toBe(true);
+    page.view.setState('idle');
+    page.view.setState('running');
+    expect(capture.disabled).toBe(true);
+
+    page.view.setSaving(false);
+    expect(capture.disabled).toBe(false);
+    page.view.setState('idle');
+    expect(capture.disabled).toBe(true);
+  });
+
   // Why this test matters: encoding a burst while the camera is read back
   // or the merge runs would stall both; Save stays locked in those states.
   it('locks Save burst while capturing and merging', () => {

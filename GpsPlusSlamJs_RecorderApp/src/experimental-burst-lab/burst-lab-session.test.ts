@@ -117,7 +117,7 @@ function harness(
         : Promise.resolve(session);
     },
   };
-  let onFrame: ((grab: () => LabGrab | null, timeMs?: number) => void) | null =
+  let onFrame: ((grab: () => LabGrab | null, timeMs: number) => void) | null =
     null;
   const scene: LabScene = {
     start: (_s, cb) => {
@@ -157,7 +157,7 @@ function harness(
   let tick = 0;
   const frame = (
     g: LabGrab | null = grab(tick * 33, tick),
-    timeMs: number | undefined = g?.timeMs ?? tick * 33
+    timeMs: number = g?.timeMs ?? tick * 33
   ) => {
     tick++;
     onFrame?.(() => {
@@ -361,16 +361,114 @@ describe('the burst lab session', () => {
     }
   });
 
-  // Why this test matters: without a camera image (camera-access not
-  // really granted) the capture must not wait forever.
-  it('gives up when no camera image arrives', async () => {
-    const h = harness();
+  /** The status a capture gives up with when no camera image arrives. */
+  const NO_IMAGE =
+    'No camera image with a pose for about 3 s: AR lost tracking, or camera access was not granted. AR ended.';
+
+  /** Feed frames without a grab every 16 ms (a 60 Hz XR loop) after `fromMs`, up to and including `toMs`. */
+  const missingUntil = (
+    h: ReturnType<typeof harness>,
+    fromMs: number,
+    toMs: number
+  ) => {
+    for (let t = fromMs + 16; t <= toMs; t += 16) h.frame(null, t);
+  };
+
+  // Why this test matters: without a camera image (camera access not
+  // really granted, or tracking lost so the frame has no viewer pose) the
+  // capture must not wait forever, as Stop AR is disabled while capturing.
+  // The bound is time since the burst's first attempt, 3 s plus the
+  // spacing, and its exact edge is pinned: at the bound it keeps waiting,
+  // 1 ms past it it gives up with a message naming both causes.
+  it.each([0, 100])(
+    'gives up when no camera image arrives for longer than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = harness({
+        settings: {
+          frames: 4,
+          cropSize: 16,
+          scale: 1,
+          spacingMs,
+          merge: 'robust',
+        },
+      });
+      await h.lab.toggle();
+      h.lab.capture();
+      h.frame(null, 0);
+      missingUntil(h, 0, 3000 + spacingMs);
+      h.frame(null, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(null, 3001 + spacingMs);
+      expect(h.ended()).toBe(1);
+      expect(h.states.at(-1)).toBe('idle');
+      expect(h.statuses.at(-1)).toEqual([NO_IMAGE, 'error']);
+    }
+  );
+
+  // Why this test matters: a frame has no camera image while AR has lost
+  // tracking (no viewer pose), which often lasts a second or two. A bound
+  // in frames ends the burst after 1 s at 60 Hz; a pause of missing grabs
+  // shorter than the bound must leave the capture running, and the burst
+  // must still fill and merge once images come back.
+  it.each([0, 100])(
+    'keeps capturing through a pause of missing images shorter than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = harness({
+        settings: {
+          frames: 3,
+          cropSize: 16,
+          scale: 1,
+          spacingMs,
+          merge: 'robust',
+        },
+      });
+      await h.lab.toggle();
+      h.lab.capture();
+      h.frame(grab(0, 1), 0);
+      missingUntil(h, 0, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(grab(3100 + spacingMs, 2), 3100 + spacingMs);
+      h.frame(grab(3300 + 2 * spacingMs, 3), 3300 + 2 * spacingMs);
+      expect(h.ended()).toBe(1);
+      await flush();
+      h.runDeferred();
+      expect(h.results).toHaveLength(1);
+    }
+  );
+
+  // Why this test matters: a repeated camera image is still an image, so
+  // it restarts the missing-image bound. Frames without an image mixed
+  // with repeats (a camera and a tracker both stalling) must not add up to
+  // a give-up while no gap without an image reaches the bound; the repeats
+  // keep their own bound from the last kept frame.
+  it('does not add up missing images separated by repeated images', async () => {
+    const h = harness({
+      settings: {
+        frames: 3,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'robust',
+      },
+    });
     await h.lab.toggle();
     h.lab.capture();
-    for (let i = 0; i < 61; i++) h.frame(null);
+    const first = grab(0, 1);
+    h.frame(first, 0);
+    for (let t = 16; t <= 2900; t += 32) {
+      h.frame({ ...first, timeMs: t }, t);
+      h.frame(null, t + 16);
+    }
+    expect(h.ended()).toBe(0);
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame(grab(2950, 2), 2950);
+    h.frame(grab(3000, 3), 3000);
     expect(h.ended()).toBe(1);
-    expect(h.statuses.at(-1)?.[1]).toBe('error');
-    expect(h.states.at(-1)).toBe('idle');
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
   });
 
   // Why this test matters: the view throws when it cannot draw the result
@@ -425,11 +523,12 @@ describe('the burst lab session', () => {
     const g = harness({ endRejects: true });
     await g.lab.toggle();
     g.lab.capture();
-    for (let i = 0; i < 61; i++) g.frame(null);
+    g.frame(null, 0);
+    g.frame(null, 3001);
     await Promise.resolve();
     await Promise.resolve();
     expect(g.states.at(-1)).toBe('idle');
-    expect(g.statuses.at(-1)?.[0]).toMatch(/was camera access granted/);
+    expect(g.statuses.at(-1)?.[0]).toBe(NO_IMAGE);
     await g.lab.toggle();
     expect(g.states.at(-1)).toBe('running');
   });
@@ -714,30 +813,95 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.results[0]!.lines.join('\n')).toContain('1 duplicate skipped');
   });
 
-  // Why this test matters: if the camera image stops advancing, every grab
-  // is a duplicate and the burst never fills. Stop AR is disabled while
-  // capturing, so without a bound the page would be stuck in capturing;
-  // a duplicate counts as a frame without a new camera image.
-  it('gives up when the camera image stops advancing (all duplicates)', async () => {
+  /** A capturing harness at `spacingMs` that keeps `frames` distinct frames. */
+  const frozenHarness = async (spacingMs: number, frames = 3) => {
     const h = harness({
-      settings: {
-        frames: 4,
-        cropSize: 16,
-        scale: 1,
-        spacingMs: 0,
-        merge: 'robust',
-      },
+      settings: { frames, cropSize: 16, scale: 1, spacingMs, merge: 'robust' },
     });
     await h.lab.toggle();
     h.lab.capture();
-    const frozen = grab(0, 1);
-    h.frame(frozen, 0);
-    for (let i = 1; i <= 61; i++) {
-      h.frame({ ...frozen, timeMs: i * 33 }, i * 33);
+    return h;
+  };
+
+  /** Feed repeats of `image` every 33 ms (a 30 Hz XR loop) after `fromMs`, up to and including `toMs`. */
+  const repeatUntil = (
+    h: ReturnType<typeof harness>,
+    image: LabGrab,
+    fromMs: number,
+    toMs: number
+  ) => {
+    for (let t = fromMs + 33; t <= toMs; t += 33) {
+      h.frame({ ...image, timeMs: t }, t);
     }
+  };
+
+  // Why this test matters: a duplicate is never kept, so once the spacing
+  // has passed every XR frame repeats the check. A bound in frames ends a
+  // burst after 1-2 s of a stalled camera (relocalisation, exposure
+  // re-lock) or a very still scene, at any spacing. A stall shorter than
+  // 3 s plus the spacing must leave the capture running, and the burst
+  // must still fill and merge once new images arrive.
+  it.each([0, 100])(
+    'keeps capturing through a camera stall shorter than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = await frozenHarness(spacingMs);
+      const frozen = grab(0, 1);
+      h.frame(frozen, 0);
+      repeatUntil(h, frozen, 0, 3000 + spacingMs);
+      // Exactly at the bound is still within it.
+      h.frame({ ...frozen, timeMs: 3000 + spacingMs }, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(grab(3100 + spacingMs, 2), 3100 + spacingMs);
+      h.frame(grab(3300 + 2 * spacingMs, 3), 3300 + 2 * spacingMs);
+      expect(h.ended()).toBe(1);
+      await flush();
+      h.runDeferred();
+      expect(h.results).toHaveLength(1);
+    }
+  );
+
+  // Why this test matters: if the camera image stops advancing, every grab
+  // is a duplicate and the burst never fills. Stop AR is disabled while
+  // capturing, so without a bound the page would be stuck in capturing.
+  // Past 3 s plus the spacing since the last kept frame the capture gives
+  // up, and the message says what the page saw (no new image) and both
+  // causes it cannot tell apart.
+  it.each([0, 100])(
+    'gives up when no new camera image arrives for longer than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = await frozenHarness(spacingMs);
+      const frozen = grab(0, 1);
+      h.frame(frozen, 0);
+      repeatUntil(h, frozen, 0, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      h.frame({ ...frozen, timeMs: 3001 + spacingMs }, 3001 + spacingMs);
+      expect(h.ended()).toBe(1);
+      expect(h.states.at(-1)).toBe('idle');
+      expect(h.statuses.at(-1)).toEqual([
+        'No new camera image for about 3 s: the camera image is not changing ' +
+          '(a stalled camera, or a scene too still to tell frames apart). AR ended.',
+        'error',
+      ]);
+    }
+  );
+
+  // Why this test matters: the bound runs from the last kept frame, not
+  // from the start of the burst or the first duplicate: a new image in the
+  // middle of a long run of repeats restarts it, so two stalls each under
+  // the bound never add up to a give-up.
+  it('restarts the bound at each kept frame', async () => {
+    const h = await frozenHarness(0, 4);
+    const first = grab(0, 1);
+    h.frame(first, 0);
+    repeatUntil(h, first, 0, 2900);
+    const second = grab(2950, 2);
+    h.frame(second, 2950);
+    repeatUntil(h, second, 2950, 5900);
+    expect(h.ended()).toBe(0);
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame({ ...second, timeMs: 5951 }, 5951);
     expect(h.ended()).toBe(1);
-    expect(h.states.at(-1)).toBe('idle');
-    expect(h.statuses.at(-1)?.[1]).toBe('error');
     expect(h.statuses.at(-1)?.[0]).toMatch(/the camera image is not changing/);
   });
 
@@ -815,32 +979,37 @@ describe('the burst lab session spacing, duplicates and export', () => {
 
   // Why this test matters: a save holds the burst it packs. A capture
   // started during it would hold a second burst next to the ZIP, over
-  // the memory budget, so Capture waits until the save is done.
-  it('refuses to capture while a save is running', async () => {
-    const h = harness();
-    await h.lab.toggle();
-    h.lab.capture();
-    for (let i = 0; i < 4; i++) h.frame();
-    await flush();
-    h.runDeferred();
-    expect(h.states.at(-1)).toBe('idle');
+  // the memory budget, so Capture waits until the save is done. The page
+  // disables the button meanwhile; a click that still arrives (a stale
+  // tap) changes nothing and shows nothing. A save that fails frees
+  // Capture just as one that succeeds, or the lab would be stuck until
+  // reload.
+  it('refuses to capture while a save is running, and frees it when the save ends or fails', async () => {
+    for (const exportOutcome of [undefined, new Error('disk full')]) {
+      const h = harness(exportOutcome ? { exportOutcome } : {});
+      await h.lab.toggle();
+      h.lab.capture();
+      for (let i = 0; i < 4; i++) h.frame();
+      await flush();
+      h.runDeferred();
+      expect(h.states.at(-1)).toBe('idle');
 
-    // The burst ended AR; the tester saves it and starts AR again.
-    const savingPromise = h.lab.save();
-    await settle();
-    await h.lab.toggle();
-    expect(h.states.at(-1)).toBe('running');
-    h.lab.capture();
-    expect(h.states.at(-1)).toBe('running');
-    expect(h.statuses.at(-1)).toEqual([
-      'Saving the last burst: capture again when it is saved.',
-      'info',
-    ]);
-    h.runDeferred();
-    await savingPromise;
+      // The burst ended AR; the tester saves it and starts AR again.
+      const savingPromise = h.lab.save();
+      await settle();
+      await h.lab.toggle();
+      expect(h.states.at(-1)).toBe('running');
+      const statusesBefore = h.statuses.length;
+      h.lab.capture();
+      expect(h.states.at(-1)).toBe('running');
+      expect(h.statuses).toHaveLength(statusesBefore);
+      h.runDeferred();
+      await savingPromise;
+      expect(h.savingStates).toEqual([true, false]);
 
-    h.lab.capture();
-    expect(h.states.at(-1)).toBe('capturing');
+      h.lab.capture();
+      expect(h.states.at(-1)).toBe('capturing');
+    }
   });
 
   // Why this test matters: the default is a burst of whole WebXR camera
@@ -960,7 +1129,8 @@ describe('the burst lab session spacing, duplicates and export', () => {
   // Why this test matters: the size of the WebXR camera image depends on
   // the device and its orientation. A burst whose frames differ in size
   // (the phone turned mid-burst) must be refused at the frame that
-  // differs, with a message that says so: not kept, and not merged.
+  // differs, with a message that says so: not kept, and not merged. The
+  // message starts a sentence, so it starts in upper case.
   it('refuses a burst whose frames differ in size', async () => {
     const h = harness({
       settings: {
@@ -982,7 +1152,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.grabs()).toBe(3);
     expect(h.results).toHaveLength(0);
     expect(h.statuses.at(-1)).toEqual([
-      'the burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
+      'The burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
       'error',
     ]);
     expect(h.states.at(-1)).toBe('idle');

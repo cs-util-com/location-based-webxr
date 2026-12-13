@@ -1048,6 +1048,32 @@ describe('the lab memory budget', () => {
     ]);
   });
 
+  // Why this test matters: the budget is a single number, so keeping the
+  // default on (16 whole frames with the denoise, about 259 MB) keeps on
+  // every setting whose peak is lower, two multi-frame settings among
+  // them: 8 frames at 768 px and 2x (about 217 MB) and 16 frames at
+  // 768 px with the robust merge at 1x (about 219 MB). Any budget from the default's peak up to the next setting
+  // (16 frames at 768 px and 2x, about 311 MB) caps the same set, so a
+  // phone run that moves the budget inside that band changes nothing,
+  // and one that drops it under 259 MB caps the default too.
+  it('keeps on every setting whose peak is under the default whole-frame denoise', () => {
+    const peak = (
+      frames: 8 | 16,
+      cropSize: 768 | 'whole',
+      scale: 1 | 2,
+      merge: 'denoise' | 'robust'
+    ) => labPeakBytes({ frames, cropSize, scale, merge });
+    const defaultPeak = peak(16, 'whole', 1, 'denoise');
+    const keptOn = [peak(8, 768, 2, 'robust'), peak(16, 768, 1, 'robust')];
+    const nextOver = peak(16, 768, 2, 'robust');
+    expect(Math.round(defaultPeak / 1e6)).toBe(259);
+    expect(keptOn.map((b) => Math.round(b / 1e6))).toEqual([217, 219]);
+    expect(Math.round(nextOver / 1e6)).toBe(311);
+    for (const bytes of keptOn) expect(bytes).toBeLessThan(defaultPeak);
+    expect(defaultPeak).toBeLessThanOrEqual(LAB_MERGE_BUDGET_BYTES);
+    expect(nextOver).toBeGreaterThan(LAB_MERGE_BUDGET_BYTES);
+  });
+
   // Why this test matters: the single-frame denoise holds one frame's
   // buffers whatever the burst length: the selection luma, the reference
   // in float RGB and its luma, the bilateral guide and output, the blur
@@ -1089,11 +1115,10 @@ describe('the lab memory budget', () => {
   });
 
   // Why this test matters: the cap trusts this model, so it pins which
-  // buffers the model counts: a float32 RGB frame and its float32 luma per
-  // burst pixel, and per output pixel the drizzle's float64 RGB sums, its
-  // float32 weight, the float32 RGB bicubic fill and the float32 RGB
-  // output, on top of the 8-bit burst. A buffer added to or dropped from
-  // the merge must change this.
+  // buffer types the model counts: a float32 RGB frame and its float32
+  // luma per burst pixel, and per output pixel the drizzle's float64 RGB
+  // sums, its float32 weight, the float32 RGB bicubic fill and the float32
+  // RGB output, on top of the 8-bit burst.
   it('counts the 8-bit burst and the multi-frame merge buffers', () => {
     const rgba8 = 4;
     const rgbF32 = 3 * 4;
@@ -1104,7 +1129,6 @@ describe('the lab memory budget', () => {
     const bicubicFill = rgbF32;
     const output = rgbF32;
     const perOutputPixel = sumsF64 + weightF32 + bicubicFill + output;
-    expect([perBurstPixel, perOutputPixel]).toEqual([16, 52]);
 
     const c = 768;
     expect(

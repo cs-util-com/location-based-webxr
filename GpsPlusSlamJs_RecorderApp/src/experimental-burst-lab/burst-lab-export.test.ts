@@ -10,6 +10,7 @@ import {
 } from '@zip.js/zip.js';
 import { imageInfo } from 'gps-plus-slam-app-framework/utils/image-header';
 import type { Pose } from 'gps-plus-slam-app-framework/ar/qr/qr-pose';
+import type { RgbaPixels } from 'gps-plus-slam-app-framework/ar/experimental-burst-photo/burst-image';
 import { frameOfGrab, runLabMerge, type LabFrame } from './burst-lab-burst';
 import {
   buildBurstExportZip,
@@ -21,6 +22,10 @@ import type * as PackFilesAsZip from 'gps-plus-slam-app-framework/storage/pack-f
 
 /** The entries of every pack, as the export handed them over (a pass-through spy). */
 const packed = vi.hoisted(() => [] as unknown[][]);
+/** Wraps each lazy entry's load as the packer runs it (identity by default). */
+const onLoad = vi.hoisted(() => ({
+  wrap: (_path: string, load: () => unknown): unknown => load(),
+}));
 vi.mock(
   'gps-plus-slam-app-framework/storage/pack-files-as-zip',
   async (importOriginal) => {
@@ -28,8 +33,20 @@ vi.mock(
     return {
       ...actual,
       packFilesAsZip: (...args: Parameters<typeof actual.packFilesAsZip>) => {
-        packed.push([...args[0]]);
-        return actual.packFilesAsZip(...args);
+        const [entries, ...rest] = args;
+        packed.push([...entries]);
+        const wrapped = entries.map((entry) =>
+          'load' in entry && typeof entry.load === 'function'
+            ? {
+                ...entry,
+                load: () =>
+                  onLoad.wrap(entry.path, entry.load) as ReturnType<
+                    typeof entry.load
+                  >,
+              }
+            : entry
+        );
+        return actual.packFilesAsZip(wrapped, ...rest);
       },
     };
   }
@@ -386,6 +403,83 @@ describe('buildBurstExportZip', () => {
       'frames/frame-01.png',
       'frames/frame-02.png',
     ]);
+  });
+
+  // Why this test matters: a lazy entry alone proves nothing. A closure
+  // that returns a PNG encoded up front, or a first load that encodes
+  // every image at once, still holds every PNG together. So the pixels of
+  // each frame, the single and the merged count their reads, and each
+  // entry's load is watched: its own image goes from no reads to some,
+  // and no other image is read during it.
+  it("reads each image's pixels only during its own entry's load", async () => {
+    const frames = [0, 1, 2].map((i) => syntheticFrame(i, 12, 20, 'whole'));
+    const result = runLabMerge(frames, { scale: 1 });
+    const reads = new Map<string, number>();
+    const counted = (name: string, rgba: RgbaPixels): RgbaPixels => {
+      const { data } = rgba;
+      reads.set(name, 0);
+      return Object.defineProperty({ ...rgba }, 'data', {
+        get: () => {
+          reads.set(name, reads.get(name)! + 1);
+          return data;
+        },
+      });
+    };
+    const countedFrames = frames.map((frame, i) => ({
+      ...frame,
+      rgba: counted(`frame-${i}`, frame.rgba),
+    }));
+    const countedResult = {
+      ...result,
+      single: counted('single', result.single),
+      merged: counted('merged', result.merged),
+    };
+    const imageOf: Record<string, string> = {
+      'single.png': 'single',
+      'merged.png': 'merged',
+      'frames/frame-00.png': 'frame-0',
+      'frames/frame-01.png': 'frame-1',
+      'frames/frame-02.png': 'frame-2',
+    };
+    const loads: Array<{
+      path: string;
+      before: Record<string, number>;
+      after: Record<string, number>;
+    }> = [];
+    onLoad.wrap = (path, load) => {
+      const before = Object.fromEntries(reads);
+      const data = load();
+      loads.push({ path, before, after: Object.fromEntries(reads) });
+      return data;
+    };
+    try {
+      await buildBurstExportZip({
+        frames: countedFrames,
+        settings: {
+          frames: 3,
+          cropSize: 'whole',
+          scale: 1,
+          spacingMs: 0,
+          merge: 'denoise',
+        },
+        result: countedResult,
+        build: null,
+      });
+    } finally {
+      onLoad.wrap = (_path, load) => load();
+    }
+    expect(loads.map((l) => l.path)).toEqual(Object.keys(imageOf));
+    for (const { path, before, after } of loads) {
+      const own = imageOf[path]!;
+      expect(before[own], `${own} before its load`).toBe(0);
+      expect(after[own], `${own} after its load`).toBeGreaterThan(0);
+      for (const other of Object.values(imageOf)) {
+        if (other === own) continue;
+        expect(after[other], `${other} during the load of ${own}`).toBe(
+          before[other]
+        );
+      }
+    }
   });
 
   // Why this test matters: deterministic UTC filenames avoid collisions when

@@ -308,10 +308,13 @@ function mergeBytes(settings: LabBudgetSettings, px: number): number {
  * the stored ZIP (an RGB PNG of about 3 bytes per pixel for every frame,
  * the single and the merged; the packer gathers it in Blob segments, so
  * it is held once) and the one PNG being written (the export encodes each
- * PNG when the ZIP writer reaches it). Not counted: the open segment, at
- * most about 8 MB. Measured in Node on 16 synthetic whole frames, Save
- * grew the live memory by 107 to 108 MB over the burst and the result
- * (the model: 97 MB).
+ * PNG when the ZIP writer reaches it). Measured in Node on 16 synthetic
+ * whole frames, Save grew the live memory by 107 to 108 MB over the burst
+ * and the result, about 10 % over the model's 97 MB: the open segment (at
+ * most about 8 MB) and zip.js's reader slices are not counted. The gap
+ * moves no cap: within the page's settings Save is the smaller term
+ * wherever a peak comes near the budget (16 whole frames: the denoise
+ * holds 150 MB, Save 111 MB).
  */
 function saveBytes(settings: LabBudgetSettings, px: number): number {
   const { frames, scale } = settings;
@@ -339,12 +342,18 @@ export function labPeakBytes(
 
 /**
  * The lab's memory budget for one burst's peak: 300 MB. Provisional, not
- * measured on a phone. It keeps the default, whole frames with the
- * single-frame denoise at 1x (about 204 MB at 8 frames, 259 MB at 16),
- * and caps the multi-frame merges of whole frames and 16 frames at 768 px
- * and 2x (311 MB). A phone run settles it: a 16-frame whole-frame burst
+ * measured on a phone. Its reason: whole frames are the lab's purpose, so
+ * the budget keeps the default, whole frames with the single-frame
+ * denoise at 1x (about 204 MB at 8 frames, 259 MB at 16). One number
+ * that keeps 259 MB keeps every lower peak, so it also keeps two
+ * multi-frame settings on: 8 frames at 768 px and 2x (about 217 MB) and
+ * 16 frames at 768 px with the robust merge at 1x (about 219 MB). It caps the multi-frame merges of whole
+ * frames and 16 frames at 768 px and 2x (311 MB); any budget from 259 to
+ * 311 MB caps the same set. Not counted, as in the model: WebGL, three.js
+ * and the readback. A phone run settles it: a 16-frame whole-frame burst
  * that records readbackMs in burst.json, merges and survives Save without
- * the tab being killed.
+ * the tab being killed. If it does not survive, the budget drops under
+ * 259 MB and the default and those two settings go with it.
  */
 export const LAB_MERGE_BUDGET_BYTES = 300e6;
 

@@ -54,7 +54,9 @@ export function createLabScene(
         readback.release();
       });
       await renderer.xr.setSession(session as unknown as XRSession);
-      if (ended) return;
+      // A newer start may have begun during the await: it owns the
+      // renderer, so this start leaves its loop and canvas alone.
+      if (ended || current !== session) return;
       renderer.domElement.style.display = '';
       const space = renderer.xr.getReferenceSpace();
       renderer.setAnimationLoop((time, frame) => {
