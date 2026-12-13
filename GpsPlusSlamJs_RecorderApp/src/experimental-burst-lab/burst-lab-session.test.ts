@@ -714,30 +714,95 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.results[0]!.lines.join('\n')).toContain('1 duplicate skipped');
   });
 
-  // Why this test matters: if the camera image stops advancing, every grab
-  // is a duplicate and the burst never fills. Stop AR is disabled while
-  // capturing, so without a bound the page would be stuck in capturing;
-  // a duplicate counts as a frame without a new camera image.
-  it('gives up when the camera image stops advancing (all duplicates)', async () => {
+  /** A capturing harness at `spacingMs` that keeps `frames` distinct frames. */
+  const frozenHarness = async (spacingMs: number, frames = 3) => {
     const h = harness({
-      settings: {
-        frames: 4,
-        cropSize: 16,
-        scale: 1,
-        spacingMs: 0,
-        merge: 'robust',
-      },
+      settings: { frames, cropSize: 16, scale: 1, spacingMs, merge: 'robust' },
     });
     await h.lab.toggle();
     h.lab.capture();
-    const frozen = grab(0, 1);
-    h.frame(frozen, 0);
-    for (let i = 1; i <= 61; i++) {
-      h.frame({ ...frozen, timeMs: i * 33 }, i * 33);
+    return h;
+  };
+
+  /** Feed repeats of `image` every 33 ms (a 30 Hz XR loop) after `fromMs`, up to and including `toMs`. */
+  const repeatUntil = (
+    h: ReturnType<typeof harness>,
+    image: LabGrab,
+    fromMs: number,
+    toMs: number
+  ) => {
+    for (let t = fromMs + 33; t <= toMs; t += 33) {
+      h.frame({ ...image, timeMs: t }, t);
     }
+  };
+
+  // Why this test matters: a duplicate is never kept, so once the spacing
+  // has passed every XR frame repeats the check. A bound in frames ends a
+  // burst after 1-2 s of a stalled camera (relocalisation, exposure
+  // re-lock) or a very still scene, at any spacing. A stall shorter than
+  // 3 s plus the spacing must leave the capture running, and the burst
+  // must still fill and merge once new images arrive.
+  it.each([0, 100])(
+    'keeps capturing through a camera stall shorter than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = await frozenHarness(spacingMs);
+      const frozen = grab(0, 1);
+      h.frame(frozen, 0);
+      repeatUntil(h, frozen, 0, 3000 + spacingMs);
+      // Exactly at the bound is still within it.
+      h.frame({ ...frozen, timeMs: 3000 + spacingMs }, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(grab(3100 + spacingMs, 2), 3100 + spacingMs);
+      h.frame(grab(3300 + 2 * spacingMs, 3), 3300 + 2 * spacingMs);
+      expect(h.ended()).toBe(1);
+      await flush();
+      h.runDeferred();
+      expect(h.results).toHaveLength(1);
+    }
+  );
+
+  // Why this test matters: if the camera image stops advancing, every grab
+  // is a duplicate and the burst never fills. Stop AR is disabled while
+  // capturing, so without a bound the page would be stuck in capturing.
+  // Past 3 s plus the spacing since the last kept frame the capture gives
+  // up, and the message says what the page saw (no new image) and both
+  // causes it cannot tell apart.
+  it.each([0, 100])(
+    'gives up when no new camera image arrives for longer than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = await frozenHarness(spacingMs);
+      const frozen = grab(0, 1);
+      h.frame(frozen, 0);
+      repeatUntil(h, frozen, 0, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      h.frame({ ...frozen, timeMs: 3001 + spacingMs }, 3001 + spacingMs);
+      expect(h.ended()).toBe(1);
+      expect(h.states.at(-1)).toBe('idle');
+      expect(h.statuses.at(-1)).toEqual([
+        'No new camera image for 3 s: the camera image is not changing ' +
+          '(a stalled camera, or a scene too still to tell frames apart). AR ended.',
+        'error',
+      ]);
+    }
+  );
+
+  // Why this test matters: the bound runs from the last kept frame, not
+  // from the start of the burst or the first duplicate: a new image in the
+  // middle of a long run of repeats restarts it, so two stalls each under
+  // the bound never add up to a give-up.
+  it('restarts the bound at each kept frame', async () => {
+    const h = await frozenHarness(0, 4);
+    const first = grab(0, 1);
+    h.frame(first, 0);
+    repeatUntil(h, first, 0, 2900);
+    const second = grab(2950, 2);
+    h.frame(second, 2950);
+    repeatUntil(h, second, 2950, 5900);
+    expect(h.ended()).toBe(0);
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame({ ...second, timeMs: 5951 }, 5951);
     expect(h.ended()).toBe(1);
-    expect(h.states.at(-1)).toBe('idle');
-    expect(h.statuses.at(-1)?.[1]).toBe('error');
     expect(h.statuses.at(-1)?.[0]).toMatch(/the camera image is not changing/);
   });
 

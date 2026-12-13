@@ -66,13 +66,20 @@ again when it is saved.`), so a save and a new burst are never live
 - A frame of another size than the burst's first (the phone turned
   mid-burst) ends the burst and AR with the size message of
   `assertSameFrameSize` and `AR ended.`; it is never kept or merged.
-- A failed start, a failed merge, more than 60 frames in a row without a
-  new camera image, and a session that ends mid-burst each show an error
-  and return to idle; a partial burst is never merged. A frame without a
-  new camera image is one without a grab (`No camera image arrived`) or
-  one the collector skips as a duplicate (`the camera image is not
-changing`): Stop AR is disabled while capturing, so a camera stream that
-  stops advancing must end the capture itself.
+- A failed start, a failed merge, a camera image that does not arrive or
+  stops changing (below), and a session that ends mid-burst each show an
+  error and return to idle; a partial burst is never merged. Stop AR is
+  disabled while capturing, so a camera stream that stops advancing must
+  end the capture (and AR) itself:
+  - more than 60 XR frames in a row without a grab (`No camera image
+arrived: was camera access granted?`);
+  - a duplicate the collector skips more than `FROZEN_CAMERA_MS` (3 s)
+    plus the spacing after the last kept frame's `timeMs` (`No new camera
+image for 3 s: the camera image is not changing (a stalled camera, or
+a scene too still to tell frames apart)`). A duplicate is never kept,
+    so every XR frame past the spacing checks again: a bound in frames
+    would end a burst after 1-2 s at any spacing. A kept frame restarts
+    the bound. The 3 s is provisional, not measured on a phone.
 - A start that fails after the session was granted (the scene does not
   start) drops and ends that session, so no session stays open behind an
   idle page. The error and the idle state are shown first, and only the
@@ -119,4 +126,7 @@ small store; see
   that differs, refuses Capture while a save runs, and advises 8 frames
   or a square crop for a whole frame that fits at 8 frames (1080 x 2000
   px) but only a square crop when even 8 frames are over (1080 x 2400
-  px).
+  px). The frozen-camera bound is covered at spacings of 0 and 100 ms: a
+  stall up to 3 s plus the spacing keeps capturing and the burst still
+  merges, one past it gives up with the message, and a kept frame in the
+  middle of repeats restarts the bound; 61 missing grabs give up.
