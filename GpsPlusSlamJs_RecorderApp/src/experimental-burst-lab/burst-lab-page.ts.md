@@ -36,6 +36,9 @@ burst button.
 - `LabState`: `checking`, `unavailable`, `idle`, `starting`, `running`,
   `capturing`, `merging`. Each sets both button labels and enabled states;
   all five settings and Save burst are locked while capturing and merging.
+  Capture burst is also off while a save runs, in any state: the save
+  holds the burst it packs, and a new burst next to it would be over the
+  memory budget.
   The merge select adds no async work (the merge already runs behind the
   `merging` state), so it needs no in-progress state of its own.
 
@@ -52,7 +55,9 @@ burst button.
   Toggling between merged and single flips `hidden` in place; both have
   the same CSS size, so `#bl-viewer` shows the same scene pixels.
 - Save burst stays disabled until a result exists and while capturing or
-  merging, and locks with label `Saving...` while an export is in flight.
+  merging, and locks with label `Saving...` while an export is in flight;
+  Capture burst is off for as long, and comes back with the state's own
+  setting when the save ends.
 
 ## Tests
 

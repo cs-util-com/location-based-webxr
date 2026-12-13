@@ -815,32 +815,37 @@ describe('the burst lab session spacing, duplicates and export', () => {
 
   // Why this test matters: a save holds the burst it packs. A capture
   // started during it would hold a second burst next to the ZIP, over
-  // the memory budget, so Capture waits until the save is done.
-  it('refuses to capture while a save is running', async () => {
-    const h = harness();
-    await h.lab.toggle();
-    h.lab.capture();
-    for (let i = 0; i < 4; i++) h.frame();
-    await flush();
-    h.runDeferred();
-    expect(h.states.at(-1)).toBe('idle');
+  // the memory budget, so Capture waits until the save is done. The page
+  // disables the button meanwhile; a click that still arrives (a stale
+  // tap) changes nothing and shows nothing. A save that fails frees
+  // Capture just as one that succeeds, or the lab would be stuck until
+  // reload.
+  it('refuses to capture while a save is running, and frees it when the save ends or fails', async () => {
+    for (const exportOutcome of [undefined, new Error('disk full')]) {
+      const h = harness(exportOutcome ? { exportOutcome } : {});
+      await h.lab.toggle();
+      h.lab.capture();
+      for (let i = 0; i < 4; i++) h.frame();
+      await flush();
+      h.runDeferred();
+      expect(h.states.at(-1)).toBe('idle');
 
-    // The burst ended AR; the tester saves it and starts AR again.
-    const savingPromise = h.lab.save();
-    await settle();
-    await h.lab.toggle();
-    expect(h.states.at(-1)).toBe('running');
-    h.lab.capture();
-    expect(h.states.at(-1)).toBe('running');
-    expect(h.statuses.at(-1)).toEqual([
-      'Saving the last burst: capture again when it is saved.',
-      'info',
-    ]);
-    h.runDeferred();
-    await savingPromise;
+      // The burst ended AR; the tester saves it and starts AR again.
+      const savingPromise = h.lab.save();
+      await settle();
+      await h.lab.toggle();
+      expect(h.states.at(-1)).toBe('running');
+      const statusesBefore = h.statuses.length;
+      h.lab.capture();
+      expect(h.states.at(-1)).toBe('running');
+      expect(h.statuses).toHaveLength(statusesBefore);
+      h.runDeferred();
+      await savingPromise;
+      expect(h.savingStates).toEqual([true, false]);
 
-    h.lab.capture();
-    expect(h.states.at(-1)).toBe('capturing');
+      h.lab.capture();
+      expect(h.states.at(-1)).toBe('capturing');
+    }
   });
 
   // Why this test matters: the default is a burst of whole WebXR camera
@@ -960,7 +965,8 @@ describe('the burst lab session spacing, duplicates and export', () => {
   // Why this test matters: the size of the WebXR camera image depends on
   // the device and its orientation. A burst whose frames differ in size
   // (the phone turned mid-burst) must be refused at the frame that
-  // differs, with a message that says so: not kept, and not merged.
+  // differs, with a message that says so: not kept, and not merged. The
+  // message starts a sentence, so it starts in upper case.
   it('refuses a burst whose frames differ in size', async () => {
     const h = harness({
       settings: {
@@ -982,7 +988,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
     expect(h.grabs()).toBe(3);
     expect(h.results).toHaveLength(0);
     expect(h.statuses.at(-1)).toEqual([
-      'the burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
+      'The burst frames differ in size: 24 x 40 px and 40 x 24 px (was the phone turned during the burst?) AR ended.',
       'error',
     ]);
     expect(h.states.at(-1)).toBe('idle');

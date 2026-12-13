@@ -280,7 +280,10 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       try {
         assertSameFrameSize([first, frame]);
       } catch (error) {
-        giveUp(`${message(error)} AR ended.`);
+        // The size message is a clause for other sentences; on its own
+        // it starts one.
+        const text = message(error);
+        giveUp(`${text.charAt(0).toUpperCase()}${text.slice(1)} AR ended.`);
         return false;
       }
       return true;
@@ -395,14 +398,9 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         return;
       }
       // A save holds the burst it packs: a second burst next to it would
-      // be over the budget, so Capture waits for the save to finish.
-      if (saving) {
-        view.status(
-          'Saving the last burst: capture again when it is saved.',
-          'info'
-        );
-        return;
-      }
+      // be over the budget. The page disables Capture while a save runs;
+      // a click that still arrives is ignored.
+      if (saving) return;
       // The last burst stays saveable until this one keeps its first
       // frame (see admit).
       collector = createBurstCollector(settings.frames, {
@@ -414,7 +412,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
       view.status('Capturing: hold steady...', 'info');
     },
     async save() {
-      // Held here: capture() refuses while saving, but the input stays fixed.
+      // Held here: capture() is ignored while saving, but the input stays fixed.
       const input = lastExport;
       if (!input || saving) return;
       saving = true;

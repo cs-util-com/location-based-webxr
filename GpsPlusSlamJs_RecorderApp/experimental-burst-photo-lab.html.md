@@ -139,7 +139,7 @@ It is **linked from nothing** and is reached by typing its URL.
    inspect pixels. 1:1 means one image pixel per CSS pixel, not per device
    pixel.
 6. Press **Save burst** to share or download the burst ZIP; Capture
-   waits until the save is done. Open: Save
+   burst is disabled until the save is done, or has failed. Open: Save
    while an AR session runs (the share sheet over the immersive session)
    is not yet verified on a phone.
 
