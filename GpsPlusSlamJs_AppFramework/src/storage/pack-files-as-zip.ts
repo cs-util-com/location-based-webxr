@@ -199,13 +199,27 @@ export async function packFilesAsZip(
   return writeStoreZip(entries, 'packFilesAsZip', options);
 }
 
-/** The payload of `entry`, loading a lazy one; checked as the packer checks payloads. */
+/**
+ * The payload of `entry`, loading a lazy one; checked as the packer checks
+ * payloads. A load that throws becomes a {@link ZipPackagingError} naming
+ * the entry's path, with the original as `cause`.
+ */
 function payloadOf(
   entry: ZipEntrySource,
   caller: string
 ): ZipEntryInput['data'] {
   if (!isLazy(entry)) return entry.data;
-  const data = entry.load();
+  let data: ZipEntryInput['data'];
+  try {
+    data = entry.load();
+  } catch (err) {
+    throw new ZipPackagingError(
+      `${caller}: loading entry '${entry.path}' failed: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+      { cause: err }
+    );
+  }
   assertWritableZipData([{ path: entry.path, data }], caller);
   return data;
 }
@@ -217,7 +231,8 @@ function payloadOf(
  * under the archive's own convention: an archive that opened is re-emitted
  * as it is, whatever its entry names (M1 review #2, PR #438 review).
  *
- * @throws {ZipPackagingError} when the writer fails.
+ * @throws {ZipPackagingError} when the writer fails, or a lazy entry's
+ *   load fails or yields no writable data (naming its path).
  */
 export async function writeStoreZip(
   entries: readonly ZipEntrySource[],
