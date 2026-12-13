@@ -134,7 +134,7 @@ It is **linked from nothing** and is reached by typing its URL.
      report; drizzle: select, register, drizzle, report, where report is
      the noise and edge measurement).
 5. Use the toggle button to flip in place between **Merged** and **Single**
-   at the same scroll position, and **Zoom** (1x, 2x, 4x,
+   (both pictures keep one size at every zoom), and **Zoom** (1x, 2x, 4x,
    nearest-neighbour `image-rendering: pixelated`) or browser pinch-zoom to
    inspect pixels. 1:1 means one image pixel per CSS pixel, not per device
    pixel.
