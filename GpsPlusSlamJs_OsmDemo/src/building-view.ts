@@ -1319,14 +1319,6 @@ export class BuildingView {
     this.ground.visible = mode !== "none";
     this.setTerrain(this.terrain);
     this.applyAmbientOcclusion();
-    // The perf log's timeline spans the session, so it keeps each switch.
-    if (this.perfRecorder !== undefined) {
-      noteGroundChange(this.groundChanges, {
-        atMs: performance.now(),
-        displacement: this.displacement,
-        appearance: this.groundAppearance,
-      });
-    }
   }
 
   /**
@@ -1491,14 +1483,21 @@ export class BuildingView {
     // On demand rendering: without this the swap is invisible until the camera
     // moves, which is finding R2-3 in a new place.
     this.requestFrame();
-    // The perf log's timeline spans the session, so it keeps each switch.
-    if (this.perfRecorder !== undefined) {
-      noteGroundChange(this.groundChanges, {
-        atMs: performance.now(),
-        displacement: this.displacement,
-        appearance: this.groundAppearance,
-      });
-    }
+  }
+
+  /**
+   * Notes a switch of the picker for the perf log (with `?perf=1` only):
+   * the timeline spans the session, so each switch says which frames ran
+   * which ground. Called once per switch, after both axes are set, so a
+   * switch of both reads as one change; the boot's own mode is not one.
+   */
+  noteGroundSwitch(): void {
+    if (this.perfRecorder === undefined) return;
+    noteGroundChange(this.groundChanges, {
+      atMs: performance.now(),
+      displacement: this.displacement,
+      appearance: this.groundAppearance,
+    });
   }
 
   /**

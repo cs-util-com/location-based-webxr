@@ -3766,7 +3766,15 @@ async function main(): Promise<void> {
     writeStatus();
   };
 
-  subscribe((view) => view.groundMode, applyGroundMode);
+  // A change of the picker is a switch the perf log lists; the boot's call
+  // below is not, so it goes through `applyGroundMode` alone.
+  subscribe(
+    (view) => view.groundMode,
+    (mode) => {
+      applyGroundMode(mode);
+      buildingView.noteGroundSwitch();
+    },
+  );
 
   // AND ONCE AT BOOT, which is new and is a defect fix rather than tidiness (W6).
   // `subscribe` fires on CHANGE only, so nothing ever applied the initial mode —

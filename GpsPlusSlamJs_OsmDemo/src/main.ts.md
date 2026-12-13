@@ -273,7 +273,10 @@ None. Entry point only, loaded by `index.html`.
   `console.warn`. The painted ground's knobs (`?paintoct`, `?paintamp`,
   `?paintscale`, `?paintsun`) and the pixel ratio cap (`?pr`) go to
   `BuildingView` as `groundPaint` and `pixelRatioCap`. All read once, never
-  written; the picker changes the mode, never the link.
+  written; the picker changes the mode, never the link. A change of the
+  picker also calls `noteGroundSwitch()` once, after both axes are set, so
+  the perf log lists it as one switch; the boot's own `applyGroundMode` does
+  not, as no frame ran another ground before it.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on

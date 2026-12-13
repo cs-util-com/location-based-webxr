@@ -830,7 +830,9 @@ field ask that raised the default was literally about zooming further out.
   (`inventedTrees`), the device (canvas, WebGL context), the eleven query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
   displacement and appearance, the paint uniforms' values, the pixel
-  ratio and each ground switch since boot with its time, so the session's
+  ratio and each ground switch since boot with its time, from
+  `noteGroundSwitch()`, which `main.ts` calls once per picker change (not at
+  boot, and not from the two setters, so a switch of both axes is one entry), so the session's
   timeline stays attributable to the ground each frame ran) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.

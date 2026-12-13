@@ -3320,6 +3320,8 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     // The ground the frames were drawn with: the suite's pinned mode (cpu-slope).
     expect(json.sections.ground.displacement).toBe("cpu");
     expect(json.sections.ground.appearance).toBe("slope");
+    // The boot's own mode is not a switch: no frame ran another ground.
+    expect(json.sections.ground.changes).toEqual([]);
     // The suite boots the forests off: the block says so, with no tiles.
     expect(json.sections.forests.on).toBe(false);
     expect(json.sections.forests.state).toBe("off");

@@ -312,3 +312,41 @@ describe("BuildingView sun step - the paint's sun", () => {
     expect(fed.z).toBeCloseTo(direction.z, 6);
   });
 });
+
+describe("BuildingView.noteGroundSwitch", () => {
+  // Why this test matters: the perf log lists the picker's switches so its
+  // frame times stay attributable; the setters must not list one each (a
+  // switch of both axes would read as two, and the boot as a switch), so
+  // the one record is this call, made per switch, after both axes are set.
+  function switchView(recording: boolean) {
+    return {
+      perfRecorder: recording ? {} : undefined,
+      groundChanges: [] as { displacement: string; appearance: string }[],
+      displacement: "gpu",
+      groundAppearance: "painted" as GroundAppearance,
+    };
+  }
+
+  it("lists the ground in use once per call while the perf log records", () => {
+    const v = switchView(true);
+    BuildingView.prototype.noteGroundSwitch.call(v as unknown as BuildingView);
+    expect(v.groundChanges).toEqual([
+      expect.objectContaining({ displacement: "gpu", appearance: "painted" }),
+    ]);
+  });
+
+  it("lists nothing without the perf log", () => {
+    const v = switchView(false);
+    BuildingView.prototype.noteGroundSwitch.call(v as unknown as BuildingView);
+    expect(v.groundChanges).toEqual([]);
+  });
+
+  it("is not called by the appearance setter itself", () => {
+    const v = Object.assign(view(), {
+      perfRecorder: {},
+      groundChanges: [] as unknown[],
+    });
+    set(v, "painted");
+    expect(v.groundChanges).toEqual([]);
+  });
+});
