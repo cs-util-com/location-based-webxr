@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 
 import { clamp01 } from '../../utils/clamp01.js';
+import { positiveMod } from '../../utils/positive-mod.js';
 import type { Rgb } from './atmosphere-model.js';
 import { hexTiledSample } from './cloud-hex.js';
 import { smoothstep } from '../../utils/smoothstep.js';
@@ -90,7 +91,7 @@ function periodicValueNoise(
   const y0 = Math.floor(fy);
   const tx = fade(fx - x0);
   const ty = fade(fy - y0);
-  const wrap = (i: number) => ((i % cells) + cells) % cells;
+  const wrap = (i: number) => positiveMod(i, cells);
   const v = (i: number, j: number) => lattice(wrap(i), wrap(j), seed);
   const a = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * tx;
   const b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * tx;
@@ -158,7 +159,7 @@ export function combinedCloudNoise(
   const c = CLOUD_LAYER;
   const offset = c.secondOctaveOffset * size;
   const field = new Float32Array(size * size);
-  const wrap = (i: number) => ((i % size) + size) % size;
+  const wrap = (i: number) => positiveMod(i, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const x2 = wrap(Math.floor((x + 0.5) * c.secondOctaveFrequency + offset));
@@ -190,7 +191,7 @@ export function cloudTextureSample(
   const y0 = Math.floor(y);
   const fx = x - x0;
   const fy = y - y0;
-  const wrap = (i: number) => ((i % size) + size) % size;
+  const wrap = (i: number) => positiveMod(i, size);
   const at = (i: number, j: number) => data[wrap(j) * size + wrap(i)]! / 255;
   const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
   const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;

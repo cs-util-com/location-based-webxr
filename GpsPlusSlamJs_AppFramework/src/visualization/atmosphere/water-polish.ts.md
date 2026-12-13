@@ -99,8 +99,9 @@ float phase, inout vec2 slope)` with one statement
 - The noise is an integer-hash value noise (WebGL2 `uint`), no texture:
   the shared chunk of [hash-noise.ts](../hash-noise.ts) under the prefix
   `waterPolish`, so the painted ground and the water draw the same noise.
-  `water-polish.noise-text.test.ts` holds the chunk's text as it was before
-  it moved, so the move changed no pixel.
+  `water-polish.noise-text.test.ts` holds the chunk's exact text as a
+  literal, so a change to the shared chunk cannot change the water's look
+  with every other water test still green.
 - `fresnelDamp` changes little on calm water because α² = r⁴ is small: on
   P50 it is a few thousandths even over `lostVariance`'s roughness, so
   1/(1 + 6 α²) stays within a few per cent of 1 at the roughest pixel and

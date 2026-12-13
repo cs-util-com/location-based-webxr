@@ -5,14 +5,15 @@
  * integer-hash value noise whose GLSL no other water test names, so a change
  * to that chunk (a constant, an operator, the hash's offset) would change the
  * look of every polished water with every other test still green. The chunk
- * is shared with other shaders, so it must keep exactly the text the water
- * was judged with; this test holds that text as a literal.
+ * is shared with other shaders, so a change made for one of them would
+ * reach the water too; this test holds the water's chunk as a literal, so
+ * such a change is a deliberate edit here.
  */
 import { describe, expect, it } from 'vitest';
 
 import { buildWaterPolish } from './water-polish.js';
 
-/** The water's noise chunk, verbatim, as the water's look was judged with it. */
+/** The water's noise chunk, verbatim: the text its look is tuned against. */
 const WATER_NOISE_GLSL = `float waterPolishHash(vec2 cell) {
   uvec2 c = uvec2(ivec2(cell) + ivec2(65536));
   uint h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u);

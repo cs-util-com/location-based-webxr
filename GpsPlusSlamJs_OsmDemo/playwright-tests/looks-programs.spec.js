@@ -84,15 +84,24 @@ test.describe("the colour-looks programs in WebGL 2", () => {
     // amplitude bound, the per-octave fade, no seam at the wrap). This ties
     // the two: per pixel, the painted colour over the unpainted one must be
     // the mirror's factor, over a window that crosses the noise period's
-    // wrap. Then the sun term: a slope facing the sun is brightened by the
-    // mirror's amount, and flat ground is left as it is.
+    // wrap, at three octaves and at two (the octave count is a uniform the
+    // shader loops on, and two octaves renormalise the weights). With the
+    // paint switched off the ground must draw exactly as the plain
+    // material. Then the sun term: a slope facing the sun is brightened by
+    // the mirror's amount, and flat ground is left as it is.
     //
     // TOLERANCES: 0.02 in the factor (two 8-bit reads near 150 of 255 round
-    // by up to 0.5 each, at most 0.01 together; a wrong octave, weight,
-    // offset or fade is 0.05 or more at amplitude 0.4); 0.01 for flat ground.
+    // by up to 0.5 each, at most 0.01 together). A wrong weight or offset is
+    // far above it at amplitude 0.4. The smallest error it must still catch,
+    // a missing fade of the 0.5 m octave at the 1 m footprint, is at most
+    // 0.4 * 0.2 * (1 - 0.606), about 0.032, and passes the tolerance only
+    // where that octave's noise is below about 0.63 in size; some pixel of
+    // the window exceeds it. 0 for the paint switched off (the shader takes
+    // the unpainted branch, so not one channel may move); 0.01 for flat
+    // ground.
     await page.goto("/playwright-tests/looks-programs.html");
     const result = await page.evaluate(async (url) => {
-      /** @type {{ groundPaintCheck: () => { errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, tilted: { got: number, want: number }, flat: number } }} */
+      /** @type {{ groundPaintCheck: () => { errors: string[], baseMin: number, baseMax: number, worstMottle: number, mirrorSpread: number, twoOctaves: { worstMottle: number, mirrorSpread: number }, offDifference: number, tilted: { got: number, want: number }, flat: number } }} */
       const harness = await import(url);
       return harness.groundPaintCheck();
     }, HARNESS);
@@ -103,6 +112,9 @@ test.describe("the colour-looks programs in WebGL 2", () => {
     // Not a flat mirror matching a flat frame: the factor varies widely.
     expect(result.mirrorSpread).toBeGreaterThan(0.3);
     expect(result.worstMottle).toBeLessThanOrEqual(0.02);
+    expect(result.twoOctaves.mirrorSpread).toBeGreaterThan(0.3);
+    expect(result.twoOctaves.worstMottle).toBeLessThanOrEqual(0.02);
+    expect(result.offDifference).toBe(0);
     expect(result.tilted.want).toBeGreaterThan(1.3);
     expect(
       Math.abs(result.tilted.got - result.tilted.want),

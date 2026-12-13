@@ -14,12 +14,17 @@ and switches it on.
   `MeshStandardMaterial` (and `MeshPhysicalMaterial`),
   `MeshLambertMaterial` or `MeshPhongMaterial`. Chains after the earlier
   `onBeforeCompile` and appends `|ground-paint` to the earlier program
-  cache key. A material without its own key uses three's default, the
-  hook's text read at key time, which after the install would be the
-  paint's own hook; the patch keeps the earlier hook's text, taken at
-  install, so grounds with and without an earlier hook never share a
-  program. RangeError for another material or a second install; an Error
-  at compile when a three.js anchor is missing.
+  cache key, through the shared `chainShaderPatch` and `insertAfterAnchor`
+  (`../utils/chain-shader-patch.ts`). A material without its own key uses
+  three's default, the hook's text read at key time, which after the
+  install would be the paint's own hook; the patch keeps the earlier hook's
+  text, taken at install, so grounds with and without an earlier hook never
+  share a program. RangeError for another material or a second install; an
+  Error at compile when a three.js anchor is missing.
+- Install order: the paint goes after every hook that sets no program cache
+  key (a height displacement, a slope treatment). Once the paint has set
+  its key, a keyless hook chained on later never reaches the key, so two
+  grounds that differ only in that hook would share one program.
 - `createGroundPaintUniforms(settings?)` / `configureGroundPaint(uniforms,
 settings)`: the uniforms (`uPaint`, `uPaintOffset`, `uPaintAmplitude`,
   `uPaintOctaves`, `uPaintLargeCell`, `uPaintSun`, `uPaintSunDir`) and the
@@ -27,7 +32,10 @@ settings)`: the uniforms (`uPaint`, `uPaintOffset`, `uPaintAmplitude`,
   - `on`: boolean.
   - `amplitude`: [0, 0.5], default 0.1.
   - `octaves`: an integer 1 to 3, default 3.
-  - `largeCellM`: a power of two in [8, 8192], default 128.
+  - `largeCellM`: a power of two in [8, 2048], default 128. The cap is a
+    quarter of the 8192 m period: at a cell equal to the period every
+    corner wraps to one cell and the heaviest octave becomes one uniform
+    shift over the whole map.
   - `sunWeight`: [0, 1], default 0.
   - Every setting is checked before any is written; an unknown key is a
     RangeError.
@@ -37,7 +45,7 @@ settings)`: the uniforms (`uPaint`, `uPaintOffset`, `uPaintAmplitude`,
   local frame of the session's first scene origin (any object with
   `toEnu({lat, lng}) -> {x, y}`, such as the Osm package's ENU frame).
   `offsetFor(origin)` is the origin's position in that frame, reduced into
-  [0, 8192) m.
+  [0, 8192) m, with the framework's `positiveMod`.
 - `groundPaintFactor(x, z, footprintM, normal, sunDir, state?)`: the
   mirror, the factor the shader multiplies the colour by at scene point
   (x, z). `groundPaintOctaveTerms(px, py, footprintM, settings?)`: its
@@ -91,11 +99,15 @@ uniforms.uPaintOffset.value.set(e, n);
 - `ground-paint.test.ts`: chaining onto earlier hooks, the program key, the
   anchors in three's standard and Lambert sources, the throw on a missing
   anchor, the refusals, the GLSL constants; uniform defaults and checked
-  settings; the mirror's fixed points; the plane's wrap and refusals.
+  settings and the large cell's cap; the mirror's fixed points; the
+  plane's wrap and refusals.
 - `ground-paint.property.test.ts`: the amplitude bound; the per-octave fade;
-  the re-anchor property (and its failing per-origin-cosine variant); no
-  seam at the wrap; the offset range; the sun term (flat ground unchanged,
-  weight 0 inert, the cap, the horizon fade).
+  the re-anchor property (and its failing per-origin-cosine variant); the
+  same ground at an offset and at that offset less a period; the periodic
+  twin continuous at its index wrap; the offset range; the sun term (flat
+  ground unchanged, weight 0 inert, the cap, the horizon fade).
 - GPU: `GpsPlusSlamJs_OsmDemo/playwright-tests/looks-programs.spec.js`
   compiles the patch on a Lambert ground and compares each pixel with the
-  mirror across the wrap, then the sun term on a tilted and a flat plane.
+  mirror across the wrap at three and at two octaves, draws the paint off
+  against the plain material (no pixel differs), then the sun term on a
+  tilted and a flat plane.

@@ -15,7 +15,9 @@ of three's fog chunks.
     THROWS if another `AtmosphereHaze` already patched it (two hazes would
     stack two fades and fight over one cache key). Chains an existing
     `onBeforeCompile` (bound, runs first) and extends the program cache key
-    with the previous patch's identity (`|atmosphere-haze` suffix).
+    with the previous patch's identity (`|atmosphere-haze` suffix), through
+    the shared `chainShaderPatch` (`../../utils/chain-shader-patch.ts`); on
+    a heal its own old key is passed as the stale key, so it is not kept.
   - `applyToObject(root)` → how many materials were newly patched or healed (skips
     `fog: false`, `toneMapped: false` materials, which draw in display
     space where a scene-linear haze would be wrong, and `ShaderMaterial`s).
