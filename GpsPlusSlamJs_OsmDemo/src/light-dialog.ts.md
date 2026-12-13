@@ -161,7 +161,7 @@ const dialog = createLightDialog({
   onChange: (s) => view.setLightSettings(s),
   measure: (withMargin) => ({
     ...view.measureLight({ withMargin }),
-    view: "CPU ground + slope",
+    view: "height analysis (slope)", // groundModeLabel of the store's mode
   }),
   copyText: (s) => describeLightSettings(s),
   writeClipboard: (t) => navigator.clipboard.writeText(t),

@@ -24,6 +24,7 @@ import fc from "fast-check";
 import { parseStartPosition } from "./start-position.js";
 import { FAR_PLANE_M } from "./building-view.js";
 import { DEFAULT_RENDER_MULTIPLIER } from "./render-distance.js";
+import { DEFAULT_GROUND_MODE } from "./ground-mode.js";
 import {
   lightQuery,
   schemeQuery,
@@ -32,9 +33,13 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   cameraQuery,
+  DEFAULT_PIXEL_RATIO_CAP,
   forestsAtBoot,
+  groundModeAtBoot,
+  groundPaintKnobs,
   MAX_DISTANCE_M,
   parseCameraTarget,
+  pixelRatioCap,
   placeQuery,
   staticTilesEnabled,
   sunPinnedHref,
@@ -561,16 +566,30 @@ describe("the forests boot override (read-only, forests=off)", () => {
     expect(forestsAtBoot("?lat=1&forests=off&lng=2")).toBe(false);
   });
 
-  it("is never written nor dropped by the place, camera, light and scheme writers", () => {
+  // The ground mode and the paint and pixel ratio knobs are read-only boot
+  // overrides too, so the same property holds them.
+  it("is never written nor dropped by the place, camera, light and scheme writers, nor are the ground and its knobs", () => {
+    const groundKeys: Record<string, string> = {
+      ground: "cpu-painted",
+      paintoct: "2",
+      paintamp: "0.05",
+      paintscale: "32",
+      paintsun: "0.1",
+      pr: "1.5",
+    };
     fc.assert(
       fc.property(
         fc.double({ min: -80, max: 80, noNaN: true }),
         fc.double({ min: -179, max: 179, noNaN: true }),
         fc.boolean(),
+        fc.boolean(),
         fc.constantFrom(null, "v1:gain=1.8"),
         fc.constantFrom(null, "dusk"),
-        (lat, lng, off, light, scheme) => {
-          const start = off ? "?forests=off" : "";
+        (lat, lng, off, ground, light, scheme) => {
+          const keys = new URLSearchParams(ground ? groundKeys : {});
+          if (off) keys.set("forests", "off");
+          const query = keys.toString();
+          const start = query === "" ? "" : `?${query}`;
           const written = schemeQuery(
             lightQuery(
               cameraQuery(placeQuery(start, { position: { lat, lng } }), {
@@ -581,9 +600,11 @@ describe("the forests boot override (read-only, forests=off)", () => {
             ),
             scheme,
           );
-          expect(new URLSearchParams(written).get("forests")).toBe(
-            off ? "off" : null,
-          );
+          const params = new URLSearchParams(written);
+          expect(params.get("forests")).toBe(off ? "off" : null);
+          for (const [key, value] of Object.entries(groundKeys)) {
+            expect(params.get(key)).toBe(ground ? value : null);
+          }
         },
       ),
     );
@@ -649,5 +670,67 @@ describe("the camera damping knob (read-only, damping=off)", () => {
         },
       ),
     );
+  });
+});
+
+// A preview link names a ground mode, hidden ones included, so a look can be
+// shown before it is offered. An unknown name must not blank the ground or
+// stop the page: it boots the default and says so once.
+describe("the ground mode boot override (read-only, ground=<mode>)", () => {
+  it("boots the named mode, hidden modes included", () => {
+    const warn = vi.fn();
+    expect(groundModeAtBoot("?ground=cpu-painted", warn)).toBe("cpu-painted");
+    expect(groundModeAtBoot("?lat=1&ground=gpu-ramp", warn)).toBe("gpu-ramp");
+    expect(groundModeAtBoot("", warn)).toBe(DEFAULT_GROUND_MODE);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("boots the default and warns once for a name it does not know", () => {
+    const warn = vi.fn();
+    expect(groundModeAtBoot("?ground=painted", warn)).toBe(DEFAULT_GROUND_MODE);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('"painted"');
+    const empty = vi.fn();
+    expect(groundModeAtBoot("?ground=", empty)).toBe(DEFAULT_GROUND_MODE);
+    expect(empty).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The painted ground's knobs tune a look on a phone from a link. Each is
+// read once at boot, so a value the paint would refuse must never reach it:
+// a number out of range is clamped, anything else is ignored.
+describe("the painted ground and pixel ratio knobs (read-only)", () => {
+  it("are absent without the keys", () => {
+    expect(groundPaintKnobs("?lat=1&lng=2")).toEqual({});
+    expect(pixelRatioCap("?lat=1&lng=2")).toBe(DEFAULT_PIXEL_RATIO_CAP);
+  });
+
+  it("read each knob in range as given", () => {
+    expect(
+      groundPaintKnobs("?paintoct=2&paintamp=0.05&paintscale=32&paintsun=0.2"),
+    ).toEqual({ octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.2 });
+    expect(groundPaintKnobs("?paintscale=128")).toEqual({ largeCellM: 128 });
+    expect(pixelRatioCap("?pr=1.5")).toBe(1.5);
+  });
+
+  it("clamp a number out of range and round the octaves", () => {
+    expect(
+      groundPaintKnobs("?paintoct=9&paintamp=1&paintscale=4000&paintsun=-1"),
+    ).toEqual({ octaves: 3, amplitude: 0.15, largeCellM: 128, sunWeight: 0 });
+    expect(groundPaintKnobs("?paintoct=0&paintscale=1")).toEqual({
+      octaves: 1,
+      largeCellM: 32,
+    });
+    expect(groundPaintKnobs("?paintoct=1.6")).toEqual({ octaves: 2 });
+    expect(pixelRatioCap("?pr=3")).toBe(2);
+    expect(pixelRatioCap("?pr=0.5")).toBe(1);
+  });
+
+  it("ignore junk", () => {
+    expect(
+      groundPaintKnobs("?paintoct=lots&paintamp=&paintscale=NaN&paintsun=x"),
+    ).toEqual({});
+    expect(pixelRatioCap("?pr=retina")).toBe(DEFAULT_PIXEL_RATIO_CAP);
+    expect(pixelRatioCap("?pr=Infinity")).toBe(DEFAULT_PIXEL_RATIO_CAP);
   });
 });

@@ -46,6 +46,13 @@
  * which would shrink the picker to three entries at the price of making the
  * on-device comparison it exists for harder to reach.
  *
+ * WHY IT IS NOW NINE. The painted appearance is a look rather than an
+ * analysis: a smooth, matte surface with a mottled colour that reads as land
+ * cover. It is a fourth appearance on both strategies, by the same rule. Until
+ * it becomes the default (together with the field parcels), its two entries
+ * are hidden options: selectable by value and by the `?ground=` boot override,
+ * out of the open list (`groundModeHidden`).
+ *
  * @see ground-mode.ts.md
  */
 
@@ -60,9 +67,11 @@ export const GROUND_MODES = [
   "cpu",
   "cpu-slope",
   "cpu-ramp",
+  "cpu-painted",
   "gpu",
   "gpu-slope",
   "gpu-ramp",
+  "gpu-painted",
   "none",
 ] as const;
 
@@ -75,13 +84,15 @@ export type GroundStrategy = "cpu" | "gpu" | "none";
  * How the ground is COLOURED, independently of how it is displaced.
  *
  * `plain` is the lit surface on its own; `slope` adds isoclines and aspect
- * tint on top of it; `ramp` swaps in the unlit hypsometric material.
+ * tint on top of it; `ramp` swaps in the unlit hypsometric material;
+ * `painted` is the lit surface smooth and matte, with the framework's ground
+ * paint (mottling) on.
  *
  * Named as its own union so `building-view` can switch on the appearance
  * without re-deriving it from the mode string in two places — the shape that
  * produced the `GroundDisplacement` type hole round 5 had to fix.
  */
-export type GroundAppearance = "plain" | "slope" | "ramp";
+export type GroundAppearance = "plain" | "slope" | "ramp" | "painted";
 
 /**
  * The mode a session starts in.
@@ -109,19 +120,23 @@ export const DEFAULT_GROUND_MODE: GroundMode = "cpu-slope";
 export function groundModeLabel(mode: GroundMode): string {
   switch (mode) {
     case "cpu":
-      return "CPU ground";
+      return "plain ground";
     case "cpu-slope":
-      return "CPU ground + slope";
+      return "height analysis (slope)";
     case "cpu-ramp":
-      return "CPU ground + height ramp";
+      return "height analysis (ramp)";
+    case "cpu-painted":
+      return "painted ground";
     case "gpu":
-      return "GPU ground";
+      return "GPU plain ground";
     case "gpu-slope":
-      return "GPU ground + slope";
+      return "GPU height analysis (slope)";
     case "gpu-ramp":
-      return "GPU ground + height ramp";
+      return "GPU height analysis (ramp)";
+    case "gpu-painted":
+      return "GPU painted ground";
     case "none":
-      return "No ground";
+      return "no ground";
   }
 }
 
@@ -137,10 +152,12 @@ export function groundStrategy(mode: GroundMode): GroundStrategy {
     case "cpu":
     case "cpu-slope":
     case "cpu-ramp":
+    case "cpu-painted":
       return "cpu";
     case "gpu":
     case "gpu-slope":
     case "gpu-ramp":
+    case "gpu-painted":
       return "gpu";
     case "none":
       return "none";
@@ -182,11 +199,28 @@ export function groundAppearance(mode: GroundMode): GroundAppearance {
     case "cpu-ramp":
     case "gpu-ramp":
       return "ramp";
+    case "cpu-painted":
+    case "gpu-painted":
+      return "painted";
     case "cpu":
     case "gpu":
     case "none":
       return "plain";
   }
+}
+
+/**
+ * Whether the picker hides a mode from its open list.
+ *
+ * The painted modes are hidden until the painted ground becomes the default
+ * together with the field parcels: a merge deploys the app, and the look is
+ * meant to arrive whole. A hidden `<option>` can still be selected by value
+ * (the `?ground=` boot override, an e2e step) and shows as the selected entry
+ * when active, where a missing one would leave the select blank. iOS Safari
+ * ignores `hidden` on options and lists them anyway; the entries work there.
+ */
+export function groundModeHidden(mode: GroundMode): boolean {
+  return groundAppearance(mode) === "painted";
 }
 
 /** Whether the height-ramp material is used. */

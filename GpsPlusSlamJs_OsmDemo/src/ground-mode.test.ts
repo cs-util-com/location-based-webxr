@@ -25,6 +25,7 @@ import {
   GROUND_MODES,
   groundAppearance,
   groundIsOrderable,
+  groundModeHidden,
   groundModeLabel,
   groundShowsRamp,
   groundStrategy,
@@ -82,9 +83,11 @@ describe("the two axes stay independent", () => {
       "cpu",
       "cpu-slope",
       "cpu-ramp",
+      "cpu-painted",
       "gpu",
       "gpu-slope",
       "gpu-ramp",
+      "gpu-painted",
       "none",
     ]);
   });
@@ -121,7 +124,7 @@ describe("the two axes stay independent", () => {
     expect(rampWithNoGround).toEqual([]);
   });
 
-  it("covers all THREE appearances for both displacement strategies", () => {
+  it("covers all FOUR appearances for both displacement strategies", () => {
     // The guard against someone "simplifying" the list back down. Each
     // displacement path must reach plain, slope AND ramp, or the CPU/GPU
     // comparison stops being available under some appearance — the exact trap
@@ -132,6 +135,7 @@ describe("the two axes stay independent", () => {
         (mode) => groundStrategy(mode) === strategy,
       );
       expect(forStrategy.map(groundAppearance).sort()).toEqual([
+        "painted",
         "plain",
         "ramp",
         "slope",
@@ -145,6 +149,19 @@ describe("the two axes stay independent", () => {
     // when someone switched path to measure the A/B.
     expect(groundAppearance("cpu-slope")).toBe("slope");
     expect(groundAppearance("gpu-slope")).toBe("slope");
+  });
+
+  it("gives the painted appearance to both strategies, on the lit material", () => {
+    // Why this test matters: the painted look is a patch on the lit material
+    // both paths share, so a missing GPU entry would hide the look exactly when
+    // someone switches path to compare the two. And it is not the ramp: the
+    // ramp material carries no paint.
+    expect(groundAppearance("cpu-painted")).toBe("painted");
+    expect(groundAppearance("gpu-painted")).toBe("painted");
+    expect(groundStrategy("cpu-painted")).toBe("cpu");
+    expect(groundStrategy("gpu-painted")).toBe("gpu");
+    expect(groundShowsRamp("cpu-painted")).toBe(false);
+    expect(groundShowsRamp("gpu-painted")).toBe(false);
   });
 
   it("leaves `none` with no appearance to offer", () => {
@@ -170,6 +187,37 @@ describe("groundModeLabel", () => {
     // complaining about in the first place.
     expect(groundModeLabel("cpu-ramp")).toMatch(/ramp/i);
     expect(groundModeLabel("gpu-ramp")).toMatch(/ramp/i);
+  });
+
+  it("names the analysis modes as height analysis and the painted mode as a look", () => {
+    // Why this test matters: with a painted ground beside them, the slope and
+    // ramp entries must say what they are for (reading heights), or a user
+    // cannot tell which entry is the analysis ground and which is the look.
+    // The GPU variants say "GPU" in front, so the A/B pairs stay readable.
+    expect(groundModeLabel("cpu-painted")).toBe("painted ground");
+    expect(groundModeLabel("cpu-slope")).toBe("height analysis (slope)");
+    expect(groundModeLabel("cpu-ramp")).toBe("height analysis (ramp)");
+    expect(groundModeLabel("cpu")).toBe("plain ground");
+    expect(groundModeLabel("gpu-painted")).toBe("GPU painted ground");
+    expect(groundModeLabel("gpu-slope")).toBe("GPU height analysis (slope)");
+    expect(groundModeLabel("gpu-ramp")).toBe("GPU height analysis (ramp)");
+    expect(groundModeLabel("gpu")).toBe("GPU plain ground");
+    expect(groundModeLabel("none")).toBe("no ground");
+  });
+});
+
+describe("groundModeHidden", () => {
+  it("hides exactly the painted modes, and never the default", () => {
+    // Why this test matters: the painted ground is reachable by link and by
+    // value only until it becomes the default together with the field
+    // parcels, so it must stay out of the open list. Hiding the default would
+    // leave the picker without its selected entry in the list; hiding anything
+    // else would take a working mode away from users.
+    expect(GROUND_MODES.filter(groundModeHidden)).toEqual([
+      "cpu-painted",
+      "gpu-painted",
+    ]);
+    expect(groundModeHidden(DEFAULT_GROUND_MODE)).toBe(false);
   });
 });
 
@@ -205,7 +253,7 @@ describe("groundIsOrderable", () => {
 
   it("refuses exactly the modes whose plane is not the one on screen", () => {
     // Stated as the SET rather than as three examples, so a mode that changed
-    // strategy would show up here. The `gpu*` three are refused because their
+    // strategy would show up here. The `gpu*` four are refused because their
     // geometry is flat where the picture is not; `none` because there is no
     // ground on screen at all.
     const refused = GROUND_MODES.filter(
@@ -213,6 +261,7 @@ describe("groundIsOrderable", () => {
     );
     expect([...refused].sort()).toEqual([
       "gpu",
+      "gpu-painted",
       "gpu-ramp",
       "gpu-slope",
       "none",

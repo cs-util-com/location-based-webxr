@@ -44,6 +44,7 @@ import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position"
 import { lookWeightsAt } from "./look-driver.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import { DEFAULT_LAYERS, toggleLayer } from "./layers.js";
+import { DEFAULT_GROUND_MODE } from "./ground-mode.js";
 
 import { SCORE_DISK_MAX_RADIUS } from "osm-h3";
 
@@ -453,6 +454,29 @@ describe("the forests switch", () => {
     expect(selectForests(plain.store.getState())).toBe(false);
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
     expect(selectMarkings(plain.store.getState())).toBe(true);
+  });
+});
+
+describe("the ground mode at boot", () => {
+  it("is the default, or the link's mode when one is given", () => {
+    // Why this test matters: `?ground=` must be the BOOT state of the
+    // picker, not a change dispatched after boot (which would build the
+    // default ground once and then switch), and without it the default holds.
+    const plain = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+    });
+    expect(selectOsmView(plain.store.getState()).groundMode).toBe(
+      DEFAULT_GROUND_MODE,
+    );
+    const linked = createDemoStore({
+      start: { lat: 50, lng: 7 },
+      category: "x",
+      initialGroundMode: "cpu-painted",
+    });
+    expect(selectOsmView(linked.store.getState()).groundMode).toBe(
+      "cpu-painted",
+    );
   });
 });
 

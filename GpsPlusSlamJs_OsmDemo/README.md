@@ -91,6 +91,30 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
     framework's `zero` and there is no re-anchoring later (DEC-R11-6).
 - **Not a product.** No offline area management, no route prefetch, no settings.
 
+## The ground modes
+
+The ground picker (`ground-mode.ts`) pairs how the terrain is displaced (on
+the CPU, on the GPU, or no ground) with how it is coloured:
+
+- **Analysis modes**, the default among them (`cpu-slope`): the plain lit
+  ground, the slope treatment (isoclines and aspect tint, the default) and
+  the height ramp (did the elevation data load?). Faceted and slightly
+  glossy, so every change of slope shows as an edge.
+- **Painted** (`cpu-painted`, `gpu-painted`): the lit ground smooth and
+  matte with the framework's ground paint, a world-fixed mottle, under the
+  land-use colours. Hidden in the picker for now, like the matching
+  `painted` colour scheme, but selectable from a link.
+
+Read-only link keys, read once at boot and never written back:
+
+- `ground=<mode>` boots the picker on a mode, hidden ones included; an
+  unknown name boots the default with one console warning.
+- `paintoct` (octaves, 1 to 3), `paintamp` (mottle amplitude, 0 to 0.15),
+  `paintscale` (largest noise cell, 32 or 128 m) and `paintsun` (sun term
+  weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.
+  A number out of range is clamped and anything else ignored. With `perf=1`
+  the exported log names the ground and these knobs.
+
 ## Structure
 
 Everything that can be wrong in an interesting way is pure and unit-tested:

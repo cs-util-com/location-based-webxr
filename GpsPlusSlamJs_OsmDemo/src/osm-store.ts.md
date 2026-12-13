@@ -5,6 +5,10 @@
 ## Public API
 
 - `createDemoStore({ start, category })` → `{ store, actions, subscribe }`
+  - `initialGroundMode` (optional) - the ground mode the slice is seeded
+    with, from the link's `?ground=` (`groundModeAtBoot` in
+    `url-state.ts`); `DEFAULT_GROUND_MODE` when absent. A seed, not a change
+    dispatched after boot, so the default ground is never built first.
   - `store` — the framework's `createSlamAppStore`, with this demo's slice mounted at `osmView` via `extraReducers`. It therefore also carries the library's `gpsData`, `gpsElements`, `arElements`, `recording`, `tracking` and `trackingQuality` slices, which AR mode reads and the demo never writes.
   - `actions` — the slice's action creators (`positionChanged`, `categoryChanged`, `showBelowThresholdChanged`, `cellSelected`, `fetchStarted`, `scoringStarted`, `snapshotReady`, `fetchFailed`, `nonFatalError`).
   - `subscribe(select, onChange)` — calls `onChange(current, previous)` only when `select`'s result changes by **reference**. Returns an unsubscribe function.
@@ -53,7 +57,7 @@ store.dispatch(actions.positionChanged({ lat: 50.94, lng: 6.95 }));
 
 ## Tests
 
-`osm-store.test.ts` — the slice is mounted where the selectors look; dispatching a real `DemoSnapshot` logs nothing for the rest of the state (**not** a guard on the snapshot itself — see the invariant above); `subscribe` fires only on change, fires with `undefined` when a failed fetch clears the snapshot, and stops after unsubscribing; `summariseSnapshot` replaces the cells with a count and tolerates an empty state.
+`osm-store.test.ts`: the slice is mounted where the selectors look; dispatching a real `DemoSnapshot` logs nothing for the rest of the state (**not** a guard on the snapshot itself, see the invariant above); `subscribe` fires only on change, fires with `undefined` when a failed fetch clears the snapshot, and stops after unsubscribing; `summariseSnapshot` replaces the cells with a count and tolerates an empty state; the ground mode is the default or the `initialGroundMode` given.
 
 The framework slice's own behaviour (the `fetchFailed` / `nonFatalError` split, the JSON round-trip) is tested in `GpsPlusSlamJs_AppFramework/src/state/osm-view-slice.{test,property.test}.ts` and deliberately not re-tested here.
 

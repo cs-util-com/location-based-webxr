@@ -2,23 +2,25 @@
 
 ## Purpose
 
-OsmDemo's `?perf=1` perf log: wires the framework's shared `perf-recorder.ts` (`gps-plus-slam-app-framework/utils/perf-recorder`) to the woods governor's gap threshold (`WOODS_GOVERNOR.gapMs`) and restricts URL query capture to the five OsmDemo knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`, `forestnear`). The forests' own block (`forest-perf.ts`) reaches the report as the framework's `sections.forests`. The DOM half is `perf-log-panel.ts`.
+OsmDemo's `?perf=1` perf log: wires the framework's shared `perf-recorder.ts` (`gps-plus-slam-app-framework/utils/perf-recorder`) to the woods governor's gap threshold (`WOODS_GOVERNOR.gapMs`) and restricts URL query capture to the eleven OsmDemo knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`, `forestnear`, and the ground's `ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`). The forests' own block (`forest-perf.ts`) reaches the report as the framework's `sections.forests`. The DOM half is `perf-log-panel.ts`.
 
 ## Public API
 
 - `createPerfRecorder(limits?, gapMs = WOODS_GOVERNOR.gapMs)`: creates the framework's `PerfRecorder` defaulting to the woods governor's gap threshold.
-- `buildPerfReport(input: PerfReportInput): string`: wraps the framework's `buildPerfReport` with OsmDemo's `title` (`"OsmDemo perf log (woods governor)"`), `privacyNote` (declaring that only the five knobs are kept from the URL), and `format` (`OSMDEMO_FORMAT`, `"osmdemo-perf-log/3"`: the rung and its forest setting; format 2 logged the woods' share).
+- `buildPerfReport(input: PerfReportInput): string`: wraps the framework's `buildPerfReport` with OsmDemo's `title` (`"OsmDemo perf log (woods governor)"`), `privacyNote` (declaring that only the eleven knobs are kept from the URL), and `format` (`OSMDEMO_FORMAT`, `"osmdemo-perf-log/3"`: the rung and its forest setting; format 2 logged the woods' share).
 - `type PerfReportInput`: `Omit<FrameworkPerfReportInput, "title" | "privacyNote" | "format">`.
 - `readPerfReportJson(report)`: the framework's `reportJson`, then a check that `format` is `OSMDEMO_FORMAT`; throws for another version (a format 2 file has `share` where this one has `rung`), a missing format or a missing or broken JSON block. It is the documented reader of an OsmDemo perf log; it has no production caller yet (the tests read logs through it).
-- `pickQueryKnobs(search)`: returns `{ woodsauto, treeform, perf, forestdensity, forestnear }` as raw strings or `null`, and drops every other query parameter.
-- `type QueryKnobs`: readonly record of the five query knobs (`"woodsauto" | "treeform" | "perf" | "forestdensity" | "forestnear"`) to `string | null`.
+- `pickQueryKnobs(search)`: returns the eleven knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`, `forestnear`, `ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`) as raw strings or `null`, and drops every other query parameter.
+- `type QueryKnobs`: readonly record of those eleven keys to `string | null`.
+- `groundPerfSection(ground: GroundInUse): PerfSection`: the report's `ground` section, the displacement and appearance (together the picker's mode), the paint's octaves, amplitude, largest cell and sun weight as the uniforms hold them, and the renderer's pixel ratio after the cap, plus `changes`: each ground switch since boot (`atMs`, displacement, appearance), listed under a line that warns the frames before the last change ran another ground; `building-view.ts` adds it on every export.
+- `noteGroundChange(changes, change)` and `GROUND_CHANGES_KEPT` (16): the view appends each switch and keeps only the newest, as the picker can be clicked all session. The JSON shape only grows a section, so the format stays 3.
 - `type PerfRecorder`: re-exported from `gps-plus-slam-app-framework/utils/perf-recorder` for `building-view.ts` and `woods-readout.ts`.
 
 ## Invariants & assumptions
 
 - Pure and DOM-free: runs in Node without a GPU.
 - **Replayable by construction.** The recorder accepts exactly the frames the governor counts, and the JSON keeps `settings.governorOn` (the governor's `auto`), every burst start, and every interval. Replaying them in time order through a fresh `createWoodsGovernor({ auto })` gives the logged rung changes, setting, mode and average included, while `replayable` is true; exact for times on the 0.1 ms grid, within the rounding otherwise (and then `replayable` says no).
-- **Privacy.** `pickQueryKnobs` reads only `woodsauto`, `treeform`, `perf`, `forestdensity` and `forestnear`; no coordinates, camera position, tile or cell ids, or other query parameters reach the report.
+- **Privacy.** `pickQueryKnobs` reads only the eleven knobs above (five to eleven on purpose: a painted-ground log must say which mode, noise and pixel ratio cap it measured); no coordinates, camera position, tile or cell ids, or other query parameters reach the report.
 - **Not store state.** The recorder is a bounded diagnostic buffer local to `BuildingView`, created only when `?perf=1` is set.
 
 ## Examples
@@ -41,6 +43,6 @@ const text = buildPerfReport({
 
 ## Tests
 
-- `perf-log.test.ts`: ring order and drop count, recorder chained/burst/gap/draw-cost/sun-step rules, rung changes with their setting, nearest-rank percentiles, `pickQueryKnobs`, report sections/JSON/rounding/shadows, the rung and setting in the summary and JSON, and `readPerfReportJson` (CRLF, no JSON block, and refusing format 2, another app's format and an unversioned block).
-- `perf-log.property.test.ts`: ring bounds, interval positivity, percentile monotonicity, exact five-knob extraction, privacy sentinel exclusion, governor replay equivalence, and JSON parseability.
-- `playwright-tests/scene-3d.spec.js` ("perf=1 downloads a perf log with every section and no location"): real button click, dated `.json` download, every section present (the `forests` block included, off in the suite), no location, the five knobs on the query line, format 3, and measured burst draw cost.
+- `perf-log.test.ts`: ring order and drop count, recorder chained/burst/gap/draw-cost/sun-step rules, rung changes with their setting, nearest-rank percentiles, `pickQueryKnobs` (the eleven knobs, the place, camera, site and scheme dropped), the `ground` section in the lines and the JSON (with and without mode changes), `noteGroundChange`'s cap, report sections/JSON/rounding/shadows, the rung and setting in the summary and JSON, and `readPerfReportJson` (CRLF, no JSON block, and refusing format 2, another app's format and an unversioned block).
+- `perf-log.property.test.ts`: ring bounds, interval positivity, percentile monotonicity, exact eleven-knob extraction, privacy sentinel exclusion, governor replay equivalence, and JSON parseability.
+- `playwright-tests/scene-3d.spec.js` ("perf=1 downloads a perf log with every section and no location"): real button click, dated `.json` download, every section present (the `forests` block included, off in the suite, and the `ground` block with the default mode's displacement and appearance), no location, the woods' five knobs on the query line, format 3, and measured burst draw cost.

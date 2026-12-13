@@ -59,6 +59,19 @@ describe("attachColourSchemeSwitch", () => {
     expect(status.textContent).toBe("");
   });
 
+  it("hides the painted scheme from the open list but keeps it selectable", () => {
+    // Why this test matters: the painted look ships by link only until it is
+    // the default; a hidden option still shows as the selected entry, where a
+    // missing one would leave the select blank under `?scheme=painted`.
+    const { select } = setup();
+    const hidden = [...select.options]
+      .filter((o) => o.hidden)
+      .map((o) => o.value);
+    expect(hidden).toEqual(["painted"]);
+    select.value = "painted";
+    expect(select.value).toBe("painted");
+  });
+
   it("offers the time-of-day blend and ends its switch on the blend's echo", () => {
     // Why this test matters: the blend is one more choice of the same
     // dropdown; it must show as in progress until a mesh BUILT as the blend

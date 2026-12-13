@@ -8,6 +8,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPerfReport,
   createPerfRecorder,
+  GROUND_CHANGES_KEPT,
+  groundPerfSection,
+  noteGroundChange,
   OSMDEMO_FORMAT,
   pickQueryKnobs,
   readPerfReportJson as reportJson,
@@ -263,11 +266,14 @@ describe("pickQueryKnobs", () => {
   // THE PRIVACY PROMISE: the link carries the place (lat, lng, the camera),
   // and the exported report must carry none of it.
   // The forest sweeps' two knobs joined on purpose: a phone file must say
-  // which density and near ring it measured.
-  it("keeps only woodsauto, treeform, perf, forestdensity and forestnear", () => {
+  // which density and near ring it measured. The ground's six joined on
+  // purpose too (five to eleven): a painted-ground file must say which mode,
+  // noise and pixel ratio cap it measured.
+  it("keeps only the eleven woods, forest and ground knobs", () => {
     expect(
       pickQueryKnobs(
-        "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700",
+        "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
+          "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted",
       ),
     ).toEqual({
       woodsauto: null,
@@ -275,6 +281,12 @@ describe("pickQueryKnobs", () => {
       perf: "1",
       forestdensity: null,
       forestnear: "700",
+      ground: "cpu-painted",
+      paintoct: "2",
+      paintamp: null,
+      paintscale: null,
+      paintsun: null,
+      pr: "1",
     });
   });
 });
@@ -612,5 +624,85 @@ describe("reportJson", () => {
     expect(reportJson(report)).toMatchObject({
       now: { rung: 1, setting: { nearM: 250, farDensity: 0.5, share: 1 } },
     });
+  });
+});
+
+describe("groundPerfSection", () => {
+  // Why this test matters: a phone log of the painted ground is only
+  // comparable with another when it says which ground it drew, with which
+  // noise, at how many pixels; the section carries all of it in both halves.
+  it("puts the ground in use in the report's lines and its JSON", () => {
+    const ground = {
+      displacement: "cpu",
+      appearance: "painted",
+      paint: { octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.1 },
+      pixelRatio: 1.5,
+    };
+    const report = buildPerfReport(
+      input({ sections: { ground: groundPerfSection(ground) } }),
+    );
+    expect(report).toContain("== ground ==");
+    expect(report).toContain("displacement cpu · appearance painted");
+    expect(report).toContain(
+      "paint octaves 2 · amplitude 0.05 · largest cell 32 m · sun 0.1",
+    );
+    expect(report).toContain("pixel ratio 1.5");
+    const json = reportJson(report) as { sections: { ground: unknown } };
+    expect(json.sections.ground).toEqual(ground);
+  });
+
+  // Why this test matters: the timeline covers the whole session, so a log
+  // where the picker moved from slope to ramp must say when, or the earlier
+  // frame times read as the ramp's.
+  it("says when the mode changed during the log, with each change's time", () => {
+    const ground = {
+      displacement: "cpu",
+      appearance: "ramp",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      pixelRatio: 2,
+      changes: [{ atMs: 1500.4, displacement: "cpu", appearance: "ramp" }],
+    };
+    const report = buildPerfReport(
+      input({ sections: { ground: groundPerfSection(ground) } }),
+    );
+    expect(report).toContain(
+      "mode changed during the log: frames before the last change ran another ground",
+    );
+    expect(report).toContain("at 1500 ms: displacement cpu · appearance ramp");
+    const json = reportJson(report) as { sections: { ground: unknown } };
+    expect(json.sections.ground).toEqual(ground);
+  });
+
+  it("adds no change lines while the mode stayed as it booted", () => {
+    const section = groundPerfSection({
+      displacement: "cpu",
+      appearance: "slope",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      pixelRatio: 2,
+      changes: [],
+    });
+    expect(section.lines.join("\n")).not.toContain("mode changed");
+  });
+});
+
+describe("noteGroundChange", () => {
+  // Why this test matters: the list grows with every picker click for the
+  // whole session, so it keeps only the newest changes.
+  it("appends a change and keeps only the newest ones", () => {
+    const changes: {
+      atMs: number;
+      displacement: string;
+      appearance: string;
+    }[] = [];
+    for (let i = 0; i < GROUND_CHANGES_KEPT + 5; i++) {
+      noteGroundChange(changes, {
+        atMs: i,
+        displacement: "cpu",
+        appearance: "slope",
+      });
+    }
+    expect(changes).toHaveLength(GROUND_CHANGES_KEPT);
+    expect(changes[0]?.atMs).toBe(5);
+    expect(changes.at(-1)?.atMs).toBe(GROUND_CHANGES_KEPT + 4);
   });
 });

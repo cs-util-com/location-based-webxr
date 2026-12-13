@@ -202,7 +202,6 @@ const KNOWN_ORPHANS = Object.freeze({
   'GpsPlusSlamJs_Osm/src/places/geo-event.test.ts': 1,
   'GpsPlusSlamJs_Osm/src/spatial/spatial-query.bench.ts': 1,
   'GpsPlusSlamJs_Osm/src/testdata/fixture-formatting.test.ts': 1,
-  'GpsPlusSlamJs_OsmDemo/src/building-view.ts': 2,
   'GpsPlusSlamJs_OsmDemo/src/demo-pipeline.test.ts': 2,
   'GpsPlusSlamJs_OsmDemo/src/picker-places.ts': 1,
   'GpsPlusSlamJs_OsmDemo/src/terrain-cycle.test.ts': 1,

@@ -12,10 +12,16 @@ import { test, expect } from "./e2e-test.js";
 
 import {
   AT_FIXTURE,
+  APP_LOOK_TOKEN,
+  SUITE_GROUND,
+  SUITE_SCHEME,
+  SUN_PIN_DATE,
+  appSearch,
   countNonSkyPixels,
   stubNetwork,
   waitForRefresh,
   walkByMapClick,
+  withPinnedSunDate,
   REPAINT,
   expectNoPanelOpen,
   setting,
@@ -371,6 +377,42 @@ test.describe("the layer toggles", () => {
         return el instanceof HTMLCanvasElement ? el.toDataURL() : "";
       });
 
+    await test.step("the hidden painted mode is selectable by value and back", async () => {
+      // WHY THIS STEP MATTERS. The painted option is hidden from the open list
+      // but must work when chosen by value (a link, a later default): the
+      // switch reaches the material (`data-ground-program`), the picture
+      // changes, no shader compiles with an error, and the way back restores
+      // the faceted analysis look.
+      /** @type {string[]} */
+      const errors = [];
+      /** @param {import("@playwright/test").ConsoleMessage} message */
+      const onConsole = (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      };
+      page.on("console", onConsole);
+      const scene = page.locator("#scene");
+      await expect(scene).toHaveAttribute(
+        "data-ground-program",
+        "slope flat=true",
+      );
+      const sloped = await shot();
+      await setting(page, "#ground-mode", (c) => c.selectOption("cpu-painted"));
+      await expect(page.locator("#ground-mode")).toHaveValue("cpu-painted");
+      await expect(scene).toHaveAttribute(
+        "data-ground-program",
+        "painted flat=false",
+      );
+      await expect.poll(shot, REPAINT).not.toBe(sloped);
+      await setting(page, "#ground-mode", (c) => c.selectOption("cpu-slope"));
+      await expect(page.locator("#ground-mode")).toHaveValue("cpu-slope");
+      await expect(scene).toHaveAttribute(
+        "data-ground-program",
+        "slope flat=true",
+      );
+      page.off("console", onConsole);
+      expect(errors).toEqual([]);
+    });
+
     await test.step("'No ground' changes the picture and leaves the buildings", async () => {
       // WHY THIS STEP MATTERS. `No ground` is a way to look at the OSM ground
       // areas without the terrain over them, and it fails silently: a mode
@@ -482,6 +524,129 @@ test.describe("the layer toggles", () => {
       await setting(page, "#ground-mode", (c) => c.selectOption("cpu"));
       await expect(page.locator("#status")).toContainText(/ground cpu \d/);
     });
+  });
+
+  test("a link boots the painted ground and the painted scheme, both hidden in their lists", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The painted look is shown from a link before it
+    // is offered: both selects must take the hidden value (a select that
+    // cannot show its value reads blank), and both options must stay hidden
+    // in the open lists. Playwright cannot inspect a native select's popup,
+    // so the `hidden` property stands for it. The later task that makes
+    // painted the default and removes `hidden` flips the two `true` checks
+    // below to `false`.
+    await stubNetwork(page);
+    await page.goto(`${AT_FIXTURE}&ground=cpu-painted&scheme=painted`);
+    await waitForRefresh(page);
+    const ground = page.locator("#ground-mode");
+    const scheme = page.locator("#colour-scheme");
+    await expect(ground).toHaveValue("cpu-painted");
+    await expect(scheme).toHaveValue("painted");
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "data-ground-program",
+      "painted flat=false",
+    );
+    /**
+     * @param {import("@playwright/test").Locator} select
+     * @param {string} value
+     */
+    const hidden = (select, value) =>
+      select
+        .locator(`option[value="${value}"]`)
+        .evaluate((el) => el instanceof HTMLOptionElement && el.hidden);
+    expect(await hidden(ground, "cpu-painted")).toBe(true);
+    expect(await hidden(ground, "gpu-painted")).toBe(true);
+    expect(await hidden(scheme, "painted")).toBe(true);
+  });
+
+  test("look=app boots the app's own default look: the slope ground and today's colours @pr", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. Every other spec pins its look in the URL, so a
+    // change of the app's default look would pass the whole suite unseen.
+    // This one boots without the look pins and reads what the app chose:
+    // the later task that changes a default updates these two values here,
+    // on purpose.
+    await stubNetwork(page);
+    await page.goto(`${AT_FIXTURE}&${APP_LOOK_TOKEN}`);
+    await waitForRefresh(page);
+    const params = new URL(page.url()).searchParams;
+    expect(params.has("look")).toBe(false);
+    expect(params.has("ground")).toBe(false);
+    await expect(page.locator("#ground-mode")).toHaveValue("cpu-slope");
+    await expect(page.locator("#colour-scheme")).toHaveValue("today");
+  });
+
+  test("the suite's boot pins: added once, all four for the early return, and look=app for the default look @pr", () => {
+    // WHY THIS TEST MATTERS. Every spec boots through these pins, so the
+    // look each spec's bounds were measured with (slope ground, today's
+    // colours) holds when the app's default look changes. A pin added twice,
+    // or one dropped by the early return, would move every bound at once.
+    const pinned = new URLSearchParams(
+      withPinnedSunDate("/?lat=1&lng=2").split("?")[1],
+    );
+    expect(pinned.getAll("date")).toEqual([SUN_PIN_DATE]);
+    expect(pinned.getAll("forests")).toEqual(["off"]);
+    expect(pinned.getAll("ground")).toEqual([SUITE_GROUND]);
+    expect(pinned.getAll("scheme")).toEqual([SUITE_SCHEME]);
+    const again = withPinnedSunDate(`/?${pinned.toString()}`);
+    expect(again).toBe(`/?${pinned.toString()}`);
+    // The early return needs all four: with three the fourth is added.
+    expect(
+      withPinnedSunDate("/?date=x&forests=on&ground=gpu").split("?")[1],
+    ).toBe(`date=x&forests=on&ground=gpu&scheme=${SUITE_SCHEME}`);
+    // A spec's own keys win.
+    const own = new URLSearchParams(
+      withPinnedSunDate("/?ground=none&scheme=night").split("?")[1],
+    );
+    expect(own.get("ground")).toBe("none");
+    expect(own.get("scheme")).toBe("night");
+    // look=app removes itself and adds neither look pin.
+    const app = new URLSearchParams(
+      withPinnedSunDate("/?lat=1&look=app").split("?")[1],
+    );
+    expect(app.has("look")).toBe(false);
+    expect(app.has("ground")).toBe(false);
+    expect(app.has("scheme")).toBe(false);
+    expect(app.get("date")).toBe(SUN_PIN_DATE);
+    expect(app.get("forests")).toBe("off");
+    // appSearch: `ground` always goes; `scheme=today` only when the fixture
+    // added it, never under look=app.
+    expect(appSearch("http://h/?lat=1&ground=gpu&scheme=today")).toBe(
+      "?lat=1&scheme=today",
+    );
+    withPinnedSunDate("/?lat=1");
+    expect(appSearch("http://h/?lat=1&ground=cpu-slope&scheme=today")).toBe(
+      "?lat=1",
+    );
+    expect(appSearch("http://h/?lat=1&scheme=night")).toBe(
+      "?lat=1&scheme=night",
+    );
+    withPinnedSunDate("/?lat=1&scheme=today");
+    expect(appSearch("http://h/?lat=1&scheme=today")).toBe(
+      "?lat=1&scheme=today",
+    );
+    // With all four already named, look=app still goes and nothing else
+    // changes: the early return must not keep the token.
+    expect(
+      withPinnedSunDate(
+        "/?date=x&forests=on&ground=gpu&scheme=night&look=app#here",
+      ),
+    ).toBe("/?date=x&forests=on&ground=gpu&scheme=night#here");
+    // Another look value is the spec's own key: it stays, beside look=app's
+    // removal, and alone it adds the look pins as usual.
+    const other = new URLSearchParams(
+      withPinnedSunDate("/?look=night&lat=1&look=app").split("?")[1],
+    );
+    expect(other.getAll("look")).toEqual(["night"]);
+    expect(other.has("ground")).toBe(false);
+    const alone = new URLSearchParams(
+      withPinnedSunDate("/?look=night").split("?")[1],
+    );
+    expect(alone.getAll("look")).toEqual(["night"]);
+    expect(alone.get("ground")).toBe(SUITE_GROUND);
+    expect(alone.get("scheme")).toBe(SUITE_SCHEME);
   });
 
   test("the forests switch: on by default, off frees the trees and asks nothing, on brings the same trees back", async ({

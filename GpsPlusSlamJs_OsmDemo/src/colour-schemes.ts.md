@@ -14,9 +14,12 @@ colours). Light stays with the light dialog.
 - `COLOUR_SCHEMES` - the table, in dropdown order: `today`, then the
   looks of `colour-scheme-looks.ts` (architect, blueprint, mediterranean,
   nordic, pastel, map, night, mono, contrast, urban, golden, dusk,
-  bluehour); a later look is
+  bluehour, painted); a later look is
   appended, never inserted, so no sent link changes meaning; `ColourSchemeName` its keys;
   `COLOUR_SCHEME_NAMES`; `DEFAULT_COLOUR_SCHEME` (`"today"`).
+- `colourSchemeHidden(name)` - whether the dropdown hides the scheme's
+  option: `true` for `painted` alone, reachable by link (`?scheme=painted`)
+  until it becomes the default. A hidden option stays selectable by value.
 - `validateColourScheme(scheme)` - `TypeError` (no label, malformed city
   scheme via the library's `validateCityColourScheme`) or `RangeError`
   (slope colour, plates colour, trim); returns its input.

@@ -732,6 +732,53 @@ field ask that raised the default was literally about zooming further out.
   follower (`sun-follow.ts`). It is the only path that sets the fixed
   scheme's trim.
 
+## The painted ground appearance
+
+- `installLitGroundPatches(material, uniforms)` (exported) puts the lit
+  ground's three shader patches on in their one valid order: the
+  displacement (which sets the hook), the slope treatment (chained), then
+  the framework's ground paint (`ground-paint.ts`, chained and keyed). The
+  paint is last because a keyless hook installed after a keyed patch is
+  compiled into a program its key does not describe. The land-use tint,
+  applied later, chains on top and extends the key. The ramp material gets
+  the displacement only.
+- `setGroundAppearance("painted")`: `uSlope` 0, `uPaint` 1, `flatShading`
+  off and roughness 1 (smooth and matte). Any other appearance: `uPaint` 0,
+  `flatShading` on and roughness `GROUND_ROUGHNESS` (0.42). Flat shading is a
+  define, so the material is marked for recompilation only when it flips:
+  one more program variant on the first switch, cached by three after that.
+- `data-ground-program` on `#scene` (`"<appearance> flat=<true|false>"`) is
+  written at construction and on every appearance switch, in the family of
+  `data-frame-origin`, so an e2e can see a switch reach the material.
+- `setGroundPaintOrigin(origin)`: the first call fixes the session's noise
+  plane (`createGroundPaintPlane`) from that origin's ENU frame; every later
+  call writes the origin's place in that plane as `uPaintOffset`, so the
+  mottle stays on the ground across a re-anchor. `main.ts` calls it once
+  after the anchor holder is made and again on every re-anchor.
+- **Known limit, accepted: the offset carries no scale.** A re-anchor to
+  another latitude builds its ENU frame with that latitude's longitude
+  scale (`cos(lat)`), while the paint plane keeps the first frame's, and
+  only the offset moves. The same place then gets slightly different paint
+  coordinates east-west: about 1 m at 1000 m east of an anchor moved
+  5100 m north (at 50.9° N). The paint is a noise texture, not data, so a
+  shift of the mottle by a metre far from the camera is invisible and needs
+  no scale term; a same-latitude re-anchor has no drift at all.
+- The sun step (`finishSunStep`) writes the same unit direction it places
+  the light along into `uPaintSunDir`, so the paint's sun term shades slopes
+  toward the scene's one sun.
+- **Options:** `groundPaint` (the link's `paintoct`, `paintamp`,
+  `paintscale`, `paintsun`, read and clamped by `url-state.ts`
+  `groundPaintKnobs`) goes through `configureGroundPaint` once at
+  construction; each absent field keeps the framework's default.
+  `pixelRatioCap` (the `pr` knob, `pixelRatioCap`; absent:
+  `DEFAULT_PIXEL_RATIO_CAP`, 2) caps the renderer's pixel ratio, which is
+  the smaller of the cap and the device's. Both are read-only; the wiring
+  needs WebGL, so a link with the knobs is exercised in the browser only.
+- Tests: `building-view-ground-paint.test.ts` (the order and the key, a
+  second install refused, the flags, one version bump per flat-shading flip,
+  none between the faceted appearances, the attribute, the offset from the
+  first frame across re-anchors, the sun direction).
+
 ## The woods governor and the `?perf=1` readout (city objects M2b)
 
 - **Options:** `woodsAuto` (absent: off) lets the library's woods governor
@@ -780,8 +827,13 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the five query
-  knobs and the `forests` section (`forest-perf.ts`), and hands it off
+  (`inventedTrees`), the device (canvas, WebGL context), the eleven query
+  knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
+  displacement and appearance, the paint uniforms' values, the pixel
+  ratio and each ground switch since boot with its time, from
+  `noteGroundSwitch()`, which `main.ts` calls once per picker change (not at
+  boot, and not from the two setters, so a switch of both axes is one entry), so the session's
+  timeline stays attributable to the ground each frame ran) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,

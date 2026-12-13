@@ -267,6 +267,16 @@ None. Entry point only, loaded by `index.html`.
   `?perf=1`, read once by `readWoodsKnobs` (`woods-readout.ts`) with whether
   the pointer is coarse; auto and perf go to `BuildingView`, the tree form
   into the render context. Read-only boot overrides with no app control.
+- **The ground at boot:** `?ground=<mode>` seeds the store's
+  `initialGroundMode` through `groundModeAtBoot` (`url-state.ts`), hidden
+  modes included; an unknown name boots the default with one
+  `console.warn`. The painted ground's knobs (`?paintoct`, `?paintamp`,
+  `?paintscale`, `?paintsun`) and the pixel ratio cap (`?pr`) go to
+  `BuildingView` as `groundPaint` and `pixelRatioCap`. All read once, never
+  written; the picker changes the mode, never the link. A change of the
+  picker also calls `noteGroundSwitch()` once, after both axes are set, so
+  the perf log lists it as one switch; the boot's own `applyGroundMode` does
+  not, as no frame ran another ground before it.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on

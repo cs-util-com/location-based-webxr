@@ -43,14 +43,42 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const SUN_PIN_DATE = "2026-09-23";
 
 /**
- * An app URL with the suite's sun date, unless it already pins one, and with
- * the forests off (`forests=off`), unless it already says.
+ * The look every spec's bounds were measured with: the slope-shaded ground
+ * and today's colours. Pinned in the URL so a later change of the app's
+ * default look does not move every pixel bound in the suite at once.
+ */
+export const SUITE_GROUND = "cpu-slope";
+export const SUITE_SCHEME = "today";
+
+/**
+ * The token a spec of the app's DEFAULT look adds (`look=app`): the fixture
+ * removes it and adds neither look pin, so the page boots whatever the app
+ * defaults to. It never reaches the app.
+ */
+export const APP_LOOK_TOKEN = "look=app";
+
+/**
+ * Whether the last navigation of this worker had `scheme=today` added by
+ * the fixture, so `appSearch` strips only a pin the spec did not write.
+ * Module state, which holds because a worker runs its tests one after
+ * another and every test navigates before it reads its URL.
+ */
+let schemePinAdded = false;
+
+/**
+ * An app URL with the suite's pins, each unless the URL already names it:
+ * the sun date, the forests off (`forests=off`), the ground mode
+ * (`ground=cpu-slope`) and the colour scheme (`scheme=today`). Under
+ * `look=app` the token goes and neither look pin is added.
  *
  * THE FORESTS ARE OFF BY DEFAULT IN THE SUITE: their trees stand in the
  * pixels, draw counts and light readings most specs measure, and their tiles
  * arrive after the refresh, so a spec that does not test them would race
  * them. A spec that does passes `forests=on` (any value but `off` is on) or
  * turns the switch on.
+ *
+ * @param {string} url
+ * @returns {string}
  */
 export function withPinnedSunDate(url) {
   if (typeof url !== "string" || !url.startsWith("/")) return url;
@@ -58,21 +86,63 @@ export function withPinnedSunDate(url) {
   if (!parsed.pathname.endsWith("/") && !parsed.pathname.endsWith(".html"))
     return url;
   const params = parsed.searchParams;
-  if (params.has("date") && params.has("forests")) return url;
+  const appLook = takeAppLookToken(params);
+  schemePinAdded = false;
+  const pinned = ["date", "forests", "ground", "scheme"];
+  if (!appLook && pinned.every((key) => params.has(key))) return url;
   if (!params.has("date")) params.set("date", SUN_PIN_DATE);
   if (!params.has("forests")) params.set("forests", "off");
+  if (!appLook) addLookPins(params);
   return parsed.pathname + parsed.search + parsed.hash;
 }
 
 /**
- * A page URL's query WITHOUT the suite's sun pin and forests default, for
- * assertions about the app's own URL keys (`url-state.ts` keeps parameters it
- * does not own, so both survive every write).
+ * Removes `look=app` from `params`, keeping any other `look` value, and
+ * says whether it was there.
+ *
+ * @param {URLSearchParams} params
+ * @returns {boolean}
+ */
+function takeAppLookToken(params) {
+  const looks = params.getAll("look");
+  if (!looks.includes("app")) return false;
+  params.delete("look");
+  for (const value of looks) if (value !== "app") params.append("look", value);
+  return true;
+}
+
+/**
+ * Adds the look pins the URL does not name, and notes a scheme pin for
+ * `appSearch`.
+ *
+ * @param {URLSearchParams} params
+ */
+function addLookPins(params) {
+  if (!params.has("ground")) params.set("ground", SUITE_GROUND);
+  if (params.has("scheme")) return;
+  params.set("scheme", SUITE_SCHEME);
+  schemePinAdded = true;
+}
+
+/**
+ * A page URL's query WITHOUT the suite's pins, for assertions about the
+ * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
+ * the pins survive every write): the sun date, the forests default and the
+ * ground mode always (the app never writes `ground`), and `scheme=today`
+ * only when the fixture added it, never under `look=app` (the app removes
+ * the default scheme's name itself, so this matters only before it does).
+ *
+ * @param {string} url
+ * @returns {string}
  */
 export function appSearch(url) {
   const params = new URL(url).searchParams;
   params.delete("date");
   params.delete("forests");
+  params.delete("ground");
+  if (schemePinAdded && params.get("scheme") === SUITE_SCHEME) {
+    params.delete("scheme");
+  }
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
 }

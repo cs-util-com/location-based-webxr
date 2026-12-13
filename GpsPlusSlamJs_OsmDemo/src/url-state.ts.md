@@ -40,6 +40,22 @@
   here to `MapControls.enableDamping` (`main.ts` into `BuildingView`) has no
   unit test, because `BuildingView` needs WebGL and cannot be built under
   vitest; the browser tests that boot with `damping=off` exercise it.
+- `groundModeAtBoot(search, warn): GroundMode` - the `ground` key when it
+  names a mode of `GROUND_MODES` (a hidden one too, so a preview link can
+  show it), else `DEFAULT_GROUND_MODE`. A key naming no mode calls `warn`
+  once (`console.warn` by default) and boots the default. Seeds the
+  store's `initialGroundMode`.
+- `groundPaintKnobs(search): GroundPaintKnobs` - the painted ground's noise
+  from the link, each field absent unless its key is set: `paintoct` the
+  octaves (clamped to 1 to 3, rounded), `paintamp` the amplitude (0 to
+  0.15), `paintscale` the largest cell (32 or 128 m; another number takes
+  the nearer by ratio, the split at 64), `paintsun` the sun term's weight (0
+  to 0.25). A number out of range is clamped and anything else ignored, so
+  every value passes the framework's `configureGroundPaint`
+  (`BuildingViewOptions.groundPaint`).
+- `pixelRatioCap(search): number` and `DEFAULT_PIXEL_RATIO_CAP` (2) - `pr`
+  clamped to 1 to 2, else 2; the renderer draws at the smaller of the cap
+  and the device's ratio (`BuildingViewOptions.pixelRatioCap`).
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 
@@ -139,6 +155,12 @@ writePlace(placeUrl, { position });
 - The light block in `url-state.test.ts` — the key set and removed, its
   encoded form, all three writers in both orders, and the no-op guard; the
   sun pins set, replaced and every other key kept.
+- The read-only overrides in `url-state.test.ts` - the forests' writer
+  property also holds `ground` and the five paint and pixel ratio knobs
+  (never written, never dropped); `ground` boots a named mode, hidden ones
+  included, and an unknown or empty name boots the default with exactly one
+  warning; each knob reads in range as given, clamps out of range (the
+  octaves rounded) and ignores junk.
 
 No test data required.
 
@@ -163,4 +185,7 @@ frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test
 knob, since each eased frame is a software-rendered repaint in the browser
-suite) are read once by `main.ts` at boot and never written, so they add no writer here and DEC-R12-5 holds.
+suite) and `ground=<mode>` (the ground picker's mode at boot, hidden modes
+included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
+`paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
+(`groundPaintKnobs`, `pixelRatioCap`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

@@ -117,6 +117,23 @@ describe("landUseTint", () => {
     expect(groundOn(material)).toBe(1);
   });
 
+  it("shows under the painted ground and hides again under the ramp", () => {
+    // WHY: the painted ground's land cover IS the tint (its warm class tones
+    // over the olive base), so painted must show it like the plain and slope
+    // grounds; only the height ramp hides it, whichever ground came before.
+    const material = groundMaterial();
+    const control = landUseTint(material);
+    control.setTint(tintOf());
+    control.setAppearance("painted");
+    expect(control.showing()).toBe(true);
+    expect(groundOn(material)).toBe(1);
+    control.setAppearance("ramp");
+    expect(control.showing()).toBe(false);
+    expect(groundOn(material)).toBe(0);
+    control.setAppearance("painted");
+    expect(control.showing()).toBe(true);
+  });
+
   it("starts hidden when the switch is already off at the first build", () => {
     // WHY: a tint arriving after the user switched it off must not flash on.
     const material = groundMaterial();

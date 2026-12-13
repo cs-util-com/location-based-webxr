@@ -33,6 +33,7 @@ import {
   MONO,
   NIGHT,
   NORDIC,
+  PAINTED,
   PASTEL,
   URBAN,
 } from "./colour-scheme-looks.js";
@@ -132,6 +133,7 @@ export const COLOUR_SCHEMES = Object.freeze({
   golden: GOLDEN,
   dusk: DUSK,
   bluehour: BLUE_HOUR,
+  painted: PAINTED,
 } satisfies Record<string, ColourScheme>);
 
 export type ColourSchemeName = keyof typeof COLOUR_SCHEMES;
@@ -145,6 +147,15 @@ export const COLOUR_SCHEME_NAMES: readonly ColourSchemeName[] = Object.freeze(
 
 for (const name of COLOUR_SCHEME_NAMES) {
   validateColourScheme(COLOUR_SCHEMES[name]);
+}
+
+/**
+ * Whether a scheme's option is hidden in the open dropdown: the painted
+ * look, reachable by link (`?scheme=painted`) until it becomes the default.
+ * A hidden option stays selectable by value and shows when chosen.
+ */
+export function colourSchemeHidden(name: ColourSchemeName): boolean {
+  return name === "painted";
 }
 
 /** Whether `value` names a scheme in the table (own keys only). */
