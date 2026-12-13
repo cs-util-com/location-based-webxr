@@ -53,7 +53,10 @@ It is **linked from nothing** and is reached by typing its URL.
      16 frames at 768 px and 2x, and whole frames with the robust merge
      or 2x. Whole frames at 1x with the single-frame denoise (the
      default) peak at about 204 MB for 8 frames and 259 MB for 16, and
-     run. The budget counts whole frames at 886 x 1920; a camera image
+     run. The budget is set to keep that default; one number that does
+     so keeps every lower peak too, which re-enables 8 frames at 768 px
+     and 2x (about 217 MB) and 16 frames at 768 px with the robust merge
+     (about 219 MB). The budget counts whole frames at 886 x 1920; a camera image
      over about 1.97 MP (16 frames) or 2.5 MP (8 frames) is over it, and
      the burst stops at its first frame with an error naming the real
      size. A phone run settles the budget: a 16-frame whole-frame burst

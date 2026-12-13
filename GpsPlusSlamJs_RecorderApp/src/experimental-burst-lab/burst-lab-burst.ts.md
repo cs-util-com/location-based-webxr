@@ -187,9 +187,12 @@ images)` with `, K lost in the merge` when K > 0), for robust whether
     stored ZIP (about 3 bytes per pixel for every frame, the single and
     the merged, held once in Blob segments) and the one PNG being
     written. Measured in Node on 16 synthetic whole frames: Save grew the
-    live memory by 107 to 108 MB over the burst and the result, against
-    the model's 97 MB. The open segment (at most about 8 MB) is not
-    counted;
+    live memory by 107 to 108 MB over the burst and the result, about
+    10 % over the model's 97 MB: the open segment (at most about 8 MB)
+    and zip.js's reader slices are not counted. The gap moves no cap:
+    within the page's settings Save is the smaller term wherever a peak
+    comes near the budget (16 whole frames: the denoise holds 150 MB,
+    Save 111 MB);
   - not counted: WebGL, three.js, the readback buffer and the page's
     canvases.
 - `LAB_MERGE_BUDGET_BYTES` (300 MB) and `withinLabBudget(settings,
@@ -201,10 +204,18 @@ wholeFrame?)`.
   - Provisional, not measured on a phone. One phone run settles it: a
     16-frame whole-frame burst that records `readbackMs` in burst.json,
     merges, and survives Save without the tab being killed.
-  - It keeps the default, whole frames with the single-frame denoise at
-    1x: about 204 MB at 8 frames and 259 MB at 16. It caps the robust
-    merge of whole frames (361 MB at 8 frames, 633 MB at 16), 2x on whole
-    frames (626 and 898 MB) and 16 frames at 768 px and 2x (311 MB).
+  - Its reason: whole frames are the lab's purpose, so it keeps the
+    default, whole frames with the single-frame denoise at 1x: about
+    204 MB at 8 frames and 259 MB at 16. It caps the robust merge of
+    whole frames (361 MB at 8 frames, 633 MB at 16), 2x on whole frames
+    (626 and 898 MB) and 16 frames at 768 px and 2x (311 MB). Any budget
+    from 259 to 311 MB caps the same set.
+  - One number that keeps 259 MB keeps every lower peak, so it re-enables
+    two settings the earlier merge-only budget of 160 MB capped: 8 frames
+    at 768 px and 2x (about 217 MB) and 16 frames at 768 px with the
+    robust merge at 1x (about 219 MB). If the phone run shows that 16
+    whole frames do not survive, the budget drops under 259 MB and the
+    default and these two go with it.
   - At the real size, the denoise of 16 whole frames fits a camera image
     up to about 1.97 MP, and of 8 frames up to 2.5 MP; a larger one is
     refused at its first frame.
@@ -251,7 +262,10 @@ wholeFrame?)`.
   refused, the float RGB conversions counted by a pass-through spy (one
   for an 8-frame denoise, eight for the robust and drizzle merges), the
   memory budget over the whole settings grid (crops 256 to 768 px and
-  whole, per method), the 8-bit burst with the denoise's per-pixel model
+  whole, per method), the budget's band (every peak under the default
+  whole-frame denoise stays on, including the two re-enabled 768 px
+  settings, and 16 frames at 768 px and 2x is the next one over), the
+  8-bit burst with the denoise's per-pixel model
   and with the drizzle model over width x height, Save as the peak when
   it outgrows the merge (64 frames), and a given whole-frame size in
   place of the nominal one.
