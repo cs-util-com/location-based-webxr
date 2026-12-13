@@ -88,10 +88,21 @@ export interface BurstLab {
 }
 
 /**
- * Frames in a row without a new camera image (none, or a duplicate of the
- * last kept one) before the capture gives up.
+ * Frames in a row without a camera image (no grab) before the capture
+ * gives up: camera access was not really granted.
  */
-const MAX_MISSES = 60;
+const MAX_MISSING_GRABS = 60;
+
+/**
+ * Time past the frame spacing, since the last kept frame, after which a
+ * repeated camera image ends the capture. A duplicate is never kept, so
+ * every XR frame past the spacing repeats the check, and a bound in frames
+ * would end a burst after 1-2 s at 30-60 Hz. 3 s rides out a short camera
+ * stall (relocalisation, exposure re-lock) and keeps a tester holding
+ * still from waiting long. Provisional: no stall length was measured on a
+ * phone.
+ */
+const FROZEN_CAMERA_MS = 3000;
 
 /** The page's shortest burst. */
 const FEWEST_FRAMES = 8;
@@ -121,7 +132,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
   let captureSettings: LabSettings | null = null;
   let lastExport: BurstExportInput | null = null;
   let saving = false;
-  let misses = 0;
+  let missingGrabs = 0;
   /** Starts the merge of a full burst once AR has ended; null when none waits. */
   let pendingMerge: (() => void) | null = null;
   /** Counts starts, so a late result of an older start leaves a newer one alone. */
@@ -220,10 +231,33 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     void endSession().then(start);
   };
 
-  /** Count a frame without a new camera image; past the limit, give up with `reason`. */
-  const miss = (reason: string) => {
-    misses += 1;
-    if (misses > MAX_MISSES) giveUp(reason);
+  /** Count a frame without a grab; past the limit, give up. */
+  const missingGrab = () => {
+    missingGrabs += 1;
+    if (missingGrabs > MAX_MISSING_GRABS) {
+      giveUp('No camera image arrived: was camera access granted? AR ended.');
+    }
+  };
+
+  /**
+   * A skipped duplicate: give up once it comes more than
+   * `FROZEN_CAMERA_MS` plus the spacing after the last kept frame.
+   */
+  const repeatedImage = (
+    lastKept: LabFrame | undefined,
+    frame: LabFrame,
+    spacingMs: number
+  ) => {
+    if (
+      !lastKept ||
+      frame.timeMs - lastKept.timeMs <= FROZEN_CAMERA_MS + spacingMs
+    ) {
+      return;
+    }
+    giveUp(
+      `No new camera image for ${FROZEN_CAMERA_MS / 1000} s: the camera image is not changing ` +
+        '(a stalled camera, or a scene too still to tell frames apart). AR ended.'
+    );
   };
 
   /**
@@ -304,18 +338,19 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
     if (timeMs !== undefined && !collector.readyFor(timeMs)) return;
     const g = grab();
     if (!g) {
-      miss('No camera image arrived: was camera access granted? AR ended.');
+      missingGrab();
       return;
     }
     const frame = frameOfGrab(g, captureSettings.cropSize);
     if (!admit(collector, captureSettings, frame)) return;
+    const lastKept = collector.frames.at(-1);
     const duplicatesBefore = collector.skippedDuplicates;
     const full = collector.add(frame);
     if (collector.skippedDuplicates > duplicatesBefore) {
-      miss('No new camera image: the camera image is not changing. AR ended.');
+      repeatedImage(lastKept, frame, captureSettings.spacingMs);
       return;
     }
-    misses = 0;
+    missingGrabs = 0;
     if (full) finishBurst(collector, captureSettings);
   };
 
@@ -409,7 +444,7 @@ export function createBurstLab(deps: BurstLabDeps): BurstLab {
         spacingMs: settings.spacingMs,
       });
       captureSettings = settings;
-      misses = 0;
+      missingGrabs = 0;
       setState('capturing');
       view.status('Capturing: hold steady...', 'info');
     },
