@@ -123,12 +123,49 @@ export interface GroundInUse {
   };
   /** The renderer's pixel ratio now, after the cap. */
   readonly pixelRatio: number;
+  /**
+   * Each switch of the picker since boot, oldest first (the newest
+   * `GROUND_CHANGES_KEPT`). The timeline covers the whole session, so these
+   * say which frames ran which ground.
+   */
+  readonly changes?: readonly GroundChange[];
+}
+
+/** One switch of the ground: when (`performance.now()`, as the frames) and to what. */
+export interface GroundChange {
+  readonly atMs: number;
+  readonly displacement: string;
+  readonly appearance: string;
+}
+
+/** How many ground changes a session keeps for its log. */
+export const GROUND_CHANGES_KEPT = 16;
+
+/** Appends a ground change, dropping the oldest past `GROUND_CHANGES_KEPT`. */
+export function noteGroundChange(
+  changes: GroundChange[],
+  change: GroundChange,
+): void {
+  changes.push(change);
+  if (changes.length > GROUND_CHANGES_KEPT) changes.shift();
+}
+
+function changeLines(changes: readonly GroundChange[]): string[] {
+  if (changes.length === 0) return [];
+  return [
+    "mode changed during the log: frames before the last change ran another ground",
+    ...changes.map(
+      (c) =>
+        `at ${Math.round(c.atMs)} ms: displacement ${c.displacement} · appearance ${c.appearance}`,
+    ),
+  ];
 }
 
 /**
  * The report's `ground` section: the displacement and appearance (together
- * the picker's mode), the paint's settings and the pixel ratio, so a phone
- * log says which ground and how many pixels its frame times paid for.
+ * the picker's mode), the paint's settings, the pixel ratio and the mode's
+ * changes during the log, so a phone log says which ground and how many
+ * pixels its frame times paid for.
  */
 export function groundPerfSection(ground: GroundInUse): PerfSection {
   const { paint } = ground;
@@ -137,6 +174,7 @@ export function groundPerfSection(ground: GroundInUse): PerfSection {
       `displacement ${ground.displacement} · appearance ${ground.appearance}`,
       `paint octaves ${paint.octaves} · amplitude ${paint.amplitude} · largest cell ${paint.largeCellM} m · sun ${paint.sunWeight}`,
       `pixel ratio ${ground.pixelRatio}`,
+      ...changeLines(ground.changes ?? []),
     ],
     json: ground,
   };

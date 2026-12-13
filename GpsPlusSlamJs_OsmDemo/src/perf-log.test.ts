@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildPerfReport,
   createPerfRecorder,
+  GROUND_CHANGES_KEPT,
   groundPerfSection,
+  noteGroundChange,
   OSMDEMO_FORMAT,
   pickQueryKnobs,
   readPerfReportJson as reportJson,
@@ -647,5 +649,60 @@ describe("groundPerfSection", () => {
     expect(report).toContain("pixel ratio 1.5");
     const json = reportJson(report) as { sections: { ground: unknown } };
     expect(json.sections.ground).toEqual(ground);
+  });
+
+  // Why this test matters: the timeline covers the whole session, so a log
+  // where the picker moved from slope to ramp must say when, or the earlier
+  // frame times read as the ramp's.
+  it("says when the mode changed during the log, with each change's time", () => {
+    const ground = {
+      displacement: "cpu",
+      appearance: "ramp",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      pixelRatio: 2,
+      changes: [{ atMs: 1500.4, displacement: "cpu", appearance: "ramp" }],
+    };
+    const report = buildPerfReport(
+      input({ sections: { ground: groundPerfSection(ground) } }),
+    );
+    expect(report).toContain(
+      "mode changed during the log: frames before the last change ran another ground",
+    );
+    expect(report).toContain("at 1500 ms: displacement cpu · appearance ramp");
+    const json = reportJson(report) as { sections: { ground: unknown } };
+    expect(json.sections.ground).toEqual(ground);
+  });
+
+  it("adds no change lines while the mode stayed as it booted", () => {
+    const section = groundPerfSection({
+      displacement: "cpu",
+      appearance: "slope",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      pixelRatio: 2,
+      changes: [],
+    });
+    expect(section.lines.join("\n")).not.toContain("mode changed");
+  });
+});
+
+describe("noteGroundChange", () => {
+  // Why this test matters: the list grows with every picker click for the
+  // whole session, so it keeps only the newest changes.
+  it("appends a change and keeps only the newest ones", () => {
+    const changes: {
+      atMs: number;
+      displacement: string;
+      appearance: string;
+    }[] = [];
+    for (let i = 0; i < GROUND_CHANGES_KEPT + 5; i++) {
+      noteGroundChange(changes, {
+        atMs: i,
+        displacement: "cpu",
+        appearance: "slope",
+      });
+    }
+    expect(changes).toHaveLength(GROUND_CHANGES_KEPT);
+    expect(changes[0]?.atMs).toBe(5);
+    expect(changes.at(-1)?.atMs).toBe(GROUND_CHANGES_KEPT + 4);
   });
 });

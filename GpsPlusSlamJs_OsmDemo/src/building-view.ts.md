@@ -755,6 +755,14 @@ field ask that raised the default was literally about zooming further out.
   call writes the origin's place in that plane as `uPaintOffset`, so the
   mottle stays on the ground across a re-anchor. `main.ts` calls it once
   after the anchor holder is made and again on every re-anchor.
+- **Known limit, accepted: the offset carries no scale.** A re-anchor to
+  another latitude builds its ENU frame with that latitude's longitude
+  scale (`cos(lat)`), while the paint plane keeps the first frame's, and
+  only the offset moves. The same place then gets slightly different paint
+  coordinates east-west: about 1 m at 1000 m east of an anchor moved
+  5100 m north (at 50.9° N). The paint is a noise texture, not data, so a
+  shift of the mottle by a metre far from the camera is invisible and needs
+  no scale term; a same-latitude re-anchor has no drift at all.
 - The sun step (`finishSunStep`) writes the same unit direction it places
   the light along into `uPaintSunDir`, so the paint's sun term shades slopes
   toward the scene's one sun.
@@ -821,8 +829,9 @@ field ask that raised the default was literally about zooming further out.
   `auto`), the readout line, the last draw cost, the forest trees drawn
   (`inventedTrees`), the device (canvas, WebGL context), the eleven query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
-  displacement and appearance, the paint uniforms' values and the pixel
-  ratio) and the `forests` section (`forest-perf.ts`), and hands it off
+  displacement and appearance, the paint uniforms' values, the pixel
+  ratio and each ground switch since boot with its time, so the session's
+  timeline stays attributable to the ground each frame ran) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,

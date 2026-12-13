@@ -61,6 +61,8 @@ import {
   buildPerfReport,
   createPerfRecorder,
   groundPerfSection,
+  noteGroundChange,
+  type GroundChange,
   pickQueryKnobs,
   type PerfRecorder,
 } from "./perf-log.js";
@@ -710,6 +712,8 @@ export class BuildingView {
   private readonly perfLog: PerfLogPanel | undefined;
   /** The perf log's recorder, fed each frame's draw cost after its render. */
   private readonly perfRecorder: PerfRecorder | undefined;
+  /** The ground's switches since boot, for the perf log (with `?perf=1` only). */
+  private readonly groundChanges: GroundChange[] = [];
   /** Whether the woods governor may thin (`options.woodsAuto`), for the log. */
   private readonly woodsAuto: boolean;
   /** True while the frame callback runs, so `requestFrame` can tell chained. */
@@ -1315,6 +1319,14 @@ export class BuildingView {
     this.ground.visible = mode !== "none";
     this.setTerrain(this.terrain);
     this.applyAmbientOcclusion();
+    // The perf log's timeline spans the session, so it keeps each switch.
+    if (this.perfRecorder !== undefined) {
+      noteGroundChange(this.groundChanges, {
+        atMs: performance.now(),
+        displacement: this.displacement,
+        appearance: this.groundAppearance,
+      });
+    }
   }
 
   /**
@@ -1479,6 +1491,14 @@ export class BuildingView {
     // On demand rendering: without this the swap is invisible until the camera
     // moves, which is finding R2-3 in a new place.
     this.requestFrame();
+    // The perf log's timeline spans the session, so it keeps each switch.
+    if (this.perfRecorder !== undefined) {
+      noteGroundChange(this.groundChanges, {
+        atMs: performance.now(),
+        displacement: this.displacement,
+        appearance: this.groundAppearance,
+      });
+    }
   }
 
   /**
@@ -2351,6 +2371,7 @@ export class BuildingView {
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
           pixelRatio: this.renderer.getPixelRatio(),
+          changes: [...this.groundChanges],
         }),
         ...(this.forests === undefined
           ? {}
