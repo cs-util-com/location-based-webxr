@@ -208,7 +208,7 @@ const CANONICAL = [
     name: "chainShaderPatch",
     rule: "shared",
     home: "GpsPlusSlamJs_AppFramework/src/utils/chain-shader-patch.ts",
-    why: "the cloud shadow, the atmosphere haze and the painted ground each chained a compile hook inline, and the subtle part (three's default key is the hook's text read at key time, so the earlier text must be taken at install) is easy to get wrong in a fourth copy: materials with and without an earlier hook would share one program",
+    why: "three patches chain compile hooks; the earlier hook's text must be taken at install (three's default key reads the hook's text at key time), or materials with and without an earlier hook share one program",
   },
   {
     name: "insertAfterAnchor",
@@ -219,7 +219,7 @@ const CANONICAL = [
   {
     name: "positiveMod",
     rule: "perPackage",
-    why: "a one-liner, but seven unnamed copies of `((v % m) + m) % m` sat in the framework; a name lets the next one be found",
+    why: "one named copy per package so the next caller finds it",
   },
   {
     name: "percentile",

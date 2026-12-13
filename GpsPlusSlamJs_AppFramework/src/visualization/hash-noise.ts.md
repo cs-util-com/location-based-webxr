@@ -3,8 +3,8 @@
 ## Purpose
 
 The framework's one integer-hash value noise: the GLSL chunk (no texture),
-the CPU twins of its hash and of its periodic form, and the per-octave anti-aliasing fade. The
-water polish (`atmosphere/water-polish.ts`) and the painted ground
+the CPU twins of its hash and of its periodic form, and the per-octave
+anti-aliasing fade. The water polish (`atmosphere/water-polish.ts`) and the painted ground
 (`ground-paint.ts`) compile it; their CPU checks use the twin. One copy, so a
 fix reaches every shader and every check compares against what the GPU
 draws.
@@ -23,7 +23,8 @@ draws.
 - `hashNoiseHash(ix, iy)`, `hashNoisePeriodic(x, y, periodCells)`: the CPU
   twins. The plain `<prefix>Noise` has no CPU twin: no CPU check uses it
   (the water's checks read the shader text). It equals the periodic form
-  inside the first period, so a twin is one call away if one is needed.
+  on [0, period - 1) in cell units, so a twin is one call away if one is
+  needed.
 - `octaveFade(footprintM, cellM, startRatio?, endRatio?)`: 1 up to
   `startRatio` cells of footprint, 0 from `endRatio`, a smoothstep between.
 - `HASH_NOISE_FADE`: `{ startRatio: 0.5, endRatio: 4 }`, the live clouds'

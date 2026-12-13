@@ -1,6 +1,7 @@
 /**
  * The framework's integer-hash value noise: a GLSL chunk with no texture,
- * the CPU twin of its hash and of its periodic form, and the per-octave anti-aliasing fade.
+ * the CPU twin of its hash and of its periodic form, and the per-octave
+ * anti-aliasing fade.
  *
  * WHY ONE MODULE. Every shader that needs a cheap, texture-free noise (the
  * water polish's gusts and anti-tiling mask, the painted ground's mottling)

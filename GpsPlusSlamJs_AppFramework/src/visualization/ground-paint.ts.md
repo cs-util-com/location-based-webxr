@@ -104,8 +104,8 @@ uniforms.uPaintOffset.value.set(e, n);
 - `ground-paint.property.test.ts`: the amplitude bound; the per-octave fade;
   the re-anchor property (and its failing per-origin-cosine variant); the
   same ground at an offset and at that offset less a period; the periodic
-  twin continuous at its index wrap; the offset range; the sun term (flat ground unchanged,
-  weight 0 inert, the cap, the horizon fade).
+  twin continuous at its index wrap; the offset range; the sun term (flat
+  ground unchanged, weight 0 inert, the cap, the horizon fade).
 - GPU: `GpsPlusSlamJs_OsmDemo/playwright-tests/looks-programs.spec.js`
   compiles the patch on a Lambert ground and compares each pixel with the
   mirror across the wrap at three and at two octaves, draws the paint off

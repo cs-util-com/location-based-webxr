@@ -521,8 +521,7 @@ export class AtmosphereHaze {
     const hazePatch: ShaderPatch = (shader) => {
       // A CHAINING installer that ran after the haze already called the
       // haze's earlier hook; patching again would declare its varyings and
-      // uniforms twice, a compile error three only logs (M3 review,
-      // finding 2). The uniforms it attached are this haze's own objects.
+      // uniforms twice, a compile error three only logs. The uniforms it attached are this haze's own objects.
       if (shader.fragmentShader.includes(HAZE_MARKER)) return;
       shader.vertexShader = replaceAnchor(
         shader.vertexShader,
