@@ -20,7 +20,9 @@ its private review (2026-08-26).
     BEFORE any bytes are written or any lazy entry loaded), when a
     payload is not writable (an eager one checked before writing, a lazy
     one when it loads), or when a load or the underlying writer fails
-    (the partial archive is abandoned, never returned).
+    (the partial archive is abandoned, never returned). A failing load is
+    reported as `loading entry '<path>' failed: <message>`, with the
+    thrown value as `cause`.
 - `interface ZipEntryInput { path: string; data: Blob | Uint8Array | string }`
 - `interface LazyZipEntryInput { path: string; load: () => Blob | Uint8Array | string }` -
   an entry whose payload is made only when the writer reaches it, after
@@ -88,5 +90,9 @@ failure surfaced as `ZipPackagingError`; a `timeless` pack gives the same
 bytes at two clock times, the default does not; lazy entries load as the
 writer reaches them (loads interleave with writes) and round-trip; a bad
 lazy payload, a failing load and an unsafe lazy path are refused as
-`ZipPackagingError` (the unsafe path before any load); entries spanning
-several segments read back byte for byte.
+`ZipPackagingError` (the unsafe path before any load; the failing load
+names its path and keeps its cause); entries spanning
+several segments read back byte for byte and pass the independent
+central-directory reader; a timeless archive that spans segments is
+byte-identical to what zip.js's `BlobWriter` writes from the same entries
+and options.
