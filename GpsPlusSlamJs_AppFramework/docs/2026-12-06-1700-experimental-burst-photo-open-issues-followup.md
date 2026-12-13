@@ -66,10 +66,10 @@ Status: open. Filed 2026-12-06.
   ended, so two sessions can briefly overlap. Test: a fake whose `end()`
   resolves late; a Start pressed before it resolves waits for it, or is
   disabled until then. The scene does not serialise starts either; it
-  only ignores the end of a session older than the newest start, and
-  three.js `WebXRManager.setSession` keeps its session in one
-  module-level variable (unverified), so two overlapping sessions share
-  it.
+  only ignores what a start older than the newest one does late (its
+  session's end, its `setSession` resolving), and three.js keeps the XR
+  session per `WebXRManager`, one per renderer, so two overlapping
+  sessions on the lab's one renderer share it.
 - The viewport sets `user-scalable=no`, so the result cannot be zoomed.
   Test: the page's viewport meta has no `user-scalable=no`. (Closed:
   dropped from `experimental-burst-photo-lab.html`, covered by
