@@ -20,11 +20,13 @@ spacing had passed every XR frame repeated the check:
   image is not changing".
 
 Now a repeated image ends the capture only when no frame was kept for
-3 s plus the spacing (`FROZEN_CAMERA_MS`), measured from the last kept
-frame's `timeMs`; the 60-frame count stays for the missing-image case
-alone (camera access not granted). Session tests cover a shorter stall, a
-longer one and a kept frame that restarts the bound, at spacings of 0 and
-100 ms. Not reproduced on a phone: the 3 s and `DUPLICATE_LUMA_MAD = 0.5`
+3 s plus the spacing (`CAMERA_STALL_MS`), measured from the last kept
+frame's `timeMs`. A frame without a camera image (no viewer pose while
+tracking is lost, or no camera access) ends it only when no frame had an
+image for 3 s plus the spacing, so a 1-2 s loss of tracking keeps the
+burst. Session tests cover a shorter stall, a longer one and a kept frame
+that restarts the bound, and the same for missing images, at spacings of
+0 and 100 ms. Not reproduced on a phone: the 3 s and `DUPLICATE_LUMA_MAD = 0.5`
 are both provisional.
 
 ## Merge what is in hand (open)

@@ -73,15 +73,30 @@ share sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   error and return to idle; a partial burst is never merged. Stop AR is
   disabled while capturing, so a camera stream that stops advancing must
   end the capture (and AR) itself:
-  - more than 60 XR frames in a row without a grab (`No camera image
-arrived: was camera access granted?`);
-  - a duplicate the collector skips more than `FROZEN_CAMERA_MS` (3 s)
+  - a frame without a camera image (the grab returns null: no viewer
+    pose while AR has lost tracking, or no camera access) more than
+    `CAMERA_STALL_MS` (3 s) plus the spacing after the last frame that had
+    one, or after the burst's first attempt while none had (`No camera
+image with a pose for about 3 s: AR lost tracking, or camera access was
+not granted. AR ended.`). Any image restarts this bound, a repeated one
+    too, so frames without an image mixed with repeats never add up; a
+    repeat keeps its own bound below. The bound is in time, not frames:
+    the XR loop runs at 30-60 Hz, so a count of frames would end a burst
+    inside a 1-2 s loss of tracking. One time bound since the last image
+    was chosen over resetting a frame count on every image, which fixes
+    the mixing but still ends a burst after 1 s of lost tracking at 60 Hz;
+  - a duplicate the collector skips more than `CAMERA_STALL_MS` (3 s)
     plus the spacing after the last kept frame's `timeMs` (`No new camera
-image for 3 s: the camera image is not changing (a stalled camera, or
-a scene too still to tell frames apart)`). A duplicate is never kept,
+image for about 3 s: the camera image is not changing (a stalled camera,
+or a scene too still to tell frames apart)`). A duplicate is never kept,
     so every XR frame past the spacing checks again: a bound in frames
     would end a burst after 1-2 s at any spacing. A kept frame restarts
-    the bound. The 3 s is provisional, not measured on a phone.
+    the bound.
+  - Both bounds say "about 3 s": the give-up comes up to the spacing (at
+    most 200 ms) later. The 3 s is provisional, not measured on a phone:
+    2 s would end a burst inside a 2 s loss of tracking, and 5 s would
+    keep a tester without camera access waiting longer; any value in that
+    range keeps the design.
 - A start that fails after the session was granted (the scene does not
   start) drops and ends that session, so no session stays open behind an
   idle page. The error and the idle state are shown first, and only the
@@ -132,4 +147,10 @@ small store; see
   px). The frozen-camera bound is covered at spacings of 0 and 100 ms: a
   stall up to 3 s plus the spacing keeps capturing and the burst still
   merges, one past it gives up with the message, and a kept frame in the
-  middle of repeats restarts the bound; 61 missing grabs give up.
+  middle of repeats restarts the bound. The missing-image bound is
+  covered the same way at 0 and 100 ms: frames without an image up to 3 s
+  plus the spacing after the first attempt keep capturing and 1 ms past
+  it gives up with the exact message, a pause of missing images shorter
+  than the bound after a kept frame keeps capturing and the burst still
+  merges, and missing images alternating with repeats for 2.9 s do not
+  add up.

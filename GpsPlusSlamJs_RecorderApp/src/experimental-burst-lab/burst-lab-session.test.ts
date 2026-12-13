@@ -117,7 +117,7 @@ function harness(
         : Promise.resolve(session);
     },
   };
-  let onFrame: ((grab: () => LabGrab | null, timeMs?: number) => void) | null =
+  let onFrame: ((grab: () => LabGrab | null, timeMs: number) => void) | null =
     null;
   const scene: LabScene = {
     start: (_s, cb) => {
@@ -157,7 +157,7 @@ function harness(
   let tick = 0;
   const frame = (
     g: LabGrab | null = grab(tick * 33, tick),
-    timeMs: number | undefined = g?.timeMs ?? tick * 33
+    timeMs: number = g?.timeMs ?? tick * 33
   ) => {
     tick++;
     onFrame?.(() => {
@@ -361,16 +361,114 @@ describe('the burst lab session', () => {
     }
   });
 
-  // Why this test matters: without a camera image (camera-access not
-  // really granted) the capture must not wait forever.
-  it('gives up when no camera image arrives', async () => {
-    const h = harness();
+  /** The status a capture gives up with when no camera image arrives. */
+  const NO_IMAGE =
+    'No camera image with a pose for about 3 s: AR lost tracking, or camera access was not granted. AR ended.';
+
+  /** Feed frames without a grab every 16 ms (a 60 Hz XR loop) after `fromMs`, up to and including `toMs`. */
+  const missingUntil = (
+    h: ReturnType<typeof harness>,
+    fromMs: number,
+    toMs: number
+  ) => {
+    for (let t = fromMs + 16; t <= toMs; t += 16) h.frame(null, t);
+  };
+
+  // Why this test matters: without a camera image (camera access not
+  // really granted, or tracking lost so the frame has no viewer pose) the
+  // capture must not wait forever, as Stop AR is disabled while capturing.
+  // The bound is time since the burst's first attempt, 3 s plus the
+  // spacing, and its exact edge is pinned: at the bound it keeps waiting,
+  // 1 ms past it it gives up with a message naming both causes.
+  it.each([0, 100])(
+    'gives up when no camera image arrives for longer than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = harness({
+        settings: {
+          frames: 4,
+          cropSize: 16,
+          scale: 1,
+          spacingMs,
+          merge: 'robust',
+        },
+      });
+      await h.lab.toggle();
+      h.lab.capture();
+      h.frame(null, 0);
+      missingUntil(h, 0, 3000 + spacingMs);
+      h.frame(null, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(null, 3001 + spacingMs);
+      expect(h.ended()).toBe(1);
+      expect(h.states.at(-1)).toBe('idle');
+      expect(h.statuses.at(-1)).toEqual([NO_IMAGE, 'error']);
+    }
+  );
+
+  // Why this test matters: a frame has no camera image while AR has lost
+  // tracking (no viewer pose), which often lasts a second or two. A bound
+  // in frames ends the burst after 1 s at 60 Hz; a pause of missing grabs
+  // shorter than the bound must leave the capture running, and the burst
+  // must still fill and merge once images come back.
+  it.each([0, 100])(
+    'keeps capturing through a pause of missing images shorter than the bound (spacing %i ms)',
+    async (spacingMs) => {
+      const h = harness({
+        settings: {
+          frames: 3,
+          cropSize: 16,
+          scale: 1,
+          spacingMs,
+          merge: 'robust',
+        },
+      });
+      await h.lab.toggle();
+      h.lab.capture();
+      h.frame(grab(0, 1), 0);
+      missingUntil(h, 0, 3000 + spacingMs);
+      expect(h.ended()).toBe(0);
+      expect(h.states.at(-1)).toBe('capturing');
+      h.frame(grab(3100 + spacingMs, 2), 3100 + spacingMs);
+      h.frame(grab(3300 + 2 * spacingMs, 3), 3300 + 2 * spacingMs);
+      expect(h.ended()).toBe(1);
+      await flush();
+      h.runDeferred();
+      expect(h.results).toHaveLength(1);
+    }
+  );
+
+  // Why this test matters: a repeated camera image is still an image, so
+  // it restarts the missing-image bound. Frames without an image mixed
+  // with repeats (a camera and a tracker both stalling) must not add up to
+  // a give-up while no gap without an image reaches the bound; the repeats
+  // keep their own bound from the last kept frame.
+  it('does not add up missing images separated by repeated images', async () => {
+    const h = harness({
+      settings: {
+        frames: 3,
+        cropSize: 16,
+        scale: 1,
+        spacingMs: 0,
+        merge: 'robust',
+      },
+    });
     await h.lab.toggle();
     h.lab.capture();
-    for (let i = 0; i < 61; i++) h.frame(null);
+    const first = grab(0, 1);
+    h.frame(first, 0);
+    for (let t = 16; t <= 2900; t += 32) {
+      h.frame({ ...first, timeMs: t }, t);
+      h.frame(null, t + 16);
+    }
+    expect(h.ended()).toBe(0);
+    expect(h.states.at(-1)).toBe('capturing');
+    h.frame(grab(2950, 2), 2950);
+    h.frame(grab(3000, 3), 3000);
     expect(h.ended()).toBe(1);
-    expect(h.statuses.at(-1)?.[1]).toBe('error');
-    expect(h.states.at(-1)).toBe('idle');
+    await flush();
+    h.runDeferred();
+    expect(h.results).toHaveLength(1);
   });
 
   // Why this test matters: the view throws when it cannot draw the result
@@ -425,11 +523,12 @@ describe('the burst lab session', () => {
     const g = harness({ endRejects: true });
     await g.lab.toggle();
     g.lab.capture();
-    for (let i = 0; i < 61; i++) g.frame(null);
+    g.frame(null, 0);
+    g.frame(null, 3001);
     await Promise.resolve();
     await Promise.resolve();
     expect(g.states.at(-1)).toBe('idle');
-    expect(g.statuses.at(-1)?.[0]).toMatch(/was camera access granted/);
+    expect(g.statuses.at(-1)?.[0]).toBe(NO_IMAGE);
     await g.lab.toggle();
     expect(g.states.at(-1)).toBe('running');
   });
@@ -780,7 +879,7 @@ describe('the burst lab session spacing, duplicates and export', () => {
       expect(h.ended()).toBe(1);
       expect(h.states.at(-1)).toBe('idle');
       expect(h.statuses.at(-1)).toEqual([
-        'No new camera image for 3 s: the camera image is not changing ' +
+        'No new camera image for about 3 s: the camera image is not changing ' +
           '(a stalled camera, or a scene too still to tell frames apart). AR ended.',
         'error',
       ]);
