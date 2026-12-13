@@ -1752,12 +1752,10 @@ describe('settings-modal', () => {
       showSettingsModal();
 
       expect(
-        (
-          document.getElementById(
-            'btn-images-splat-preset'
-          ) as HTMLButtonElement
-        ).disabled
-      ).toBe(true);
+        ['btn-images-splat-preset', 'btn-images-default-preset'].map(
+          (id) => (document.getElementById(id) as HTMLButtonElement).disabled
+        )
+      ).toEqual([true, true]);
     });
 
     it('names its cost in the hint next to the buttons', () => {
