@@ -750,9 +750,18 @@ field ask that raised the default was literally about zooming further out.
 - `data-ground-program` on `#scene` (`"<appearance> flat=<true|false>"`) is
   written at construction and on every appearance switch, in the family of
   `data-frame-origin`, so an e2e can see a switch reach the material.
+- `setGroundPaintOrigin(origin)`: the first call fixes the session's noise
+  plane (`createGroundPaintPlane`) from that origin's ENU frame; every later
+  call writes the origin's place in that plane as `uPaintOffset`, so the
+  mottle stays on the ground across a re-anchor. `main.ts` calls it once
+  after the anchor holder is made and again on every re-anchor.
+- The sun step (`finishSunStep`) writes the same unit direction it places
+  the light along into `uPaintSunDir`, so the paint's sun term shades slopes
+  toward the scene's one sun.
 - Tests: `building-view-ground-paint.test.ts` (the order and the key, a
   second install refused, the flags, one version bump per flat-shading flip,
-  none between the faceted appearances, the attribute).
+  none between the faceted appearances, the attribute, the offset from the
+  first frame across re-anchors, the sun direction).
 
 ## The woods governor and the `?perf=1` readout (city objects M2b)
 

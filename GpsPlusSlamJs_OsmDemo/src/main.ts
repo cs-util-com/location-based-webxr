@@ -1339,6 +1339,8 @@ async function main(): Promise<void> {
   // Cologne→Tokyo pick the camera pivoted ~9 000 km from the scene it was
   // looking at. See `scene-anchor.ts`.
   const anchors = createAnchorHolder(start);
+  // The paint's noise plane is fixed by this first origin.
+  buildingView.setGroundPaintOrigin(anchors.origin);
 
   // THE FORESTS (`forest-layer.ts`): tiles asked from the worker around the
   // camera target, drawn by the view's forest renderer in the scene's frame.
@@ -3530,6 +3532,8 @@ async function main(): Promise<void> {
       if (anchor.reanchored) buildingView.clearRoute();
       // The forests move with the frame: placements only, no tile refetched.
       if (anchor.reanchored) forestLayer.setFrame(enuFrameAt(anchors.origin));
+      // The paint's noise stays on the ground: its offset follows the anchor.
+      if (anchor.reanchored) buildingView.setGroundPaintOrigin(anchors.origin);
       // THE SUN FOLLOWS THE ANCHOR, keeping its phase (the same elevation on
       // the same limb): golden hour in Cologne stays golden hour in Tokyo.
       if (anchor.reanchored) {

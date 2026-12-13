@@ -44,6 +44,7 @@ import {
   DEFAULT_FOREST_TILE_OPTIONS,
   TERRAIN_EXTENT_M,
   TERRAIN_SPACING_M,
+  enuFrameAt,
   type EnuFrame,
   type Heightfield,
 } from "osm-h3";
@@ -86,8 +87,10 @@ import { measureLightReadouts } from "./light-measure.js";
 import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 import {
+  createGroundPaintPlane,
   createGroundPaintUniforms,
   installGroundPaint,
+  type GroundPaintPlane,
   type GroundPaintUniforms,
 } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import {
@@ -645,6 +648,11 @@ export class BuildingView {
     /** The framework's ground paint; `uPaint` is 1 in the painted appearance. */
     ...createGroundPaintUniforms(),
   };
+  /**
+   * The paint's noise plane, fixed by the session's first scene origin
+   * (`setGroundPaintOrigin`); undefined until that first call.
+   */
+  private paintPlane: GroundPaintPlane | undefined;
   /**
    * What the last frame cost the GPU (W10, N5).
    *
@@ -1975,6 +1983,10 @@ export class BuildingView {
     // TOGETHER so the direction is preserved.
     this.sun.target.position.set(0, 0, 0);
     this.sun.target.updateMatrixWorld();
+    // The paint's sun term shades slopes toward this same sun.
+    this.groundUniforms.uPaintSunDir.value
+      .set(direction.x, direction.y, direction.z)
+      .normalize();
     // The noon brightening follows the sun.
     this.cityLook.setSurfaceGain(
       surfaceGainAt(this.sunAngles.elevationRad, gainOf(this.lightSettings)),
@@ -2026,6 +2038,20 @@ export class BuildingView {
     this.suspended = false;
     this.cityShadows.resume();
     this.container.style.visibility = "";
+    this.requestFrame();
+  }
+
+  /**
+   * Places the paint's noise for a scene anchored at `origin`. The first call
+   * fixes the session's plane from that origin's frame; every later call (a
+   * re-anchor) writes the new origin's place in that plane as the offset, so
+   * the mottle stays on the ground instead of jumping with the frame.
+   * RangeError for an origin `createGroundPaintPlane` refuses.
+   */
+  setGroundPaintOrigin(origin: LatLng): void {
+    this.paintPlane ??= createGroundPaintPlane(enuFrameAt(origin));
+    const [east, north] = this.paintPlane.offsetFor(origin);
+    this.groundUniforms.uPaintOffset.value.set(east, north);
     this.requestFrame();
   }
 

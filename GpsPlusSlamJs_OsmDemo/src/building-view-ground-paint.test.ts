@@ -11,7 +11,8 @@
  * material settings (flat shading) as well as uniforms: if the material is not
  * marked for recompilation, the switch shows the old facets under the new
  * colour, and if `data-ground-program` is not rewritten, the e2e cannot tell
- * the switch happened.
+ * the switch happened. The paint's noise must stay on the ground across a
+ * re-anchor, and its sun must be the scene's sun.
  *
  * @see building-view.ts.md
  */
@@ -19,9 +20,11 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createGroundPaintUniforms } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { enuFrameAt, type LatLng } from "osm-h3";
 
 import { BuildingView, installLitGroundPatches } from "./building-view.js";
 import type { GroundAppearance } from "./ground-mode.js";
+import { DEFAULT_LIGHT_SETTINGS } from "./light-settings.js";
 import { slopeColourUniforms } from "./ground-slope-shader.js";
 
 function groundUniforms() {
@@ -165,5 +168,94 @@ describe("BuildingView.setGroundAppearance - painted", () => {
     expect(v.groundMaterial.version).toBe(version);
     expect(v.groundUniforms.uPaint.value).toBe(0);
     expect(v.container.dataset["groundProgram"]).toBe("plain flat=true");
+  });
+});
+
+interface PaintOriginView {
+  groundUniforms: ReturnType<typeof groundUniforms>;
+  paintPlane: unknown;
+  frames: number;
+  requestFrame: () => void;
+}
+
+function originView(): PaintOriginView {
+  const v: PaintOriginView = {
+    groundUniforms: groundUniforms(),
+    paintPlane: undefined,
+    frames: 0,
+    requestFrame: () => {
+      v.frames += 1;
+    },
+  };
+  return v;
+}
+
+const placeAt = (v: PaintOriginView, origin: LatLng): void => {
+  BuildingView.prototype.setGroundPaintOrigin.call(
+    v as unknown as BuildingView,
+    origin,
+  );
+};
+
+describe("BuildingView.setGroundPaintOrigin", () => {
+  // Why this test matters: the paint is noise in scene metres plus an offset.
+  // After a re-anchor the scene's origin is somewhere else; without the
+  // offset from the session's FIRST frame, the mottle would jump under the
+  // user at every re-anchor instead of staying on the ground.
+  const first = { lat: 50.9375, lng: 6.9603 };
+  const east = enuFrameAt(first).toLatLng({ x: 1000, y: 0 });
+  const north = enuFrameAt(first).toLatLng({ x: 0, y: 250 });
+
+  it("starts at a zero offset for the session's first origin", () => {
+    const v = originView();
+    placeAt(v, first);
+    expect(v.groundUniforms.uPaintOffset.value.x).toBeCloseTo(0, 6);
+    expect(v.groundUniforms.uPaintOffset.value.y).toBeCloseTo(0, 6);
+    expect(v.frames).toBe(1);
+  });
+
+  it("offsets a re-anchored scene by its origin's place in the first frame", () => {
+    const v = originView();
+    placeAt(v, first);
+    placeAt(v, east);
+    expect(v.groundUniforms.uPaintOffset.value.x).toBeCloseTo(1000, 3);
+    expect(v.groundUniforms.uPaintOffset.value.y).toBeCloseTo(0, 3);
+    placeAt(v, north);
+    expect(v.groundUniforms.uPaintOffset.value.x).toBeCloseTo(0, 3);
+    expect(v.groundUniforms.uPaintOffset.value.y).toBeCloseTo(250, 3);
+    // Back at the first origin, back at zero: the plane was fixed once and
+    // not re-made from a later origin.
+    placeAt(v, first);
+    expect(v.groundUniforms.uPaintOffset.value.x).toBeCloseTo(0, 6);
+    expect(v.frames).toBe(4);
+  });
+});
+
+describe("BuildingView sun step - the paint's sun", () => {
+  // Why this test matters: the paint's sun term shades slopes toward the sun.
+  // Fed from anywhere but the sun step, it would light the hills from a
+  // direction the scene's own light and sky disagree with.
+  it("hands the sun step's direction to the paint", () => {
+    const sun = new THREE.DirectionalLight();
+    const v = {
+      groundUniforms: groundUniforms(),
+      cityShadows: { sunChanged: () => undefined },
+      sunSteps: 0,
+      container: { dataset: {} as Record<string, string> },
+      sun,
+      cityLook: { setSurfaceGain: () => undefined },
+      sunAngles: { elevationRad: 0.5, azimuthRad: 1 },
+      lightSettings: DEFAULT_LIGHT_SETTINGS,
+    };
+    const direction = new THREE.Vector3(0.3, 0.5, -0.8).normalize();
+    (
+      BuildingView.prototype as unknown as {
+        finishSunStep: (d: THREE.Vector3) => void;
+      }
+    ).finishSunStep.call(v, direction);
+    const fed = v.groundUniforms.uPaintSunDir.value;
+    expect(fed.x).toBeCloseTo(direction.x, 6);
+    expect(fed.y).toBeCloseTo(direction.y, 6);
+    expect(fed.z).toBeCloseTo(direction.z, 6);
   });
 });
