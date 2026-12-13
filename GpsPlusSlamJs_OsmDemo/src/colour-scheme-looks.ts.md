@@ -10,7 +10,8 @@ puts them into the table after `today`.
 ## Public API
 
 - `ARCHITECT`, `BLUEPRINT`, `MEDITERRANEAN`, `NORDIC`, `PASTEL`, `MAP`,
-  `NIGHT`, `MONO`, `CONTRAST`, `URBAN`, `GOLDEN`, `DUSK`, `BLUE_HOUR`: one `ColourScheme` each (label, city colours,
+  `NIGHT`, `MONO`, `CONTRAST`, `URBAN`, `GOLDEN`, `DUSK`, `BLUE_HOUR`,
+  `PAINTED`: one `ColourScheme` each (label, city colours,
   ground colours, brightness trim). Nothing else is exported; read them
   through `COLOUR_SCHEMES` in `colour-schemes.ts`.
 
@@ -64,6 +65,35 @@ contrast 39.0; urban (2026-11-15) 13.1 (walls 55.2, car roads 12.3, ground
   ground; the two surface-coloured schemes are judged by their class colours,
   while on the ground their roads mostly take today's surface colours (L*
   about 65-75), which this check does not see.
+- **One named exemption:** `PAINTED` (below) is not held to the
+  roads-against-ground pair; its other two pairs are.
+
+## Painted land cover (`PAINTED`)
+
+Today's city on the painted ground's palette: a green-olive base
+(`0xa9b56a`), warm land-cover tones per land-use class (each class takes the
+painted-ground prototype's tone of its nearest kind: meadow `0x9cbc5c`, field
+`0xc9b45a`, forest `0x3c5528`, village `0xc8b89a`, water `0x4f8088`, and the
+built, scrub, orchard, pitch and pale-field tones), and village-tone plates.
+Every other city field is today's by reference. Hidden in the dropdown
+(`colourSchemeHidden`) and paired with the painted ground appearance until it
+becomes the default.
+
+- **Exempt from the land-use chroma cap** the library holds the default to:
+  this look's land cover is meant to be read as colour.
+- **Exempt from the lightness rule's roads-against-ground pair, and only
+  from it:** today's grey roads (car roads mean L* 68.4) lie on a base of
+  about the same lightness (L* 71.2), so the roads differ from the ground by
+  hue and chroma, not lightness. Walls against roads (12.6) and against the
+  ground (9.8) still meet the floor of 8. In place of the dropped pair,
+  `colour-schemes.test.ts` holds EVERY car-road colour (class and surface)
+  at least `MIN_ROAD_GROUND_CHROMA_DISTANCE` = 15 CIELAB a*b* units from the
+  base. Measured: class colours 41-47, surfaces from 15.3 (grass) and 20.2
+  (sand). Swept: 10 and 15 pass; 16 fails the grass surface, 21 sand too, 30
+  eight surfaces; no floor up to 40 fails a class colour. What reverses the
+  verdict: a surface colour tinted toward olive, or a base moved toward grey.
+  The test also pins that the pair really fails, so a retune that restores
+  the lightness gap ends the exemption.
 
 ## Examples
 
@@ -76,7 +106,9 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
 ## Tests
 
 - `colour-schemes.test.ts`: the ten schemes in order then `urban`, `golden`,
-  `dusk` and `bluehour`, the urban
+  `dusk`, `bluehour` and `painted`; painted's city equal to today's except
+  the ground and the land use, its tones the prototype's, its roads held by
+  hue and chroma, and it alone hidden; the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness
   distance, plates lighter than the ground, the tag rule, only the default on

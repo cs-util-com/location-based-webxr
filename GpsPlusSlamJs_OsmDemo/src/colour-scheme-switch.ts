@@ -19,11 +19,12 @@
  * @see colour-scheme-switch.ts.md
  */
 
-import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
+import { colourSchemeHidden, DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
   isLookChoice,
   LOOK_CHOICES,
   lookLabel,
+  TIME_OF_DAY,
   type LookChoice,
 } from "./look-choice.js";
 
@@ -69,6 +70,7 @@ export function attachColourSchemeSwitch(
     const option = select.ownerDocument.createElement("option");
     option.value = name;
     option.textContent = lookLabel(name);
+    option.hidden = name !== TIME_OF_DAY && colourSchemeHidden(name);
     select.append(option);
   }
   select.value = options.initial;

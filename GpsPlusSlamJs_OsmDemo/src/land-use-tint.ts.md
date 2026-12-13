@@ -42,7 +42,8 @@ control.setAppearance("ramp"); // hidden
 ## Tests
 
 - `land-use-tint.test.ts` - default on with a white material, the switch and
-  the ramp, the first build with the switch off, replacement frees the old
+  the ramp, shown under the painted ground,
+  the first build with the switch off, replacement frees the old
   texture and patches once, the same tint is a no-op, the ground colour in
   both states, bad colours, dispose.
 - `land-use-tint.property.test.ts` - any sequence of the four inputs keeps

@@ -1,16 +1,18 @@
-import { DEFAULT_CITY_COLOUR_SCHEME } from "osm-h3";
+import { DEFAULT_CITY_COLOUR_SCHEME, rgbToLab } from "osm-h3";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   COLOUR_SCHEME_NAMES,
   COLOUR_SCHEMES,
   DEFAULT_COLOUR_SCHEME,
+  colourSchemeHidden,
   colourSchemeOf,
   isColourSchemeName,
   resolveColourScheme,
   schemeLinkValue,
   validateColourScheme,
   type ColourScheme,
+  type ColourSchemeName,
 } from "./colour-schemes.js";
 import { DEFAULT_GROUND_SLOPE_COLOURS } from "./ground-slope-colours.js";
 import { PLATE_COLOUR, relativeLuminance } from "./surface-colours.js";
@@ -170,14 +172,51 @@ function groupLightness(scheme: ColourScheme): {
   };
 }
 
-/** The smallest of the three pairwise lightness distances. */
-function leastDistance(scheme: ColourScheme): number {
+/**
+ * The smallest of the pairwise lightness distances: all three, or without
+ * roads against ground for the one scheme exempt from that pair
+ * ({@link ROADS_APART_BY_HUE}).
+ */
+function leastDistance(
+  scheme: ColourScheme,
+  { roadsAgainstGround = true }: { roadsAgainstGround?: boolean } = {},
+): number {
   const { buildings, roads, ground } = groupLightness(scheme);
   return Math.min(
     Math.abs(buildings - roads),
     Math.abs(buildings - ground),
-    Math.abs(roads - ground),
+    roadsAgainstGround ? Math.abs(roads - ground) : Number.POSITIVE_INFINITY,
   );
+}
+
+/**
+ * The one scheme whose roads are told from the ground by hue and chroma
+ * rather than by lightness: the painted land cover keeps today's grey roads
+ * (car roads mean L* 68.4) on a green-olive base of about the same lightness
+ * (L* 71.2), so the lightness rule's roads-against-ground pair cannot hold
+ * there. It is exempt from that pair ALONE: buildings stay held against both
+ * roads and ground, and its roads are held to {@link
+ * MIN_ROAD_GROUND_CHROMA_DISTANCE} instead.
+ */
+const ROADS_APART_BY_HUE: ColourSchemeName = "painted";
+
+/**
+ * The floor, in CIELAB a*b* units (the hue and chroma part of the colour
+ * difference, lightness left out), between the ground and EVERY car-road
+ * colour of {@link ROADS_APART_BY_HUE}, class and surface alike. Per colour,
+ * not a mean, so no road class or surface can sit on the ground's colour.
+ * A HEX PROXY like the lightness groups. Measured: class colours 41-47,
+ * surfaces from 15.3 (grass) and 20.2 (sand). Swept: 10 and 15 pass; 16
+ * fails the grass surface, 21 also sand, 30 eight surfaces; no floor up to
+ * 40 fails a class colour.
+ */
+const MIN_ROAD_GROUND_CHROMA_DISTANCE = 15;
+
+/** The CIELAB a*b* distance of two packed sRGB colours. */
+function chromaDistance(one: number, other: number): number {
+  const a = rgbToLab(one);
+  const b = rgbToLab(other);
+  return Math.hypot(a.a - b.a, a.b - b.b);
 }
 
 /**
@@ -231,17 +270,21 @@ describe("the schemes", () => {
       "golden",
       "dusk",
       "bluehour",
+      "painted",
     ]);
   });
 
   it("keep buildings, roads and ground apart in lightness", () => {
     // Why this test matters: a scheme whose streets match its walls or its
-    // ground loses the streets (plan 4.5), and the trim scales buildings and
-    // roads together, so only the colours can keep them apart.
+    // ground loses the streets, and the trim scales buildings and roads
+    // together, so only the colours can keep them apart. One named scheme
+    // keeps its roads apart from the ground by hue instead (its own test).
     for (const name of COLOUR_SCHEME_NAMES) {
       const scheme = COLOUR_SCHEMES[name];
       expect(
-        leastDistance(scheme),
+        leastDistance(scheme, {
+          roadsAgainstGround: name !== ROADS_APART_BY_HUE,
+        }),
         `${name}: ${JSON.stringify(groupLightness(scheme))}`,
       ).toBeGreaterThanOrEqual(MIN_LIGHTNESS_DISTANCE);
     }
@@ -333,6 +376,7 @@ describe("the schemes", () => {
       "golden",
       "dusk",
       "bluehour",
+      "painted",
     ]);
     expect(COLOUR_SCHEMES.map.city.roadsBySurface).toBe(false);
   });
@@ -423,5 +467,97 @@ describe("the urban scheme (real-albedo grey ladder)", () => {
     expect(urban.city.landUse).toBe(DEFAULT_CITY_COLOUR_SCHEME.landUse);
     expect(urban.city.trees).toBe(DEFAULT_CITY_COLOUR_SCHEME.trees);
     expect(urban.city.barriers).toBe(DEFAULT_CITY_COLOUR_SCHEME.barriers);
+  });
+});
+
+/** The prototype's land-cover tones (base, meadows, fields, village, built, scrub, forest, orchard, pitch, water). */
+const PROTOTYPE_TONES = new Set([
+  0xa9b56a, 0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a, 0xc9b45a, 0xd6c470,
+  0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449, 0xc4c96b, 0xb4c05c,
+  0xd9c983, 0xc8b89a, 0xb8afa0, 0x7b9549, 0x3c5528, 0x97b45a, 0x86b35a,
+  0x4f8088,
+]);
+
+/** The city fields the painted scheme may change; every other is today's. */
+const PAINTED_CITY_FIELDS = ["ground", "landUse"];
+
+describe("the painted scheme", () => {
+  const painted = COLOUR_SCHEMES.painted;
+  const today = COLOUR_SCHEMES.today;
+
+  it("is appended last, validates, and leaves today the default", () => {
+    // Why this test matters: a link names a scheme by key, so a new look is
+    // appended, never inserted; and the default stays today's look until the
+    // painted ground ships with the field parcels.
+    expect(COLOUR_SCHEME_NAMES[COLOUR_SCHEME_NAMES.length - 1]).toBe("painted");
+    expect(() => validateColourScheme(painted)).not.toThrow();
+    expect(DEFAULT_COLOUR_SCHEME).toBe("today");
+    expect(today.city).toBe(DEFAULT_CITY_COLOUR_SCHEME);
+  });
+
+  it("keeps today's city colours except the named ground-facing fields", () => {
+    // Why this test matters: the scheme recolours the ground only. A field
+    // changed outside this list would repaint buildings, roads or trees
+    // unnoticed, and the named list is the one place that says what may differ.
+    const keys = new Set([
+      ...Object.keys(today.city),
+      ...Object.keys(painted.city),
+    ]);
+    const differing = [...keys].filter(
+      (key) =>
+        (today.city as unknown as Record<string, unknown>)[key] !==
+        (painted.city as unknown as Record<string, unknown>)[key],
+    );
+    expect(differing.sort()).toEqual([...PAINTED_CITY_FIELDS].sort());
+    expect(painted.ground.slope).toBe(today.ground.slope);
+    expect(painted.brightnessTrim).toBe(today.brightnessTrim);
+  });
+
+  it("paints the ground and every land-use class in the prototype's tones", () => {
+    // Why this test matters: the palette is a port of the prototype's land
+    // cover, tuned later in the scheme alone; a tone from outside it is an
+    // unrecorded look change. The scheme is exempt from today's chroma cap.
+    expect(painted.city.ground).toBe(0xa9b56a);
+    expect([...painted.city.landUse.keys()]).toEqual([
+      ...today.city.landUse.keys(),
+    ]);
+    for (const [key, rgb] of painted.city.landUse) {
+      expect(PROTOTYPE_TONES.has(rgb), `${key} 0x${rgb.toString(16)}`).toBe(
+        true,
+      );
+    }
+    expect(painted.city.landUse.get("meadow")).toBe(0x9cbc5c);
+    expect(painted.city.landUse.get("farmland")).toBe(0xc9b45a);
+    expect(painted.city.landUse.get("wood")).toBe(0x3c5528);
+    expect(painted.city.landUse.get("residential")).toBe(0xc8b89a);
+    expect(painted.city.landUse.get("water")).toBe(0x4f8088);
+  });
+
+  it("keeps every car road apart from its ground by hue and chroma", () => {
+    // Why this test matters: this scheme is exempt from the lightness rule's
+    // roads-against-ground pair (grey roads on an olive base of the same
+    // lightness), so this is what still keeps its streets visible: a road
+    // class or surface tinted toward the ground's olive would vanish on it.
+    // The exemption is also pinned: it covers this one scheme and only
+    // because that pair really fails there, so a retune that restores the
+    // lightness gap ends the exemption here.
+    expect(ROADS_APART_BY_HUE).toBe("painted");
+    const { roads, ground } = groupLightness(painted);
+    expect(Math.abs(roads - ground)).toBeLessThan(MIN_LIGHTNESS_DISTANCE);
+    for (const rgb of streetColours(painted)) {
+      expect(
+        chromaDistance(rgb, painted.city.ground),
+        `road 0x${rgb.toString(16)}`,
+      ).toBeGreaterThanOrEqual(MIN_ROAD_GROUND_CHROMA_DISTANCE);
+    }
+  });
+
+  it("is the only scheme hidden from the open list", () => {
+    // Why this test matters: the painted look is reachable by link until it
+    // becomes the default; a hidden option stays selectable by value.
+    expect(colourSchemeHidden("painted")).toBe(true);
+    for (const name of COLOUR_SCHEME_NAMES.filter((n) => n !== "painted")) {
+      expect(colourSchemeHidden(name), name).toBe(false);
+    }
   });
 });

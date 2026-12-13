@@ -39,6 +39,9 @@ failed, and disables it in AR.
   through the page's toast (the existing error channel).
 - A value outside the table (a tampered option) or re-picking the chosen
   scheme dispatches nothing.
+- A scheme `colourSchemeHidden` names gets a `hidden` option: out of the
+  open list, still selectable by value and shown when chosen (iOS Safari
+  ignores `hidden` on options, an accepted gap).
 
 ## Examples
 
@@ -50,7 +53,8 @@ control.failed(loading.message); // on the error phase
 
 ## Tests
 
-`colour-scheme-switch.test.ts` (jsdom): the options and labels, the tampered
+`colour-scheme-switch.test.ts` (jsdom): the options and labels, the hidden
+painted option, the tampered
 value, the in-progress state and the echo rule, the revert rule, AR. The three
 switch tests need a second scheme and run once the table has one (S5).
 

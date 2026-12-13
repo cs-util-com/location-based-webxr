@@ -9,8 +9,10 @@
  * (`recolour`), never a hand-written list that could miss a road class.
  *
  * WHAT THE TESTS DEMAND (not their taste): every entry validates; buildings,
- * roads and ground keep a minimum lightness distance; plates stay lighter
- * than the ground. Only the default keeps DEC-R4-5 (D8).
+ * roads and ground keep a minimum lightness distance (the painted land cover
+ * holds its roads apart from its ground by hue and chroma instead); plates
+ * stay lighter than the ground. Only the default is held to the library's
+ * land-use chroma cap, which keeps the heat ramp the loudest colour.
  *
  * @see colour-scheme-looks.ts.md
  */
@@ -716,4 +718,75 @@ export const BLUE_HOUR: ColourScheme = {
   },
   ground: { slope: SLOPE, plates: 0x72747a },
   brightnessTrim: 1.6,
+};
+
+/*
+ * The painted land cover, ported from the painted-ground prototype: a
+ * green-olive base under warm, saturated class tones. Each land-use class
+ * takes the prototype tone of its nearest kind (zoning and hard surfaces the
+ * "built" tone, homes and farmyards the "village" tone, open grass the meadow
+ * green, sports grounds the pitch green, wet and scrubby land the scrub
+ * green, sand the palest field tone); no tone is new. The tones are tuned
+ * later side by side with the prototype, in this entry alone.
+ */
+const PAINTED_TONES = {
+  base: 0xa9b56a,
+  meadow: 0x9cbc5c,
+  field: 0xc9b45a,
+  paleField: 0xd9c983,
+  village: 0xc8b89a,
+  built: 0xb8afa0,
+  scrub: 0x7b9549,
+  forest: 0x3c5528,
+  orchard: 0x97b45a,
+  pitch: 0x86b35a,
+  water: 0x4f8088,
+} as const;
+
+/** Each land-use class's prototype kind; a class not listed is "built". */
+const PAINTED_KIND_OF: Readonly<Record<string, number>> = {
+  residential: PAINTED_TONES.village,
+  farmyard: PAINTED_TONES.village,
+  farmland: PAINTED_TONES.field,
+  meadow: PAINTED_TONES.meadow,
+  grass: PAINTED_TONES.meadow,
+  park: PAINTED_TONES.meadow,
+  cemetery: PAINTED_TONES.meadow,
+  orchard: PAINTED_TONES.orchard,
+  allotments: PAINTED_TONES.orchard,
+  wood: PAINTED_TONES.forest,
+  scrub: PAINTED_TONES.scrub,
+  wetland: PAINTED_TONES.scrub,
+  sand: PAINTED_TONES.paleField,
+  sport: PAINTED_TONES.pitch,
+  pitch: PAINTED_TONES.pitch,
+  playground: PAINTED_TONES.pitch,
+  water: PAINTED_TONES.water,
+};
+
+/**
+ * Painted land cover: today's city on the painted ground's palette. Only
+ * the ground-facing colours change (the base, the land use and the plates);
+ * buildings, roofs, roads and trees stay today's. Exempt from the default's
+ * land-use chroma cap: this look's land cover is meant to be read as colour.
+ * Exempt as well from the roads-against-ground pair of the lightness rule:
+ * today's grey roads and the olive base sit about 3 L* apart, so the roads
+ * are told from the ground by hue and chroma, and the tests hold every car
+ * road colour at least 15 a*b* units from the base instead. Paired with the
+ * painted ground appearance, and hidden in the dropdown until it becomes the
+ * default.
+ */
+export const PAINTED: ColourScheme = {
+  label: "Painted land",
+  city: {
+    ...D,
+    ground: PAINTED_TONES.base,
+    landUse: recolour(
+      D.landUse,
+      (key) => PAINTED_KIND_OF[key] ?? PAINTED_TONES.built,
+    ),
+  },
+  // The plates read as lighter patches on the base: the village tone.
+  ground: { slope: SLOPE, plates: PAINTED_TONES.village },
+  brightnessTrim: 1,
 };
