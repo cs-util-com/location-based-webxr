@@ -1722,6 +1722,23 @@ describe('settings-modal', () => {
       });
     });
 
+    // Why: the restore test above taps the preset first, and both use
+    // quality 0.7, so a restore that left quality alone would pass it.
+    // Starting from the stored 0.9 catches that.
+    it('restores the image defaults straight from the stored values', () => {
+      openWithStoredOptions();
+
+      document.getElementById('btn-images-default-preset')?.click();
+
+      expect(getWorkingOptions()?.images).toEqual(
+        expect.objectContaining({
+          intervalMs: 1000,
+          resolutionDivisor: 2,
+          quality: 0.7,
+        })
+      );
+    });
+
     // Why: with image capture off, the preset would change greyed-out
     // sliders and the user would record no images at all. Both buttons
     // follow the image switch, like the sliders they write.
@@ -1744,6 +1761,8 @@ describe('settings-modal', () => {
       expect(buttons.map((b) => b.disabled)).toEqual([false, false]);
     });
 
+    // Why: the greying must also hold when the modal opens with capture
+    // already off, not only after the switch is flipped while it is open.
     it('opens with both buttons greyed out when image capture is stored off', () => {
       localStorageMock.getItem.mockReturnValueOnce(
         JSON.stringify({ images: { enabled: false } })
@@ -1758,6 +1777,8 @@ describe('settings-modal', () => {
       ).toEqual([true, true]);
     });
 
+    // Why: the preset costs storage and tiles; the hint is where the user
+    // learns that before tapping it, so its wording is pinned here.
     it('names its cost in the hint next to the buttons', () => {
       const hint = document
         .getElementById('images-splat-preset-hint')
@@ -1765,7 +1786,9 @@ describe('settings-modal', () => {
       expect(hint).toContain(
         'images at about four times the rate of the default at a smaller size'
       );
-      expect(hint).toContain('grows with the rate');
+      expect(hint).toContain(
+        'the recording and the frame tiles grow with the rate'
+      );
     });
 
     it('saves the preset through the normal validation unchanged', () => {

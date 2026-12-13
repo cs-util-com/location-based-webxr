@@ -154,9 +154,8 @@ Earlier passes: intervalMs/gridSize/minConfidence were first re-tuned after user
 
 - `SPLAT_CAPTURE_IMAGE_PRESET` is `{ intervalMs: 250, resolutionDivisor: 3, quality: 0.7 }`: images at four times the default rate (the slider's floor) at a third of the camera's width and height, at the default quality. The settings modal's "Capture for Gaussian splatting" button writes these three fields; its "Default image capture" button writes them back from `DEFAULT_RECORDING_OPTIONS.images`. `images.enabled`, `motionFilter` and `qualityFilter` are not part of it.
 - Each value is a slider stop inside `IMAGE_CONSTRAINTS`, and `validateImageOptions` returns it unchanged (pinned in `recording-options.test.ts`), so it is stored as any slider value is.
-- Cost: the recording grows with the rate; no recording at these settings is measured.
+- Cost: the recording and the frame tiles grow with the rate; no recording at these settings is measured. With `frameTileDisplay.maxTiles` at its default of 100, the live tiles cover about 25 s of walking instead of 100 s, and replay draws about four times as many tiles.
 - With `revisitCorrection.enabled` on, the extra images are recorded but not posted to the revisit worker: the library's client holds a capture that comes sooner than 0.9 times `minIngestIntervalMs` (1000) after the last one taken, so it still takes about one capture a second. Nothing in the revisit path changes.
-- The defaults are unchanged.
 
 ## Validation mechanism (schema-driven, 2026-07-18; primitive moved to the framework 2026-07-27)
 
