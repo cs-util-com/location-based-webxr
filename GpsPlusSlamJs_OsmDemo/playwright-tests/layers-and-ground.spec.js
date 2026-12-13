@@ -12,6 +12,7 @@ import { test, expect } from "./e2e-test.js";
 
 import {
   AT_FIXTURE,
+  APP_LOOK_TOKEN,
   SUITE_GROUND,
   SUITE_SCHEME,
   SUN_PIN_DATE,
@@ -559,6 +560,24 @@ test.describe("the layer toggles", () => {
     expect(await hidden(scheme, "painted")).toBe(true);
   });
 
+  test("look=app boots the app's own default look: the slope ground and today's colours @pr", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. Every other spec pins its look in the URL, so a
+    // change of the app's default look would pass the whole suite unseen.
+    // This one boots without the look pins and reads what the app chose:
+    // the later task that changes a default updates these two values here,
+    // on purpose.
+    await stubNetwork(page);
+    await page.goto(`${AT_FIXTURE}&${APP_LOOK_TOKEN}`);
+    await waitForRefresh(page);
+    const params = new URL(page.url()).searchParams;
+    expect(params.has("look")).toBe(false);
+    expect(params.has("ground")).toBe(false);
+    await expect(page.locator("#ground-mode")).toHaveValue("cpu-slope");
+    await expect(page.locator("#colour-scheme")).toHaveValue("today");
+  });
+
   test("the suite's boot pins: added once, all four for the early return, and look=app for the default look @pr", () => {
     // WHY THIS TEST MATTERS. Every spec boots through these pins, so the
     // look each spec's bounds were measured with (slope ground, today's
@@ -608,6 +627,26 @@ test.describe("the layer toggles", () => {
     expect(appSearch("http://h/?lat=1&scheme=today")).toBe(
       "?lat=1&scheme=today",
     );
+    // With all four already named, look=app still goes and nothing else
+    // changes: the early return must not keep the token.
+    expect(
+      withPinnedSunDate(
+        "/?date=x&forests=on&ground=gpu&scheme=night&look=app#here",
+      ),
+    ).toBe("/?date=x&forests=on&ground=gpu&scheme=night#here");
+    // Another look value is the spec's own key: it stays, beside look=app's
+    // removal, and alone it adds the look pins as usual.
+    const other = new URLSearchParams(
+      withPinnedSunDate("/?look=night&lat=1&look=app").split("?")[1],
+    );
+    expect(other.getAll("look")).toEqual(["night"]);
+    expect(other.has("ground")).toBe(false);
+    const alone = new URLSearchParams(
+      withPinnedSunDate("/?look=night").split("?")[1],
+    );
+    expect(alone.getAll("look")).toEqual(["night"]);
+    expect(alone.get("ground")).toBe(SUITE_GROUND);
+    expect(alone.get("scheme")).toBe(SUITE_SCHEME);
   });
 
   test("the forests switch: on by default, off frees the trees and asks nothing, on brings the same trees back", async ({

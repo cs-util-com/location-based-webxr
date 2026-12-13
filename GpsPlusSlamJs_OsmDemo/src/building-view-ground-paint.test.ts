@@ -18,11 +18,55 @@
  */
 
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroundPaintUniforms } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { enuFrameAt, type LatLng } from "osm-h3";
 
+import type * as PaintModule from "gps-plus-slam-app-framework/visualization/ground-paint";
+
 import { BuildingView, installLitGroundPatches } from "./building-view.js";
+import type * as SlopeModule from "./ground-slope-shader.js";
+
+/**
+ * The install order, as it happens. The slope patch sets no program cache
+ * key, so a slope installed after the paint leaves every uniform, every
+ * chunk and the key's "ground-paint" as they were: only the order of the
+ * calls shows it. These pass-through wrappers log each install, and the
+ * slope's entry records whether the displacement hook was already on the
+ * material when it came.
+ */
+const installs = vi.hoisted(() => [] as string[]);
+vi.mock("./ground-slope-shader.js", async (importActual) => {
+  const actual = await importActual<typeof SlopeModule>();
+  return {
+    ...actual,
+    installGroundSlope: (
+      ...args: Parameters<typeof actual.installGroundSlope>
+    ) => {
+      const [material] = args;
+      if (compile(material).vertexShader.includes("uHeightMap")) {
+        installs.push("displacement");
+      }
+      installs.push("slope");
+      actual.installGroundSlope(...args);
+    },
+  };
+});
+vi.mock(
+  "gps-plus-slam-app-framework/visualization/ground-paint",
+  async (importActual) => {
+    const actual = await importActual<typeof PaintModule>();
+    return {
+      ...actual,
+      installGroundPaint: (
+        ...args: Parameters<typeof actual.installGroundPaint>
+      ) => {
+        installs.push("paint");
+        actual.installGroundPaint(...args);
+      },
+    };
+  },
+);
 import type { GroundAppearance } from "./ground-mode.js";
 import { DEFAULT_LIGHT_SETTINGS } from "./light-settings.js";
 import { slopeColourUniforms } from "./ground-slope-shader.js";
@@ -69,8 +113,17 @@ describe("installLitGroundPatches", () => {
         "uPaintOffset",
       ]),
     );
-    // The paint's key is the material's key: nothing keyless came after it.
+    // The paint's key is the material's key (the order itself is pinned by
+    // the next test).
     expect(material.customProgramCacheKey()).toContain("ground-paint");
+  });
+
+  it("installs the displacement, then the slope, then the paint", () => {
+    // The paint's key must describe the whole program, so no keyless patch
+    // may come after it: the order is the rule `ground-paint.ts` states.
+    installs.length = 0;
+    installLitGroundPatches(new THREE.MeshStandardMaterial(), groundUniforms());
+    expect(installs).toEqual(["displacement", "slope", "paint"]);
   });
 
   it("refuses a second install on the same material", () => {

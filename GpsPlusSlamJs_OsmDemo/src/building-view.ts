@@ -2480,7 +2480,7 @@ export class BuildingView {
     return stats;
   }
 
-  /** What the last frame cost, or `undefined` before the first one (W10). */
+  /** What the last frame cost, or `undefined` before the first one. */
   drawCost(): DrawCost | undefined {
     return this.lastDrawCost;
   }
