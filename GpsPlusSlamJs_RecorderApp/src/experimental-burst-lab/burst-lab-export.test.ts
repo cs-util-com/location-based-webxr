@@ -22,8 +22,10 @@ import type * as PackFilesAsZip from 'gps-plus-slam-app-framework/storage/pack-f
 
 /** The entries of every pack, as the export handed them over (a pass-through spy). */
 const packed = vi.hoisted(() => [] as unknown[][]);
-/** Runs as the export calls the packer, before the packer loads any entry. */
-const onPack = vi.hoisted(() => ({ run: (): void => undefined }));
+/** Wraps each lazy entry's load as the packer runs it (identity by default). */
+const onLoad = vi.hoisted(() => ({
+  wrap: (_path: string, load: () => unknown): unknown => load(),
+}));
 vi.mock(
   'gps-plus-slam-app-framework/storage/pack-files-as-zip',
   async (importOriginal) => {
@@ -31,9 +33,20 @@ vi.mock(
     return {
       ...actual,
       packFilesAsZip: (...args: Parameters<typeof actual.packFilesAsZip>) => {
-        packed.push([...args[0]]);
-        onPack.run();
-        return actual.packFilesAsZip(...args);
+        const [entries, ...rest] = args;
+        packed.push([...entries]);
+        const wrapped = entries.map((entry) =>
+          'load' in entry && typeof entry.load === 'function'
+            ? {
+                ...entry,
+                load: () =>
+                  onLoad.wrap(entry.path, entry.load) as ReturnType<
+                    typeof entry.load
+                  >,
+              }
+            : entry
+        );
+        return actual.packFilesAsZip(wrapped, ...rest);
       },
     };
   }
@@ -393,11 +406,12 @@ describe('buildBurstExportZip', () => {
   });
 
   // Why this test matters: a lazy entry alone proves nothing. A closure
-  // that returns a PNG encoded up front still holds every PNG at once. So
-  // the pixels of each frame, the single and the merged count their reads:
-  // none before the export hands the entries to the packer, and each
-  // image's pixels are read once its entry loads.
-  it('reads no pixels before the packer loads their entry', async () => {
+  // that returns a PNG encoded up front, or a first load that encodes
+  // every image at once, still holds every PNG together. So the pixels of
+  // each frame, the single and the merged count their reads, and each
+  // entry's load is watched: its own image goes from no reads to some,
+  // and no other image is read during it.
+  it("reads each image's pixels only during its own entry's load", async () => {
     const frames = [0, 1, 2].map((i) => syntheticFrame(i, 12, 20, 'whole'));
     const result = runLabMerge(frames, { scale: 1 });
     const reads = new Map<string, number>();
@@ -420,9 +434,23 @@ describe('buildBurstExportZip', () => {
       single: counted('single', result.single),
       merged: counted('merged', result.merged),
     };
-    let readsAtPack: Record<string, number> | null = null;
-    onPack.run = () => {
-      readsAtPack = Object.fromEntries(reads);
+    const imageOf: Record<string, string> = {
+      'single.png': 'single',
+      'merged.png': 'merged',
+      'frames/frame-00.png': 'frame-0',
+      'frames/frame-01.png': 'frame-1',
+      'frames/frame-02.png': 'frame-2',
+    };
+    const loads: Array<{
+      path: string;
+      before: Record<string, number>;
+      after: Record<string, number>;
+    }> = [];
+    onLoad.wrap = (path, load) => {
+      const before = Object.fromEntries(reads);
+      const data = load();
+      loads.push({ path, before, after: Object.fromEntries(reads) });
+      return data;
     };
     try {
       await buildBurstExportZip({
@@ -438,13 +466,20 @@ describe('buildBurstExportZip', () => {
         build: null,
       });
     } finally {
-      onPack.run = () => undefined;
+      onLoad.wrap = (_path, load) => load();
     }
-    const names = ['single', 'merged', 'frame-0', 'frame-1', 'frame-2'];
-    expect(readsAtPack).toEqual(
-      Object.fromEntries(names.map((name) => [name, 0]))
-    );
-    for (const name of names) expect(reads.get(name)).toBeGreaterThan(0);
+    expect(loads.map((l) => l.path)).toEqual(Object.keys(imageOf));
+    for (const { path, before, after } of loads) {
+      const own = imageOf[path]!;
+      expect(before[own], `${own} before its load`).toBe(0);
+      expect(after[own], `${own} after its load`).toBeGreaterThan(0);
+      for (const other of Object.values(imageOf)) {
+        if (other === own) continue;
+        expect(after[other], `${other} during the load of ${own}`).toBe(
+          before[other]
+        );
+      }
+    }
   });
 
   // Why this test matters: deterministic UTC filenames avoid collisions when
