@@ -34,5 +34,7 @@ positiveMod(-5, 64); // 59
 
 ## Tests
 
-`positive-mod.test.ts`: negatives wrap; the result stays in [0, m) for any
-finite `v` (property, with a tiny negative value); exact on integers.
+- `positive-mod.test.ts`: negatives wrap; a tiny negative value stays
+  below m.
+- `positive-mod.property.test.ts`: the result stays in [0, m) for any
+  finite `v`; exact on integers.
