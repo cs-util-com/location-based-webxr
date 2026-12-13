@@ -37,6 +37,7 @@ import {
   STORAGE_KEY,
   DEPTH_CONSTRAINTS,
   IMAGE_CONSTRAINTS,
+  SPLAT_CAPTURE_IMAGE_PRESET,
   MOTION_FILTER_CONSTRAINTS,
   QUALITY_FILTER_CONSTRAINTS,
   OCCUPANCY_CONSTRAINTS,
@@ -1818,6 +1819,41 @@ describe('recording-options', () => {
     it('IMAGE_CONSTRAINTS allows sub-second capture for splat-style object scans', () => {
       expect(IMAGE_CONSTRAINTS.intervalMs.min).toBe(250);
       expect(IMAGE_CONSTRAINTS.intervalMs.step).toBe(250);
+    });
+
+    /**
+     * Why this test matters: the settings modal's "Capture for Gaussian
+     * splatting" button writes these values straight into the options. Each
+     * must be a slider stop inside IMAGE_CONSTRAINTS, or the slider shows a
+     * value the user cannot set back and validation on save changes it.
+     */
+    it('SPLAT_CAPTURE_IMAGE_PRESET is 250 ms, a third of the size, quality 0.7, on the slider stops', () => {
+      expect(SPLAT_CAPTURE_IMAGE_PRESET).toEqual({
+        intervalMs: 250,
+        resolutionDivisor: 3,
+        quality: 0.7,
+      });
+      for (const key of [
+        'intervalMs',
+        'quality',
+        'resolutionDivisor',
+      ] as const) {
+        const value = SPLAT_CAPTURE_IMAGE_PRESET[key];
+        const { min, max, step } = IMAGE_CONSTRAINTS[key];
+        const steps = (value - min) / step;
+        expect(value).toBeGreaterThanOrEqual(min);
+        expect(value).toBeLessThanOrEqual(max);
+        expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-9);
+      }
+      expect(
+        validateImageOptions({
+          ...DEFAULT_RECORDING_OPTIONS.images,
+          ...SPLAT_CAPTURE_IMAGE_PRESET,
+        })
+      ).toEqual({
+        ...DEFAULT_RECORDING_OPTIONS.images,
+        ...SPLAT_CAPTURE_IMAGE_PRESET,
+      });
     });
 
     it('OCCUPANCY_CONSTRAINTS spans 1–20 cm and brackets the default', () => {

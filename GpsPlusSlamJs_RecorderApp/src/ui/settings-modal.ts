@@ -14,8 +14,10 @@ import {
   loadRecordingOptions,
   saveRecordingOptions,
   resetRecordingOptions,
+  DEFAULT_RECORDING_OPTIONS,
   DEPTH_CONSTRAINTS,
   IMAGE_CONSTRAINTS,
+  SPLAT_CAPTURE_IMAGE_PRESET,
   MOTION_FILTER_CONSTRAINTS,
   QUALITY_FILTER_CONSTRAINTS,
   OCCUPANCY_CONSTRAINTS,
@@ -839,11 +841,33 @@ function populateForm(options: RecordingOptions): void {
   refreshControlStates();
 }
 
-/** Re-evaluate every `enabledWhen` rule against the current DOM state. */
+/**
+ * Action buttons that follow a parent toggle like the sliders they write. The
+ * image presets set three image sliders; with capture off they would change
+ * greyed-out values and the recording would hold no images.
+ */
+const GATED_ACTION_BUTTONS: readonly {
+  id: string;
+  enabledWhen: OptionPredicate;
+}[] = [
+  { id: 'btn-images-splat-preset', enabledWhen: imagesOn },
+  { id: 'btn-images-default-preset', enabledWhen: imagesOn },
+];
+
+/**
+ * Re-evaluate every `enabledWhen` rule (bound controls and gated action
+ * buttons) against the current DOM state.
+ */
 function refreshControlStates(): void {
   for (const { binding, input } of boundControls) {
     if (binding.enabledWhen) {
       input.disabled = !binding.enabledWhen();
+    }
+  }
+  for (const { id, enabledWhen } of GATED_ACTION_BUTTONS) {
+    const button = document.getElementById(id);
+    if (button instanceof HTMLButtonElement) {
+      button.disabled = !enabledWhen();
     }
   }
 }
@@ -903,6 +927,16 @@ export function initSettingsModal(
   document
     .getElementById('btn-ar-minimal-baseline')
     ?.addEventListener('click', applyMinimalArBaselinePreset);
+  document
+    .getElementById('btn-images-splat-preset')
+    ?.addEventListener('click', () => {
+      applyImageCapturePreset(SPLAT_CAPTURE_IMAGE_PRESET);
+    });
+  document
+    .getElementById('btn-images-default-preset')
+    ?.addEventListener('click', () => {
+      applyImageCapturePreset(DEFAULT_RECORDING_OPTIONS.images);
+    });
   document
     .getElementById('btn-clear-refpoint-cache')
     ?.addEventListener('click', () => {
@@ -1040,6 +1074,29 @@ function applyMinimalArBaselinePreset(): void {
 
   populateForm(workingOptions);
   log.debug('Applied minimal AR baseline preset');
+}
+
+/**
+ * Write the capture interval, size and quality of an image preset into the
+ * working copy and show them on the sliders. Only these three fields: the
+ * capture gates and `images.enabled` stay as the user set them. Nothing is
+ * saved until Save, which validates as for any slider change.
+ */
+function applyImageCapturePreset(
+  preset: Pick<
+    RecordingOptions['images'],
+    'intervalMs' | 'resolutionDivisor' | 'quality'
+  >
+): void {
+  if (!workingOptions) {
+    return;
+  }
+
+  workingOptions.images.intervalMs = preset.intervalMs;
+  workingOptions.images.resolutionDivisor = preset.resolutionDivisor;
+  workingOptions.images.quality = preset.quality;
+
+  populateForm(workingOptions);
 }
 
 // --- Exported for testing ---

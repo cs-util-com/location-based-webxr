@@ -683,6 +683,29 @@ export const IMAGE_CONSTRAINTS = {
 } as const;
 
 /**
+ * The image fields the settings modal's "Capture for Gaussian splatting"
+ * button writes: a capture every 250 ms (the slider's floor, four times the
+ * default rate) at a third of the camera's width and height, at the default
+ * quality. The capture gates and `enabled` are left as the user set them; the
+ * modal's restore button writes the same three fields back from
+ * `DEFAULT_RECORDING_OPTIONS.images`. Each value is a slider stop inside
+ * `IMAGE_CONSTRAINTS` (pinned in `recording-options.test.ts`).
+ *
+ * With the revisit correction on, the extra captures are recorded but not
+ * posted to its worker: the library's client holds a capture that comes
+ * sooner than 0.9 times its `minIngestIntervalMs` (1000) after the last one
+ * taken, so it still takes about one capture a second.
+ */
+export const SPLAT_CAPTURE_IMAGE_PRESET = {
+  intervalMs: 250,
+  resolutionDivisor: 3,
+  quality: 0.7,
+} as const satisfies Pick<
+  ImageCaptureOptions,
+  'intervalMs' | 'resolutionDivisor' | 'quality'
+>;
+
+/**
  * Validation constraints for occupancy options.
  *
  * `cellSizeM` is clamped to 1–20 cm. The floor exists because cell count (and
