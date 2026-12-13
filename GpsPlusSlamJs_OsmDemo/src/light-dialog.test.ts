@@ -39,7 +39,7 @@ function setup(
   const measure = vi.fn<LightDialogDeps["measure"]>(() => ({
     litLuma: 64.8,
     margin: 5.5,
-    view: "CPU ground + slope",
+    view: "height analysis (slope)",
   }));
   const showError = vi.fn<(message: string) => void>();
   const opener = document.createElement("button");
@@ -505,7 +505,7 @@ describe("createLightDialog", () => {
     expect($("light-readout").textContent).toContain("adds 5.50");
     expect($("light-readout").textContent).toContain("ok");
     // The margin is for this view only, and the ground mode is part of it.
-    expect($("light-readout").textContent).toContain("CPU ground + slope");
+    expect($("light-readout").textContent).toContain("height analysis (slope)");
     measure.mockReturnValue({
       litLuma: 80,
       margin: HEAT_GRID_MARGIN_BOUND - 0.1,

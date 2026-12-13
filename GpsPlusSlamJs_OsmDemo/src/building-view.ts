@@ -86,6 +86,11 @@ import { measureLightReadouts } from "./light-measure.js";
 import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 import {
+  createGroundPaintUniforms,
+  installGroundPaint,
+  type GroundPaintUniforms,
+} from "gps-plus-slam-app-framework/visualization/ground-paint";
+import {
   createCityShadows,
   groundReliefOf,
   type CityShadows,
@@ -180,6 +185,14 @@ export { TERRAIN_SPACING_M };
  * chosen on evidence rather than guessed.
  */
 export const FAR_PLANE_M = 2400;
+
+/**
+ * The analysis ground's roughness: well below 1 so the specular lobe is
+ * narrow and neighbouring facets return visibly different highlights as the
+ * camera moves; lower turns the ground to chrome. The painted appearance uses
+ * 1 (matte) instead.
+ */
+const GROUND_ROUGHNESS = 0.42;
 
 /**
  * The scene camera's VERTICAL field of view, degrees (three.js convention).
@@ -566,7 +579,7 @@ export class BuildingView {
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
-  private readonly groundMaterial: THREE.Material;
+  private readonly groundMaterial: THREE.MeshStandardMaterial;
   /**
    * The height-ramp look (W24).
    *
@@ -629,6 +642,8 @@ export class BuildingView {
     uSlope: { value: 0 },
     /** The slope treatment's colours, linear; a scheme writes them (S3). */
     ...slopeColourUniforms(),
+    /** The framework's ground paint; `uPaint` is 1 in the painted appearance. */
+    ...createGroundPaintUniforms(),
   };
   /**
    * What the last frame cost the GPU (W10, N5).
@@ -843,18 +858,19 @@ export class BuildingView {
         GROUND_SEGMENTS,
         GROUND_SEGMENTS,
       ),
-      // REFLECTIVE, and flat-shaded (DEC-R2-1). The owner's decision was to keep
-      // normal-based shading and accept that genuinely flat ground looks flat,
-      // but to make the surface reflective so the facet edges show up as a
-      // highlight slides across them while the camera moves.
+      // REFLECTIVE, and flat-shaded, for the analysis modes: normal-based
+      // shading that accepts that genuinely flat ground looks flat, on a
+      // reflective surface so the facet edges show up as a highlight slides
+      // across them while the camera moves. The faceted, reflective look serves
+      // the analysis modes, where every change of slope must show as an edge;
+      // the painted mode (`setGroundAppearance`) trades that for a smooth, matte
+      // surface that reads as land cover.
       //
       // Three changes together, and all three are needed:
       //  - `color` lifted out of near-black (`0x1d2230` -> `0x3a4356`), because a
       //    surface that dark has almost no dynamic range for a highlight to live
       //    in — the shading was mathematically present and perceptually absent.
-      //  - `roughness` well below the 1.0 default, which narrows the specular lobe
-      //    so neighbouring facets return visibly different amounts of it. Too low
-      //    and the ground turns to chrome; 0.42 keeps it reading as ground.
+      //  - `roughness` well below the 1.0 default (`GROUND_ROUGHNESS`).
       //  - `flatShading` KEPT, because per-facet normals are what the highlight is
       //    varying over. Smooth shading would average exactly the discontinuity
       //    this is trying to reveal.
@@ -879,15 +895,16 @@ export class BuildingView {
         // `surface-colours.test.ts` rather than left to whoever edits next.
         color: GROUND_COLOUR,
         flatShading: true,
-        roughness: 0.42,
+        roughness: GROUND_ROUGHNESS,
         metalness: 0.0,
       }),
     );
     this.ground.rotation.x = -Math.PI / 2;
-    this.groundMaterial = this.ground.material;
-    if (!(this.groundMaterial instanceof THREE.MeshStandardMaterial)) {
+    const groundMaterial = this.ground.material;
+    if (!(groundMaterial instanceof THREE.MeshStandardMaterial)) {
       throw new TypeError("the ground material must be a MeshStandardMaterial");
     }
+    this.groundMaterial = groundMaterial;
     // Anisotropy because the ground is seen at grazing angles, where a
     // mipmapped texture blurs along the view without it.
     this.landUse = landUseTint(this.groundMaterial, {
@@ -899,9 +916,8 @@ export class BuildingView {
     // BOTH materials displace, driven by one uniform, so switching the mode does
     // NOT recompile a shader — and so the height ramp is legible in either mode
     // rather than being a CPU-only debug view.
-    installGroundDisplacement(this.groundMaterial, this.groundUniforms);
     installGroundDisplacement(this.groundRampMaterial, this.groundUniforms);
-    // THE SLOPE TREATMENT GOES ON THE LIT MATERIAL ONLY. The ramp
+    // THE SLOPE TREATMENT AND THE PAINT GO ON THE LIT MATERIAL ONLY. The ramp
     // material is `MeshBasicMaterial` — unlit on purpose, so the hypsometric
     // colour cannot be modulated by shading — and it has no `outgoingLight` to
     // patch. Putting isoclines on it would also be answering two questions with
@@ -909,7 +925,8 @@ export class BuildingView {
     //
     // CHAINED onto the displacement hook rather than replacing it; see
     // `ground-slope-shader.ts` for why that is the failure worth guarding.
-    installGroundSlope(this.groundMaterial, this.groundUniforms);
+    installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    this.container.dataset["groundProgram"] = "plain flat=true";
     // WHAT MAKES A CLICK ON IT A DESTINATION (DEC-R11-17). The marker and the
     // raycast membership are one fact rather than two that can disagree — the
     // same pairing `regionId` and `poiInstances` already use. Setting one
@@ -1391,11 +1408,18 @@ export class BuildingView {
   /**
    * Chooses how the ground is coloured.
    *
-   * THREE APPEARANCES ON TWO MATERIALS, which is worth stating because the
+   * FOUR APPEARANCES ON TWO MATERIALS, which is worth stating because the
    * asymmetry looks like an oversight and is not. `plain` and `slope` are the
    * SAME lit material with a uniform flipped — so switching between them costs
    * no shader recompile — while `ramp` is a genuinely different material,
    * unlit, because the hypsometric colour must not be modulated by lighting.
+   * `painted` is the lit material again, smooth (`flatShading` off) and matte
+   * (roughness 1) with the paint uniform on. Flat shading is a shader define,
+   * so the first switch into or out of it compiles one more program variant;
+   * three keeps both, and later switches are free.
+   *
+   * `data-ground-program` on the container names the appearance and the flat
+   * shading flag, so an e2e can see the switch reach the material.
    */
   setGroundAppearance(appearance: GroundAppearance): void {
     if (appearance === this.groundAppearance) return;
@@ -1404,6 +1428,19 @@ export class BuildingView {
     this.groundDebug = appearance === "ramp";
     if (this.groundDebug) this.applyGroundRamp();
     this.groundUniforms.uSlope.value = appearance === "slope" ? 1 : 0;
+    const painted = appearance === "painted";
+    this.groundUniforms.uPaint.value = painted ? 1 : 0;
+    // The faceted, reflective look serves the analysis modes, where every
+    // change of slope must show as an edge; the painted mode trades that for a
+    // calm surface that reads as land cover.
+    const material = this.groundMaterial;
+    if (material.flatShading === painted) {
+      material.flatShading = !painted;
+      material.needsUpdate = true;
+    }
+    material.roughness = painted ? 1 : GROUND_ROUGHNESS;
+    this.container.dataset["groundProgram"] =
+      `${appearance} flat=${String(material.flatShading)}`;
     this.ground.material = this.groundDebug
       ? this.groundRampMaterial
       : this.groundMaterial;
@@ -2360,6 +2397,11 @@ export class BuildingView {
     return stats;
   }
 
+  /** What the last frame cost, or `undefined` before the first one (W10). */
+  drawCost(): DrawCost | undefined {
+    return this.lastDrawCost;
+  }
+
   /**
    * Empties the scene and repaints it, leaving the ground plane and lights.
    *
@@ -2370,11 +2412,6 @@ export class BuildingView {
    * it, and the pane would keep showing buildings that are no longer anywhere
    * in the app's state.
    */
-  /** What the last frame cost, or `undefined` before the first one (W10). */
-  drawCost(): DrawCost | undefined {
-    return this.lastDrawCost;
-  }
-
   clearScene(): void {
     this.clear();
     // `clear()` only walks `this.group`, and the underground lines are added
@@ -2593,7 +2630,6 @@ export class BuildingView {
     return { x, y: y - AGENT_HEIGHT_M / 2, z };
   }
 
-  /** Where the camera is aimed, and from how far away. */
   /**
    * The camera's height above the scene origin, metres.
    *
@@ -2607,6 +2643,7 @@ export class BuildingView {
     return this.camera.position.y;
   }
 
+  /** Where the camera is aimed, and from how far away. */
   cameraView(): CameraView {
     const { target } = this.controls;
     return {
@@ -3056,6 +3093,25 @@ export class BuildingView {
  *   `routeLine`, `ground`) dispose one geometry and one named material each,
  *   which is less than `disposeObject3D` does, not more.
  */
+
+/**
+ * The lit ground material's shader patches, in their one valid order:
+ * the displacement (which sets the hook), the slope treatment (chained), then
+ * the framework's ground paint (chained, with a program cache key). The paint
+ * comes last because a keyless hook installed after a keyed patch is compiled
+ * into a program its key does not describe. The land-use tint, applied later
+ * when its raster arrives, chains on top and extends the key.
+ */
+export function installLitGroundPatches(
+  material: THREE.MeshStandardMaterial,
+  uniforms: GroundPaintUniforms &
+    Parameters<typeof installGroundSlope>[1] &
+    Record<string, { value: unknown }>,
+): void {
+  installGroundDisplacement(material, uniforms);
+  installGroundSlope(material, uniforms);
+  installGroundPaint(material, uniforms);
+}
 
 /**
  * Injects GPU height displacement into a ground material (W23).

@@ -732,6 +732,28 @@ field ask that raised the default was literally about zooming further out.
   follower (`sun-follow.ts`). It is the only path that sets the fixed
   scheme's trim.
 
+## The painted ground appearance
+
+- `installLitGroundPatches(material, uniforms)` (exported) puts the lit
+  ground's three shader patches on in their one valid order: the
+  displacement (which sets the hook), the slope treatment (chained), then
+  the framework's ground paint (`ground-paint.ts`, chained and keyed). The
+  paint is last because a keyless hook installed after a keyed patch is
+  compiled into a program its key does not describe. The land-use tint,
+  applied later, chains on top and extends the key. The ramp material gets
+  the displacement only.
+- `setGroundAppearance("painted")`: `uSlope` 0, `uPaint` 1, `flatShading`
+  off and roughness 1 (smooth and matte). Any other appearance: `uPaint` 0,
+  `flatShading` on and roughness `GROUND_ROUGHNESS` (0.42). Flat shading is a
+  define, so the material is marked for recompilation only when it flips:
+  one more program variant on the first switch, cached by three after that.
+- `data-ground-program` on `#scene` (`"<appearance> flat=<true|false>"`) is
+  written at construction and on every appearance switch, in the family of
+  `data-frame-origin`, so an e2e can see a switch reach the material.
+- Tests: `building-view-ground-paint.test.ts` (the order and the key, a
+  second install refused, the flags, one version bump per flat-shading flip,
+  none between the faceted appearances, the attribute).
+
 ## The woods governor and the `?perf=1` readout (city objects M2b)
 
 - **Options:** `woodsAuto` (absent: off) lets the library's woods governor

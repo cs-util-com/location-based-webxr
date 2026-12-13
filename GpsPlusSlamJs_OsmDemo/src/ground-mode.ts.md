@@ -28,6 +28,20 @@ DEC-R5-4).
 - `parseGroundMode(value)` — narrows an untrusted string, falling back to the
   default.
 
+- `groundModeHidden(mode)`: whether the picker hides a mode from its open
+  list: the two `painted` modes, until the painted ground becomes the default
+  together with the field parcels. A hidden `<option>` is still selectable by
+  value (the `?ground=` boot override, an e2e step) and shows as the selected
+  entry when active; iOS Safari ignores `hidden` on options and lists them,
+  an accepted gap.
+- **The painted appearance** (`cpu-painted`, `gpu-painted`): the lit
+  material smooth and matte with the framework's ground paint on (see
+  `building-view.ts.md`, "The painted ground appearance"). Labels name the
+  analysis modes as "height analysis (slope)" and "height analysis (ramp)",
+  the plain mode "plain ground", the GPU variants with "GPU" in front, so the
+  picker says which entry is the look and which reads heights. The picker now
+  has nine entries; the default is unchanged (`cpu-slope`).
+
 ## Invariants & assumptions
 
 - **A MODE, NOT A LAYER.** `ALL_LAYERS` means "things the scene can draw", each

@@ -183,6 +183,7 @@ import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
   GROUND_MODES,
+  groundModeHidden,
   groundModeLabel,
   groundAppearance,
   groundStrategy,
@@ -611,6 +612,7 @@ async function main(): Promise<void> {
     const option = document.createElement("option");
     option.value = mode;
     option.textContent = groundModeLabel(mode);
+    option.hidden = groundModeHidden(mode);
     groundPicker.append(option);
   }
   groundPicker.addEventListener("change", () => {
