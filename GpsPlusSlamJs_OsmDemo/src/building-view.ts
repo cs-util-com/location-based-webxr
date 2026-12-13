@@ -47,6 +47,7 @@ import {
   enuFrameAt,
   type EnuFrame,
   type Heightfield,
+  type LatLng,
 } from "osm-h3";
 import { FOREST_NEAR_M, WOODS_GOVERNOR } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
