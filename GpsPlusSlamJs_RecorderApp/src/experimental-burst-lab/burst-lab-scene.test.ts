@@ -139,4 +139,49 @@ describe('the burst lab scene', () => {
     expect(style.display).toBe('');
     expect(released).toBe(0);
   });
+
+  // Why this test matters: starts are not serialised, and the newest one
+  // owns the renderer. When an older start's setSession resolves after a
+  // newer start began, the older start must not install its loop over the
+  // newer one's, or the frames go to a session the page no longer runs.
+  it('keeps the newer loop when an older setSession resolves late', async () => {
+    const loops: Array<((time: number, frame?: XRFrame) => void) | null> = [];
+    const pending: Array<() => void> = [];
+    const renderer: LabRenderer = {
+      xr: {
+        setSession: () =>
+          new Promise<void>((resolve) => {
+            pending.push(resolve);
+          }),
+        getReferenceSpace: () => ({}) as XRReferenceSpace,
+      },
+      domElement: { style: { display: 'none' } },
+      setAnimationLoop: (cb) => {
+        loops.push(cb);
+      },
+      render: () => undefined,
+    };
+    const scene = createLabScene(renderer, {
+      grab: () => null,
+      release: () => undefined,
+    });
+    const quietSession = (): XrSessionLike => ({
+      end: () => Promise.resolve(),
+      addEventListener: () => undefined,
+    });
+    const framesOf = { a: 0, b: 0 };
+    const startedA = scene.start(quietSession(), () => {
+      framesOf.a++;
+    });
+    const startedB = scene.start(quietSession(), () => {
+      framesOf.b++;
+    });
+    pending[1]!();
+    await startedB;
+    pending[0]!();
+    await startedA;
+    expect(loops).toHaveLength(1);
+    loops[0]?.(16, {} as XRFrame);
+    expect(framesOf).toEqual({ a: 0, b: 1 });
+  });
 });

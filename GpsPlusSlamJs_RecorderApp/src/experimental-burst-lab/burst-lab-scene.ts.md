@@ -16,7 +16,8 @@ when the session ends.
   - `readback` (`LabReadback`): `grab(frame, space, timeMs)` and
     `release()`.
 - `start(session, onFrame)` resolves once the frame loop runs, or without
-  a loop when the session ended while `setSession` was pending. Each XR
+  a loop when the session ended while `setSession` was pending or a newer
+  start began meanwhile. Each XR
   frame calls `onFrame(grab, timeMs)` so the session can skip GPU readbacks
   during a frame-spacing wait.
 
@@ -40,7 +41,9 @@ when the session ends.
 - The renderer is shared by every session, so the scene remembers the
   newest session started and ignores the end of any other.
 - Starts are not serialised: two starts can overlap, and the newest one
-  owns the renderer.
+  owns the renderer. After its `setSession` resolves, a start shows the
+  canvas and sets its loop only while it is still the newest; an older
+  start whose `setSession` resolves late sets nothing.
 
 ## Example
 
@@ -61,4 +64,6 @@ await scene.start(session, (grab) => {
   - an end while `setSession` is pending leaves no loop and a hidden
     canvas;
   - the end of a session whose `setSession` rejected does not stop a
-    newer session's loop.
+    newer session's loop;
+  - an older start whose `setSession` resolves after a newer start's
+    installs no loop, and the newer loop stays.
