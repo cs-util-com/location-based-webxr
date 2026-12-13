@@ -50,6 +50,9 @@ import {
   writeScheme,
   writePlace,
   forestsAtBoot,
+  groundModeAtBoot,
+  groundPaintKnobs,
+  pixelRatioCap,
 } from "./url-state.js";
 import { createLightDialog } from "./light-dialog.js";
 import {
@@ -478,6 +481,10 @@ async function main(): Promise<void> {
     // THE FORESTS (?forests=off), read-only alike: the switch changes the
     // choice, never the link (`url-state.ts`).
     forests: forestsAtBoot(window.location.search),
+    // THE GROUND MODE (?ground=<mode>), read-only alike; hidden modes too, so
+    // a preview link can show one. An unknown name boots the default and
+    // warns once.
+    initialGroundMode: groundModeAtBoot(window.location.search),
     // THE LINK CAN SWITCH THE STREET FURNITURE OFF (?furniture=off), read-only
     // like the roofs: the layer box changes it, never the link.
     initialLayers: toggleLayer(
@@ -559,6 +566,10 @@ async function main(): Promise<void> {
     forestNearM: woodsKnobs.forestNearM,
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,
     cameraDamping: cameraDampingEnabled(window.location.search),
+    // The painted ground's noise and the pixel ratio cap, read-only knobs
+    // (`paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`).
+    groundPaint: groundPaintKnobs(window.location.search),
+    pixelRatioCap: pixelRatioCap(window.location.search),
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);

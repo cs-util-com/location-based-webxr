@@ -53,7 +53,7 @@ import { isMorningAt, lookWeightsAt } from "./look-driver.js";
 import type { SunPlace } from "./sun-clock.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import type { DemoSnapshot } from "./demo-pipeline.js";
-import { DEFAULT_GROUND_MODE } from "./ground-mode.js";
+import { DEFAULT_GROUND_MODE, type GroundMode } from "./ground-mode.js";
 import { DEFAULT_LAYERS, type LayerSet } from "./layers.js";
 
 /**
@@ -145,6 +145,11 @@ export interface CreateDemoStoreOptions {
   readonly inventedRoofs?: boolean;
   /** The switch at boot, from the link (`?forests=off`); on when absent. */
   readonly forests?: boolean;
+  /**
+   * The ground mode at boot, from the link (`?ground=`, read by
+   * `groundModeAtBoot`); `DEFAULT_GROUND_MODE` when absent.
+   */
+  readonly initialGroundMode?: GroundMode;
   /** The switch at boot, from the link (`?markings=off`); on when absent. */
   readonly markings?: boolean;
   /**
@@ -582,7 +587,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
     initialCategory: options.category,
     initialLayers: options.initialLayers ?? DEFAULT_LAYERS,
     // The picker names its own modes; the slice only stores the string (W11).
-    initialGroundMode: DEFAULT_GROUND_MODE,
+    initialGroundMode: options.initialGroundMode ?? DEFAULT_GROUND_MODE,
   });
 
   /**

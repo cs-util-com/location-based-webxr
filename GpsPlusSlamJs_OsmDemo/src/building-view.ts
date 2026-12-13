@@ -40,6 +40,7 @@ import {
   type GroundAppearance,
   type GroundStrategy,
 } from "./ground-mode.js";
+import { DEFAULT_PIXEL_RATIO_CAP, type GroundPaintKnobs } from "./url-state.js";
 import {
   DEFAULT_FOREST_TILE_OPTIONS,
   TERRAIN_EXTENT_M,
@@ -59,6 +60,7 @@ import { readHeapMemory } from "./forest-perf.js";
 import {
   buildPerfReport,
   createPerfRecorder,
+  groundPerfSection,
   pickQueryKnobs,
   type PerfRecorder,
 } from "./perf-log.js";
@@ -88,6 +90,7 @@ import { measureLightReadouts } from "./light-measure.js";
 import type { ShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { compileAndCheckPrograms } from "gps-plus-slam-app-framework/visualization/program-compile-check";
 import {
+  configureGroundPaint,
   createGroundPaintPlane,
   createGroundPaintUniforms,
   installGroundPaint,
@@ -413,6 +416,18 @@ export interface BuildingViewOptions {
    * turns it off, for the browser suite.
    */
   readonly cameraDamping?: boolean;
+  /**
+   * The painted ground's noise settings from the link (`groundPaintKnobs`:
+   * `paintoct`, `paintamp`, `paintscale`, `paintsun`); each absent one keeps
+   * the framework's default.
+   */
+  readonly groundPaint?: GroundPaintKnobs;
+  /**
+   * The pixel ratio cap (`pixelRatioCap`, the `pr` knob); absent means
+   * `DEFAULT_PIXEL_RATIO_CAP`. The renderer draws at the smaller of this and
+   * the device's ratio.
+   */
+  readonly pixelRatioCap?: number;
 }
 
 /** Where the camera is aimed, in scene coordinates, and from how far. */
@@ -743,7 +758,12 @@ export class BuildingView {
       // `requestFrame`'s own docstring and the measurement behind it.)
       preserveDrawingBuffer: true,
     });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.setPixelRatio(
+      Math.min(
+        options.pixelRatioCap ?? DEFAULT_PIXEL_RATIO_CAP,
+        window.devicePixelRatio,
+      ),
+    );
     options.container.appendChild(this.renderer.domElement);
 
     // THE SKY IS NOW A SCATTERING SHADER, AND IT LIGHTS THE SCENE.
@@ -935,6 +955,9 @@ export class BuildingView {
     // CHAINED onto the displacement hook rather than replacing it; see
     // `ground-slope-shader.ts` for why that is the failure worth guarding.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
+    // The link's paint knobs, read and clamped in `url-state.ts`, so the
+    // range check here cannot throw for them.
+    configureGroundPaint(this.groundUniforms, options.groundPaint ?? {});
     this.container.dataset["groundProgram"] = "plain flat=true";
     // WHAT MAKES A CLICK ON IT A DESTINATION (DEC-R11-17). The marker and the
     // raycast membership are one fact rather than two that can disagree — the
@@ -2317,8 +2340,19 @@ export class BuildingView {
           lastMapFrameMs: this.lastShadowFrameMs,
         },
       },
-      sections:
-        this.forests === undefined
+      sections: {
+        ground: groundPerfSection({
+          displacement: this.displacement,
+          appearance: this.groundAppearance,
+          paint: {
+            octaves: this.groundUniforms.uPaintOctaves.value,
+            amplitude: this.groundUniforms.uPaintAmplitude.value,
+            largeCellM: this.groundUniforms.uPaintLargeCell.value,
+            sunWeight: this.groundUniforms.uPaintSun.value,
+          },
+          pixelRatio: this.renderer.getPixelRatio(),
+        }),
+        ...(this.forests === undefined
           ? {}
           : {
               forests: this.forests.perfSection(
@@ -2327,7 +2361,8 @@ export class BuildingView {
                 this.woods.setting(),
                 readHeapMemory(performance),
               ),
-            },
+            }),
+      },
     });
   }
 

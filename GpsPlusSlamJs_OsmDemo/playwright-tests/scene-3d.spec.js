@@ -3299,6 +3299,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       "== Summary ==",
       "== Readout ==",
       "== forests ==",
+      "== ground ==",
       "== Bursts ==",
       "== Sun steps ==",
       "== Device ==",
@@ -3316,6 +3317,9 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
     );
     expect(json.format).toBe("osmdemo-perf-log/3");
+    // The ground the frames were drawn with: the suite's default mode.
+    expect(json.sections.ground.displacement).toBe("cpu");
+    expect(json.sections.ground.appearance).toBe("slope");
     // The suite boots the forests off: the block says so, with no tiles.
     expect(json.sections.forests.on).toBe(false);
     expect(json.sections.forests.state).toBe("off");

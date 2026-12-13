@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPerfReport,
   createPerfRecorder,
+  groundPerfSection,
   OSMDEMO_FORMAT,
   pickQueryKnobs,
   readPerfReportJson as reportJson,
@@ -263,11 +264,14 @@ describe("pickQueryKnobs", () => {
   // THE PRIVACY PROMISE: the link carries the place (lat, lng, the camera),
   // and the exported report must carry none of it.
   // The forest sweeps' two knobs joined on purpose: a phone file must say
-  // which density and near ring it measured.
-  it("keeps only woodsauto, treeform, perf, forestdensity and forestnear", () => {
+  // which density and near ring it measured. The ground's six joined on
+  // purpose too (five to eleven): a painted-ground file must say which mode,
+  // noise and pixel ratio cap it measured.
+  it("keeps only the eleven woods, forest and ground knobs", () => {
     expect(
       pickQueryKnobs(
-        "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700",
+        "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
+          "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted",
       ),
     ).toEqual({
       woodsauto: null,
@@ -275,6 +279,12 @@ describe("pickQueryKnobs", () => {
       perf: "1",
       forestdensity: null,
       forestnear: "700",
+      ground: "cpu-painted",
+      paintoct: "2",
+      paintamp: null,
+      paintscale: null,
+      paintsun: null,
+      pr: "1",
     });
   });
 });
@@ -612,5 +622,30 @@ describe("reportJson", () => {
     expect(reportJson(report)).toMatchObject({
       now: { rung: 1, setting: { nearM: 250, farDensity: 0.5, share: 1 } },
     });
+  });
+});
+
+describe("groundPerfSection", () => {
+  // Why this test matters: a phone log of the painted ground is only
+  // comparable with another when it says which ground it drew, with which
+  // noise, at how many pixels; the section carries all of it in both halves.
+  it("puts the ground in use in the report's lines and its JSON", () => {
+    const ground = {
+      displacement: "cpu",
+      appearance: "painted",
+      paint: { octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.1 },
+      pixelRatio: 1.5,
+    };
+    const report = buildPerfReport(
+      input({ sections: { ground: groundPerfSection(ground) } }),
+    );
+    expect(report).toContain("== ground ==");
+    expect(report).toContain("displacement cpu · appearance painted");
+    expect(report).toContain(
+      "paint octaves 2 · amplitude 0.05 · largest cell 32 m · sun 0.1",
+    );
+    expect(report).toContain("pixel ratio 1.5");
+    const json = reportJson(report) as { sections: { ground: unknown } };
+    expect(json.sections.ground).toEqual(ground);
   });
 });

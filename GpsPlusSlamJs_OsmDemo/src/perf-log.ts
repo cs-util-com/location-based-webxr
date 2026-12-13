@@ -1,8 +1,10 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * five OsmDemo knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`,
- * `forestnear`).
+ * eleven OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
+ * `forestdensity`, `forestnear`) and the ground's (`ground`, `paintoct`,
+ * `paintamp`, `paintscale`, `paintsun`, `pr`). The ground in use is its own
+ * section ({@link groundPerfSection}).
  *
  * PRIVATE BY CONSTRUCTION. Nothing here sees a location, a camera position,
  * a tile or a cell: `pickQueryKnobs` drops every other query key.
@@ -17,6 +19,7 @@ import {
   type PerfLogLimits,
   type PerfRecorder,
   type PerfReportInput as FrameworkPerfReportInput,
+  type PerfSection,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { WOODS_GOVERNOR } from "osm-h3/three";
 
@@ -24,7 +27,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity and forestnear knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, ground, paintoct, paintamp, paintscale, paintsun and pr knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -74,24 +77,67 @@ export function createPerfRecorder(
   return createFrameworkPerfRecorder(limits, gapMs);
 }
 
+/** The query keys a report keeps, the woods' then the ground's. */
+const QUERY_KNOBS = [
+  "woodsauto",
+  "treeform",
+  "perf",
+  "forestdensity",
+  "forestnear",
+  "ground",
+  "paintoct",
+  "paintamp",
+  "paintscale",
+  "paintsun",
+  "pr",
+] as const;
+
 export type QueryKnobs = Readonly<
-  Record<
-    "woodsauto" | "treeform" | "perf" | "forestdensity" | "forestnear",
-    string | null
-  >
+  Record<(typeof QUERY_KNOBS)[number], string | null>
 >;
 
 /**
- * The woods and forest knobs from a query string, and nothing else: the link also
- * carries the place and the camera, which the report must never contain.
+ * The woods, forest and ground knobs from a query string, and nothing else:
+ * the link also carries the place and the camera, which the report must
+ * never contain.
  */
 export function pickQueryKnobs(search: string): QueryKnobs {
   const params = new URLSearchParams(search);
+  return Object.fromEntries(
+    QUERY_KNOBS.map((key) => [key, params.get(key)]),
+  ) as Record<(typeof QUERY_KNOBS)[number], string | null>;
+}
+
+/** The ground a report was taken with. */
+export interface GroundInUse {
+  /** How the plane is displaced: `cpu`, `gpu` or `none`. */
+  readonly displacement: string;
+  /** How it is coloured: `plain`, `slope`, `ramp` or `painted`. */
+  readonly appearance: string;
+  /** The paint's settings as the uniforms hold them (used when painted). */
+  readonly paint: {
+    readonly octaves: number;
+    readonly amplitude: number;
+    readonly largeCellM: number;
+    readonly sunWeight: number;
+  };
+  /** The renderer's pixel ratio now, after the cap. */
+  readonly pixelRatio: number;
+}
+
+/**
+ * The report's `ground` section: the displacement and appearance (together
+ * the picker's mode), the paint's settings and the pixel ratio, so a phone
+ * log says which ground and how many pixels its frame times paid for.
+ */
+export function groundPerfSection(ground: GroundInUse): PerfSection {
+  const { paint } = ground;
   return {
-    woodsauto: params.get("woodsauto"),
-    treeform: params.get("treeform"),
-    perf: params.get("perf"),
-    forestdensity: params.get("forestdensity"),
-    forestnear: params.get("forestnear"),
+    lines: [
+      `displacement ${ground.displacement} · appearance ${ground.appearance}`,
+      `paint octaves ${paint.octaves} · amplitude ${paint.amplitude} · largest cell ${paint.largeCellM} m · sun ${paint.sunWeight}`,
+      `pixel ratio ${ground.pixelRatio}`,
+    ],
+    json: ground,
   };
 }

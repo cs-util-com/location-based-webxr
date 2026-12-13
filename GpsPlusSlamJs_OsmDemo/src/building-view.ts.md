@@ -758,6 +758,14 @@ field ask that raised the default was literally about zooming further out.
 - The sun step (`finishSunStep`) writes the same unit direction it places
   the light along into `uPaintSunDir`, so the paint's sun term shades slopes
   toward the scene's one sun.
+- **Options:** `groundPaint` (the link's `paintoct`, `paintamp`,
+  `paintscale`, `paintsun`, read and clamped by `url-state.ts`
+  `groundPaintKnobs`) goes through `configureGroundPaint` once at
+  construction; each absent field keeps the framework's default.
+  `pixelRatioCap` (the `pr` knob, `pixelRatioCap`; absent:
+  `DEFAULT_PIXEL_RATIO_CAP`, 2) caps the renderer's pixel ratio, which is
+  the smaller of the cap and the device's. Both are read-only; the wiring
+  needs WebGL, so a link with the knobs is exercised in the browser only.
 - Tests: `building-view-ground-paint.test.ts` (the order and the key, a
   second install refused, the flags, one version bump per flat-shading flip,
   none between the faceted appearances, the attribute, the offset from the
@@ -811,8 +819,10 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the five query
-  knobs and the `forests` section (`forest-perf.ts`), and hands it off
+  (`inventedTrees`), the device (canvas, WebGL context), the eleven query
+  knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
+  displacement and appearance, the paint uniforms' values and the pixel
+  ratio) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,

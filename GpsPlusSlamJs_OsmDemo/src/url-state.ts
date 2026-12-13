@@ -50,7 +50,12 @@
  * the Overpass race (see {@link staticTilesEnabled}, read in `main.ts`; any
  * other value, or none, leaves the host on). `damping=off` boots the 3D
  * camera without its easing after a drag (see {@link cameraDampingEnabled},
- * read in `main.ts`). `date` and `time` pin the sun
+ * read in `main.ts`). `ground=<mode>` boots the ground picker on a mode,
+ * hidden ones included (see {@link groundModeAtBoot}). `paintoct`,
+ * `paintamp`, `paintscale` and `paintsun` tune the painted ground's noise
+ * and `pr` caps the pixel ratio (see {@link groundPaintKnobs} and
+ * {@link pixelRatioCap}), for comparing a look or a frame cost on a phone
+ * from a link. `date` and `time` pin the sun
  * (see {@link sunPinnedHref}). No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -65,6 +70,12 @@
  */
 
 import type { LatLng } from "osm-h3";
+import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import {
+  DEFAULT_GROUND_MODE,
+  GROUND_MODES,
+  type GroundMode,
+} from "./ground-mode.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -456,4 +467,91 @@ export function cameraDampingEnabled(search: string): boolean {
  */
 export function forestsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("forests") !== "off";
+}
+
+/**
+ * The ground mode the page boots in: the `ground` key when it names a mode
+ * of `GROUND_MODES` (a hidden one too, so a link can show it), else the
+ * default. A key that names no mode calls `warn` once and boots the
+ * default, so an old or mistyped link still opens. A read-only boot
+ * override (see the header): the picker changes the mode, never the link.
+ */
+export function groundModeAtBoot(
+  search: string,
+  // eslint-disable-next-line no-console -- the one report of a mistyped link
+  warn: (message: string) => void = console.warn,
+): GroundMode {
+  const value = new URLSearchParams(search).get("ground");
+  if (value === null) return DEFAULT_GROUND_MODE;
+  if ((GROUND_MODES as readonly string[]).includes(value)) {
+    return value as GroundMode;
+  }
+  warn(
+    `unknown ground mode "${value}" in the link; booting ${DEFAULT_GROUND_MODE}`,
+  );
+  return DEFAULT_GROUND_MODE;
+}
+
+/** A knob's number clamped to [low, high]; undefined when absent or not a number. */
+function clampedKnob(
+  params: URLSearchParams,
+  key: string,
+  low: number,
+  high: number,
+): number | undefined {
+  const text = params.get(key);
+  if (text === null || text.trim() === "") return undefined;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return undefined;
+  return Math.min(high, Math.max(low, value));
+}
+
+/** The painted ground's settings a link may tune; each absent unless set. */
+export type GroundPaintKnobs = Pick<
+  GroundPaintSettings,
+  "octaves" | "amplitude" | "largeCellM" | "sunWeight"
+>;
+
+/** The `paintscale` values: the largest noise cell in metres. */
+const PAINT_SCALES_M = [32, 128] as const;
+
+/**
+ * The painted ground's knobs: `paintoct` the octaves (1 to 3, rounded),
+ * `paintamp` the mottle amplitude (0 to 0.15), `paintscale` the largest
+ * cell (32 or 128 metres; another number takes the nearer of the two by
+ * ratio), `paintsun` the sun term's weight (0 to 0.25). A number out of
+ * range is clamped, anything else is ignored, so every value given here
+ * passes `configureGroundPaint`. Read-only (see the header).
+ */
+export function groundPaintKnobs(search: string): GroundPaintKnobs {
+  const params = new URLSearchParams(search);
+  const knobs: GroundPaintKnobs = {};
+  const octaves = clampedKnob(params, "paintoct", 1, 3);
+  if (octaves !== undefined) knobs.octaves = Math.round(octaves);
+  const amplitude = clampedKnob(params, "paintamp", 0, 0.15);
+  if (amplitude !== undefined) knobs.amplitude = amplitude;
+  const scale = clampedKnob(params, "paintscale", ...PAINT_SCALES_M);
+  if (scale !== undefined) {
+    // 64 is the geometric middle of 32 and 128.
+    knobs.largeCellM = scale < 64 ? PAINT_SCALES_M[0] : PAINT_SCALES_M[1];
+  }
+  const sunWeight = clampedKnob(params, "paintsun", 0, 0.25);
+  if (sunWeight !== undefined) knobs.sunWeight = sunWeight;
+  return knobs;
+}
+
+/** The pixel ratio cap without a `pr` knob: the renderer's long-standing 2. */
+export const DEFAULT_PIXEL_RATIO_CAP = 2;
+
+/**
+ * The renderer's pixel ratio cap: `pr` clamped to 1 to 2, else
+ * {@link DEFAULT_PIXEL_RATIO_CAP}. The renderer draws at the smaller of
+ * this and the device's ratio. Read-only (see the header): a phone's frame
+ * cost can be compared at 1 and 2 from a link.
+ */
+export function pixelRatioCap(search: string): number {
+  return (
+    clampedKnob(new URLSearchParams(search), "pr", 1, 2) ??
+    DEFAULT_PIXEL_RATIO_CAP
+  );
 }
