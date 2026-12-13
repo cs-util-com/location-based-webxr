@@ -60,12 +60,14 @@ share sheet.`, `Burst zip saved.` (download), `Burst zip was not saved.`
   `view.dropBurst()` when it keeps its first frame, so the session holds
   one burst at a time; Save is off until the new burst has a result. A
   burst refused at its first frame leaves the last one saveable.
-  `capture()` refuses while a save runs (`Saving the last burst: capture
-again when it is saved.`), so a save and a new burst are never live
-  together.
+  The page disables Capture while a save runs (`view.setSaving`), and
+  `capture()` ignores a click that still arrives, without a message, so
+  a save and a new burst are never live together. A save that fails
+  frees Capture as one that succeeds does.
 - A frame of another size than the burst's first (the phone turned
   mid-burst) ends the burst and AR with the size message of
-  `assertSameFrameSize` and `AR ended.`; it is never kept or merged.
+  `assertSameFrameSize`, starting in upper case, and `AR ended.`; it is
+  never kept or merged.
 - A failed start, a failed merge, a camera image that does not arrive or
   stops changing (below), and a session that ends mid-burst each show an
   error and return to idle; a partial burst is never merged. Stop AR is
@@ -123,7 +125,8 @@ small store; see
   non-square frames end to end, drops the last burst when the new one
   keeps its first frame, keeps it saveable when the new one is refused at
   its first frame, refuses a burst of mixed frame sizes at the frame
-  that differs, refuses Capture while a save runs, and advises 8 frames
+  that differs, ignores Capture while a save runs and frees it when the save
+  succeeds or fails, and advises 8 frames
   or a square crop for a whole frame that fits at 8 frames (1080 x 2000
   px) but only a square crop when even 8 frames are over (1080 x 2400
   px). The frozen-camera bound is covered at spacings of 0 and 100 ms: a

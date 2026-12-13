@@ -124,6 +124,8 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
   let hasResult = false;
   let saving = false;
   let busy = false;
+  /** Whether the lab state offers Capture; a running save takes it away. */
+  let captureOffered = false;
   let resultWidth = 0;
   let resultHeight = 0;
 
@@ -205,9 +207,12 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
     applyShowing();
   });
 
-  const syncSaveButton = () => {
+  const syncButtons = () => {
     save.textContent = saving ? 'Saving...' : 'Save burst';
     save.disabled = !hasResult || saving || busy;
+    // A save holds the burst it packs; a new burst next to it would be
+    // over the memory budget.
+    capture.disabled = !captureOffered || saving;
   };
 
   // A tap on the panel is a button press, not a select in the AR scene.
@@ -224,10 +229,10 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
       start.textContent = startLabel;
       start.disabled = !startOn;
       capture.textContent = captureLabel;
-      capture.disabled = !captureOn;
+      captureOffered = captureOn;
       for (const select of allSelects) select.disabled = !settingsOn;
       busy = state === 'capturing' || state === 'merging';
-      syncSaveButton();
+      syncButtons();
     },
     showResult(result) {
       draw(single, result.single);
@@ -245,16 +250,16 @@ export function createBurstLabPage(doc: Document): BurstLabPage {
         })
       );
       hasResult = true;
-      syncSaveButton();
+      syncButtons();
       results.hidden = false;
     },
     setSaving(next) {
       saving = next;
-      syncSaveButton();
+      syncButtons();
     },
     dropBurst() {
       hasResult = false;
-      syncSaveButton();
+      syncButtons();
     },
   };
 
