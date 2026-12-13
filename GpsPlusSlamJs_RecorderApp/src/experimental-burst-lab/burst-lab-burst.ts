@@ -345,16 +345,15 @@ export function labPeakBytes(
  * measured on a phone. Its reason: whole frames are the lab's purpose, so
  * the budget keeps the default, whole frames with the single-frame
  * denoise at 1x (about 204 MB at 8 frames, 259 MB at 16). One number
- * that keeps 259 MB keeps every lower peak, so it also re-enables two
- * settings the earlier merge-only budget of 160 MB capped: 8 frames at
- * 768 px and 2x (about 217 MB) and 16 frames at 768 px with the robust
- * merge at 1x (about 219 MB). It caps the multi-frame merges of whole
+ * that keeps 259 MB keeps every lower peak, so it also keeps two
+ * multi-frame settings on: 8 frames at 768 px and 2x (about 217 MB) and
+ * 16 frames at 768 px with the robust merge at 1x (about 219 MB). It caps the multi-frame merges of whole
  * frames and 16 frames at 768 px and 2x (311 MB); any budget from 259 to
  * 311 MB caps the same set. Not counted, as in the model: WebGL, three.js
  * and the readback. A phone run settles it: a 16-frame whole-frame burst
  * that records readbackMs in burst.json, merges and survives Save without
  * the tab being killed. If it does not survive, the budget drops under
- * 259 MB and the default and the two re-enabled settings go with it.
+ * 259 MB and the default and those two settings go with it.
  */
 export const LAB_MERGE_BUDGET_BYTES = 300e6;
 

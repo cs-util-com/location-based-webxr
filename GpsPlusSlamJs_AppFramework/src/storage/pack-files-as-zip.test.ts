@@ -240,10 +240,10 @@ describe('packFilesAsZip large archives', () => {
 
   // Why this test matters: segmenting is a memory measure and must not
   // change a byte. A timeless archive is compared with what zip.js's own
-  // BlobWriter writes from the same entries and options, the writer the
-  // packer used before segments; a segment boundary that dropped, doubled
-  // or reordered a chunk would show here even where a reader recovers.
-  it('writes a timeless archive byte for byte as the BlobWriter did', async () => {
+  // BlobWriter, which holds the archive in one piece, writes from the same
+  // entries and options; a segment boundary that dropped, doubled or
+  // reordered a chunk would show here even where a reader recovers.
+  it("writes a timeless archive byte for byte as zip.js's BlobWriter does", async () => {
     const big = new Uint8Array(9_000_000);
     for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
     const entries = [

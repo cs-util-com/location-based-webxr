@@ -210,10 +210,9 @@ wholeFrame?)`.
     whole frames (361 MB at 8 frames, 633 MB at 16), 2x on whole frames
     (626 and 898 MB) and 16 frames at 768 px and 2x (311 MB). Any budget
     from 259 to 311 MB caps the same set.
-  - One number that keeps 259 MB keeps every lower peak, so it re-enables
-    two settings the earlier merge-only budget of 160 MB capped: 8 frames
-    at 768 px and 2x (about 217 MB) and 16 frames at 768 px with the
-    robust merge at 1x (about 219 MB). If the phone run shows that 16
+  - One number that keeps 259 MB keeps every lower peak, so it also keeps
+    two multi-frame settings on: 8 frames at 768 px and 2x (about 217 MB)
+    and 16 frames at 768 px with the robust merge at 1x (about 219 MB). If the phone run shows that 16
     whole frames do not survive, the budget drops under 259 MB and the
     default and these two go with it.
   - At the real size, the denoise of 16 whole frames fits a camera image
@@ -263,8 +262,8 @@ wholeFrame?)`.
   for an 8-frame denoise, eight for the robust and drizzle merges), the
   memory budget over the whole settings grid (crops 256 to 768 px and
   whole, per method), the budget's band (every peak under the default
-  whole-frame denoise stays on, including the two re-enabled 768 px
-  settings, and 16 frames at 768 px and 2x is the next one over), the
+  whole-frame denoise stays on, including 8 frames at 768 px and 2x
+  and 16 frames at 768 px with the robust merge, and 16 frames at 768 px and 2x is the next one over), the
   8-bit burst with the denoise's per-pixel model
   and with the drizzle model over width x height, Save as the peak when
   it outgrows the merge (64 frames), and a given whole-frame size in

@@ -1050,10 +1050,9 @@ describe('the lab memory budget', () => {
 
   // Why this test matters: the budget is a single number, so keeping the
   // default on (16 whole frames with the denoise, about 259 MB) keeps on
-  // every setting whose peak is lower. That re-enables two settings an
-  // earlier, merge-only budget capped: 8 frames at 768 px and 2x (about
-  // 217 MB) and 16 frames at 768 px with the robust merge at 1x (about
-  // 219 MB). Any budget from the default's peak up to the next setting
+  // every setting whose peak is lower, two multi-frame settings among
+  // them: 8 frames at 768 px and 2x (about 217 MB) and 16 frames at
+  // 768 px with the robust merge at 1x (about 219 MB). Any budget from the default's peak up to the next setting
   // (16 frames at 768 px and 2x, about 311 MB) caps the same set, so a
   // phone run that moves the budget inside that band changes nothing,
   // and one that drops it under 259 MB caps the default too.
@@ -1065,12 +1064,12 @@ describe('the lab memory budget', () => {
       merge: 'denoise' | 'robust'
     ) => labPeakBytes({ frames, cropSize, scale, merge });
     const defaultPeak = peak(16, 'whole', 1, 'denoise');
-    const reEnabled = [peak(8, 768, 2, 'robust'), peak(16, 768, 1, 'robust')];
+    const keptOn = [peak(8, 768, 2, 'robust'), peak(16, 768, 1, 'robust')];
     const nextOver = peak(16, 768, 2, 'robust');
     expect(Math.round(defaultPeak / 1e6)).toBe(259);
-    expect(reEnabled.map((b) => Math.round(b / 1e6))).toEqual([217, 219]);
+    expect(keptOn.map((b) => Math.round(b / 1e6))).toEqual([217, 219]);
     expect(Math.round(nextOver / 1e6)).toBe(311);
-    for (const bytes of reEnabled) expect(bytes).toBeLessThan(defaultPeak);
+    for (const bytes of keptOn) expect(bytes).toBeLessThan(defaultPeak);
     expect(defaultPeak).toBeLessThanOrEqual(LAB_MERGE_BUDGET_BYTES);
     expect(nextOver).toBeGreaterThan(LAB_MERGE_BUDGET_BYTES);
   });
