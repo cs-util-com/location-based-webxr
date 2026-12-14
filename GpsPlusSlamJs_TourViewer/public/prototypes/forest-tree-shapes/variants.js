@@ -1,10 +1,11 @@
 /**
- * The tree shape variants the comparison page shows, A to G, and what each
- * costs. A variant names a crown shape per leaf form for each distance ring
- * around the eye: one ring to `NEAR_M` for most, two for the close-up detail
- * variant (its detail shape within `DETAIL_M`, a plainer one beyond). "A wide"
- * keeps today's meshes and changes only the data: its `needleWidthM` is the
- * fir crown width range the tile data would give, in place of today's.
+ * The tree shape variants the comparison page shows, A, "A wide" and B to G,
+ * and what each costs. A variant names a crown shape per leaf form for each
+ * distance ring around the eye: one ring to `NEAR_M` for most, two for the
+ * close-up detail variant (its detail shape within `DETAIL_M`, a plainer one
+ * beyond). "A wide" keeps today's meshes and changes only the data: its
+ * `needleWidthM` is the fir crown width range the tile data would give, in
+ * place of today's.
  *
  * The costs are for the forest renderer's near crowns, which draw every tree
  * of a near tile as an instance of one non-indexed crown: a tree's cost is

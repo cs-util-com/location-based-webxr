@@ -226,7 +226,9 @@ describe("tree shape variants", () => {
   it("refuses a leaf form without rings", () => {
     // WHY: a variant with no ring for a leaf form would cost nothing and draw
     // nothing; the catalog says so at once instead of printing a free row.
-    expect(() => catalog.leafCost([], 60)).toThrow(TypeError);
+    expect(() => catalog.leafCost([], 60)).toThrow(
+      new TypeError("a leaf form needs at least one ring"),
+    );
   });
 
   it("refuses a density of zero", () => {
