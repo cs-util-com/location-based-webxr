@@ -58,6 +58,15 @@
 
 ### Added
 
+- **`visualization/atmosphere/map-look`** (deep import): the map look as
+  parameters of one weight from 0 (today's physical look) to 1.
+  `mapLookParameters(weight, toneCurve, { todayStartRatio })` returns the
+  exposure offset in EV, the fill ratio, the haze veil, the density scale
+  and the haze start ratio, and writes nothing; the ACES curve is refused
+  until its offset is measured. `mapLookFill(scene)` owns the one
+  hemisphere fill light, at a fixed ratio to the sun. `altitudeBlend`
+  is the smoothstep band the globe's ground-sky weight now uses.
+
 - **The revisit correction feed records every segment reset as it
   happens.** Each reset the client counts (the app's: a frame move or a new
   recording; the client's own: a pose jump or gap) goes into the attached
@@ -266,7 +275,7 @@ wantsFrame? }) => unregister` gives a second CV consumer (an image matcher)
 
 - **Alignment maturity counts how far the device moved, not only how far the
   GPS fixes spread.** `createGpsExtentTracker().update(points, odometry?,
-  odometryFrame?)` takes the store's odometry of the same fixes
+odometryFrame?)` takes the store's odometry of the same fixes
   (index-parallel, raw `selectRawOdometryPositions`); given, it returns the
   smaller of the GPS extent and the odometry extent of the device fixes,
   compared only within one odometry frame (`selectOdometryFrameMoves`: a

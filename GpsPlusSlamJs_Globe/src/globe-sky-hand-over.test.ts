@@ -10,8 +10,10 @@
  * frame, so continuity and monotony are checked as properties.
  */
 import fc from "fast-check";
+import { altitudeBlend } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import { describe, expect, it } from "vitest";
 
+import { smoothstep } from "./globe-ease.js";
 import {
   GLOBE_SKY_HAND_OVER,
   easedExposure,
@@ -117,6 +119,20 @@ describe("groundSkyWeight", () => {
         },
       ),
     );
+  });
+
+  // The curve is the framework's map-look `altitudeBlend`, shared with the
+  // near-ground band of the map look; the descent must not move a frame,
+  // so the two agree bit for bit with the globe's own ease of the share.
+  it("is the shared altitude blend, bit for bit, over a sweep", () => {
+    for (const widthKm of [10, 20, 40]) {
+      const opts = { edgeKm: 80, widthKm };
+      for (let km = 0; km <= 130; km += 0.0173) {
+        const w = groundSkyWeight(km, opts);
+        expect(Object.is(w, altitudeBlend(km, opts))).toBe(true);
+        expect(Object.is(w, smoothstep((80 - km) / widthKm))).toBe(true);
+      }
+    }
   });
 
   it.each([

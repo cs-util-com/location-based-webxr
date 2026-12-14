@@ -607,6 +607,9 @@ const entryFiles = [
   'src/visualization/atmosphere/cloud-shadow.ts',
   'src/visualization/atmosphere/cloud-sheet.ts',
   'src/visualization/atmosphere/cloud-slab.ts',
+  // The map look's weighted parameters and the altitude blend the globe's
+  // sky hand-over shares with ground apps.
+  'src/visualization/atmosphere/map-look.ts',
   'src/visualization/alignment-lerper.ts',
   // AR shadows on the room mesh, deep-imported by the PhysicsDemo via
   // `./visualization/*`.

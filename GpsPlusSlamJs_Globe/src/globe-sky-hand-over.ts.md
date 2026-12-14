@@ -6,8 +6,9 @@ The arithmetic of the sky hand-over on the descent from space to the ground:
 the space halo's thickness on the way down, the ground sky's
 cross-fade weight, the ground sky's observer height in rebuild steps, the
 exposure eased between the two skies, and the sun's rebuild step. Pure
-functions with no imports beyond `globe-ease.ts`, so the globe lab and the
-tests read the same numbers.
+functions with no imports beyond `globe-ease.ts` and the framework's
+`altitudeBlend` (`visualization/atmosphere/map-look`), so the globe lab and
+the tests read the same numbers.
 
 ## Public API
 
@@ -24,9 +25,10 @@ tests read the same numbers.
   log altitude between (DEC-GL5-13). RangeError for a non-finite altitude,
   a thickness below 1, or edges not `0 < toKm < fromKm`.
 - `groundSkyWeight(altitudeKm, { edgeKm?, widthKm? })`: 0 at and above the
-  edge, 1 at and below `edgeKm - widthKm`, smoothstep between. RangeError
-  for a non-finite altitude, an edge outside (0, 100) km, or a width not in
-  (0, edgeKm].
+  edge, 1 at and below `edgeKm - widthKm`, smoothstep between: the
+  framework's `altitudeBlend` with this band, bit for bit (a test sweeps
+  it). RangeError for a non-finite altitude, an edge outside (0, 100) km,
+  or a width not in (0, edgeKm].
 - `quantisedObserverKm(altitudeKm, stepPct?)`: the nearest power of
   `1 + stepPct / 100`, at most the ceiling, 0 below the floor (and for a
   height that rounds below it). Idempotent. RangeError for a negative or
