@@ -38,6 +38,8 @@ import {
   groundModeAtBoot,
   groundPaintKnobs,
   MAX_DISTANCE_M,
+  orbitSecondsAtBoot,
+  parseCameraAngles,
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
@@ -732,5 +734,129 @@ describe("the painted ground and pixel ratio knobs (read-only)", () => {
     ).toEqual({});
     expect(pixelRatioCap("?pr=retina")).toBe(DEFAULT_PIXEL_RATIO_CAP);
     expect(pixelRatioCap("?pr=Infinity")).toBe(DEFAULT_PIXEL_RATIO_CAP);
+  });
+});
+
+// A phone measurement pins its view by link: the camera's heading and tilt
+// (`cyaw`, `cpitch`) and a hands-off orbit (`orbit`) that makes the page
+// draw timed frames without a touch. Each is read once at boot. A mangled
+// value must open the default view, never a camera under the ground or a
+// spin that does not stop, and each key must work alone, so a link can pin
+// the heading and keep the boot tilt.
+describe("the camera angle boot overrides (read-only, cyaw and cpitch)", () => {
+  it("reads each key alone, and neither without its key", () => {
+    expect(parseCameraAngles("")).toEqual({});
+    expect(parseCameraAngles("?clat=1&clng=2&cdist=300")).toEqual({});
+    expect(parseCameraAngles("?cyaw=90")).toEqual({ yawDeg: 90 });
+    expect(parseCameraAngles("?cpitch=45")).toEqual({ pitchDeg: 45 });
+    expect(parseCameraAngles("?cyaw=12.5&cpitch=30")).toEqual({
+      yawDeg: 12.5,
+      pitchDeg: 30,
+    });
+  });
+
+  it("normalises any finite heading into [0, 360)", () => {
+    expect(parseCameraAngles("?cyaw=360")).toEqual({ yawDeg: 0 });
+    expect(parseCameraAngles("?cyaw=-90")).toEqual({ yawDeg: 270 });
+    expect(parseCameraAngles("?cyaw=725")).toEqual({ yawDeg: 5 });
+    // -0 and -360 are north, written as 0, never as -0.
+    expect(Object.is(parseCameraAngles("?cyaw=-0").yawDeg, 0)).toBe(true);
+    expect(Object.is(parseCameraAngles("?cyaw=-360").yawDeg, 0)).toBe(true);
+  });
+
+  it("accepts a tilt from 5 to 89 degrees and ignores any other", () => {
+    expect(parseCameraAngles("?cpitch=5")).toEqual({ pitchDeg: 5 });
+    expect(parseCameraAngles("?cpitch=89")).toEqual({ pitchDeg: 89 });
+    expect(parseCameraAngles("?cpitch=4.9")).toEqual({});
+    expect(parseCameraAngles("?cpitch=90")).toEqual({});
+    expect(parseCameraAngles("?cpitch=-30")).toEqual({});
+  });
+
+  it("ignores blank and non-finite values, keeping the other key", () => {
+    expect(parseCameraAngles("?cyaw=&cpitch=40")).toEqual({ pitchDeg: 40 });
+    expect(parseCameraAngles("?cyaw=%20&cpitch=")).toEqual({});
+    expect(parseCameraAngles("?cyaw=NaN&cpitch=Infinity")).toEqual({});
+    expect(parseCameraAngles("?cyaw=north&cpitch=45")).toEqual({
+      pitchDeg: 45,
+    });
+  });
+});
+
+describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
+  it("accepts 5 to 600 seconds", () => {
+    expect(orbitSecondsAtBoot("?orbit=5")).toBe(5);
+    expect(orbitSecondsAtBoot("?orbit=45")).toBe(45);
+    expect(orbitSecondsAtBoot("?orbit=600")).toBe(600);
+    expect(orbitSecondsAtBoot("?orbit=12.5")).toBe(12.5);
+  });
+
+  it("ignores anything else", () => {
+    for (const value of [
+      "",
+      "4.9",
+      "601",
+      "-10",
+      "0",
+      "NaN",
+      "Infinity",
+      "on",
+    ]) {
+      expect(orbitSecondsAtBoot(`?orbit=${value}`)).toBeUndefined();
+    }
+    expect(orbitSecondsAtBoot("?lat=1&lng=2")).toBeUndefined();
+  });
+});
+
+// The view keys are never written: a link that pins them keeps them through
+// any walk, drag, light or scheme change, so a reload measures the same view.
+describe("every writer keeps cyaw, cpitch and orbit", () => {
+  it("over arbitrary queries and values, in any order of writes", () => {
+    const owned = new Set([
+      "lat",
+      "lng",
+      "site",
+      "clat",
+      "clng",
+      "cdist",
+      "light",
+      "scheme",
+    ]);
+    const viewKeys = ["cyaw", "cpitch", "orbit"] as const;
+    fc.assert(
+      fc.property(
+        fc.dictionary(
+          fc
+            .string()
+            .filter(
+              (key) =>
+                !owned.has(key) &&
+                !(viewKeys as readonly string[]).includes(key),
+            ),
+          fc.string(),
+          { maxKeys: 5 },
+        ),
+        fc.tuple(fc.string(), fc.string(), fc.string()),
+        fc.double({ min: -80, max: 80, noNaN: true }),
+        fc.double({ min: -179, max: 179, noNaN: true }),
+        fc.shuffledSubarray([0, 1, 2, 3], { minLength: 1 }),
+        (other, values, lat, lng, order) => {
+          const params = new URLSearchParams(other);
+          viewKeys.forEach((key, i) => params.set(key, values[i] ?? ""));
+          const writers = [
+            (q: string) => placeQuery(q, { position: { lat, lng } }),
+            (q: string) =>
+              cameraQuery(q, { target: { lat, lng }, distanceM: 300 }),
+            (q: string) => lightQuery(q, "v1:gain=1.8"),
+            (q: string) => schemeQuery(q, "dusk"),
+          ];
+          let query = `?${params.toString()}`;
+          for (const index of order) query = writers[index]!(query);
+          const written = new URLSearchParams(query);
+          viewKeys.forEach((key, i) => {
+            expect(written.get(key)).toBe(values[i]);
+          });
+        },
+      ),
+    );
   });
 });

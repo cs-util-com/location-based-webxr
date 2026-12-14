@@ -11,7 +11,12 @@ import {
   type OsmFeature,
 } from "osm-h3";
 
-import { createForestLayer, type ForestDrawer } from "./forest-layer.js";
+import {
+  createForestLayer,
+  type ForestDrawer,
+  type ForestLayerCounts,
+  type ForestLayerState,
+} from "./forest-layer.js";
 import {
   createForestProvider,
   type ForestProvider,
@@ -105,6 +110,8 @@ function setup(world: Partial<World> = {}) {
   const requestRender = vi.fn();
   const onFailure = vi.fn();
   const onSettled = vi.fn();
+  const onState =
+    vi.fn<(state: ForestLayerState, counts: ForestLayerCounts) => void>();
   const layer = createForestLayer({
     client,
     drawer,
@@ -115,6 +122,7 @@ function setup(world: Partial<World> = {}) {
     now: () => 0,
     onFailure,
     onSettled,
+    onState,
   });
   return {
     world: w,
@@ -127,6 +135,7 @@ function setup(world: Partial<World> = {}) {
     requestRender,
     onFailure,
     onSettled,
+    onState,
     clearCache: () => (provider = providerFor(w)),
   };
 }
@@ -277,6 +286,24 @@ describe("forest layer: ready is always reachable", () => {
     await settle(t.layer);
     expect(t.drawer.held.has(KEY)).toBe(true);
     expect(t.pane.dataset["forestPending"]).toBe("0");
+  });
+
+  // WHY: `ready` can come with nothing drawn yet (every tile waits for a
+  // cell that has not loaded). The boot orbit tells that apart from a
+  // drawn view by the tiles held and the pending count each state change
+  // carries; without them it would time the tiles arriving instead of the
+  // drawing.
+  it("reports the tiles held and the pending count with each state", async () => {
+    const lone = forestTileFetchCells(KEY);
+    const t = setup({ missing: new Set(lone) });
+    t.layer.setTarget(BASE);
+    await settle(t.layer);
+    const [state, counts] = t.onState.mock.calls.at(-1)!;
+    expect(state).toBe("ready");
+    expect(counts.tiles).toBe(t.drawer.held.size);
+    expect(counts.pending).toBe(Number(t.pane.dataset["forestPending"]));
+    expect(counts.pending).toBeGreaterThan(0);
+    expect(t.layer.tiles).toBe(t.drawer.held.size);
   });
 
   // WHY: a tile outside the worker's build window would stand on ground

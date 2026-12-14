@@ -56,6 +56,15 @@
 - `pixelRatioCap(search): number` and `DEFAULT_PIXEL_RATIO_CAP` (2) - `pr`
   clamped to 1 to 2, else 2; the renderer draws at the smaller of the cap
   and the device's ratio (`BuildingViewOptions.pixelRatioCap`).
+- `parseCameraAngles(search): CameraAnglesAtBoot` - `cyaw` (the heading the camera looks
+  along, compass degrees, 0 north and 90 east; any finite value folded into
+  [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
+  89). Each key is read alone; a blank, non-finite or out-of-range value
+  is ignored, never clamped, so a mangled link opens the default view.
+  `main.ts` applies them with `BuildingView.setViewAngles` after the target
+  restore, keeping the target and distance.
+- `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
+  outside the range is ignored, never clamped (see `camera-angles.ts.md`).
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 
@@ -88,7 +97,7 @@ kann"_.
   Gulf of Guinea. A distance of zero or less is refused too — a camera at its own
   target has no direction to restore.
 - **The distance is written as whole metres, BOUNDED AT BOTH ENDS** —
-  `MIN_DISTANCE_M = 1` to `MAX_DISTANCE_M = 2400`. It is the one field a reader
+  `MIN_DISTANCE_M = 1` to `MAX_DISTANCE_M = 4800`. It is the one field a reader
   cannot sanity-check from its value (lat/lng have obvious ranges), and
   `MapControls` is built without `minDistance`/`maxDistance`, so nothing
   downstream clamps it either. Both ends are real failures, both raised in
@@ -106,7 +115,9 @@ kann"_.
     mangled link and the useful answer is to open normally.
   - `MAX_DISTANCE_M` is **written out rather than imported from
     `building-view.ts`**, so a pure URL parser does not depend on the 3D view and
-    through it on three.js. `url-state.test.ts` asserts it equals `FAR_PLANE_M`.
+    through it on three.js. `url-state.test.ts` asserts it equals
+    `FAR_PLANE_M * DEFAULT_RENDER_MULTIPLIER`, the distance the page boots
+    drawing to.
 - **Sampled by the caller, not here.** `main.ts` samples the write through
   `throttle(…, 400)` — a debounce never fires here, because damping keeps the event stream alive (see `throttle.ts`). The no-op guard is
   what makes that sufficient — a drag settles into a position that rounds to the
@@ -161,6 +172,11 @@ writePlace(placeUrl, { position });
   included, and an unknown or empty name boots the default with exactly one
   warning; each knob reads in range as given, clamps out of range (the
   octaves rounded) and ignores junk.
+- The view keys in `url-state.test.ts` - `cyaw` and `cpitch` each alone,
+  the heading folded into [0, 360) (never -0), the tilt range's ends, and
+  blank and non-finite values ignored; `orbit` within 5 to 600 s and
+  everything else ignored; a property that every writer, in any order,
+  keeps all three as given.
 
 No test data required.
 
@@ -188,4 +204,5 @@ knob, since each eased frame is a software-rendered repaint in the browser
 suite) and `ground=<mode>` (the ground picker's mode at boot, hidden modes
 included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
-(`groundPaintKnobs`, `pixelRatioCap`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
+(`parseCameraAngles`) and `orbit` (`orbitSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

@@ -13,7 +13,8 @@ map scored.
   `renderCells(mesh)`, `setTerrain(field | undefined)`,
   `setGroundDebug(enabled)`, `clearScene()`, `resize()`, `dispose()`,
   `followRoute(path)`, `clearRoute()`, `agentAt()`, `cameraView()`,
-  `lookAtFrom(target, distanceM)`,
+  `lookAtFrom(target, distanceM)`, `setViewAngles(angles)`,
+  `markOrbitWaiting()`, `startOrbit(seconds)`,
   `attachContentTo(root, frame)`, `localRoot`.
   - **`attachContentTo` / `localRoot` are the AR seam** (plan milestone 0). The
     map-derived content — the layer group, the cell mesh and its outlines —
@@ -827,7 +828,7 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the eleven query
+  (`inventedTrees`), the device (canvas, WebGL context), the twelve query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
   displacement and appearance, the paint uniforms' values, the pixel
   ratio and each ground switch since boot with its time, from
@@ -838,6 +839,45 @@ field ask that raised the default was literally about zooming further out.
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,
   absence and frame time in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout"), and the downloaded log in the same describe.
+
+### The view keys: `setViewAngles()` and `startOrbit()`
+
+- `setViewAngles({ yawDeg?, pitchDeg? })` turns the camera to a heading
+  (where it looks, 0 north, 90 east) and a tilt below the horizon, keeping
+  the target and distance; an angle left out keeps the camera's own.
+  `main.ts` calls it once at boot with `cyaw`/`cpitch`
+  (`url-state.ts` `parseCameraAngles`), after `lookAtFrom` restored the
+  target. The angle maths is `camera-angles.ts`.
+- `startOrbit(seconds)` turns the camera round its target at
+  `ORBIT_DEG_PER_S` (6, a turn a minute), keeping tilt, distance and target,
+  and ends on the exact offset it began with. `drawFrame` moves the camera
+  (`advanceOrbit`) before `controls.update()` and asks for the next frame
+  from inside the frame, so the orbit's frames are CHAINED: the woods
+  governor and the perf recorder time them as they time a drag, and an
+  untouched `perf=1` page holds frame intervals. The first frame starts the
+  clock and draws the start view; it stops on its own like the walk. A
+  drag, pinch or wheel (the controls' `start`) stops it where the camera is.
+- **The start condition** (`main.ts`, `orbit=<seconds>`, through
+  `boot-orbit.ts` and `forest-settled.ts`): once the first city build has
+  landed and the forests are drawn for the view the link opened
+  (`data-forests` reads `ready` with tiles held or none pending, or `off`),
+  so the sample times the drawing of a loaded view rather than the boot's
+  load or the tiles arriving. With the forests off the city build alone
+  holds it. A `ready` with nothing drawn, every tile waiting for a cell to
+  load, does not start it. Tiles the near ring asks for as the eye moves
+  still land during it.
+- `markOrbitWaiting()` shows `data-orbit="waiting"` from boot until the
+  orbit starts, so a probe tells a wait (also one that never ends) from a
+  link without an orbit (no attribute).
+- Observables on the container: `data-orbit` (`waiting`, `running`,
+  `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
+  pitch" to one decimal (north written `0.0`), rewritten every frame.
+- Tested: `building-view-camera-angles.test.ts` (through the prototype on
+  a stand-in camera and controls) and `playwright-tests/scene-3d.spec.js`
+  ("orbit=5 with a pinned heading and tilt fills the perf log's intervals
+  hands off", which also checks the orbit waits for the city build with the
+  forests off; "orbit waits for the city and drawn forests, and a drag
+  stops it", with the forests on).
 
 ### Measuring the woods on a phone
 
