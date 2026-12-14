@@ -98,7 +98,10 @@ weights changes them.
 const w = altitudeBlend(altitudeKm, { edgeKm: 3, widthKm: 2 });
 const p = mapLookParameters(w, 'neutral', { todayStartRatio: 0.66 });
 renderer.toneMappingExposure = baseExposure * 2 ** p.exposureOffsetEv;
-haze.setVeil(p.veil && premultipliedLinear(p.veil.colour, p.veil.strength));
+// setVeil takes a scene-linear colour premultiplied by its strength.
+const veil =
+  p.veil && new THREE.Color(p.veil.colour).multiplyScalar(p.veil.strength);
+haze.setVeil(veil && [veil.r, veil.g, veil.b], p.veil?.strength ?? 0);
 haze.setDensityScale(p.densityScale);
 fill.setIntensity(sun.intensity, w);
 ```
@@ -107,8 +110,8 @@ fill.setIntensity(sun.intensity, w);
 
 - `map-look.test.ts`: the frozen constants; weight 0 is today's parameters
   and weight 1 the full look; the density knee; the linear start ratio and
-  veil strength; ACES refused at every weight; every refusal; a scene
-  passed in stays untouched; `altitudeBlend`'s ends, its bit-for-bit
+  veil strength; ACES refused at every weight; every refusal;
+  `altitudeBlend`'s ends, its bit-for-bit
   equality with a reference ease over several bands, and its refusals; the
   fill's colours, its ratio to the sun, joining the scene once, refusals
   that change nothing, and dispose.

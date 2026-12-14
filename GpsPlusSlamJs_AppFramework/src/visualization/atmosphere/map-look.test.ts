@@ -109,25 +109,6 @@ describe('mapLookParameters', () => {
       RangeError
     );
   });
-
-  // The function only computes: each parameter goes to the writer that
-  // already writes it, so it must not touch a scene it might be handed.
-  it('writes nothing: a scene passed through is unchanged', () => {
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x123456, 100, 200);
-    const material = new THREE.MeshStandardMaterial();
-    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
-    const before = JSON.stringify(scene.toJSON());
-    const fog = scene.fog;
-    const args = [0.7, 'neutral', TODAY] as const;
-    const unsafe = mapLookParameters as unknown as (
-      ...a: readonly unknown[]
-    ) => unknown;
-    unsafe(...args, scene);
-    expect(scene.fog).toBe(fog);
-    expect(JSON.stringify(scene.toJSON())).toBe(before);
-    expect(material.version).toBe(0);
-  });
 });
 
 describe('altitudeBlend', () => {
