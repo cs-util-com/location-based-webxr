@@ -187,7 +187,14 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
 `buildCity` is asked for `groundTint: true` on every full pass, over the same
 window as the city; the page switches it with a uniform, so the layer switch
 never costs a rebuild. Its class buffer is copied, not transferred (the
-`colors` lesson in `transferablesOf`).
+`colors` lesson in `transferablesOf`). It is asked for no field parcels
+(`parcels: false`): the deployed tint stays the plain class tint until the
+painted look ships whole.
+
+The options `buildCity` gets are built by `demoCityOptions`
+([`city-options.ts`](city-options.ts.md)) from the pass's choices (window,
+scheme, tint, invented roofs, markings), so a test pins them; this file
+cannot be imported by one.
 
 ## The colour scheme
 

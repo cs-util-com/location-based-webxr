@@ -1,7 +1,14 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
-import type { GroundTint } from "../mesh/ground-tint.js";
+import { DEFAULT_CITY_COLOUR_SCHEME } from "../mesh/colour-scheme.js";
+import { enuFrameAt } from "../mesh/enu.js";
+import {
+  buildGroundTint,
+  GROUND_TINT_PALETTE_LENGTH,
+  type GroundTint,
+} from "../mesh/ground-tint.js";
+import type { OsmFeature } from "../model/osm-feature.js";
 import {
   applyGroundTint,
   GROUND_TINT_FADE_M,
@@ -299,5 +306,68 @@ describe("applyGroundTint with looks: class raster and mixed palette", () => {
     expect(() => fixed.setLookWeights([1])).toThrow(RangeError);
     // The fixed tint's neutral is settable too.
     expect(() => fixed.setNeutral(0x445566)).not.toThrow();
+  });
+});
+
+describe("a tint with field parcels", () => {
+  // Why this test matters: the parcel tones and boundaries are palette
+  // entries past the classes; the renderer reads the palette's own length,
+  // so the fixed texture must show each parcel byte in its tone colour and
+  // the looks' palette row must be as wide as the palette (42 entries), or
+  // the fields would draw as neutral ground.
+  const centre = { lat: 47, lng: 8 };
+  const d = 1 / 111_320;
+  const field = {
+    type: "way",
+    id: 1,
+    tags: { landuse: "farmland" },
+    geometry: [
+      [-80, -60],
+      [80, -60],
+      [80, 60],
+      [-80, 60],
+      [-80, -60],
+    ].map(([x = 0, y = 0]) => ({
+      lat: centre.lat + y * d,
+      lng: centre.lng + (x * d) / Math.cos((47 * Math.PI) / 180),
+    })),
+  } as unknown as OsmFeature;
+  const s = DEFAULT_CITY_COLOUR_SCHEME;
+  const look = {
+    ground: s.ground,
+    landUse: s.landUse,
+    fieldTones: s.fieldTones,
+    meadowTones: s.meadowTones,
+    fieldBoundary: s.fieldBoundary,
+  };
+  const built = buildGroundTint([field], {
+    ...look,
+    frame: enuFrameAt(centre),
+    window: {
+      south: centre.lat - 100 * d,
+      north: centre.lat + 100 * d,
+      west: centre.lng - (100 * d) / Math.cos((47 * Math.PI) / 180),
+      east: centre.lng + (100 * d) / Math.cos((47 * Math.PI) / 180),
+    },
+    looks: [look],
+  });
+
+  it("expands parcel bytes to their tones and sizes the palette row", () => {
+    const data = groundTintTexture(built).image.data as Uint8Array;
+    let parcels = 0;
+    built.classes.forEach((v, i) => {
+      if (v <= 25) return;
+      parcels++;
+      const rgb = built.palette[v] ?? -1;
+      expect([...data.subarray(i * 4, i * 4 + 3)]).toEqual([
+        (rgb >> 16) & 0xff,
+        (rgb >> 8) & 0xff,
+        rgb & 0xff,
+      ]);
+    });
+    expect(parcels).toBeGreaterThan(1000);
+    const palette = groundPaletteTexture(built);
+    expect(palette.image.width).toBe(GROUND_TINT_PALETTE_LENGTH);
+    expect(GROUND_TINT_PALETTE_LENGTH).toBe(42);
   });
 });

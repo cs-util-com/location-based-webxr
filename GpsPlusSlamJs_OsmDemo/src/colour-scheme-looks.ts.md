@@ -75,7 +75,14 @@ Today's city on the painted ground's palette: a green-olive base
 painted-ground prototype's tone of its nearest kind: meadow `0x9cbc5c`, field
 `0xc9b45a`, forest `0x3c5528`, village `0xc8b89a`, water `0x4f8088`, and the
 built, scrub, orchard, pitch and pale-field tones), and village-tone plates.
-Every other city field is today's by reference. Hidden in the dropdown
+Its field parcels take the prototype's ten field tones, its meadows four
+greens around the meadow tone (`0x9cbc5c`, `0xa4c262`, `0x8fb457`,
+`0xb0c46a`), and its field boundaries the prototype's stroke over the field
+tone (`0x928843`). Every other scheme derives its parcel tones and boundary
+from its own farmland and meadow colours (`landUseOf`, through the
+library's `deriveFieldTones`, `deriveMeadowTones` and
+`deriveFieldBoundary`). Every other city field is today's by reference.
+Hidden in the dropdown
 (`colourSchemeHidden`) and paired with the painted ground appearance until it
 becomes the default.
 
@@ -107,7 +114,8 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
 
 - `colour-schemes.test.ts`: the ten schemes in order then `urban`, `golden`,
   `dusk`, `bluehour` and `painted`; painted's city equal to today's except
-  the ground and the land use, its tones the prototype's, its roads held by
+  the ground, the land use and its parcel tones, its tones the prototype's
+  (its parcels, meadows and field boundaries too), its roads held by
   hue and chroma, and it alone hidden; the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness

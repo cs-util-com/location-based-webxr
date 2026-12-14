@@ -17,7 +17,13 @@
  * @see colour-scheme-looks.ts.md
  */
 
-import { DEFAULT_CITY_COLOUR_SCHEME, type CityColourScheme } from "osm-h3";
+import {
+  DEFAULT_CITY_COLOUR_SCHEME,
+  deriveFieldBoundary,
+  deriveFieldTones,
+  deriveMeadowTones,
+  type CityColourScheme,
+} from "osm-h3";
 
 import type { ColourScheme } from "./colour-schemes.js";
 import { DEFAULT_GROUND_SLOPE_COLOURS } from "./ground-slope-colours.js";
@@ -127,15 +133,30 @@ interface LandTones {
   readonly sand: number;
 }
 
-function landUseOf(tones: LandTones): CityColourScheme["landUse"] {
-  return recolour(D.landUse, (key) => {
-    if (key === "water") return tones.water;
-    if (key === "sand") return tones.sand;
-    if (GREEN_CLASSES.has(key)) return tones.green;
-    if (WOOD_CLASSES.has(key)) return tones.wood;
-    if (FIELD_CLASSES.has(key)) return tones.field;
-    return tones.built;
-  });
+/**
+ * The land-use colours of a look, and the parcel tones, meadow tones and
+ * field boundary derived from its field and green tones (lightness steps
+ * only), so a look's parcels stay in its own field colour.
+ */
+function landUseOf(
+  tones: LandTones,
+): Pick<
+  CityColourScheme,
+  "landUse" | "fieldTones" | "meadowTones" | "fieldBoundary"
+> {
+  return {
+    landUse: recolour(D.landUse, (key) => {
+      if (key === "water") return tones.water;
+      if (key === "sand") return tones.sand;
+      if (GREEN_CLASSES.has(key)) return tones.green;
+      if (WOOD_CLASSES.has(key)) return tones.wood;
+      if (FIELD_CLASSES.has(key)) return tones.field;
+      return tones.built;
+    }),
+    fieldTones: deriveFieldTones(tones.field),
+    meadowTones: deriveMeadowTones(tones.green),
+    fieldBoundary: deriveFieldBoundary(tones.field),
+  };
 }
 
 function treesOf(broad: number, needle: number): CityColourScheme["trees"] {
@@ -179,7 +200,7 @@ export const ARCHITECT: ColourScheme = {
     }),
     ...barriersOf(0xd8d4cc, 0xb4bfa8),
     trees: treesOf(0xbcc6b0, 0xaebba3),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0xaea89c,
       green: 0xb4bfa8,
       wood: 0xa6b29a,
@@ -214,7 +235,7 @@ export const BLUEPRINT: ColourScheme = {
     }),
     ...barriersOf(0x8fadcf, 0x4e6276),
     trees: treesOf(0x5b6f84, 0x4e6276),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x243a5c,
       green: 0x2f4a5e,
       wood: 0x2a4256,
@@ -245,7 +266,7 @@ export const MEDITERRANEAN: ColourScheme = {
       markings: 0xf6efe2,
     }),
     trees: treesOf(0x6f7a45, 0x5d6a3c),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0xa3927a,
       green: 0xb3a46a,
       wood: 0x6f7a45,
@@ -276,7 +297,7 @@ export const NORDIC: ColourScheme = {
       markings: 0xe6eaee,
     }),
     trees: treesOf(0x2f4a36, 0x264030),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x667068,
       green: 0x5f7458,
       wood: 0x34503a,
@@ -311,7 +332,7 @@ export const PASTEL: ColourScheme = {
     }),
     ...barriersOf(0xe6dcd6, 0x9cc7a0),
     trees: treesOf(0x9cc7a0, 0x8fbf95),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x9ea89f,
       green: 0xb5d6b0,
       wood: 0x8fbf95,
@@ -347,7 +368,7 @@ export const MAP: ColourScheme = {
     }),
     ...barriersOf(0x8c8278, 0x88b878),
     trees: treesOf(0x88b878, 0x78a868),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0xc0b8a8,
       green: 0xb8d8a0,
       wood: 0x9cc490,
@@ -382,7 +403,7 @@ export const NIGHT: ColourScheme = {
     }),
     ...barriersOf(0x3a3c40, 0x1e3524),
     trees: treesOf(0x1e3524, 0x18301f),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x16181c,
       green: 0x16261a,
       wood: 0x12201a,
@@ -417,7 +438,7 @@ export const MONO: ColourScheme = {
     }),
     ...barriersOf(0xa8a8a8, 0x5a5a5a),
     trees: treesOf(0x5a5a5a, 0x505050),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x727272,
       green: 0x666666,
       wood: 0x5a5a5a,
@@ -456,7 +477,7 @@ export const CONTRAST: ColourScheme = {
     }),
     ...barriersOf(0xd8d8d8, 0x1d5c3c),
     trees: treesOf(0x1d5c3c, 0x164a30),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x9a9080,
       green: 0x2f6b4a,
       wood: 0x1d5c3c,
@@ -617,7 +638,7 @@ export const GOLDEN: ColourScheme = {
     }),
     ...barriersOf(0x8e8476, 0x4c5a38),
     trees: treesOf(0x5c5a30, 0x34442c),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x6c6862,
       green: 0x66683e,
       wood: 0x464e2e,
@@ -651,7 +672,7 @@ export const DUSK: ColourScheme = {
     }),
     ...barriersOf(0x6e6e6c, 0x2c3a2c),
     trees: treesOf(0x2e3c2a, 0x243228),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x5a5c5c,
       green: 0x3e4c38,
       wood: 0x2c3a2c,
@@ -707,7 +728,7 @@ export const BLUE_HOUR: ColourScheme = {
     }),
     ...barriersOf(0x76787c, 0x2e3c34),
     trees: treesOf(0x2e3e34, 0x26342e),
-    landUse: landUseOf({
+    ...landUseOf({
       built: 0x5e6064,
       green: 0x405046,
       wood: 0x2e3c34,
@@ -742,6 +763,21 @@ const PAINTED_TONES = {
   pitch: 0x86b35a,
   water: 0x4f8088,
 } as const;
+
+/** The prototype's parcel tones, in its order. */
+const PAINTED_FIELD_TONES = [
+  0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,
+  0xc4c96b, 0xb4c05c, 0xd9c983,
+];
+
+/** The prototype's meadow tones, in its order. */
+const PAINTED_MEADOW_TONES = [0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a];
+
+/**
+ * The prototype's field stroke, rgba(70, 75, 35, 0.42), laid over its first
+ * field tone and taken opaque: the tint has one colour per boundary.
+ */
+const PAINTED_FIELD_BOUNDARY = 0x928843;
 
 /** Each land-use class's prototype kind; a class not listed is "built". */
 const PAINTED_KIND_OF: Readonly<Record<string, number>> = {
@@ -785,6 +821,9 @@ export const PAINTED: ColourScheme = {
       D.landUse,
       (key) => PAINTED_KIND_OF[key] ?? PAINTED_TONES.built,
     ),
+    fieldTones: PAINTED_FIELD_TONES,
+    meadowTones: PAINTED_MEADOW_TONES,
+    fieldBoundary: PAINTED_FIELD_BOUNDARY,
   },
   // The plates read as lighter patches on the base: the village tone.
   ground: { slope: SLOPE, plates: PAINTED_TONES.village },

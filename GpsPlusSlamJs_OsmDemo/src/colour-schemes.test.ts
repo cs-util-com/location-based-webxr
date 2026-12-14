@@ -478,8 +478,17 @@ const PROTOTYPE_TONES = new Set([
   0x4f8088,
 ]);
 
-/** The city fields the painted scheme may change; every other is today's. */
-const PAINTED_CITY_FIELDS = ["ground", "landUse"];
+/**
+ * The city fields the painted scheme may change; every other is today's. The
+ * parcel tones, meadow tones and field boundary are ground-facing too.
+ */
+const PAINTED_CITY_FIELDS = [
+  "ground",
+  "landUse",
+  "fieldTones",
+  "meadowTones",
+  "fieldBoundary",
+];
 
 describe("the painted scheme", () => {
   const painted = COLOUR_SCHEMES.painted;
@@ -531,6 +540,32 @@ describe("the painted scheme", () => {
     expect(painted.city.landUse.get("wood")).toBe(0x3c5528);
     expect(painted.city.landUse.get("residential")).toBe(0xc8b89a);
     expect(painted.city.landUse.get("water")).toBe(0x4f8088);
+  });
+
+  it("paints the parcels, meadows and field boundaries in the prototype's tones", () => {
+    // Why this test matters: the parcels are the prototype's look, so its ten
+    // field tones and four meadow tones are ported as they are, in order, and
+    // its translucent stroke is ported as the opaque colour it shows over
+    // the first field tone; a tone from elsewhere is an unrecorded change.
+    expect(painted.city.fieldTones).toEqual([
+      0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,
+      0xc4c96b, 0xb4c05c, 0xd9c983,
+    ]);
+    expect(painted.city.meadowTones).toEqual([
+      0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a,
+    ]);
+    for (const rgb of [
+      ...painted.city.fieldTones,
+      ...painted.city.meadowTones,
+    ]) {
+      expect(PROTOTYPE_TONES.has(rgb), `0x${rgb.toString(16)}`).toBe(true);
+    }
+    // 70 * 0.42 + 0xc9 * 0.58 and so on, rounded: 0x92, 0x88, 0x43.
+    const over = (stroke: number, base: number): number =>
+      Math.round(stroke * 0.42 + base * 0.58);
+    expect(painted.city.fieldBoundary).toBe(
+      (over(70, 0xc9) << 16) | (over(75, 0xb4) << 8) | over(35, 0x5a),
+    );
   });
 
   it("keeps every car road apart from its ground by hue and chroma", () => {

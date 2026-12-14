@@ -187,9 +187,17 @@ use.
   without a scheme, so this is what holds them unchanged.
 - `CityOptions.groundTint?: boolean` (default false): `City.groundTint` is
   the land use painted over `window` (`ground-tint.ts`) in the scheme's
-  `landUse` colours over its `ground`. Absent unless asked, so the Globe and
+  `landUse` colours over its `ground`, its farmland by parcel in its
+  `fieldTones` and `fieldBoundary`, its meadows in its `meadowTones`
+  (`tintLook` passes the same five fields for each look). Absent unless asked, so the Globe and
   the Tour Editor (no tint, owner) build no raster. Tested in
   `ground-tint.test.ts` ("buildCity's ground tint").
+- `CityOptions.parcels?: boolean` (default true): passed to `buildGroundTint`
+  as its `parcels` when given, so `false` paints the plain class tint (no
+  parcel, meadow tone or boundary byte), the raster `buildGroundTint`
+  paints with `parcels: false`. Read only with `groundTint: true`. OsmDemo
+  passes false until its painted look ships. Tested in `ground-tint.test.ts`
+  ("passes parcels through to the tint, on by default").
 - `CityOptions.inventedRoofs?: boolean` (default true, the owner's default
   look): passed to `buildBuildings`, so every building the map says nothing
   about takes an invented roof or lid ([`invented-roofs.ts`](invented-roofs.ts.md)).

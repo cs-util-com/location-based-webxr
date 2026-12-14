@@ -8,16 +8,21 @@ import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
 import { enuFrameAt } from "./enu.js";
 import {
   buildGroundTint,
+  DEFAULT_FIELD_BOUNDARY_RGB,
+  DEFAULT_FIELD_TONES_RGB,
   DEFAULT_GROUND_RGB,
   DEFAULT_GROUND_TINT_TEXEL_M,
   DEFAULT_LAND_USE_RGB,
+  DEFAULT_MEADOW_TONES_RGB,
   GROUND_CLASS_NAMES,
   GROUND_CLASS_TIERS,
+  GROUND_TINT_PALETTE_LENGTH,
   groundClassOf,
   groundTintPlan,
   MAX_GROUND_TINT_SIDE,
   paintOrder,
   polygonAreaM2,
+  type GroundTint,
   type GroundTintEntry,
 } from "./ground-tint.js";
 
@@ -196,6 +201,9 @@ const options = {
   window,
   ground: DEFAULT_GROUND_RGB,
   landUse: DEFAULT_LAND_USE_RGB,
+  fieldTones: DEFAULT_FIELD_TONES_RGB,
+  meadowTones: DEFAULT_MEADOW_TONES_RGB,
+  fieldBoundary: DEFAULT_FIELD_BOUNDARY_RGB,
 };
 
 describe("buildGroundTint", () => {
@@ -284,23 +292,66 @@ describe("buildCity's ground tint", () => {
   });
 
   // WHY: the tint paints in the scheme's colours (schemes plan 4.3): the
-  // neutral ground and every class colour come from the scheme, so a scheme
-  // switch repaints the ground with the city.
-  it("paints in the scheme's ground and land-use colours", () => {
+  // neutral ground, every class colour, the parcel and meadow tones and the
+  // field boundary come from the scheme, in the layout the raster's bytes
+  // index, so a scheme switch repaints the ground with the city.
+  it("paints in the scheme's ground, land-use and parcel colours", () => {
     const landUse = new Map(
       [...DEFAULT_LAND_USE_RGB.keys()].map((k, i) => [k, 0x010101 * (i + 1)]),
     );
+    const fieldTones = Array.from({ length: 10 }, (_, i) => 0x200000 + i);
+    const meadowTones = [0x300001, 0x300002, 0x300003, 0x300004];
     const city = buildCity(features, ground, {
       window: site.bbox,
       groundTint: true,
-      colours: { ...DEFAULT_CITY_COLOUR_SCHEME, ground: 0x123456, landUse },
+      colours: {
+        ...DEFAULT_CITY_COLOUR_SCHEME,
+        ground: 0x123456,
+        landUse,
+        fieldTones,
+        meadowTones,
+        fieldBoundary: 0x400000,
+      },
     });
     const tint = city.groundTint;
     expect(tint?.palette).toEqual([
       0x123456,
       ...GROUND_CLASS_NAMES.map((cls) => landUse.get(cls)),
+      ...fieldTones,
+      ...meadowTones,
+      0x400000,
+      0x400000,
     ]);
+    expect(tint?.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
     expect(tint?.texelM).toBe(DEFAULT_GROUND_TINT_TEXEL_M);
+  });
+
+  // Why this test matters: a consumer that ships the plain class tint (a
+  // deployed look that must not change yet) switches the parcels off through
+  // the city, so `parcels` has to reach the tint: off paints exactly the
+  // plain raster, with no parcel, meadow tone or boundary byte, while the
+  // default still paints them.
+  it("passes parcels through to the tint, on by default", () => {
+    const fields = [
+      wayBox(1, { landuse: "farmland" }, [-95, -95, 95, 5]),
+      wayBox(2, { landuse: "meadow" }, [-60, 30, 60, 90]),
+    ];
+    const plainBytes = GROUND_CLASS_NAMES.length + 1;
+    const cityGroundAt = { frame: enuFrameAt(centre) };
+    const off = buildCity(fields, cityGroundAt, {
+      window,
+      groundTint: true,
+      parcels: false,
+    }).groundTint;
+    expect(off?.classes).toEqual(
+      buildGroundTint(fields, { ...options, parcels: false }).classes,
+    );
+    expect([...(off?.classes ?? [])].every((v) => v < plainBytes)).toBe(true);
+    const on = buildCity(fields, cityGroundAt, {
+      window,
+      groundTint: true,
+    }).groundTint;
+    expect([...(on?.classes ?? [])].some((v) => v >= plainBytes)).toBe(true);
   });
 });
 
@@ -316,10 +367,7 @@ describe("buildGroundTint with looks", () => {
     wayBox(1, { landuse: "residential" }, [-100, -100, 100, 100]),
     wayBox(2, { leisure: "park" }, [-50, -90, 50, -10]),
   ];
-  const looks = [
-    { ground: DEFAULT_GROUND_RGB, landUse: DEFAULT_LAND_USE_RGB },
-    { ground: 0x223344, landUse: moved },
-  ];
+  const looks = [options, { ...options, ground: 0x223344, landUse: moved }];
 
   it("gives one palette per look, each its fixed build's, over one raster", () => {
     const tint = buildGroundTint(features, { ...options, looks });
@@ -344,7 +392,172 @@ describe("buildGroundTint with looks", () => {
     expect(() =>
       buildGroundTint(features, {
         ...options,
-        looks: [looks[0]!, { ground: 0, landUse }],
+        looks: [looks[0]!, { ...options, ground: 0, landUse }],
+      }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("buildGroundTint with parcels", () => {
+  const FIELD = GROUND_CLASS_NAMES.indexOf("farmland") + 1;
+  const MEADOW = GROUND_CLASS_NAMES.indexOf("meadow") + 1;
+  const TONES = GROUND_CLASS_NAMES.length + 1;
+  const isFieldTone = (v: number) => v >= TONES && v < TONES + 10;
+  const isMeadowTone = (v: number) => v >= TONES + 10 && v < TONES + 14;
+  const FIELD_EDGE = TONES + 14;
+  const MEADOW_EDGE = TONES + 15;
+  const byteAt = (tint: GroundTint, x: number, y: number): number =>
+    tint.classes[
+      Math.floor((y - tint.originY) / tint.texelM) * tint.width +
+        Math.floor((x - tint.originX) / tint.texelM)
+    ] as number;
+  const features = [
+    wayBox(1, { landuse: "farmland" }, [-95, -95, 95, 5]),
+    wayBox(2, { landuse: "meadow" }, [-60, 30, 60, 90]),
+  ];
+
+  // Why this test matters: with parcels on (the default), a field must show
+  // its parcel tones and boundaries and never its flat class colour, and a
+  // meadow one tone over its whole interior; the shares must still count
+  // every parcel, tone and boundary texel to its class, or the coverage
+  // floors and the city stats would drop the moment the parcels came on.
+  it("tones a field by parcel and a meadow as one, counting both to their class", () => {
+    const tint = buildGroundTint(features, options);
+    const values = new Set(tint.classes);
+    expect(values.has(FIELD)).toBe(false);
+    expect(values.has(MEADOW)).toBe(false);
+    expect([...values].some(isFieldTone)).toBe(true);
+    expect(values.has(FIELD_EDGE)).toBe(true);
+    expect(values.has(MEADOW_EDGE)).toBe(true);
+    const meadowTones = new Set(
+      [...tint.classes].filter((v) => isMeadowTone(v)),
+    );
+    expect(meadowTones.size).toBe(1);
+    expect(byteAt(tint, 0, 60)).toBe([...meadowTones][0]);
+    // 190 x 100 and 120 x 60 of a 200 x 200 window, plus the outer half
+    // of the outline (half a texel around each ring).
+    expect(tint.shares.farmland).toBeGreaterThan((190 * 100) / 40_000 - 0.005);
+    expect(tint.shares.farmland).toBeLessThan((190 * 100) / 40_000 + 0.02);
+    expect(tint.shares.meadow).toBeGreaterThan((120 * 60) / 40_000 - 0.005);
+    expect(tint.shares.meadow).toBeLessThan((120 * 60) / 40_000 + 0.02);
+    expect(tint.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
+    expect(tint.palette[FIELD_EDGE]).toBe(DEFAULT_FIELD_BOUNDARY_RGB);
+    expect(tint.palette[MEADOW_EDGE]).toBe(DEFAULT_FIELD_BOUNDARY_RGB);
+    expect(tint.palette.slice(TONES, TONES + 10)).toEqual(
+      DEFAULT_FIELD_TONES_RGB,
+    );
+    expect(tint.palette.slice(TONES + 10, TONES + 14)).toEqual(
+      DEFAULT_MEADOW_TONES_RGB,
+    );
+  });
+
+  // Why this test matters: the field outline is drawn on the ring itself, so
+  // the texels along each side are boundary, and the texels just inside are
+  // the field's tones; an outline drawn off the ring would leave a strip of
+  // flat ground between neighbouring fields.
+  it("outlines the field on its ring", () => {
+    const tint = buildGroundTint(features, options);
+    for (const x of [-80, -30, 20, 70]) {
+      expect(byteAt(tint, x, -95)).toBe(FIELD_EDGE);
+      expect(byteAt(tint, x, 5)).toBe(FIELD_EDGE);
+    }
+    expect(byteAt(tint, -95, -50)).toBe(FIELD_EDGE);
+    expect(byteAt(tint, 95, -50)).toBe(FIELD_EDGE);
+    expect(byteAt(tint, -60, 60)).toBe(MEADOW_EDGE);
+  });
+
+  // Why this test matters: the switch-off must give back exactly the class
+  // raster, so a caller that turns parcels off sees no change at all; and a
+  // site with no fields or meadows must not change by a byte with them on.
+  it("paints the plain class raster with parcels off", () => {
+    const off = buildGroundTint(features, { ...options, parcels: false });
+    expect(new Set(off.classes)).toEqual(new Set([0, FIELD, MEADOW]));
+    expect(byteAt(off, 0, -50)).toBe(FIELD);
+    expect(byteAt(off, 0, 60)).toBe(MEADOW);
+    const plain = [
+      wayBox(1, { landuse: "residential" }, [-100, -100, 100, 100]),
+      wayBox(2, { leisure: "park" }, [-50, -90, 50, -10]),
+    ];
+    expect(buildGroundTint(plain, options).classes).toEqual(
+      buildGroundTint(plain, { ...options, parcels: false }).classes,
+    );
+  });
+
+  // Why this test matters: a field with a hole (a farmyard cut out of a
+  // multipolygon) must leave the hole unpainted and outline it, or the
+  // parcels would run through the farm buildings.
+  it("leaves a hole unpainted and outlines it", () => {
+    const p = (x: number, y: number) => ({
+      lat: centre.lat + y * M_LAT,
+      lng: centre.lng + x * M_LNG,
+    });
+    const square = (x0: number, y0: number, x1: number, y1: number) => [
+      p(x0, y0),
+      p(x1, y0),
+      p(x1, y1),
+      p(x0, y1),
+      p(x0, y0),
+    ];
+    const field = {
+      type: "relation",
+      id: 9,
+      tags: { type: "multipolygon", landuse: "farmland" },
+      members: [
+        {
+          type: "way",
+          ref: 1,
+          role: "outer",
+          geometry: square(-90, -90, 90, 90),
+        },
+        {
+          type: "way",
+          ref: 2,
+          role: "inner",
+          geometry: square(-20, -20, 20, 20),
+        },
+      ],
+    } as unknown as OsmFeature;
+    const tint = buildGroundTint([field], options);
+    expect(byteAt(tint, 0, 0)).toBe(0);
+    expect(byteAt(tint, 0, -20)).toBe(FIELD_EDGE);
+    expect(byteAt(tint, 20, 0)).toBe(FIELD_EDGE);
+    expect(
+      isFieldTone(byteAt(tint, 0, -30)) || byteAt(tint, 0, -30) === FIELD_EDGE,
+    ).toBe(true);
+  });
+
+  // Why this test matters: each look keeps its own parcel colours over the
+  // one raster, so a look's palette must carry its own tones, not look 0's.
+  it("gives each look its own parcel tones", () => {
+    const other = {
+      ...options,
+      fieldTones: DEFAULT_FIELD_TONES_RGB.map((t) => t ^ 0x010203),
+      meadowTones: DEFAULT_MEADOW_TONES_RGB.map((t) => t ^ 0x030201),
+      fieldBoundary: 0x101010,
+    };
+    const tint = buildGroundTint(features, {
+      ...options,
+      looks: [options, other],
+    });
+    expect(tint.lookPalettes![1]).toEqual(
+      buildGroundTint(features, other).palette,
+    );
+    expect(tint.lookPalettes![1]![FIELD_EDGE]).toBe(0x101010);
+  });
+
+  // Why this test matters: every look shares one raster with ten field
+  // tones, so a look with another count would index the wrong colours.
+  it("refuses a look with the wrong tone count", () => {
+    expect(() =>
+      buildGroundTint(features, {
+        ...options,
+        fieldTones: DEFAULT_FIELD_TONES_RGB.slice(1),
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      buildGroundTint(features, {
+        ...options,
+        meadowTones: [...DEFAULT_MEADOW_TONES_RGB, 0],
       }),
     ).toThrow(RangeError);
   });

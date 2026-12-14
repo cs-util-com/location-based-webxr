@@ -83,7 +83,8 @@ import {
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
-import { isLookChoice, lookBuildOf, type LookChoice } from "../look-choice.js";
+import { isLookChoice, type LookChoice } from "../look-choice.js";
+import { demoCityOptions } from "./city-options.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
@@ -354,34 +355,19 @@ function buildMesh(
   // reaches far past both. No overlap, no fetched ground: the drawn ground
   // alone.
   const window = fetchedWindow(loadedTiles, plateClip);
-  const city = buildCity(all, options, {
-    window: window ?? plateClip,
-    // LAMPS AND BOLLARDS ONLY: the POI
-    // layer already draws benches and bins. Built whatever the layer switch
-    // says: the switch filters at draw time, like every other layer.
-    furniture: ["lamp", "bollard"],
-    // ZEBRAS AND PEDESTRIAN AREAS ride in the road chunks: the layer
-    // list's switch is a build choice, like the roofs.
-    roads: { markings },
-    // THE LAND-USE TINT: rasterised over the same window, so it ends where
-    // the city's data ends. Built on every desktop full pass whatever the
-    // layer switch says: the switch is a uniform on the page, and a rebuild
-    // per toggle would cost a full mesh step. Skipped in AR, which draws no
-    // ground plane: at the demo's window the tint is a ~4 MB class raster,
-    // ~85 ms here and ~20 ms of texel expansion on the page
-    // (`ground-tint.bench.ts`).
-    groundTint,
-    // THE SCHEME'S COLOURS, passed even for the default: the library's
-    // identity test holds that the explicit default builds byte-identical
-    // buffers to none at all.
-    // The time-of-day blend adds `looks`: the city baked in its four looks
-    // at once, look 0 being `colours` (`lookBuildOf`).
-    ...lookBuildOf(scheme),
-    // THE LAYER LIST'S SWITCH, the library default (on) when never touched.
-    // The obstacle index follows it (`planRoute`), so agents walk the drawn
-    // city.
-    inventedRoofs,
-  });
+  // THE OPTIONS (furniture, markings, tint, looks, roofs, no parcels) are
+  // `demoCityOptions`, where a test pins them.
+  const city = buildCity(
+    all,
+    options,
+    demoCityOptions({
+      window: window ?? plateClip,
+      scheme,
+      groundTint,
+      inventedRoofs,
+      markings,
+    }),
+  );
   const { volumes, barriers, trees } = city;
   // Per-vertex terrain again: a region can be hundreds of metres across.
   const regionSlabs = buildRegionSlabs(regions, options);

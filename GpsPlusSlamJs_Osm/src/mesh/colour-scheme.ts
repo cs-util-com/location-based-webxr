@@ -29,9 +29,13 @@ import {
   type RoadColours,
   type Rgb,
 } from "./feature-colours.js";
+import { FIELD_TONE_COUNT, MEADOW_TONE_COUNT } from "./field-parcels.js";
 import {
+  DEFAULT_FIELD_BOUNDARY_RGB,
+  DEFAULT_FIELD_TONES_RGB,
   DEFAULT_GROUND_RGB,
   DEFAULT_LAND_USE_RGB,
+  DEFAULT_MEADOW_TONES_RGB,
   type GroundClass,
 } from "./ground-tint.js";
 import { TREE_PALETTE, type TreeKey } from "./trees.js";
@@ -108,6 +112,16 @@ export interface CityColourScheme
   readonly forestBroadleafTones: readonly Rgb[];
   /** Forest tile crowns, conifers: as `forestBroadleafTones`. */
   readonly forestNeedleTones: readonly Rgb[];
+  /**
+   * The land-use tint's farmland parcels: each parcel takes one of these,
+   * exactly `FIELD_TONE_COUNT` (every look shares one raster, so the count
+   * is fixed).
+   */
+  readonly fieldTones: readonly Rgb[];
+  /** The tint's meadows, one tone each: exactly `MEADOW_TONE_COUNT`. */
+  readonly meadowTones: readonly Rgb[];
+  /** The tint's parcel edges and farmland and meadow outlines. */
+  readonly fieldBoundary: Rgb;
 }
 
 /** The forest look's crown greens: varied broadleaf, darker conifers. */
@@ -129,6 +143,9 @@ export const DEFAULT_CITY_COLOUR_SCHEME: CityColourScheme = Object.freeze({
   landUse: DEFAULT_LAND_USE_RGB,
   forestBroadleafTones: FOREST_BROADLEAF_TONES,
   forestNeedleTones: FOREST_NEEDLE_TONES,
+  fieldTones: DEFAULT_FIELD_TONES_RGB,
+  meadowTones: DEFAULT_MEADOW_TONES_RGB,
+  fieldBoundary: DEFAULT_FIELD_BOUNDARY_RGB,
 });
 
 /**
@@ -147,6 +164,7 @@ const COLOUR_FIELDS = [
   "sidewalk",
   "defaultRoad",
   "markings",
+  "fieldBoundary",
 ] as const;
 const LIST_FIELDS = [
   "walls",
@@ -155,6 +173,13 @@ const LIST_FIELDS = [
   "towerWalls",
   "forestBroadleafTones",
   "forestNeedleTones",
+  "fieldTones",
+  "meadowTones",
+] as const;
+/** The tone lists of the tint, each of a fixed length. */
+const FIXED_LENGTH_FIELDS = [
+  ["fieldTones", FIELD_TONE_COUNT],
+  ["meadowTones", MEADOW_TONE_COUNT],
 ] as const;
 const FOREST_FIELDS = ["forestBroadleafTones", "forestNeedleTones"] as const;
 const MAP_FIELDS = [
@@ -183,7 +208,8 @@ function rgbText(value: unknown): string {
  * The scheme, checked: an object with every field of
  * `DEFAULT_CITY_COLOUR_SCHEME`, booleans as booleans, every colour an
  * integer in 0..0xffffff, every tone list non-empty (a forest list at most
- * `FOREST_MAX_TONES` long), and every map a `Map`
+ * `FOREST_MAX_TONES` long, `fieldTones` exactly `FIELD_TONE_COUNT` and
+ * `meadowTones` exactly `MEADOW_TONE_COUNT`), and every map a `Map`
  * holding exactly the default's keys (a missing key is a colour the scheme
  * forgot; an extra one is a typo that would never be read). `towerFromM` is
  * a number above 0 (infinite allowed), `wallJitterL` a finite number in
@@ -211,9 +237,21 @@ export function validateCityColourScheme(scheme: unknown): CityColourScheme {
   }
   for (const field of LIST_FIELDS) validateList(field, s[field]);
   validateForestLists(s);
+  validateFixedLengths(s);
   for (const field of MAP_FIELDS) validateMap(field, s[field]);
   validateWallRules(s);
   return scheme as CityColourScheme;
+}
+
+/** Each fixed-length tone list (already a valid list) at its exact count. */
+function validateFixedLengths(s: Record<string, unknown>): void {
+  for (const [field, count] of FIXED_LENGTH_FIELDS) {
+    if ((s[field] as unknown[]).length !== count) {
+      throw new RangeError(
+        `colour scheme ${field} holds exactly ${count} tones`,
+      );
+    }
+  }
 }
 
 /** Each forest tone list (already a valid list) within `FOREST_MAX_TONES`. */
@@ -278,13 +316,15 @@ function validateList(field: string, list: unknown): void {
   if (!Array.isArray(list) || list.length === 0) {
     throw new RangeError(`colour scheme ${field} must be a non-empty list`);
   }
-  list.forEach((value: unknown, i) => {
+  // Indexed, not forEach: forEach skips the holes of a sparse list.
+  for (let i = 0; i < list.length; i++) {
+    const value: unknown = list[i];
     if (!isRgb(value)) {
       throw new RangeError(
         `colour scheme ${field}[${i}] must be a colour, got ${rgbText(value)}`,
       );
     }
-  });
+  }
 }
 
 function validateMap(field: (typeof MAP_FIELDS)[number], map: unknown): void {

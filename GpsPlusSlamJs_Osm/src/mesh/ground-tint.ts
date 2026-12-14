@@ -22,8 +22,20 @@ import {
   type OsmTags,
 } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import { ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
+import { enuFrameAt, ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
+import {
+  deriveFieldBoundary,
+  deriveFieldTones,
+  deriveMeadowTones,
+  FIELD_TONE_COUNT,
+  longestEdgeIndex,
+  MEADOW_TONE_COUNT,
+  meadowTone,
+  paintParcelSpan,
+  parcelLayout,
+} from "./field-parcels.js";
+import { fillPolylineBand, type ByteRaster } from "./raster-band.js";
 
 /** The land-use classes the tint paints. */
 export const GROUND_CLASS_NAMES = [
@@ -98,6 +110,54 @@ export const DEFAULT_LAND_USE_RGB: ReadonlyMap<GroundClass, Rgb> = new Map<
   ["parking", 0x898b90],
   ["square", 0x8a8884],
 ]);
+
+/**
+ * The default field tones: the default farmland colour, lightness varied
+ * only, so every tone keeps the farmland's own chroma.
+ */
+export const DEFAULT_FIELD_TONES_RGB: readonly Rgb[] = Object.freeze(
+  deriveFieldTones(DEFAULT_LAND_USE_RGB.get("farmland") as Rgb),
+);
+
+/** The default meadow tones, from the default meadow colour likewise. */
+export const DEFAULT_MEADOW_TONES_RGB: readonly Rgb[] = Object.freeze(
+  deriveMeadowTones(DEFAULT_LAND_USE_RGB.get("meadow") as Rgb),
+);
+
+/** The default field boundary: the default farmland, darker. */
+export const DEFAULT_FIELD_BOUNDARY_RGB: Rgb = deriveFieldBoundary(
+  DEFAULT_LAND_USE_RGB.get("farmland") as Rgb,
+);
+
+/**
+ * THE PALETTE'S LAYOUT, one byte per texel: 0 the neutral ground, `i + 1`
+ * class i, then the field tones, the meadow tones, and two boundary entries
+ * (one drawn by farmland, one by meadows, both in `fieldBoundary`) so that
+ * every byte belongs to exactly one class when the shares are counted.
+ */
+const FIELD_TONE_BASE = GROUND_CLASS_NAMES.length + 1;
+const MEADOW_TONE_BASE = FIELD_TONE_BASE + FIELD_TONE_COUNT;
+const FIELD_BOUNDARY_VALUE = MEADOW_TONE_BASE + MEADOW_TONE_COUNT;
+const MEADOW_BOUNDARY_VALUE = FIELD_BOUNDARY_VALUE + 1;
+
+/** The palette length of every tint (42: well under a byte's 256). */
+export const GROUND_TINT_PALETTE_LENGTH = MEADOW_BOUNDARY_VALUE + 1;
+
+/**
+ * The width of a field boundary, in texels of the raster (a band narrower
+ * than a texel would miss texel centres and break into dashes).
+ */
+const FIELD_BOUNDARY_TEXELS = 1;
+
+/** The class each palette entry belongs to (none for the neutral 0). */
+const CLASS_OF_VALUE: readonly (GroundClass | undefined)[] = [
+  undefined,
+  ...GROUND_CLASS_NAMES,
+  ...new Array<GroundClass>(FIELD_TONE_COUNT).fill("farmland"),
+  ...new Array<GroundClass>(MEADOW_TONE_COUNT).fill("meadow"),
+  "farmland",
+  "meadow",
+];
 
 /**
  * The tier of each class. A higher tier paints later and wins where uses
@@ -380,7 +440,7 @@ function fillPolygon(
   plan: GroundTintPlan,
   box: EnuBox,
   polygon: readonly (readonly EnuPoint[])[],
-  value: number,
+  paint: SpanPainter,
 ): void {
   const { width, texelM } = plan;
   const rows: number[][] = [];
@@ -409,14 +469,18 @@ function fillPolygon(
         width - 1,
         Math.ceil((x1 - box.minX) / texelM - 0.5) - 1,
       );
-      classes.fill(
-        value,
-        r * width + c0,
-        c1 < c0 ? r * width + c0 : r * width + c1 + 1,
-      );
+      if (c1 >= c0) paint(classes, r, c0, c1);
     }
   }
 }
+
+/** Paints columns c0..c1 (inclusive, c0 <= c1) of row r. */
+type SpanPainter = (
+  classes: Uint8Array,
+  r: number,
+  c0: number,
+  c1: number,
+) => void;
 
 /**
  * Adds where edge a-b crosses each row's centre line to `rows`. Half-open
@@ -447,30 +511,40 @@ function addCrossings(
   }
 }
 
-/** Options of `buildGroundTint`. */
-export interface BuildGroundTintOptions {
+/** Options of `buildGroundTint`: the window and look 0's colours. */
+export interface BuildGroundTintOptions extends GroundTintLook {
   readonly frame: EnuFrame;
   /** The build window (lat/lng): the raster covers it and nothing else. */
   readonly window: Bbox;
   /** Metres a texel; default `DEFAULT_GROUND_TINT_TEXEL_M`. */
   readonly texelM?: number;
-  /** The neutral ground (palette index 0). */
-  readonly ground: Rgb;
-  /** The class colours. */
-  readonly landUse: ReadonlyMap<GroundClass, Rgb>;
   /**
-   * One neutral and class colours per look (`GroundTint.lookPalettes`); the
-   * caller passes `ground` and `landUse` as entry 0. Absent: no look
-   * palettes. The raster does not depend on the colours, so it is painted
-   * once whatever the count.
+   * Cut farmland into toned parcels, tone each meadow, and draw field
+   * boundaries; default true. False paints the class raster without them,
+   * byte for byte the raster from before parcels existed.
+   */
+  readonly parcels?: boolean;
+  /**
+   * The colours per look (`GroundTint.lookPalettes`); the caller passes
+   * the options' own colours as entry 0. Absent: no look palettes. The
+   * raster does not depend on the colours, so it is painted once whatever
+   * the count.
    */
   readonly looks?: readonly GroundTintLook[];
 }
 
 /** The colours of one look of the tint. */
 export interface GroundTintLook {
+  /** The neutral ground (palette index 0). */
   readonly ground: Rgb;
+  /** The class colours. */
   readonly landUse: ReadonlyMap<GroundClass, Rgb>;
+  /** The parcel tones, exactly `FIELD_TONE_COUNT`. */
+  readonly fieldTones: readonly Rgb[];
+  /** The meadow tones, exactly `MEADOW_TONE_COUNT`. */
+  readonly meadowTones: readonly Rgb[];
+  /** Parcel edges and farmland and meadow outlines. */
+  readonly fieldBoundary: Rgb;
 }
 
 /**
@@ -487,10 +561,15 @@ export interface GroundTint {
   readonly originY: number;
   /**
    * Row-major, row 0 the SOUTH edge: 0 for unpainted ground, `i + 1` for
-   * `GROUND_CLASS_NAMES[i]`.
+   * `GROUND_CLASS_NAMES[i]`, then (with parcels) 26..35 a field tone,
+   * 36..39 a meadow tone, 40 a farmland boundary and 41 a meadow boundary.
    */
   readonly classes: Uint8Array;
-  /** sRGB, `palette[0]` the neutral ground, `palette[i + 1]` class i. */
+  /**
+   * sRGB, `GROUND_TINT_PALETTE_LENGTH` entries in the layout of `classes`:
+   * the neutral ground, the classes, the field and meadow tones, and the
+   * boundary colour twice.
+   */
   readonly palette: readonly Rgb[];
   /**
    * One palette per look, laid out as `palette` (entry 0 is `palette`'s
@@ -498,7 +577,10 @@ export interface GroundTint {
    * through `lookPalettes[k]` is the tint a fixed build of look k paints.
    */
   readonly lookPalettes?: readonly (readonly Rgb[])[];
-  /** Share of the window painted by each present class, 0..1. */
+  /**
+   * Share of the window painted by each present class, 0..1; a parcel, a
+   * meadow tone and a boundary count to the class that painted them.
+   */
   readonly shares: Readonly<Partial<Record<GroundClass, number>>>;
   /** Areas with a class whose geometry gave no polygon (unclosed lines...). */
   readonly skipped: number;
@@ -566,18 +648,20 @@ export function buildGroundTint(
       : { lookPalettes: options.looks.map(groundTintPalette) };
   const { entries, skipped } = groundTintEntries(features, options.frame);
   const classes = new Uint8Array(plan.width * plan.height);
+  const parcelFrame = options.parcels === false ? undefined : options.frame;
   for (const entry of paintOrder(entries)) {
-    const value = GROUND_CLASS_NAMES.indexOf(entry.cls) + 1;
-    for (const polygon of entry.polygons) {
-      fillPolygon(classes, plan, box, polygon, value);
-    }
+    entry.polygons.forEach((polygon, index) => {
+      paintPolygon(classes, plan, box, entry, polygon, index, parcelFrame);
+    });
   }
-  const counts = new Array<number>(GROUND_CLASS_NAMES.length + 1).fill(0);
+  const counts = new Array<number>(GROUND_TINT_PALETTE_LENGTH).fill(0);
   for (const v of classes) counts[v] = (counts[v] ?? 0) + 1;
   const shares: Partial<Record<GroundClass, number>> = {};
-  GROUND_CLASS_NAMES.forEach((cls, i) => {
-    const n = counts[i + 1] ?? 0;
-    if (n > 0) shares[cls] = n / classes.length;
+  counts.forEach((n, v) => {
+    const cls = CLASS_OF_VALUE[v];
+    if (cls !== undefined && n > 0) {
+      shares[cls] = (shares[cls] ?? 0) + n / classes.length;
+    }
   });
   return {
     width: plan.width,
@@ -594,8 +678,101 @@ export function buildGroundTint(
 }
 
 /**
- * The palette of one look: the neutral ground, then the class colours in
- * `GROUND_CLASS_NAMES` order. RangeError for a map missing a class.
+ * Paints one polygon of `entry`: with parcels on (`parcelFrame`, the build
+ * frame, given), a farmland polygon in its parcel tones and edges, a meadow
+ * polygon in its one tone, either then outlined; any other in its class.
+ */
+function paintPolygon(
+  classes: Uint8Array,
+  plan: GroundTintPlan,
+  box: EnuBox,
+  entry: GroundTintEntry,
+  polygon: readonly (readonly EnuPoint[])[],
+  index: number,
+  parcelFrame: EnuFrame | undefined,
+): void {
+  const fill =
+    (value: number): SpanPainter =>
+    (data, r, c0, c1) => {
+      data.fill(value, r * plan.width + c0, r * plan.width + c1 + 1);
+    };
+  const field = parcelFrame !== undefined && entry.cls === "farmland";
+  const meadow = parcelFrame !== undefined && entry.cls === "meadow";
+  if (!field && !meadow) {
+    fillPolygon(classes, plan, box, polygon, fill(classValue(entry.cls)));
+    return;
+  }
+  const halfWidthM = (FIELD_BOUNDARY_TEXELS * plan.texelM) / 2;
+  const boundary = field ? FIELD_BOUNDARY_VALUE : MEADOW_BOUNDARY_VALUE;
+  if (meadow) {
+    const tone = MEADOW_TONE_BASE + meadowTone(entry.key, index);
+    fillPolygon(classes, plan, box, polygon, fill(tone));
+  } else {
+    const outer = polygon[0] ?? [];
+    const layout = parcelLayout(
+      entry.key,
+      index,
+      outer,
+      [
+        { x: box.minX, y: box.minY },
+        { x: box.maxX, y: box.maxY },
+        { x: box.minX, y: box.maxY },
+        { x: box.maxX, y: box.minY },
+      ],
+      fieldAxisEdge(outer, parcelFrame),
+    );
+    if (layout === undefined) return;
+    fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
+      paintParcelSpan(
+        data,
+        r * plan.width,
+        c0,
+        c1,
+        box.minX,
+        box.minY + (r + 0.5) * plan.texelM,
+        plan.texelM,
+        layout,
+        FIELD_TONE_BASE,
+        boundary,
+        halfWidthM,
+      );
+    });
+  }
+  const raster: ByteRaster = {
+    data: classes,
+    width: plan.width,
+    height: plan.height,
+    texelM: plan.texelM,
+    originX: box.minX,
+    originY: box.minY,
+  };
+  for (const ring of polygon) {
+    fillPolylineBand(raster, ring, true, halfWidthM, boundary);
+  }
+}
+
+/**
+ * The index of the longest edge of `outer` (ENU in `frame`), measured in a
+ * frame anchored at its own first vertex: the longitude scale of `frame`
+ * depends on the frame's latitude, and could turn a near-square field's axis
+ * 90 degrees between two builds; in the field's own frame every build
+ * measures the same lengths, to rounding.
+ */
+function fieldAxisEdge(outer: readonly EnuPoint[], frame: EnuFrame): number {
+  const first = outer[0];
+  if (first === undefined) return 0;
+  const local = enuFrameAt(frame.toLatLng(first));
+  return longestEdgeIndex(outer.map((p) => local.toEnu(frame.toLatLng(p))));
+}
+
+/** The byte of a class: `GROUND_CLASS_NAMES` index plus one. */
+function classValue(cls: GroundClass): number {
+  return GROUND_CLASS_NAMES.indexOf(cls) + 1;
+}
+
+/**
+ * The palette of one look in the layout of `GroundTint.classes`.
+ * RangeError for a map missing a class or a tone list of the wrong length.
  */
 function groundTintPalette(look: GroundTintLook): Rgb[] {
   const palette: Rgb[] = [look.ground];
@@ -606,5 +783,17 @@ function groundTintPalette(look: GroundTintLook): Rgb[] {
     }
     palette.push(colour);
   }
+  for (const [name, tones, count] of [
+    ["field", look.fieldTones, FIELD_TONE_COUNT],
+    ["meadow", look.meadowTones, MEADOW_TONE_COUNT],
+  ] as const) {
+    if (tones.length !== count) {
+      throw new RangeError(
+        `the ground tint needs ${count} ${name} tones, got ${tones.length}`,
+      );
+    }
+    palette.push(...tones);
+  }
+  palette.push(look.fieldBoundary, look.fieldBoundary);
   return palette;
 }

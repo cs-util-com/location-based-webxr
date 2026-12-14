@@ -33,10 +33,18 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
 - (internal) `groundTintEntries(features, frame)` - the classified areas with their
   ENU polygons and areas, and a count of `skipped` ones (a class but no
   polygon: an unclosed way, a relation that does not stitch).
-- `buildGroundTint(features, {frame, window, texelM?, ground, landUse})
--> GroundTint` - `{width, height, texelM, originX, originY, classes,
-palette, shares, skipped}`. `RangeError` for a bad texel, an empty window
-  or a `landUse` map missing a class.
+- `buildGroundTint(features, {frame, window, texelM?, ground, landUse,
+fieldTones, meadowTones, fieldBoundary, parcels?, looks?}) -> GroundTint` -
+  `{width, height, texelM, originX, originY, classes, palette, shares,
+skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
+  missing a class, or a tone list that is not exactly
+  `FIELD_TONE_COUNT` / `MEADOW_TONE_COUNT` long. `parcels` (default true)
+  paints farmland by parcel and meadows by tone, both outlined; false paints
+  the plain class raster.
+- `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
+  `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
+  meadow (`field-parcels.ts.md`).
+- `GROUND_TINT_PALETTE_LENGTH` - 42, the length of every palette.
 - `DEFAULT_GROUND_TINT_TEXEL_M` - 2 m (the spike, below).
 
 ## Invariants & assumptions
@@ -51,7 +59,12 @@ palette, shares, skipped}`. `RangeError` for a bad texel, an empty window
   outside it.
 - The result never depends on the order of `features` (the paint order is
   total).
-- `palette` is sRGB: `palette[0]` the scheme's `ground`, then the classes.
+- `palette` is sRGB, `GROUND_TINT_PALETTE_LENGTH` long: 0 the scheme's
+  `ground`, 1-25 the classes, 26-35 the field tones, 36-39 the meadow
+  tones, 40 the farmland boundary and 41 the meadow boundary (both
+  `fieldBoundary`; two entries so each byte belongs to one class).
+- `shares` count every byte to its class: a parcel tone and the farmland
+  boundary to farmland, a meadow tone and the meadow boundary to meadow.
 - Every default class colour has a chroma (max minus min channel) under 45
   (DEC-R4-5: the heat ramp stays the loudest colour).
 
@@ -97,6 +110,41 @@ the same 2048-texel raster, so the rasterise is ~85-90 ms whatever the
 density and the transfer and texture sizes are fixed. A caller that draws
 no ground (the demo's AR) passes `groundTint: false`.
 
+### With field parcels
+
+Medians of 11 runs, parcels on against off, interleaved, on a machine
+shared with other jobs (absolute numbers are noisy; the ratio is the
+measure). Four sources: the two fixtures (no farmland; Meggen has
+meadows), the map look prototype's OSM snapshot (a real rural area, 254
+farmland and 293 meadow polygons, farmland 19-34 percent of the window) and
+the bench's made-up site (farmland 72, meadow 24 percent: the worst case).
+
+- Demo window, 4.8 km at 2.34 m (2048 x 2042): Heidelberg 69.5 against 76.9
+  ms (0.90), Meggen 39.7 against 34.9 (1.14), snapshot 130.0 against 109.3
+  (1.19), made-up 116.6 against 68.1 (1.71).
+- 2.4 km at 2 m (1200 x 1196): Heidelberg 0.90, Meggen 1.09, snapshot 46.0
+  against 36.4 (1.26), made-up 32.9 against 19.1 (1.72).
+- 1.2 km at 2 m (600 x 598): Heidelberg 1.08, Meggen 1.17, snapshot 18.4
+  against 12.6 (1.46), made-up 8.3 against 5.4 (1.55).
+- Texel sweep at 2.4 km: at 1.2 m (2000 x 1994) snapshot 96.7 against 82.3
+  (1.17), made-up 99.5 against 55.5 (1.79); at 3 m (800 x 798) snapshot 1.32,
+  made-up 1.73.
+
+So the parcels cost nothing where there is no farmland, about 1.2-1.5 times
+on real farmland, and up to 1.8 times on a window of farmland only, where
+every texel is computed instead of filled. The cost is per texel (a
+projection and four compares), so it scales with the farmland share and
+not with the parcel count.
+
+### Boundary width
+
+`FIELD_BOUNDARY_TEXELS` = 1, for parcel edges and outlines alike. Rendered
+over the snapshot at 1, 2 and 3 texels, at 2.34 m and at 1.2 m: at the demo
+texel one texel is 2.3 m, close to the prototype's 1.6-2 m strokes; two and
+three texels read as heavy lines that crowd the narrow strips. What would
+reverse it: a texel under about 1 m, where one texel is thinner than the
+prototype's stroke and two read right.
+
 ## Tests
 
 - `ground-tint.test.ts` - the class table (incl. a hard pitch as a court,
@@ -108,9 +156,40 @@ no ground (the demo's AR) passes `groundTint: false`.
 - `ground-tint.property.test.ts` - every texel centre equals an independent
   point-in-ring evaluation of the same priority rule on random polygons;
   invariance under input permutation; the raster covers exactly the window.
+  With parcels: every texel centre equals an independent evaluation of the
+  parcel rule (point in ring, `parcelAt`, the outline band) on random
+  fields, meadows and parks; input permutation; two frames 5 km apart paint
+  the same parcels. The oracle picks each field's cut axis by the build's
+  own rule (`fieldAxisEdge`: the longest edge in a frame anchored at the
+  ring's first vertex); exact squares placed through the frame's own
+  conversion at 10, 23, 37, 52, 67 and 81 degrees pin that, since at 52, 67
+  and 81 degrees the default axis of `parcelLayout` in the build frame is
+  the perpendicular edge.
+- `ground-tint.test.ts` ("buildCity's ground tint") - `CityOptions.parcels`
+  reaching the tint: false paints exactly the plain raster, the default
+  paints parcels.
+- `ground-tint.test.ts` ("buildGroundTint with parcels") - parcel and meadow
+  tones counted to their class, the outline on the ring, parcels off, a
+  hole left unpainted and outlined, each look's own tones, a wrong tone
+  count refused.
+
+## Field parcels and boundaries
+
+A farmland polygon is filled span by span with `paintParcelSpan`
+(`field-parcels.ts.md`): each texel takes its parcel's field tone, or the
+farmland boundary within half a boundary width of a parcel edge. A meadow
+polygon takes one meadow tone. The field's cut axis is the edge longest in
+an ENU frame anchored at its own first vertex (`fieldAxisEdge`), not in the
+build frame: the build frame's longitude scale depends on its latitude, so
+a near-square field measured there could turn its axis 90 degrees between
+two builds. Right after its fill, every ring of either
+(holes too) is outlined with `fillPolylineBand` (`raster-band.ts.md`), the
+band centred on the ring, so half of it lies outside the polygon and a
+later polygon in the paint order paints over it as over any fill. The
+tones are fixed counts, so every look's palette indexes the same raster.
 
 ## Looks
 
-- `BuildGroundTintOptions.looks`: `GroundTintLook { ground, landUse }` per look (the caller passes `ground` and `landUse` as entry 0). The tint then carries `lookPalettes`, one palette per look in `palette`'s layout (0 the neutral, i + 1 class i), each validated like `palette` (RangeError for a missing class). The raster does not depend on the colours, so it is painted once whatever the count; `classes` indexed through `lookPalettes[k]` is what a fixed build of look k paints. Absent: no `lookPalettes` key.
+- `BuildGroundTintOptions.looks`: `GroundTintLook { ground, landUse, fieldTones, meadowTones, fieldBoundary }` per look (the caller passes its own colours as entry 0). The tint then carries `lookPalettes`, one palette per look in `palette`'s layout, each validated like `palette` (RangeError for a missing class or a wrong tone count). The raster does not depend on the colours, so it is painted once whatever the count; `classes` indexed through `lookPalettes[k]` is what a fixed build of look k paints. Absent: no `lookPalettes` key.
 - The three side draws it from a class texture and a palette texture (`three/ground-tint.ts.md`, "Looks").
 - Tests: `ground-tint.test.ts` ("buildGroundTint with looks"), `city-looks.property.test.ts`.
