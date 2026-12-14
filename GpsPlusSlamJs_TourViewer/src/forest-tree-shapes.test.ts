@@ -9,12 +9,14 @@ import {
   crownBounds,
   edgeUse,
   entries,
+  faceNormal,
   positionsOf,
   seeded,
   shapes,
   signedVolume,
   triangleAreas,
 } from "./test-support/forest-tree-shapes.js";
+import type { Variant } from "./test-support/forest-tree-shapes.js";
 
 describe("tree shape builders", () => {
   it.each(entries)(
@@ -84,15 +86,27 @@ describe("tree shape builders", () => {
     "%s carries flat normals and the height shade",
     (_name, entry) => {
       // WHY: the renderer borrows the crown's normal and color attributes as
-      // they are; a missing one breaks the near material, a shade outside
-      // 0.86..1.04 changes the forest's tone against today's.
+      // they are. A zero or bent normal lights a facet black or smooth; a
+      // shade other than today's 0.86 + 0.18 * y changes the forest's tone
+      // from foot to top against today's crowns.
       const g = entry.build({ seed: 3 });
-      expect(g.getAttribute("normal").count).toBe(
-        g.getAttribute("position").count,
-      );
+      const p = positionsOf(g);
+      const n = Array.from(g.getAttribute("normal").array as ArrayLike<number>);
       const c = Array.from(g.getAttribute("color").array as ArrayLike<number>);
-      expect(Math.min(...c)).toBeGreaterThanOrEqual(0.86 - 1e-6);
-      expect(Math.max(...c)).toBeLessThanOrEqual(1.04 + 1e-6);
+      expect(n.length).toBe(p.length);
+      expect(c.length).toBe(p.length);
+      for (let t = 0; t < p.length; t += 9) {
+        const face = faceNormal(p.slice(t, t + 9));
+        for (let v = t; v < t + 9; v += 3) {
+          const dot =
+            n[v]! * face[0] + n[v + 1]! * face[1] + n[v + 2]! * face[2];
+          expect(dot).toBeCloseTo(1, 4);
+          const shade = 0.86 + 0.18 * p[v + 1]!;
+          expect(c[v]).toBeCloseTo(shade, 5);
+          expect(c[v + 1]).toBeCloseTo(shade, 5);
+          expect(c[v + 2]).toBeCloseTo(shade, 5);
+        }
+      }
     },
   );
 
@@ -116,14 +130,36 @@ describe("tree shape builders", () => {
       ].map((v) => +v.toFixed(5)),
     );
   });
+
+  it("the reference broadleaf turns its odd bands the library's way", () => {
+    // WHY: crownHull splits an odd band's quads along the other diagonal,
+    // because odd rings sit half a step round. The reference broadleaf must
+    // keep that order, or variant A is not the crown the map draws today.
+    // Band 1 starts after 8 foot and 8 top triangles and the 16 of band 0.
+    const p = positionsOf(shapes.TREE_SHAPES.referenceBroadleaf!.build());
+    const ringPoint = (y: number, r: number, step: number): number[] => {
+      const a = (step / 8) * Math.PI * 2;
+      return [r * Math.cos(a), y, r * Math.sin(a)];
+    };
+    // Ring 1 (y 0.38, r 0.49) is half a step round; ring 2 (y 0.64) is not.
+    const expected = [
+      ...ringPoint(0.38, 0.49, 0.5),
+      ...ringPoint(0.64, 0.48, 1),
+      ...ringPoint(0.38, 0.49, 1.5),
+    ];
+    expect(p.slice(32 * 9, 33 * 9).map((v) => +v.toFixed(5))).toEqual(
+      expected.map((v) => +v.toFixed(5)),
+    );
+  });
 });
 
 describe("tree shape variants", () => {
-  it("lists A to G, each naming known shapes of the right leaf form", () => {
+  it("lists A, A wide and B to G, each naming known shapes of the right leaf form", () => {
     // WHY: the page's switcher and labels come from this list; a variant
     // pointing at a broadleaf shape for its firs would mislead the choice.
     expect(catalog.VARIANTS.map((v) => v.id)).toEqual([
       "A",
+      "A wide",
       "B",
       "C",
       "D",
@@ -157,6 +193,17 @@ describe("tree shape variants", () => {
     expect(a.broad.perHa).toBe(64 * 60);
   });
 
+  it("A wide is today's meshes with fir crowns about 1:2 in the data", () => {
+    // WHY: A wide asks whether wider data alone fixes the pointy firs. It must
+    // draw A's meshes at A's cost, and its widths must be half of the firs'
+    // 13-22 m heights, or the page compares a different question.
+    const [a, wide] = catalog.VARIANTS as [Variant, Variant];
+    expect(wide.needle).toEqual(a.needle);
+    expect(wide.broad).toEqual(a.broad);
+    expect(wide.needleWidthM).toEqual([13 / 2, 22 / 2]);
+    expect(catalog.variantCost(wide)).toEqual(catalog.variantCost(a));
+  });
+
   it("counts every ring's vertex work for the close-up variant", () => {
     // WHY: the renderer collapses an undrawn instance instead of skipping it,
     // so a detail ring makes every near tree pay the detail crown's vertices.
@@ -164,12 +211,22 @@ describe("tree shape variants", () => {
       catalog.VARIANTS.find((v) => v.id === "G")!,
       60,
     );
+    // The tree nearest the eye wears the detail crown, not the outer one.
+    expect(g.needle.closeTriangles).toBe(72);
+    expect(g.broad.closeTriangles).toBe(100);
+    expect(g.needle.perHa).toBe(72 * 60);
     expect(g.needle.vertexWorkPerTree).toBe(3 * (72 + 42));
     const inner = (Math.PI * 120 * 120) / 10000;
     const outer = (Math.PI * 400 * 400) / 10000 - inner;
     expect(g.needle.nearRing).toBe(
       Math.round(inner * 60 * 72 + outer * 60 * 42),
     );
+  });
+
+  it("refuses a leaf form without rings", () => {
+    // WHY: a variant with no ring for a leaf form would cost nothing and draw
+    // nothing; the catalog says so at once instead of printing a free row.
+    expect(() => catalog.leafCost([], 60)).toThrow(TypeError);
   });
 
   it("refuses a density of zero", () => {

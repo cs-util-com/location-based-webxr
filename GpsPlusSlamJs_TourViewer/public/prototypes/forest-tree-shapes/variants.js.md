@@ -2,7 +2,8 @@
 
 ## Purpose
 
-The catalog of tree shape variants the comparison page shows (A to G) and
+The catalog of tree shape variants the comparison page shows (A, "A wide",
+B to G) and
 what each costs the forest renderer's near crowns, next to today's (A).
 
 ## Public API
@@ -14,13 +15,18 @@ what each costs the forest renderer's near crowns, next to today's (A).
   `broad` list `{ shape, untilM }` rings from the eye outward, the last one
   ending at `NEAR_M`:
   - A today's fir and broadleaf;
+  - "A wide": today's meshes with wider fir crowns in the data, an optional
+    `needleWidthM` of `[6.5, 11]` metres (about 1:2 against 13-22 m tall)
+    in place of today's 4.5-7 m; a data change, so its cost is A's;
   - B blunt fir, C tiered fir, D leaning fir (broadleaf as today);
   - E cluster crown, F faceted crown (fir as today);
   - G close-up detail: four-skirt firs and five-lump crowns within
     `DETAIL_M`, C and E beyond.
-- `leafCost(rings, densityPerHa)`: `{ closeTriangles, perHa, nearRing,
-  vertexWorkPerTree }` for one leaf form; throws a `RangeError` for a
-  density that is not above 0.
+- `leafCost(rings, densityPerHa, trianglesOf = shapeTriangles)`:
+  `{ closeTriangles, perHa, nearRing, vertexWorkPerTree }` for one leaf form,
+  `closeTriangles` from the first (innermost) ring; `trianglesOf` maps a
+  shape name to its triangles a tree. Throws a `RangeError` for a density
+  that is not above 0 and a `TypeError` for an empty `rings`.
 - `variantCost(variant, densityPerHa = 60)`: `{ needle, broad }` costs.
 - `shapeTriangles(shape)`: a shape's triangles a tree; throws a `RangeError`
   for an unknown shape.
@@ -43,6 +49,7 @@ variantCost(VARIANTS[0], 60).needle; // { closeTriangles: 14, perHa: 840, ... }
 
 ## Tests
 
-`GpsPlusSlamJs_TourViewer/src/forest-tree-shapes.test.ts`: the A to G list
-and its leaf forms, today's fir at 14 a tree and 840 a hectare, the close-up
-variant's vertex work over both rings, and the refused zero density.
+`GpsPlusSlamJs_TourViewer/src/forest-tree-shapes.test.ts`: the variant list
+and its leaf forms, "A wide" as A's meshes with wider fir data, today's fir
+at 14 a tree and 840 a hectare, the close-up variant's close triangles and
+vertex work over both rings, and the refused zero density and empty rings.

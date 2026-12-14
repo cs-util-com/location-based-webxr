@@ -1,13 +1,20 @@
 /**
  * Low-poly tree crowns for the instanced forests, as shape variants to
- * compare. Every builder returns a crown in the forest renderer's unit
- * contract, the one `crownHull` in osm-h3's `three/crown-hull.ts` meets:
+ * compare. Every shape in `TREE_SHAPES` is a crown in the forest renderer's
+ * unit contract, the one `crownHull` in osm-h3's `three/crown-hull.ts` meets:
  *
  * - a non-indexed `THREE.BufferGeometry` with `position`, `normal` (flat
  *   facets, from `computeVertexNormals`) and a grey `color` shade from 0.86 at
  *   the foot to 1.04 at the top, which the tree's tone multiplies;
  * - foot at y 0, top at y 1, every point within 0.5 of the y axis;
  * - closed and wound outward, so no crown shows a hole or an inside face.
+ *
+ * The general builders meet it only for input that keeps to it:
+ * `revolvedCrown` does not refit its points, so it expects ring heights
+ * rising inside 0..1 and every ring's radius times (1 + jitter), plus
+ * lean times its height, at most 0.5; `revolvedCrown(7, [[0.03, 0.5]],
+ * { lean: 0.1 })` already reaches 0.503. `tieredCrown` and `lumpyCrown`
+ * refit themselves to the unit box and expect at least one tier or lump.
  *
  * The renderer scales a crown by the tree's width and crown height and turns
  * it by the tree's yaw, so a leaning crown leans a different way per tree.
@@ -51,7 +58,9 @@ function crownOf(positions) {
  * triangles, in `crownHull`'s order, so with no `jitter` and no `lean` it
  * gives `crownHull(sides, rings)` point for point. `jitter` scales each ring
  * point's radius by a seeded 1 +- jitter; `lean` shifts a point by
- * `lean * y` along x, poles included.
+ * `lean * y` along x, poles included. The points are not refitted (see the
+ * module header for the input that stays in the unit box); throws a
+ * `RangeError` for an empty `rings`.
  */
 export function revolvedCrown(sides, rings, { jitter = 0, lean = 0, seed = 1 } = {}) {
   if (rings.length < 1) throw new RangeError("a crown needs at least one ring");
@@ -278,6 +287,6 @@ export const TREE_SHAPES = Object.freeze({
   detailFir: { leaf: "needle", triangles: 72, width: [0.99, 1], build: detailFir },
   referenceBroadleaf: { leaf: "broad", triangles: 64, width: [0.95, 1], build: referenceBroadleaf },
   clusterCrown: { leaf: "broad", triangles: 60, width: [0.99, 1], build: clusterCrown },
-  facetedCrown: { leaf: "broad", triangles: 36, width: [0.85, 1], build: facetedCrown },
+  facetedCrown: { leaf: "broad", triangles: 36, width: [0.84, 1], build: facetedCrown },
   detailCrown: { leaf: "broad", triangles: 100, width: [0.99, 1], build: detailCrown },
 });
