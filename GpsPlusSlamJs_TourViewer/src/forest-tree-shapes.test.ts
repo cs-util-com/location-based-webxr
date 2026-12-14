@@ -2,6 +2,7 @@
 // public/prototypes/forest-tree-shapes/tree-shapes.js and the variant catalog
 // in variants.js. The comparison page imports both without a build, so the
 // test loads them the same way, by URL.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { BufferGeometry } from "three";
 
@@ -203,6 +204,36 @@ describe("tree shape builders", () => {
     for (const count of edgeUse(p).values()) expect(count).toBe(2);
     expect(signedVolume(p)).toBeGreaterThan(0);
   });
+
+  it.each(entries.filter(([name]) => seeded.has(name)))(
+    "%s stays in its box and closed for any seed",
+    (_name, entry) => {
+      // WHY: some jittered crowns are not refitted to the unit box, so they
+      // meet the 0.5 radius limit only through their margins; a seed the
+      // three fixed ones miss must not push a crown past it or open a seam.
+      fc.assert(
+        fc.property(fc.integer({ min: 0, max: 2 ** 31 - 1 }), (seed) => {
+          const p = positionsOf(entry.build({ seed }));
+          let minY = Infinity,
+            maxY = -Infinity,
+            maxR = 0;
+          for (let i = 0; i < p.length; i += 3) {
+            minY = Math.min(minY, p[i + 1]!);
+            maxY = Math.max(maxY, p[i + 1]!);
+            maxR = Math.max(maxR, Math.hypot(p[i]!, p[i + 2]!));
+          }
+          expect(minY).toBeCloseTo(0, 5);
+          expect(maxY).toBeCloseTo(1, 5);
+          expect(2 * maxR).toBeLessThanOrEqual(entry.width[1] + 1e-6);
+          expect(2 * maxR).toBeGreaterThanOrEqual(entry.width[0]);
+          expect(Math.min(...triangleAreas(p))).toBeGreaterThan(1e-5);
+          for (const count of edgeUse(p).values()) expect(count).toBe(2);
+          expect(signedVolume(p)).toBeGreaterThan(0);
+        }),
+        { numRuns: 200 },
+      );
+    },
+  );
 
   it.each(entries)(
     "%s carries flat normals and the height shade",

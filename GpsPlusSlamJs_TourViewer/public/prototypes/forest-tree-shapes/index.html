@@ -374,6 +374,8 @@
       function rebuildLineup() {
         for (const o of [...lineup.children]) {
           lineup.remove(o);
+          // An instanced mesh holds its instance buffers on the GPU too.
+          if (o.isInstancedMesh) o.dispose();
           if (o.isMesh) o.geometry.dispose();
           o.material.map?.dispose();
           o.material.dispose();
@@ -402,6 +404,7 @@
       function rebuildForest() {
         scene.remove(forest);
         forest.traverse((o) => {
+          if (o.isInstancedMesh) o.dispose();
           if (o.isMesh) {
             o.geometry.dispose();
             o.material.dispose();
