@@ -7,8 +7,8 @@ The perf log's `forests` block: what a phone check reads about the forests, buil
 ## Public API
 
 - `forestsPerfSection({ enabled, state, rung, setting, renderer, layer, knobs, memory })` returns a `PerfSection` (`gps-plus-slam-app-framework/utils/perf-recorder`), printed as `== forests ==` and kept as `sections.forests` in the JSON. It has four lines:
-  - the switch, the layer state, the rung, the density (`forestdensity`), the near ring (`forestnear`) and the crown set (`trees`, with the detail radius `treedetail` when it is `detail`);
-  - the near and far tiles, the near trees and stand-ins drawn, the near crowns' vertices and how many instances they submit in close-up crowns (not a part of the near trees: a `treedetail` past the near hand-off submits trees that no ring draws), the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
+  - the switch, the layer state, the rung, the density (`forestdensity`), the near ring (`forestnear`) and the crown set (`trees`, with the detail radius `treedetail` when it is `detail`). These are the radii asked for: on a rung whose near ring (the `setting` in the JSON) is below the detail radius, the renderer caps the close ring at that near ring, so the radius in use is the smaller of the two;
+  - the near and far tiles, the near trees and stand-ins drawn, the near crowns' vertices and how many instances they submit in close-up crowns (not a part of the near trees: the close lists are sorted from an eye that may lag by `FOREST_DETAIL_STEP_M`, so a close tree within that of its near hand-off is submitted and drawn by no ring), the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
   - the generation count with its p50 and p95, the time to the first near tiles, the worker cache, and the requests and pending tiles;
   - the JS heap, or a dash where the browser does not report it.
 - `readHeapMemory(performance)`: Chrome's `performance.memory` as `{ usedBytes, totalBytes, limitBytes }`, or undefined when it is missing or incomplete.
