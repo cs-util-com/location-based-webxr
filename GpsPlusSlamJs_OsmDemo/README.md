@@ -126,6 +126,10 @@ Read-only link keys, read once at boot and never written back:
   the city is drawn); a first build that fails keeps it waiting. Until then
   `data-orbit` reads `waiting`. A drag stops it, and a drag while it waits
   cancels it (`stopped`); a map zoom or a recentre stops a running one.
+- `groundswitch=<seconds>` (0 to 600, with `orbit`) switches the ground to
+  `cpu-painted` that many seconds into the orbit, once, so a `perf=1` log
+  times the first switch's frame hands off; the log's `orbit` section
+  gives the turn's start, the switch and the end on the frames' clock.
 
 ## Structure
 

@@ -68,6 +68,8 @@ import {
   createPerfRecorder,
   groundPerfSection,
   noteGroundChange,
+  orbitPerfSection,
+  type OrbitMarks,
   type GroundChange,
   pickQueryKnobs,
   type PerfRecorder,
@@ -438,6 +440,16 @@ export interface BuildingViewOptions {
   readonly pixelRatioCap?: number;
 }
 
+/**
+ * Work the hands-off orbit runs once, `atS` seconds into its turn, inside
+ * that frame (`groundswitch`'s switch to the painted ground). It never runs
+ * past the turn's end or after the user took the camera.
+ */
+export interface OrbitCue {
+  readonly atS: number;
+  readonly run: () => void;
+}
+
 /** Where the camera is aimed, in scene coordinates, and from how far. */
 export interface CameraView {
   readonly target: ScenePoint;
@@ -531,8 +543,14 @@ export class BuildingView {
         start: CameraAngles;
         durationMs: number;
         startedAtMs: number | undefined;
+        cue: OrbitCue | undefined;
       }
     | undefined;
+  /**
+   * The last orbit's start, cue and end on the frames' clock, for the perf
+   * log's `orbit` section; undefined while no orbit started.
+   */
+  private orbitMarks: OrbitMarks | undefined;
   /**
    * The link asked for an orbit that has not started yet
    * ({@link markOrbitWaiting}); a drag clears it, and so does the start.
@@ -2407,6 +2425,9 @@ export class BuildingView {
           pixelRatio: this.renderer.getPixelRatio(),
           changes: [...this.groundChanges],
         }),
+        ...(this.orbitMarks === undefined
+          ? {}
+          : { orbit: orbitPerfSection(this.orbitMarks) }),
         ...(this.forests === undefined
           ? {}
           : {
@@ -2846,7 +2867,7 @@ export class BuildingView {
    * Starts only from the wait {@link markOrbitWaiting} set, once: after a
    * drag cancelled the wait (`stopped`) it does nothing.
    */
-  startOrbit(seconds: number): void {
+  startOrbit(seconds: number, cue?: OrbitCue): void {
     if (!this.orbitQueued) return;
     this.orbitQueued = false;
     const startOffset = this.camera.position.clone().sub(this.controls.target);
@@ -2855,7 +2876,9 @@ export class BuildingView {
       start: cameraAnglesOf(startOffset),
       durationMs: seconds * 1000,
       startedAtMs: undefined,
+      cue,
     };
+    this.orbitMarks = { seconds };
     this.container.dataset["orbit"] = "running";
     this.requestFrame();
   }
@@ -2865,6 +2888,13 @@ export class BuildingView {
     if (this.orbit === undefined) return;
     this.orbit = undefined;
     this.container.dataset["orbit"] = "stopped";
+    this.markOrbit({ endedAtMs: performance.now(), end: "stopped" });
+  }
+
+  /** Adds to the running orbit's marks (`startOrbit` set them). */
+  private markOrbit(patch: Omit<OrbitMarks, "seconds">): void {
+    if (this.orbitMarks === undefined) return;
+    this.orbitMarks = { ...this.orbitMarks, ...patch };
   }
 
   /**
@@ -2889,14 +2919,26 @@ export class BuildingView {
   private advanceOrbit(atMs: number): boolean {
     const orbit = this.orbit;
     if (orbit === undefined) return false;
-    orbit.startedAtMs ??= atMs;
+    if (orbit.startedAtMs === undefined) {
+      orbit.startedAtMs = atMs;
+      this.markOrbit({ startedAtMs: atMs });
+    }
     const elapsedMs = atMs - orbit.startedAtMs;
     const target = this.controls.target;
     if (elapsedMs >= orbit.durationMs) {
       this.camera.position.copy(target).add(orbit.startOffset);
       this.orbit = undefined;
       this.container.dataset["orbit"] = "done";
+      this.markOrbit({ endedAtMs: atMs, end: "done" });
       return false;
+    }
+    // The cue runs inside this frame, before its render: a ground switch
+    // then compiles in the frame the orbit times.
+    const cue = orbit.cue;
+    if (cue !== undefined && elapsedMs >= cue.atS * 1000) {
+      orbit.cue = undefined;
+      this.markOrbit({ cueAtMs: atMs });
+      cue.run();
     }
     const offset = cameraOffsetFor(
       orbit.start.yawDeg + orbitYawDeg(elapsedMs, orbit.durationMs),

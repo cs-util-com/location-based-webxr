@@ -10,18 +10,21 @@ lands.
 
 ## Public API
 
-- `startOrbitAfterBoot({ boot, forests, progress, view, seconds })`
+- `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);
   - once `boot` has resolved AND `cityDrawn()` has been called, in either
     order, reads `progress()` and queues `view.startOrbit(seconds)` on
-    `forests` (`whenSettled`), once;
+    `forests` (`whenSettled`), once, with `cue` when given
+    (`startOrbit(seconds, cue)`; `main.ts` passes `groundswitch`'s switch);
   - never starts after a rejected `boot`, and does not rethrow: the boot's
     own `await` reports the failure.
 - `BootOrbit.cityDrawn()`: a full city mesh has landed. Only the first call
   counts; later ones (a click, a scheme switch) change nothing.
 - `BootOrbitOptions`: what it takes; its `view` is any object with
-  `markOrbitWaiting()` and `startOrbit(seconds)` (`BuildingView`).
+  `markOrbitWaiting()` and `startOrbit(seconds, cue?)` (`BuildingView`);
+  `cue` is an `OrbitCue` (`building-view.ts`), run once that many seconds
+  into the turn.
 
 ## Invariants & assumptions
 
@@ -73,9 +76,11 @@ await boot;
   and starts once one is drawn, once; waiting at once and no start before
   the boot lands even with a city drawn (forests off); after both, a wait
   for drawn forests; the progress read when the boot lands and when a late
-  city lands; no start after a rejected boot.
+  city lands; no start after a rejected boot; the link's cue handed to the
+  start.
 - `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
-  and on (`running` only with forest tiles drawn; a drag stops it).
+  and on (`running` only with forest tiles drawn; a drag stops it), and
+  `groundswitch=3` switching the ground while the orbit runs.
 
 No test data required.

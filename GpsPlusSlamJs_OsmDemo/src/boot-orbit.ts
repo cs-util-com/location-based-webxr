@@ -16,12 +16,13 @@
  * @see boot-orbit.ts.md
  */
 
+import type { OrbitCue } from "./building-view.js";
 import type { ForestProgress, ForestSettledQueue } from "./forest-settled.js";
 
 /** The part of `BuildingView` the boot orbit drives. */
 interface OrbitView {
   markOrbitWaiting(): void;
-  startOrbit(seconds: number): void;
+  startOrbit(seconds: number, cue?: OrbitCue): void;
 }
 
 export interface BootOrbitOptions {
@@ -33,6 +34,8 @@ export interface BootOrbitOptions {
   readonly progress: () => ForestProgress;
   readonly view: OrbitView;
   readonly seconds: number;
+  /** Run once that many seconds into the turn (`groundswitch`). */
+  readonly cue?: OrbitCue;
 }
 
 /** What the page tells the waiting orbit. */
@@ -48,7 +51,7 @@ export interface BootOrbit {
  * own handler's to report, so it is not rethrown here.
  */
 export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
-  const { boot, forests, progress, view, seconds } = options;
+  const { boot, forests, progress, view, seconds, cue } = options;
   view.markOrbitWaiting();
   let booted = false;
   let drawn = false;
@@ -56,7 +59,10 @@ export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
   const queueOnce = () => {
     if (!booted || !drawn || queued) return;
     queued = true;
-    forests.whenSettled(progress(), () => view.startOrbit(seconds));
+    forests.whenSettled(progress(), () => {
+      if (cue === undefined) view.startOrbit(seconds);
+      else view.startOrbit(seconds, cue);
+    });
   };
   void boot.then(
     () => {

@@ -1,12 +1,13 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * twelve OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
+ * thirteen OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
  * `forestdensity`, `forestnear`), the ground's (`ground`, `paintoct`,
  * `paintamp`, `paintscale`, `paintsun`, `pr`) and the hands-off orbit's
- * length (`orbit`). The camera's heading and tilt stay out: with the place
+ * length (`orbit`) and ground switch (`groundswitch`). The camera's heading and tilt stay out: with the place
  * dropped they say little, but a view is not a knob. The ground in use is its own
- * section ({@link groundPerfSection}).
+ * section ({@link groundPerfSection}), and so is the orbit's window
+ * ({@link orbitPerfSection}).
  *
  * PRIVATE BY CONSTRUCTION. Nothing here sees a location, a camera position,
  * a tile or a cell: `pickQueryKnobs` drops every other query key.
@@ -29,7 +30,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, ground, paintoct, paintamp, paintscale, paintsun, pr and orbit knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit and groundswitch knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -93,6 +94,7 @@ const QUERY_KNOBS = [
   "paintsun",
   "pr",
   "orbit",
+  "groundswitch",
 ] as const;
 
 export type QueryKnobs = Readonly<
@@ -109,6 +111,61 @@ export function pickQueryKnobs(search: string): QueryKnobs {
   return Object.fromEntries(
     QUERY_KNOBS.map((key) => [key, params.get(key)]),
   ) as Record<(typeof QUERY_KNOBS)[number], string | null>;
+}
+
+/**
+ * The hands-off orbit's marks, on the frames' clock (`performance.now()`,
+ * as the intervals and bursts): a shared log spans the session, so these
+ * say which intervals the turn drew.
+ */
+export interface OrbitMarks {
+  /** The turn's length the link asked for (`orbit`). */
+  readonly seconds: number;
+  /** Its first frame's time; absent while it has drawn none. */
+  readonly startedAtMs?: number;
+  /** When its cue (`groundswitch`) ran; absent when it has not. */
+  readonly cueAtMs?: number;
+  /** Its last frame's time (`done`) or when the user took the camera. */
+  readonly endedAtMs?: number;
+  readonly end?: "done" | "stopped";
+}
+
+/** A time on the report's 0.1 ms grid. */
+function tenthMs(ms: number): number {
+  return Math.round(ms * 10) / 10;
+}
+
+/**
+ * The report's `orbit` section: the turn's start and end and its cue's time,
+ * so a reader takes exactly the turn's intervals and finds the switch frame.
+ */
+export function orbitPerfSection(marks: OrbitMarks): PerfSection {
+  const json: Record<string, number | string> = { seconds: marks.seconds };
+  if (marks.startedAtMs !== undefined) {
+    json["startedAtMs"] = tenthMs(marks.startedAtMs);
+  }
+  if (marks.cueAtMs !== undefined) json["cueAtMs"] = tenthMs(marks.cueAtMs);
+  if (marks.endedAtMs !== undefined) {
+    json["endedAtMs"] = tenthMs(marks.endedAtMs);
+  }
+  if (marks.end !== undefined) json["end"] = marks.end;
+  const head = `orbit ${marks.seconds} s`;
+  const turn =
+    marks.startedAtMs === undefined
+      ? `${head} · not started`
+      : `${head} · started at ${tenthMs(marks.startedAtMs)} ms · ` +
+        (marks.end === undefined || marks.endedAtMs === undefined
+          ? "still running"
+          : `${marks.end} at ${tenthMs(marks.endedAtMs)} ms`);
+  return {
+    lines: [
+      turn,
+      ...(marks.cueAtMs === undefined
+        ? []
+        : [`cue (groundswitch) at ${tenthMs(marks.cueAtMs)} ms`]),
+    ],
+    json,
+  };
 }
 
 /** The ground a report was taken with. */

@@ -11,6 +11,7 @@ import {
   GROUND_CHANGES_KEPT,
   groundPerfSection,
   noteGroundChange,
+  orbitPerfSection,
   OSMDEMO_FORMAT,
   pickQueryKnobs,
   readPerfReportJson as reportJson,
@@ -270,12 +271,14 @@ describe("pickQueryKnobs", () => {
   // purpose too (five to eleven): a painted-ground file must say which mode,
   // noise and pixel ratio cap it measured. `orbit` joined as the twelfth: a
   // hands-off sample must say how long its orbit ran, and it holds no place.
-  it("keeps only the twelve woods, forest, ground and orbit knobs", () => {
+  // `groundswitch` the thirteenth: a sample that switches the ground mid
+  // orbit must say so, or its slow frame reads as the ground it began with.
+  it("keeps only the thirteen woods, forest, ground and orbit knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
-          "&cyaw=90&cpitch=30&orbit=45",
+          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20",
       ),
     ).toEqual({
       woodsauto: null,
@@ -290,7 +293,51 @@ describe("pickQueryKnobs", () => {
       paintsun: null,
       pr: "1",
       orbit: "45",
+      groundswitch: "20",
     });
+  });
+});
+
+describe("orbitPerfSection", () => {
+  // WHY: a shared log holds the whole session; the orbit's start and end on
+  // the frames' clock are how a reader takes exactly the turn's intervals,
+  // and the cue's time (`groundswitch`) is how they find the switch frame.
+  it("names the turn's window and the cue on the frames' clock", () => {
+    const section = orbitPerfSection({
+      seconds: 10,
+      startedAtMs: 1234.56,
+      cueAtMs: 4234.56,
+      endedAtMs: 11234.56,
+      end: "done",
+    });
+    expect(section.lines).toEqual([
+      "orbit 10 s · started at 1234.6 ms · done at 11234.6 ms",
+      "cue (groundswitch) at 4234.6 ms",
+    ]);
+    expect(section.json).toEqual({
+      seconds: 10,
+      startedAtMs: 1234.6,
+      cueAtMs: 4234.6,
+      endedAtMs: 11234.6,
+      end: "done",
+    });
+  });
+
+  it("says when the turn never started or still runs", () => {
+    expect(orbitPerfSection({ seconds: 5 }).lines).toEqual([
+      "orbit 5 s · not started",
+    ]);
+    expect(orbitPerfSection({ seconds: 5, startedAtMs: 10 }).lines).toEqual([
+      "orbit 5 s · started at 10 ms · still running",
+    ]);
+    expect(
+      orbitPerfSection({
+        seconds: 5,
+        startedAtMs: 10,
+        endedAtMs: 900,
+        end: "stopped",
+      }).lines,
+    ).toEqual(["orbit 5 s · started at 10 ms · stopped at 900 ms"]);
   });
 });
 

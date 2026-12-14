@@ -32,6 +32,7 @@ type Fake = {
   requestFrame: () => void;
   orbit: unknown;
   orbitQueued: boolean;
+  orbitMarks: unknown;
 };
 
 const proto = BuildingView.prototype as unknown as Record<
@@ -55,6 +56,7 @@ function fakeView(target = new THREE.Vector3(0, 0, 0)): Fake {
     requestFrame: vi.fn(),
     orbit: undefined,
     orbitQueued: false,
+    orbitMarks: undefined,
   };
   return Object.setPrototypeOf(fake, BuildingView.prototype) as Fake;
 }
@@ -224,6 +226,78 @@ describe("the orbit's wait", () => {
     expect(fake.container.dataset["orbit"]).toBe("waiting");
     call(fake, "startOrbit", 5);
     expect(fake.container.dataset["orbit"]).toBe("running");
+  });
+});
+
+describe("the orbit's cue and its marks for the perf log", () => {
+  // WHY: `groundswitch` must switch the ground among the orbit's timed
+  // frames, so the first switch's frame (a shader compile) is measured
+  // hands off; a cue that ran twice, late, or after the user took the
+  // camera would time another frame or none.
+  it("runs its cue once, the given seconds into the turn, on the frames' clock", () => {
+    const fake = fakeView();
+    const run = vi.fn();
+    call(fake, "markOrbitWaiting");
+    call(fake, "startOrbit", 10, { atS: 3, run });
+    call(fake, "advanceOrbit", 1_000);
+    call(fake, "advanceOrbit", 3_999);
+    expect(run).not.toHaveBeenCalled();
+    call(fake, "advanceOrbit", 4_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    call(fake, "advanceOrbit", 5_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fake.orbitMarks).toEqual({
+      seconds: 10,
+      startedAtMs: 1_000,
+      cueAtMs: 4_000,
+    });
+  });
+
+  it("never runs the cue past the turn's end or after the user took the camera", () => {
+    const late = fakeView();
+    const lateRun = vi.fn();
+    call(late, "markOrbitWaiting");
+    call(late, "startOrbit", 5, { atS: 5, run: lateRun });
+    call(late, "advanceOrbit", 0);
+    call(late, "advanceOrbit", 5_000);
+    expect(late.container.dataset["orbit"]).toBe("done");
+    expect(lateRun).not.toHaveBeenCalled();
+
+    const taken = fakeView();
+    const takenRun = vi.fn();
+    call(taken, "markOrbitWaiting");
+    call(taken, "startOrbit", 30, { atS: 3, run: takenRun });
+    call(taken, "advanceOrbit", 0);
+    call(taken, "userTookCamera");
+    call(taken, "advanceOrbit", 4_000);
+    expect(takenRun).not.toHaveBeenCalled();
+  });
+
+  // WHY: a reader of a shared log takes the turn's window from these; the
+  // first frame starts the clock, so its time is the start, and the end is
+  // the last frame's time or the moment the user took the camera.
+  it("marks the turn's start and end, done or stopped", () => {
+    const done = orbiting(5);
+    call(done, "advanceOrbit", 1_000);
+    call(done, "advanceOrbit", 6_000);
+    expect(done.orbitMarks).toEqual({
+      seconds: 5,
+      startedAtMs: 1_000,
+      endedAtMs: 6_000,
+      end: "done",
+    });
+
+    const stopped = orbiting(30);
+    call(stopped, "advanceOrbit", 1_000);
+    const now = vi.spyOn(performance, "now").mockReturnValue(2_500);
+    call(stopped, "userTookCamera");
+    now.mockRestore();
+    expect(stopped.orbitMarks).toEqual({
+      seconds: 30,
+      startedAtMs: 1_000,
+      endedAtMs: 2_500,
+      end: "stopped",
+    });
   });
 });
 

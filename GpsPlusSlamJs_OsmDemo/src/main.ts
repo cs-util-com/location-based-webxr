@@ -45,6 +45,7 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   orbitSecondsAtBoot,
+  groundSwitchSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
   staticTilesEnabled,
@@ -1886,6 +1887,10 @@ async function main(): Promise<void> {
     buildingView.setViewAngles(startAngles);
   }
   const orbitSeconds = orbitSecondsAtBoot(window.location.search);
+  // `groundswitch`: the orbit switches the ground to the painted mode that
+  // far into its turn, through the picker's own path (so the perf log lists
+  // it as a switch), and its first frame is timed among the turn's.
+  const groundSwitchS = groundSwitchSecondsAtBoot(window.location.search);
 
   orderAgentToCell = (cell) => {
     // THE CELL CENTRE, NOT THE RAYCAST POINT (DEC-R13-6). The cell is what the
@@ -3978,6 +3983,15 @@ async function main(): Promise<void> {
       }),
       view: buildingView,
       seconds: orbitSeconds,
+      ...(groundSwitchS === undefined
+        ? {}
+        : {
+            cue: {
+              atS: groundSwitchS,
+              run: () =>
+                store.dispatch(actions.groundModeChanged("cpu-painted")),
+            },
+          }),
     });
   }
   await boot;

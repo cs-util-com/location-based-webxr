@@ -17,6 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { startOrbitAfterBoot } from "./boot-orbit.js";
+import type { OrbitCue } from "./building-view.js";
 import {
   createForestSettledQueue,
   type ForestProgress,
@@ -32,7 +33,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function setup(progress: ForestProgress) {
+function setup(progress: ForestProgress, cue?: OrbitCue) {
   const boot = deferred();
   const forests = createForestSettledQueue();
   const view = { markOrbitWaiting: vi.fn(), startOrbit: vi.fn() };
@@ -43,6 +44,7 @@ function setup(progress: ForestProgress) {
     progress: () => now,
     view,
     seconds: 60,
+    ...(cue === undefined ? {} : { cue }),
   });
   return {
     boot,
@@ -123,5 +125,16 @@ describe("startOrbitAfterBoot", () => {
     await flush();
     t.orbit.cityDrawn();
     expect(t.view.startOrbit).not.toHaveBeenCalled();
+  });
+  // WHY: `groundswitch` reaches the view only through the orbit's start, so
+  // the switch is timed by the turn's own clock; a cue dropped here would
+  // leave a phone check with no switch frame to read.
+  it("hands the link's cue to the orbit's start", async () => {
+    const cue: OrbitCue = { atS: 20, run: () => undefined };
+    const t = setup(OFF, cue);
+    t.orbit.cityDrawn();
+    t.boot.resolve();
+    await flush();
+    expect(t.view.startOrbit).toHaveBeenCalledWith(60, cue);
   });
 });

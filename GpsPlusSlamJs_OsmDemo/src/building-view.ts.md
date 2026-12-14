@@ -14,7 +14,7 @@ map scored.
   `setGroundDebug(enabled)`, `clearScene()`, `resize()`, `dispose()`,
   `followRoute(path)`, `clearRoute()`, `agentAt()`, `cameraView()`,
   `lookAtFrom(target, distanceM)`, `setViewAngles(angles)`,
-  `markOrbitWaiting()`, `startOrbit(seconds)`,
+  `markOrbitWaiting()`, `startOrbit(seconds, cue?)`,
   `attachContentTo(root, frame)`, `localRoot`.
   - **`attachContentTo` / `localRoot` are the AR seam** (plan milestone 0). The
     map-derived content — the layer group, the cell mesh and its outlines —
@@ -828,13 +828,13 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the twelve query
+  (`inventedTrees`), the device (canvas, WebGL context), the thirteen query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
   displacement and appearance, the paint uniforms' values, the pixel
   ratio and each ground switch since boot with its time, from
   `noteGroundSwitch()`, which `main.ts` calls once per picker change (not at
   boot, and not from the two setters, so a switch of both axes is one entry), so the session's
-  timeline stays attributable to the ground each frame ran) and the `forests` section (`forest-perf.ts`), and hands it off
+  timeline stays attributable to the ground each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,
@@ -860,6 +860,12 @@ field ask that raised the default was literally about zooming further out.
   is, and so do `lookAtFrom` (a map zoom) and `recentre`: each hands the
   camera to the view the user asked for. It starts only from the wait
   `markOrbitWaiting()` set, once; any other call does nothing.
+- `startOrbit(seconds, cue)` also runs `cue.run()` once, in the first frame
+  `cue.atS` seconds into the turn, before that frame's render; never past
+  the turn's end or after the orbit stopped. `main.ts` passes
+  `groundswitch`'s switch to `cpu-painted` (a picker change through the
+  store, so the perf log lists it), so the first switch's frame, the
+  painted program's compile, is timed among the orbit's frames.
 - **The start condition** (`main.ts`, `orbit=<seconds>`, through
   `boot-orbit.ts` and `forest-settled.ts`): once the boot has landed, a
   full city mesh is drawn (a boot whose first build failed resolves without
@@ -885,7 +891,8 @@ field ask that raised the default was literally about zooming further out.
   a stand-in camera and controls) and `playwright-tests/scene-3d.spec.js`
   ("orbit=5 with a pinned heading and tilt fills the perf log's intervals
   hands off", which also checks the orbit waits for the city build with the
-  forests off; "orbit waits for the city and drawn forests, and a drag
+  forests off; "groundswitch=3 switches the ground to painted while the
+  orbit runs, and the log marks it"; "orbit waits for the city and drawn forests, and a drag
   stops it", with the forests on).
 
 ### Measuring the woods on a phone

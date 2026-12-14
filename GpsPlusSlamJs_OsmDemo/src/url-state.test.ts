@@ -37,6 +37,7 @@ import {
   forestsAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
+  groundSwitchSecondsAtBoot,
   MAX_DISTANCE_M,
   orbitSecondsAtBoot,
   parseCameraAngles,
@@ -807,9 +808,30 @@ describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
   });
 });
 
+describe("the ground switch boot key (read-only, groundswitch=<seconds>)", () => {
+  // WHY: a phone check times the first switch to the painted ground without
+  // a touch (a touch stops the orbit), so the link names when; a junk value
+  // must not switch at some other time and label the wrong frame.
+  it("accepts 0 to 600 seconds into the orbit", () => {
+    expect(groundSwitchSecondsAtBoot("?groundswitch=0")).toBe(0);
+    expect(groundSwitchSecondsAtBoot("?groundswitch=3")).toBe(3);
+    expect(groundSwitchSecondsAtBoot("?groundswitch=12.5")).toBe(12.5);
+    expect(groundSwitchSecondsAtBoot("?groundswitch=600")).toBe(600);
+  });
+
+  it("ignores anything else", () => {
+    for (const value of ["", " ", "-1", "601", "NaN", "Infinity", "on"]) {
+      expect(
+        groundSwitchSecondsAtBoot(`?groundswitch=${value}`),
+      ).toBeUndefined();
+    }
+    expect(groundSwitchSecondsAtBoot("?orbit=60")).toBeUndefined();
+  });
+});
+
 // The view keys are never written: a link that pins them keeps them through
 // any walk, drag, light or scheme change, so a reload measures the same view.
-describe("every writer keeps cyaw, cpitch and orbit", () => {
+describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
   it("over arbitrary queries and values, in any order of writes", () => {
     const owned = new Set([
       "lat",
@@ -821,7 +843,7 @@ describe("every writer keeps cyaw, cpitch and orbit", () => {
       "light",
       "scheme",
     ]);
-    const viewKeys = ["cyaw", "cpitch", "orbit"] as const;
+    const viewKeys = ["cyaw", "cpitch", "orbit", "groundswitch"] as const;
     fc.assert(
       fc.property(
         fc.dictionary(
@@ -835,7 +857,7 @@ describe("every writer keeps cyaw, cpitch and orbit", () => {
           fc.string(),
           { maxKeys: 5 },
         ),
-        fc.tuple(fc.string(), fc.string(), fc.string()),
+        fc.tuple(fc.string(), fc.string(), fc.string(), fc.string()),
         fc.double({ min: -80, max: 80, noNaN: true }),
         fc.double({ min: -179, max: 179, noNaN: true }),
         fc.shuffledSubarray([0, 1, 2, 3], { minLength: 1 }),
