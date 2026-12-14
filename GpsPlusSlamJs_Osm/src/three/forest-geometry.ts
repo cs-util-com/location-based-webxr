@@ -208,15 +208,25 @@ interface DecodedTree {
 
 const groundView = new DataView(new ArrayBuffer(4));
 
-function decodeTree(words: Uint32Array, i: number): DecodedTree {
+/** The foot's packed east, north and ground, the one reader of words 0 and 1. */
+const packedFoot = { x: 0, y: 0, ground: 0 };
+function readFoot(words: Uint32Array, i: number): typeof packedFoot {
   const w0 = words[i * 4] ?? 0;
+  groundView.setUint32(0, words[i * 4 + 1] ?? 0, true);
+  packedFoot.x = Math.fround(((w0 << 16) >> 16) / 100);
+  packedFoot.y = Math.fround((w0 >> 16) / 100);
+  packedFoot.ground = groundView.getFloat32(0, true);
+  return packedFoot;
+}
+
+function decodeTree(words: Uint32Array, i: number): DecodedTree {
   const w2 = words[i * 4 + 2] ?? 0;
   const w3 = words[i * 4 + 3] ?? 0;
-  groundView.setUint32(0, words[i * 4 + 1] ?? 0, true);
+  const { x, y, ground } = readFoot(words, i);
   return {
-    x: Math.fround(((w0 << 16) >> 16) / 100),
-    y: Math.fround((w0 >> 16) / 100),
-    ground: groundView.getFloat32(0, true),
+    x,
+    y,
+    ground,
     height: (w2 & 0xff) / 10,
     width: ((w2 >>> 8) & 0xff) / 20,
     needle: ((w2 >>> 16) & 1) === 1,
@@ -245,13 +255,12 @@ function treeInFrameInto(
   uniform: THREE.Vector4,
   out: THREE.Vector3,
 ): THREE.Vector3 {
-  const w0 = words[index * 4] ?? 0;
-  groundView.setUint32(0, words[index * 4 + 1] ?? 0, true);
+  const t = readFoot(words, index);
   const f = Math.fround;
   return out.set(
-    f(f(f(((w0 << 16) >> 16) / 100) * f(uniform.w)) + f(uniform.x)),
-    f(groundView.getFloat32(0, true) + f(uniform.y)),
-    f(-f((w0 >> 16) / 100) + f(uniform.z)),
+    f(f(t.x * f(uniform.w)) + f(uniform.x)),
+    f(t.ground + f(uniform.y)),
+    f(-t.y + f(uniform.z)),
   );
 }
 
