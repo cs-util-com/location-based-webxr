@@ -24,6 +24,10 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
     `defaultRoad`, `markings` (zebra paint, raw like the roads).
   - `barriers` (per `BarrierKind`), `barrierMaterials`.
   - `trees` (per `TreeKey`), `landUse` (per `GroundClass`).
+  - `fieldTones` (exactly `FIELD_TONE_COUNT`, 10), `meadowTones` (exactly
+    `MEADOW_TONE_COUNT`, 4), `fieldBoundary`: the ground tint's parcel and
+    meadow tones and their boundary colour. The default derives them from
+    its farmland and meadow (`field-parcels.ts.md`).
   - `forestBroadleafTones`, `forestNeedleTones` - the forest tile crowns'
     tones (`three/forest-renderer.ts` picks one per tree by its colour seed),
     1..`FOREST_MAX_TONES` each; the default is the forest look's six
@@ -38,7 +42,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
 - `validateCityColourScheme(unknown) -> CityColourScheme` - throws
   `RangeError` naming the first problem: not an object, a flag not boolean,
   a colour that is not an integer in 0..0xffffff, an empty tone list, a
-  forest tone list over `FOREST_MAX_TONES`, a map
+  forest tone list over `FOREST_MAX_TONES`, a field or meadow tone list not
+  of its exact count, a map
   that is not a `Map`, a map missing one of the default's keys, or holding a
   key the default does not have, a `towerFromM` that is not a number above
   0 (infinite is allowed), a `wallJitterL` outside 0..`MAX_WALL_JITTER_L`
@@ -91,7 +96,8 @@ const city = buildCity(features, ground, {
 - `colour-scheme.test.ts` - validation cases (the wall rules' fields too,
   and a scheme using them that passes), the buildCity boundary, the
   linear-versus-raw rule for a scheme's colours, trees from a scheme, the
-  default forest tones and their cap, the colour tag rule for
+  default forest tones and their cap, the parcel tones' counts and their
+  derivation from the default's farmland and meadow, the colour tag rule for
   buildings and barriers, `roadsBySurface` at the Heidelberg fixture.
 - `colour-scheme.property.test.ts` - any well-shaped scheme validates (with
   forest lists of 1-16 tones,

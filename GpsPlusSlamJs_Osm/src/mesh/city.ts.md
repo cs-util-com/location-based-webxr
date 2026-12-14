@@ -187,7 +187,9 @@ use.
   without a scheme, so this is what holds them unchanged.
 - `CityOptions.groundTint?: boolean` (default false): `City.groundTint` is
   the land use painted over `window` (`ground-tint.ts`) in the scheme's
-  `landUse` colours over its `ground`. Absent unless asked, so the Globe and
+  `landUse` colours over its `ground`, its farmland by parcel in its
+  `fieldTones` and `fieldBoundary`, its meadows in its `meadowTones`
+  (`tintLook` passes the same five fields for each look). Absent unless asked, so the Globe and
   the Tour Editor (no tint, owner) build no raster. Tested in
   `ground-tint.test.ts` ("buildCity's ground tint").
 - `CityOptions.inventedRoofs?: boolean` (default true, the owner's default

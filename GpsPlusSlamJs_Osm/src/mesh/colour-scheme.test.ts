@@ -13,6 +13,13 @@ import {
 } from "./colour-scheme.js";
 import { enuFrameAt } from "./enu.js";
 import { roadColour } from "./feature-colours.js";
+import {
+  deriveFieldBoundary,
+  deriveFieldTones,
+  deriveMeadowTones,
+  FIELD_TONE_COUNT,
+  MEADOW_TONE_COUNT,
+} from "./field-parcels.js";
 import { srgbToLinear } from "./srgb.js";
 
 /** Every key of a map set to one colour. */
@@ -81,6 +88,21 @@ describe("DEFAULT_CITY_COLOUR_SCHEME", () => {
     ]);
     expect(FOREST_MAX_TONES).toBe(16);
   });
+
+  // WHY: the default parcels must read as today's farmland and meadow, only
+  // lighter and darker, so a site with fields keeps its colours with the
+  // parcels on; a tone off the farmland's hue would be a look change.
+  it("derives its parcel tones and boundary from its farmland and meadow", () => {
+    const d = DEFAULT_CITY_COLOUR_SCHEME;
+    const farmland = d.landUse.get("farmland") ?? 0;
+    expect(d.fieldTones).toEqual(deriveFieldTones(farmland));
+    expect(d.meadowTones).toEqual(
+      deriveMeadowTones(d.landUse.get("meadow") ?? 0),
+    );
+    expect(d.fieldBoundary).toBe(deriveFieldBoundary(farmland));
+    expect(d.fieldTones).toHaveLength(FIELD_TONE_COUNT);
+    expect(d.meadowTones).toHaveLength(MEADOW_TONE_COUNT);
+  });
 });
 
 describe("validateCityColourScheme", () => {
@@ -115,6 +137,22 @@ describe("validateCityColourScheme", () => {
       { ...d, forestNeedleTones: Array<number>(FOREST_MAX_TONES + 1).fill(0) },
     ],
     ["a bad forest tone", { ...d, forestNeedleTones: [0x24452a, -1] }],
+    // The tint's tone lists are fixed: every look shares one raster whose
+    // parcel bytes index exactly that many palette entries.
+    [
+      "a field tone list one short",
+      { ...d, fieldTones: d.fieldTones.slice(1) },
+    ],
+    [
+      "a field tone list one long",
+      { ...d, fieldTones: [...d.fieldTones, 0x123456] },
+    ],
+    [
+      "a meadow tone list one short",
+      { ...d, meadowTones: d.meadowTones.slice(1) },
+    ],
+    ["a bad meadow tone", { ...d, meadowTones: [0, 0, 0, 0x1000000] }],
+    ["a field boundary out of range", { ...d, fieldBoundary: -1 }],
     ["a tower height of NaN", { ...d, towerFromM: Number.NaN }],
     ["a tower height of 0", { ...d, towerFromM: 0 }],
     ["a negative tower height", { ...d, towerFromM: -5 }],

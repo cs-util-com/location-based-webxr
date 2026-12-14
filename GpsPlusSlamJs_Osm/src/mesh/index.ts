@@ -292,7 +292,15 @@ export {
   groundClassOf,
   DEFAULT_LAND_USE_RGB,
   GROUND_CLASS_NAMES,
+  GROUND_TINT_PALETTE_LENGTH,
 } from "./ground-tint.js";
+export {
+  deriveFieldBoundary,
+  deriveFieldTones,
+  deriveMeadowTones,
+  FIELD_TONE_COUNT,
+  MEADOW_TONE_COUNT,
+} from "./field-parcels.js";
 export type { City, CityGround, CityOptions, CityRoadOptions } from "./city.js";
 export { buildCity, cityGround } from "./city.js";
 export { shellRandFor } from "./shell-rand.js";

@@ -3,12 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
+import { meadowTone, parcelAt, parcelLayout } from "./field-parcels.js";
 import {
   buildGroundTint,
+  DEFAULT_FIELD_BOUNDARY_RGB,
+  DEFAULT_FIELD_TONES_RGB,
   DEFAULT_GROUND_RGB,
   DEFAULT_LAND_USE_RGB,
+  DEFAULT_MEADOW_TONES_RGB,
   GROUND_CLASS_NAMES,
   GROUND_CLASS_TIERS,
+  GROUND_TINT_PALETTE_LENGTH,
   type GroundClass,
 } from "./ground-tint.js";
 
@@ -29,14 +34,20 @@ const options = {
   texelM: 2,
   ground: DEFAULT_GROUND_RGB,
   landUse: DEFAULT_LAND_USE_RGB,
+  fieldTones: DEFAULT_FIELD_TONES_RGB,
+  meadowTones: DEFAULT_MEADOW_TONES_RGB,
+  fieldBoundary: DEFAULT_FIELD_BOUNDARY_RGB,
 };
 const tagsOf: Partial<Record<GroundClass, Record<string, string>>> = {
+  farmland: { landuse: "farmland" },
+  meadow: { landuse: "meadow" },
   residential: { landuse: "residential" },
   park: { leisure: "park" },
   water: { natural: "water" },
   pitch: { leisure: "pitch" },
 };
-const CLASSES = Object.keys(tagsOf) as GroundClass[];
+/** The classes the class-fill oracle draws: no parcels among them. */
+const CLASSES: GroundClass[] = ["residential", "park", "water", "pitch"];
 
 /** A random simple-or-not polygon: a star around a centre, vertices in metres. */
 const polygon = fc
@@ -189,5 +200,240 @@ describe("buildGroundTint, properties", () => {
       ),
       { numRuns: 40 },
     );
+  });
+});
+
+/** A random rotated rectangle of farmland, meadow or a plain class. */
+const field = fc
+  .record({
+    cx: fc.double({ min: -50, max: 50, noNaN: true }),
+    cy: fc.double({ min: -50, max: 50, noNaN: true }),
+    w: fc.double({ min: 10, max: 400, noNaN: true }),
+    h: fc.double({ min: 10, max: 300, noNaN: true }),
+    angle: fc.double({ min: 0, max: Math.PI, noNaN: true }),
+    cls: fc.constantFrom<GroundClass>("farmland", "farmland", "meadow", "park"),
+  })
+  .map(({ cx, cy, w, h, angle, cls }) => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    return {
+      cls,
+      ring: [
+        [-w / 2, -h / 2],
+        [w / 2, -h / 2],
+        [w / 2, h / 2],
+        [-w / 2, h / 2],
+      ].map(([u = 0, v = 0]) => ({
+        x: cx + u * c - v * s,
+        y: cy + u * s + v * c,
+      })),
+    };
+  });
+
+/** Whether (x, y) is in the band of half width w around segment a-b. */
+function inBand(a: EnuPoint, b: EnuPoint, w: number, x: number, y: number) {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(length > 0)) return false;
+  const dx = (b.x - a.x) / length;
+  const dy = (b.y - a.y) / length;
+  const t = (x - a.x) * dx + (y - a.y) * dy;
+  const s = (y - a.y) * dx - (x - a.x) * dy;
+  return t >= -w && t < length + w && s >= -w && s < w;
+}
+
+const FIELD_TONES = GROUND_CLASS_NAMES.length + 1;
+const FIELD_EDGE = FIELD_TONES + 14;
+const MEADOW_EDGE = FIELD_TONES + 15;
+
+/** One generated field as the oracle sees it, in paint order. */
+interface OracleField {
+  cls: GroundClass;
+  ring: EnuPoint[];
+  layout: ReturnType<typeof parcelLayout>;
+  meadow: number;
+}
+
+/** Whether (x, y) is in the outline band of any edge of `ring`. */
+function onOutline(
+  ring: readonly EnuPoint[],
+  hw: number,
+  x: number,
+  y: number,
+) {
+  const n = ring.length;
+  for (let k = 0; k < n; k++) {
+    if (inBand(ring[k] as EnuPoint, ring[(k + 1) % n] as EnuPoint, hw, x, y)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** What one field paints at (x, y): its fill inside, then its outline. */
+function paintOf(
+  o: OracleField,
+  hw: number,
+  x: number,
+  y: number,
+  under: number,
+) {
+  let want = under;
+  if (inside(o.ring, x, y)) {
+    if (o.cls === "meadow") want = o.meadow;
+    else if (o.cls === "farmland" && o.layout !== undefined) {
+      const hit = parcelAt(o.layout, x, y, hw);
+      want = hit.onEdge ? FIELD_EDGE : FIELD_TONES + hit.tone;
+    } else want = GROUND_CLASS_NAMES.indexOf(o.cls) + 1;
+  }
+  if (
+    (o.cls === "farmland" || o.cls === "meadow") &&
+    onOutline(o.ring, hw, x, y)
+  ) {
+    want = o.cls === "farmland" ? FIELD_EDGE : MEADOW_EDGE;
+  }
+  return want;
+}
+
+describe("buildGroundTint with parcels, properties", () => {
+  // Why this test matters: the parcels are painted by span (u and v stepped
+  // along a row) inside the scanline fill, and outlined by a separate band
+  // fill, each in paint order. An independent evaluation at every texel
+  // centre (point in ring, the parcel cut looked up afresh, the band tested
+  // directly, entries in the same priority order) must agree everywhere,
+  // for fields at any angle and size, overlapping or not.
+  it("matches an independent evaluation of the parcel rule at every texel centre", () => {
+    fc.assert(
+      fc.property(fc.array(field, { minLength: 1, maxLength: 4 }), (polys) => {
+        const features = polys.map((p, i) => toFeature(i + 1, p));
+        const tint = buildGroundTint(features, options);
+        const hw = tint.texelM / 2;
+        const rings = features.map((f) =>
+          (
+            f as unknown as { geometry: { lat: number; lng: number }[] }
+          ).geometry
+            .slice(0, -1)
+            .map((g) => frame.toEnu(g)),
+        );
+        const wide = [
+          { x: -1e4, y: -1e4 },
+          { x: 1e4, y: 1e4 },
+        ];
+        const order = polys
+          .map((p, i) => ({ i, cls: p.cls, a: area(rings[i] ?? []) }))
+          .sort(
+            (u, v) =>
+              (GROUND_CLASS_TIERS.get(u.cls) ?? 0) -
+                (GROUND_CLASS_TIERS.get(v.cls) ?? 0) ||
+              v.a - u.a ||
+              (`way/${u.i + 1}` < `way/${v.i + 1}` ? -1 : 1),
+          )
+          .map((o) => ({
+            ...o,
+            ring: rings[o.i] ?? [],
+            layout: parcelLayout(`way/${o.i + 1}`, 0, rings[o.i] ?? [], wide),
+            meadow: FIELD_TONES + 10 + meadowTone(`way/${o.i + 1}`, 0),
+          }));
+        let disagreements = 0;
+        for (let r = 0; r < tint.height; r++) {
+          for (let c = 0; c < tint.width; c++) {
+            const x = tint.originX + (c + 0.5) * tint.texelM;
+            const y = tint.originY + (r + 0.5) * tint.texelM;
+            let want = 0;
+            for (const o of order) want = paintOf(o, hw, x, y, want);
+            if (tint.classes[r * tint.width + c] !== want) disagreements++;
+          }
+        }
+        expect(disagreements).toBe(0);
+        expect(tint.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
+      }),
+      { numRuns: 60 },
+    );
+  });
+
+  // Why this test matters: the parcels hang off feature keys and their own
+  // frames, so the order Overpass returns the fields in must not move a
+  // single parcel or boundary.
+  it("is invariant under input permutation", () => {
+    fc.assert(
+      fc.property(
+        fc.array(field, { minLength: 2, maxLength: 4 }),
+        fc.integer({ min: 1, max: 1000 }),
+        (polys, seed) => {
+          const features = polys.map((p, i) => toFeature(i + 1, p));
+          const shuffled = [...features].sort(
+            (a, b) => ((a.id * seed) % 97) - ((b.id * seed) % 97),
+          );
+          expect(buildGroundTint(shuffled, options).classes).toEqual(
+            buildGroundTint(features, options).classes,
+          );
+        },
+      ),
+      { numRuns: 30 },
+    );
+  });
+
+  // Why this test matters: a tour app builds a window per area and frames
+  // differ; a field seen from two windows with frames 5 km apart must show
+  // the same parcels in the overlap, or tiles would seam. The frames differ
+  // in scale by about 8e-4 (one cos(lat) per frame), so a texel within a few
+  // metres of an edge may fall either side and is left out.
+  it("cuts a field the same in overlapping windows with frames 5 km apart", () => {
+    const north = { lat: centre.lat + 5000 * M_LAT, lng: centre.lng };
+    const far = enuFrameAt(north);
+    const big = toFeature(1, {
+      cls: "farmland",
+      ring: [
+        { x: -700, y: -500 },
+        { x: 650, y: -420 },
+        { x: 600, y: 520 },
+        { x: -640, y: 480 },
+      ],
+    });
+    const box = (x0: number, y0: number, x1: number, y1: number) => ({
+      south: centre.lat + y0 * M_LAT,
+      west: centre.lng + x0 * M_LNG,
+      north: centre.lat + y1 * M_LAT,
+      east: centre.lng + x1 * M_LNG,
+    });
+    const a = buildGroundTint([big], {
+      ...options,
+      window: box(-600, -400, 200, 300),
+    });
+    const b = buildGroundTint([big], {
+      ...options,
+      frame: far,
+      window: box(-100, -300, 550, 450),
+    });
+    const ring = (
+      big as unknown as { geometry: { lat: number; lng: number }[] }
+    ).geometry
+      .slice(0, -1)
+      .map((g) => frame.toEnu(g));
+    const layout = parcelLayout("way/1", 0, ring, [
+      { x: -1e4, y: -1e4 },
+      { x: 1e4, y: 1e4 },
+    ]);
+    if (layout === undefined) throw new Error("no layout");
+    let compared = 0;
+    let differ = 0;
+    for (let r = 0; r < a.height; r++) {
+      for (let c = 0; c < a.width; c++) {
+        const p = {
+          x: a.originX + (c + 0.5) * a.texelM,
+          y: a.originY + (r + 0.5) * a.texelM,
+        };
+        if (p.x < -90 || p.x > 190 || p.y < -290 || p.y > 290) continue;
+        if (parcelAt(layout, p.x, p.y, 4).onEdge) continue;
+        const q = far.toEnu(frame.toLatLng(p));
+        const bc = Math.floor((q.x - b.originX) / b.texelM);
+        const br = Math.floor((q.y - b.originY) / b.texelM);
+        compared++;
+        if (a.classes[r * a.width + c] !== b.classes[br * b.width + bc]) {
+          differ++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(5000);
+    expect(differ).toBe(0);
   });
 });

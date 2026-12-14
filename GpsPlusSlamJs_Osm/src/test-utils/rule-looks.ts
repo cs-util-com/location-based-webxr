@@ -71,6 +71,9 @@ export function ruleLook(
     barrierMaterials: remapped(d.barrierMaterials, delta),
     trees: remapped(d.trees, delta),
     landUse: remapped(d.landUse, delta),
+    fieldTones: d.fieldTones.map((rgb) => rgb ^ delta),
+    meadowTones: d.meadowTones.map((rgb) => rgb ^ delta),
+    fieldBoundary: d.fieldBoundary ^ delta,
   };
 }
 

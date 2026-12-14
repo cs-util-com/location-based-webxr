@@ -8,6 +8,7 @@ import {
   type CityColourScheme,
 } from "./colour-scheme.js";
 import { roadColour } from "./feature-colours.js";
+import { FIELD_TONE_COUNT, MEADOW_TONE_COUNT } from "./field-parcels.js";
 
 const rgb = fc.integer({ min: 0, max: 0xffffff });
 
@@ -35,6 +36,15 @@ const scheme: fc.Arbitrary<CityColourScheme> = fc
     towerWalls: fc.array(rgb, { minLength: 1, maxLength: 8 }),
     forestBroadleafTones: fc.array(rgb, { minLength: 1, maxLength: 16 }),
     forestNeedleTones: fc.array(rgb, { minLength: 1, maxLength: 16 }),
+    fieldTones: fc.array(rgb, {
+      minLength: FIELD_TONE_COUNT,
+      maxLength: FIELD_TONE_COUNT,
+    }),
+    meadowTones: fc.array(rgb, {
+      minLength: MEADOW_TONE_COUNT,
+      maxLength: MEADOW_TONE_COUNT,
+    }),
+    fieldBoundary: rgb,
     towerFromM: fc.oneof(
       fc.double({ min: 0.1, max: 1000, noNaN: true }),
       fc.constant(Number.POSITIVE_INFINITY),

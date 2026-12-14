@@ -42,7 +42,11 @@ import {
 } from "./chunk-meshes.js";
 import type { EnuFrame, EnuPoint } from "./enu.js";
 import { buildingColour, roadColour, roofColour } from "./feature-colours.js";
-import { buildGroundTint, type GroundTint } from "./ground-tint.js";
+import {
+  buildGroundTint,
+  type GroundTint,
+  type GroundTintLook,
+} from "./ground-tint.js";
 import { buildPedestrianAreas } from "./pedestrian-areas.js";
 import { buildRoadMarkings } from "./road-markings.js";
 import { roadGroundIndex } from "./road-surface.js";
@@ -482,15 +486,21 @@ function cityGroundTint(
   const groundTint = buildGroundTint(all, {
     frame: ground.frame,
     window: options.window,
-    ground: colours.ground,
-    landUse: colours.landUse,
-    ...(looks === undefined
-      ? {}
-      : {
-          looks: looks.map((l) => ({ ground: l.ground, landUse: l.landUse })),
-        }),
+    ...tintLook(colours),
+    ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });
   return { groundTint };
+}
+
+/** The colours of a scheme the ground tint reads. */
+function tintLook(scheme: CityColourScheme): GroundTintLook {
+  return {
+    ground: scheme.ground,
+    landUse: scheme.landUse,
+    fieldTones: scheme.fieldTones,
+    meadowTones: scheme.meadowTones,
+    fieldBoundary: scheme.fieldBoundary,
+  };
 }
 
 /**
