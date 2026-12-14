@@ -720,7 +720,9 @@ describe("groundPerfSection", () => {
   // pass is a large share of a phone frame, so a log taken with `ao=off` or
   // under GPU displacement (where the pass does not run) must say "ao off",
   // and a cap a link set must say it came from `pr`; each value is swept so
-  // the line follows the input rather than one case.
+  // the line follows the input rather than one case. The device's ratio is
+  // swept too, below and above the cap, so the line cannot mix the ratio
+  // drawn with the cap.
   it("says whether the ao pass ran and where the cap came from", () => {
     for (const ao of ["on", "off"] as const) {
       for (const pixelRatioCap of [
@@ -728,21 +730,53 @@ describe("groundPerfSection", () => {
         { cap: 1.5, source: "coarse-pointer" as const },
         { cap: 1.25, source: "pr" as const },
       ]) {
-        const section = groundPerfSection({
-          displacement: "gpu",
-          appearance: "slope",
-          paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
-          ao,
-          pixelRatio: Math.min(pixelRatioCap.cap, 2.36),
-          pixelRatioCap,
-        });
-        expect(section.lines).toContain(`ao ${ao}`);
-        expect(section.lines).toContain(
-          `pixel ratio ${pixelRatioCap.cap} · cap ${pixelRatioCap.cap} (${pixelRatioCap.source})`,
-        );
-        expect(section.json).toMatchObject({ ao, pixelRatioCap });
+        for (const devicePixelRatio of [1.1, 2.36]) {
+          const pixelRatio = Math.min(pixelRatioCap.cap, devicePixelRatio);
+          const section = groundPerfSection({
+            displacement: "gpu",
+            appearance: "slope",
+            paint: {
+              octaves: 3,
+              amplitude: 0.1,
+              largeCellM: 128,
+              sunWeight: 0,
+            },
+            ao,
+            pixelRatio,
+            pixelRatioCap,
+          });
+          expect(section.lines).toContain(`ao ${ao}`);
+          expect(section.lines).toContain(
+            `pixel ratio ${pixelRatio} · cap ${pixelRatioCap.cap} (${pixelRatioCap.source})`,
+          );
+          expect(section.json).toMatchObject({ ao, pixelRatioCap });
+        }
       }
     }
+  });
+
+  // Why this test matters: the `ao` line is the state at export, while the
+  // timeline spans the session. A sample where the light dialog's box
+  // switched the ambient occlusion off half way must list that switch with
+  // its time, or every earlier frame reads as drawn without the pass.
+  it("lists an ao switch during the log with its time", () => {
+    const section = groundPerfSection({
+      displacement: "cpu",
+      appearance: "slope",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "off",
+      pixelRatio: 2,
+      pixelRatioCap: { cap: 2, source: "default" },
+      changes: [
+        { atMs: 2400.2, displacement: "cpu", appearance: "slope", ao: "off" },
+      ],
+    });
+    expect(section.lines).toContain(
+      "ground or ao changed during the log: frames before the last change ran another setting",
+    );
+    expect(section.lines).toContain(
+      "at 2400 ms: displacement cpu · appearance slope · ao off",
+    );
   });
 
   // Why this test matters: the timeline covers the whole session, so a log
@@ -756,15 +790,24 @@ describe("groundPerfSection", () => {
       ao: "on" as const,
       pixelRatio: 2,
       pixelRatioCap: { cap: 2, source: "default" as const },
-      changes: [{ atMs: 1500.4, displacement: "cpu", appearance: "ramp" }],
+      changes: [
+        {
+          atMs: 1500.4,
+          displacement: "cpu",
+          appearance: "ramp",
+          ao: "on" as const,
+        },
+      ],
     };
     const report = buildPerfReport(
       input({ sections: { ground: groundPerfSection(ground) } }),
     );
     expect(report).toContain(
-      "mode changed during the log: frames before the last change ran another ground",
+      "ground or ao changed during the log: frames before the last change ran another setting",
     );
-    expect(report).toContain("at 1500 ms: displacement cpu · appearance ramp");
+    expect(report).toContain(
+      "at 1500 ms: displacement cpu · appearance ramp · ao on",
+    );
     const json = reportJson(report) as { sections: { ground: unknown } };
     expect(json.sections.ground).toEqual(ground);
   });
@@ -779,7 +822,7 @@ describe("groundPerfSection", () => {
       pixelRatioCap: { cap: 2, source: "default" },
       changes: [],
     });
-    expect(section.lines.join("\n")).not.toContain("mode changed");
+    expect(section.lines.join("\n")).not.toContain("changed during the log");
   });
 });
 
@@ -791,12 +834,14 @@ describe("noteGroundChange", () => {
       atMs: number;
       displacement: string;
       appearance: string;
+      ao: "on" | "off";
     }[] = [];
     for (let i = 0; i < GROUND_CHANGES_KEPT + 5; i++) {
       noteGroundChange(changes, {
         atMs: i,
         displacement: "cpu",
         appearance: "slope",
+        ao: "on",
       });
     }
     expect(changes).toHaveLength(GROUND_CHANGES_KEPT);

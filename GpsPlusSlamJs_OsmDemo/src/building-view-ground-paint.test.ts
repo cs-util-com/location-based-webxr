@@ -321,9 +321,14 @@ describe("BuildingView.noteGroundSwitch", () => {
   function switchView(recording: boolean) {
     return {
       perfRecorder: recording ? {} : undefined,
-      groundChanges: [] as { displacement: string; appearance: string }[],
+      groundChanges: [] as {
+        displacement: string;
+        appearance: string;
+        ao: string;
+      }[],
       displacement: "gpu",
       groundAppearance: "painted" as GroundAppearance,
+      ao: { enabled: false },
     };
   }
 
@@ -331,7 +336,11 @@ describe("BuildingView.noteGroundSwitch", () => {
     const v = switchView(true);
     BuildingView.prototype.noteGroundSwitch.call(v as unknown as BuildingView);
     expect(v.groundChanges).toEqual([
-      expect.objectContaining({ displacement: "gpu", appearance: "painted" }),
+      expect.objectContaining({
+        displacement: "gpu",
+        appearance: "painted",
+        ao: "off",
+      }),
     ]);
   });
 

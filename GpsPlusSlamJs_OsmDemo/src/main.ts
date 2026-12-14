@@ -825,12 +825,17 @@ async function main(): Promise<void> {
       },
     },
   });
-  // The view follows the store's AO switch: one redraw, no rebuild.
-  const followViewSettings = (): void => {
-    buildingView.setAmbientOcclusion(selectAmbientOcclusion(store.getState()));
-  };
-  followViewSettings();
-  store.subscribe(followViewSettings);
+  // The view follows the store's AO switch: one redraw, no rebuild. Only a
+  // change after boot is a switch the perf log lists, as with the picker.
+  let aoAsked = selectAmbientOcclusion(store.getState());
+  buildingView.setAmbientOcclusion(aoAsked);
+  store.subscribe(() => {
+    const on = selectAmbientOcclusion(store.getState());
+    if (on === aoAsked) return;
+    aoAsked = on;
+    buildingView.setAmbientOcclusion(on);
+    buildingView.noteGroundSwitch();
+  });
   // And the building shadows' tier in effect on this device class, only
   // when it changes (a timelapse dispatches every frame, also while the
   // switch compiles). The link's tier is set here with no link check: the

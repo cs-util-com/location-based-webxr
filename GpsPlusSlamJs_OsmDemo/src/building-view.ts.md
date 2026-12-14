@@ -834,10 +834,12 @@ field ask that raised the default was literally about zooming further out.
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
   displacement and appearance, the paint uniforms' values, whether the AO
   pass runs (`ao.enabled`, as `data-ao`), the pixel ratio with the cap and
-  its source, and each ground switch since boot with its time, from
-  `noteGroundSwitch()`, which `main.ts` calls once per picker change (not at
-  boot, and not from the two setters, so a switch of both axes is one entry), so the session's
-  timeline stays attributable to the ground each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
+  its source, and each switch of the ground or the AO since boot with its
+  time and the whole state after it, from `noteGroundSwitch()`, which
+  `main.ts` calls once per picker change and once per change of the light
+  dialog's AO box (not at boot, and not from the setters, so a switch of
+  both axes is one entry), so the session's timeline stays attributable to
+  the ground and AO each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,

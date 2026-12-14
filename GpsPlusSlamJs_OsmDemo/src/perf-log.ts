@@ -204,18 +204,23 @@ export interface GroundInUse {
   /** The cap that was applied and where it came from (`pr`, pointer, default). */
   readonly pixelRatioCap: PixelRatioCap;
   /**
-   * Each switch of the picker since boot, oldest first (the newest
-   * `GROUND_CHANGES_KEPT`). The timeline covers the whole session, so these
-   * say which frames ran which ground.
+   * Each switch of the picker or the light dialog's AO box since boot,
+   * oldest first (the newest `GROUND_CHANGES_KEPT`). The timeline covers the
+   * whole session while `ao` and the mode above are the state at export, so
+   * these say which frames ran which ground and which AO.
    */
   readonly changes?: readonly GroundChange[];
 }
 
-/** One switch of the ground: when (`performance.now()`, as the frames) and to what. */
+/**
+ * One switch of the ground or the AO: when (`performance.now()`, as the
+ * frames) and the whole state after it, so a switch of one names the other.
+ */
 export interface GroundChange {
   readonly atMs: number;
   readonly displacement: string;
   readonly appearance: string;
+  readonly ao: "on" | "off";
 }
 
 /** How many ground changes a session keeps for its log. */
@@ -233,10 +238,10 @@ export function noteGroundChange(
 function changeLines(changes: readonly GroundChange[]): string[] {
   if (changes.length === 0) return [];
   return [
-    "mode changed during the log: frames before the last change ran another ground",
+    "ground or ao changed during the log: frames before the last change ran another setting",
     ...changes.map(
       (c) =>
-        `at ${Math.round(c.atMs)} ms: displacement ${c.displacement} · appearance ${c.appearance}`,
+        `at ${Math.round(c.atMs)} ms: displacement ${c.displacement} · appearance ${c.appearance} · ao ${c.ao}`,
     ),
   ];
 }

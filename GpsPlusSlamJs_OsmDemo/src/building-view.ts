@@ -1541,10 +1541,11 @@ export class BuildingView {
   }
 
   /**
-   * Notes a switch of the picker for the perf log (with `?perf=1` only):
-   * the timeline spans the session, so each switch says which frames ran
-   * which ground. Called once per switch, after both axes are set, so a
-   * switch of both reads as one change; the boot's own mode is not one.
+   * Notes a switch of the picker or the light dialog's AO box for the perf
+   * log (with `?perf=1` only): the timeline spans the session, so each
+   * switch says which frames ran which ground and AO. Called once per
+   * switch, after it is applied, so a switch of both axes reads as one
+   * change; the boot's own settings are not one.
    */
   noteGroundSwitch(): void {
     if (this.perfRecorder === undefined) return;
@@ -1552,6 +1553,7 @@ export class BuildingView {
       atMs: performance.now(),
       displacement: this.displacement,
       appearance: this.groundAppearance,
+      ao: this.ao.enabled ? "on" : "off",
     });
   }
 

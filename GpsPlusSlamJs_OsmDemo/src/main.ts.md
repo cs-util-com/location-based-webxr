@@ -277,7 +277,9 @@ None. Entry point only, loaded by `index.html`.
   written; the picker changes the mode, never the link. A change of the
   picker also calls `noteGroundSwitch()` once, after both axes are set, so
   the perf log lists it as one switch; the boot's own `applyGroundMode` does
-  not, as no frame ran another ground before it.
+  not, as no frame ran another ground before it. A change of the store's AO
+  switch after boot (the light dialog's box) calls it too, so the log's
+  frames say which ran without the AO pass; the boot's own setting does not.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on
