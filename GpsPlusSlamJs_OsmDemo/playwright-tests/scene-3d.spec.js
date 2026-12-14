@@ -3322,6 +3322,14 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     expect(json.sections.ground.appearance).toBe("slope");
     // The boot's own mode is not a switch: no frame ran another ground.
     expect(json.sections.ground.changes).toEqual([]);
+    // The AO is on by default on the CPU ground, and the desktop browser's
+    // fine pointer keeps the default cap: the log names both.
+    expect(json.sections.ground.ao).toBe("on");
+    expect(json.sections.ground.pixelRatioCap).toEqual({
+      cap: 2,
+      source: "default",
+    });
+    expect(report).toContain("ao on");
     // The suite boots the forests off: the block says so, with no tiles.
     expect(json.sections.forests.on).toBe(false);
     expect(json.sections.forests.state).toBe("off");
@@ -3331,6 +3339,54 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     expect(
       json.timeline.bursts.some((burst) => burst.drawCost?.calls > 0),
     ).toBe(true);
+  });
+
+  // WHY THIS TEST MATTERS: the log's `ao` line is the state at export, while
+  // its frames span the session. A sample where the light dialog's box
+  // switched the AO off half way must list that switch with its time, or
+  // every earlier frame reads as drawn without the pass; the boot's own
+  // setting is not a switch (the test above).
+  test("perf=1 lists a switch of the light dialog's ao box with its time", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete window.showSaveFilePicker;
+    });
+    await stubNetwork(page);
+    await page.goto(`/?lat=${50.9231}&lng=${6.9445}&perf=1`);
+    await waitForRefresh(page);
+    await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "on");
+    const dialog = page.locator("#light-dialog");
+    await page.locator("body").press("l");
+    await expect(dialog).toBeVisible();
+    await page.locator("#light-ao").evaluate((el) => {
+      el.checked = false;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await expect(page.locator("[data-ao]")).toHaveAttribute("data-ao", "off");
+    await page.locator("body").press("Escape");
+    await expect(dialog).toBeHidden();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("perf-log-export").click();
+    const download = await downloadPromise;
+    const filePath = await download.path();
+    if (filePath === null) throw new Error("download has no local path");
+    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
+    const json = JSON.parse(
+      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
+    );
+    expect(json.sections.ground.ao).toBe("off");
+    expect(json.sections.ground.changes).toEqual([
+      expect.objectContaining({
+        displacement: "cpu",
+        appearance: "slope",
+        ao: "off",
+      }),
+    ]);
+    expect(report).toMatch(
+      /at \d+ ms: displacement cpu · appearance slope · ao off/,
+    );
   });
 
   /**

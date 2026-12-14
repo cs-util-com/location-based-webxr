@@ -237,10 +237,10 @@ describe("perf log properties", () => {
   });
 
   // THE PRIVACY PROMISE, at its source: whatever the link carries, the
-  // knobs read from it are exactly the fifteen named ones. Kept beside the
-  // sentinel property below: a sixteenth key added to `QueryKnobs` would reach
+  // knobs read from it are exactly the eighteen named ones. Kept beside the
+  // sentinel property below: a nineteenth key added to `QueryKnobs` would reach
   // the report as a knob, and only a check of the key set notices that.
-  it("reads exactly the fifteen knobs from any query", () => {
+  it("reads exactly the eighteen knobs from any query", () => {
     fc.assert(
       fc.property(
         fc.dictionary(fc.string(), fc.string(), { maxKeys: 8 }),
@@ -249,8 +249,10 @@ describe("perf log properties", () => {
             `?${new URLSearchParams(params).toString()}`,
           );
           expect(Object.keys(knobs).sort()).toEqual([
+            "ao",
             "forestdensity",
             "forestnear",
+            "forests",
             "ground",
             "groundswitch",
             "orbit",
@@ -260,6 +262,7 @@ describe("perf log properties", () => {
             "paintsun",
             "perf",
             "pr",
+            "scheme",
             "treedetail",
             "treeform",
             "trees",

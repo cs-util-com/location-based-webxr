@@ -46,7 +46,11 @@ import {
   type GroundAppearance,
   type GroundStrategy,
 } from "./ground-mode.js";
-import { DEFAULT_PIXEL_RATIO_CAP, type GroundPaintKnobs } from "./url-state.js";
+import {
+  DEFAULT_PIXEL_RATIO_CAP,
+  type GroundPaintKnobs,
+  type PixelRatioCap,
+} from "./url-state.js";
 import {
   DEFAULT_FOREST_TILE_OPTIONS,
   TERRAIN_EXTENT_M,
@@ -442,11 +446,11 @@ export interface BuildingViewOptions {
    */
   readonly groundPaint?: GroundPaintKnobs;
   /**
-   * The pixel ratio cap (`pixelRatioCap`, the `pr` knob); absent means
-   * `DEFAULT_PIXEL_RATIO_CAP`. The renderer draws at the smaller of this and
-   * the device's ratio.
+   * The pixel ratio cap and its source (`pixelRatioCap`: the `pr` knob, else
+   * by the pointer); absent means `DEFAULT_PIXEL_RATIO_CAP`. The renderer
+   * draws at the smaller of the cap and the device's ratio.
    */
-  readonly pixelRatioCap?: number;
+  readonly pixelRatioCap?: PixelRatioCap;
 }
 
 /**
@@ -473,6 +477,8 @@ export class BuildingView {
    * the pass. The AR session has its own renderer and never draws through it.
    */
   private readonly ao: AmbientOcclusion;
+  /** The cap the renderer's pixel ratio was set under, for the perf log. */
+  private readonly pixelRatioCap: PixelRatioCap;
   private readonly scene = new THREE.Scene();
   /**
    * The map-derived content, as one subtree with a swappable parent.
@@ -818,11 +824,12 @@ export class BuildingView {
       // `requestFrame`'s own docstring and the measurement behind it.)
       preserveDrawingBuffer: true,
     });
+    this.pixelRatioCap = options.pixelRatioCap ?? {
+      cap: DEFAULT_PIXEL_RATIO_CAP,
+      source: "default",
+    };
     this.renderer.setPixelRatio(
-      Math.min(
-        options.pixelRatioCap ?? DEFAULT_PIXEL_RATIO_CAP,
-        window.devicePixelRatio,
-      ),
+      Math.min(this.pixelRatioCap.cap, window.devicePixelRatio),
     );
     options.container.appendChild(this.renderer.domElement);
 
@@ -1164,24 +1171,27 @@ export class BuildingView {
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
    * as `data-ao` ("on" / "off") on the container for tests and people: what is
    * drawn, which is off in the GPU ground mode whatever is asked here.
+   * Returns whether the pass drawn flipped, so the perf log lists only a
+   * switch that changed the frames.
    */
-  setAmbientOcclusion(on: boolean): void {
+  setAmbientOcclusion(on: boolean): boolean {
     this.aoWanted = on;
-    this.applyAmbientOcclusion();
+    return this.applyAmbientOcclusion();
   }
 
   /**
    * Draws the AO only when it is asked for and the ground is not displaced on
    * the GPU: the AO's normal/depth pass uses one override material, which
    * does not run the ground's displacement shader, so it would see a flat
-   * ground under raised terrain.
+   * ground under raised terrain. Returns whether the pass flipped.
    */
-  private applyAmbientOcclusion(): void {
+  private applyAmbientOcclusion(): boolean {
     const on = this.aoWanted && this.displacement !== "gpu";
-    if (this.ao.enabled === on) return;
+    if (this.ao.enabled === on) return false;
     this.ao.enabled = on;
     this.container.dataset["ao"] = on ? "on" : "off";
     this.requestFrame();
+    return true;
   }
 
   /**
@@ -1548,10 +1558,11 @@ export class BuildingView {
   }
 
   /**
-   * Notes a switch of the picker for the perf log (with `?perf=1` only):
-   * the timeline spans the session, so each switch says which frames ran
-   * which ground. Called once per switch, after both axes are set, so a
-   * switch of both reads as one change; the boot's own mode is not one.
+   * Notes a switch of the picker or the light dialog's AO box for the perf
+   * log (with `?perf=1` only): the timeline spans the session, so each
+   * switch says which frames ran which ground and AO. Called once per
+   * switch, after it is applied, so a switch of both axes reads as one
+   * change; the boot's own settings are not one.
    */
   noteGroundSwitch(): void {
     if (this.perfRecorder === undefined) return;
@@ -1559,6 +1570,7 @@ export class BuildingView {
       atMs: performance.now(),
       displacement: this.displacement,
       appearance: this.groundAppearance,
+      ao: this.ao.enabled ? "on" : "off",
     });
   }
 
@@ -2438,7 +2450,9 @@ export class BuildingView {
             largeCellM: this.groundUniforms.uPaintLargeCell.value,
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
+          ao: this.ao.enabled ? "on" : "off",
           pixelRatio: this.renderer.getPixelRatio(),
+          pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
         ...(this.orbitMarks === undefined

@@ -273,15 +273,18 @@ describe("pickQueryKnobs", () => {
   // hands-off sample must say how long its orbit ran, and it holds no place.
   // `groundswitch` the thirteenth: a sample that switches the ground mid
   // orbit must say so, or its slow frame reads as the ground it began with.
-  // The crown set and its radius joined too (to fifteen): a detail-crowns
-  // file must say so.
-  it("keeps only the fifteen woods, forest, ground and orbit knobs", () => {
+  // The crown set and its radius joined too: a detail-crowns file must
+  // say so. `ao`, `scheme` and `forests` make eighteen: each changes the
+  // per-pixel or per-tree work of a frame, so two logs that differ in one
+  // of them are not comparable unless the file says so, and none holds a
+  // place.
+  it("keeps only the eighteen woods, forest, ground, orbit and look knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=detail" +
-          "&treedetail=60",
+          "&treedetail=60&ao=off&forests=off",
       ),
     ).toEqual({
       woodsauto: null,
@@ -299,6 +302,9 @@ describe("pickQueryKnobs", () => {
       pr: "1",
       orbit: "45",
       groundswitch: "20",
+      ao: "off",
+      scheme: "painted",
+      forests: "off",
     });
   });
 });
@@ -690,13 +696,16 @@ describe("reportJson", () => {
 describe("groundPerfSection", () => {
   // Why this test matters: a phone log of the painted ground is only
   // comparable with another when it says which ground it drew, with which
-  // noise, at how many pixels; the section carries all of it in both halves.
+  // noise, whether the ambient occlusion pass ran, at how many pixels and
+  // under which cap from where; the section carries all of it in both halves.
   it("puts the ground in use in the report's lines and its JSON", () => {
     const ground = {
       displacement: "cpu",
       appearance: "painted",
       paint: { octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.1 },
+      ao: "on" as const,
       pixelRatio: 1.5,
+      pixelRatioCap: { cap: 1.5, source: "coarse-pointer" as const },
     };
     const report = buildPerfReport(
       input({ sections: { ground: groundPerfSection(ground) } }),
@@ -706,9 +715,73 @@ describe("groundPerfSection", () => {
     expect(report).toContain(
       "paint octaves 2 · amplitude 0.05 · largest cell 32 m · sun 0.1",
     );
-    expect(report).toContain("pixel ratio 1.5");
+    expect(report).toContain("ao on");
+    expect(report).toContain("pixel ratio 1.5 · cap 1.5 (coarse-pointer)");
     const json = reportJson(report) as { sections: { ground: unknown } };
     expect(json.sections.ground).toEqual(ground);
+  });
+
+  // Why this test matters: the ambient occlusion is on by default and its
+  // pass is a large share of a phone frame, so a log taken with `ao=off` or
+  // under GPU displacement (where the pass does not run) must say "ao off",
+  // and a cap a link set must say it came from `pr`; each value is swept so
+  // the line follows the input rather than one case. The device's ratio is
+  // swept too, below and above the cap, so the line cannot mix the ratio
+  // drawn with the cap.
+  it("says whether the ao pass ran and where the cap came from", () => {
+    for (const ao of ["on", "off"] as const) {
+      for (const pixelRatioCap of [
+        { cap: 2, source: "default" as const },
+        { cap: 1.5, source: "coarse-pointer" as const },
+        { cap: 1.25, source: "pr" as const },
+      ]) {
+        for (const devicePixelRatio of [1.1, 2.36]) {
+          const pixelRatio = Math.min(pixelRatioCap.cap, devicePixelRatio);
+          const section = groundPerfSection({
+            displacement: "gpu",
+            appearance: "slope",
+            paint: {
+              octaves: 3,
+              amplitude: 0.1,
+              largeCellM: 128,
+              sunWeight: 0,
+            },
+            ao,
+            pixelRatio,
+            pixelRatioCap,
+          });
+          expect(section.lines).toContain(`ao ${ao}`);
+          expect(section.lines).toContain(
+            `pixel ratio ${pixelRatio} · cap ${pixelRatioCap.cap} (${pixelRatioCap.source})`,
+          );
+          expect(section.json).toMatchObject({ ao, pixelRatioCap });
+        }
+      }
+    }
+  });
+
+  // Why this test matters: the `ao` line is the state at export, while the
+  // timeline spans the session. A sample where the light dialog's box
+  // switched the ambient occlusion off half way must list that switch with
+  // its time, or every earlier frame reads as drawn without the pass.
+  it("lists an ao switch during the log with its time", () => {
+    const section = groundPerfSection({
+      displacement: "cpu",
+      appearance: "slope",
+      paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "off",
+      pixelRatio: 2,
+      pixelRatioCap: { cap: 2, source: "default" },
+      changes: [
+        { atMs: 2400.2, displacement: "cpu", appearance: "slope", ao: "off" },
+      ],
+    });
+    expect(section.lines).toContain(
+      "ground or ao changed during the log: frames before the last change ran another setting",
+    );
+    expect(section.lines).toContain(
+      "at 2400 ms: displacement cpu · appearance slope · ao off",
+    );
   });
 
   // Why this test matters: the timeline covers the whole session, so a log
@@ -719,16 +792,27 @@ describe("groundPerfSection", () => {
       displacement: "cpu",
       appearance: "ramp",
       paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "on" as const,
       pixelRatio: 2,
-      changes: [{ atMs: 1500.4, displacement: "cpu", appearance: "ramp" }],
+      pixelRatioCap: { cap: 2, source: "default" as const },
+      changes: [
+        {
+          atMs: 1500.4,
+          displacement: "cpu",
+          appearance: "ramp",
+          ao: "on" as const,
+        },
+      ],
     };
     const report = buildPerfReport(
       input({ sections: { ground: groundPerfSection(ground) } }),
     );
     expect(report).toContain(
-      "mode changed during the log: frames before the last change ran another ground",
+      "ground or ao changed during the log: frames before the last change ran another setting",
     );
-    expect(report).toContain("at 1500 ms: displacement cpu · appearance ramp");
+    expect(report).toContain(
+      "at 1500 ms: displacement cpu · appearance ramp · ao on",
+    );
     const json = reportJson(report) as { sections: { ground: unknown } };
     expect(json.sections.ground).toEqual(ground);
   });
@@ -738,10 +822,12 @@ describe("groundPerfSection", () => {
       displacement: "cpu",
       appearance: "slope",
       paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "on",
       pixelRatio: 2,
+      pixelRatioCap: { cap: 2, source: "default" },
       changes: [],
     });
-    expect(section.lines.join("\n")).not.toContain("mode changed");
+    expect(section.lines.join("\n")).not.toContain("changed during the log");
   });
 });
 
@@ -753,12 +839,14 @@ describe("noteGroundChange", () => {
       atMs: number;
       displacement: string;
       appearance: string;
+      ao: "on" | "off";
     }[] = [];
     for (let i = 0; i < GROUND_CHANGES_KEPT + 5; i++) {
       noteGroundChange(changes, {
         atMs: i,
         displacement: "cpu",
         appearance: "slope",
+        ao: "on",
       });
     }
     expect(changes).toHaveLength(GROUND_CHANGES_KEPT);

@@ -564,11 +564,14 @@ location; `building-view-content.test.ts` pins the four invariants above.
 
 ## `setAmbientOcclusion()`: the ambient occlusion
 
-- `setAmbientOcclusion(on: boolean): void` switches the framework's
+- `setAmbientOcclusion(on: boolean): boolean` switches the framework's
   `createAmbientOcclusion` (deep import
   `gps-plus-slam-app-framework/visualization/ambient-occlusion`) and
   schedules one frame. Nothing is rebuilt. The view starts with it off
-  (`data-ao="off"`); `main.ts` switches it from the store at boot.
+  (`data-ao="off"`); `main.ts` switches it from the store at boot. It
+  returns whether the pass drawn flipped (never under GPU displacement), so
+  `main.ts` lists only such a switch in the perf log. Tested in
+  `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
 - **Every render path multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
@@ -771,9 +774,11 @@ field ask that raised the default was literally about zooming further out.
   `paintscale`, `paintsun`, read and clamped by `url-state.ts`
   `groundPaintKnobs`) goes through `configureGroundPaint` once at
   construction; each absent field keeps the framework's default.
-  `pixelRatioCap` (the `pr` knob, `pixelRatioCap`; absent:
-  `DEFAULT_PIXEL_RATIO_CAP`, 2) caps the renderer's pixel ratio, which is
-  the smaller of the cap and the device's. Both are read-only; the wiring
+  `pixelRatioCap` (`url-state.ts` `pixelRatioCap`: the `pr` knob, else 1.5
+  on a coarse pointer and 2 on a fine one, with its source; absent:
+  `DEFAULT_PIXEL_RATIO_CAP`, 2, as `default`) caps the renderer's pixel
+  ratio, which is the smaller of the cap and the device's; the view keeps
+  the cap for the perf log. Both are read-only; the wiring
   needs WebGL, so a link with the knobs is exercised in the browser only.
 - Tests: `building-view-ground-paint.test.ts` (the order and the key, a
   second install refused, the flags, one version bump per flat-shading flip,
@@ -831,13 +836,17 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the fifteen query
+  (`inventedTrees`), the device (canvas, WebGL context), the eighteen query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
-  displacement and appearance, the paint uniforms' values, the pixel
-  ratio and each ground switch since boot with its time, from
-  `noteGroundSwitch()`, which `main.ts` calls once per picker change (not at
-  boot, and not from the two setters, so a switch of both axes is one entry), so the session's
-  timeline stays attributable to the ground each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
+  displacement and appearance, the paint uniforms' values, whether the AO
+  pass runs (`ao.enabled`, as `data-ao`), the pixel ratio with the cap and
+  its source, and each switch of the ground or the AO since boot with its
+  time and the whole state after it, from `noteGroundSwitch()`, which
+  `main.ts` calls once per picker change and once per change of the light
+  dialog's AO box that flipped the pass drawn (`setAmbientOcclusion` returns
+  whether it did) (not at boot, and not from the setters, so a switch of
+  both axes is one entry), so the session's timeline stays attributable to
+  the ground and AO each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
 - Tested: the numbers in `woods-readout.test.ts`; the readout's presence,

@@ -53,9 +53,18 @@
   to 0.25). A number out of range is clamped and anything else ignored, so
   every value passes the framework's `configureGroundPaint`
   (`BuildingViewOptions.groundPaint`).
-- `pixelRatioCap(search): number` and `DEFAULT_PIXEL_RATIO_CAP` (2) - `pr`
-  clamped to 1 to 2, else 2; the renderer draws at the smaller of the cap
-  and the device's ratio (`BuildingViewOptions.pixelRatioCap`).
+- `pixelRatioCap(search, pointer): PixelRatioCap` - the pointer kind
+  (`PointerKind`, `"coarse"` or `"fine"`, from
+  `matchMedia("(pointer: coarse)")` in `main.ts`) and `pr` in,
+  `{ cap, source }` out: `pr` clamped to 1 to 2 on either pointer (`source: "pr"`);
+  without a valid `pr`, `COARSE_POINTER_PIXEL_RATIO_CAP` (1.5,
+  `"coarse-pointer"`) on a touch screen and `DEFAULT_PIXEL_RATIO_CAP` (2,
+  `"default"`) on a desktop. Why 1.5: it holds 60 fps on a 2.4-dpr phone
+  where 2 drops to about 40, with no visible difference on that phone;
+  a desktop GPU pays for 2 easily. A junk `pr` (not a finite number) falls
+  back by the pointer. The renderer draws at the smaller of the cap and the
+  device's ratio (`BuildingViewOptions.pixelRatioCap`), and the perf log's
+  `ground` section names the cap and its source.
 - `parseCameraAngles(search): CameraAnglesAtBoot` - `cyaw` (the heading the camera looks
   along, compass degrees, 0 north and 90 east; any finite value folded into
   [0, 360)) and `cpitch` (degrees below the horizon, kept only from 5 to
@@ -179,6 +188,10 @@ writePlace(placeUrl, { position });
   included, and an unknown or empty name boots the default with exactly one
   warning; each knob reads in range as given, clamps out of range (the
   octaves rounded) and ignores junk.
+- The pixel ratio cap in `url-state.test.ts` - 1.5 from a coarse pointer
+  and 2 by default without `pr`, `pr=2` over the coarse pointer, every `pr`
+  from 1 to 2 as given and out of range clamped on both pointers (source
+  `pr`), and a junk `pr` falling back by the pointer.
 - The view keys in `url-state.test.ts` - `cyaw` and `cpitch` each alone,
   the heading folded into [0, 360) (never -0), the tilt range's ends, and
   blank and non-finite values ignored; `orbit` within 5 to 600 s and

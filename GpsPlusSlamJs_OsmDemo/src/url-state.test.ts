@@ -33,6 +33,7 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   cameraQuery,
+  COARSE_POINTER_PIXEL_RATIO_CAP,
   DEFAULT_PIXEL_RATIO_CAP,
   forestsAtBoot,
   groundModeAtBoot,
@@ -702,10 +703,9 @@ describe("the ground mode boot override (read-only, ground=<mode>)", () => {
 // The painted ground's knobs tune a look on a phone from a link. Each is
 // read once at boot, so a value the paint would refuse must never reach it:
 // a number out of range is clamped, anything else is ignored.
-describe("the painted ground and pixel ratio knobs (read-only)", () => {
+describe("the painted ground knobs (read-only)", () => {
   it("are absent without the keys", () => {
     expect(groundPaintKnobs("?lat=1&lng=2")).toEqual({});
-    expect(pixelRatioCap("?lat=1&lng=2")).toBe(DEFAULT_PIXEL_RATIO_CAP);
   });
 
   it("read each knob in range as given", () => {
@@ -713,7 +713,6 @@ describe("the painted ground and pixel ratio knobs (read-only)", () => {
       groundPaintKnobs("?paintoct=2&paintamp=0.05&paintscale=32&paintsun=0.2"),
     ).toEqual({ octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.2 });
     expect(groundPaintKnobs("?paintscale=128")).toEqual({ largeCellM: 128 });
-    expect(pixelRatioCap("?pr=1.5")).toBe(1.5);
   });
 
   it("clamp a number out of range and round the octaves", () => {
@@ -725,16 +724,76 @@ describe("the painted ground and pixel ratio knobs (read-only)", () => {
       largeCellM: 32,
     });
     expect(groundPaintKnobs("?paintoct=1.6")).toEqual({ octaves: 2 });
-    expect(pixelRatioCap("?pr=3")).toBe(2);
-    expect(pixelRatioCap("?pr=0.5")).toBe(1);
   });
 
   it("ignore junk", () => {
     expect(
       groundPaintKnobs("?paintoct=lots&paintamp=&paintscale=NaN&paintsun=x"),
     ).toEqual({});
-    expect(pixelRatioCap("?pr=retina")).toBe(DEFAULT_PIXEL_RATIO_CAP);
-    expect(pixelRatioCap("?pr=Infinity")).toBe(DEFAULT_PIXEL_RATIO_CAP);
+  });
+});
+
+// Why these tests matter: on a phone the frame time is bound by per-pixel
+// work. A 2.4-dpr phone held 60 fps at a cap of 1.5 and dropped to about 40
+// at 2, with no visible difference at phone density, so a touch screen gets
+// the lower default while a desktop keeps 2. A link's `pr` must still pin
+// the cap on either, or a phone can no longer compare 1.5 with 2, and the
+// perf log must say which of the three set it.
+describe("pixelRatioCap: the pointer kind and `pr` in, the cap out", () => {
+  const POINTERS = ["coarse", "fine"] as const;
+
+  it("caps a coarse pointer at 1.5 without pr", () => {
+    expect(COARSE_POINTER_PIXEL_RATIO_CAP).toBe(1.5);
+    expect(pixelRatioCap("?lat=1&lng=2", "coarse")).toEqual({
+      cap: COARSE_POINTER_PIXEL_RATIO_CAP,
+      source: "coarse-pointer",
+    });
+  });
+
+  it("keeps 2 for a fine pointer without pr", () => {
+    expect(DEFAULT_PIXEL_RATIO_CAP).toBe(2);
+    expect(pixelRatioCap("?lat=1&lng=2", "fine")).toEqual({
+      cap: DEFAULT_PIXEL_RATIO_CAP,
+      source: "default",
+    });
+  });
+
+  it("lets pr=2 override the coarse pointer's cap", () => {
+    expect(pixelRatioCap("?pr=2", "coarse")).toEqual({ cap: 2, source: "pr" });
+  });
+
+  it("reads every pr in range as given, on either pointer", () => {
+    for (const pointer of POINTERS) {
+      for (const pr of [1, 1.25, 1.5, 1.75, 2]) {
+        expect(pixelRatioCap(`?pr=${pr}`, pointer)).toEqual({
+          cap: pr,
+          source: "pr",
+        });
+      }
+    }
+  });
+
+  it("clamps a pr out of range to 1 to 2, still as the link's", () => {
+    for (const pointer of POINTERS) {
+      expect(pixelRatioCap("?pr=3", pointer)).toEqual({ cap: 2, source: "pr" });
+      expect(pixelRatioCap("?pr=0.5", pointer)).toEqual({
+        cap: 1,
+        source: "pr",
+      });
+    }
+  });
+
+  it("ignores a junk pr and falls back by the pointer", () => {
+    for (const junk of ["retina", "", "NaN", "Infinity", "-Infinity"]) {
+      expect(pixelRatioCap(`?pr=${junk}`, "coarse")).toEqual({
+        cap: COARSE_POINTER_PIXEL_RATIO_CAP,
+        source: "coarse-pointer",
+      });
+      expect(pixelRatioCap(`?pr=${junk}`, "fine")).toEqual({
+        cap: DEFAULT_PIXEL_RATIO_CAP,
+        source: "default",
+      });
+    }
   });
 });
 

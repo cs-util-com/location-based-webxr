@@ -271,12 +271,17 @@ None. Entry point only, loaded by `index.html`.
   `initialGroundMode` through `groundModeAtBoot` (`url-state.ts`), hidden
   modes included; an unknown name boots the default with one
   `console.warn`. The painted ground's knobs (`?paintoct`, `?paintamp`,
-  `?paintscale`, `?paintsun`) and the pixel ratio cap (`?pr`) go to
-  `BuildingView` as `groundPaint` and `pixelRatioCap`. All read once, never
+  `?paintscale`, `?paintsun`) and the pixel ratio cap (`?pr`, else by the
+  primary pointer, the same `(pointer: coarse)` read the woods governor
+  takes) go to `BuildingView` as `groundPaint` and `pixelRatioCap`. All read once, never
   written; the picker changes the mode, never the link. A change of the
   picker also calls `noteGroundSwitch()` once, after both axes are set, so
   the perf log lists it as one switch; the boot's own `applyGroundMode` does
-  not, as no frame ran another ground before it.
+  not, as no frame ran another ground before it. A change of the store's AO
+  switch after boot (the light dialog's box) calls it too when the pass drawn
+  flipped (`setAmbientOcclusion` says so; under GPU displacement it stays
+  off), so the log's frames say which ran without the AO pass; the boot's
+  own setting does not.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on
