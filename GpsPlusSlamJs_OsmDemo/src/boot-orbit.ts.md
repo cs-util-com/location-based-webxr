@@ -42,7 +42,8 @@ lands.
 - `data-orbit="waiting"` stays until the orbit starts. A wait that never
   ends (no city is ever drawn, a rejected boot, or `ready` with nothing
   drawn and tiles pending for good) shows as `waiting`, never as a link
-  without an orbit. A drag while waiting cancels the start in the view
+  without an orbit. A drag, a map zoom or a recentre while waiting cancels
+  the start in the view
   (`BuildingView.startOrbit` refuses once the user took the camera).
 
 ## Examples

@@ -124,12 +124,15 @@ Read-only link keys, read once at boot and never written back:
   times. It starts once the boot has landed, a full city is drawn and
   forest tiles are drawn, or none wait for data (with the forests off, once
   the city is drawn); a first build that fails keeps it waiting. Until then
-  `data-orbit` reads `waiting`. A drag stops it, and a drag while it waits
-  cancels it (`stopped`); a map zoom or a recentre stops a running one.
+  `data-orbit` reads `waiting`. A drag, a map zoom or a recentre stops it,
+  and cancels it while it waits (`stopped`).
 - `groundswitch=<seconds>` (0 to 600, with `orbit`) switches the ground to
   `cpu-painted` that many seconds into the orbit, once, so a `perf=1` log
   times the first switch's frame hands off; the log's `orbit` section
   gives the turn's start, the switch and the end on the frames' clock.
+  With `ground=cpu-painted` it fires but switches nothing (the log's
+  `ground.changes` stays empty), and a `groundswitch` at or past the
+  `orbit` length never fires.
 
 ## Structure
 

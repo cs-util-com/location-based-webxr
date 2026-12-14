@@ -7,7 +7,7 @@ OsmDemo's `?perf=1` perf log: wires the framework's shared `perf-recorder.ts` (`
 ## Public API
 
 - `createPerfRecorder(limits?, gapMs = WOODS_GOVERNOR.gapMs)`: creates the framework's `PerfRecorder` defaulting to the woods governor's gap threshold.
-- `buildPerfReport(input: PerfReportInput): string`: wraps the framework's `buildPerfReport` with OsmDemo's `title` (`"OsmDemo perf log (woods governor)"`), `privacyNote` (declaring that only the twelve knobs are kept from the URL), and `format` (`OSMDEMO_FORMAT`, `"osmdemo-perf-log/3"`: the rung and its forest setting; format 2 logged the woods' share).
+- `buildPerfReport(input: PerfReportInput): string`: wraps the framework's `buildPerfReport` with OsmDemo's `title` (`"OsmDemo perf log (woods governor)"`), `privacyNote` (declaring that only the thirteen knobs are kept from the URL), and `format` (`OSMDEMO_FORMAT`, `"osmdemo-perf-log/3"`: the rung and its forest setting; format 2 logged the woods' share).
 - `type PerfReportInput`: `Omit<FrameworkPerfReportInput, "title" | "privacyNote" | "format">`.
 - `readPerfReportJson(report)`: the framework's `reportJson`, then a check that `format` is `OSMDEMO_FORMAT`; throws for another version (a format 2 file has `share` where this one has `rung`), a missing format or a missing or broken JSON block. It is the documented reader of an OsmDemo perf log; it has no production caller yet (the tests read logs through it).
 - `pickQueryKnobs(search)`: returns the thirteen knobs (`woodsauto`, `treeform`, `perf`, `forestdensity`, `forestnear`, `ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`, `orbit`, `groundswitch`) as raw strings or `null`, and drops every other query parameter.

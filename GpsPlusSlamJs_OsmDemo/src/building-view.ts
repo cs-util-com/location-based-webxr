@@ -553,7 +553,7 @@ export class BuildingView {
   private orbitMarks: OrbitMarks | undefined;
   /**
    * The link asked for an orbit that has not started yet
-   * ({@link markOrbitWaiting}); a drag clears it, and so does the start.
+   * ({@link markOrbitWaiting}); a drag, a map zoom or a recentre clears it, and so does the start.
    */
   private orbitQueued = false;
   /** The planned route's polyline, replaced wholesale like the cell grid. */
@@ -2592,8 +2592,9 @@ export class BuildingView {
    * `recentre-camera.ts` for why that is by construction rather than by care.
    */
   recentre(userEnu: { readonly x: number; readonly y: number }): void {
-    // The user asked for this place: a running orbit would turn them off it.
-    this.stopOrbit();
+    // The user asked for this place: a running orbit would turn them off it,
+    // and a waiting one would start under them.
+    this.userTookCamera();
     // ENU x,y becomes scene x,-z — the same axis convention every other piece
     // of scene geometry uses. `y` stays 0: the camera pivots at ground level.
     recentreOn(this.camera, this.controls, {
@@ -2805,8 +2806,9 @@ export class BuildingView {
    */
   lookAtFrom(target: ScenePoint, distanceM: number): void {
     // A map zoom hands the camera over: a running orbit would turn off the
-    // view asked for. A waiting one stays queued; only a drag cancels it.
-    this.stopOrbit();
+    // view asked for, and a waiting one would start under the user. The
+    // link's own camera target is applied before the wait starts.
+    this.userTookCamera();
     recentreOn(this.camera, this.controls, target);
     const away = this.camera.position.clone().sub(this.controls.target);
     const current = away.length();
@@ -2865,7 +2867,8 @@ export class BuildingView {
    * stops it. Shows `data-orbit` ("running", then "done").
    *
    * Starts only from the wait {@link markOrbitWaiting} set, once: after a
-   * drag cancelled the wait (`stopped`) it does nothing.
+   * drag, a map zoom or a recentre cancelled the wait (`stopped`) it does
+   * nothing.
    */
   startOrbit(seconds: number, cue?: OrbitCue): void {
     if (!this.orbitQueued) return;
@@ -2898,8 +2901,9 @@ export class BuildingView {
   }
 
   /**
-   * A drag, pinch or wheel (the controls' `start`): stops a running orbit
-   * and cancels a waiting one, so it never starts under the user.
+   * A drag, pinch or wheel (the controls' `start`), a map zoom or a
+   * recentre: stops a running orbit and cancels a waiting one, so it never
+   * starts under the user.
    */
   private userTookCamera(): void {
     if (this.orbitQueued) {

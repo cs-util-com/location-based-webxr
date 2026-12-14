@@ -201,6 +201,9 @@ describe("the orbit's wait", () => {
     expect(fake.requestFrame).not.toHaveBeenCalled();
   });
 
+  // WHY: the start is a one-shot hand-off from the boot wait; a stray or
+  // repeated start (a second city build, a late forest settle) would restart
+  // the turn mid-sample or spin a page whose link never asked for an orbit.
   it("starts only from the wait: a second start, or one never asked for, does nothing", () => {
     const unasked = fakeView();
     call(unasked, "startOrbit", 5);
@@ -215,18 +218,29 @@ describe("the orbit's wait", () => {
     expect(done.container.dataset["orbit"]).toBe("done");
   });
 
-  // WHY: a map zoom or recentre while waiting moves the view the orbit will
-  // start from; only the 3D gestures (the controls' `start`) cancel it, so a
-  // programmatic move during the boot cannot lose the measurement.
-  it("survives a map zoom or recentre while waiting", () => {
-    const fake = fakeView();
-    call(fake, "markOrbitWaiting");
-    call(fake, "lookAtFrom", { x: 0, y: 0, z: 0 }, 100);
-    call(fake, "recentre", { x: 5, y: 5 });
-    expect(fake.container.dataset["orbit"]).toBe("waiting");
-    call(fake, "startOrbit", 5);
-    expect(fake.container.dataset["orbit"]).toBe("running");
-  });
+  // WHY: a map zoom or a recentre (a 2D map click or pan) is the user taking
+  // the camera too, like a drag: after a failed first build, a click on the
+  // map and then a late city must not start the orbit under them. Nothing in
+  // the boot calls either between the wait and the start (the link's own
+  // camera target is applied before the wait), so this costs no sample.
+  it.each([
+    [
+      "a map zoom",
+      (fake: Fake) => call(fake, "lookAtFrom", { x: 0, y: 0, z: 0 }, 100),
+    ],
+    ["a recentre", (fake: Fake) => call(fake, "recentre", { x: 5, y: 5 })],
+  ])(
+    "is cancelled by %s while waiting, so the queued start does nothing",
+    (_, move) => {
+      const fake = fakeView();
+      call(fake, "markOrbitWaiting");
+      move(fake);
+      expect(fake.container.dataset["orbit"]).toBe("stopped");
+      call(fake, "startOrbit", 5);
+      expect(fake.container.dataset["orbit"]).toBe("stopped");
+      expect(call<boolean>(fake, "advanceOrbit", 1_000)).toBe(false);
+    },
+  );
 });
 
 describe("the orbit's cue and its marks for the perf log", () => {

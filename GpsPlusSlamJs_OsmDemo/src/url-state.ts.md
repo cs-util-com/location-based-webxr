@@ -69,7 +69,9 @@
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
   to the orbit as its cue), so a phone check times the first switch's
-  frame without a touch.
+  frame without a touch. With `ground=cpu-painted` the cue fires but
+  switches nothing (the perf log's `ground.changes` stays empty), and a
+  `groundswitch` at or past the `orbit` length never fires.
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 

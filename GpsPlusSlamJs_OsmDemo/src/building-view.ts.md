@@ -879,11 +879,12 @@ field ask that raised the default was literally about zooming further out.
   still land during it.
 - `markOrbitWaiting()` shows `data-orbit="waiting"` from boot until the
   orbit starts, so a probe tells a wait (also one that never ends) from a
-  link without an orbit (no attribute). A drag while it waits cancels it:
-  `data-orbit` reads `stopped` and the queued start does nothing, so the
-  orbit never starts under a user who took the camera. A map zoom or a
-  recentre while it waits leaves it queued (boot's own camera moves must
-  not cancel the sample).
+  link without an orbit (no attribute). A drag, a map zoom or a recentre
+  while it waits cancels it: `data-orbit` reads `stopped` and the queued
+  start does nothing, so the orbit never starts under a user who took the
+  camera (say a map click after a failed first build). The boot itself
+  calls neither between the wait and the start: the link's own camera
+  target (`lookAtFrom` in `main.ts`) is applied before the wait begins.
 - **Why the orbit's state stays in the view, not the store:** it is a
   per-frame camera animation and a measurement aid that only `?orbit=`
   links start; nothing in the app reads it back. Its readers are probes
@@ -891,7 +892,7 @@ field ask that raised the default was literally about zooming further out.
   this view, like the recorder and `groundChanges` beside it. Its drivers
   (the boot wait, the controls' `start`, a zoom or recentre) all land in
   this view's own methods, and a store round trip would put a dispatch
-  inside the frame that turns the camera.
+  in every frame that turns the camera.
 - Observables on the container: `data-orbit` (`waiting`, `running`,
   `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
   pitch" to one decimal (north written `0.0`), rewritten every frame.

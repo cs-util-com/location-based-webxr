@@ -109,6 +109,9 @@ describe("startOrbitAfterBoot", () => {
     expect(t.view.startOrbit).toHaveBeenCalledTimes(1);
   });
 
+  // WHY: when the boot lands before the city is drawn, the start moves to
+  // the city's arrival; the forests must be read at that moment, not when
+  // the boot landed, or a stale "still loading" would hold the orbit back.
   it("reads the forests when a late city lands, after the boot", async () => {
     const t = setup(LOADING);
     t.boot.resolve();
