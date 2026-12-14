@@ -155,26 +155,42 @@ function edgesOver(
   return { edges: [...down.reverse(), ...up], first };
 }
 
-/** The unit direction of the ring's longest edge (the first, on a tie). */
-function longestEdge(ring: readonly EnuPoint[]): {
-  readonly x: number;
-  readonly y: number;
-} {
-  let best = { x: 1, y: 0 };
-  let bestLength = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i] as EnuPoint;
+/**
+ * Edges whose squared lengths are within this fraction of the longest count
+ * as a tie. Rounding moves a length by about 1e-12 of itself when the frame
+ * moves; a field whose two edges really differ by under 1e-9 is cut along
+ * the first either way.
+ */
+const LONGEST_EDGE_TIE = 1e-9;
+
+/**
+ * The index of the ring's longest edge (from vertex i to vertex i + 1): the
+ * first of those within `LONGEST_EDGE_TIE` of the longest, so rounding
+ * cannot move the pick from one of two equal edges to the other.
+ */
+export function longestEdgeIndex(ring: readonly EnuPoint[]): number {
+  const lengths = ring.map((a, i) => {
     const b = ring[(i + 1) % ring.length] as EnuPoint;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = dx * dx + dy * dy;
-    if (length > bestLength) {
-      bestLength = length;
-      best = { x: dx, y: dy };
-    }
-  }
-  const n = Math.sqrt(bestLength);
-  return n > 0 ? { x: best.x / n, y: best.y / n } : best;
+    return (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  });
+  const longest = lengths.reduce((m, l) => Math.max(m, l), 0);
+  return Math.max(
+    0,
+    lengths.findIndex((l) => l >= longest * (1 - LONGEST_EDGE_TIE)),
+  );
+}
+
+/** The unit direction of edge `i` of the ring ((1, 0) for a zero edge). */
+function edgeDirection(
+  ring: readonly EnuPoint[],
+  i: number,
+): { readonly x: number; readonly y: number } {
+  const a = ring[i] as EnuPoint;
+  const b = ring[(i + 1) % ring.length] as EnuPoint;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const n = Math.hypot(dx, dy);
+  return n > 0 ? { x: dx / n, y: dy / n } : { x: 1, y: 0 };
 }
 
 /** The u and v range of `points` in the frame at (ax, ay) along (ux, uy). */
@@ -210,7 +226,9 @@ function intersect(a: Range, b: Range): Range {
  * The parcel cut of polygon `index` of the farmland `key`, over the part of
  * the polygon inside `window` (ENU corners; the cut itself never depends on
  * it, only how much of it is tabled). `outer` is the polygon's outer ring:
- * it gives the anchor and the axis. Undefined for a ring under 3 points or
+ * it gives the anchor and the axis, edge `axisEdge` (by default the longest
+ * in these coordinates; a caller whose frame may scale the field picks it
+ * in a frame of the field's own). Undefined for a ring under 3 points or
  * one that misses the window.
  */
 export function parcelLayout(
@@ -218,11 +236,12 @@ export function parcelLayout(
   index: number,
   outer: readonly EnuPoint[],
   window: readonly EnuPoint[],
+  axisEdge = longestEdgeIndex(outer),
 ): ParcelLayout | undefined {
   const anchor = outer[0];
   if (anchor === undefined || outer.length < 3) return undefined;
   const seed = polygonSeed(key, index);
-  const { x: ux, y: uy } = longestEdge(outer);
+  const { x: ux, y: uy } = edgeDirection(outer, axisEdge % outer.length);
   const ax = anchor.x;
   const ay = anchor.y;
   const own = rangesOf(outer, ax, ay, ux, uy);
@@ -322,11 +341,36 @@ function hitAt(
   const p = pieceOf(parcelEdges, first, last, v);
   const parcel = (parcelStart[strip] as number) + (p - first);
   const onEdge =
-    u - (stripEdges[strip] as number) < halfWidthM ||
-    (stripEdges[strip + 1] as number) - u <= halfWidthM ||
-    v - (parcelEdges[p] as number) < halfWidthM ||
-    (parcelEdges[p + 1] as number) - v <= halfWidthM;
+    nearSide(
+      u,
+      stripEdges[strip] as number,
+      stripEdges[strip + 1] as number,
+      halfWidthM,
+    ) ||
+    nearSide(
+      v,
+      parcelEdges[p] as number,
+      parcelEdges[p + 1] as number,
+      halfWidthM,
+    );
   return { strip, parcel, tone: tones[parcel] as number, onEdge };
+}
+
+/**
+ * Whether x lies in the band `[edge - halfWidthM, edge + halfWidthM)` of
+ * `lo` or of `hi`. Both bounds of each band are tested, so a value far
+ * beyond the table (which takes the outermost piece) is on no edge.
+ */
+function nearSide(
+  x: number,
+  lo: number,
+  hi: number,
+  halfWidthM: number,
+): boolean {
+  return (
+    (x - lo < halfWidthM && lo - x <= halfWidthM) ||
+    (hi - x <= halfWidthM && x - hi < halfWidthM)
+  );
 }
 
 /**
@@ -398,10 +442,8 @@ class ParcelCursor {
   /** Whether (u, v) lies within `halfWidthM` of the current piece's sides. */
   onEdge(u: number, v: number, halfWidthM: number): boolean {
     return (
-      u - this.uLo < halfWidthM ||
-      this.uHi - u <= halfWidthM ||
-      v - this.vLo < halfWidthM ||
-      this.vHi - v <= halfWidthM
+      nearSide(u, this.uLo, this.uHi, halfWidthM) ||
+      nearSide(v, this.vLo, this.vHi, halfWidthM)
     );
   }
 

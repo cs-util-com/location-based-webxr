@@ -152,6 +152,16 @@ describe("validateCityColourScheme", () => {
       { ...d, meadowTones: d.meadowTones.slice(1) },
     ],
     ["a bad meadow tone", { ...d, meadowTones: [0, 0, 0, 0x1000000] }],
+    // A sparse list has the right length but no colours: forEach skips the
+    // holes, so only an indexed check catches it.
+    [
+      "a sparse field tone list",
+      { ...d, fieldTones: new Array<number>(FIELD_TONE_COUNT) },
+    ],
+    [
+      "a sparse meadow tone list",
+      { ...d, meadowTones: new Array<number>(MEADOW_TONE_COUNT) },
+    ],
     ["a field boundary out of range", { ...d, fieldBoundary: -1 }],
     ["a tower height of NaN", { ...d, towerFromM: Number.NaN }],
     ["a tower height of 0", { ...d, towerFromM: 0 }],

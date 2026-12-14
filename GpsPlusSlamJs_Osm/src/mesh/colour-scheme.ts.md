@@ -41,7 +41,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   `DEFAULT_GROUND_RGB`, `DEFAULT_LAND_USE_RGB`), never a copy of them.
 - `validateCityColourScheme(unknown) -> CityColourScheme` - throws
   `RangeError` naming the first problem: not an object, a flag not boolean,
-  a colour that is not an integer in 0..0xffffff, an empty tone list, a
+  a colour that is not an integer in 0..0xffffff (a hole in a sparse list
+  included), an empty tone list, a
   forest tone list over `FOREST_MAX_TONES`, a field or meadow tone list not
   of its exact count, a map
   that is not a `Map`, a map missing one of the default's keys, or holding a

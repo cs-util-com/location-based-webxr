@@ -14,10 +14,13 @@ ports, with its strip and parcel sizes.
 
 - `FIELD_TONE_COUNT` (10), `MEADOW_TONE_COUNT` (4): fixed tone counts, so
   every look of one build indexes the same raster bytes.
-- `parcelLayout(key, index, outer, window) -> ParcelLayout | undefined`: the
-  cut of polygon `index` of the farmland feature `key`. `outer` is the
-  polygon's outer ring in ENU metres, `window` the ENU corners of the build
-  window. Undefined for a ring under 3 points or one whose frame range misses
+- `parcelLayout(key, index, outer, window, axisEdge?) -> ParcelLayout |
+undefined`: the cut of polygon `index` of the farmland feature `key`.
+  `outer` is the polygon's outer ring in ENU metres, `window` the ENU
+  corners of the build window, `axisEdge` the edge of `outer` the cut runs
+  along (default `longestEdgeIndex(outer)`; `ground-tint.ts` picks it in a
+  frame of the field's own, so the build frame's scale cannot turn it).
+  Undefined for a ring under 3 points or one whose frame range misses
   the window.
 - `ParcelLayout`: the frame (anchor `ax, ay`, unit axis `ux, uy`) and flat
   tables: `stripEdges` in u, `parcelStart` per strip, `parcelEdges` in v,
@@ -25,7 +28,11 @@ ports, with its strip and parcel sizes.
 - `parcelAt(layout, x, y, halfWidthM) -> ParcelHit`: the strip, parcel and
   tone at an ENU point, and `onEdge`, whether it lies in the band
   `[edge - halfWidthM, edge + halfWidthM)` of one of its strip's or parcel's
-  edges. A point beyond the tabled range takes the nearest piece.
+  edges. A point beyond the tabled range takes the nearest piece, and is on
+  an edge only inside that edge's band (both bounds are tested).
+- `longestEdgeIndex(ring) -> number`: the edge (vertex i to i + 1) the cut
+  runs along: the first whose squared length is within 1e-9 of the longest,
+  so rounding cannot move the pick between two equal edges.
 - `paintParcelSpan(classes, rowStart, c0, c1, originX, y, texelM, layout,
 toneBase, boundary, halfWidthM)`: paints columns `c0..c1` of one raster
   row, each texel `boundary` on an edge band and `toneBase + tone` otherwise.
@@ -36,7 +43,8 @@ toneBase, boundary, halfWidthM)`: paints columns `c0..c1` of one raster
 ## Invariants and assumptions
 
 - **The cut is the field's own.** Anchor at the outer ring's first vertex,
-  u along its longest edge (the first on a tie), v = the left normal. Strip
+  u along its longest edge (the first within 1e-9 of the longest, so equal
+  sides do not swap by rounding when the frame moves), v = the left normal. Strip
   widths 30-120 m across u, parcel lengths 120-440 m along v, tones: each a
   fmix32 hash of (the seed of `key#index`, strip, parcel, a salt per
   quantity). Strips are counted outward from the anchor both ways, and

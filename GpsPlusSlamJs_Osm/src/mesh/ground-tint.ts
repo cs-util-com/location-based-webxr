@@ -22,13 +22,14 @@ import {
   type OsmTags,
 } from "../model/osm-feature.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import { ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
+import { enuFrameAt, ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import {
   deriveFieldBoundary,
   deriveFieldTones,
   deriveMeadowTones,
   FIELD_TONE_COUNT,
+  longestEdgeIndex,
   MEADOW_TONE_COUNT,
   meadowTone,
   paintParcelSpan,
@@ -647,10 +648,10 @@ export function buildGroundTint(
       : { lookPalettes: options.looks.map(groundTintPalette) };
   const { entries, skipped } = groundTintEntries(features, options.frame);
   const classes = new Uint8Array(plan.width * plan.height);
-  const parcels = options.parcels !== false;
+  const parcelFrame = options.parcels === false ? undefined : options.frame;
   for (const entry of paintOrder(entries)) {
     entry.polygons.forEach((polygon, index) => {
-      paintPolygon(classes, plan, box, entry, polygon, index, parcels);
+      paintPolygon(classes, plan, box, entry, polygon, index, parcelFrame);
     });
   }
   const counts = new Array<number>(GROUND_TINT_PALETTE_LENGTH).fill(0);
@@ -677,9 +678,9 @@ export function buildGroundTint(
 }
 
 /**
- * Paints one polygon of `entry`: a farmland polygon (with parcels) in its
- * parcel tones and edges, a meadow polygon in its one tone, either then
- * outlined; any other in its class.
+ * Paints one polygon of `entry`: with parcels on (`parcelFrame`, the build
+ * frame, given), a farmland polygon in its parcel tones and edges, a meadow
+ * polygon in its one tone, either then outlined; any other in its class.
  */
 function paintPolygon(
   classes: Uint8Array,
@@ -688,15 +689,15 @@ function paintPolygon(
   entry: GroundTintEntry,
   polygon: readonly (readonly EnuPoint[])[],
   index: number,
-  parcels: boolean,
+  parcelFrame: EnuFrame | undefined,
 ): void {
   const fill =
     (value: number): SpanPainter =>
     (data, r, c0, c1) => {
       data.fill(value, r * plan.width + c0, r * plan.width + c1 + 1);
     };
-  const field = parcels && entry.cls === "farmland";
-  const meadow = parcels && entry.cls === "meadow";
+  const field = parcelFrame !== undefined && entry.cls === "farmland";
+  const meadow = parcelFrame !== undefined && entry.cls === "meadow";
   if (!field && !meadow) {
     fillPolygon(classes, plan, box, polygon, fill(classValue(entry.cls)));
     return;
@@ -707,12 +708,19 @@ function paintPolygon(
     const tone = MEADOW_TONE_BASE + meadowTone(entry.key, index);
     fillPolygon(classes, plan, box, polygon, fill(tone));
   } else {
-    const layout = parcelLayout(entry.key, index, polygon[0] ?? [], [
-      { x: box.minX, y: box.minY },
-      { x: box.maxX, y: box.maxY },
-      { x: box.minX, y: box.maxY },
-      { x: box.maxX, y: box.minY },
-    ]);
+    const outer = polygon[0] ?? [];
+    const layout = parcelLayout(
+      entry.key,
+      index,
+      outer,
+      [
+        { x: box.minX, y: box.minY },
+        { x: box.maxX, y: box.maxY },
+        { x: box.minX, y: box.maxY },
+        { x: box.maxX, y: box.minY },
+      ],
+      fieldAxisEdge(outer, parcelFrame),
+    );
     if (layout === undefined) return;
     fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
       paintParcelSpan(
@@ -741,6 +749,20 @@ function paintPolygon(
   for (const ring of polygon) {
     fillPolylineBand(raster, ring, true, halfWidthM, boundary);
   }
+}
+
+/**
+ * The index of the longest edge of `outer` (ENU in `frame`), measured in a
+ * frame anchored at its own first vertex: the longitude scale of `frame`
+ * depends on the frame's latitude, and could turn a near-square field's axis
+ * 90 degrees between two builds; in the field's own frame every build
+ * measures the same lengths, to rounding.
+ */
+function fieldAxisEdge(outer: readonly EnuPoint[], frame: EnuFrame): number {
+  const first = outer[0];
+  if (first === undefined) return 0;
+  const local = enuFrameAt(frame.toLatLng(first));
+  return longestEdgeIndex(outer.map((p) => local.toEnu(frame.toLatLng(p))));
 }
 
 /** The byte of a class: `GROUND_CLASS_NAMES` index plus one. */

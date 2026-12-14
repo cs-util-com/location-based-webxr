@@ -170,7 +170,11 @@ prototype's stroke and two read right.
 A farmland polygon is filled span by span with `paintParcelSpan`
 (`field-parcels.ts.md`): each texel takes its parcel's field tone, or the
 farmland boundary within half a boundary width of a parcel edge. A meadow
-polygon takes one meadow tone. Right after its fill, every ring of either
+polygon takes one meadow tone. The field's cut axis is the edge longest in
+an ENU frame anchored at its own first vertex (`fieldAxisEdge`), not in the
+build frame: the build frame's longitude scale depends on its latitude, so
+a near-square field measured there could turn its axis 90 degrees between
+two builds. Right after its fill, every ring of either
 (holes too) is outlined with `fillPolylineBand` (`raster-band.ts.md`), the
 band centred on the ring, so half of it lies outside the polygon and a
 later polygon in the paint order paints over it as over any fill. The

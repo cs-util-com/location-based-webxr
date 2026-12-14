@@ -38,6 +38,13 @@ const options = {
   meadowTones: DEFAULT_MEADOW_TONES_RGB,
   fieldBoundary: DEFAULT_FIELD_BOUNDARY_RGB,
 };
+/** All four corners of a window far wider than any test field. */
+const WIDE: readonly EnuPoint[] = [
+  { x: -1e4, y: -1e4 },
+  { x: 1e4, y: 1e4 },
+  { x: -1e4, y: 1e4 },
+  { x: 1e4, y: -1e4 },
+];
 const tagsOf: Partial<Record<GroundClass, Record<string, string>>> = {
   farmland: { landuse: "farmland" },
   meadow: { landuse: "meadow" },
@@ -314,10 +321,6 @@ describe("buildGroundTint with parcels, properties", () => {
             .slice(0, -1)
             .map((g) => frame.toEnu(g)),
         );
-        const wide = [
-          { x: -1e4, y: -1e4 },
-          { x: 1e4, y: 1e4 },
-        ];
         const order = polys
           .map((p, i) => ({ i, cls: p.cls, a: area(rings[i] ?? []) }))
           .sort(
@@ -330,7 +333,7 @@ describe("buildGroundTint with parcels, properties", () => {
           .map((o) => ({
             ...o,
             ring: rings[o.i] ?? [],
-            layout: parcelLayout(`way/${o.i + 1}`, 0, rings[o.i] ?? [], wide),
+            layout: parcelLayout(`way/${o.i + 1}`, 0, rings[o.i] ?? [], WIDE),
             meadow: FIELD_TONES + 10 + meadowTone(`way/${o.i + 1}`, 0),
           }));
         let disagreements = 0;
@@ -378,62 +381,83 @@ describe("buildGroundTint with parcels, properties", () => {
   // in scale by about 8e-4 (one cos(lat) per frame), so a texel within a few
   // metres of an edge may fall either side and is left out.
   it("cuts a field the same in overlapping windows with frames 5 km apart", () => {
-    const north = { lat: centre.lat + 5000 * M_LAT, lng: centre.lng };
-    const far = enuFrameAt(north);
-    const big = toFeature(1, {
-      cls: "farmland",
-      ring: [
-        { x: -700, y: -500 },
-        { x: 650, y: -420 },
-        { x: 600, y: 520 },
-        { x: -640, y: 480 },
-      ],
-    });
-    const box = (x0: number, y0: number, x1: number, y1: number) => ({
-      south: centre.lat + y0 * M_LAT,
-      west: centre.lng + x0 * M_LNG,
-      north: centre.lat + y1 * M_LAT,
-      east: centre.lng + x1 * M_LNG,
-    });
-    const a = buildGroundTint([big], {
-      ...options,
-      window: box(-600, -400, 200, 300),
-    });
-    const b = buildGroundTint([big], {
-      ...options,
-      frame: far,
-      window: box(-100, -300, 550, 450),
-    });
-    const ring = (
-      big as unknown as { geometry: { lat: number; lng: number }[] }
-    ).geometry
-      .slice(0, -1)
-      .map((g) => frame.toEnu(g));
-    const layout = parcelLayout("way/1", 0, ring, [
-      { x: -1e4, y: -1e4 },
-      { x: 1e4, y: 1e4 },
+    const { compared, differ } = overlapDiffer([
+      { x: -700, y: -500 },
+      { x: 650, y: -420 },
+      { x: 600, y: 520 },
+      { x: -640, y: 480 },
     ]);
-    if (layout === undefined) throw new Error("no layout");
-    let compared = 0;
-    let differ = 0;
-    for (let r = 0; r < a.height; r++) {
-      for (let c = 0; c < a.width; c++) {
-        const p = {
-          x: a.originX + (c + 0.5) * a.texelM,
-          y: a.originY + (r + 0.5) * a.texelM,
-        };
-        if (p.x < -90 || p.x > 190 || p.y < -290 || p.y > 290) continue;
-        if (parcelAt(layout, p.x, p.y, 4).onEdge) continue;
-        const q = far.toEnu(frame.toLatLng(p));
-        const bc = Math.floor((q.x - b.originX) / b.texelM);
-        const br = Math.floor((q.y - b.originY) / b.texelM);
-        compared++;
-        if (a.classes[r * a.width + c] !== b.classes[br * b.width + bc]) {
-          differ++;
-        }
-      }
-    }
+    expect(compared).toBeGreaterThan(5000);
+    expect(differ).toBe(0);
+  });
+
+  // Why this test matters: a near-square field's two longest edges differ by
+  // less than the 8e-4 scale between two frames 5 km apart, so an axis
+  // chosen by lengths in the build frame turns 90 degrees from one window to
+  // the next and every parcel in the overlap changes. Here the east-west
+  // edges are about 0.07 m longer in this frame (the test's degree sizes
+  // differ a little from the frame's), but 0.8 m shorter in the far one.
+  it("cuts a near-square field the same in overlapping windows with frames 5 km apart", () => {
+    const { compared, differ } = overlapDiffer([
+      { x: -500, y: -501.7 },
+      { x: 500.1, y: -501.7 },
+      { x: 500.1, y: 501.7 },
+      { x: -500, y: 501.7 },
+    ]);
     expect(compared).toBeGreaterThan(5000);
     expect(differ).toBe(0);
   });
 });
+
+/**
+ * Of the texels in the overlap of two windows whose frames lie 5 km apart,
+ * how many the farmland `ring` (ENU metres in the test frame) paints
+ * differently, and how many were compared (texels within 4 m of a parcel
+ * edge are left out: the frames differ in scale by about 8e-4).
+ */
+function overlapDiffer(ring: EnuPoint[]): { compared: number; differ: number } {
+  const far = enuFrameAt({ lat: centre.lat + 5000 * M_LAT, lng: centre.lng });
+  const big = toFeature(1, { cls: "farmland", ring });
+  const box = (x0: number, y0: number, x1: number, y1: number) => ({
+    south: centre.lat + y0 * M_LAT,
+    west: centre.lng + x0 * M_LNG,
+    north: centre.lat + y1 * M_LAT,
+    east: centre.lng + x1 * M_LNG,
+  });
+  const a = buildGroundTint([big], {
+    ...options,
+    window: box(-600, -400, 200, 300),
+  });
+  const b = buildGroundTint([big], {
+    ...options,
+    frame: far,
+    window: box(-100, -300, 550, 450),
+  });
+  const outer = (
+    big as unknown as { geometry: { lat: number; lng: number }[] }
+  ).geometry
+    .slice(0, -1)
+    .map((g) => frame.toEnu(g));
+  const layout = parcelLayout("way/1", 0, outer, WIDE);
+  if (layout === undefined) throw new Error("no layout");
+  let compared = 0;
+  let differ = 0;
+  for (let r = 0; r < a.height; r++) {
+    for (let c = 0; c < a.width; c++) {
+      const p = {
+        x: a.originX + (c + 0.5) * a.texelM,
+        y: a.originY + (r + 0.5) * a.texelM,
+      };
+      if (p.x < -90 || p.x > 190 || p.y < -290 || p.y > 290) continue;
+      if (parcelAt(layout, p.x, p.y, 4).onEdge) continue;
+      const q = far.toEnu(frame.toLatLng(p));
+      const bc = Math.floor((q.x - b.originX) / b.texelM);
+      const br = Math.floor((q.y - b.originY) / b.texelM);
+      compared++;
+      if (a.classes[r * a.width + c] !== b.classes[br * b.width + bc]) {
+        differ++;
+      }
+    }
+  }
+  return { compared, differ };
+}

@@ -316,13 +316,15 @@ function validateList(field: string, list: unknown): void {
   if (!Array.isArray(list) || list.length === 0) {
     throw new RangeError(`colour scheme ${field} must be a non-empty list`);
   }
-  list.forEach((value: unknown, i) => {
+  // Indexed, not forEach: forEach skips the holes of a sparse list.
+  for (let i = 0; i < list.length; i++) {
+    const value: unknown = list[i];
     if (!isRgb(value)) {
       throw new RangeError(
         `colour scheme ${field}[${i}] must be a colour, got ${rgbText(value)}`,
       );
     }
-  });
+  }
 }
 
 function validateMap(field: (typeof MAP_FIELDS)[number], map: unknown): void {

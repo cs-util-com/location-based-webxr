@@ -7,6 +7,7 @@ import {
   deriveFieldTones,
   deriveMeadowTones,
   FIELD_TONE_COUNT,
+  longestEdgeIndex,
   MEADOW_TONE_COUNT,
   meadowTone,
   paintParcelSpan,
@@ -184,6 +185,49 @@ describe("parcelLayout", () => {
       expect(shared).toEqual([]);
     }
   });
+
+  // Why this test matters: opposite sides of a rectangle are equally long,
+  // and in floating point either may come out a hair longer depending on
+  // where the frame's origin lies; if the pick followed that hair, the axis
+  // would reverse, and every strip index and tone with it, when only the
+  // frame moved.
+  it("keeps the axis of equal longest edges wherever the frame lies", () => {
+    const at = layoutOf(rect(900, 500, 0.4));
+    for (const [x, y] of [
+      [1000, 1000],
+      [-1500.3, 512.9],
+      [700.7, -1300],
+    ] as const) {
+      const moved = layoutOf(rect(900, 500, 0.4, x, y));
+      expect(moved.ux).toBeCloseTo(at.ux, 9);
+      expect(moved.uy).toBeCloseTo(at.uy, 9);
+    }
+  });
+
+  // Why this test matters: the caller may pick the axis edge in a frame of
+  // the field's own (so a build frame's scale cannot turn it); the cut must
+  // then run along that edge, not the one longest in the build frame.
+  it("cuts along the edge the caller names", () => {
+    const layout = parcelLayout("way/1", 0, rect(900, 500), WIDE, 1);
+    expect(layout?.ux).toBeCloseTo(0, 12);
+    expect(layout?.uy).toBeCloseTo(1, 12);
+  });
+});
+
+describe("longestEdgeIndex", () => {
+  // Why this test matters: the pick must ignore differences of rounding size
+  // (the first edge wins) yet still take an edge that is really longer.
+  it("takes the first edge within rounding of the longest", () => {
+    const ring = (top: number): EnuPoint[] => [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: top, y: 50 },
+      { x: 0, y: 50 },
+    ];
+    expect(longestEdgeIndex(ring(100 + 1e-11))).toBe(0);
+    expect(longestEdgeIndex(ring(100 + 1e-4))).toBe(2);
+    expect(longestEdgeIndex(rect(50, 100))).toBe(1);
+  });
 });
 
 describe("parcel tones", () => {
@@ -257,6 +301,25 @@ describe("parcelAt and paintParcelSpan", () => {
     expect(parcelAt(layout, e + 1.4, v, 1.5).onEdge).toBe(true);
     expect(parcelAt(layout, e - 1.6, v, 1.5).onEdge).toBe(false);
     expect(parcelAt(layout, e + 1.6, v, 1.5).onEdge).toBe(false);
+  });
+
+  // Why this test matters: a point beyond the tabled range takes the nearest
+  // piece, but it is only on that piece's edge when it lies in the edge's
+  // band; a one-sided test would mark every point beyond the table as edge,
+  // and the span painter, keeping the same pieces, would agree with it.
+  it("marks no edge beyond the tabled range outside the edge bands", () => {
+    const layout = layoutOf(rect(900, 500));
+    const lo = layout.stripEdges[0] as number;
+    const hi = layout.stripEdges[layout.stripEdges.length - 1] as number;
+    expect(parcelAt(layout, lo - 1000, -5000, 1.5).onEdge).toBe(false);
+    expect(parcelAt(layout, hi + 1000, 5000, 1.5).onEdge).toBe(false);
+    // The bands themselves stay half-open: [edge - hw, edge + hw).
+    expect(parcelAt(layout, lo - 1.5, -5000, 1.5).onEdge).toBe(true);
+    expect(parcelAt(layout, hi + 1.5, 5000, 1.5).onEdge).toBe(false);
+    expect(parcelAt(layout, hi + 1.4, 5000, 1.5).onEdge).toBe(true);
+    const out = new Uint8Array(10);
+    paintParcelSpan(out, 0, 0, 9, lo - 1000, -5000, 2, layout, 26, 40, 1.5);
+    expect([...out].includes(40)).toBe(false);
   });
 });
 
