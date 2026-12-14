@@ -7,7 +7,7 @@ The forest's close-up crown shapes, for the near ring's `detail` crown set (`for
 - stacked conical skirts for conifers;
 - clusters of lumpy balls for broadleaf trees.
 
-They were chosen on the tree shape prototype page and ported from it point for point. The prototype stays as it is.
+They were chosen on the tree shape prototype page and ported from it: the same construction, counts and fit, with the library's own seeded draw in place of the page's generator (one generator per repo), so the jitter differs while the look does not. The prototype stays as it is.
 
 ## Public API
 
@@ -27,7 +27,7 @@ Each returns a new non-indexed `BufferGeometry` with `position`, flat `normal` a
   - closed and wound outward.
 - **Skirts**: each tier is a closed cone, a rim of `sides` points, an apex above it and a shallow underside rising to the axis (2 x sides triangles a tier). Each rim point drops by a seeded 0..droop and its radius scales by a seeded 1 +- jitter.
 - **Lumps**: each ball is a 20-triangle icosahedron. Each of its corners moves out or in by a seeded 1 +- jitter, once per corner, so a corner shared by faces moves once and no ball opens a crack. The balls overlap; their inner faces are hidden by the depth test.
-- **Seeded**: mulberry32 from `seed`, so the same seed gives the same crown on every load. The forest uses seed 1 for every shape (one shared crown per shape).
+- **Seeded**: the n-th draw is `stable-jitter.ts` `unit("crown-<seed>", n)`, so the same seed gives the same crown on every load. The forest uses seed 1 for every shape (one shared crown per shape).
 
 ## Examples
 

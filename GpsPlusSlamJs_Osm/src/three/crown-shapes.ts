@@ -15,6 +15,8 @@
 
 import * as THREE from "three";
 
+import { unit } from "../mesh/stable-jitter.js";
+
 type Point = [number, number, number];
 
 /** One skirt of `tieredCrown`: rim height and radius, apex, underside rise. */
@@ -31,16 +33,13 @@ interface CrownLump {
   readonly r: number;
 }
 
-/** A small seeded generator (mulberry32): the same seed, the same crown. */
+/**
+ * A seeded draw: the n-th value is the library's stable hash of the seed and
+ * n (`stable-jitter.ts` `unit`), so the same seed gives the same crown.
+ */
 function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  let n = 0;
+  return () => unit(`crown-${seed}`, String(n++));
 }
 
 /** Positions to a crown geometry: the shade from the height, flat normals. */
