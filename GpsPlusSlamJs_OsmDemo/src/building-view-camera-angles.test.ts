@@ -1,0 +1,147 @@
+/**
+ * The view keys on the 3D view: `setViewAngles` (`cyaw`, `cpitch`) and the
+ * hands-off orbit (`orbit=<seconds>`), driven without WebGL through the
+ * prototype on a stand-in camera and controls.
+ *
+ * Why these tests matter: a phone measurement compares two links that must
+ * differ only in the knob under test, so the view a link pins must be the
+ * view drawn, from the same target and distance (an angle that also moved
+ * the target would compare two places). The orbit is what makes an untouched
+ * page draw timed frames; it must keep its tilt, distance and target, end
+ * exactly on the view it began with, stop on its own (a frame loop that
+ * never ends is the measured six-fold e2e slowdown) and stop when the user
+ * takes the camera. `data-camera-angles` is how the e2e and the preview
+ * probes see all of this, so its rounding is pinned too.
+ *
+ * @see building-view.ts.md
+ */
+
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+
+import { BuildingView } from "./building-view.js";
+import { cameraAnglesOf } from "./camera-angles.js";
+
+type Fake = {
+  camera: { position: THREE.Vector3 };
+  controls: { target: THREE.Vector3; update: () => void };
+  container: { dataset: Record<string, string> };
+  requestFrame: () => void;
+  orbit: unknown;
+};
+
+const proto = BuildingView.prototype as unknown as Record<
+  string,
+  (this: Fake, ...args: never[]) => unknown
+>;
+
+function call<T>(fake: Fake, method: string, ...args: unknown[]): T {
+  return (proto[method] as (...a: unknown[]) => T).apply(fake, args);
+}
+
+/** A view at the boot pose, aimed at `target`. */
+function fakeView(target = new THREE.Vector3(0, 0, 0)): Fake {
+  return {
+    camera: { position: target.clone().add(new THREE.Vector3(140, 110, 140)) },
+    controls: { target, update: vi.fn() },
+    container: { dataset: {} },
+    requestFrame: vi.fn(),
+    orbit: undefined,
+  };
+}
+
+function anglesOf(fake: Fake) {
+  return cameraAnglesOf(
+    fake.camera.position.clone().sub(fake.controls.target),
+  );
+}
+
+describe("setViewAngles", () => {
+  it("turns to the heading and tilt, keeping target and distance", () => {
+    const target = new THREE.Vector3(30, 5, -20);
+    const fake = fakeView(target);
+    const before = anglesOf(fake);
+    call(fake, "setViewAngles", { yawDeg: 0, pitchDeg: 45 });
+    const after = anglesOf(fake);
+    expect(after.yawDeg).toBeCloseTo(0, 9);
+    expect(after.pitchDeg).toBeCloseTo(45, 9);
+    expect(after.distanceM).toBeCloseTo(before.distanceM, 9);
+    expect(fake.controls.target.toArray()).toEqual([30, 5, -20]);
+    // Looking north from the south: the camera is south of (z above) its
+    // target, and not east or west of it.
+    expect(fake.camera.position.x).toBeCloseTo(30, 9);
+    expect(fake.camera.position.z).toBeGreaterThan(-20);
+    expect(fake.controls.update).toHaveBeenCalled();
+    expect(fake.requestFrame).toHaveBeenCalled();
+  });
+
+  it("keeps the camera's own angle for a key left out", () => {
+    const fake = fakeView();
+    call(fake, "setViewAngles", { yawDeg: 90 });
+    expect(anglesOf(fake).yawDeg).toBeCloseTo(90, 9);
+    expect(anglesOf(fake).pitchDeg).toBeCloseTo(29.06, 2);
+    const other = fakeView();
+    call(other, "setViewAngles", { pitchDeg: 60 });
+    expect(anglesOf(other).yawDeg).toBeCloseTo(315, 9);
+    expect(anglesOf(other).pitchDeg).toBeCloseTo(60, 9);
+  });
+});
+
+describe("the hands-off orbit", () => {
+  it("turns at six degrees a second, keeping tilt, distance and target", () => {
+    const fake = fakeView(new THREE.Vector3(10, 0, 10));
+    const start = anglesOf(fake);
+    call(fake, "startOrbit", 30);
+    expect(fake.container.dataset["orbit"]).toBe("running");
+    expect(call<boolean>(fake, "advanceOrbit", 1_000)).toBe(true);
+    // The first frame starts the clock, so it draws the start view.
+    expect(anglesOf(fake).yawDeg).toBeCloseTo(start.yawDeg, 9);
+    expect(call<boolean>(fake, "advanceOrbit", 11_000)).toBe(true);
+    const turned = anglesOf(fake);
+    expect(turned.yawDeg).toBeCloseTo((start.yawDeg + 60) % 360, 9);
+    expect(turned.pitchDeg).toBeCloseTo(start.pitchDeg, 9);
+    expect(turned.distanceM).toBeCloseTo(start.distanceM, 9);
+    expect(fake.controls.target.toArray()).toEqual([10, 0, 10]);
+  });
+
+  it("ends exactly on the view it began with, and stops on its own", () => {
+    const fake = fakeView();
+    const startPosition = fake.camera.position.clone();
+    call(fake, "startOrbit", 5);
+    call(fake, "advanceOrbit", 100);
+    call(fake, "advanceOrbit", 2_600);
+    expect(call<boolean>(fake, "advanceOrbit", 5_100)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(startPosition.toArray());
+    expect(fake.container.dataset["orbit"]).toBe("done");
+    // No orbit left: a later frame neither moves the camera nor asks for more.
+    expect(call<boolean>(fake, "advanceOrbit", 9_000)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(startPosition.toArray());
+  });
+
+  it("stops where the camera is when the user takes it", () => {
+    const fake = fakeView();
+    call(fake, "startOrbit", 30);
+    call(fake, "advanceOrbit", 0);
+    call(fake, "advanceOrbit", 5_000);
+    const where = fake.camera.position.clone();
+    call(fake, "stopOrbit");
+    expect(fake.container.dataset["orbit"]).toBe("stopped");
+    expect(call<boolean>(fake, "advanceOrbit", 6_000)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(where.toArray());
+  });
+});
+
+describe("data-camera-angles", () => {
+  it("shows the boot view as heading and tilt to one decimal", () => {
+    const fake = fakeView();
+    call(fake, "publishCameraAngles");
+    expect(fake.container.dataset["cameraAngles"]).toBe("315.0 29.1");
+  });
+
+  it("writes a heading a hair west of north as 0.0, never 360.0", () => {
+    const fake = fakeView();
+    call(fake, "setViewAngles", { yawDeg: 359.99, pitchDeg: 45 });
+    call(fake, "publishCameraAngles");
+    expect(fake.container.dataset["cameraAngles"]).toBe("0.0 45.0");
+  });
+});

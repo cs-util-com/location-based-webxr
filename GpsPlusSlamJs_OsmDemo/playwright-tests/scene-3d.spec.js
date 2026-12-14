@@ -3332,4 +3332,49 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       json.timeline.bursts.some((burst) => burst.drawCost?.calls > 0),
     ).toBe(true);
   });
+
+  // WHY THIS TEST MATTERS: a phone measurement by link alone must hold frame
+  // times, and an untouched page chains no frames, so its log's intervals
+  // were empty. `orbit=5` turns the camera hands off and the log must then
+  // carry timed intervals and say how long the orbit ran. The view keys must
+  // also take effect: `cyaw=0&cpitch=45` opens looking north at 45 degrees
+  // (the boot view is 315 at 29.1), the orbit ends on that same view, and no
+  // writer drops the keys from the link.
+  test("orbit=5 with a pinned heading and tilt fills the perf log's intervals hands off", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete window.showSaveFilePicker;
+    });
+    await stubNetwork(page);
+    await page.goto(
+      `/?lat=${50.9231}&lng=${6.9445}&perf=1&cyaw=0&cpitch=45&orbit=5`,
+    );
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-orbit", "done", {
+      timeout: 30_000,
+    });
+    await expect(scene).toHaveAttribute("data-camera-angles", "0.0 45.0");
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("cyaw")).toBe("0");
+    expect(query.get("cpitch")).toBe("45");
+    expect(query.get("orbit")).toBe("5");
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("perf-log-export").click();
+    const download = await downloadPromise;
+    const filePath = await download.path();
+    if (filePath === null) throw new Error("download has no local path");
+    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
+    expect(report).toContain("orbit=5");
+    expect(report).not.toContain("cyaw");
+    expect(report).not.toContain("cpitch");
+    const json = JSON.parse(
+      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
+    );
+    // Not a count: the suite's software renderer draws a frame in close to a
+    // second, so five seconds hold a handful; any is what the page lacked.
+    expect(json.timeline.intervals.length).toBeGreaterThan(0);
+  });
 });

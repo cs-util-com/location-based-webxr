@@ -56,7 +56,11 @@
  * and `pr` caps the pixel ratio (see {@link groundPaintKnobs} and
  * {@link pixelRatioCap}), for comparing a look or a frame cost on a phone
  * from a link. `date` and `time` pin the sun
- * (see {@link sunPinnedHref}). No writer sets or clears any of these keys;
+ * (see {@link sunPinnedHref}). `cyaw` and `cpitch` pin the camera's
+ * heading and tilt (see {@link parseCameraAngles}), and `orbit=<seconds>`
+ * turns the camera once round its target, hands off, so a phone sample
+ * draws timed frames without a touch (see {@link orbitSecondsAtBoot}).
+ * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
  * FOUR WRITERS, EIGHT KEYS, AND NONE TOUCHES ANOTHER'S. `placeQuery` owns
@@ -71,6 +75,7 @@
 
 import type { LatLng } from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
   GROUND_MODES,
@@ -554,4 +559,51 @@ export function pixelRatioCap(search: string): number {
     clampedKnob(new URLSearchParams(search), "pr", 1, 2) ??
     DEFAULT_PIXEL_RATIO_CAP
   );
+}
+
+/** The camera angles a link pins: each one only when its key is valid. */
+export interface CameraAnglesAtBoot {
+  yawDeg?: number;
+  pitchDeg?: number;
+}
+
+/** The tilts a link may pin, in degrees below the horizon. */
+const CAMERA_PITCH_RANGE_DEG = [5, 89] as const;
+
+/**
+ * The camera's heading (`cyaw`, compass degrees, 0 north, 90 east) and tilt
+ * (`cpitch`, degrees below the horizon) a link pins. Read-only (see the
+ * header). Any finite heading is folded into [0, 360); a tilt outside
+ * {@link CAMERA_PITCH_RANGE_DEG} is ignored, never clamped, because a
+ * camera level with the ground or straight above it is a mistyped link, not
+ * a view to measure. Each key works alone: the other angle keeps the view's.
+ */
+export function parseCameraAngles(search: string): CameraAnglesAtBoot {
+  const params = new URLSearchParams(search);
+  const angles: CameraAnglesAtBoot = {};
+  const yawDeg = numberIn(params, "cyaw");
+  if (yawDeg !== undefined) angles.yawDeg = normalisedYawDeg(yawDeg);
+  const pitchDeg = numberIn(params, "cpitch");
+  const [minPitch, maxPitch] = CAMERA_PITCH_RANGE_DEG;
+  if (pitchDeg !== undefined && pitchDeg >= minPitch && pitchDeg <= maxPitch) {
+    angles.pitchDeg = pitchDeg;
+  }
+  return angles;
+}
+
+/** The orbit lengths a link may ask for, in seconds. */
+const ORBIT_SECONDS_RANGE = [5, 600] as const;
+
+/**
+ * The hands-off orbit's length in seconds (`orbit`), or undefined for none.
+ * Read-only (see the header). A value outside {@link ORBIT_SECONDS_RANGE}
+ * is ignored, never clamped: a spin of ten hours is a typo, and one that
+ * ends at once measures nothing.
+ */
+export function orbitSecondsAtBoot(search: string): number | undefined {
+  const seconds = numberIn(new URLSearchParams(search), "orbit");
+  const [min, max] = ORBIT_SECONDS_RANGE;
+  return seconds !== undefined && seconds >= min && seconds <= max
+    ? seconds
+    : undefined;
 }

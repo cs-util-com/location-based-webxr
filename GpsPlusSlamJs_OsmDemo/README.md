@@ -114,6 +114,13 @@ Read-only link keys, read once at boot and never written back:
   weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.
   A number out of range is clamped and anything else ignored. With `perf=1`
   the exported log names the ground and these knobs.
+- `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
+  (tilt below the horizon, 5 to 89) pin the view from the restored target
+  and distance; each works alone, and a value out of range is ignored.
+- `orbit=<seconds>` (5 to 600) turns the camera once round its target at a
+  turn a minute, hands off, and stops where it began: with `perf=1` an
+  untouched page then logs frame times. It starts once the forests read
+  `ready`, or at once with them off; a drag stops it.
 
 ## Structure
 
