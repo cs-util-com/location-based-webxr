@@ -30,12 +30,12 @@ import {
   FOREST_TREE_GLSL,
   forestCrownGeometry,
   forestExtentSphere,
-  forestHandOffM,
   forestPlacementUniform,
   forestStandInQuad,
   forestTileExtent,
   forestTreeRing,
   mixForestTones,
+  partitionForestRun,
   type ForestCrownShape,
   type ForestLook,
   type ForestRing,
@@ -635,7 +635,7 @@ class Forest implements ForestRenderer {
         first * FOREST_TREE_WORDS,
         (first + (counts[k] ?? 0)) * FOREST_TREE_WORDS,
       );
-      const { nClose, nMid } = partitionRun(
+      const { nClose, nMid } = partitionForestRun(
         run,
         entry.placement,
         this.closeEye,
@@ -865,8 +865,6 @@ function placeNear(entry: Entry, near: NearObjects): void {
   }
 }
 
-const groundBits = new DataView(new ArrayBuffer(4));
-
 /** Trees in each ring, from `rings()`. */
 function ringCounts(rings: ReadonlyMap<string, readonly ForestRing[]>): {
   nearTreesDrawn: number;
@@ -897,37 +895,6 @@ function nearCost(
     if (nearShapeOf(mesh) === "close") nearCloseTrees += g.instanceCount;
   }
   return { nearVertices, nearCloseTrees };
-}
-
-/**
- * Copies a run's packed trees into the close list (within their dithered
- * hand-off of `eye`, measured to the tree's foot in the frame) or the mid
- * list, each tree into exactly one, in the run's order.
- */
-function partitionRun(
-  run: Uint32Array,
-  p: THREE.Vector4,
-  eye: THREE.Vector3,
-  detailM: number,
-  closeWords: Uint32Array,
-  midWords: Uint32Array,
-): { nClose: number; nMid: number } {
-  let nClose = 0;
-  let nMid = 0;
-  for (let at = 0; at < run.length; at += FOREST_TREE_WORDS) {
-    const w0 = run[at] ?? 0;
-    const w3 = run[at + 3] ?? 0;
-    groundBits.setUint32(0, run[at + 1] ?? 0, true);
-    const dx = (((w0 << 16) >> 16) / 100) * p.w + p.x - eye.x;
-    const dy = groundBits.getFloat32(0, true) + p.y - eye.y;
-    const dz = -((w0 >> 16) / 100) + p.z - eye.z;
-    const handOff = forestHandOffM(detailM, (w3 >>> 16) & 0xff);
-    const isClose = dx * dx + dy * dy + dz * dz <= handOff * handOff;
-    const into = isClose ? closeWords : midWords;
-    const n = isClose ? nClose++ : nMid++;
-    into.set(run.subarray(at, at + FOREST_TREE_WORDS), n * FOREST_TREE_WORDS);
-  }
-  return { nClose, nMid };
 }
 
 function treeAttribute(mesh: THREE.Mesh): THREE.InstancedBufferAttribute {

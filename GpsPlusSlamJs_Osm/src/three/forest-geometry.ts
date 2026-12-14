@@ -235,13 +235,58 @@ export function forestTreeInFrame(
   index: number,
   uniform: THREE.Vector4,
 ): THREE.Vector3 {
-  const t = decodeTree(words, index);
+  return treeInFrameInto(words, index, uniform, new THREE.Vector3());
+}
+
+/** `forestTreeInFrame` into `out`, so a loop over a run allocates nothing. */
+function treeInFrameInto(
+  words: Uint32Array,
+  index: number,
+  uniform: THREE.Vector4,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const w0 = words[index * 4] ?? 0;
+  groundView.setUint32(0, words[index * 4 + 1] ?? 0, true);
   const f = Math.fround;
-  return new THREE.Vector3(
-    f(f(t.x * f(uniform.w)) + f(uniform.x)),
-    f(t.ground + f(uniform.y)),
-    f(-t.y + f(uniform.z)),
+  return out.set(
+    f(f(f(((w0 << 16) >> 16) / 100) * f(uniform.w)) + f(uniform.x)),
+    f(groundView.getFloat32(0, true) + f(uniform.y)),
+    f(-f((w0 >> 16) / 100) + f(uniform.z)),
   );
+}
+
+const runFoot = new THREE.Vector3();
+
+/**
+ * Copies a run's packed trees into `closeWords` (each tree whose foot in the
+ * frame is within its dithered `forestHandOffM(detailM, dither)` of `eye`)
+ * or `midWords` (every other tree), each tree into exactly one, in the run's
+ * order; returns how many went into each. The detail crown set's sort: it
+ * decodes the foot exactly as `forestTreeInFrame` does, so the close ring
+ * and the near hand-off share one decode.
+ */
+export function partitionForestRun(
+  run: Uint32Array,
+  uniform: THREE.Vector4,
+  eye: THREE.Vector3,
+  detailM: number,
+  closeWords: Uint32Array,
+  midWords: Uint32Array,
+): { nClose: number; nMid: number } {
+  let nClose = 0;
+  let nMid = 0;
+  const trees = run.length / FOREST_TREE_WORDS;
+  for (let i = 0; i < trees; i++) {
+    const at = i * FOREST_TREE_WORDS;
+    const dither = ((run[at + 3] ?? 0) >>> 16) & 0xff;
+    const isClose =
+      treeInFrameInto(run, i, uniform, runFoot).distanceTo(eye) <=
+      forestHandOffM(detailM, dither);
+    const into = isClose ? closeWords : midWords;
+    const n = isClose ? nClose++ : nMid++;
+    into.set(run.subarray(at, at + FOREST_TREE_WORDS), n * FOREST_TREE_WORDS);
+  }
+  return { nClose, nMid };
 }
 
 /** The hand-off distance of a tree with dither byte `dither`. */

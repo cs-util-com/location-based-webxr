@@ -30,6 +30,7 @@ What the forest renderer's two rings share, in one place: the crown and stand-in
 - `forestExtentSphere(extent)`: the sphere holding every crown of an extent, in the tile's coordinates (x east, y up, z minus north).
 - `forestTreeInFrame(words, index, uniform)`: a tree's foot in the frame, in the GLSL's float32 steps.
 - `forestHandOffM(nearM, dither)`: `nearM * (0.8 + 0.4 * dither / 255)`.
+- `partitionForestRun(run, uniform, eye, detailM, closeWords, midWords)`: copies each packed tree of `run` into `closeWords` when its foot (decoded as `forestTreeInFrame` does, into one reused vector) is within `forestHandOffM(detailM, dither)` of `eye`, else into `midWords`, keeping the run's order; returns `{ nClose, nMid }`. The detail crown set's sort (`forest-renderer.ts`), so the close ring and the near hand-off share one decode.
 - `forestTreeRing(words, index, uniform, eye, ring, inNearPrefix)`: the CPU mirror of the ring decision.
 - `FOREST_TREE_GLSL` (GLSL ES 3.00): the `uvec4 forestTree` attribute and the shared uniforms (`forestEye`, `forestRing`, `forestTones[32]`). It also defines:
   - `forestDecode(w, tile)`: foot in the tile and in the frame, size, form, seed, yaw, rank, dither;
@@ -86,6 +87,6 @@ const ring = forestTreeRing(
 - the palette mix in linear light and its slot rule, and its RangeErrors (weights, and a tone list empty or past 16);
 - the GLSL carries the crown constants and the palette size.
 
-`forest-geometry.property.test.ts`: the hand-off inside 0.8-1.2 `nearM` and growing with the dither byte; a tree drawn near inside the low hand-off, drawn by some ring within the far edge under the rank cap, and none past the edge; the culling sphere holding every crown of a random tile; each palette slot inside the mixed looks' tones.
+`forest-geometry.property.test.ts`: the hand-off inside 0.8-1.2 `nearM` and growing with the dither byte; a tree drawn near inside the low hand-off, drawn by some ring within the far edge under the rank cap, and none past the edge; the culling sphere holding every crown of a random tile; each palette slot inside the mixed looks' tones; `partitionForestRun` putting every tree of a random run in exactly one list, in order, close exactly when `forestTreeInFrame`'s foot is within its dithered hand-off.
 
 The renderer's tests (`forest-renderer.test.ts`) cover the mirror over whole tiles.
