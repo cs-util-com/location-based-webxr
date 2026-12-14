@@ -11,7 +11,8 @@
  * exactly on the view it began with, stop on its own (a frame loop that
  * never ends is the measured six-fold e2e slowdown) and stop when the user
  * takes the camera: a drag, a map zoom or a recentre, or the next orbit
- * frame overwrites the user's view; and a drag while it waits cancels it,
+ * frame overwrites the user's view; and a drag, a map zoom or a recentre
+ * while it waits cancels it,
  * or it starts later under a user who already took the camera.
  * `data-camera-angles` is how the e2e and the preview
  * probes see all of this, so its rounding is pinned too.
