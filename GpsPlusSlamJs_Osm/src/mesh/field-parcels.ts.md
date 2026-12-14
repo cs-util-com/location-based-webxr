@@ -39,9 +39,12 @@ toneBase, boundary, halfWidthM)`: paints columns `c0..c1` of one raster
   u along its longest edge (the first on a tie), v = the left normal. Strip
   widths 30-120 m across u, parcel lengths 120-440 m along v, tones: each a
   fmix32 hash of (the seed of `key#index`, strip, parcel, a salt per
-  quantity). Pieces are counted outward from the anchor both ways, so the
-  window only decides how many are tabled, never where an edge falls: the
-  same field cuts the same way in every window, frame and device.
+  quantity). Strips are counted outward from the anchor both ways, and
+  each strip's parcels outward from its own hashed phase (0-440 m), so the
+  parcel ends of neighbouring strips are staggered and no parcel edge runs
+  straight across the field. The window only decides how many pieces are
+  tabled, never where an edge falls: the same field cuts the same way in
+  every window, frame and device.
 - **`paintParcelSpan` equals `parcelAt` at every texel centre, to the bit**:
   each centre is projected exactly as `parcelAt` projects it (not summed
   along the row), and the strip and parcel found are kept only while u and
@@ -83,7 +86,8 @@ if (layout) {
 
 ## Tests
 
-- `field-parcels.test.ts`: strips of a rectangle, a field turned 30
+- `field-parcels.test.ts`: strips of a rectangle, parcel edges staggered
+  (no edge shared by every strip, an irregular field included), a field turned 30
   degrees, the cut independent of the window, the undefined cases, key and
   index change the cut, tone uniformity (fields and meadows), the span
   painter against `parcelAt` on a row, the edge band marking exactly the

@@ -151,6 +151,39 @@ describe("parcelLayout", () => {
     expect([...a.stripEdges]).not.toEqual([...b.stripEdges]);
     expect([...a.stripEdges]).not.toEqual([...c.stripEdges]);
   });
+
+  // Why this test matters: the parcel ends must be staggered from strip to
+  // strip. A v at which every strip has a parcel edge is one straight
+  // boundary across the whole field; through an anchor that is not on the
+  // longest edge it runs through the middle of the field.
+  it("staggers the parcel edges so no edge crosses every strip", () => {
+    const fields: EnuPoint[][] = [
+      [
+        { x: 0, y: 0 },
+        { x: 300, y: 100 },
+        { x: 400, y: 1000 },
+        { x: -100, y: 900 },
+      ],
+      rect(900, 500),
+      rect(600, 1500, 0.4, 50, -30),
+    ];
+    for (const [i, ring] of fields.entries()) {
+      const layout = layoutOf(ring, `way/${i + 7}`);
+      const strips = layout.stripEdges.length - 1;
+      expect(strips).toBeGreaterThan(2);
+      let shared: number[] | undefined;
+      for (let s = 0; s < strips; s++) {
+        const first = (layout.parcelStart[s] as number) + s;
+        const last = (layout.parcelStart[s + 1] as number) + s;
+        const edges = [...layout.parcelEdges.subarray(first, last + 1)];
+        shared =
+          shared === undefined
+            ? edges
+            : shared.filter((v) => edges.some((e) => Math.abs(e - v) < 1e-9));
+      }
+      expect(shared).toEqual([]);
+    }
+  });
 });
 
 describe("parcel tones", () => {

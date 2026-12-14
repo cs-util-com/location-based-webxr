@@ -43,6 +43,7 @@ const SALT_STRIP = 0x51;
 const SALT_LENGTH = 0x4c;
 const SALT_TONE = 0x54;
 const SALT_MEADOW = 0x4d;
+const SALT_PHASE = 0x50;
 
 /**
  * A value in [0, 1) from a polygon seed, two integers and a salt: an
@@ -77,6 +78,15 @@ function stripWidth(seed: number, k: number): number {
 /** The length of parcel `j` of strip `k`, metres. */
 function parcelLength(seed: number, k: number, j: number): number {
   return PARCEL_MIN_M + PARCEL_SPAN_M * unitOf(seed, k, j, SALT_LENGTH);
+}
+
+/**
+ * Where strip `k`'s parcel 0 starts in v, metres: a hashed phase over one
+ * whole parcel length, so the parcel ends of neighbouring strips are
+ * staggered and no edge runs across every strip.
+ */
+function parcelPhase(seed: number, k: number): number {
+  return (PARCEL_MIN_M + PARCEL_SPAN_M) * unitOf(seed, k, 0, SALT_PHASE);
 }
 
 /** The tone index of parcel `j` of strip `k`, 0..FIELD_TONE_COUNT - 1. */
@@ -120,23 +130,24 @@ export interface ParcelLayout {
 }
 
 /**
- * The edges from the anchor (u or v = 0) outward over `range`: index 0 the
+ * The edges from `origin` (in u or v) outward over `range`: index 0 the
  * first edge at or below `range.lo`, the last at or above `range.hi`, and
  * `first`, the hash index of the first piece. `size(i)` is piece i's extent;
- * piece i >= 0 starts at the anchor going up, piece -1 ends there.
+ * piece i >= 0 starts at the origin going up, piece -1 ends there.
  */
 function edgesOver(
   range: Range,
   size: (i: number) => number,
+  origin = 0,
 ): { edges: number[]; first: number } {
-  const up = [0];
-  for (let i = 0, e = 0; e < range.hi; i++) {
+  const up = [origin];
+  for (let i = 0, e = origin; e < range.hi; i++) {
     e += size(i);
     up.push(e);
   }
   const down: number[] = [];
   let first = 0;
-  for (let i = -1, e = 0; e > range.lo; i--) {
+  for (let i = -1, e = origin; e > range.lo; i--) {
     e -= size(i);
     down.push(e);
     first = i;
@@ -226,7 +237,11 @@ export function parcelLayout(
   const tones: number[] = [];
   for (let s = 0; s < stripCount; s++) {
     const k = strips.first + s;
-    const parcels = edgesOver(v, (j) => parcelLength(seed, k, j));
+    const parcels = edgesOver(
+      v,
+      (j) => parcelLength(seed, k, j),
+      parcelPhase(seed, k),
+    );
     parcelStart[s] = tones.length;
     parcelEdges.push(...parcels.edges);
     for (let p = 0; p + 1 < parcels.edges.length; p++) {
