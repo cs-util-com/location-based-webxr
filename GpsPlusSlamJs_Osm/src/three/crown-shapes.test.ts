@@ -108,3 +108,50 @@ describe.each(SHAPES)("%s", (_name, build, triangles) => {
     );
   });
 });
+
+/** The spread of `values` over their mean: (max - min) / mean. */
+const spread = (values: readonly number[]): number =>
+  (Math.max(...values) - Math.min(...values)) /
+  (values.reduce((s, v) => s + v, 0) / values.length);
+
+const SEEDS = [1, 2, 3, 7, 42, 1000];
+
+// WHY: the jitter is what makes the crowns read as grown rather than
+// turned; a draw whose values bunch together leaves every skirt a regular
+// cone and every ball a plain icosahedron. Each seed must spread its draws
+// over most of the 1 +- jitter span, within one tier and within one ball.
+describe("jitter", () => {
+  // tieredFir's first tier: jitter 0.06, its 7 rim points are corners 1 and
+  // 2 of the tier's first 7 triangles (apex, b, a). The fit scales radii by
+  // one factor, so their spread is the jitter's.
+  it.each(SEEDS)(
+    "varies tieredFir's rim radii by over 0.03 of their mean, seed %i",
+    (seed) => {
+      const p = tieredFir(seed).getAttribute(
+        "position",
+      ) as THREE.BufferAttribute;
+      const rim = Array.from({ length: 7 }, (_, t) =>
+        Math.hypot(p.getX(t * 6 + 1), p.getZ(t * 6 + 1)),
+      );
+      expect(spread(rim)).toBeGreaterThan(0.03);
+    },
+  );
+
+  // clusterCrown's first ball sits on the axis (jitter 0.12): a corner's
+  // distance from the axis over its unit icosahedron's is the corner's
+  // radial factor times the fit's one scale.
+  it.each(SEEDS)(
+    "spreads clusterCrown's corner factors by at least 0.12, seed %i",
+    (seed) => {
+      const p = clusterCrown(seed).getAttribute(
+        "position",
+      ) as THREE.BufferAttribute;
+      const ball = new THREE.IcosahedronGeometry(1, 0).getAttribute("position");
+      const factors = Array.from({ length: ball.count }, (_, i) => {
+        const unitR = Math.hypot(ball.getX(i), ball.getZ(i));
+        return Math.hypot(p.getX(i), p.getZ(i)) / unitR;
+      });
+      expect(spread(factors)).toBeGreaterThanOrEqual(0.12);
+    },
+  );
+});

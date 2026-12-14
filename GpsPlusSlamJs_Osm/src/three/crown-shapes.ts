@@ -15,7 +15,7 @@
 
 import * as THREE from "three";
 
-import { unit } from "../mesh/stable-jitter.js";
+import { mixedUnit } from "../mesh/stable-jitter.js";
 
 type Point = [number, number, number];
 
@@ -34,12 +34,14 @@ interface CrownLump {
 }
 
 /**
- * A seeded draw: the n-th value is the library's stable hash of the seed and
- * n (`stable-jitter.ts` `unit`), so the same seed gives the same crown.
+ * A seeded draw: the n-th value is the library's mixed stable hash of the
+ * seed and n (`stable-jitter.ts` `mixedUnit`), so the same seed gives the
+ * same crown. Plain `unit` would not do: its values over salts that differ
+ * only in their last characters bunch together, and the jitter would vanish.
  */
 function seeded(seed: number): () => number {
   let n = 0;
-  return () => unit(`crown-${seed}`, String(n++));
+  return () => mixedUnit(`crown-${seed}`, String(n++));
 }
 
 /** Positions to a crown geometry: the shade from the height, flat normals. */
@@ -63,7 +65,7 @@ function crownOf(positions: readonly number[]): THREE.BufferGeometry {
  * Stacked conical skirts, each a closed cone: a rim of `sides` points, an
  * apex above it and a shallow underside rising to the axis (2 x sides
  * triangles a tier). `droop` lowers each rim point by a seeded 0..droop and
- * `jitter` scales its radius by 1 +- jitter, so the skirts read as branches.
+ * `jitter` scales its radius by 1 +- jitter, so the rim is uneven.
  * Refitted to the unit box.
  */
 function tieredCrown(

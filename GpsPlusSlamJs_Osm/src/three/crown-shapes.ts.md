@@ -7,7 +7,7 @@ The forest's close-up crown shapes, for the near ring's `detail` crown set (`for
 - stacked conical skirts for conifers;
 - clusters of lumpy balls for broadleaf trees.
 
-They were chosen on the tree shape prototype page and ported from it: the same construction, counts and fit, with the library's own seeded draw in place of the page's generator (one generator per repo), so the jitter differs while the look does not. The prototype stays as it is.
+Each builder lays out its tiers or balls, moves every rim point or ball corner by a seeded jitter, and refits the points to the unit crown.
 
 ## Public API
 
@@ -27,7 +27,7 @@ Each returns a new non-indexed `BufferGeometry` with `position`, flat `normal` a
   - closed and wound outward.
 - **Skirts**: each tier is a closed cone, a rim of `sides` points, an apex above it and a shallow underside rising to the axis (2 x sides triangles a tier). Each rim point drops by a seeded 0..droop and its radius scales by a seeded 1 +- jitter.
 - **Lumps**: each ball is a 20-triangle icosahedron. Each of its corners moves out or in by a seeded 1 +- jitter, once per corner, so a corner shared by faces moves once and no ball opens a crack. The balls overlap; their inner faces are hidden by the depth test.
-- **Seeded**: the n-th draw is `stable-jitter.ts` `unit("crown-<seed>", n)`, so the same seed gives the same crown on every load. The forest uses seed 1 for every shape (one shared crown per shape).
+- **Seeded**: the n-th draw is `stable-jitter.ts` `mixedUnit("crown-<seed>", n)`, so the same seed gives the same crown on every load. Not plain `unit`: over salts that differ only in their last characters its values bunch together, and the jitter would all but vanish. The forest uses seed 1 for every shape (one shared crown per shape).
 
 ## Examples
 
@@ -44,5 +44,7 @@ const close = detailFir(); // 72 triangles, unit sized
 - the shade is 0.86 + 0.18 y;
 - it is closed and wound outward (each edge used once in each direction, a positive enclosed volume);
 - the same seed gives the same crown, another seed another.
+
+and for several seeds, that the jitter spreads: `tieredFir`'s first-tier rim radii by over 0.03 of their mean, `clusterCrown`'s first-ball corner factors by at least 0.12.
 
 `crown-shapes.property.test.ts`, per shape and for any seed: the unit box, the shade, closed and wound outward, and for the two skirted conifers every apex face facing up and every underside face facing down (a rim drooped past its underside's centre would fold the skirt while every edge still pairs).
