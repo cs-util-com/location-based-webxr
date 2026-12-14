@@ -58,6 +58,16 @@
 
 ### Added
 
+- **`visualization/atmosphere/map-look`** (deep import): the map look as
+  parameters of one weight from 0 (today's physical look) to 1.
+  `mapLookParameters(weight, toneCurve, { todayStartRatio? })` returns
+  the exposure-compensation offset in EV, the haze veil, the density scale
+  and, for a caller that gives its own start, the haze start ratio; it
+  writes nothing, and the ACES curve is refused until its offset is
+  measured. `mapLookFill(scene)` owns the one hemisphere fill light, at a
+  fixed ratio to the sun. `altitudeBlend`
+  is the smoothstep band the globe's ground-sky weight now uses.
+
 - **The revisit correction feed records every segment reset as it
   happens.** Each reset the client counts (the app's: a frame move or a new
   recording; the client's own: a pose jump or gap) goes into the attached

@@ -1,13 +1,14 @@
 /**
  * The sky hand-over's arithmetic: the numbers the descent from space to
  * the ground swaps the space pass's sky for the framework's ground sky
- * with. Pure functions, no imports beyond the ease, so the lab and its
- * tests read the same values.
+ * with. Pure functions, no imports beyond the ease and the framework's
+ * map-look altitude blend, so the lab and its tests read the same values.
  *
  * - `shellThicknessAt`: the space halo's thickness on the way down, 6x far
  *   out and 1x below the ramp (DEC-GL5-13), eased in log altitude.
  * - `groundSkyWeight`: the cross-fade below the edge, 0 above it, 1 a
- *   width below it.
+ *   width below it: the framework's `altitudeBlend` with this edge and
+ *   width, checked against the ground sky's 100 km top first.
  * - `quantisedObserverKm`: the ground sky's observer in log steps, under
  *   the atmosphere's top, so it is rebuilt per step and not per frame.
  * - `easedExposure`: the exposure from the space view's to the ground
@@ -16,6 +17,8 @@
  *
  * @see globe-sky-hand-over.ts.md
  */
+import { altitudeBlend } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+
 import { smoothstep } from "./globe-ease.js";
 
 export const GLOBE_SKY_HAND_OVER = {
@@ -100,16 +103,12 @@ export function groundSkyWeight(
     widthKm = GLOBE_SKY_HAND_OVER.widthKm,
   }: { edgeKm?: number; widthKm?: number } = {},
 ): number {
-  finite("altitudeKm", altitudeKm);
-  if (!(edgeKm > 0 && edgeKm < 100)) {
+  // The ground sky's top; the blend refuses the rest (a non-finite
+  // altitude, an edge not above 0, a width outside (0, edgeKm]).
+  if (!(edgeKm < 100)) {
     throw new RangeError(`edgeKm must be in (0, 100), got ${edgeKm}`);
   }
-  if (!(widthKm > 0 && widthKm <= edgeKm)) {
-    throw new RangeError(
-      `widthKm must be in (0, edgeKm = ${edgeKm}], got ${widthKm}`,
-    );
-  }
-  return smoothstep((edgeKm - altitudeKm) / widthKm);
+  return altitudeBlend(altitudeKm, { edgeKm, widthKm });
 }
 
 /**
