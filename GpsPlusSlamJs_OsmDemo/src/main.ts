@@ -39,6 +39,7 @@ import { DEM_ATTRIBUTION_ENTRIES } from "./dem-provider.js";
 import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
+import { createForestSettledQueue } from "./forest-settled.js";
 import {
   browserPlaceUrl,
   cameraDampingEnabled,
@@ -1383,8 +1384,8 @@ async function main(): Promise<void> {
     delayMs: 250,
     schedule: (run, ms) => setTimeout(run, ms),
   });
-  /** Run once at the forests' next `ready` (the boot orbit waits on it). */
-  const onForestsReady: (() => void)[] = [];
+  /** The boot orbit waits here for the forests to stop loading. */
+  const forestsSettled = createForestSettledQueue();
   const forestLayer = createForestLayer({
     client: {
       forestTile: (key, priority, signal) =>
@@ -1404,10 +1405,7 @@ async function main(): Promise<void> {
     now: () => performance.now(),
     onState: (state) => {
       if (state !== "loading") writeStatus();
-      if (state === "ready") {
-        const waiting = onForestsReady.splice(0);
-        for (const run of waiting) run();
-      }
+      forestsSettled.notify(state);
     },
     onSettled: (on) => forestsSwitch.settled(on),
     onFailure: (error) => forestsSwitch.failed(error),
@@ -1871,8 +1869,8 @@ async function main(): Promise<void> {
   }
   // The view keys, read once like the target above: the heading and tilt a
   // link pins, then the hands-off orbit that samples timed frames from that
-  // view. The orbit starts once the forests read `ready` for the view, or at
-  // once with them off, so its frames time the drawing rather than the
+  // view. The orbit starts once the forests stop loading for the view
+  // (`ready`, or `off`), so its frames time the drawing rather than the
   // loading.
   const startAngles = parseCameraAngles(window.location.search);
   if (startAngles.yawDeg !== undefined || startAngles.pitchDeg !== undefined) {
@@ -1880,12 +1878,9 @@ async function main(): Promise<void> {
   }
   const orbitSeconds = orbitSecondsAtBoot(window.location.search);
   if (orbitSeconds !== undefined) {
-    const startOrbit = (): void => buildingView.startOrbit(orbitSeconds);
-    if (!forestSwitchState.selected() || forestLayer.state === "ready") {
-      startOrbit();
-    } else {
-      onForestsReady.push(startOrbit);
-    }
+    forestsSettled.whenSettled(forestLayer.state, () =>
+      buildingView.startOrbit(orbitSeconds),
+    );
   }
 
   orderAgentToCell = (cell) => {
