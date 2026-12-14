@@ -564,11 +564,14 @@ location; `building-view-content.test.ts` pins the four invariants above.
 
 ## `setAmbientOcclusion()`: the ambient occlusion
 
-- `setAmbientOcclusion(on: boolean): void` switches the framework's
+- `setAmbientOcclusion(on: boolean): boolean` switches the framework's
   `createAmbientOcclusion` (deep import
   `gps-plus-slam-app-framework/visualization/ambient-occlusion`) and
   schedules one frame. Nothing is rebuilt. The view starts with it off
-  (`data-ao="off"`); `main.ts` switches it from the store at boot.
+  (`data-ao="off"`); `main.ts` switches it from the store at boot. It
+  returns whether the pass drawn flipped (never under GPU displacement), so
+  `main.ts` lists only such a switch in the perf log. Tested in
+  `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
 - **Every render path multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
   seen. In the frame it runs AFTER `lastDrawCost` is captured, because
@@ -837,7 +840,8 @@ field ask that raised the default was literally about zooming further out.
   its source, and each switch of the ground or the AO since boot with its
   time and the whole state after it, from `noteGroundSwitch()`, which
   `main.ts` calls once per picker change and once per change of the light
-  dialog's AO box (not at boot, and not from the setters, so a switch of
+  dialog's AO box that flipped the pass drawn (`setAmbientOcclusion` returns
+  whether it did) (not at boot, and not from the setters, so a switch of
   both axes is one entry), so the session's timeline stays attributable to
   the ground and AO each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`

@@ -313,6 +313,52 @@ describe("BuildingView sun step - the paint's sun", () => {
   });
 });
 
+describe("BuildingView.setAmbientOcclusion", () => {
+  // Why this test matters: main.ts lists an AO box switch in the perf log
+  // only when the pass drawn actually flipped. Under GPU displacement the
+  // pass stays off whatever the box says, so a tick there must report no
+  // flip, or the log claims earlier frames ran another setting.
+  interface AoView {
+    ao: { enabled: boolean };
+  }
+  // The prototype carries the private `applyAmbientOcclusion` the setter calls.
+  function aoView(displacement: string, enabled: boolean): AoView {
+    return Object.assign(Object.create(BuildingView.prototype) as object, {
+      aoWanted: enabled,
+      displacement,
+      ao: { enabled },
+      container: { dataset: {} },
+      requestFrame: () => {},
+    });
+  }
+  const setAo = (v: AoView, on: boolean): boolean =>
+    BuildingView.prototype.setAmbientOcclusion.call(
+      v as unknown as BuildingView,
+      on,
+    );
+
+  it("reports a flip of the pass drawn on the CPU ground", () => {
+    const v = aoView("cpu", true);
+    expect(setAo(v, false)).toBe(true);
+    expect(v.ao.enabled).toBe(false);
+    expect(setAo(v, true)).toBe(true);
+    expect(v.ao.enabled).toBe(true);
+  });
+
+  it("reports no flip when the box asks for what is drawn", () => {
+    expect(setAo(aoView("cpu", true), true)).toBe(false);
+    expect(setAo(aoView("cpu", false), false)).toBe(false);
+  });
+
+  it("reports no flip under GPU displacement, where the pass stays off", () => {
+    for (const on of [true, false]) {
+      const v = aoView("gpu", false);
+      expect(setAo(v, on)).toBe(false);
+      expect(v.ao.enabled).toBe(false);
+    }
+  });
+});
+
 describe("BuildingView.noteGroundSwitch", () => {
   // Why this test matters: the perf log lists the picker's switches so its
   // frame times stay attributable; the setters must not list one each (a

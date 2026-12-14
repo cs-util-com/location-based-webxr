@@ -1157,24 +1157,27 @@ export class BuildingView {
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
    * as `data-ao` ("on" / "off") on the container for tests and people: what is
    * drawn, which is off in the GPU ground mode whatever is asked here.
+   * Returns whether the pass drawn flipped, so the perf log lists only a
+   * switch that changed the frames.
    */
-  setAmbientOcclusion(on: boolean): void {
+  setAmbientOcclusion(on: boolean): boolean {
     this.aoWanted = on;
-    this.applyAmbientOcclusion();
+    return this.applyAmbientOcclusion();
   }
 
   /**
    * Draws the AO only when it is asked for and the ground is not displaced on
    * the GPU: the AO's normal/depth pass uses one override material, which
    * does not run the ground's displacement shader, so it would see a flat
-   * ground under raised terrain.
+   * ground under raised terrain. Returns whether the pass flipped.
    */
-  private applyAmbientOcclusion(): void {
+  private applyAmbientOcclusion(): boolean {
     const on = this.aoWanted && this.displacement !== "gpu";
-    if (this.ao.enabled === on) return;
+    if (this.ao.enabled === on) return false;
     this.ao.enabled = on;
     this.container.dataset["ao"] = on ? "on" : "off";
     this.requestFrame();
+    return true;
   }
 
   /**
