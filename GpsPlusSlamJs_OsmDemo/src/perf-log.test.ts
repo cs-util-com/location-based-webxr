@@ -268,12 +268,14 @@ describe("pickQueryKnobs", () => {
   // The forest sweeps' two knobs joined on purpose: a phone file must say
   // which density and near ring it measured. The ground's six joined on
   // purpose too (five to eleven): a painted-ground file must say which mode,
-  // noise and pixel ratio cap it measured.
-  it("keeps only the eleven woods, forest and ground knobs", () => {
+  // noise and pixel ratio cap it measured. The crown set and its radius
+  // joined too (eleven to thirteen): a detail-crowns file must say so.
+  it("keeps only the thirteen woods, forest and ground knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
-          "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted",
+          "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
+          "&trees=detail&treedetail=60",
       ),
     ).toEqual({
       woodsauto: null,
@@ -281,6 +283,8 @@ describe("pickQueryKnobs", () => {
       perf: "1",
       forestdensity: null,
       forestnear: "700",
+      trees: "detail",
+      treedetail: "60",
       ground: "cpu-painted",
       paintoct: "2",
       paintamp: null,

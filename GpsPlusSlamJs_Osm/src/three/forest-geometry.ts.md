@@ -17,7 +17,11 @@ What the forest renderer's two rings share, in one place: the crown and stand-in
   - `ForestRing`: `"none" | "near" | "far"`;
   - `ForestRingLimits`: `{ nearM, farM, farRankLimit }`;
   - `ForestTileExtent`.
-- `forestCrownGeometry(needle)`: the shared unit crown of a leaf form (`FOREST_BROADLEAF_CROWN` or `FOREST_NEEDLE_CROWN`). It is made on first use, flagged `userData.sharedResources` and never disposed.
+- `ForestCrownShape`: `plain`, `mid` or `close`, a near crown's shape.
+- `forestCrownGeometry(needle, shape = "plain")`: the shared unit crown of a leaf form and shape. It is made on first use, flagged `userData.sharedResources` and never disposed.
+  - `plain`: today's crowns, `FOREST_BROADLEAF_CROWN` (64 triangles) and `FOREST_NEEDLE_CROWN` (14).
+  - `mid`: the `detail` set's crowns out to the near ring's edge, `clusterCrown` (60) and `tieredFir` (42) of `crown-shapes.ts`.
+  - `close`: the `detail` set's crowns close to the eye, `detailCrown` (100) and `detailFir` (72).
 - `forestStandInQuad()`: the shared stand-in quad, 6 positions over -1..1, never disposed.
 - `forestPlacementUniform(p, out?)`: the `forestTile` vec4, `(offsetX, 0, -offsetY, xScale)`.
 - `forestTileExtent(tile)`: the tile's trees in its own coordinates:
@@ -72,6 +76,7 @@ const ring = forestTreeRing(
 `forest-geometry.test.ts`:
 
 - the crowns' 64 and 14 triangles and their unit box;
+- the detail set's shapes: mid 60 and 42, close 100 and 72 triangles, each made once and flagged shared;
 - the crowns are made once and flagged shared;
 - the frame placement of a tree;
 - the dithered hand-off between 0.8 and 1.2 `nearM`;

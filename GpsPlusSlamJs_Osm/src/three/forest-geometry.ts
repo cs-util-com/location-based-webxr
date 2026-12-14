@@ -20,6 +20,12 @@ import {
   FOREST_BROADLEAF_CROWN,
   FOREST_NEEDLE_CROWN,
 } from "./crown-hull.js";
+import {
+  clusterCrown,
+  detailCrown,
+  detailFir,
+  tieredFir,
+} from "./crown-shapes.js";
 import { checkedWeightList } from "./look-colours.js";
 
 /** A broadleaf crown's foot above the ground, as a share of the tree height. */
@@ -56,26 +62,47 @@ export interface ForestRingLimits {
   readonly farRankLimit: number;
 }
 
-let broadCrown: THREE.BufferGeometry | undefined;
-let needleCrown: THREE.BufferGeometry | undefined;
+/**
+ * A crown shape of the near ring: `plain`, today's revolved crowns (64 and
+ * 14 triangles); `mid` and `close`, the "detail" set's shapes out to the
+ * near ring's edge and close to the eye (`crown-shapes.ts`).
+ */
+export type ForestCrownShape = "plain" | "mid" | "close";
+
+const crowns = new Map<string, THREE.BufferGeometry>();
 let standInQuad: THREE.BufferAttribute | undefined;
 
+const CROWN_BUILDERS: Readonly<
+  Record<
+    ForestCrownShape,
+    readonly [() => THREE.BufferGeometry, () => THREE.BufferGeometry]
+  >
+> = {
+  plain: [
+    () => crownHull(FOREST_BROADLEAF_CROWN.sides, FOREST_BROADLEAF_CROWN.rings),
+    () => crownHull(FOREST_NEEDLE_CROWN.sides, FOREST_NEEDLE_CROWN.rings),
+  ],
+  mid: [() => clusterCrown(), () => tieredFir()],
+  close: [() => detailCrown(), () => detailFir()],
+};
+
 /**
- * The shared crown of a leaf form, unit sized: made on first use, flagged
- * `userData.sharedResources`, never disposed. A near tile's geometry borrows
- * its attributes and must remove them before it is disposed.
+ * The shared crown of a leaf form and shape (default `plain`), unit sized:
+ * made on first use, flagged `userData.sharedResources`, never disposed. A
+ * near tile's geometry borrows its attributes and must remove them before
+ * it is disposed.
  */
-export function forestCrownGeometry(needle: boolean): THREE.BufferGeometry {
-  if (needle) {
-    needleCrown ??= shared(
-      crownHull(FOREST_NEEDLE_CROWN.sides, FOREST_NEEDLE_CROWN.rings),
-    );
-    return needleCrown;
+export function forestCrownGeometry(
+  needle: boolean,
+  shape: ForestCrownShape = "plain",
+): THREE.BufferGeometry {
+  const key = `${shape} ${needle ? "needle" : "broad"}`;
+  let crown = crowns.get(key);
+  if (crown === undefined) {
+    crown = shared(CROWN_BUILDERS[shape][needle ? 1 : 0]());
+    crowns.set(key, crown);
   }
-  broadCrown ??= shared(
-    crownHull(FOREST_BROADLEAF_CROWN.sides, FOREST_BROADLEAF_CROWN.rings),
-  );
-  return broadCrown;
+  return crown;
 }
 
 function shared(geometry: THREE.BufferGeometry): THREE.BufferGeometry {

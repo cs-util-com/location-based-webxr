@@ -97,6 +97,26 @@ describe("forest crowns", () => {
 
   // WHY: every near tile borrows these; a second copy per call would upload
   // the crown again for every tile.
+  // WHY: the "detail" set's rings cost what their shapes hold; a mid fir
+  // drawn as the close one (or the other way round) would silently change
+  // the cost the phone measurement is about.
+  it("draws the detail set's shapes: mid 60 and 42, close 100 and 72 triangles", () => {
+    expect(forestCrownGeometry(false, "plain")).toBe(
+      forestCrownGeometry(false),
+    );
+    expect(triangles(forestCrownGeometry(false, "mid"))).toBe(60);
+    expect(triangles(forestCrownGeometry(true, "mid"))).toBe(42);
+    expect(triangles(forestCrownGeometry(false, "close"))).toBe(100);
+    expect(triangles(forestCrownGeometry(true, "close"))).toBe(72);
+    for (const shape of ["mid", "close"] as const) {
+      for (const needle of [false, true]) {
+        const g = forestCrownGeometry(needle, shape);
+        expect(g).toBe(forestCrownGeometry(needle, shape));
+        expect(g.userData["sharedResources"]).toBe(true);
+      }
+    }
+  });
+
   it("is made once and flagged shared", () => {
     expect(forestCrownGeometry(false)).toBe(forestCrownGeometry(false));
     expect(forestCrownGeometry(true).userData["sharedResources"]).toBe(true);

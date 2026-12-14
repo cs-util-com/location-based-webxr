@@ -7,8 +7,8 @@ The perf log's `forests` block: what a phone check reads about the forests, buil
 ## Public API
 
 - `forestsPerfSection({ enabled, state, rung, setting, renderer, layer, knobs, memory })` returns a `PerfSection` (`gps-plus-slam-app-framework/utils/perf-recorder`), printed as `== forests ==` and kept as `sections.forests` in the JSON. It has four lines:
-  - the switch, the layer state, the rung, the density (`forestdensity`) and the near ring (`forestnear`);
-  - the near and far tiles, the near trees and stand-ins drawn, the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
+  - the switch, the layer state, the rung, the density (`forestdensity`), the near ring (`forestnear`) and the crown set (`trees`, with the detail radius `treedetail` when it is `detail`);
+  - the near and far tiles, the near trees (with how many are in close-up crowns) and stand-ins drawn, the near crowns' vertices, the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
   - the generation count with its p50 and p95, the time to the first near tiles, the worker cache, and the requests and pending tiles;
   - the JS heap, or a dash where the browser does not report it.
 - `readHeapMemory(performance)`: Chrome's `performance.memory` as `{ usedBytes, totalBytes, limitBytes }`, or undefined when it is missing or incomplete.
@@ -30,7 +30,12 @@ const section = forestsPerfSection({
   setting: meter.setting(),
   renderer: renderer.stats(camera),
   layer: layer.stats(),
-  knobs: { densityPerHa, nearM: knobs.forestNearM },
+  knobs: {
+    densityPerHa,
+    nearM: knobs.forestNearM,
+    crowns: knobs.forestCrowns,
+    detailM: knobs.forestDetailM,
+  },
   memory: readHeapMemory(performance),
 });
 ```
@@ -41,6 +46,7 @@ const section = forestsPerfSection({
 
 - the switch, the rung, the tiles, the trees, the generation times and the memory;
 - the forests off and no memory, as dashes and nulls;
+- the detail set named with its radius, its close trees and the near vertices;
 - Chrome's heap numbers read, and nothing read elsewhere.
 
 The e2e in `playwright-tests/scene-3d.spec.js` ("perf=1 downloads a perf log").

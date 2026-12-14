@@ -20,12 +20,15 @@ import {
 import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import {
   forestCrownGeometry,
+  forestHandOffM,
   forestPlacementUniform,
   forestStandInQuad,
   forestTileExtent,
   forestTreeInFrame,
 } from "./forest-geometry.js";
 import {
+  FOREST_DETAIL_M,
+  FOREST_DETAIL_STEP_M,
   FOREST_NEAR_DROP,
   FOREST_NEAR_PICK,
   FOREST_NEAR_PROGRAM,
@@ -34,6 +37,7 @@ import {
   batchOf,
   createForestRenderer,
   type ForestRenderer,
+  type ForestRendererOptions,
 } from "./forest-renderer.js";
 
 /**
@@ -87,7 +91,10 @@ function setup(
   centre: LatLng,
   radiusM: number,
   frame: EnuFrame = enuFrameAt(centre),
-  extra: { standInShadows?: boolean } = {},
+  extra: Pick<
+    ForestRendererOptions,
+    "standInShadows" | "crowns" | "detailM"
+  > = {},
 ) {
   const parent = new THREE.Scene();
   const forest = createForestRenderer({ parent, frame, ...extra });
@@ -177,6 +184,8 @@ describe("createForestRenderer", () => {
   it.each([
     ["nearM 0", { nearM: 0 }],
     ["nearM NaN", { nearM: Number.NaN }],
+    ["detailM 0", { detailM: 0 }],
+    ["detailM Infinity", { detailM: Number.POSITIVE_INFINITY }],
     ["farM below nearM", { nearM: 500, farM: 400 }],
     ["no looks", { looks: [] }],
     ["five looks", { looks: Array(5).fill(DEFAULT_CITY_COLOUR_SCHEME) }],
@@ -868,5 +877,254 @@ describe("lifecycle", () => {
     forest.dispose();
     expect(() => forest.addTile(tileFor(keyAt(BASE)))).toThrow(/disposed/);
     expect(() => forest.setFrame(enuFrameAt(BASE))).toThrow(/disposed/);
+  });
+});
+
+describe("crown sets", () => {
+  interface NearInfo {
+    tile: string;
+    needle: boolean;
+    shape: "plain" | "mid" | "close";
+  }
+  const info = (m: ForestMesh) => m.userData["forest"] as NearInfo;
+  /** The trees a near mesh draws: its first `instanceCount` records. */
+  const drawnTrees = (m: ForestMesh): number[][] => {
+    const words = treeWords(m);
+    return Array.from({ length: m.geometry.instanceCount }, (_, i) =>
+      Array.from(words.subarray(i * 4, i * 4 + 4)),
+    );
+  };
+  const vertices = (m: ForestMesh) => m.geometry.getAttribute("position").count;
+  /** Each run's drawn prefix as the plain crowns draw it, by tile and form. */
+  function prefixes(forest: ForestRenderer): Map<string, number[][]> {
+    const plain = new Map<string, number[][]>();
+    for (const m of meshes(forest, "near")) {
+      const { tile, needle } = info(m);
+      const key = `${tile} ${needle}`;
+      plain.set(key, [...(plain.get(key) ?? []), ...drawnTrees(m)]);
+    }
+    return plain;
+  }
+  const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
+
+  /** Every close and mid tree of a detail forest, with its eye distance. */
+  function census(forest: ForestRenderer, frame: EnuFrame, eye: THREE.Vector3) {
+    const close: { d: number; handOff: number }[] = [];
+    const mid: { d: number; handOff: number }[] = [];
+    for (const m of meshes(forest, "near")) {
+      const { tile, shape } = info(m);
+      const u = forestPlacementUniform(forestTileTransform(tile, frame));
+      const words = Uint32Array.from(drawnTrees(m).flat());
+      for (let i = 0; i < words.length / 4; i++) {
+        const d = forestTreeInFrame(words, i, u).distanceTo(eye);
+        const dither = (words[i * 4 + 3]! >>> 16) & 0xff;
+        const tree = { d, handOff: forestHandOffM(FOREST_DETAIL_M, dither) };
+        (shape === "close" ? close : mid).push(tree);
+      }
+    }
+    return { close, mid };
+  }
+
+  // WHY: the plain crowns are today's look and today's cost, and the
+  // detail set must not change them by the way: two draws a near tile, the
+  // 64- and 14-triangle crowns (192 and 42 vertices), each run's prefix over
+  // the tile's own words with no copy. The vertex work is pinned too, since
+  // that is the figure the detail set is compared against.
+  it("keeps today's crowns at today's cost", () => {
+    const { forest, frame, keys } = setup(BASE, 300);
+    forest.setEye(eyeAt(frame, BASE));
+    const explicit = setup(BASE, 300, frame, { crowns: "plain" }).forest;
+    explicit.setEye(eyeAt(frame, BASE));
+    const near = meshes(forest, "near");
+    let work = 0;
+    for (const m of near) {
+      const { tile, needle, shape } = info(m);
+      expect(shape).toBe("plain");
+      expect(vertices(m)).toBe(needle ? 42 : 192);
+      expect(treeWords(m).buffer).toBe(tileFor(tile).words.buffer);
+      work += m.geometry.instanceCount * (needle ? 42 : 192);
+    }
+    const tiles = new Set(near.map((m) => info(m).tile));
+    expect(near.length).toBe(
+      [...tiles].reduce((n, k) => {
+        const t = tileFor(k);
+        return n + (t.broadleafCount > 0 ? 1 : 0) + (t.needleCount > 0 ? 1 : 0);
+      }, 0),
+    );
+    expect(keys.length).toBeGreaterThan(tiles.size - 1);
+    const stats = forest.stats();
+    expect(work).toBeGreaterThan(0);
+    expect(stats.nearVertices).toBe(work);
+    expect(stats.nearCloseTrees).toBe(0);
+    expect(explicit.stats()).toEqual(stats);
+  });
+
+  // WHY: per-ring instancing is the point of the detail set: each near
+  // tree must be drawn by exactly one shape, the close one within its
+  // dithered close hand-off of the eye and the mid one beyond, so a tree
+  // costs the vertices of the shape it shows and nothing more.
+  it("draws each near tree in exactly one shape, close within its dithered hand-off", () => {
+    const today = setup(BASE, 300).forest;
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    const eye = eyeAt(frame, offset(BASE, 40, 30));
+    today.setEye(eye);
+    forest.setEye(eye);
+    const byRun = (f: ForestRenderer) =>
+      [...prefixes(f)]
+        .map(([k, t]) => [k, sorted(t)] as const)
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+    expect(byRun(forest)).toEqual(byRun(today));
+    const { close, mid } = census(forest, frame, eye);
+    expect(close.length).toBeGreaterThan(20);
+    expect(mid.length).toBeGreaterThan(close.length);
+    for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+    for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+
+    let work = 0;
+    let closeTrees = 0;
+    for (const m of meshes(forest, "near")) {
+      const { needle, shape } = info(m);
+      expect(shape).not.toBe("plain");
+      for (const name of ["position", "normal", "color"]) {
+        expect(m.geometry.getAttribute(name)).toBe(
+          forestCrownGeometry(needle, shape).getAttribute(name),
+        );
+      }
+      work += m.geometry.instanceCount * vertices(m);
+      if (shape === "close") closeTrees += m.geometry.instanceCount;
+    }
+    expect(forest.stats().nearVertices).toBe(work);
+    expect(forest.stats().nearCloseTrees).toBe(closeTrees);
+    expect(closeTrees).toBe(close.length);
+  });
+
+  // WHY: a hard edge at detailM would show as a ring line sweeping through
+  // the wood as the eye walks; the dithered hand-off spreads the switch
+  // over 0.8 to 1.2 detailM, so close and mid crowns mix in that band.
+  it("spreads the switch over 0.8 to 1.2 detailM", () => {
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const { close, mid } = census(forest, frame, eye);
+    const band = (t: { d: number }) =>
+      t.d > 0.8 * FOREST_DETAIL_M && t.d <= 1.2 * FOREST_DETAIL_M;
+    expect(close.some((t) => band(t) && t.d > FOREST_DETAIL_M)).toBe(true);
+    expect(mid.some((t) => band(t) && t.d < FOREST_DETAIL_M)).toBe(true);
+    for (const t of close)
+      expect(t.d).toBeLessThanOrEqual(1.2 * FOREST_DETAIL_M + 1e-3);
+    for (const t of mid)
+      expect(t.d).toBeGreaterThan(0.8 * FOREST_DETAIL_M - 1e-3);
+  });
+
+  // WHY: the eye is an AR pose that jitters every frame; sorting the
+  // lists each frame would re-upload them and could flip a tree on its
+  // hand-off back and forth. They stand until the eye has moved a step.
+  it("sorts again only once the eye has moved FOREST_DETAIL_STEP_M", () => {
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    const lists = () =>
+      meshes(forest, "near")
+        .filter((m) => info(m).shape === "close")
+        .map(
+          (m) => m.geometry.getAttribute("forestTree") as THREE.BufferAttribute,
+        );
+    const before = lists();
+    const versions = before.map((a) => a.version);
+    expect(before.length).toBeGreaterThan(0);
+
+    const small = start
+      .clone()
+      .add(new THREE.Vector3(FOREST_DETAIL_STEP_M - 0.5, 0, 0));
+    forest.setEye(small);
+    expect(lists()).toEqual(before);
+    expect(lists().map((a) => a.version)).toEqual(versions);
+
+    const far = start
+      .clone()
+      .add(new THREE.Vector3(FOREST_DETAIL_STEP_M + 0.5, 0, 0));
+    forest.setEye(far);
+    expect(lists().some((a, k) => a.version !== versions[k])).toBe(true);
+    const { close, mid } = census(forest, frame, far);
+    for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+    for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+  });
+
+  // WHY: copying a tile's trees costs 16 B a tree twice over; only the
+  // tiles that can hold a close tree (box within 1.25 detailM) are split,
+  // every other near tile draws its runs as mid crowns over its own words.
+  it("splits only the tiles within reach of the close ring", () => {
+    const { forest, frame, keys } = setup(BASE, 600, undefined, {
+      crowns: "detail",
+    });
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const near = meshes(forest, "near");
+    const tiles = keys
+      .map((key) => ({ key, own: near.filter((m) => info(m).tile === key) }))
+      .filter(({ own }) => own.length > 0);
+    const seen = tiles.map(({ key, own }) => ({
+      key,
+      shapes: [...new Set(own.map((m) => info(m).shape))].sort(),
+      sharesTileWords: own.map(
+        (m) => treeWords(m).buffer === tileFor(key).words.buffer,
+      ),
+    }));
+    const expected = tiles.map(({ key, own }) => {
+      const reach = boxDistanceOf(key, frame, eye) <= FOREST_DETAIL_M * 1.25;
+      return {
+        key,
+        shapes: reach ? ["close", "mid"] : ["mid"],
+        sharesTileWords: own.map(() => !reach),
+      };
+    });
+    expect(seen).toEqual(expected);
+    const split = expected.filter((t) => t.shapes.length === 2).length;
+    expect(split).toBeGreaterThan(0);
+    expect(expected.length - split).toBeGreaterThan(0);
+  });
+
+  // WHY: a re-anchor moves the eye's numbers, not the eye; the same spot
+  // must show the same trees close after it, sorted from the new frame.
+  it("shows the same trees close after a re-anchor", () => {
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    const at = offset(BASE, 25, -60);
+    forest.setEye(eyeAt(frame, at));
+    const closeTrees = () =>
+      sorted(
+        meshes(forest, "near")
+          .filter((m) => info(m).shape === "close")
+          .flatMap((m) => drawnTrees(m)),
+      );
+    const before = closeTrees();
+    expect(before.length).toBeGreaterThan(0);
+    const moved = enuFrameAt(offset(BASE, 2000, 2000));
+    forest.setFrame(moved);
+    forest.setEye(eyeAt(moved, at));
+    expect(closeTrees()).toEqual(before);
+  });
+
+  // WHY: the detail crowns are shared by every split tile like today's;
+  // disposing the forest must free the owned lists and never the crowns.
+  it("frees its own lists, never the shared detail crowns", () => {
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    forest.setEye(eyeAt(frame, BASE));
+    const own = meshes(forest, "near");
+    const spies = own.map((m) =>
+      vi.spyOn(m.geometry, "dispose").mockImplementation(function (
+        this: THREE.BufferGeometry,
+      ) {
+        expect(this.getAttribute("position")).toBeUndefined();
+        expect(this.getAttribute("normal")).toBeUndefined();
+      }),
+    );
+    const crowns = (["mid", "close"] as const).flatMap((shape) =>
+      [false, true].map((needle) =>
+        vi.spyOn(forestCrownGeometry(needle, shape), "dispose"),
+      ),
+    );
+    forest.dispose();
+    for (const s of spies) expect(s).toHaveBeenCalled();
+    for (const c of crowns) expect(c).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FOREST_NEAR_M, FOREST_RUNGS } from "osm-h3/three";
+import { FOREST_DETAIL_M, FOREST_NEAR_M, FOREST_RUNGS } from "osm-h3/three";
 
 import {
   createFrameWindow,
@@ -77,6 +77,35 @@ describe("readWoodsKnobs", () => {
     expect(readWoodsKnobs("?forestnear=50", false).forestNearM).toBe(50);
     expect(readWoodsKnobs("?forestnear=49.5", false).forestNearM).toBe(
       FOREST_NEAR_M,
+    );
+  });
+});
+
+describe("readWoodsKnobs crown set", () => {
+  // WHY THIS TEST MATTERS. The detail crowns are a measurement on a phone,
+  // not the default: only the exact link value turns them on, and any other
+  // value (an old or mistyped link) keeps today's crowns.
+  it("draws the detail crowns only for trees=detail", () => {
+    expect(readWoodsKnobs("", false).forestCrowns).toBe("plain");
+    expect(readWoodsKnobs("?trees=detail", false).forestCrowns).toBe("detail");
+    expect(readWoodsKnobs("?trees=fancy", false).forestCrowns).toBe("plain");
+  });
+
+  // WHY THIS TEST MATTERS. The detail radius is swept on a phone (60, 120
+  // and 200 m) from a link; a value the renderer would reject must open the
+  // default radius, not throw at boot.
+  it("reads treedetail and falls back on any value out of range", () => {
+    expect(readWoodsKnobs("", false).forestDetailM).toBe(FOREST_DETAIL_M);
+    expect(readWoodsKnobs("?treedetail=60", false).forestDetailM).toBe(60);
+    expect(readWoodsKnobs("?treedetail=10", false).forestDetailM).toBe(10);
+    expect(readWoodsKnobs("?treedetail=9", false).forestDetailM).toBe(
+      FOREST_DETAIL_M,
+    );
+    expect(readWoodsKnobs("?treedetail=99999", false).forestDetailM).toBe(
+      FOREST_DETAIL_M,
+    );
+    expect(readWoodsKnobs("?treedetail=near", false).forestDetailM).toBe(
+      FOREST_DETAIL_M,
     );
   });
 });

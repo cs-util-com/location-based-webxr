@@ -9,11 +9,17 @@ Draws forest tiles (`mesh/forest-tiles.ts`) straight from their packed 16-byte t
 
 Each tree is drawn by at most one ring, decided per tree on the GPU by the shared decode of `forest-geometry.ts`.
 
+The near ring wears one of two crown sets:
+
+- **`plain`** (the default): today's crowns, 64 triangles a broadleaf, 14 a conifer.
+- **`detail`**: a close ring inside the near ring. A tree within its dithered `detailM` hand-off (default 120 m) wears a close-up crown (`detailCrown` 100 triangles, `detailFir` 72), every other near tree a mid one (`clusterCrown` 60, `tieredFir` 42). Each shape draws its own instance list, so a tree costs the vertex work of the shape it shows and no more.
+
 ## Public API
 
-- `createForestRenderer({ parent, frame, nearM?, farM?, looks?, standInShadows? })` gives a `ForestRenderer`. Its group is added under `parent`, whose space is the frame's (x east, y up, z minus north).
-  - It throws RangeError when `nearM` or `farM` is not finite and above 0, when `farM` is below `nearM`, or when there are not 1..`MAX_CITY_LOOKS` looks.
+- `createForestRenderer({ parent, frame, nearM?, farM?, looks?, standInShadows?, crowns?, detailM? })` gives a `ForestRenderer`. Its group is added under `parent`, whose space is the frame's (x east, y up, z minus north).
+  - It throws RangeError when `nearM`, `farM` or `detailM` is not finite and above 0, when `farM` is below `nearM`, or when there are not 1..`MAX_CITY_LOOKS` looks.
   - `looks` defaults to the default scheme's forest tones. `standInShadows` defaults to true.
+  - `crowns` (`ForestCrownSet`, `plain` or `detail`) defaults to `plain`; `detailM` to `FOREST_DETAIL_M`, and only the `detail` set reads it.
 - `ForestRenderer`:
   - `object`: the group.
   - `addTile(tile)`: adds a tile. It throws RangeError when the tile's counts do not match its records (whole, non-negative, `broadleafCount + needleCount` equal to the word count / 4).
@@ -27,14 +33,17 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
   - `setVisible(on)`.
   - `setEye(eye)`: the eye in the frame, every frame. It moves the eye uniform and picks the near tiles.
   - `setFrame(frame)`: re-anchors. It sets new placements, near object transforms and batch bounds, and touches no buffer. Call `setEye` with the eye in the new frame after it.
-  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes }`.
+  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees }`.
     - The tree counts come from the CPU mirror.
     - `draws` counts the visible draws with trees, after culling against `camera` when one is given.
     - `gpuBytes` is the tree records on the GPU.
+    - `nearVertices` is the near draws' vertex work, instances x crown vertices over the draws `draws` counts. A tree beyond its hand-off is collapsed but still costs its vertices.
+    - `nearCloseTrees` is the trees those draws hold in close-up crowns (0 for `plain`).
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
-- `FOREST_NEAR_M` (400) and `FOREST_FAR_M` (2500) are the defaults.
+- `FOREST_NEAR_M` (400), `FOREST_FAR_M` (2500) and `FOREST_DETAIL_M` (120) are the defaults.
+- `FOREST_DETAIL_STEP_M` (4): how far the eye moves before the `detail` set sorts its near trees into close and mid lists again.
 - `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
 - `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
 - `batchOf(key)` gives `{ batch, slot }`: the zoom-14 parent `14/(x>>2)/(y>>2)` and `slot = (x & 3) + 4 * (y & 3)`.
@@ -49,6 +58,14 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
   - Its object is placed by the tile's placement (position `(offsetX, 0, -offsetY)`, `scale.x` = `xScale`), with the tile's own bounding sphere, so three culls it per tile.
   - The shader divides a crown's x by `xScale` and multiplies the normal's x by it, so the crowns stay round and lit right under the object's scale.
 - **The pick is wide enough.** A tree drawn near is within its hand-off, at most 1.2 `nearM`, measured in 3D from the eye to the tree's foot. The foot lies in the tile's box, so the box is at most that far, and picking every tile whose box is within 1.25 `nearM` in 3D holds every tree the near ring may draw. An eye high above the woods (600 m with the defaults) picks none.
+- **The `detail` set.**
+  - A near tile whose box is within 1.25 `detailM` of the close eye (held out to 1.35 `detailM`, the near tiles' pick and drop factors) is **split**: each run draws two meshes, close and mid, each over an owned copy of the run's capacity. The CPU writes each tree of the run's drawn prefix into exactly one of them.
+  - Every other near tile draws each run as one mid mesh over the tile's own words, with no copy, like the `plain` set.
+  - **The switch.** A tree is close when its foot is within `forestHandOffM(detailM, dither)` of the close eye in 3D: the same dithered 0.8-1.2 spread as the near hand-off, so the close and mid crowns mix over a band and no ring line sweeps through a wood. The close eye moves only when the eye has moved `FOREST_DETAIL_STEP_M` from it, so an AR pose's jitter never flips a tree or re-uploads a list. The shapes share the unit box and the tone, so a switch changes the facets, not the size or the colour.
+  - Every tree within its close hand-off lies in a split tile (its box is at most as far as its foot, at most 1.2 `detailM`), so a tile not split holds mid trees only.
+  - A sort rewrites the lists in place and uploads only the used part (`addUpdateRange`). A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
+  - Both shapes use the tile's one near material, so the near program stays one, and the near hand-off collapses close and mid crowns alike.
+  - A split tile's lists cost 16 B a tree twice more; `gpuBytes` counts them.
 - **Stand-in batches.** One draw per zoom-14 parent (16 slots) holds the trees of up to 16 resident tiles, concatenated in key order, with each tree's slot byte rewritten to its tile's slot.
   - The slot indexes a `vec4 forestSlots[16]` uniform holding each tile's placement.
   - An add, replace or remove marks the tile's batch dirty. The dirty batches are rebuilt whole, each once, at the next `setEye`, `stats`, `rings` or `setFrame`, so 16 tiles of one parent streamed in a row upload that batch once. The app calls `setEye` before each render.
@@ -76,7 +93,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
   - at 60 deg N: 38 near meshes (19 tiles), 18 after culling.
 - **Re-anchor**: `setFrame` changes uniforms, object transforms and bounding spheres only. The tree buffers are not re-uploaded (their attributes and versions are unchanged).
 - **Disposal** removes the borrowed shared attributes from a geometry before disposing it, because three frees every attribute still on a disposed geometry. The shared crowns and quad are never freed.
-- Every object carries `userData.cosmetic` and `userData.forest` (`{ kind: "near", tile, needle }` or `{ kind: "stand-in", batch }`).
+- Every object carries `userData.cosmetic` and `userData.forest` (`{ kind: "near", tile, needle, shape }`, `shape` a `ForestCrownShape`, or `{ kind: "stand-in", batch }`).
 - Every object, the root included, carries `userData.aoNormals = false`: an override material (an ambient occlusion's normal pass) does not decode the packed trees and would draw each mesh's base crown stacked at its origin, so such a pass leaves the forest out.
 - `scale.x` also stretches a near tile's bounding sphere by `xScale`. That is under 0.2 % within 5 km of the frame, and it is what three's culling reads.
 
@@ -102,6 +119,14 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - the cosmetic and shadow flags;
 - every object asking to be left out of a normal pass;
 - the crowns each run draws (64 and 14 triangles);
+- the crown sets:
+  - today's crowns at today's cost: two draws a near tile, 192 and 42 vertices, each prefix over the tile's own words, `nearVertices` equal to their sum, the same with `crowns: "plain"` given;
+  - `detail`: each near tree in exactly one shape, close within its dithered hand-off, the same prefixes as `plain`, `nearVertices` and `nearCloseTrees` from the draws;
+  - the switch spread over 0.8 to 1.2 `detailM`;
+  - no sort until the eye has moved `FOREST_DETAIL_STEP_M`, a correct sort after;
+  - only the tiles within 1.25 `detailM` split, the others mid over their own words;
+  - the same trees close after a re-anchor;
+  - `dispose` freeing the owned lists and never the shared detail crowns;
 - GPU bytes equal to 16 B x (resident + near-resident) and to the buffers, and a rebuilt batch holding exactly the remaining tiles with their slots;
 - the decode within 1 cm against a frame 5 km away at 0, 50 and 65 deg N, stand-in and near, also after `setFrame`, with the same attributes at the same versions;
 - exactly one ring per kept tree, also after a re-anchor;

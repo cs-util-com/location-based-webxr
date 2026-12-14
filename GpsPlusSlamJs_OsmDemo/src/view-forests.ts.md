@@ -14,7 +14,7 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 
 ## Public API
 
-- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa })`:
+- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM })`:
   - `renderer`: the library's renderer.
   - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change.
   - `bindLayer(layer, enabled)`: the page's layer and the switch, for the AR pause and the perf log. It pauses the layer at once if AR is already on.
@@ -42,6 +42,8 @@ const forests = new ViewForests({
   farM: FOREST_FAR_M,
   setting: meter.setting(),
   densityPerHa,
+  crowns: knobs.forestCrowns,
+  detailM: knobs.forestDetailM,
 });
 forests.bindLayer(layer, () => selectForests(store.getState()));
 // each frame, before the render:

@@ -6,6 +6,13 @@
  * decode and the same dithered hand-off distance in both shaders
  * (`forest-geometry.ts`).
  *
+ * The near ring wears one of two crown sets. `plain` draws each tile's two
+ * runs (broadleaf, conifer) over the tile's own words with today's crowns.
+ * `detail` adds a close ring inside it: each tree within its dithered
+ * `detailM` hand-off wears a close-up crown, every other near tree a mid
+ * one, and each shape draws only its own instance list, so a tree costs the
+ * vertex work of the shape it shows and no more.
+ *
  * @see forest-renderer.ts.md
  */
 
@@ -23,11 +30,13 @@ import {
   FOREST_TREE_GLSL,
   forestCrownGeometry,
   forestExtentSphere,
+  forestHandOffM,
   forestPlacementUniform,
   forestStandInQuad,
   forestTileExtent,
   forestTreeRing,
   mixForestTones,
+  type ForestCrownShape,
   type ForestLook,
   type ForestRing,
   type ForestTileExtent,
@@ -44,6 +53,17 @@ export const FOREST_NEAR_PICK = 1.25;
  * that jitters on the pick edge does not rebuild the tile every frame.
  */
 export const FOREST_NEAR_DROP = 1.35;
+/** The `detail` set's default close ring: close-up crowns out to here. */
+export const FOREST_DETAIL_M = 120;
+/**
+ * How far the eye moves before the `detail` set sorts its near trees into
+ * the close and mid lists again. Below it the lists stand, so an eye that
+ * jitters by centimetres never moves a tree between shapes or re-uploads a
+ * list.
+ */
+export const FOREST_DETAIL_STEP_M = 4;
+/** The near ring's crown sets: today's crowns, or close-up and mid ones. */
+export type ForestCrownSet = "plain" | "detail";
 /** The tiles of one stand-in batch: a zoom-14 parent holds 4 x 4 zoom-16 tiles. */
 const FOREST_BATCH_SLOTS = 16;
 
@@ -59,6 +79,10 @@ export interface ForestRendererOptions {
   readonly looks?: readonly ForestLook[];
   /** Stand-ins sample the far shadow map (default true). */
   readonly standInShadows?: boolean;
+  /** The near ring's crowns (default `plain`). */
+  readonly crowns?: ForestCrownSet;
+  /** The `detail` set's close ring (default `FOREST_DETAIL_M`). */
+  readonly detailM?: number;
 }
 
 /** A density rung: the near radius, the far thinning and the share drawn. */
@@ -81,6 +105,13 @@ export interface ForestRendererStats {
   readonly draws: number;
   /** Bytes of tree records on the GPU: 16 x (resident + near-resident). */
   readonly gpuBytes: number;
+  /**
+   * The near draws' vertex work: instances x crown vertices over the draws
+   * `draws` counts (a tree beyond its hand-off is collapsed, still shaded).
+   */
+  readonly nearVertices: number;
+  /** Trees the near draws hold in close-up crowns (`detail` set only). */
+  readonly nearCloseTrees: number;
 }
 
 export interface ForestRenderer {
@@ -110,6 +141,12 @@ export interface ForestRenderer {
 interface NearObjects {
   readonly material: THREE.MeshLambertMaterial;
   readonly meshes: readonly (THREE.Mesh | undefined)[];
+  /**
+   * Whether the tile's trees are sorted into close and mid lists of their
+   * own (`meshes` then holds close and mid per run, each over an owned
+   * copy); otherwise each run draws over the tile's words with one shape.
+   */
+  readonly split: boolean;
 }
 
 interface Entry {
@@ -147,6 +184,7 @@ export function createForestRenderer(
   if (farM < nearM) {
     throw new RangeError(`farM ${farM} must be at least nearM ${nearM}`);
   }
+  checkDistance("detailM", options.detailM ?? FOREST_DETAIL_M);
   const looks = options.looks ?? [DEFAULT_CITY_COLOUR_SCHEME];
   if (looks.length < 1 || looks.length > MAX_CITY_LOOKS) {
     throw new RangeError(
@@ -178,6 +216,12 @@ class Forest implements ForestRenderer {
   private share = 1;
   private readonly standInShadows: boolean;
   private disposed = false;
+  private readonly crowns: ForestCrownSet;
+  private readonly detailM: number;
+  /** The eye the close and mid lists were last sorted from. */
+  private readonly closeEye = new THREE.Vector3();
+  /** False until the first `setEye`, and after a re-anchor. */
+  private closeEyeSet = false;
 
   private readonly looks: readonly ForestLook[];
 
@@ -190,6 +234,8 @@ class Forest implements ForestRenderer {
     this.looks = looks;
     this.frame = options.frame;
     this.standInShadows = options.standInShadows ?? true;
+    this.crowns = options.crowns ?? "plain";
+    this.detailM = options.detailM ?? FOREST_DETAIL_M;
     this.uniforms = {
       forestEye: { value: this.eye },
       forestRing: { value: new THREE.Vector4(nearM, farM, 256, 0) },
@@ -250,11 +296,7 @@ class Forest implements ForestRenderer {
     entry.tile = tile;
     entry.extent = forestTileExtent(tile);
     entry.localSphere = entry.extent && forestExtentSphere(entry.extent);
-    if (entry.near !== undefined) {
-      const material = entry.near.material;
-      this.releaseNearMeshes(entry.near);
-      entry.near = this.makeNear(entry, material);
-    }
+    if (entry.near !== undefined) this.remakeNear(entry, entry.near);
     this.dirty.add(entry.batch);
     this.pickNear(entry);
   }
@@ -310,13 +352,29 @@ class Forest implements ForestRenderer {
   setEye(eye: THREE.Vector3Like): void {
     this.flush();
     this.eye.set(eye.x, eye.y, eye.z);
-    for (const entry of this.entries.values()) this.pickNear(entry);
+    const resort =
+      this.crowns === "detail" &&
+      (!this.closeEyeSet ||
+        this.closeEye.distanceTo(this.eye) >= FOREST_DETAIL_STEP_M);
+    if (resort) {
+      this.closeEye.copy(this.eye);
+      this.closeEyeSet = true;
+    }
+    for (const entry of this.entries.values()) {
+      const held = entry.near;
+      this.pickNear(entry);
+      if (resort && held !== undefined && entry.near === held) {
+        this.resortNear(entry, held);
+      }
+    }
   }
 
   setFrame(frame: EnuFrame): void {
     this.checkLive("setFrame");
     this.flush();
     this.frame = frame;
+    // The close eye is in the old frame; the next `setEye` sorts again.
+    this.closeEyeSet = false;
     for (const entry of this.entries.values()) {
       forestPlacementUniform(
         forestTileTransform(entry.tile.key, frame),
@@ -362,16 +420,10 @@ class Forest implements ForestRenderer {
 
   stats(camera?: THREE.Camera): ForestRendererStats {
     this.flush();
-    let nearTreesDrawn = 0;
-    let standInsDrawn = 0;
-    for (const list of this.rings().values()) {
-      for (const r of list) {
-        if (r === "near") nearTreesDrawn++;
-        else if (r === "far") standInsDrawn++;
-      }
-    }
+    const { nearTreesDrawn, standInsDrawn } = ringCounts(this.rings());
     let gpuBytes = 0;
     let nearTiles = 0;
+    const near = new Set<THREE.Mesh>();
     const meshes: THREE.Mesh[] = [];
     for (const batch of this.batches.values()) {
       meshes.push(batch.mesh);
@@ -383,16 +435,21 @@ class Forest implements ForestRenderer {
       for (const mesh of entry.near.meshes) {
         if (mesh === undefined) continue;
         meshes.push(mesh);
+        near.add(mesh);
         gpuBytes += treeBytes(mesh.geometry);
       }
     }
+    const drawn = this.drawnMeshes(meshes, camera);
+    const { nearVertices, nearCloseTrees } = nearCost(drawn, near);
     return {
       tiles: this.entries.size,
       nearTiles,
       nearTreesDrawn,
       standInsDrawn,
-      draws: this.countDraws(meshes, camera),
+      draws: drawn.length,
       gpuBytes,
+      nearVertices,
+      nearCloseTrees,
     };
   }
 
@@ -410,11 +467,12 @@ class Forest implements ForestRenderer {
     this.disposed = true;
   }
 
-  private countDraws(
+  /** The meshes that draw: visible, with trees, inside `camera`'s view. */
+  private drawnMeshes(
     meshes: readonly THREE.Mesh[],
     camera?: THREE.Camera,
-  ): number {
-    if (!this.object.visible) return 0;
+  ): THREE.Mesh[] {
+    if (!this.object.visible) return [];
     let frustum: THREE.Frustum | undefined;
     if (camera !== undefined) {
       this.object.updateWorldMatrix(true, true);
@@ -426,13 +484,11 @@ class Forest implements ForestRenderer {
         ),
       );
     }
-    let draws = 0;
-    for (const mesh of meshes) {
+    return meshes.filter((mesh) => {
       const g = mesh.geometry as THREE.InstancedBufferGeometry;
-      if (!mesh.visible || g.instanceCount === 0) continue;
-      if (frustum === undefined || frustum.intersectsObject(mesh)) draws++;
-    }
-    return draws;
+      if (!mesh.visible || g.instanceCount === 0) return false;
+      return frustum === undefined || frustum.intersectsObject(mesh);
+    });
   }
 
   /** Makes or drops the entry's near objects for the current eye and rung. */
@@ -463,61 +519,151 @@ class Forest implements ForestRenderer {
     ];
   }
 
+  /**
+   * Whether a near tile's trees are sorted into close and mid lists: the
+   * `detail` set, and its box within the close ring's pick radius of the
+   * close eye (held out to the drop radius, as the near tiles are). Every
+   * tree within its close hand-off (at most 1.2 `detailM`) lies in such a
+   * tile, so a tile not split holds mid crowns only.
+   */
+  private wantsSplit(entry: Entry, near?: NearObjects): boolean {
+    if (this.crowns !== "detail" || entry.extent === undefined) return false;
+    const limit =
+      this.detailM *
+      (near?.split === true ? FOREST_NEAR_DROP : FOREST_NEAR_PICK);
+    return boxDistance(entry.extent, entry.placement, this.closeEye) <= limit;
+  }
+
   private makeNear(
     entry: Entry,
     material = nearMaterial(this.uniforms, entry.placement),
   ): NearObjects {
     const tile = entry.tile;
+    const split = this.wantsSplit(entry);
     const runs = [
       [0, tile.broadleafCount],
       [tile.broadleafCount, tile.needleCount],
     ] as const;
-    const meshes = runs.map(([first, count], k) => {
-      if (count === 0) return undefined;
-      const geometry = new THREE.InstancedBufferGeometry();
-      const crown = forestCrownGeometry(k === 1);
-      for (const name of SHARED_CROWN_ATTRIBUTES) {
-        const a = crown.getAttribute(name);
-        if (a !== undefined) geometry.setAttribute(name, a);
+    const meshes = runs.flatMap(([first, count], k) => {
+      const needle = k === 1;
+      if (!split) {
+        if (count === 0) return [undefined];
+        const shape = this.crowns === "detail" ? "mid" : "plain";
+        const words = tile.words.subarray(
+          first * FOREST_TREE_WORDS,
+          (first + count) * FOREST_TREE_WORDS,
+        );
+        return [this.nearMesh(entry, material, needle, shape, words)];
       }
-      geometry.setAttribute(
-        "forestTree",
-        new THREE.InstancedBufferAttribute(
-          tile.words.subarray(
-            first * FOREST_TREE_WORDS,
-            (first + count) * FOREST_TREE_WORDS,
-          ),
-          FOREST_TREE_WORDS,
+      if (count === 0) return [undefined, undefined];
+      return (["close", "mid"] as const).map((shape) =>
+        this.nearMesh(
+          entry,
+          material,
+          needle,
+          shape,
+          new Uint32Array(count * FOREST_TREE_WORDS),
         ),
       );
-      geometry.boundingSphere = entry.localSphere?.clone() ?? null;
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = `forest-near ${tile.key} ${k === 1 ? "needle" : "broad"}`;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.userData["cosmetic"] = true;
-      mesh.userData["aoNormals"] = false;
-      mesh.userData["forest"] = {
-        kind: "near",
-        tile: tile.key,
-        needle: k === 1,
-      };
-      this.object.add(mesh);
-      return mesh;
     });
-    const near = { material, meshes };
+    const near = { material, meshes, split };
     placeNear(entry, near);
     this.setNearCounts(entry, near);
     return near;
   }
 
+  /** One near draw: a shared crown over `words`, which it may own. */
+  private nearMesh(
+    entry: Entry,
+    material: THREE.Material,
+    needle: boolean,
+    shape: ForestCrownShape,
+    words: Uint32Array,
+  ): THREE.Mesh {
+    const geometry = new THREE.InstancedBufferGeometry();
+    const crown = forestCrownGeometry(needle, shape);
+    for (const name of SHARED_CROWN_ATTRIBUTES) {
+      const a = crown.getAttribute(name);
+      if (a !== undefined) geometry.setAttribute(name, a);
+    }
+    geometry.setAttribute(
+      "forestTree",
+      new THREE.InstancedBufferAttribute(words, FOREST_TREE_WORDS),
+    );
+    geometry.boundingSphere = entry.localSphere?.clone() ?? null;
+    const mesh = new THREE.Mesh(geometry, material);
+    const form = needle ? "needle" : "broad";
+    mesh.name = `forest-near ${entry.tile.key} ${form}${shape === "plain" ? "" : ` ${shape}`}`;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData["cosmetic"] = true;
+    mesh.userData["aoNormals"] = false;
+    mesh.userData["forest"] = {
+      kind: "near",
+      tile: entry.tile.key,
+      needle,
+      shape,
+    };
+    this.object.add(mesh);
+    return mesh;
+  }
+
+  /**
+   * Each run's drawn prefix: a whole run's instance count, or, split, its
+   * trees sorted into the close list (within their close hand-off of the
+   * close eye) and the mid list, each tree into exactly one.
+   */
   private setNearCounts(entry: Entry, near: NearObjects): void {
     const counts = this.nearCounts(entry.tile);
-    near.meshes.forEach((mesh, k) => {
-      if (mesh === undefined) return;
-      (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount =
-        counts[k] ?? 0;
-    });
+    if (!near.split) {
+      near.meshes.forEach((mesh, k) => {
+        if (mesh === undefined) return;
+        (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount =
+          counts[k] ?? 0;
+      });
+      return;
+    }
+    const { words, broadleafCount } = entry.tile;
+    for (let k = 0; k < 2; k++) {
+      const close = near.meshes[2 * k];
+      const mid = near.meshes[2 * k + 1];
+      if (close === undefined || mid === undefined) continue;
+      const closeTrees = treeAttribute(close);
+      const midTrees = treeAttribute(mid);
+      const first = k === 0 ? 0 : broadleafCount;
+      const run = words.subarray(
+        first * FOREST_TREE_WORDS,
+        (first + (counts[k] ?? 0)) * FOREST_TREE_WORDS,
+      );
+      const { nClose, nMid } = partitionRun(
+        run,
+        entry.placement,
+        this.closeEye,
+        this.detailM,
+        closeTrees.array as Uint32Array,
+        midTrees.array as Uint32Array,
+      );
+      upload(close, closeTrees, nClose);
+      upload(mid, midTrees, nMid);
+    }
+  }
+
+  /**
+   * The close eye moved: a split tile sorts its lists again, and a tile that
+   * crossed the close ring's pick or drop radius is rebuilt split or whole.
+   */
+  private resortNear(entry: Entry, near: NearObjects): void {
+    if (this.wantsSplit(entry, near) !== near.split) {
+      this.remakeNear(entry, near);
+    } else if (near.split) {
+      this.setNearCounts(entry, near);
+    }
+  }
+
+  /** Rebuilds a near tile's meshes, keeping its material (and program). */
+  private remakeNear(entry: Entry, near: NearObjects): void {
+    this.releaseNearMeshes(near);
+    entry.near = this.makeNear(entry, near.material);
   }
 
   private dropNear(entry: Entry): void {
@@ -717,6 +863,95 @@ function placeNear(entry: Entry, near: NearObjects): void {
     mesh.position.set(p.x, p.y, p.z);
     mesh.scale.set(p.w, 1, 1);
   }
+}
+
+const groundBits = new DataView(new ArrayBuffer(4));
+
+/** Trees in each ring, from `rings()`. */
+function ringCounts(rings: ReadonlyMap<string, readonly ForestRing[]>): {
+  nearTreesDrawn: number;
+  standInsDrawn: number;
+} {
+  let nearTreesDrawn = 0;
+  let standInsDrawn = 0;
+  for (const list of rings.values()) {
+    for (const r of list) {
+      if (r === "near") nearTreesDrawn++;
+      else if (r === "far") standInsDrawn++;
+    }
+  }
+  return { nearTreesDrawn, standInsDrawn };
+}
+
+/** The drawn near meshes' vertex work and their close trees. */
+function nearCost(
+  drawn: readonly THREE.Mesh[],
+  near: ReadonlySet<THREE.Mesh>,
+): { nearVertices: number; nearCloseTrees: number } {
+  let nearVertices = 0;
+  let nearCloseTrees = 0;
+  for (const mesh of drawn) {
+    if (!near.has(mesh)) continue;
+    const g = mesh.geometry as THREE.InstancedBufferGeometry;
+    nearVertices += g.instanceCount * g.getAttribute("position").count;
+    if (nearShapeOf(mesh) === "close") nearCloseTrees += g.instanceCount;
+  }
+  return { nearVertices, nearCloseTrees };
+}
+
+/**
+ * Copies a run's packed trees into the close list (within their dithered
+ * hand-off of `eye`, measured to the tree's foot in the frame) or the mid
+ * list, each tree into exactly one, in the run's order.
+ */
+function partitionRun(
+  run: Uint32Array,
+  p: THREE.Vector4,
+  eye: THREE.Vector3,
+  detailM: number,
+  closeWords: Uint32Array,
+  midWords: Uint32Array,
+): { nClose: number; nMid: number } {
+  let nClose = 0;
+  let nMid = 0;
+  for (let at = 0; at < run.length; at += FOREST_TREE_WORDS) {
+    const w0 = run[at] ?? 0;
+    const w3 = run[at + 3] ?? 0;
+    groundBits.setUint32(0, run[at + 1] ?? 0, true);
+    const dx = (((w0 << 16) >> 16) / 100) * p.w + p.x - eye.x;
+    const dy = groundBits.getFloat32(0, true) + p.y - eye.y;
+    const dz = -((w0 >> 16) / 100) + p.z - eye.z;
+    const handOff = forestHandOffM(detailM, (w3 >>> 16) & 0xff);
+    const isClose = dx * dx + dy * dy + dz * dz <= handOff * handOff;
+    const into = isClose ? closeWords : midWords;
+    const n = isClose ? nClose++ : nMid++;
+    into.set(run.subarray(at, at + FOREST_TREE_WORDS), n * FOREST_TREE_WORDS);
+  }
+  return { nClose, nMid };
+}
+
+function treeAttribute(mesh: THREE.Mesh): THREE.InstancedBufferAttribute {
+  return mesh.geometry.getAttribute(
+    "forestTree",
+  ) as THREE.InstancedBufferAttribute;
+}
+
+/** Draws the first `count` trees of an owned list and uploads only them. */
+function upload(
+  mesh: THREE.Mesh,
+  trees: THREE.InstancedBufferAttribute,
+  count: number,
+): void {
+  (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
+  trees.clearUpdateRanges();
+  trees.addUpdateRange(0, count * FOREST_TREE_WORDS);
+  trees.needsUpdate = true;
+}
+
+/** A near mesh's crown shape. */
+function nearShapeOf(mesh: THREE.Mesh): ForestCrownShape | undefined {
+  return (mesh.userData["forest"] as { shape?: ForestCrownShape } | undefined)
+    ?.shape;
 }
 
 function treeBytes(geometry: THREE.BufferGeometry): number {
