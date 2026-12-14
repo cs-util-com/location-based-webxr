@@ -220,7 +220,8 @@ class Forest implements ForestRenderer {
   private readonly standInShadows: boolean;
   private disposed = false;
   private readonly crowns: ForestCrownSet;
-  private readonly detailM: number;
+  /** The close ring asked for; `detailM` is it capped at the near ring. */
+  private readonly fullDetailM: number;
   /** The eye the close and mid lists were last sorted from. */
   private readonly closeEye = new THREE.Vector3();
   /** False until the first `setEye`, and after a re-anchor. */
@@ -238,7 +239,7 @@ class Forest implements ForestRenderer {
     this.frame = options.frame;
     this.standInShadows = options.standInShadows ?? true;
     this.crowns = options.crowns ?? "plain";
-    this.detailM = options.detailM ?? FOREST_DETAIL_M;
+    this.fullDetailM = options.detailM ?? FOREST_DETAIL_M;
     this.uniforms = {
       forestEye: { value: this.eye },
       forestRing: { value: new THREE.Vector4(nearM, farM, 256, 0) },
@@ -259,6 +260,17 @@ class Forest implements ForestRenderer {
 
   private get nearM(): number {
     return this.uniforms.forestRing.value.x;
+  }
+
+  /**
+   * The close ring in force: the one asked for, capped at the near ring. On
+   * a governor rung whose near ring lies inside it, a close crown beyond a
+   * tree's near hand-off would be built only to be collapsed to a stand-in
+   * (both hand-offs scale the same dither byte), and a rung exists to save
+   * work. Rung 0's near ring (400 m) leaves the default 300 m whole.
+   */
+  private get detailM(): number {
+    return Math.min(this.fullDetailM, this.nearM);
   }
 
   private get farRankLimit(): number {
@@ -340,7 +352,14 @@ class Forest implements ForestRenderer {
     ring.z = Math.min(256, Math.ceil(256 * rung.share * rung.farDensity));
     for (const entry of this.entries.values()) {
       this.pickNear(entry);
-      if (entry.near !== undefined) this.setNearCounts(entry, entry.near);
+      // The near ring moved the close ring with it: a tile may now be split
+      // or whole, and a split tile's lists are sorted at the new radius.
+      if (entry.near === undefined) continue;
+      if (this.wantsSplit(entry, entry.near) !== entry.near.split) {
+        this.remakeNear(entry, entry.near);
+      } else {
+        this.setNearCounts(entry, entry.near);
+      }
     }
   }
 

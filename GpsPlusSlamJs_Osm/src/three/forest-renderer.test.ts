@@ -928,7 +928,12 @@ describe("crown sets", () => {
   });
 
   /** Every close and mid tree of a detail forest, with its eye distance. */
-  function census(forest: ForestRenderer, frame: EnuFrame, eye: THREE.Vector3) {
+  function census(
+    forest: ForestRenderer,
+    frame: EnuFrame,
+    eye: THREE.Vector3,
+    detailM = FOREST_DETAIL_M,
+  ) {
     const close: { d: number; handOff: number }[] = [];
     const mid: { d: number; handOff: number }[] = [];
     for (const m of meshes(forest, "near")) {
@@ -938,12 +943,47 @@ describe("crown sets", () => {
       for (let i = 0; i < words.length / 4; i++) {
         const d = forestTreeInFrame(words, i, u).distanceTo(eye);
         const dither = (words[i * 4 + 3]! >>> 16) & 0xff;
-        const tree = { d, handOff: forestHandOffM(FOREST_DETAIL_M, dither) };
+        const tree = { d, handOff: forestHandOffM(detailM, dither) };
         (shape === "close" ? close : mid).push(tree);
       }
     }
     return { close, mid };
   }
+
+  // WHY: a governor rung exists to save work. On a rung whose near ring
+  // lies inside the close ring, a close crown beyond a tree's near hand-off
+  // is built and then collapsed to a stand-in. So the close ring is capped
+  // at the rung's near ring, a `treedetail` radius too, and rung 0 gets
+  // its full radius back.
+  it("caps the close ring at a lower rung's near ring, and restores it", () => {
+    for (const detailM of [FOREST_DETAIL_M, 350]) {
+      const { forest, frame } = setup(BASE, 600, undefined, {
+        crowns: "detail",
+        detailM,
+      });
+      const eye = eyeAt(frame, BASE);
+      forest.setEye(eye);
+      const full = census(forest, frame, eye, detailM);
+      expect(full.close.some((t) => t.d > forestHandOffM(250, 255))).toBe(true);
+
+      forest.setRung({ nearM: 250, farDensity: 1, share: 1 });
+      const capped = census(forest, frame, eye, 250);
+      expect(capped.close.length).toBeGreaterThan(20);
+      for (const t of capped.close) {
+        expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+      }
+      for (const t of capped.mid) {
+        expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+      }
+
+      forest.setRung({ nearM: FOREST_NEAR_M, farDensity: 1, share: 1 });
+      const back = census(forest, frame, eye, detailM);
+      expect(back.close.length).toBe(full.close.length);
+      for (const t of back.close) {
+        expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+      }
+    }
+  });
 
   // WHY: the plain crowns are today's look and today's cost, and the
   // detail set must not change them by the way: two draws a near tile, the
