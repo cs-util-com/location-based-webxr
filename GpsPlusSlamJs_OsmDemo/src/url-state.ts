@@ -566,7 +566,7 @@ export const COARSE_POINTER_PIXEL_RATIO_CAP = 1.5;
 export type PointerKind = "coarse" | "fine";
 
 /** Where a pixel ratio cap came from: the link, a coarse pointer, or neither. */
-export type PixelRatioCapSource = "pr" | "coarse-pointer" | "default";
+type PixelRatioCapSource = "pr" | "coarse-pointer" | "default";
 
 /** The renderer's pixel ratio cap and where it came from. */
 export interface PixelRatioCap {
