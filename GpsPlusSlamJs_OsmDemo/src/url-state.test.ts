@@ -791,7 +791,16 @@ describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
   });
 
   it("ignores anything else", () => {
-    for (const value of ["", "4.9", "601", "-10", "0", "NaN", "Infinity", "on"]) {
+    for (const value of [
+      "",
+      "4.9",
+      "601",
+      "-10",
+      "0",
+      "NaN",
+      "Infinity",
+      "on",
+    ]) {
       expect(orbitSecondsAtBoot(`?orbit=${value}`)).toBeUndefined();
     }
     expect(orbitSecondsAtBoot("?lat=1&lng=2")).toBeUndefined();
@@ -802,12 +811,27 @@ describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
 // any walk, drag, light or scheme change, so a reload measures the same view.
 describe("every writer keeps cyaw, cpitch and orbit", () => {
   it("over arbitrary queries and values, in any order of writes", () => {
-    const owned = new Set(["lat", "lng", "site", "clat", "clng", "cdist", "light", "scheme"]);
+    const owned = new Set([
+      "lat",
+      "lng",
+      "site",
+      "clat",
+      "clng",
+      "cdist",
+      "light",
+      "scheme",
+    ]);
     const viewKeys = ["cyaw", "cpitch", "orbit"] as const;
     fc.assert(
       fc.property(
         fc.dictionary(
-          fc.string().filter((key) => !owned.has(key) && !(viewKeys as readonly string[]).includes(key)),
+          fc
+            .string()
+            .filter(
+              (key) =>
+                !owned.has(key) &&
+                !(viewKeys as readonly string[]).includes(key),
+            ),
           fc.string(),
           { maxKeys: 5 },
         ),

@@ -51,9 +51,7 @@ function fakeView(target = new THREE.Vector3(0, 0, 0)): Fake {
 }
 
 function anglesOf(fake: Fake) {
-  return cameraAnglesOf(
-    fake.camera.position.clone().sub(fake.controls.target),
-  );
+  return cameraAnglesOf(fake.camera.position.clone().sub(fake.controls.target));
 }
 
 describe("setViewAngles", () => {
