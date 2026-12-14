@@ -12,7 +12,7 @@ Each tree is drawn by at most one ring, decided per tree on the GPU by the share
 The near ring wears one of two crown sets:
 
 - **`plain`** (the default): today's crowns, 64 triangles a broadleaf, 14 a conifer.
-- **`detail`**: a close ring inside the near ring. A tree within its dithered `detailM` hand-off (default 120 m) wears a close-up crown (`detailCrown` 100 triangles, `detailFir` 72), every other near tree a mid one (`clusterCrown` 60, `tieredFir` 42). Each shape draws its own instance list, so a tree costs the vertex work of the shape it shows and no more.
+- **`detail`**: a close ring inside the near ring. A tree within its dithered `detailM` hand-off (default 300 m) wears a close-up crown (`detailCrown` 100 triangles, `detailFir` 72), every other near tree a mid one (`clusterCrown` 60, `tieredFir` 42). Each shape draws its own instance list, so a tree costs the vertex work of the shape it shows and no more.
 
 ## Public API
 
@@ -42,7 +42,7 @@ The near ring wears one of two crown sets:
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
-- `FOREST_NEAR_M` (400), `FOREST_FAR_M` (2500) and `FOREST_DETAIL_M` (120) are the defaults.
+- `FOREST_NEAR_M` (400), `FOREST_FAR_M` (2500) and `FOREST_DETAIL_M` (300) are the defaults. 300 m keeps the swap from close-up to mid crowns out of sight when zooming out.
 - `FOREST_DETAIL_STEP_M` (4): how far the eye moves before the `detail` set sorts its near trees into close and mid lists again.
 - `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
 - `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
@@ -63,6 +63,7 @@ The near ring wears one of two crown sets:
   - Every other near tile draws each run as one mid mesh over the tile's own words, with no copy, like the `plain` set.
   - **The switch.** A tree is close when its foot is within `forestHandOffM(detailM, dither)` of the close eye in 3D: the same dithered 0.8-1.2 spread as the near hand-off, so the close and mid crowns mix over a band and no ring line sweeps through a wood. The close eye moves only when the eye has moved `FOREST_DETAIL_STEP_M` from it, so an AR pose's jitter never flips a tree or re-uploads a list. The shapes share the unit box and the tone, so a switch changes the facets, not the size or the colour.
   - Every tree within its close hand-off lies in a split tile (its box is at most as far as its foot, at most 1.2 `detailM`), so a tile not split holds mid trees only.
+  - **The default close ring sits inside the default near ring.** Every tile the close ring may split (held out to 1.35 `detailM`, 405 m) is a near tile (picked within 1.25 `nearM`, 500 m). Both hand-offs scale the same dither byte of a tree, so with `detailM` below `nearM` each tree's close hand-off (240-360 m) lies inside its near hand-off (320-480 m), and no close crown is submitted only to be collapsed. A rung whose `nearM` is below `detailM` (the governor's 250 m rungs) breaks only the second: nearly every near tree is close, and the close trees beyond their near hand-off are submitted, collapsed and drawn as stand-ins.
   - A sort rewrites the lists in place and uploads only the used part (`addUpdateRange`); an empty list uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
   - Both shapes use the tile's one near material, so the near program stays one, and the near hand-off collapses close and mid crowns alike.
   - A split tile's lists cost 16 B a tree twice more; `gpuBytes` counts them.
@@ -122,6 +123,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - the crown sets:
   - today's crowns at today's cost: two draws a near tile, 192 and 42 vertices, each prefix over the tile's own words, `nearVertices` equal to their sum, the same with `crowns: "plain"` given;
   - `detail`: each near tree in exactly one shape, close within its dithered hand-off, the same prefixes as `plain`, `nearVertices` and `nearCloseTrees` from the draws;
+  - the default close ring at 300 m, its split drop radius inside the near pick radius and each tree's close hand-off inside its near hand-off;
   - the switch spread over 0.8 to 1.2 `detailM`;
   - no sort until the eye has moved `FOREST_DETAIL_STEP_M`, a correct sort after;
   - only the tiles within 1.25 `detailM` split, the others mid over their own words;

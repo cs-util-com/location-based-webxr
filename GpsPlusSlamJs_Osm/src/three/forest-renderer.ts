@@ -53,8 +53,11 @@ export const FOREST_NEAR_PICK = 1.25;
  * that jitters on the pick edge does not rebuild the tile every frame.
  */
 export const FOREST_NEAR_DROP = 1.35;
-/** The `detail` set's default close ring: close-up crowns out to here. */
-export const FOREST_DETAIL_M = 120;
+/**
+ * The `detail` set's default close ring: close-up crowns out to here. 300 m
+ * keeps the swap from close-up to mid crowns out of sight when zooming out.
+ */
+export const FOREST_DETAIL_M = 300;
 /**
  * How far the eye moves before the `detail` set sorts its near trees into
  * the close and mid lists again. Below it the lists stand, so an eye that

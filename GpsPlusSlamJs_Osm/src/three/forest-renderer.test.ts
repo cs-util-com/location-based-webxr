@@ -30,6 +30,7 @@ import {
   FOREST_DETAIL_M,
   FOREST_DETAIL_STEP_M,
   FOREST_NEAR_DROP,
+  FOREST_NEAR_M,
   FOREST_NEAR_PICK,
   FOREST_NEAR_PROGRAM,
   FOREST_STAND_IN_PROGRAM,
@@ -906,6 +907,25 @@ describe("crown sets", () => {
     return plain;
   }
   const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
+
+  // WHY: at 120 m the swap from close-up to mid crowns showed when zooming
+  // out; 300 m keeps it out of sight. The radius must still sit inside the
+  // default near ring: every tile the close ring may split (held out to
+  // 1.35 detailM) is a near tile (picked within 1.25 nearM), and since both
+  // hand-offs scale the same dither byte of a tree, detailM below nearM puts
+  // each tree's close hand-off inside its near hand-off, so no close crown
+  // is submitted only to be collapsed at the default ring.
+  it("puts the default close ring at 300 m, inside the near ring", () => {
+    expect(FOREST_DETAIL_M).toBe(300);
+    expect(FOREST_DETAIL_M * FOREST_NEAR_DROP).toBeLessThan(
+      FOREST_NEAR_M * FOREST_NEAR_PICK,
+    );
+    for (const dither of [0, 128, 255]) {
+      expect(forestHandOffM(FOREST_DETAIL_M, dither)).toBeLessThan(
+        forestHandOffM(FOREST_NEAR_M, dither),
+      );
+    }
+  });
 
   /** Every close and mid tree of a detail forest, with its eye distance. */
   function census(forest: ForestRenderer, frame: EnuFrame, eye: THREE.Vector3) {
