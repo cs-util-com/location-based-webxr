@@ -3332,4 +3332,126 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       json.timeline.bursts.some((burst) => burst.drawCost?.calls > 0),
     ).toBe(true);
   });
+
+  /**
+   * Records each `data-orbit` value as the page sets it, with what the page
+   * showed at that moment: the forests' state and tiles, and the status
+   * line (it reads "N cells" once the first city build has landed).
+   */
+  async function recordOrbitStates(page) {
+    await page.addInitScript(() => {
+      const seen = [];
+      window.__orbitStates = seen;
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const el = record.target;
+          const orbit = el.dataset.orbit;
+          if (orbit === undefined || seen.at(-1)?.orbit === orbit) continue;
+          seen.push({
+            orbit,
+            forests: el.dataset.forests,
+            tiles: Number(el.dataset.forestTiles ?? "0"),
+            status: document.querySelector("#status")?.textContent ?? "",
+          });
+        }
+      }).observe(document, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-orbit"],
+      });
+    });
+  }
+  const orbitStates = (page) => page.evaluate(() => window.__orbitStates);
+
+  // WHY THIS TEST MATTERS: a phone measurement by link alone must hold frame
+  // times, and an untouched page chains no frames, so its log's intervals
+  // were empty. `orbit=5` turns the camera hands off and the log must then
+  // carry timed intervals and say how long the orbit ran. The view keys must
+  // also take effect: `cyaw=0&cpitch=45` opens looking north at 45 degrees
+  // (the boot view is 315 at 29.1), the orbit ends on that same view, and no
+  // writer drops the keys from the link.
+  test("orbit=5 with a pinned heading and tilt fills the perf log's intervals hands off", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete window.showSaveFilePicker;
+    });
+    await stubNetwork(page);
+    await recordOrbitStates(page);
+    await page.goto(
+      `/?lat=${50.9231}&lng=${6.9445}&perf=1&cyaw=0&cpitch=45&orbit=5`,
+    );
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-orbit", "done", {
+      timeout: 30_000,
+    });
+    await expect(scene).toHaveAttribute("data-camera-angles", "0.0 45.0");
+    // With the forests off (the suite's default) nothing else holds the
+    // orbit: it must still wait for the first city build, or its frames
+    // time the boot's load instead of the drawing.
+    const states = await orbitStates(page);
+    expect(states.map((state) => state.orbit)).toEqual([
+      "waiting",
+      "running",
+      "done",
+    ]);
+    expect(states[1].status).toMatch(/\d+ cells/);
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("cyaw")).toBe("0");
+    expect(query.get("cpitch")).toBe("45");
+    expect(query.get("orbit")).toBe("5");
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("perf-log-export").click();
+    const download = await downloadPromise;
+    const filePath = await download.path();
+    if (filePath === null) throw new Error("download has no local path");
+    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
+    expect(report).toContain("orbit=5");
+    expect(report).not.toContain("cyaw");
+    expect(report).not.toContain("cpitch");
+    const json = JSON.parse(
+      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
+    );
+    // Not a count: the suite's software renderer draws a frame in close to a
+    // second, so five seconds hold a handful; any is what the page lacked.
+    expect(json.timeline.intervals.length).toBeGreaterThan(0);
+  });
+
+  // WHY THIS TEST MATTERS: with the forests on, the orbit must start only
+  // once the city is built and forest tiles are drawn, or a phone sample
+  // times the tiles arriving rather than the drawing; the forest layer's
+  // state changes are what release it, so a page that stopped passing them
+  // on would leave the orbit waiting for good. And a drag must stop the
+  // orbit at once: a turn that kept going under the user's finger would
+  // fight them.
+  test("orbit waits for the city and drawn forests, and a drag stops it", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await recordOrbitStates(page);
+    await page.goto(`${AT_FIXTURE}&perf=1&forests=on&orbit=60`);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-orbit", "running", {
+      timeout: 60_000,
+    });
+    const [waiting, running] = await orbitStates(page);
+    expect(waiting.orbit).toBe("waiting");
+    expect(running.orbit).toBe("running");
+    expect(running.status).toMatch(/\d+ cells/);
+    expect(running.forests).toBe("ready");
+    expect(running.tiles).toBeGreaterThan(0);
+
+    const box = await page.locator("#scene canvas").boundingBox();
+    if (box === null) throw new Error("no canvas box");
+    await expectNoPanelOpen(page);
+    const x = box.x + box.width * 0.25;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + box.width * 0.2, y, { steps: 2 });
+    await page.mouse.up();
+    await expect(scene).toHaveAttribute("data-orbit", "stopped");
+  });
 });

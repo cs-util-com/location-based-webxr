@@ -20,6 +20,12 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 
 import { recentreOn } from "./recentre-camera.js";
 import {
+  cameraAnglesOf,
+  cameraOffsetFor,
+  orbitYawDeg,
+  type CameraAngles,
+} from "./camera-angles.js";
+import {
   createPerfStatsOverlay,
   type PerfStatsOverlayHandle,
 } from "gps-plus-slam-app-framework/visualization/perf-stats-overlay";
@@ -523,6 +529,19 @@ export class BuildingView {
    * `requestFrame`, which is the only place it moves.
    */
   private frames = 0;
+  /**
+   * The hands-off orbit in progress (`orbit=<seconds>`, see
+   * {@link startOrbit}): the camera's offset and angles when it began, its
+   * length, and the frame time of its first frame. Undefined when none runs.
+   */
+  private orbit:
+    | {
+        startOffset: THREE.Vector3;
+        start: CameraAngles;
+        durationMs: number;
+        startedAtMs: number | undefined;
+      }
+    | undefined;
   /** The planned route's polyline, replaced wholesale like the cell grid. */
   private routeLine:
     THREE.Line<THREE.BufferGeometry, THREE.Material> | undefined;
@@ -1061,6 +1080,11 @@ export class BuildingView {
       // irgendwie sinnvoll als Testbereich nennen kann" — and this is the
       // observable that fixes it. Unthrottled on purpose; see `onCameraMove`.
       options.onCameraMove?.(this.cameraView());
+    });
+    // A drag, pinch or wheel takes the camera back: a hands-off orbit that
+    // kept turning under the user's finger would fight them.
+    this.controls.addEventListener("start", () => {
+      this.stopOrbit();
     });
 
     // Picking on `pointerup` after a still pointer, not on `click`: MapControls
@@ -2208,6 +2232,8 @@ export class BuildingView {
   /** One on-demand frame; `requestFrame` is its only caller. */
   private drawFrame(atMs: number): void {
     this.meterWoods(atMs, this.queuedChained);
+    // Before `controls.update()`, which then sees the orbit's new position.
+    const orbiting = this.advanceOrbit(atMs);
     this.controls.update();
     // The near ring follows the eye this frame draws from.
     this.forests?.setEye(this.camera);
@@ -2259,6 +2285,7 @@ export class BuildingView {
     // counting something adjacent to rendering rather than rendering.
     this.frames += 1;
     this.container.dataset["frames"] = String(this.frames);
+    this.publishCameraAngles();
     // The compile check's proof that a map was really drawn (three
     // allocates it on the first shadow pass).
     if (this.shadowCheck && this.sun.shadow.map !== null) {
@@ -2287,8 +2314,10 @@ export class BuildingView {
     // and it stops on its own: `advanceWalk` returns false the moment the
     // agent arrives. That is the whole of DEC-R11-15's accepted risk — a loop
     // that did not stop is the measured ~6x e2e slowdown — and the e2e's
-    // second half asserts the stopping rather than the moving.
-    if (walking) this.requestFrame();
+    // second half asserts the stopping rather than the moving. The orbit is
+    // the second, and stops the same way: `advanceOrbit` returns false from
+    // its end on.
+    if (walking || orbiting) this.requestFrame();
   }
 
   /**
@@ -2773,6 +2802,112 @@ export class BuildingView {
       this.controls.update();
     }
     this.requestFrame();
+  }
+
+  /**
+   * Turns the camera to a heading and tilt (`cyaw`, `cpitch`; see
+   * `parseCameraAngles`), keeping its target and distance. An angle left out
+   * keeps the camera's own, so a link can pin the heading alone. Unlike
+   * {@link lookAtFrom}, this re-derives the orientation on purpose: the link
+   * named it.
+   */
+  setViewAngles(angles: { yawDeg?: number; pitchDeg?: number }): void {
+    const target = this.controls.target;
+    const now = cameraAnglesOf(this.camera.position.clone().sub(target));
+    if (now.distanceM <= 1e-6) return;
+    const offset = cameraOffsetFor(
+      angles.yawDeg ?? now.yawDeg,
+      angles.pitchDeg ?? now.pitchDeg,
+      now.distanceM,
+    );
+    this.camera.position.set(
+      target.x + offset.x,
+      target.y + offset.y,
+      target.z + offset.z,
+    );
+    this.controls.update();
+    this.requestFrame();
+  }
+
+  /**
+   * Shows `data-orbit="waiting"`: the link asked for an orbit that waits for
+   * the first city build and the forests (`boot-orbit.ts`), so a probe can
+   * tell that wait from a link without one.
+   */
+  markOrbitWaiting(): void {
+    this.container.dataset["orbit"] = "waiting";
+  }
+
+  /**
+   * Turns the camera round its target for `seconds`, hands off, at
+   * `ORBIT_DEG_PER_S`, and ends exactly on the view it began with
+   * (`orbit=<seconds>`). The frames it draws are chained, so the woods
+   * governor and the perf recorder time them as they time a drag: a phone
+   * sample needs no touch. A drag, pinch or wheel stops it. Shows
+   * `data-orbit` ("running", then "done").
+   */
+  startOrbit(seconds: number): void {
+    const startOffset = this.camera.position.clone().sub(this.controls.target);
+    this.orbit = {
+      startOffset,
+      start: cameraAnglesOf(startOffset),
+      durationMs: seconds * 1000,
+      startedAtMs: undefined,
+    };
+    this.container.dataset["orbit"] = "running";
+    this.requestFrame();
+  }
+
+  /** Ends the orbit where the camera is now; no-op when none runs. */
+  private stopOrbit(): void {
+    if (this.orbit === undefined) return;
+    this.orbit = undefined;
+    this.container.dataset["orbit"] = "stopped";
+  }
+
+  /**
+   * Moves the camera to where the orbit is at `atMs` (the frame's time; the
+   * first frame starts the clock) and returns whether it still runs. On its
+   * last frame the camera takes the exact start offset back, so rounding
+   * cannot leave the view a hair off the one the link named.
+   */
+  private advanceOrbit(atMs: number): boolean {
+    const orbit = this.orbit;
+    if (orbit === undefined) return false;
+    orbit.startedAtMs ??= atMs;
+    const elapsedMs = atMs - orbit.startedAtMs;
+    const target = this.controls.target;
+    if (elapsedMs >= orbit.durationMs) {
+      this.camera.position.copy(target).add(orbit.startOffset);
+      this.orbit = undefined;
+      this.container.dataset["orbit"] = "done";
+      return false;
+    }
+    const offset = cameraOffsetFor(
+      orbit.start.yawDeg + orbitYawDeg(elapsedMs, orbit.durationMs),
+      orbit.start.pitchDeg,
+      orbit.start.distanceM,
+    );
+    this.camera.position.set(
+      target.x + offset.x,
+      target.y + offset.y,
+      target.z + offset.z,
+    );
+    return true;
+  }
+
+  /**
+   * The camera's heading and tilt as drawn, "yaw pitch" in degrees to one
+   * decimal (`data-camera-angles`): how an e2e or a preview probe sees that
+   * `cyaw`/`cpitch` took effect and that an orbit ended where it began.
+   */
+  private publishCameraAngles(): void {
+    const { yawDeg, pitchDeg } = cameraAnglesOf(
+      this.camera.position.clone().sub(this.controls.target),
+    );
+    // 359.96 rounds to "360.0"; north is written "0.0".
+    const yaw = yawDeg.toFixed(1) === "360.0" ? "0.0" : yawDeg.toFixed(1);
+    this.container.dataset["cameraAngles"] = `${yaw} ${pitchDeg.toFixed(1)}`;
   }
 
   /** The agent's marker: one cone, built once and reused across routes. */

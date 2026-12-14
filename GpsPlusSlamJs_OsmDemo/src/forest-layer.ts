@@ -71,14 +71,26 @@ export interface ForestLayerOptions {
   readonly now: () => number;
   /** A tile whose generation failed (the switch reverts on it). */
   readonly onFailure?: (error: unknown) => void;
-  /** Every change of `state`. */
-  readonly onState?: (state: ForestLayerState) => void;
+  /**
+   * Every change of `state`, with the tiles held and pending at that moment
+   * (a `ready` can come with nothing drawn while every tile waits for data).
+   */
+  readonly onState?: (
+    state: ForestLayerState,
+    counts: ForestLayerCounts,
+  ) => void;
   /**
    * The forests are as drawn as the switch asks for now, `on` its value:
    * off, or on with the near tiles drawn or answered, or on while paused.
    * Called on every update while that holds.
    */
   readonly onSettled?: (on: boolean) => void;
+}
+
+/** The tiles held (drawn) and pending (waiting for a cell to load). */
+export interface ForestLayerCounts {
+  readonly tiles: number;
+  readonly pending: number;
 }
 
 /** What the perf report reads. */
@@ -98,6 +110,8 @@ export interface ForestLayerStats {
 
 export interface ForestLayer {
   readonly state: ForestLayerState;
+  /** The tiles held (drawn), as `data-forest-tiles` says. */
+  readonly tiles: number;
   /** The forests switch. Off removes the tiles and cancels every request. */
   setEnabled(on: boolean): void;
   /** AR: hidden and no requests, tiles kept. */
@@ -181,7 +195,7 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     }
     if (next !== state) {
       state = next;
-      options.onState?.(next);
+      options.onState?.(next, { tiles: held.size, pending });
     }
     if (!enabled) options.onSettled?.(false);
     else if (paused || near.every(answered)) options.onSettled?.(true);
@@ -290,6 +304,9 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
   return {
     get state() {
       return state ?? "ready";
+    },
+    get tiles() {
+      return held.size;
     },
     setEnabled(on) {
       if (on === enabled) return;
