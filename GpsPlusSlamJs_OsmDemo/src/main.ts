@@ -1384,7 +1384,7 @@ async function main(): Promise<void> {
     delayMs: 250,
     schedule: (run, ms) => setTimeout(run, ms),
   });
-  /** The boot orbit waits here for the forests to stop loading. */
+  /** The boot orbit waits here for the forests to be drawn. */
   const forestsSettled = createForestSettledQueue();
   const forestLayer = createForestLayer({
     client: {
@@ -1403,9 +1403,9 @@ async function main(): Promise<void> {
     farM: FOREST_FAR_M,
     nearM: woodsKnobs.forestNearM,
     now: () => performance.now(),
-    onState: (state) => {
+    onState: (state, counts) => {
       if (state !== "loading") writeStatus();
-      forestsSettled.notify(state);
+      forestsSettled.notify({ state, ...counts });
     },
     onSettled: (on) => forestsSwitch.settled(on),
     onFailure: (error) => forestsSwitch.failed(error),
@@ -1869,16 +1869,18 @@ async function main(): Promise<void> {
   }
   // The view keys, read once like the target above: the heading and tilt a
   // link pins, then the hands-off orbit that samples timed frames from that
-  // view. The orbit starts once the forests stop loading for the view
-  // (`ready`, or `off`), so its frames time the drawing rather than the
-  // loading.
+  // view. The orbit starts once the forests are drawn for the view (`ready`
+  // with tiles drawn or none pending, or `off`), so its frames time the
+  // drawing rather than the loading (`forest-settled.ts`).
   const startAngles = parseCameraAngles(window.location.search);
   if (startAngles.yawDeg !== undefined || startAngles.pitchDeg !== undefined) {
     buildingView.setViewAngles(startAngles);
   }
   const orbitSeconds = orbitSecondsAtBoot(window.location.search);
   if (orbitSeconds !== undefined) {
-    forestsSettled.whenSettled(forestLayer.state, () =>
+    const { state, tiles } = forestLayer;
+    const { pending } = forestLayer.stats();
+    forestsSettled.whenSettled({ state, tiles, pending }, () =>
       buildingView.startOrbit(orbitSeconds),
     );
   }

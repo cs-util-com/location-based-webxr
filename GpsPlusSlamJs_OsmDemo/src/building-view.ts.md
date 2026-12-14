@@ -858,10 +858,11 @@ field ask that raised the default was literally about zooming further out.
   clock and draws the start view; it stops on its own like the walk. A
   drag, pinch or wheel (the controls' `start`) stops it where the camera is.
 - **The start condition** (`main.ts`, `orbit=<seconds>`, through
-  `forest-settled.ts`): once the forests stop loading for the view the link
-  opened (`data-forests` reads `ready`, or `off`; at once with the forests
-  off), so the sample times the drawing of a loaded view rather than the
-  tiles arriving. Tiles the near ring asks for as the
+  `forest-settled.ts`): once the forests are drawn for the view the link
+  opened (`data-forests` reads `ready` with tiles held or none pending, or
+  `off`; at once with the forests off), so the sample times the drawing of
+  a loaded view rather than the tiles arriving. A `ready` with nothing
+  drawn, every tile waiting for a cell to load, does not start it. Tiles the near ring asks for as the
   eye moves still land during it.
 - Observables on the container: `data-orbit` (`running`, `done`, or
   `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw

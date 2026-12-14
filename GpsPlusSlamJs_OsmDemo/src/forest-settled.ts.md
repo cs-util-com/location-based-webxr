@@ -2,38 +2,56 @@
 
 ## Purpose
 
-Holds work until the forests stop loading. `main.ts` feeds it the forest
-layer's state changes (`createForestLayer`'s `onState`) and queues the boot
-orbit (`orbit=<seconds>`) on it, so the orbit's timed frames sample a
-loaded view.
+Holds work until the forests are drawn. `main.ts` feeds it the forest
+layer's state changes with their tile counts (`createForestLayer`'s
+`onState`) and queues the boot orbit (`orbit=<seconds>`) on it, so the
+orbit's timed frames sample a drawn view, not the tiles arriving.
 
 ## Public API
 
+- `ForestProgress`: `{ state, tiles, pending }`, the layer's state with its
+  tiles held and pending.
 - `createForestSettledQueue(): ForestSettledQueue`
-- `whenSettled(state, run)`: runs `run` at once when `state` is `ready` or
-  `off`, else queues it.
-- `notify(state)`: on any state but `loading`, runs every queued callback
+- `whenSettled(progress, run)`: runs `run` at once when `progress` is
+  settled, else queues it.
+- `notify(progress)`: on a settled progress, runs every queued callback
   once and empties the queue.
 
 ## Invariants & assumptions
 
-- Settled means "not loading": `off` ends the wait like `ready`. A load that
-  ends with the forests switched off (the user's switch, or a tile failure
-  reverting it) must not hold the orbit forever, which would leave a phone
-  sample with no frame times and nothing on the page saying why.
+- Settled is `off`, or `ready` with tiles held or none pending.
+- `ready` with nothing held and tiles pending is not settled: every tile
+  waits for a cell to load, and the tiles are built and uploaded once it
+  does (`dataChanged()` takes the layer back to `loading`). An orbit
+  started then would time that.
+- `ready` with tiles held is settled even with tiles pending: a tile over a
+  cell the user never reached stays pending for good, so waiting for zero
+  pending could hold the orbit forever. A place with no forest holds no
+  tile and has none pending, and is settled too.
+- `off` ends the wait like `ready`. A load that ends with the forests
+  switched off (the user's switch, or a tile failure reverting it) must
+  not hold the orbit forever, which would leave a phone sample with no
+  frame times and nothing on the page saying why.
 - Each callback runs once.
 
 ## Examples
 
 ```ts
 const settled = createForestSettledQueue();
-// onState: (state) => settled.notify(state)
-settled.whenSettled(forestLayer.state, () => buildingView.startOrbit(60));
+// onState: (state, counts) => settled.notify({ state, ...counts })
+const { state, tiles } = forestLayer;
+const { pending } = forestLayer.stats();
+settled.whenSettled({ state, tiles, pending }, () =>
+  buildingView.startOrbit(60),
+);
 ```
 
 ## Tests
 
 - `forest-settled.test.ts`: at once on `ready` and `off`; through `loading`
-  then once on `ready`; a load that ends in `off` runs it.
+  then once on `ready`; a load that ends in `off` runs it; a `ready` with
+  nothing drawn and tiles pending waits for a later one with tiles; a
+  `ready` with tiles drawn and some pending, or with nothing pending, runs
+  at once.
 
 No test data required.

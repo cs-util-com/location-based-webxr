@@ -8,6 +8,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 
 - `createForestLayer({ client, drawer, pane, requestRender, farM, nearM, now, onFailure?, onState?, onSettled? })` returns a `ForestLayer`:
   - `state`: `"off"`, `"loading"` or `"ready"`.
+  - `tiles`: the tiles held (drawn), as `data-forest-tiles` says.
   - `setEnabled(on)`: the forests switch. Off removes every tile and cancels every request; on asks again for the tiles whose generation failed.
   - `setPaused(paused)`: AR. Hidden, the requests in flight cancelled and no new ones, and the tiles are kept.
   - `setTarget(latLng)`: the camera target. The tiles within `farM` are asked for, nearest first, and the requests the new ring no longer wants are cancelled; a move under 100 m keeps the list.
@@ -15,7 +16,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
   - `terrainChanged()`: a new heightfield. Every held tile is asked for again, nearest first.
   - `dataChanged()`: new features or a new terrain window. Tiles that answered `not-ready` or `outside-window`, or whose generation failed, are asked for again.
   - `stats()`: `requests`, `pending`, `generationMs` (the newest 512 built tiles), `firstNearMs` and `cacheBytes`, for the perf log (`forest-perf.ts`).
-- `ForestDrawer`, `ForestLayerState`, `ForestLayerStats`: the shapes it drives and reports. The client is any object with `forestTile(key, priority, signal)` (the worker client).
+- `ForestDrawer`, `ForestLayerState`, `ForestLayerStats`, `ForestLayerCounts`: the shapes it drives and reports. The client is any object with `forestTile(key, priority, signal)` (the worker client).
 
 ## Invariants & assumptions
 
@@ -28,7 +29,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 - **Held tiles are dropped only 300 m past `farM`**, so camera jitter keeps them. A held tile the worker answers `outside-window` is removed too; every removal asks for a frame.
 - **`onSettled(on)`** is called on every update while the forests are as drawn as the switch asks for: `false` while off; `true` once every tile within `nearM` of the target is drawn fresh or answered (pending, not wanted, failed), while the far ring may still be coming, and `true` at once while paused (AR asks nothing until it ends).
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
-- **`onState` fires only on a change**, and `onFailure` once per failed tile.
+- **`onState` fires only on a change**, and `onFailure` once per failed tile. It carries the tiles held and pending at that moment (`ForestLayerCounts`), since `ready` can come with nothing drawn while every tile waits for a cell to load (`forest-settled.ts` tells the two apart).
 - **`firstNearMs`** is the clock when every tile within `nearM` of the first target was drawn. A tile that is pending or not wanted does not count as drawn, so the boot's refusals (the worker has no window before its first update) do not stamp it; a near tile that is never drawn leaves it unmeasured.
 - **A failed re-ask after a terrain change** leaves the old tile drawn and does not keep the layer `loading`.
 
@@ -63,6 +64,7 @@ layer.setTarget(cameraTarget);
   - a new frame handed to the renderer.
 - `ready` is always reachable:
   - a tile over a never-loading cell counted as pending, and drawn later;
+  - the tiles held and the pending count carried with each state;
   - never asking for a tile outside the worker's window;
   - a failed tile reported, with the state still settling;
   - settling when a tile's re-heighting after a terrain change fails.
