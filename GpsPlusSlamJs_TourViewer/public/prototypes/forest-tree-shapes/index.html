@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Forest tree shapes</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.185.1/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.185.1/examples/jsm/"
+        }
+      }
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: linear-gradient(#9fbad3, #e4e2d6);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: #20261c;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      .card {
+        position: fixed;
+        top: max(10px, env(safe-area-inset-top));
+        left: 10px;
+        right: 10px;
+        max-width: 420px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(250, 248, 240, 0.86);
+        font-size: 13px;
+        line-height: 1.35;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+      }
+      .card[data-compact] table,
+      .card[data-compact] p {
+        display: none;
+      }
+      .card h1 {
+        margin: 0 0 2px;
+        font-size: 16px;
+      }
+      .card p {
+        margin: 0 0 4px;
+      }
+      .card table {
+        border-collapse: collapse;
+        width: 100%;
+        font-variant-numeric: tabular-nums;
+      }
+      .card th,
+      .card td {
+        padding: 1px 4px;
+        text-align: right;
+      }
+      .card th:first-child,
+      .card td:first-child {
+        text-align: left;
+      }
+      .card .muted {
+        color: #5a6150;
+      }
+      .bar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 8px 8px max(10px, env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: linear-gradient(rgba(250, 248, 240, 0), rgba(250, 248, 240, 0.7) 30%);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .group {
+        display: flex;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+      button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 22px;
+        background: rgba(250, 248, 240, 0.92);
+        color: #20261c;
+        font: 600 15px system-ui, sans-serif;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+      }
+      button[aria-pressed="true"] {
+        background: #2f4b2a;
+        color: #f4f1e6;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="card" id="card" aria-live="polite" title="Tap to fold or unfold"></section>
+    <nav class="bar">
+      <div class="row" id="variants" aria-label="Variant"></div>
+      <div class="row">
+        <div class="group" id="views" aria-label="View">
+          <button data-view="map" aria-pressed="true">Map</button>
+          <button data-view="close" aria-pressed="false">Close</button>
+          <button data-view="lineup" aria-pressed="false">Line-up</button>
+        </div>
+        <div class="group" id="densities" aria-label="Trees a hectare">
+          <button data-density="60" aria-pressed="true">60/ha</button>
+          <button data-density="120" aria-pressed="false">120/ha</button>
+        </div>
+        <div class="group" id="suns" aria-label="Sun">
+          <button data-sun="low" aria-pressed="true">Low sun</button>
+          <button data-sun="high" aria-pressed="false">High sun</button>
+        </div>
+      </div>
+    </nav>
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { TREE_SHAPES } from "./tree-shapes.js";
+      import { VARIANTS, NEAR_M, variantCost } from "./variants.js";
+
+      // The forest tiles' sizes and tones (forest-tiles.ts, colour-scheme.ts)
+      // and the renderer's crown placement (forest-geometry.ts).
+      const NEEDLE = { width: [4.5, 7], height: [13, 22], tones: [0x24452a, 0x2a4d2d, 0x1f3f27, 0x30552f] };
+      const BROAD = {
+        width: [6.5, 10.5],
+        heightPerWidth: [0.85, 1.2],
+        tones: [0x3f6b2a, 0x4a7530, 0x36602a, 0x557d33, 0x2f5a26, 0x5e8236],
+      };
+      const NEEDLE_LIFT_M = 0.5;
+      const BROAD_LIFT = 0.28;
+      const BROAD_CROWN = 0.78;
+
+      // The hillside: a meadow in front (south, +z), rising to the north.
+      const FOREST = { x: [-700, 700], z: [-760, 150] };
+      const STRIP_M = (FOREST.x[1] - FOREST.x[0]) / VARIANTS.length;
+      const LINEUP_Z = 330;
+      function heightAt(x, z) {
+        const rise = Math.max(0, 200 - z) * 0.22;
+        const roll = Math.min(1, Math.max(0, (200 - z) / 200));
+        return rise + roll * (12 * Math.sin(x / 90) * Math.cos(z / 110) + 6 * Math.sin(x / 37 + z / 53));
+      }
+
+      const state = { variant: "A", focus: "A", view: "map", density: 60, sun: "low" };
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      document.body.prepend(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0xdcdfd6, 1800, 6200);
+      const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 1, 9000);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.maxPolarAngle = Math.PI * 0.49;
+
+      const sun = new THREE.DirectionalLight(0xffd6a0, 4.6);
+      scene.add(sun, sun.target);
+      scene.add(new THREE.HemisphereLight(0xb8d0f0, 0x6e5f3e, 0.75));
+      const SUNS = {
+        low: { elevation: 12, colour: 0xffd6a0, intensity: 4.6 },
+        high: { elevation: 50, colour: 0xfff1dc, intensity: 3.8 },
+      };
+      function applySun() {
+        const s = SUNS[state.sun];
+        const az = THREE.MathUtils.degToRad(250);
+        const el = THREE.MathUtils.degToRad(s.elevation);
+        sun.color.setHex(s.colour);
+        sun.intensity = s.intensity;
+        sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(1000);
+      }
+
+      // Ground: vertex-coloured, meadow in front, forest floor under the trees.
+      {
+        const g = new THREE.PlaneGeometry(2600, 2600, 260, 260).rotateX(-Math.PI / 2);
+        const p = g.getAttribute("position");
+        const colours = [];
+        const meadow = new THREE.Color(0x86954e);
+        const floor = new THREE.Color(0x4d5a31);
+        const c = new THREE.Color();
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const z = p.getZ(i);
+          p.setY(i, heightAt(x, z));
+          const inForest = x > FOREST.x[0] && x < FOREST.x[1] && z > FOREST.z[0] && z < FOREST.z[1];
+          c.copy(inForest ? floor : meadow).offsetHSL(0, 0, 0.03 * Math.sin(x / 23) * Math.cos(z / 29));
+          colours.push(c.r, c.g, c.b);
+        }
+        g.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+        g.computeVertexNormals();
+        scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+      }
+
+      // One shared crown per shape, as the renderer shares its unit crowns.
+      const crowns = Object.fromEntries(Object.entries(TREE_SHAPES).map(([name, s]) => [name, s.build({ seed: 1 })]));
+
+      // The near crown material: tone from the instance colour, and a tree
+      // outside this mesh's distance ring collapsed in the vertex shader, as
+      // the renderer does (the hand-off dithered over 0.8..1.2 of the radius).
+      function ringMaterial(innerM, outerM) {
+        const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uInner = { value: innerM };
+          shader.uniforms.uOuter = { value: outerM };
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              "#include <common>\nattribute float aDither;\nuniform float uInner;\nuniform float uOuter;",
+            )
+            .replace(
+              "#include <project_vertex>",
+              [
+                "#include <project_vertex>",
+                "vec3 treeAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;",
+                "float handOff = 0.8 + 0.4 * aDither;",
+                "float d = distance(treeAt, cameraPosition);",
+                "if (d < uInner * handOff || d >= uOuter * handOff) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);",
+              ].join("\n"),
+            );
+        };
+        return m;
+      }
+
+      function treeMesh(shape, trees, innerM, outerM) {
+        const geometry = crowns[shape].clone();
+        const mesh = new THREE.InstancedMesh(geometry, ringMaterial(innerM, outerM), trees.length);
+        const dither = new Float32Array(trees.length);
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const up = new THREE.Vector3(0, 1, 0);
+        const colour = new THREE.Color();
+        trees.forEach((t, i) => {
+          q.setFromAxisAngle(up, t.yaw);
+          m.compose(new THREE.Vector3(t.x, t.y + t.lift, t.z), q, new THREE.Vector3(t.width, t.crown, t.width));
+          mesh.setMatrixAt(i, m);
+          mesh.setColorAt(i, colour.setHex(t.tone));
+          dither[i] = t.dither;
+        });
+        geometry.setAttribute("aDither", new THREE.InstancedBufferAttribute(dither, 1));
+        mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
+        return mesh;
+      }
+
+      function seeded(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s + 0x6d2b79f5) >>> 0;
+          let t = s;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const pick = (list, r) => list[Math.floor(r * list.length) % list.length];
+      const between = ([lo, hi], r) => lo + (hi - lo) * r;
+
+      function makeTree(leaf, x, z, rand) {
+        const y = heightAt(x, z);
+        if (leaf === "needle") {
+          const height = between(NEEDLE.height, rand());
+          return { leaf, x, y, z, width: between(NEEDLE.width, rand()), crown: height, lift: NEEDLE_LIFT_M, yaw: rand() * 6.283, tone: pick(NEEDLE.tones, rand()), dither: rand() };
+        }
+        const width = between(BROAD.width, rand());
+        const height = width * between(BROAD.heightPerWidth, rand());
+        return { leaf, x, y, z, width, crown: height * BROAD_CROWN, lift: height * BROAD_LIFT, yaw: rand() * 6.283, tone: pick(BROAD.tones, rand()), dither: rand() };
+      }
+
+      // Trees on a jittered grid at the chosen density: firs on the upper
+      // slope, broadleaf below, a few of each mixed in, some clearings.
+      function forestTrees(density) {
+        const step = Math.sqrt(10000 / density);
+        const rand = seeded(1234);
+        const trees = [];
+        for (let z = FOREST.z[0]; z < FOREST.z[1]; z += step) {
+          for (let x = FOREST.x[0]; x < FOREST.x[1]; x += step) {
+            const tx = x + rand() * step;
+            const tz = z + rand() * step;
+            const clearing = Math.sin(tx / 61) * Math.cos(tz / 47) + 0.5 * Math.sin(tx / 23 + tz / 31);
+            const mix = rand();
+            if (clearing > 1.05) continue;
+            // Upper slope firs; lower slope firs in the left half of each
+            // strip and broadleaf in the right, so a close look at a strip's
+            // middle sees both.
+            const upper = tz < -170 + 110 * Math.sin(tx / 170);
+            const leftHalf = (tx - FOREST.x[0]) % STRIP_M < STRIP_M / 2;
+            const leaf = (upper || leftHalf) !== mix < 0.12 ? "needle" : "broad";
+            trees.push(makeTree(leaf, tx, tz, rand));
+          }
+        }
+        return trees;
+      }
+
+      const variantOf = (id) => VARIANTS.find((v) => v.id === id);
+      const stripOf = (x) => VARIANTS[Math.min(VARIANTS.length - 1, Math.floor((x - FOREST.x[0]) / STRIP_M))];
+
+      // Groups trees into one instanced mesh per shape and distance ring.
+      // Beyond the near radius the map draws flat stand-ins; here the
+      // variant's outer crown carries on there, so the map view shows the
+      // silhouette a matching stand-in would need.
+      function forestMeshes(trees, variantFor) {
+        const groups = new Map();
+        const add = (shape, inner, outer, tree) => {
+          const key = `${shape}|${inner}|${outer}`;
+          if (!groups.has(key)) groups.set(key, { shape, inner, outer, trees: [] });
+          groups.get(key).trees.push(tree);
+        };
+        for (const t of trees) {
+          const rings = variantFor(t)[t.leaf];
+          let inner = 0;
+          for (const r of rings) {
+            add(r.shape, inner, r.untilM, t);
+            inner = r.untilM;
+          }
+          add(rings[rings.length - 1].shape, NEAR_M, 1e9, t);
+        }
+        return [...groups.values()].map((g) => treeMesh(g.shape, g.trees, g.inner, g.outer));
+      }
+
+      function labelSprite(text, size) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "rgba(250, 248, 240, 0.9)";
+        ctx.beginPath();
+        ctx.arc(64, 64, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#2f4b2a";
+        ctx.font = "bold 76px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 64, 68);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, fog: false, toneMapped: false, depthTest: false }));
+        sprite.scale.setScalar(size);
+        sprite.renderOrder = 10;
+        return sprite;
+      }
+
+      // The strip labels for "All", and the line-up on the meadow: one fir
+      // and one broadleaf per variant at a fixed size, each its close shape.
+      const stripLabels = new THREE.Group();
+      VARIANTS.forEach((v, i) => {
+        const x = FOREST.x[0] + (i + 0.5) * STRIP_M;
+        const s = labelSprite(v.id, 34);
+        s.position.set(x, heightAt(x, -250) + 60, -250);
+        stripLabels.add(s);
+      });
+      scene.add(stripLabels);
+
+      // The line-up on the meadow: one fir and one broadleaf per variant at a
+      // fixed size, each its close shape; the chosen variant next to A, or
+      // all of them in two rows.
+      const lineup = new THREE.Group();
+      scene.add(lineup);
+      const lineupLayout = { width: 0, depth: 0 };
+      function rebuildLineup() {
+        for (const o of [...lineup.children]) {
+          lineup.remove(o);
+          // An instanced mesh holds its instance buffers on the GPU too.
+          if (o.isInstancedMesh) o.dispose();
+          if (o.isMesh) o.geometry.dispose();
+          o.material.map?.dispose();
+          o.material.dispose();
+        }
+        const shown = state.variant === "All" ? VARIANTS : [...new Set([VARIANTS[0], variantOf(state.variant)])];
+        const perRow = shown.length > 2 ? Math.ceil(shown.length / 2) : shown.length;
+        const spacing = 16;
+        shown.forEach((v, i) => {
+          const row = Math.floor(i / perRow);
+          const inRow = row === 0 ? perRow : shown.length - perRow;
+          const x = ((i % perRow) - (inRow - 1) / 2) * spacing;
+          const z = LINEUP_Z - row * 24;
+          const y = heightAt(x, z);
+          const fir = { x: x - 3.5, y, z: z - 2, width: 6, crown: 18, lift: NEEDLE_LIFT_M, yaw: 0.4 + i, tone: NEEDLE.tones[1], dither: 0.5 };
+          const broad = { x: x + 3.5, y, z: z + 2, width: 9, crown: 9 * BROAD_CROWN, lift: 9 * BROAD_LIFT, yaw: 1.1 + i, tone: BROAD.tones[1], dither: 0.5 };
+          lineup.add(treeMesh(v.needle[0].shape, [fir], 0, 1e9), treeMesh(v.broad[0].shape, [broad], 0, 1e9));
+          const label = labelSprite(v.id, 4.5);
+          label.position.set(x, y + 23, z);
+          lineup.add(label);
+        });
+        lineupLayout.width = perRow * spacing;
+        lineupLayout.depth = shown.length > perRow ? 24 : 0;
+      }
+
+      let forest = new THREE.Group();
+      function rebuildForest() {
+        scene.remove(forest);
+        forest.traverse((o) => {
+          if (o.isInstancedMesh) o.dispose();
+          if (o.isMesh) {
+            o.geometry.dispose();
+            o.material.dispose();
+          }
+        });
+        const trees = forestTrees(state.density);
+        const all = state.variant === "All";
+        const chosen = all ? null : variantOf(state.variant);
+        forest = new THREE.Group();
+        for (const mesh of forestMeshes(trees, (t) => (all ? stripOf(t.x) : chosen))) forest.add(mesh);
+        scene.add(forest);
+        stripLabels.visible = all;
+        rebuildLineup();
+      }
+
+      function setView() {
+        let target;
+        let eye;
+        if (state.view === "map") {
+          target = new THREE.Vector3(0, heightAt(0, -250), -250);
+          eye = target.clone().add(new THREE.Vector3(0, 430, 560));
+        } else if (state.view === "close") {
+          const i = VARIANTS.findIndex((v) => v.id === state.focus);
+          const x = state.variant === "All" ? FOREST.x[0] + (i + 0.5) * STRIP_M : 0;
+          target = new THREE.Vector3(x, heightAt(x, 115) + 9, 115);
+          eye = new THREE.Vector3(x + 8, heightAt(x + 8, 185) + 5, 185);
+        } else {
+          // Far enough back that the whole line-up fits the screen's width.
+          const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+          const distance = Math.max(38, (lineupLayout.width / 2 + 6) / Math.tan(halfFov));
+          const z = LINEUP_Z - lineupLayout.depth / 2;
+          target = new THREE.Vector3(0, heightAt(0, LINEUP_Z) + 9, z);
+          eye = new THREE.Vector3(0, target.y + 4 + distance * 0.2, z + distance);
+        }
+        controls.target.copy(target);
+        camera.position.copy(eye);
+        controls.update();
+      }
+
+      const fmt = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString("en"));
+      function renderCard() {
+        const card = document.getElementById("card");
+        const base = variantCost(VARIANTS[0], state.density);
+        if (state.variant === "All") {
+          const rows = VARIANTS.map((v) => {
+            const c = variantCost(v, state.density);
+            return `<tr><td><b>${v.id}</b> ${v.name}</td><td>${c.needle.closeTriangles}</td><td>${fmt(c.needle.perHa)}</td><td>${c.broad.closeTriangles}</td><td>${fmt(c.broad.perHa)}</td></tr>`;
+          }).join("");
+          card.innerHTML = `<h1>All variants, one strip each</h1>
+            <table><tr class="muted"><th>Triangles</th><th>fir</th><th>/ha</th><th>broadleaf</th><th>/ha</th></tr>${rows}</table>
+            <p class="muted">At ${state.density} trees a hectare, for the tree nearest the eye.</p>`;
+          return;
+        }
+        const v = variantOf(state.variant);
+        const c = variantCost(v, state.density);
+        const leafLine = (label, cost, ref) =>
+          `<tr><td>${label}</td><td>${cost.closeTriangles}</td><td>${fmt(cost.perHa)}</td><td>${fmt(cost.nearRing)}</td><td class="muted">${ref.closeTriangles} / ${fmt(ref.perHa)}</td></tr>`;
+        card.innerHTML = `<h1>${v.id} &middot; ${v.name}</h1><p>${v.note}</p>
+          <table><tr class="muted"><th>Triangles</th><th>a tree</th><th>/ha</th><th>near ${NEAR_M} m</th><th>A</th></tr>
+          ${leafLine("Fir", c.needle, base.needle)}${leafLine("Broadleaf", c.broad, base.broad)}</table>
+          <p class="muted">At ${state.density} trees a hectare; near ${NEAR_M} m counts a disc full of that forest. Beyond it the map draws flat stand-ins; here the crowns carry on.</p>`;
+      }
+
+      function press(groupId, attr, value) {
+        for (const b of document.querySelectorAll(`#${groupId} button`)) b.setAttribute("aria-pressed", String(b.dataset[attr] === value));
+      }
+
+      const variantRow = document.getElementById("variants");
+      for (const id of [...VARIANTS.map((v) => v.id), "All"]) {
+        const b = document.createElement("button");
+        b.dataset.variant = id;
+        b.textContent = id;
+        b.setAttribute("aria-pressed", String(id === state.variant));
+        b.title = id === "All" ? "Every variant, one strip each" : variantOf(id).name;
+        b.addEventListener("click", () => {
+          state.variant = id;
+          if (id !== "All") state.focus = id;
+          press("variants", "variant", id);
+          rebuildForest();
+          renderCard();
+          if (state.view !== "map") setView();
+        });
+        variantRow.append(b);
+      }
+      document.getElementById("views").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        state.view = b.dataset.view;
+        press("views", "view", state.view);
+        setView();
+      });
+      document.getElementById("densities").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        state.density = Number(b.dataset.density);
+        press("densities", "density", b.dataset.density);
+        rebuildForest();
+        renderCard();
+      });
+      document.getElementById("suns").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        state.sun = b.dataset.sun;
+        press("suns", "sun", state.sun);
+        applySun();
+      });
+
+      document.getElementById("card").addEventListener("click", (e) => {
+        e.currentTarget.toggleAttribute("data-compact");
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        if (state.view === "lineup") setView();
+      });
+
+      applySun();
+      rebuildForest();
+      renderCard();
+      setView();
+      renderer.setAnimationLoop(() => {
+        controls.update();
+        renderer.render(scene, camera);
+      });
+    </script>
+  </body>
+</html>
