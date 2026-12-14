@@ -15,7 +15,8 @@ the boot's promise.
     `view.startOrbit(seconds)` on `forests` (`whenSettled`);
   - never starts after a rejected `boot`, and does not rethrow: the boot's
     own `await` reports the failure.
-- `OrbitView`, `BootOrbitOptions`: the shapes it takes.
+- `BootOrbitOptions`: what it takes; its `view` is any object with
+  `markOrbitWaiting()` and `startOrbit(seconds)` (`BuildingView`).
 
 ## Invariants & assumptions
 

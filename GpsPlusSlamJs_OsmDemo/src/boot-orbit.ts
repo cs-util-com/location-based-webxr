@@ -16,7 +16,7 @@
 import type { ForestProgress, ForestSettledQueue } from "./forest-settled.js";
 
 /** The part of `BuildingView` the boot orbit drives. */
-export interface OrbitView {
+interface OrbitView {
   markOrbitWaiting(): void;
   startOrbit(seconds: number): void;
 }
