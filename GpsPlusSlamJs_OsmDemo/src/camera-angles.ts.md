@@ -47,8 +47,9 @@ camera.position
 
 - `camera-angles.test.ts`: offsets for a view north and east, the boot
   pose round trip, the heading's fold (270 for a camera east of its target,
-  0 never 360), a round-trip property, the orbit's rate, wrap, start and
-  end, and a property that its heading stays in [0, 360) and is 0 from the
-  end on.
+  0 never 360), and the orbit's rate, wrap, start and end.
+- `camera-angles.property.test.ts`: any heading, tilt and distance the
+  links accept round-trips, and the orbit's heading stays in [0, 360) for
+  any time and accepted duration and is 0 from the end on.
 
 No test data required.

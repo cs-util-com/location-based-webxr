@@ -58,8 +58,11 @@
  * from a link. `date` and `time` pin the sun
  * (see {@link sunPinnedHref}). `cyaw` and `cpitch` pin the camera's
  * heading and tilt (see {@link parseCameraAngles}), and `orbit=<seconds>`
- * turns the camera once round its target, hands off, so a phone sample
- * draws timed frames without a touch (see {@link orbitSecondsAtBoot}).
+ * turns the camera round its target at a turn a minute for that many
+ * seconds, hands off, so a phone sample draws timed frames without a touch
+ * (see {@link orbitSecondsAtBoot}); `groundswitch=<seconds>` switches the
+ * ground to `cpu-painted` that far into the orbit, so the first switch's
+ * frame lands among its timed frames (see {@link groundSwitchSecondsAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -604,6 +607,22 @@ export function orbitSecondsAtBoot(search: string): number | undefined {
   const seconds = numberIn(new URLSearchParams(search), "orbit");
   const [min, max] = ORBIT_SECONDS_RANGE;
   return seconds !== undefined && seconds >= min && seconds <= max
+    ? seconds
+    : undefined;
+}
+
+/**
+ * How many seconds into the hands-off orbit the ground switches to
+ * `cpu-painted` (`groundswitch`), or undefined for no switch. Read-only (see
+ * the header); 0 to 600, the longest orbit, and anything else ignored. It
+ * acts only with `orbit`: a switch at a time past the turn's end, or after
+ * the user took the camera, never happens.
+ */
+export function groundSwitchSecondsAtBoot(search: string): number | undefined {
+  const seconds = numberIn(new URLSearchParams(search), "groundswitch");
+  return seconds !== undefined &&
+    seconds >= 0 &&
+    seconds <= ORBIT_SECONDS_RANGE[1]
     ? seconds
     : undefined;
 }

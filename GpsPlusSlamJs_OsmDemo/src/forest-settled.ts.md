@@ -5,7 +5,7 @@
 Holds work until the forests are drawn. `main.ts` feeds it the forest
 layer's state changes with their tile counts (`createForestLayer`'s
 `onState`); `boot-orbit.ts` queues the boot orbit (`orbit=<seconds>`) on
-it once the first city build has landed, so the orbit's timed frames
+it once the boot has landed and a full city is drawn, so the orbit's timed frames
 sample a drawn view, not the tiles arriving.
 
 ## Public API

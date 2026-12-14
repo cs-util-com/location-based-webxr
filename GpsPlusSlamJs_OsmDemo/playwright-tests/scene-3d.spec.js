@@ -3419,6 +3419,76 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     expect(json.timeline.intervals.length).toBeGreaterThan(0);
   });
 
+  // WHY THIS TEST MATTERS: a phone check must time the first switch to the
+  // painted ground (its shader compile) without a touch, and a touch stops
+  // the orbit; `groundswitch=3` switches it three seconds into the turn, so
+  // the switch must reach the material while the orbit runs, and the perf
+  // log must name the knob, the turn's window and the switch inside it.
+  test("groundswitch=3 switches the ground to painted while the orbit runs, and the log marks it", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete window.showSaveFilePicker;
+      const seen = [];
+      window.__groundPrograms = seen;
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const el = record.target;
+          const program = el.dataset.groundProgram;
+          if (program === undefined || seen.at(-1)?.program === program) {
+            continue;
+          }
+          seen.push({ program, orbit: el.dataset.orbit });
+        }
+      }).observe(document, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-ground-program"],
+      });
+    });
+    await stubNetwork(page);
+    await page.goto(
+      `/?lat=${50.9231}&lng=${6.9445}&perf=1&ground=cpu-slope&orbit=10&groundswitch=3`,
+    );
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-orbit", "done", {
+      timeout: 60_000,
+    });
+    const programs = await page.evaluate(() => window.__groundPrograms);
+    const painted = programs.filter((p) => p.program.startsWith("painted"));
+    expect(painted).toHaveLength(1);
+    expect(painted[0].orbit).toBe("running");
+    // The boot's mode was drawn before the switch, not skipped.
+    expect(programs.some((p) => p.program.startsWith("slope"))).toBe(true);
+    // Read-only: the link keeps the knob and the boot mode.
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("groundswitch")).toBe("3");
+    expect(query.get("ground")).toBe("cpu-slope");
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("perf-log-export").click();
+    const download = await downloadPromise;
+    const filePath = await download.path();
+    if (filePath === null) throw new Error("download has no local path");
+    const report = (await readFile(filePath, "utf8")).replace(/\r\n/g, "\n");
+    expect(report).toContain("groundswitch=3");
+    const json = JSON.parse(
+      report.split("\n== JSON ==\n")[1]?.split("\n")[0] ?? "",
+    );
+    const orbit = json.sections.orbit;
+    expect(orbit.seconds).toBe(10);
+    expect(orbit.end).toBe("done");
+    expect(orbit.cueAtMs).toBeGreaterThanOrEqual(orbit.startedAtMs + 3_000);
+    expect(orbit.cueAtMs).toBeLessThan(orbit.endedAtMs);
+    // The ground section lists the switch inside the turn's window.
+    const changes = json.sections.ground.changes;
+    expect(changes).toHaveLength(1);
+    expect(changes[0].appearance).toBe("painted");
+    expect(changes[0].atMs).toBeGreaterThanOrEqual(orbit.startedAtMs);
+    expect(changes[0].atMs).toBeLessThan(orbit.endedAtMs);
+  });
+
   // WHY THIS TEST MATTERS: with the forests on, the orbit must start only
   // once the city is built and forest tiles are drawn, or a phone sample
   // times the tiles arriving rather than the drawing; the forest layer's
