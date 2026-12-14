@@ -11,9 +11,9 @@
  *
  * The general builders meet it only for input that keeps to it:
  * `revolvedCrown` does not refit its points, so it expects ring heights
- * rising inside 0..1 and every ring's radius times (1 + jitter), plus
- * lean times its height, at most 0.5; `revolvedCrown(7, [[0.03, 0.5]],
- * { lean: 0.1 })` already reaches 0.503. `tieredCrown` and `lumpyCrown`
+ * rising inside 0..1, every ring's radius times (1 + jitter), plus |lean|
+ * times its height, at most 0.5, and |lean| at most 0.5 for the top pole;
+ * `revolvedCrown(7, [[0.03, 0.5]], { lean: 0.1 })` already reaches 0.503. `tieredCrown` and `lumpyCrown`
  * refit themselves to the unit box and expect at least one tier or lump.
  *
  * The renderer scales a crown by the tree's width and crown height and turns

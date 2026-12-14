@@ -15,8 +15,9 @@ annotations added and nothing else changed.
   revolution from a pole at y 0 to a pole at y 1 through `rings` of
   `[y, radius]`; 2 x sides x rings triangles. With no jitter and no lean it is
   `crownHull(sides, rings)` point for point. It does not refit its points: it
-  expects ring heights rising inside 0..1 and every ring's
-  `radius * (1 + jitter) + lean * y` at most 0.5 (`lean: 0.1` on today's fir
+  expects ring heights rising inside 0..1, every ring's
+  `radius * (1 + jitter) + Math.abs(lean) * y` at most 0.5 and
+  `Math.abs(lean)` at most 0.5 for the top pole (`lean: 0.1` on today's fir
   already reaches 0.503). Throws a `RangeError` for an empty `rings`.
 - `tieredCrown(sides, tiers, { jitter, droop, seed })`: stacked closed cones
   (`{ y, r, top, under }` a tier), 2 x sides triangles a tier, fitted to the
