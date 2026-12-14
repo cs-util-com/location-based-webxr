@@ -29,7 +29,7 @@ export interface LeafCost {
   vertexWorkPerTree: number;
 }
 
-const folder = "../public/prototypes/forest-tree-shapes/";
+const folder = "../../public/prototypes/forest-tree-shapes/";
 export const shapes = (await import(
   /* @vite-ignore */ new URL(`${folder}tree-shapes.js`, import.meta.url).href
 )) as unknown as {

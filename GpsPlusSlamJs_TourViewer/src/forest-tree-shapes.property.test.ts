@@ -15,7 +15,7 @@ import {
   seeded,
   signedVolume,
   triangleAreas,
-} from "./forest-tree-shapes.test-support.js";
+} from "./test-support/forest-tree-shapes.js";
 
 describe("tree shape builders for any seed", () => {
   it.each(entries.filter(([name]) => seeded.has(name)))(

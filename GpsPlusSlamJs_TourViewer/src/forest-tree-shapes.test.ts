@@ -14,7 +14,7 @@ import {
   shapes,
   signedVolume,
   triangleAreas,
-} from "./forest-tree-shapes.test-support.js";
+} from "./test-support/forest-tree-shapes.js";
 
 describe("tree shape builders", () => {
   it.each(entries)(
