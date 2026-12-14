@@ -117,12 +117,22 @@ Read-only link keys, read once at boot and never written back:
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
   and distance; each works alone, and a value out of range is ignored.
-- `orbit=<seconds>` (5 to 600) turns the camera once round its target at a
-  turn a minute, hands off, and stops where it began: with `perf=1` an
-  untouched page then logs frame times. It starts once the first city build
-  has landed and forest tiles are drawn, or none wait for data (with the
-  forests off, once the city build has landed); until then `data-orbit`
-  reads `waiting`. A drag stops it.
+- `orbit=<seconds>` (5 to 600) turns the camera round its target at 6
+  degrees a second (a turn a minute) for the given seconds, hands off, so
+  `orbit=5` turns 30 degrees and `orbit=120` twice round; it ends on the
+  view it began with. With `perf=1` an untouched page then logs frame
+  times. It starts once the boot has landed, a full city is drawn and
+  forest tiles are drawn, or none wait for data (with the forests off, once
+  the city is drawn); a first build that fails keeps it waiting. Until then
+  `data-orbit` reads `waiting`. A drag, a map zoom or a recentre stops it,
+  and cancels it while it waits (`stopped`).
+- `groundswitch=<seconds>` (0 to 600, with `orbit`) switches the ground to
+  `cpu-painted` that many seconds into the orbit, once, so a `perf=1` log
+  times the first switch's frame hands off; the log's `orbit` section
+  gives the turn's start, the switch and the end on the frames' clock.
+  With `ground=cpu-painted` it fires but switches nothing (the log's
+  `ground.changes` stays empty), and a `groundswitch` at or past the
+  `orbit` length never fires.
 
 ## Structure
 

@@ -65,6 +65,13 @@
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
   outside the range is ignored, never clamped (see `camera-angles.ts.md`).
+- `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
+  how many seconds into the orbit the ground switches to `cpu-painted`, 0
+  to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
+  to the orbit as its cue), so a phone check times the first switch's
+  frame without a touch. With `ground=cpu-painted` the cue fires but
+  switches nothing (the perf log's `ground.changes` stays empty), and a
+  `groundswitch` at or past the `orbit` length never fires.
 
 ## The camera target (DEC-R13-7), and why it is a safe partial reversal
 
@@ -175,8 +182,9 @@ writePlace(placeUrl, { position });
 - The view keys in `url-state.test.ts` - `cyaw` and `cpitch` each alone,
   the heading folded into [0, 360) (never -0), the tilt range's ends, and
   blank and non-finite values ignored; `orbit` within 5 to 600 s and
-  everything else ignored; a property that every writer, in any order,
-  keeps all three as given.
+  everything else ignored; `groundswitch` within 0 to 600 s and everything
+  else ignored; a property that every writer, in any order, keeps all four
+  as given.
 
 No test data required.
 
@@ -205,4 +213,5 @@ suite) and `ground=<mode>` (the ground picker's mode at boot, hidden modes
 included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
-(`parseCameraAngles`) and `orbit` (`orbitSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`parseCameraAngles`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
+(`groundSwitchSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
