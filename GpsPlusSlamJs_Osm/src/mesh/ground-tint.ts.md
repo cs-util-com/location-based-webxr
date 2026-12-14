@@ -159,7 +159,15 @@ prototype's stroke and two read right.
   With parcels: every texel centre equals an independent evaluation of the
   parcel rule (point in ring, `parcelAt`, the outline band) on random
   fields, meadows and parks; input permutation; two frames 5 km apart paint
-  the same parcels.
+  the same parcels. The oracle picks each field's cut axis by the build's
+  own rule (`fieldAxisEdge`: the longest edge in a frame anchored at the
+  ring's first vertex); exact squares placed through the frame's own
+  conversion at 10, 23, 37, 52, 67 and 81 degrees pin that, since at 52, 67
+  and 81 degrees the default axis of `parcelLayout` in the build frame is
+  the perpendicular edge.
+- `ground-tint.test.ts` ("buildCity's ground tint") - `CityOptions.parcels`
+  reaching the tint: false paints exactly the plain raster, the default
+  paints parcels.
 - `ground-tint.test.ts` ("buildGroundTint with parcels") - parcel and meadow
   tones counted to their class, the outline on the ring, parcels off, a
   hole left unpainted and outlined, each look's own tones, a wrong tone

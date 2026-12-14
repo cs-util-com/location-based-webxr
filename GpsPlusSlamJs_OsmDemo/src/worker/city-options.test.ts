@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildCity,
+  enuFrameAt,
+  GROUND_CLASS_NAMES,
+  type OsmFeature,
+} from "osm-h3";
+
+import { LOOK_CHOICES } from "../look-choice.js";
+import { demoCityOptions } from "./city-options.js";
+
+const centre = { lat: 47.0, lng: 8.0 };
+const M_LAT = 1 / 111_320;
+const M_LNG = 1 / (111_320 * Math.cos((47 * Math.PI) / 180));
+const window = {
+  south: centre.lat - 100 * M_LAT,
+  west: centre.lng - 100 * M_LNG,
+  north: centre.lat + 100 * M_LAT,
+  east: centre.lng + 100 * M_LNG,
+};
+
+/** A closed way over the box [x0, y0, x1, y1], metres from the centre. */
+function wayBox(
+  id: number,
+  tags: Record<string, string>,
+  [x0, y0, x1, y1]: [number, number, number, number],
+): OsmFeature {
+  const p = (x: number, y: number) => ({
+    lat: centre.lat + y * M_LAT,
+    lng: centre.lng + x * M_LNG,
+  });
+  const ring = [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1), p(x0, y0)];
+  return { type: "way", id, tags, geometry: ring };
+}
+
+const choices = {
+  window,
+  scheme: LOOK_CHOICES[0]!,
+  groundTint: true,
+  inventedRoofs: true,
+  markings: true,
+};
+
+describe("demoCityOptions", () => {
+  // Why this test matters: the deployed demo must keep its plain land-use
+  // tint until the painted look ships whole. The library cuts farmland into
+  // parcels by default, so the demo has to ask for none on every pass, in
+  // every look, or a merge alone would change what every visitor sees.
+  it("asks for no field parcels in any look", () => {
+    for (const scheme of LOOK_CHOICES) {
+      expect(demoCityOptions({ ...choices, scheme }).parcels).toBe(false);
+    }
+  });
+
+  // Why this test matters: the flag only counts if the city honours it. A
+  // field and a meadow built with the demo's options must paint only plain
+  // class bytes: no parcel tone, meadow tone or field boundary.
+  it("builds a tint of plain classes over fields and meadows", () => {
+    const fields = [
+      wayBox(1, { landuse: "farmland" }, [-95, -95, 95, 5]),
+      wayBox(2, { landuse: "meadow" }, [-60, 30, 60, 90]),
+    ];
+    const tint = buildCity(
+      fields,
+      { frame: enuFrameAt(centre) },
+      demoCityOptions(choices),
+    ).groundTint;
+    const plainBytes = GROUND_CLASS_NAMES.length + 1;
+    const values = new Set(tint?.classes ?? []);
+    expect(values.has(GROUND_CLASS_NAMES.indexOf("farmland") + 1)).toBe(true);
+    expect([...values].every((v) => v < plainBytes)).toBe(true);
+  });
+
+  // Why this test matters: the move out of the worker must keep the build
+  // choices it carried: the window, the tint and roof switches, the
+  // markings, lamps and bollards only, and the look's colours.
+  it("carries the pass's build choices", () => {
+    const options = demoCityOptions({
+      ...choices,
+      groundTint: false,
+      inventedRoofs: false,
+      markings: false,
+    });
+    expect(options.window).toBe(window);
+    expect(options.groundTint).toBe(false);
+    expect(options.inventedRoofs).toBe(false);
+    expect(options.roads).toEqual({ markings: false });
+    expect(options.furniture).toEqual(["lamp", "bollard"]);
+    expect(options.colours).toBeDefined();
+  });
+});

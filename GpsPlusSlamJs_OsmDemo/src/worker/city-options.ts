@@ -1,0 +1,63 @@
+/**
+ * The options the worker builds its city with (`buildCity`), from the build
+ * choices of one full pass. Kept out of `demo-worker.ts`, which a test cannot
+ * import (it registers its message listener at import time), so what the
+ * demo asks of the library is pinned by a test.
+ *
+ * @see city-options.ts.md
+ */
+
+import type { CityOptions } from "osm-h3";
+
+import { lookBuildOf, type LookChoice } from "../look-choice.js";
+
+/** The build choices of one full pass that reach `buildCity`. */
+export interface DemoCityChoices {
+  /** The build window: the fetched tiles cut to the drawn ground. */
+  readonly window: CityOptions["window"];
+  /** The colours to build in. */
+  readonly scheme: LookChoice;
+  /** Whether to rasterise the land-use ground tint (AR draws no ground). */
+  readonly groundTint: boolean;
+  /** Whether to invent roofs for the buildings the map says nothing about. */
+  readonly inventedRoofs: boolean;
+  /** Whether to paint zebras and draw the mapped pedestrian areas. */
+  readonly markings: boolean;
+}
+
+/** The `buildCity` options of a full pass with these choices. */
+export function demoCityOptions(choices: DemoCityChoices): CityOptions {
+  const { window, scheme, groundTint, inventedRoofs, markings } = choices;
+  return {
+    window,
+    // LAMPS AND BOLLARDS ONLY: the POI
+    // layer already draws benches and bins. Built whatever the layer switch
+    // says: the switch filters at draw time, like every other layer.
+    furniture: ["lamp", "bollard"],
+    // ZEBRAS AND PEDESTRIAN AREAS ride in the road chunks: the layer
+    // list's switch is a build choice, like the roofs.
+    roads: { markings },
+    // THE LAND-USE TINT: rasterised over the same window, so it ends where
+    // the city's data ends. Built on every desktop full pass whatever the
+    // layer switch says: the switch is a uniform on the page, and a rebuild
+    // per toggle would cost a full mesh step. Skipped in AR, which draws no
+    // ground plane: at the demo's window the tint is a ~4 MB class raster,
+    // ~85 ms here and ~20 ms of texel expansion on the page
+    // (`ground-tint.bench.ts`).
+    groundTint,
+    // NO FIELD PARCELS: the deployed tint stays the plain class tint until
+    // the painted look ships whole, parcels and its default with it
+    // (`ground-mode.ts`).
+    parcels: false,
+    // THE SCHEME'S COLOURS, passed even for the default: the library's
+    // identity test holds that the explicit default builds byte-identical
+    // buffers to none at all.
+    // The time-of-day blend adds `looks`: the city baked in its four looks
+    // at once, look 0 being `colours` (`lookBuildOf`).
+    ...lookBuildOf(scheme),
+    // THE LAYER LIST'S SWITCH, the library default (on) when never touched.
+    // The obstacle index follows it (`planRoute`), so agents walk the drawn
+    // city.
+    inventedRoofs,
+  };
+}

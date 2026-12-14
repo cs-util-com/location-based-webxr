@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
-import { meadowTone, parcelAt, parcelLayout } from "./field-parcels.js";
+import {
+  longestEdgeIndex,
+  meadowTone,
+  parcelAt,
+  parcelLayout,
+} from "./field-parcels.js";
 import {
   buildGroundTint,
   DEFAULT_FIELD_BOUNDARY_RGB,
@@ -301,6 +306,93 @@ function paintOf(
   return want;
 }
 
+/**
+ * The cut axis the build takes for a ring in the test frame: its longest
+ * edge in a frame anchored at its first vertex (the build's rule, not
+ * `parcelLayout`'s default, which measures in the frame it is given).
+ */
+function axisEdgeOf(ring: readonly EnuPoint[]): number {
+  const first = ring[0];
+  if (first === undefined) return 0;
+  const local = enuFrameAt(frame.toLatLng(first));
+  return longestEdgeIndex(ring.map((p) => local.toEnu(frame.toLatLng(p))));
+}
+
+/** The corners of a square of side `side` m centred on (cx, cy), turned by `angle`. */
+function squareRing(cx: number, cy: number, side: number, angle: number) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [
+    [-side / 2, -side / 2],
+    [side / 2, -side / 2],
+    [side / 2, side / 2],
+    [-side / 2, side / 2],
+  ].map(([u = 0, v = 0]) => ({ x: cx + u * c - v * s, y: cy + u * s + v * c }));
+}
+
+/** `toFeature`, placed through the frame's own conversion instead. */
+function toFeatureExact(
+  id: number,
+  p: { cls: GroundClass; ring: { x: number; y: number }[] },
+): OsmFeature {
+  const geometry = [...p.ring, p.ring[0] ?? { x: 0, y: 0 }].map((q) =>
+    frame.toLatLng(q),
+  );
+  return { type: "way", id, tags: tagsOf[p.cls] ?? {}, geometry };
+}
+
+/**
+ * How many texel centres of the tint of `features` (the fields `polys`)
+ * differ from an independent evaluation: point in ring, the parcel cut
+ * looked up afresh with `parcelAt`, the outline band tested directly, the
+ * fields in the build's priority order.
+ */
+function parcelOracleDisagreements(
+  polys: readonly { cls: GroundClass }[],
+  features: readonly OsmFeature[],
+): number {
+  const tint = buildGroundTint(features, options);
+  const hw = tint.texelM / 2;
+  const rings = features.map((f) =>
+    (f as unknown as { geometry: { lat: number; lng: number }[] }).geometry
+      .slice(0, -1)
+      .map((g) => frame.toEnu(g)),
+  );
+  const order = polys
+    .map((p, i) => ({ i, cls: p.cls, a: area(rings[i] ?? []) }))
+    .sort(
+      (u, v) =>
+        (GROUND_CLASS_TIERS.get(u.cls) ?? 0) -
+          (GROUND_CLASS_TIERS.get(v.cls) ?? 0) ||
+        v.a - u.a ||
+        (`way/${u.i + 1}` < `way/${v.i + 1}` ? -1 : 1),
+    )
+    .map((o) => ({
+      ...o,
+      ring: rings[o.i] ?? [],
+      layout: parcelLayout(
+        `way/${o.i + 1}`,
+        0,
+        rings[o.i] ?? [],
+        WIDE,
+        axisEdgeOf(rings[o.i] ?? []),
+      ),
+      meadow: FIELD_TONES + 10 + meadowTone(`way/${o.i + 1}`, 0),
+    }));
+  let disagreements = 0;
+  for (let r = 0; r < tint.height; r++) {
+    for (let c = 0; c < tint.width; c++) {
+      const x = tint.originX + (c + 0.5) * tint.texelM;
+      const y = tint.originY + (r + 0.5) * tint.texelM;
+      let want = 0;
+      for (const o of order) want = paintOf(o, hw, x, y, want);
+      if (tint.classes[r * tint.width + c] !== want) disagreements++;
+    }
+  }
+  expect(tint.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
+  return disagreements;
+}
+
 describe("buildGroundTint with parcels, properties", () => {
   // Why this test matters: the parcels are painted by span (u and v stepped
   // along a row) inside the scanline fill, and outlined by a separate band
@@ -312,46 +404,32 @@ describe("buildGroundTint with parcels, properties", () => {
     fc.assert(
       fc.property(fc.array(field, { minLength: 1, maxLength: 4 }), (polys) => {
         const features = polys.map((p, i) => toFeature(i + 1, p));
-        const tint = buildGroundTint(features, options);
-        const hw = tint.texelM / 2;
-        const rings = features.map((f) =>
-          (
-            f as unknown as { geometry: { lat: number; lng: number }[] }
-          ).geometry
-            .slice(0, -1)
-            .map((g) => frame.toEnu(g)),
-        );
-        const order = polys
-          .map((p, i) => ({ i, cls: p.cls, a: area(rings[i] ?? []) }))
-          .sort(
-            (u, v) =>
-              (GROUND_CLASS_TIERS.get(u.cls) ?? 0) -
-                (GROUND_CLASS_TIERS.get(v.cls) ?? 0) ||
-              v.a - u.a ||
-              (`way/${u.i + 1}` < `way/${v.i + 1}` ? -1 : 1),
-          )
-          .map((o) => ({
-            ...o,
-            ring: rings[o.i] ?? [],
-            layout: parcelLayout(`way/${o.i + 1}`, 0, rings[o.i] ?? [], WIDE),
-            meadow: FIELD_TONES + 10 + meadowTone(`way/${o.i + 1}`, 0),
-          }));
-        let disagreements = 0;
-        for (let r = 0; r < tint.height; r++) {
-          for (let c = 0; c < tint.width; c++) {
-            const x = tint.originX + (c + 0.5) * tint.texelM;
-            const y = tint.originY + (r + 0.5) * tint.texelM;
-            let want = 0;
-            for (const o of order) want = paintOf(o, hw, x, y, want);
-            if (tint.classes[r * tint.width + c] !== want) disagreements++;
-          }
-        }
-        expect(disagreements).toBe(0);
-        expect(tint.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
+        expect(parcelOracleDisagreements(polys, features)).toBe(0);
       }),
       { numRuns: 60 },
     );
   });
+
+  // Why this test matters: the oracle must pick a field's cut axis by the
+  // same rule as the build (the longest edge in a frame anchored at the
+  // ring's first vertex), or an exact square, whose two edge pairs differ
+  // only by the frames' rounding and scale, can be cut along perpendicular
+  // axes by the two and the property above fails on a correct build. Squares
+  // placed through the frame's own conversion hit that case at these angles;
+  // the random fields above, placed with slightly different degree sizes,
+  // almost never do.
+  it.each([10, 23, 37, 52, 67, 81])(
+    "agrees with the oracle on exact squares at %d degrees",
+    (degrees) => {
+      const angle = (degrees * Math.PI) / 180;
+      const polys = [
+        { cls: "farmland" as const, ring: squareRing(4, 3, 120, angle) },
+        { cls: "farmland" as const, ring: squareRing(-30, -25, 10, angle) },
+      ];
+      const features = polys.map((p, i) => toFeatureExact(i + 1, p));
+      expect(parcelOracleDisagreements(polys, features)).toBe(0);
+    },
+  );
 
   // Why this test matters: the parcels hang off feature keys and their own
   // frames, so the order Overpass returns the fields in must not move a
@@ -438,7 +516,7 @@ function overlapDiffer(ring: EnuPoint[]): { compared: number; differ: number } {
   ).geometry
     .slice(0, -1)
     .map((g) => frame.toEnu(g));
-  const layout = parcelLayout("way/1", 0, outer, WIDE);
+  const layout = parcelLayout("way/1", 0, outer, WIDE, axisEdgeOf(outer));
   if (layout === undefined) throw new Error("no layout");
   let compared = 0;
   let differ = 0;

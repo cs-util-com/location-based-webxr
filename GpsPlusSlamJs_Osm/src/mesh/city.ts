@@ -139,6 +139,12 @@ export interface CityOptions {
    */
   readonly groundTint?: boolean;
   /**
+   * With `groundTint`: cut farmland into toned parcels, tone each meadow and
+   * outline both (`BuildGroundTintOptions.parcels`). Default true; false
+   * paints the plain class tint, for a consumer whose shipped look has none.
+   */
+  readonly parcels?: boolean;
+  /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
    * Default true (the owner: on); false draws every building from its tags
@@ -486,6 +492,7 @@ function cityGroundTint(
   const groundTint = buildGroundTint(all, {
     frame: ground.frame,
     window: options.window,
+    ...(options.parcels === undefined ? {} : { parcels: options.parcels }),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });

@@ -325,6 +325,34 @@ describe("buildCity's ground tint", () => {
     expect(tint?.palette).toHaveLength(GROUND_TINT_PALETTE_LENGTH);
     expect(tint?.texelM).toBe(DEFAULT_GROUND_TINT_TEXEL_M);
   });
+
+  // Why this test matters: a consumer that ships the plain class tint (a
+  // deployed look that must not change yet) switches the parcels off through
+  // the city, so `parcels` has to reach the tint: off paints exactly the
+  // plain raster, with no parcel, meadow tone or boundary byte, while the
+  // default still paints them.
+  it("passes parcels through to the tint, on by default", () => {
+    const fields = [
+      wayBox(1, { landuse: "farmland" }, [-95, -95, 95, 5]),
+      wayBox(2, { landuse: "meadow" }, [-60, 30, 60, 90]),
+    ];
+    const plainBytes = GROUND_CLASS_NAMES.length + 1;
+    const cityGroundAt = { frame: enuFrameAt(centre) };
+    const off = buildCity(fields, cityGroundAt, {
+      window,
+      groundTint: true,
+      parcels: false,
+    }).groundTint;
+    expect(off?.classes).toEqual(
+      buildGroundTint(fields, { ...options, parcels: false }).classes,
+    );
+    expect([...(off?.classes ?? [])].every((v) => v < plainBytes)).toBe(true);
+    const on = buildCity(fields, cityGroundAt, {
+      window,
+      groundTint: true,
+    }).groundTint;
+    expect([...(on?.classes ?? [])].some((v) => v >= plainBytes)).toBe(true);
+  });
 });
 
 describe("buildGroundTint with looks", () => {
