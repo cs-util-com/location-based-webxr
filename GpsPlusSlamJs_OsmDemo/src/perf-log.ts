@@ -249,9 +249,9 @@ function changeLines(changes: readonly GroundChange[]): string[] {
 /**
  * The report's `ground` section: the displacement and appearance (together
  * the picker's mode), the paint's settings, whether the ambient occlusion
- * pass ran, the pixel ratio with its cap and the cap's source, and the
- * mode's changes during the log, so a phone log says which ground and how
- * many pixels its frame times paid for.
+ * pass ran, the pixel ratio with its cap and the cap's source, and each
+ * switch of the ground or the AO during the log, so a phone log says which
+ * ground and how many pixels its frame times paid for.
  */
 export function groundPerfSection(ground: GroundInUse): PerfSection {
   const { paint, pixelRatioCap } = ground;

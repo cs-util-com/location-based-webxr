@@ -55,12 +55,12 @@
   (`BuildingViewOptions.groundPaint`).
 - `pixelRatioCap(search, pointer): PixelRatioCap` - the pointer kind
   (`PointerKind`, `"coarse"` or `"fine"`, from
-  `matchMedia("(pointer: coarse)")` in `main.ts`) and `pr` in, `{ cap,
-source }` out: `pr` clamped to 1 to 2 on either pointer (`source: "pr"`);
+  `matchMedia("(pointer: coarse)")` in `main.ts`) and `pr` in,
+  `{ cap, source }` out: `pr` clamped to 1 to 2 on either pointer (`source: "pr"`);
   without a valid `pr`, `COARSE_POINTER_PIXEL_RATIO_CAP` (1.5,
   `"coarse-pointer"`) on a touch screen and `DEFAULT_PIXEL_RATIO_CAP` (2,
   `"default"`) on a desktop. Why 1.5: it holds 60 fps on a 2.4-dpr phone
-  where 2 drops to about 40, with no visible difference at phone density;
+  where 2 drops to about 40, with no visible difference on that phone;
   a desktop GPU pays for 2 easily. A junk `pr` (not a finite number) falls
   back by the pointer. The renderer draws at the smaller of the cap and the
   device's ratio (`BuildingViewOptions.pixelRatioCap`), and the perf log's

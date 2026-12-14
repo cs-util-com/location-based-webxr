@@ -114,7 +114,7 @@ Read-only link keys, read once at boot and never written back:
   weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.
   A number out of range is clamped and anything else ignored. Without `pr`
   the cap is 1.5 on a touch screen (a coarse pointer), which holds 60 fps
-  on a 2.4-dpr phone where 2 drops to about 40 with no visible difference,
+  on a 2.4-dpr phone where 2 drops to about 40 with no visible difference on that phone,
   and 2 on a desktop. With `perf=1` the exported log names the ground,
   these knobs, `ao`, `scheme` and `forests`, whether the ambient occlusion
   pass ran (`ao on` or `ao off`), and the cap with its source (`pr`,

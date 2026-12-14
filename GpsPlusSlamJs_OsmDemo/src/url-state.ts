@@ -558,7 +558,7 @@ export const DEFAULT_PIXEL_RATIO_CAP = 2;
 /**
  * The pixel ratio cap without a `pr` knob on a coarse pointer (a touch
  * screen): 1.5 holds 60 fps on a 2.4-dpr phone where 2 drops to about 40,
- * with no visible difference at phone density.
+ * with no visible difference on that phone.
  */
 export const COARSE_POINTER_PIXEL_RATIO_CAP = 1.5;
 
