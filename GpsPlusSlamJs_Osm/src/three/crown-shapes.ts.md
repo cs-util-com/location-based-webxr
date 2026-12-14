@@ -44,3 +44,5 @@ const close = detailFir(); // 72 triangles, unit sized
 - the shade is 0.86 + 0.18 y;
 - it is closed and wound outward (each edge used once in each direction, a positive enclosed volume);
 - the same seed gives the same crown, another seed another.
+
+`crown-shapes.property.test.ts`, per shape and for any seed: the unit box, the shade, closed and wound outward, and for the two skirted conifers every apex face facing up and every underside face facing down (a rim drooped past its underside's centre would fold the skirt while every edge still pairs).
