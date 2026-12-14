@@ -46,7 +46,11 @@ import {
   type GroundAppearance,
   type GroundStrategy,
 } from "./ground-mode.js";
-import { DEFAULT_PIXEL_RATIO_CAP, type GroundPaintKnobs } from "./url-state.js";
+import {
+  DEFAULT_PIXEL_RATIO_CAP,
+  type GroundPaintKnobs,
+  type PixelRatioCap,
+} from "./url-state.js";
 import {
   DEFAULT_FOREST_TILE_OPTIONS,
   TERRAIN_EXTENT_M,
@@ -433,11 +437,11 @@ export interface BuildingViewOptions {
    */
   readonly groundPaint?: GroundPaintKnobs;
   /**
-   * The pixel ratio cap (`pixelRatioCap`, the `pr` knob); absent means
-   * `DEFAULT_PIXEL_RATIO_CAP`. The renderer draws at the smaller of this and
-   * the device's ratio.
+   * The pixel ratio cap and its source (`pixelRatioCap`: the `pr` knob, else
+   * by the pointer); absent means `DEFAULT_PIXEL_RATIO_CAP`. The renderer
+   * draws at the smaller of the cap and the device's ratio.
    */
-  readonly pixelRatioCap?: number;
+  readonly pixelRatioCap?: PixelRatioCap;
 }
 
 /**
@@ -464,6 +468,8 @@ export class BuildingView {
    * the pass. The AR session has its own renderer and never draws through it.
    */
   private readonly ao: AmbientOcclusion;
+  /** The cap the renderer's pixel ratio was set under, for the perf log. */
+  private readonly pixelRatioCap: PixelRatioCap;
   private readonly scene = new THREE.Scene();
   /**
    * The map-derived content, as one subtree with a swappable parent.
@@ -804,11 +810,12 @@ export class BuildingView {
       // `requestFrame`'s own docstring and the measurement behind it.)
       preserveDrawingBuffer: true,
     });
+    this.pixelRatioCap = options.pixelRatioCap ?? {
+      cap: DEFAULT_PIXEL_RATIO_CAP,
+      source: "default",
+    };
     this.renderer.setPixelRatio(
-      Math.min(
-        options.pixelRatioCap ?? DEFAULT_PIXEL_RATIO_CAP,
-        window.devicePixelRatio,
-      ),
+      Math.min(this.pixelRatioCap.cap, window.devicePixelRatio),
     );
     options.container.appendChild(this.renderer.domElement);
 
@@ -2422,7 +2429,9 @@ export class BuildingView {
             largeCellM: this.groundUniforms.uPaintLargeCell.value,
             sunWeight: this.groundUniforms.uPaintSun.value,
           },
+          ao: this.ao.enabled ? "on" : "off",
           pixelRatio: this.renderer.getPixelRatio(),
+          pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
         ...(this.orbitMarks === undefined

@@ -273,12 +273,15 @@ describe("pickQueryKnobs", () => {
   // hands-off sample must say how long its orbit ran, and it holds no place.
   // `groundswitch` the thirteenth: a sample that switches the ground mid
   // orbit must say so, or its slow frame reads as the ground it began with.
-  it("keeps only the thirteen woods, forest, ground and orbit knobs", () => {
+  // `ao`, `scheme` and `forests` make sixteen: each changes the per-pixel or
+  // per-tree work of a frame, so two logs that differ in one of them are
+  // not comparable unless the file says so, and none holds a place.
+  it("keeps only the sixteen woods, forest, ground, orbit and look knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
-          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20",
+          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&ao=off&forests=off",
       ),
     ).toEqual({
       woodsauto: null,
@@ -294,6 +297,9 @@ describe("pickQueryKnobs", () => {
       pr: "1",
       orbit: "45",
       groundswitch: "20",
+      ao: "off",
+      scheme: "painted",
+      forests: "off",
     });
   });
 });
@@ -685,13 +691,16 @@ describe("reportJson", () => {
 describe("groundPerfSection", () => {
   // Why this test matters: a phone log of the painted ground is only
   // comparable with another when it says which ground it drew, with which
-  // noise, at how many pixels; the section carries all of it in both halves.
+  // noise, whether the ambient occlusion pass ran, at how many pixels and
+  // under which cap from where; the section carries all of it in both halves.
   it("puts the ground in use in the report's lines and its JSON", () => {
     const ground = {
       displacement: "cpu",
       appearance: "painted",
       paint: { octaves: 2, amplitude: 0.05, largeCellM: 32, sunWeight: 0.1 },
+      ao: "on" as const,
       pixelRatio: 1.5,
+      pixelRatioCap: { cap: 1.5, source: "coarse-pointer" as const },
     };
     const report = buildPerfReport(
       input({ sections: { ground: groundPerfSection(ground) } }),
@@ -701,9 +710,39 @@ describe("groundPerfSection", () => {
     expect(report).toContain(
       "paint octaves 2 · amplitude 0.05 · largest cell 32 m · sun 0.1",
     );
-    expect(report).toContain("pixel ratio 1.5");
+    expect(report).toContain("ao on");
+    expect(report).toContain("pixel ratio 1.5 · cap 1.5 (coarse-pointer)");
     const json = reportJson(report) as { sections: { ground: unknown } };
     expect(json.sections.ground).toEqual(ground);
+  });
+
+  // Why this test matters: the ambient occlusion is on by default and its
+  // pass is a large share of a phone frame, so a log taken with `ao=off` or
+  // under GPU displacement (where the pass does not run) must say "ao off",
+  // and a cap a link set must say it came from `pr`; each value is swept so
+  // the line follows the input rather than one case.
+  it("says whether the ao pass ran and where the cap came from", () => {
+    for (const ao of ["on", "off"] as const) {
+      for (const pixelRatioCap of [
+        { cap: 2, source: "default" as const },
+        { cap: 1.5, source: "coarse-pointer" as const },
+        { cap: 1.25, source: "pr" as const },
+      ]) {
+        const section = groundPerfSection({
+          displacement: "gpu",
+          appearance: "slope",
+          paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+          ao,
+          pixelRatio: Math.min(pixelRatioCap.cap, 2.36),
+          pixelRatioCap,
+        });
+        expect(section.lines).toContain(`ao ${ao}`);
+        expect(section.lines).toContain(
+          `pixel ratio ${pixelRatioCap.cap} · cap ${pixelRatioCap.cap} (${pixelRatioCap.source})`,
+        );
+        expect(section.json).toMatchObject({ ao, pixelRatioCap });
+      }
+    }
   });
 
   // Why this test matters: the timeline covers the whole session, so a log
@@ -714,7 +753,9 @@ describe("groundPerfSection", () => {
       displacement: "cpu",
       appearance: "ramp",
       paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "on" as const,
       pixelRatio: 2,
+      pixelRatioCap: { cap: 2, source: "default" as const },
       changes: [{ atMs: 1500.4, displacement: "cpu", appearance: "ramp" }],
     };
     const report = buildPerfReport(
@@ -733,7 +774,9 @@ describe("groundPerfSection", () => {
       displacement: "cpu",
       appearance: "slope",
       paint: { octaves: 3, amplitude: 0.1, largeCellM: 128, sunWeight: 0 },
+      ao: "on",
       pixelRatio: 2,
+      pixelRatioCap: { cap: 2, source: "default" },
       changes: [],
     });
     expect(section.lines.join("\n")).not.toContain("mode changed");

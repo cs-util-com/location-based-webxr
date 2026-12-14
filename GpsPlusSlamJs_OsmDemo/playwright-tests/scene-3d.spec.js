@@ -3322,6 +3322,14 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     expect(json.sections.ground.appearance).toBe("slope");
     // The boot's own mode is not a switch: no frame ran another ground.
     expect(json.sections.ground.changes).toEqual([]);
+    // The AO is on by default on the CPU ground, and the desktop browser's
+    // fine pointer keeps the default cap: the log names both.
+    expect(json.sections.ground.ao).toBe("on");
+    expect(json.sections.ground.pixelRatioCap).toEqual({
+      cap: 2,
+      source: "default",
+    });
+    expect(report).toContain("ao on");
     // The suite boots the forests off: the block says so, with no tiles.
     expect(json.sections.forests.on).toBe(false);
     expect(json.sections.forests.state).toBe("off");

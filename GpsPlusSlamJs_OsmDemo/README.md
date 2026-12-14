@@ -112,8 +112,13 @@ Read-only link keys, read once at boot and never written back:
 - `paintoct` (octaves, 1 to 3), `paintamp` (mottle amplitude, 0 to 0.15),
   `paintscale` (largest noise cell, 32 or 128 m) and `paintsun` (sun term
   weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.
-  A number out of range is clamped and anything else ignored. With `perf=1`
-  the exported log names the ground and these knobs.
+  A number out of range is clamped and anything else ignored. Without `pr`
+  the cap is 1.5 on a touch screen (a coarse pointer), which holds 60 fps
+  on a 2.4-dpr phone where 2 drops to about 40 with no visible difference,
+  and 2 on a desktop. With `perf=1` the exported log names the ground,
+  these knobs, `ao`, `scheme` and `forests`, whether the ambient occlusion
+  pass ran (`ao on` or `ao off`), and the cap with its source (`pr`,
+  `coarse-pointer` or `default`).
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
   and distance; each works alone, and a value out of range is ignored.

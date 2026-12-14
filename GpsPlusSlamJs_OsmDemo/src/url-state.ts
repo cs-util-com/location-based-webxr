@@ -53,8 +53,9 @@
  * read in `main.ts`). `ground=<mode>` boots the ground picker on a mode,
  * hidden ones included (see {@link groundModeAtBoot}). `paintoct`,
  * `paintamp`, `paintscale` and `paintsun` tune the painted ground's noise
- * and `pr` caps the pixel ratio (see {@link groundPaintKnobs} and
- * {@link pixelRatioCap}), for comparing a look or a frame cost on a phone
+ * and `pr` caps the pixel ratio over the pointer's default (see
+ * {@link groundPaintKnobs} and {@link pixelRatioCap}), for comparing a look
+ * or a frame cost on a phone
  * from a link. `date` and `time` pin the sun
  * (see {@link sunPinnedHref}). `cyaw` and `cpitch` pin the camera's
  * heading and tilt (see {@link parseCameraAngles}), and `orbit=<seconds>`
@@ -548,20 +549,47 @@ export function groundPaintKnobs(search: string): GroundPaintKnobs {
   return knobs;
 }
 
-/** The pixel ratio cap without a `pr` knob: the renderer's long-standing 2. */
+/**
+ * The pixel ratio cap without a `pr` knob on a fine pointer (a desktop): the
+ * renderer's long-standing 2, as a desktop GPU pays for the pixels easily.
+ */
 export const DEFAULT_PIXEL_RATIO_CAP = 2;
 
 /**
- * The renderer's pixel ratio cap: `pr` clamped to 1 to 2, else
- * {@link DEFAULT_PIXEL_RATIO_CAP}. The renderer draws at the smaller of
- * this and the device's ratio. Read-only (see the header): a phone's frame
- * cost can be compared at 1 and 2 from a link.
+ * The pixel ratio cap without a `pr` knob on a coarse pointer (a touch
+ * screen): 1.5 holds 60 fps on a 2.4-dpr phone where 2 drops to about 40,
+ * with no visible difference at phone density.
  */
-export function pixelRatioCap(search: string): number {
-  return (
-    clampedKnob(new URLSearchParams(search), "pr", 1, 2) ??
-    DEFAULT_PIXEL_RATIO_CAP
-  );
+export const COARSE_POINTER_PIXEL_RATIO_CAP = 1.5;
+
+/** The primary pointer's kind, `matchMedia("(pointer: coarse)")`. */
+export type PointerKind = "coarse" | "fine";
+
+/** Where a pixel ratio cap came from: the link, a coarse pointer, or neither. */
+export type PixelRatioCapSource = "pr" | "coarse-pointer" | "default";
+
+/** The renderer's pixel ratio cap and where it came from. */
+export interface PixelRatioCap {
+  readonly cap: number;
+  readonly source: PixelRatioCapSource;
+}
+
+/**
+ * The renderer's pixel ratio cap: `pr` clamped to 1 to 2 on either pointer;
+ * without a valid `pr`, {@link COARSE_POINTER_PIXEL_RATIO_CAP} on a coarse
+ * pointer and {@link DEFAULT_PIXEL_RATIO_CAP} on a fine one. The renderer
+ * draws at the smaller of the cap and the device's ratio. Read-only (see
+ * the header): a phone's frame cost can be compared at 1 and 2 from a link.
+ */
+export function pixelRatioCap(
+  search: string,
+  pointer: PointerKind,
+): PixelRatioCap {
+  const pr = clampedKnob(new URLSearchParams(search), "pr", 1, 2);
+  if (pr !== undefined) return { cap: pr, source: "pr" };
+  return pointer === "coarse"
+    ? { cap: COARSE_POINTER_PIXEL_RATIO_CAP, source: "coarse-pointer" }
+    : { cap: DEFAULT_PIXEL_RATIO_CAP, source: "default" };
 }
 
 /** The camera angles a link pins: each one only when its key is valid. */

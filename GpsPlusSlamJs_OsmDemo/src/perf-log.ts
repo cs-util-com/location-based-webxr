@@ -1,10 +1,11 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * thirteen OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
+ * sixteen OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
  * `forestdensity`, `forestnear`), the ground's (`ground`, `paintoct`,
- * `paintamp`, `paintscale`, `paintsun`, `pr`) and the hands-off orbit's
- * length (`orbit`) and ground switch (`groundswitch`). The camera's heading and tilt stay out: with the place
+ * `paintamp`, `paintscale`, `paintsun`, `pr`), the hands-off orbit's
+ * length (`orbit`) and ground switch (`groundswitch`), and the look's
+ * (`ao`, `scheme`, `forests`). The camera's heading and tilt stay out: with the place
  * dropped they say little, but a view is not a knob. The ground in use is its own
  * section ({@link groundPerfSection}), and so is the orbit's window
  * ({@link orbitPerfSection}).
@@ -26,11 +27,13 @@ import {
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { WOODS_GOVERNOR } from "osm-h3/three";
 
+import type { PixelRatioCap } from "./url-state.js";
+
 export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit and groundswitch knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme and forests knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -80,7 +83,11 @@ export function createPerfRecorder(
   return createFrameworkPerfRecorder(limits, gapMs);
 }
 
-/** The query keys a report keeps, the woods', the ground's, the orbit's. */
+/**
+ * The query keys a report keeps: the woods', the ground's, the orbit's, and
+ * the look's (`ao`, `scheme`, `forests`), each of which changes a frame's
+ * per-pixel or per-tree work.
+ */
 const QUERY_KNOBS = [
   "woodsauto",
   "treeform",
@@ -95,6 +102,9 @@ const QUERY_KNOBS = [
   "pr",
   "orbit",
   "groundswitch",
+  "ao",
+  "scheme",
+  "forests",
 ] as const;
 
 export type QueryKnobs = Readonly<
@@ -184,8 +194,15 @@ export interface GroundInUse {
     readonly largeCellM: number;
     readonly sunWeight: number;
   };
+  /**
+   * Whether the ambient occlusion pass runs (`data-ao`): on by default, off
+   * with `ao=off`, the light dialog's box, or under GPU displacement.
+   */
+  readonly ao: "on" | "off";
   /** The renderer's pixel ratio now, after the cap. */
   readonly pixelRatio: number;
+  /** The cap that was applied and where it came from (`pr`, pointer, default). */
+  readonly pixelRatioCap: PixelRatioCap;
   /**
    * Each switch of the picker since boot, oldest first (the newest
    * `GROUND_CHANGES_KEPT`). The timeline covers the whole session, so these
@@ -226,17 +243,19 @@ function changeLines(changes: readonly GroundChange[]): string[] {
 
 /**
  * The report's `ground` section: the displacement and appearance (together
- * the picker's mode), the paint's settings, the pixel ratio and the mode's
- * changes during the log, so a phone log says which ground and how many
- * pixels its frame times paid for.
+ * the picker's mode), the paint's settings, whether the ambient occlusion
+ * pass ran, the pixel ratio with its cap and the cap's source, and the
+ * mode's changes during the log, so a phone log says which ground and how
+ * many pixels its frame times paid for.
  */
 export function groundPerfSection(ground: GroundInUse): PerfSection {
-  const { paint } = ground;
+  const { paint, pixelRatioCap } = ground;
   return {
     lines: [
       `displacement ${ground.displacement} · appearance ${ground.appearance}`,
       `paint octaves ${paint.octaves} · amplitude ${paint.amplitude} · largest cell ${paint.largeCellM} m · sun ${paint.sunWeight}`,
-      `pixel ratio ${ground.pixelRatio}`,
+      `ao ${ground.ao}`,
+      `pixel ratio ${ground.pixelRatio} · cap ${pixelRatioCap.cap} (${pixelRatioCap.source})`,
       ...changeLines(ground.changes ?? []),
     ],
     json: ground,
