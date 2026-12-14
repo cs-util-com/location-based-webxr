@@ -38,7 +38,9 @@ use one convention.
 
 ```ts
 const offset = cameraOffsetFor(0, 45, 300); // look north, 45 degrees down
-camera.position.copy(target).add(new THREE.Vector3(offset.x, offset.y, offset.z));
+camera.position
+  .copy(target)
+  .add(new THREE.Vector3(offset.x, offset.y, offset.z));
 ```
 
 ## Tests
