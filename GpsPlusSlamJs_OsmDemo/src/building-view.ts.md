@@ -884,6 +884,14 @@ field ask that raised the default was literally about zooming further out.
   orbit never starts under a user who took the camera. A map zoom or a
   recentre while it waits leaves it queued (boot's own camera moves must
   not cancel the sample).
+- **Why the orbit's state stays in the view, not the store:** it is a
+  per-frame camera animation and a measurement aid that only `?orbit=`
+  links start; nothing in the app reads it back. Its readers are probes
+  (`data-orbit`) and the perf log's `orbit` section, both diagnostics of
+  this view, like the recorder and `groundChanges` beside it. Its drivers
+  (the boot wait, the controls' `start`, a zoom or recentre) all land in
+  this view's own methods, and a store round trip would put a dispatch
+  inside the frame that turns the camera.
 - Observables on the container: `data-orbit` (`waiting`, `running`,
   `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
   pitch" to one decimal (north written `0.0`), rewritten every frame.

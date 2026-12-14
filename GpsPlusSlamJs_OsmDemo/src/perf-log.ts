@@ -150,13 +150,16 @@ export function orbitPerfSection(marks: OrbitMarks): PerfSection {
   }
   if (marks.end !== undefined) json["end"] = marks.end;
   const head = `orbit ${marks.seconds} s`;
+  const ended =
+    marks.end === undefined || marks.endedAtMs === undefined
+      ? undefined
+      : `${marks.end} at ${tenthMs(marks.endedAtMs)} ms`;
+  // A stop before the first frame (a zoom or drag before it was drawn) has
+  // an end and no start; the line says so, as the JSON does.
   const turn =
     marks.startedAtMs === undefined
-      ? `${head} · not started`
-      : `${head} · started at ${tenthMs(marks.startedAtMs)} ms · ` +
-        (marks.end === undefined || marks.endedAtMs === undefined
-          ? "still running"
-          : `${marks.end} at ${tenthMs(marks.endedAtMs)} ms`);
+      ? `${head} · ${ended === undefined ? "not started" : `${ended}, before its first frame`}`
+      : `${head} · started at ${tenthMs(marks.startedAtMs)} ms · ${ended ?? "still running"}`;
   return {
     lines: [
       turn,

@@ -338,6 +338,11 @@ describe("orbitPerfSection", () => {
         end: "stopped",
       }).lines,
     ).toEqual(["orbit 5 s · started at 10 ms · stopped at 900 ms"]);
+    // A zoom, recentre or drag before the first frame: the line must agree
+    // with the JSON's `end: "stopped"`, not read as a turn still to come.
+    expect(
+      orbitPerfSection({ seconds: 5, endedAtMs: 900, end: "stopped" }).lines,
+    ).toEqual(["orbit 5 s · stopped at 900 ms, before its first frame"]);
   });
 });
 
