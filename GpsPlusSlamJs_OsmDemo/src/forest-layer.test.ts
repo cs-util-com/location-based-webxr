@@ -11,7 +11,12 @@ import {
   type OsmFeature,
 } from "osm-h3";
 
-import { createForestLayer, type ForestDrawer } from "./forest-layer.js";
+import {
+  createForestLayer,
+  type ForestDrawer,
+  type ForestLayerCounts,
+  type ForestLayerState,
+} from "./forest-layer.js";
 import {
   createForestProvider,
   type ForestProvider,
@@ -105,7 +110,8 @@ function setup(world: Partial<World> = {}) {
   const requestRender = vi.fn();
   const onFailure = vi.fn();
   const onSettled = vi.fn();
-  const onState = vi.fn();
+  const onState =
+    vi.fn<(state: ForestLayerState, counts: ForestLayerCounts) => void>();
   const layer = createForestLayer({
     client,
     drawer,
