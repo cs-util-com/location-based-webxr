@@ -129,6 +129,19 @@ describe("the hands-off orbit", () => {
   });
 });
 
+describe("markOrbitWaiting", () => {
+  // WHY: an orbit the link asked for waits for the boot and the forests;
+  // `data-orbit="waiting"` is how a probe tells that wait from a link
+  // without one (no attribute) and from a wait that never ends.
+  it("shows data-orbit waiting until the orbit starts", () => {
+    const fake = fakeView();
+    call(fake, "markOrbitWaiting");
+    expect(fake.container.dataset["orbit"]).toBe("waiting");
+    call(fake, "startOrbit", 5);
+    expect(fake.container.dataset["orbit"]).toBe("running");
+  });
+});
+
 describe("data-camera-angles", () => {
   it("shows the boot view as heading and tilt to one decimal", () => {
     const fake = fakeView();

@@ -2814,6 +2814,15 @@ export class BuildingView {
   }
 
   /**
+   * Shows `data-orbit="waiting"`: the link asked for an orbit that waits for
+   * the first city build and the forests (`boot-orbit.ts`), so a probe can
+   * tell that wait from a link without one.
+   */
+  markOrbitWaiting(): void {
+    this.container.dataset["orbit"] = "waiting";
+  }
+
+  /**
    * Turns the camera round its target for `seconds`, hands off, at
    * `ORBIT_DEG_PER_S`, and ends exactly on the view it began with
    * (`orbit=<seconds>`). The frames it draws are chained, so the woods

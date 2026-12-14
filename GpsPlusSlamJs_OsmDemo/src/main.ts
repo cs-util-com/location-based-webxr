@@ -39,6 +39,7 @@ import { DEM_ATTRIBUTION_ENTRIES } from "./dem-provider.js";
 import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
+import { startOrbitAfterBoot } from "./boot-orbit.js";
 import { createForestSettledQueue } from "./forest-settled.js";
 import {
   browserPlaceUrl,
@@ -1869,21 +1870,13 @@ async function main(): Promise<void> {
   }
   // The view keys, read once like the target above: the heading and tilt a
   // link pins, then the hands-off orbit that samples timed frames from that
-  // view. The orbit starts once the forests are drawn for the view (`ready`
-  // with tiles drawn or none pending, or `off`), so its frames time the
-  // drawing rather than the loading (`forest-settled.ts`).
+  // view. The orbit starts after the boot's first city build has landed and
+  // the forests are drawn (`boot-orbit.ts`, below at the boot's end).
   const startAngles = parseCameraAngles(window.location.search);
   if (startAngles.yawDeg !== undefined || startAngles.pitchDeg !== undefined) {
     buildingView.setViewAngles(startAngles);
   }
   const orbitSeconds = orbitSecondsAtBoot(window.location.search);
-  if (orbitSeconds !== undefined) {
-    const { state, tiles } = forestLayer;
-    const { pending } = forestLayer.stats();
-    forestsSettled.whenSettled({ state, tiles, pending }, () =>
-      buildingView.startOrbit(orbitSeconds),
-    );
-  }
 
   orderAgentToCell = (cell) => {
     // THE CELL CENTRE, NOT THE RAYCAST POINT (DEC-R13-6). The cell is what the
@@ -3960,10 +3953,24 @@ async function main(): Promise<void> {
   // gesture like any other, and the latch it sets is consumed by the refresh
   // below exactly as a map click's would be.
   loadingAnnouncer.arm();
-  await Promise.all([
+  const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),
   ]);
+  if (orbitSeconds !== undefined) {
+    startOrbitAfterBoot({
+      boot,
+      forests: forestsSettled,
+      progress: () => ({
+        state: forestLayer.state,
+        tiles: forestLayer.tiles,
+        pending: forestLayer.stats().pending,
+      }),
+      view: buildingView,
+      seconds: orbitSeconds,
+    });
+  }
+  await boot;
 }
 
 // THE ONLY FAILURE CHANNEL BEFORE THE STORE EXISTS (raised in review on #233).

@@ -119,9 +119,10 @@ Read-only link keys, read once at boot and never written back:
   and distance; each works alone, and a value out of range is ignored.
 - `orbit=<seconds>` (5 to 600) turns the camera once round its target at a
   turn a minute, hands off, and stops where it began: with `perf=1` an
-  untouched page then logs frame times. It starts once forest tiles are
-  drawn, or none wait for data (or at once with the forests off); a drag
-  stops it.
+  untouched page then logs frame times. It starts once the first city build
+  has landed and forest tiles are drawn, or none wait for data (with the
+  forests off, once the city build has landed); until then `data-orbit`
+  reads `waiting`. A drag stops it.
 
 ## Structure
 

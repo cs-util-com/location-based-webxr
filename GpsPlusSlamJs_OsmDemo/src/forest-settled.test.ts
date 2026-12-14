@@ -1,5 +1,6 @@
 /**
- * `forest-settled.ts`: work that waits for the forests to stop loading.
+ * `forest-settled.ts`: work that waits for the forests to be drawn (tiles
+ * held or none pending) or off.
  *
  * Why these tests matter: the hands-off orbit (`orbit=<seconds>`) waits for
  * the forests so its frames time the drawing, not the loading. If the wait

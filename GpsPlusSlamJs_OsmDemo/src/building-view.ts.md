@@ -14,7 +14,7 @@ map scored.
   `setGroundDebug(enabled)`, `clearScene()`, `resize()`, `dispose()`,
   `followRoute(path)`, `clearRoute()`, `agentAt()`, `cameraView()`,
   `lookAtFrom(target, distanceM)`, `setViewAngles(angles)`,
-  `startOrbit(seconds)`,
+  `markOrbitWaiting()`, `startOrbit(seconds)`,
   `attachContentTo(root, frame)`, `localRoot`.
   - **`attachContentTo` / `localRoot` are the AR seam** (plan milestone 0). The
     map-derived content — the layer group, the cell mesh and its outlines —
@@ -858,19 +858,26 @@ field ask that raised the default was literally about zooming further out.
   clock and draws the start view; it stops on its own like the walk. A
   drag, pinch or wheel (the controls' `start`) stops it where the camera is.
 - **The start condition** (`main.ts`, `orbit=<seconds>`, through
-  `forest-settled.ts`): once the forests are drawn for the view the link
-  opened (`data-forests` reads `ready` with tiles held or none pending, or
-  `off`; at once with the forests off), so the sample times the drawing of
-  a loaded view rather than the tiles arriving. A `ready` with nothing
-  drawn, every tile waiting for a cell to load, does not start it. Tiles the near ring asks for as the
-  eye moves still land during it.
-- Observables on the container: `data-orbit` (`running`, `done`, or
-  `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
+  `boot-orbit.ts` and `forest-settled.ts`): once the first city build has
+  landed and the forests are drawn for the view the link opened
+  (`data-forests` reads `ready` with tiles held or none pending, or `off`),
+  so the sample times the drawing of a loaded view rather than the boot's
+  load or the tiles arriving. With the forests off the city build alone
+  holds it. A `ready` with nothing drawn, every tile waiting for a cell to
+  load, does not start it. Tiles the near ring asks for as the eye moves
+  still land during it.
+- `markOrbitWaiting()` shows `data-orbit="waiting"` from boot until the
+  orbit starts, so a probe tells a wait (also one that never ends) from a
+  link without an orbit (no attribute).
+- Observables on the container: `data-orbit` (`waiting`, `running`,
+  `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
   pitch" to one decimal (north written `0.0`), rewritten every frame.
 - Tested: `building-view-camera-angles.test.ts` (through the prototype on
   a stand-in camera and controls) and `playwright-tests/scene-3d.spec.js`
   ("orbit=5 with a pinned heading and tilt fills the perf log's intervals
-  hands off").
+  hands off", which also checks the orbit waits for the city build with the
+  forests off; "orbit waits for the city and drawn forests, and a drag
+  stops it", with the forests on).
 
 ### Measuring the woods on a phone
 
