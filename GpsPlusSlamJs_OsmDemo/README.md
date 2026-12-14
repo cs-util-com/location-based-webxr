@@ -159,7 +159,8 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   tiles around the camera and hands them to the library's forest renderer, the
   World section's switch shows or frees them (`?forests=off` boots them off),
   AR hides them, and `?perf=1` logs their cost (`forestdensity=` and
-  `forestnear=` are the two measuring knobs).
+  `forestnear=` are the measuring knobs; `trees=detail` draws the detail
+  crown set near the eye, with `treedetail=` as its radius in metres).
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

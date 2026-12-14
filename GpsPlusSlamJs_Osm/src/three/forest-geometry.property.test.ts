@@ -21,6 +21,7 @@ import {
   forestTreeInFrame,
   forestTreeRing,
   mixForestTones,
+  partitionForestRun,
 } from "./forest-geometry.js";
 
 /**
@@ -197,6 +198,61 @@ describe("forest geometry properties", () => {
               expect(got).toBeLessThanOrEqual(hi + 1e-5);
             }
           }
+        },
+      ),
+    );
+  });
+  // WHY: the detail set's close and mid lists are what each crown shape
+  // draws. Every tree must land in exactly one list, in the run's order, and
+  // in the close one exactly when its foot is within its dithered hand-off of
+  // the eye by the same decode the near ring's hand-off uses; otherwise a
+  // tree would vanish, draw twice or switch shape at the wrong distance.
+  it("puts each tree of a run in exactly one list, close by the shared decode", () => {
+    fc.assert(
+      fc.property(
+        fc.array(treeArb, { minLength: 1, maxLength: 24 }),
+        fc.record({
+          x: fc.integer({ min: -500, max: 500 }),
+          y: fc.integer({ min: -200, max: 200 }),
+          z: fc.integer({ min: -500, max: 500 }),
+          w: fc.double({ min: 0.5, max: 1.5, noNaN: true }),
+        }),
+        fc.record({
+          x: fc.integer({ min: -600, max: 600 }),
+          y: fc.integer({ min: -200, max: 3200 }),
+          z: fc.integer({ min: -600, max: 600 }),
+        }),
+        fc.integer({ min: 10, max: 400 }),
+        (trees, u, e, detailM) => {
+          const { words } = tileOf(trees);
+          const uniform = new THREE.Vector4(u.x, u.y, u.z, u.w);
+          const eye = new THREE.Vector3(e.x, e.y, e.z);
+          const n = words.length / 4;
+          const close = new Uint32Array(words.length);
+          const mid = new Uint32Array(words.length);
+          const counts = partitionForestRun(
+            words,
+            uniform,
+            eye,
+            detailM,
+            close,
+            mid,
+          );
+          const want: number[] = [];
+          const rest: number[] = [];
+          for (let i = 0; i < n; i++) {
+            const dither = ((words[i * 4 + 3] ?? 0) >>> 16) & 0xff;
+            const near =
+              forestTreeInFrame(words, i, uniform).distanceTo(eye) <=
+              forestHandOffM(detailM, dither);
+            (near ? want : rest).push(...words.subarray(i * 4, i * 4 + 4));
+          }
+          expect(counts).toEqual({
+            nClose: want.length / 4,
+            nMid: rest.length / 4,
+          });
+          expect(Array.from(close.subarray(0, want.length))).toEqual(want);
+          expect(Array.from(mid.subarray(0, rest.length))).toEqual(rest);
         },
       ),
     );

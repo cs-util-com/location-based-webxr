@@ -88,6 +88,8 @@ function forests(parent = new THREE.Group()): ViewForests {
     farM: 2500,
     setting: FOREST_RUNGS[0]!,
     densityPerHa: 60,
+    crowns: "detail",
+    detailM: 60,
   });
 }
 
@@ -164,7 +166,8 @@ describe("ViewForests", () => {
 
   // WHY THIS TEST MATTERS. The perf file's `forests` block must carry the
   // layer's numbers and the switch, so the forests-off stretch reads as
-  // the baseline it is.
+  // the baseline it is, and the crown set and detail radius it was drawn
+  // with, so a detail-crowns file names what it measured.
   it("builds the perf block from the renderer, the layer and the switch", () => {
     const view = forests();
     const { layer } = fakeLayer();
@@ -180,6 +183,8 @@ describe("ViewForests", () => {
       firstNearMs: 900,
       densityPerHa: 60,
       nearM: 400,
+      crowns: "detail",
+      detailM: 60,
     });
     on = false;
     expect(

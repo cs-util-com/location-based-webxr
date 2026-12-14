@@ -20,6 +20,12 @@ import {
   FOREST_BROADLEAF_CROWN,
   FOREST_NEEDLE_CROWN,
 } from "./crown-hull.js";
+import {
+  clusterCrown,
+  detailCrown,
+  detailFir,
+  tieredFir,
+} from "./crown-shapes.js";
 import { checkedWeightList } from "./look-colours.js";
 
 /** A broadleaf crown's foot above the ground, as a share of the tree height. */
@@ -56,26 +62,47 @@ export interface ForestRingLimits {
   readonly farRankLimit: number;
 }
 
-let broadCrown: THREE.BufferGeometry | undefined;
-let needleCrown: THREE.BufferGeometry | undefined;
+/**
+ * A crown shape of the near ring: `plain`, today's revolved crowns (64 and
+ * 14 triangles); `mid` and `close`, the "detail" set's shapes out to the
+ * near ring's edge and close to the eye (`crown-shapes.ts`).
+ */
+export type ForestCrownShape = "plain" | "mid" | "close";
+
+const crowns = new Map<string, THREE.BufferGeometry>();
 let standInQuad: THREE.BufferAttribute | undefined;
 
+const CROWN_BUILDERS: Readonly<
+  Record<
+    ForestCrownShape,
+    readonly [() => THREE.BufferGeometry, () => THREE.BufferGeometry]
+  >
+> = {
+  plain: [
+    () => crownHull(FOREST_BROADLEAF_CROWN.sides, FOREST_BROADLEAF_CROWN.rings),
+    () => crownHull(FOREST_NEEDLE_CROWN.sides, FOREST_NEEDLE_CROWN.rings),
+  ],
+  mid: [() => clusterCrown(), () => tieredFir()],
+  close: [() => detailCrown(), () => detailFir()],
+};
+
 /**
- * The shared crown of a leaf form, unit sized: made on first use, flagged
- * `userData.sharedResources`, never disposed. A near tile's geometry borrows
- * its attributes and must remove them before it is disposed.
+ * The shared crown of a leaf form and shape (default `plain`), unit sized:
+ * made on first use, flagged `userData.sharedResources`, never disposed. A
+ * near tile's geometry borrows its attributes and must remove them before
+ * it is disposed.
  */
-export function forestCrownGeometry(needle: boolean): THREE.BufferGeometry {
-  if (needle) {
-    needleCrown ??= shared(
-      crownHull(FOREST_NEEDLE_CROWN.sides, FOREST_NEEDLE_CROWN.rings),
-    );
-    return needleCrown;
+export function forestCrownGeometry(
+  needle: boolean,
+  shape: ForestCrownShape = "plain",
+): THREE.BufferGeometry {
+  const key = `${shape} ${needle ? "needle" : "broad"}`;
+  let crown = crowns.get(key);
+  if (crown === undefined) {
+    crown = shared(CROWN_BUILDERS[shape][needle ? 1 : 0]());
+    crowns.set(key, crown);
   }
-  broadCrown ??= shared(
-    crownHull(FOREST_BROADLEAF_CROWN.sides, FOREST_BROADLEAF_CROWN.rings),
-  );
-  return broadCrown;
+  return crown;
 }
 
 function shared(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -181,15 +208,25 @@ interface DecodedTree {
 
 const groundView = new DataView(new ArrayBuffer(4));
 
-function decodeTree(words: Uint32Array, i: number): DecodedTree {
+/** The foot's packed east, north and ground, the one reader of words 0 and 1. */
+const packedFoot = { x: 0, y: 0, ground: 0 };
+function readFoot(words: Uint32Array, i: number): typeof packedFoot {
   const w0 = words[i * 4] ?? 0;
+  groundView.setUint32(0, words[i * 4 + 1] ?? 0, true);
+  packedFoot.x = Math.fround(((w0 << 16) >> 16) / 100);
+  packedFoot.y = Math.fround((w0 >> 16) / 100);
+  packedFoot.ground = groundView.getFloat32(0, true);
+  return packedFoot;
+}
+
+function decodeTree(words: Uint32Array, i: number): DecodedTree {
   const w2 = words[i * 4 + 2] ?? 0;
   const w3 = words[i * 4 + 3] ?? 0;
-  groundView.setUint32(0, words[i * 4 + 1] ?? 0, true);
+  const { x, y, ground } = readFoot(words, i);
   return {
-    x: Math.fround(((w0 << 16) >> 16) / 100),
-    y: Math.fround((w0 >> 16) / 100),
-    ground: groundView.getFloat32(0, true),
+    x,
+    y,
+    ground,
     height: (w2 & 0xff) / 10,
     width: ((w2 >>> 8) & 0xff) / 20,
     needle: ((w2 >>> 16) & 1) === 1,
@@ -208,13 +245,57 @@ export function forestTreeInFrame(
   index: number,
   uniform: THREE.Vector4,
 ): THREE.Vector3 {
-  const t = decodeTree(words, index);
+  return treeInFrameInto(words, index, uniform, new THREE.Vector3());
+}
+
+/** `forestTreeInFrame` into `out`, so a loop over a run allocates nothing. */
+function treeInFrameInto(
+  words: Uint32Array,
+  index: number,
+  uniform: THREE.Vector4,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const t = readFoot(words, index);
   const f = Math.fround;
-  return new THREE.Vector3(
+  return out.set(
     f(f(t.x * f(uniform.w)) + f(uniform.x)),
     f(t.ground + f(uniform.y)),
     f(-t.y + f(uniform.z)),
   );
+}
+
+const runFoot = new THREE.Vector3();
+
+/**
+ * Copies a run's packed trees into `closeWords` (each tree whose foot in the
+ * frame is within its dithered `forestHandOffM(detailM, dither)` of `eye`)
+ * or `midWords` (every other tree), each tree into exactly one, in the run's
+ * order; returns how many went into each. The detail crown set's sort: it
+ * decodes the foot exactly as `forestTreeInFrame` does, so the close ring
+ * and the near hand-off share one decode.
+ */
+export function partitionForestRun(
+  run: Uint32Array,
+  uniform: THREE.Vector4,
+  eye: THREE.Vector3,
+  detailM: number,
+  closeWords: Uint32Array,
+  midWords: Uint32Array,
+): { nClose: number; nMid: number } {
+  let nClose = 0;
+  let nMid = 0;
+  const trees = run.length / FOREST_TREE_WORDS;
+  for (let i = 0; i < trees; i++) {
+    const at = i * FOREST_TREE_WORDS;
+    const dither = ((run[at + 3] ?? 0) >>> 16) & 0xff;
+    const isClose =
+      treeInFrameInto(run, i, uniform, runFoot).distanceTo(eye) <=
+      forestHandOffM(detailM, dither);
+    const into = isClose ? closeWords : midWords;
+    const n = isClose ? nClose++ : nMid++;
+    into.set(run.subarray(at, at + FOREST_TREE_WORDS), n * FOREST_TREE_WORDS);
+  }
+  return { nClose, nMid };
 }
 
 /** The hand-off distance of a tree with dither byte `dither`. */

@@ -16,7 +16,9 @@
  * switches the governor off for a measurement, `treeform=trunk` draws the
  * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
  * a hectare in a wood) and `forestnear` (the near ring, metres) run the
- * phone sweeps without a build. There is no app control for any of them and
+ * phone sweeps without a build, `trees=detail` draws the detail crown set
+ * (close-up crowns near the eye) and `treedetail` (metres) sweeps its
+ * radius. There is no app control for any of them and
  * nothing writes them back.
  *
  * PURE, like `draw-cost.ts`: the view supplies the numbers, the sentence is
@@ -28,10 +30,12 @@
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
 import {
   createWoodsGovernor,
+  FOREST_DETAIL_M,
   FOREST_FAR_M,
   FOREST_NEAR_M,
   FOREST_RUNGS,
   forestRung,
+  type ForestCrownSet,
   type ForestRung,
   type TreeForm,
   type WoodsGovernorMode,
@@ -54,12 +58,18 @@ export interface WoodsKnobs {
   readonly forestDensityPerHa: number | undefined;
   /** The full forests' near ring, metres. */
   readonly forestNearM: number;
+  /** The crown set (`trees=detail`); today's crowns otherwise. */
+  readonly forestCrowns: ForestCrownSet;
+  /** The detail set's close radius, metres (`treedetail`). */
+  readonly forestDetailM: number;
 }
 
 /** The `forestdensity` range the tile generator accepts: (0, 2000]. */
 const MAX_FOREST_DENSITY = 2000;
 /** The shortest `forestnear` ring; the longest is the stand-ins' far edge. */
 const MIN_FOREST_NEAR_M = 50;
+/** The shortest `treedetail` radius; the longest is the stand-ins' far edge. */
+const MIN_FOREST_DETAIL_M = 10;
 
 /**
  * A knob's number when it is finite and inside (low, high], or [low, high]
@@ -106,6 +116,14 @@ export function readWoodsKnobs(
         FOREST_FAR_M,
         true,
       ) ?? FOREST_NEAR_M,
+    forestCrowns: params.get("trees") === "detail" ? "detail" : "plain",
+    forestDetailM:
+      numberIn(
+        params.get("treedetail"),
+        MIN_FOREST_DETAIL_M,
+        FOREST_FAR_M,
+        true,
+      ) ?? FOREST_DETAIL_M,
   };
 }
 

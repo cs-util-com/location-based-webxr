@@ -11,6 +11,8 @@ const RENDERER = {
   standInsDrawn: 18_000,
   draws: 19,
   gpuBytes: 422_400,
+  nearVertices: 806_400,
+  nearCloseTrees: 0,
 };
 
 const LAYER = {
@@ -34,7 +36,7 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[1]!,
       renderer: RENDERER,
       layer: LAYER,
-      knobs: { densityPerHa: 60, nearM: 400 },
+      knobs: { densityPerHa: 60, nearM: 400, crowns: "plain", detailM: 120 },
       memory: {
         usedBytes: 50_000_000,
         totalBytes: 80_000_000,
@@ -48,12 +50,16 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[1],
       densityPerHa: 60,
       nearM: 400,
+      crowns: "plain",
+      detailM: 120,
       nearTiles: 6,
       farTiles: 24,
       nearTreesDrawn: 4_200,
       standInsDrawn: 18_000,
       draws: 19,
       gpuBytes: 422_400,
+      nearVertices: 806_400,
+      nearCloseTrees: 0,
       requests: 41,
       pending: 2,
       generationMs: { count: 5, p50: 30, p95: 50 },
@@ -66,8 +72,8 @@ describe("forestsPerfSection", () => {
       },
     });
     expect(section.lines).toEqual([
-      "switch on · ready · rung 1 · density 60 /ha · near 400 m",
-      "tiles 6 near, 24 far · trees 4,200 near, 18,000 stand-ins · 19 draws · GPU 0.4 MB",
+      "switch on · ready · rung 1 · density 60 /ha · near 400 m · crowns plain",
+      "tiles 6 near, 24 far · trees 4,200 near, 18,000 stand-ins · near vertices 806,400, 0 in close crowns · 19 draws · GPU 0.4 MB",
       "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near tiles at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
       "JS heap 47.7 MB used of 76.3 MB",
     ]);
@@ -84,7 +90,7 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[0]!,
       renderer: undefined,
       layer: undefined,
-      knobs: { densityPerHa: 60, nearM: 400 },
+      knobs: { densityPerHa: 60, nearM: 400, crowns: "plain", detailM: 120 },
       memory: undefined,
     });
     expect(section.json).toMatchObject({
@@ -96,9 +102,43 @@ describe("forestsPerfSection", () => {
       memory: null,
     });
     expect(section.lines[0]).toBe(
-      "switch off · off · rung 0 · density 60 /ha · near 400 m",
+      "switch off · off · rung 0 · density 60 /ha · near 400 m · crowns plain",
     );
     expect(section.lines.at(-1)).toBe("JS heap -");
+  });
+});
+
+describe("forestsPerfSection crown set", () => {
+  // WHY THIS TEST MATTERS. The detail crowns' cost is read from a phone
+  // file: it must say which crown set and detail radius it measured, how
+  // many trees were close and what the near crowns cost in vertices, or two
+  // files of the same place cannot be compared. The close count is of the
+  // instances submitted in close crowns, not a share of the near trees: a
+  // radius past the near hand-off submits trees no ring draws, so it can be
+  // larger (here 5,000 against 4,200) and the line must not read as a part.
+  it("names the detail set, its radius, the close crowns and the near vertices", () => {
+    const section = forestsPerfSection({
+      enabled: true,
+      state: "ready",
+      rung: 0,
+      setting: FOREST_RUNGS[0]!,
+      renderer: { ...RENDERER, nearVertices: 900_000, nearCloseTrees: 5_000 },
+      layer: LAYER,
+      knobs: { densityPerHa: 60, nearM: 400, crowns: "detail", detailM: 60 },
+      memory: undefined,
+    });
+    expect(section.json).toMatchObject({
+      crowns: "detail",
+      detailM: 60,
+      nearVertices: 900_000,
+      nearCloseTrees: 5_000,
+    });
+    expect(section.lines[0]).toBe(
+      "switch on · ready · rung 0 · density 60 /ha · near 400 m · crowns detail 60 m",
+    );
+    expect(section.lines[1]).toContain(
+      "trees 4,200 near, 18,000 stand-ins · near vertices 900,000, 5,000 in close crowns",
+    );
   });
 });
 

@@ -273,12 +273,15 @@ describe("pickQueryKnobs", () => {
   // hands-off sample must say how long its orbit ran, and it holds no place.
   // `groundswitch` the thirteenth: a sample that switches the ground mid
   // orbit must say so, or its slow frame reads as the ground it began with.
-  it("keeps only the thirteen woods, forest, ground and orbit knobs", () => {
+  // The crown set and its radius joined too (to fifteen): a detail-crowns
+  // file must say so.
+  it("keeps only the fifteen woods, forest, ground and orbit knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
-          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20",
+          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=detail" +
+          "&treedetail=60",
       ),
     ).toEqual({
       woodsauto: null,
@@ -286,6 +289,8 @@ describe("pickQueryKnobs", () => {
       perf: "1",
       forestdensity: null,
       forestnear: "700",
+      trees: "detail",
+      treedetail: "60",
       ground: "cpu-painted",
       paintoct: "2",
       paintamp: null,
