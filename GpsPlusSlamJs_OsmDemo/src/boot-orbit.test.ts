@@ -3,11 +3,13 @@
  * starts.
  *
  * Why these tests matter: the orbit's frames are a phone measurement of
- * drawing. Started before the first city build has landed (with the
- * forests off nothing else holds it), they time the boot's load instead;
+ * drawing. Started before the boot has landed (with the forests off nothing
+ * else holds it), they time the boot's load instead; started with no city
+ * drawn, they time an empty scene, and the boot resolves without a city
+ * whenever its build failed, its fetch failed or its run was superseded;
  * started before forest tiles are drawn, they time the tiles arriving. And
- * an orbit that waits must say so (`data-orbit="waiting"`), so a probe or
- * a phone user can tell a wait from a link that asked for none.
+ * an orbit that waits must say so (`data-orbit="waiting"`), so a probe or a
+ * phone user can tell a wait from a link that asked for none.
  *
  * @see boot-orbit.ts.md
  */
@@ -35,7 +37,7 @@ function setup(progress: ForestProgress) {
   const forests = createForestSettledQueue();
   const view = { markOrbitWaiting: vi.fn(), startOrbit: vi.fn() };
   let now = progress;
-  startOrbitAfterBoot({
+  const orbit = startOrbitAfterBoot({
     boot: boot.promise,
     forests,
     progress: () => now,
@@ -46,6 +48,7 @@ function setup(progress: ForestProgress) {
     boot,
     forests,
     view,
+    orbit,
     setProgress: (next: ForestProgress) => (now = next),
   };
 }
@@ -58,9 +61,25 @@ const DRAWN: ForestProgress = { state: "ready", tiles: 16, pending: 9 };
 const flush = () => new Promise((done) => setTimeout(done, 0));
 
 describe("startOrbitAfterBoot", () => {
-  it("shows the orbit waiting at once and starts nothing before the boot lands, even with the forests off", async () => {
+  // The boot's refresh returns normally after a failed city build, a caught
+  // fetch error and a superseded run, so a resolved boot says nothing about
+  // a city on screen: the orbit waits for a drawn one, however late.
+  it("stays waiting after a boot that resolves without a city, and starts once one is drawn", async () => {
+    const t = setup(OFF);
+    t.boot.resolve();
+    await flush();
+    expect(t.view.startOrbit).not.toHaveBeenCalled();
+    t.orbit.cityDrawn();
+    expect(t.view.startOrbit).toHaveBeenCalledExactlyOnceWith(60);
+    // A later city (a click, a scheme switch) starts nothing more.
+    t.orbit.cityDrawn();
+    expect(t.view.startOrbit).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the orbit waiting at once and starts nothing before the boot lands, even with a city drawn and the forests off", async () => {
     const t = setup(OFF);
     expect(t.view.markOrbitWaiting).toHaveBeenCalledTimes(1);
+    t.orbit.cityDrawn();
     await flush();
     expect(t.view.startOrbit).not.toHaveBeenCalled();
     t.boot.resolve();
@@ -68,8 +87,9 @@ describe("startOrbitAfterBoot", () => {
     expect(t.view.startOrbit).toHaveBeenCalledExactlyOnceWith(60);
   });
 
-  it("after the boot, waits for the forests to be drawn", async () => {
+  it("after the boot and the city, waits for the forests to be drawn", async () => {
     const t = setup(LOADING);
+    t.orbit.cityDrawn();
     t.boot.resolve();
     await flush();
     expect(t.view.startOrbit).not.toHaveBeenCalled();
@@ -80,16 +100,28 @@ describe("startOrbitAfterBoot", () => {
 
   it("reads the forests when the boot lands, not when it was asked", async () => {
     const t = setup(LOADING);
+    t.orbit.cityDrawn();
     t.setProgress(DRAWN);
     t.boot.resolve();
     await flush();
     expect(t.view.startOrbit).toHaveBeenCalledTimes(1);
   });
 
-  it("never starts after a failed boot, and leaves the failure to the boot's own handler", async () => {
-    const t = setup(OFF);
-    t.boot.reject(new Error("no data"));
+  it("reads the forests when a late city lands, after the boot", async () => {
+    const t = setup(LOADING);
+    t.boot.resolve();
     await flush();
+    t.setProgress(DRAWN);
+    t.orbit.cityDrawn();
+    expect(t.view.startOrbit).toHaveBeenCalledTimes(1);
+  });
+
+  it("never starts after a rejected boot, and leaves the failure to the boot's own handler", async () => {
+    const t = setup(OFF);
+    t.orbit.cityDrawn();
+    t.boot.reject(new Error("no terrain"));
+    await flush();
+    t.orbit.cityDrawn();
     expect(t.view.startOrbit).not.toHaveBeenCalled();
   });
 });

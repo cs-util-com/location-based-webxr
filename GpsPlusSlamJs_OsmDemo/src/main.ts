@@ -39,7 +39,7 @@ import { DEM_ATTRIBUTION_ENTRIES } from "./dem-provider.js";
 import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
-import { startOrbitAfterBoot } from "./boot-orbit.js";
+import { startOrbitAfterBoot, type BootOrbit } from "./boot-orbit.js";
 import { createForestSettledQueue } from "./forest-settled.js";
 import {
   browserPlaceUrl,
@@ -1387,6 +1387,11 @@ async function main(): Promise<void> {
   });
   /** The boot orbit waits here for the forests to be drawn. */
   const forestsSettled = createForestSettledQueue();
+  /**
+   * The link's waiting orbit (`orbit=<seconds>`), told when a full city mesh
+   * lands; set at the boot's end, undefined without the key.
+   */
+  let bootOrbit: BootOrbit | undefined;
   const forestLayer = createForestLayer({
     client: {
       forestTile: (key, priority, signal) =>
@@ -1505,6 +1510,9 @@ async function main(): Promise<void> {
         markingsSwitch.meshDrawn(built.mesh.markings);
         // New features or a new window: the forest tiles that waited ask again.
         forestLayer.dataChanged();
+        // After `dataChanged()`, so the orbit's forest wait reads the layer
+        // asked for this city's tiles.
+        bootOrbit?.cityDrawn();
         return;
       }
       if (latestMesh === undefined) return;
@@ -1870,8 +1878,9 @@ async function main(): Promise<void> {
   }
   // The view keys, read once like the target above: the heading and tilt a
   // link pins, then the hands-off orbit that samples timed frames from that
-  // view. The orbit starts after the boot's first city build has landed and
-  // the forests are drawn (`boot-orbit.ts`, below at the boot's end).
+  // view. The orbit starts once the boot has landed, a full city mesh is
+  // drawn and the forests are drawn (`boot-orbit.ts`, below at the boot's
+  // end).
   const startAngles = parseCameraAngles(window.location.search);
   if (startAngles.yawDeg !== undefined || startAngles.pitchDeg !== undefined) {
     buildingView.setViewAngles(startAngles);
@@ -3958,7 +3967,8 @@ async function main(): Promise<void> {
     refresh(),
   ]);
   if (orbitSeconds !== undefined) {
-    startOrbitAfterBoot({
+    // Set before any reply can land: `onMesh` runs after the worker's await.
+    bootOrbit = startOrbitAfterBoot({
       boot,
       forests: forestsSettled,
       progress: () => ({

@@ -856,19 +856,28 @@ field ask that raised the default was literally about zooming further out.
   governor and the perf recorder time them as they time a drag, and an
   untouched `perf=1` page holds frame intervals. The first frame starts the
   clock and draws the start view; it stops on its own like the walk. A
-  drag, pinch or wheel (the controls' `start`) stops it where the camera is.
+  drag, pinch or wheel (the controls' `start`) stops it where the camera
+  is, and so do `lookAtFrom` (a map zoom) and `recentre`: each hands the
+  camera to the view the user asked for. It starts only from the wait
+  `markOrbitWaiting()` set, once; any other call does nothing.
 - **The start condition** (`main.ts`, `orbit=<seconds>`, through
-  `boot-orbit.ts` and `forest-settled.ts`): once the first city build has
-  landed and the forests are drawn for the view the link opened
+  `boot-orbit.ts` and `forest-settled.ts`): once the boot has landed, a
+  full city mesh is drawn (a boot whose first build failed resolves without
+  one, and the orbit keeps waiting until a later build draws it) and the
+  forests are drawn for the view the link opened
   (`data-forests` reads `ready` with tiles held or none pending, or `off`),
   so the sample times the drawing of a loaded view rather than the boot's
-  load or the tiles arriving. With the forests off the city build alone
+  load or the tiles arriving. With the forests off the drawn city alone
   holds it. A `ready` with nothing drawn, every tile waiting for a cell to
   load, does not start it. Tiles the near ring asks for as the eye moves
   still land during it.
 - `markOrbitWaiting()` shows `data-orbit="waiting"` from boot until the
   orbit starts, so a probe tells a wait (also one that never ends) from a
-  link without an orbit (no attribute).
+  link without an orbit (no attribute). A drag while it waits cancels it:
+  `data-orbit` reads `stopped` and the queued start does nothing, so the
+  orbit never starts under a user who took the camera. A map zoom or a
+  recentre while it waits leaves it queued (boot's own camera moves must
+  not cancel the sample).
 - Observables on the container: `data-orbit` (`waiting`, `running`,
   `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
   pitch" to one decimal (north written `0.0`), rewritten every frame.

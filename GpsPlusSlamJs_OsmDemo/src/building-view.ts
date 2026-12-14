@@ -533,6 +533,11 @@ export class BuildingView {
         startedAtMs: number | undefined;
       }
     | undefined;
+  /**
+   * The link asked for an orbit that has not started yet
+   * ({@link markOrbitWaiting}); a drag clears it, and so does the start.
+   */
+  private orbitQueued = false;
   /** The planned route's polyline, replaced wholesale like the cell grid. */
   private routeLine:
     THREE.Line<THREE.BufferGeometry, THREE.Material> | undefined;
@@ -1068,9 +1073,10 @@ export class BuildingView {
       options.onCameraMove?.(this.cameraView());
     });
     // A drag, pinch or wheel takes the camera back: a hands-off orbit that
-    // kept turning under the user's finger would fight them.
+    // kept turning under the user's finger would fight them, and one still
+    // waiting would start under them later.
     this.controls.addEventListener("start", () => {
-      this.stopOrbit();
+      this.userTookCamera();
     });
 
     // Picking on `pointerup` after a still pointer, not on `click`: MapControls
@@ -2565,6 +2571,8 @@ export class BuildingView {
    * `recentre-camera.ts` for why that is by construction rather than by care.
    */
   recentre(userEnu: { readonly x: number; readonly y: number }): void {
+    // The user asked for this place: a running orbit would turn them off it.
+    this.stopOrbit();
     // ENU x,y becomes scene x,-z — the same axis convention every other piece
     // of scene geometry uses. `y` stays 0: the camera pivots at ground level.
     recentreOn(this.camera, this.controls, {
@@ -2775,6 +2783,9 @@ export class BuildingView {
    * default angle, not from a guessed one.
    */
   lookAtFrom(target: ScenePoint, distanceM: number): void {
+    // A map zoom hands the camera over: a running orbit would turn off the
+    // view asked for. A waiting one stays queued; only a drag cancels it.
+    this.stopOrbit();
     recentreOn(this.camera, this.controls, target);
     const away = this.camera.position.clone().sub(this.controls.target);
     const current = away.length();
@@ -2815,10 +2826,12 @@ export class BuildingView {
 
   /**
    * Shows `data-orbit="waiting"`: the link asked for an orbit that waits for
-   * the first city build and the forests (`boot-orbit.ts`), so a probe can
-   * tell that wait from a link without one.
+   * the boot, a drawn city and the forests (`boot-orbit.ts`), so a probe can
+   * tell that wait from a link without one. Queues the one start
+   * {@link startOrbit} accepts.
    */
   markOrbitWaiting(): void {
+    this.orbitQueued = true;
     this.container.dataset["orbit"] = "waiting";
   }
 
@@ -2827,10 +2840,15 @@ export class BuildingView {
    * `ORBIT_DEG_PER_S`, and ends exactly on the view it began with
    * (`orbit=<seconds>`). The frames it draws are chained, so the woods
    * governor and the perf recorder time them as they time a drag: a phone
-   * sample needs no touch. A drag, pinch or wheel stops it. Shows
-   * `data-orbit` ("running", then "done").
+   * sample needs no touch. A drag, pinch or wheel, a map zoom or a recentre
+   * stops it. Shows `data-orbit` ("running", then "done").
+   *
+   * Starts only from the wait {@link markOrbitWaiting} set, once: after a
+   * drag cancelled the wait (`stopped`) it does nothing.
    */
   startOrbit(seconds: number): void {
+    if (!this.orbitQueued) return;
+    this.orbitQueued = false;
     const startOffset = this.camera.position.clone().sub(this.controls.target);
     this.orbit = {
       startOffset,
@@ -2847,6 +2865,19 @@ export class BuildingView {
     if (this.orbit === undefined) return;
     this.orbit = undefined;
     this.container.dataset["orbit"] = "stopped";
+  }
+
+  /**
+   * A drag, pinch or wheel (the controls' `start`): stops a running orbit
+   * and cancels a waiting one, so it never starts under the user.
+   */
+  private userTookCamera(): void {
+    if (this.orbitQueued) {
+      this.orbitQueued = false;
+      this.container.dataset["orbit"] = "stopped";
+      return;
+    }
+    this.stopOrbit();
   }
 
   /**

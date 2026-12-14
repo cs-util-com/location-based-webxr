@@ -10,7 +10,10 @@
  * page draw timed frames; it must keep its tilt, distance and target, end
  * exactly on the view it began with, stop on its own (a frame loop that
  * never ends is the measured six-fold e2e slowdown) and stop when the user
- * takes the camera. `data-camera-angles` is how the e2e and the preview
+ * takes the camera: a drag, a map zoom or a recentre, or the next orbit
+ * frame overwrites the user's view; and a drag while it waits cancels it,
+ * or it starts later under a user who already took the camera.
+ * `data-camera-angles` is how the e2e and the preview
  * probes see all of this, so its rounding is pinned too.
  *
  * @see building-view.ts.md
@@ -28,6 +31,7 @@ type Fake = {
   container: { dataset: Record<string, string> };
   requestFrame: () => void;
   orbit: unknown;
+  orbitQueued: boolean;
 };
 
 const proto = BuildingView.prototype as unknown as Record<
@@ -39,15 +43,28 @@ function call<T>(fake: Fake, method: string, ...args: unknown[]): T {
   return (proto[method] as (...a: unknown[]) => T).apply(fake, args);
 }
 
-/** A view at the boot pose, aimed at `target`. */
+/**
+ * A view at the boot pose, aimed at `target`. Its prototype is the view's,
+ * so a method that calls another (`recentre` stopping the orbit) reaches it.
+ */
 function fakeView(target = new THREE.Vector3(0, 0, 0)): Fake {
-  return {
+  const fake: Fake = {
     camera: { position: target.clone().add(new THREE.Vector3(140, 110, 140)) },
     controls: { target, update: vi.fn() },
     container: { dataset: {} },
     requestFrame: vi.fn(),
     orbit: undefined,
+    orbitQueued: false,
   };
+  return Object.setPrototypeOf(fake, BuildingView.prototype) as Fake;
+}
+
+/** A view whose link asked for an orbit, started as `boot-orbit.ts` does. */
+function orbiting(seconds: number, target?: THREE.Vector3): Fake {
+  const fake = fakeView(target);
+  call(fake, "markOrbitWaiting");
+  call(fake, "startOrbit", seconds);
+  return fake;
 }
 
 function anglesOf(fake: Fake) {
@@ -87,9 +104,8 @@ describe("setViewAngles", () => {
 
 describe("the hands-off orbit", () => {
   it("turns at six degrees a second, keeping tilt, distance and target", () => {
-    const fake = fakeView(new THREE.Vector3(10, 0, 10));
-    const start = anglesOf(fake);
-    call(fake, "startOrbit", 30);
+    const start = anglesOf(fakeView(new THREE.Vector3(10, 0, 10)));
+    const fake = orbiting(30, new THREE.Vector3(10, 0, 10));
     expect(fake.container.dataset["orbit"]).toBe("running");
     expect(call<boolean>(fake, "advanceOrbit", 1_000)).toBe(true);
     // The first frame starts the clock, so it draws the start view.
@@ -103,9 +119,8 @@ describe("the hands-off orbit", () => {
   });
 
   it("ends exactly on the view it began with, and stops on its own", () => {
-    const fake = fakeView();
+    const fake = orbiting(5);
     const startPosition = fake.camera.position.clone();
-    call(fake, "startOrbit", 5);
     call(fake, "advanceOrbit", 100);
     call(fake, "advanceOrbit", 2_600);
     expect(call<boolean>(fake, "advanceOrbit", 5_100)).toBe(false);
@@ -116,26 +131,96 @@ describe("the hands-off orbit", () => {
     expect(fake.camera.position.toArray()).toEqual(startPosition.toArray());
   });
 
-  it("stops where the camera is when the user takes it", () => {
-    const fake = fakeView();
-    call(fake, "startOrbit", 30);
+  it("stops where the camera is when the user drags it", () => {
+    const fake = orbiting(30);
     call(fake, "advanceOrbit", 0);
     call(fake, "advanceOrbit", 5_000);
     const where = fake.camera.position.clone();
-    call(fake, "stopOrbit");
+    // What the controls' `start` (a drag, pinch or wheel) calls.
+    call(fake, "userTookCamera");
     expect(fake.container.dataset["orbit"]).toBe("stopped");
     expect(call<boolean>(fake, "advanceOrbit", 6_000)).toBe(false);
     expect(fake.camera.position.toArray()).toEqual(where.toArray());
   });
+
+  // WHY: the map's zoom (`zoomend`) and a drag of the map (its recentre)
+  // move the camera through `lookAtFrom` and `recentre`, not through the
+  // controls; an orbit that kept running would put the camera back on its
+  // circle on the next frame and throw the user's view away.
+  it("stops on a map zoom, keeping the view the user zoomed to", () => {
+    const fake = orbiting(30);
+    call(fake, "advanceOrbit", 0);
+    call(fake, "advanceOrbit", 5_000);
+    call(fake, "lookAtFrom", { x: 0, y: 0, z: 0 }, 100);
+    const zoomed = fake.camera.position.clone();
+    expect(fake.container.dataset["orbit"]).toBe("stopped");
+    expect(call<boolean>(fake, "advanceOrbit", 6_000)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(zoomed.toArray());
+  });
+
+  it("stops on a recentre, keeping the place the user moved to", () => {
+    const fake = orbiting(30);
+    call(fake, "advanceOrbit", 0);
+    call(fake, "advanceOrbit", 5_000);
+    call(fake, "recentre", { x: 50, y: 20 });
+    const moved = fake.camera.position.clone();
+    expect(fake.container.dataset["orbit"]).toBe("stopped");
+    expect(call<boolean>(fake, "advanceOrbit", 6_000)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(moved.toArray());
+    expect(fake.controls.target.toArray()).toEqual([50, 0, -20]);
+  });
 });
 
-describe("markOrbitWaiting", () => {
-  // WHY: an orbit the link asked for waits for the boot and the forests;
-  // `data-orbit="waiting"` is how a probe tells that wait from a link
-  // without one (no attribute) and from a wait that never ends.
+describe("the orbit's wait", () => {
+  // WHY: an orbit the link asked for waits for the boot, the city and the
+  // forests; `data-orbit="waiting"` is how a probe tells that wait from a
+  // link without one (no attribute) and from a wait that never ends.
   it("shows data-orbit waiting until the orbit starts", () => {
     const fake = fakeView();
     call(fake, "markOrbitWaiting");
+    expect(fake.container.dataset["orbit"]).toBe("waiting");
+    call(fake, "startOrbit", 5);
+    expect(fake.container.dataset["orbit"]).toBe("running");
+  });
+
+  // WHY: a user who drags before the city is in has taken the camera; an
+  // orbit that started later would turn it away under them, and the sample
+  // would time a view nobody chose.
+  it("is cancelled by a drag, so the queued start does nothing", () => {
+    const fake = fakeView();
+    const where = fake.camera.position.clone();
+    call(fake, "markOrbitWaiting");
+    call(fake, "userTookCamera");
+    expect(fake.container.dataset["orbit"]).toBe("stopped");
+    call(fake, "startOrbit", 5);
+    expect(fake.container.dataset["orbit"]).toBe("stopped");
+    expect(call<boolean>(fake, "advanceOrbit", 1_000)).toBe(false);
+    expect(fake.camera.position.toArray()).toEqual(where.toArray());
+    expect(fake.requestFrame).not.toHaveBeenCalled();
+  });
+
+  it("starts only from the wait: a second start, or one never asked for, does nothing", () => {
+    const unasked = fakeView();
+    call(unasked, "startOrbit", 5);
+    expect(unasked.container.dataset["orbit"]).toBeUndefined();
+    expect(call<boolean>(unasked, "advanceOrbit", 1_000)).toBe(false);
+
+    const done = orbiting(5);
+    call(done, "advanceOrbit", 0);
+    call(done, "advanceOrbit", 5_000);
+    expect(done.container.dataset["orbit"]).toBe("done");
+    call(done, "startOrbit", 5);
+    expect(done.container.dataset["orbit"]).toBe("done");
+  });
+
+  // WHY: a map zoom or recentre while waiting moves the view the orbit will
+  // start from; only the 3D gestures (the controls' `start`) cancel it, so a
+  // programmatic move during the boot cannot lose the measurement.
+  it("survives a map zoom or recentre while waiting", () => {
+    const fake = fakeView();
+    call(fake, "markOrbitWaiting");
+    call(fake, "lookAtFrom", { x: 0, y: 0, z: 0 }, 100);
+    call(fake, "recentre", { x: 5, y: 5 });
     expect(fake.container.dataset["orbit"]).toBe("waiting");
     call(fake, "startOrbit", 5);
     expect(fake.container.dataset["orbit"]).toBe("running");
