@@ -44,7 +44,7 @@ export const VARIANTS = Object.freeze([
   Object.freeze({
     id: "A wide",
     name: "Wider fir data",
-    note: "Today's meshes; only the tile data's fir crowns are wider, about 1:2 (6.5-11 m wide for 13-22 m tall) instead of about 1:3.",
+    note: "Today's meshes; only the tile data's fir widths are wider, 6.5-11 m instead of 4.5-7 m, for crowns about 1:2 instead of about 1:3 on average against 13-22 m tall. Each tree draws its width and height apart, as the tile data does, so single firs range from about 1:3.4 to 1:1.2.",
     needle: plainFir,
     broad: plainBroadleaf,
     needleWidthM: Object.freeze([6.5, 11]),

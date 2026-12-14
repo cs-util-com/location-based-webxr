@@ -16,8 +16,9 @@ what each costs the forest renderer's near crowns, next to today's (A).
   ending at `NEAR_M`:
   - A today's fir and broadleaf;
   - "A wide": today's meshes with wider fir crowns in the data, an optional
-    `needleWidthM` of `[6.5, 11]` metres (about 1:2 against 13-22 m tall)
-    in place of today's 4.5-7 m; a data change, so its cost is A's;
+    `needleWidthM` of `[6.5, 11]` metres in place of today's 4.5-7 m, about
+    1:2 on average against 13-22 m tall (each tree draws its width and
+    height apart, as the tile data does); a data change, so its cost is A's;
   - B blunt fir, C tiered fir, D leaning fir (broadleaf as today);
   - E cluster crown, F faceted crown (fir as today);
   - G close-up detail: four-skirt firs and five-lump crowns within

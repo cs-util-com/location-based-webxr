@@ -193,10 +193,11 @@ describe("tree shape variants", () => {
     expect(a.broad.perHa).toBe(64 * 60);
   });
 
-  it("A wide is today's meshes with fir crowns about 1:2 in the data", () => {
+  it("A wide is today's meshes with fir widths half the data's heights", () => {
     // WHY: A wide asks whether wider data alone fixes the pointy firs. It must
-    // draw A's meshes at A's cost, and its widths must be half of the firs'
-    // 13-22 m heights, or the page compares a different question.
+    // draw A's meshes at A's cost, and its width range must be half of the
+    // firs' 13-22 m height range (width and height are drawn apart, as in
+    // the tile data), or the page compares a different question.
     const [a, wide] = catalog.VARIANTS as [Variant, Variant];
     expect(wide.needle).toEqual(a.needle);
     expect(wide.broad).toEqual(a.broad);
