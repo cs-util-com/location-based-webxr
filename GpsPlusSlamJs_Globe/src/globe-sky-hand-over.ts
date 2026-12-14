@@ -103,14 +103,10 @@ export function groundSkyWeight(
     widthKm = GLOBE_SKY_HAND_OVER.widthKm,
   }: { edgeKm?: number; widthKm?: number } = {},
 ): number {
-  finite("altitudeKm", altitudeKm);
-  if (!(edgeKm > 0 && edgeKm < 100)) {
+  // The ground sky's top; the blend refuses the rest (a non-finite
+  // altitude, an edge not above 0, a width outside (0, edgeKm]).
+  if (!(edgeKm < 100)) {
     throw new RangeError(`edgeKm must be in (0, 100), got ${edgeKm}`);
-  }
-  if (!(widthKm > 0 && widthKm <= edgeKm)) {
-    throw new RangeError(
-      `widthKm must be in (0, edgeKm = ${edgeKm}], got ${widthKm}`,
-    );
   }
   return altitudeBlend(altitudeKm, { edgeKm, widthKm });
 }

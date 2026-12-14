@@ -18,24 +18,36 @@ ground app can blend by one curve.
 
 - `MAP_LOOK`: the constants, deeply frozen (their sources: below).
   - `exposureOffsetEv`: `{ neutral: 2.15, aces: null }`, the EV added to
-    the exposure compensation at weight 1, per tone curve.
-  - `fill`: `skyColour` 0xb8d0f0, `groundColour` 0x6e5f3e, and `sunRatio`
-    0.75 / 4.6, the fill's intensity over the sun's at weight 1.
-  - `haze`: `veilColour` 0xdcdfd6, `startRatio` 0.55 (the fog's start over
-    the draw distance at weight 1), and `densityKneeWeight` 0.5.
-- `mapLookParameters(weight, toneCurve, { todayStartRatio })`: returns
-  `{ exposureOffsetEv, fillRatio, veil, densityScale, hazeStartRatio }`.
-  - The exposure offset and the fill ratio are linear in the weight.
+    the app's natural-light exposure compensation at weight 1, per tone
+    curve.
+  - `fill`: `skyColour` 0xb8d0f0 and `groundColour` 0x6e5f3e (sRGB light
+    colours, as three.js takes them), and `sunRatio` 0.75 / 4.6, the
+    fill's intensity over the sun's at weight 1.
+  - `haze`: `veilColour` 0xdcdfd6 (the display colour the far haze should
+    show), `startRatio` 0.55 (the fog's start over the draw distance at
+    weight 1), and `densityKneeWeight` 0.5.
+- `mapLookParameters(weight, toneCurve, { todayStartRatio }?)`: returns
+  `{ exposureOffsetEv, veil, densityScale, hazeStartRatio? }`.
+  - `exposureOffsetEv` is linear in the weight. It is exposure
+    compensation, added where the app sets its natural-light compensation
+    (`SkyAtmosphere.setExposureCompensation`), never to
+    `renderer.toneMappingExposure`, which would also brighten emissive
+    materials.
   - `veil` is `{ colour, strength: weight }`, or `null` at weight 0.
-    `colour` is a display hex; the caller converts it to the premultiplied
-    linear colour `AtmosphereHaze.setVeil` takes.
+    `colour` is a display hex. `AtmosphereHaze.setVeil` takes the
+    premultiplied scene-linear colour that the caller's tone curve shows as
+    this display colour: the caller inverts its own tone curve at its
+    exposure, then multiplies by the strength.
   - `densityScale` is `max(0, 1 - weight / densityKneeWeight)`.
-  - `hazeStartRatio` runs linearly from the caller's `todayStartRatio` to
-    `startRatio`. Each app has its own draw distance and fog start, so the
-    weight-0 end is the caller's.
+  - `hazeStartRatio` is returned only when the caller gives
+    `todayStartRatio`: `today * (1 - weight) + startRatio * weight`, exact
+    at both ends. Each app has its own draw distance and fog start, so the
+    weight-0 end is the caller's; a caller without a fog start (the globe)
+    gives none.
+  - The fill's intensity is not here: its one formula is `mapLookFill`'s.
   - RangeError for a weight that is not finite or outside [0, 1], for an
     unknown tone curve, for a curve without a measured offset (`'aces'`,
-    at every weight, so no guessed value ships), and for a
+    at every weight, so no guessed value ships), and for a given
     `todayStartRatio` outside [0, 1).
 - `altitudeBlend(altitudeKm, { edgeKm, widthKm })`: 0 at and above
   `edgeKm`, 1 at and below `edgeKm - widthKm`, smoothstep between.
@@ -45,8 +57,9 @@ ground app can blend by one curve.
   - `light` is a `HemisphereLight` named `map-look-fill`, created at
     intensity 0 and out of the scene.
   - `setIntensity(sunIntensity, weight)` sets the intensity to
-    `sunIntensity * sunRatio * weight`. The light joins the scene at a
-    weight above 0 and leaves it at 0. RangeError for a sun intensity that
+    `sunIntensity * sunRatio * weight`. The light joins the scene at the
+    first weight above 0 and stays there, at intensity 0 for weight 0,
+    until `dispose`. RangeError for a sun intensity that
     is not finite and at least 0, or a bad weight; nothing changes then.
     Error after `dispose`.
   - `dispose()` removes and disposes the light; idempotent.
@@ -80,41 +93,50 @@ weights changes them.
 
 ## Invariants and assumptions
 
-- Weight 0 is today's look exactly: offset 0, fill ratio 0 with the light
-  out of the scene, no veil, density scale 1, the caller's start ratio.
+- Weight 0 is today's look exactly: offset 0, no veil, density scale 1,
+  the caller's start ratio, and no fill light until the first weight above
+  0 (after that the light stays, dark at weight 0).
 - Every parameter is monotone in the weight and stays inside the range its
   writer accepts (property tests).
 - `altitudeBlend` equals the clamped Hermite ease of
   `(edgeKm - altitudeKm) / widthKm` bit for bit, so the globe's ground-sky
   weight did not change by moving here. It rises with the descent and its
   slope is at most 1.5 / width per km.
-- The fill's joining and leaving the scene changes the light count at the
-  blend's edge, which recompiles the lit materials once there. That is the
-  price of weight 0 being today's scene light for light.
+- The fill joining the scene changes the light count, which recompiles
+  the lit materials. It joins once, at its first weight above 0, and never
+  leaves before `dispose`, so that happens at most once per fill, not at
+  each crossing of weight 0.
 
 ## Examples
 
 ```ts
 const w = altitudeBlend(altitudeKm, { edgeKm: 3, widthKm: 2 });
 const p = mapLookParameters(w, 'neutral', { todayStartRatio: 0.66 });
-renderer.toneMappingExposure = baseExposure * 2 ** p.exposureOffsetEv;
-// setVeil takes a scene-linear colour premultiplied by its strength.
-const veil =
-  p.veil && new THREE.Color(p.veil.colour).multiplyScalar(p.veil.strength);
-haze.setVeil(veil && [veil.r, veil.g, veil.b], p.veil?.strength ?? 0);
+// Natural light only: the compensation, never toneMappingExposure.
+sky.setExposureCompensation(baseCompensationEv + p.exposureOffsetEv);
 haze.setDensityScale(p.densityScale);
 fill.setIntensity(sun.intensity, w);
 ```
 
+The veil goes to `AtmosphereHaze.setVeil` as a premultiplied
+scene-linear colour: invert the app's own tone curve at its exposure to
+find the scene colour that shows as `p.veil.colour`, multiply it by
+`p.veil.strength`, and pass the strength. OsmDemo's haze veil does this
+for the Neutral curve (`veilSceneColour` in `haze-veil.ts`, blended by
+`veil-blend.ts`). A plain sRGB-to-linear conversion is not enough: it
+ignores the tone curve and the exposure.
+
 ## Tests
 
 - `map-look.test.ts`: the frozen constants; weight 0 is today's parameters
-  and weight 1 the full look; the density knee; the linear start ratio and
-  veil strength; ACES refused at every weight; every refusal;
+  and weight 1 the full look; no fill ratio; the start ratio only when
+  given, exact at both ends and linear; the density knee; the veil
+  strength; ACES refused at every weight; every refusal;
   `altitudeBlend`'s ends, its bit-for-bit
   equality with a reference ease over several bands, and its refusals; the
-  fill's colours, its ratio to the sun, joining the scene once, refusals
-  that change nothing, and dispose.
+  fill's colours, its ratio to the sun, joining the scene at the first
+  weight above 0 and staying dark at 0, refusals that change nothing, and
+  dispose.
 - `map-look.property.test.ts` (fast-check): monotone parameters in their
   writers' ranges, a veil exactly when the weight is above 0, and
   `altitudeBlend`'s monotony, range and slope bound.

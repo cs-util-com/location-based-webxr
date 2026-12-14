@@ -25,15 +25,14 @@ describe('mapLookParameters over the weight', () => {
         const p = mapLookParameters(lo, 'neutral', opts);
         const q = mapLookParameters(hi, 'neutral', opts);
         expect(q.exposureOffsetEv).toBeGreaterThanOrEqual(p.exposureOffsetEv);
-        expect(q.fillRatio).toBeGreaterThanOrEqual(p.fillRatio);
         expect(q.veil?.strength ?? 0).toBeGreaterThanOrEqual(
           p.veil?.strength ?? 0
         );
         expect(q.densityScale).toBeLessThanOrEqual(p.densityScale);
         // Toward the map look's start, from either side of it.
         const target = MAP_LOOK.haze.startRatio;
-        expect(Math.abs(q.hazeStartRatio - target)).toBeLessThanOrEqual(
-          Math.abs(p.hazeStartRatio - target) + 1e-12
+        expect(Math.abs(q.hazeStartRatio! - target)).toBeLessThanOrEqual(
+          Math.abs(p.hazeStartRatio! - target) + 1e-12
         );
       })
     );
@@ -47,8 +46,6 @@ describe('mapLookParameters over the weight', () => {
         expect(p.exposureOffsetEv).toBeLessThanOrEqual(
           MAP_LOOK.exposureOffsetEv.neutral
         );
-        expect(p.fillRatio).toBeGreaterThanOrEqual(0);
-        expect(p.fillRatio).toBeLessThanOrEqual(MAP_LOOK.fill.sunRatio);
         expect(p.densityScale).toBeGreaterThanOrEqual(0);
         expect(p.densityScale).toBeLessThanOrEqual(1);
         // No veil is strength 0, the range's lower end.
@@ -58,7 +55,7 @@ describe('mapLookParameters over the weight', () => {
         const lo = Math.min(today, MAP_LOOK.haze.startRatio);
         const hi = Math.max(today, MAP_LOOK.haze.startRatio);
         expect(p.hazeStartRatio).toBeGreaterThanOrEqual(lo - 1e-12);
-        expect(p.hazeStartRatio).toBeLessThanOrEqual(hi + 1e-12);
+        expect(p.hazeStartRatio!).toBeLessThanOrEqual(hi + 1e-12);
       })
     );
   });

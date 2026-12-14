@@ -25,8 +25,9 @@ import { smoothstep } from '../../utils/smoothstep.js';
 export type MapLookToneCurve = 'neutral' | 'aces';
 
 /**
- * The measured constants (their measurements: the sidecar). Colours are
- * display sRGB hex values, as a light dialog states them.
+ * The measured constants (their measurements: the sidecar). Every colour is
+ * an sRGB hex value: the fill's are light colours, as three.js takes them,
+ * and the veil's is the display colour the far haze should show.
  */
 export const MAP_LOOK = Object.freeze({
   /**
@@ -58,19 +59,26 @@ export const MAP_LOOK = Object.freeze({
 
 /** What the writers of each part of the look are given at a weight. */
 export interface MapLookParameters {
-  /** EV added to the exposure compensation; 0 at weight 0. */
+  /**
+   * EV added to the app's natural-light exposure compensation (never to
+   * `renderer.toneMappingExposure`, which would also scale emissive
+   * materials); 0 at weight 0.
+   */
   readonly exposureOffsetEv: number;
-  /** The fill's intensity over the sun's (`mapLookFill`); 0 at weight 0. */
-  readonly fillRatio: number;
   /**
    * The haze veil: a display colour and its strength (the weight), or
-   * `null`, no veil, at weight 0.
+   * `null`, no veil, at weight 0. `AtmosphereHaze.setVeil` takes the
+   * premultiplied scene-linear colour that the caller's tone curve shows as
+   * this display colour: the caller inverts its curve at its exposure.
    */
   readonly veil: { readonly colour: number; readonly strength: number } | null;
   /** The multiplier on the haze's physical extinction; 1 at weight 0. */
   readonly densityScale: number;
-  /** The fog's start over the draw distance; the caller's own at weight 0. */
-  readonly hazeStartRatio: number;
+  /**
+   * The fog's start over the draw distance, the caller's own at weight 0;
+   * only for a caller that gives `todayStartRatio`.
+   */
+  readonly hazeStartRatio?: number;
 }
 
 export interface MapLookOptions {
@@ -78,7 +86,7 @@ export interface MapLookOptions {
    * The app's own haze start ratio, the weight-0 end (each app has its own
    * draw distance and fog start).
    */
-  readonly todayStartRatio: number;
+  readonly todayStartRatio?: number;
 }
 
 /** @throws RangeError unless `weight` is finite and in [0, 1]. */
@@ -95,13 +103,13 @@ function checkedWeight(weight: number): number {
  * The map look's parameters at `weight` in [0, 1]. Pure: it writes nothing.
  *
  * - the exposure offset, linear in EV: weight x the curve's offset;
- * - the fill ratio: weight x `MAP_LOOK.fill.sunRatio`;
  * - the veil: the map look's colour at strength = weight, `null` at 0;
  * - the density scale: max(0, 1 - weight / knee), 0 from the knee on;
- * - the haze start ratio: linear from `todayStartRatio` to the map look's.
+ * - the haze start ratio, only for a caller that gives `todayStartRatio`:
+ *   linear from it to the map look's, exact at both ends.
  *
- * At weight 0 every value is today's: offset 0, no fill, no veil, density
- * scale 1, the caller's start ratio.
+ * The fill's intensity is `mapLookFill`'s alone. At weight 0 every value is
+ * today's: offset 0, no veil, density scale 1, the caller's start ratio.
  *
  * @throws RangeError for a weight outside [0, 1] or not finite, a tone
  *   curve without a measured offset (ACES today) or unknown, or a
@@ -110,7 +118,7 @@ function checkedWeight(weight: number): number {
 export function mapLookParameters(
   weight: number,
   toneCurve: MapLookToneCurve,
-  { todayStartRatio }: MapLookOptions
+  { todayStartRatio }: MapLookOptions = {}
 ): MapLookParameters {
   const w = checkedWeight(weight);
   if (!Object.hasOwn(MAP_LOOK.exposureOffsetEv, toneCurve)) {
@@ -122,22 +130,29 @@ export function mapLookParameters(
       `the map look has no measured exposure offset for "${toneCurve}" yet`
     );
   }
-  if (!(
-    Number.isFinite(todayStartRatio) &&
-    todayStartRatio >= 0 &&
-    todayStartRatio < 1
-  )) {
+  if (
+    todayStartRatio !== undefined &&
+    !(
+      Number.isFinite(todayStartRatio) &&
+      todayStartRatio >= 0 &&
+      todayStartRatio < 1
+    )
+  ) {
     throw new RangeError(
       `todayStartRatio must be in [0, 1), got ${todayStartRatio}`
     );
   }
-  const { haze, fill } = MAP_LOOK;
-  return {
+  const { haze } = MAP_LOOK;
+  const parameters = {
     exposureOffsetEv: w * offset,
-    fillRatio: w * fill.sunRatio,
     veil: w === 0 ? null : { colour: haze.veilColour, strength: w },
     densityScale: Math.max(0, 1 - w / haze.densityKneeWeight),
-    hazeStartRatio: todayStartRatio + (haze.startRatio - todayStartRatio) * w,
+  };
+  if (todayStartRatio === undefined) return parameters;
+  return {
+    ...parameters,
+    // Weighted sum, not today + delta * w: each end is exact.
+    hazeStartRatio: todayStartRatio * (1 - w) + haze.startRatio * w,
   };
 }
 
@@ -179,12 +194,16 @@ export function altitudeBlend(
 
 /** The map look's fill light (`mapLookFill`). */
 export interface MapLookFill {
-  /** The hemisphere light, in the scene only while its weight is above 0. */
+  /**
+   * The hemisphere light: out of the scene until its first weight above 0,
+   * then in it until `dispose`.
+   */
   readonly light: THREE.HemisphereLight;
   /**
    * Set the fill to `sunIntensity` x `MAP_LOOK.fill.sunRatio` x `weight`.
-   * The light joins the scene at a weight above 0 and leaves it at 0, so
-   * weight 0 is today's scene, light for light.
+   * The light joins the scene at the first weight above 0 and stays,
+   * dark at weight 0: until then the scene is today's, light for light,
+   * and the lit materials recompile at most once, not at each crossing.
    *
    * @throws RangeError for a sun intensity that is not finite and at least
    *   0, or a weight outside [0, 1] (nothing changes); Error after dispose.
@@ -219,7 +238,6 @@ export function mapLookFill(scene: THREE.Object3D): MapLookFill {
       const w = checkedWeight(weight);
       light.intensity = sunIntensity * MAP_LOOK.fill.sunRatio * w;
       if (w > 0 && light.parent !== scene) scene.add(light);
-      else if (w === 0 && light.parent !== null) light.removeFromParent();
     },
     dispose(): void {
       disposed = true;

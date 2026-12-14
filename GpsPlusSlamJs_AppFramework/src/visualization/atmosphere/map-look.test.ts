@@ -45,7 +45,6 @@ describe('mapLookParameters', () => {
   it("gives exactly today's parameters at weight 0", () => {
     expect(mapLookParameters(0, 'neutral', TODAY)).toEqual({
       exposureOffsetEv: 0,
-      fillRatio: 0,
       veil: null,
       densityScale: 1,
       hazeStartRatio: 0.66,
@@ -55,7 +54,6 @@ describe('mapLookParameters', () => {
   it('gives the full map look at weight 1', () => {
     expect(mapLookParameters(1, 'neutral', TODAY)).toEqual({
       exposureOffsetEv: 2.15,
-      fillRatio: 0.75 / 4.6,
       veil: { colour: 0xdcdfd6, strength: 1 },
       densityScale: 0,
       hazeStartRatio: 0.55,
@@ -69,6 +67,36 @@ describe('mapLookParameters', () => {
     expect(mapLookParameters(0.5, 'neutral', TODAY).densityScale).toBe(0);
     expect(mapLookParameters(0.75, 'neutral', TODAY).densityScale).toBe(0);
   });
+
+  // The fill's intensity has one formula, in mapLookFill; a ratio here
+  // would be a second one, and handing it to setIntensity would square it.
+  it('leaves the fill ratio to the fill', () => {
+    expect(mapLookParameters(0.5, 'neutral', TODAY)).not.toHaveProperty(
+      'fillRatio'
+    );
+  });
+
+  // The globe has no fog start of its own, so the start ratio is optional
+  // and comes back only for a caller that gives one.
+  it('returns a haze start ratio only for a caller that gives its own', () => {
+    const p = mapLookParameters(0.5, 'neutral');
+    expect(p).not.toHaveProperty('hazeStartRatio');
+    expect(p.densityScale).toBe(0);
+    expect(mapLookParameters(0.5, 'neutral', {})).not.toHaveProperty(
+      'hazeStartRatio'
+    );
+  });
+
+  // Both ends exact for any start of the caller's, not only up to rounding:
+  // weight 1 is the measured start, whatever the app's own was.
+  it.each([0, 0.1, 0.3, 0.66, 0.7, 0.9, 0.123456789])(
+    'hits both ends of the start ratio exactly from %s',
+    (today) => {
+      const opts = { todayStartRatio: today };
+      expect(mapLookParameters(0, 'neutral', opts).hazeStartRatio).toBe(today);
+      expect(mapLookParameters(1, 'neutral', opts).hazeStartRatio).toBe(0.55);
+    }
+  );
 
   it('eases the haze start from today to the map look linearly', () => {
     expect(mapLookParameters(0.5, 'neutral', TODAY).hazeStartRatio).toBeCloseTo(
@@ -163,17 +191,23 @@ describe('mapLookFill', () => {
   const hemispheres = (scene: THREE.Scene) =>
     scene.children.filter((c) => c instanceof THREE.HemisphereLight);
 
-  it('is one hemisphere light in the map look colours, absent at weight 0', () => {
+  // Until its first weight above 0 the scene is today's, light for light.
+  // After that the light stays, dark at weight 0: a light that left and
+  // rejoined would recompile every lit material at each crossing of 0.
+  it('joins the scene at its first weight above 0 and then stays, dark at 0', () => {
     const scene = new THREE.Scene();
     const fill = mapLookFill(scene);
-    expect(hemispheres(scene)).toHaveLength(0);
     expect(fill.light.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
     expect(fill.light.groundColor.getHex()).toBe(MAP_LOOK.fill.groundColour);
+    fill.setIntensity(4.6, 0);
+    expect(hemispheres(scene)).toHaveLength(0);
     fill.setIntensity(4.6, 1);
     expect(hemispheres(scene)).toEqual([fill.light]);
     fill.setIntensity(4.6, 0);
-    expect(hemispheres(scene)).toHaveLength(0);
+    expect(hemispheres(scene)).toEqual([fill.light]);
     expect(fill.light.intensity).toBe(0);
+    fill.setIntensity(4.6, 0.5);
+    expect(hemispheres(scene)).toEqual([fill.light]);
   });
 
   // The fill is the sky light under the sun: at a fixed ratio it fades
