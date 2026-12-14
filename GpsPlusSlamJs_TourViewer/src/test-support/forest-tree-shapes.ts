@@ -21,6 +21,8 @@ export interface Variant {
   note: string;
   needle: Ring[];
   broad: Ring[];
+  /** Fir crown widths the data would give, metres; today's when absent. */
+  needleWidthM?: [number, number];
 }
 export interface LeafCost {
   closeTriangles: number;
@@ -120,6 +122,32 @@ export function signedVolume(p: number[]): number {
       6;
   }
   return v;
+}
+
+/** The unit normal of one triangle's nine coordinates, by its winding. */
+export function faceNormal(t: number[]): [number, number, number] {
+  const [ax, ay, az, bx, by, bz, cx, cy, cz] = t as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const ux = bx - ax,
+    uy = by - ay,
+    uz = bz - az;
+  const vx = cx - ax,
+    vy = cy - ay,
+    vz = cz - az;
+  const nx = uy * vz - uz * vy,
+    ny = uz * vx - ux * vz,
+    nz = ux * vy - uy * vx;
+  const length = Math.hypot(nx, ny, nz);
+  return [nx / length, ny / length, nz / length];
 }
 
 export const entries = Object.entries(shapes.TREE_SHAPES);

@@ -1,8 +1,11 @@
 /**
- * The tree shape variants the comparison page shows, A to G, and what each
- * costs. A variant names a crown shape per leaf form for each distance ring
- * around the eye: one ring to `NEAR_M` for most, two for the close-up detail
- * variant (its detail shape within `DETAIL_M`, a plainer one beyond).
+ * The tree shape variants the comparison page shows, A, "A wide" and B to G,
+ * and what each costs. A variant names a crown shape per leaf form for each
+ * distance ring around the eye: one ring to `NEAR_M` for most, two for the
+ * close-up detail variant (its detail shape within `DETAIL_M`, a plainer one
+ * beyond). "A wide" keeps today's meshes and changes only the data: its
+ * `needleWidthM` is the fir crown width range the tile data would give, in
+ * place of today's.
  *
  * The costs are for the forest renderer's near crowns, which draw every tree
  * of a near tile as an instance of one non-indexed crown: a tree's cost is
@@ -37,6 +40,14 @@ export const VARIANTS = Object.freeze([
     note: "The fir and broadleaf crowns the map draws now.",
     needle: plainFir,
     broad: plainBroadleaf,
+  }),
+  Object.freeze({
+    id: "A wide",
+    name: "Wider fir data",
+    note: "Today's meshes; only the tile data's fir widths are wider, 6.5-11 m instead of 4.5-7 m, for crowns about 1:2 instead of about 1:3 on average against 13-22 m tall. Each tree draws its width and height apart, as the tile data does, so single firs range from about 1:3.4 to 1:1.2.",
+    needle: plainFir,
+    broad: plainBroadleaf,
+    needleWidthM: Object.freeze([6.5, 11]),
   }),
   Object.freeze({
     id: "B",
@@ -92,9 +103,13 @@ const discHa = (radiusM) => (Math.PI * radiusM * radiusM) / 10000;
  * - `nearRing`: triangles drawn when the whole near disc is forest;
  * - `vertexWorkPerTree`: vertices the GPU runs for each tree of a near tile,
  *   counting every ring's shape, drawn or collapsed.
+ * `trianglesOf` maps a shape name to its triangles a tree (the shape table by
+ * default). Throws a `RangeError` for a density not above 0 and a
+ * `TypeError` for an empty `rings`.
  */
 export function leafCost(rings, densityPerHa, trianglesOf = shapeTriangles) {
   if (!(densityPerHa > 0)) throw new RangeError("density must be above 0");
+  if (rings.length < 1) throw new TypeError("a leaf form needs at least one ring");
   let innerM = 0;
   let nearRing = 0;
   let vertexWorkPerTree = 0;

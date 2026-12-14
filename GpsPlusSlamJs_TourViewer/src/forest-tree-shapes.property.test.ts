@@ -36,7 +36,8 @@ describe("tree shape builders for any seed", () => {
           for (const count of edgeUse(p).values()) expect(count).toBe(2);
           expect(signedVolume(p)).toBeGreaterThan(0);
         }),
-        { numRuns: 200 },
+        // A fixed seed: the same 200 crowns every run, so a red run repeats.
+        { numRuns: 200, seed: 42 },
       );
     },
   );
