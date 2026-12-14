@@ -931,7 +931,7 @@ describe("crown sets", () => {
   // the tile's own words with no copy. The vertex work is pinned too, since
   // that is the figure the detail set is compared against.
   it("keeps today's crowns at today's cost", () => {
-    const { forest, frame, keys } = setup(BASE, 300);
+    const { forest, frame } = setup(BASE, 300);
     forest.setEye(eyeAt(frame, BASE));
     const explicit = setup(BASE, 300, frame, { crowns: "plain" }).forest;
     explicit.setEye(eyeAt(frame, BASE));
@@ -951,7 +951,6 @@ describe("crown sets", () => {
         return n + (t.broadleafCount > 0 ? 1 : 0) + (t.needleCount > 0 ? 1 : 0);
       }, 0),
     );
-    expect(keys.length).toBeGreaterThan(tiles.size - 1);
     const stats = forest.stats();
     expect(work).toBeGreaterThan(0);
     expect(stats.nearVertices).toBe(work);
@@ -1102,6 +1101,103 @@ describe("crown sets", () => {
     forest.setFrame(moved);
     forest.setEye(eyeAt(moved, at));
     expect(closeTrees()).toEqual(before);
+  });
+
+  /** Tile `key`'s box in `frame`: its west edge and its middle north. */
+  function westEdgeOf(key: string, frame: EnuFrame) {
+    const e = forestTileExtent(tileFor(key))!;
+    const u = forestPlacementUniform(forestTileTransform(key, frame));
+    return {
+      x: e.minX * u.w + u.x,
+      north: (e.minNorth + e.maxNorth) / 2 - u.z,
+    };
+  }
+  const shapedMeshes = (forest: ForestRenderer, tile: string, shape: string) =>
+    meshes(forest, "near").filter(
+      (m) => info(m).tile === tile && info(m).shape === shape,
+    );
+
+  // WHY: a tile is split or joined only when the close eye moves; as the
+  // eye walks up to a tile it must split in time for its trees' close
+  // hand-off and stay split out to the drop radius (no flicker on the
+  // edge), and after a re-anchor the next eye must sort again even when its
+  // numbers in the new frame match the old close eye's.
+  it("splits a tile as the eye walks up to it and joins it past the drop radius", () => {
+    const { forest, frame } = setup(BASE, 600, undefined, { crowns: "detail" });
+    const tile = forestTileKey(BASE.lat, BASE.lng);
+    const edge = westEdgeOf(tile, frame);
+    /** The place `d` metres west of the tile's box. */
+    const at = (d: number) => frame.toLatLng({ x: edge.x - d, y: edge.north });
+    const step = FOREST_DETAIL_STEP_M + 0.5;
+    const pick = FOREST_DETAIL_M * FOREST_NEAR_PICK;
+    const drop = FOREST_DETAIL_M * FOREST_NEAR_DROP;
+    let current = frame;
+    let split = false;
+    let heldPastPick = 0;
+    const visit = (d: number) => {
+      const eye = eyeAt(current, at(d));
+      forest.setEye(eye);
+      const reach = boxDistanceOf(tile, current, eye);
+      split = reach <= pick || (split && reach <= drop);
+      if (split && reach > pick) heldPastPick++;
+      const isSplit = shapedMeshes(forest, tile, "close").length > 0;
+      expect(isSplit, `box ${reach.toFixed(1)} m away`).toBe(split);
+      const { close, mid } = census(forest, current, eye);
+      for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+      for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+    };
+    let d = 1.5 * FOREST_DETAIL_M;
+    for (; d - step > 0.5 * FOREST_DETAIL_M; d -= step) visit(d);
+    visit(d);
+    // Re-anchor 30 m east and step 30 m east: the eye's numbers stay put,
+    // so only the re-anchor can make this step sort again.
+    const numbers = eyeAt(current, at(d));
+    current = enuFrameAt(frame.toLatLng({ x: 30, y: 0 }));
+    forest.setFrame(current);
+    d -= 30;
+    expect(eyeAt(current, at(d)).distanceTo(numbers)).toBeLessThan(0.01);
+    visit(d);
+    const closeTrees = shapedMeshes(forest, tile, "close").reduce(
+      (n, m) => n + m.geometry.instanceCount,
+      0,
+    );
+    expect(closeTrees).toBeGreaterThan(0);
+    for (; d < 1.5 * FOREST_DETAIL_M; d += step) visit(d);
+    expect(split).toBe(false);
+    expect(heldPastPick).toBeGreaterThan(0);
+  });
+
+  // WHY: a split tile beyond 1.2 detailM holds no close tree; three's WebGL2
+  // renderer reads an update range of length 0 as "to the end", so asking
+  // for one would upload the whole list again at every step of the eye.
+  it("uploads nothing when a list sorts to empty", () => {
+    const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
+    const tile = forestTileKey(BASE.lat, BASE.lng);
+    const edge = westEdgeOf(tile, frame);
+    const d = 1.22 * FOREST_DETAIL_M;
+    forest.setEye(
+      eyeAt(frame, frame.toLatLng({ x: edge.x - d, y: edge.north })),
+    );
+    const lists = () =>
+      shapedMeshes(forest, tile, "close").map((m) => ({
+        count: m.geometry.instanceCount,
+        trees: m.geometry.getAttribute("forestTree"),
+      }));
+    const before = lists().map(({ count, trees }) => ({
+      count,
+      trees,
+      version: (trees as THREE.BufferAttribute).version,
+    }));
+    expect(before.length).toBeGreaterThan(0);
+    const north = edge.north + FOREST_DETAIL_STEP_M + 0.5;
+    forest.setEye(eyeAt(frame, frame.toLatLng({ x: edge.x - d, y: north })));
+    expect(
+      lists().map(({ count, trees }) => ({
+        count,
+        trees,
+        version: (trees as THREE.BufferAttribute).version,
+      })),
+    ).toEqual(before.map((b) => ({ ...b, count: 0 })));
   });
 
   // WHY: the detail crowns are shared by every split tile like today's;

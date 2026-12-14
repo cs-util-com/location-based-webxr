@@ -63,7 +63,7 @@ The near ring wears one of two crown sets:
   - Every other near tile draws each run as one mid mesh over the tile's own words, with no copy, like the `plain` set.
   - **The switch.** A tree is close when its foot is within `forestHandOffM(detailM, dither)` of the close eye in 3D: the same dithered 0.8-1.2 spread as the near hand-off, so the close and mid crowns mix over a band and no ring line sweeps through a wood. The close eye moves only when the eye has moved `FOREST_DETAIL_STEP_M` from it, so an AR pose's jitter never flips a tree or re-uploads a list. The shapes share the unit box and the tone, so a switch changes the facets, not the size or the colour.
   - Every tree within its close hand-off lies in a split tile (its box is at most as far as its foot, at most 1.2 `detailM`), so a tile not split holds mid trees only.
-  - A sort rewrites the lists in place and uploads only the used part (`addUpdateRange`). A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
+  - A sort rewrites the lists in place and uploads only the used part (`addUpdateRange`); an empty list uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
   - Both shapes use the tile's one near material, so the near program stays one, and the near hand-off collapses close and mid crowns alike.
   - A split tile's lists cost 16 B a tree twice more; `gpuBytes` counts them.
 - **Stand-in batches.** One draw per zoom-14 parent (16 slots) holds the trees of up to 16 resident tiles, concatenated in key order, with each tree's slot byte rewritten to its tile's slot.
@@ -125,6 +125,8 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - the switch spread over 0.8 to 1.2 `detailM`;
   - no sort until the eye has moved `FOREST_DETAIL_STEP_M`, a correct sort after;
   - only the tiles within 1.25 `detailM` split, the others mid over their own words;
+  - a tile split as the eye walks up to it in steps, held split out to 1.35 `detailM` on the way back, each tree close exactly within its hand-off at every step, also after a re-anchor that leaves the eye's numbers where they were;
+  - an empty list sorted again uploads nothing (its version unchanged);
   - the same trees close after a re-anchor;
   - `dispose` freeing the owned lists and never the shared detail crowns;
 - GPU bytes equal to 16 B x (resident + near-resident) and to the buffers, and a rebuilt batch holding exactly the remaining tiles with their slots;

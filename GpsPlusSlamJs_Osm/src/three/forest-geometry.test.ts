@@ -95,8 +95,6 @@ describe("forest crowns", () => {
     }
   });
 
-  // WHY: every near tile borrows these; a second copy per call would upload
-  // the crown again for every tile.
   // WHY: the "detail" set's rings cost what their shapes hold; a mid fir
   // drawn as the close one (or the other way round) would silently change
   // the cost the phone measurement is about.
@@ -117,6 +115,8 @@ describe("forest crowns", () => {
     }
   });
 
+  // WHY: every near tile borrows these; a second copy per call would upload
+  // the crown again for every tile.
   it("is made once and flagged shared", () => {
     expect(forestCrownGeometry(false)).toBe(forestCrownGeometry(false));
     expect(forestCrownGeometry(true).userData["sharedResources"]).toBe(true);

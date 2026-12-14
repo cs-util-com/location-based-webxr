@@ -903,13 +903,18 @@ function treeAttribute(mesh: THREE.Mesh): THREE.InstancedBufferAttribute {
   ) as THREE.InstancedBufferAttribute;
 }
 
-/** Draws the first `count` trees of an owned list and uploads only them. */
+/**
+ * Draws the first `count` trees of an owned list and uploads only them. An
+ * empty list uploads nothing: WebGL2 reads an update range of length 0 as
+ * "to the end", so three would send the whole list.
+ */
 function upload(
   mesh: THREE.Mesh,
   trees: THREE.InstancedBufferAttribute,
   count: number,
 ): void {
   (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
+  if (count === 0) return;
   trees.clearUpdateRanges();
   trees.addUpdateRange(0, count * FOREST_TREE_WORDS);
   trees.needsUpdate = true;
