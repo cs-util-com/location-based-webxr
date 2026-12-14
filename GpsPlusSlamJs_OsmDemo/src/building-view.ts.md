@@ -792,7 +792,10 @@ field ask that raised the default was literally about zooming further out.
   `woods-readout.ts` `forestSetting`, which caps the rings at `forestNearM`);
   `forestNearM` (the `forestnear` knob, default `FOREST_NEAR_M`) and
   `forestDensityPerHa` (the `forestdensity` knob, absent: the library's
-  default) are the forests' near ring and density; `perfReadout` (absent: hidden) mounts the frame
+  default) are the forests' near ring and density; `forestCrowns` (the
+  `trees` knob, absent: `"plain"`, today's crowns) and `forestDetailM` (the
+  `treedetail` knob, default `FOREST_DETAIL_M`) pick the crown set and the
+  detail set's close radius; `perfReadout` (absent: hidden) mounts the frame
   readout, a `data-testid="perf-readout"` line over the pane's top-left
   corner, removed by `dispose()`. It and the `?stats` panel start just below
   the command bar (`--hud-bar-h`), because the bar covers the pane's top strip. `main.ts` reads both from the link
@@ -833,7 +836,7 @@ field ask that raised the default was literally about zooming further out.
   under the readout. A click builds the report from the recorder, the
   governor's state and the rung's setting, whether the governor may thin (`woodsAuto`, the knobs'
   `auto`), the readout line, the last draw cost, the forest trees drawn
-  (`inventedTrees`), the device (canvas, WebGL context), the sixteen query
+  (`inventedTrees`), the device (canvas, WebGL context), the eighteen query
   knobs, the `ground` section (`perf-log.ts` `groundPerfSection`: the
   displacement and appearance, the paint uniforms' values, whether the AO
   pass runs (`ao.enabled`, as `data-ao`), the pixel ratio with the cap and
@@ -921,7 +924,8 @@ counted-frame ms), `p95` (last 10 s), `forests rung N (mode)` with the rung's
 setting (near radius, stand-in density, share), the invented trees drawn,
 draws and triangles. Repeat with `&woodsauto=off` for the full forests,
 with `&forestdensity=` and `&forestnear=` to try another density or near
-ring, and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
+ring, with `&trees=detail` (and `&treedetail=` for its radius) for the
+detail crowns, and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
 3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes
 (it says how many older ones were dropped, and whether it is still whole

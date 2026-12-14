@@ -60,7 +60,12 @@ import {
   type Heightfield,
   type LatLng,
 } from "osm-h3";
-import { FOREST_NEAR_M, WOODS_GOVERNOR } from "osm-h3/three";
+import {
+  FOREST_DETAIL_M,
+  FOREST_NEAR_M,
+  WOODS_GOVERNOR,
+  type ForestCrownSet,
+} from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
@@ -422,6 +427,10 @@ export interface BuildingViewOptions {
   readonly forestNearM?: number;
   /** Trees a hectare (`forestdensity`), for the perf log; absent the default. */
   readonly forestDensityPerHa?: number | undefined;
+  /** The crown set (`trees`); absent means today's crowns. */
+  readonly forestCrowns?: ForestCrownSet;
+  /** The detail set's close radius (`treedetail`); absent the default. */
+  readonly forestDetailM?: number;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -750,6 +759,9 @@ export class BuildingView {
   /** The full forests' near ring and the density in force. */
   private readonly forestNearM: number;
   private readonly forestDensityPerHa: number;
+  /** The crown set and its detail radius in force. */
+  private readonly forestCrowns: ForestCrownSet;
+  private readonly forestDetailM: number;
   /** The `?perf=1` line, mounted only when asked for. */
   private readonly perfReadout: HTMLElement | undefined;
   /**
@@ -784,6 +796,8 @@ export class BuildingView {
     this.forestDensityPerHa =
       options.forestDensityPerHa ??
       DEFAULT_FOREST_TILE_OPTIONS.woodDensityPerHa;
+    this.forestCrowns = options.forestCrowns ?? "plain";
+    this.forestDetailM = options.forestDetailM ?? FOREST_DETAIL_M;
     this.woods = createWoodsMeter(this.woodsAuto, recorder, this.forestNearM);
     this.perfLog =
       recorder === undefined
@@ -2372,6 +2386,8 @@ export class BuildingView {
       farM,
       setting: this.woods.setting(),
       densityPerHa: this.forestDensityPerHa,
+      crowns: this.forestCrowns,
+      detailM: this.forestDetailM,
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();

@@ -24,6 +24,7 @@ import * as THREE from "three";
 import type { EnuFrame, ForestTile } from "osm-h3";
 import {
   createForestRenderer,
+  type ForestCrownSet,
   type ForestRenderer,
   type ForestRung,
 } from "osm-h3/three";
@@ -55,6 +56,10 @@ export interface ViewForestsOptions {
   readonly setting: ForestRung;
   /** Trees a hectare in force (the `forestdensity` knob or the default). */
   readonly densityPerHa: number;
+  /** The crown set (the `trees` knob). */
+  readonly crowns: ForestCrownSet;
+  /** The detail set's close radius, metres (the `treedetail` knob). */
+  readonly detailM: number;
 }
 
 /** How long a tree count stands while only the eye moves. */
@@ -74,15 +79,21 @@ export class ViewForests {
   private readonly eye = new THREE.Vector3();
   private readonly nearM: number;
   private readonly densityPerHa: number;
+  private readonly crowns: ForestCrownSet;
+  private readonly detailM: number;
 
   constructor(options: ViewForestsOptions) {
     this.nearM = options.nearM;
     this.densityPerHa = options.densityPerHa;
+    this.crowns = options.crowns;
+    this.detailM = options.detailM;
     this.renderer = createForestRenderer({
       parent: options.parent,
       frame: options.frame,
       nearM: options.nearM,
       farM: options.farM,
+      crowns: options.crowns,
+      detailM: options.detailM,
     });
     this.renderer.setRung(options.setting);
     // The city shadows set each mesh's flags by this tag: the forests
@@ -167,7 +178,12 @@ export class ViewForests {
       setting,
       renderer: this.visible ? this.renderer.stats(camera) : undefined,
       layer: this.layer?.stats(),
-      knobs: { densityPerHa: this.densityPerHa, nearM: this.nearM },
+      knobs: {
+        densityPerHa: this.densityPerHa,
+        nearM: this.nearM,
+        crowns: this.crowns,
+        detailM: this.detailM,
+      },
       memory,
     });
   }

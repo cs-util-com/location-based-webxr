@@ -12,7 +12,11 @@
 
 import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
 import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile";
-import type { ForestRendererStats, ForestRung } from "osm-h3/three";
+import type {
+  ForestCrownSet,
+  ForestRendererStats,
+  ForestRung,
+} from "osm-h3/three";
 
 import type { ForestLayerState, ForestLayerStats } from "./forest-layer.js";
 
@@ -33,8 +37,16 @@ export interface ForestsPerfInput {
   readonly renderer: ForestRendererStats | undefined;
   /** Undefined before the layer exists. */
   readonly layer: ForestLayerStats | undefined;
-  /** The boot knobs in force: trees a hectare and the near ring. */
-  readonly knobs: { readonly densityPerHa: number; readonly nearM: number };
+  /**
+   * The boot knobs in force: trees a hectare, the near ring, the crown set
+   * and its detail radius.
+   */
+  readonly knobs: {
+    readonly densityPerHa: number;
+    readonly nearM: number;
+    readonly crowns: ForestCrownSet;
+    readonly detailM: number;
+  };
   readonly memory: HeapMemory | undefined;
 }
 
@@ -83,11 +95,15 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
   const p95 = percentileOfSorted(times, 0.95);
   const farTiles =
     renderer === undefined ? undefined : renderer.tiles - renderer.nearTiles;
+  const crowns =
+    input.knobs.crowns === "detail"
+      ? `crowns detail ${input.knobs.detailM} m`
+      : `crowns ${input.knobs.crowns}`;
   const lines = [
-    `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m`,
+    `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m · ${crowns}`,
     renderer === undefined
       ? "tiles - · trees -"
-      : `tiles ${renderer.nearTiles} near, ${farTiles} far · trees ${count(renderer.nearTreesDrawn)} near, ${count(renderer.standInsDrawn)} stand-ins · ${renderer.draws} draws · GPU ${mb(renderer.gpuBytes)} MB`,
+      : `tiles ${renderer.nearTiles} near, ${farTiles} far · trees ${count(renderer.nearTreesDrawn)} near, ${count(renderer.standInsDrawn)} stand-ins · near vertices ${count(renderer.nearVertices)}, ${count(renderer.nearCloseTrees)} in close crowns · ${renderer.draws} draws · GPU ${mb(renderer.gpuBytes)} MB`,
     `generation ${times.length} tiles, p50 ${ms(p50)} ms, p95 ${ms(p95)} ms · first near tiles at ${ms(layer?.firstNearMs)} ms · worker cache ${layer === undefined ? "-" : mb(layer.cacheBytes)} MB · ${layer?.requests ?? 0} requests, ${layer?.pending ?? 0} pending`,
     memory === undefined
       ? "JS heap -"
@@ -102,12 +118,16 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
       setting: input.setting,
       densityPerHa: input.knobs.densityPerHa,
       nearM: input.knobs.nearM,
+      crowns: input.knobs.crowns,
+      detailM: input.knobs.detailM,
       nearTiles: renderer?.nearTiles ?? null,
       farTiles: farTiles ?? null,
       nearTreesDrawn: renderer?.nearTreesDrawn ?? null,
       standInsDrawn: renderer?.standInsDrawn ?? null,
       draws: renderer?.draws ?? null,
       gpuBytes: renderer?.gpuBytes ?? null,
+      nearVertices: renderer?.nearVertices ?? null,
+      nearCloseTrees: renderer?.nearCloseTrees ?? null,
       requests: layer?.requests ?? null,
       pending: layer?.pending ?? null,
       generationMs: { count: times.length, p50: tenth(p50), p95: tenth(p95) },

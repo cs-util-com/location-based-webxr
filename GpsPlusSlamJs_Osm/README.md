@@ -233,6 +233,14 @@ forest.setEye(parentLocalEye);
   once at the next `setEye`, `stats`, `rings` or `setFrame`.
 - Every object the renderer adds carries `userData.cosmetic`, so a pick or a
   collision pass can skip it.
+- `crowns: "detail"` swaps the near ring's crowns for two finer sets:
+  close-up crowns within `detailM` of the eye (default `FOREST_DETAIL_M`,
+  120 m, with a dithered 0.8 to 1.2 hand-off) and mid crowns beyond. The
+  default, `crowns: "plain"`, draws today's crowns at today's cost.
+
+  ```ts
+  createForestRenderer({ parent: scene, frame, crowns: "detail" });
+  ```
 
 ## Installation
 

@@ -54,6 +54,7 @@ export {
 } from "./look-colours.js";
 export type { ForestLook } from "./forest-geometry.js";
 export type {
+  ForestCrownSet,
   ForestRenderer,
   ForestRendererOptions,
   ForestRendererStats,
@@ -61,6 +62,7 @@ export type {
 } from "./forest-renderer.js";
 export {
   createForestRenderer,
+  FOREST_DETAIL_M,
   FOREST_FAR_M,
   FOREST_NEAR_M,
 } from "./forest-renderer.js";
