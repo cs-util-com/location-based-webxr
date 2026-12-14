@@ -10,13 +10,13 @@
  * south, and nothing else in the app would notice. The boot pose (140, 110,
  * 140) is the anchor every other expectation is checked against. The orbit
  * must end exactly where it began, so a sample's last frame shows the view
- * the link named.
+ * the link named. The properties over every accepted value are in
+ * `camera-angles.property.test.ts`.
  *
  * @see camera-angles.ts.md
  */
 
 import { describe, expect, it } from "vitest";
-import fc from "fast-check";
 
 import {
   cameraAnglesOf,
@@ -59,26 +59,6 @@ describe("cameraAnglesOf", () => {
     // Straight south of its target, it looks north: 0, never 360.
     expect(cameraAnglesOf({ x: -0, y: 10, z: 10 }).yawDeg).toBe(0);
   });
-
-  it("round-trips any heading, tilt and distance the links accept", () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: 0, max: 359.999, noNaN: true }),
-        fc.double({ min: 5, max: 89, noNaN: true }),
-        fc.double({ min: 1, max: 4800, noNaN: true }),
-        (yawDeg, pitchDeg, distanceM) => {
-          const back = cameraAnglesOf(
-            cameraOffsetFor(yawDeg, pitchDeg, distanceM),
-          );
-          // Compared as directions, so 359.9999 and 0 count as equal.
-          const dYaw = ((back.yawDeg - yawDeg + 540) % 360) - 180;
-          expect(Math.abs(dYaw)).toBeLessThan(1e-6);
-          expect(back.pitchDeg).toBeCloseTo(pitchDeg, 6);
-          expect(back.distanceM).toBeCloseTo(distanceM, 6);
-        },
-      ),
-    );
-  });
 });
 
 describe("orbitYawDeg", () => {
@@ -95,21 +75,5 @@ describe("orbitYawDeg", () => {
     expect(orbitYawDeg(30_000, 30_000)).toBe(0);
     expect(orbitYawDeg(45_000, 30_000)).toBe(0);
     expect(orbitYawDeg(-5, 30_000)).toBe(0);
-  });
-
-  it("stays in [0, 360) for any time and any accepted duration", () => {
-    fc.assert(
-      fc.property(
-        fc.double({ min: -1e6, max: 1e7, noNaN: true }),
-        fc.double({ min: 5_000, max: 600_000, noNaN: true }),
-        (elapsedMs, durationMs) => {
-          const yaw = orbitYawDeg(elapsedMs, durationMs);
-          expect(yaw).toBeGreaterThanOrEqual(0);
-          expect(yaw).toBeLessThan(360);
-          // From the end on it is back at the start.
-          expect(elapsedMs < durationMs || yaw === 0).toBe(true);
-        },
-      ),
-    );
   });
 });

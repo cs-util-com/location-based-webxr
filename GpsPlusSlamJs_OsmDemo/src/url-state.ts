@@ -58,8 +58,9 @@
  * from a link. `date` and `time` pin the sun
  * (see {@link sunPinnedHref}). `cyaw` and `cpitch` pin the camera's
  * heading and tilt (see {@link parseCameraAngles}), and `orbit=<seconds>`
- * turns the camera once round its target, hands off, so a phone sample
- * draws timed frames without a touch (see {@link orbitSecondsAtBoot}).
+ * turns the camera round its target at a turn a minute for that many
+ * seconds, hands off, so a phone sample draws timed frames without a touch
+ * (see {@link orbitSecondsAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
