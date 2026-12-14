@@ -1,138 +1,20 @@
 // Tests for the forest tree shape prototype: the crown builders in
 // public/prototypes/forest-tree-shapes/tree-shapes.js and the variant catalog
 // in variants.js. The comparison page imports both without a build, so the
-// test loads them the same way, by URL.
-import fc from "fast-check";
+// support module loads them the same way, by URL.
 import { describe, expect, it } from "vitest";
-import type { BufferGeometry } from "three";
 
-type Builder = (options?: { seed?: number }) => BufferGeometry;
-interface ShapeEntry {
-  leaf: "needle" | "broad";
-  triangles: number;
-  width: [number, number];
-  build: Builder;
-}
-interface Ring {
-  shape: string;
-  untilM: number;
-}
-interface Variant {
-  id: string;
-  name: string;
-  note: string;
-  needle: Ring[];
-  broad: Ring[];
-}
-interface LeafCost {
-  closeTriangles: number;
-  perHa: number;
-  nearRing: number;
-  vertexWorkPerTree: number;
-}
-
-const folder = "../public/prototypes/forest-tree-shapes/";
-const shapes = (await import(
-  /* @vite-ignore */ new URL(`${folder}tree-shapes.js`, import.meta.url).href
-)) as unknown as {
-  TREE_SHAPES: Record<string, ShapeEntry>;
-  revolvedCrown: (sides: number, rings: [number, number][]) => BufferGeometry;
-};
-const catalog = (await import(
-  /* @vite-ignore */ new URL(`${folder}variants.js`, import.meta.url).href
-)) as unknown as {
-  NEAR_M: number;
-  DETAIL_M: number;
-  DEFAULT_DENSITY_PER_HA: number;
-  VARIANTS: Variant[];
-  variantCost: (
-    v: Variant,
-    density?: number,
-  ) => { needle: LeafCost; broad: LeafCost };
-  leafCost: (rings: Ring[], density: number) => LeafCost;
-};
-
-const positionsOf = (g: BufferGeometry): number[] =>
-  Array.from(g.getAttribute("position").array as ArrayLike<number>);
-
-function triangleAreas(p: number[]): number[] {
-  const areas: number[] = [];
-  for (let i = 0; i < p.length; i += 9) {
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.slice(i, i + 9) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    const ux = bx - ax,
-      uy = by - ay,
-      uz = bz - az;
-    const vx = cx - ax,
-      vy = cy - ay,
-      vz = cz - az;
-    const nx = uy * vz - uz * vy,
-      ny = uz * vx - ux * vz,
-      nz = ux * vy - uy * vx;
-    areas.push(0.5 * Math.hypot(nx, ny, nz));
-  }
-  return areas;
-}
-
-/** Counts, per undirected edge, how many triangles use it. */
-function edgeUse(p: number[]): Map<string, number> {
-  const key = (i: number) =>
-    `${p[i]!.toFixed(5)},${p[i + 1]!.toFixed(5)},${p[i + 2]!.toFixed(5)}`;
-  const use = new Map<string, number>();
-  for (let t = 0; t < p.length; t += 9) {
-    const corners = [key(t), key(t + 3), key(t + 6)];
-    for (let e = 0; e < 3; e++) {
-      const a = corners[e]!;
-      const b = corners[(e + 1) % 3]!;
-      const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
-      use.set(edge, (use.get(edge) ?? 0) + 1);
-    }
-  }
-  return use;
-}
-
-/** Signed volume by the divergence theorem: above 0 when wound outward. */
-function signedVolume(p: number[]): number {
-  let v = 0;
-  for (let i = 0; i < p.length; i += 9) {
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.slice(i, i + 9) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    v +=
-      (ax * (by * cz - bz * cy) -
-        ay * (bx * cz - bz * cx) +
-        az * (bx * cy - by * cx)) /
-      6;
-  }
-  return v;
-}
-
-const entries = Object.entries(shapes.TREE_SHAPES);
-const seeded = new Set([
-  "tieredFir",
-  "leaningFir",
-  "detailFir",
-  "clusterCrown",
-  "facetedCrown",
-  "detailCrown",
-]);
+import {
+  catalog,
+  crownBounds,
+  edgeUse,
+  entries,
+  positionsOf,
+  seeded,
+  shapes,
+  signedVolume,
+  triangleAreas,
+} from "./forest-tree-shapes.test-support.js";
 
 describe("tree shape builders", () => {
   it.each(entries)(
@@ -161,14 +43,7 @@ describe("tree shape builders", () => {
       // the tile data says, or floating above their trunks.
       for (const seed of [1, 7, 99]) {
         const p = positionsOf(entry.build({ seed }));
-        let minY = Infinity,
-          maxY = -Infinity,
-          maxR = 0;
-        for (let i = 0; i < p.length; i += 3) {
-          minY = Math.min(minY, p[i + 1]!);
-          maxY = Math.max(maxY, p[i + 1]!);
-          maxR = Math.max(maxR, Math.hypot(p[i]!, p[i + 2]!));
-        }
+        const { minY, maxY, maxR } = crownBounds(p);
         expect(minY).toBeCloseTo(0, 5);
         expect(maxY).toBeCloseTo(1, 5);
         expect(2 * maxR).toBeLessThanOrEqual(entry.width[1] + 1e-6);
@@ -204,36 +79,6 @@ describe("tree shape builders", () => {
     for (const count of edgeUse(p).values()) expect(count).toBe(2);
     expect(signedVolume(p)).toBeGreaterThan(0);
   });
-
-  it.each(entries.filter(([name]) => seeded.has(name)))(
-    "%s stays in its box and closed for any seed",
-    (_name, entry) => {
-      // WHY: some jittered crowns are not refitted to the unit box, so they
-      // meet the 0.5 radius limit only through their margins; a seed the
-      // three fixed ones miss must not push a crown past it or open a seam.
-      fc.assert(
-        fc.property(fc.integer({ min: 0, max: 2 ** 31 - 1 }), (seed) => {
-          const p = positionsOf(entry.build({ seed }));
-          let minY = Infinity,
-            maxY = -Infinity,
-            maxR = 0;
-          for (let i = 0; i < p.length; i += 3) {
-            minY = Math.min(minY, p[i + 1]!);
-            maxY = Math.max(maxY, p[i + 1]!);
-            maxR = Math.max(maxR, Math.hypot(p[i]!, p[i + 2]!));
-          }
-          expect(minY).toBeCloseTo(0, 5);
-          expect(maxY).toBeCloseTo(1, 5);
-          expect(2 * maxR).toBeLessThanOrEqual(entry.width[1] + 1e-6);
-          expect(2 * maxR).toBeGreaterThanOrEqual(entry.width[0]);
-          expect(Math.min(...triangleAreas(p))).toBeGreaterThan(1e-5);
-          for (const count of edgeUse(p).values()) expect(count).toBe(2);
-          expect(signedVolume(p)).toBeGreaterThan(0);
-        }),
-        { numRuns: 200 },
-      );
-    },
-  );
 
   it.each(entries)(
     "%s carries flat normals and the height shade",

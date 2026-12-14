@@ -50,7 +50,11 @@ const cost = TREE_SHAPES.tieredFir.triangles; // 42
 
 ## Tests
 
-`GpsPlusSlamJs_TourViewer/src/forest-tree-shapes.test.ts`: per shape the
-triangle count, no degenerate triangle, the unit box and width range over
-three seeds, determinism for a seed, closed and outward winding, flat normals
-and the shade range; and that `referenceFir` is the library's needle crown.
+- `GpsPlusSlamJs_TourViewer/src/forest-tree-shapes.test.ts`: per shape the
+  triangle count, no degenerate triangle, the unit box and width range over
+  three seeds, determinism for a seed, closed and outward winding, flat
+  normals and the shade range; and that `referenceFir` is the library's
+  needle crown.
+- `GpsPlusSlamJs_TourViewer/src/forest-tree-shapes.property.test.ts`: for
+  every seeded shape over 200 random seeds, the unit box, the width range, no
+  degenerate triangle, every edge used twice and a positive signed volume.
