@@ -23,7 +23,7 @@ const CLIP_SLACK = 1.05;
  * The user is then at most 79 m from the box's centre, which `CLIP_SLACK`
  * covers (120 m at the demo's extent).
  */
-export const POSITION_BUCKET_DEG = 0.001;
+const POSITION_BUCKET_DEG = 0.001;
 
 /** The centre of the bucket `position` lies in. */
 export function buildCentre(position: LatLng): LatLng {

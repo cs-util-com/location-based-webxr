@@ -7,9 +7,8 @@ walk before it moves.
 
 ## Public API
 
-- `POSITION_BUCKET_DEG` (0.001): the step of the box's centre, 111 m of
-  latitude.
 - `buildCentre(position)`: the centre of the bucket the position lies in.
+  A bucket is 0.001 degrees, 111 m of latitude.
 - `clipBoxAround(centre, halfWidthM)`: a box of that half width plus 5 %.
 
 ## Invariants & assumptions
