@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The page side of the experimental neighbour ring (`ring=1`): when to redraw
+The page side of the neighbour ring (`ring=off` leaves it out): when to redraw
 for a ring cell that arrived, what the scene pane says about the ring, and
 which forest tiles still wait on a cell inside the seven.
 

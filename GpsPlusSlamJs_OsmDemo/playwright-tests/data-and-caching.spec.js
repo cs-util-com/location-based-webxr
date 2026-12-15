@@ -274,8 +274,12 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     // a ring the first step has just established. The reload is the cache's
     // own test too: a fresh context, so the first load really went to a
     // source, and the reload must go to none.
+    // `ring=off` because the subject is the prefetch ALONE: a warmed tile that
+    // is stored and not drawn. With the ring each warmed tile also refreshes
+    // the page; that the ring adds no request is the neighbour ring's own
+    // test below.
     const counts = await stubNetwork(page, { ruleSheetCsv: CSV });
-    await page.goto(AT_FIXTURE);
+    await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
     // First load: the live sheet, and the status line names the tier it used.
@@ -339,18 +343,7 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     // quiescence check declared victory mid-prefetch and the flake it was
     // written to remove came back and failed a gate. Same rule and same count as
     // `stashStableFrame` in `fixtures.js`, which settled this for frames first.
-    let previousCount = -1;
-    let stable = 0;
-    await expect
-      .poll(
-        () => {
-          stable = counts.overpassQuery === previousCount ? stable + 1 : 0;
-          previousCount = counts.overpassQuery;
-          return stable;
-        },
-        { timeout: 30000, intervals: [500] },
-      )
-      .toBeGreaterThanOrEqual(3);
+    await prefetchQuiet(counts);
 
     const queriesAfterFirst = counts.overpassQuery;
     expect(queriesAfterFirst).toBeGreaterThan(0);
@@ -387,7 +380,7 @@ test.describe("the background ring prefetch and the rule table cache", () => {
 
       // Move far enough to need a different fetch tile — the fixture answers every
       // tile, so what is being asserted is the COUNT, not the content.
-      await page.goto(`/?lat=${50.9231 + 0.02}&lng=${6.9445 + 0.02}`);
+      await page.goto(`/?lat=${50.9231 + 0.02}&lng=${6.9445 + 0.02}&ring=off`);
       await waitForRefresh(page);
 
       // Some of the new ring will be fetched; what must NOT happen is a refetch of
@@ -398,13 +391,13 @@ test.describe("the background ring prefetch and the rule table cache", () => {
   });
 });
 
-test.describe("the neighbour ring (ring=1)", () => {
-  test("draws the six neighbour cells from the warmed tiles, fetches none twice, and answers the forests over them", async ({
+test.describe("the neighbour ring", () => {
+  test("a plain link draws the six neighbour cells from the warmed tiles, fetches none twice, and answers the forests over them", async ({
     page,
   }) => {
-    // WHY THIS TEST MATTERS. The `ring=1` key draws the six cells around the
-    // loaded one after it, from the tiles the background prefetch pulls
-    // anyway. The pane's `data-ring` is the ring's settled state: `ready`
+    // WHY THIS TEST MATTERS. A link without a `ring` key draws the six cells
+    // around the loaded one after it, from the tiles the background prefetch
+    // pulls anyway. The pane's `data-ring` is the ring's settled state: `ready`
     // once every wanted cell is drawn or failed. The request bound is the
     // prefetch test's own: the ring must not add a fetch, so seven tiles
     // still cost at most eight requests. The forests are on so the forest
@@ -421,7 +414,7 @@ test.describe("the neighbour ring (ring=1)", () => {
     // is not compared with an earlier one: the ring is often drawn by the
     // first refresh the test sees.)
     const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
-    await page.goto(`${AT_FIXTURE}&ring=1&forests=on`);
+    await page.goto(`${AT_FIXTURE}&forests=on`);
     await waitForRefresh(page);
     const scene = page.locator("#scene");
     await expect(scene).toHaveAttribute("data-ring", "ready", {
@@ -444,7 +437,47 @@ test.describe("the neighbour ring (ring=1)", () => {
     await expect(scene).toHaveAttribute("data-ring-forests-waiting", "0");
     expect(counts.overpassQuery).toBeLessThanOrEqual(8);
   });
+
+  test("ring=off draws the loaded cell alone, and the neighbours stay a warmed cache", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. `ring=off` is the switch for comparisons: the
+    // page must draw what one cell holds and nothing of the six around it,
+    // while the prefetch still warms them. The volumes are read after the
+    // prefetch went quiet, when a drawn neighbour would have shown.
+    const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
+    await page.goto(`${AT_FIXTURE}&ring=off`);
+    await waitForRefresh(page);
+    await expect.poll(() => counts.overpassQuery, REPAINT).toBeGreaterThan(2);
+    await prefetchQuiet(counts);
+    await waitForRefresh(page);
+    expect(await volumesIn(page.locator("#status"))).toBe(PARK_VOLUMES);
+    const scene = page.locator("#scene");
+    expect(await scene.getAttribute("data-ring")).toBeNull();
+    expect(await scene.getAttribute("data-ring-cells")).toBeNull();
+  });
 });
+
+/**
+ * Waits until the background prefetch sends no more queries: four equal
+ * samples half a second apart, since two are equal whenever it merely pauses.
+ *
+ * @param {{ overpassQuery: number }} counts
+ */
+async function prefetchQuiet(counts) {
+  let previousCount = -1;
+  let stable = 0;
+  await expect
+    .poll(
+      () => {
+        stable = counts.overpassQuery === previousCount ? stable + 1 : 0;
+        previousCount = counts.overpassQuery;
+        return stable;
+      },
+      { timeout: 30000, intervals: [500] },
+    )
+    .toBeGreaterThanOrEqual(3);
+}
 
 /** Buildings the park fixture's one answer draws. */
 const PARK_VOLUMES = 21;

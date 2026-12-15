@@ -1,6 +1,6 @@
 /**
- * The page side of the neighbour ring (the experimental `ring=1` boot key):
- * when to redraw for a ring cell that arrived, and what the scene pane says
+ * The page side of the neighbour ring (`ring=off` leaves it out): when to
+ * redraw for a ring cell that arrived, and what the scene pane says
  * about the ring.
  *
  * A RING CELL NEVER INTERRUPTS A REFRESH. The worker posts `ringChanged` when
@@ -66,7 +66,7 @@ export function createRingFollowUp(options: {
 export function busyWithRingFollowUp(
   /** Shows the page busy or idle. */
   show: (busy: boolean) => void,
-  /** The follow-up, once it exists (`ring=1` only). */
+  /** The follow-up, once it exists (none with `ring=off`). */
   followUp: () => RingFollowUp | undefined,
 ): (busy: boolean) => void {
   return (busy) => {

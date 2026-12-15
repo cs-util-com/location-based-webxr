@@ -54,8 +54,8 @@ export interface MeshInputs {
    */
   readonly choices: Readonly<Record<string, string | boolean>>;
   /**
-   * The neighbour ring's data version (`ring-cells.ts`), only with the
-   * `ring=1` boot key. Absent leaves the key exactly as it was without it.
+   * The neighbour ring's data version (`ring-cells.ts`); absent
+   * with `ring=off`, and then the key names no ring.
    */
   readonly ringVersion?: number;
 }

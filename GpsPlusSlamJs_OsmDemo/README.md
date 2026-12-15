@@ -118,10 +118,11 @@ Read-only link keys, read once at boot and never written back:
   and 2 on a desktop. With `perf=1` the exported log names the ground,
   these knobs, `ao`, `scheme` and `forests`, whether the ambient occlusion
   pass ran (`ao on` or `ao off`), and the cap with its source (`pr`,
-  `coarse-pointer` or `default`). With `perf=1` alone, the log's `load`
-  section also gives the time to the centre's first draw with its draws and
-  triangles, and the page's and the worker's memory (the worker reports it
-  with each update).
+  `coarse-pointer` or `default`). Its `load` section gives the time to the
+  centre's first draw and to the settled ring's, each with its draws and
+  triangles, the ring's cells, and the page's and the worker's memory (the
+  worker reports it with each update); with `ring=off` it has no ring
+  figures.
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
   and distance; each works alone, and a value out of range is ignored.
@@ -141,12 +142,13 @@ Read-only link keys, read once at boot and never written back:
   With `ground=cpu-painted` it fires but switches nothing (the log's
   `ground.changes` stays empty), and a `groundswitch` at or past the
   `orbit` length never fires.
-- `ring=1` (experimental, only the exact value) also draws the six res-7
-  cells around the one the target lies in, nearest first, one at a time
-  after the centre has drawn: buildings, roads, ground and paint and the
-  forests over them, inside the same 4.8 km ground square (the ring fills
-  what the centre cell alone leaves empty; it does not widen the ground or
-  the far plane). The centre never waits for it, and it reuses the tiles
+- `ring=off` draws only the res-7 cell the target lies in, for comparisons.
+  Only the exact value `off` does; without the key, with `ring=1` and with
+  any other value the page also draws the six cells around it (the
+  neighbour ring), nearest first, one at a time after the centre has drawn:
+  buildings, roads, ground and paint and the forests over them, inside the
+  same 4.8 km ground square (the ring fills what the centre cell alone
+  leaves empty; it does not widen the ground or the far plane). The centre never waits for it, and it reuses the tiles
   the background prefetch fetches anyway, so it costs no extra download. A
   move re-centres it and lets go of the cells that left it.
   - Its cost: one more refresh per arriving cell (the status dot, not the

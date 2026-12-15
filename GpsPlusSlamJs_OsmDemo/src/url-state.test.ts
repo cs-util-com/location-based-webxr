@@ -616,18 +616,20 @@ describe("the forests boot override (read-only, forests=off)", () => {
   });
 });
 
-// Why this test matters: the neighbour ring is an experiment, so without
-// exactly `ring=1` the page must boot as it always has; and the key is
-// read-only, so a walk or a camera move never drops it from the link the
-// measurement is shared with.
-describe("the neighbour ring key (read-only, ring=1)", () => {
-  it("is on only for ring=1", () => {
-    expect(ringAtBoot("")).toBe(false);
-    expect(ringAtBoot("?ring=0")).toBe(false);
-    expect(ringAtBoot("?ring=on")).toBe(false);
-    expect(ringAtBoot("?ring=")).toBe(false);
-    expect(ringAtBoot("?ring=1")).toBe(true);
-    expect(ringAtBoot("?lat=1&ring=1&lng=2")).toBe(true);
+// Why this test matters: the neighbour ring is part of the city a plain link
+// draws, and `ring=off` is the one switch that leaves it out, for comparisons.
+// A link with any other value was shared to show the ring (`ring=1`) or is
+// mistyped; both must draw the city as a plain link does. The key is
+// read-only, so a walk or a camera move never drops it from a shared link.
+describe("the neighbour ring key (read-only, ring=off)", () => {
+  it("is on without the key, and only the exact value off turns it off", () => {
+    expect(ringAtBoot("")).toBe(true);
+    expect(ringAtBoot("?lat=1&lng=2")).toBe(true);
+    expect(ringAtBoot("?ring=off")).toBe(false);
+    expect(ringAtBoot("?lat=1&ring=off&lng=2")).toBe(false);
+    for (const other of ["1", "", "0", "on", "OFF", "false", "no"]) {
+      expect(ringAtBoot(`?ring=${other}`)).toBe(true);
+    }
   });
 
   it("survives every writer untouched", () => {
@@ -638,7 +640,7 @@ describe("the neighbour ring key (read-only, ring=1)", () => {
         (lat, lng) => {
           const written = schemeQuery(
             lightQuery(
-              cameraQuery(placeQuery("?ring=1", { position: { lat, lng } }), {
+              cameraQuery(placeQuery("?ring=off", { position: { lat, lng } }), {
                 target: { lat, lng },
                 distanceM: 300,
               }),
@@ -646,7 +648,7 @@ describe("the neighbour ring key (read-only, ring=1)", () => {
             ),
             null,
           );
-          expect(ringAtBoot(written)).toBe(true);
+          expect(ringAtBoot(written)).toBe(false);
         },
       ),
     );

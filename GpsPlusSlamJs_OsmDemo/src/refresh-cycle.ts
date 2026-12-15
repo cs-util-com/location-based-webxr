@@ -259,7 +259,7 @@ export interface RefreshCycleOptions extends StoreAccess {
   readonly reportMemory?: () => boolean;
   /**
    * The load's extras from a published pass: the neighbour ring's state
-   * (`ring=1` only) and the worker's memory (`reportMemory` only). Called
+   * (none with `ring=off`) and the worker's memory (`reportMemory` only). Called
    * AFTER the mesh and the snapshot are published, so the ring state it
    * carries describes what is drawn; not called when the reply has neither.
    */

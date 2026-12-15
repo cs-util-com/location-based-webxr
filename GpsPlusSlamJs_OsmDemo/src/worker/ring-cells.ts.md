@@ -2,11 +2,10 @@
 
 ## Purpose
 
-The neighbour ring of the experimental `ring=1` boot key: the six res-7 fetch
-cells around the cell the target lies in (the prefetch's `fetchWorkingSet`
-minus the centre),
-held for drawing beside the pipeline's index. Without the key the worker
-builds none and nothing here runs.
+The neighbour ring: the six res-7 fetch cells around the cell the target lies
+in (the prefetch's `fetchWorkingSet` minus the centre), held for drawing
+beside the pipeline's index. On by default; with `ring=off` the worker builds
+none and only the index's data is drawn.
 
 ## Public API
 
@@ -42,7 +41,7 @@ builds none and nothing here runs.
   page's next update queues it again. `changed` runs whenever the ring
   changed.
 - `ringAwareWorld(index, ring)`: what the mesh build and the forest provider
-  read. Without a ring it is the index alone, exactly as before the key.
+  read. Without a ring it is the index alone.
   With one, `features()` adds the ring's features the index does not hold
   (a shared feature is the index's), `generationOf` is 1 for an index tile
   and the ring's generation for a ring tile, and `featuresVersion` is the
@@ -72,7 +71,7 @@ builds none and nothing here runs.
   adds drawn geometry and forest features only.
 - **Never a second fetch.** The ring is filled by the prefetch queue, which
   pulls the same six cells through the caching source after the centre's
-  visible work. With the key on, `demo-worker.ts` hands each prefetched tile
+  visible work. `demo-worker.ts` hands each prefetched tile
   to `accept` (or a failure to `fail`) instead of only warming the cache, and
   the prefetch list is `follow`'s answer, so a held or failed cell is not
   asked again.
@@ -111,5 +110,5 @@ buildMesh(world.features() /* ... */);
   features (ring added to the index, the index winning a shared feature;
   without a ring the index alone, versioned by its tile count); and a forest
   tile over a ring cell answering from the ring's data instead of waiting.
-- `playwright-tests/data-and-caching.spec.js` ("the neighbour ring (ring=1)"):
-  the browser run of the whole key.
+- `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): the
+  browser run of the default page and of `ring=off`.

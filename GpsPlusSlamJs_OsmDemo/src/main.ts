@@ -367,7 +367,7 @@ async function main(): Promise<void> {
    * of `.is-loading`, which survives the text being replaced.
    */
   const statusOpener = el("info-open");
-  // THE NEIGHBOUR RING (`ring=1` only): a cell that arrived is drawn by one
+  // THE NEIGHBOUR RING (unless the link says `ring=off`): a cell that arrived is drawn by one
   // more refresh, held while a refresh runs (`ring-follow-up.ts`). Set once
   // the refresh exists, further down.
   const ringOn = ringAtBoot(window.location.search);

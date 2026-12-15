@@ -267,8 +267,8 @@ export interface UpdateResult {
    */
   readonly workerTimings: WorkerStageTimings;
   /**
-   * Where the neighbour ring stands as this pass drew it (the `ring=1` boot
-   * key). Absent without the key, so nothing else changes.
+   * Where the neighbour ring stands as this pass drew it; absent with
+   * `ring=off`.
    */
   readonly ring?: RingStatus;
   /** The worker's memory, only when the request asked (`reportMemory`). */
@@ -406,8 +406,9 @@ export interface WorkerCalls {
        */
       readonly forestDensityPerHa?: number;
       /**
-       * Draw the six neighbour fetch cells beside the loaded one (the
-       * experimental `ring=1` boot key); absent counts as off.
+       * Draw the six neighbour fetch cells beside the loaded one: true
+       * unless the link says `ring=off`. The page holds that default; here
+       * absent counts as off.
        */
       readonly ring?: boolean;
     };
@@ -831,8 +832,8 @@ export type WorkerReply =
  * this; local work (reading the cache, scoring, the mesh) is announced as
  * building.
  *
- * `ringChanged`: with the `ring=1` boot key, a neighbour cell's data arrived
- * or failed, so the page refreshes to draw it. Never posted without the key.
+ * `ringChanged`: a neighbour cell's data arrived or failed, so the page
+ * refreshes to draw it. Never posted with `ring=off`.
  */
 export interface WorkerNotice {
   readonly notice: "downloadStarted" | "ringChanged";

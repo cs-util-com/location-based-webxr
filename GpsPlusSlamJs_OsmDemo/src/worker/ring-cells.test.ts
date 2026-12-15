@@ -1,10 +1,9 @@
 /**
- * The neighbour ring behind the `ring=1` boot key.
+ * The neighbour ring.
  *
- * Why these tests matter: the ring is an experiment measured on a phone, and
- * its numbers mean something only if it draws exactly the six cells around
- * the loaded one, nearest first, and lets go of the cells a move leaves
- * behind. A ring that kept every cell it ever held would grow without bound
+ * Why these tests matter: every plain link draws the ring. It must be exactly
+ * the six cells around the loaded one, nearest first, and let go of the cells
+ * a move leaves behind. A ring that kept every cell it ever held would grow without bound
  * on a walk, and the memory the log reports would measure the leak instead of
  * the ring. The forest test pins the reason the ring exists for the woods: a
  * forest tile over a ring cell must answer from the ring's data instead of
@@ -119,7 +118,7 @@ describe("the ring's order", () => {
 
 describe("what the ring asks the prefetch for", () => {
   it("puts the centre first while the index lacks it, as the plain prefetch does", () => {
-    // Why this test matters: with the key on, the ring's list replaces the
+    // Why this test matters: the ring's list replaces the
     // plain prefetch list. That list held the centre too whenever the index
     // lacked it (a failed foreground fetch), so the next tap read it from
     // the cache; the ring's list must not lose that.

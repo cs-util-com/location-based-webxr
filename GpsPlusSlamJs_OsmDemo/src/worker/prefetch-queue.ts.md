@@ -98,9 +98,9 @@ End to end, `playwright-tests/`'s _"the background ring prefetch"_ block counts
 requests — the only way to see a cache — and asserts both that the ring is pulled
 and that a prefetched tile is reused rather than fetched again.
 
-## With the neighbour ring (`ring=1`)
+## With the neighbour ring (the default)
 
-The queue itself is unchanged. With the key, `demo-worker.ts` wraps its
+The queue itself knows no ring. Unless `ring=off`, `demo-worker.ts` wraps its
 `fetchTile` so each fetched tile is also kept by the ring
 (`ring-cells.ts`), and passes `replace` the ring's list (nearest first,
 minus held and failed cells) instead of `neighbourTilesFor`. A move's

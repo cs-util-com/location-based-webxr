@@ -145,9 +145,8 @@ interface WorkerState {
    */
   readonly prefetch: PrefetchQueue;
   /**
-   * The neighbour ring the `ring=1` boot key draws (`ring-cells.ts`), filled
-   * by the prefetch above; undefined without the key, and then nothing the
-   * ring touches changes.
+   * The neighbour ring (`ring-cells.ts`), filled by the prefetch above;
+   * undefined with `ring=off`, and then only the index is drawn.
    */
   readonly ring: RingCells | undefined;
   /**
@@ -566,8 +565,8 @@ function macrotask(): (run: () => void) => void {
 }
 
 /**
- * What the drawing side reads: the index, plus the neighbour ring when the
- * `ring=1` key built one (`ringAwareWorld`); the index alone otherwise.
+ * What the drawing side reads: the index, plus the neighbour ring when there
+ * is one (`ringAwareWorld`); the index alone with `ring=off`.
  */
 function drawnWorld(): ReturnType<typeof ringAwareWorld> | undefined {
   return state === undefined
@@ -667,7 +666,7 @@ function meshUpdateFor(
     loadedTiles: readonly string[];
   },
   pipeline: DemoPipeline,
-  /** The neighbour ring, drawn beside the index (`ring=1` only). */
+  /** The neighbour ring, drawn beside the index; none with `ring=off`. */
   ring: RingCells | undefined,
   frameOrigin: LatLng,
   scheme: LookChoice,
@@ -796,7 +795,8 @@ async function handle<K extends WorkerCallKind>(
         forestDensityPerHa,
         ring: ringKey,
       } = payload as WorkerCalls["init"]["request"];
-      // THE NEIGHBOUR RING, only with the `ring=1` boot key.
+      // THE NEIGHBOUR RING, unless the link says `ring=off`: the page holds
+      // that default and sends an explicit true.
       const ring = ringKey === true ? createRingCells() : undefined;
       // The `forestdensity` sweep: a new provider, before any tile is asked.
       if (forestDensityPerHa !== undefined) {

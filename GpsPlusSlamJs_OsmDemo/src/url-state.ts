@@ -39,7 +39,7 @@
  * boots with the invented roofs switched off, `markings=off` without the
  * zebras and pedestrian areas, `furniture=off` with the street furniture
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
- * off (`forestsAtBoot`), `ring=1` with the experimental neighbour ring
+ * off (`forestsAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
@@ -482,12 +482,13 @@ export function forestsAtBoot(search: string): boolean {
 }
 
 /**
- * Whether the page draws the neighbour ring (`ring=1`): the six fetch cells
- * around the loaded one, drawn after it. An EXPERIMENT, so off unless the
- * query says exactly `1`; a read-only boot key (see the header).
+ * Whether the page draws the neighbour ring: the six fetch cells around the
+ * loaded one, drawn after it. ON, like the forests, unless the query says
+ * exactly `ring=off` (the single cell, for comparisons), so `ring=1` in an
+ * older link still means on; a read-only boot key (see the header).
  */
 export function ringAtBoot(search: string): boolean {
-  return new URLSearchParams(search).get("ring") === "1";
+  return new URLSearchParams(search).get("ring") !== "off";
 }
 
 /**

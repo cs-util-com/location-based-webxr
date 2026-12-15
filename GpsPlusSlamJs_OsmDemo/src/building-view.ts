@@ -570,7 +570,7 @@ export class BuildingView {
   private orbitMarks: OrbitMarks | undefined;
   /**
    * The load's marks for the perf log's `load` section ({@link noteLoad});
-   * `ring` says whether the `ring=1` key drew the neighbour ring.
+   * `ring` says whether the page draws the neighbour ring.
    */
   private loadMarks: LoadMarks = { ring: false };
   /** The next frame's time and cost are the centre's or the ring's draw. */

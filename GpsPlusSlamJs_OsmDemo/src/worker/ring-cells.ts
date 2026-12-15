@@ -1,6 +1,6 @@
 /**
- * The neighbour ring the `ring=1` boot key draws: the six res-7 fetch cells
- * around the loaded one, held for drawing beside the pipeline's index.
+ * The neighbour ring: the six res-7 fetch cells around the loaded one, held
+ * for drawing beside the pipeline's index. `ring=off` builds none.
  *
  * OUTSIDE THE INDEX, on purpose. The index only ever grows (it has no way to
  * drop a tile), and the ring must let go of the cells a move leaves behind,
@@ -10,8 +10,8 @@
  *
  * NEVER A SECOND FETCH. The ring is filled by the background prefetch queue,
  * which already pulls these six cells through the caching source after the
- * centre's visible work; with the key on, the worker hands each prefetched
- * tile here instead of dropping it.
+ * centre's visible work; the worker hands each prefetched tile here instead
+ * of dropping it.
  *
  * @see ring-cells.ts.md
  */
@@ -255,8 +255,8 @@ interface IndexView {
 
 /**
  * What the mesh build and the forest tiles read: the index, plus the ring
- * when there is one. Without a ring it is the index alone, exactly as before
- * the key existed. A feature both hold is the index's.
+ * when there is one. Without a ring (`ring=off`) it is the index alone. A
+ * feature both hold is the index's.
  */
 export function ringAwareWorld(
   index: IndexView,

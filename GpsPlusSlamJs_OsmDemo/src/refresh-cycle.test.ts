@@ -1555,7 +1555,7 @@ describe("the colour scheme", () => {
   });
 });
 
-describe("the load report (the ring=1 key and the perf log's memory)", () => {
+describe("the load report (the neighbour ring and the perf log's memory)", () => {
   it("asks for memory only when the page does, and reports the ring after the publish", async () => {
     // Why this test matters: the pane's `data-ring` and the perf log's ring
     // time are set from this report, so it must come after the mesh and the
@@ -1615,7 +1615,7 @@ describe("the load report (the ring=1 key and the perf log's memory)", () => {
   });
 
   it("stays silent when the reply carries neither", async () => {
-    // Why this test matters: without the `ring=1` key and without `perf=1`
+    // Why this test matters: with `ring=off` and without `perf=1`
     // nothing may change; a report with nothing in it would still mark the
     // pane and the log.
     const reports: unknown[] = [];
