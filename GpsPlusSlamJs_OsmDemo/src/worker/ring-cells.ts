@@ -31,7 +31,7 @@ import {
 /** A feature's key, as the index and `mergeTiles` file it. */
 type FeatureKey = ReturnType<typeof featureKey>;
 
-/** Where the ring stands, for the page's pane and the perf log. */
+/** Where the ring stands, for the page: its pane, its redraws, the perf log. */
 export interface RingStatus {
   /** Ring cells it wants: the six minus those the index already holds. */
   readonly wanted: number;
@@ -41,8 +41,8 @@ export interface RingStatus {
   readonly failed: number;
   /** Every wanted cell is held or failed. */
   readonly settled: boolean;
-  /** Distinct features the held cells carry. */
-  readonly featureCount: number;
+  /** The held data's {@link RingCells.version}: moves only with what is drawn. */
+  readonly version: number;
 }
 
 export interface RingCells {
@@ -222,7 +222,7 @@ export function createRingCells(): RingCells {
         held: held.size,
         failed: failedWanted,
         settled: held.size + failedWanted === wanted.length,
-        featureCount: this.features().size,
+        version,
       };
     },
   };
@@ -231,32 +231,38 @@ export function createRingCells(): RingCells {
 /**
  * The prefetch queue's fetch with the ring on: the warmed tile is also
  * KEPT, so the ring is drawn from the one fetch the prefetch makes anyway.
- * `changed` runs when the ring took a cell in or noted it failed, and when
- * an aborted fetch leaves a cell the ring still wants unasked.
+ * `changed` runs when the ring took a cell in or noted it failed.
  *
  * AN ABORT IS NOT THE END OF A WANTED CELL. A cache read may ignore the
  * abort, and a tap back can want the cell again while it is still in
  * flight; the queue then neither aborts nor re-queues it. So data that
  * arrives after an abort is still taken (`accept` refuses a cell the ring
- * no longer wants), and an aborted rejection of a cell still wanted asks
- * the page for one more update, whose `follow` queues it anew. Only a
- * failure that was not an abort marks the cell failed, and `refused` runs
- * for each such failure of a wanted cell (`ring-prefetch.ts` tries again).
+ * no longer wants), and an aborted rejection of a cell still wanted is
+ * `dropped`: nothing else would ask for it again. Only a failure that was
+ * not an abort marks the cell failed, and `refused` runs for each such
+ * failure of a wanted cell. `ring-prefetch.ts` answers both.
  */
 export function ringPrefetchFetch(
   fetchTile: (tile: string, signal: AbortSignal) => Promise<OsmTileResult>,
   ring: RingCells,
-  changed: () => void,
-  refused: (tile: string) => void = () => undefined,
+  told: {
+    readonly changed: () => void;
+    readonly refused: (tile: string) => void;
+    readonly dropped: (tile: string) => void;
+  },
 ): (tile: string, signal: AbortSignal) => Promise<void> {
   return (tile, signal) =>
     fetchTile(tile, signal).then(
       (result) => {
-        if (ring.accept(result)) changed();
+        if (ring.accept(result)) told.changed();
       },
       (error: unknown) => {
-        if (signal.aborted ? ring.wants(tile) : ring.fail(tile)) changed();
-        if (!signal.aborted && ring.wants(tile)) refused(tile);
+        if (signal.aborted) {
+          if (ring.wants(tile)) told.dropped(tile);
+        } else {
+          if (ring.fail(tile)) told.changed();
+          if (ring.wants(tile)) told.refused(tile);
+        }
         throw error;
       },
     );

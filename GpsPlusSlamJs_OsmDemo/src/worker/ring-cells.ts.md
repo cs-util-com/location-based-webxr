@@ -35,18 +35,18 @@ none and only the index's data is drawn.
     `generationOf(tile)` (2 and up, never reused; 1 is the index's),
     `features()` (the held cells merged with `mergeTiles`, cached per
     `version`), `version` and `status()`.
-- `RingStatus`: `{ wanted, held, failed, settled, featureCount }`; `settled`
-  when every wanted cell is held or failed.
+- `RingStatus`: `{ wanted, held, failed, settled, version }`; `settled`
+  when every wanted cell is held or failed, `version` the held data's, which
+  a failure does not move (the page refreshes only for a new one).
 - `ringFlower(position)`: the seven fetch cells around `position` (the centre
   and its ring, `fetchWorkingSet`), for the page's forest watch.
-- `ringPrefetchFetch(fetchTile, ring, changed, refused?)`: the prefetch queue's
+- `ringPrefetchFetch(fetchTile, ring, { changed, refused, dropped })`: the prefetch queue's
   `fetchTile` with the ring on. A result goes to `accept`, also after an
   abort (`accept` refuses a cell the ring no longer wants); a rejection
-  marks the cell failed unless the signal was aborted, and an aborted
-  rejection of a cell the ring still `wants` calls `changed` too, so the
-  page's next update queues it again. `changed` runs whenever the ring
-  changed, `refused` after every failure of a wanted cell that was not an
-  abort (`ring-prefetch.ts` schedules the next try there).
+  marks the cell failed unless the signal was aborted. `changed` runs
+  whenever the ring changed, `refused` after every failure of a wanted cell
+  that was not an abort, and `dropped` when an aborted fetch rejects for a
+  cell the ring still `wants` (`ring-prefetch.ts` answers both).
 - `ringAwareWorld(index, ring)`: what the mesh build and the forest provider
   read. Without a ring it is the index alone.
   With one, `features()` adds the ring's features the index does not hold
@@ -67,7 +67,7 @@ none and only the index's data is drawn.
 
 - **The ring moves before the old requests are dropped.** An aborted request
   settles while the user's fetch runs; a ring still on the old centre would
-  want its cell and cost the page one more full refresh after the move. The
+  want its cell and have it fetched, and drawn, for the place left. The
   worker's later `follow` at the same position then only returns the list.
 
 - **An abort is not the end of a wanted cell.** A cache read may ignore the
@@ -100,9 +100,11 @@ none and only the index's data is drawn.
 const ring = createRingCells();
 prefetch.replace(ring.follow(position, (tile) => pipeline.hasTile(tile)));
 // later, per prefetched tile:
-const fetchTile = ringPrefetchFetch(speculative, ring, () =>
-  postToMain({ notice: "ringChanged" }),
-);
+const fetchTile = ringPrefetchFetch(speculative, ring, {
+  changed: () => postToMain({ notice: "ringChanged", ring: ring.status() }),
+  refused: retryLater,
+  dropped: askAgain,
+});
 const world = ringAwareWorld(pipeline, ring);
 buildMesh(world.features() /* ... */);
 ```
@@ -115,7 +117,7 @@ buildMesh(world.features() /* ... */);
   that left, drops a late tile, forgets the old centre's failures); the
   prefetch list (the centre first while the index lacks it, the order across
   the antimeridian); an aborted cell wanted again before it settles (its data
-  is taken, its rejection asks again); a cell in flight when a move leaves it
+  is taken, its rejection is reported as dropped, not as a change); a cell in flight when a move leaves it
   behind (no notice, not taken in); the features version and the generations
   moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
@@ -126,4 +128,5 @@ buildMesh(world.features() /* ... */);
   browser run of the default page and of `ring=off`. It also pins the
   worker's two uses of `drawnTiles` (the painted ground's extent and the
   forest tiles' answers) and its call of `leaveBehind` (no notice between a
-  jump and the new place's first reply), read from the worker's messages.
+  jump and the new place's first reply), and that an arriving cell costs one
+  pass and a refused one none, read from the worker's messages.

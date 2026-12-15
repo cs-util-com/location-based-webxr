@@ -832,12 +832,13 @@ export type WorkerReply =
  * this; local work (reading the cache, scoring, the mesh) is announced as
  * building.
  *
- * `ringChanged`: a neighbour cell's data arrived or failed, so the page
- * refreshes to draw it. Never posted with `ring=off`.
+ * `ringChanged`: a neighbour cell's data arrived or failed; `ring` is the
+ * ring's state now, whose `version` tells the page whether there is anything
+ * new to draw. Never posted with `ring=off`.
  */
-export interface WorkerNotice {
-  readonly notice: "downloadStarted" | "ringChanged";
-}
+export type WorkerNotice =
+  | { readonly notice: "downloadStarted" }
+  | { readonly notice: "ringChanged"; readonly ring: RingStatus };
 
 /**
  * True for a {@link WorkerNotice}. Guards the page's `message` event.
@@ -849,8 +850,11 @@ export interface WorkerNotice {
 export function isWorkerNotice(value: unknown): value is WorkerNotice {
   if (typeof value !== "object" || value === null) return false;
   if ("id" in value) return false;
-  const notice = (value as { notice?: unknown }).notice;
-  return notice === "downloadStarted" || notice === "ringChanged";
+  const { notice, ring } = value as { notice?: unknown; ring?: unknown };
+  return (
+    notice === "downloadStarted" ||
+    (notice === "ringChanged" && typeof ring === "object" && ring !== null)
+  );
 }
 
 /**

@@ -264,7 +264,7 @@ import {
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { ringFlower } from "./worker/ring-cells.js";
+import { ringFlower, type RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
@@ -367,9 +367,9 @@ async function main(): Promise<void> {
    * of `.is-loading`, which survives the text being replaced.
    */
   const statusOpener = el("info-open");
-  // THE NEIGHBOUR RING (unless the link says `ring=off`): a cell that arrived is drawn by one
-  // more refresh, held while a refresh runs (`ring-follow-up.ts`). Set once
-  // the refresh exists, further down.
+  // THE NEIGHBOUR RING (unless the link says `ring=off`): a cell that arrived
+  // is drawn by one more pass, held while a refresh runs (`ring-follow-up.ts`).
+  // Set once the refresh exists, further down.
   const ringOn = ringAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
   // The follow-up is told last (`busyWithRingFollowUp`): the refresh it
@@ -408,7 +408,7 @@ async function main(): Promise<void> {
     },
     (notice) => {
       if (notice.notice === "ringChanged") {
-        ringFollowUp?.changed();
+        ringFollowUp?.changed(notice.ring);
         return;
       }
       // A tile someone is waiting on is now being downloaded: the overlay may
@@ -1489,6 +1489,30 @@ async function main(): Promise<void> {
   let ringSettledNoted = false;
   buildingView.noteLoad({ ring: ringOn });
   if (ringOn) el("scene").dataset["ring"] = "loading";
+  /**
+   * Shows the ring's state on the pane (`data-ring`, for the browser suite)
+   * and in the perf log's `load`: after each drawn pass, and at once for a
+   * failed cell, which changes nothing drawn.
+   */
+  const showRing = (ringNow: RingStatus): void => {
+    const pane = ringPaneState(ringNow);
+    const scene = el("scene");
+    scene.dataset["ring"] = pane.ring;
+    scene.dataset["ringCells"] = pane.cells;
+    writeRingForests();
+    buildingView.noteLoad({
+      ringCells: {
+        held: ringNow.held,
+        wanted: ringNow.wanted,
+        failed: ringNow.failed,
+      },
+    });
+    if (!ringNow.settled || ringSettledNoted) return;
+    ringSettledNoted = true;
+    buildingView.loadDrawn("ring");
+    // The last cell's mesh is drawn and its forest tiles asked again.
+    bootOrbit?.cityDrawn();
+  };
   const refresh = createRefreshCycle({
     store,
     actions,
@@ -1531,31 +1555,12 @@ async function main(): Promise<void> {
     onBusyChange: setRefreshBusy,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
-    // THE RING'S STATE AND THE WORKER'S MEMORY, after the pass is drawn: the
-    // pane's `data-ring` for the browser suite and the perf log's `load`.
+    // THE RING'S STATE AND THE WORKER'S MEMORY, after the pass is drawn.
     onLoadReport: (report) => {
       if (report.memory !== undefined) {
         buildingView.noteLoad({ worker: report.memory });
       }
-      if (report.ring === undefined) return;
-      const pane = ringPaneState(report.ring);
-      const scene = el("scene");
-      scene.dataset["ring"] = pane.ring;
-      scene.dataset["ringCells"] = pane.cells;
-      writeRingForests();
-      buildingView.noteLoad({
-        ringCells: {
-          held: report.ring.held,
-          wanted: report.ring.wanted,
-          failed: report.ring.failed,
-        },
-      });
-      if (report.ring.settled && !ringSettledNoted) {
-        ringSettledNoted = true;
-        buildingView.loadDrawn("ring");
-        // The last cell's mesh is drawn and its forest tiles asked again.
-        bootOrbit?.cityDrawn();
-      }
+      if (report.ring !== undefined) ringFollowUp?.drawn(report.ring);
     },
     // THE CLICK-PATH BREAKDOWN, one line per ring. `console.info` rather than
     // the status bar for the reason `describeGeoEventStats` uses it: this is a
@@ -1603,7 +1608,7 @@ async function main(): Promise<void> {
         forestLayer.dataChanged();
         // After `dataChanged()`, so the orbit's forest wait reads the layer
         // asked for this city's tiles. With the ring the city is whole only
-        // once the ring has settled (told below, in `onLoadReport`), so the
+        // once the ring has settled (told in `showRing`), so the
         // orbit's frames time the seven cells, not their load.
         if (!ringOn || ringSettledNoted) bootOrbit?.cityDrawn();
         // The perf log's time to the centre's first draw, stamped by the
@@ -1630,7 +1635,8 @@ async function main(): Promise<void> {
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      refresh: () => void refresh(),
+      refresh: () => void refresh("ring"),
+      show: showRing,
     });
   }
 

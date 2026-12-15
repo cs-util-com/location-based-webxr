@@ -163,6 +163,7 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
       }
     >();
     const requested: string[] = [];
+    const dropped: string[] = [];
     let changed = 0;
     const queue = createPrefetchQueue({
       fetchTile: ringPrefetchFetch(
@@ -172,8 +173,12 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
             settle.set(tile, { resolve, reject });
           }),
         ring,
-        () => {
-          changed += 1;
+        {
+          changed: () => {
+            changed += 1;
+          },
+          refused: () => undefined,
+          dropped: (tile) => dropped.push(tile),
         },
       ),
     });
@@ -183,7 +188,7 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
     queue.replace(follow(ring, FAR));
     queue.replace(follow(ring, HERE));
     expect(queue.inFlight).toBe(cell);
-    return { ring, queue, cell, settle, requested, changed: () => changed };
+    return { ring, cell, settle, dropped, changed: () => changed };
   }
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -195,23 +200,15 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
     expect(h.changed()).toBe(1);
   });
 
-  it("asks for the cell again when the aborted fetch rejects", async () => {
+  it("reports the cell dropped, not changed or failed, when the aborted fetch rejects", async () => {
+    // `ring-prefetch.test.ts` pins that it is then fetched again. Nothing
+    // drawn changed, so the page must hear nothing.
     const h = harness();
     h.settle.get(h.cell)!.reject(new DOMException("aborted", "AbortError"));
     await flush();
-    // The notice makes the page refresh, and the refresh's update follows
-    // the ring again, which queues the cell anew.
-    expect(h.changed()).toBe(1);
+    expect(h.dropped).toEqual([h.cell]);
+    expect(h.changed()).toBe(0);
     expect(h.ring.status().failed).toBe(0);
-    h.queue.replace(follow(h.ring, HERE));
-    for (let guard = 0; guard < 10; guard++) {
-      if (h.requested.filter((tile) => tile === h.cell).length === 2) break;
-      const inFlight = h.queue.inFlight;
-      if (inFlight === undefined) break;
-      h.settle.get(inFlight)!.resolve(result(inFlight));
-      await flush();
-    }
-    expect(h.requested.filter((tile) => tile === h.cell)).toHaveLength(2);
   });
 });
 
@@ -238,8 +235,14 @@ describe("a ring cell in flight when a move leaves it behind", () => {
             first ??= { resolve, reject, cell };
           }),
         ring,
-        () => {
-          changed += 1;
+        {
+          changed: () => {
+            changed += 1;
+          },
+          refused: () => undefined,
+          dropped: () => {
+            changed += 1;
+          },
         },
       ),
     });
@@ -365,7 +368,7 @@ describe("the ring's features", () => {
     expect(drawn).toHaveLength(2);
     expect(drawn[0]).toBe(indexWood);
     expect(drawn[1]?.id).toBe(2);
-    expect(ring.status().featureCount).toBe(2);
+    expect(ring.features().size).toBe(2);
   });
 
   it("moves its version when the ring takes a cell in and when it lets one go", () => {

@@ -739,13 +739,13 @@ function meshUpdateFor(
  */
 function workerMemory(
   pipeline: DemoPipeline,
-  ring: { readonly featureCount: number } | undefined,
+  ring: RingCells | undefined,
 ): NonNullable<WorkerCalls["update"]["result"]["memory"]> {
   const heap = readHeapMemory(performance);
   return {
     ...(heap === undefined ? {} : { heap }),
     indexFeatures: pipeline.features().size,
-    ringFeatures: ring?.featureCount ?? 0,
+    ringFeatures: ring?.features().size ?? 0,
   };
 }
 
@@ -852,7 +852,10 @@ async function handle<K extends WorkerCallKind>(
               ring,
               hasTile,
               changed: () => {
-                postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
+                postToMain({
+                  notice: "ringChanged",
+                  ring: ring.status(),
+                } satisfies WorkerNotice);
               },
               updating: () => updatesInFlight > 0,
               schedule: (run, ms) => {
@@ -1052,7 +1055,7 @@ async function handle<K extends WorkerCallKind>(
         mesh,
         ...(ringStatus === undefined ? {} : { ring: ringStatus }),
         ...(reportMemory === true
-          ? { memory: workerMemory(pipeline, ringStatus) }
+          ? { memory: workerMemory(pipeline, ring) }
           : {}),
         workerTimings: {
           terrainWaitMs,

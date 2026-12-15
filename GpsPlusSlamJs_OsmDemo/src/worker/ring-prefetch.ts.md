@@ -3,8 +3,9 @@
 ## Purpose
 
 The background fetches that fill the neighbour ring: the prefetch queue with
-its results handed to the ring, and further tries for a cell whose fetch
-failed, so a server that refused a request under load does not leave a hole
+its results handed to the ring, a new request for a cell a move dropped and
+the user wants again, and further tries for a cell whose fetch failed, so a
+server that refused a request under load does not leave a hole
 in the city until the user moves.
 
 ## Public API
@@ -16,7 +17,9 @@ in the city until the user moves.
     a try that came due during the update starts then.
   - `changed` runs when the ring took a cell in or noted it failed
     (`ringPrefetchFetch`). A further failure of a cell already noted as
-    failed is no change.
+    failed is no change, and neither is a fetch dropped by a move: if its cell
+    is wanted again, the wanted list is stated anew right after the fetch
+    has settled (until then the queue counts the cell as being had).
   - `updating` says whether an update runs; `schedule(run, ms)` is the
     worker's `setTimeout`, a fake clock in the tests.
 - `RING_RETRY_PAUSES_MS`: 30 s, 60 s, 120 s, the pause before each further
@@ -47,7 +50,7 @@ const ringPrefetch = createRingPrefetch({
   fetchTile: speculative,
   ring,
   hasTile: (tile) => pipeline.hasTile(tile),
-  changed: () => postToMain({ notice: "ringChanged" }),
+  changed: () => postToMain({ notice: "ringChanged", ring: ring.status() }),
   updating: () => updatesInFlight > 0,
   schedule: (run, ms) => setTimeout(run, ms),
 });
@@ -60,4 +63,7 @@ const ringPrefetch = createRingPrefetch({
   up after three more tries with growing pauses, without a further notice;
   the ring settled meanwhile; a try behind the cells never asked for; none
   during an update, and one after it; a timer of a place left behind doing
-  nothing, with fresh tries on the way back.
+  nothing, with fresh tries on the way back; a dropped cell wanted again
+  fetched anew without a notice.
+- `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): refused
+  neighbours asked for a second time by a page nobody touches.

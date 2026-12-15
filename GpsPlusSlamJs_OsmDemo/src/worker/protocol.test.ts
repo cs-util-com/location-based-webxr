@@ -72,11 +72,15 @@ describe("isWorkerNotice", () => {
   // WHY: the worker tells the page a neighbour
   // cell arrived, and the page redraws on it. A guard that refused the new
   // kind would drop every arrival and the ring would never be drawn.
-  it("accepts a ring notice, and never on a reply", () => {
-    expect(isWorkerNotice({ notice: "ringChanged" })).toBe(true);
-    expect(isWorkerReply({ notice: "ringChanged" })).toBe(false);
-    expect(
-      isWorkerNotice({ id: 2, ok: true, value: 1, notice: "ringChanged" }),
-    ).toBe(false);
+  it("accepts a ring notice with the ring's state, and never on a reply", () => {
+    const ring = { wanted: 6, held: 1, failed: 0, settled: false, version: 1 };
+    const notice = { notice: "ringChanged", ring };
+    expect(isWorkerNotice(notice)).toBe(true);
+    expect(isWorkerReply(notice)).toBe(false);
+    expect(isWorkerNotice({ id: 2, ok: true, value: 1, ...notice })).toBe(
+      false,
+    );
+    // Without the state the page could not tell an arrival from a failure.
+    expect(isWorkerNotice({ notice: "ringChanged" })).toBe(false);
   });
 });

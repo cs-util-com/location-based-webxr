@@ -148,14 +148,16 @@ Read-only link keys, read once at boot and never written back:
   neighbour ring), nearest first, one at a time after the centre has drawn:
   buildings, roads, ground and paint and the forests over them, inside the
   same 4.8 km ground square (the ring fills what the centre cell alone
-  leaves empty; it does not widen the ground or the far plane). The centre never waits for it, and it reuses the tiles
-  the background prefetch fetches anyway, so it costs no extra download. A
-  move re-centres it and lets go of the cells that left it.
+  leaves empty; it does not widen the ground or the far plane). The centre
+  never waits for it, and it reuses the tiles the background prefetch
+  fetches anyway, so it costs no extra download. A move re-centres it and
+  lets go of the cells that left it.
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
-  - Its cost: one more refresh per arriving cell (the status dot, not the
-    loading overlay) and up to six cells' features held in the worker; its
+  - Its cost: one more pass per arriving cell (the status dot, not the
+    loading overlay; the cells and regions stay as they are), none for a
+    refused one, and up to six cells' features held in the worker; its
     draws and triangles at the camera in use are in the `load` section
     below.
   - What it measures: with `perf=1` the log's `load` section gives the

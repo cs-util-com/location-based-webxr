@@ -259,8 +259,8 @@ colour buffers move to the page with the geometry
   result to `ring.accept` (or a failure to `ring.fail`) and posts
   `ringChanged` when that changed the ring. An aborted prefetch is a move,
   not a failure; its data is still taken if the ring wants the cell again,
-  and an aborted rejection of a cell still wanted posts `ringChanged` so
-  the next update queues it again. Without the ring the queue's `fetchTile`
+  and after an aborted rejection of a cell still wanted the queue is given
+  the wanted list again. The notice carries `ring.status()`. Without the ring the queue's `fetchTile`
   is the plain speculative fetch. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
 - **A refused cell is asked for again** after 30, 60 and 120 s without a

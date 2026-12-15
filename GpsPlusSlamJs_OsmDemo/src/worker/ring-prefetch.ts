@@ -1,6 +1,7 @@
 /**
  * The neighbour ring's background fetches: the prefetch queue that fills the
- * ring, and the second chance of a cell whose fetch failed.
+ * ring, and the second chance of a cell whose fetch failed or was dropped by
+ * a move and is wanted again.
  *
  * ASKED FOR AGAIN WITHOUT A MOVE. The public map servers refuse requests
  * under load, and a refused neighbour cell would otherwise stay empty ground
@@ -57,7 +58,13 @@ export function createRingPrefetch(options: {
   const queue = createPrefetchQueue({
     // The warmed tile is also KEPT, so the ring is drawn from the one fetch
     // the prefetch makes anyway.
-    fetchTile: ringPrefetchFetch(fetchTile, ring, changed, retryLater),
+    fetchTile: ringPrefetchFetch(fetchTile, ring, {
+      changed,
+      refused: retryLater,
+      // AFTER this fetch has settled: until then the queue counts the cell
+      // as being had and would not take it.
+      dropped: () => schedule(refill, 0),
+    }),
     isLoaded: (tile) => hasTile(tile) || ring.holds(tile),
   });
 

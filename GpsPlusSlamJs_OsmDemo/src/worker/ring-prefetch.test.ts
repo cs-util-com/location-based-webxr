@@ -113,6 +113,27 @@ function harness() {
 
 const [FIRST, SECOND, THIRD] = RING_RETRY_PAUSES_MS as [number, number, number];
 
+describe("a neighbour cell dropped by a move and wanted again before it settled", () => {
+  it("is fetched again without a word to the page", async () => {
+    // Why this test matters: the queue neither aborts nor queues a cell that
+    // is still in flight, so once its aborted fetch rejects nothing would
+    // ask for it again and the ring would stay `loading` for good. Nothing
+    // drawn changed, so the page must not be made to refresh for it.
+    const h = harness();
+    h.follow(HERE);
+    const cell = h.inFlight();
+    h.follow(FAR);
+    h.follow(HERE);
+    expect(h.inFlight()).toBe(cell);
+    await h.answer(false);
+    await h.pass(0);
+    expect(h.changed()).toBe(0);
+    for (let other = 0; other < 6; other++) await h.answer(true);
+    expect(h.requested.filter((tile) => tile === cell)).toHaveLength(2);
+    expect(h.ring.status()).toMatchObject({ held: 6, settled: true });
+  });
+});
+
 describe("a neighbour cell whose fetch failed", () => {
   it("is asked for again without a move, and drawn when the second fetch brings it", async () => {
     const h = harness();

@@ -384,7 +384,10 @@ const isCdnStylesheet = (url) => /(^|\.)unpkg\.com$/i.test(url.hostname);
  * asked hang until `releaseOverpass()`: the page boots on its own tile while
  * the first neighbour stays in flight.
  *
- * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean }} [options]
+ * `refuseOtherTiles` answers every query for another tile than the first one
+ * asked with a 400: the page boots on its own tile and no neighbour arrives.
+ *
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {
@@ -469,10 +472,12 @@ export async function stubNetwork(page, options = {}) {
     // still deciding when it may answer.
     const body = route.request().postData() ?? route.request().url();
     firstQuery ??= body;
-    const exempt = options.holdOtherTiles === true && body === firstQuery;
+    const ownTile = body === firstQuery;
+    const exempt = options.holdOtherTiles === true && ownTile;
     if (overpassHeld !== undefined && !exempt) await overpassHeld;
 
-    const status = options.overpassStatus ?? 200;
+    const refused = options.refuseOtherTiles === true && !ownTile;
+    const status = refused ? 400 : (options.overpassStatus ?? 200);
     if (status !== 200) {
       // 400 rather than 503 on purpose: a non-retryable status escapes the
       // retry loop immediately, so the failure path is exercised in a second

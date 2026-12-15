@@ -526,7 +526,91 @@ test.describe("the neighbour ring", () => {
       [],
     );
   });
+
+  test("an arriving neighbour is drawn by one pass at the radius on screen", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. A neighbour cell adds geometry and changes no
+    // score, so one pass draws it. The whole widening sequence would shrink
+    // the cells and regions to the first radius and back for every cell, and
+    // hold the page five times instead of once. The neighbours are held until
+    // the boot's own sequence is through, so every later pass is the ring's.
+    const counts = await stubNetwork(page, {
+      holdOtherTiles: true,
+      distinctIdsPerQuery: true,
+    });
+    const traffic = await recordWorkerTraffic(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    await expect.poll(() => counts.overpassQuery, REPAINT).toBe(3);
+    const booted = await traffic();
+    const lastRadius = booted.findLast(passAsked)?.radius;
+    expect(booted.filter(isRingNotice)).toEqual([]);
+
+    counts.releaseOverpass();
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+    await expect(scene).toHaveAttribute("data-ring-cells", /^([1-6])\/\1$/);
+    const since = (await traffic()).slice(booted.length);
+    const radii = since.filter(passAsked).map(({ radius }) => radius);
+    expect(radii.length).toBeGreaterThan(0);
+    expect(radii.length).toBeLessThanOrEqual(since.filter(isRingNotice).length);
+    expect(radii.filter((radius) => radius !== lastRadius)).toEqual([]);
+  });
+
+  test("refused neighbours cost no pass, release a waiting orbit, and are asked for again without a move", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. A refused cell changes nothing drawn, so the
+    // page must not ask the worker for the city again; but the ring has
+    // settled, so the pane must say so and the orbit that waits for it must
+    // start. And a map server that refused under load is asked again later,
+    // since a user who stays in place would otherwise look at a hole for
+    // good. The first further try is due 30 s after the refusal. The refusals
+    // are held until the boot's own sequence is through: during it, its next
+    // pass would hide a pass they cost.
+    test.setTimeout(150_000);
+    const counts = await stubNetwork(page, {
+      holdOtherTiles: true,
+      refuseOtherTiles: true,
+    });
+    const traffic = await recordWorkerTraffic(page);
+    await page.goto(`${AT_FIXTURE}&orbit=5`);
+    await waitForRefresh(page);
+    await expect.poll(() => counts.overpassQuery, REPAINT).toBe(3);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-orbit", "waiting");
+    const booted = (await traffic()).length;
+    counts.releaseOverpass();
+    await expect(scene).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+    await expect(scene).toHaveAttribute("data-ring-cells", /^0\/[1-6]$/);
+    await expect(scene).toHaveAttribute("data-orbit", /^(running|done)$/, {
+      timeout: 60000,
+    });
+    const since = (await traffic()).slice(booted);
+    expect(since.filter(isRingNotice).length).toBeGreaterThan(0);
+    expect(since.filter(passAsked)).toEqual([]);
+
+    const asked = counts.overpassQuery;
+    await expect
+      .poll(() => counts.overpassQuery, { timeout: 60000 })
+      .toBeGreaterThan(asked);
+  });
 });
+
+/** @param {import("./fixtures.js").WorkerMessage} message */
+function passAsked({ dir, kind }) {
+  return dir === "out" && kind === "update";
+}
+
+/** @param {import("./fixtures.js").WorkerMessage} message */
+function isRingNotice({ notice }) {
+  return notice === "ringChanged";
+}
 
 /**
  * The painted ground's size in the last full mesh the worker sent.
