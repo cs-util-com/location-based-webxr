@@ -18,7 +18,7 @@ import type {
   ForestRung,
 } from "osm-h3/three";
 
-import type { ForestLayerState, ForestLayerStats } from "./forest-layer.js";
+import type { ForestLayerState, ForestLayerStats } from "osm-h3/three";
 
 /** The JS heap, where the browser reports it (Chrome's `performance.memory`). */
 export interface HeapMemory {

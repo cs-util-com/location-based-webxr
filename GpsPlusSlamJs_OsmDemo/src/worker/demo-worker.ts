@@ -88,7 +88,7 @@ import { demoCityOptions } from "./city-options.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
-import { createForestProvider } from "./forest-provider.js";
+import { createForestProvider } from "osm-h3";
 import {
   meshBuildChoices,
   meshBuildKey,
@@ -552,7 +552,7 @@ function macrotask(): (run: () => void) => void {
 }
 
 /**
- * The forest provider (`forest-provider.ts`) with `tileOptions` (the page's
+ * The library's forest provider (`createForestProvider`) with `tileOptions` (the page's
  * `forestdensity` knob reaches it through `init`, which replaces the
  * provider before any forest request is sent). A fetch cell is never
  * reloaded here (tiles are only added), so a loaded cell's generation is

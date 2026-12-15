@@ -27,19 +27,18 @@
  * @see forest-layer.ts.md
  */
 
+import type { EnuFrame } from "../mesh/enu.js";
+import type { ForestTileReply } from "../mesh/forest-provider.js";
 import {
   forestTileCentre,
   forestTilesAround,
-  type EnuFrame,
   type ForestTile,
-  type LatLng,
-} from "osm-h3";
-
-import { distanceMetres as distanceM } from "./event-label.js";
-import type { ForestTileReply } from "./worker/forest-provider.js";
+} from "../mesh/forest-tiles.js";
+import type { LatLng } from "../model/osm-feature.js";
+import { distanceMetres as distanceM } from "../spatial/distance.js";
 
 /** The worker call, as the layer needs it. */
-interface ForestClient {
+export interface ForestClient {
   forestTile(
     key: string,
     priority: number,
@@ -62,7 +61,7 @@ export interface ForestLayerOptions {
   readonly drawer: ForestDrawer;
   /** Where the `data-forest*` attributes go (the 3D pane). */
   readonly pane: { readonly dataset: Record<string, string | undefined> };
-  /** OsmDemo draws on demand: asked after every change the eye could see. */
+  /** For an app that draws on demand: asked after every change the eye could see. */
   readonly requestRender: () => void;
   readonly farM: number;
   /** The near ring's radius, for the time to the first near tiles. */
@@ -166,8 +165,9 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       unwanted.has(key) ||
       failed.has(key));
 
-  function publish(): void {
-    const pending = wanted.filter((key) => notReady.has(key)).length;
+  /** Off, loading while a wanted tile is still to be answered, else ready. */
+  function nextState(): ForestLayerState {
+    if (!active()) return "off";
     // A stale tile whose re-ask failed or waits for data stays drawn as it
     // is; only one still to be answered keeps the layer loading.
     const stale = wanted.some(
@@ -177,15 +177,17 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
         !unwanted.has(key) &&
         !failed.has(key),
     );
-    const next: ForestLayerState = !active()
-      ? "off"
-      : inFlight.size > 0 || stale
-        ? "loading"
-        : "ready";
+    return inFlight.size > 0 || stale ? "loading" : "ready";
+  }
+
+  function writePane(next: ForestLayerState, pending: number): void {
     pane.dataset["forests"] = next;
     pane.dataset["forestTiles"] = String(held.size);
     pane.dataset["forestPending"] = String(pending);
     pane.dataset["forestRequests"] = String(requests);
+  }
+
+  function stampFirstNear(): void {
     if (
       firstNearMs === undefined &&
       nearKeys !== undefined &&
@@ -193,6 +195,13 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     ) {
       firstNearMs = now();
     }
+  }
+
+  function publish(): void {
+    const pending = wanted.filter((key) => notReady.has(key)).length;
+    const next = nextState();
+    writePane(next, pending);
+    stampFirstNear();
     if (next !== state) {
       state = next;
       options.onState?.(next, { tiles: held.size, pending });

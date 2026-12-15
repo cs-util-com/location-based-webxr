@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The forests switch in the settings drawer's World section, and the status line's forest tree count. The switch is the shared build-choice switch (`build-choice-switch.ts`), driven by the forest layer (`forest-layer.ts`) instead of a city rebuild. Its busy state, its end on the durable state and its revert on failure are what the async UI rule asks for.
+The forests switch in the settings drawer's World section, and the status line's forest tree count. The switch is the shared build-choice switch (`build-choice-switch.ts`), driven by the forest layer (osm-h3's `createForestLayer`) instead of a city rebuild. Its busy state, its end on the durable state and its revert on failure are what the async UI rule asks for.
 
 ## Public API
 

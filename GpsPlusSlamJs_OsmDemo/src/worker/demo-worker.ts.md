@@ -156,7 +156,7 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   `fetchedWindow(loadedTiles, plateClip)`, the loaded tiles' boxes cut to the
   drawn ground, falling back to the plate clip when no loaded tile reaches
   the plate. It invents no trees: the forests are tiles of their own.
-- `forestTile` requests go to `forest-provider.ts`. The worker supplies:
+- `forestTile` requests go to osm-h3's `createForestProvider`. The worker supplies:
   - the merged features, re-indexed when `loadedTileCount` changes;
   - a loaded fetch cell's generation, a constant 1 (cells are only added);
   - the heights (`forest-ground.ts`): the held grid sampled by lat/lng in

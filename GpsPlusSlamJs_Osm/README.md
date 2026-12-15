@@ -243,6 +243,46 @@ forest.setEye(parentLocalEye);
   createForestRenderer({ parent: scene, frame, crowns: "detail" });
   ```
 
+- Two ready-made halves wire this up. `createForestProvider` (root entry,
+  three-free) is a worker's tile queue and byte-bounded cache over
+  `buildForestTile`: one tile per macrotask, none while the worker is busy,
+  cached tiles re-heighted on a new heightfield. `createForestLayer`
+  (`osm-h3/three`) is the page side: it asks for the tiles within `farM` of
+  the camera target, nearest first, feeds the replies to a `ForestDrawer`
+  (the renderer) and reports a settled state on the pane.
+
+  ```ts
+  // In the worker:
+  const provider = createForestProvider({ world, schedule, now });
+  const reply = await provider.request(key, priority, signal);
+  // On the page:
+  const layer = createForestLayer({
+    client, // forestTile(key, priority, signal) answered by the provider
+    drawer,
+    pane,
+    requestRender,
+    farM: FOREST_FAR_M,
+    nearM: 400,
+    now: () => performance.now(),
+  });
+  layer.setTarget(cameraTarget);
+  ```
+
+- `distanceMetres(from, to)` (root entry) is the great-circle distance in
+  metres the layer ranks tiles by.
+
+### The painted look
+
+The painted ground's colours are one palette to spread over a colour
+scheme; buildings, roads and trees keep the scheme's own colours.
+
+```ts
+import { DEFAULT_CITY_COLOUR_SCHEME, PAINTED_CITY_PALETTE } from "osm-h3";
+
+const painted = { ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE };
+const city = buildCity(features, ground, { window, colours: painted });
+```
+
 ## Installation
 
 ```bash

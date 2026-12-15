@@ -53,6 +53,23 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   palette looks up the trimmed, lower-case first entry of a tag's list, so
   such a key would never be read) or a value that is not a colour.
   Returns its argument unchanged.
+- `PAINTED_CITY_PALETTE` - the painted land cover's ground-facing colours,
+  frozen, typed `GroundTintLook`: `ground` (the green-olive base
+  `0xa9b56a`), `landUse` (every class of the default's map, in its order,
+  each the tone of its nearest kind), `fieldTones` (the painted-ground
+  prototype's ten parcel tones, in its order), `meadowTones` (four greens
+  around the meadow tone) and `fieldBoundary` (`0x928843`, the prototype's
+  translucent stroke laid over its first field tone, taken opaque). Spread
+  it over a scheme: `{ ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE }`
+  keeps today's buildings, roads and trees.
+- `PAINTED_TONES` - the palette's named tones (`base`, `meadow`, `field`,
+  `paleField`, `village`, `built`, `scrub`, `forest`, `orchard`, `pitch`,
+  `water`), frozen. A land-use class takes: homes and farmyards `village`;
+  farmland `field`; meadow, grass, park and cemetery `meadow`; orchard and
+  allotments `orchard`; wood `forest`; scrub and wetland `scrub`; sand
+  `paleField`; sport, pitch and playground `pitch`; water `water`; every
+  other class (zoning, hard surfaces) `built`. `village` is also what a
+  consumer can use for plates on the painted ground.
 - `MAX_WALL_JITTER_L` (module-local) - 20, the largest `wallJitterL`.
 - `FOREST_MAX_TONES` - 16, the longest forest tone list (the renderer's
   uniform array per look).
@@ -99,7 +116,10 @@ const city = buildCity(features, ground, {
   linear-versus-raw rule for a scheme's colours, trees from a scheme, the
   default forest tones and their cap, the parcel tones' counts and their
   derivation from the default's farmland and meadow, the colour tag rule for
-  buildings and barriers, `roadsBySurface` at the Heidelberg fixture.
+  buildings and barriers, `roadsBySurface` at the Heidelberg fixture; the
+  painted city palette spread over the default validates and carries only
+  the five ground-facing fields, and every land-use class takes one of
+  `PAINTED_TONES`.
 - `colour-scheme.property.test.ts` - any well-shaped scheme validates (with
   forest lists of 1-16 tones,
   arbitrary tower, material and jitter values); with tags painted over and

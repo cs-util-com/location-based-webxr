@@ -70,7 +70,9 @@ contrast 39.0; urban (2026-11-15) 13.1 (walls 55.2, car roads 12.3, ground
 
 ## Painted land cover (`PAINTED`)
 
-Today's city on the painted ground's palette: a green-olive base
+Today's city spread with the library's painted city palette
+(`PAINTED_CITY_PALETTE` and its `PAINTED_TONES`, `osm-h3`; the tones are
+tuned there): a green-olive base
 (`0xa9b56a`), warm land-cover tones per land-use class (each class takes the
 painted-ground prototype's tone of its nearest kind: meadow `0x9cbc5c`, field
 `0xc9b45a`, forest `0x3c5528`, village `0xc8b89a`, water `0x4f8088`, and the
@@ -121,6 +123,9 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
   10-14, ground 40-44) and its flags, validation, the lightness
   distance, plates lighter than the ground, the tag rule, only the default on
   today's city colours, the two trims.
+- `colour-scheme-painted-identity.test.ts`: the painted scheme's value and
+  its ground tint palette, pinned as digests, so a library palette change
+  that alters a byte the page draws fails.
 - `colour-schemes.property.test.ts`: every name resolves from a link to
   itself; every scheme has every road and land-use class.
 - `playwright-tests/scene-3d.spec.js` ("the colour schemes"): the switch

@@ -29,7 +29,7 @@
  */
 
 import { formatDistance } from "gps-plus-slam-app-framework/utils/format-distance";
-import type { GeoEvent, LatLng } from "osm-h3";
+import { distanceMetres, type GeoEvent, type LatLng } from "osm-h3";
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
 /** The eight compass points, in bearing order from north. */
@@ -50,27 +50,7 @@ export const GEO_EVENT_IDLE_LABEL = "Show Quests";
 /** The button's in-progress label. */
 export const GEO_EVENT_BUSY_LABEL = "Finding…";
 
-const EARTH_RADIUS_M = 6_371_000;
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
-
-/**
- * Great-circle distance in metres.
- *
- * HAVERSINE, not the planar approximation `newGeoEventFor` sorts with. That one
- * only has to decide an ORDER over tiles a kilometre apart, where any monotonic
- * function of true distance does; this number is shown to a person, so it has
- * to be right rather than merely monotonic.
- */
-export function distanceMetres(from: LatLng, to: LatLng): number {
-  const dLat = toRadians(to.lat - from.lat);
-  const dLng = toRadians(to.lng - from.lng);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(from.lat)) *
-      Math.cos(toRadians(to.lat)) *
-      Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
-}
 
 /**
  * Initial great-circle bearing in degrees, normalised to [0, 360).

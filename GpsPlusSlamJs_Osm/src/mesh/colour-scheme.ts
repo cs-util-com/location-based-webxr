@@ -37,6 +37,7 @@ import {
   DEFAULT_LAND_USE_RGB,
   DEFAULT_MEADOW_TONES_RGB,
   type GroundClass,
+  type GroundTintLook,
 } from "./ground-tint.js";
 import { TREE_PALETTE, type TreeKey } from "./trees.js";
 
@@ -146,6 +147,74 @@ export const DEFAULT_CITY_COLOUR_SCHEME: CityColourScheme = Object.freeze({
   fieldTones: DEFAULT_FIELD_TONES_RGB,
   meadowTones: DEFAULT_MEADOW_TONES_RGB,
   fieldBoundary: DEFAULT_FIELD_BOUNDARY_RGB,
+});
+
+/**
+ * The painted land cover's tones, from the painted-ground prototype: a
+ * green-olive base under warm, saturated class tones.
+ */
+export const PAINTED_TONES = Object.freeze({
+  base: 0xa9b56a,
+  meadow: 0x9cbc5c,
+  field: 0xc9b45a,
+  paleField: 0xd9c983,
+  village: 0xc8b89a,
+  built: 0xb8afa0,
+  scrub: 0x7b9549,
+  forest: 0x3c5528,
+  orchard: 0x97b45a,
+  pitch: 0x86b35a,
+  water: 0x4f8088,
+} as const);
+
+/**
+ * Each land-use class's painted tone: the prototype tone of its nearest kind
+ * (homes and farmyards the village tone, open grass the meadow green, sports
+ * grounds the pitch green, wet and scrubby land the scrub green, sand the
+ * palest field tone). A class not listed (zoning, hard surfaces) is built.
+ */
+const PAINTED_KIND_OF: Readonly<Partial<Record<GroundClass, Rgb>>> = {
+  residential: PAINTED_TONES.village,
+  farmyard: PAINTED_TONES.village,
+  farmland: PAINTED_TONES.field,
+  meadow: PAINTED_TONES.meadow,
+  grass: PAINTED_TONES.meadow,
+  park: PAINTED_TONES.meadow,
+  cemetery: PAINTED_TONES.meadow,
+  orchard: PAINTED_TONES.orchard,
+  allotments: PAINTED_TONES.orchard,
+  wood: PAINTED_TONES.forest,
+  scrub: PAINTED_TONES.scrub,
+  wetland: PAINTED_TONES.scrub,
+  sand: PAINTED_TONES.paleField,
+  sport: PAINTED_TONES.pitch,
+  pitch: PAINTED_TONES.pitch,
+  playground: PAINTED_TONES.pitch,
+  water: PAINTED_TONES.water,
+};
+
+/**
+ * The painted city palette: the ground-facing colours of a city on the
+ * painted ground (the base, every land-use class, the prototype's ten parcel
+ * tones and four meadow tones in its order, and its field stroke,
+ * rgba(70, 75, 35, 0.42) laid over the first field tone and taken opaque).
+ * Spread it over a scheme: `{ ...DEFAULT_CITY_COLOUR_SCHEME,
+ * ...PAINTED_CITY_PALETTE }` keeps today's buildings, roads and trees.
+ */
+export const PAINTED_CITY_PALETTE: GroundTintLook = Object.freeze({
+  ground: PAINTED_TONES.base,
+  landUse: new Map(
+    [...DEFAULT_LAND_USE_RGB.keys()].map((cls) => [
+      cls,
+      PAINTED_KIND_OF[cls] ?? PAINTED_TONES.built,
+    ]),
+  ),
+  fieldTones: Object.freeze([
+    0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,
+    0xc4c96b, 0xb4c05c, 0xd9c983,
+  ]),
+  meadowTones: Object.freeze([0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a]),
+  fieldBoundary: 0x928843,
 });
 
 /**

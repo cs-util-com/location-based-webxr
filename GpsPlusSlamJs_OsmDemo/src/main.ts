@@ -72,8 +72,7 @@ import { createSunFollow } from "./sun-follow.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
-import { FOREST_FAR_M } from "osm-h3/three";
-import { createForestLayer } from "./forest-layer.js";
+import { createForestLayer, FOREST_FAR_M } from "osm-h3/three";
 import {
   attachForestsSwitch,
   createTreeCountFollower,
@@ -1369,7 +1368,7 @@ async function main(): Promise<void> {
   // The paint's noise plane is fixed by this first origin.
   buildingView.setGroundPaintOrigin(anchors.origin);
 
-  // THE FORESTS (`forest-layer.ts`): tiles asked from the worker around the
+  // THE FORESTS (the library's forest layer): tiles asked from the worker around the
   // camera target, drawn by the view's forest renderer in the scene's frame.
   // The switch is not a rebuild: off frees the tiles, on asks for them again.
   const forestSwitchState = {

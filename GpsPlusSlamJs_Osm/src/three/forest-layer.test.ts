@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { enuFrameAt } from "../mesh/enu.js";
 import {
-  decodeForestTree,
-  enuFrameAt,
+  createForestProvider,
+  type ForestProvider,
+} from "../mesh/forest-provider.js";
+import { decodeForestTree } from "../mesh/forest-tile-pack.js";
+import {
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
   forestTilesAround,
   type ForestTile,
-  type LatLng,
-  type OsmFeature,
-} from "osm-h3";
+} from "../mesh/forest-tiles.js";
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 
 import {
   createForestLayer,
@@ -17,10 +20,6 @@ import {
   type ForestLayerCounts,
   type ForestLayerState,
 } from "./forest-layer.js";
-import {
-  createForestProvider,
-  type ForestProvider,
-} from "./worker/forest-provider.js";
 
 /**
  * The page's forest layer against the worker's real provider core (the
@@ -389,7 +388,7 @@ describe("forest layer: following the camera", () => {
   // WHY: tiles behind a camera that moved on must be freed, or the drawn
   // forest grows with every walk; but only past the slack, so a camera that
   // swings back and forth does not drop and refetch the same tiles. The
-  // drop must be drawn at once, as OsmDemo draws only on request.
+  // drop must be drawn at once, as an app may draw only on request.
   it("drops held tiles only past the slack beyond the far radius, and draws the drop", async () => {
     const t = setup();
     t.layer.setTarget(BASE);

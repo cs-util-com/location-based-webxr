@@ -250,6 +250,14 @@ export {
   inventForestTrees,
   reheightForestTile,
 } from "./forest-tiles.js";
+// A worker's forest tile queue and byte-bounded cache over `buildForestTile`.
+export type {
+  ForestProvider,
+  ForestProviderOptions,
+  ForestTileReply,
+  ForestWorld,
+} from "./forest-provider.js";
+export { createForestProvider } from "./forest-provider.js";
 // The features that can change one forest tile, picked from a whole city.
 export type { ForestFeatureIndex } from "./forest-feature-index.js";
 export { createForestFeatureIndex } from "./forest-feature-index.js";
@@ -277,6 +285,8 @@ export {
   DEFAULT_CITY_COLOUR_SCHEME,
   FOREST_MAX_TONES,
   MAX_CITY_LOOKS,
+  PAINTED_CITY_PALETTE,
+  PAINTED_TONES,
   validateCityColourScheme,
 } from "./colour-scheme.js";
 export type {

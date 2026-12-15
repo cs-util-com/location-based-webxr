@@ -819,7 +819,7 @@ field ask that raised the default was literally about zooming further out.
   frame's draws and triangles.
 - **The forests** (`view-forests.ts`): `attachForests(frame, farM)` creates
   them under the content root once the scene anchor exists and returns the
-  drawer the page's forest layer (`forest-layer.ts`) drives;
+  drawer the page's forest layer (osm-h3's `createForestLayer`) drives;
   `bindForestLayer(layer, enabled)` hands the view the layer (AR pause, perf
   block) and the switch; `drawFrame` hands the renderer the eye each frame;
   `forestTreesDrawn()` is the cached count the readout, the perf log and the

@@ -20,7 +20,6 @@ import {
   bearingDegrees,
   compassPoint,
   describeGeoEvent,
-  distanceMetres,
   formatEventDistance,
   geoEventButtonLabel,
   geoEventReadout,
@@ -35,33 +34,6 @@ const pickAt = (lat: number, lng: number) => ({
   position: { lat, lng },
   heat: 12,
   evaluated: [],
-});
-
-describe("distanceMetres", () => {
-  it("matches a known great-circle distance", () => {
-    // Cologne to Dusseldorf, ~34.6 km by great circle. A degrees-based
-    // approximation would be out by kilometres here.
-    const dusseldorf = { lat: 51.2277, lng: 6.7735 };
-    expect(distanceMetres(COLOGNE, dusseldorf)).toBeGreaterThan(33_000);
-    expect(distanceMetres(COLOGNE, dusseldorf)).toBeLessThan(36_000);
-  });
-
-  it("is zero for the same point, and symmetric", () => {
-    expect(distanceMetres(COLOGNE, COLOGNE)).toBeCloseTo(0, 6);
-    const other = { lat: 51, lng: 7 };
-    expect(distanceMetres(COLOGNE, other)).toBeCloseTo(
-      distanceMetres(other, COLOGNE),
-      6,
-    );
-  });
-
-  it("shrinks longitude with latitude", () => {
-    // One degree of longitude at Cologne is ~0.63 of one at the equator. A
-    // formula missing the cos(lat) term reports them equal.
-    const atEquator = distanceMetres({ lat: 0, lng: 0 }, { lat: 0, lng: 1 });
-    const atCologne = distanceMetres({ lat: 51, lng: 0 }, { lat: 51, lng: 1 });
-    expect(atCologne).toBeLessThan(atEquator * 0.7);
-  });
 });
 
 describe("bearingDegrees", () => {

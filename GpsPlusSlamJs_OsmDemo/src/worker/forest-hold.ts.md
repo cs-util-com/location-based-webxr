@@ -3,7 +3,7 @@
 ## Purpose
 
 Which worker messages hold the forest tiles back, and the count that tells
-the forest provider (`forest-provider.ts`) to go on when the last of them
+the forest provider (osm-h3's `createForestProvider`) to go on when the last of them
 ends. Pulled out of `demo-worker.ts` so the list and the resume are tested.
 
 ## Public API

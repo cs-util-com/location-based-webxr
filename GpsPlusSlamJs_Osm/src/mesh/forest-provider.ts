@@ -1,10 +1,10 @@
 /**
- * The worker's forest tiles: one zoom-16 tile per request, built from the
+ * A worker's forest tiles: one zoom-16 tile per request, built from the
  * worker's own features and heights, queued below mesh and terrain jobs and
  * cached by bytes.
  *
- * WHY A PURE CORE. The worker entry (`demo-worker.ts`) only says where the
- * features, cells, heights and window come from and when it is busy; the
+ * WHY A PURE CORE. The worker entry only says where the features, cells,
+ * heights and window come from and when it is busy; the
  * queue, the cache and the readiness rules live here so a test can drive
  * them on a hand-run event loop and see exactly which task ran when.
  *
@@ -22,20 +22,22 @@
  * @see forest-provider.ts.md
  */
 
+import type { OsmFeature } from "../model/osm-feature.js";
+import type { Bbox } from "../spatial/clip.js";
+import {
+  createForestFeatureIndex,
+  type ForestFeatureIndex,
+} from "./forest-feature-index.js";
 import {
   buildForestTile,
-  createForestFeatureIndex,
   forestTileCacheKey,
   forestTileFetchCells,
   forestTileOutsideWindow,
   reheightForestTile,
   DEFAULT_FOREST_TILE_OPTIONS,
-  type Bbox,
-  type ForestFeatureIndex,
   type ForestTile,
   type ForestTileOptions,
-  type OsmFeature,
-} from "osm-h3";
+} from "./forest-tiles.js";
 
 /** The default cache bound: about 500 000 trees at 16 B each. */
 const FOREST_CACHE_BYTES = 8 * 1024 * 1024;

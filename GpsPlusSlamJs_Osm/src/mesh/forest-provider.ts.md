@@ -1,12 +1,13 @@
-# `worker/forest-provider.ts`
+# `mesh/forest-provider.ts`
 
 ## Purpose
 
-The worker's forest tiles. The page asks for one zoom-16 tile at a time
-(`forestTile` in `protocol.ts`); the provider builds it from the worker's
-features and heights with the library's `buildForestTile`, queues it below
+A worker's forest tiles. The page asks for one zoom-16 tile at a time (the
+forest layer's `forestTile`, `three/forest-layer.ts`); the provider builds it
+from the worker's features and heights with `buildForestTile`, queues it below
 mesh and terrain jobs, and keeps it in a cache bounded by bytes. It is a pure
-core: `demo-worker.ts` only says where the inputs come from and when the
+core with no three.js and no worker API, so it is exported from the root
+entry: the app's worker only says where the inputs come from and when the
 worker is busy.
 
 ## Public API
@@ -35,9 +36,9 @@ worker is busy.
   for at most one tile.
 - **No tile starts while `world.busy()`**, so a mesh build that awaits a tile
   load or the terrain gate is not stretched by forest tiles in its gaps. The
-  worker's busy count is `forest-hold.ts` (`update` and `terrain` only), and
-  it calls `resume()` when that returns to zero.
-- **Readiness** is the library's (`buildForestTile`): a tile is built only
+  worker keeps its own busy count (the jobs a forest tile must not stretch),
+  and calls `resume()` when that returns to zero.
+- **Readiness** is `buildForestTile`'s: a tile is built only
   when every fetch cell that overlaps its box grown by the exclusion reach is
   loaded and the tile lies inside the window. Neither `not-ready` nor
   `outside-window` is cached; the page asks again after new data.
@@ -46,11 +47,11 @@ worker is busy.
   reloads makes the entry stale. The worker's cells never reload today, so
   it passes a constant generation for a loaded cell.
 - **A new heightfield re-heights**: an entry built under an older height
-  stamp (`forest-ground.ts`: it moves when the held grid is replaced) is
+  stamp (the worker moves it when its held height grid is replaced) is
   re-sampled with `reheightForestTile` (same trees, new grounds) and
   stored under the new stamp; it is not regenerated.
 - **The cache keeps its own buffer**: every `ok` reply carries a slice, which
-  the worker transfers (`mesh-transfer.ts`).
+  the worker may transfer.
 - **Least recently used goes first** past the byte bound (`cacheBytes`, 8 MiB by default); the entry just
   stored always stays.
 - **Features** are indexed once per `featuresVersion` with the library's
@@ -71,7 +72,7 @@ if (reply.status === "ok") self.postMessage(reply, [reply.tile.words.buffer]);
 
 ## Tests
 
-`worker/forest-provider.test.ts`, on a hand-run event loop:
+`forest-provider.test.ts`, on a hand-run event loop:
 
 - a tile whose covering cell is still loading answers `not-ready`, and after
   it loads gives the same bytes as a fully loaded world;
