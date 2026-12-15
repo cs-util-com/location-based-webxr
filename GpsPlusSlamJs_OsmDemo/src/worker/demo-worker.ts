@@ -81,6 +81,7 @@ import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice, type LookChoice } from "../look-choice.js";
 import { demoCityOptions } from "./city-options.js";
+import { BuildMemoryLog } from "./build-memory.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
@@ -716,17 +717,23 @@ function meshUpdateFor(
   }
 }
 
+/** The memory of the full builds that ran while the page asked for it. */
+const buildMemory = new BuildMemoryLog(() => readHeapMemory(performance));
+
 /**
- * The worker's memory for the perf log: Chrome's `performance.memory` where
- * this thread has it, and the feature counts every browser can give.
+ * The worker's memory for the perf log: `performance.memory` where this
+ * thread has it, the feature counts every browser can give, and what the last
+ * full build took.
  */
 function workerMemory(
   pipeline: DemoPipeline,
   ring: RingCells | undefined,
 ): NonNullable<WorkerCalls["update"]["result"]["memory"]> {
   const heap = readHeapMemory(performance);
+  const meshBuild = buildMemory.latest();
   return {
     ...(heap === undefined ? {} : { heap }),
+    ...(meshBuild === undefined ? {} : { meshBuild }),
     indexFeatures: pipeline.features().size,
     ringFeatures: ring?.features().size ?? 0,
   };
@@ -1005,17 +1012,19 @@ async function handle<K extends WorkerCallKind>(
       // is legitimately near-zero on passes 2 and 3 — which is why every line
       // is tagged with its ring rather than summed per click.
       const meshStart = nowMs();
-      const mesh = meshUpdateFor(
-        snapshot,
-        pipeline,
-        ring,
-        frameOrigin ?? position,
-        scheme,
-        drawnBuildKey,
-        groundTint ?? true,
-        inventedRoofs ?? true,
-        markings ?? true,
-      );
+      const build = (): WorkerCalls["update"]["result"]["mesh"] =>
+        meshUpdateFor(
+          snapshot,
+          pipeline,
+          ring,
+          frameOrigin ?? position,
+          scheme,
+          drawnBuildKey,
+          groundTint ?? true,
+          inventedRoofs ?? true,
+          markings ?? true,
+        );
+      const mesh = reportMemory === true ? buildMemory.around(build) : build();
       const meshMs = Math.max(0, nowMs() - meshStart);
       // WHAT THIS MESH IS STANDING ON. Recorded unconditionally, INCLUDING
       // when the planner decided against a full rebuild: the record answers

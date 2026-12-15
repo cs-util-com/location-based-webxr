@@ -939,4 +939,46 @@ describe("loadPerfSection", () => {
       "worker JS heap 20.0 MB used of 30.0 MB · features 10 index, 0 ring",
     ]);
   });
+
+  // WHY: whether a larger city fits a phone is read off these figures. A
+  // reader who takes the readings around a build for its peak, or a missing
+  // reading for a small one, would allow a city that does not fit.
+  it("gives the worker's heap around a full build and the largest reply", () => {
+    const worker = { indexFeatures: 10, ringFeatures: 0 };
+    const lines = (meshBuild: object): string[] =>
+      loadPerfSection(
+        {
+          ring: false,
+          worker: {
+            ...worker,
+            meshBuild: { largestReplyBytes: 50_331_648, ...meshBuild },
+          },
+        },
+        undefined,
+      ).lines.slice(4);
+    const note =
+      "these miss the peak inside a build; Chrome rounds performance.memory and refreshes it rarely unless started with --enable-precise-memory-info; the reply counts its buffers only";
+    expect(
+      lines({
+        heapBefore: { usedBytes: 20_971_520, totalBytes: 31_457_280 },
+        heapAfter: { usedBytes: 83_886_080, totalBytes: 104_857_600 },
+      }),
+    ).toEqual([
+      "last full city build: worker JS heap 20.0 MB used of 30.0 MB before, 80.0 MB used of 100.0 MB after · largest mesh reply so far 48.0 MB",
+      note,
+    ]);
+    expect(lines({})).toEqual([
+      "last full city build: worker JS heap - (not offered in the worker) · largest mesh reply so far 48.0 MB",
+      note,
+    ]);
+    expect(
+      loadPerfSection(
+        {
+          ring: false,
+          worker: { ...worker, meshBuild: { largestReplyBytes: 7 } },
+        },
+        undefined,
+      ).json,
+    ).toMatchObject({ worker: { meshBuild: { largestReplyBytes: 7 } } });
+  });
 });

@@ -284,5 +284,6 @@ colour buffers move to the page with the geometry
 - **What it leaves alone.** Scoring, regions, routes, the obstacle index and
   `explainCell` read the index only.
 - **Memory.** With `reportMemory` the reply carries `workerMemory(...)`:
-  the worker's JS heap where `performance.memory` exists there, and the
-  index's and the ring's feature counts.
+  the worker's JS heap where `performance.memory` exists there, the
+  index's and the ring's feature counts, and what the last full build took
+  ([`build-memory.ts`](build-memory.ts.md)). Without it nothing is measured.
