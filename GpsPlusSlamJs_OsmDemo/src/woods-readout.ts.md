@@ -12,8 +12,8 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
   - `perf`: `perf=1`.
   - `forestDensityPerHa`: `forestdensity` in (0, 2000], otherwise undefined (the tile generator's default).
   - `forestNearM`: `forestnear` from 50 m to the stand-ins' far edge (`FOREST_FAR_M`), otherwise `FOREST_NEAR_M`.
-  - `forestCrowns`: `"detail"` for `trees=detail`, otherwise `"plain"` (today's crowns).
-  - `forestDetailM`: `treedetail` from 10 m to `FOREST_FAR_M`, otherwise `FOREST_DETAIL_M` (120 m).
+  - `forestCrowns`: `"plain"` (the plain crowns, for a comparison) for `trees=plain`, otherwise `"detail"`, the default look (an unknown value opens the default).
+  - `forestDetailM`: `treedetail` from 10 m to `FOREST_FAR_M`, otherwise `FOREST_DETAIL_M` (300 m).
 - `forestSetting(rung, nearM)`: what a rung draws with the full forests' near ring `nearM`: rung 0 takes `nearM`, every lower rung keeps its own ring but never wider than `nearM`.
 - `createFrameWindow(windowMs = 10000)`: `add(atMs, ms)` keeps the intervals of the last `windowMs` (non-positive or non-finite ignored); `p95()` is the nearest-rank 95th percentile (the framework's `percentileOfSorted`, `gps-plus-slam-app-framework/utils/percentile`), undefined while empty.
 - `describeWoodsReadout({ averageMs, p95Ms, rung, setting, mode, inventedTrees, drawCost })`: one line, e.g. `frame 61.2 ms · p95 88.0 ms · forests rung 1 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri`; `-` for an unmeasured time, the cost dropped while unmeasured (`describeDrawCost`).
@@ -50,4 +50,4 @@ readout.textContent = meter.describe(inventedTrees, drawCost);
 
 ## Tests
 
-`woods-readout.test.ts`: the knobs (coarse pointer, `woodsauto=off`, unknown tree forms, `perf=1` among other keys, `forestdensity`, `forestnear` and `treedetail` with their out-of-range fallbacks, `trees=detail` only for the exact value); `forestSetting` capping the lower rungs' rings; the p95 over the last 10 s and invalid intervals; the readout line with and without measurements; the meter reporting one rung change, walking the whole forest ladder and back, handing the view the `forestnear` ring at rung 0, never moving with auto off while still reading the frame time, and leaving an idle pause out; the meter feeding a perf recorder its frames and the rung change with its setting, and recording a step down and the step back up. The e2e in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout").
+`woods-readout.test.ts`: the knobs (coarse pointer, `woodsauto=off`, unknown tree forms, `perf=1` among other keys, `forestdensity`, `forestnear` and `treedetail` with their out-of-range fallbacks, the detail crowns unless the exact `trees=plain`); `forestSetting` capping the lower rungs' rings; the p95 over the last 10 s and invalid intervals; the readout line with and without measurements; the meter reporting one rung change, walking the whole forest ladder and back, handing the view the `forestnear` ring at rung 0, never moving with auto off while still reading the frame time, and leaving an idle pause out; the meter feeding a perf recorder its frames and the rung change with its setting, and recording a step down and the step back up. The e2e in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout").

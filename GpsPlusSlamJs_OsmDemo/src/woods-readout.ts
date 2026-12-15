@@ -16,9 +16,10 @@
  * switches the governor off for a measurement, `treeform=trunk` draws the
  * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
  * a hectare in a wood) and `forestnear` (the near ring, metres) run the
- * phone sweeps without a build, `trees=detail` draws the detail crown set
- * (close-up crowns near the eye) and `treedetail` (metres) sweeps its
- * radius. There is no app control for any of them and
+ * phone sweeps without a build, `trees=plain` draws the plain crowns in
+ * place of the default detail crown set (close-up crowns near the eye) and
+ * `treedetail` (metres) sweeps its radius. There is no app control for any
+ * of them and
  * nothing writes them back.
  *
  * PURE, like `draw-cost.ts`: the view supplies the numbers, the sentence is
@@ -58,7 +59,7 @@ export interface WoodsKnobs {
   readonly forestDensityPerHa: number | undefined;
   /** The full forests' near ring, metres. */
   readonly forestNearM: number;
-  /** The crown set (`trees=detail`); today's crowns otherwise. */
+  /** The crown set: the detail crowns, the plain ones for `trees=plain`. */
   readonly forestCrowns: ForestCrownSet;
   /** The detail set's close radius, metres (`treedetail`). */
   readonly forestDetailM: number;
@@ -116,7 +117,7 @@ export function readWoodsKnobs(
         FOREST_FAR_M,
         true,
       ) ?? FOREST_NEAR_M,
-    forestCrowns: params.get("trees") === "detail" ? "detail" : "plain",
+    forestCrowns: params.get("trees") === "plain" ? "plain" : "detail",
     forestDetailM:
       numberIn(
         params.get("treedetail"),

@@ -30,6 +30,7 @@ import {
   FOREST_DETAIL_M,
   FOREST_DETAIL_STEP_M,
   FOREST_NEAR_DROP,
+  FOREST_NEAR_M,
   FOREST_NEAR_PICK,
   FOREST_NEAR_PROGRAM,
   FOREST_STAND_IN_PROGRAM,
@@ -907,8 +908,32 @@ describe("crown sets", () => {
   }
   const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
 
+  // WHY: 300 m keeps the swap from close-up to mid crowns out of sight when
+  // zooming out. The radius must still sit inside the
+  // default near ring: every tile the close ring may split (held out to
+  // 1.35 detailM) is a near tile (picked within 1.25 nearM), and since both
+  // hand-offs scale the same dither byte of a tree, detailM below nearM puts
+  // each tree's close hand-off inside its near hand-off, so no close crown
+  // is submitted only to be collapsed at the default ring.
+  it("puts the default close ring at 300 m, inside the near ring", () => {
+    expect(FOREST_DETAIL_M).toBe(300);
+    expect(FOREST_DETAIL_M * FOREST_NEAR_DROP).toBeLessThan(
+      FOREST_NEAR_M * FOREST_NEAR_PICK,
+    );
+    for (const dither of [0, 128, 255]) {
+      expect(forestHandOffM(FOREST_DETAIL_M, dither)).toBeLessThan(
+        forestHandOffM(FOREST_NEAR_M, dither),
+      );
+    }
+  });
+
   /** Every close and mid tree of a detail forest, with its eye distance. */
-  function census(forest: ForestRenderer, frame: EnuFrame, eye: THREE.Vector3) {
+  function census(
+    forest: ForestRenderer,
+    frame: EnuFrame,
+    eye: THREE.Vector3,
+    detailM = FOREST_DETAIL_M,
+  ) {
     const close: { d: number; handOff: number }[] = [];
     const mid: { d: number; handOff: number }[] = [];
     for (const m of meshes(forest, "near")) {
@@ -918,12 +943,109 @@ describe("crown sets", () => {
       for (let i = 0; i < words.length / 4; i++) {
         const d = forestTreeInFrame(words, i, u).distanceTo(eye);
         const dither = (words[i * 4 + 3]! >>> 16) & 0xff;
-        const tree = { d, handOff: forestHandOffM(FOREST_DETAIL_M, dither) };
+        const tree = { d, handOff: forestHandOffM(detailM, dither) };
         (shape === "close" ? close : mid).push(tree);
       }
     }
     return { close, mid };
   }
+
+  // WHY: a governor rung exists to save work. On a rung whose near ring
+  // lies inside the close ring, a close crown beyond a tree's near hand-off
+  // is built and then collapsed to a stand-in. So the close ring is capped
+  // at the rung's near ring, a `treedetail` radius too, and rung 0 gets
+  // its full radius back.
+  it("caps the close ring at a lower rung's near ring, and restores it", () => {
+    for (const detailM of [FOREST_DETAIL_M, 350]) {
+      const { forest, frame } = setup(BASE, 600, undefined, {
+        crowns: "detail",
+        detailM,
+      });
+      const eye = eyeAt(frame, BASE);
+      forest.setEye(eye);
+      const full = census(forest, frame, eye, detailM);
+      expect(full.close.some((t) => t.d > forestHandOffM(250, 255))).toBe(true);
+
+      forest.setRung({ nearM: 250, farDensity: 1, share: 1 });
+      const capped = census(forest, frame, eye, 250);
+      expect(capped.close.length).toBeGreaterThan(20);
+      for (const t of capped.close) {
+        expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+      }
+      for (const t of capped.mid) {
+        expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+      }
+
+      forest.setRung({ nearM: FOREST_NEAR_M, farDensity: 1, share: 1 });
+      const back = census(forest, frame, eye, detailM);
+      expect(back.close.length).toBe(full.close.length);
+      for (const t of back.close) {
+        expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+      }
+    }
+  });
+
+  // WHY: the close lists are sorted from a close eye that lags the eye by
+  // up to FOREST_DETAIL_STEP_M, while the near ring follows the eye. So at
+  // a 250 m rung a tile the eye has just brought into the near ring can be
+  // built whole, from a close eye still beyond the split radius. Going back
+  // to rung 0 widens the close ring past that tile: `setRung` must split
+  // it there, not only sort it, or it draws mid crowns where close-up ones
+  // belong until the eye has walked a step.
+  it("splits at setRung a near tile built whole from the lagging close eye", () => {
+    const { forest, frame, keys } = setup(BASE, 600, undefined, {
+      crowns: "detail",
+    });
+    const lowNearM = 250;
+    const pick = lowNearM * FOREST_NEAR_PICK;
+    /** The renderer's eye-to-box distance (3D) of tile `key`. */
+    const distanceOf = (key: string, eye: THREE.Vector3): number => {
+      const e = forestTileExtent(tileFor(key))!;
+      const u = forestPlacementUniform(forestTileTransform(key, frame));
+      const gap = (lo: number, hi: number, v: number) =>
+        Math.max(0, lo - v, v - hi);
+      return Math.hypot(
+        gap(e.minX * u.w + u.x, e.maxX * u.w + u.x, eye.x),
+        gap(e.minGround + u.y, e.maxTop + u.y, eye.y),
+        gap(-e.maxNorth + u.z, -e.minNorth + u.z, eye.z),
+      );
+    };
+    const step = new THREE.Vector3(FOREST_DETAIL_STEP_M - 1, 0, 0);
+    const base = eyeAt(frame, BASE);
+    let found: { start: THREE.Vector3; key: string } | undefined;
+    for (let t = -300; t <= 300 && found === undefined; t += 0.25) {
+      const start = base.clone().add(new THREE.Vector3(t, 0, 0));
+      const moved = start.clone().add(step);
+      const key = keys.find(
+        (k) =>
+          forestTileExtent(tileFor(k)) !== undefined &&
+          distanceOf(k, start) > pick + 0.01 &&
+          distanceOf(k, moved) < pick - 0.01,
+      );
+      if (key !== undefined) found = { start, key };
+    }
+    if (found === undefined) throw new Error("no tile at the near edge");
+    const closeMeshes = () =>
+      meshes(forest, "near").filter(
+        (m) => info(m).tile === found.key && info(m).shape === "close",
+      );
+
+    forest.setRung({ nearM: lowNearM, farDensity: 1, share: 1 });
+    // Far from every tile first: no tile stays near (or split) from the
+    // eye the forest began with.
+    forest.setEye(base.clone().add(new THREE.Vector3(0, 0, 5000)));
+    expect(meshes(forest, "near")).toEqual([]);
+    forest.setEye(found.start);
+    forest.setEye(found.start.clone().add(step));
+    const near = meshes(forest, "near").filter(
+      (m) => info(m).tile === found.key,
+    );
+    expect(near.length).toBeGreaterThan(0);
+    expect(closeMeshes()).toEqual([]);
+
+    forest.setRung({ nearM: FOREST_NEAR_M, farDensity: 1, share: 1 });
+    expect(closeMeshes().length).toBeGreaterThan(0);
+  });
 
   // WHY: the plain crowns are today's look and today's cost, and the
   // detail set must not change them by the way: two draws a near tile, the

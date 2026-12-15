@@ -273,17 +273,18 @@ describe("pickQueryKnobs", () => {
   // hands-off sample must say how long its orbit ran, and it holds no place.
   // `groundswitch` the thirteenth: a sample that switches the ground mid
   // orbit must say so, or its slow frame reads as the ground it began with.
-  // The crown set and its radius joined too: a detail-crowns file must
-  // say so. `ao`, `scheme` and `forests` make eighteen: each changes the
-  // per-pixel or per-tree work of a frame, so two logs that differ in one
-  // of them are not comparable unless the file says so, and none holds a
-  // place.
+  // The crown set and its radius joined too: a file measured with the
+  // plain crowns (`trees=plain`, the comparison with the default detail
+  // crowns) or another radius must say so. `ao`, `scheme` and `forests`
+  // make eighteen: each changes the per-pixel or per-tree work of a frame,
+  // so two logs that differ in one of them are not comparable unless the
+  // file says so, and none holds a place.
   it("keeps only the eighteen woods, forest, ground, orbit and look knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
-          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=detail" +
+          "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
           "&treedetail=60&ao=off&forests=off",
       ),
     ).toEqual({
@@ -292,7 +293,7 @@ describe("pickQueryKnobs", () => {
       perf: "1",
       forestdensity: null,
       forestnear: "700",
-      trees: "detail",
+      trees: "plain",
       treedetail: "60",
       ground: "cpu-painted",
       paintoct: "2",

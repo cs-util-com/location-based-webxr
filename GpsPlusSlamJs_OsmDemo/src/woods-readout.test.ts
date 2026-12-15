@@ -82,13 +82,16 @@ describe("readWoodsKnobs", () => {
 });
 
 describe("readWoodsKnobs crown set", () => {
-  // WHY THIS TEST MATTERS. The detail crowns are a measurement on a phone,
-  // not the default: only the exact link value turns them on, and any other
-  // value (an old or mistyped link) keeps today's crowns.
-  it("draws the detail crowns only for trees=detail", () => {
-    expect(readWoodsKnobs("", false).forestCrowns).toBe("plain");
+  // WHY THIS TEST MATTERS. The detail crowns are the default look: a link
+  // without `trees` draws them, only the exact `trees=plain` turns them off
+  // for a comparison, and any other value (an old or mistyped link) opens
+  // the default rather than the plain crowns.
+  it("draws the detail crowns unless trees=plain", () => {
+    expect(readWoodsKnobs("", false).forestCrowns).toBe("detail");
+    expect(readWoodsKnobs("?trees=plain", false).forestCrowns).toBe("plain");
     expect(readWoodsKnobs("?trees=detail", false).forestCrowns).toBe("detail");
-    expect(readWoodsKnobs("?trees=fancy", false).forestCrowns).toBe("plain");
+    expect(readWoodsKnobs("?trees=fancy", false).forestCrowns).toBe("detail");
+    expect(readWoodsKnobs("?trees=", false).forestCrowns).toBe("detail");
   });
 
   // WHY THIS TEST MATTERS. The detail radius is swept on a phone (60, 120

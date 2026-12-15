@@ -52,6 +52,7 @@ describe("forestsPerfSection", () => {
       nearM: 400,
       crowns: "plain",
       detailM: 120,
+      detailInForceM: 120,
       nearTiles: 6,
       farTiles: 24,
       nearTreesDrawn: 4_200,
@@ -113,9 +114,9 @@ describe("forestsPerfSection crown set", () => {
   // file: it must say which crown set and detail radius it measured, how
   // many trees were close and what the near crowns cost in vertices, or two
   // files of the same place cannot be compared. The close count is of the
-  // instances submitted in close crowns, not a share of the near trees: a
-  // radius past the near hand-off submits trees no ring draws, so it can be
-  // larger (here 5,000 against 4,200) and the line must not read as a part.
+  // instances submitted in close crowns, not a share of the near trees: the
+  // close lists are sorted from an eye that may lag a step, so trees no
+  // ring draws can be counted and the line must not read as a part.
   it("names the detail set, its radius, the close crowns and the near vertices", () => {
     const section = forestsPerfSection({
       enabled: true,
@@ -139,6 +140,33 @@ describe("forestsPerfSection crown set", () => {
     expect(section.lines[1]).toContain(
       "trees 4,200 near, 18,000 stand-ins · near vertices 900,000, 5,000 in close crowns",
     );
+  });
+});
+
+describe("forestsPerfSection capped close ring", () => {
+  // WHY THIS TEST MATTERS. On a rung whose near ring is below the detail
+  // radius the renderer caps the close ring at that near ring. The line a
+  // phone check reads must give the radius the frames were drawn with, and
+  // the JSON keeps the asked radius beside the one in force.
+  it("prints the close ring in force at a rung below the detail radius", () => {
+    const at = (rung: number) =>
+      forestsPerfSection({
+        enabled: true,
+        state: "ready",
+        rung,
+        setting: FOREST_RUNGS[rung]!,
+        renderer: RENDERER,
+        layer: LAYER,
+        knobs: { densityPerHa: 60, nearM: 400, crowns: "detail", detailM: 300 },
+        memory: undefined,
+      });
+    const low = at(1);
+    expect(FOREST_RUNGS[1]!.nearM).toBe(250);
+    expect(low.lines[0]).toContain("· crowns detail 250 m");
+    expect(low.json).toMatchObject({ detailM: 300, detailInForceM: 250 });
+    const full = at(0);
+    expect(full.lines[0]).toContain("· crowns detail 300 m");
+    expect(full.json).toMatchObject({ detailM: 300, detailInForceM: 300 });
   });
 });
 

@@ -793,7 +793,8 @@ field ask that raised the default was literally about zooming further out.
   `forestNearM` (the `forestnear` knob, default `FOREST_NEAR_M`) and
   `forestDensityPerHa` (the `forestdensity` knob, absent: the library's
   default) are the forests' near ring and density; `forestCrowns` (the
-  `trees` knob, absent: `"plain"`, today's crowns) and `forestDetailM` (the
+  `trees` knob, whose default `main.ts` passes as `"detail"`; the option
+  absent: `"plain"`, today's crowns) and `forestDetailM` (the
   `treedetail` knob, default `FOREST_DETAIL_M`) pick the crown set and the
   detail set's close radius; `perfReadout` (absent: hidden) mounts the frame
   readout, a `data-testid="perf-readout"` line over the pane's top-left
@@ -924,8 +925,8 @@ counted-frame ms), `p95` (last 10 s), `forests rung N (mode)` with the rung's
 setting (near radius, stand-in density, share), the invented trees drawn,
 draws and triangles. Repeat with `&woodsauto=off` for the full forests,
 with `&forestdensity=` and `&forestnear=` to try another density or near
-ring, with `&trees=detail` (and `&treedetail=` for its radius) for the
-detail crowns, and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
+ring, with `&trees=plain` for the plain crowns (and `&treedetail=` for the
+default detail crowns' radius), and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
 3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes
 (it says how many older ones were dropped, and whether it is still whole
