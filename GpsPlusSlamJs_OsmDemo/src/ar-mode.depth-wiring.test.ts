@@ -83,6 +83,7 @@ function deps(overrides: Partial<ArModeDeps> = {}): ArModeDeps {
       localRoot: new THREE.Scene(),
       attachContentTo: () => undefined,
       setArShellMaterial: () => undefined,
+      followArUser: () => undefined,
     } as unknown as ArModeDeps["buildingView"],
     origin: COLOGNE,
     sceneAnchor: { lat: 50.9423, lng: 6.9593 },

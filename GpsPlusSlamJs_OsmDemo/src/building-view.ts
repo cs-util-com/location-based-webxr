@@ -100,6 +100,7 @@ import {
 } from "./ground-slope-shader.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { landUseTint, type LandUseTint } from "./land-use-tint.js";
+import { liftArSight, limitToArSight } from "./ar-sight.js";
 import { applyBuildingSkyLight, showFurniture } from "./mesh-layers.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
@@ -454,6 +455,9 @@ export interface BuildingViewOptions {
    */
   readonly pixelRatioCap?: PixelRatioCap;
 }
+
+/** The AR user in the city's frame, reused by every frame. */
+const arUser = new THREE.Vector3();
 
 /**
  * Work the hands-off orbit runs once, `atS` seconds into its turn, inside
@@ -3293,6 +3297,8 @@ export class BuildingView {
     // Street lamps and bollards are off in AR too, by the same hold under
     // their own flag.
     showFurniture(this.group, material === undefined);
+    // The sight limit `followArUser` holds ends with the session.
+    if (material === undefined) liftArSight(this.group.children);
     this.group.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       // NARROWED EXPLICITLY: `THREE.Mesh`'s default generics leave `geometry`
@@ -3318,6 +3324,21 @@ export class BuildingView {
       object.material = material;
     });
     this.requestFrame();
+  }
+
+  /**
+   * Draws only what a user at `cameraWorld` can see in AR (`ar-sight.ts`).
+   * AR mode calls it every frame, before the frame is drawn, so objects a
+   * rebuild brought are limited before they are first submitted. Nothing
+   * happens outside a session, and `setArShellMaterial(undefined)`, which
+   * every way out of AR runs, gives everything back.
+   */
+  followArUser(cameraWorld: THREE.Vector3): void {
+    if (this.arShellMaterial === undefined) return;
+    // The distances are the city's own metres: AR turns and moves the content
+    // under another root.
+    const eye = this.group.worldToLocal(arUser.copy(cameraWorld));
+    limitToArSight(this.group.children, eye);
   }
 
   /**
