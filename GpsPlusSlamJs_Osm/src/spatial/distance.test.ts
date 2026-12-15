@@ -43,4 +43,12 @@ describe("distanceMetres", () => {
     const quarter = greatCircleDistance([0, 0], [0, 90], "m");
     expect(distanceMetres(from, to)).toBe(2 * quarter);
   });
+
+  it("stays NaN for a NaN coordinate", () => {
+    // Why this test matters: a broken position must show as broken; the
+    // antipode fallback must not turn it into a plausible 20 000 km.
+    const point = { lat: 10, lng: 20 };
+    expect(distanceMetres({ lat: Number.NaN, lng: 0 }, point)).toBeNaN();
+    expect(distanceMetres(point, { lat: 0, lng: Number.NaN })).toBeNaN();
+  });
 });
