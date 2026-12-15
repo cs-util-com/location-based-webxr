@@ -77,3 +77,6 @@ followUp.drawn(reply.ring);
   and counts; the forest watch counting only tiles whose latest reply waits
   on a cell inside the seven, and forgetting a dropped tile once the seven
   move.
+- `ring-follow-up.property.test.ts`, over any order of notices, passes and
+  refreshes: no running refresh is cut off, no new cell stays unanswered once
+  the page is idle, and only drawn states are shown.

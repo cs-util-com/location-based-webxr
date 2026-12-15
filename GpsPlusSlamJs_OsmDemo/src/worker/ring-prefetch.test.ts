@@ -14,102 +14,9 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { latLngToCell } from "h3-js";
-import {
-  SCORE_CHUNK_RES,
-  toFetchTile,
-  type LatLng,
-  type OsmTileResult,
-} from "osm-h3";
 
-import { createRingCells } from "./ring-cells.js";
-import { createRingPrefetch, RING_RETRY_PAUSES_MS } from "./ring-prefetch.js";
-
-const HERE: LatLng = { lat: 50.0003, lng: 8.0004 };
-const FAR: LatLng = { lat: HERE.lat + 0.5, lng: HERE.lng };
-
-const tileOf = (position: LatLng): string =>
-  toFetchTile(latLngToCell(position.lat, position.lng, SCORE_CHUNK_RES));
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** A ring whose fetches the test answers, on a clock the test moves. */
-function harness() {
-  const ring = createRingCells();
-  const requested: string[] = [];
-  const settle = new Map<
-    string,
-    { resolve: (result: OsmTileResult) => void; reject: (e: unknown) => void }
-  >();
-  const timers: { at: number; run: () => void }[] = [];
-  let now = 0;
-  let updating = false;
-  let changed = 0;
-  const indexed = (tile: string) =>
-    tile === tileOf(HERE) || tile === tileOf(FAR);
-  const prefetch = createRingPrefetch({
-    fetchTile: (tile) =>
-      new Promise<OsmTileResult>((resolve, reject) => {
-        requested.push(tile);
-        settle.set(tile, { resolve, reject });
-      }),
-    ring,
-    hasTile: indexed,
-    changed: () => {
-      changed += 1;
-    },
-    updating: () => updating,
-    schedule: (run, ms) => {
-      timers.push({ at: now + ms, run });
-    },
-  });
-  const follow = (position: LatLng) => {
-    prefetch.queue.replace(ring.follow(position, indexed));
-  };
-  const inFlight = () => prefetch.queue.inFlight!;
-  const answer = async (ok: boolean) => {
-    const tile = inFlight();
-    if (ok) {
-      settle.get(tile)!.resolve({
-        tile,
-        features: [],
-        fetchedAt: 0,
-        sourceId: "fixture:test",
-        schemaVersion: 1,
-        skipped: [],
-      });
-    } else settle.get(tile)!.reject(new Error("HTTP 504"));
-    await flush();
-    return tile;
-  };
-  return {
-    ring,
-    prefetch,
-    requested,
-    follow,
-    inFlight,
-    answer,
-    changed: () => changed,
-    waiting: () => timers.length,
-    setUpdating: (value: boolean) => {
-      updating = value;
-    },
-    async pass(ms: number) {
-      now += ms;
-      const due = timers.filter((timer) => timer.at <= now);
-      for (const timer of due) timers.splice(timers.indexOf(timer), 1);
-      for (const timer of due) timer.run();
-      await flush();
-    },
-    /** Fails the nearest cell and answers the other five. */
-    async settleWithOneFailure() {
-      follow(HERE);
-      const failed = await answer(false);
-      for (let cell = 0; cell < 5; cell++) await answer(true);
-      return failed;
-    },
-  };
-}
+import { FAR, HERE, ringPrefetchHarness } from "./ring-prefetch-fixture.js";
+import { RING_RETRY_PAUSES_MS } from "./ring-prefetch.js";
 
 const [FIRST, SECOND, THIRD] = RING_RETRY_PAUSES_MS as [number, number, number];
 
@@ -119,7 +26,7 @@ describe("a neighbour cell dropped by a move and wanted again before it settled"
     // is still in flight, so once its aborted fetch rejects nothing would
     // ask for it again and the ring would stay `loading` for good. Nothing
     // drawn changed, so the page must not be made to refresh for it.
-    const h = harness();
+    const h = ringPrefetchHarness();
     h.follow(HERE);
     const cell = h.inFlight();
     h.follow(FAR);
@@ -136,7 +43,10 @@ describe("a neighbour cell dropped by a move and wanted again before it settled"
 
 describe("a neighbour cell whose fetch failed", () => {
   it("is asked for again without a move, and drawn when the second fetch brings it", async () => {
-    const h = harness();
+    // Why this test matters: this is the feature. Without the second request a
+    // server that refused once leaves empty ground until the user moves, and
+    // without the notice the page would never draw the cell that came.
+    const h = ringPrefetchHarness();
     const failed = await h.settleWithOneFailure();
     expect(h.requested).toHaveLength(6);
     const changedBefore = h.changed();
@@ -153,7 +63,10 @@ describe("a neighbour cell whose fetch failed", () => {
   });
 
   it("is given up after three more tries, each after a longer pause", async () => {
-    const h = harness();
+    // Why this test matters: the map servers are donated and a cell is tens of
+    // megabytes. A page left open over a place whose server refuses must not
+    // ask for ever.
+    const h = ringPrefetchHarness();
     const failed = await h.settleWithOneFailure();
     const changedBefore = h.changed();
     for (const pause of [FIRST, SECOND, THIRD]) {
@@ -176,7 +89,7 @@ describe("a neighbour cell whose fetch failed", () => {
 
   it("leaves the ring settled while it waits and while it is fetched again", async () => {
     // Why this test matters: `data-ring` and the orbit wait on `settled`.
-    const h = harness();
+    const h = ringPrefetchHarness();
     await h.settleWithOneFailure();
     expect(h.ring.status().settled).toBe(true);
     await h.pass(FIRST);
@@ -189,7 +102,10 @@ describe("a neighbour cell whose fetch failed", () => {
   });
 
   it("waits behind the cells never asked for, one request at a time", async () => {
-    const h = harness();
+    // Why this test matters: a public server allows a client about two
+    // requests at once, and the user's own needs one. A cell never asked for
+    // is also the likelier one to come, so the retry goes last.
+    const h = ringPrefetchHarness();
     h.follow(HERE);
     const failed = await h.answer(false);
     const second = h.inFlight();
@@ -202,7 +118,10 @@ describe("a neighbour cell whose fetch failed", () => {
   });
 
   it("is not fetched while the user's own update runs, but after it", async () => {
-    const h = harness();
+    // Why this test matters: a background request started during the user's
+    // own update can take the slot that update needs, and its cells would then
+    // be missing. The retry must not be lost either, only wait.
+    const h = ringPrefetchHarness();
     const failed = await h.settleWithOneFailure();
     h.setUpdating(true);
     await h.pass(FIRST);
@@ -213,7 +132,10 @@ describe("a neighbour cell whose fetch failed", () => {
   });
 
   it("stays left behind after a move, and starts afresh when the user comes back", async () => {
-    const h = harness();
+    // Why this test matters: a timer set before the move is still running
+    // when the user is back. Were it obeyed, the cell would be asked for again
+    // too early, and one of its three tries would be gone.
+    const h = ringPrefetchHarness();
     const failed = await h.settleWithOneFailure();
     h.follow(FAR);
     for (let cell = 0; cell < 6; cell++) await h.answer(true);

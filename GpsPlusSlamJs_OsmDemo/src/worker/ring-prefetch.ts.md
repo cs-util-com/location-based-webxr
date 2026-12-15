@@ -29,9 +29,11 @@ in the city until the user moves.
 
 - **One request at a time, never ahead of the user's own.** A try goes
   through the queue as part of the ring's whole wanted list, after the cells
-  never asked for. While an update runs none starts: the update states the
-  list itself once its visible work is done, and `updatesDone` covers an
-  update that failed before that.
+  never asked for. A pause that ends while an update runs starts nothing:
+  the update states the list itself once its visible work is done, and
+  `updatesDone` covers an update that failed before that. (A cell already
+  queued when the update begins can still follow the one in flight; that is
+  the queue's own rule.)
 - **It ends.** Three further tries per cell and centre, then nothing until
   the ring centres on another cell. The servers are donated, and a cell is
   tens of megabytes.
@@ -65,5 +67,9 @@ const ringPrefetch = createRingPrefetch({
   during an update, and one after it; a timer of a place left behind doing
   nothing, with fresh tries on the way back; a dropped cell wanted again
   fetched anew without a notice.
+- `ring-prefetch.property.test.ts`, over any order of moves, answers, pauses
+  and updates: at most one request open; none started by a pause that ends
+  during an update; at most four requests per cell and centre; settled until
+  followed anew; no cell forgotten. Both files use `ring-prefetch-fixture.ts`.
 - `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): refused
   neighbours asked for a second time by a page nobody touches.
