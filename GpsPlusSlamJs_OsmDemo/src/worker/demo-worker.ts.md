@@ -264,8 +264,8 @@ colour buffers move to the page with the geometry
   is the plain speculative fetch. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
 - **A refused cell is asked for again** after 30, 60 and 120 s without a
-  move, through the same queue, never while an update runs (the dispatch's
-  `finally` calls `updatesDone()` once none does).
+  move, through the same queue. A pause that ends while an update runs waits
+  for its end (the dispatch's `finally` calls `updatesDone()` once none runs).
 - **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell
