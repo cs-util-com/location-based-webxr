@@ -310,7 +310,7 @@ describe("the colour scheme", () => {
       start: { lat: 50, lng: 7 },
       category: "x",
     });
-    expect(selectColourScheme(plain.store.getState())).toBe("today");
+    expect(selectColourScheme(plain.store.getState())).toBe("painted");
     const linked = createDemoStore({
       start: { lat: 50, lng: 7 },
       category: "x",
@@ -319,7 +319,7 @@ describe("the colour scheme", () => {
     expect(selectColourScheme(linked.store.getState())).toBe("today");
     plain.store.dispatch({ type: "colourScheme/changed", payload: "neon" });
     plain.store.dispatch({ type: "colourScheme/changed", payload: "toString" });
-    expect(selectColourScheme(plain.store.getState())).toBe("today");
+    expect(selectColourScheme(plain.store.getState())).toBe("painted");
     plain.store.dispatch(colourSchemeChanged("today"));
     expect(selectColourScheme(plain.store.getState())).toBe("today");
     // The framework's slice is untouched by it.
@@ -404,7 +404,7 @@ describe("the invented roofs switch", () => {
     expect(selectInventedRoofs(plain.store.getState())).toBe(true);
     plain.store.dispatch(inventedRoofsChanged(false));
     expect(selectInventedRoofs(plain.store.getState())).toBe(false);
-    expect(selectColourScheme(plain.store.getState())).toBe("today");
+    expect(selectColourScheme(plain.store.getState())).toBe("painted");
   });
 });
 

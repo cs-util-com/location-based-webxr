@@ -416,12 +416,11 @@ test.describe("the layer toggles", () => {
         return el instanceof HTMLCanvasElement ? el.toDataURL() : "";
       });
 
-    await test.step("the hidden painted mode is selectable by value and back", async () => {
-      // WHY THIS STEP MATTERS. The painted option is hidden from the open list
-      // but must work when chosen by value (a link, a later default): the
-      // switch reaches the material (`data-ground-program`), the picture
-      // changes, no shader compiles with an error, and the way back restores
-      // the faceted analysis look.
+    await test.step("the painted mode can be chosen and left again", async () => {
+      // WHY THIS STEP MATTERS. The switch must reach the material
+      // (`data-ground-program`), the picture must change, no shader may
+      // compile with an error, and the way back must restore the faceted
+      // analysis look.
       /** @type {string[]} */
       const errors = [];
       /** @param {import("@playwright/test").ConsoleMessage} message */
@@ -565,23 +564,21 @@ test.describe("the layer toggles", () => {
     });
   });
 
-  test("a link boots the painted ground and the painted scheme, both hidden in their lists, in the bright light", async ({
+  test("the app's own default look is the painted ground and scheme, both offered in their lists, in the bright light", async ({
     page,
   }, testInfo) => {
-    // WHY THIS TEST MATTERS. The painted look is shown from a link before it
-    // is offered: both selects must take the hidden value (a select that
-    // cannot show its value reads blank), and both options must stay hidden
-    // in the open lists. Playwright cannot inspect a native select's popup,
-    // so the `hidden` property stands for it. The later task that makes
-    // painted the default and removes `hidden` flips the two `true` checks
-    // below to `false`.
+    // WHY THIS TEST MATTERS. This is the picture a visitor without a look in
+    // the link gets, and no other spec draws it: the suite pins its look.
+    // Both selects must show a name that is on screen and stands in their
+    // open lists. Playwright cannot inspect a native select's popup, so the
+    // `hidden` property stands for it.
     await stubNetwork(page);
     // The camera and the sun (about 20 degrees up) are pinned for the
     // brightness reading at the end.
-    const paintedAt = (/** @type {string} */ time) =>
+    await page.goto(
       `${AT_FIXTURE}&clat=50.9231&clng=6.9445&cdist=1430&cyaw=19&cpitch=20` +
-      `&time=${time}&ground=cpu-painted&scheme=painted`;
-    await page.goto(paintedAt("16:10"));
+        `&time=16:10&${APP_LOOK_TOKEN}`,
+    );
     await waitForRefresh(page);
     const ground = page.locator("#ground-mode");
     const scheme = page.locator("#colour-scheme");
@@ -599,9 +596,9 @@ test.describe("the layer toggles", () => {
       select
         .locator(`option[value="${value}"]`)
         .evaluate((el) => el instanceof HTMLOptionElement && el.hidden);
-    expect(await hidden(ground, "cpu-painted")).toBe(true);
-    expect(await hidden(ground, "gpu-painted")).toBe(true);
-    expect(await hidden(scheme, "painted")).toBe(true);
+    expect(await hidden(ground, "cpu-painted")).toBe(false);
+    expect(await hidden(ground, "gpu-painted")).toBe(false);
+    expect(await hidden(scheme, "painted")).toBe(false);
 
     await test.step("the near ground is lit bright by day, its brightness on record", async () => {
       // WHY THIS STEP MATTERS. The painted light is numbers on their way
@@ -632,30 +629,47 @@ test.describe("the layer toggles", () => {
       expect(l).toBeGreaterThan(40);
       expect(l).toBeLessThan(57);
     });
+
+    await test.step("the heat grid's margin over the painted ground is on record", async () => {
+      // WHY THIS STEP MATTERS. The heat grid must read over the ground a
+      // visitor sees, and the bound in `scene-3d.spec.js` is held on the
+      // slope and the plain ground only. A number without a bound: it shows
+      // a drift, it judges nothing.
+      await setting(page, "#light-open", (c) => c.click());
+      await page.locator("#light-check").click();
+      const readout = page.locator("#light-readout");
+      await expect(readout).toContainText("Heat grid adds");
+      const margin = /adds ([\d.-]+)/.exec((await readout.textContent()) ?? "");
+      testInfo.annotations.push({
+        type: "painted-heat-grid-margin",
+        description: `heat grid adds ${margin?.[1] ?? "nothing readable"}`,
+      });
+      expect(Number(margin?.[1])).not.toBeNaN();
+    });
   });
 
-  test("look=app boots the app's own default look: the slope ground and today's colours @pr", async ({
+  test("look=app boots the app's own default look: the painted ground and the painted colours @pr", async ({
     page,
   }) => {
     // WHY THIS TEST MATTERS. Every other spec pins its look in the URL, so a
     // change of the app's default look would pass the whole suite unseen.
-    // This one boots without the look pins and reads what the app chose:
-    // the later task that changes a default updates these two values here,
-    // on purpose.
+    // This one boots without the look pins and reads what the app chose. The
+    // test above draws the same look and measures it; this one is short
+    // enough to run on every pull request.
     await stubNetwork(page);
     await page.goto(`${AT_FIXTURE}&${APP_LOOK_TOKEN}`);
     await waitForRefresh(page);
     const params = new URL(page.url()).searchParams;
     expect(params.has("look")).toBe(false);
     expect(params.has("ground")).toBe(false);
-    await expect(page.locator("#ground-mode")).toHaveValue("cpu-slope");
-    await expect(page.locator("#colour-scheme")).toHaveValue("today");
+    await expect(page.locator("#ground-mode")).toHaveValue("cpu-painted");
+    await expect(page.locator("#colour-scheme")).toHaveValue("painted");
   });
 
   test("the suite's boot pins: added once, all four for the early return, and look=app for the default look @pr", () => {
     // WHY THIS TEST MATTERS. Every spec boots through these pins, so the
     // look each spec's bounds were measured with (slope ground, today's
-    // colours) holds when the app's default look changes. A pin added twice,
+    // colours) holds whatever the app opens in. A pin added twice,
     // or one dropped by the early return, would move every bound at once.
     const pinned = new URLSearchParams(
       withPinnedSunDate("/?lat=1&lng=2").split("?")[1],

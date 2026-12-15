@@ -1,7 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
-import { colourSchemeOf, DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
+import {
+  AR_COLOUR_SCHEME,
+  colourSchemeOf,
+  DEFAULT_COLOUR_SCHEME,
+} from "./colour-schemes.js";
 import {
   isLookChoice,
   lookBuildOf,
@@ -66,18 +70,19 @@ describe("the look choice", () => {
 });
 
 describe("AR plus timeofday settles, no rebuild loop", () => {
-  // WHY: AR always builds the default. The request side and the echo side
-  // must resolve the choice with the same rule: if the request asked for
-  // the default but the echo waited for the blend, every drawn mesh would
-  // look stale and ask for another build, forever.
-  it("resolves to the default in AR on both sides, and to the choice outside", () => {
+  // WHY: AR always builds its own fixed scheme, not the page's default. The
+  // request side and the echo side must resolve the choice with the same
+  // rule: if the request asked for AR's scheme but the echo waited for the
+  // blend, every drawn mesh would look stale and ask for another build,
+  // forever.
+  it("resolves to AR's scheme in AR on both sides, and to the choice outside", () => {
     for (const chosen of [
       TIME_OF_DAY,
       "golden",
       DEFAULT_COLOUR_SCHEME,
     ] as const) {
       const requested = resolveLook(chosen, { ar: true });
-      expect(requested).toBe(DEFAULT_COLOUR_SCHEME);
+      expect(requested).toBe(AR_COLOUR_SCHEME);
       // The drawn mesh echoes what was requested; resolving the same choice
       // again for the check gives the same value, so the pass settles.
       expect(resolveLook(chosen, { ar: true })).toBe(requested);

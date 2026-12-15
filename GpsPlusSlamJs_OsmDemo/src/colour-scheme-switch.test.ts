@@ -59,17 +59,11 @@ describe("attachColourSchemeSwitch", () => {
     expect(status.textContent).toBe("");
   });
 
-  it("hides the painted scheme from the open list but keeps it selectable", () => {
-    // Why this test matters: the painted look ships by link only until it is
-    // the default; a hidden option still shows as the selected entry, where a
-    // missing one would leave the select blank under `?scheme=painted`.
+  it("hides no scheme from the open list", () => {
+    // Why this test matters: the list must name the look on screen, the
+    // default included; a hidden entry could not be chosen again.
     const { select } = setup();
-    const hidden = [...select.options]
-      .filter((o) => o.hidden)
-      .map((o) => o.value);
-    expect(hidden).toEqual(["painted"]);
-    select.value = "painted";
-    expect(select.value).toBe("painted");
+    expect([...select.options].filter((o) => o.hidden)).toEqual([]);
   });
 
   it("offers the time-of-day blend and ends its switch on the blend's echo", () => {
@@ -163,9 +157,9 @@ describe("a switch (needs a second scheme)", () => {
   );
 
   it.runIf(COLOUR_SCHEME_NAMES.length > 1)(
-    "drops the wait on AR entry, whose pass builds the default",
+    "drops the wait on AR entry, whose pass builds AR's own scheme",
     () => {
-      // Why this test matters: AR builds today's colours (D9), so the echo
+      // Why this test matters: AR builds today's colours, so the echo
       // would never come and the select would stay disabled after AR.
       const { select, status, control, other } = setup();
       pick(select, other as ColourSchemeName);
@@ -180,8 +174,10 @@ describe("a switch (needs a second scheme)", () => {
 
 describe("AR", () => {
   it("disables the select with its reason, and restores it on exit", () => {
-    // Why this test matters: D9; a select that looks live in AR would invite
-    // a choice AR then ignores.
+    // Why this test matters: a select that looks live in AR would invite a
+    // choice AR then ignores, and the reason must name the colours AR draws,
+    // which are not the page's default.
+    expect(AR_REASON).toBe("AR always shows the Today colours");
     const { select, control } = setup();
     control.setArActive(true);
     expect(select.disabled).toBe(true);

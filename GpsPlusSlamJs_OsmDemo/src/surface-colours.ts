@@ -33,7 +33,7 @@
  * somewhere to show rather than fighting a blue base.
  *
  * THE SAME VALUE AS the library's default ground (`DEFAULT_GROUND_RGB`),
- * which the land-use tint and the default colour scheme paint. A literal, not
+ * which the land-use tint and the `today` colour scheme paint. A literal, not
  * an import: the design-system labs serve this file as plain JavaScript with
  * no resolver for the library's bare specifier. `surface-colours.test.ts`
  * holds the two equal.

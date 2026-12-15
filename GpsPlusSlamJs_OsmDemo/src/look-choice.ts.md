@@ -11,10 +11,10 @@ four sun looks. Three-free, so the worker and the page share it.
   `TIME_OF_DAY_LOOKS` (`today`, `golden`, `dusk`, `bluehour`, in that order),
   `LOOK_CHOICES` (the dropdown's values), `lookLabel`,
   `isLookChoice` (own keys only; `"toString"` is not a choice).
-- `resolveLook(chosen, {ar})` - what is BUILT: AR always builds the default
-  scheme, otherwise the choice. Only the request side (`main.ts`'s refresh)
+- `resolveLook(chosen, {ar})` - what is BUILT: AR always builds
+  `AR_COLOUR_SCHEME`, otherwise the choice. Only the request side (`main.ts`'s refresh)
   reads it; the switch's `meshDrawn` does not. AR plus the blend still
-  settles: the worker compares build keys, so the same default build is not
+  settles: the worker compares build keys, so the same AR build is not
   rebuilt, and the switch's `setArActive` clears what it was waiting for.
 - `resolveLookChoice(value, warn)` / `lookLinkValue(choice)` - the `?scheme=`
   link value in and out; an unknown value warns once and gives the default.

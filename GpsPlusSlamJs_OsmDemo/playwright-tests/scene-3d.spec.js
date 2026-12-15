@@ -1660,8 +1660,8 @@ test.describe("the read-only boot overrides (roofs, markings, furniture, ao, sch
     );
     await waitForRefresh(page);
 
-    await test.step("an unknown scheme loses the parameter on boot", async () => {
-      await expect(page.locator("#colour-scheme")).toHaveValue("today");
+    await test.step("an unknown scheme boots the default and loses the parameter", async () => {
+      await expect(page.locator("#colour-scheme")).toHaveValue("painted");
       await expect(page).not.toHaveURL(/[?&]scheme=/);
     });
 
@@ -1915,9 +1915,9 @@ test.describe("the time of day", () => {
    * BOTH THE ISOLATED BACKDROP AND THE ONE A USER ACTUALLY SEES (F49), and
    * asserting only one of them is how this gate grew a hole: `cpu` is the plain
    * lit ground, which isolates the relationship DEC-R4-5 is about; `cpu-slope`
-   * is the default (pinned in `ground-mode.test.ts`), which adds an aspect
-   * tint, isoclines and a rim light. A promise about a future default cannot
-   * live in a comment, so both are asserted.
+   * adds an aspect tint, isoclines and a rim light. The painted ground, the
+   * page's default, is not held to this bound; its margin is on record in
+   * the painted look's test (`layers-and-ground.spec.js`).
    *
    * **The wrong response to a red here is lowering the bound.** It is either
    * fixing the backdrop or re-judging the decision that made it so (the
@@ -2153,8 +2153,8 @@ test.describe("the time of day", () => {
 
 /**
  * The heat-ramp rule at one booted sun: the heat grid's margin over the plain and the
- * default ground, and the lit city's brightness with the grid off. Leaves the
- * ground in the default mode with the cells ON.
+ * slope ground, and the lit city's brightness with the grid off. Leaves the
+ * ground in the slope mode with the cells ON.
  */
 async function expectHeatRampLoudest(
   page,
@@ -2163,7 +2163,7 @@ async function expectHeatRampLoudest(
   share = 0.5,
   minBuildingLuma = null,
 ) {
-  const DEFAULT_MODE = "cpu-slope";
+  const SLOPE_MODE = "cpu-slope";
   // THE SCENE THIS RULE IS ABOUT HAS NO FORESTS. Wooded scenes relax the
   // heat-ramp loudness rule: where a wood is mapped, the invented crowns may
   // outshine the heat grid. The fixture maps a wood, so the check runs with
@@ -2177,18 +2177,18 @@ async function expectHeatRampLoudest(
   // the ground is today's exactly, and no floor moves. The tint has its own
   // e2e below in this file. On by default, so switched back on below.
   await setting(page, "#layer-tint", (c) => c.uncheck());
-  // The lit city first, heat grid off, in the default ground mode.
+  // The lit city first, heat grid off, in the suite's ground mode.
   await page.locator("#layer-cells").uncheck();
   await settledChroma(page);
   const lit = await litSurfaceLuma(page);
   const frame = await meanLuma(page);
   const plain = await marginFor(page, "cpu");
-  const byDefault = await marginFor(page, DEFAULT_MODE);
+  const onSlope = await marginFor(page, SLOPE_MODE);
   console.log(
-    `DEC-R4-5 ${label}: plain ${plain.toFixed(2)}, ${DEFAULT_MODE} ${byDefault.toFixed(2)}, lit surfaces ${lit.toFixed(1)} (approved ${approvedLit}), frame luma without cells ${frame.toFixed(2)}, luma with cells ${(await meanLuma(page)).toFixed(1)}`,
+    `heat grid at ${label}: plain ${plain.toFixed(2)}, ${SLOPE_MODE} ${onSlope.toFixed(2)}, lit surfaces ${lit.toFixed(1)} (approved ${approvedLit}), frame luma without cells ${frame.toFixed(2)}, luma with cells ${(await meanLuma(page)).toFixed(1)}`,
   );
   expect(plain, `plain ground at ${label}`).toBeGreaterThan(5);
-  expect(byDefault, `${DEFAULT_MODE} at ${label}`).toBeGreaterThan(5);
+  expect(onSlope, `${SLOPE_MODE} at ${label}`).toBeGreaterThan(5);
   if (approvedLit !== null) {
     expect(lit, `lit surfaces at ${label}`).toBeGreaterThan(
       approvedLit * share,
@@ -2744,7 +2744,7 @@ test.describe("the light dialog", () => {
     await test.step("reads the same brightness and heat-grid margin as the sweep", async () => {
       // WHY: the dialog's readouts must equal the sweep's own measures on the
       // same view, or tuning would rely on a number the gate does not use.
-      // The margin is compared in the default ground mode.
+      // The margin is compared in the suite's ground mode.
       await page.locator("#layer-cells").uncheck();
       await settledChroma(page);
       const inlineLit = await litSurfaceLuma(page);
@@ -3119,7 +3119,7 @@ test.describe("the ambient occlusion", () => {
   // changed and the old gates measure it with the tint OFF. This is the gate
   // of the tint itself: the fixture is Cologne's Volksgarten, so a working
   // tint greens the frame; the heat grid must stay the loudest thing over a
-  // tinted ground (the bound binds the default scheme); and switching it off
+  // tinted ground (the bound binds the `today` scheme); and switching it off
   // must give back the switched-off ground exactly, which is what the old
   // gates rely on.
   test("at the June noon the land-use tint greens the Volksgarten, keeps the heat grid the loudest, and off restores today's ground", async ({

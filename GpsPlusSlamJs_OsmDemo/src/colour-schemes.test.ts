@@ -2,10 +2,10 @@ import { DEFAULT_CITY_COLOUR_SCHEME, rgbToLab } from "osm-h3";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  AR_COLOUR_SCHEME,
   COLOUR_SCHEME_NAMES,
   COLOUR_SCHEMES,
   DEFAULT_COLOUR_SCHEME,
-  colourSchemeHidden,
   colourSchemeOf,
   isColourSchemeName,
   resolveColourScheme,
@@ -18,17 +18,24 @@ import { DEFAULT_GROUND_SLOPE_COLOURS } from "./ground-slope-colours.js";
 import { PLATE_COLOUR, relativeLuminance } from "./surface-colours.js";
 
 describe("the colour-scheme table", () => {
-  it("has the default first and the default is today's look, by reference", () => {
-    // Why this test matters: D8 keeps the default's look, and the library's
-    // identity test holds the buffers only if the demo hands it the SAME
-    // default scheme; the page colours must be the constants the e2e gates
-    // were measured with.
-    expect(COLOUR_SCHEME_NAMES[0]).toBe(DEFAULT_COLOUR_SCHEME);
-    const today = COLOUR_SCHEMES[DEFAULT_COLOUR_SCHEME];
+  it("has the library's default look first, by reference, as `today`", () => {
+    // Why this test matters: the library's identity test holds the buffers
+    // only if the demo hands it the SAME default scheme, and the page colours
+    // must be the constants the pixel bounds were measured with.
+    expect(COLOUR_SCHEME_NAMES[0]).toBe("today");
+    const today = COLOUR_SCHEMES.today;
     expect(today.city).toBe(DEFAULT_CITY_COLOUR_SCHEME);
     expect(today.ground.slope).toBe(DEFAULT_GROUND_SLOPE_COLOURS);
     expect(today.ground.plates).toBe(PLATE_COLOUR);
     expect(today.brightnessTrim).toBe(1);
+  });
+
+  it("opens in the painted look, and AR keeps today's", () => {
+    // Why this test matters: the page default and the look AR builds are two
+    // rules. AR draws no painted ground and no bright light, so a change of
+    // the page's default must not reach it.
+    expect(DEFAULT_COLOUR_SCHEME).toBe("painted");
+    expect(AR_COLOUR_SCHEME).toBe("today");
   });
 
   it("validates every entry", () => {
@@ -41,7 +48,7 @@ describe("the colour-scheme table", () => {
 });
 
 describe("validateColourScheme", () => {
-  const good = COLOUR_SCHEMES[DEFAULT_COLOUR_SCHEME];
+  const good = COLOUR_SCHEMES.today;
   const bad = (patch: Partial<ColourScheme>): ColourScheme => ({
     ...good,
     ...patch,
@@ -99,6 +106,8 @@ describe("names", () => {
     for (const name of ["toString", "__proto__", "", "Today", 3, null]) {
       expect(isColourSchemeName(name)).toBe(false);
     }
+    // A mesh that names no scheme was built in the plain look, never in the
+    // page's default.
     expect(colourSchemeOf("toString")).toBe(COLOUR_SCHEMES.today);
     expect(colourSchemeOf(undefined)).toBe(COLOUR_SCHEMES.today);
   });
@@ -108,7 +117,8 @@ describe("names", () => {
     // switch, so a link naming the default or an unknown scheme loses the
     // parameter at once instead of carrying a name the page does not show.
     expect(schemeLinkValue(resolveColourScheme("neon", () => {}))).toBeNull();
-    expect(schemeLinkValue("today")).toBeNull();
+    expect(schemeLinkValue("painted")).toBeNull();
+    expect(schemeLinkValue("today")).toBe("today");
     expect(schemeLinkValue("night")).toBe("night");
   });
 
@@ -116,10 +126,10 @@ describe("names", () => {
     // Why this test matters: an old or mistyped link must open the default
     // and say why once, the `?grade=` rule.
     const warn = vi.fn();
-    expect(resolveColourScheme(null, warn)).toBe("today");
+    expect(resolveColourScheme(null, warn)).toBe("painted");
     expect(warn).not.toHaveBeenCalled();
     expect(resolveColourScheme("today", warn)).toBe("today");
-    expect(resolveColourScheme("neon", warn)).toBe("today");
+    expect(resolveColourScheme("neon", warn)).toBe("painted");
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain('"neon"');
   });
@@ -494,14 +504,11 @@ describe("the painted scheme", () => {
   const painted = COLOUR_SCHEMES.painted;
   const today = COLOUR_SCHEMES.today;
 
-  it("is appended last, validates, and leaves today the default", () => {
-    // Why this test matters: a link names a scheme by key, so a new look is
-    // appended, never inserted; and the default stays today's look until the
-    // painted ground ships with the field parcels.
+  it("is listed last and validates, though it is the default", () => {
+    // Why this test matters: the time-of-day looks and the tests above rely
+    // on the table's order, so becoming the default must not move an entry.
     expect(COLOUR_SCHEME_NAMES[COLOUR_SCHEME_NAMES.length - 1]).toBe("painted");
     expect(() => validateColourScheme(painted)).not.toThrow();
-    expect(DEFAULT_COLOUR_SCHEME).toBe("today");
-    expect(today.city).toBe(DEFAULT_CITY_COLOUR_SCHEME);
   });
 
   it("keeps today's city colours except the named ground-facing fields", () => {
@@ -584,15 +591,6 @@ describe("the painted scheme", () => {
         chromaDistance(rgb, painted.city.ground),
         `road 0x${rgb.toString(16)}`,
       ).toBeGreaterThanOrEqual(MIN_ROAD_GROUND_CHROMA_DISTANCE);
-    }
-  });
-
-  it("is the only scheme hidden from the open list", () => {
-    // Why this test matters: the painted look is reachable by link until it
-    // becomes the default; a hidden option stays selectable by value.
-    expect(colourSchemeHidden("painted")).toBe(true);
-    for (const name of COLOUR_SCHEME_NAMES.filter((n) => n !== "painted")) {
-      expect(colourSchemeHidden(name), name).toBe(false);
     }
   });
 });

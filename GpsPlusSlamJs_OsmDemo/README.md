@@ -96,23 +96,24 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
 The ground picker (`ground-mode.ts`) pairs how the terrain is displaced (on
 the CPU, on the GPU, or no ground) with how it is coloured:
 
-- **Analysis modes**, the default among them (`cpu-slope`): the plain lit
-  ground, the slope treatment (isoclines and aspect tint, the default) and
-  the height ramp (did the elevation data load?). Faceted and slightly
-  glossy, so every change of slope shows as an edge.
-- **Painted** (`cpu-painted`, `gpu-painted`): the lit ground smooth and
-  matte with the framework's ground paint, a world-fixed mottle, under the
-  land-use colours. Hidden in the picker for now, like the matching
-  `painted` colour scheme, but selectable from a link. The scheme brings a
-  bright light of its own by day (`painted-light.ts`): a higher exposure, a
+- **Painted** (`cpu-painted`, the default, and `gpu-painted`): the lit
+  ground smooth and matte with the framework's ground paint, a world-fixed
+  mottle, under the land-use colours. It goes with the `painted` colour
+  scheme, also the default. The scheme brings a bright light of its own by day (`painted-light.ts`): a higher exposure, a
   fill light and a pale haze, handed over to the usual light as the sun
   sinks from about 9 to 6 degrees. Where the map names no land use but
   buildings stand close (a tenth of the ground around covered), the scheme
   paints the ground as homes, not its meadow green.
+- **Analysis modes**: the plain lit ground, the slope treatment (isoclines
+  and aspect tint) and the height ramp (did the elevation data load?).
+  Faceted and slightly glossy, so every change of slope shows as an edge.
+
+AR draws no ground and always builds the `today` colours with their light,
+whatever the page is set to.
 
 Read-only link keys, read once at boot and never written back:
 
-- `ground=<mode>` boots the picker on a mode, hidden ones included; an
+- `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
 - `paintoct` (octaves, 1 to 3), `paintamp` (mottle amplitude, 0 to 0.15),
   `paintscale` (largest noise cell, 32 or 128 m) and `paintsun` (sun term

@@ -11,7 +11,7 @@ failed, and disables it in AR.
 `attachColourSchemeSwitch({select, status, initial, choose}) -> ColourSchemeSwitch`
 
 - `show(name)` - the store's choice changed; the select follows.
-- `meshDrawn(scheme)` - a full mesh built in `scheme` (absent = default) is
+- `meshDrawn(scheme)` - a full mesh built in `scheme` (absent = AR's) is
   drawn; ends the switch when it is the scheme being applied.
 - `failed(failedScheme?)` - a refresh failed. ANY failure ends a switch in
   progress and enables the select (the echo will not come); the choice stays,
@@ -21,7 +21,7 @@ failed, and disables it in AR.
   `main.ts` calls `failed(scheme)` from `onBuildFailed` first and
   `failed()` from the store's error, so the order cannot lose the revert.
 - `setArActive(active)` - disables the select with `AR_REASON` as its title;
-  entering AR drops a pending switch (AR's pass builds the default; the exit
+  entering AR drops a pending switch (AR's pass builds its own scheme; the exit
   pass builds the choice).
 - `pending()` - the scheme being applied, or `undefined`.
 
@@ -39,9 +39,8 @@ failed, and disables it in AR.
   through the page's toast (the existing error channel).
 - A value outside the table (a tampered option) or re-picking the chosen
   scheme dispatches nothing.
-- A scheme `colourSchemeHidden` names gets a `hidden` option: out of the
-  open list, still selectable by value and shown when chosen (iOS Safari
-  ignores `hidden` on options, an accepted gap).
+- Every scheme is in the open list, the one the page opens in included, so
+  the select can always show and offer what is drawn.
 
 ## Examples
 
@@ -53,9 +52,8 @@ control.failed(loading.message); // on the error phase
 
 ## Tests
 
-`colour-scheme-switch.test.ts` (jsdom): the options and labels, the hidden
-painted option, the tampered
-value, the in-progress state and the echo rule, the revert rule, AR. The three
+`colour-scheme-switch.test.ts` (jsdom): the options and labels, none of them
+hidden, the tampered value, the in-progress state and the echo rule, the revert rule, AR. The three
 switch tests need a second scheme and run once the table has one (S5).
 
 ## The time-of-day blend

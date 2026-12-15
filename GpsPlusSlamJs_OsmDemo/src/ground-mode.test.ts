@@ -25,7 +25,6 @@ import {
   GROUND_MODES,
   groundAppearance,
   groundIsOrderable,
-  groundModeHidden,
   groundModeLabel,
   groundShowsRamp,
   groundStrategy,
@@ -58,18 +57,12 @@ describe("parseGroundMode", () => {
     expect(parseGroundMode("terrainDebug")).toBe(DEFAULT_GROUND_MODE);
   });
 
-  it("defaults to the CPU path WITH the slope treatment (DEC-R6-5)", () => {
-    // Reverses the earlier height-ramp default, and there is a measurement
-    // behind the reversal rather than a preference: the heat-ramp loudness
-    // gate found that with the ramp on, the ground OUT-SATURATES the
-    // affordance grid that constraint exists to protect. The ramp is a
-    // deliberately loud blue-to-white scale with magenta for missing DEM, and
-    // it was breaching the rule it was supposed to sit beneath.
-    //
-    // Slope answers R5-2 ("the terrain reads as flat") where the ramp does not:
-    // a ramp recolours flat-looking ground, contour lines make the shape
-    // legible. CPU because that is still the strategy that shipped.
-    expect(DEFAULT_GROUND_MODE).toBe("cpu-slope");
+  it("defaults to the painted ground on the CPU path", () => {
+    // Why this test matters: the default is what every visitor without a
+    // `?ground=` link sees, and the painted scheme's bright light is tuned for
+    // the painted ground. CPU because only that path's ground can be clicked
+    // to send the agent somewhere.
+    expect(DEFAULT_GROUND_MODE).toBe("cpu-painted");
   });
 });
 
@@ -203,21 +196,6 @@ describe("groundModeLabel", () => {
     expect(groundModeLabel("gpu-ramp")).toBe("GPU height analysis (ramp)");
     expect(groundModeLabel("gpu")).toBe("GPU plain ground");
     expect(groundModeLabel("none")).toBe("no ground");
-  });
-});
-
-describe("groundModeHidden", () => {
-  it("hides exactly the painted modes, and never the default", () => {
-    // Why this test matters: the painted ground is reachable by link and by
-    // value only until it becomes the default together with the field
-    // parcels, so it must stay out of the open list. Hiding the default would
-    // leave the picker without its selected entry in the list; hiding anything
-    // else would take a working mode away from users.
-    expect(GROUND_MODES.filter(groundModeHidden)).toEqual([
-      "cpu-painted",
-      "gpu-painted",
-    ]);
-    expect(groundModeHidden(DEFAULT_GROUND_MODE)).toBe(false);
   });
 });
 

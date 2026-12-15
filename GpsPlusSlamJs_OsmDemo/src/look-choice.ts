@@ -1,7 +1,6 @@
 /**
  * The look the user chose: one colour scheme, or "by time of day", a blend
- * of the four sun looks that follows the sun (time-of-day colour blend
- * plan). One value in the store; `resolveLook` turns it into what a
+ * of the four sun looks that follows the sun. One value in the store; `resolveLook` turns it into what a
  * build uses, on both sides of the build echo, so the page and the worker
  * can never disagree about it.
  *
@@ -16,6 +15,7 @@
 import type { CityColourScheme } from "osm-h3";
 
 import {
+  AR_COLOUR_SCHEME,
   COLOUR_SCHEME_NAMES,
   colourSchemeOf,
   DEFAULT_COLOUR_SCHEME,
@@ -62,16 +62,16 @@ export function isLookChoice(value: unknown): value is LookChoice {
 }
 
 /**
- * What a build uses for a choice: AR always builds the default scheme
- * (it draws no sky the looks belong to), the desktop builds the choice.
- * Pure, and used by the page's request and its echo check alike, so AR
- * plus the blend settles on the default instead of rebuilding forever.
+ * What a build uses for a choice: AR always builds its own fixed scheme
+ * (it draws no ground and no sky the looks belong to), the desktop builds
+ * the choice. Pure, and used by the page's request and its echo check alike,
+ * so AR plus the blend settles on one build instead of rebuilding forever.
  */
 export function resolveLook(
   chosen: LookChoice,
   context: { readonly ar: boolean },
 ): LookChoice {
-  return context.ar ? DEFAULT_COLOUR_SCHEME : chosen;
+  return context.ar ? AR_COLOUR_SCHEME : chosen;
 }
 
 /**

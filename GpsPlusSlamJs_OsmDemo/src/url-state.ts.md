@@ -187,8 +187,8 @@ writePlace(placeUrl, { position });
   sun pins set, replaced and every other key kept.
 - The read-only overrides in `url-state.test.ts` - the forests' writer
   property also holds `ground` and the five paint and pixel ratio knobs
-  (never written, never dropped); `ground` boots a named mode, hidden ones
-  included, and an unknown or empty name boots the default with exactly one
+  (never written, never dropped); `ground` boots a named mode,
+  and an unknown or empty name boots the default with exactly one
   warning; each knob reads in range as given, clamps out of range (the
   octaves rounded) and ignores junk.
 - The pixel ratio cap in `url-state.test.ts` - 1.5 from a coarse pointer
@@ -225,8 +225,8 @@ frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test
 knob, since each eased frame is a software-rendered repaint in the browser
-suite) and `ground=<mode>` (the ground picker's mode at boot, hidden modes
-included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
+suite) and `ground=<mode>` (the ground picker's mode at boot,
+`groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`

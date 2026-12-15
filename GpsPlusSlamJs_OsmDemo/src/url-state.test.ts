@@ -717,11 +717,10 @@ describe("the camera damping knob (read-only, damping=off)", () => {
   });
 });
 
-// A preview link names a ground mode, hidden ones included, so a look can be
-// shown before it is offered. An unknown name must not blank the ground or
+// A link names a ground mode, so a look can be shown to someone. An unknown name must not blank the ground or
 // stop the page: it boots the default and says so once.
 describe("the ground mode boot override (read-only, ground=<mode>)", () => {
-  it("boots the named mode, hidden modes included", () => {
+  it("boots the named mode", () => {
     const warn = vi.fn();
     expect(groundModeAtBoot("?ground=cpu-painted", warn)).toBe("cpu-painted");
     expect(groundModeAtBoot("?lat=1&ground=gpu-ramp", warn)).toBe("gpu-ramp");

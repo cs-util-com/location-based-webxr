@@ -491,11 +491,9 @@ file owns the material swap and when the colours are refreshed.
   ground" rule — four special cases for one entry, which is what finally said it
   did not belong there. `ground-mode.ts` owns it now, and `main.ts` drives it
   from `groundShowsRamp(mode)`.
-- **DEC-R2-1 is not violated, and the argument changed.** That decision rejected
-  a hypsometric ramp as the _primary_ look. It **is** the default appearance now
-  (DEC-R5-4, which overrides DEC-R4-5), so what keeps the decision intact is that
-  the plain reflective ground stays one click away and the e2e asserts the
-  round-trip — not that the ramp is off.
+- **The ramp is a diagnosis, not the look.** The page opens on the painted
+  ground (`DEFAULT_GROUND_MODE`); the ramp and the plain ground are one choice
+  away, and the e2e asserts the round trip.
 
 ## The underground layer
 

@@ -53,8 +53,8 @@
  * the Overpass race (see {@link staticTilesEnabled}, read in `main.ts`; any
  * other value, or none, leaves the host on). `damping=off` boots the 3D
  * camera without its easing after a drag (see {@link cameraDampingEnabled},
- * read in `main.ts`). `ground=<mode>` boots the ground picker on a mode,
- * hidden ones included (see {@link groundModeAtBoot}). `paintoct`,
+ * read in `main.ts`). `ground=<mode>` boots the ground picker on a mode
+ * (see {@link groundModeAtBoot}). `paintoct`,
  * `paintamp`, `paintscale` and `paintsun` tune the painted ground's noise
  * and `pr` caps the pixel ratio over the pointer's default (see
  * {@link groundPaintKnobs} and {@link pixelRatioCap}), for comparing a look
@@ -493,8 +493,7 @@ export function ringAtBoot(search: string): boolean {
 
 /**
  * The ground mode the page boots in: the `ground` key when it names a mode
- * of `GROUND_MODES` (a hidden one too, so a link can show it), else the
- * default. A key that names no mode calls `warn` once and boots the
+ * of `GROUND_MODES`, else the default. A key that names no mode calls `warn` once and boots the
  * default, so an old or mistyped link still opens. A read-only boot
  * override (see the header): the picker changes the mode, never the link.
  */
