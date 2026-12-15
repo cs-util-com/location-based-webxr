@@ -15,7 +15,8 @@ none and only the index's data is drawn.
     the index lacks it (as the plain prefetch list has it; the centre is
     never a ring cell), then the cells still to fetch, nearest `position`
     first (ties by cell id, longitude differences wrapped so the
-    antimeridian is near): wanted, neither held nor seen failing. Wanted is the six
+    antimeridian is near): wanted, neither held nor seen failing, and after
+    them the failed cells due for another try. Wanted is the six
     neighbours minus those `indexed(tile)` says the index holds. Releases
     every held cell that left the ring or that the index now holds (each
     release moves `version`). A new centre forgets the old centre's
@@ -23,7 +24,12 @@ none and only the index's data is drawn.
   - `accept(result)`: holds a fetched tile if its cell is still wanted and
     not held; true when held. A tile that lands after its cell left the ring
     is dropped.
-  - `fail(tile)`: notes a failed fetch of a wanted cell; true when noted.
+  - `fail(tile)`: notes a failed fetch of a wanted cell; true when noted,
+    false when it was already.
+  - `retry(tile)`: makes a failed cell due again, so `follow` lists it. It
+    counts as failed until `accept` takes its data, so `settled` holds.
+  - `position` (the one last followed) and `visit` (moves with every new
+    centre), for `ring-prefetch.ts`.
   - `holds(tile)`, `wants(tile)` (a ring cell wanted and not held),
     `tiles()` (the held cells, nearest first),
     `generationOf(tile)` (2 and up, never reused; 1 is the index's),
@@ -33,13 +39,14 @@ none and only the index's data is drawn.
   when every wanted cell is held or failed.
 - `ringFlower(position)`: the seven fetch cells around `position` (the centre
   and its ring, `fetchWorkingSet`), for the page's forest watch.
-- `ringPrefetchFetch(fetchTile, ring, changed)`: the prefetch queue's
+- `ringPrefetchFetch(fetchTile, ring, changed, refused?)`: the prefetch queue's
   `fetchTile` with the ring on. A result goes to `accept`, also after an
   abort (`accept` refuses a cell the ring no longer wants); a rejection
   marks the cell failed unless the signal was aborted, and an aborted
   rejection of a cell the ring still `wants` calls `changed` too, so the
   page's next update queues it again. `changed` runs whenever the ring
-  changed.
+  changed, `refused` after every failure of a wanted cell that was not an
+  abort (`ring-prefetch.ts` schedules the next try there).
 - `ringAwareWorld(index, ring)`: what the mesh build and the forest provider
   read. Without a ring it is the index alone.
   With one, `features()` adds the ring's features the index does not hold
@@ -77,8 +84,8 @@ none and only the index's data is drawn.
   pulls the same six cells through the caching source after the centre's
   visible work. `demo-worker.ts` hands each prefetched tile
   to `accept` (or a failure to `fail`) instead of only warming the cache, and
-  the prefetch list is `follow`'s answer, so a held or failed cell is not
-  asked again.
+  the prefetch list is `follow`'s answer, so a held cell is not asked again
+  and a failed one only when `retry` made it due.
 - **Bounded.** At most six cells are held at once; memory beyond the centre
   is those six cells' features (the perf log counts them as `ring` features).
 - **Versions only count up**, so the forest provider and the mesh planner see

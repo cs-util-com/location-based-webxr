@@ -1,0 +1,63 @@
+# `worker/ring-prefetch.ts`
+
+## Purpose
+
+The background fetches that fill the neighbour ring: the prefetch queue with
+its results handed to the ring, and further tries for a cell whose fetch
+failed, so a server that refused a request under load does not leave a hole
+in the city until the user moves.
+
+## Public API
+
+- `createRingPrefetch({ fetchTile, ring, hasTile, changed, updating, schedule }): RingPrefetch`
+  - `queue`: the `PrefetchQueue` the worker's updates steer (`replace`,
+    `retain`), exactly as without the ring.
+  - `updatesDone()`: the worker calls it when its last running update ended;
+    a try that came due during the update starts then.
+  - `changed` runs when the ring took a cell in or noted it failed
+    (`ringPrefetchFetch`). A further failure of a cell already noted as
+    failed is no change.
+  - `updating` says whether an update runs; `schedule(run, ms)` is the
+    worker's `setTimeout`, a fake clock in the tests.
+- `RING_RETRY_PAUSES_MS`: 30 s, 60 s, 120 s, the pause before each further
+  try. Their count is the number of further tries.
+
+## Invariants & assumptions
+
+- **One request at a time, never ahead of the user's own.** A try goes
+  through the queue as part of the ring's whole wanted list, after the cells
+  never asked for. While an update runs none starts: the update states the
+  list itself once its visible work is done, and `updatesDone` covers an
+  update that failed before that.
+- **It ends.** Three further tries per cell and centre, then nothing until
+  the ring centres on another cell. The servers are donated, and a cell is
+  tens of megabytes.
+- **A try does not reopen the ring.** The cell stays `failed` until its data
+  is there, so `settled` (the pane's `data-ring`, the waiting orbit) never
+  waits for one. A cell that arrives on a later try is one more change and is
+  drawn like any other, also while an orbit runs.
+- **A move ends the old centre's tries.** Every timer remembers the ring's
+  `visit`; one from an earlier visit does nothing, also when the user is back
+  at the old place, whose cells were then asked for anew.
+
+## Examples
+
+```ts
+const ringPrefetch = createRingPrefetch({
+  fetchTile: speculative,
+  ring,
+  hasTile: (tile) => pipeline.hasTile(tile),
+  changed: () => postToMain({ notice: "ringChanged" }),
+  updating: () => updatesInFlight > 0,
+  schedule: (run, ms) => setTimeout(run, ms),
+});
+```
+
+## Tests
+
+- `ring-prefetch.test.ts`, with the real ring and queue and a fake clock: a
+  failed cell asked for again without a move and drawn when it arrives; given
+  up after three more tries with growing pauses, without a further notice;
+  the ring settled meanwhile; a try behind the cells never asked for; none
+  during an update, and one after it; a timer of a place left behind doing
+  nothing, with fresh tries on the way back.

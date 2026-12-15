@@ -151,6 +151,9 @@ Read-only link keys, read once at boot and never written back:
   leaves empty; it does not widen the ground or the far plane). The centre never waits for it, and it reuses the tiles
   the background prefetch fetches anyway, so it costs no extra download. A
   move re-centres it and lets go of the cells that left it.
+  - A neighbour cell the map server refused is asked for again after 30, 60
+    and 120 seconds without a move, then given up until the next move to
+    another cell.
   - Its cost: one more refresh per arriving cell (the status dot, not the
     loading overlay) and up to six cells' features held in the worker; its
     draws and triangles at the camera in use are in the `load` section

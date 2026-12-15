@@ -97,12 +97,12 @@ import {
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
+import { createRingPrefetch, type RingPrefetch } from "./ring-prefetch.js";
 import {
   createRingCells,
   drawnTiles,
   ringAwareWorld,
   leaveBehind,
-  ringPrefetchFetch,
   type RingCells,
 } from "./ring-cells.js";
 import { readHeapMemory } from "../forest-perf.js";
@@ -150,6 +150,8 @@ interface WorkerState {
    * undefined with `ring=off`, and then only the index is drawn.
    */
   readonly ring: RingCells | undefined;
+  /** The prefetch above with the ring's further tries; undefined without it. */
+  readonly ringPrefetch: RingPrefetch | undefined;
   /**
    * The terrain cache, built once and grown for the whole session (DEC-R2-21).
    *
@@ -839,26 +841,36 @@ async function handle<K extends WorkerCallKind>(
       upgradeSink.apply = createTerrainUpgradeSink(terrainField, () => {
         terrainStamp += 1;
       });
+      const hasTile = (tile: string) => pipeline.hasTile(tile);
+      // WITH THE RING the warmed tile is also KEPT, and a neighbour cell the
+      // server refused is asked for again (`ring-prefetch.ts`).
+      const ringPrefetch =
+        ring === undefined
+          ? undefined
+          : createRingPrefetch({
+              fetchTile: speculative,
+              ring,
+              hasTile,
+              changed: () => {
+                postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
+              },
+              updating: () => updatesInFlight > 0,
+              schedule: (run, ms) => {
+                setTimeout(run, ms);
+              },
+            });
       state = {
         pipeline,
         table: loaded.table,
         // Through the SAME source, so a prefetched tile is written to the same
         // OPFS blob store the next foreground fetch reads from. A separate
         // source would warm a cache nobody consults.
-        prefetch: createPrefetchQueue({
-          // The `speculative` flag is declared in the wiring above.
-          fetchTile:
-            ring === undefined
-              ? speculative
-              : // WITH THE RING the warmed tile is also KEPT, so the ring
-                // is drawn from the one fetch the prefetch made anyway.
-                ringPrefetchFetch(speculative, ring, () => {
-                  postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
-                }),
-          isLoaded: (tile) =>
-            pipeline.hasTile(tile) || ring?.holds(tile) === true,
-        }),
+        // The `speculative` flag is declared in the wiring above.
+        prefetch:
+          ringPrefetch?.queue ??
+          createPrefetchQueue({ fetchTile: speculative, isLoaded: hasTile }),
         ring,
+        ringPrefetch,
         terrainField,
         demSourceId: demProvider.sourceId,
         demStats: () => ({ ...demProvider.stats }),
@@ -1550,6 +1562,8 @@ self.addEventListener("message", (event: MessageEvent) => {
       // rebuild for the rest of the session — a failure that looks exactly like
       // the bug it was added to fix.
       if (kind === "update") updatesInFlight -= 1;
+      // A neighbour cell's next try that came due meanwhile.
+      if (updatesInFlight === 0) state?.ringPrefetch?.updatesDone();
       releaseForests();
       inFlight.delete(id);
     });

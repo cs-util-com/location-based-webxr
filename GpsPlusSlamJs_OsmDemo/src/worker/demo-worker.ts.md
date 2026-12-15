@@ -254,7 +254,8 @@ colour buffers move to the page with the geometry
   index is drawn.
 - **Filled from the prefetch, never a second fetch.** The prefetch queue's
   `fetchTile` still goes through the caching source with `speculative: true`;
-  with the ring it is `ringPrefetchFetch` (`ring-cells.ts`), which hands the
+  with the ring the queue is `createRingPrefetch`'s (`ring-prefetch.ts`),
+  whose `ringPrefetchFetch` (`ring-cells.ts`) hands the
   result to `ring.accept` (or a failure to `ring.fail`) and posts
   `ringChanged` when that changed the ring. An aborted prefetch is a move,
   not a failure; its data is still taken if the ring wants the cell again,
@@ -262,6 +263,9 @@ colour buffers move to the page with the geometry
   the next update queues it again. Without the ring the queue's `fetchTile`
   is the plain speculative fetch. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
+- **A refused cell is asked for again** after 30, 60 and 120 s without a
+  move, through the same queue, never while an update runs (the dispatch's
+  `finally` calls `updatesDone()` once none does).
 - **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell
