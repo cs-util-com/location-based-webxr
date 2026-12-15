@@ -41,4 +41,5 @@ world.held().parts;
 
 ## Tests
 
-Used by `city-builder.test.ts` and `city-builder.property.test.ts`.
+Used by `city-builder.test.ts` and `city-builder.property.test.ts`;
+`city-extracts.test.ts` cuts real extracts with `fileOf`.

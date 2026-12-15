@@ -71,7 +71,11 @@ const pointsOf = (feature: OsmFeature): readonly LatLng[] =>
     ? [feature.position]
     : feature.type === "way"
       ? feature.geometry
-      : [];
+      : feature.members.flatMap(
+          (member) =>
+            member.geometry ??
+            (member.position === undefined ? [] : [member.position]),
+        );
 
 /** Whether the feature's own box touches the cell's, as its file has it. */
 function inFile(box: Bounds, feature: OsmFeature): boolean {

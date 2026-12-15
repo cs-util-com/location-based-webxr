@@ -77,3 +77,6 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
   give when they are built directly in one go; and where the files agree, each
   thing of one build over everything exactly once.
 - Both run on [`city-world-fixture.ts`](city-world-fixture.ts.md).
+- `city-extracts.test.ts`: two real quarters cut into small cells, against one
+  build of the whole: nothing missing or twice, and the number of buildings,
+  barriers and markers that look different at a cut edge, pinned per kind.
