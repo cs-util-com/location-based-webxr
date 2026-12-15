@@ -124,8 +124,8 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
   distance, plates lighter than the ground, the tag rule, only the default on
   today's city colours, the two trims.
 - `colour-scheme-painted-identity.test.ts`: the painted scheme's value and
-  its ground tint palette, digests recorded while its tones lived here, so
-  the move to the library changed no byte the page draws.
+  its ground tint palette, pinned as digests, so a library palette change
+  that alters a byte the page draws fails.
 - `colour-schemes.property.test.ts`: every name resolves from a link to
   itself; every scheme has every road and land-use class.
 - `playwright-tests/scene-3d.spec.js` ("the colour schemes"): the switch

@@ -8,10 +8,10 @@ import { COLOUR_SCHEMES } from "./colour-schemes.js";
  * WHY THIS TEST MATTERS. The painted scheme's tones live in the library's
  * painted city palette, and the scheme spreads it. Every pixel the scheme
  * paints comes from its value: the city colours `buildCity` bakes, the
- * ground tint palette the renderer uploads, the plates and the trim. These
- * digests were recorded while the tones still lived in this package, so a
- * move that changes one byte of what the page draws fails here. A retune of
- * the look moves them on purpose and is the only reason to record them again.
+ * ground tint palette the renderer uploads, the plates and the trim. The
+ * digests pin those bytes, so a change in the library's palette that alters
+ * what the page draws fails here. A retune of the look moves them on purpose
+ * and is the only reason to record them again.
  */
 
 /** A JSON-ready copy: maps as entry lists, object keys sorted. */

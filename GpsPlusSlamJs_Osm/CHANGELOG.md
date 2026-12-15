@@ -38,7 +38,7 @@
   `ForestLayerCounts`, `ForestLayerOptions`, `ForestLayerState` and
   `ForestLayerStats`.
 - **`distanceMetres(from, to)`** (`spatial`): the great-circle distance in
-  metres (haversine).
+  metres between two `LatLng` objects, from h3-js's `greatCircleDistance`.
 - **The painted city palette** (`mesh`): `PAINTED_CITY_PALETTE` holds the
   painted land cover's ground-facing colours (the base, every land-use
   class, ten parcel tones, four meadow tones and the field boundary), to

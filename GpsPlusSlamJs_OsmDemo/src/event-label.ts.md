@@ -47,7 +47,7 @@ pointed at the Leaflet map, so it is a new feature rather than reuse.
   could describe markers that were no longer there; deriving it also makes the
   distance re-read as the user walks, which a frozen string could not.
 - The distance it shows is the library's `distanceMetres(from, to)`
-  (great-circle metres, haversine; `osm-h3`, `spatial/distance.ts`).
+  (great-circle metres from h3-js; `osm-h3`, `spatial/distance.ts`).
 - `bearingDegrees(from, to) -> number` — initial great-circle bearing, in
   `[0, 360)`.
 - `compassPoint(bearing) -> string` — one of the eight points.

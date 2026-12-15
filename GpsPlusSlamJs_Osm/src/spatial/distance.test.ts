@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { greatCircleDistance } from "h3-js";
 
 import { distanceMetres } from "./distance.js";
 
 const START = { lat: 50.9375, lng: 6.9603 };
 
 describe("distanceMetres", () => {
+  it("is h3-js's great-circle distance, in metres", () => {
+    // Why this test matters: the library and the apps on it measure
+    // distances with h3-js elsewhere; a second haversine with its own
+    // radius would drift from it, so this one only adapts the arguments.
+    const north = { lat: 51.2277, lng: 6.7735 };
+    expect(distanceMetres(START, north)).toBe(
+      greatCircleDistance([START.lat, START.lng], [north.lat, north.lng], "m"),
+    );
+  });
+
   it("matches a known great-circle distance", () => {
     // Why this test matters: the number is shown to a person and ranks
     // forest tiles; a degrees-based approximation would be out by
@@ -14,27 +25,12 @@ describe("distanceMetres", () => {
     expect(distanceMetres(START, north)).toBeLessThan(36_000);
   });
 
-  it("is zero for the same point, and symmetric", () => {
-    expect(distanceMetres(START, START)).toBeCloseTo(0, 6);
-    const other = { lat: 51, lng: 7 };
-    expect(distanceMetres(START, other)).toBeCloseTo(
-      distanceMetres(other, START),
-      6,
-    );
-  });
-
   it("shrinks longitude with latitude", () => {
-    // One degree of longitude at 51 degrees is about 0.63 of one at the
-    // equator. A formula missing the cos(lat) term reports them equal.
+    // Why this test matters: one degree of longitude at 51 degrees is about
+    // 0.63 of one at the equator, and a formula missing the cos(lat) term
+    // reports them equal, which ranks east-west tiles too far.
     const atEquator = distanceMetres({ lat: 0, lng: 0 }, { lat: 0, lng: 1 });
     const atNorth = distanceMetres({ lat: 51, lng: 0 }, { lat: 51, lng: 1 });
     expect(atNorth).toBeLessThan(atEquator * 0.7);
-  });
-
-  it("stays finite for antipodal points", () => {
-    // Why this test matters: rounding can push the haversine term past 1,
-    // and `asin` of that is NaN; the clamp keeps half the circumference.
-    const d = distanceMetres({ lat: 0, lng: 0 }, { lat: 0, lng: 180 });
-    expect(d).toBeCloseTo(Math.PI * 6_371_000, 0);
   });
 });

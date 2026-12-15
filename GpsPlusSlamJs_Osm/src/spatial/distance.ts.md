@@ -2,32 +2,33 @@
 
 ## Purpose
 
-The great-circle distance between two lat/lng points, in metres: one
-implementation for every consumer that shows a distance to a person or ranks
-places by it (the forest layer's request priority, an app's distance label).
+The great-circle distance between two lat/lng points, in metres, taking
+`LatLng` objects: the forest layer ranks tiles by it, and an app can show it
+to a person. It is h3-js's `greatCircleDistance`, so it agrees with every
+other distance the library measures.
 
 ## Public API
 
-- `distanceMetres(from, to) -> number`: haversine metres on a sphere of
-  6 371 000 m.
+- `distanceMetres(from, to) -> number`: great-circle metres, from h3-js.
 
 ## Invariants & assumptions
 
-- Symmetric, zero for the same point, and finite for antipodal points (the
-  haversine term is clamped to 1 before `asin`).
+- Symmetric, zero for the same point, finite and at most half the Earth's
+  circumference for any two points.
 - A sphere, not the ellipsoid: up to about 0.5 % off, which no caller
-  notices. h3-js's `greatCircleDistance` uses a slightly different radius
-  (6 371 008.8 m), so the two differ by about 1.4 parts per million; this
-  one is kept because the forest layer's priorities were measured with it.
+  notices.
 
 ## Examples
 
 ```ts
 import { distanceMetres } from "osm-h3";
-distanceMetres({ lat: 50.9375, lng: 6.9603 }, { lat: 51.2277, lng: 6.7735 }); // about 34 600
+distanceMetres({ lat: 50.9375, lng: 6.9603 }, { lat: 51.2277, lng: 6.7735 }); // about 34 800
 ```
 
 ## Tests
 
-- `distance.test.ts`: a known distance, zero and symmetry, longitude
-  shrinking with latitude, antipodal points finite.
+- `distance.test.ts`: equal to h3-js's distance, a known distance, longitude
+  shrinking with latitude.
+- `distance.property.test.ts`: zero from a point to itself, symmetry, and
+  finite, non-negative and at most half the circumference over arbitrary
+  points.

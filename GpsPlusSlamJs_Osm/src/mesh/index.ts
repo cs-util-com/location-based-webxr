@@ -250,7 +250,7 @@ export {
   inventForestTrees,
   reheightForestTile,
 } from "./forest-tiles.js";
-// The features that can change one forest tile, picked from a whole city.
+// A worker's forest tile queue and byte-bounded cache over `buildForestTile`.
 export type {
   ForestProvider,
   ForestProviderOptions,
@@ -258,6 +258,7 @@ export type {
   ForestWorld,
 } from "./forest-provider.js";
 export { createForestProvider } from "./forest-provider.js";
+// The features that can change one forest tile, picked from a whole city.
 export type { ForestFeatureIndex } from "./forest-feature-index.js";
 export { createForestFeatureIndex } from "./forest-feature-index.js";
 export type {
