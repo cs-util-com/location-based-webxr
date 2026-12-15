@@ -82,8 +82,8 @@ describe("coveredShares (properties)", () => {
 
 describe("paintBuiltUpGround (properties)", () => {
   // Why this test matters: mapped land use always wins over the rule, and a
-  // further building can only make ground more built up. A texel that lost
-  // its town by a new building would read a wrong neighbour cell.
+  // further building can only make ground more built up. (The interpolation
+  // between cells is pinned by the town's edge in the example tests.)
   it("keeps every class, and never loses town to a further building", () => {
     const FINER = 4;
     fc.assert(
