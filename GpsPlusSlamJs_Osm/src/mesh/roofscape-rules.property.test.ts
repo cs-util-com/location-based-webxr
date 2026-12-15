@@ -150,7 +150,7 @@ function priorsUpFront(
         why: pitched ? "pitched roofs nearby" : "flat roofs nearby",
       };
     } else if (high) verdict = { pitched: false, why: "tall neighbourhood" };
-    priors.set(self.key, { ...verdict, heights } as NeighbourhoodPrior);
+    priors.set(self.key, { ...verdict, heights });
   }
   return priors;
 }
