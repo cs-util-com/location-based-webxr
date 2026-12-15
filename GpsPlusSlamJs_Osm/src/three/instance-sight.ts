@@ -104,7 +104,9 @@ function pack(mesh: THREE.InstancedMesh, held: Held): void {
  * of `eye` (the mesh's own frame), measured level. Held until
  * `liftInstanceSight`. Meant to be called every frame: it does nothing until
  * the eye has moved `INSTANCE_SIGHT_REPACK_M` or the sight has changed. True
- * when it repacked. An eye that is not finite changes nothing (false).
+ * when it repacked; for a trunk-form mesh, true when the sight changed: its
+ * form repacks at its next sort. An eye that is not finite changes nothing
+ * (false).
  * RangeError for a sight that is not positive.
  */
 export function limitInstanceSight(

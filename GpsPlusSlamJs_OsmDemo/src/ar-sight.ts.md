@@ -7,7 +7,7 @@ What AR leaves out of the city: the instances too far from the user to be seen. 
 ## Public API
 
 - `AR_SIGHT_MARGIN_M` (100, module-private): how far past the far plane instances are kept.
-- `limitToArSight(objects, eye)`: limits every instanced mesh among `objects` to the far plane plus the margin around `eye` (the objects' own frame, metres). Called every frame by `BuildingView.followArUser`; it repacks only when the user has moved 10 m (`limitInstanceSight` of `osm-h3/three`).
+- `limitToArSight(objects, eye)`: limits every instanced mesh among `objects` to the far plane plus the margin around `eye` (the objects' own frame, metres: the city's objects have no transform of their own, so it is their parent's frame). Called every frame by `BuildingView.followArUser`; it repacks only when the user has moved 10 m (`limitInstanceSight` of `osm-h3/three`).
 - `liftArSight(objects)`: gives them all their instances back.
 
 ## Invariants & assumptions

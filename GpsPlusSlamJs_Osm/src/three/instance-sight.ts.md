@@ -7,7 +7,7 @@ A sight limit for instanced meshes: only the instances within a distance of the 
 ## Public API
 
 - `limitInstanceSight(mesh, eye, sightM)`: has `mesh` draw only the instances whose origin lies within `sightM` metres of `eye` (`SightEye`: `x` and `z` in the mesh's own frame), measured level. Held until lifted.
-  - Meant for every frame: it repacks on the first call, after the eye has moved `INSTANCE_SIGHT_REPACK_M` (10 m), and for another `sightM`. True when it did.
+  - Meant for every frame: it repacks on the first call, after the eye has moved `INSTANCE_SIGHT_REPACK_M` (10 m), and for another `sightM`. True when it did; for a trunk-form mesh, true when the sight changed, which its form's next sort applies.
   - `RangeError` for a `sightM` that is not positive (NaN included). An eye that is not finite changes nothing and returns false.
 - `liftInstanceSight(mesh)`: puts back the buffers, count and bounds the mesh was built with. True when there was a limit to lift.
 - `builtInstanceColour(mesh)`, `repackInstanceSight(mesh)` (package-internal): the colours of every instance in built order, limited or not, and the packing to run after they were rewritten. `setTreeLookWeights` uses both.
