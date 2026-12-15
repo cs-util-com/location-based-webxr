@@ -724,6 +724,11 @@ field ask that raised the default was literally about zooming further out.
   user at that world position can see (`ar-sight.ts`). `ar-mode.ts` calls it
   every frame before the frame is drawn, so the objects of a rebuild are
   limited before they are first submitted.
+- It reads the group's direct children each time it runs, and so does the
+  lifting: objects added during a session without a `render()` are limited on
+  the next frame and restored on leaving AR. An object taken out of the group
+  while limited stays limited; call `liftInstanceSight` on it before using it
+  again.
 - The position is converted into the city group's frame: AR turns and moves
   the content under another root.
 - It does nothing without a held shell material, that is outside a session.

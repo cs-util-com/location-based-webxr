@@ -194,6 +194,29 @@ describe("BuildingView.followArUser - AR submits what is within sight", () => {
     expect(submitted(view, 0)).toEqual([40]);
   });
 
+  // A cell can come or go during a session without a rebuild of the view: the
+  // limit works on the objects that are there when it runs, not on a list
+  // taken when AR began, and so does the restoring.
+  it("limits and restores objects added during the session without a rebuild", () => {
+    const view = arView();
+    const first = trees(30, 1300);
+    const gone = trees(60, 1600);
+    view.group.add(first, gone);
+    hold(view, shell);
+    view.walkTo(0);
+
+    const added = trees(40, 1400, 1500);
+    const built = added.instanceMatrix;
+    view.group.add(added);
+    view.group.remove(gone);
+    view.walkTo(0);
+    expect(submitted(view, 0)).toEqual([30, 40]);
+
+    hold(view, undefined);
+    expect([first.count, added.count]).toEqual([2, 3]);
+    expect(added.instanceMatrix).toBe(built);
+  });
+
   it("gives the whole city back on leaving AR, and limits nothing outside it", () => {
     const view = arView();
     const mesh = trees(4000, 30, 1300);
