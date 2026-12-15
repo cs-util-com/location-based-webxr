@@ -220,8 +220,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   zoom-16 forest tile from the mapped woods and caches it, the page asks for the
   tiles around the camera and hands them to the library's forest renderer, the
   World section's switch shows or frees them (`?forests=off` boots them off),
-  AR hides them, and `?perf=1` logs their cost (`forestdensity=` and
-  `forestnear=` are the measuring knobs; the detail crown set near the eye
+  AR hides them, and `?perf=1` logs their cost (`forestdensity=`,
+  `forestnear=` and `forestfar=`, how far from the eye the far trees are
+  drawn, 4800 m by default, are the measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
   `treedetail=` is the detail set's radius in metres, 300 by default; any
   rung whose near ring is below it caps it at that ring: the governor's

@@ -51,6 +51,7 @@ export interface ViewForestsOptions {
   readonly frame: EnuFrame;
   /** The full forests' near ring (the `forestnear` knob). */
   readonly nearM: number;
+  /** How far from the eye the stand-ins are drawn (the `forestfar` knob). */
   readonly farM: number;
   /** The governor's setting at creation. */
   readonly setting: ForestRung;

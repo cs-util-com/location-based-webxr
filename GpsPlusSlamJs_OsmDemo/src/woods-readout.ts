@@ -15,7 +15,8 @@
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
  * switches the governor off for a measurement, `treeform=trunk` draws the
  * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
- * a hectare in a wood) and `forestnear` (the near ring, metres) run the
+ * a hectare in a wood) `forestnear` (the near ring, metres) and `forestfar`
+ * (how far from the eye the far trees are drawn, metres) run the
  * phone sweeps without a build, `trees=plain` draws the plain crowns in
  * place of the default detail crown set (close-up crowns near the eye) and
  * `treedetail` (metres) sweeps its radius. There is no app control for any
@@ -32,6 +33,7 @@ import { percentileOfSorted } from "gps-plus-slam-app-framework/utils/percentile
 import {
   createWoodsGovernor,
   FOREST_DETAIL_M,
+  FOREST_DRAW_M,
   FOREST_FAR_M,
   FOREST_NEAR_M,
   FOREST_RUNGS,
@@ -59,6 +61,8 @@ export interface WoodsKnobs {
   readonly forestDensityPerHa: number | undefined;
   /** The full forests' near ring, metres. */
   readonly forestNearM: number;
+  /** How far from the eye the stand-ins are drawn, metres (`forestfar`). */
+  readonly forestFarM: number;
   /** The crown set: the detail crowns, the plain ones for `trees=plain`. */
   readonly forestCrowns: ForestCrownSet;
   /** The detail set's close radius, metres (`treedetail`). */
@@ -67,10 +71,15 @@ export interface WoodsKnobs {
 
 /** The `forestdensity` range the tile generator accepts: (0, 2000]. */
 const MAX_FOREST_DENSITY = 2000;
-/** The shortest `forestnear` ring; the longest is the stand-ins' far edge. */
+/** The shortest `forestnear` ring; the longest is the tile radius. */
 const MIN_FOREST_NEAR_M = 50;
-/** The shortest `treedetail` radius; the longest is the stand-ins' far edge. */
+/** The shortest `treedetail` radius; the longest is the tile radius. */
 const MIN_FOREST_DETAIL_M = 10;
+/**
+ * The longest `forestfar` edge. The shortest is the tile radius, the longest
+ * `forestnear`: the renderer throws on an edge inside the near ring.
+ */
+const MAX_FOREST_DRAW_M = 10_000;
 
 /**
  * A knob's number when it is finite and inside (low, high], or [low, high]
@@ -117,6 +126,13 @@ export function readWoodsKnobs(
         FOREST_FAR_M,
         true,
       ) ?? FOREST_NEAR_M,
+    forestFarM:
+      numberIn(
+        params.get("forestfar"),
+        FOREST_FAR_M,
+        MAX_FOREST_DRAW_M,
+        true,
+      ) ?? FOREST_DRAW_M,
     forestCrowns: params.get("trees") === "plain" ? "plain" : "detail",
     forestDetailM:
       numberIn(

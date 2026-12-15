@@ -29,6 +29,8 @@ import {
 import {
   FOREST_DETAIL_M,
   FOREST_DETAIL_STEP_M,
+  FOREST_DRAW_M,
+  FOREST_FAR_M,
   FOREST_NEAR_DROP,
   FOREST_NEAR_M,
   FOREST_NEAR_PICK,
@@ -94,7 +96,7 @@ function setup(
   frame: EnuFrame = enuFrameAt(centre),
   extra: Pick<
     ForestRendererOptions,
-    "standInShadows" | "crowns" | "detailM"
+    "standInShadows" | "crowns" | "detailM" | "farM"
   > = {},
 ) {
   const parent = new THREE.Scene();
@@ -470,7 +472,7 @@ describe("the rings", () => {
       forest.setRung({ nearM: 400, farDensity: 1.5, share: 1 }),
     ).toThrow(RangeError);
     expect(() =>
-      forest.setRung({ nearM: 3000, farDensity: 1, share: 1 }),
+      forest.setRung({ nearM: FOREST_DRAW_M + 1, farDensity: 1, share: 1 }),
     ).toThrow(RangeError);
   });
 });
@@ -1344,5 +1346,53 @@ describe("crown sets", () => {
     forest.dispose();
     for (const s of spies) expect(s).toHaveBeenCalled();
     for (const c of crowns) expect(c).not.toHaveBeenCalled();
+  });
+});
+
+describe("the stand-ins' far edge", () => {
+  // WHY THIS TEST MATTERS. The tiles are asked for around the camera's
+  // target, the stand-ins end at a distance from its eye. With one radius for
+  // both, zooming out past it emptied every held tile: a wood ended in a hard
+  // line across the ground and then went altogether.
+  it("draws the held woods for an eye 2.8 km from the target", () => {
+    // 40 degrees down onto the target, the app's usual tilt.
+    const back = 2800 * Math.cos((40 * Math.PI) / 180);
+    const up = 2800 * Math.sin((40 * Math.PI) / 180);
+    const { forest, frame, keys } = setup(BASE, 600);
+    const eye = eyeAt(frame, offset(BASE, -back, 0));
+    eye.y = GROUND_M + up;
+    forest.setEye(eye);
+    const held = keys.reduce((sum, key) => sum + treeCount(tileFor(key)), 0);
+    expect(held).toBeGreaterThan(0);
+    expect(forest.stats().standInsDrawn).toBe(held);
+    forest.dispose();
+  });
+
+  // WHY: a smaller edge must still cut, at the same distance in the counts
+  // and in the uniform the shader reads, or a comparison of two edges on a
+  // phone would count trees it does not see.
+  it("cuts the stand-ins at the edge it was given", () => {
+    const { forest, frame, keys } = setup(BASE, 600, undefined, {
+      farM: FOREST_FAR_M,
+    });
+    const eye = eyeAt(frame, offset(BASE, -FOREST_FAR_M, 0));
+    forest.setEye(eye);
+    let within = 0;
+    for (const key of keys) {
+      const { words } = tileFor(key);
+      const placement = forestPlacementUniform(forestTileTransform(key, frame));
+      for (let i = 0; i < words.length / FOREST_TREE_WORDS; i++) {
+        const foot = forestTreeInFrame(words, i, placement);
+        if (foot.distanceTo(eye) <= FOREST_FAR_M) within++;
+      }
+    }
+    const drawn = forest.stats().standInsDrawn;
+    expect(drawn).toBeGreaterThan(0);
+    expect(drawn).toBe(within);
+    forest.dispose();
+  });
+
+  it("reaches past the tile radius by default", () => {
+    expect(FOREST_DRAW_M).toBeGreaterThan(FOREST_FAR_M);
   });
 });

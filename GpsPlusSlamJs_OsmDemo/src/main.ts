@@ -581,8 +581,8 @@ async function main(): Promise<void> {
   let followForests: (view: CameraView) => void = () => undefined;
 
   // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
-  // ?forestdensity=, ?forestnear=, ?trees=, ?treedetail=), read-only boot overrides with no app
-  // control: read once here, never written back. The governor runs only on a coarse pointer (a phone),
+  // ?forestdensity=, ?forestnear=, ?forestfar=, ?trees=, ?treedetail=), read-only boot overrides with
+  // no app control: read once here, never written back. The governor runs only on a coarse pointer (a phone),
   // which also lowers the default pixel ratio cap.
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
@@ -1471,7 +1471,7 @@ async function main(): Promise<void> {
     },
     drawer: buildingView.attachForests(
       enuFrameAt(anchors.origin),
-      FOREST_FAR_M,
+      woodsKnobs.forestFarM,
     ),
     pane: el("scene"),
     requestRender: () => {

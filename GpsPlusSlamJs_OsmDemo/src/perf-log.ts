@@ -1,8 +1,8 @@
 /**
  * OsmDemo's `?perf=1` perf log: wires the framework's `perf-recorder.ts` to
  * the woods governor's gap threshold and restricts URL query capture to the
- * eighteen OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
- * `forestdensity`, `forestnear`, `trees`, `treedetail`), the ground's
+ * OsmDemo knobs: the woods' (`woodsauto`, `treeform`, `perf`,
+ * `forestdensity`, `forestnear`, `forestfar`, `trees`, `treedetail`), the ground's
  * (`ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`),
  * the hands-off orbit's length (`orbit`) and ground switch
  * (`groundswitch`), and the look's (`ao`, `scheme`, `forests`). The
@@ -36,7 +36,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests and ring knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests and ring knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -97,6 +97,7 @@ const QUERY_KNOBS = [
   "perf",
   "forestdensity",
   "forestnear",
+  "forestfar",
   "trees",
   "treedetail",
   "ground",

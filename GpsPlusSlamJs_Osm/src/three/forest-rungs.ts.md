@@ -16,7 +16,7 @@ The forests' rung ladder: what the woods governor's rung index (`woods-governor.
 ## Invariants & assumptions
 
 - **Its length is the governor's default** (`WOODS_GOVERNOR.rungs`, 4); a test pins the two equal, so the governor stays free of three.js.
-- **Trees drawn per ring**, relative to rung 0 (stand-ins out to `FOREST_FAR_M`, 2500 m):
+- **Trees drawn per ring**, relative to rung 0 (stand-ins out to the tile radius `FOREST_FAR_M`, 2500 m, with the eye at the target):
   - stand-ins: `farDensity x share` of the stand-in trees, plus the trees between `nearM` and 400 m that leave the near ring: 1, 1.016 x 0.5, 1.016 x 0.25, 1.016 x 0.0625, so 1, 0.508, 0.254, 0.063;
   - near crowns: the near ring's area x `share`: 1, 0.39, 0.195, 0.098.
 - **Every step cuts at least 45 % of the trees drawn in each ring**, for a wood spread evenly around the eye (a ring's trees in proportion to its area, the model of these counts and of the sweeps; a wood that lies wholly within 200 m of the eye, inside the dithered hand-off of 0.8-1.2 x `nearM` at both rungs, is left unchanged by the first step): the stand-in ring's first step cuts 49.2 % (not 50 %, for the trees that join it from 250-400 m), its next two 50 % and 75 %; the near ring's first step cuts 61 %, its next two 50 %. A phone bound by either ring therefore sees each step buy time, and the worthwhile test (a step must save 15 % of the frame) does not rest it at full forests unless the forest is a small part of the frame.

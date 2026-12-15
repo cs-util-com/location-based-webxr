@@ -5,7 +5,7 @@
 Draws forest tiles (`mesh/forest-tiles.ts`) straight from their packed 16-byte trees, with no matrix per tree. The forest has two rings:
 
 - **Near ring**: crowns as geometry, from the eye out to the hand-off (default `nearM` 400 m).
-- **Stand-ins**: camera-facing lit spheres and cones, from the hand-off out to `farM` (default 2500 m).
+- **Stand-ins**: camera-facing lit spheres and cones, from the hand-off out to `farM` metres from the eye (default 4800 m).
 
 Each tree is drawn by at most one ring, decided per tree on the GPU by the shared decode of `forest-geometry.ts`.
 
@@ -43,7 +43,8 @@ The near ring wears one of two crown sets:
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
-- `FOREST_NEAR_M` (400), `FOREST_FAR_M` (2500) and `FOREST_DETAIL_M` (300) are the defaults. 300 m keeps the swap from close-up to mid crowns out of sight when zooming out.
+- `FOREST_NEAR_M` (400), `FOREST_DRAW_M` (4800, `farM`) and `FOREST_DETAIL_M` (300) are the defaults. 300 m keeps the swap from close-up to mid crowns out of sight when zooming out.
+- `FOREST_FAR_M` (2500): how far around the camera's target a page asks for tiles (`createForestLayer`'s `farM`). The renderer itself does not read it.
 - `FOREST_DETAIL_STEP_M` (4): how far the eye moves before the `detail` set sorts its near trees into close and mid lists again.
 - `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
 - `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
@@ -78,6 +79,7 @@ The near ring wears one of two crown sets:
   - the near prefix holds every such tree;
   - near tiles hold every tree within 1.2 `nearM`.
     A tree above the rank cap is drawn near only.
+- **The drawing edge is longer than the tile radius.** Tiles are held around the camera's target, the edge is measured from the eye, and the eye stands its whole camera distance away from the target. With 2500 m for both, the woods ended in a hard line across the ground as the camera zoomed out and were gone at 2.8 km, with every tile still held. The edge is the uniform `forestRing.y`, read by the shader and by the CPU counts alike; no other step culls stand-ins by distance.
 - **Shadows.**
   - The near crowns are Lambert: they receive the scene's shadows through three's lighting, so under the two-map shadow they take the near map inside its square and the far map outside it.
   - The stand-ins shade the sun (directional light 0) by the far map only (directional shadow 1), behind `FOREST_FAR_SHADOW && USE_SHADOWMAP && NUM_DIR_LIGHT_SHADOWS >= 2`.
@@ -143,6 +145,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - near exactly the tiles within 1.25 `nearM`, and a near tile kept out to 1.35 `nearM`;
   - a near tile behind the camera, and a camera looking away from a batch;
   - the recorded culled near draw counts at 50 and 60 deg N;
+- every held tree drawn for an eye 2.8 km from the target, a given `farM` cutting at exactly that distance, and the default edge beyond the tile radius;
 - `setVisible(false)` leaving no visible object;
 - the shared palette mix;
 - `dispose` freeing only its own buffers, with the shared attributes (position, normal, color) removed first, and `addTile` and `setFrame` throwing after it;

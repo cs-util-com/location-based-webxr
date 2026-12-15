@@ -2399,7 +2399,8 @@ export class BuildingView {
   }
 
   /**
-   * Creates the forests under the content root in the scene's ENU `frame`
+   * Creates the forests under the content root in the scene's ENU `frame`,
+   * the far trees drawn out to `farM` from the eye (the `forestfar` knob),
    * and returns what the page's forest layer drives. Once; the page calls
    * it when the scene anchor exists.
    */

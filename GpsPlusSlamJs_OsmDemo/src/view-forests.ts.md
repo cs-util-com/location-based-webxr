@@ -39,7 +39,7 @@ const forests = new ViewForests({
   parent: contentRoot,
   frame,
   nearM: knobs.forestNearM,
-  farM: FOREST_FAR_M,
+  farM: knobs.forestFarM,
   setting: meter.setting(),
   densityPerHa,
   crowns: knobs.forestCrowns,
