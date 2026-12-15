@@ -630,7 +630,8 @@ function paintTowns(
   const cells = groundTintPlan(box, BUILT_UP_CELL_M);
   const covered = new Uint8Array(cells.width * cells.height);
   for (const feature of features) {
-    // The footprints the building mesh draws, and no others.
+    // The footprints the building mesh reads. An outline it hides under its
+    // parts counts too: they fill 90 % of it, so the share barely moves.
     if (feature.type === "node" || isBelowSurface(feature)) continue;
     if (!isBuilding(feature) && !isBuildingPart(feature)) continue;
     for (const polygon of enuPolygons(feature, frame)) {
