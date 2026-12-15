@@ -11,6 +11,9 @@
     `nonFatalError`: the map keeps the pass's snapshot, the 3D view keeps the
     city it drew last, and the error on screen ends the widening. The worker
     retries the full build on the next pass, since the page never drew it.
+  - A neighbour's pass (below) leaves an error on screen alone: it then
+    dispatches no `fetchStarted`, and `snapshotRefreshed` instead of
+    `snapshotReady`.
   - Every failure is logged through the framework logger (`OsmRefresh`, at
     ERROR): a failed build with the worker's stack frames, tagged with the
     build's choices only; any other failure by its name and stack frames. The
@@ -41,7 +44,8 @@
 - **The cycle asks for the cell array only when something draws it (round 10, stage B), and reads that PER RING rather than once.** `includeCells` comes from `isLayerEnabled(selectLayers(...), "cells")` inside the loop, so toggling the layer mid-widening takes effect on the next ring instead of being decided by whatever was true when the click landed. This is the same principle as the point above about taking no arguments: intent is read at the moment it is used, not captured. The saving is real — the array clones in a measured 27–35 ms at the cache cap, three times per move, and the `cells` layer is off by default — but it lives entirely in _asking correctly_, so the two directions are unit-tested here rather than left to the pipeline's own test.
 - **The cycle publishes once per ring, and every publish sets `loading: idle`.** `PROGRESSIVE_RADII` is `[2, 3, 4, 5, 6]` and `snapshotReady` is `{ ...state, snapshot, loading: IDLE }`, so a subscriber that treats `idle` as "the answer is final" is wrong on every pass but the last. That is not a bug in the reducer — the first ring genuinely IS a usable answer, which is the whole point of W16 — but it means **"is this the last one?" has to be asked of the snapshot's `radius`, never of `loading`**. Before `isFinalRing` existed, the status line presented ring 2's counts exactly as it presents the final ones and the e2e helper inferred the end of widening from 500 ms of status quiescence, which worker contention defeated: one run scored 845 cells where another scored 1692 from the same fixture (F42).
 
-- **A neighbour cell costs one pass, not the sequence.** It adds geometry and leaves the scored cells and regions as they are. `refresh("ring")` therefore starts at the radius of the snapshot on screen: normally the last one, so one pass; an earlier one when an error on screen had cut the widening short, which the ring's refresh then finishes. With no snapshot for the current place and category it runs the whole sequence. A follow-up superseded by a move is that move's refresh: the newest reason wins, and a move's is the whole sequence.
+- **A neighbour cell costs one pass, not the sequence.** It adds geometry and leaves the scored cells and regions as they are. `refresh("ring")` therefore starts at the radius of the snapshot on screen: normally the last one, so one pass; an earlier one when an error on screen had cut the widening short, which the ring's refresh then finishes. With no snapshot for the current place and category it runs the whole sequence, as an ordinary load. A follow-up superseded by a move is that move's refresh: the newest reason wins, and a move's is the whole sequence.
+- **A neighbour's pass and an error do not touch each other.** Nobody asked for the pass, so the message on screen is about something else. A message shown when the pass starts or arriving during it stays, as the same `loading` object, so the toast is not shown a second time; and the pass publishes its mesh, its snapshot and the ring's state all the same. Dropped, the cell would stay empty ground and a waiting orbit would never start. An ordinary refresh still clears the message at its start and ends on one that arrives. Only a failed city build in the pass itself replaces the message with its own.
 
 ## Examples
 
@@ -149,8 +153,9 @@ read at POST time".
 
 ## The neighbour ring and the worker's memory
 
-- The passes a ring refresh runs are tested under "a refresh that only
-  answers a neighbour cell".
+- The passes a ring refresh runs, and that it neither clears an error nor
+  is dropped by one, are tested under "a refresh that only answers a
+  neighbour cell".
 - `reportMemory?: () => boolean` is read at post time and sent as the
   update's `reportMemory` (the page passes its `perf=1`).
 - `onLoadReport?: (report: LoadReport) => void` gets the reply's `ring` and

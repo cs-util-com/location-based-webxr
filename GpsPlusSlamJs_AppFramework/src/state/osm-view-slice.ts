@@ -225,6 +225,7 @@ export interface OsmViewActions<TSnapshot, TGeoEvent> {
   fetchStarted: ActionCreatorWithOptionalPayload<string | undefined, string>;
   scoringStarted: ActionCreatorWithOptionalPayload<string | undefined, string>;
   snapshotReady: ActionCreatorWithPayload<TSnapshot, string>;
+  snapshotRefreshed: ActionCreatorWithPayload<TSnapshot, string>;
   geoEventFound: ActionCreatorWithOptionalPayload<
     TGeoEvent | undefined,
     string
@@ -497,6 +498,20 @@ export function createOsmViewSlice<TSnapshot, TGeoEvent = never>(
           ...state,
           snapshot: action.payload,
           loading: IDLE,
+        } as OsmViewState<TSnapshot, TGeoEvent>;
+      },
+
+      /**
+       * A refresh nobody asked for brought a newer snapshot of the same view.
+       *
+       * Unlike `snapshotReady` it says nothing about the loading state: an
+       * error on screen is the answer to something else, and the success of a
+       * background refresh must not take it down.
+       */
+      snapshotRefreshed(state, action: PayloadAction<TSnapshot>) {
+        return {
+          ...state,
+          snapshot: action.payload,
         } as OsmViewState<TSnapshot, TGeoEvent>;
       },
 

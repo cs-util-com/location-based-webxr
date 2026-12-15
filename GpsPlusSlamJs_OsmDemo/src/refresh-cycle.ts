@@ -135,6 +135,20 @@ export function isFinalRing(radius: number): boolean {
  */
 export type RefreshReason = "ring" | void;
 
+/** Whether the snapshot on screen is one of the present place and category. */
+function showsPresentView({
+  position,
+  category,
+  snapshot,
+}: ReturnType<typeof selectOsmView>): boolean {
+  return (
+    snapshot !== undefined &&
+    snapshot.category === category &&
+    snapshot.position.lat === position.lat &&
+    snapshot.position.lng === position.lng
+  );
+}
+
 /**
  * The radii a refresh runs, in order.
  *
@@ -148,18 +162,10 @@ export type RefreshReason = "ring" | void;
  * refresh. With nothing on screen for this place and category, all of it runs.
  */
 function radiiToRun(
-  reason: RefreshReason,
-  { position, category, snapshot }: ReturnType<typeof selectOsmView>,
+  neighbourPass: boolean,
+  { snapshot }: ReturnType<typeof selectOsmView>,
 ): readonly number[] {
-  if (
-    reason !== "ring" ||
-    snapshot === undefined ||
-    snapshot.category !== category ||
-    snapshot.position.lat !== position.lat ||
-    snapshot.position.lng !== position.lng
-  ) {
-    return PROGRESSIVE_RADII;
-  }
+  if (!neighbourPass || snapshot === undefined) return PROGRESSIVE_RADII;
   return PROGRESSIVE_RADII.filter((radius) => radius >= snapshot.radius);
 }
 
@@ -437,7 +443,21 @@ export function createRefreshCycle(
     async (reason: RefreshReason, signal) => {
       const view = selectOsmView(store.getState());
       const { position, category } = view;
-      const radii = radiiToRun(reason, view);
+      // A NEIGHBOUR'S PASS ADDS TO A PICTURE ALREADY SHOWN, AND NOBODY ASKED
+      // FOR IT. So an error on screen is never about it: the pass leaves the
+      // message alone and is published beside it. With nothing shown for
+      // this place and category the refresh is the load itself, whatever its
+      // reason, and treats errors as any load does.
+      const neighbourPass = reason === "ring" && showsPresentView(view);
+      const showsError = () =>
+        selectOsmView(store.getState()).loading.phase === "error";
+      const publish = (snapshot: UpdateResult["snapshot"]) =>
+        store.dispatch(
+          neighbourPass && showsError()
+            ? actions.snapshotRefreshed(snapshot)
+            : actions.snapshotReady(snapshot),
+        );
+      const radii = radiiToRun(neighbourPass, view);
       // READ, NOT DECIDED. The holder was advanced by whoever handled the position
       // change, before the camera and the terrain load read it — see
       // `scene-anchor.ts` for why that ordering is structural rather than a rule.
@@ -459,11 +479,13 @@ export function createRefreshCycle(
       // in the instrument that can ever see page time — the per-ring algebra
       // cancels it — an unmeasured page stage here is invisible everywhere.
       const clickStart = nowMs();
-      store.dispatch(
-        actions.fetchStarted(
-          `Fetching and scoring around ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}…`,
-        ),
-      );
+      if (!neighbourPass || !showsError()) {
+        store.dispatch(
+          actions.fetchStarted(
+            `Fetching and scoring around ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}…`,
+          ),
+        );
+      }
 
       try {
         // RING BY RING (W16). Each pass widens the scored disk and publishes what
@@ -559,8 +581,11 @@ export function createRefreshCycle(
           // runs too early to see it.
           //
           // `fetchStarted` clears any earlier error at the top of the run, so an
-          // error visible here always belongs to THIS run.
-          if (selectOsmView(store.getState()).loading.phase === "error") return;
+          // error visible here always belongs to THIS run. A neighbour's pass
+          // is the exception on both counts: it neither clears an error nor
+          // ends on one, because `publish` leaves the message standing. Dropped
+          // here, the cell would stay undrawn and the ring's state unreported.
+          if (!neighbourPass && showsError()) return;
           // Mesh FIRST, then dispatch. The 3D view draws from a snapshot
           // subscription, so a dispatch before the mesh is in place would draw the
           // new snapshot's cells over the PREVIOUS mesh — one frame of buildings
@@ -579,13 +604,13 @@ export function createRefreshCycle(
           // build on the next pass, because the page never drew this one).
           if (mesh.kind === "failed") {
             reportFailedBuild(failedBuildError(mesh), options.onBuildFailed);
-            store.dispatch(actions.snapshotReady(snapshot));
+            publish(snapshot);
             store.dispatch(actions.nonFatalError(mesh.message));
             return;
           }
           const drawStart = nowMs();
           onMesh(mesh);
-          store.dispatch(actions.snapshotReady(snapshot));
+          publish(snapshot);
           const drawMs = Math.max(0, nowMs() - drawStart);
           reportLoad(options.onLoadReport, ringState, memory);
 
