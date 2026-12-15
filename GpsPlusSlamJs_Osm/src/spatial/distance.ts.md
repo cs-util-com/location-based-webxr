@@ -14,7 +14,7 @@ other distance the library measures.
 ## Invariants & assumptions
 
 - Symmetric, zero for the same point, finite and at most half the Earth's
-  circumference for any two points.
+  circumference for any two points, exact antipodes included.
 - A sphere, not the ellipsoid: up to about 0.5 % off, which no caller
   notices.
 
@@ -31,4 +31,4 @@ distanceMetres({ lat: 50.9375, lng: 6.9603 }, { lat: 51.2277, lng: 6.7735 }); //
   shrinking with latitude.
 - `distance.property.test.ts`: zero from a point to itself, symmetry, and
   finite, non-negative and at most half the circumference over arbitrary
-  points.
+  points, and half the circumference between exact antipodes.

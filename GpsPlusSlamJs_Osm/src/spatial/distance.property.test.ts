@@ -33,9 +33,8 @@ describe("distanceMetres properties", () => {
   });
 
   it("is finite, never negative and never past half the circumference", () => {
-    // Why this test matters: rounding near antipodes can push the haversine
-    // term past 1, and an unclamped `asin` of that is NaN, which sorts
-    // nowhere and prints as text.
+    // Why this test matters: a NaN or negative distance sorts nowhere as a
+    // tile priority and prints as text in a label.
     fc.assert(
       fc.property(point, point, (a, b) => {
         const d = distanceMetres(a, b);
@@ -43,6 +42,25 @@ describe("distanceMetres properties", () => {
         expect(d).toBeGreaterThanOrEqual(0);
         expect(d).toBeLessThanOrEqual(HALF_CIRCUMFERENCE_M);
       }),
+    );
+  });
+
+  it("is half the circumference, and finite, between exact antipodes", () => {
+    // Why this test matters: at an exact antipode rounding can push the
+    // haversine term past 1, where an unclamped square root or `asin` gives
+    // NaN. Random pairs never land there, so the antipode is built.
+    fc.assert(
+      fc.property(point, (p) => {
+        const antipode = {
+          lat: -p.lat,
+          lng: p.lng > 0 ? p.lng - 180 : p.lng + 180,
+        };
+        const d = distanceMetres(p, antipode);
+        expect(Number.isFinite(d)).toBe(true);
+        expect(d).toBeLessThanOrEqual(HALF_CIRCUMFERENCE_M);
+        expect(d).toBeGreaterThan(HALF_CIRCUMFERENCE_M * 0.9999);
+      }),
+      { numRuns: 2000 },
     );
   });
 });
