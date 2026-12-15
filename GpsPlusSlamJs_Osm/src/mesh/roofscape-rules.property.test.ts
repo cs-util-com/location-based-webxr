@@ -93,6 +93,61 @@ const cityArb = fc.array(
   { minLength: 1, maxLength: 60 },
 );
 
+const isPart = (e: PriorEntry) => e.tags["building:part"] !== undefined;
+
+/** The outline a part votes through; undefined when the entry speaks itself. */
+function votesThrough(
+  entry: PriorEntry,
+  last: ReadonlyMap<string, PriorEntry>,
+): PriorEntry | undefined {
+  if (!isPart(entry) || entry.outlineKey === undefined) return undefined;
+  const outline = last.get(entry.outlineKey);
+  return outline === undefined || isPart(outline) ? undefined : outline;
+}
+
+/** The roof each entry speaks for: its own, or its parts' majority. */
+function spokenRoofs(entries: readonly PriorEntry[]): Map<PriorEntry, string> {
+  const last = new Map(entries.map((e) => [e.key, e]));
+  const votes = new Map<PriorEntry, { flat: number; other: number }>();
+  const roofs = new Map<PriorEntry, string>();
+  for (const entry of entries) {
+    const roof = entry.tags["roof:shape"];
+    if (roof === undefined) continue;
+    const outline = votesThrough(entry, last);
+    if (outline === undefined) {
+      roofs.set(entry, roof);
+      continue;
+    }
+    const count = votes.get(outline) ?? { flat: 0, other: 0 };
+    count[roof === "flat" ? "flat" : "other"] += 1;
+    votes.set(outline, count);
+  }
+  for (const [outline, { flat, other }] of votes) {
+    if (roofs.has(outline)) continue;
+    roofs.set(outline, flat >= other ? "flat" : "pitched");
+  }
+  return roofs;
+}
+
+/** The prior from the roofs, the outlines and the heights in reach. */
+function verdictOf(
+  shapes: readonly string[],
+  outlineCount: number,
+  heights: readonly number[],
+): Pick<NeighbourhoodPrior, "pitched" | "why"> {
+  if (shapes.length >= P.priorMinEvidence) {
+    const flat = shapes.filter((s) => s === "flat").length;
+    return flat / shapes.length < P.flatShareMin
+      ? { pitched: true, why: "pitched roofs nearby" }
+      : { pitched: false, why: "flat roofs nearby" };
+  }
+  const tall = heights.filter((h) => h >= P.tallM).length;
+  return outlineCount >= P.priorMinEvidence &&
+    tall / outlineCount >= P.tallShareMin
+    ? { pitched: false, why: "tall neighbourhood" }
+    : { pitched: true, why: "no evidence" };
+}
+
 /**
  * The whole rule counted up front for every entry, without a grid: a part
  * votes through its outline unless the outline has a roof tag of its own, and
@@ -101,29 +156,7 @@ const cityArb = fc.array(
 function priorsUpFront(
   entries: readonly PriorEntry[],
 ): Map<string, NeighbourhoodPrior> {
-  const isPart = (e: PriorEntry) => e.tags["building:part"] !== undefined;
-  const last = new Map(entries.map((e) => [e.key, e]));
-  const votes = new Map<PriorEntry, { flat: number; other: number }>();
-  const roofs = new Map<PriorEntry, string>();
-  for (const entry of entries) {
-    const roof = entry.tags["roof:shape"];
-    if (roof === undefined) continue;
-    const owner =
-      isPart(entry) && entry.outlineKey !== undefined
-        ? last.get(entry.outlineKey)
-        : undefined;
-    if (owner === undefined || isPart(owner)) {
-      roofs.set(entry, roof);
-      continue;
-    }
-    const count = votes.get(owner) ?? { flat: 0, other: 0 };
-    count[roof === "flat" ? "flat" : "other"] += 1;
-    votes.set(owner, count);
-  }
-  for (const [owner, { flat, other }] of votes) {
-    if (roofs.has(owner)) continue;
-    roofs.set(owner, flat >= other ? "flat" : "pitched");
-  }
+  const roofs = spokenRoofs(entries);
   const priors = new Map<string, NeighbourhoodPrior>();
   for (const self of entries) {
     const near = entries.filter(
@@ -135,21 +168,8 @@ function priorsUpFront(
     const outlines = near.filter((o) => !isPart(o));
     const heights = outlines
       .flatMap((o) => (o.tags["height"] ? [Number(o.tags["height"])] : []))
-      .sort((a, b) => a - b);
-    const tall = heights.filter((h) => h >= P.tallM).length;
-    const flat = shapes.filter((s) => s === "flat").length;
-    const voted = shapes.length >= P.priorMinEvidence;
-    const pitched = flat / shapes.length < P.flatShareMin;
-    const high =
-      outlines.length >= P.priorMinEvidence &&
-      tall / outlines.length >= P.tallShareMin;
-    let verdict = { pitched: true, why: "no evidence" };
-    if (voted) {
-      verdict = {
-        pitched,
-        why: pitched ? "pitched roofs nearby" : "flat roofs nearby",
-      };
-    } else if (high) verdict = { pitched: false, why: "tall neighbourhood" };
+      .sort((x, y) => x - y);
+    const verdict = verdictOf(shapes, outlines.length, heights);
     priors.set(self.key, { ...verdict, heights });
   }
   return priors;

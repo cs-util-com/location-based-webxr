@@ -300,10 +300,7 @@ export function buildCity(
     },
   });
   const knownVolumes = withinWindow(built, inside);
-  const volumes =
-    options.skip === undefined
-      ? knownVolumes
-      : knownVolumes.filter((v) => !skipped(v.feature));
+  const volumes = withoutSkipped(knownVolumes, options.skip);
   const barriers = buildBarriers(all, ground).filter(
     (b) => !skipped(b.feature) && inside(meshCentroidEnu(b.mesh)),
   );
@@ -435,6 +432,15 @@ export function buildCity(
     ...city,
     ...cityGroundTint(all, ground, options, colours, looks),
   };
+}
+
+/** The volumes to draw: all of them, the same array, when nothing is skipped. */
+function withoutSkipped(
+  volumes: readonly BuildingVolume[],
+  skip: CityOptions["skip"],
+): readonly BuildingVolume[] {
+  if (skip === undefined) return volumes;
+  return volumes.filter((volume) => !skip(volume.feature));
 }
 
 /** The scheme `colors` is painted in: look 0, `colours`, or the default. */

@@ -81,104 +81,86 @@ const rect = (x: number, y: number, w: number, h: number): Point[] => [
   [x, y],
 ];
 
-/** The kinds of things a slot of 44 x 40 m holds, each around its centre. */
-const KINDS = [
-  "houses",
-  "parted",
-  "half-parted",
-  "wall",
-  "zebra way",
-  "zebra node",
-  "square",
-  "tree",
-  "lamp",
-] as const;
+type Tags = Record<string, string>;
+
+const CROSSING = {
+  highway: "footway",
+  footway: "crossing",
+  crossing: "zebra",
+};
+
+/** What a slot of 44 x 40 m can hold, built around its centre. */
+const BUILDERS = {
+  // A row of three, walls shared.
+  houses: (x: number, y: number, tags: Tags) =>
+    [-12, -4, 4].map((dx) =>
+      way({ building: "house", ...tags }, rect(x + dx, y - 5, 8, 10)),
+    ),
+  // Two parts fill the outline.
+  parted: (x: number, y: number) => [
+    way({ building: "yes" }, rect(x - 18, y - 8, 36, 16)),
+    way({ "building:part": "yes", height: "8" }, rect(x - 18, y - 8, 18, 16)),
+    way({ "building:part": "yes", height: "20" }, rect(x, y - 8, 18, 16)),
+  ],
+  "half-parted": (x: number, y: number) => [
+    way({ building: "yes", height: "9" }, rect(x - 18, y - 8, 36, 16)),
+    way({ "building:part": "yes", height: "20" }, rect(x, y - 8, 18, 16)),
+  ],
+  // With a gate to the west of its middle.
+  wall: (x: number, y: number) => [
+    way({ barrier: "wall" }, [
+      [x - 18, y],
+      [x - 10, y],
+      [x + 18, y],
+    ]),
+    node({ barrier: "gate" }, [x - 10, y]),
+  ],
+  "zebra way": (x: number, y: number) => [
+    way({ highway: "residential" }, [
+      [x - 20, y],
+      [x + 20, y],
+    ]),
+    way(CROSSING, [
+      [x + 8, y - 4],
+      [x + 8, y + 4],
+    ]),
+  ],
+  "zebra node": (x: number, y: number) => [
+    way({ highway: "residential" }, [
+      [x - 20, y],
+      [x + 8, y],
+      [x + 20, y],
+    ]),
+    node({ highway: "crossing", crossing: "zebra" }, [x + 8, y]),
+  ],
+  // With a road over its eastern half only.
+  square: (x: number, y: number) => [
+    way({ highway: "pedestrian", area: "yes" }, rect(x - 18, y - 12, 36, 24)),
+    way({ highway: "residential" }, [
+      [x + 12, y - 16],
+      [x + 12, y + 16],
+    ]),
+  ],
+  tree: (x: number, y: number) => [node({ natural: "tree" }, [x, y])],
+  lamp: (x: number, y: number) => [node({ highway: "street_lamp" }, [x, y])],
+} satisfies Record<string, (x: number, y: number, tags: Tags) => OsmFeature[]>;
+
+type Kind = keyof typeof BUILDERS;
+const KINDS = Object.keys(BUILDERS) as Kind[];
 
 interface Slot {
   readonly column: number;
   readonly row: number;
-  readonly kind: (typeof KINDS)[number];
+  readonly kind: Kind;
   readonly roof: string | undefined;
   readonly height: string | undefined;
 }
 
-function featuresOf({ column, row, kind, roof, height }: Slot): OsmFeature[] {
-  const x = column * 44;
-  const y = row * 40;
-  const tags = {
+const featuresOf = ({ column, row, kind, roof, height }: Slot): OsmFeature[] =>
+  BUILDERS[kind](column * 44, row * 40, {
     ...(roof === undefined ? {} : { "roof:shape": roof }),
     ...(height === undefined ? {} : { height }),
-  };
-  const crossing = {
-    highway: "footway",
-    footway: "crossing",
-    crossing: "zebra",
-  };
-  switch (kind) {
-    case "houses": // A row of three, walls shared.
-      return [-12, -4, 4].map((dx) =>
-        way({ building: "house", ...tags }, rect(x + dx, y - 5, 8, 10)),
-      );
-    case "parted": // Two parts fill the outline.
-      return [
-        way({ building: "yes" }, rect(x - 18, y - 8, 36, 16)),
-        way(
-          { "building:part": "yes", height: "8" },
-          rect(x - 18, y - 8, 18, 16),
-        ),
-        way({ "building:part": "yes", height: "20" }, rect(x, y - 8, 18, 16)),
-      ];
-    case "half-parted":
-      return [
-        way({ building: "yes", height: "9" }, rect(x - 18, y - 8, 36, 16)),
-        way({ "building:part": "yes", height: "20" }, rect(x, y - 8, 18, 16)),
-      ];
-    case "wall": // With a gate to the west of its middle.
-      return [
-        way({ barrier: "wall" }, [
-          [x - 18, y],
-          [x - 10, y],
-          [x + 18, y],
-        ]),
-        node({ barrier: "gate" }, [x - 10, y]),
-      ];
-    case "zebra way":
-      return [
-        way({ highway: "residential" }, [
-          [x - 20, y],
-          [x + 20, y],
-        ]),
-        way(crossing, [
-          [x + 8, y - 4],
-          [x + 8, y + 4],
-        ]),
-      ];
-    case "zebra node":
-      return [
-        way({ highway: "residential" }, [
-          [x - 20, y],
-          [x + 8, y],
-          [x + 20, y],
-        ]),
-        node({ highway: "crossing", crossing: "zebra" }, [x + 8, y]),
-      ];
-    case "square": // With a road over its eastern half only.
-      return [
-        way(
-          { highway: "pedestrian", area: "yes" },
-          rect(x - 18, y - 12, 36, 24),
-        ),
-        way({ highway: "residential" }, [
-          [x + 12, y - 16],
-          [x + 12, y + 16],
-        ]),
-      ];
-    case "tree":
-      return [node({ natural: "tree" }, [x, y])];
-    case "lamp":
-      return [node({ highway: "street_lamp" }, [x, y])];
-  }
-}
+  });
 
 /** Up to 60 slots over about 1,100 x 160 m, one thing in each. */
 const cityArb = fc
