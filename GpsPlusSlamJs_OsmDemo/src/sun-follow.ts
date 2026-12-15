@@ -26,7 +26,6 @@
  */
 
 import type { LightSetting } from "./atmosphere-rig.js";
-import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
   lightDefaultsFor,
   rebaseLightSettings,
@@ -68,6 +67,8 @@ export const SUN_STEP_TIMELAPSE_MS = 250;
 export interface SunFollowView {
   /** Whether the drawn city is a time-of-day build (it holds look weights). */
   readonly drawsBlend: boolean;
+  /** The scheme the drawn city was built in; undefined before the first. */
+  readonly drawnScheme: string | undefined;
   setLookWeights(weights: readonly number[]): void;
   followMeshScheme(
     scheme: string | undefined,
@@ -141,9 +142,6 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
   let stopDriver = noop;
   let cancelFrameTask = noop;
 
-  /** The scheme of the mesh on screen; undefined until the first arrives. */
-  let drawnScheme: string | undefined;
-
   /**
    * The scheme whose light the view takes. The chosen one, except where
    * painted is involved: its light is far from every other's, so there it
@@ -151,9 +149,9 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
    */
   const lightScheme = (): string => {
     const chosen = selectColourScheme(store.getState());
-    return drawnScheme !== undefined &&
-      (chosen === PAINTED || drawnScheme === PAINTED)
-      ? drawnScheme
+    const drawn = view.drawnScheme;
+    return drawn !== undefined && (chosen === PAINTED || drawn === PAINTED)
+      ? drawn
       : chosen;
   };
 
@@ -243,7 +241,6 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
     followMeshScheme(scheme) {
       const wasBlend = view.drawsBlend;
       const wasLit = lightScheme();
-      drawnScheme = scheme ?? DEFAULT_COLOUR_SCHEME;
       view.followMeshScheme(scheme, selectLookWeights(store.getState()));
       if (view.drawsBlend !== wasBlend || lightScheme() !== wasLit) step();
     },

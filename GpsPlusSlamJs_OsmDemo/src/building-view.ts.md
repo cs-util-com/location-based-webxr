@@ -82,6 +82,9 @@ map scored.
 - **`drawsBlend`**: whether the drawn mesh is the time-of-day blend
   (`CityLook.lookWeights !== undefined`); the sun follower blends the light
   only then.
+- **`drawnScheme`**: the scheme the drawn city was built in
+  (`CityLook.drawnScheme`), undefined before the first full mesh; the sun
+  follower lights the painted city by it.
 - **The sun:** `initialSun` (constructor option, the angles the sky is built
   for); every later move is `setSunAndLight`. The view only draws
   the angles it is given; WHERE the sun is (the real sun for a place and a

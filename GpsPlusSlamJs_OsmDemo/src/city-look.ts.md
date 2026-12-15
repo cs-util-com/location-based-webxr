@@ -24,6 +24,8 @@ state, which is why it is a class and not store state.
   - `setLandUseLookWeights(weights | undefined)`: the land-use tint's weights.
 - `mix` - the shared `LookMix` every look material of a time-of-day build reads.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.
+- `drawnScheme` - the scheme last followed (the default's name for a build
+  that names none), undefined before the first.
 - `neutralSurfaceFactor` - the noon gain times the trim, as buildings and
   roads wear it.
 - `followScheme(scheme, lookWeights)` - follows the scheme a mesh was BUILT

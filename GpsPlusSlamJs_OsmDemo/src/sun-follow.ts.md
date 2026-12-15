@@ -11,8 +11,8 @@ its rules run in the unit suite against the real store.
 
 - `createSunFollow(deps): SunFollow`, with `deps`:
   - `store` (the demo store), `view` (`SunFollowView`, the `BuildingView`
-    members it drives: `drawsBlend`, `setLookWeights`, `followMeshScheme`,
-    `setSunAndLight`, `atNextFrame`);
+    members it drives: `drawsBlend`, `drawnScheme`, `setLookWeights`,
+    `followMeshScheme`, `setSunAndLight`, `atNextFrame`);
   - `dialog()` (the light dialog, read late because it is created after the
     follower: `settings`, `defaults`, `touched`, `refresh`);
   - `sunAngles(instantMs, place)`, `showSun()` (paints the sun controls);
@@ -49,7 +49,8 @@ its rules run in the unit suite against the real store.
   resources and stay in the closure. Every stop puts `"none"` back.
 - **Painted's light goes by the city on screen.** Its light is far from
   every other scheme's, so where painted is chosen or drawn, the light is the
-  drawn scheme's: a switch to or from painted changes the light when the new
+  drawn scheme's (`view.drawnScheme`, the view's own record, so there is no
+  second copy to drift): a switch to or from painted changes the light when the new
   city arrives, not before, and an AR session, which draws the default
   build, gets the default light. Before the first city the chosen scheme
   counts. Between two other schemes the light follows the choice at once, as

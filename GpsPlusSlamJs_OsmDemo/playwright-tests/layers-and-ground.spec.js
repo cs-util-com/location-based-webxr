@@ -609,9 +609,10 @@ test.describe("the layer toggles", () => {
       // offset, the fill) leaves a picture that still draws, only dark. The
       // reading goes into the run's record, so a drift shows before it
       // reaches the bound.
-      // Both layers off: the heat grid's colour is not the ground's, and the
-      // marker labels' is not either.
-      await page.locator("#layer-cells").uncheck();
+      // The marker labels off: their colour is not the ground's. The heat
+      // grid, the other layer over the ground, is off at boot.
+      await setting(page, "#layer-poi", (c) => c.uncheck());
+      await expect(page.locator("#layer-cells")).not.toBeChecked();
       let previous = -1;
       await expect
         .poll(async () => {

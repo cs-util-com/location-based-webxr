@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position";
 
+import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
   lightDefaultsFor,
@@ -47,15 +48,18 @@ const at = (deg: number) =>
   timeAtElevation(DATE, COLOGNE.lat, COLOGNE.lng, deg, "setting")!;
 
 function fakeView() {
-  let blend = false;
+  let drawn: string | undefined;
   const tasks: (() => void)[] = [];
   const view = {
     get drawsBlend() {
-      return blend;
+      return drawn === TIME_OF_DAY;
+    },
+    get drawnScheme() {
+      return drawn;
     },
     setLookWeights: vi.fn<SunFollowView["setLookWeights"]>(),
     followMeshScheme: vi.fn<SunFollowView["followMeshScheme"]>((scheme) => {
-      blend = scheme === TIME_OF_DAY;
+      drawn = scheme ?? DEFAULT_COLOUR_SCHEME;
     }),
     setSunAndLight: vi.fn<SunFollowView["setSunAndLight"]>(),
     atNextFrame: vi.fn<SunFollowView["atNextFrame"]>((task) => {
