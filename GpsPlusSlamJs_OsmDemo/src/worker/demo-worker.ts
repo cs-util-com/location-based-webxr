@@ -98,6 +98,12 @@ import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import {
+  createRingCells,
+  ringAwareWorld,
+  type RingCells,
+} from "./ring-cells.js";
+import { readHeapMemory } from "../forest-perf.js";
+import {
   createTerrainGate,
   needsTerrainFor,
   sameGateCentre,
@@ -136,6 +142,12 @@ interface WorkerState {
    * — see `prefetch-queue.ts` for why warming the cache is the whole job.
    */
   readonly prefetch: PrefetchQueue;
+  /**
+   * The neighbour ring the `ring=1` boot key draws (`ring-cells.ts`), filled
+   * by the prefetch above; undefined without the key, and then nothing the
+   * ring touches changes.
+   */
+  readonly ring: RingCells | undefined;
   /**
    * The terrain cache, built once and grown for the whole session (DEC-R2-21).
    *
@@ -552,21 +564,39 @@ function macrotask(): (run: () => void) => void {
 }
 
 /**
+ * What the drawing side reads: the index, plus the neighbour ring when the
+ * `ring=1` key built one (`ringAwareWorld`); the index alone otherwise.
+ */
+function drawnWorld(): ReturnType<typeof ringAwareWorld> | undefined {
+  return state === undefined
+    ? undefined
+    : ringAwareWorld(state.pipeline, state.ring);
+}
+
+/** The fetch tiles the drawing covers: the loaded ones and the ring's. */
+function drawnTiles(
+  loadedTiles: readonly string[],
+  ring: RingCells | undefined,
+): readonly string[] {
+  return ring === undefined ? loadedTiles : [...loadedTiles, ...ring.tiles()];
+}
+
+/**
  * The library's forest provider (`createForestProvider`) with `tileOptions` (the page's
  * `forestdensity` knob reaches it through `init`, which replaces the
  * provider before any forest request is sent). A fetch cell is never
- * reloaded here (tiles are only added), so a loaded cell's generation is
- * constant.
+ * reloaded into the index (tiles are only added), so an index cell's
+ * generation is constant; a ring cell carries the ring's own generation,
+ * new each time the ring takes the cell in.
  */
 const makeForests = (tileOptions: ForestTileOptions) =>
   createForestProvider({
     tileOptions,
     world: {
       busy: forestHold.busy,
-      featuresVersion: () => state?.pipeline.loadedTileCount() ?? 0,
-      features: () => state?.pipeline.features().values() ?? [],
-      generationOf: (cell) =>
-        state?.pipeline.hasTile(cell) === true ? 1 : undefined,
+      featuresVersion: () => drawnWorld()?.featuresVersion() ?? 0,
+      features: () => drawnWorld()?.features() ?? [],
+      generationOf: (cell) => drawnWorld()?.generationOf(cell),
       heights: forestGround,
       window: () => forestWindow,
     },
@@ -635,6 +665,8 @@ function meshUpdateFor(
     loadedTiles: readonly string[];
   },
   pipeline: DemoPipeline,
+  /** The neighbour ring, drawn beside the index (`ring=1` only). */
+  ring: RingCells | undefined,
   frameOrigin: LatLng,
   scheme: LookChoice,
   /** The key of the full mesh the page draws (`undefined`: none). */
@@ -659,6 +691,7 @@ function meshUpdateFor(
     loadedTileCount: pipeline.loadedTileCount(),
     terrainStamp,
     choices,
+    ...(ring === undefined ? {} : { ringVersion: ring.version }),
   };
 
   if (!needsFullBuild(inputs, drawnBuildKey)) {
@@ -679,12 +712,12 @@ function meshUpdateFor(
       mesh: {
         buildKey: meshBuildKey(inputs),
         ...buildMesh(
-          pipeline.features().values(),
+          ringAwareWorld(pipeline, ring).features(),
           snapshot.position,
           frameOrigin,
           snapshot.regions,
           snapshot.undergroundOutlines,
-          snapshot.loadedTiles,
+          drawnTiles(snapshot.loadedTiles, ring),
           scheme,
           choices.groundTint,
           choices.inventedRoofs,
@@ -702,6 +735,22 @@ function meshUpdateFor(
       failedBuild: choices,
     };
   }
+}
+
+/**
+ * The worker's memory for the perf log: Chrome's `performance.memory` where
+ * this thread has it, and the feature counts every browser can give.
+ */
+function workerMemory(
+  pipeline: DemoPipeline,
+  ring: { readonly featureCount: number } | undefined,
+): NonNullable<WorkerCalls["update"]["result"]["memory"]> {
+  const heap = readHeapMemory(performance);
+  return {
+    ...(heap === undefined ? {} : { heap }),
+    indexFeatures: pipeline.features().size,
+    ringFeatures: ring?.featureCount ?? 0,
+  };
 }
 
 /** The state, or a clear error rather than a confusing `undefined` dereference. */
@@ -740,8 +789,13 @@ async function handle<K extends WorkerCallKind>(
       const store = await openOsmStore({ warn: osmStoreWarn });
       const loaded = await loadRuleTable({ store });
       // The static tile host only on an explicit true (main reads `tiles=off`).
-      const { staticTiles, forestDensityPerHa } =
-        payload as WorkerCalls["init"]["request"];
+      const {
+        staticTiles,
+        forestDensityPerHa,
+        ring: ringKey,
+      } = payload as WorkerCalls["init"]["request"];
+      // THE NEIGHBOUR RING, only with the `ring=1` boot key.
+      const ring = ringKey === true ? createRingCells() : undefined;
       // The `forestdensity` sweep: a new provider, before any tile is asked.
       if (forestDensityPerHa !== undefined) {
         forests = makeForests({ woodDensityPerHa: forestDensityPerHa });
@@ -795,13 +849,33 @@ async function handle<K extends WorkerCallKind>(
           // is a background ring warm nobody is waiting on, so the flag
           // belongs to the WIRING rather than inside the queue - the queue
           // has no opinion about racing and should not grow one.
-          fetchTile: (tile, prefetchSignal) =>
-            source.fetchTile(tile, {
+          fetchTile: (tile, prefetchSignal) => {
+            const fetched = source.fetchTile(tile, {
               signal: prefetchSignal,
               speculative: true,
-            }),
-          isLoaded: (tile) => pipeline.hasTile(tile),
+            });
+            if (ring === undefined) return fetched;
+            // WITH THE RING the warmed tile is also KEPT, so the ring is
+            // drawn from the one fetch the prefetch made anyway. An abort
+            // is a move, not a failure: the ring has already let go of it.
+            return fetched.then(
+              (result) => {
+                if (!prefetchSignal.aborted && ring.accept(result)) {
+                  postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
+                }
+              },
+              (error: unknown) => {
+                if (!prefetchSignal.aborted && ring.fail(tile)) {
+                  postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
+                }
+                throw error;
+              },
+            );
+          },
+          isLoaded: (tile) =>
+            pipeline.hasTile(tile) || ring?.holds(tile) === true,
         }),
+        ring,
         terrainField,
         demSourceId: demProvider.sourceId,
         demStats: () => ({ ...demProvider.stats }),
@@ -831,8 +905,9 @@ async function handle<K extends WorkerCallKind>(
         groundTint,
         inventedRoofs,
         markings,
+        reportMemory,
       } = payload as WorkerCalls["update"]["request"];
-      const { pipeline, prefetch } = requireState();
+      const { pipeline, prefetch, ring } = requireState();
       // THE SCHEME IS A NAME, looked up in the table the page reads; one this
       // worker does not know is refused before any work, as that scheme's
       // build failure.
@@ -936,7 +1011,14 @@ async function handle<K extends WorkerCallKind>(
       // lands in the residual. Naming it now costs one clock and avoids
       // chasing stray milliseconds later.
       const prefetchStart = nowMs();
-      prefetch.replace(pipeline.neighbourTilesFor(position));
+      // WITH THE RING: the same six cells, nearest first, minus those the
+      // ring holds or saw fail; following the new centre releases the
+      // cells a move left behind.
+      prefetch.replace(
+        ring === undefined
+          ? pipeline.neighbourTilesFor(position)
+          : ring.follow(position, (tile) => pipeline.hasTile(tile)),
+      );
       const prefetchMs = Math.max(0, nowMs() - prefetchStart);
       // STAGE 7. `meshPlanner` decides full-build versus regions-only, so this
       // is legitimately near-zero on passes 2 and 3 — which is why every line
@@ -945,6 +1027,7 @@ async function handle<K extends WorkerCallKind>(
       const mesh = meshUpdateFor(
         snapshot,
         pipeline,
+        ring,
         frameOrigin ?? position,
         scheme,
         drawnBuildKey,
@@ -964,12 +1047,18 @@ async function handle<K extends WorkerCallKind>(
       // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
       lastMeshBuild = { centre: position, terrainStamp };
       forestWindow = fetchedWindow(
-        snapshot.loadedTiles,
+        drawnTiles(snapshot.loadedTiles, ring),
         clipBoxAround(snapshot.position, TERRAIN_EXTENT_M),
       );
+      // READ IN THE SAME TURN AS THE BUILD, so it says what this mesh drew.
+      const ringStatus = ring?.status();
       return {
         snapshot,
         mesh,
+        ...(ringStatus === undefined ? {} : { ring: ringStatus }),
+        ...(reportMemory === true
+          ? { memory: workerMemory(pipeline, ringStatus) }
+          : {}),
         workerTimings: {
           terrainWaitMs,
           meshMs,

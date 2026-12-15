@@ -1,0 +1,80 @@
+# `worker/ring-cells.ts`
+
+## Purpose
+
+The neighbour ring of the experimental `ring=1` boot key: the six res-7 fetch
+cells around the cell the target lies in (H3 disk radius 1 minus the centre),
+held for drawing beside the pipeline's index. Without the key the worker
+builds none and nothing here runs.
+
+## Public API
+
+- `createRingCells(): RingCells`
+  - `follow(position, indexed)`: re-centres on the fetch cell `position` lies
+    in and returns the cells still to fetch, nearest `position` first (ties
+    by cell id): wanted, neither held nor seen failing. Wanted is the six
+    neighbours minus those `indexed(tile)` says the index holds. Releases
+    every held cell that left the ring or that the index now holds (each
+    release moves `version`). A new centre forgets the old centre's
+    failures.
+  - `accept(result)`: holds a fetched tile if its cell is still wanted and
+    not held; true when held. A tile that lands after its cell left the ring
+    is dropped.
+  - `fail(tile)`: notes a failed fetch of a wanted cell; true when noted.
+  - `holds(tile)`, `tiles()` (the held cells, nearest first),
+    `generationOf(tile)` (2 and up, never reused; 1 is the index's),
+    `features()` (the held cells merged with `mergeTiles`, cached per
+    `version`), `version` and `status()`.
+- `RingStatus`: `{ wanted, held, failed, settled, featureCount }`; `settled`
+  when every wanted cell is held or failed.
+- `ringFlower(position)`: the seven fetch cells around `position` (the centre
+  and its ring), for the page's forest watch.
+- `ringAwareWorld(index, ring)`: what the mesh build and the forest provider
+  read. Without a ring it is the index alone, exactly as before the key.
+  With one, `features()` adds the ring's features the index does not hold
+  (a shared feature is the index's), `generationOf` is 1 for an index tile
+  and the ring's generation for a ring tile, and `featuresVersion` is the
+  index's tile count plus the ring's `version`.
+
+## Invariants & assumptions
+
+- **Outside the index, on purpose.** The index only grows; the ring must let
+  go of cells a move leaves behind, or a walk would hold every cell it
+  passed. Scoring, regions, routes and obstacles stay the index's; the ring
+  adds drawn geometry and forest features only.
+- **Never a second fetch.** The ring is filled by the prefetch queue, which
+  pulls the same six cells through the caching source after the centre's
+  visible work. With the key on, `demo-worker.ts` hands each prefetched tile
+  to `accept` (or a failure to `fail`) instead of only warming the cache, and
+  the prefetch list is `follow`'s answer, so a held or failed cell is not
+  asked again.
+- **Bounded.** At most six cells are held at once; memory beyond the centre
+  is those six cells' features (the perf log counts them as `ring` features).
+- **Versions only count up**, so the forest provider and the mesh planner see
+  every change, a release included.
+- The drawn area is still the ground square (`TERRAIN_EXTENT_M` around the
+  target): the ring fills the parts of the square the centre cell alone left
+  empty; it does not widen the ground, the terrain or the far plane.
+
+## Examples
+
+```ts
+const ring = createRingCells();
+prefetch.replace(ring.follow(position, (tile) => pipeline.hasTile(tile)));
+// later, per prefetched tile:
+if (ring.accept(result)) postToMain({ notice: "ringChanged" });
+const world = ringAwareWorld(pipeline, ring);
+buildMesh(world.features() /* ... */);
+```
+
+## Tests
+
+- `ring-cells.test.ts`: the order (six neighbours nearest first, the index's
+  cells left out, asking only for cells neither held nor failed, settling when
+  all are answered); a move (follows the new centre and releases the cells
+  that left, drops a late tile, forgets the old centre's failures); the
+  features (ring added to the index, the index winning a shared feature;
+  without a ring the index alone, versioned by its tile count); and a forest
+  tile over a ring cell answering from the ring's data instead of waiting.
+- `playwright-tests/data-and-caching.spec.js` ("the neighbour ring (ring=1)"):
+  the browser run of the whole key.

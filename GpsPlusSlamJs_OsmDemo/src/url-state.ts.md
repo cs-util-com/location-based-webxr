@@ -74,6 +74,8 @@
   restore, keeping the target and distance.
 - `orbitSecondsAtBoot(search): number | undefined` - `orbit`, the hands-off orbit's length in seconds; anything
   outside the range is ignored, never clamped (see `camera-angles.ts.md`).
+- `ringAtBoot(search): boolean` - `ring`, the experimental neighbour ring;
+  true only for `ring=1`, so any other value boots without it.
 - `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
@@ -227,4 +229,4 @@ included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=1` (`ringAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

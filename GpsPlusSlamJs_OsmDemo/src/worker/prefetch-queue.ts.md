@@ -97,3 +97,11 @@ none would ever be noticed without an assertion.
 End to end, `playwright-tests/`'s _"the background ring prefetch"_ block counts
 requests — the only way to see a cache — and asserts both that the ring is pulled
 and that a prefetched tile is reused rather than fetched again.
+
+## With the neighbour ring (`ring=1`)
+
+The queue itself is unchanged. With the key, `demo-worker.ts` wraps its
+`fetchTile` so each fetched tile is also kept by the ring
+(`ring-cells.ts`), and passes `replace` the ring's list (nearest first,
+minus held and failed cells) instead of `neighbourTilesFor`. A move's
+`replace` aborts a tile in flight that left the ring, as before.

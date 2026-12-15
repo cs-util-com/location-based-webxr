@@ -960,3 +960,14 @@ runs:
 
 A layer is drawn by the look mix only while the drawn mesh was built as the
 blend AND weights are set; a fixed build never sees the mix.
+
+## `noteLoad()`: the perf log's `load` section
+
+`noteLoad(patch)` merges the page's load marks (`perf-log.ts` `LoadMarks`):
+whether the ring is on, the time of the centre's first full draw and of the
+ring's settling, the ring's cells and the worker's memory. A patch that sets
+one of the two times asks for a frame, and the first frame drawn after it
+stores that frame's draws and triangles as the mark's cost, so the cost is
+what was actually drawn. The export adds `loadPerfSection(marks,
+readHeapMemory(performance))` as the `load` section, with or without the
+ring (only with `perf=1`, like every section).

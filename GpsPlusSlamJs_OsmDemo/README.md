@@ -138,6 +138,28 @@ Read-only link keys, read once at boot and never written back:
   With `ground=cpu-painted` it fires but switches nothing (the log's
   `ground.changes` stays empty), and a `groundswitch` at or past the
   `orbit` length never fires.
+- `ring=1` (experimental, only the exact value) also draws the six res-7
+  cells around the one the target lies in, nearest first, one at a time
+  after the centre has drawn: buildings, roads, ground and paint and the
+  forests over them, inside the same 4.8 km ground square (the ring fills
+  what the centre cell alone leaves empty; it does not widen the ground or
+  the far plane). The centre never waits for it, and it reuses the tiles
+  the background prefetch fetches anyway, so it costs no extra download. A
+  move re-centres it and lets go of the cells that left it.
+  - Its cost: one more refresh (and loading overlay) per arriving cell,
+    up to six cells' features held in the worker, and about twice the
+    draws and triangles of the centre alone.
+  - What it measures: with `perf=1` the log's `load` section gives the
+    time to the centre's first draw and to the last ring cell drawn, the
+    draws and triangles at both, the page's JS heap and the worker's
+    (`performance.memory`, Chrome only, one thread's JS heap without GPU
+    memory; the worker's is reported only where the browser offers it
+    there) and the features held by the index and the ring. With `orbit`
+    the turn starts once the ring has settled, so its frame times are the
+    seven cells'.
+  - The scene pane says `data-ring` (`loading`, `ready`), `data-ring-cells`
+    (`held/wanted`) and `data-ring-forests-waiting` (forest tiles still
+    waiting on a cell inside the seven).
 
 ## Structure
 

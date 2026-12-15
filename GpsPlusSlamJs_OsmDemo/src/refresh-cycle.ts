@@ -95,6 +95,8 @@ interface RefreshWorker {
       inventedRoofs?: boolean;
       /** Whether to paint zebras and draw pedestrian areas; see `protocol.ts`. */
       markings?: boolean;
+      /** Whether the worker reports its memory; see `protocol.ts`. */
+      reportMemory?: boolean;
     },
     options: { signal: AbortSignal },
   ): Promise<UpdateResult>;
@@ -250,7 +252,22 @@ export interface RefreshCycleOptions extends StoreAccess {
    * supersession is silent. See `latest-only.ts`.
    */
   readonly onBusyChange?: (busy: boolean) => void;
+  /**
+   * Whether the worker should report its memory on each pass, read at post
+   * time (the page answers true with `?perf=1` only). Omitted sends none.
+   */
+  readonly reportMemory?: () => boolean;
+  /**
+   * The load's extras from a published pass: the neighbour ring's state
+   * (`ring=1` only) and the worker's memory (`reportMemory` only). Called
+   * AFTER the mesh and the snapshot are published, so the ring state it
+   * carries describes what is drawn; not called when the reply has neither.
+   */
+  readonly onLoadReport?: (report: LoadReport) => void;
 }
+
+/** What a pass reports beside its snapshot, for the pane and the perf log. */
+export type LoadReport = Pick<UpdateResult, "ring" | "memory">;
 
 /** `Error` messages when we have one, the value's text when we do not. */
 function messageOf(error: unknown): string {
@@ -271,6 +288,7 @@ function postTimeReads(options: RefreshCycleOptions): {
   groundTint?: boolean;
   inventedRoofs?: boolean;
   markings?: boolean;
+  reportMemory?: boolean;
 } {
   return definedOnly({
     geoidUndulationM: options.geoidUndulationM?.(),
@@ -279,6 +297,20 @@ function postTimeReads(options: RefreshCycleOptions): {
     groundTint: options.groundTint?.(),
     inventedRoofs: options.inventedRoofs?.(),
     markings: options.markings?.(),
+    reportMemory: options.reportMemory?.(),
+  });
+}
+
+/** Hands a pass's ring state and memory on, when it carries either. */
+function reportLoad(
+  onLoadReport: RefreshCycleOptions["onLoadReport"],
+  ring: UpdateResult["ring"],
+  memory: UpdateResult["memory"],
+): void {
+  if (ring === undefined && memory === undefined) return;
+  onLoadReport?.({
+    ...(ring === undefined ? {} : { ring }),
+    ...(memory === undefined ? {} : { memory }),
   });
 }
 
@@ -433,7 +465,13 @@ export function createRefreshCycle(
           // than an elapsed time — and every existing timing in this demo is
           // taken inside the worker, so nothing here warned about it.
           const callStart = nowMs();
-          const { snapshot, mesh, workerTimings } = await worker.call(
+          const {
+            snapshot,
+            mesh,
+            workerTimings,
+            ring: ringState,
+            memory,
+          } = await worker.call(
             "update",
             {
               position,
@@ -512,6 +550,7 @@ export function createRefreshCycle(
           onMesh(mesh);
           store.dispatch(actions.snapshotReady(snapshot));
           const drawMs = Math.max(0, nowMs() - drawStart);
+          reportLoad(options.onLoadReport, ringState, memory);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user
           // is waiting for. Always computed, even with no listener: a breakdown

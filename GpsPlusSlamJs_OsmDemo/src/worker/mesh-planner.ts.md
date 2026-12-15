@@ -118,3 +118,10 @@ Tested in `mesh-planner.test.ts`.
 the city, and an omitted request field keys the same as `true` (the library's
 default). Tested by "keys the invented roofs, which an omitted request field
 builds" in `mesh-planner.test.ts`.
+
+## The neighbour ring
+
+`MeshInputs.ringVersion` (only with the `ring=1` key) joins the key as
+`ring=<version>`, so a ring cell that arrives or is released rebuilds the
+city; without the key the key is the one it was. Tested in
+`mesh-planner.test.ts` ("keys the neighbour ring only when there is one").

@@ -26,6 +26,7 @@ import {
   type PerfReportInput as FrameworkPerfReportInput,
   type PerfSection,
 } from "gps-plus-slam-app-framework/utils/perf-recorder";
+import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { WOODS_GOVERNOR } from "osm-h3/three";
 
 import type { PixelRatioCap } from "./url-state.js";
@@ -34,7 +35,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme and forests knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests and ring knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -108,6 +109,7 @@ const QUERY_KNOBS = [
   "ao",
   "scheme",
   "forests",
+  "ring",
 ] as const;
 
 export type QueryKnobs = Readonly<
@@ -182,6 +184,123 @@ export function orbitPerfSection(marks: OrbitMarks): PerfSection {
     ],
     json,
   };
+}
+
+/** A JS heap as the browser reports it (`performance.memory`). */
+export interface LoadHeap {
+  readonly usedBytes: number;
+  readonly totalBytes: number;
+}
+
+/**
+ * The load's marks, on the frames' clock (`performance.now()`, so a time is
+ * also the time since the page started): when the centre cell first drew,
+ * and with the `ring=1` key when its neighbour ring settled, each with the
+ * draw cost of the first frame after it. Comparing the two costs is the
+ * ring's price in draws and triangles at the camera the log was taken from.
+ */
+export interface LoadMarks {
+  /** Whether the `ring=1` key drew the neighbour ring this session. */
+  readonly ring: boolean;
+  readonly centreDrawnAtMs?: number;
+  /** The first frame's cost after the centre drew. */
+  readonly centreDrawCost?: DrawCost;
+  /** When every wanted ring cell was drawn or had failed. */
+  readonly ringSettledAtMs?: number;
+  /** The first frame's cost after the ring settled. */
+  readonly ringDrawCost?: DrawCost;
+  /** The ring's latest cells: held of wanted, and failed. */
+  readonly ringCells?: {
+    readonly held: number;
+    readonly wanted: number;
+    readonly failed: number;
+  };
+  /** The worker's latest memory report (sent with `perf=1` only). */
+  readonly worker?: {
+    readonly heap?: LoadHeap;
+    readonly indexFeatures: number;
+    readonly ringFeatures: number;
+  };
+}
+
+const mib = (bytes: number): string => (bytes / 1_048_576).toFixed(1);
+
+const costLine = (cost: DrawCost | undefined): string =>
+  cost === undefined
+    ? "draws -"
+    : `${cost.calls} draws, ${cost.triangles.toLocaleString("en-US")} triangles`;
+
+const heapText = (heap: LoadHeap | undefined): string =>
+  heap === undefined
+    ? "-"
+    : `${mib(heap.usedBytes)} MB used of ${mib(heap.totalBytes)} MB`;
+
+/**
+ * The report's `load` section: the time to the centre's first draw and to
+ * the ring's last cell, the draw cost after each, and the memory the page
+ * and the worker can see.
+ *
+ * WHAT THE MEMORY LINES MISS, said in the log itself: `performance.memory`
+ * is Chrome's and counts one thread's JS heap only, never GPU buffers or
+ * decoded images; the worker may not offer it at all. The cross-thread
+ * `measureUserAgentSpecificMemory` needs a cross-origin isolated page, which
+ * this one is not, so it is not used. The feature counts are the proxy that
+ * every browser gives.
+ */
+export function loadPerfSection(
+  marks: LoadMarks,
+  pageHeap: LoadHeap | undefined,
+): PerfSection {
+  const worker = marks.worker;
+  return {
+    lines: [
+      marks.centreDrawnAtMs === undefined
+        ? "centre not drawn yet"
+        : `centre drawn at ${tenthMs(marks.centreDrawnAtMs)} ms · ${costLine(marks.centreDrawCost)}`,
+      ringLine(marks),
+      `page JS heap ${heapText(pageHeap)} (performance.memory: this thread's JS heap only, no GPU)`,
+      worker === undefined
+        ? "worker memory - (not reported)"
+        : `worker JS heap ${worker.heap === undefined ? "- (not offered in the worker)" : heapText(worker.heap)} · features ${worker.indexFeatures} index, ${worker.ringFeatures} ring`,
+    ],
+    json: {
+      ...definedMarks(marks),
+      pageHeap: pageHeap ?? null,
+      worker: worker ?? null,
+      memoryApi: "performance.memory",
+    },
+  };
+}
+
+/** The ring's line: off, loading, or settled with its time and cost. */
+function ringLine(marks: LoadMarks): string {
+  if (!marks.ring) return "ring off";
+  const cells = marks.ringCells;
+  const cellText =
+    cells === undefined
+      ? "no cells yet"
+      : `${cells.held}/${cells.wanted} cells held, ${cells.failed} failed`;
+  return marks.ringSettledAtMs === undefined
+    ? `ring loading · ${cellText}`
+    : `ring settled at ${tenthMs(marks.ringSettledAtMs)} ms · ${cellText} · ${costLine(marks.ringDrawCost)}`;
+}
+
+/** The marks for the JSON: times on the 0.1 ms grid, absent ones left out. */
+function definedMarks(marks: LoadMarks): Record<string, unknown> {
+  const json: Record<string, unknown> = { ring: marks.ring };
+  if (marks.centreDrawnAtMs !== undefined) {
+    json["centreDrawnAtMs"] = tenthMs(marks.centreDrawnAtMs);
+  }
+  if (marks.centreDrawCost !== undefined) {
+    json["centreDrawCost"] = marks.centreDrawCost;
+  }
+  if (marks.ringSettledAtMs !== undefined) {
+    json["ringSettledAtMs"] = tenthMs(marks.ringSettledAtMs);
+  }
+  if (marks.ringDrawCost !== undefined)
+    json["ringDrawCost"] = marks.ringDrawCost;
+  if (marks.ringCells !== undefined) json["ringCells"] = marks.ringCells;
+  return json;
 }
 
 /** The ground a report was taken with. */

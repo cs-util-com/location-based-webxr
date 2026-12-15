@@ -39,7 +39,8 @@
  * boots with the invented roofs switched off, `markings=off` without the
  * zebras and pedestrian areas, `furniture=off` with the street furniture
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
- * off (`forestsAtBoot`). `ao=off` boots with the ambient
+ * off (`forestsAtBoot`), `ring=1` with the experimental neighbour ring
+ * (`ringAtBoot`). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
@@ -478,6 +479,15 @@ export function cameraDampingEnabled(search: string): boolean {
  */
 export function forestsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("forests") !== "off";
+}
+
+/**
+ * Whether the page draws the neighbour ring (`ring=1`): the six fetch cells
+ * around the loaded one, drawn after it. An EXPERIMENT, so off unless the
+ * query says exactly `1`; a read-only boot key (see the header).
+ */
+export function ringAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("ring") === "1";
 }
 
 /**

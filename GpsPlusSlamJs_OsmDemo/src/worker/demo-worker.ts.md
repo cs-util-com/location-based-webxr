@@ -246,3 +246,30 @@ A full update with the scheme `"timeofday"` builds with `lookBuildOf`: the
 city baked in its four looks at once, look 0 being the colours. The look
 colour buffers move to the page with the geometry
 (`worker/mesh-transfer.ts`).
+
+## The neighbour ring (`ring=1`)
+
+- **Built only when `init` says `ring: true`**; otherwise `state.ring` is
+  undefined and every path below is the one without the key.
+- **Filled from the prefetch, never a second fetch.** The prefetch queue's
+  `fetchTile` still goes through the caching source with `speculative: true`;
+  with the ring it also hands the result to `ring.accept` (or a failure to
+  `ring.fail`) and posts `ringChanged` when that changed the ring. An
+  aborted prefetch is a move, not a failure. `isLoaded` counts a held ring
+  cell as loaded, so the queue never asks for it again.
+- **Follows the target.** Each `update` calls `ring.follow(position, ...)`,
+  which re-centres, releases the cells that left the ring (or that the index
+  took in) and returns the cells still to fetch, nearest first; that list,
+  not `neighbourTilesFor`, goes to `prefetch.replace`, which aborts a tile
+  in flight that is no longer wanted.
+- **What it draws.** The full build reads `ringAwareWorld(pipeline, ring)`
+  and the drawn tiles (`drawnTiles`: the loaded ones plus the ring's), and
+  the ring's `version` is part of the mesh key (`mesh-planner.ts`), so an
+  arriving or released cell rebuilds. The forest provider reads the same
+  world, so a forest tile over a ring cell answers from its data, and the
+  forest window spans the drawn tiles. Both stay cut to the ground square.
+- **What it leaves alone.** Scoring, regions, routes, the obstacle index and
+  `explainCell` read the index only.
+- **Memory.** With `reportMemory` the reply carries `workerMemory(...)`:
+  the worker's JS heap where `performance.memory` exists there, and the
+  index's and the ring's feature counts.

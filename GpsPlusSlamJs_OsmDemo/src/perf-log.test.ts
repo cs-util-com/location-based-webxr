@@ -10,6 +10,7 @@ import {
   createPerfRecorder,
   GROUND_CHANGES_KEPT,
   groundPerfSection,
+  loadPerfSection,
   noteGroundChange,
   orbitPerfSection,
   OSMDEMO_FORMAT,
@@ -278,14 +279,15 @@ describe("pickQueryKnobs", () => {
   // crowns) or another radius must say so. `ao`, `scheme` and `forests`
   // make eighteen: each changes the per-pixel or per-tree work of a frame,
   // so two logs that differ in one of them are not comparable unless the
-  // file says so, and none holds a place.
-  it("keeps only the eighteen woods, forest, ground, orbit and look knobs", () => {
+  // file says so, and none holds a place. `ring` the nineteenth: a file
+  // measured with the neighbour ring drawn is a different scene.
+  it("keeps only the nineteen woods, forest, ground, orbit, look and ring knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off",
+          "&treedetail=60&ao=off&forests=off&ring=1",
       ),
     ).toEqual({
       woodsauto: null,
@@ -306,6 +308,7 @@ describe("pickQueryKnobs", () => {
       ao: "off",
       scheme: "painted",
       forests: "off",
+      ring: "1",
     });
   });
 });
@@ -853,5 +856,87 @@ describe("noteGroundChange", () => {
     expect(changes).toHaveLength(GROUND_CHANGES_KEPT);
     expect(changes[0]?.atMs).toBe(5);
     expect(changes.at(-1)?.atMs).toBe(GROUND_CHANGES_KEPT + 4);
+  });
+});
+
+describe("loadPerfSection", () => {
+  // WHY: the ring's decision is read off this section on a phone: the time
+  // to the centre's first draw, the time to the ring's last cell, and the
+  // draws and triangles after each. A wrong or missing number here would
+  // send that decision the wrong way.
+  it("gives both times and both draw costs with the ring", () => {
+    const section = loadPerfSection(
+      {
+        ring: true,
+        centreDrawnAtMs: 812.34,
+        centreDrawCost: { calls: 40, triangles: 120000 },
+        ringSettledAtMs: 3456.78,
+        ringDrawCost: { calls: 52, triangles: 610000 },
+        ringCells: { held: 5, wanted: 6, failed: 1 },
+        worker: { indexFeatures: 9000, ringFeatures: 41000 },
+      },
+      { usedBytes: 104_857_600, totalBytes: 157_286_400 },
+    );
+    expect(section.lines).toEqual([
+      "centre drawn at 812.3 ms · 40 draws, 120,000 triangles",
+      "ring settled at 3456.8 ms · 5/6 cells held, 1 failed · 52 draws, 610,000 triangles",
+      "page JS heap 100.0 MB used of 150.0 MB (performance.memory: this thread's JS heap only, no GPU)",
+      "worker JS heap - (not offered in the worker) · features 9000 index, 41000 ring",
+    ]);
+    expect(section.json).toEqual({
+      ring: true,
+      centreDrawnAtMs: 812.3,
+      centreDrawCost: { calls: 40, triangles: 120000 },
+      ringSettledAtMs: 3456.8,
+      ringDrawCost: { calls: 52, triangles: 610000 },
+      ringCells: { held: 5, wanted: 6, failed: 1 },
+      pageHeap: { usedBytes: 104_857_600, totalBytes: 157_286_400 },
+      worker: { indexFeatures: 9000, ringFeatures: 41000 },
+      memoryApi: "performance.memory",
+    });
+  });
+
+  // WHY: the comparison run without the key must say the ring was off, and
+  // a log taken early or on a browser without the memory API must say what
+  // it lacks rather than print a zero that reads as a measurement.
+  it("says ring off, not drawn yet and not reported", () => {
+    expect(loadPerfSection({ ring: false }, undefined).lines).toEqual([
+      "centre not drawn yet",
+      "ring off",
+      "page JS heap - (performance.memory: this thread's JS heap only, no GPU)",
+      "worker memory - (not reported)",
+    ]);
+    expect(
+      loadPerfSection(
+        {
+          ring: true,
+          centreDrawnAtMs: 500,
+          worker: {
+            heap: { usedBytes: 20_971_520, totalBytes: 31_457_280 },
+            indexFeatures: 10,
+            ringFeatures: 0,
+          },
+        },
+        undefined,
+      )
+        .lines.slice(0, 2)
+        .concat(
+          loadPerfSection(
+            {
+              ring: true,
+              worker: {
+                heap: { usedBytes: 20_971_520, totalBytes: 31_457_280 },
+                indexFeatures: 10,
+                ringFeatures: 0,
+              },
+            },
+            undefined,
+          ).lines[3] ?? "",
+        ),
+    ).toEqual([
+      "centre drawn at 500 ms · draws -",
+      "ring loading · no cells yet",
+      "worker JS heap 20.0 MB used of 30.0 MB · features 10 index, 0 ring",
+    ]);
   });
 });

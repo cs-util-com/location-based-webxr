@@ -53,6 +53,11 @@ export interface MeshInputs {
    * A change of any value is a rebuild; the order of the names is not.
    */
   readonly choices: Readonly<Record<string, string | boolean>>;
+  /**
+   * The neighbour ring's data version (`ring-cells.ts`), only with the
+   * `ring=1` boot key. Absent leaves the key exactly as it was without it.
+   */
+  readonly ringVersion?: number;
 }
 
 /**
@@ -118,6 +123,7 @@ export function meshBuildKey(inputs: MeshInputs): string {
     inputs.loadedTileCount,
     inputs.terrainStamp,
     ...choices,
+    ...(inputs.ringVersion === undefined ? [] : [`ring=${inputs.ringVersion}`]),
   ].join("|");
 }
 

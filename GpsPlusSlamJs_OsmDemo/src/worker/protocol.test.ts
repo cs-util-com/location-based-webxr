@@ -68,4 +68,15 @@ describe("isWorkerNotice", () => {
     expect(isWorkerReply(replyWithNotice)).toBe(true);
     expect(isWorkerNotice(replyWithNotice)).toBe(false);
   });
+
+  // WHY: with the `ring=1` boot key the worker tells the page a neighbour
+  // cell arrived, and the page redraws on it. A guard that refused the new
+  // kind would drop every arrival and the ring would never be drawn.
+  it("accepts a ring notice, and never on a reply", () => {
+    expect(isWorkerNotice({ notice: "ringChanged" })).toBe(true);
+    expect(isWorkerReply({ notice: "ringChanged" })).toBe(false);
+    expect(
+      isWorkerNotice({ id: 2, ok: true, value: 1, notice: "ringChanged" }),
+    ).toBe(false);
+  });
 });

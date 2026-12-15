@@ -78,6 +78,8 @@ import {
   groundPerfSection,
   noteGroundChange,
   orbitPerfSection,
+  loadPerfSection,
+  type LoadMarks,
   type OrbitMarks,
   type GroundChange,
   pickQueryKnobs,
@@ -566,6 +568,16 @@ export class BuildingView {
    * log's `orbit` section; undefined while no orbit started.
    */
   private orbitMarks: OrbitMarks | undefined;
+  /**
+   * The load's marks for the perf log's `load` section ({@link noteLoad});
+   * `ring` says whether the `ring=1` key drew the neighbour ring.
+   */
+  private loadMarks: LoadMarks = { ring: false };
+  /** The next frame's cost is the one after the centre or the ring drew. */
+  private loadCostDue: { centre: boolean; ring: boolean } = {
+    centre: false,
+    ring: false,
+  };
   /**
    * The link asked for an orbit that has not started yet
    * ({@link markOrbitWaiting}); a drag, a map zoom or a recentre clears it, and so does the start.
@@ -2335,6 +2347,7 @@ export class BuildingView {
       triangles: this.renderer.info.render.triangles,
     };
     this.perfRecorder?.drawn(this.lastDrawCost);
+    this.takeLoadCost(this.lastDrawCost);
     // AFTER the cost capture: the AO's own renders reset those counters, and
     // the cost reported is the scene's.
     this.ao.render();
@@ -2455,6 +2468,7 @@ export class BuildingView {
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
+        load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
         ...(this.orbitMarks === undefined
           ? {}
           : { orbit: orbitPerfSection(this.orbitMarks) }),
@@ -2568,6 +2582,30 @@ export class BuildingView {
   /** What the last frame cost, or `undefined` before the first one. */
   drawCost(): DrawCost | undefined {
     return this.lastDrawCost;
+  }
+
+  /**
+   * Adds to the load's marks for the perf log. A centre or ring time also
+   * asks for the next frame's draw cost, so the log holds the cost of the
+   * picture that time describes: the centre alone, then with the ring.
+   */
+  noteLoad(patch: Partial<LoadMarks>): void {
+    this.loadMarks = { ...this.loadMarks, ...patch };
+    if (patch.centreDrawnAtMs !== undefined) this.loadCostDue.centre = true;
+    if (patch.ringSettledAtMs !== undefined) this.loadCostDue.ring = true;
+    if (this.loadCostDue.centre || this.loadCostDue.ring) this.requestFrame();
+  }
+
+  /** Files the frame's cost under the marks that asked for it. */
+  private takeLoadCost(cost: DrawCost): void {
+    if (this.loadCostDue.centre) {
+      this.loadMarks = { ...this.loadMarks, centreDrawCost: cost };
+      this.loadCostDue.centre = false;
+    }
+    if (this.loadCostDue.ring) {
+      this.loadMarks = { ...this.loadMarks, ringDrawCost: cost };
+      this.loadCostDue.ring = false;
+    }
   }
 
   /**

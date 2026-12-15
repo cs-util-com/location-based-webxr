@@ -397,3 +397,35 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     });
   });
 });
+
+test.describe("the neighbour ring (ring=1)", () => {
+  test("draws the six neighbour cells from the warmed tiles, fetches none twice, and answers the forests over them", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The `ring=1` key draws the six cells around the
+    // loaded one after it, from the tiles the background prefetch pulls
+    // anyway. The pane's `data-ring` is the ring's settled state: `ready`
+    // once every wanted cell is drawn or failed. The request bound is the
+    // prefetch test's own: the ring must not add a fetch, so seven tiles
+    // still cost at most eight requests. The forests are on so the forest
+    // tiles over the ring cells are asked: none may still wait on one of the
+    // seven cells (`data-ring-forests-waiting` 0) once the ring is drawn.
+    // Tiles at the window's corners may wait on a cell outside the seven;
+    // the window is a box and the seven cells are not, so those stay
+    // pending and are not counted.
+    const counts = await stubNetwork(page);
+    await page.goto(`${AT_FIXTURE}&ring=1&forests=on`);
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+    // The fixture answers every tile, so every wanted cell is held.
+    await expect(scene).toHaveAttribute("data-ring-cells", /^(\d)\/\1$/);
+    await expect(scene).toHaveAttribute("data-forests", "ready", {
+      timeout: 60000,
+    });
+    await expect(scene).toHaveAttribute("data-ring-forests-waiting", "0");
+    expect(counts.overpassQuery).toBeLessThanOrEqual(8);
+  });
+});

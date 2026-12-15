@@ -1,0 +1,98 @@
+/**
+ * Why these tests matter: a ring cell's redraw must never abort the refresh
+ * in flight (that can be the centre's own first draw), and must never be
+ * lost either, or the ring would stay half drawn until the user moves. The
+ * pane state is what the browser suite waits on, so its `ready` must mean
+ * every wanted cell is settled.
+ *
+ * @see ring-follow-up.ts.md
+ */
+
+import { describe, expect, it } from "vitest";
+
+import {
+  createRingFollowUp,
+  createRingForestWatch,
+  ringPaneState,
+} from "./ring-follow-up.js";
+
+function harness() {
+  let busy = false;
+  let refreshes = 0;
+  const followUp = createRingFollowUp({
+    busy: () => busy,
+    refresh: () => {
+      refreshes += 1;
+    },
+  });
+  return {
+    followUp,
+    setBusy(value: boolean) {
+      busy = value;
+      followUp.busyChanged(value);
+    },
+    refreshes: () => refreshes,
+  };
+}
+
+describe("createRingFollowUp", () => {
+  it("refreshes at once when nothing runs", () => {
+    const h = harness();
+    h.followUp.changed();
+    expect(h.refreshes()).toBe(1);
+  });
+
+  it("holds notices during a refresh and answers them once when it ends", () => {
+    const h = harness();
+    h.setBusy(true);
+    h.followUp.changed();
+    h.followUp.changed();
+    expect(h.refreshes()).toBe(0);
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(1);
+    // Nothing held any more: the next end of a refresh starts none.
+    h.setBusy(true);
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(1);
+  });
+});
+
+describe("ringPaneState", () => {
+  it("is ready only when the ring settled, and counts held of wanted", () => {
+    expect(
+      ringPaneState({
+        wanted: 6,
+        held: 4,
+        failed: 0,
+        settled: false,
+        featureCount: 10,
+      }),
+    ).toEqual({ ring: "loading", cells: "4/6" });
+    expect(
+      ringPaneState({
+        wanted: 6,
+        held: 5,
+        failed: 1,
+        settled: true,
+        featureCount: 10,
+      }),
+    ).toEqual({ ring: "ready", cells: "5/6" });
+  });
+});
+
+describe("createRingForestWatch", () => {
+  it("counts only tiles whose latest reply waits on a cell inside the seven", () => {
+    // Why this test matters: the browser suite reads this count to show
+    // that the forests over the ring stop waiting once the ring is drawn; a
+    // tile answered later, or one waiting only on a cell outside the seven,
+    // must not count, or the suite would wait on a state that never comes.
+    const watch = createRingForestWatch();
+    const seven = new Set(["a", "b"]);
+    watch.replied("t1", { status: "not-ready", missingCells: ["a"] });
+    watch.replied("t2", { status: "not-ready", missingCells: ["z"] });
+    watch.replied("t3", { status: "not-ready", missingCells: ["z", "b"] });
+    expect(watch.waitingInside(seven)).toBe(2);
+    watch.replied("t1", { status: "outside-window" });
+    expect(watch.waitingInside(seven)).toBe(1);
+  });
+});
