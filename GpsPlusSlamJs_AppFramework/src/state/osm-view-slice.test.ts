@@ -202,7 +202,7 @@ describe('createOsmViewSlice — the refresh cycle', () => {
   });
 });
 
-describe('createOsmViewSlice — snapshotRefreshed', () => {
+describe('createOsmViewSlice: snapshotRefreshed', () => {
   it('stores the snapshot and leaves the loading state the very same object', () => {
     // Why this test matters: a background refresh can succeed while an error
     // the user has to read is shown. It must not take the message down, and
