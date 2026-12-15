@@ -58,6 +58,11 @@
 
 ### Added
 
+- **`createOsmViewSlice` has an action `snapshotRefreshed(snapshot)`**: it
+  stores a snapshot and leaves `loading` untouched, for a background refresh
+  that succeeds while an error is shown. `snapshotReady` still returns to
+  `idle`.
+
 - **`visualization/atmosphere/map-look`** (deep import): the map look as
   parameters of one weight from 0 (today's physical look) to 1.
   `mapLookParameters(weight, toneCurve, { todayStartRatio? })` returns

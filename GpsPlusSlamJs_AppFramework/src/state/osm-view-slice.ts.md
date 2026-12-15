@@ -16,6 +16,7 @@
   - `showBelowThresholdChanged(boolean)`, `cellSelected(string | undefined)`.
   - `fetchStarted(message?)`, `scoringStarted(message?)` — phase only; the previous snapshot stays.
   - `snapshotReady(TSnapshot)` — stores it and returns to `idle`.
+  - `snapshotRefreshed(TSnapshot)`: stores it and **leaves `loading` untouched** (the same object). For a background refresh that succeeds while an error the user has to read is shown.
   - `geoEventFound(TGeoEvent | undefined)` — stores one, or takes it down. `undefined` is a first-class payload rather than a second `geoEventCleared` action, so there is one way to reach the state.
   - `fetchFailed(message)` — **clears the snapshot, the selection and the geo-event**, phase `error`.
   - `nonFatalError(message)` — phase `error`, **snapshot, selection and geo-event untouched**.
@@ -61,7 +62,7 @@ store.dispatch(osmView.actions.fetchFailed('Overpass returned 429'));
 
 ## Tests
 
-- `osm-view-slice.test.ts` — initial state, action-type namespacing, the selection rules for position vs category changes, the refresh cycle, both halves of the failure split, the geo-event's four clearing rules, and the `placeChanged`/`positionChanged` pair (each assertion has its twin asserting the opposite for the other action).
+- `osm-view-slice.test.ts`: initial state, action-type namespacing, the selection rules for position vs category changes, the refresh cycle, `snapshotRefreshed` beside an error, both halves of the failure split, the geo-event's four clearing rules, and the `placeChanged`/`positionChanged` pair (each assertion has its twin asserting the opposite for the other action).
 - `osm-view-slice.property.test.ts` — the invariants over arbitrary action sequences: `nonFatalError` never touches the snapshot, `fetchFailed` always clears it, `placeChanged` always clears the snapshot and geo-event while never touching the presentation, every reachable state survives a JSON round-trip, and the position changes only through the two actions that write it.
 
 No test data required; the snapshot type is stubbed with a one-field object precisely because the slice never looks inside it.

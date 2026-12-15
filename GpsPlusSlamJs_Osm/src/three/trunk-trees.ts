@@ -35,6 +35,7 @@ import {
   type TreeVariant,
 } from "../mesh/trees.js";
 import { crownHull } from "./crown-hull.js";
+import { copyItem, uploadPrefix } from "./instance-buffers.js";
 import {
   checkedTreeLookWeights,
   linearTreeLooks,
@@ -163,12 +164,18 @@ interface FormLod {
   readonly sortedAt: { x: number; y: number; z: number };
   /**
    * Where the last sort put each tree it took: its slot in the near level,
-   * or `~slot` in the far one; the first `taken` entries are valid. A look
-   * mix rewrites the crown colours through it without sorting again.
+   * or `~slot` in the far one, or `BEYOND_SIGHT`; the first `taken` entries
+   * are valid. A look mix rewrites the crown colours through it without
+   * sorting again.
    */
   readonly slots: Int32Array;
   taken: number;
+  /** Trees further than this, measured level, are in neither level, metres. */
+  sightM: number;
 }
+
+/** The slot of a tree the sight limit leaves out of both levels. */
+const BEYOND_SIGHT = 0x7fffffff;
 
 /** Each mesh's form and place in it. */
 const lodStates = new WeakMap<
@@ -302,6 +309,7 @@ export function trunkTreeObjects(
       sortedAt: { x: 0, y: 0, z: 0 },
       slots: new Int32Array(layout.total),
       taken: 0,
+      sightM: Infinity,
     };
     for (const part of ["crown", "trunk"] as const) {
       for (const level of ["near", "far"] as const) {
@@ -312,28 +320,6 @@ export function trunkTreeObjects(
     }
   }
   return objects;
-}
-
-/** Copies `n` floats of item `from` into item `to` (no view, no garbage). */
-function copyItem(
-  source: Float32Array,
-  from: number,
-  target: THREE.TypedArray,
-  to: number,
-  n: number,
-): void {
-  for (let k = 0; k < n; k++) target[to * n + k] = source[from * n + k] ?? 0;
-}
-
-/** Marks the first `count` items of `attribute` for upload, or none. */
-function uploadPrefix(
-  attribute: THREE.BufferAttribute | null,
-  count: number,
-): void {
-  if (attribute === null || count === 0) return;
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(0, count * attribute.itemSize);
-  attribute.needsUpdate = true;
 }
 
 /** The squared distance from tree `i`'s centre to `eye`. */
@@ -348,6 +334,18 @@ function squaredDistance(
   return dx * dx + dy * dy + dz * dz;
 }
 
+/** Whether tree `i` stands within the form's sight of `eye`, measured level. */
+function isInSight(
+  form: FormLod,
+  i: number,
+  eye: { readonly x: number; readonly z: number },
+): boolean {
+  const { centres } = form.layout;
+  const dx = (centres[i * 3] ?? 0) - eye.x;
+  const dz = (centres[i * 3 + 2] ?? 0) - eye.z;
+  return dx * dx + dz * dz <= form.sightM * form.sightM;
+}
+
 /** One distance pass writing the trees into all four of a form's meshes. */
 function sortForm(
   form: FormLod,
@@ -359,6 +357,10 @@ function sortForm(
   let near = 0;
   let far = 0;
   for (let i = 0; i < total; i++) {
+    if (!isInSight(form, i, eye)) {
+      form.slots[i] = BEYOND_SIGHT;
+      continue;
+    }
     const isNear = squaredDistance(centres, i, eye) < nearSquared;
     const level: Level = isNear ? "near" : "far";
     const slot = isNear ? near++ : far++;
@@ -417,6 +419,24 @@ export function repackTreeLod(
 }
 
 /**
+ * Sets how far from the eye the mesh's form draws its trees, measured level
+ * (`Infinity`: all of them, as built); the form's next sort applies it. True
+ * when that changed the form's sight; undefined for a mesh this module did
+ * not make. One call reaches all four meshes of the form.
+ */
+export function setTrunkTreeSight(
+  mesh: THREE.InstancedMesh,
+  sightM: number,
+): boolean | undefined {
+  const form = lodStates.get(mesh)?.form;
+  if (form === undefined) return undefined;
+  if (form.sightM === sightM) return false;
+  form.sightM = sightM;
+  form.sorted = false;
+  return true;
+}
+
+/**
  * Mixes a trunk-form mesh's crown colours by `lookWeights` (one per look
  * the trees were baked in, `checkedTreeLookWeights`) and rewrites the
  * crown slots the last sort filled, so the change shows without a sort and
@@ -443,6 +463,7 @@ function rewriteCrownSlots(form: FormLod): void {
   const { near, far } = form.meshes.crown;
   for (let i = 0; i < form.taken; i++) {
     const slot = form.slots[i] ?? 0;
+    if (slot === BEYOND_SIGHT) continue;
     const tint = (slot >= 0 ? near : far).instanceColor;
     if (tint === null) continue;
     copyItem(form.layout.colours, i, tint.array, slot >= 0 ? slot : ~slot, 3);

@@ -108,10 +108,11 @@ async function neverBroken(
   watch: (
     h: RingPrefetchHarness,
   ) => (next: Step, requestedBefore: number) => boolean,
+  index: { readonly centreIndexed: boolean } = { centreIndexed: true },
 ): Promise<void> {
   await fc.assert(
     fc.asyncProperty(steps, async (sequence) => {
-      const h = ringPrefetchHarness();
+      const h = ringPrefetchHarness(index);
       h.follow(HERE);
       const broken = watch(h);
       for (const next of sequence) {
@@ -167,6 +168,19 @@ describe("the neighbour ring's background fetches, in any order of events", () =
     expect.hasAssertions();
   });
 
+  it("never asks for the user's own cell on a neighbour's account", async () => {
+    // Why this test matters: while the server refuses that cell too, every
+    // further try of every neighbour would ask for it once more.
+    await neverBroken(
+      (h) => (next, before) =>
+        next.kind !== "follow" &&
+        next.kind !== "answer" &&
+        h.requested.slice(before).some((tile) => !h.ring.wants(tile)),
+      { centreIndexed: false },
+    );
+    expect.hasAssertions();
+  });
+
   it("stays settled until the ring is followed anew", async () => {
     // Why this test matters: the pane's `data-ring` and a waiting orbit rest
     // on `settled`; a retry that took it back would stop a running orbit.
@@ -184,15 +198,17 @@ describe("the neighbour ring's background fetches, in any order of events", () =
   it("forgets no cell: every wanted one ends held once the server answers", async () => {
     // Why this test matters: a cell lost between a move, an abort and a
     // retry is empty ground and an orbit that never starts. Only a cell that
-    // used up its tries may be missing.
+    // used up its tries may be missing, whether or not the index holds the
+    // cell the user stands in.
     await fc.assert(
-      fc.asyncProperty(steps, async (sequence) => {
-        const h = ringPrefetchHarness();
+      fc.asyncProperty(steps, fc.boolean(), async (sequence, centreIndexed) => {
+        const h = ringPrefetchHarness({ centreIndexed });
         h.follow(HERE);
         const refusals = new Map<string, number>();
         let visit = h.ring.visit;
         for (const next of sequence) {
-          const asked = h.open() > 0 ? h.inFlight() : undefined;
+          const open = h.open() > 0 ? h.inFlight() : undefined;
+          const asked = open && h.ring.wants(open) ? open : undefined;
           await take(h, next);
           if (h.ring.visit !== visit) {
             visit = h.ring.visit;
