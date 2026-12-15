@@ -185,8 +185,10 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - `UpdateResult.ring?: RingStatus` is the ring read in the same turn as the
   build, so it says what this mesh drew.
 - `UpdateResult.memory?: WorkerMemory` is `{ heap?, indexFeatures,
-ringFeatures }`: `heap` from `performance.memory` where the worker has it
+ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker has it
   (`forest-perf.ts` `readHeapMemory`), absent elsewhere, and the features
-  the index and the ring hold, which every browser can count.
+  the index and the ring hold, which every browser can count. `meshBuild` is
+  `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last full build
+  ([`build-memory.ts`](build-memory.ts.md)).
 - Tested in `protocol.test.ts` ("accepts a ring notice with the ring's
   state, and never on a reply").

@@ -53,6 +53,7 @@ import {
   simplifyRing,
 } from "./roofscape-rules.js";
 import type {
+  NeighbourhoodPriors,
   OwnedSegment,
   PriorEntry,
   RoofscapeParams,
@@ -280,7 +281,7 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
 function planOne(
   footprint: InventedFootprint,
   local: Local,
-  priors: ReturnType<typeof neighbourhoodPriors>,
+  priors: NeighbourhoodPriors,
   walls: SegmentGrid,
   run: PlanRun,
 ): InventedPlan | undefined {

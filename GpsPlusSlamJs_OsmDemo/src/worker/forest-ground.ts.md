@@ -18,9 +18,9 @@ osm-h3's `createForestProvider`), and the stamp the forest cache re-heights by.
 
 - **The stamp moves exactly when the held grid or its origin is replaced**
   (object identity; the worker replaces the grid wholesale and never
-  changes it in place). The worker's `terrainStamp` moves earlier, when the
-  DEM cache improves and before the grid is sampled again; a tile built in
-  that gap under it would be cached on the old heights and never
+  changes it in place). A stamp that moved earlier, when the DEM cache
+  improves and before the grid is sampled again, would be wrong: a tile built
+  in that gap under it would be cached on the old heights and never
   re-heighted.
 - **`heightAt` samples the grid of its own stamp**, read at the call, so a
   reply's heights and its stamp always agree.

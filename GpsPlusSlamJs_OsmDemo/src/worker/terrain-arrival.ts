@@ -10,8 +10,8 @@
  * loaded, and only a page reload fixed it.
  *
  * The damage was narrower than first reported and the distinction matters:
- * `terrainStamp` IS bumped when the field lands, and it is part of the mesh
- * planner's key, so the next refresh from ANY other cause — a category change,
+ * the stamp of the held grid DOES change when the field lands, and it is part
+ * of the mesh planner's key, so the next refresh from ANY other cause — a category change,
  * a layer toggle, a geo-event, the next map click — rebuilds correctly. What
  * was missing is only the trigger from the arrival itself. On the ring the user
  * is actually looking at, nothing prompts that next refresh.
@@ -24,8 +24,8 @@
  *
  * WHY THE DECISION IS MADE IN THE WORKER RATHER THAN ON THE PAGE, which is
  * where the first draft of the plan put it. Two of the three inputs are worker
- * module state: `terrainStamp` and the record of what the standing mesh was
- * built from. Nothing in the terrain reply carried either, and inventing a page
+ * module state: the held grid's stamp and the record of what the standing
+ * mesh was built from. Nothing in the terrain reply carried either, and inventing a page
  * copy of them would be a second source of truth for "what is the mesh standing
  * on" — the exact divergence `terrain-gate.ts` exists to prevent. The worker
  * decides; the page only acts.
@@ -60,14 +60,14 @@ export interface MeshBuildRecord {
    * into a question that is not the gate's.
    */
   readonly centre: ArrivalPosition;
-  /** The value of the worker's terrain stamp at the moment it was built. */
+  /** The stamp of the grid it was built on (`HeldTerrain.gridStamp`). */
   readonly terrainStamp: number;
 }
 
 export interface TerrainArrival {
   /** Where the terrain that just landed was sampled. */
   readonly centre: ArrivalPosition;
-  /** The worker's terrain stamp AFTER this arrival bumped it. */
+  /** The stamp of the grid that just landed. */
   readonly terrainStamp: number;
   /**
    * `update` handlers currently running in the worker.

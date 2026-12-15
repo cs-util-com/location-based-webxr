@@ -34,6 +34,8 @@ city, or may it send only the region slabs?** (W6, finding R3-3.)
   - `loadedTileCount`, because the feature set only grows by loading another
     fetch tile;
   - `terrainStamp`, because every builder samples heights from the held field.
+    It is the stamp of that field (`HeldTerrain.gridStamp`), not of the DEM
+    store, whose heights can be newer than the grid the builders read.
 - **A widening ring changes none of them, and neither does a category change.**
   The first is the item: three passes per click used to mean three full builds
   of a 2.8 km city. The second is a bonus the input-keyed design gives for free —
@@ -57,7 +59,7 @@ city, or may it send only the region slabs?** (W6, finding R3-3.)
 const inputs = {
   position: snapshot.position,
   loadedTileCount: pipeline.loadedTileCount(),
-  terrainStamp,
+  terrainStamp: heldTerrain.gridStamp,
   choices: { colourScheme: scheme },
 };
 return needsFullBuild(inputs, request.drawnBuildKey)

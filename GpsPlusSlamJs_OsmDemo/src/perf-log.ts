@@ -219,6 +219,12 @@ export interface LoadMarks {
     readonly heap?: LoadHeap;
     readonly indexFeatures: number;
     readonly ringFeatures: number;
+    /** The last full city build's, once one ran. */
+    readonly meshBuild?: {
+      readonly heapBefore?: LoadHeap;
+      readonly heapAfter?: LoadHeap;
+      readonly largestReplyBytes: number;
+    };
   };
 }
 
@@ -239,7 +245,8 @@ const heapText = (heap: LoadHeap | undefined): string =>
  *
  * WHAT THE MEMORY LINES MISS, said in the log itself: `performance.memory`
  * is Chrome's and counts one thread's JS heap only, never GPU buffers or
- * decoded images; the worker may not offer it at all. The cross-thread
+ * decoded images; the worker may not offer it at all. Readings around a build
+ * miss the peak inside it. The cross-thread
  * `measureUserAgentSpecificMemory` needs a cross-origin isolated page, which
  * this one is not, so it is not used. The feature counts are the proxy that
  * every browser gives.
@@ -259,6 +266,7 @@ export function loadPerfSection(
       worker === undefined
         ? "worker memory - (not reported)"
         : `worker JS heap ${worker.heap === undefined ? "- (not offered in the worker)" : heapText(worker.heap)} · features ${worker.indexFeatures} index, ${worker.ringFeatures} ring`,
+      ...(worker?.meshBuild === undefined ? [] : buildLines(worker.meshBuild)),
     ],
     json: {
       ...definedMarks(marks),
@@ -267,6 +275,21 @@ export function loadPerfSection(
       memoryApi: "performance.memory",
     },
   };
+}
+
+/** The last full build's memory, and what these figures leave out. */
+function buildLines(
+  build: NonNullable<NonNullable<LoadMarks["worker"]>["meshBuild"]>,
+): string[] {
+  const { heapBefore, heapAfter } = build;
+  const heap =
+    heapBefore === undefined && heapAfter === undefined
+      ? "- (not offered in the worker)"
+      : `${heapText(heapBefore)} before, ${heapText(heapAfter)} after`;
+  return [
+    `last full city build: worker JS heap ${heap} · largest mesh reply so far ${mb(build.largestReplyBytes)} MB`,
+    "these miss the peak inside a build; Chrome rounds performance.memory and refreshes it rarely unless started with --enable-precise-memory-info; the reply counts its buffers only",
+  ];
 }
 
 /** The ring's line: off, loading, or settled with its time and cost. */

@@ -7,6 +7,7 @@ import {
   inventedEaveHeightM,
   neighbourhoodPriors,
   offsetRing,
+  type NeighbourhoodPrior,
   type PriorEntry,
 } from "./roofscape-rules.js";
 
@@ -78,7 +79,135 @@ function bruteForceFlat(entries: readonly PriorEntry[], self: PriorEntry) {
   return { roofs, flat };
 }
 
+/** Outlines and parts under few enough keys that some keys repeat. */
+const cityArb = fc.array(
+  fc.record({
+    key: fc.integer({ min: 0, max: 25 }),
+    part: fc.boolean(),
+    owner: fc.option(fc.integer({ min: 0, max: 25 }), { nil: undefined }),
+    x: fc.integer({ min: -250, max: 250 }),
+    y: fc.integer({ min: -250, max: 250 }),
+    roof: fc.constantFrom(undefined, "flat", "gabled"),
+    height: fc.constantFrom(undefined, "4", "13", "25"),
+  }),
+  { minLength: 1, maxLength: 60 },
+);
+
+const isPart = (e: PriorEntry) => e.tags["building:part"] !== undefined;
+
+/** The outline a part votes through; undefined when the entry speaks itself. */
+function votesThrough(
+  entry: PriorEntry,
+  last: ReadonlyMap<string, PriorEntry>,
+): PriorEntry | undefined {
+  if (!isPart(entry) || entry.outlineKey === undefined) return undefined;
+  const outline = last.get(entry.outlineKey);
+  return outline === undefined || isPart(outline) ? undefined : outline;
+}
+
+/** The roof each entry speaks for: its own, or its parts' majority. */
+function spokenRoofs(entries: readonly PriorEntry[]): Map<PriorEntry, string> {
+  const last = new Map(entries.map((e) => [e.key, e]));
+  const votes = new Map<PriorEntry, { flat: number; other: number }>();
+  const roofs = new Map<PriorEntry, string>();
+  for (const entry of entries) {
+    const roof = entry.tags["roof:shape"];
+    if (roof === undefined) continue;
+    const outline = votesThrough(entry, last);
+    if (outline === undefined) {
+      roofs.set(entry, roof);
+      continue;
+    }
+    const count = votes.get(outline) ?? { flat: 0, other: 0 };
+    count[roof === "flat" ? "flat" : "other"] += 1;
+    votes.set(outline, count);
+  }
+  for (const [outline, { flat, other }] of votes) {
+    if (roofs.has(outline)) continue;
+    roofs.set(outline, flat >= other ? "flat" : "pitched");
+  }
+  return roofs;
+}
+
+/** The prior from the roofs, the outlines and the heights in reach. */
+function verdictOf(
+  shapes: readonly string[],
+  outlineCount: number,
+  heights: readonly number[],
+): Pick<NeighbourhoodPrior, "pitched" | "why"> {
+  if (shapes.length >= P.priorMinEvidence) {
+    const flat = shapes.filter((s) => s === "flat").length;
+    return flat / shapes.length < P.flatShareMin
+      ? { pitched: true, why: "pitched roofs nearby" }
+      : { pitched: false, why: "flat roofs nearby" };
+  }
+  const tall = heights.filter((h) => h >= P.tallM).length;
+  return outlineCount >= P.priorMinEvidence &&
+    tall / outlineCount >= P.tallShareMin
+    ? { pitched: false, why: "tall neighbourhood" }
+    : { pitched: true, why: "no evidence" };
+}
+
+/**
+ * The whole rule counted up front for every entry, without a grid: a part
+ * votes through its outline unless the outline has a roof tag of its own, and
+ * the last entry of a key is the one its prior belongs to.
+ */
+function priorsUpFront(
+  entries: readonly PriorEntry[],
+): Map<string, NeighbourhoodPrior> {
+  const roofs = spokenRoofs(entries);
+  const priors = new Map<string, NeighbourhoodPrior>();
+  for (const self of entries) {
+    const near = entries.filter(
+      (o) =>
+        Math.hypot(o.at.x - self.at.x, o.at.y - self.at.y) <=
+        P.priorRadiusM + 1e-6,
+    );
+    const shapes = near.flatMap((o) => roofs.get(o) ?? []);
+    const outlines = near.filter((o) => !isPart(o));
+    const heights = outlines
+      .flatMap((o) => (o.tags["height"] ? [Number(o.tags["height"])] : []))
+      .sort((x, y) => x - y);
+    const verdict = verdictOf(shapes, outlines.length, heights);
+    priors.set(self.key, { ...verdict, heights });
+  }
+  return priors;
+}
+
 describe("neighbourhoodPriors, as properties", () => {
+  // Why this matters: a prior counted only when asked must not depend on
+  // which other priors were asked, in what order, or on a key that the data
+  // holds twice (a feature that two downloads both delivered).
+  it("answers what counting everything up front answers, in any order asked", () => {
+    fc.assert(
+      fc.property(
+        cityArb,
+        fc.array(fc.nat(25), { maxLength: 40 }),
+        (rows, asked) => {
+          const entries: PriorEntry[] = rows.map((row) => ({
+            key: `way/${row.key}`,
+            at: { x: row.x, y: row.y },
+            tags: {
+              ...(row.part ? { "building:part": "yes" } : { building: "yes" }),
+              ...(row.roof === undefined ? {} : { "roof:shape": row.roof }),
+              ...(row.height === undefined ? {} : { height: row.height }),
+            },
+            ...(row.owner === undefined
+              ? {}
+              : { outlineKey: `way/${row.owner}` }),
+          }));
+          const expected = priorsUpFront(entries);
+          const priors = neighbourhoodPriors(entries, P);
+          for (const n of [...asked, ...rows.map((row) => row.key)]) {
+            const key = `way/${n}`;
+            expect(priors.get(key)).toEqual(expected.get(key));
+          }
+        },
+      ),
+    );
+  });
+
   it("does not depend on the order of its input", () => {
     fc.assert(
       fc.property(
