@@ -12,7 +12,7 @@ import {
 } from "osm-h3";
 import { FOREST_RUNGS } from "osm-h3/three";
 
-import type { ForestLayerState, ForestLayerStats } from "./forest-layer.js";
+import type { ForestLayerState, ForestLayerStats } from "osm-h3/three";
 import { ViewForests } from "./view-forests.js";
 import { CITY_LAYER_KEY, FORESTS_SHADOW_LAYER } from "./city-shadows.js";
 

@@ -27,19 +27,18 @@
  * @see forest-layer.ts.md
  */
 
+import type { EnuFrame } from "../mesh/enu.js";
+import type { ForestTileReply } from "../mesh/forest-provider.js";
 import {
   forestTileCentre,
   forestTilesAround,
-  type EnuFrame,
   type ForestTile,
-  type LatLng,
-} from "osm-h3";
-
-import { distanceMetres as distanceM } from "./event-label.js";
-import type { ForestTileReply } from "./worker/forest-provider.js";
+} from "../mesh/forest-tiles.js";
+import type { LatLng } from "../model/osm-feature.js";
+import { distanceMetres as distanceM } from "../spatial/distance.js";
 
 /** The worker call, as the layer needs it. */
-interface ForestClient {
+export interface ForestClient {
   forestTile(
     key: string,
     priority: number,
@@ -62,7 +61,7 @@ export interface ForestLayerOptions {
   readonly drawer: ForestDrawer;
   /** Where the `data-forest*` attributes go (the 3D pane). */
   readonly pane: { readonly dataset: Record<string, string | undefined> };
-  /** OsmDemo draws on demand: asked after every change the eye could see. */
+  /** For an app that draws on demand: asked after every change the eye could see. */
   readonly requestRender: () => void;
   readonly farM: number;
   /** The near ring's radius, for the time to the first near tiles. */

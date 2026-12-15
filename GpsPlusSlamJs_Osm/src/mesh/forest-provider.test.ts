@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { LatLng, OsmFeature } from "../model/osm-feature.js";
+import { enuFrameAt } from "./enu.js";
+import { decodeForestTree, forestTreeCount } from "./forest-tile-pack.js";
 import {
-  decodeForestTree,
-  enuFrameAt,
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
   forestTileReachBounds,
-  forestTreeCount,
-  type LatLng,
-  type OsmFeature,
-} from "osm-h3";
+} from "./forest-tiles.js";
 
 import {
   createForestProvider,

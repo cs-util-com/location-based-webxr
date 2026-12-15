@@ -27,6 +27,18 @@
 
 ### Added
 
+- **The forest tile provider and forest layer** (`mesh`, `three`):
+  `createForestProvider` is a worker's forest tile queue and byte-bounded
+  cache over `buildForestTile` (one tile per macrotask, none while the
+  worker is busy, re-heighting on a new heightfield), with the types
+  `ForestProvider`, `ForestProviderOptions`, `ForestTileReply` and
+  `ForestWorld`. `createForestLayer` is the page side: which tiles to ask
+  for, cancelling, re-asking after new data, and the settled state on the
+  pane, with `ForestClient`, `ForestDrawer`, `ForestLayer`,
+  `ForestLayerCounts`, `ForestLayerOptions`, `ForestLayerState` and
+  `ForestLayerStats`.
+- **`distanceMetres(from, to)`** (`spatial`): the great-circle distance in
+  metres (haversine).
 - **The painted city palette** (`mesh`): `PAINTED_CITY_PALETTE` holds the
   painted land cover's ground-facing colours (the base, every land-use
   class, ten parcel tones, four meadow tones and the field boundary), to

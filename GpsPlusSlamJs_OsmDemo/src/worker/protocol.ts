@@ -26,7 +26,7 @@
  * @see protocol.ts.md
  */
 
-import type { ForestTileReply } from "./forest-provider.js";
+import type { ForestTileReply } from "osm-h3";
 import type {
   GroundTint,
   MeshChunk,
@@ -645,7 +645,7 @@ export interface WorkerCalls {
     readonly result: readonly RoutePoint[] | undefined;
   };
   /**
-   * One forest tile (`forest-provider.ts`), built from the worker's own
+   * One forest tile (the library's `createForestProvider`), built from the worker's own
    * features and heights. Queued below mesh and terrain jobs, nearest
    * first; the page cancels a tile it stopped wanting with the ordinary
    * abort envelope. An `ok` reply's words are moved, not copied.

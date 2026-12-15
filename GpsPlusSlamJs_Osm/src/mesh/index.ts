@@ -251,6 +251,13 @@ export {
   reheightForestTile,
 } from "./forest-tiles.js";
 // The features that can change one forest tile, picked from a whole city.
+export type {
+  ForestProvider,
+  ForestProviderOptions,
+  ForestTileReply,
+  ForestWorld,
+} from "./forest-provider.js";
+export { createForestProvider } from "./forest-provider.js";
 export type { ForestFeatureIndex } from "./forest-feature-index.js";
 export { createForestFeatureIndex } from "./forest-feature-index.js";
 export type {

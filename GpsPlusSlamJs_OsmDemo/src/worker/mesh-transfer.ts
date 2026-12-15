@@ -6,7 +6,7 @@
  * @see mesh-transfer.ts.md
  */
 
-import type { ForestTileReply } from "./forest-provider.js";
+import type { ForestTileReply } from "osm-h3";
 import type { UpdateResult, WorkerCallKind } from "./protocol.js";
 
 /**

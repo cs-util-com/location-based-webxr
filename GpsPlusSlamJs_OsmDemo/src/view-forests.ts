@@ -34,7 +34,7 @@ import type {
   ForestDrawer,
   ForestLayerState,
   ForestLayerStats,
-} from "./forest-layer.js";
+} from "osm-h3/three";
 import { CITY_LAYER_KEY, FORESTS_SHADOW_LAYER } from "./city-shadows.js";
 import { forestsPerfSection, type HeapMemory } from "./forest-perf.js";
 

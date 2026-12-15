@@ -67,3 +67,13 @@ export {
   FOREST_NEAR_M,
 } from "./forest-renderer.js";
 export { FOREST_RUNGS, forestRung } from "./forest-rungs.js";
+export type {
+  ForestClient,
+  ForestDrawer,
+  ForestLayer,
+  ForestLayerCounts,
+  ForestLayerOptions,
+  ForestLayerState,
+  ForestLayerStats,
+} from "./forest-layer.js";
+export { createForestLayer } from "./forest-layer.js";

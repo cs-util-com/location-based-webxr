@@ -1,8 +1,8 @@
-# `forest-layer.ts`
+# `three/forest-layer.ts`
 
 ## Purpose
 
-The page side of the forests. It decides which zoom-16 tiles to ask the worker for (`forestTile`, `worker/forest-provider.ts`), hands each reply to the library's forest renderer through a `ForestDrawer`, and publishes a settled state that the forests switch and the e2e tests wait on. It holds no GPU object and no store, so it is tested with a fake client and drawer.
+The page side of the forests. It decides which zoom-16 tiles to ask the worker for (`forestTile`, answered by `createForestProvider` in `mesh/forest-provider.ts`), hands each reply to the forest renderer through a `ForestDrawer`, and publishes a settled state that an app's forests switch and its end-to-end tests wait on. It holds no GPU object and no store, so it is tested with a fake client and drawer.
 
 ## Public API
 
@@ -15,8 +15,8 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
   - `setFrame(frame)`: a re-anchor, passed to the drawer.
   - `terrainChanged()`: a new heightfield. Every held tile is asked for again, nearest first.
   - `dataChanged()`: new features or a new terrain window. Tiles that answered `not-ready` or `outside-window`, or whose generation failed, are asked for again.
-  - `stats()`: `requests`, `pending`, `generationMs` (the newest 512 built tiles), `firstNearMs` and `cacheBytes`, for the perf log (`forest-perf.ts`).
-- `ForestDrawer`, `ForestLayerState`, `ForestLayerStats`, `ForestLayerCounts`: the shapes it drives and reports. The client is any object with `forestTile(key, priority, signal)` (the worker client).
+  - `stats()`: `requests`, `pending`, `generationMs` (the newest 512 built tiles), `firstNearMs` and `cacheBytes`, for an app's perf log.
+- `ForestClient`, `ForestDrawer`, `ForestLayerState`, `ForestLayerStats`, `ForestLayerCounts`, `ForestLayerOptions`: the shapes it drives and reports. The client is any object with `forestTile(key, priority, signal)` (an app's worker client).
 
 ## Invariants & assumptions
 
@@ -29,7 +29,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 - **Held tiles are dropped only 300 m past `farM`**, so camera jitter keeps them. A held tile the worker answers `outside-window` is removed too; every removal asks for a frame.
 - **`onSettled(on)`** is called on every update while the forests are as drawn as the switch asks for: `false` while off; `true` once every tile within `nearM` of the target is drawn fresh or answered (pending, not wanted, failed), while the far ring may still be coming, and `true` at once while paused (AR asks nothing until it ends).
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
-- **`onState` fires only on a change**, and `onFailure` once per failed tile. It carries the tiles held and pending at that moment (`ForestLayerCounts`), since `ready` can come with nothing drawn while every tile waits for a cell to load (`forest-settled.ts` tells the two apart).
+- **`onState` fires only on a change**, and `onFailure` once per failed tile. It carries the tiles held and pending at that moment (`ForestLayerCounts`), since `ready` can come with nothing drawn while every tile waits for a cell to load (an app can tell the two apart from the counts).
 - **`firstNearMs`** is the clock when every tile within `nearM` of the first target was drawn. A tile that is pending or not wanted does not count as drawn, so the boot's refusals (the worker has no window before its first update) do not stamp it; a near tile that is never drawn leaves it unmeasured.
 - **A failed re-ask after a terrain change** leaves the old tile drawn and does not keep the layer `loading`.
 
@@ -76,5 +76,3 @@ layer.setTarget(cameraTarget);
   - a held tile answered `outside-window` removed, and the removal drawn.
 - Pause and retry: the requests in flight cancelled on pause; a failed tile asked again when switched off and on.
 - Settled for the switch: settled once the near tiles are drawn, before the far ones; at once when off and when switched on while paused.
-
-The e2e in `playwright-tests/layers-and-ground.spec.js` ("the forests switch").

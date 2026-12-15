@@ -16,7 +16,7 @@
  * @see forest-settled.ts.md
  */
 
-import type { ForestLayerCounts, ForestLayerState } from "./forest-layer.js";
+import type { ForestLayerCounts, ForestLayerState } from "osm-h3/three";
 
 /** The forest layer's state with its tiles held and pending. */
 export interface ForestProgress extends ForestLayerCounts {

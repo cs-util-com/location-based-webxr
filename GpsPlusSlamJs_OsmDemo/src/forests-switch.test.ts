@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { createForestLayer } from "./forest-layer.js";
+import { createForestLayer } from "osm-h3/three";
 import {
   attachForestsSwitch,
   createTreeCountFollower,

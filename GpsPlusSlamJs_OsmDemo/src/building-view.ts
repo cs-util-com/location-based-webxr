@@ -70,7 +70,7 @@ import { CityLook, type CityDrawContext } from "./city-look.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
 import { ViewForests, type ViewForestLayer } from "./view-forests.js";
-import type { ForestDrawer } from "./forest-layer.js";
+import type { ForestDrawer } from "osm-h3/three";
 import { readHeapMemory } from "./forest-perf.js";
 import {
   buildPerfReport,

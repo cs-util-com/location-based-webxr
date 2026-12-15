@@ -3,7 +3,7 @@
 ## Purpose
 
 The heights the worker's forest tiles stand on (`ForestWorld.heights` in
-`forest-provider.ts`), and the stamp the forest cache re-heights by.
+osm-h3's `createForestProvider`), and the stamp the forest cache re-heights by.
 
 ## Public API
 
