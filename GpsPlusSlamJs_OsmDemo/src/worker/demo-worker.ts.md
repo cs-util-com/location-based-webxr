@@ -72,7 +72,7 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   milliseconds per extract, on extracts smaller than the demo's own working set,
   so building it inside `buildMesh` would slow every publish for a feature most
   sessions never use. It is keyed on `pipeline.loadedTileCount()` rather than on
-  the mesh planner's key, because that key also carries `terrainStamp` and
+  the mesh planner's key, because that key also carries the terrain's stamp and
   terrain does not change what blocks an agent.
 - **`planRoute` is the one SYNCHRONOUS long handler**, so it delays the next
   `update`. Its expansion cap (`agent-route.ts`) is therefore a publish-latency
@@ -161,8 +161,7 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   - a loaded fetch cell's generation, a constant 1 (cells are only added);
   - the heights (`forest-ground.ts`): the held grid sampled by lat/lng in
     `terrainFrameOrigin`, the frame origin it was sampled in, with a stamp
-    that moves when that grid is replaced (not `terrainStamp`, which moves
-    earlier, when the DEM cache improves), so a new grid re-heights cached
+    that moves when that grid is replaced, so a new grid re-heights cached
     tiles;
   - the window: the same `fetchedWindow`, recorded after each `update`;
   - the busy flag (`forest-hold.ts`): a count of running `update` and

@@ -75,11 +75,7 @@ import { DemoPipeline } from "../demo-pipeline.js";
 import { fetchedWindow } from "../fetch-extent.js";
 import { nowMs, nowEpochMs } from "../monotonic-clock.js";
 import { describeTerrain } from "../terrain-note.js";
-import {
-  createHeightfieldCache,
-  TERRAIN_EXTENT_M,
-  type HeightfieldData,
-} from "osm-h3";
+import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
@@ -88,6 +84,7 @@ import { demoCityOptions } from "./city-options.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
+import { createHeldTerrain } from "./held-terrain.js";
 import { createForestProvider } from "osm-h3";
 import {
   meshBuildChoices,
@@ -112,10 +109,6 @@ import {
   sameGateCentre,
 } from "./terrain-gate.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
-import {
-  meshOutdatedByTerrain,
-  type MeshBuildRecord,
-} from "./terrain-arrival.js";
 import {
   failedBuildOf,
   isWorkerEnvelope,
@@ -186,17 +179,19 @@ interface WorkerState {
 let state: WorkerState | undefined;
 
 /**
- * The terrain under the current position, as data.
+ * The terrain under the current position, as data, with the stamp of its
+ * heights and the record of which grid the drawn mesh stands on
+ * (`held-terrain.ts`).
  *
  * Held rather than returned-and-forgotten because the mesh build needs it and is
  * triggered by a different request (a category change rebuilds the mesh without
  * moving the user). One owner, so the surface the buildings stand on and the
  * surface the ground plane draws cannot disagree.
  */
-let terrain: HeightfieldData | undefined;
+const heldTerrain = createHeldTerrain();
 
 /**
- * Which centre {@link terrain} belongs to — including when it came back empty.
+ * Which centre {@link heldTerrain} belongs to — including when it came back empty.
  *
  * RECORDED EVEN ON FAILURE, and that is the difference between a degraded scene
  * and a stalled one: it answers "is the terrain question resolved for this
@@ -206,7 +201,7 @@ let terrainCentre:
   { lat: number; lng: number; undulationM: number | undefined } | undefined;
 
 /**
- * The frame origin {@link terrain} was sampled in: what its x and y MEAN.
+ * The frame origin {@link heldTerrain} was sampled in: what its x and y MEAN.
  * Set beside it, so the forest tiles, which sample heights by lat/lng, read
  * the field in the frame it was built for.
  */
@@ -244,7 +239,7 @@ const fieldFor = createHeightfieldCache();
 
 /** The current terrain sampler in ENU, or flat. Used by the cell-mesh call. */
 function heightAtEnu(point: { x: number; y: number }): number {
-  const field = fieldFor(terrain);
+  const field = fieldFor(heldTerrain.grid);
   return field === undefined ? 0 : field.heightAt(point);
 }
 
@@ -259,7 +254,7 @@ function heightAtEnu(point: { x: number; y: number }): number {
 function meshOptions(centre: LatLng): CityGround {
   // The library's derivation, so the globe's city and this demo's layers read
   // the field the same way.
-  return cityGround(enuFrameAt(centre), fieldFor(terrain));
+  return cityGround(enuFrameAt(centre), fieldFor(heldTerrain.grid));
 }
 
 /**
@@ -531,9 +526,6 @@ const obstacleIndex = createObstacleIndexCache((features, inventedRoofs) =>
   buildObstacleIndex(features, undefined, { inventedRoofs }),
 );
 
-/** Bumped whenever the held terrain is replaced; an input to the planner. */
-let terrainStamp = 0;
-
 /**
  * The jobs that hold the forest tiles back (`forest-hold.ts`): while a mesh
  * build or a terrain load runs no forest tile starts, so the build is not
@@ -552,7 +544,7 @@ let forestWindow: ReturnType<typeof fetchedWindow>;
  * moves when that grid is replaced (`forest-ground.ts`).
  */
 const forestGround = createForestGround({
-  held: () => ({ terrain, origin: terrainFrameOrigin }),
+  held: () => ({ terrain: heldTerrain.grid, origin: terrainFrameOrigin }),
   fieldOf: fieldFor,
 });
 
@@ -600,15 +592,6 @@ const makeForests = (tileOptions: ForestTileOptions) =>
     now: nowMs,
   });
 let forests = makeForests({});
-
-/**
- * What the mesh currently on screen was built from (F1d).
- *
- * Read only by the `terrain` handler, to answer "did this field arrive too late
- * for the mesh that is already drawn?" — see `terrain-arrival.ts` for why that
- * question is asked here and not on the page. `undefined` until the first build.
- */
-let lastMeshBuild: MeshBuildRecord | undefined;
 
 /**
  * `update` handlers currently running.
@@ -685,7 +668,7 @@ function meshUpdateFor(
   const inputs = {
     position: snapshot.position,
     loadedTileCount: pipeline.loadedTileCount(),
-    terrainStamp,
+    terrainStamp: heldTerrain.gridStamp,
     choices,
     ...(ring === undefined ? {} : { ringVersion: ring.version }),
   };
@@ -839,7 +822,7 @@ async function handle<K extends WorkerCallKind>(
       });
       const terrainField = createTerrainField({ provider: demProvider });
       upgradeSink.apply = createTerrainUpgradeSink(terrainField, () => {
-        terrainStamp += 1;
+        heldTerrain.heightsChanged();
       });
       const hasTile = (tile: string) => pipeline.hasTile(tile);
       // WITH THE RING the warmed tile is also KEPT, and a neighbour cell the
@@ -1034,7 +1017,7 @@ async function handle<K extends WorkerCallKind>(
         markings ?? true,
       );
       const meshMs = Math.max(0, nowMs() - meshStart);
-      // WHAT THIS MESH IS STANDING ON (F1d). Recorded unconditionally, INCLUDING
+      // WHAT THIS MESH IS STANDING ON. Recorded unconditionally, INCLUDING
       // when the planner decided against a full rebuild: the record answers
       // "which field is the geometry on screen sampled against", and a
       // regions-only pass leaves that geometry exactly where the previous full
@@ -1043,7 +1026,7 @@ async function handle<K extends WorkerCallKind>(
       // handler signal a rebuild that is not needed.
       //
       // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
-      lastMeshBuild = { centre: position, terrainStamp };
+      heldTerrain.meshBuilt(position);
       forestWindow = fetchedWindow(
         drawnTiles(snapshot.loadedTiles, ring),
         clipBoxAround(snapshot.position, TERRAIN_EXTENT_M),
@@ -1238,7 +1221,7 @@ async function handle<K extends WorkerCallKind>(
       // KEYED ON THE FEATURE SET, not on the mesh build. `loadedTileCount`
       // documents itself as a faithful signature of the features — tiles are
       // only ever added — whereas `needsFullBuild`'s key also carries
-      // `terrainStamp`, and terrain does not change what blocks an agent.
+      // the terrain's stamp, and terrain does not change what blocks an agent.
       // The invented-roofs switch changes the heights, so the cache keys on
       // it too. The frame does not: the invented roofs do not depend on it.
       const index = obstacleIndex.get(
@@ -1252,7 +1235,7 @@ async function handle<K extends WorkerCallKind>(
       // `groundHeightAtCell` turns into flat zero rather than into a refusal.
       return planRouteWithIndex(index, from, to, {
         frame: enuFrameAt(frameOrigin),
-        field: fieldFor(terrain),
+        field: fieldFor(heldTerrain.grid),
         // THE SCORE REACHES THE PLANNER HERE, AND NOWHERE ELSE (DEC-R13-1).
         // It is read from the same pipeline the `explain` handler reads, in the
         // same worker the route is already planned in, so **no new payload
@@ -1373,7 +1356,7 @@ async function loadTerrain(
   // shares that function and has already bumped — but only if its replacement
   // was actually applied. Bumping unconditionally there would report a refused
   // upgrade as a changed field and rebuild an identical mesh.
-  terrainStamp += 1;
+  heldTerrain.heightsChanged();
   return describeCurrentTerrain(
     terrainField,
     demSourceId,
@@ -1439,7 +1422,9 @@ function describeCurrentTerrain(
   // relief while the main thread's ground plane draws another's. Raised in
   // review against the commit before the terrain cache landed, where there was
   // no check here at all and the hole was real.
-  terrain = field.hasData ? field : undefined;
+  // THE GRID TAKES THE STAMP OF THE HEIGHTS IT WAS SAMPLED FROM, here and
+  // nowhere earlier (`held-terrain.ts`).
+  heldTerrain.hold(field.hasData ? field : undefined);
   terrainFrameOrigin = frameOrigin;
   // RECORDED EVEN WHEN THE FIELD IS EMPTY. This is what the mesh build's join
   // reads to decide whether it already has the terrain for its own position, and
@@ -1451,21 +1436,17 @@ function describeCurrentTerrain(
   // position is what let an AR-entry mesh build stand on the desktop field,
   // ~99 m out. See `GateCentre.undulationM`.
   terrainCentre = { ...centre, undulationM: geoidUndulationM };
-  // DID THIS FIELD ARRIVE TOO LATE FOR THE MESH ALREADY ON SCREEN? (F1d.)
+  // DID THIS FIELD ARRIVE TOO LATE FOR THE MESH ALREADY ON SCREEN?
   //
-  // Computed AFTER the stamp bump above, so `terrainStamp` is the value any
+  // Computed AFTER `hold` above, so the stamp compared is the one any
   // rebuild would use, and BEFORE the reply is built, so the page learns about
   // it on the same message that delivers the field. The alternative — an
   // unsolicited worker→page push — is not what the one push, `WorkerNotice`,
   // is for: it carries live wait state only, results ride replies keyed on
   // `id`, and widening it would be real protocol surface for a boolean.
-  const meshOutdated = meshOutdatedByTerrain(lastMeshBuild, {
-    centre,
-    terrainStamp,
-    updatesInFlight,
-  });
+  const meshOutdated = heldTerrain.meshOutdated({ centre, updatesInFlight });
   return {
-    field: terrain,
+    field: heldTerrain.grid,
     note: describeTerrain(field),
     demSourceId,
     meshOutdated,

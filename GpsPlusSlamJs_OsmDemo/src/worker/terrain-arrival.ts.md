@@ -12,7 +12,7 @@ the page refreshes.
   - `lastMesh: MeshBuildRecord | undefined` — `{ centre, terrainStamp }`, what
     the standing mesh was built from. `undefined` before the first build.
   - `arrival: TerrainArrival` — `{ centre, terrainStamp, updatesInFlight }`,
-    where the field just landed, the stamp **after** the bump, and how many
+    where the field just landed, the stamp of that grid, and how many
     `update` handlers are running.
 - `MeshBuildRecord`, `TerrainArrival`, `ArrivalPosition` — the input shapes.
 
@@ -29,7 +29,7 @@ owner watched buildings sit at zero long after the terrain had loaded and fixed
 it by reloading the page.
 
 **The damage was narrower than first reported, and the distinction is worth
-keeping.** `terrainStamp` _is_ bumped on arrival, and it is part of
+keeping.** The held grid's stamp _does_ change on arrival, and it is part of
 [`mesh-planner.ts`](./mesh-planner.ts.md)'s key, so the next refresh from any
 other cause — a category change, a layer toggle, a geo-event, the next map
 click — rebuilds correctly. What was missing is only the trigger from the
@@ -75,12 +75,13 @@ arrival itself. On the ring the user is looking at, nothing prompts it.
 
 ## How it is wired
 
-- `demo-worker.ts` records `lastMeshBuild = { centre: position, terrainStamp }`
-  right after `meshUpdateFor`, and maintains `updatesInFlight` at the **dispatch
+- [`held-terrain.ts`](./held-terrain.ts.md) holds the grid, its stamp and the
+  record, and calls this function. `demo-worker.ts` calls its
+  `meshBuilt(position)` right after `meshUpdateFor`, and maintains `updatesInFlight` at the **dispatch
   layer** (`if (kind === "update")` around the existing `.finally`) so an
   aborted or throwing handler still releases the count.
-- The `terrain` handler calls this function after bumping the stamp and puts the
-  answer on the reply as `TerrainResult.meshOutdated`.
+- The `terrain` and `terrainUpgrade` handlers ask `meshOutdated(...)` after the new
+  grid is held and put the answer on the reply as `TerrainResult.meshOutdated`.
 - `main.ts`'s terrain `apply` does `if (meshOutdated === true && !refresh.busy)
 void refresh();`. **The `busy` check is not redundant with the worker's
   `updatesInFlight` guard** — the worker's window closes when the reply is
@@ -97,10 +98,10 @@ right direction.
 ## Examples
 
 ```ts
-// In the worker's `terrain` handler, after `terrainStamp += 1`:
-const meshOutdated = meshOutdatedByTerrain(lastMeshBuild, {
+// In `held-terrain.ts`, once the new grid is held:
+const outdated = meshOutdatedByTerrain(lastMesh, {
   centre,
-  terrainStamp,
+  terrainStamp: gridStamp,
   updatesInFlight,
 });
 ```
