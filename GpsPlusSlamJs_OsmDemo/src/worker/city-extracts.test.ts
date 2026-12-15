@@ -159,7 +159,7 @@ describe("a real quarter built cell by cell", () => {
       ];
       const parts = files.map((file, i) =>
         built(file.features, place, (key) =>
-          held.slice(0, i).some((earlier) => earlier.has(key as never)),
+          held.slice(0, i).some((earlier) => earlier.has(key)),
         ),
       );
       const compare = <T>(
