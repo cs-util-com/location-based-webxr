@@ -32,6 +32,7 @@ import {
   selectInventedRoofs,
   selectMarkings,
   selectLookWeights,
+  selectPaintedWeight,
   selectOsmView,
   selectSun,
   selectSunDriver,
@@ -42,6 +43,7 @@ import {
 } from "./osm-store.js";
 import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position";
 import { lookWeightsAt } from "./look-driver.js";
+import { paintedWeightAt } from "./painted-evening.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import { DEFAULT_LAYERS, toggleLayer } from "./layers.js";
 import { DEFAULT_GROUND_MODE } from "./ground-mode.js";
@@ -575,6 +577,35 @@ describe("the sun and the look weights it derives", () => {
       expect(w).toBeCloseTo(lookWeightsAt(0, true)[k]!, 4),
     );
     expect(selectLookWeights(morning.getState())[2]).toBe(0);
+  });
+
+  // WHY: the painted light leaves over its own range of sun heights, not
+  // over the day look's. A pinned look weight still decides both, or a
+  // pinned link's picture would change with the time it is opened.
+  it("derives the painted light's weight from the sun over its own range", () => {
+    const painted = (
+      deg: number,
+      extra: Partial<Parameters<typeof createDemoStore>[0]> = {},
+    ) =>
+      selectPaintedWeight(
+        createDemoStore({
+          start: COLOGNE_SUN,
+          category: "x",
+          sun: { instantMs: at(deg, "setting"), place: COLOGNE_SUN },
+          ...extra,
+        }).store.getState(),
+      );
+    for (const deg of [20, 9, 7.5, 5, -3]) {
+      expect(painted(deg)).toBeCloseTo(paintedWeightAt(deg), 2);
+    }
+    const paintedEvening = { highDeg: 16, lowDeg: 0 };
+    expect(painted(8, { paintedEvening })).toBeCloseTo(0.5, 2);
+    expect(
+      painted(20, { paintedEvening, lookWeightsOverride: [0.25, 0.75, 0, 0] }),
+    ).toBe(0.25);
+    expect(() =>
+      painted(20, { paintedEvening: { highDeg: 3, lowDeg: 12 } }),
+    ).toThrow(RangeError);
   });
 
   // WHY: the link's pin is a test and review hook; it must win over the

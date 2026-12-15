@@ -28,10 +28,12 @@ import { blendLookLight, lookLightSettings, rigLightOf } from "./look-light.js";
 import {
   createDemoStore,
   selectLookWeights,
+  selectPaintedWeight,
   selectSun,
   selectSunDriver,
   sunMoved,
 } from "./osm-store.js";
+import { paintedWeightAt } from "./painted-evening.js";
 import { paintedLight } from "./painted-light.js";
 import { relocate } from "./sun-clock.js";
 import { clockInstant, type SunDriver } from "./sun-driver.js";
@@ -89,13 +91,18 @@ function fakeDriver() {
 }
 
 function setup(
-  options: { readonly nowMs?: number; readonly scheme?: LookChoice } = {},
+  options: {
+    readonly nowMs?: number;
+    readonly scheme?: LookChoice;
+    readonly lookWeights?: readonly number[];
+  } = {},
 ) {
   const { store } = createDemoStore({
     start: COLOGNE,
     category: "x",
     sun: { instantMs: at(20), place: COLOGNE },
     colourScheme: options.scheme ?? "today",
+    lookWeightsOverride: options.lookWeights ?? null,
   });
   const { view, tasks, frame } = fakeView();
   const dialog = {
@@ -162,29 +169,42 @@ describe("the sun follower's painted light", () => {
   const NONE = new Set<keyof LightSettings>();
 
   // WHY: painted under today's light is nearly black by day, and under its
-  // own light glaring at night; the weight is the day look's.
-  it("lights the painted city by the day look's weight", () => {
+  // own light glaring at night; the weight is painted's own range of sun
+  // heights, which is wider than the day look's.
+  it("lights the painted city by its own weight over the sun's height", () => {
     const { store, dialog, follow } = setup({ scheme: "painted" });
     dialog.settings = dialog.defaults = PAINTED;
     follow.followMeshScheme("painted");
-    for (const [deg, weight] of [
-      [20, 1],
-      [7.5, 0.5],
-      [5, 0],
-      [-9, 0],
-    ] as const) {
+    for (const deg of [20, 7.5, 5, -9]) {
       store.dispatch(sunMoved(at(deg)));
       const got = follow.viewLight(PAINTED);
-      expect(got.light.mapLook?.weight ?? 0).toBeCloseTo(weight, 2);
+      expect(got.light.mapLook?.weight ?? 0).toBeCloseTo(
+        paintedWeightAt(deg),
+        2,
+      );
       expect(got).toEqual(
         paintedLight(
           PAINTED,
           PAINTED,
           NONE,
-          selectLookWeights(store.getState())[0]!,
+          selectPaintedWeight(store.getState()),
         ),
       );
     }
+  });
+
+  // WHY: pinned links and the screenshots taken with them were made with
+  // the day look's weight as the painted one, whatever the sun.
+  it("takes the day look's weight where the link pins the look weights", () => {
+    const { dialog, follow } = setup({
+      scheme: "painted",
+      lookWeights: [0.25, 0.75, 0, 0],
+    });
+    dialog.settings = dialog.defaults = PAINTED;
+    follow.followMeshScheme("painted");
+    expect(follow.viewLight(PAINTED)).toEqual(
+      paintedLight(PAINTED, PAINTED, NONE, 0.25),
+    );
   });
 
   // WHY: the light belongs to the drawn city. AR's session and a switch

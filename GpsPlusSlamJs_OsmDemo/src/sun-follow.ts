@@ -8,7 +8,8 @@
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
  *   the sun's look weights (`look-light.ts`); for the painted city the
- *   bright map look by the day look's weight (`painted-light.ts`).
+ *   bright map look, which leaves over its own range of sun heights
+ *   (`painted-light.ts`, `selectPaintedWeight`).
  * - THE TIMELAPSE moves the sun every frame: the look weights follow every
  *   move (uniform and colour writes), the step at most every
  *   `SUN_STEP_TIMELAPSE_MS` and once after the last move, run at the START
@@ -31,7 +32,6 @@ import {
   rebaseLightSettings,
   type LightSettings,
 } from "./light-settings.js";
-import { TIME_OF_DAY_LOOKS } from "./look-choice.js";
 import type { SunAngles } from "./sun-position.js";
 import {
   blendLookLight,
@@ -42,6 +42,7 @@ import {
 import {
   selectColourScheme,
   selectLookWeights,
+  selectPaintedWeight,
   selectSun,
   selectSunDriver,
   sunDriverChanged,
@@ -127,8 +128,6 @@ export interface SunFollow {
 }
 
 const PAINTED = "painted";
-/** The look whose weight is how much of the day there is. */
-const DAY_LOOK = TIME_OF_DAY_LOOKS.indexOf("today");
 
 const noop = (): void => undefined;
 
@@ -157,19 +156,24 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
 
   const viewLight = (settings: LightSettings): BlendedLight => {
     const { defaults, touched } = deps.dialog();
-    const weights = selectLookWeights(store.getState());
+    const state = store.getState();
     if (view.drawsBlend) {
       return blendLookLight(
         lookLightSettings(settings, defaults, touched),
-        weights,
+        selectLookWeights(state),
       );
     }
     const scheme = lightScheme();
     if (scheme === PAINTED) {
-      return paintedLight(settings, defaults, touched, weights[DAY_LOOK]!);
+      return paintedLight(
+        settings,
+        defaults,
+        touched,
+        selectPaintedWeight(state),
+      );
     }
     const lit =
-      scheme === selectColourScheme(store.getState())
+      scheme === selectColourScheme(state)
         ? settings
         : rebaseLightSettings(
             settings,

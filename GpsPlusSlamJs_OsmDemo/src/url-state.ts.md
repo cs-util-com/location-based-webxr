@@ -229,5 +229,6 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
-(`parseCameraAngles`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
+(`parseCameraAngles`), `paintevening` (the sun heights over which the painted
+light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
 (`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

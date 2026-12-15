@@ -54,7 +54,9 @@
  * other value, or none, leaves the host on). `damping=off` boots the 3D
  * camera without its easing after a drag (see {@link cameraDampingEnabled},
  * read in `main.ts`). `ground=<mode>` boots the ground picker on a mode
- * (see {@link groundModeAtBoot}). `paintoct`,
+ * (see {@link groundModeAtBoot}). `paintevening=high,low` sets the sun
+ * heights over which the painted light leaves (`painted-evening.ts`, read in
+ * `main.ts`). `paintoct`,
  * `paintamp`, `paintscale` and `paintsun` tune the painted ground's noise
  * and `pr` caps the pixel ratio over the pointer's default (see
  * {@link groundPaintKnobs} and {@link pixelRatioCap}), for comparing a look

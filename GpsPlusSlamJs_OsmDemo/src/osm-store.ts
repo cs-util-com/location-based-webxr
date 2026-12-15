@@ -50,11 +50,20 @@ import {
   type LookChoice,
 } from "./look-choice.js";
 import { isMorningAt, lookWeightsAt } from "./look-driver.js";
+import {
+  isPaintedEvening,
+  PAINTED_EVENING,
+  paintedWeightAt,
+  type PaintedEvening,
+} from "./painted-evening.js";
 import type { SunPlace } from "./sun-clock.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import { DEFAULT_GROUND_MODE, type GroundMode } from "./ground-mode.js";
 import { DEFAULT_LAYERS, type LayerSet } from "./layers.js";
+
+/** The look whose pinned weight is how much of the day there is. */
+const DAY_LOOK = TIME_OF_DAY_LOOKS.indexOf("today");
 
 /**
  * The demo's root state.
@@ -124,6 +133,11 @@ export interface DemoRootState {
    * after boot.
    */
   readonly lookWeightsOverride: readonly number[] | null;
+  /**
+   * The sun heights over which the painted light leaves (`?paintevening=`, or
+   * the shipped range). Read-only after boot.
+   */
+  readonly paintedEvening: PaintedEvening;
 }
 
 /** The sun on screen. */
@@ -164,6 +178,12 @@ export interface CreateDemoStoreOptions {
   readonly sun?: SunState;
   /** The link's pinned look weights (normalised, `parseLookWeights`). */
   readonly lookWeightsOverride?: readonly number[] | null;
+  /**
+   * The painted light's range of sun heights, from the link
+   * (`parsePaintedEvening`); `PAINTED_EVENING` when absent. `RangeError` for
+   * one `isPaintedEvening` refuses.
+   */
+  readonly paintedEvening?: PaintedEvening | undefined;
 }
 
 const AMBIENT_OCCLUSION_CHANGED = "ambientOcclusion/changed";
@@ -463,10 +483,7 @@ export const selectLookWeights: (state: DemoRootState) => readonly number[] =
       const weights =
         override ??
         lookWeightsAt(
-          (solarPosition(sun.instantMs, sun.place.lat, sun.place.lng)
-            .elevationRad *
-            180) /
-            Math.PI,
+          sunElevationDeg(sun),
           isMorningAt(sun.instantMs, sun.place.lng),
         );
       // Equal weights keep their reference: a sun step inside a plateau
@@ -481,6 +498,24 @@ export const selectLookWeights: (state: DemoRootState) => readonly number[] =
       return kept;
     };
   })();
+
+/** How high the sun stands, in degrees. */
+function sunElevationDeg(sun: SunState): number {
+  const { lat, lng } = sun.place;
+  return (solarPosition(sun.instantMs, lat, lng).elevationRad * 180) / Math.PI;
+}
+
+/**
+ * The painted light's share at the sun's height, in [0, 1]
+ * (`paintedWeightAt`). Look weights pinned by the link decide it too: the
+ * day look's weight is then the share.
+ */
+export function selectPaintedWeight(state: DemoRootState): number {
+  return (
+    state.lookWeightsOverride?.[DAY_LOOK] ??
+    paintedWeightAt(sunElevationDeg(selectSun(state)), state.paintedEvening)
+  );
+}
 
 /**
  * The layer set, narrowed back to the demo's own union.
@@ -572,6 +607,17 @@ function lookWeightsOverrideOf(
   return override;
 }
 
+/** The painted light's range from the options, validated: RangeError for a bad one. */
+function paintedEveningOf(options: CreateDemoStoreOptions): PaintedEvening {
+  const range = options.paintedEvening ?? PAINTED_EVENING;
+  if (!isPaintedEvening(range)) {
+    throw new RangeError(
+      `painted evening ${range.highDeg} to ${range.lowDeg} is not a range of sun heights`,
+    );
+  }
+  return range;
+}
+
 /**
  * Builds the store, its action creators and a change-only subscriber.
  *
@@ -582,6 +628,7 @@ function lookWeightsOverrideOf(
 export function createDemoStore(options: CreateDemoStoreOptions) {
   const sun = bootSunOf(options);
   const override = lookWeightsOverrideOf(options);
+  const paintedEvening = paintedEveningOf(options);
   const slice = createOsmViewSlice<DemoSnapshot, GeoEvent>({
     initialPosition: options.start,
     initialCategory: options.category,
@@ -636,6 +683,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
       lookWeightsOverride: (
         state: readonly number[] | null = override,
       ): readonly number[] | null => state,
+      paintedEvening: (state: PaintedEvening = paintedEvening) => state,
     },
     // RESTORED AFTER THE MIGRATION DROPPED IT. The old bare store passed this
     // as ; the factory hardcoded its own and had no

@@ -358,6 +358,9 @@ and the failure message it shows when a tile cannot be fetched.
   derived from the sun (`selectLookWeights`, `osm-store.ts`; the rule is
   `look-driver.ts`); `?lookWeights=a,b,c,d` (normalised on read, invalid
   input ignored with a warning) pins them instead, a test and review hook.
+- The painted light does not follow those weights but its own range of sun
+  heights (`painted-evening.ts`), which `?paintevening=high,low` replaces;
+  pinned look weights decide it too.
 - The refresh builds `resolveLook(choice, {ar})`, so AR builds `AR_COLOUR_SCHEME`.
 - Every full mesh goes to `sunFollow.followMeshScheme(scheme)`, which hands
   the view `followMeshScheme(scheme, weights)`

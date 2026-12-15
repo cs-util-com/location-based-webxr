@@ -23,7 +23,7 @@ its rules run in the unit suite against the real store.
     build takes them as they are (`rigLightOf`); the blend mixes each look's
     light, the fields the viewer set kept (`lookLightSettings`,
     `blendLookLight`), by the store's look weights. The painted city takes
-    `paintedLight` by the day look's weight.
+    `paintedLight` by the store's `selectPaintedWeight`.
   - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showSun()`, and
     the dialog's `refresh()` unless the timelapse plays.
   - `followMeshScheme(scheme)`: a full mesh arrived; the view follows its
@@ -89,7 +89,7 @@ timers): the light for a fixed build and for the blend; a step at once with
 the readout when no driver runs; the timelapse's sampled step queued into the
 next frame, without the readout; the weights reaching the view only for the
 blend; one step when the drawn city turns into the blend or back, or turns painted
-or back; the painted light by the day look's weight, the drawn scheme's light
+or back; the painted light by its own weight and by a pinned one, the drawn scheme's light
 while another city is drawn, and the one step at a painted start; a hand that
 stops the driver and drops its pending step; a re-anchor that keeps the
 driver and the sun's phase, and under the clock goes to the clock's instant

@@ -929,7 +929,7 @@ describe("the ground switch boot key (read-only, groundswitch=<seconds>)", () =>
 
 // The view keys are never written: a link that pins them keeps them through
 // any walk, drag, light or scheme change, so a reload measures the same view.
-describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
+describe("every writer keeps the read-only view and look keys", () => {
   it("over arbitrary queries and values, in any order of writes", () => {
     const owned = new Set([
       "lat",
@@ -941,7 +941,13 @@ describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
       "light",
       "scheme",
     ]);
-    const viewKeys = ["cyaw", "cpitch", "orbit", "groundswitch"] as const;
+    const viewKeys = [
+      "cyaw",
+      "cpitch",
+      "orbit",
+      "groundswitch",
+      "paintevening",
+    ] as const;
     fc.assert(
       fc.property(
         fc.dictionary(
@@ -955,7 +961,13 @@ describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
           fc.string(),
           { maxKeys: 5 },
         ),
-        fc.tuple(fc.string(), fc.string(), fc.string(), fc.string()),
+        fc.tuple(
+          fc.string(),
+          fc.string(),
+          fc.string(),
+          fc.string(),
+          fc.string(),
+        ),
         fc.double({ min: -80, max: 80, noNaN: true }),
         fc.double({ min: -179, max: 179, noNaN: true }),
         fc.shuffledSubarray([0, 1, 2, 3], { minLength: 1 }),

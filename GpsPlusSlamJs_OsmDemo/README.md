@@ -101,7 +101,7 @@ the CPU, on the GPU, or no ground) with how it is coloured:
   mottle, under the land-use colours. It goes with the `painted` colour
   scheme, also the default. The scheme brings a bright light of its own by
   day (`painted-light.ts`): a higher exposure, a fill light and a pale haze,
-  handed over to the usual light as the sun sinks from about 9 to 6 degrees.
+  handed over to the usual light as the sun sinks from 12 to 3 degrees.
   Where the map names no land use but
   buildings stand close (a tenth of the ground around covered), the scheme
   paints the ground as homes, not its meadow green.
@@ -121,6 +121,9 @@ Read-only link keys, read once at boot and never written back:
 
 - `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
+- `paintevening=<high>,<low>` (two sun heights in degrees, the higher first)
+  replaces the 12 to 3 degrees over which the painted light leaves; anything
+  else is ignored with one console warning.
 - `paintoct` (octaves, 1 to 3), `paintamp` (mottle amplitude, 0 to 0.15),
   `paintscale` (largest noise cell, 32 or 128 m) and `paintsun` (sun term
   weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.

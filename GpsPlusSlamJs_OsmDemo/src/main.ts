@@ -230,6 +230,7 @@ import {
   resolveLook,
   resolveLookChoice,
 } from "./look-choice.js";
+import { parsePaintedEvening } from "./painted-evening.js";
 import { attachColourSchemeSwitch } from "./colour-scheme-switch.js";
 import { attachBuildChoiceSwitch } from "./build-choice-switch.js";
 import { attachInventedRoofsSwitch } from "./invented-roofs-switch.js";
@@ -488,6 +489,8 @@ async function main(): Promise<void> {
     // test and review hook, `look-choice.ts`); absent, the sun derives
     // them (`selectLookWeights`).
     lookWeightsOverride: parseLookWeights(sunParams.get("lookWeights")) ?? null,
+    // The sun heights over which the painted light leaves (`?paintevening=`).
+    paintedEvening: parsePaintedEvening(sunParams.get("paintevening")),
     // THE LINK CAN SWITCH THE AMBIENT OCCLUSION OFF (?ao=off), read-only like
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
