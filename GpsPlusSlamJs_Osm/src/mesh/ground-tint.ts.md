@@ -34,13 +34,15 @@ colours from a colour scheme. `three/ground-tint.ts` draws it.
   ENU polygons and areas, and a count of `skipped` ones (a class but no
   polygon: an unclosed way, a relation that does not stitch).
 - `buildGroundTint(features, {frame, window, texelM?, ground, landUse,
-fieldTones, meadowTones, fieldBoundary, parcels?, looks?}) -> GroundTint` -
+fieldTones, meadowTones, fieldBoundary, parcels?, builtUpGround?, looks?}) -> GroundTint` -
   `{width, height, texelM, originX, originY, classes, palette, shares,
 skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   missing a class, or a tone list that is not exactly
   `FIELD_TONE_COUNT` / `MEADOW_TONE_COUNT` long. `parcels` (default true)
   paints farmland by parcel and meadows by tone, both outlined; false paints
-  the plain class raster.
+  the plain class raster. `builtUpGround` (default false) paints what no
+  land use covers as `residential` where buildings stand close
+  (`built-up-ground.ts.md`); unmapped ground away from buildings stays 0.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
@@ -172,6 +174,10 @@ prototype's stroke and two read right.
   tones counted to their class, the outline on the ring, parcels off, a
   hole left unpainted and outlined, each look's own tones, a wrong tone
   count refused.
+
+- `ground-tint.test.ts` ("buildGroundTint with built-up ground") - unmapped
+  ground between close houses, a lone farm, mapped land use kept, off by
+  default, midtown Manhattan, and `CityOptions.builtUpGround`.
 
 ## Field parcels and boundaries
 

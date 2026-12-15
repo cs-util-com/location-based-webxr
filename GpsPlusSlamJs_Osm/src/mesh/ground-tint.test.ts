@@ -562,3 +562,103 @@ describe("buildGroundTint with parcels", () => {
     ).toThrow(RangeError);
   });
 });
+
+describe("buildGroundTint with built-up ground", () => {
+  const RES = GROUND_CLASS_NAMES.indexOf("residential") + 1;
+  const MEADOW = GROUND_CLASS_NAMES.indexOf("meadow") + 1;
+  const half = 400;
+  const wide = {
+    ...options,
+    parcels: false,
+    window: {
+      south: centre.lat - half * M_LAT,
+      west: centre.lng - half * M_LNG,
+      north: centre.lat + half * M_LAT,
+      east: centre.lng + half * M_LNG,
+    },
+  };
+  const at = (tint: GroundTint, x: number, y: number): number =>
+    tint.classes[
+      Math.floor((y - tint.originY) / tint.texelM) * tint.width +
+        Math.floor((x - tint.originX) / tint.texelM)
+    ] ?? -1;
+  // A quarter in the west (houses of 20 m every 40 m: a quarter covered), one
+  // lone farmhouse in the east, and nothing mapped as land use but a green.
+  const quarter: OsmFeature[] = [];
+  for (let x = -380; x < -100; x += 40) {
+    for (let y = -380; y < 380; y += 40) {
+      quarter.push(
+        wayBox(1000 + quarter.length, { building: "yes" }, [
+          x,
+          y,
+          x + 20,
+          y + 20,
+        ]),
+      );
+    }
+  }
+  const features = [
+    ...quarter,
+    wayBox(1, { building: "farm" }, [240, 0, 260, 20]),
+    wayBox(2, { landuse: "meadow" }, [-260, -30, -230, 0]),
+  ];
+
+  // Why this test matters: where a map has no land use, the painted scheme's
+  // neutral is a meadow green, and a city block drawn in it looks like a
+  // lawn. Houses standing close together say it is a town; a lone farm in
+  // open country does not, and mapped land use always wins.
+  it("paints unmapped ground between close houses as homes", () => {
+    const tint = buildGroundTint(features, { ...wide, builtUpGround: true });
+    expect(at(tint, -230, 10)).toBe(RES);
+    expect(at(tint, -310, -190)).toBe(RES);
+    expect(at(tint, -245, -15)).toBe(MEADOW);
+    expect(at(tint, 250, -10)).toBe(0);
+    expect(at(tint, 250, 10)).toBe(0);
+    expect(at(tint, 100, 300)).toBe(0);
+    // The town ends where its houses do: within half the rule's window.
+    expect(at(tint, -30, 0)).toBe(0);
+  });
+
+  // Why this test matters: every other scheme keeps its neutral ground, so
+  // the rule must be asked for; without it the raster may not change.
+  it("leaves unmapped ground neutral unless asked", () => {
+    const off = buildGroundTint(features, wide);
+    expect(new Set(off.classes)).toEqual(new Set([0, MEADOW]));
+  });
+
+  // Why this test matters: the case the rule is for, on real map data:
+  // midtown Manhattan has next to no land use mapped between its houses.
+  it("turns midtown Manhattan's unmapped ground into town", () => {
+    const site = loadSite("manhattan-midtown");
+    const all = parseOverpassJson(site.payload).features;
+    const base = {
+      ...options,
+      parcels: false,
+      frame: enuFrameAt(site.centre),
+      window: site.bbox,
+    };
+    const neutral = (tint: GroundTint): number =>
+      tint.classes.filter((v) => v === 0).length / tint.classes.length;
+    expect(neutral(buildGroundTint(all, base))).toBeGreaterThan(0.15);
+    expect(
+      neutral(buildGroundTint(all, { ...base, builtUpGround: true })),
+    ).toBeLessThan(0.05);
+  });
+
+  it("reaches the tint through the city's options", () => {
+    const build = (builtUpGround?: boolean) =>
+      buildCity(
+        features,
+        { frame },
+        {
+          window: wide.window,
+          groundTint: true,
+          parcels: false,
+          ...(builtUpGround === undefined ? {} : { builtUpGround }),
+        },
+      ).groundTint as GroundTint;
+    expect(at(build(true), -230, 10)).toBe(RES);
+    expect(build().classes).toEqual(build(false).classes);
+    expect(at(build(), -230, 10)).toBe(0);
+  });
+});

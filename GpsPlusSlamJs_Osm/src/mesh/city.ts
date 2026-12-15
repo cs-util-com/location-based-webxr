@@ -145,6 +145,11 @@ export interface CityOptions {
    */
   readonly parcels?: boolean;
   /**
+   * With `groundTint`: paint unmapped ground between close buildings as homes
+   * (`BuildGroundTintOptions.builtUpGround`). Default false.
+   */
+  readonly builtUpGround?: boolean;
+  /**
    * Invent a roof, or a flat lid at an invented height, for every building
    * the map says nothing about (`buildBuildings`, `invented-roofs.ts`).
    * Default true (the owner: on); false draws every building from its tags
@@ -493,6 +498,9 @@ function cityGroundTint(
     frame: ground.frame,
     window: options.window,
     ...(options.parcels === undefined ? {} : { parcels: options.parcels }),
+    ...(options.builtUpGround === undefined
+      ? {}
+      : { builtUpGround: options.builtUpGround }),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });
