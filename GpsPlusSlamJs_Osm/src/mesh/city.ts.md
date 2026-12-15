@@ -17,13 +17,13 @@ the same ground.
 - `cityGround(frame, field?) → CityGround` - `{ frame, groundHeightM? }`:
   the field's `heightAt` at a position's ENU metres, or flat (no sampler)
   without a field. One derivation, so every layer stands on one surface.
-- `buildCity(features, ground, { window }) → City` - `{ volumes, barriers,
-buildings, trees, furniture, roads, roadCount,
+- `buildCity(features, ground, { window }) → City` - `{ volumes,
+knownVolumes, barriers, buildings, trees, furniture, roads, roadCount,
 fallbackBuildings }`. `fallbackBuildings` counts the
   buildings not drawn as built (a roof drawn as a lid because its mesh did not
   close, a house drawn plain because planning its roof hit a defect, or an
   outline drawn plain or skipped because its build threw; `buildings.ts.md`),
-  over every building built, `withinM` or not. A count only: the errors stay
+  over every building built, `withinM` or not, except skipped ones. A count only: the errors stay
   in the build (a consumer that wants them passes `onFallback` to
   `buildBuildings`). `window` (a lat/lng
   `Bbox`) is REQUIRED: the
@@ -57,6 +57,33 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     the roofs at the window's edge. The cost is the planning of buildings
     that are never drawn (most of it the invented roofs), which a
     consumer avoids with a smaller fetch, not a smaller `withinM`.
+- `buildCity(features, ground, { skip })`, a predicate over feature keys,
+  leaves out what another build of the same city draws, so a map can be built
+  one cell at a time from downloads that overlap (a cell skips every key an
+  earlier cell holds).
+  - **Skipped means not drawn, not unknown.** The builders still read every
+    feature, because a drawn one depends on its surroundings: an invented roof
+    on the neighbourhood, a crossing's height on the road below it, a wall's
+    gaps on its gates, the tower tone on the building's tallest volume. Only
+    the results are filtered, where `withinM` filters them: volumes, barriers,
+    trees, road ribbons, pedestrian areas, zebra crossings and furniture.
+    Every count describes what is drawn.
+  - **By the item's own key.** A `building:part` whose outline is skipped is
+    drawn, since the cell that holds the outline may not hold the part. A
+    crossing goes by its own way or node, not by the road it lies on.
+  - `knownVolumes` are all volumes within `withinM`, skipped ones included;
+    without `skip` the same array as `volumes`.
+  - The ground tint ignores it: it covers the whole `window`.
+  - It saves little time, since everything is still planned and built; what it
+    saves is drawing and sending a thing twice.
+  - **What the cells together differ in from one build**, all at the edge of
+    the box of the cell that draws the thing, where its surroundings were not
+    in the download: an invented height or roof within the neighbourhood's
+    reach of it (`priorRadiusM`, plus the buildings' size); an outline drawn
+    in addition when the parts that fill it lie beyond; a barrier drawn
+    without the gap of a gate beyond; a crossing or square at another height
+    when the road beyond is not known. Nothing is missing and nothing is drawn
+    twice, provided every cell uses one `window`.
 - `buildCity(features, ground, { roads: true })` also returns `roads`: the
   `buildRoads` ribbons (draped per vertex on the ground; tunnels, covered
   ways and highway areas left out; paths included) within the window, merged
@@ -143,7 +170,13 @@ for (const chunk of city.buildings) draw(chunk);
 
 ## Tests
 
-`buildings.isolation.test.ts` - `fallbackBuildings`.
+`buildings.isolation.test.ts` - `fallbackBuildings`, a skipped building not
+counted.
+
+`city-parts.property.test.ts` - generated cities in overlapping boxes, built
+box by box with `skip` and compared with one build over everything: nothing
+missing, nothing twice, every difference at a box's edge as listed above; and
+one fixed example of each difference, so the bounds are not vacuous.
 
 `city.test.ts` - volumes, barriers and trees built; street furniture of
 every kind by default, only the kinds asked for, none for `[]`, within
@@ -153,6 +186,10 @@ a barrier coloured by its kind; a mid-grey `roof:colour` reaching the roof
 vertices in linear light; a part's own colour and the roof colours in
 `s3db-parts.test.ts`; the ground under every
 building; the shell phase stable and in [0, 1); empty in, empty out;
+`skip`: a skipped key in no buffer, count or list, the same city when nothing
+is skipped, a part of a skipped outline drawn and coloured as its building, a
+crossing on the surface of a skipped road, the tower tone from a skipped
+volume, `knownVolumes` within `withinM`;
 `cityGround` flat without a field and reading the field at the position's ENU
 metres; `withinM` dropping what lies outside, keeping all without it, keeping a
 building's parts together (`s3db-parts.test.ts`), and

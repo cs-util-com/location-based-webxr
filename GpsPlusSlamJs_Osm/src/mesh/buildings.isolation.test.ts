@@ -128,7 +128,7 @@ describe("buildBuildings isolates every building", () => {
     const onFallback = vi.fn();
     const volumes = build(onFallback);
     expect(onFallback).toHaveBeenCalledTimes(1);
-    expect(onFallback).toHaveBeenCalledWith(failure);
+    expect(onFallback).toHaveBeenCalledWith(failure, "way/1");
     const house = volumes.find((v) => v.feature === "way/1");
     expect(house?.roofIsInvented).toBe(false);
     expect(house?.heights.roofShape).toBe("flat");
@@ -150,7 +150,7 @@ describe("buildBuildings isolates every building", () => {
     const onFallback = vi.fn();
     const volumes = build(onFallback);
     expect(onFallback).toHaveBeenCalledTimes(1);
-    expect(onFallback).toHaveBeenCalledWith(failure);
+    expect(onFallback).toHaveBeenCalledWith(failure, "way/1");
     const house = volumes.find((v) => v.feature === "way/1");
     expect(house?.roofIsInvented).toBe(false);
     expect(house?.heights.roofShape).toBe("flat");
@@ -170,7 +170,7 @@ describe("buildBuildings isolates every building", () => {
     const onFallback = vi.fn();
     build(onFallback);
     expect(onFallback).toHaveBeenCalledTimes(1);
-    expect(onFallback).toHaveBeenCalledWith(planned);
+    expect(onFallback).toHaveBeenCalledWith(planned, "way/1");
   });
 
   it("isolates silently when no one listens", () => {
@@ -195,5 +195,20 @@ describe("buildCity counts the buildings not drawn as built", () => {
       "way/1",
       "way/2",
     ]);
+  });
+
+  // A building that another map cell draws is that cell's to count: summed
+  // over the cells, one simplified building must stay one.
+  it("does not count a skipped building", () => {
+    const count = (skipped: string): number => {
+      mesh.fail = new SkeletonFailure("the stitched roof is not closed");
+      return buildCity(
+        [HOUSE, NEIGHBOUR],
+        { frame },
+        { window: W, skip: (key) => key === skipped },
+      ).fallbackBuildings;
+    };
+    expect(count("way/1")).toBe(0);
+    expect(count("way/2")).toBe(1);
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { featureKey, type OsmFeature } from "../model/osm-feature.js";
+import {
+  featureKey,
+  type OsmFeature,
+  type OsmFeatureKey,
+} from "../model/osm-feature.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { CORPUS_SITES } from "../places/sites.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
@@ -1189,5 +1193,212 @@ describe("buildCity, street furniture", () => {
     expect(withIt.trees).toEqual(without.trees);
     expect(withIt.roads).toEqual(without.roads);
     expect(withIt.barriers).toEqual(without.barriers);
+  });
+});
+
+// WHY THIS MATTERS. A consumer that builds its city one map cell at a time
+// receives the same street from several downloads. `skip` is how a cell
+// leaves out what an earlier cell draws, while its builders still see every
+// feature, so a crossing lies on a road and a tower keeps its colour although
+// another cell draws them. An item that leaks into a buffer, a count or a list
+// is drawn twice and flickers; one that is lost leaves a hole.
+describe("buildCity with skip", () => {
+  const enu = (x: number, y: number) => frame.toLatLng({ x, y });
+  const way = (
+    id: number,
+    tags: Record<string, string>,
+    ...points: readonly (readonly [number, number])[]
+  ): OsmFeature => ({
+    type: "way",
+    id,
+    tags,
+    geometry: points.map(([x, y]) => enu(x, y)),
+  });
+  const block = (
+    id: number,
+    tags: Record<string, string>,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): OsmFeature =>
+    way(id, tags, [x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]);
+  const node = (
+    id: number,
+    tags: Record<string, string>,
+    x: number,
+    y: number,
+  ): OsmFeature => ({ type: "node", id, tags, position: enu(x, y) });
+  const skipping = (...keys: string[]) => {
+    const set = new Set(keys);
+    return (key: OsmFeatureKey) => set.has(key);
+  };
+
+  /** One of everything the city draws, all heights tagged, then all again. */
+  const oneOfEach = (id: number, y: number): OsmFeature[] => [
+    block(id, { building: "yes", height: "9" }, 0, y, 10, 10),
+    way(id + 1, { barrier: "wall" }, [20, y], [30, y]),
+    way(id + 2, { highway: "residential" }, [40, y], [80, y]),
+    way(
+      id + 3,
+      { highway: "footway", footway: "crossing", crossing: "zebra" },
+      [60, y - 4],
+      [60, y + 4],
+    ),
+    block(id + 4, { highway: "pedestrian", area: "yes" }, 90, y, 20, 20),
+    node(id + 5, { natural: "tree" }, 0, y - 5),
+    node(id + 6, { highway: "street_lamp" }, 5, y - 5),
+  ];
+  const options = { window: W, roads: true, groundTint: true } as const;
+
+  it("leaves a skipped key out of every buffer, count and list", () => {
+    const kept = oneOfEach(100, 0);
+    const skipped = oneOfEach(200, 100);
+    const both = [...kept, ...skipped];
+    const { knownVolumes, groundTint, ...drawn } = buildCity(
+      both,
+      { frame },
+      { ...options, skip: skipping(...skipped.map(featureKey)) },
+    );
+    const {
+      knownVolumes: _known,
+      groundTint: _tint,
+      ...alone
+    } = buildCity(kept, { frame }, options);
+    // Far apart on flat ground, so what is left is the city of the others.
+    expect(drawn).toEqual(alone);
+    expect(drawn.volumes).toHaveLength(1);
+    // The road, and the crossing's own footway.
+    expect(drawn.roadCount).toBe(2);
+    expect(drawn.pedestrianAreaCount).toBe(1);
+    expect(drawn.zebraStripeCount).toBeGreaterThan(0);
+    // What is known, and the ground under it all, does not depend on skip.
+    expect(knownVolumes.map((v) => v.feature)).toEqual(["way/100", "way/200"]);
+    expect(groundTint).toEqual(buildCity(both, { frame }, options).groundTint);
+  });
+
+  it("is the same city as without the option when nothing is skipped", () => {
+    const features = [...oneOfEach(100, 0), outline("#cc2200"), tower()];
+    const plain = buildCity(features, { frame }, options);
+    expect(
+      buildCity(features, { frame }, { ...options, skip: () => false }),
+    ).toEqual(plain);
+    expect(plain.knownVolumes).toEqual(plain.volumes);
+  });
+
+  it("draws a part whose outline is skipped, and an outline whose part is", () => {
+    // The part fills half of its outline, so both are drawn.
+    const hall = block(1, { building: "hall", height: "9" }, 0, 0, 40, 20);
+    const half = block(
+      2,
+      { "building:part": "yes", height: "20" },
+      0,
+      0,
+      20,
+      20,
+    );
+    const drawn = (...skip: string[]) =>
+      buildCity(
+        [hall, half],
+        { frame },
+        { window: W, skip: skipping(...skip) },
+      ).volumes.map((v) => v.feature);
+    expect(drawn()).toEqual(["way/1", "way/2"]);
+    expect(drawn("way/1")).toEqual(["way/2"]);
+    expect(drawn("way/2")).toEqual(["way/1"]);
+  });
+
+  it("colours a part by its skipped outline", () => {
+    const city = buildCity(
+      [outline("#cc2200"), tower()],
+      { frame },
+      { window: W, skip: skipping("way/1") },
+    );
+    expect(colours(city)).toEqual(
+      linearUnpacked(buildingColour(outline("#cc2200").tags)),
+    );
+  });
+
+  it("paints a crossing on the surface of a road that is skipped", () => {
+    // The road is a chord between its two ends, far above the hollow's floor.
+    const ground = {
+      frame,
+      groundHeightM: (p: { lat: number; lng: number }) =>
+        (frame.toEnu(p).x / 10) ** 2,
+    };
+    const road = way(41, { highway: "residential" }, [-50, 0], [50, 0]);
+    const byWay = way(
+      42,
+      { highway: "footway", footway: "crossing", crossing: "zebra" },
+      [0, -2],
+      [0, 2],
+    );
+    const bentRoad = way(
+      43,
+      { highway: "residential" },
+      [-50, 60],
+      [0, 60],
+      [50, 60],
+    );
+    const byNode = node(44, { highway: "crossing", crossing: "zebra" }, 0, 60);
+    const features = [road, byWay, bentRoad, byNode];
+    const positions = (skip: string[]) =>
+      buildCity(features, ground, {
+        window: W,
+        roads: true,
+        skip: skipping(...skip),
+      }).roads.flatMap((c) => [...c.mesh.positions]);
+    const paint = positions(["way/41", "way/43"]);
+    expect(paint.length).toBeGreaterThan(0);
+    const ups = paint.filter((_, i) => i % 3 === 1);
+    // Way 42 lies on the chord at 25 m, node 44 on its road's own vertex.
+    expect(ups.filter((up) => up > 25)).not.toHaveLength(0);
+    // Each crossing is exactly where it lies with its road drawn.
+    const withRoads = new Set(
+      positions([]).map((_, i, all) =>
+        i % 3 === 0 ? all.slice(i, i + 3).join(",") : "",
+      ),
+    );
+    for (let i = 0; i < paint.length; i += 3) {
+      expect(withRoads.has(paint.slice(i, i + 3).join(","))).toBe(true);
+    }
+    // The crossing's own key decides, not its road's.
+    expect(positions(["way/41", "way/42", "way/43", "node/44"])).toEqual([]);
+  });
+
+  it("picks a building's tower tone from all its volumes, skipped ones too", () => {
+    const scheme = {
+      ...DEFAULT_CITY_COLOUR_SCHEME,
+      walls: [0x111111],
+      towerWalls: [0x222222],
+      towerFromM: 40,
+    };
+    const features = [
+      block(1, { building: "office" }, 0, 0, 40, 20),
+      block(2, { "building:part": "yes", height: "15" }, 0, 0, 20, 20),
+      block(3, { "building:part": "yes", height: "90" }, 20, 0, 20, 20),
+    ];
+    const city = buildCity(
+      features,
+      { frame },
+      { window: W, colours: scheme, skip: skipping("way/3") },
+    );
+    expect(city.volumes.map((v) => v.feature)).toEqual(["way/2"]);
+    expect(colours(city)).toEqual(linearUnpacked(0x222222));
+  });
+
+  it("hands out the known volumes within withinM, skipped ones included", () => {
+    const features = [
+      block(1, { building: "yes", height: "9" }, 0, 0, 10, 10),
+      block(2, { building: "yes", height: "9" }, 20, 0, 10, 10),
+      block(3, { building: "yes", height: "9" }, 900, 0, 10, 10),
+    ];
+    const city = buildCity(
+      features,
+      { frame },
+      { window: W, withinM: 500, skip: skipping("way/1") },
+    );
+    expect(city.volumes.map((v) => v.feature)).toEqual(["way/2"]);
+    expect(city.knownVolumes.map((v) => v.feature)).toEqual(["way/1", "way/2"]);
   });
 });

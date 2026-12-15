@@ -46,7 +46,6 @@ import {
   isSacred,
   keepReason,
   neighbourhoodPriors,
-  type NeighbourhoodPriors,
   offsetRing,
   ROOFSCAPE_DEFAULTS,
   refusedHeightM,
@@ -54,6 +53,7 @@ import {
   simplifyRing,
 } from "./roofscape-rules.js";
 import type {
+  NeighbourhoodPriors,
   OwnedSegment,
   PriorEntry,
   RoofscapeParams,

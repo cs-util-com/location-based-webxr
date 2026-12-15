@@ -165,10 +165,10 @@ export interface BuildBuildingsOptions {
    * invented roof whose mesh threw (drawn as a flat lid at the planned top),
    * or an outline whose build threw (drawn as its plain volume from the
    * tags, or skipped when that throws too). A later error for a key already
-   * reported is not reported. For a consumer's log; `buildCity` counts
-   * these. Absent: the building is still isolated, silently.
+   * reported is not reported. `key` is that outline's. For a consumer's log;
+   * `buildCity` counts these. Absent: the building is still isolated, silently.
    */
-  readonly onFallback?: (error: unknown) => void;
+  readonly onFallback?: (error: unknown, key: OsmFeatureKey) => void;
 }
 
 /**
@@ -256,14 +256,14 @@ function outlineVolumes(
  * defect first, so `buildCity` counts buildings.
  */
 function reportOncePerKey(
-  onFallback: ((error: unknown) => void) | undefined,
+  onFallback: BuildBuildingsOptions["onFallback"],
 ): ((error: unknown, key: OsmFeatureKey) => void) | undefined {
   if (onFallback === undefined) return undefined;
   const reported = new Set<OsmFeatureKey>();
   return (error, key) => {
     if (reported.has(key)) return;
     reported.add(key);
-    onFallback(error);
+    onFallback(error, key);
   };
 }
 
