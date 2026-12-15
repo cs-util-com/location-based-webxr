@@ -45,6 +45,8 @@ import type { DemoSnapshot } from "../demo-pipeline.js";
 import type { WorkerStageTimings } from "../click-timings.js";
 import type { GeoEventStats } from "../geo-event-stats.js";
 import type { HeightfieldData } from "osm-h3";
+import type { HeapMemory } from "../forest-perf.js";
+import type { RingStatus } from "./ring-cells.js";
 
 /**
  * A built mesh plus the counters the status line reports.
@@ -264,6 +266,27 @@ export interface UpdateResult {
    * split is that each object records what its own producer measured.
    */
   readonly workerTimings: WorkerStageTimings;
+  /**
+   * Where the neighbour ring stands as this pass drew it (the `ring=1` boot
+   * key). Absent without the key, so nothing else changes.
+   */
+  readonly ring?: RingStatus;
+  /** The worker's memory, only when the request asked (`reportMemory`). */
+  readonly memory?: WorkerMemory;
+}
+
+/**
+ * What the worker can say about its own memory, for the perf log.
+ *
+ * `heap` is Chrome's `performance.memory` read inside the worker, absent
+ * where the browser does not offer it there; it is the worker's JS heap
+ * only (no GPU or decoded buffers). The feature counts are the proxy every
+ * browser has: what the index and the ring hold.
+ */
+interface WorkerMemory {
+  readonly heap?: HeapMemory;
+  readonly indexFeatures: number;
+  readonly ringFeatures: number;
 }
 
 export interface TerrainResult {
@@ -382,6 +405,11 @@ export interface WorkerCalls {
        * boot knob); absent means the tile generator's default.
        */
       readonly forestDensityPerHa?: number;
+      /**
+       * Draw the six neighbour fetch cells beside the loaded one (the
+       * experimental `ring=1` boot key); absent counts as off.
+       */
+      readonly ring?: boolean;
     };
     readonly result: InitResult;
   };
@@ -489,6 +517,11 @@ export interface WorkerCalls {
        * worker's own clock nor separable from the clone on the page side.
        */
       readonly postedAtEpochMs?: number;
+      /**
+       * Report the worker's memory on the result (the page sends it with
+       * `?perf=1` only). Absent means no.
+       */
+      readonly reportMemory?: boolean;
     };
     readonly result: UpdateResult;
   };
@@ -797,9 +830,12 @@ export type WorkerReply =
  * for a background ring warm. The loading overlay names a download only after
  * this; local work (reading the cache, scoring, the mesh) is announced as
  * building.
+ *
+ * `ringChanged`: with the `ring=1` boot key, a neighbour cell's data arrived
+ * or failed, so the page refreshes to draw it. Never posted without the key.
  */
 export interface WorkerNotice {
-  readonly notice: "downloadStarted";
+  readonly notice: "downloadStarted" | "ringChanged";
 }
 
 /**
@@ -812,7 +848,8 @@ export interface WorkerNotice {
 export function isWorkerNotice(value: unknown): value is WorkerNotice {
   if (typeof value !== "object" || value === null) return false;
   if ("id" in value) return false;
-  return (value as { notice?: unknown }).notice === "downloadStarted";
+  const notice = (value as { notice?: unknown }).notice;
+  return notice === "downloadStarted" || notice === "ringChanged";
 }
 
 /**

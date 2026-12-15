@@ -387,3 +387,32 @@ and the failure message it shows when a tile cannot be fetched.
   the look weights follow every frame, the sun step at most every 250 ms
   and once after the last move, at the start of a frame. Which driver runs
   is store state (`selectSunDriver`).
+
+## The neighbour ring (`ring=1`)
+
+- `ringAtBoot` read once; init sends `ring: true` only then, and every ring
+  path below is skipped without it.
+- The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
+  the refresh's busy state, so a ring cell is drawn by one follow-up refresh
+  after the one in flight instead of aborting it. `setRefreshBusy` is
+  `busyWithRingFollowUp`, which tells the follow-up after the busy marks,
+  so the follow-up's own busy is the one left showing.
+- `onLoadReport` writes `data-ring`, `data-ring-cells` and
+  `data-ring-forests-waiting` on the scene pane and the perf log's load
+  marks (the ring's settling once). The forest layer's client is wrapped
+  to record each tile's latest reply for that count (`createRingForestWatch`
+  over `ringFlower(position)`).
+- A `perf=1` boot calls `buildingView.loadDrawn("centre")` on the first
+  full mesh (and `loadDrawn("ring")` once the ring settled), so the frame
+  that draws it stamps the time, and passes
+  `reportMemory` so the worker's memory reaches the log.
+- With `orbit`, the orbit's `cityDrawn()` waits for the ring to settle.
+- **Why the ring's status is not store state.** It is the diagnostic of an
+  experimental key, not app state a user acts on: no control reads it and
+  nothing in the store depends on it. Its three readers are the scene
+  pane's attributes (for the browser suite), the perf log's load marks
+  (`BuildingView`'s bounded diagnostic buffer, like the perf recorder and
+  the orbit marks) and the one-shot orbit gate (like `boot-orbit.ts`'s own
+  `booted`/`drawn` flags). Each is written once from the worker's reply in
+  `onLoadReport`. Should the ring become the default and grow a visible
+  state (a progress line, a switch), that state belongs in the store.

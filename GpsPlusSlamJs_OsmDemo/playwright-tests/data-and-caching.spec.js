@@ -397,3 +397,65 @@ test.describe("the background ring prefetch and the rule table cache", () => {
     });
   });
 });
+
+test.describe("the neighbour ring (ring=1)", () => {
+  test("draws the six neighbour cells from the warmed tiles, fetches none twice, and answers the forests over them", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The `ring=1` key draws the six cells around the
+    // loaded one after it, from the tiles the background prefetch pulls
+    // anyway. The pane's `data-ring` is the ring's settled state: `ready`
+    // once every wanted cell is drawn or failed. The request bound is the
+    // prefetch test's own: the ring must not add a fetch, so seven tiles
+    // still cost at most eight requests. The forests are on so the forest
+    // tiles over the ring cells are asked: none may still wait on one of the
+    // seven cells (`data-ring-forests-waiting` 0) once the ring is drawn.
+    // Tiles at the window's corners may wait on a cell outside the seven;
+    // the window is a box and the seven cells are not, so those stay
+    // pending and are not counted.
+    // Each tile's answer has its own ids here, so every held ring cell adds
+    // the park's 21 buildings again to the drawn city: the status line's
+    // volume count must be the centre's 21 plus 21 per held cell. Without
+    // that the test passes with the ring tracked but never drawn, since
+    // `data-ring` comes from the ring's state, not from the mesh. (The count
+    // is not compared with an earlier one: the ring is often drawn by the
+    // first refresh the test sees.)
+    const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
+    await page.goto(`${AT_FIXTURE}&ring=1&forests=on`);
+    await waitForRefresh(page);
+    const scene = page.locator("#scene");
+    await expect(scene).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+    // The fixture answers every tile, so every wanted cell is held, and at
+    // least one is wanted: a ring that wanted none would be ready at once.
+    await expect(scene).toHaveAttribute("data-ring-cells", /^([1-6])\/\1$/);
+    const held = Number(
+      /^(\d)/.exec((await scene.getAttribute("data-ring-cells")) ?? "")?.[1],
+    );
+    // The settled ring's follow-up refresh draws its cells; the count is
+    // read once that mesh is in.
+    await expect
+      .poll(() => volumesIn(page.locator("#status")), { timeout: 60000 })
+      .toBe(PARK_VOLUMES * (1 + held));
+    await expect(scene).toHaveAttribute("data-forests", "ready", {
+      timeout: 60000,
+    });
+    await expect(scene).toHaveAttribute("data-ring-forests-waiting", "0");
+    expect(counts.overpassQuery).toBeLessThanOrEqual(8);
+  });
+});
+
+/** Buildings the park fixture's one answer draws. */
+const PARK_VOLUMES = 21;
+
+/**
+ * The status line's volume count.
+ *
+ * @param {import('@playwright/test').Locator} status
+ */
+async function volumesIn(status) {
+  const match = /(\d+) volumes/.exec(await status.innerText());
+  if (match === null) throw new Error("the status line shows no volume count");
+  return Number(match[1]);
+}

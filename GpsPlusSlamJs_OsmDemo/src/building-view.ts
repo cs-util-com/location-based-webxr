@@ -78,6 +78,8 @@ import {
   groundPerfSection,
   noteGroundChange,
   orbitPerfSection,
+  loadPerfSection,
+  type LoadMarks,
   type OrbitMarks,
   type GroundChange,
   pickQueryKnobs,
@@ -566,6 +568,16 @@ export class BuildingView {
    * log's `orbit` section; undefined while no orbit started.
    */
   private orbitMarks: OrbitMarks | undefined;
+  /**
+   * The load's marks for the perf log's `load` section ({@link noteLoad});
+   * `ring` says whether the `ring=1` key drew the neighbour ring.
+   */
+  private loadMarks: LoadMarks = { ring: false };
+  /** The next frame's time and cost are the centre's or the ring's draw. */
+  private loadCostDue: { centre: boolean; ring: boolean } = {
+    centre: false,
+    ring: false,
+  };
   /**
    * The link asked for an orbit that has not started yet
    * ({@link markOrbitWaiting}); a drag, a map zoom or a recentre clears it, and so does the start.
@@ -2335,6 +2347,7 @@ export class BuildingView {
       triangles: this.renderer.info.render.triangles,
     };
     this.perfRecorder?.drawn(this.lastDrawCost);
+    this.takeLoadCost(this.lastDrawCost);
     // AFTER the cost capture: the AO's own renders reset those counters, and
     // the cost reported is the scene's.
     this.ao.render();
@@ -2455,6 +2468,7 @@ export class BuildingView {
           pixelRatioCap: this.pixelRatioCap,
           changes: [...this.groundChanges],
         }),
+        load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
         ...(this.orbitMarks === undefined
           ? {}
           : { orbit: orbitPerfSection(this.orbitMarks) }),
@@ -2568,6 +2582,44 @@ export class BuildingView {
   /** What the last frame cost, or `undefined` before the first one. */
   drawCost(): DrawCost | undefined {
     return this.lastDrawCost;
+  }
+
+  /** Adds to the load's marks for the perf log. */
+  noteLoad(patch: Partial<LoadMarks>): void {
+    this.loadMarks = { ...this.loadMarks, ...patch };
+  }
+
+  /**
+   * The centre's first mesh, or the settled ring's, has reached the view:
+   * the next frame draws it. That frame stamps the time and its draw cost
+   * (`takeLoadCost`), so the log's time is when the picture was drawn, not
+   * when its data arrived.
+   */
+  loadDrawn(which: "centre" | "ring"): void {
+    this.loadCostDue[which] = true;
+    this.requestFrame();
+  }
+
+  /** Files the frame's time and cost under the marks that asked for them. */
+  private takeLoadCost(cost: DrawCost): void {
+    if (!this.loadCostDue.centre && !this.loadCostDue.ring) return;
+    const atMs = performance.now();
+    if (this.loadCostDue.centre) {
+      this.loadMarks = {
+        ...this.loadMarks,
+        centreDrawnAtMs: atMs,
+        centreDrawCost: cost,
+      };
+      this.loadCostDue.centre = false;
+    }
+    if (this.loadCostDue.ring) {
+      this.loadMarks = {
+        ...this.loadMarks,
+        ringSettledAtMs: atMs,
+        ringDrawCost: cost,
+      };
+      this.loadCostDue.ring = false;
+    }
   }
 
   /**

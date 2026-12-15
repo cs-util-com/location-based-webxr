@@ -85,3 +85,9 @@ await boot;
   `groundswitch=3` switching the ground while the orbit runs.
 
 No test data required.
+
+## With the neighbour ring (`ring=1`)
+
+`main.ts` tells the orbit `cityDrawn()` only once the ring has settled (the
+full mesh of the last ring cell is drawn), so a `perf=1` orbit's frames time
+the seven cells rather than their load. Without the key nothing changes.

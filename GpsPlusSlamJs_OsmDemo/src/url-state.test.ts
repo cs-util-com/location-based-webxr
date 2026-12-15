@@ -45,6 +45,7 @@ import {
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
+  ringAtBoot,
   staticTilesEnabled,
   sunPinnedHref,
   writeCamera,
@@ -609,6 +610,43 @@ describe("the forests boot override (read-only, forests=off)", () => {
           for (const [key, value] of Object.entries(groundKeys)) {
             expect(params.get(key)).toBe(ground ? value : null);
           }
+        },
+      ),
+    );
+  });
+});
+
+// Why this test matters: the neighbour ring is an experiment, so without
+// exactly `ring=1` the page must boot as it always has; and the key is
+// read-only, so a walk or a camera move never drops it from the link the
+// measurement is shared with.
+describe("the neighbour ring key (read-only, ring=1)", () => {
+  it("is on only for ring=1", () => {
+    expect(ringAtBoot("")).toBe(false);
+    expect(ringAtBoot("?ring=0")).toBe(false);
+    expect(ringAtBoot("?ring=on")).toBe(false);
+    expect(ringAtBoot("?ring=")).toBe(false);
+    expect(ringAtBoot("?ring=1")).toBe(true);
+    expect(ringAtBoot("?lat=1&ring=1&lng=2")).toBe(true);
+  });
+
+  it("survives every writer untouched", () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: -80, max: 80, noNaN: true }),
+        fc.double({ min: -179, max: 179, noNaN: true }),
+        (lat, lng) => {
+          const written = schemeQuery(
+            lightQuery(
+              cameraQuery(placeQuery("?ring=1", { position: { lat, lng } }), {
+                target: { lat, lng },
+                distanceM: 300,
+              }),
+              null,
+            ),
+            null,
+          );
+          expect(ringAtBoot(written)).toBe(true);
         },
       ),
     );

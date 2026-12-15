@@ -46,8 +46,10 @@ target }`.
   and out of the RPC client; `failedBuildOf(error)` reads it back.
 - `isWorkerReply(value)`, `isWorkerEnvelope(value)` — guards for the two
   `message` handlers.
-- `WorkerNotice` - `{ notice: "downloadStarted" }`, the worker's one
-  unsolicited message: a tile fetch someone waits on went past the OPFS cache.
+- `WorkerNotice` - `{ notice: "downloadStarted" | "ringChanged" }`, the
+  worker's unsolicited messages. `ringChanged` (only with the `ring=1` key):
+  a neighbour ring cell's data arrived or failed, so the page owes one more
+  refresh to draw it (`ring-follow-up.ts`). `downloadStarted`: a tile fetch someone waits on went past the OPFS cache.
   Never posted for a cache hit or a ring warm. It has no `id`, so
   `isWorkerReply` rejects it; `isWorkerNotice(value)` guards it and rejects
   anything carrying an `id`, so a reply with a stray `notice` field is never
@@ -170,3 +172,17 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - `MeshBuildChoices.inventedRoofs` names it in every failed build, the unknown-scheme refusal included (resolved there as the build would: absent is on).
 - `TransferableMesh.inventedRoofCount` - how many volumes carry an invented
   pitched roof (`roofIsInvented`), for the status line.
+
+## The neighbour ring (`ring=1`)
+
+- `init` takes `ring?: boolean`; only `true` builds the ring
+  (`worker/ring-cells.ts`), and without it no reply carries a `ring`.
+- `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
+- `UpdateResult.ring?: RingStatus` is the ring read in the same turn as the
+  build, so it says what this mesh drew.
+- `UpdateResult.memory?: WorkerMemory` is `{ heap?, indexFeatures,
+ringFeatures }`: `heap` from `performance.memory` where the worker has it
+  (`forest-perf.ts` `readHeapMemory`), absent elsewhere, and the features
+  the index and the ring hold, which every browser can count.
+- Tested in `protocol.test.ts` ("accepts a ring notice, and never on a
+  reply").

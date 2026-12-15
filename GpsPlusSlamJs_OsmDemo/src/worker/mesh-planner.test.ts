@@ -136,6 +136,17 @@ describe("needsFullBuild", () => {
     expect(planner.pass({ ...AT, loadedTileCount: 2 })).toBe(true);
   });
 
+  it("keys the neighbour ring only when there is one", () => {
+    // WHY: without the `ring=1` key the build key must be exactly what it
+    // was, and with it a cell arriving or leaving must rebuild the city, or
+    // the ring would be held and never drawn.
+    expect(meshBuildKey(AT)).toBe("50941|6958|1|1|colourScheme=today");
+    const planner = drawingPage();
+    planner.pass({ ...AT, ringVersion: 0 });
+    expect(planner.pass({ ...AT, ringVersion: 0 })).toBe(false);
+    expect(planner.pass({ ...AT, ringVersion: 1 })).toBe(true);
+  });
+
   it("rebuilds when the terrain has been replaced", () => {
     // Every builder samples heights from the field, so a new field is new
     // geometry — including the case that matters most, where the field arrives

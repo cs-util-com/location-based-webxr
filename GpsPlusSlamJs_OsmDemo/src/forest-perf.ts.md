@@ -11,6 +11,8 @@ The perf log's `forests` block: what a phone check reads about the forests, buil
   - the near and far tiles, the near trees and stand-ins drawn, the near crowns' vertices and how many instances they submit in close-up crowns (not a part of the near trees: the close lists are sorted from an eye that may lag by `FOREST_DETAIL_STEP_M`, so a close tree within that of its near hand-off is submitted and drawn by no ring), the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
   - the generation count with its p50 and p95, the time to the first near tiles, the worker cache, and the requests and pending tiles;
   - the JS heap, or a dash where the browser does not report it.
+- `mb(bytes)`: bytes as MB with one decimal (2^20 bytes); `perf-log.ts`'s
+  `load` section uses it too.
 - `readHeapMemory(performance)`: Chrome's `performance.memory` as `{ usedBytes, totalBytes, limitBytes }`, or undefined when it is missing or incomplete.
 - `HeapMemory`, `ForestsPerfInput`.
 

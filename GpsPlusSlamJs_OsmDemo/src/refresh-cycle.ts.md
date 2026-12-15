@@ -144,3 +144,15 @@ whether invented roofs are wanted, read at POST time".
 `markings?: () => boolean` (zebras and pedestrian areas) is read and sent the
 same way; tested by "sends whether zebras and pedestrian areas are wanted,
 read at POST time".
+
+## The neighbour ring and the worker's memory
+
+- `reportMemory?: () => boolean` is read at post time and sent as the
+  update's `reportMemory` (the page passes its `perf=1`).
+- `onLoadReport?: (report: LoadReport) => void` gets the reply's `ring` and
+  `memory` after the pass is published and drawn, so a pane attribute set
+  there never runs ahead of the drawn city. It is not called when the reply
+  carries neither.
+- Tested in `refresh-cycle.test.ts` ("asks for memory only when the page
+  does, and reports the ring after the publish", "stays silent when the
+  reply carries neither").

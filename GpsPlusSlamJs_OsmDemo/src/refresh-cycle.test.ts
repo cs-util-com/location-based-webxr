@@ -1554,3 +1554,88 @@ describe("the colour scheme", () => {
     }
   });
 });
+
+describe("the load report (the ring=1 key and the perf log's memory)", () => {
+  it("asks for memory only when the page does, and reports the ring after the publish", async () => {
+    // Why this test matters: the pane's `data-ring` and the perf log's ring
+    // time are set from this report, so it must come after the mesh and the
+    // snapshot it describes are published; and the worker must read its
+    // memory only when the page asks, so a session without `perf=1` pays
+    // nothing for it.
+    const asked: (boolean | undefined)[] = [];
+    const events: string[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    demo.store.subscribe(() => {
+      if (selectOsmView(demo.store.getState()).snapshot !== undefined) {
+        if (!events.includes("snapshot")) events.push("snapshot");
+      }
+    });
+    const ring = {
+      wanted: 6,
+      held: 6,
+      failed: 0,
+      settled: true,
+      featureCount: 12,
+    };
+    const page = { perf: false };
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          asked.push(payload.reportMemory);
+          return Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            workerTimings: ZERO_WORKER_TIMINGS,
+            ring,
+            ...(payload.reportMemory === true
+              ? { memory: { indexFeatures: 3, ringFeatures: 12 } }
+              : {}),
+          });
+        },
+      },
+      onMesh: () => {
+        events.push("mesh");
+      },
+      reportMemory: () => page.perf,
+      onLoadReport: (report) => {
+        events.push(report.memory === undefined ? "ring" : "ring+memory");
+      },
+    });
+    await refresh();
+    expect(new Set(asked)).toEqual(new Set([false]));
+    expect(events.slice(0, 3)).toEqual(["mesh", "snapshot", "ring"]);
+    page.perf = true;
+    events.length = 0;
+    await refresh();
+    expect(events).toContain("ring+memory");
+    expect(events).not.toContain("ring");
+  });
+
+  it("stays silent when the reply carries neither", async () => {
+    // Why this test matters: without the `ring=1` key and without `perf=1`
+    // nothing may change; a report with nothing in it would still mark the
+    // pane and the log.
+    const reports: unknown[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) =>
+          Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            workerTimings: ZERO_WORKER_TIMINGS,
+          }),
+      },
+      onMesh: () => {},
+      onLoadReport: (report) => reports.push(report),
+    });
+    await refresh();
+    expect(reports).toEqual([]);
+  });
+});
