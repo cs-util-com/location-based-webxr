@@ -267,7 +267,7 @@ export interface RefreshCycleOptions extends StoreAccess {
 }
 
 /** What a pass reports beside its snapshot, for the pane and the perf log. */
-export type LoadReport = Pick<UpdateResult, "ring" | "memory">;
+type LoadReport = Pick<UpdateResult, "ring" | "memory">;
 
 /** `Error` messages when we have one, the value's text when we do not. */
 function messageOf(error: unknown): string {

@@ -283,7 +283,7 @@ export interface UpdateResult {
  * only (no GPU or decoded buffers). The feature counts are the proxy every
  * browser has: what the index and the ring hold.
  */
-export interface WorkerMemory {
+interface WorkerMemory {
   readonly heap?: HeapMemory;
   readonly indexFeatures: number;
   readonly ringFeatures: number;
