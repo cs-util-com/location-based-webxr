@@ -18,6 +18,8 @@
  * @see light-settings.ts.md
  */
 
+import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+
 import {
   BUILDING_SKY_LIGHT,
   HAZE_START_RATIO,
@@ -106,56 +108,6 @@ export const DEFAULT_LIGHT_SETTINGS: LightSettings = {
   skyBalanceB: 0,
 };
 
-/**
- * The light a colour scheme is tuned with, where it differs from the shipped
- * look. Urban's walls were tuned under a bright, bluish veil at EV -2, which
- * brings its far field toward the reference city's haze; the price is paler
- * far accents and a few points less near contrast, accepted for the look.
- */
-const SCHEME_LIGHT: Partial<Record<ColourSchemeName, Partial<LightSettings>>> =
-  {
-    urban: { hazeVeilLightness: 72, exposureEv: -2 },
-    // The low-sun looks (colour-scheme-looks.ts), tuned at the sun their
-    // links pin: after sunset a sky balance moves the model's mauve twilight
-    // toward the dusk reference's slate blue, and a warm veil carries its
-    // horizon band.
-    // Golden hour keeps the model's sky: a cool balance on a sunlit sky
-    // turns it olive, not blue (measured); clear air carries the colour.
-    golden: { exposureEv: -3, hazeVisibilityKm: 60 },
-    dusk: {
-      exposureEv: -1.5,
-      skyBalanceA: -12,
-      skyBalanceB: -8,
-      hazeVeilLightness: 65,
-      hazeVeilTintA: 5,
-      hazeVeilTint: 22,
-      hazeVeilRiseDeg: 6,
-    },
-    bluehour: {
-      exposureEv: -1.5,
-      skyBalanceA: -16,
-      skyBalanceB: -12,
-      hazeVeilLightness: 62,
-      hazeVeilTintA: 8,
-      hazeVeilTint: 24,
-      hazeVeilRiseDeg: 5,
-    },
-  };
-
-/**
- * The defaults a link is read against under a colour scheme: the shipped
- * look, with the scheme's own light over it. An unknown name, or a scheme
- * with no light of its own, gives `DEFAULT_LIGHT_SETTINGS` itself.
- */
-export function lightDefaultsFor(scheme: string): LightSettings {
-  const own = Object.hasOwn(SCHEME_LIGHT, scheme)
-    ? SCHEME_LIGHT[scheme as ColourSchemeName]
-    : undefined;
-  return own === undefined
-    ? DEFAULT_LIGHT_SETTINGS
-    : { ...DEFAULT_LIGHT_SETTINGS, ...own };
-}
-
 /** The sliders' ranges and steps (the dialog's inputs and the URL's bounds). */
 export const LIGHT_SETTING_RANGES: {
   readonly [K in keyof LightSettings]: {
@@ -241,6 +193,79 @@ const VERSION = "v1:";
 /** Rounds to the precision a slider can produce, so a round trip is exact. */
 const round = (v: number) => Number(v.toFixed(3));
 
+/** The veil's three colour fields for an sRGB hex, each snapped to its slider. */
+function veilFieldsOf(
+  hex: number,
+): Pick<LightSettings, "hazeVeilLightness" | "hazeVeilTintA" | "hazeVeilTint"> {
+  const lab = rgbToLab(hex);
+  return {
+    hazeVeilLightness: snapTo("hazeVeilLightness", lab.l),
+    hazeVeilTintA: snapTo("hazeVeilTintA", lab.a),
+    hazeVeilTint: snapTo("hazeVeilTint", lab.b),
+  };
+}
+
+/**
+ * The light a colour scheme is tuned with, where it differs from the shipped
+ * look. Urban's walls were tuned under a bright, bluish veil at EV -2, which
+ * brings its far field toward the reference city's haze; the price is paler
+ * far accents and a few points less near contrast, accepted for the look.
+ */
+const SCHEME_LIGHT: Partial<Record<ColourSchemeName, Partial<LightSettings>>> =
+  {
+    urban: { hazeVeilLightness: 72, exposureEv: -2 },
+    // The low-sun looks (colour-scheme-looks.ts), tuned at the sun their
+    // links pin: after sunset a sky balance moves the model's mauve twilight
+    // toward the dusk reference's slate blue, and a warm veil carries its
+    // horizon band.
+    // Golden hour keeps the model's sky: a cool balance on a sunlit sky
+    // turns it olive, not blue (measured); clear air carries the colour.
+    golden: { exposureEv: -3, hazeVisibilityKm: 60 },
+    dusk: {
+      exposureEv: -1.5,
+      skyBalanceA: -12,
+      skyBalanceB: -8,
+      hazeVeilLightness: 65,
+      hazeVeilTintA: 5,
+      hazeVeilTint: 22,
+      hazeVeilRiseDeg: 6,
+    },
+    bluehour: {
+      exposureEv: -1.5,
+      skyBalanceA: -16,
+      skyBalanceB: -12,
+      hazeVeilLightness: 62,
+      hazeVeilTintA: 8,
+      hazeVeilTint: 24,
+      hazeVeilRiseDeg: 5,
+    },
+    // The painted ground is drawn for the measured map look: today's
+    // exposure plus the look's offset, its veil (from the horizon down, no
+    // rise up the sky) and its haze start. This is the light by day;
+    // `painted-light.ts` hands it over to today's as the sun goes down.
+    painted: {
+      exposureEv:
+        NATURAL_LIGHT_COMPENSATION_EV + MAP_LOOK.exposureOffsetEv.neutral,
+      hazeStartRatio: MAP_LOOK.haze.startRatio,
+      ...veilFieldsOf(MAP_LOOK.haze.veilColour),
+      hazeVeilRiseDeg: 0,
+    },
+  };
+
+/**
+ * The defaults a link is read against under a colour scheme: the shipped
+ * look, with the scheme's own light over it. An unknown name, or a scheme
+ * with no light of its own, gives `DEFAULT_LIGHT_SETTINGS` itself.
+ */
+export function lightDefaultsFor(scheme: string): LightSettings {
+  const own = Object.hasOwn(SCHEME_LIGHT, scheme)
+    ? SCHEME_LIGHT[scheme as ColourSchemeName]
+    : undefined;
+  return own === undefined
+    ? DEFAULT_LIGHT_SETTINGS
+    : { ...DEFAULT_LIGHT_SETTINGS, ...own };
+}
+
 /** A light link read: its settings, and the fields it stated. */
 export interface LightLink {
   readonly settings: LightSettings;
@@ -292,10 +317,7 @@ export function parseLightLink(
   const out: Record<keyof LightSettings, number> = { ...defaults };
   const hex = expandHex(pairs.get(HEX_KEY) ?? "");
   if (hex !== null) {
-    const lab = rgbToLab(Number.parseInt(hex, 16));
-    out.hazeVeilLightness = snapTo("hazeVeilLightness", lab.l);
-    out.hazeVeilTintA = snapTo("hazeVeilTintA", lab.a);
-    out.hazeVeilTint = snapTo("hazeVeilTint", lab.b);
+    Object.assign(out, veilFieldsOf(Number.parseInt(hex, 16)));
     stated.add("hazeVeilLightness").add("hazeVeilTintA").add("hazeVeilTint");
   }
   FIELDS.forEach((field) => {

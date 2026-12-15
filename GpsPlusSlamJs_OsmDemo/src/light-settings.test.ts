@@ -8,6 +8,7 @@
  * the setting exactly; and (3) a typo in a link still opens the page, falling
  * back per field rather than throwing.
  */
+import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
@@ -679,6 +680,36 @@ describe("a colour scheme's light defaults", () => {
       const light = lightDefaultsFor(name);
       expect(veilOf(light)!.lightness).toBe(light.hazeVeilLightness);
     }
+  });
+
+  // WHY: the painted day light is the measured map look; a literal here would
+  // stay behind when a measurement moves the module's numbers. The dialog
+  // shows these values, so they must also lie on its sliders.
+  it("gives painted the map look's exposure, veil and haze start", () => {
+    const painted = lightDefaultsFor("painted");
+    expect(painted).toEqual({
+      ...DEFAULT_LIGHT_SETTINGS,
+      exposureEv:
+        NATURAL_LIGHT_COMPENSATION_EV + MAP_LOOK.exposureOffsetEv.neutral,
+      hazeStartRatio: MAP_LOOK.haze.startRatio,
+      hazeVeilLightness: painted.hazeVeilLightness,
+      hazeVeilTint: painted.hazeVeilTint,
+      hazeVeilTintA: painted.hazeVeilTintA,
+      hazeVeilRiseDeg: 0,
+    });
+    // The veil is the module's colour to one slider step.
+    const shown = veilOf(painted)!;
+    const asked = rgbToLab(MAP_LOOK.haze.veilColour);
+    expect(shown.lightness).toBe(painted.hazeVeilLightness);
+    expect(Math.abs(shown.lightness - asked.l)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((shown.tintA ?? 0) - asked.a)).toBeLessThanOrEqual(0.25);
+    expect(Math.abs(shown.tint - asked.b)).toBeLessThanOrEqual(0.25);
+    for (const field of Object.keys(painted) as (keyof LightSettings)[]) {
+      const { min, max } = LIGHT_SETTING_RANGES[field];
+      expect(painted[field]).toBeGreaterThanOrEqual(min);
+      expect(painted[field]).toBeLessThanOrEqual(max);
+    }
+    expect(serializeLightSettings(painted, painted)).toBeNull();
   });
 
   it("keeps the urban defaults inside the sliders' ranges", () => {

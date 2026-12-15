@@ -49,6 +49,10 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // the painted look ships whole, parcels and its default with it
     // (`ground-mode.ts`).
     parcels: false,
+    // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted scheme only: its
+    // neutral is a meadow green, so a city block with no land use mapped
+    // would stand on a lawn. Every other scheme's neutral is a grey.
+    builtUpGround: scheme === "painted",
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
     // buffers to none at all.

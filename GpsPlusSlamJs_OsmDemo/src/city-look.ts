@@ -21,6 +21,7 @@ import {
 
 import {
   colourSchemeOf,
+  DEFAULT_COLOUR_SCHEME,
   MAX_BRIGHTNESS_TRIM,
   MIN_BRIGHTNESS_TRIM,
 } from "./colour-schemes.js";
@@ -104,6 +105,7 @@ export class CityLook {
   private surfaceGain = 1;
   private brightnessTrim = 1;
   private weights: readonly number[] | undefined;
+  private scheme: string | undefined;
   private plateColour = colourSchemeOf(undefined).ground.plates;
   /** The weights the drawn trees were last mixed at. */
   private treeWeights: readonly number[] | undefined;
@@ -124,6 +126,11 @@ export class CityLook {
     return this.weights;
   }
 
+  /** The scheme last followed, the default's name for a build that names none. */
+  get drawnScheme(): string | undefined {
+    return this.scheme;
+  }
+
   /** The surface gain times the trim, as the neutral surfaces wear it. */
   get neutralSurfaceFactor(): number {
     return this.surfaceGain * this.brightnessTrim;
@@ -141,6 +148,7 @@ export class CityLook {
   ): void {
     if (scheme === TIME_OF_DAY) {
       this.setLookWeights(lookWeights);
+      this.scheme = scheme;
       return;
     }
     const look = colourSchemeOf(scheme);
@@ -148,6 +156,7 @@ export class CityLook {
     this.targets.setGroundColours(look.city.ground, look.ground.slope);
     this.setPlateColour(look.ground.plates);
     this.setBrightnessTrim(look.brightnessTrim);
+    this.scheme = scheme ?? DEFAULT_COLOUR_SCHEME;
   }
 
   /**

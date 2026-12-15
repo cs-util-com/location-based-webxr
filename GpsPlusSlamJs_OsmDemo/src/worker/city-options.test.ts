@@ -71,6 +71,16 @@ describe("demoCityOptions", () => {
     expect([...values].every((v) => v < plainBytes)).toBe(true);
   });
 
+  // Why this test matters: the painted scheme's neutral is a meadow green, so
+  // it alone asks for town ground between unmapped city blocks; in any other
+  // scheme the rule would change a ground that ships today.
+  it("asks for town ground in the painted scheme alone", () => {
+    const asking = LOOK_CHOICES.filter(
+      (scheme) => demoCityOptions({ ...choices, scheme }).builtUpGround,
+    );
+    expect(asking).toEqual(["painted"]);
+  });
+
   // Why this test matters: the move out of the worker must keep the build
   // choices it carried: the window, the tint and roof switches, the
   // markings, lamps and bollards only, and the look's colours.

@@ -63,8 +63,8 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
 - **A colour scheme's own light.** `lightDefaultsFor(scheme)` gives the
   defaults a link is read and written against under that scheme: the
   shipped look with the scheme's own values over it, or
-  `DEFAULT_LIGHT_SETTINGS` itself for a scheme without any (every scheme
-  but urban) and for an unknown name. Urban's are the veil at L* 72 (tint
+  `DEFAULT_LIGHT_SETTINGS` itself for a scheme without any and for an
+  unknown name. Urban's are the veil at L* 72 (tint
   -4) and EV -2: its walls were chosen under that light, and it brings the
   far field toward the reference city's haze, at the price of paler far
   accents and a few points less near contrast. 72 is a notch below the
@@ -75,6 +75,12 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
   `veil` or `ev` opens in that light, `veil=0` switches the veil off, and a
   stated `ev` wins. Other schemes, and AR (its own renderer and lighting;
   the veil never reaches its fog), are unchanged.
+- **The painted scheme's light** is the app framework's map look, read from
+  its module (`MAP_LOOK`) and never written here as a number: the shipped EV
+  plus the look's offset for the Neutral curve, its haze start, and its veil
+  colour as `vcol` would read it (each axis on its slider's step), with no
+  rise up the sky. It is the light by day; `painted-light.ts` hands it over
+  to the shipped one as the sun goes down.
 - `rebaseLightSettings(settings, from, to, touched?)`: the settings moved
   onto another scheme's defaults. A field still at `from`'s value takes
   `to`'s; a field that differs keeps its value, so what a link states it
@@ -216,6 +222,8 @@ writeLight(browserPlaceUrl(window), serializeLightSettings(settings, defaults));
   urban's defaults; any setting round-tripping against them, and any
   rebase keeping every set field and moving every other (property tests,
   fixed seed); the known limit of a veil switched off and switched back.
+- painted's light equal to the map look's constants, its veil within one
+  slider step of the module's colour, inside the ranges;
 - the low-sun looks' light value for value, inside the ranges, their veils
   drawn as stated; the sky balance keys read and written inside their
   bounds, `skyBalanceOf` null by default and the gain of the stated cast

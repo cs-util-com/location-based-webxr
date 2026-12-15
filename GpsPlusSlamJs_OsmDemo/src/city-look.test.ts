@@ -30,7 +30,11 @@ vi.mock("osm-h3/three", async (importOriginal) => {
   const real = await importOriginal<typeof OsmThree>();
   return { ...real, setTreeLookWeights: vi.fn(real.setTreeLookWeights) };
 });
-import { colourSchemeOf, COLOUR_SCHEME_NAMES } from "./colour-schemes.js";
+import {
+  colourSchemeOf,
+  COLOUR_SCHEME_NAMES,
+  DEFAULT_COLOUR_SCHEME,
+} from "./colour-schemes.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { TIME_OF_DAY, TIME_OF_DAY_LOOKS } from "./look-choice.js";
 import { LANDUSE_PLATE_TAG } from "./mesh-layers.js";
@@ -155,6 +159,20 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     for (const m of plates(root)) {
       expect(m.color.getHex()).toBe(mixedPageLook([...GOLDEN]).plates);
     }
+  });
+
+  // WHY: the page lights the painted city by the scheme of the city on
+  // screen, so every kind of build must leave its name here, the default
+  // build (which names none) the default's.
+  it("names the scheme of the drawn city", () => {
+    const { look } = cityLook();
+    expect(look.drawnScheme).toBeUndefined();
+    look.followScheme(TRIMMED, GOLDEN);
+    expect(look.drawnScheme).toBe(TRIMMED);
+    look.followScheme(TIME_OF_DAY, GOLDEN);
+    expect(look.drawnScheme).toBe(TIME_OF_DAY);
+    look.followScheme(undefined, GOLDEN);
+    expect(look.drawnScheme).toBe(DEFAULT_COLOUR_SCHEME);
   });
 
   // WHY: the trim is the scheme's, so a fixed build after the blend must get

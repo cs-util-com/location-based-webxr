@@ -1640,6 +1640,15 @@ export class BuildingView {
   }
 
   /**
+   * The scheme the drawn city was built in (`CityLook.drawnScheme`), or
+   * undefined before the first full mesh. The sun follower lights the
+   * painted city by it.
+   */
+  get drawnScheme(): string | undefined {
+    return this.cityLook.drawnScheme;
+  }
+
+  /**
    * Follows the scheme a drawn mesh was BUILT in (`CityLook.followScheme`):
    * a time-of-day build takes `lookWeights`, a fixed scheme its own ground,
    * plates and brightness trim (multiplied into the noon gain on buildings

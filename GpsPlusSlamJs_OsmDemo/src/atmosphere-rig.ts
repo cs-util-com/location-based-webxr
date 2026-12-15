@@ -26,6 +26,10 @@
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import {
+  mapLookFill,
+  type MapLookFill,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
   SkyAtmosphere,
   SkyAtmosphereUnsupportedError,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/sky-atmosphere";
@@ -325,6 +329,31 @@ function assertVeil(veil: VeilBlend | null): void {
   }
 }
 
+/** The part of the map look only the rig can draw (`painted-light.ts`). */
+interface MapLookSetting {
+  /** The look's weight in [0, 1]: the fill light's share. */
+  readonly weight: number;
+  /** The multiplier on the haze's physical extinction, at least 0. */
+  readonly densityScale: number;
+}
+
+/** A light without the map look: no fill, the air's own haze. */
+const NO_MAP_LOOK: MapLookSetting = { weight: 0, densityScale: 1 };
+
+/** `setLight`'s map-look check, made before anything changes. */
+function assertMapLook(mapLook: MapLookSetting): MapLookSetting {
+  const { weight, densityScale } = mapLook;
+  if (!(weight >= 0 && weight <= 1)) {
+    throw new RangeError(`map-look weight must be in [0, 1], got ${weight}`);
+  }
+  if (!(Number.isFinite(densityScale) && densityScale >= 0)) {
+    throw new RangeError(
+      `haze density scale must be finite and >= 0, got ${densityScale}`,
+    );
+  }
+  return mapLook;
+}
+
 /** Everything the light dialog (or a blend of looks) sets at once (`setLight`). */
 export interface LightSetting {
   readonly exposure: ExposureSetting;
@@ -332,6 +361,8 @@ export interface LightSetting {
   /** The veil as drawn, premultiplied (`veil-blend.ts`); null for none. */
   readonly veil: VeilBlend | null;
   readonly skyBalance: readonly [number, number, number] | null;
+  /** The map look's fill and haze density; left out, there is neither. */
+  readonly mapLook?: MapLookSetting;
 }
 
 /** What the rig uses of `SkyAtmosphere` (the seam its tests stub). */
@@ -383,6 +414,12 @@ export class AtmosphereRig {
   private readonly fallback: FallbackParts | undefined;
   /** The night floor, in both paths (see {@link NIGHT_FLOOR}). */
   private readonly nightFloor: THREE.AmbientLight;
+  /**
+   * The map look's fill light: out of the scene until a light first asks for
+   * it, and never in it on the fallback, whose own hemisphere is the fill.
+   */
+  private readonly fill: MapLookFill;
+  private mapLookWeight = 0;
   /** Removes the context-restore listener (physical sky only). */
   private readonly unsubscribeRestore: () => void;
   private sunSet = false;
@@ -408,6 +445,7 @@ export class AtmosphereRig {
     this.nightFloor = new THREE.AmbientLight(NIGHT_FLOOR.colour, 0);
     this.nightFloor.name = NIGHT_FLOOR_NAME;
     this.scene.add(this.nightFloor);
+    this.fill = mapLookFill(this.scene);
     const create =
       options.createSky ??
       ((o: Parameters<NonNullable<AtmosphereRigOptions["createSky"]>>[0]) =>
@@ -533,8 +571,13 @@ export class AtmosphereRig {
     const exposure = assertExposure(light.exposure);
     const { visibilityKm, startRatio } = assertHaze(light.haze);
     assertVeil(light.veil);
+    const { weight, densityScale } = assertMapLook(
+      light.mapLook ?? NO_MAP_LOOK,
+    );
     // The haze checks its gain, and nothing else has changed if it throws.
     this.haze.setSkyBalance(light.skyBalance);
+    this.haze.setDensityScale(densityScale);
+    this.mapLookWeight = weight;
     this.applyExposure(exposure);
     this.startRatio = startRatio;
     const visibilityChanged = visibilityKm !== this.visibilityKm;
@@ -702,6 +745,7 @@ export class AtmosphereRig {
     this.unsubscribeRestore();
     this.scene.remove(this.nightFloor);
     this.nightFloor.dispose();
+    this.fill.dispose();
     this.sky?.dispose();
     this.haze.dispose();
     if (this.fallback !== undefined) {
@@ -716,6 +760,7 @@ export class AtmosphereRig {
   /** Everything that holds a copy of the sky's exposure-dependent state. */
   private syncFromSky(sky: SkyLike): void {
     sky.applySunLight(this.sun);
+    this.fill.setIntensity(this.sun.intensity, this.mapLookWeight);
     this.setFogColour(sky.horizonColour());
     this.haze.sync(sky);
   }

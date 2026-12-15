@@ -240,6 +240,9 @@ use.
   (`tintLook` passes the same five fields for each look). Absent unless asked, so the Globe and
   the Tour Editor (no tint, owner) build no raster. Tested in
   `ground-tint.test.ts` ("buildCity's ground tint").
+- `CityOptions.builtUpGround?: boolean` (default false): passed to
+  `buildGroundTint` when given; read only with `groundTint: true`. OsmDemo
+  asks for it in its painted scheme.
 - `CityOptions.parcels?: boolean` (default true): passed to `buildGroundTint`
   as its `parcels` when given, so `false` paints the plain class tint (no
   parcel, meadow tone or boundary byte), the raster `buildGroundTint`

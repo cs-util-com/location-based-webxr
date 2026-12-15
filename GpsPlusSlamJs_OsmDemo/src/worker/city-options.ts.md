@@ -16,6 +16,7 @@ what the demo asks of the library is worth pinning.
   - `roads: { markings }`;
   - `groundTint` as given (false while AR runs);
   - `parcels: false`, always (below);
+  - `builtUpGround`: true for the painted scheme alone (below);
   - `lookBuildOf(scheme)`: `colours`, and with the time-of-day blend `looks`;
   - `inventedRoofs` as given.
 - No error modes of its own: an unknown scheme is refused by the worker
@@ -27,6 +28,9 @@ what the demo asks of the library is worth pinning.
   tones meadows by default; the deployed demo keeps its plain class tint
   until the painted look ships whole, with the parcels and its own default
   (`../ground-mode.ts.md`). Turning them on here is that step's change.
+- **Town ground in the painted scheme only.** Its neutral is a meadow green,
+  so unmapped ground between close buildings is painted as homes; every other
+  scheme's neutral is a grey and its raster stays as it was.
 - Pure: the same choices give equal options, so the worker's build key
   (`city-builder.ts`) describes what is built.
 
@@ -49,5 +53,6 @@ const city = buildCity(
 ## Tests
 
 `city-options.test.ts`: no parcels in any look, a field and a meadow built
-with these options painting only plain class bytes, and the pass's other
+with these options painting only plain class bytes, town ground asked for by
+the painted scheme alone, and the pass's other
 choices carried through.
