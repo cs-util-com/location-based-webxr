@@ -261,7 +261,11 @@ colour buffers move to the page with the geometry
   the next update queues it again. Without the ring the queue's `fetchTile`
   is the plain speculative fetch, as before the key. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
-- **Follows the target.** Each `update` calls `ring.follow(position, ...)`,
+- **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
+  moves the ring to the new position and then `prefetch.retain`s its
+  neighbours, so a request the move aborted is not taken for a wanted cell
+  while the user's own fetch runs.
+- **Follows the target.** After the visible work, each `update` calls `ring.follow(position, ...)`,
   which re-centres, releases the cells that left the ring (or that the index
   took in) and returns the centre when the index lacks it, then the cells
   still to fetch, nearest first; that list,

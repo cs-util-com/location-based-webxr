@@ -48,7 +48,17 @@ builds none and nothing here runs.
   and the ring's generation for a ring tile, and `featuresVersion` is the
   index's tile count plus the ring's `version`.
 
+- `leaveBehind(position, prefetch, ring, index)`: what the worker does
+  before the user's own fetch: moves the ring to `position`, then
+  `prefetch.retain`s the new neighbours. Without the ring it is the `retain`
+  alone.
+
 ## Invariants & assumptions
+
+- **The ring moves before the old requests are dropped.** An aborted request
+  settles while the user's fetch runs; a ring still on the old centre would
+  want its cell and cost the page one more full refresh after the move. The
+  worker's later `follow` at the same position then only returns the list.
 
 - **An abort is not the end of a wanted cell.** A cache read may ignore the
   abort, and a tap back can want the cell again while its fetch is still in
@@ -93,6 +103,11 @@ buildMesh(world.features() /* ... */);
   cells left out, asking only for cells neither held nor failed, settling when
   all are answered); a move (follows the new centre and releases the cells
   that left, drops a late tile, forgets the old centre's failures); the
+  prefetch list (the centre first while the index lacks it, the order across
+  the antimeridian); an aborted cell wanted again before it settles (its data
+  is taken, its rejection asks again); a cell in flight when a move leaves it
+  behind (no notice, not taken in); the features version and the generations
+  moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
   without a ring the index alone, versioned by its tile count); and a forest
   tile over a ring cell answering from the ring's data instead of waiting.

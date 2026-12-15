@@ -100,6 +100,7 @@ import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
   ringAwareWorld,
+  leaveBehind,
   ringPrefetchFetch,
   type RingCells,
 } from "./ring-cells.js";
@@ -941,7 +942,7 @@ async function handle<K extends WorkerCallKind>(
       // here. A prefetch the new position still wants is KEPT, because
       // discarding a 15-90 s background fetch on every click would mean it never
       // finishes.
-      prefetch.retain(pipeline.neighbourTilesFor(position));
+      leaveBehind(position, prefetch, ring, pipeline);
       const snapshot = await pipeline.update(
         position,
         category,

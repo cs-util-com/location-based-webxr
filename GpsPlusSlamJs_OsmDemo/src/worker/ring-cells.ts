@@ -225,6 +225,27 @@ export function ringPrefetchFetch(
     );
 }
 
+/**
+ * Drops the background requests a move leaves behind, before the user's own
+ * fetch starts; `prefetch.retain` starts nothing.
+ *
+ * THE RING MOVES FIRST. An aborted request settles while the user's fetch
+ * runs. Asked then, a ring still on the old centre would want the cell and
+ * the page would refresh once more for a scene that did not change.
+ */
+export function leaveBehind(
+  position: LatLng,
+  prefetch: { retain(tiles: readonly string[]): void },
+  ring: RingCells | undefined,
+  index: {
+    hasTile(tile: string): boolean;
+    neighbourTilesFor(position: LatLng): readonly string[];
+  },
+): void {
+  ring?.follow(position, (tile) => index.hasTile(tile));
+  prefetch.retain(index.neighbourTilesFor(position));
+}
+
 /** What the worker's index offers the drawing side. */
 interface IndexView {
   loadedTileCount(): number;

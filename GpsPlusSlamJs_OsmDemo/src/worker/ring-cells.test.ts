@@ -29,6 +29,7 @@ import {
 import { createPrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
+  leaveBehind,
   ringAwareWorld,
   ringPrefetchFetch,
 } from "./ring-cells.js";
@@ -211,6 +212,60 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
       await flush();
     }
     expect(h.requested.filter((tile) => tile === h.cell)).toHaveLength(2);
+  });
+});
+
+describe("a ring cell in flight when a move leaves it behind", () => {
+  // Why these tests matter: the move aborts the cell's fetch before the
+  // user's own fetch, which can take seconds, and the abort settles during
+  // it. If the ring still followed the old centre then, the settled fetch
+  // would count as news for a wanted cell and the page would run one more
+  // full refresh after the move, drawing the same scene again.
+  async function settledAfterMove(
+    settle: (fetch: {
+      resolve: (result: OsmTileResult) => void;
+      reject: (error: unknown) => void;
+      cell: string;
+    }) => void,
+  ) {
+    const ring = createRingCells();
+    let changed = 0;
+    let first: Parameters<typeof settle>[0] | undefined;
+    const queue = createPrefetchQueue({
+      fetchTile: ringPrefetchFetch(
+        (cell) =>
+          new Promise<OsmTileResult>((resolve, reject) => {
+            first ??= { resolve, reject, cell };
+          }),
+        ring,
+        () => {
+          changed += 1;
+        },
+      ),
+    });
+    queue.replace(follow(ring, HERE));
+    leaveBehind(FAR, queue, ring, {
+      hasTile: nothingIndexed,
+      neighbourTilesFor: (position) => fetchWorkingSet(tileOf(position)),
+    });
+    settle(first!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { ring, changed, cell: first!.cell };
+  }
+
+  it("says nothing when the aborted fetch rejects", async () => {
+    const { changed } = await settledAfterMove(({ reject }) => {
+      reject(new DOMException("aborted", "AbortError"));
+    });
+    expect(changed).toBe(0);
+  });
+
+  it("neither takes the cell in nor says anything when its data still arrives", async () => {
+    const { ring, changed, cell } = await settledAfterMove((fetch) => {
+      fetch.resolve(result(fetch.cell));
+    });
+    expect(ring.holds(cell)).toBe(false);
+    expect(changed).toBe(0);
   });
 });
 
