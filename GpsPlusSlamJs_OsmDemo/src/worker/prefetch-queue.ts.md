@@ -54,7 +54,8 @@ completes - which is what calling `stop()` there would have cost.
   as the part that must genuinely work rather than be nominal, and it is asserted
   on the signal rather than on the bookkeeping.
 - **Nothing is requested twice.** Already-loaded tiles are skipped, the in-flight
-  tile is never also queued, and the queue is bounded at 6 — the ring of a
+  tile is never also queued, and the queue is bounded at 7, a cell and
+  its six neighbours, which is the longest list a caller has — the ring of a
   position overlaps the ring of the next one by up to four tiles, so without this
   a two-step walk would queue the same ~21 MB tile twice.
 - **A failure is not an error.** Nothing was promised, and the next click fetches
