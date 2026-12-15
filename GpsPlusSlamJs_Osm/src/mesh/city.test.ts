@@ -1249,7 +1249,10 @@ describe("buildCity with skip", () => {
     node(id + 5, { natural: "tree" }, 0, y - 5),
     node(id + 6, { highway: "street_lamp" }, 5, y - 5),
   ];
-  const options = { window: W, roads: true, groundTint: true } as const;
+  // A few streets, not the wide window above: the raster grows with it, and
+  // everything here lies within it.
+  const window = { south: 50.94, west: 6.957, north: 50.946, east: 6.963 };
+  const options = { window, roads: true, groundTint: true } as const;
 
   it("leaves a skipped key out of every buffer, count and list", () => {
     const kept = oneOfEach(100, 0);
@@ -1280,8 +1283,6 @@ describe("buildCity with skip", () => {
   // A map built one cell at a time paints its ground apart from the cells, over
   // all of them at once. It has to be the very paint one build would lay.
   it("paints the same ground alone as with the city", () => {
-    // A street block, not the wide window above: the raster grows with it.
-    const window = { south: 50.94, west: 6.957, north: 50.946, east: 6.963 };
     const field = block(
       900,
       { landuse: "farmland", building: "yes" },
@@ -1310,7 +1311,7 @@ describe("buildCity with skip", () => {
       );
       expect(alone.classes.some((texel) => texel !== 0)).toBe(true);
       expect(alone).toEqual(
-        buildCity(features, { frame }, { ...options, window, ...look })
+        buildCity(features, { frame }, { ...options, ...look })
           .groundTint,
       );
     }
