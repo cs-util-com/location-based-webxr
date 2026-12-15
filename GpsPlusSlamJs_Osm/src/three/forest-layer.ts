@@ -165,8 +165,9 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
       unwanted.has(key) ||
       failed.has(key));
 
-  function publish(): void {
-    const pending = wanted.filter((key) => notReady.has(key)).length;
+  /** Off, loading while a wanted tile is still to be answered, else ready. */
+  function nextState(): ForestLayerState {
+    if (!active()) return "off";
     // A stale tile whose re-ask failed or waits for data stays drawn as it
     // is; only one still to be answered keeps the layer loading.
     const stale = wanted.some(
@@ -176,15 +177,17 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
         !unwanted.has(key) &&
         !failed.has(key),
     );
-    const next: ForestLayerState = !active()
-      ? "off"
-      : inFlight.size > 0 || stale
-        ? "loading"
-        : "ready";
+    return inFlight.size > 0 || stale ? "loading" : "ready";
+  }
+
+  function writePane(next: ForestLayerState, pending: number): void {
     pane.dataset["forests"] = next;
     pane.dataset["forestTiles"] = String(held.size);
     pane.dataset["forestPending"] = String(pending);
     pane.dataset["forestRequests"] = String(requests);
+  }
+
+  function stampFirstNear(): void {
     if (
       firstNearMs === undefined &&
       nearKeys !== undefined &&
@@ -192,6 +195,13 @@ export function createForestLayer(options: ForestLayerOptions): ForestLayer {
     ) {
       firstNearMs = now();
     }
+  }
+
+  function publish(): void {
+    const pending = wanted.filter((key) => notReady.has(key)).length;
+    const next = nextState();
+    writePane(next, pending);
+    stampFirstNear();
     if (next !== state) {
       state = next;
       options.onState?.(next, { tiles: held.size, pending });
