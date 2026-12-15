@@ -10,6 +10,8 @@ other distance the library measures.
 ## Public API
 
 - `distanceMetres(from, to) -> number`: great-circle metres, from h3-js.
+  Where h3-js returns NaN (at some exact antipodes its haversine term
+  rounds past 1), it returns half the circumference instead.
 
 ## Invariants & assumptions
 
@@ -28,7 +30,7 @@ distanceMetres({ lat: 50.9375, lng: 6.9603 }, { lat: 51.2277, lng: 6.7735 }); //
 ## Tests
 
 - `distance.test.ts`: equal to h3-js's distance, a known distance, longitude
-  shrinking with latitude.
+  shrinking with latitude, and an antipode where h3-js gives NaN.
 - `distance.property.test.ts`: zero from a point to itself, symmetry, and
   finite, non-negative and at most half the circumference over arbitrary
   points, and half the circumference between exact antipodes.

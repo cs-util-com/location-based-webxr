@@ -33,4 +33,14 @@ describe("distanceMetres", () => {
     const atNorth = distanceMetres({ lat: 51, lng: 0 }, { lat: 51, lng: 1 });
     expect(atNorth).toBeLessThan(atEquator * 0.7);
   });
+
+  it("is half the circumference at an antipode where h3-js gives NaN", () => {
+    // Why this test matters: at some exact antipodes h3-js's haversine term
+    // rounds past 1 and its distance is NaN, which sorts nowhere as a tile
+    // priority and prints as text in a label. This pair is one of them.
+    const from = { lat: 74.70003653725459, lng: 177.24189506398466 };
+    const to = { lat: -from.lat, lng: from.lng - 180 };
+    const quarter = greatCircleDistance([0, 0], [0, 90], "m");
+    expect(distanceMetres(from, to)).toBe(2 * quarter);
+  });
 });
