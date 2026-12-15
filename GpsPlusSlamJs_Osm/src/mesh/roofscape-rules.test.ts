@@ -421,6 +421,32 @@ describe("the local roof prior", () => {
     );
     expect(priors.get("way/05")?.pitched).toBe(true);
   });
+
+  it("counts a neighbourhood when it is asked for, and only once", () => {
+    // Why: a dense city hands in tens of thousands of entries and reads the
+    // prior of a fraction of them; counting all of them up front cost a
+    // noticeable share of every city build. Each count reads this limit.
+    let reads = 0;
+    const counting = {
+      ...P,
+      get priorMinEvidence() {
+        reads += 1;
+        return P.priorMinEvidence;
+      },
+    };
+    const priors = neighbourhoodPriors(
+      town(0, 12, () => ({})),
+      counting,
+    );
+    expect(reads).toBe(0);
+    const first = priors.get("way/03");
+    const oneCount = reads;
+    expect(oneCount).toBeGreaterThan(0);
+    expect(priors.get("way/03")).toBe(first);
+    expect(reads).toBe(oneCount);
+    expect(priors.get("way/unknown")).toBeUndefined();
+    expect(reads).toBe(oneCount);
+  });
 });
 
 describe("inventedRoofRefusal", () => {

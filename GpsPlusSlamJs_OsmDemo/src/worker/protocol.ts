@@ -287,6 +287,17 @@ interface WorkerMemory {
   readonly heap?: HeapMemory;
   readonly indexFeatures: number;
   readonly ringFeatures: number;
+  /** The last full city build's; absent until one ran while asked for. */
+  readonly meshBuild?: MeshBuildMemory;
+}
+
+/** What building and posting the city took (`build-memory.ts`). */
+export interface MeshBuildMemory {
+  /** The worker's JS heap right before and after; absent like `heap`. */
+  readonly heapBefore?: HeapMemory;
+  readonly heapAfter?: HeapMemory;
+  /** The buffers of the largest mesh reply so far, moved or copied. */
+  readonly largestReplyBytes: number;
 }
 
 export interface TerrainResult {

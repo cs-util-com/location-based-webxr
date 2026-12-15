@@ -46,7 +46,7 @@ export interface MeshInputs {
   readonly position: { readonly lat: number; readonly lng: number };
   /** Fetch tiles merged into the index. Only ever grows. */
   readonly loadedTileCount: number;
-  /** Bumped whenever the held heightfield is replaced. */
+  /** The stamp of the held grid (`HeldTerrain.gridStamp`). */
   readonly terrainStamp: number;
   /**
    * What the user chose to build, by name (the colour scheme, later switches).

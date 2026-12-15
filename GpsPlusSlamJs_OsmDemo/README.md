@@ -126,7 +126,8 @@ Read-only link keys, read once at boot and never written back:
   `coarse-pointer` or `default`). Its `load` section gives the time to the
   centre's first draw and to the settled ring's, each with its draws and
   triangles, the ring's cells, and the page's and the worker's memory (the
-  worker reports it with each update); with `ring=off` it has no ring
+  worker reports it with each update), with the buffers of the largest mesh
+  reply so far; with `ring=off` it has no ring
   figures.
 - `cyaw` (heading the camera looks along, 0 north, 90 east) and `cpitch`
   (tilt below the horizon, 5 to 89) pin the view from the restored target
@@ -170,7 +171,10 @@ Read-only link keys, read once at boot and never written back:
     draws and triangles at both, the page's JS heap and the worker's
     (`performance.memory`, Chrome only, one thread's JS heap without GPU
     memory; the worker's is reported only where the browser offers it
-    there) and the features held by the index and the ring. With `orbit`
+    there, which Chromium does not), the worker's heap before and after the
+    last full city build and the buffers of the largest mesh reply so far,
+    and the features held by the index and the ring. No reading shows the
+    peak inside a build. With `orbit`
     the turn starts once the ring has settled, so its frame times are the
     seven cells'.
   - The scene pane says `data-ring` (`loading`, `ready`), `data-ring-cells`

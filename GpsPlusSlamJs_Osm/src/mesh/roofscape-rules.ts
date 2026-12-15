@@ -369,9 +369,18 @@ function collapsePartVotes(
   }
 }
 
+/** The priors of a set of buildings, each counted when it is first asked for. */
+export interface NeighbourhoodPriors {
+  /** The prior of `key`, `undefined` for a key that no entry has. */
+  get(key: string): NeighbourhoodPrior | undefined;
+}
+
 /**
- * What the data around each building says about roofs, from tags alone: a map
- * from key to its prior. Tagged roof shapes nearby (one vote per building)
+ * What the data around each building says about roofs, from tags alone.
+ * COUNTED ON DEMAND: a dense city holds tens of thousands of entries and only
+ * the buildings that could get an invented roof read a prior, so `get` counts
+ * a neighbourhood when it is first asked for and remembers it. Where two
+ * entries share a key, the later one is the one `get` answers for. Tagged roof shapes nearby (one vote per building)
  * decide first: mostly flat means no invented roof. Where too few roofs are
  * tagged, a neighbourhood whose outlines mostly state a height of three
  * storeys or more reads as flat-roofed too. Otherwise nothing is known and
@@ -385,7 +394,7 @@ function collapsePartVotes(
 export function neighbourhoodPriors(
   entries: readonly PriorEntry[],
   params: RoofscapeParams,
-): Map<string, NeighbourhoodPrior> {
+): NeighbourhoodPriors {
   const points: PriorPoint[] = entries.map((entry) => {
     const part = isPart(entry.tags);
     return {
@@ -425,8 +434,7 @@ export function neighbourhoodPriors(
     return out;
   };
 
-  const priors = new Map<string, NeighbourhoodPrior>();
-  for (const self of points) {
+  const countAround = (self: PriorPoint): NeighbourhoodPrior => {
     const tally: PriorTally = {
       roofs: 0,
       flat: 0,
@@ -441,9 +449,22 @@ export function neighbourhoodPriors(
         countNeighbour(tally, other, params);
       }
     }
-    priors.set(self.key, priorOf(tally, params));
-  }
-  return priors;
+    return priorOf(tally, params);
+  };
+
+  const byKey = new Map(points.map((p) => [p.key, p]));
+  const counted = new Map<string, NeighbourhoodPrior>();
+  return {
+    get(key) {
+      const known = counted.get(key);
+      if (known !== undefined) return known;
+      const self = byKey.get(key);
+      if (self === undefined) return undefined;
+      const prior = countAround(self);
+      counted.set(key, prior);
+      return prior;
+    },
+  };
 }
 
 /** What one building's neighbourhood holds, counted for its prior. */

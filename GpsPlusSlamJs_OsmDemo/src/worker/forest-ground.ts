@@ -4,9 +4,9 @@
  *
  * WHY THE STAMP IS THE HELD GRID'S IDENTITY. The trees read the sampled
  * grid the worker holds (`terrain`), which is replaced wholesale and never
- * changed in place. The terrain stamp the mesh key reads moves earlier, when
- * the DEM cache improves, before the grid is sampled again; a tile built in
- * that gap would be cached under the new stamp on the old heights and never
+ * changed in place. A stamp that moved earlier, when the DEM cache improves
+ * and before the grid is sampled again, would be wrong: a tile built in that
+ * gap would be cached under the new stamp on the old heights and never
  * re-heighted. Keyed on the grid (and its frame origin), the stamp moves
  * exactly when the heights the trees read change.
  *

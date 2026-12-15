@@ -18,6 +18,7 @@ import {
   featureKey,
   type LatLng,
   type OsmFeature,
+  type OsmFeatureKey,
 } from "../model/osm-feature.js";
 import { barrierColour } from "./barrier-colours.js";
 import { buildBarriers, type BarrierVolume } from "./barrier-volumes.js";
@@ -91,6 +92,21 @@ export interface CityOptions {
    */
   readonly window: Bbox;
   readonly withinM?: number;
+  /**
+   * The features another build of the same city draws. What the city draws of
+   * a skipped key is left out of every buffer, count and list
+   * (`City.knownVolumes` excepted), but the feature itself is still read: it
+   * is a neighbour to the roofs, a road under a crossing, a gate in a wall.
+   * So a map can be built one cell at a time from downloads that overlap,
+   * each cell skipping what an earlier one draws.
+   *
+   * Asked with the key of the thing drawn, never its parent's: a
+   * `building:part` whose outline is skipped is still drawn. Must answer the
+   * same for the same key throughout a build. The ground tint ignores it: the
+   * tint covers `window`, whoever draws the features on it. Absent: nothing
+   * is skipped.
+   */
+  readonly skip?: (key: OsmFeatureKey) => boolean;
   /**
    * Also build the roads and paths (`buildRoads`: ribbons draped per vertex
    * on the ground, tunnels and highway areas left out), chunked and
@@ -187,6 +203,12 @@ export type CityRoadOptions = Pick<
 export interface City {
   /** Every building volume (parts in place of their outlines). */
   readonly volumes: readonly BuildingVolume[];
+  /**
+   * `volumes` and those `skip` left out, in the same order: every building
+   * this build knows within `withinM`, for a consumer that looks up what
+   * stands at a place. Without `skip` the same array as `volumes`.
+   */
+  readonly knownVolumes: readonly BuildingVolume[];
   /** The barriers, drawn with the buildings. */
   readonly barriers: readonly BarrierVolume[];
   /**
@@ -221,7 +243,7 @@ export interface City {
    * Buildings not drawn as built, because their own build failed
    * (`BuildBuildingsOptions.onFallback`): an invented roof drawn as a flat
    * lid, an outline drawn as its plain volume, or one skipped. Counted over
-   * every building built, `withinM` or not. One building's failure never
+   * every building built, `withinM` or not, but a skipped one. One building's failure never
    * fails the city.
    */
   readonly fallbackBuildings: number;
@@ -272,25 +294,27 @@ export function buildCity(
   const inside = (p: EnuPoint): boolean =>
     withinM === undefined ||
     (Math.abs(p.x) <= withinM && Math.abs(p.y) <= withinM);
+  const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   let fallbackBuildings = 0;
   const built = buildBuildings(all, {
     ...ground,
     inventedRoofs: options.inventedRoofs !== false,
-    onFallback: () => {
-      fallbackBuildings += 1;
+    onFallback: (_error, key) => {
+      if (!skipped(key)) fallbackBuildings += 1;
     },
   });
-  const volumes = withinWindow(built, inside);
-  const barriers = buildBarriers(all, ground).filter((b) =>
-    inside(meshCentroidEnu(b.mesh)),
+  const knownVolumes = withinWindow(built, inside);
+  const volumes = withoutSkipped(knownVolumes, options.skip);
+  const barriers = buildBarriers(all, ground).filter(
+    (b) => !skipped(b.feature) && inside(meshCentroidEnu(b.mesh)),
   );
   const treeLooks = treeLookOptions(looks);
   const trees = buildTrees(all, {
     ...ground,
     treePalette: colours.trees,
     ...treeLooks,
-  }).filter((t) => inside(t.position));
+  }).filter((t) => !skipped(t.feature) && inside(t.position));
   // TAGS BY KEY: the builders return a feature key, not the tags.
   const tagsByKey = new Map(
     all.map((feature) => [featureKey(feature), feature.tags]),
@@ -304,8 +328,9 @@ export function buildCity(
   // Under the seeded palette a part passes its OUTLINE's key, so an untagged
   // cathedral draws one wall tone and one roof tone across all its parts.
   // The tower rule reads the height of the same building, its tallest volume,
-  // so a podium and its tower stay one colour too.
-  const tallestByKey = tallestVolumeByKey(volumes);
+  // so a podium and its tower stay one colour too, also when another build
+  // draws the tower.
+  const tallestByKey = tallestVolumeByKey(knownVolumes);
   const drawn = [
     ...volumes.map((volume) => {
       const tags = tagsByKey.get(volume.feature) ?? {};
@@ -385,15 +410,19 @@ export function buildCity(
       ? NO_ROADS
       : cityRoads(all, roadOptions, {
           inside,
+          skipped,
           tagsByKey,
           colours,
           looks,
           window: options.window,
           markings: roadMarkingsOn(options.roads),
         });
-  const furniture = cityFurniture(all, ground, options, inside);
+  const furniture = cityFurniture(all, ground, options, inside).filter(
+    (f) => !skipped(f.key),
+  );
   const city = {
     volumes,
+    knownVolumes,
     barriers,
     buildings,
     trees,
@@ -408,6 +437,15 @@ export function buildCity(
     ...city,
     ...cityGroundTint(all, ground, options, colours, looks),
   };
+}
+
+/** The volumes to draw: all of them, the same array, when nothing is skipped. */
+function withoutSkipped(
+  volumes: readonly BuildingVolume[],
+  skip: CityOptions["skip"],
+): readonly BuildingVolume[] {
+  if (skip === undefined) return volumes;
+  return volumes.filter((volume) => !skip(volume.feature));
 }
 
 /** The scheme `colors` is painted in: look 0, `colours`, or the default. */
@@ -611,6 +649,7 @@ function cityRoads(
   ground: BuildRoadsOptions,
   context: {
     readonly inside: (p: EnuPoint) => boolean;
+    readonly skipped: (key: OsmFeatureKey) => boolean;
     readonly tagsByKey: ReadonlyMap<string, OsmFeature["tags"]>;
     readonly colours: CityColourScheme;
     readonly looks: readonly CityColourScheme[] | undefined;
@@ -618,9 +657,17 @@ function cityRoads(
     readonly markings: boolean;
   },
 ): CityRoads {
-  const { inside, tagsByKey, colours, looks } = context;
-  const kept = <T extends { readonly mesh: MeshData }>(items: T[]): T[] =>
-    items.filter((item) => inside(meshCentroidEnu(item.mesh)));
+  const { inside, skipped, tagsByKey, colours, looks } = context;
+  const kept = <
+    T extends { readonly feature: OsmFeatureKey; readonly mesh: MeshData },
+  >(
+    items: T[],
+  ): T[] =>
+    items.filter(
+      (item) => !skipped(item.feature) && inside(meshCentroidEnu(item.mesh)),
+    );
+  // Skipped roads included: what lies on a road takes its height from it,
+  // whoever draws the road.
   const allRibbons = buildRoads(all, ground);
   const ribbons = kept(allRibbons);
   const rankStepM = ground.rankStepM ?? ROAD_RANK_STEP_M;
