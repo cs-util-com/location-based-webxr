@@ -7,7 +7,8 @@
  *   timelapse plays, the light dialog's brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
- *   the sun's look weights (`look-light.ts`).
+ *   the sun's look weights (`look-light.ts`); for the painted city the
+ *   bright map look by the day look's weight (`painted-light.ts`).
  * - THE TIMELAPSE moves the sun every frame: the look weights follow every
  *   move (uniform and colour writes), the step at most every
  *   `SUN_STEP_TIMELAPSE_MS` and once after the last move, run at the START
@@ -25,7 +26,13 @@
  */
 
 import type { LightSetting } from "./atmosphere-rig.js";
-import type { LightSettings } from "./light-settings.js";
+import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
+import {
+  lightDefaultsFor,
+  rebaseLightSettings,
+  type LightSettings,
+} from "./light-settings.js";
+import { TIME_OF_DAY_LOOKS } from "./look-choice.js";
 import type { SunAngles } from "./sun-position.js";
 import {
   blendLookLight,
@@ -34,6 +41,7 @@ import {
   type BlendedLight,
 } from "./look-light.js";
 import {
+  selectColourScheme,
   selectLookWeights,
   selectSun,
   selectSunDriver,
@@ -42,6 +50,7 @@ import {
   sunPlaceMoved,
   type DemoStore,
 } from "./osm-store.js";
+import { paintedLight } from "./painted-light.js";
 import { relocate, type SunPlace } from "./sun-clock.js";
 import {
   clockInstant,
@@ -116,6 +125,10 @@ export interface SunFollow {
   dispose(): void;
 }
 
+const PAINTED = "painted";
+/** The look whose weight is how much of the day there is. */
+const DAY_LOOK = TIME_OF_DAY_LOOKS.indexOf("today");
+
 const noop = (): void => undefined;
 
 export function createSunFollow(deps: SunFollowDeps): SunFollow {
@@ -128,13 +141,45 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
   let stopDriver = noop;
   let cancelFrameTask = noop;
 
+  /** The scheme of the mesh on screen; undefined until the first arrives. */
+  let drawnScheme: string | undefined;
+
+  /**
+   * The scheme whose light the view takes. The chosen one, except where
+   * painted is involved: its light is far from every other's, so there it
+   * goes by the city on screen, not by the one still being built.
+   */
+  const lightScheme = (): string => {
+    const chosen = selectColourScheme(store.getState());
+    return drawnScheme !== undefined &&
+      (chosen === PAINTED || drawnScheme === PAINTED)
+      ? drawnScheme
+      : chosen;
+  };
+
   const viewLight = (settings: LightSettings): BlendedLight => {
-    if (!view.drawsBlend) return { settings, light: rigLightOf(settings) };
-    const dialog = deps.dialog();
-    return blendLookLight(
-      lookLightSettings(settings, dialog.defaults, dialog.touched),
-      selectLookWeights(store.getState()),
-    );
+    const { defaults, touched } = deps.dialog();
+    const weights = selectLookWeights(store.getState());
+    if (view.drawsBlend) {
+      return blendLookLight(
+        lookLightSettings(settings, defaults, touched),
+        weights,
+      );
+    }
+    const scheme = lightScheme();
+    if (scheme === PAINTED) {
+      return paintedLight(settings, defaults, touched, weights[DAY_LOOK]!);
+    }
+    const lit =
+      scheme === selectColourScheme(store.getState())
+        ? settings
+        : rebaseLightSettings(
+            settings,
+            defaults,
+            lightDefaultsFor(scheme),
+            touched,
+          );
+    return { settings: lit, light: rigLightOf(lit) };
   };
 
   const step = (): void => {
@@ -197,8 +242,10 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
     step,
     followMeshScheme(scheme) {
       const wasBlend = view.drawsBlend;
+      const wasLit = lightScheme();
+      drawnScheme = scheme ?? DEFAULT_COLOUR_SCHEME;
       view.followMeshScheme(scheme, selectLookWeights(store.getState()));
-      if (view.drawsBlend !== wasBlend) step();
+      if (view.drawsBlend !== wasBlend || lightScheme() !== wasLit) step();
     },
     moveSun(instantMs) {
       stop();
@@ -215,6 +262,9 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
     },
     start(choice) {
       stop();
+      // The boot set the dialog's light, which under painted is the day's:
+      // an evening link would glare until its city arrived.
+      if (lightScheme() === PAINTED) step();
       if (choice.kind === "none") return;
       store.dispatch(sunDriverChanged(choice.kind));
       const driver =

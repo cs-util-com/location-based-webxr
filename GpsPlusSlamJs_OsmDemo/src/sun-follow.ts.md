@@ -22,12 +22,14 @@ its rules run in the unit suite against the real store.
   - `viewLight(settings)`: the light for the dialog's settings. A fixed
     build takes them as they are (`rigLightOf`); the blend mixes each look's
     light, the fields the viewer set kept (`lookLightSettings`,
-    `blendLookLight`), by the store's look weights.
+    `blendLookLight`), by the store's look weights. The painted city takes
+    `paintedLight` by the day look's weight.
   - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showSun()`, and
     the dialog's `refresh()` unless the timelapse plays.
   - `followMeshScheme(scheme)`: a full mesh arrived; the view follows its
     scheme with the store's weights, and when that turns the drawn city into
-    the blend or back, one step re-lights it.
+    the blend or back, or changes whose light the view takes (below), one
+    step re-lights it.
   - `moveSun(instantMs)`: a hand on the time controls. Stops the driver,
     drops a pending sampled step, then dispatches `sunMoved`.
   - `placeMoved(place)`: a re-anchor. Keeps the driver. Under the real clock
@@ -35,6 +37,8 @@ its rules run in the unit suite against the real store.
     sun's local time is kept (`relocate`).
   - `start(choice)`: stops any driver, records the kind in the store
     (`sunDriverChanged`) and starts it with the store's dispatch and state.
+    Under the painted scheme it steps once first: the boot set the dialog's
+    light, the day's, and an evening link would glare until its city came.
   - `dispose()`: unsubscribes and stops.
 - `SUN_STEP_TIMELAPSE_MS` (250): the timelapse's step interval.
 
@@ -43,6 +47,13 @@ its rules run in the unit suite against the real store.
 - **Which driver runs is store state** (`selectSunDriver`, `osm-store.ts`);
   the driver's stop function, the throttle and the queued frame task are
   resources and stay in the closure. Every stop puts `"none"` back.
+- **Painted's light goes by the city on screen.** Its light is far from
+  every other scheme's, so where painted is chosen or drawn, the light is the
+  drawn scheme's: a switch to or from painted changes the light when the new
+  city arrives, not before, and an AR session, which draws the default
+  build, gets the default light. Before the first city the chosen scheme
+  counts. Between two other schemes the light follows the choice at once, as
+  it always did.
 - **One store subscription**: new weights go to the view only while it draws
   the blend (`view.drawsBlend`, which is `CityLook.lookWeights !== undefined`,
   so it cannot drift from what is drawn); a new sun steps at once, or, while
@@ -76,7 +87,9 @@ slider.oninput = () => sunFollow.moveSun(instantFromSlider());
 timers): the light for a fixed build and for the blend; a step at once with
 the readout when no driver runs; the timelapse's sampled step queued into the
 next frame, without the readout; the weights reaching the view only for the
-blend; one step when the drawn city turns into the blend or back; a hand that
+blend; one step when the drawn city turns into the blend or back, or turns painted
+or back; the painted light by the day look's weight, the drawn scheme's light
+while another city is drawn, and the one step at a painted start; a hand that
 stops the driver and drops its pending step; a re-anchor that keeps the
 driver and the sun's phase, and under the clock goes to the clock's instant
 there; no driver for none, and dispose stopping a running one. A hand

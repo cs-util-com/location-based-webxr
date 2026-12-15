@@ -19,9 +19,10 @@ import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position"
 
 import {
   DEFAULT_LIGHT_SETTINGS,
+  lightDefaultsFor,
   type LightSettings,
 } from "./light-settings.js";
-import { TIME_OF_DAY } from "./look-choice.js";
+import { TIME_OF_DAY, type LookChoice } from "./look-choice.js";
 import { blendLookLight, lookLightSettings, rigLightOf } from "./look-light.js";
 import {
   createDemoStore,
@@ -30,6 +31,7 @@ import {
   selectSunDriver,
   sunMoved,
 } from "./osm-store.js";
+import { paintedLight } from "./painted-light.js";
 import { relocate } from "./sun-clock.js";
 import { clockInstant, type SunDriver } from "./sun-driver.js";
 import {
@@ -82,11 +84,14 @@ function fakeDriver() {
   return { driver, stop, move: (ms: number) => dispatch!(sunMoved(ms)) };
 }
 
-function setup(options: { readonly nowMs?: number } = {}) {
+function setup(
+  options: { readonly nowMs?: number; readonly scheme?: LookChoice } = {},
+) {
   const { store } = createDemoStore({
     start: COLOGNE,
     category: "x",
     sun: { instantMs: at(20), place: COLOGNE },
+    ...(options.scheme === undefined ? {} : { colourScheme: options.scheme }),
   });
   const { view, tasks, frame } = fakeView();
   const dialog = {
@@ -145,6 +150,96 @@ describe("the sun follower's light", () => {
     );
     expect(follow.viewLight(settings)).toEqual(blended);
     expect(blended.light).not.toEqual(rigLightOf(settings));
+  });
+});
+
+describe("the sun follower's painted light", () => {
+  const PAINTED = lightDefaultsFor("painted");
+  const NONE = new Set<keyof LightSettings>();
+
+  // WHY: painted under today's light is nearly black by day, and under its
+  // own light glaring at night; the weight is the day look's.
+  it("lights the painted city by the day look's weight", () => {
+    const { store, dialog, follow } = setup({ scheme: "painted" });
+    dialog.settings = dialog.defaults = PAINTED;
+    follow.followMeshScheme("painted");
+    for (const [deg, weight] of [
+      [20, 1],
+      [7.5, 0.5],
+      [5, 0],
+      [-9, 0],
+    ] as const) {
+      store.dispatch(sunMoved(at(deg)));
+      const got = follow.viewLight(PAINTED);
+      expect(got.light.mapLook?.weight ?? 0).toBeCloseTo(weight, 2);
+      expect(got).toEqual(
+        paintedLight(
+          PAINTED,
+          PAINTED,
+          NONE,
+          selectLookWeights(store.getState())[0]!,
+        ),
+      );
+    }
+  });
+
+  // WHY: the light belongs to the drawn city. AR's session and a switch
+  // still building draw another scheme's city while painted is chosen, and
+  // it must not stand in the painted light, or wear its fog or fill.
+  it("is the drawn scheme's light while another city is drawn", () => {
+    const { dialog, follow } = setup({ scheme: "painted" });
+    dialog.settings = dialog.defaults = PAINTED;
+    follow.followMeshScheme(undefined);
+    expect(follow.viewLight(PAINTED)).toEqual({
+      settings: DEFAULT_LIGHT_SETTINGS,
+      light: rigLightOf(DEFAULT_LIGHT_SETTINGS),
+    });
+    follow.followMeshScheme("urban");
+    expect(follow.viewLight(PAINTED).light).toEqual(
+      rigLightOf(lightDefaultsFor("urban")),
+    );
+  });
+
+  // WHY: the painted city stays drawn until the new scheme's mesh arrives;
+  // in between it would flash dark.
+  it("stays while the painted city is still drawn after a switch away", () => {
+    const { follow } = setup({ scheme: "today" });
+    follow.followMeshScheme("painted");
+    expect(follow.viewLight(DEFAULT_LIGHT_SETTINGS)).toEqual(
+      paintedLight(PAINTED, PAINTED, NONE, 1),
+    );
+  });
+
+  // WHY: the light changes with the drawn scheme, so one step re-lights the
+  // city when painted arrives or leaves, and none when it is drawn again.
+  it("steps once when the drawn city turns painted or back", () => {
+    const { view, follow } = setup({ scheme: "today" });
+    follow.followMeshScheme("today");
+    expect(view.setSunAndLight).not.toHaveBeenCalled();
+    follow.followMeshScheme("painted");
+    expect(view.setSunAndLight).toHaveBeenCalledTimes(1);
+    follow.followMeshScheme("painted");
+    expect(view.setSunAndLight).toHaveBeenCalledTimes(1);
+    follow.followMeshScheme("today");
+    expect(view.setSunAndLight).toHaveBeenCalledTimes(2);
+  });
+
+  // WHY: the boot applies a scheme's light before the sun's weight is known,
+  // so a painted link opened at night would glare until its city arrived.
+  // Other schemes' boots must not pay a second sky render.
+  it("lights a painted link at its start, and no other scheme's", () => {
+    const painted = setup({ scheme: "painted" });
+    painted.dialog.settings = painted.dialog.defaults = PAINTED;
+    painted.store.dispatch(sunMoved(at(-9)));
+    painted.view.setSunAndLight.mockClear();
+    painted.follow.start({ kind: "none" });
+    expect(painted.view.setSunAndLight).toHaveBeenCalledTimes(1);
+    expect(painted.view.setSunAndLight.mock.calls[0]![2]).toEqual(
+      rigLightOf(DEFAULT_LIGHT_SETTINGS),
+    );
+    const today = setup();
+    today.follow.start({ kind: "none" });
+    expect(today.view.setSunAndLight).not.toHaveBeenCalled();
   });
 });
 
