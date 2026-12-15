@@ -86,7 +86,7 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     when the road beyond is not known; the wall tone of a podium whose tower
     lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
-- `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels? })
+- `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels?, builtUpGround? })
 → GroundTint` - the `groundTint` of a `buildCity` with the same features, frame
   and options, without building the city. For a map built one cell at a time:
   its ground is one picture over all cells, and building a city again for it

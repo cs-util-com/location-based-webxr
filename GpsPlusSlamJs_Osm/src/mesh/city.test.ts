@@ -1298,6 +1298,7 @@ describe("buildCity with skip", () => {
       { colours: other },
       { looks: [other, scheme] },
       { parcels: false },
+      { builtUpGround: true },
     ]) {
       const alone = buildCityGroundTint(
         features,

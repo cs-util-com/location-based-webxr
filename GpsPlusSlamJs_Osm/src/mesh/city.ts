@@ -446,7 +446,7 @@ export function buildCity(
 export function buildCityGroundTint(
   features: Iterable<OsmFeature>,
   ground: Pick<CityGround, "frame">,
-  options: Pick<CityOptions, "window" | "colours" | "looks" | "parcels">,
+  options: Pick<CityOptions, "colours" | "looks" | keyof GroundPaintOptions>,
 ): GroundTint {
   const looks = cityLooks(options);
   const colours = cityColours(options, looks);
@@ -546,11 +546,17 @@ function cityLooks(
   return valid;
 }
 
+/** The options of the paint itself, beside its colours. */
+type GroundPaintOptions = Pick<
+  CityOptions,
+  "window" | "parcels" | "builtUpGround"
+>;
+
 /** The land use painted over the window in the colours of the scheme. */
 function groundTintOf(
   all: readonly OsmFeature[],
   ground: Pick<CityGround, "frame">,
-  options: Pick<CityOptions, "window" | "parcels">,
+  options: GroundPaintOptions,
   colours: CityColourScheme,
   looks: readonly CityColourScheme[] | undefined,
 ): GroundTint {
