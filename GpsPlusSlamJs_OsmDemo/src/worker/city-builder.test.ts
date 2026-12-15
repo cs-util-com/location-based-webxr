@@ -5,10 +5,12 @@ import {
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
   type GroundTint,
+  type MeshChunk,
   type OsmFeature,
 } from "osm-h3";
 
-import { fetchedWindow } from "../fetch-extent.js";
+import { fetchedWindow, tileBounds } from "../fetch-extent.js";
+import type { HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
 import { buildCityPart } from "./city-part.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
@@ -482,6 +484,171 @@ describe("what a cell leaves to an earlier one", () => {
     world.arrive(fileOf(first!, [outline, part], 2));
     world.settle();
     expect(volumes(world)).toBe(1);
+  });
+});
+
+describe("the squares at a cell's edge", () => {
+  const SQUARE = { highway: "pedestrian", area: "yes" };
+  // The own cell's box ends here.
+  const edge = FRAME.toEnu({
+    lat: HOME.lat,
+    lng: tileBounds(own).east,
+  }).x;
+  /** A square over the edge, and a path on it that only the neighbour knows. */
+  const squareCity = () => {
+    const make = featureMaker();
+    const square = make.box(SQUARE, edge - 60, 0, 100, 60);
+    // On a line of the square's corners, which lie 12 m apart.
+    const x = Math.round((edge + 30) / 12) * 12;
+    const path = make.way({ highway: "footway" }, [
+      [x, -20],
+      [x, 80],
+    ]);
+    const inside = make.box(SQUARE, 0, 0, 40, 40);
+    return { square, path, inside, all: [square, path, inside] };
+  };
+  const corners = (chunks: readonly MeshChunk[]) =>
+    chunks
+      .flatMap(({ mesh: { positions: p } }) =>
+        Array.from({ length: p.length / 3 }, (_unused, i) =>
+          [...p.slice(i * 3, i * 3 + 3)].join(),
+        ),
+      )
+      .sort();
+  /** Every surface the page draws, against one build of the whole. */
+  const drawn = ({ parts, squares }: HeldCity) =>
+    corners([...parts, ...(squares ? [squares] : [])].flatMap((p) => p.roads));
+  const whole = (world: CityWorld, features: readonly OsmFeature[]) => {
+    const { window, clip } = world.extent();
+    const { scheme, frameOrigin } = world.request();
+    return corners(
+      buildCityPart({
+        features,
+        ground: world.sources.ground(frameOrigin),
+        clip,
+        choices: {
+          window,
+          scheme,
+          inventedRoofs: true,
+          markings: true,
+          groundTint: false,
+        },
+      }).geometry.roads,
+    );
+  };
+  const neighbour = (world: CityWorld, path: OsmFeature) =>
+    world.wanted().find((cell) => fileOf(cell, [path]).features.length > 0)!;
+
+  it("lie under a path that only a later neighbour brings", () => {
+    // WHY: the square is drawn by the cell that came first. Placed from that
+    // cell's data alone it stands on the ground, and the neighbour's path,
+    // which cuts straight through the hill, is buried under it.
+    const { path, all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    expect(fileOf(own, [path]).features).toEqual([]);
+    expect(drawn(world.held())).toEqual(
+      whole(world, fileOf(own, all).features),
+    );
+    const before = world.held();
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, all));
+    world.settle();
+    expect(drawn(world.held())).toEqual(whole(world, all));
+    // Only the square was replaced, not the cell that draws it.
+    expect(world.held().parts[0]).toBe(before.parts[0]);
+  });
+
+  it("are the only ones built apart, from the roads near them alone", () => {
+    const { square, path, inside, all } = squareCity();
+    const far = featureMaker().way({ highway: "footway" }, [
+      [-300, -300],
+      [-200, -300],
+    ]);
+    const build = vi.fn(buildCityPart);
+    const world = cityWorld({ build });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, [...all, { ...far, id: 99 }]));
+    world.arrive(fileOf(neighbour(world, path), all));
+    world.settle();
+    expect([...build.mock.lastCall![0].features]).toEqual([square, path]);
+    expect(build.mock.lastCall![0].skip!(featureKey(inside))).toBe(true);
+  });
+
+  it("are built again for other data and heights, and for nothing else", () => {
+    const { path, all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    expect(world.finishUpdate(fileOf(own, all)).squares).toBeDefined();
+    expect(world.next()!.squares).toBeUndefined();
+    world.arrive(fileOf(neighbour(world, path), all));
+    expect(world.next()!.squares).toBeDefined();
+    world.startUpdate();
+    expect(world.finishUpdate().squares).toBeUndefined();
+    world.raiseGround(3);
+    world.settle();
+    expect(drawn(world.held())).toEqual(whole(world, all));
+  });
+
+  it("wait for the last owed cell while old ones are drawn", () => {
+    // WHY: after a move the parts of the cells left behind stay until the new
+    // ones stand. Their squares have to stay as long, or the old ground shows
+    // holes; and building them with every cell would cost their time again.
+    const { all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    const before = world.held().squares;
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, all));
+    while (world.next()!.owed > 0) expect(world.held().squares).toBe(before);
+    expect(world.held().squares).not.toBe(before);
+  });
+
+  it("are gone where no pedestrian area is drawn", () => {
+    const { all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    const off = { ...world.request(), markings: false };
+    const none = { ...off, drawn: undefined };
+    expect(world.builder.forUpdate(none).squares).toBeUndefined();
+    const reply = world.builder.forUpdate(off);
+    expect(reply.squares?.roads).toEqual([]);
+    const drawnKey = reply.squares!.buildKey;
+    expect(
+      world.builder.forUpdate({
+        ...off,
+        drawn: { ...off.drawn!, squares: drawnKey },
+      }).squares,
+    ).toBeUndefined();
+  });
+
+  it("are not mentioned where there are none", () => {
+    const world = cityWorld();
+    world.visit(HOME, smallCity());
+    expect(world.held().squares).toBeUndefined();
+  });
+
+  it("fail alone, are named once, and are tried again by a refresh", () => {
+    const { square, all } = squareCity();
+    const build = vi.fn((job: Parameters<typeof buildCityPart>[0]) => {
+      const features = [...job.features];
+      if (features.length === 1 && features[0] === square) {
+        throw new Error("no ring");
+      }
+      return buildCityPart({ ...job, features });
+    });
+    const world = cityWorld({ build });
+    world.startUpdate();
+    const reply = world.finishUpdate(fileOf(own, all));
+    expect(reply.part?.cell).toBe(own);
+    expect(reply.failed).toBeUndefined();
+    expect(reply.squaresFailed).toBe("building the squares failed: no ring");
+    const tries = build.mock.calls.length;
+    expect(world.next()?.squaresFailed).toBeUndefined();
+    expect(build).toHaveBeenCalledTimes(tries);
+    world.startUpdate();
+    expect(world.finishUpdate().squaresFailed).toBeDefined();
   });
 });
 

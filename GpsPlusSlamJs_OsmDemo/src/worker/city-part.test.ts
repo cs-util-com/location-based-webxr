@@ -200,6 +200,31 @@ describe("what an earlier cell draws", () => {
     expect(without(everything, everything)).toEqual(build([]).geometry);
   });
 
+  it("loses a square's surface alone when the square is built apart", () => {
+    // WHY: a square at the edge of the cell's data is placed from more data.
+    // Its marker and everything beside it stay with the cell, or they would
+    // be drawn twice or not at all.
+    const square_ = square(
+      { highway: "pedestrian", area: "yes", amenity: "marketplace" },
+      0,
+      0,
+      20,
+    );
+    const road = square({ highway: "residential" }, 100, 0, 20);
+    const all = [square_, road];
+    const part = buildCityPart({
+      features: all,
+      ground: { frame, groundHeightM: () => GROUND_M },
+      clip: boxOf(500),
+      choices,
+      skipSquares: (feature) => feature === key(square_),
+    }).geometry;
+    const whole = build(all).geometry;
+    expect(part.roads).toEqual(build([road]).geometry.roads);
+    expect(part.poi).toEqual(whole.poi);
+    expect(part.roadCount).toBe(whole.roadCount);
+  });
+
   it("still carries the markers that stand on it", () => {
     // WHY: the house of the cell next door is on screen too. A marker that
     // does not know it stands inside the walls.

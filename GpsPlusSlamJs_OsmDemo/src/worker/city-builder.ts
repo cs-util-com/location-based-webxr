@@ -34,7 +34,8 @@ import {
   userFirst,
 } from "./cell-order.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
-import { buildCityPart } from "./city-part.js";
+import { buildCityPart, type CityPartJob } from "./city-part.js";
+import { openSquares, roadsOver } from "./open-squares.js";
 import type {
   CityPlacement,
   CityBuildFailure,
@@ -91,7 +92,15 @@ export interface CityBuilder {
   forNextCell(request: CityRequest): CityUpdate | undefined;
 }
 
-type Features = ReadonlyMap<string, OsmFeature>;
+interface Features {
+  readonly version: string;
+  readonly byKey: ReadonlyMap<string, OsmFeature>;
+  /** The squares that the cell's own data cannot place (`open-squares.ts`). */
+  readonly open: ReadonlyMap<string, OsmFeature>;
+}
+
+/** The key of the border squares where there are none to draw. */
+const NO_SQUARES = "none";
 
 /** One look at the city: its cells in order, and each one's build key. */
 interface Plan {
@@ -103,6 +112,8 @@ interface Plan {
   readonly keys: ReadonlyMap<string, string>;
   /** What a cell is built from, whatever the cells before it draw. */
   ownKey(cell: string): string;
+  /** The key of everything that is built from all cells of `order`. */
+  readonly wholeKey: string;
 }
 
 const messageOf = (error: unknown): string =>
@@ -145,7 +156,9 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   /** The paint that last failed, so it is not tried on every reply. */
   let failedPaint: string | undefined;
   /** The planned cells' features by key: both the build and `skip` read them. */
-  const features = new Map<string, { version: string; byKey: Features }>();
+  const features = new Map<string, Features>();
+  /** The border squares that last failed, for the same reason. */
+  let failedSquares: string | undefined;
 
   /** Which download a cell's data is: another one may hold other features. */
   const versionOf = (cell: string): string => {
@@ -156,13 +169,15 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const featuresOf = (cell: string): Features => {
     const version = versionOf(cell);
     const known = features.get(cell);
-    if (known?.version === version) return known.byKey;
+    if (known?.version === version) return known;
     const result = sources.resultOf(cell);
-    const byKey: Features = mergeTiles(
-      result === undefined ? [] : [result],
-    ).features;
-    features.set(cell, { version, byKey });
-    return byKey;
+    const byKey = mergeTiles(result === undefined ? [] : [result]).features;
+    const open = new Map(
+      openSquares(cell, byKey.values()).map((one) => [featureKey(one), one]),
+    );
+    const read = { version, byKey, open };
+    features.set(cell, read);
+    return read;
   };
 
   const plan = (request: CityRequest): Plan => {
@@ -200,6 +215,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       window,
       clip,
       ownKey,
+      wholeKey: JSON.stringify([versions, ...inputs]),
       keys: new Map(
         order.map((cell, i) => [
           cell,
@@ -214,22 +230,24 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       (cell) => planned.request.drawn?.parts[cell] !== planned.keys.get(cell),
     );
 
-  const buildCell = (planned: Plan, cell: string): CityPart => {
+  /** Builds a part from `features`, without what the two predicates name. */
+  const buildPart = (
+    planned: Plan,
+    cell: string,
+    buildKey: string,
+    job: Pick<CityPartJob, "features" | "skip" | "skipSquares">,
+  ): CityPart => {
     const { request, window, clip } = planned;
-    const earlier = planned.order
-      .slice(0, planned.order.indexOf(cell))
-      .map(featuresOf);
     const { geometry } = build({
-      features: featuresOf(cell).values(),
+      ...job,
       ground: sources.ground(request.frameOrigin),
       clip,
       // THE PAINT IS ONE PICTURE over all cells, so no part brings its own.
       choices: { ...choicesOf(request, window), groundTint: false },
-      skip: (key) => earlier.some((of) => of.has(key)),
     });
     return {
       cell,
-      buildKey: planned.keys.get(cell)!,
+      buildKey,
       ...sources.placement(request.frameOrigin),
       colourScheme: request.scheme,
       inventedRoofs: request.inventedRoofs,
@@ -237,6 +255,74 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       ...geometry,
     };
   };
+
+  const buildCell = (planned: Plan, cell: string): CityPart => {
+    const earlier = planned.order
+      .slice(0, planned.order.indexOf(cell))
+      .map(featuresOf);
+    const { byKey, open } = featuresOf(cell);
+    return buildPart(planned, cell, planned.keys.get(cell)!, {
+      features: byKey.values(),
+      skip: (key) => earlier.some((of) => of.byKey.has(key)),
+      skipSquares: (key) => open.has(key),
+    });
+  };
+
+  /** The squares no cell can place alone, each as the cell that draws it has it. */
+  const borderSquares = (planned: Plan) => {
+    const squares = new Map<string, OsmFeature>();
+    if (!planned.request.markings) return squares;
+    const cells = planned.order.map(featuresOf);
+    cells.forEach(({ open }, i) => {
+      for (const [key, square] of open) {
+        if (!cells.slice(0, i).some((earlier) => earlier.byKey.has(key))) {
+          squares.set(key, square);
+        }
+      }
+    });
+    return squares;
+  };
+
+  /**
+   * The border squares when the page has others, or what went wrong. NOT WHILE
+   * CELLS ARE OWED, unless the page has none: they would be built again with
+   * every cell, and a move would take the old ones away under the old parts.
+   */
+  const squaresOf = (
+    planned: Plan,
+    owed: number,
+  ): Pick<CityUpdate, "squares" | "squaresFailed"> => {
+    const drawn = planned.request.drawn?.squares;
+    if (owed > 0 && drawn !== undefined) return {};
+    const squares = borderSquares(planned);
+    const key = squares.size === 0 ? NO_SQUARES : planned.wholeKey;
+    if ((drawn ?? NO_SQUARES) === key || failedSquares === key) return {};
+    const roads = roadsOver(
+      [...squares.values()],
+      firstOfEach(planned.order.map((cell) => featuresOf(cell).byKey.values())),
+    );
+    try {
+      const part = buildPart(planned, "squares", key, {
+        features: [...squares.values(), ...roads],
+        skip: (feature) => !squares.has(feature),
+      });
+      failedSquares = undefined;
+      return { squares: part };
+    } catch (error) {
+      failedSquares = key;
+      return {
+        squaresFailed: `building the squares failed: ${messageOf(error)}`,
+      };
+    }
+  };
+
+  /** What a reply says of the whole city once `owed` cells are left. */
+  const wholeCity = (planned: Plan, owed: number) => ({
+    cells: planned.order,
+    owed,
+    ...groundOf(planned),
+    ...squaresOf(planned, owed),
+  });
 
   /** The land-use paint when the page has another one, or what went wrong. */
   const groundOf = (
@@ -283,19 +369,16 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
   const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
     const { request } = planned;
     if (cell === undefined) {
-      return {
-        cells: planned.order,
-        owed: owedCells(planned).length,
-        ...groundOf(planned),
-      };
+      return wholeCity(planned, owedCells(planned).length);
     }
     try {
       const part = buildCell(planned, cell);
       return {
         part,
-        cells: planned.order,
-        owed: owedCells(planned).filter((owed) => owed !== cell).length,
-        ...groundOf(planned),
+        ...wholeCity(
+          planned,
+          owedCells(planned).filter((owed) => owed !== cell).length,
+        ),
       };
     } catch (error) {
       const { scheme, inventedRoofs, markings } = request;
@@ -313,9 +396,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       const without = plan(request);
       return {
         failed: failure,
-        cells: without.order,
-        owed: owedCells(without).length,
-        ...groundOf(without),
+        ...wholeCity(without, owedCells(without).length),
       };
     }
   };
@@ -324,6 +405,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     forUpdate(request) {
       failed.clear();
       failedPaint = undefined;
+      failedSquares = undefined;
       const planned = plan(request);
       const own = cellUnder(request.position);
       return answer(

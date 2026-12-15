@@ -16,7 +16,7 @@ something else in between and a tap waits for at most one build.
     the nearest. `undefined` while a full pass runs.
   - Both answer with a `CityUpdate` (`protocol.ts`): at most one part or one
     failure, the planned cells in order, how many are still owed, and the
-    ground paint when the page has another one.
+    ground paint and the border squares when the page has others.
 - `CityRequest`: where the user is, the frame's origin, the choices, and the
   keys of what the page draws.
 - `CitySources`: where the builder reads the world from (the held cells and
@@ -54,6 +54,20 @@ something else in between and a tap waits for at most one build.
   the window, the frame or the scheme change, not for other heights. A paint
   that failed is named once and tried again by a refresh. Where the page draws
   no ground its key is `"none"`.
+- **A pedestrian square that reaches over the edge of its cell's box is built
+  apart** ([`open-squares.ts`](open-squares.ts.md)). It has to lie under the
+  roads that cross it, and a road beyond the box may be in a neighbour's data
+  only: built from its own cell alone it can bury that road. All such squares
+  are one more part, `CityUpdate.squares`, built from the roads of every planned
+  cell. The cell that comes first still decides that a square is drawn, and as
+  which version, and it keeps everything of it but the surface.
+  - They are built when the page has none, and else with the last owed cell. So
+    while cells are owed after a move or an arrival, a path that is new over a
+    square can be buried, and a square that another cell takes over can be
+    missing or be drawn twice in the same place.
+  - Their key holds every planned cell's version, so any arrival builds them
+    again. Without any, or with the markings off, the key is `"none"`.
+  - A failure is named once and tried again by a refresh, like the paint's.
 - The planned cells' features are kept by key until the cell leaves the plan or
   its file changes.
 
@@ -71,7 +85,9 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
   neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
   when a cell is built again and when not; the window; cells and paint that
   fail; what a cell leaves to an earlier one, also with files of different age
-  and with a building whose parts are spread over two files.
+  and with a building whose parts are spread over two files; the squares over
+  an edge: their height against one build of everything, what they are built
+  from, when, and what happens when they fail.
 - `city-builder.property.test.ts`: after any sequence of arrivals, refusals,
   walks, jumps, newer files, heights and schemes, the page holds what its cells
   give when they are built directly in one go; and where the files agree, each

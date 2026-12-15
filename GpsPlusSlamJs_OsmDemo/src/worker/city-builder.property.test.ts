@@ -13,6 +13,7 @@ import {
   keysOf,
   type CityWorld,
 } from "./city-world-fixture.js";
+import { openSquares } from "./open-squares.js";
 
 /**
  * The city in the end does not depend on how it came about.
@@ -37,7 +38,8 @@ type Kind =
   | "road"
   | "park"
   | "cafe"
-  | "restaurant";
+  | "restaurant"
+  | "square";
 const KINDS: Kind[] = [
   "house",
   "parted",
@@ -47,6 +49,7 @@ const KINDS: Kind[] = [
   "park",
   "cafe",
   "restaurant",
+  "square",
 ];
 
 /** Things on a grid of 250 m, so that none touches another. */
@@ -103,6 +106,16 @@ const cityArb = fc
         case "restaurant":
           return [
             make.box({ building: "yes", amenity: "restaurant" }, x, y, 30, 20),
+          ];
+        // Long enough to lie across a cell's edge, under a path that may not.
+        // The path runs along a line of the square's corners (every 12 m).
+        case "square":
+          return [
+            make.box({ highway: "pedestrian", area: "yes" }, x, y, 200, 60),
+            make.way({ highway: "footway" }, [
+              [Math.round((x + 190) / 12) * 12, y - 20],
+              [Math.round((x + 190) / 12) * 12, y + 80],
+            ]),
           ];
       }
     });
@@ -232,6 +245,9 @@ function builtDirectly(world: CityWorld) {
   const files = world.held().cells.map((cell) => world.sources.resultOf(cell)!);
   const keys = files.map(keysOf);
   const { window, clip } = world.extent();
+  const open = files.map(
+    (file) => new Set(openSquares(file.tile, file.features).map(featureKey)),
+  );
   return files.map(
     ({ features }, i) =>
       buildCityPart({
@@ -246,6 +262,7 @@ function builtDirectly(world: CityWorld) {
           groundTint: false,
         },
         skip: (key) => keys.slice(0, i).some((earlier) => earlier.has(key)),
+        skipSquares: (key) => open[i]!.has(key),
       }).geometry,
   );
 }
@@ -278,7 +295,7 @@ describe("the city after any sequence of events", () => {
     fc.assert(
       fc.property(cityArb, eventsArb, (city, events) => {
         const world = play(city, events, false);
-        const { parts, ground } = world.held();
+        const { parts, squares, ground } = world.held();
         const { scheme, frameOrigin } = world.request();
         const { window, clip } = world.extent();
         const merged = new Map(
@@ -324,7 +341,8 @@ describe("the city after any sequence of events", () => {
             })
             .sort();
         for (const layer of ["roads", "plates"] as const) {
-          expect(corners(parts.flatMap((p) => p[layer]))).toEqual(
+          const drawnBy = [...parts, ...(squares ? [squares] : [])];
+          expect(corners(drawnBy.flatMap((p) => p[layer]))).toEqual(
             corners(full[layer]),
           );
         }

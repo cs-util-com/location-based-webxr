@@ -198,6 +198,8 @@ export interface DrawnCityKeys {
   readonly parts: Readonly<Record<string, string>>;
   /** The key of the drawn ground paint; absent when there is none. */
   readonly ground?: string;
+  /** The `buildKey` of the drawn border squares; absent when there are none. */
+  readonly squares?: string;
 }
 
 /** The land-use paint of the ground. */
@@ -231,6 +233,14 @@ export interface CityUpdate {
   readonly ground?: PaintedGround;
   /** Why the ground could not be painted; the page keeps the paint it has. */
   readonly paintFailed?: string;
+  /**
+   * The pedestrian squares that reach over a cell's edge (`open-squares.ts`),
+   * one part for all of them whose `cell` names no cell. Only when they are
+   * not the ones the page draws, and then they replace those.
+   */
+  readonly squares?: CityPart;
+  /** Why they could not be built; the page keeps the ones it has. */
+  readonly squaresFailed?: string;
 }
 
 /** The answer to one `cityPart` request. */

@@ -48,6 +48,11 @@ export interface CityPartJob {
    * look and which markers stand on it. Absent means everything is drawn.
    */
   readonly skip?: Skip;
+  /**
+   * Names the pedestrian squares that are built apart (`open-squares.ts`):
+   * their surface is left out here, and nothing else of them.
+   */
+  readonly skipSquares?: Skip;
 }
 
 type Skip = NonNullable<CityOptions["skip"]>;
@@ -65,10 +70,12 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   // library's `buildCity`, so the globe draws the same one. Barriers are
   // drawn because `nav/obstacles.ts` blocks agents with them: dodging
   // geometry the viewer cannot see would look like a fault.
-  const { skip } = job;
+  const { skip, skipSquares } = job;
+  const notDrawn: Skip = (key) =>
+    skip?.(key) === true || skipSquares?.(key) === true;
   const city = buildCity(all, job.ground, {
     ...demoCityOptions(job.choices),
-    ...(skip === undefined ? {} : { skip }),
+    skip: notDrawn,
   });
   const { volumes } = city;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size

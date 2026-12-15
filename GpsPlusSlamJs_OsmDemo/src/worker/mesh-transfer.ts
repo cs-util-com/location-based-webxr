@@ -25,7 +25,7 @@ function cityOf(kind: WorkerCallKind, value: unknown): CityUpdate | undefined {
  * WHY PER KIND AND NOT A BLANKET SWEEP. Transferring **detaches** a buffer on this
  * side, so it may only be done for data the worker does not keep:
  *
- * - **update, cityPart**: the part's geometry comes from `chunkMeshes`, freshly allocated per call and
+ * - **update, cityPart**: the geometry of the part and of the border squares comes from `chunkMeshes`, freshly allocated per call and
  *   never retained here, so handing it over is free. This is the payload that
  *   matters: the building geometry is the largest thing that crosses.
  * - **terrain**: the field's `heights` MUST NOT be transferred. That same object
@@ -56,13 +56,14 @@ export function transferablesOf(
   // A REPLY WITHOUT A PART MOVES NOTHING. The slabs and the outlines are not in
   // this list: they are small, and the win of such a reply is the build it
   // skipped, not a transfer saved.
-  const part = cityOf(kind, value)?.part;
-  if (part === undefined) return [];
+  const city = cityOf(kind, value);
+  const parts = [city?.part, city?.squares].filter((p) => p !== undefined);
   // PER CHUNK. The layers are lists now, so the transfer list is a
   // flatMap rather than six fields - and it must stay complete: a buffer left
   // out is silently COPIED instead of moved, which is invisible except as the
   // thing this list exists to avoid.
-  return [...part.buildings, ...part.plates, ...part.roads]
+  return parts
+    .flatMap((part) => [...part.buildings, ...part.plates, ...part.roads])
     .flatMap((chunk) => [
       chunk.mesh.positions.buffer,
       chunk.mesh.normals.buffer,

@@ -1,5 +1,6 @@
 /**
- * What the page holds of the city: one part per map cell, the region slabs,
+ * What the page holds of the city: one part per map cell, one with the squares
+ * over the cells' edges, the region slabs,
  * the below-surface outlines and the ground paint, and how a worker reply
  * changes them. Pure data in, pure data out; `city-parts.ts` draws it.
  *
@@ -31,6 +32,8 @@ export interface HeldCity {
   readonly slabs?: RegionSlabs;
   readonly underground: readonly Float32Array[];
   readonly ground?: PaintedGround;
+  /** The squares over the cells' edges: one more part, of no cell. */
+  readonly squares?: CityPart;
   readonly trouble: CityTrouble;
 }
 
@@ -40,11 +43,18 @@ interface CityTrouble {
   readonly cells: readonly string[];
   /** The ground could not be painted. */
   readonly paint: boolean;
+  /** The squares over the cells' edges could not be built. */
+  readonly squares: boolean;
   /** The last question for a cell got no answer. */
   readonly unanswered: boolean;
 }
 
-const NO_TROUBLE: CityTrouble = { cells: [], paint: false, unanswered: false };
+const NO_TROUBLE: CityTrouble = {
+  cells: [],
+  paint: false,
+  squares: false,
+  unanswered: false,
+};
 
 /** Nothing held: the state at boot and after a jump to another place. */
 export const EMPTY_CITY: HeldCity = {
@@ -102,6 +112,7 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
     cells: update.cells,
     owed: update.owed,
     ...(update.ground === undefined ? {} : { ground: update.ground }),
+    ...(update.squares === undefined ? {} : { squares: update.squares }),
     trouble: troubleAfter(held.trouble, update),
   };
 }
@@ -114,6 +125,9 @@ function troubleAfter(before: CityTrouble, update: CityUpdate): CityTrouble {
     paint:
       update.paintFailed !== undefined ||
       (before.paint && update.ground === undefined),
+    squares:
+      update.squaresFailed !== undefined ||
+      (before.squares && update.squares === undefined),
     unanswered: false,
   };
 }
@@ -135,6 +149,7 @@ export function cityTroubleNote({ trouble }: HeldCity): string {
       ? ""
       : `⚠ map cells not built: ${trouble.cells.join(", ")}`,
     trouble.paint ? "⚠ ground paint missing" : "",
+    trouble.squares ? "⚠ some squares may be missing" : "",
     trouble.unanswered ? "⚠ the city may be incomplete" : "",
   ]
     .filter((note) => note !== "")
@@ -146,7 +161,10 @@ export function sameDrawing(a: HeldCity, b: HeldCity): boolean {
   const equal = <T>(one: readonly T[], other: readonly T[]): boolean =>
     one.length === other.length && one.every((item, i) => item === other[i]);
   return (
-    equal(a.parts, b.parts) && equal(a.cells, b.cells) && a.ground === b.ground
+    equal(a.parts, b.parts) &&
+    equal(a.cells, b.cells) &&
+    a.ground === b.ground &&
+    a.squares === b.squares
   );
 }
 
@@ -157,6 +175,7 @@ export function drawnKeys(held: HeldCity): DrawnCityKeys {
       held.parts.map((part) => [part.cell, part.buildKey]),
     ),
     ...(held.ground === undefined ? {} : { ground: held.ground.key }),
+    ...(held.squares === undefined ? {} : { squares: held.squares.buildKey }),
   };
 }
 
@@ -201,12 +220,16 @@ export function inFrame(held: HeldCity, frameOrigin: LatLng): HeldCity {
 /** The held city, placed for the frame and reference height of now. */
 export function placedCity(held: HeldCity, now: CityPlacement): PlacedCity {
   const named = new Set(held.cells);
+  const place = (part: CityPart, isHeld: boolean): PlacedPart => ({
+    part,
+    shift: partShift(part, now),
+    held: isHeld,
+  });
   return {
-    parts: held.parts.map((part) => ({
-      part,
-      shift: partShift(part, now),
-      held: named.has(part.cell),
-    })),
+    parts: [
+      ...held.parts.map((part) => place(part, named.has(part.cell))),
+      ...(held.squares === undefined ? [] : [place(held.squares, true)]),
+    ],
     ...(held.slabs === undefined
       ? {}
       : { slabs: { of: held.slabs, shift: partShift(held.slabs, now) } }),

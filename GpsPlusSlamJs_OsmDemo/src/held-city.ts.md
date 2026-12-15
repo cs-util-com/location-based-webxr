@@ -3,20 +3,20 @@
 ## Purpose
 
 What the page holds of the city, and how a worker reply changes it: one part
-per map cell, the region slabs, the below-surface outlines and the ground
-paint. Plain data in and out; `city-parts.ts` draws it.
+per map cell, one for the pedestrian squares over the cells' edges, the region
+slabs, the below-surface outlines and the ground paint. Plain data in and out; `city-parts.ts` draws it.
 
 ## Public API
 
 - `HeldCity` - `parts`, `cells` and `owed` of the last reply, `slabs`,
-  `underground`, `ground`, and `trouble` (the cells that could not be built,
-  the paint, a question without an answer). Immutable.
+  `underground`, `ground`, `squares`, and `trouble` (the cells that could not be built,
+  the paint, the squares, a question without an answer). Immutable.
 - `EMPTY_CITY` - nothing held: boot, and a jump to another place.
 - `applyCityUpdate(held, update)` - the city after a reply about its parts.
 - `drawnKeys(held)` - the keys a request carries, so the worker sees what the
   page draws.
 - `partShift(built, now)` - metres to add to something built at `built`.
-- `placedCity(held, now)` - every part and the slabs with their shifts, and
+- `placedCity(held, now)` - every part, the squares as one more, and the slabs with their shifts, and
   whether the part's cell is still one of the city's.
 - `inFrame(held, frameOrigin)` - the city with its ground paint moved into that
   frame; the same object when nothing moved.
@@ -33,6 +33,8 @@ paint. Plain data in and out; `city-parts.ts` draws it.
 - **An old part stays until it is replaced.** The same cell's new part
   replaces it. The part of a cell that left goes once nothing is owed, because
   the hole it would leave is filled by then.
+- The squares belong to no cell, so no reply drops them: they stay until others
+  come, also empty ones.
 - A failed build removes nothing by itself. Its note stays until the cell's part
   comes or a refresh starts anew.
 - The paint carries its place inside its data, so `inFrame` rewrites it where a

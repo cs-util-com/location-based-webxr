@@ -83,7 +83,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     reach of it (`priorRadiusM`, plus the buildings' size); an outline drawn
     in addition when the parts that fill it lie beyond; a barrier drawn
     without the gap of a gate beyond; a crossing or square at another height
-    when the road beyond is not known; the wall tone of a podium whose tower
+    when the road beyond is not known (a square built apart, from the roads
+    of all downloads and with `skip` true for the rest, is right); the wall tone of a podium whose tower
     lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
 - `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels?, builtUpGround? })

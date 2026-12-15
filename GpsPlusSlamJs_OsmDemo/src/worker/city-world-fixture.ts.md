@@ -27,8 +27,9 @@ the app's bundle.
   those the app meets.
 - The held cells come from the real `createRingCells`; `ring: false` is the
   app's `ring=off`.
-- Heights are flat at a level `raiseGround` changes, which also moves the grid's
-  stamp.
+- The ground is hilly, so a road between two points leaves it and what lies on
+  or under that road shows where its height came from. `raiseGround` lifts all of
+  it, which also moves the grid's stamp.
 
 ## Examples
 

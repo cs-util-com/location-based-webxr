@@ -22,7 +22,7 @@ union, and two runtime guards. No behaviour.
 - `DrawnCityKeys` - the builds the page draws, sent with every request.
 - `CityUpdate` - what a reply changes: at most one `part` or one `failed`
   build, the `cells` of the city in order, how many are still `owed`, and the
-  `ground` paint when its key changed.
+  `ground` paint and the border `squares` when their key changed.
 - `RegionSlabs` - a pass's slabs with their placement; every pass sends them
   and the below-surface outlines, which belong to no part.
 - `UpdateResult`, `TerrainResult` - the two compound replies.
@@ -139,6 +139,15 @@ held cells, sent only when its key is not the one the page draws; without a
 be painted. Cloneable (a typed array, numbers, the palette as an array of plain
 objects); COPIED rather than
 transferred (about 2 MB at most), see `demo-worker.ts`.
+
+## The border squares
+
+`CityUpdate.squares?: CityPart` - the pedestrian squares that reach over the edge
+of a cell's box, all in one part whose `cell` names no cell, because they are
+built from every held cell ([`city-builder.ts`](city-builder.ts.md)). Sent only
+when its `buildKey` is not the `DrawnCityKeys.squares` of the request; one
+without roads replaces squares that are gone. `CityUpdate.squaresFailed?` says
+why they could not be built.
 
 ## `cityPart`
 

@@ -8,12 +8,15 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 
 ## Public API
 
-- `buildCityPart({ features, ground, clip, choices, skip? }) -> { geometry, groundTint? }`
+- `buildCityPart({ features, ground, clip, choices, skip?, skipSquares? }) -> { geometry, groundTint? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
   - `skip(key)`: true for a feature another part draws. It is left out of the
     geometry and still read as a neighbour and as a marker's host.
+  - `skipSquares(key)`: true for a pedestrian square whose surface is built
+    apart ([`open-squares.ts`](open-squares.ts.md)). Only its surface is left
+    out.
 
 ## Invariants & assumptions
 
@@ -42,5 +45,6 @@ const { geometry, groundTint } = buildCityPart({
 ## Tests
 
 `worker/city-part.test.ts`: the clip, the markers and their hosts, no double
-marker, the counters, and what `skip` leaves out and what it does not. `worker/plate-clip-call-site.test.ts` pins that the
+marker, the counters, and what `skip` and
+`skipSquares` leave out and what they do not. `worker/plate-clip-call-site.test.ts` pins that the
 worker passes the clip.

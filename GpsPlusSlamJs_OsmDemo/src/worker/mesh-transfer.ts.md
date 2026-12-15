@@ -9,12 +9,12 @@ of being copied. Its own module so the list is testable without a worker.
 
 `transferablesOf(kind, value) -> Transferable[]`
 
-- `update` and `cityPart` with a city part: every chunk's positions, normals,
+- `update` and `cityPart` with a city part or border squares: every chunk's positions, normals,
   indices, the shell attributes and, for a time-of-day build, every
   `lookColours` buffer.
 - `forestTile` with an `ok` reply: the tile's `words` buffer, the reply's own
   copy (the provider's cache keeps its buffer).
-- Anything else (terrain, init, explain, a reply without a part, a forest
+- Anything else (terrain, init, explain, a reply without either, a forest
   reply without a tile): `[]`.
 
 ## Invariants & assumptions

@@ -137,7 +137,12 @@ export function cityWorld({
   const indexed = (cell: string) => index.has(cell);
   const ground: CitySources["ground"] = (origin) => ({
     ...cityGround(enuFrameAt(origin), undefined),
-    groundHeightM: () => heightM,
+    // Hills, so that a road between two points leaves the ground and what
+    // lies on it or under it shows where its height came from.
+    groundHeightM(at) {
+      const { x, y } = FRAME.toEnu(at);
+      return heightM + 8 * Math.sin(x / 40) + 5 * Math.cos(y / 30);
+    },
   });
   const sources: CitySources = {
     updating: () => updating,

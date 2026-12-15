@@ -95,6 +95,56 @@ describe("applyCityUpdate", () => {
   });
 });
 
+describe("the squares over the cells' edges", () => {
+  const squares = (buildKey: string) => ({
+    ...part("squares", buildKey),
+    roadCount: 0,
+  });
+  const drawn = applyCityUpdate(cityOf("a"), {
+    cells: ["a"],
+    owed: 0,
+    squares: squares("s"),
+  });
+
+  // WHY: they belong to no cell. Taken for a part of one that left, they
+  // would go with the next reply; drawn without a key, they would be built
+  // and sent with every reply.
+  it("stay until others come, named to the worker and drawn with the city", () => {
+    const later = applyCityUpdate(drawn, { cells: ["a"], owed: 0 });
+    expect(later.squares).toBe(drawn.squares);
+    expect(names(later)).toEqual(["a1"]);
+    expect(drawnKeys(later)).toEqual({ parts: { a: "1" }, squares: "s" });
+    const placed = placedCity(later, {
+      frameOrigin: enuFrameAt(FIXTURE_ORIGIN).toLatLng({ x: 10, y: 0 }),
+    });
+    expect(placed.parts.map((p) => [p.part, p.held])).toEqual([
+      [later.parts[0], true],
+      [drawn.squares, true],
+    ]);
+    expect(placed.parts[1]!.shift).toEqual(placed.parts[0]!.shift);
+    expect(sameDrawing(drawn, later)).toBe(true);
+    const other = applyCityUpdate(later, {
+      cells: ["a"],
+      owed: 0,
+      squares: squares("t"),
+    });
+    expect(sameDrawing(later, other)).toBe(false);
+  });
+
+  it("are named as missing until they come", () => {
+    const failed = applyCityUpdate(drawn, {
+      cells: ["a"],
+      owed: 0,
+      squaresFailed: "no ring",
+    });
+    expect(failed.squares).toBe(drawn.squares);
+    const later = applyCityUpdate(failed, { cells: ["a"], owed: 0 });
+    expect(cityTroubleNote(later)).toBe("⚠ some squares may be missing");
+    const come = { cells: ["a"], owed: 0, squares: squares("t") };
+    expect(cityTroubleNote(applyCityUpdate(later, come))).toBe("");
+  });
+});
+
 describe("drawnKeys", () => {
   // WHY: the worker builds what these keys lack. A cell that left but is
   // still drawn must be named: coming back to it must not build it again.

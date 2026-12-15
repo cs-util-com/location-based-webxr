@@ -232,6 +232,10 @@ describe("a single city part across the worker boundary", () => {
     expect(moved).toHaveLength(3);
     expect(moved).toEqual(transferablesOf("update", { city }));
     expect(transferablesOf("cityPart", { kind: "busy" })).toEqual([]);
+    // The squares over the cells' edges come with a part or without one.
+    const squares = { buildings: [], plates: [], roads: [chunk] };
+    const alone = { kind: "built", city: { squares } };
+    expect(transferablesOf("cityPart", alone)).toEqual(moved);
   });
 });
 
