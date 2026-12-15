@@ -512,7 +512,7 @@ describe("the colour scheme in the link", () => {
   it("writes only its own key, and removes it for the default", () => {
     // Why this test matters: four writers share one query through
     // replaceState, so each must preserve the others' keys; and the default
-    // is the absence, so a link never pins "today".
+    // is the absence (which scheme that is, `look-choice.ts` decides).
     expect(schemeQuery("?lat=1&lng=2&light=v1", "night")).toBe(
       "?lat=1&lng=2&light=v1&scheme=night",
     );

@@ -3172,8 +3172,8 @@ test.describe("the ambient occlusion", () => {
   // WHY THIS TEST MATTERS: the dropdown is the tool for rating the schemes
   // on the phone. It must repaint the city, say "Applying" until the mesh
   // built in the chosen colours is drawn (the echo, not the click), write
-  // the choice into the link, and give back today's picture exactly when
-  // the default is chosen again.
+  // the choice into the link, and give back the first picture exactly when
+  // its scheme is chosen again.
   test("at the June noon a scheme switch repaints the city, says Applying until the echo, and writes the link", async ({
     page,
   }) => {
@@ -3208,9 +3208,10 @@ test.describe("the ambient occlusion", () => {
     );
     await expect(page).toHaveURL(/[?&]scheme=night(&|$)/);
 
-    // Back to the default: no link key, and today's picture.
+    // Back to Today: named in the link, since it is not the app's default,
+    // and the first picture again.
     await setting(page, "#colour-scheme", (c) => c.selectOption("today"));
-    await expect(page).not.toHaveURL(/[?&]scheme=/);
+    await expect(page).toHaveURL(/[?&]scheme=today(&|$)/);
     await expect
       .poll(async () => (await diffFromStash(page, 24)).differing, REPAINT)
       .toBe(0);

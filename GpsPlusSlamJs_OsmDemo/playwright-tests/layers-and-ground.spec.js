@@ -666,6 +666,48 @@ test.describe("the layer toggles", () => {
     await expect(page.locator("#colour-scheme")).toHaveValue("painted");
   });
 
+  test("a link keeps the look it names, and the address states every scheme but the default", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The address bar is what people share. A link
+    // that names a ground or a scheme must keep its picture whatever the app
+    // opens in, and the address must say so when the colours are not the
+    // default. A light link made while another scheme was the default names
+    // none: its stated values hold, the rest is the default scheme's light.
+    // The link's reading and writing happen in `main.ts`, so a page shows it.
+    await stubNetwork(page);
+    const ground = page.locator("#ground-mode");
+    const scheme = page.locator("#colour-scheme");
+    /** @param {string} key */
+    const param = (key) => new URL(page.url()).searchParams.get(key);
+    /** @param {string} query */
+    const boot = async (query) => {
+      await page.goto(`${AT_FIXTURE}${query}&${APP_LOOK_TOKEN}`);
+      await waitForRefresh(page);
+    };
+
+    await boot("");
+    expect(param("scheme")).toBeNull();
+    await setting(page, "#colour-scheme", (c) => c.selectOption("today"));
+    await expect.poll(() => param("scheme")).toBe("today");
+
+    await boot("&scheme=today&ground=cpu-slope");
+    await expect(scheme).toHaveValue("today");
+    await expect(ground).toHaveValue("cpu-slope");
+    expect([param("scheme"), param("ground")]).toEqual(["today", "cpu-slope"]);
+
+    await boot("&scheme=painted");
+    await expect(scheme).toHaveValue("painted");
+    expect(param("scheme")).toBeNull();
+
+    await boot("&light=v1:ev=-2");
+    await expect(scheme).toHaveValue("painted");
+    await expect(page.locator("#light-exposureEv")).toHaveValue("-2");
+    // The painted veil: the Today colours have none (0).
+    await expect(page.locator("#light-hazeVeilLightness")).not.toHaveValue("0");
+    expect(param("light")).toBe("v1:ev=-2");
+  });
+
   test("the suite's boot pins: added once, all four for the early return, and look=app for the default look @pr", () => {
     // WHY THIS TEST MATTERS. Every spec boots through these pins, so the
     // look each spec's bounds were measured with (slope ground, today's

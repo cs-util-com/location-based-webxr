@@ -129,8 +129,9 @@ function addLookPins(params) {
  * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
  * the pins survive every write): the sun date, the forests default and the
  * ground mode always (the app never writes `ground`), and `scheme=today`
- * only when the fixture added it, never under `look=app` (the app removes
- * the default scheme's name itself, so this matters only before it does).
+ * only when the fixture added it, never under `look=app`: the app writes
+ * that name itself when the Today colours are chosen, and an assertion must
+ * see it then.
  *
  * @param {string} url
  * @returns {string}

@@ -7,7 +7,13 @@ import {
   DEFAULT_COLOUR_SCHEME,
 } from "./colour-schemes.js";
 import {
+  lightDefaultsFor,
+  parseLightLink,
+  serializeLightSettings,
+} from "./light-settings.js";
+import {
   isLookChoice,
+  LOOK_CHOICES,
   lookBuildOf,
   lookLinkValue,
   parseLookWeights,
@@ -22,6 +28,7 @@ import {
   colourSchemeChanged,
   selectColourScheme,
 } from "./osm-store.js";
+import { schemeQuery } from "./url-state.js";
 
 describe("the look choice", () => {
   // WHY: the blend is one more value of the same choice; a link must be
@@ -66,6 +73,48 @@ describe("the look choice", () => {
     expect(lookBuildOf("dusk")).toEqual({
       colours: colourSchemeOf("dusk").city,
     });
+  });
+});
+
+describe("a link and back", () => {
+  const schemeIn = (search: string) =>
+    new URLSearchParams(search).get("scheme");
+
+  // WHY: the page rewrites its own address, and people share that address.
+  // Each choice must open as itself; the default stays out of the link, so
+  // the Today colours are stated and the painted ones are not.
+  it("opens every choice as itself, stating all but the default", () => {
+    const warn = vi.fn();
+    for (const choice of LOOK_CHOICES) {
+      const link = schemeQuery(
+        "?lat=1&ground=cpu-slope",
+        lookLinkValue(choice),
+      );
+      expect(resolveLookChoice(schemeIn(link), warn)).toBe(choice);
+      expect(new URLSearchParams(link).get("ground")).toBe("cpu-slope");
+    }
+    expect(warn).not.toHaveBeenCalled();
+    expect(schemeQuery("", lookLinkValue("today"))).toBe("?scheme=today");
+    // A link that names the default opens it, and the address drops the name.
+    expect(resolveLookChoice("painted", warn)).toBe("painted");
+    expect(schemeQuery("?scheme=painted", lookLinkValue("painted"))).toBe("");
+  });
+
+  // WHY: a light link made before the painted colours were the default names
+  // no scheme. What it states holds; the rest is the default scheme's light,
+  // so it is not the picture it was made from. The page's own rewrite of the
+  // link must not change it a second time.
+  it("reads a light link without a scheme against the default's light, once and for all", () => {
+    const old = "?light=v1:ev=-2,vis=15";
+    const light = lightDefaultsFor(resolveLookChoice(schemeIn(old)));
+    const opened = parseLightLink(old, light).settings;
+    expect(opened).toEqual({
+      ...lightDefaultsFor("painted"),
+      exposureEv: -2,
+      hazeVisibilityKm: 15,
+    });
+    const rewritten = `?light=${serializeLightSettings(opened, light)}`;
+    expect(parseLightLink(rewritten, light).settings).toEqual(opened);
   });
 });
 

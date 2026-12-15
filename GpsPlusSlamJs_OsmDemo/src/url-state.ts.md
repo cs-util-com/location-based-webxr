@@ -207,10 +207,10 @@ No test data required.
 ## `scheme`
 
 The fourth writer: `schemeQuery(search, name | null)` / `writeScheme(url, name | null)`
-own `scheme` only; `null` (the default scheme) removes the key, so
-`?scheme=today` is never written. The read side is `resolveColourScheme` in
-`colour-schemes.ts`. Presentation state, the second documented exception to
-DEC-R12-5 after the light. Tested in `url-state.test.ts` (own key only,
+own `scheme` only; `null` (the default scheme, `painted`) removes the key, so
+`?scheme=painted` is never written and `?scheme=today` is. The read side is
+`resolveLookChoice` in `look-choice.ts`. Presentation state, the second
+documented exception, after the light, to keeping it out of the link. Tested in `url-state.test.ts` (own key only,
 default removes, a property over arbitrary queries, no write when unchanged).
 
 ## Read-only boot overrides
