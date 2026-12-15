@@ -4,10 +4,10 @@
 
 ## Public API
 
-- `createRefreshCycle({ store, actions, worker, onMesh, anchors, … })` → `LatestOnly<RefreshReason>`
+- `createRefreshCycle({ store, actions, worker, onCity, anchors, … })` → `LatestOnly<RefreshReason>`
   - Called with `"ring"` when only a neighbour cell's data changed, and with nothing for every other reason. Reads `position` and `category` from the store at call time.
   - Dispatches `fetchStarted` → (`snapshotReady` | `fetchFailed`), and for a
-    failed city build (a `failed` mesh update) `snapshotReady` then
+    failed city build (`city.failed` on the reply) `snapshotReady` then
     `nonFatalError`: the map keeps the pass's snapshot, the 3D view keeps the
     city it drew last, and the error on screen ends the widening. The worker
     retries the full build on the next pass, since the page never drew it.
@@ -32,7 +32,7 @@
 - **`anchors` is READ, never decided here.** This cycle used to own the scene-anchor decision, and that was a defect: a position change drives three consumers of the frame — the camera pivot, the terrain load and this — and this one runs LAST, so the other two read the outgoing anchor whenever it moved. The holder is advanced once by `main.ts`'s position subscriber and everything downstream reads the same value. A refresh with no position change (a category switch, a layer toggle, the initial load) therefore re-sends the held origin rather than re-deriving one from wherever the user happens to be. See `scene-anchor.ts.md`.
   - This is also why the cycle no longer takes a `declared` flag: the flag belongs to the position change, and so does the decision it feeds.
 - Types: `StoreAccess`, `RefreshCycleOptions`. The narrowed worker surface (`RefreshWorker`) is module-private — it exists so `refresh-cycle.test.ts` can drive the cycle without a worker.
-- **`onMesh` is called BEFORE `snapshotReady` is dispatched**, and the order is load-bearing: the mesh cannot live in the store (`Float32Array` vertex data, which RTK rejects), but the 3D view draws from a snapshot subscription — so a dispatch first would draw the new snapshot against the previous position's buildings. Pinned by its own test, because both orders end in the same final state and only the intermediate frame differs.
+- **`onCity` is called BEFORE `snapshotReady` is dispatched**, and the order is load-bearing: the mesh cannot live in the store (`Float32Array` vertex data, which RTK rejects), but the 3D view draws from a snapshot subscription, so a dispatch first would draw the new snapshot against the previous position's buildings. Pinned by its own test, because both orders end in the same final state and only the intermediate frame differs.
 
 ## Invariants & assumptions
 
@@ -45,13 +45,13 @@
 - **The cycle publishes once per ring, and every publish sets `loading: idle`.** `PROGRESSIVE_RADII` is `[2, 3, 4, 5, 6]` and `snapshotReady` is `{ ...state, snapshot, loading: IDLE }`, so a subscriber that treats `idle` as "the answer is final" is wrong on every pass but the last. That is not a bug in the reducer — the first ring genuinely IS a usable answer, which is the whole point of W16 — but it means **"is this the last one?" has to be asked of the snapshot's `radius`, never of `loading`**. Before `isFinalRing` existed, the status line presented ring 2's counts exactly as it presents the final ones and the e2e helper inferred the end of widening from 500 ms of status quiescence, which worker contention defeated: one run scored 845 cells where another scored 1692 from the same fixture (F42).
 
 - **A neighbour cell costs one pass, not the sequence.** It adds geometry and leaves the scored cells and regions as they are. `refresh("ring")` therefore starts at the radius of the snapshot on screen: normally the last one, so one pass; an earlier one when an error on screen had cut the widening short, which the ring's refresh then finishes. With no snapshot for the current place and category it runs the whole sequence, as an ordinary load. A follow-up superseded by a move is that move's refresh: the newest reason wins, and a move's is the whole sequence.
-- **A neighbour's pass and an error do not touch each other.** Nobody asked for the pass, so the message on screen is about something else. A message shown when the pass starts or arriving during it stays, as the same `loading` object, so the toast is not shown a second time; and the pass publishes its mesh, its snapshot and the ring's state all the same. Dropped, the cell would stay empty ground and a waiting orbit would never start. An ordinary refresh still clears the message at its start and ends on one that arrives. Only a failed city build in the pass itself replaces the message with its own.
+- **A neighbour's pass and an error do not touch each other.** Nobody asked for the pass, so the message on screen is about something else. A message shown when the pass starts or arriving during it stays, as the same `loading` object, so the toast is not shown a second time; and the pass publishes its mesh, its snapshot and the ring's state all the same. Dropped, the cell would stay empty ground and a waiting orbit would never start. An ordinary refresh clears the message at its start and ends on one that arrives; that one can be about an earlier build, and it stays until the next ordinary refresh. Only a failed city build in the pass itself replaces the message with its own.
 
 ## Examples
 
 ```ts
 const anchors = createAnchorHolder(start);
-const refresh = createRefreshCycle({ store, actions, worker, onMesh, anchors });
+const refresh = createRefreshCycle({ store, actions, worker, onCity, anchors });
 
 subscribe(
   (view) => view.position,
@@ -94,7 +94,7 @@ The cycle measures the two page-side stages and hands the composed breakdown to
 a callback.
 
 - **`roundTripMs`** around `worker.call` and **`drawMs`** around the
-  `onMesh` + dispatch pair — both clocked wholly on this side. The worker
+  `onCity` + dispatch pair, both clocked wholly on this side. The worker
   reports its own total, clocked wholly on that side, and `click-timings.ts`
   derives the clone cost from the difference. **Never a timestamp
   subtraction across the boundary**: a dedicated worker has its own
@@ -123,12 +123,12 @@ a callback.
 
 `RefreshCycleOptions.colourScheme?: () => string` is read at POST time, per
 ring, like the datum, and sent as `colourScheme`; `main.ts` answers the
-default while AR runs (D9). Omitted sends none (the worker's default).
+default while AR runs. Omitted sends none (the worker's default).
 Tested in `refresh-cycle.test.ts`.
 
-`drawnBuildKey?: () => string | undefined` is read at post time too and sent
-as `drawnBuildKey` (`main.ts`: `latestMesh?.buildKey`), so the worker rebuilds
-whenever the page does not draw this pass's build.
+`drawn?: () => DrawnCityKeys` is read at post time too and sent as `drawn`
+(`main.ts`: the keys of the parts and the ground paint it draws), so the
+worker builds whatever the page lacks.
 
 `groundTint?: () => boolean` is read at post time and sent as `groundTint`;
 `main.ts` answers `false` while AR runs, so AR's passes skip the land-use

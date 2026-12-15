@@ -106,7 +106,7 @@ const fetchTile = ringPrefetchFetch(speculative, ring, {
   dropped: askAgain,
 });
 const world = ringAwareWorld(pipeline, ring);
-buildMesh(world.features() /* ... */);
+buildCityPart({ features: world.features() /* ... */ });
 ```
 
 ## Tests

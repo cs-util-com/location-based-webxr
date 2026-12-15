@@ -47,7 +47,7 @@ failed, and disables it in AR.
 
 ```ts
 const control = attachColourSchemeSwitch({ select, status, initial, choose });
-control.meshDrawn(mesh.colourScheme); // in onMesh, full meshes
+control.meshDrawn(mesh.colourScheme); // in onCity, full meshes
 control.failed(loading.message); // on the error phase
 ```
 

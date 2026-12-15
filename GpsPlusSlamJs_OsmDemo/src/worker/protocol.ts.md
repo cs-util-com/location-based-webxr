@@ -14,8 +14,17 @@ union, and two runtime guards. No behaviour.
   points at.
 - `init` may carry `forestDensityPerHa`: the forests' wood density for this
   page (the `forestdensity` knob); absent keeps the library's default.
-- `TransferableMesh` — built geometry plus the status-line counters. Since
-  objects M5 it carries `furniture` (`City.furniture`, mapped lamps and bollards, plain placements).
+- `TransferableMesh` - built geometry plus the status-line counters.
+- `CityPart` - one map cell's share of it: the geometry without region slabs,
+  the `cell`, the `buildKey`, the choices it was built with, and its
+  `CityPlacement` (`frameOrigin`, `referenceHeightM`), so the page can move an
+  old part into the present frame.
+- `DrawnCityKeys` - the builds the page draws, sent with every request.
+- `CityUpdate` - what a reply changes: at most one `part` or one `failed`
+  build, the `cells` of the city in order, how many are still `owed`, and the
+  `ground` paint when its key changed.
+- `RegionSlabs` - a pass's slabs with their placement; every pass sends them
+  and the below-surface outlines, which belong to no part.
 - `UpdateResult`, `TerrainResult` - the two compound replies.
   - `TerrainResult.demSourceId` — the worker provider's own `sourceId`
     (`mapterhorn+terrarium`), reported **on the result rather than shared as a
@@ -33,11 +42,8 @@ target }`.
 - `WorkerReply` - `{ id, ok: true, value } | { id, ok: false, message, failedBuild?, stack? }`;
   `failedBuild` (`MeshBuildChoices`) is set only for a failed city build,
   `stack` whenever the worker's error had one.
-- `MeshUpdate` - `full` (a `TransferableMesh`), `regions` (the slabs and
-  the underground outlines only), or `failed` (`message`, `stack?`,
-  `failedBuild`): the city build failed and the pass still carries its
-  snapshot, so the page keeps the map and reports the failure as non-fatal
-  rather than losing both.
+- `CityBuildFailure` - `cell`, `message`, `stack?`, `failedBuild`. Part of the
+  reply, so the pass still carries its snapshot and the page keeps the map.
 - `TransferableMesh.fallbackBuildings` - the buildings not drawn as built
   (`City.fallbackBuildings`), for the status line.
 - `MeshBuildChoices` - what the user chose to build (`colourScheme`,
@@ -125,10 +131,10 @@ to the plain object it clones into, passing for exactly the value that fails).
 list is a `Record` over the union too, so it cannot fall behind) and rejects
 unknown kinds, a missing id and a malformed abort.
 
-## `groundTint`
+## The ground paint
 
-`TransferableMesh.groundTint?: GroundTint` - the land-use tint over the build
-window. Cloneable (a typed array, numbers, the palette as an array of plain
+`CityUpdate.ground?: { key, tint? }` - the land-use tint over the build window,
+sent only when its key is not the one the page draws. Cloneable (a typed array, numbers, the palette as an array of plain
 objects); COPIED rather than
 transferred (about 2 MB at most), see `demo-worker.ts`.
 
@@ -137,18 +143,17 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - Request: `update.request.colourScheme?` - the scheme's NAME; omitted is the
   default. The worker refuses a name outside the table as that scheme's build
   failure.
-- Reply: `TransferableMesh.colourScheme?` - the scheme the mesh was built in;
+- Reply: `CityPart.colourScheme?` - the scheme the part was built in;
   the page's ground, plates and trim follow it, and the dropdown's switch ends
   on it.
 
-## `buildKey` / `drawnBuildKey`
+## `buildKey` / `drawn`
 
-- Reply: `TransferableMesh.buildKey` - the full build's identity
-  (`meshBuildKey` in `mesh-planner.ts`).
-- Request: `update.request.drawnBuildKey?` - the key of the full mesh the page
-  draws, absent when it draws none. The worker builds in full whenever this
-  pass's key differs, so a dropped reply never leaves the page on an older
-  build while the worker believes it current.
+- Reply: `CityPart.buildKey` - the build's identity (`meshBuildKey` in
+  `mesh-planner.ts`).
+- Request: `update.request.drawn?` - the keys of what the page draws, absent
+  when it draws nothing. The worker builds what differs, so a dropped reply
+  never leaves the page on an older build while the worker believes it current.
 
 ## `groundTint`
 
@@ -162,7 +167,7 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - Request: `update.request.markings?` - whether the full build paints zebra
   crossings and draws the mapped pedestrian areas; omitted means `true`; part
   of the build key.
-- Reply: `TransferableMesh.markings?` echoes it (absent means `true`).
+- Reply: `CityPart.markings?` echoes it (absent means `true`).
 - `MeshBuildChoices.markings` names it in every failed build.
 
 ## `inventedRoofs`
@@ -170,7 +175,7 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - Request: `update.request.inventedRoofs?` and `planRoute.request.inventedRoofs?`
   - whether buildings without a mapped roof shape get a planned roof; omitted
     means `true`.
-- Reply: `TransferableMesh.inventedRoofs?` echoes the choice the mesh was built
+- Reply: `CityPart.inventedRoofs?` echoes the choice the part was built
   with (absent means `true`), so the page's switch ends on the durable build.
 - `MeshBuildChoices.inventedRoofs` names it in every failed build, the unknown-scheme refusal included (resolved there as the build would: absent is on).
 - `TransferableMesh.inventedRoofCount` - how many volumes carry an invented

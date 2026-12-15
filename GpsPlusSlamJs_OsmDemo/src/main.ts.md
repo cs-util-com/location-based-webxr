@@ -296,7 +296,7 @@ None. Entry point only, loaded by `index.html`.
     toggle dispatches `inventedRoofsChanged`; the switch's own store
     subscription shows it and refreshes, which rebuilds because the flag is a build choice in the
     worker's key. The refresh cycle and the agent cycle read it at post time,
-    AR included; `onMesh` ends the switch on the echo, `onBuildFailed` reverts
+    AR included; `onCity` ends the switch on the echo, `onBuildFailed` reverts
     its own failed build.
   - **The status line** counts the invented roofs beside the guessed heights,
     and names the buildings simplified or left out when there are some
@@ -314,7 +314,7 @@ None. Entry point only, loaded by `index.html`.
     choice dispatches `colourSchemeChanged`; a plain store subscription
     shows it, writes the link and runs an ordinary `refresh()`, which
     rebuilds because the scheme is a build choice in the worker's key.
-    `onMesh` calls `schemeSwitch.meshDrawn` with the scheme the drawn mesh
+    `onCity` calls `schemeSwitch.meshDrawn` with the scheme the drawn part
     echoes, which ends "Applying...".
   - **Failures:** `onBuildFailed` passes a failed city build's scheme to
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
@@ -324,8 +324,9 @@ None. Entry point only, loaded by `index.html`.
     `colourScheme` getter answers `DEFAULT_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
     with its reason, so neither the choice nor the link changes in AR.
-  - **The drawn build:** `drawnBuildKey: () => latestMesh?.buildKey` tells
-    the worker which full build the page draws, so a dropped reply is rebuilt.
+  - **The drawn city:** the page holds a `HeldCity` (`held-city.ts`) and sends
+    the keys of its parts with every request (`drawn: () => drawnKeys(city)`),
+    so a dropped reply is built again.
 - **The land-use tint:**
   - **The layer switch** (`tint` in the layer bar) is a uniform, not a mesh
     layer: the layers subscriber calls `buildingView.setLandUseTint(on)`,

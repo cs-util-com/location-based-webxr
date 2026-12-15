@@ -26,7 +26,7 @@ state, which is why it is a class and not store state.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.
 - `neutralSurfaceFactor` - the noon gain times the trim, as buildings and
   roads wear it.
-- `followScheme(scheme, lookWeights)` - follows the scheme a mesh was BUILT
+- `followScheme(scheme, lookWeights)` - follows the scheme a part was BUILT
   in: `"timeofday"` takes `lookWeights`; any other name (unknown names fall
   back to the default scheme, as `colourSchemeOf` does) clears the weights and
   sets that scheme's ground, slope, plates and brightness trim.
@@ -39,10 +39,11 @@ state, which is why it is a class and not store state.
   `MIN_BRIGHTNESS_TRIM`-`MAX_BRIGHTNESS_TRIM`; returns whether it changed.
 - `setSurfaceGain(gain)` - the noon gain (`surfaceGainAt`); `RangeError`
   unless positive and finite, and then nothing changes.
-- `draw(mesh, layers, context)` - draws `mesh` under the root with
-  `drawMeshLayers`: on the mix only when the mesh was built as the blend AND
-  weights are held, its trees mixed then; the plates in the held colour;
-  the neutral surfaces at the held gain times trim. Returns `{objects, stats}`.
+- `draw(city, layers, context)` - brings the root to the `PlacedCity` through
+  `city-parts.ts`: a part is on the mix only when it was built as the blend AND
+  weights are held, new trees mixed then; the plates in the held colour; the
+  neutral surfaces at the held gain times trim. Returns `{added, stats}`.
+- `clear()` - removes and disposes the drawn city.
   The context omits `plateColour` and `looks`: this module decides both, so a
   caller cannot pass a plate colour that disagrees with the mesh.
 
@@ -51,8 +52,8 @@ state, which is why it is a class and not store state.
 - Under look weights the material trim is 1: each look's trim is folded into
   the mix's weights, and a trim on the material too would brighten twice.
 - A fixed build always gets its own scheme's trim back (`followScheme`).
-- The page calls `followScheme` for every full mesh BEFORE drawing it, so the
-  held plate colour and weights belong to the mesh `draw` receives.
+- The page calls `followScheme` for every new part BEFORE drawing it, so the
+  held plate colour and weights belong to the newest part.
 - Plates are found by `userData[LANDUSE_PLATE_TAG]` (`mesh-layers.ts`);
   their colour is not touched by the surface gain.
 - Every setter is a uniform, colour or material write, never a rebuild.
@@ -85,7 +86,7 @@ const look = new CityLook({
   setLandUseLookWeights: (w) => landUse.setLookWeights(w),
 });
 look.followScheme(mesh.colourScheme, weights);
-const { stats } = look.draw(mesh, layers, context);
+const { stats } = look.draw(placedCity, layers, context);
 look.setLookWeights([0, 0.5, 0.5, 0]); // a sun step: no rebuild
 ```
 

@@ -3,12 +3,12 @@
 ## Purpose
 
 Answers one question per scoring pass: **does this pass have to rebuild the
-city, or may it send only the region slabs?** (W6, finding R3-3.)
+city, or may it send only the region slabs?**
 
 ## Public API
 
 - `meshBuildKey(inputs: MeshInputs): string` - the build's identity; the worker
-  stamps it on every full mesh (`TransferableMesh.buildKey`).
+  stamps it on every city part (`CityPart.buildKey`).
 - `needsFullBuild(inputs, drawnKey: string | undefined): boolean` - pure:
   `true` whenever the page does not already draw a mesh with this key
   (`drawnKey` is the key the page sent back, `undefined` when it draws none).
@@ -62,12 +62,9 @@ const inputs = {
   terrainStamp: heldTerrain.gridStamp,
   choices: { colourScheme: scheme },
 };
-return needsFullBuild(inputs, request.drawnBuildKey)
-  ? {
-      kind: "full",
-      mesh: { buildKey: meshBuildKey(inputs), ...buildMesh(/* ... */) },
-    }
-  : { kind: "regions", regions: buildRegionSlabs(regions, options) };
+if (needsFullBuild(inputs, request.drawn?.parts[cell])) {
+  part = { buildKey: meshBuildKey(inputs), ...buildCityPart(job).geometry };
+}
 ```
 
 ## Tests
@@ -104,13 +101,12 @@ real run in `demo-worker.ts`, a 1 km walk avoids ~115 s of worker time. The
 paired counterweight asserts the walked positions really are distinct, so the
 measurement cannot pass for a planner that stopped consulting position at all.
 
-The reply SHAPE this feeds (`MeshUpdate`, a discriminated `full` | `regions`) is
-covered on the main-thread side by `refresh-cycle.test.ts` — that a
-regions-only pass merges into the held mesh rather than blanking the buildings.
+The reply this feeds (`CityUpdate`) is covered on the page's side by
+`held-city.test.ts`: a pass without a part keeps the buildings.
 
 ## The colour scheme
 
-`MeshInputs.colourScheme` is part of the key: the city's colours are baked into
+`choices.colourScheme` is part of the key: the city's colours are baked into
 its buffers, so a switch is a full rebuild and the passes after it are not.
 Tested in `mesh-planner.test.ts`.
 

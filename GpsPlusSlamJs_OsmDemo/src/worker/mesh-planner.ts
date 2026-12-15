@@ -25,7 +25,7 @@
  * request. A planner that remembered what it BUILT then answered the next pass
  * with the same inputs with slabs only, so the page kept an older mesh (or
  * none) and a switch waiting for the new one never finished. The page sends
- * the key of the mesh it has drawn (`TransferableMesh.buildKey`), and only that
+ * the key of the mesh it has drawn (`CityPart.buildKey`), and only that
  * mesh counts.
  *
  * A widening ring changes none of them. Neither does a category change — which

@@ -2,18 +2,19 @@
 
 ## Purpose
 
-What a full city build costs the worker in memory, for the perf log's `load`
+What a city build costs the worker in memory, for the perf log's `load`
 section (`perf=1` only).
 
 ## Public API
 
 - `new BuildMemoryLog(readHeap)`, `readHeap` answering the thread's JS heap or
   undefined (`forest-perf.ts` `readHeapMemory`).
-  - `around(build)` runs `build`, returns what it returns, and when that is a
-    full mesh keeps the heap before and after it and the size of the largest
-    mesh reply so far. A pass without a full mesh changes nothing.
+  - `around(build)` runs `build`, returns what it returns, and when that holds a
+    part keeps the heap before and after it. A pass without one changes nothing.
+  - `replied(city)` takes the size of that reply, for the largest so far. A call
+    of its own because it walks the whole reply: read the clock first.
   - `latest()` is the `MeshBuildMemory` of `protocol.ts`, undefined before the
-    first full build.
+    first build.
 - `bufferBytes(value)`: the bytes of every `ArrayBuffer` behind a plain value,
   each once and whole.
 
@@ -34,12 +35,13 @@ section (`perf=1` only).
 
 ```ts
 const log = new BuildMemoryLog(() => readHeapMemory(performance));
-const mesh = log.around(() => buildTheMesh());
+const city = log.around(() => buildTheCity());
+log.replied(city);
 log.latest(); // { heapBefore?, heapAfter?, largestReplyBytes }
 ```
 
 ## Tests
 
 `build-memory.test.ts`: every buffer once however deep, a view's whole buffer,
-the readings around the last full build with the largest reply kept, passes
-without a full mesh, and a browser without a heap reading.
+the readings around the last build with the largest reply kept, passes
+without a part, and a browser without a heap reading.

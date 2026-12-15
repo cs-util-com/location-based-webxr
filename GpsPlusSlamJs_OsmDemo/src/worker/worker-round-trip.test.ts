@@ -180,9 +180,10 @@ describe("a time-of-day build across the worker boundary", () => {
       ],
     };
     const reply = {
-      mesh: {
-        kind: "full",
-        mesh: { buildings: [chunk], plates: [], roads: [chunk] },
+      city: {
+        part: { buildings: [chunk], plates: [], roads: [chunk] },
+        cells: ["city"],
+        owed: 0,
       },
     } as unknown as UpdateResult;
     return { chunk, reply };
@@ -201,10 +202,10 @@ describe("a time-of-day build across the worker boundary", () => {
     expect(transfer).not.toContain(chunk.mesh.colors.buffer);
     const unique = [...new Set(transfer)];
     const arrived = structuredClone(reply, { transfer: unique }) as unknown as {
-      mesh: { mesh: { buildings: { lookColours: Uint8Array[] }[] } };
+      city: { part: { buildings: { lookColours: Uint8Array[] }[] } };
     };
     expect(
-      arrived.mesh.mesh.buildings[0]?.lookColours.map((c) => Array.from(c)),
+      arrived.city.part.buildings[0]?.lookColours.map((c) => Array.from(c)),
     ).toEqual([
       [1, 2, 3, 4, 5, 6, 7, 8, 9],
       [9, 8, 7, 6, 5, 4, 3, 2, 1],

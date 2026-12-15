@@ -1,0 +1,205 @@
+/**
+ * Why this file matters: what one build hands the page was assembled inside
+ * the worker's entry file, which no test can import. The demo's own share of
+ * it (areas cut to the drawn ground, the buildings and areas each marker
+ * stands in, markers of places that exist only as a building, the counters of
+ * the status line) was seen by nothing but a browser.
+ */
+
+import { enuFrameAt, type OsmFeature } from "osm-h3";
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
+import type { Bounds } from "../fetch-extent.js";
+import type { DemoCityChoices } from "./city-options.js";
+import { buildCityPart } from "./city-part.js";
+
+/** A synthetic place: nothing here depends on where on Earth it is. */
+const frame = enuFrameAt({ lat: 47, lng: 8 });
+/** A box reaching `halfM` from the origin to every side. */
+function boxOf(halfM: number): Bounds {
+  const southWest = frame.toLatLng({ x: -halfM, y: -halfM });
+  const northEast = frame.toLatLng({ x: halfM, y: halfM });
+  return {
+    south: southWest.lat,
+    west: southWest.lng,
+    north: northEast.lat,
+    east: northEast.lng,
+  };
+}
+
+const GROUND_M = 100;
+const choices: DemoCityChoices = {
+  window: boxOf(500),
+  scheme: DEFAULT_COLOUR_SCHEME,
+  groundTint: false,
+  inventedRoofs: false,
+  markings: true,
+};
+
+let nextId = 1;
+function square(
+  tags: Record<string, string>,
+  x: number,
+  y: number,
+  size: number,
+): OsmFeature {
+  return {
+    type: "way",
+    id: nextId++,
+    tags,
+    geometry: [
+      [x, y],
+      [x + size, y],
+      [x + size, y + size],
+      [x, y + size],
+      [x, y],
+    ].map(([px, py]) => frame.toLatLng({ x: px!, y: py! })),
+  };
+}
+const node = (
+  tags: Record<string, string>,
+  x: number,
+  y: number,
+): OsmFeature => ({
+  type: "node",
+  id: nextId++,
+  tags,
+  position: frame.toLatLng({ x, y }),
+});
+
+const build = (
+  features: readonly OsmFeature[],
+  over: Partial<DemoCityChoices> = {},
+  clip = boxOf(500),
+) =>
+  buildCityPart({
+    features,
+    ground: { frame, groundHeightM: () => GROUND_M },
+    clip,
+    choices: { ...choices, ...over },
+  });
+
+const key = (feature: OsmFeature) => `${feature.type}/${feature.id}`;
+
+describe("the areas", () => {
+  // One unbounded area must not decide what a build costs, and the page draws
+  // no ground beyond the window for the rest of it to lie on.
+  it("cuts an area to the drawn ground, buildings not", () => {
+    const park = square({ leisure: "park" }, -5_000, -5_000, 10_000);
+    const house = square({ building: "yes", height: "9" }, 90, 0, 40);
+
+    const { geometry } = build([park, house], {}, boxOf(100));
+
+    const reachOf = (
+      chunks: readonly { mesh: { positions: Float32Array } }[],
+    ) =>
+      Math.max(...chunks.flatMap((c) => [...c.mesh.positions]).map(Math.abs));
+    expect(geometry.plateCount).toBe(1);
+    expect(reachOf(geometry.plates)).toBeLessThan(150);
+    expect(reachOf(geometry.buildings)).toBeGreaterThan(125);
+  });
+});
+
+describe("the markers", () => {
+  // The page moves a marker onto its building, and hides one that only repeats
+  // the area under it; both need the host from here.
+  it("names the building or the area a marker stands in", () => {
+    const house = square({ building: "yes", height: "12" }, 0, 0, 20);
+    const lot = square({ amenity: "parking" }, 50, 0, 40);
+    const cafe = node({ amenity: "cafe" }, 10, 10);
+    const parking = node({ amenity: "parking" }, 70, 20);
+    const { geometry } = build([lot, cafe, house, parking]);
+
+    const hostsOf = (feature: OsmFeature) =>
+      geometry.poi.find((m) => m.feature === key(feature))?.hosts;
+    expect(hostsOf(cafe)).toMatchObject([
+      { layer: "buildings", feature: key(house), topM: GROUND_M + 12 },
+    ]);
+    expect(hostsOf(parking)).toMatchObject([
+      { layer: "plates", feature: key(lot), topM: 0 },
+    ]);
+  });
+
+  // A cafe mapped as its building and not as a point is ordinary tagging; it
+  // would have no marker at all.
+  it("marks a place that exists only as a building, on its roof", () => {
+    const cafe = square(
+      { building: "yes", height: "12", amenity: "cafe", name: "Corner" },
+      0,
+      0,
+      20,
+    );
+    const { geometry } = build([cafe]);
+
+    expect(geometry.poi).toHaveLength(1);
+    const [marker] = geometry.poi;
+    expect(marker).toMatchObject({
+      feature: key(cafe),
+      kind: "amenity=cafe",
+      label: "cafe",
+      groundHeightM: GROUND_M + 12,
+    });
+    // Over the house, at its anchor (the mean of the ring's points).
+    const [host] = marker!.hosts!;
+    expect(marker!.position).toEqual({ x: host!.x, y: host!.y });
+    expect(Math.abs(host!.x - 10)).toBeLessThan(5);
+  });
+
+  it("marks a place once when the map has it as a point and a building", () => {
+    const outline = square(
+      { building: "yes", height: "12", amenity: "cafe" },
+      0,
+      0,
+      20,
+    );
+    const point = node({ amenity: "cafe" }, 10, 10);
+    const { geometry } = build([outline, point]);
+
+    expect(geometry.poi.map((m) => m.feature)).toEqual([key(point)]);
+  });
+
+  it("makes no roof marker for a kind without a symbol", () => {
+    const bench = square(
+      { building: "yes", height: "12", amenity: "bench" },
+      0,
+      0,
+      20,
+    );
+    expect(build([bench]).geometry.poi).toEqual([]);
+  });
+});
+
+describe("the counters and the choices", () => {
+  it("counts what was built", () => {
+    const { geometry } = build([
+      square({ building: "yes", height: "12" }, 0, 0, 20),
+      square({ building: "yes" }, 40, 0, 20),
+      square({ leisure: "park" }, 0, 60, 20),
+      {
+        type: "way",
+        id: nextId++,
+        tags: { highway: "residential" },
+        geometry: [
+          frame.toLatLng({ x: -50, y: -20 }),
+          frame.toLatLng({ x: 50, y: -20 }),
+        ],
+      },
+    ]);
+    expect(geometry).toMatchObject({
+      volumes: 2,
+      parts: 0,
+      guessedHeights: 1,
+      plateCount: 1,
+      roadCount: 1,
+      barriers: 0,
+    });
+  });
+
+  // AR draws no ground plane, and the raster is about 4 MB.
+  it("paints the land use only when asked", () => {
+    const park = square({ leisure: "park" }, 0, 0, 100);
+    expect(build([park]).groundTint).toBeUndefined();
+    expect(build([park], { groundTint: true }).groundTint).toBeDefined();
+  });
+});

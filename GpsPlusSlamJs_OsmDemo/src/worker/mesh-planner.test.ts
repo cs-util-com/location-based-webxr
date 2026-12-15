@@ -31,7 +31,7 @@ const AT: MeshInputs = {
 
 /**
  * A page that draws every full build it is sent and reports the drawn key on
- * its next pass, as `main.ts` does through `latestMesh.buildKey`.
+ * its next pass, as `main.ts` does through `drawnKeys`.
  */
 function drawingPage(): { pass(inputs: MeshInputs): boolean } {
   let drawn: string | undefined;

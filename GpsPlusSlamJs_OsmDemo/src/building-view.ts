@@ -57,6 +57,7 @@ import {
   TERRAIN_SPACING_M,
   enuFrameAt,
   type EnuFrame,
+  type GroundTint,
   type Heightfield,
   type LatLng,
 } from "osm-h3";
@@ -156,7 +157,7 @@ import {
   TONE_MAPPING_EXPOSURE,
   type LightSetting,
 } from "./atmosphere-rig.js";
-import type { TransferableMesh } from "./worker/protocol.js";
+import type { PlacedCity } from "./held-city.js";
 
 // Re-exported so the many call sites that import these from the view keep working.
 // The table owns them because it owns what they describe: `BuildingStats` is
@@ -614,7 +615,7 @@ export class BuildingView {
         follower: Follower;
       }
     | undefined;
-  /** The affordance grid, kept separate so `clear()` does not drop it. */
+  /** The affordance grid, kept apart so clearing the city does not drop it. */
   private cellMesh: THREE.Mesh | undefined;
   /** The outline-treated cells' boundaries (W13). Lifecycle follows the grid. */
   private cellOutlines:
@@ -1854,7 +1855,7 @@ export class BuildingView {
   /**
    * Draws the affordance grid, replacing any previous one.
    *
-   * Kept out of `this.group` (and therefore out of `clear()`) so rebuilding the
+   * Kept out of `this.group` (and therefore out of the city's clearing) so rebuilding the
    * buildings does not silently drop the grid, and vice versa — they arrive from
    * different parts of the same snapshot and neither should depend on the
    * other's timing.
@@ -2513,44 +2514,30 @@ export class BuildingView {
   }
 
   /**
-   * Draws a mesh the WORKER built.
-   *
-   * WHAT MOVED AND WHY. This method used to take the merged features and call
-   * `buildBuildings`/`buildTrees` itself. Both now run in the worker, because the
-   * features are ~21 MB and must not cross the boundary to be turned into
-   * geometry that crosses back — the package's mesh output is `Float32Array`
-   * precisely so the BUFFERS can transfer instead (`mesh/extrude.ts` says so).
-   * The ENU frame anchoring and the terrain sampling moved with them.
-   *
-   * So this is now purely "typed arrays in, three.js objects out", which is what
-   * `building-view.ts`'s header always claimed the file was for.
+   * Brings the drawn city to `city`: typed arrays in, three.js objects out.
+   * Parts already drawn stay as they are; a new one is added and the one it
+   * replaces removed in the same turn (`city-parts.ts`).
    */
   render(
-    mesh: TransferableMesh,
+    city: PlacedCity,
+    /** The land-use paint of the ground; undefined paints nothing. */
+    groundTint: GroundTint | undefined,
     layers?: MeshLayers,
-    // Omits `drawnHostLayers`, which `drawMeshLayers` derives from `layers` itself
-    // rather than taking from a caller who could disagree with it.
-    // The plates' colour comes from the city look, which follows the mesh's
-    // scheme, so a caller cannot pass one that disagrees with it.
+    // Omits `drawnHostLayers`, which `drawMeshLayers` derives from `layers`
+    // itself, and the plates' colour, which the city look holds: a caller
+    // cannot pass one that disagrees.
     context?: CityDrawContext,
   ): BuildingStats {
-    this.clear();
-    // THE TINT FOLLOWS EVERY BUILD, including a build without one (it is then
-    // dropped): it is the ground of the window the meshes were built for.
-    this.landUse.setTint(mesh.groundTint);
-    // ONE LINE PER LAYER'S WORTH OF WORK, in `mesh-layers.ts`. This used to be a
-    // pair of branches per layer — one to draw it, one ternary per counter to zero
-    // its contribution when off — which reached complexity 21 with three layers and
-    // had four more (W12–W15) queued behind it. The table also makes a MISSING
-    // layer detectable, which the longhand form could not: see that file's header.
+    // EVERY TIME, including none (it is then dropped): the paint belongs to
+    // the city on screen. The same paint again costs nothing.
+    this.landUse.setTint(groundTint);
     // THE CITY LOOK DRAWS, so the look mix, the trees' mix, the plates'
     // colour and the held gain and trim reach every new mesh (new meshes
     // arrive at factor 1; the lesson of the AR shell material below).
-    const { stats } = this.cityLook.draw(mesh, layers, context);
-    // RE-APPLIED AFTER EVERY REBUILD. The objects above are brand new and carry
-    // the desktop material; without this a refetch mid-session would silently
-    // drop the AR look at whatever moment the user walked far enough to trigger
-    // one. Cheap and idempotent when no session is running.
+    const stats = this.cityLook.draw(city, layers, context);
+    // RE-APPLIED AFTER EVERY DRAW. The added objects carry the desktop
+    // material; without this a part arriving mid-session would stand in the
+    // desktop look. Idempotent, and nothing when no session is running.
     if (this.arShellMaterial !== undefined) {
       this.setArShellMaterial(this.arShellMaterial);
     }
@@ -2558,23 +2545,10 @@ export class BuildingView {
     // not casting.
     this.reapplyArShadowCasting();
 
-    // SCHEDULED, not rendered inline. A synchronous `renderer.render()` here does
-    // put pixels in the drawing buffer, but with `antialias: true` that buffer is
-    // multisampled and is only RESOLVED to the canvas at composite time — which
-    // happens on an animation frame. So a mid-task render is invisible to
-    // `toDataURL` until something else schedules a frame, which is a real
-    // constraint on how any pixel-level test must be written.
-    //
-    // CORRECTED ATTRIBUTION: this comment used to go on to blame that mechanism
-    // for the W11 plates symptom — "a byte-identical canvas even when coloured
-    // bright red and lifted 100 m above the terrain". It was not the cause. Every
-    // `MeshStandardMaterial` in the scene had failed to compile (see the lighting
-    // invariant in `building-view.ts.md`), so the plates were not being drawn at
-    // all, on any frame, scheduled or not. The multisample-resolve point above is
-    // independently true and is why the render is scheduled; it simply did not
-    // explain that bug.
-    //
-    // `requestFrame` coalesces, so this is also cheaper than rendering per call.
+    // SCHEDULED, not rendered inline: with `antialias: true` the buffer is
+    // resolved to the canvas only on an animation frame, so a mid-task render
+    // is invisible to `toDataURL`, which any pixel test must know.
+    // `requestFrame` coalesces, so it is also cheaper.
     this.requestFrame();
     // Already narrowed to WHAT WAS DRAWN by the table — a status line reporting
     // 400 buildings while the buildings layer is off would be the status line
@@ -2637,8 +2611,8 @@ export class BuildingView {
    * in the app's state.
    */
   clearScene(): void {
-    this.clear();
-    // `clear()` only walks `this.group`, and the underground lines are added
+    this.cityLook.clear();
+    // That is the city alone, and the underground lines are added
     // straight to the scene — so a failed refresh left them on screen,
     // describing a scored working set that no longer exists. Cleared HERE
     // rather than at the call site so the next direct-scene layer does not
@@ -2692,20 +2666,19 @@ export class BuildingView {
   }
 
   /**
-   * Draws the planned route and sends the agent along it (DEC-R11-3/R11-15).
+   * Draws the planned route and sends the agent along it.
    *
    * THE POLYLINE IS ALWAYS DRAWN, which is the decision rather than a detail:
    * seeing the route go _around_ the wall is the proof, and a line is a far
    * better test artefact than a moving marker. The walk is the demonstration on
    * top of it.
    *
-   * ADDED TO `this.scene`, NOT TO `this.group`, for the same reason the
-   * affordance grid is kept out of the group: `clear()` empties the group on
-   * every mesh rebuild, and a
-   * route dropped by an unrelated republish would look like the agent had been
-   * cancelled. The scene's frame is fixed (round 5B), so a publish does not
-   * invalidate these coordinates — only a re-anchor does, and that calls
-   * {@link clearRoute}.
+   * ADDED TO `this.scene`, NOT TO `this.group`, like the affordance grid:
+   * the group holds the drawn city, and whatever removes the city (a failed
+   * refresh, a jump to another place) would take the route with it, which
+   * would look like a cancelled agent. The scene's frame is fixed, so a
+   * publish does not invalidate these coordinates: only a re-anchor does, and
+   * that calls {@link clearRoute}.
    */
   followRoute(path: readonly ScenePoint[]): void {
     this.clearRoute();
@@ -3129,39 +3102,6 @@ export class BuildingView {
     return false;
   }
 
-  private clear(): void {
-    for (const child of [...this.group.children]) {
-      this.group.remove(child);
-      // ASSERTED, not inferred. `instanceof THREE.Mesh` narrows to
-      // `Mesh<any, any, any>` because three's generic parameters default to
-      // `any`, so `.geometry` and `.material` both arrive untyped and every
-      // dispose call below them is unchecked. Naming the real shape once here
-      // is the smallest place to put the assertion — everything this view
-      // adds to `this.group` is built in `meshFor` or the tree loop, and both
-      // use exactly this pairing.
-      if (!(child instanceof THREE.Mesh)) continue;
-      // BORROWED, not owned. The POI pins share one geometry and one material
-      // across every marker and across every render — that is the point of the
-      // package emitting placements rather than geometry. Disposing them here
-      // would destroy them on the first refresh, and every later frame would draw
-      // nothing at all: three.js does not throw for a disposed geometry, the
-      // counters would keep reporting the markers, and the layer would simply stop
-      // appearing. Exactly the silent-absence shape as the shader outage.
-      if (child.userData["sharedResources"] === true) continue;
-      const mesh = child as THREE.Mesh<
-        THREE.BufferGeometry,
-        THREE.Material | THREE.Material[]
-      >;
-      mesh.geometry.dispose();
-      const material = mesh.material;
-      if (Array.isArray(material)) {
-        for (const one of material) one.dispose();
-      } else {
-        material.dispose();
-      }
-    }
-  }
-
   /**
    * The desktop shadow COMPILE CHECK (`?shadowCheck=1`). Shadow maps on and
    * the view's sun casting, so every lit material the demo builds compiles its
@@ -3421,8 +3361,8 @@ export class BuildingView {
     // symptom is silent absence. On desktop this is a no-op in effect, because
     // the root dies with `this.scene`.
     this.content.detach();
-    this.clear();
-    // `clear()` only walks `this.group`. The ground sits on the scene and the
+    this.cityLook.clear();
+    // That is the city under `this.group` alone. The ground sits on the scene and the
     // affordance grid on `this.content`, both OUTSIDE the group — so that
     // rebuilding the buildings cannot drop them — which also means nothing frees
     // their GPU buffers. Missing these leaks a geometry and a material per
@@ -3449,7 +3389,7 @@ export class BuildingView {
     this.heightTexture?.dispose();
     this.clearUnderground();
     // The route and the agent live on the SCENE, like the grid and the ground,
-    // so `clear()` never sees them and nothing else would free their buffers.
+    // so clearing the city never reaches them and nothing else frees them.
     // `clearRoute` removes the agent without disposing it — it is reused across
     // routes — so the disposal has to happen here, once, at the end of the
     // view's life.
@@ -3476,16 +3416,13 @@ export class BuildingView {
  * (both meshes are leaves, and neither material carries a texture) are pinned
  * by `building-view-dispose.test.ts` rather than left to the next reader.
  *
- * WHAT WAS DELIBERATELY NOT SWAPPED, because the same body still appears inline
- * in `clear()` and a review rightly asked why:
+ * WHAT IS DELIBERATELY NOT SWAPPED:
  *
- * - **`clear()`'s loop** skips `userData.sharedResources` children and
- *   non-`Mesh` children by design — the POI pins borrow one geometry and one
- *   material across every marker, and freeing those would silently blank the
- *   layer from the next frame on. `disposeObject3D` traverses into DESCENDANTS
- *   and frees material textures, so it could reach a borrowed resource nested
- *   under an owned mesh. Swapping it needs that question answered first, and
- *   the answer is not "probably fine".
+ * - **The drawn city's parts** (`city-parts.ts`) skip
+ *   `userData.sharedResources` objects: trees, furniture and markers borrow
+ *   one geometry and one material across every draw, and freeing those would
+ *   silently blank the layer from the next frame on. `disposeObject3D` walks
+ *   into descendants and frees textures, so it could reach a borrowed one.
  * - **The single-resource sites** (`undergroundLines`, `cellOutlines`,
  *   `routeLine`, `ground`) dispose one geometry and one named material each,
  *   which is less than `disposeObject3D` does, not more.

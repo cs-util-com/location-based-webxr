@@ -1,15 +1,15 @@
 /**
- * What a full city build costs the worker in memory, for the perf log.
+ * What a city build costs the worker in memory, for the perf log.
  *
  * @see build-memory.ts.md
  */
 
 import type { HeapMemory } from "../forest-perf.js";
-import type { MeshBuildMemory, UpdateResult } from "./protocol.js";
+import type { CityUpdate, MeshBuildMemory } from "./protocol.js";
 
 /**
- * Keeps the heap readings around the last full build and the size of the
- * largest mesh reply. Both readings are taken in the build's own turn, so
+ * Keeps the heap readings around the last city build and the size of the
+ * largest reply. Both readings are taken in the build's own turn, so
  * nothing else of this worker runs between them.
  */
 export class BuildMemoryLog {
@@ -17,24 +17,36 @@ export class BuildMemoryLog {
 
   constructor(private readonly readHeap: () => HeapMemory | undefined) {}
 
-  /** Runs `build` and measures it when it built the whole city. */
-  around(build: () => UpdateResult["mesh"]): UpdateResult["mesh"] {
+  /** Runs `build` and reads the heap around it when it built a part. */
+  around(build: () => CityUpdate): CityUpdate {
     const heapBefore = this.readHeap();
-    const mesh = build();
-    if (mesh.kind !== "full") return mesh;
+    const city = build();
+    if (city.part === undefined) return city;
     const heapAfter = this.readHeap();
     this.memory = {
       ...(heapBefore === undefined ? {} : { heapBefore }),
       ...(heapAfter === undefined ? {} : { heapAfter }),
-      largestReplyBytes: Math.max(
-        this.memory?.largestReplyBytes ?? 0,
-        bufferBytes(mesh),
-      ),
+      largestReplyBytes: this.memory?.largestReplyBytes ?? 0,
     };
-    return mesh;
+    return city;
   }
 
-  /** The figures so far; undefined before the first full build. */
+  /**
+   * Takes the size of what `around` returned. A call of its own because it
+   * walks the whole reply: the caller reads its clock first.
+   */
+  replied(city: CityUpdate): void {
+    if (city.part === undefined || this.memory === undefined) return;
+    this.memory = {
+      ...this.memory,
+      largestReplyBytes: Math.max(
+        this.memory.largestReplyBytes,
+        bufferBytes(city),
+      ),
+    };
+  }
+
+  /** The figures so far; undefined before the first build. */
   latest(): MeshBuildMemory | undefined {
     return this.memory;
   }

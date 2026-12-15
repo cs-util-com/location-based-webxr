@@ -26,9 +26,10 @@ import {
 } from "./colour-schemes.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { TIME_OF_DAY } from "./look-choice.js";
+import { CityParts } from "./city-parts.js";
+import type { PlacedCity } from "./held-city.js";
 import {
   applySurfaceGain,
-  drawMeshLayers,
   LANDUSE_PLATE_TAG,
   NEUTRAL_CONTEXT,
   type BuildingStats,
@@ -36,7 +37,6 @@ import {
   type MeshLayers,
 } from "./mesh-layers.js";
 import { mixedPageLook } from "./mixed-page-look.js";
-import type { TransferableMesh } from "./worker/protocol.js";
 
 /** What the city look writes to beyond its own objects (`CityLook`). */
 export interface CityLookTargets {
@@ -107,8 +107,17 @@ export class CityLook {
   private plateColour = colourSchemeOf(undefined).ground.plates;
   /** The weights the drawn trees were last mixed at. */
   private treeWeights: readonly number[] | undefined;
+  /**
+   * The last weights there were, kept under a fixed scheme: right after a
+   * switch the parts of the time-of-day build are still drawn until each is
+   * replaced, on the mix as it stood.
+   */
+  private mixWeights: readonly number[] | undefined;
+  private readonly parts: CityParts;
 
-  constructor(private readonly targets: CityLookTargets) {}
+  constructor(private readonly targets: CityLookTargets) {
+    this.parts = new CityParts(targets.root);
+  }
 
   /** The look weights last set, or undefined while a fixed scheme is drawn. */
   get lookWeights(): readonly number[] | undefined {
@@ -160,6 +169,7 @@ export class CityLook {
     }
     const mixed = mixedPageLook(lookWeights);
     this.weights = lookWeights;
+    this.mixWeights = lookWeights;
     setTrimWeights(this.mix, mixed.trimWeights);
     this.setBrightnessTrim(1);
     this.targets.setLandUseLookWeights(lookWeights);
@@ -199,34 +209,49 @@ export class CityLook {
   }
 
   /**
-   * Draws `mesh` under the root in the held look: a time-of-day build with
-   * weights on the shared mix, its trees mixed; the plates in the held
-   * colour; the neutral surfaces at the held gain and trim (new meshes
-   * arrive at 1). Returns what `drawMeshLayers` drew.
+   * Brings the root to `city` in the held look: parts already drawn stay as
+   * they are, new ones are added and replaced ones removed
+   * (`city-parts.ts`). A part built for the time of day draws on the shared
+   * mix, its trees mixed; the plates wear the held colour and the neutral
+   * surfaces the held gain and trim (new meshes arrive at 1). Returns the
+   * counters of what is drawn.
    */
   draw(
-    mesh: TransferableMesh,
+    city: PlacedCity,
     layers: MeshLayers | undefined,
     context: CityDrawContext | undefined,
-  ): { objects: THREE.Object3D[]; stats: BuildingStats } {
-    const weights =
-      mesh.colourScheme === TIME_OF_DAY ? this.weights : undefined;
-    const drawn = drawMeshLayers(
-      mesh,
+  ): BuildingStats {
+    const weights = this.mixWeights;
+    const drawsLooks = (scheme: string | undefined) =>
+      scheme === TIME_OF_DAY && weights !== undefined;
+    const { added, stats } = this.parts.draw(city, {
       layers,
-      { ...(context ?? NEUTRAL_CONTEXT), plateColour: this.plateColour },
-      weights === undefined ? undefined : this.mix,
-    );
-    for (const object of drawn.objects) this.targets.root.add(object);
-    // New trees are always mixed, at the weights held now. The root holds
-    // only this draw's objects (the view clears it first), so every drawn
-    // tree is now at these weights and the next move is measured from them.
-    if (weights !== undefined) {
-      setTreeLookWeights(drawn.objects, weights);
+      context: {
+        ...(context ?? NEUTRAL_CONTEXT),
+        plateColour: this.plateColour,
+      },
+      looksOf: (part) => (drawsLooks(part.colourScheme) ? this.mix : undefined),
+    });
+    // NEW TREES ARE ALWAYS MIXED, at the weights held now. When those are not
+    // the weights the standing trees wear, every tree is: the next move is
+    // measured from one set of weights for all of them.
+    if (
+      weights !== undefined &&
+      city.parts.some(({ part }) => drawsLooks(part.colourScheme))
+    ) {
+      setTreeLookWeights(
+        weights === this.treeWeights ? added : this.targets.root.children,
+        weights,
+      );
       this.treeWeights = weights;
     }
     applySurfaceGain(this.targets.root, this.neutralSurfaceFactor);
-    return drawn;
+    return stats;
+  }
+
+  /** Removes and disposes everything drawn. */
+  clear(): void {
+    this.parts.clear();
   }
 
   /** Recolours the drawn plates and holds the colour for the next draw. */

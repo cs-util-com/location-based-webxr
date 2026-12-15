@@ -5,7 +5,7 @@
  * WHY "DONE" IS THE ECHO, NOT THE DISPATCH. A switch is a full rebuild in the
  * worker (D1), and a pass already in flight with the old scheme also ends in a
  * full mesh. So the in-progress state clears only on a drawn mesh BUILT in
- * the chosen scheme (`TransferableMesh.colourScheme`), which is the durable
+ * the chosen scheme (`CityPart.colourScheme`), which is the durable
  * end state the root CLAUDE.md asks the final state to reflect.
  *
  * WHY EVERY FAILURE ENDS THE SWITCH, AND ONLY ITS OWN REVERTS IT. After any

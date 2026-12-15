@@ -1,0 +1,157 @@
+/**
+ * Builds the city's geometry from map features: the library's city plus what
+ * only this demo draws (areas and markers), with the counters of the status
+ * line. Out of `demo-worker.ts`, which a test cannot import (it registers its
+ * message listener at import time).
+ *
+ * @see city-part.ts.md
+ */
+
+import {
+  annotatePoiHosts,
+  buildAreaPlates,
+  buildCity,
+  buildPoiMarkers,
+  chunkMeshes,
+  dropHostedDuplicates,
+  featureKey,
+  hostDerivedMarkers,
+  meshCentroidEnu,
+  poiKind,
+  poiModelFor,
+  stablePoiScale,
+  stableRotationY,
+  type AreaPlate,
+  type BuildingVolume,
+  type CityGround,
+  type GroundTint,
+  type OsmFeature,
+  type PoiMarker,
+} from "osm-h3";
+
+import type { Bounds } from "../fetch-extent.js";
+import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
+import type { TransferableMesh } from "./protocol.js";
+
+/** What one build reads. */
+export interface CityPartJob {
+  readonly features: Iterable<OsmFeature>;
+  /** The frame the coordinates mean and the heights everything stands on. */
+  readonly ground: CityGround;
+  /** The drawn ground: areas are cut to it. */
+  readonly clip: Bounds;
+  readonly choices: DemoCityChoices;
+}
+
+/** The built geometry, and the land-use paint when it was asked for. */
+export interface BuiltCityPart {
+  readonly geometry: Omit<TransferableMesh, "regions">;
+  readonly groundTint?: GroundTint;
+}
+
+/** Builds the scene geometry of `job.features` on `job.ground`. */
+export function buildCityPart(job: CityPartJob): BuiltCityPart {
+  const all = [...job.features];
+  // THE CITY (buildings, the barriers drawn with them, trees, roads) is the
+  // library's `buildCity`, so the globe draws the same one. Barriers are
+  // drawn because `nav/obstacles.ts` blocks agents with them: dodging
+  // geometry the viewer cannot see would look like a fault.
+  const city = buildCity(all, job.ground, demoCityOptions(job.choices));
+  const { volumes } = city;
+  // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
+  // and an area's size is unbounded: one administrative boundary of 25 001
+  // points took 2 657 ms of a 2 881 ms build. Buildings and roads are small.
+  const plates = buildAreaPlates(all, { ...job.ground, clipTo: job.clip });
+  return {
+    geometry: {
+      buildings: city.buildings,
+      trees: city.trees,
+      furniture: city.furniture,
+      plates: chunkMeshes(
+        plates,
+        (plate) => plate.mesh,
+        (plate) => meshCentroidEnu(plate.mesh),
+      ),
+      plateCount: plates.length,
+      poi: cityMarkers(all, job.ground, volumes, plates),
+      roads: city.roads,
+      roadCount: city.roadCount,
+      volumes: volumes.length,
+      parts: volumes.filter((v) => v.parentFeature !== undefined).length,
+      guessedHeights: volumes.filter((v) => v.heights.heightIsGuessed).length,
+      // THE REAL FLAG, not a proxy: a gabled roof on an actual rectangle is
+      // exact, and that is the common case.
+      approximateRoofs: volumes.filter((v) => v.roofIsApproximate).length,
+      inventedRoofCount: volumes.filter((v) => v.roofIsInvented).length,
+      fallbackBuildings: city.fallbackBuildings,
+      barriers: city.barriers.length,
+    },
+    ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
+  };
+}
+
+/**
+ * The markers, each with the buildings and areas it stands in, then one for
+ * every place that exists only as geometry.
+ *
+ * NOTHING IS DECIDED HERE. Which layers are on is the page's business (a
+ * toggle does not build anything), so this only collects the hosts and
+ * `resolvePoiPlacement` picks one per draw.
+ */
+function cityMarkers(
+  all: readonly OsmFeature[],
+  ground: CityGround,
+  volumes: readonly BuildingVolume[],
+  plates: readonly AreaPlate[],
+): PoiMarker[] {
+  // FROM WHAT WAS BUILT, not from the features: an area cut away at the edge
+  // of the drawn ground exists as a feature and is not drawn, and hiding its
+  // marker for it would leave nothing at all.
+  // BUILDINGS FIRST: the first enabled host wins, and a building is the more
+  // specific claim about a marker on an area inside it.
+  const hosts = [
+    ...volumes.map((volume) => ({
+      layer: "buildings" as const,
+      feature: volume.feature,
+      footprint: volume.footprint,
+      topM: volume.topHeightM,
+    })),
+    ...plates.map((plate) => ({
+      layer: "plates" as const,
+      feature: plate.feature,
+      footprint: plate.footprint,
+      // An area lies on the ground and only ever hides a marker: no top.
+      topM: 0,
+    })),
+  ];
+  const nodeMarkers = annotatePoiHosts(buildPoiMarkers(all, ground), hosts);
+
+  // A restaurant mapped as a building and not as a point is ordinary tagging.
+  // ONLY KINDS WITH A SYMBOL to float: a car park carries `amenity` like the
+  // restaurant does, and an area has no marker to show for it.
+  const byKey = new Map(all.map((feature) => [featureKey(feature), feature]));
+  const derived = dropHostedDuplicates(
+    hostDerivedMarkers(
+      hosts,
+      (feature) => {
+        const tags = byKey.get(feature)?.tags;
+        return tags === undefined ? undefined : poiKind(tags);
+      },
+      (kind) => poiModelFor(kind)?.symbol !== undefined,
+    ),
+    nodeMarkers,
+  );
+  return [
+    ...nodeMarkers,
+    ...derived.map((entry) => ({
+      feature: entry.feature,
+      position: { x: entry.host.x, y: entry.host.y },
+      groundHeightM: entry.host.topM,
+      kind: entry.kind,
+      label: entry.kind.slice(entry.kind.indexOf("=") + 1),
+      rotationY: stableRotationY(entry.feature),
+      scale: stablePoiScale(entry.feature),
+      hosts: [entry.host],
+    })),
+  ];
+}

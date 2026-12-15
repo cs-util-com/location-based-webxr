@@ -77,7 +77,7 @@ arrival itself. On the ring the user is looking at, nothing prompts it.
 
 - [`held-terrain.ts`](./held-terrain.ts.md) holds the grid, its stamp and the
   record, and calls this function. `demo-worker.ts` calls its
-  `meshBuilt(position)` right after `meshUpdateFor`, and maintains `updatesInFlight` at the **dispatch
+  `meshBuilt(position)` right after the city build, and maintains `updatesInFlight` at the **dispatch
   layer** (`if (kind === "update")` around the existing `.finally`) so an
   aborted or throwing handler still releases the count.
 - The `terrain` and `terrainUpgrade` handlers ask `meshOutdated(...)` after the new

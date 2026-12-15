@@ -67,10 +67,10 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   either on the main thread would mean shipping them across.
 - **The obstacle index is held here too, and is built LAZILY** — on the first
   `planRoute` request of a feature set, not on the publish path
-  (`obstacle-index-cache.ts`, DEC-R11-19 amending DEC-R11-16). The corpus
+  (`obstacle-index-cache.ts`). The corpus
   measurement put a res-13 sweep at ~1 900–2 700 covered cells and a few hundred
   milliseconds per extract, on extracts smaller than the demo's own working set,
-  so building it inside `buildMesh` would slow every publish for a feature most
+  so building it with the city would slow every publish for a feature most
   sessions never use. It is keyed on `pipeline.loadedTileCount()` rather than on
   the mesh planner's key, because that key also carries the terrain's stamp and
   terrain does not change what blocks an agent.
@@ -201,20 +201,20 @@ The `update` handler checks the request's scheme name against
 `colour-schemes.ts` before any work, hands it to the planner (part of the
 build key) and to `buildCity` as `colours` (even the default, which the
 library's identity test proves byte-identical), and stamps the mesh with it.
-A full build that throws is answered as a `failed` mesh update carrying the
-message, the stack and the build's choices (`failedBuild`), beside the pass's
-snapshot, so the page keeps the map and can tell its own switch's failure from
-an Overpass error without reading the message. (It was a thrown
-`MeshBuildError`, which rejected the whole update and lost the snapshot; an
-unknown scheme name, checked before any work, still is one.) Every failure
+A city build that throws is answered as `city.failed` carrying the message, the
+stack and the build's choices (`failedBuild`), beside the pass's snapshot, so
+the page keeps the map and can tell its own switch's failure from an Overpass
+error without reading the message. An unknown scheme name, checked before any
+work, rejects the whole update with a `MeshBuildError`. Every failure
 reply carries the error's `stack`. One building that cannot be built no longer
 fails the build at all (`buildings.ts.md` in the Osm package): it is counted,
-and the mesh carries the count as `fallbackBuildings`.
+and the part carries the count as `fallbackBuildings`.
 
-Full build or regions only is `needsFullBuild(inputs, drawnBuildKey)` from
-`mesh-planner.ts`: the page sends the `buildKey` of the mesh it draws, and
-every full mesh carries its own, so a reply dropped on the way (an aborted
-pass) is rebuilt on the next pass instead of answered with slabs.
+Whether the city is built is `needsFullBuild(inputs, drawn key)` from
+`mesh-planner.ts`: the page sends the keys of what it draws (`drawn`), and
+every part carries its own, so a reply dropped on the way (an aborted pass) is
+built again on the next pass. The region slabs and the below-surface outlines
+come with every pass.
 
 The land-use ground tint is built on every full pass unless the request sends
 `groundTint: false`, which the page does while AR runs: AR draws no ground
