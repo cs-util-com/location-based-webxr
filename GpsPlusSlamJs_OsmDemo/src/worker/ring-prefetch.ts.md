@@ -28,12 +28,17 @@ in the city until the user moves.
 ## Invariants & assumptions
 
 - **One request at a time, never ahead of the user's own.** A try goes
-  through the queue as part of the ring's whole wanted list, after the cells
-  never asked for. A pause that ends while an update runs starts nothing:
+  through the queue with the neighbours never asked for, after them. A pause that ends while an update runs starts nothing:
   the update states the list itself once its visible work is done, and
   `updatesDone` covers an update that failed before that. (A cell already
   queued when the update begins can still follow the one in flight; that is
   the queue's own rule.)
+- **A try asks for neighbours only.** The cell the user stands in is listed
+  by the updates, never by a try, also while the index does not hold it: a
+  server that refuses it would otherwise be asked again with every try of
+  every neighbour. Its fetch is left alone when it already runs. When it only
+  waits in the queue, a try takes it off the list, and the next update states
+  it again.
 - **It ends.** Three further tries per cell and centre, then nothing until
   the ring centres on another cell. The servers are donated, and a cell is
   tens of megabytes.
@@ -66,10 +71,12 @@ const ringPrefetch = createRingPrefetch({
   the ring settled meanwhile; a try behind the cells never asked for; none
   during an update, and one after it; a timer of a place left behind doing
   nothing, with fresh tries on the way back; a dropped cell wanted again
-  fetched anew without a notice.
+  fetched anew without a notice. With a centre cell the server refuses: every
+  neighbour still gets its turn, a try does not ask for the centre, and does
+  not abort its running fetch.
 - `ring-prefetch.property.test.ts`, over any order of moves, answers, pauses
   and updates: at most one request open; none started by a pause that ends
-  during an update; at most four requests per cell and centre; settled until
-  followed anew; no cell forgotten. Both files use `ring-prefetch-fixture.ts`.
+  during an update; at most four requests per cell and centre; the
+  user's own cell never asked for by a pause; settled until followed anew; no cell forgotten. Both files use `ring-prefetch-fixture.ts`.
 - `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): refused
   neighbours asked for a second time by a page nobody touches.
