@@ -30,16 +30,14 @@ it by reloading the page.
 
 **The damage was narrower than first reported, and the distinction is worth
 keeping.** The held grid's stamp _does_ change on arrival, and it is part of
-[`mesh-planner.ts`](./mesh-planner.ts.md)'s key, so the next refresh from any
+[`city-builder.ts`](./city-builder.ts.md)'s key, so the next refresh from any
 other cause — a category change, a layer toggle, a geo-event, the next map
 click — rebuilds correctly. What was missing is only the trigger from the
 arrival itself. On the ring the user is looking at, nothing prompts it.
 
 ## Invariants & assumptions
 
-- **The bias is towards staying quiet**, which is the opposite of
-  `mesh-planner.ts`'s bias and deliberately so. The two errors are not
-  symmetric:
+- **The bias is towards staying quiet.** The two errors are not symmetric:
   - A missed signal restores the pre-existing behaviour: the mesh rebuilds on
     the next interaction. Mildly bad, and exactly what shipped before.
   - A spurious signal calls a `latestOnly` `refresh`, which **aborts the run in

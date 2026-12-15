@@ -28,7 +28,7 @@ what the demo asks of the library is worth pinning.
   until the painted look ships whole, with the parcels and its own default
   (`../ground-mode.ts.md`). Turning them on here is that step's change.
 - Pure: the same choices give equal options, so the worker's build key
-  (`mesh-planner.ts`) still describes what is built.
+  (`city-builder.ts`) describes what is built.
 
 ## Examples
 

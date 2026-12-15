@@ -6,13 +6,14 @@
  * @see held-city.ts.md
  */
 
-import { enuFrameAt, type GroundTint } from "osm-h3";
+import { enuFrameAt, type LatLng } from "osm-h3";
 
 import type {
   CityPart,
   CityPlacement,
   CityUpdate,
   DrawnCityKeys,
+  PaintedGround,
   RegionSlabs,
 } from "./worker/protocol.js";
 
@@ -29,9 +30,21 @@ export interface HeldCity {
   readonly owed: number;
   readonly slabs?: RegionSlabs;
   readonly underground: readonly Float32Array[];
-  /** The ground paint and its key; `tint` is absent where nothing is painted. */
-  readonly ground?: { readonly key: string; readonly tint?: GroundTint };
+  readonly ground?: PaintedGround;
+  readonly trouble: CityTrouble;
 }
+
+/** What of the city is missing though it was asked for. */
+interface CityTrouble {
+  /** Cells whose last build failed. */
+  readonly cells: readonly string[];
+  /** The ground could not be painted. */
+  readonly paint: boolean;
+  /** The last question for a cell got no answer. */
+  readonly unanswered: boolean;
+}
+
+const NO_TROUBLE: CityTrouble = { cells: [], paint: false, unanswered: false };
 
 /** Nothing held: the state at boot and after a jump to another place. */
 export const EMPTY_CITY: HeldCity = {
@@ -39,6 +52,7 @@ export const EMPTY_CITY: HeldCity = {
   cells: [],
   owed: 0,
   underground: [],
+  trouble: NO_TROUBLE,
 };
 
 /** Metres added to a part's coordinates to stand in the current frame. */
@@ -88,7 +102,52 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
     cells: update.cells,
     owed: update.owed,
     ...(update.ground === undefined ? {} : { ground: update.ground }),
+    trouble: troubleAfter(held.trouble, update),
   };
+}
+
+function troubleAfter(before: CityTrouble, update: CityUpdate): CityTrouble {
+  const cells = before.cells.filter((cell) => cell !== update.part?.cell);
+  if (update.failed !== undefined) cells.push(update.failed.cell);
+  return {
+    cells: [...new Set(cells)],
+    paint:
+      update.paintFailed !== undefined ||
+      (before.paint && update.ground === undefined),
+    unanswered: false,
+  };
+}
+
+/** The city when a refresh answers: it tried everything that failed again. */
+export function withoutTrouble(held: HeldCity): HeldCity {
+  return { ...held, trouble: NO_TROUBLE };
+}
+
+/** The city when a question for its next cell got no answer. */
+export function withoutAnswer(held: HeldCity): HeldCity {
+  return { ...held, trouble: { ...held.trouble, unanswered: true } };
+}
+
+/** What is missing, for the status line; empty when nothing is. */
+export function cityTroubleNote({ trouble }: HeldCity): string {
+  return [
+    trouble.cells.length === 0
+      ? ""
+      : `⚠ map cells not built: ${trouble.cells.join(", ")}`,
+    trouble.paint ? "⚠ ground paint missing" : "",
+    trouble.unanswered ? "⚠ the city may be incomplete" : "",
+  ]
+    .filter((note) => note !== "")
+    .join(" · ");
+}
+
+/** Whether both draw the same parts, count the same cells and paint alike. */
+export function sameDrawing(a: HeldCity, b: HeldCity): boolean {
+  const equal = <T>(one: readonly T[], other: readonly T[]): boolean =>
+    one.length === other.length && one.every((item, i) => item === other[i]);
+  return (
+    equal(a.parts, b.parts) && equal(a.cells, b.cells) && a.ground === b.ground
+  );
 }
 
 /** The keys a request carries, so the worker knows what the page draws. */
@@ -120,6 +179,23 @@ export function partShift(built: CityPlacement, now: CityPlacement): PartShift {
       : built.referenceHeightM - now.referenceHeightM;
   // `0 - x`, never `-x`: an unmoved part's shift is 0, not -0.
   return { x: 0 - origin.x, y: 0 - origin.y, up };
+}
+
+/**
+ * The city with its ground paint moved into the frame at `frameOrigin`.
+ *
+ * The paint carries its place inside itself, so unlike a part it has to be
+ * rewritten, and the same object comes back when nothing moved: a new one is
+ * a new texture on the GPU.
+ */
+export function inFrame(held: HeldCity, frameOrigin: LatLng): HeldCity {
+  const { ground } = held;
+  if (ground?.tint === undefined) return held;
+  const { x, y } = partShift(ground, { frameOrigin });
+  if (x === 0 && y === 0) return held;
+  const { originX, originY } = ground.tint;
+  const tint = { ...ground.tint, originX: originX + x, originY: originY + y };
+  return { ...held, ground: { ...ground, frameOrigin, tint } };
 }
 
 /** The held city, placed for the frame and reference height of now. */

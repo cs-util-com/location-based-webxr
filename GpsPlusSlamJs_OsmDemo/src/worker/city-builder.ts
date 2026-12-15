@@ -1,0 +1,343 @@
+/**
+ * Decides which map cell of the city is built next, builds it, and says how
+ * many the page still has to ask for.
+ *
+ * ONE CELL PER CALL, so the worker can answer something else in between and a
+ * tap never waits for more than one build. What is due is read off the keys
+ * of the parts the page draws, so a reply that was dropped on the way, a
+ * changed file, better heights and another colour scheme all need no
+ * bookkeeping of their own: the key differs, and the cell is owed again.
+ *
+ * @see city-builder.ts.md
+ */
+
+import {
+  buildCityGroundTint,
+  featureKey,
+  mergeTiles,
+  TERRAIN_EXTENT_M,
+  type CityGround,
+  type GroundTint,
+  type LatLng,
+  type OsmFeature,
+  type OsmTileResult,
+} from "osm-h3";
+
+import { fetchedWindow, tileBounds, type Bounds } from "../fetch-extent.js";
+import type { LookChoice } from "../look-choice.js";
+import { buildCentre, clipBoxAround } from "./build-window.js";
+import {
+  cellUnder,
+  cityCells,
+  planOrder,
+  ringFlower,
+  userFirst,
+} from "./cell-order.js";
+import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
+import { buildCityPart } from "./city-part.js";
+import type {
+  CityPlacement,
+  CityBuildFailure,
+  CityPart,
+  CityUpdate,
+  DrawnCityKeys,
+} from "./protocol.js";
+
+/** What a request says about the city it wants to see. */
+export interface CityRequest {
+  /** Where the user is. */
+  readonly position: LatLng;
+  /** Where the scene's frame is anchored. */
+  readonly frameOrigin: LatLng;
+  readonly scheme: LookChoice;
+  readonly inventedRoofs: boolean;
+  readonly markings: boolean;
+  /** False where no ground plane is drawn. */
+  readonly groundTint: boolean;
+  /** The builds the page draws; absent when it draws none. */
+  readonly drawn?: DrawnCityKeys | undefined;
+}
+
+/** Where the builder reads the world from. */
+export interface CitySources {
+  /**
+   * True while a full pass runs. It plans the city itself, and while it
+   * fetches, a cell the user walked into is in neither the ring nor the
+   * index: a plan made then would take its place in the order away.
+   */
+  updating(): boolean;
+  /** The cells whose data is held, in any order. */
+  held(): Iterable<string>;
+  /** A held cell's data as it was fetched. */
+  resultOf(cell: string): OsmTileResult | undefined;
+  /** Moves with every replacement of the height grid by different heights. */
+  gridStamp(): number;
+  /** What coordinates and heights built now at this origin mean. */
+  placement(frameOrigin: LatLng): CityPlacement;
+  /** The frame at an origin, with the held heights. */
+  ground(frameOrigin: LatLng): CityGround;
+  /** Replaced by tests that need a build to fail. */
+  readonly build?: typeof buildCityPart;
+  readonly paint?: typeof buildCityGroundTint;
+}
+
+export interface CityBuilder {
+  /** For a full pass: builds the cell under the user when it is due. */
+  forUpdate(request: CityRequest): CityUpdate;
+  /**
+   * Builds the next owed cell, the user's first, then the nearest. Undefined
+   * while a full pass runs.
+   */
+  forNextCell(request: CityRequest): CityUpdate | undefined;
+}
+
+type Features = ReadonlyMap<string, OsmFeature>;
+
+/** One look at the city: its cells in order, and each one's build key. */
+interface Plan {
+  readonly request: CityRequest;
+  readonly order: readonly string[];
+  readonly window: Bounds;
+  readonly clip: Bounds;
+  /** The key each cell of `order` has to be drawn with. */
+  readonly keys: ReadonlyMap<string, string>;
+  /** What a cell is built from, whatever the cells before it draw. */
+  ownKey(cell: string): string;
+}
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/** The library options of a request over `window`. */
+const choicesOf = (request: CityRequest, window: Bounds): DemoCityChoices => ({
+  window,
+  scheme: request.scheme,
+  groundTint: request.groundTint,
+  inventedRoofs: request.inventedRoofs,
+  markings: request.markings,
+});
+
+const touches = (a: Bounds, b: Bounds): boolean =>
+  a.south < b.north && b.south < a.north && a.west < b.east && b.west < a.east;
+
+/** Every feature once, as the first list that has it says. */
+function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
+  const byKey = new Map<string, OsmFeature>();
+  for (const list of lists) {
+    for (const feature of list) {
+      const key = featureKey(feature);
+      if (!byKey.has(key)) byKey.set(key, feature);
+    }
+  }
+  return [...byKey.values()];
+}
+
+export function createCityBuilder(sources: CitySources): CityBuilder {
+  const build = sources.build ?? buildCityPart;
+  const paint = sources.paint ?? buildCityGroundTint;
+  let order: readonly string[] = [];
+  /**
+   * Cells whose last build failed, each with what it was built from. WITHOUT
+   * the earlier cells in it: a neighbour's arrival is no reason to try a
+   * broken cell again.
+   */
+  const failed = new Map<string, string>();
+  /** The paint that last failed, so it is not tried on every reply. */
+  let failedPaint: string | undefined;
+  /** The planned cells' features by key: both the build and `skip` read them. */
+  const features = new Map<string, { version: string; byKey: Features }>();
+
+  /** Which download a cell's data is: another one may hold other features. */
+  const versionOf = (cell: string): string => {
+    const result = sources.resultOf(cell);
+    return `${cell}@${result?.sourceId ?? ""}@${result?.fetchedAt ?? ""}`;
+  };
+
+  const featuresOf = (cell: string): Features => {
+    const version = versionOf(cell);
+    const known = features.get(cell);
+    if (known?.version === version) return known.byKey;
+    const result = sources.resultOf(cell);
+    const byKey: Features = mergeTiles(
+      result === undefined ? [] : [result],
+    ).features;
+    features.set(cell, { version, byKey });
+    return byKey;
+  };
+
+  const plan = (request: CityRequest): Plan => {
+    const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
+    const { visited, all } = cityCells(sources.held(), position);
+    const clip = clipBoxAround(buildCentre(position), TERRAIN_EXTENT_M);
+    // NOT FROM THE CELLS THAT ARRIVED, or every arrival would move the window
+    // and with it every cell that is built already.
+    const window =
+      fetchedWindow([...ringFlower(position), ...visited], clip) ?? clip;
+    const inputs = [
+      window,
+      frameOrigin,
+      sources.gridStamp(),
+      scheme,
+      inventedRoofs,
+      markings,
+    ];
+    const ownKey = (cell: string): string =>
+      JSON.stringify([versionOf(cell), ...inputs]);
+    const cells = new Set(
+      [...all].filter((cell) => failed.get(cell) !== ownKey(cell)),
+    );
+    // A PAGE THAT DRAWS NOTHING has nothing to keep a place for: at boot, and
+    // after a jump, where the cell under the user must come first.
+    const nothingDrawn = Object.keys(request.drawn?.parts ?? {}).length === 0;
+    order = planOrder(nothingDrawn ? [] : order, cells, position);
+    for (const cell of [...features.keys()]) {
+      if (!cells.has(cell)) features.delete(cell);
+    }
+    const versions = order.map(versionOf);
+    return {
+      request,
+      order,
+      window,
+      clip,
+      ownKey,
+      keys: new Map(
+        order.map((cell, i) => [
+          cell,
+          JSON.stringify([versions[i], versions.slice(0, i), ...inputs]),
+        ]),
+      ),
+    };
+  };
+
+  const owedCells = (planned: Plan): string[] =>
+    planned.order.filter(
+      (cell) => planned.request.drawn?.parts[cell] !== planned.keys.get(cell),
+    );
+
+  const buildCell = (planned: Plan, cell: string): CityPart => {
+    const { request, window, clip } = planned;
+    const earlier = planned.order
+      .slice(0, planned.order.indexOf(cell))
+      .map(featuresOf);
+    const { geometry } = build({
+      features: featuresOf(cell).values(),
+      ground: sources.ground(request.frameOrigin),
+      clip,
+      // THE PAINT IS ONE PICTURE over all cells, so no part brings its own.
+      choices: { ...choicesOf(request, window), groundTint: false },
+      skip: (key) => earlier.some((of) => of.has(key)),
+    });
+    return {
+      cell,
+      buildKey: planned.keys.get(cell)!,
+      ...sources.placement(request.frameOrigin),
+      colourScheme: request.scheme,
+      inventedRoofs: request.inventedRoofs,
+      markings: request.markings,
+      ...geometry,
+    };
+  };
+
+  /** The land-use paint when the page has another one, or what went wrong. */
+  const groundOf = (
+    planned: Plan,
+  ): Pick<CityUpdate, "ground" | "paintFailed"> => {
+    const { request, clip } = planned;
+    if (!request.groundTint) {
+      const key = "none";
+      return request.drawn?.ground === key
+        ? {}
+        : { ground: { key, frameOrigin: request.frameOrigin } };
+    }
+    // EVERY HELD CELL THE PAINT REACHES, also one whose buildings failed.
+    const reached = [...new Set([...planned.order, ...sources.held()])].filter(
+      (cell) => touches(tileBounds(cell), clip),
+    );
+    const window = fetchedWindow(reached, clip) ?? clip;
+    const key = JSON.stringify([
+      window,
+      request.frameOrigin,
+      request.scheme,
+      reached.map(versionOf),
+    ]);
+    if (request.drawn?.ground === key || failedPaint === key) return {};
+    try {
+      const tint: GroundTint = paint(
+        firstOfEach(
+          reached.map((cell) => sources.resultOf(cell)?.features ?? []),
+        ),
+        sources.ground(request.frameOrigin),
+        demoCityOptions(choicesOf(request, window)),
+      );
+      failedPaint = undefined;
+      return { ground: { key, frameOrigin: request.frameOrigin, tint } };
+    } catch (error) {
+      failedPaint = key;
+      return {
+        paintFailed: `painting the ground failed: ${messageOf(error)}`,
+      };
+    }
+  };
+
+  /** Builds `cell` of the plan, and answers for the whole city. */
+  const answer = (planned: Plan, cell: string | undefined): CityUpdate => {
+    const { request } = planned;
+    if (cell === undefined) {
+      return {
+        cells: planned.order,
+        owed: owedCells(planned).length,
+        ...groundOf(planned),
+      };
+    }
+    try {
+      const part = buildCell(planned, cell);
+      return {
+        part,
+        cells: planned.order,
+        owed: owedCells(planned).filter((owed) => owed !== cell).length,
+        ...groundOf(planned),
+      };
+    } catch (error) {
+      const { scheme, inventedRoofs, markings } = request;
+      const failure: CityBuildFailure = {
+        cell,
+        message: `building the city failed: ${messageOf(error)}`,
+        ...(error instanceof Error && error.stack !== undefined
+          ? { stack: error.stack }
+          : {}),
+        failedBuild: { colourScheme: scheme, inventedRoofs, markings },
+      };
+      failed.set(cell, planned.ownKey(cell));
+      // PLANNED AGAIN WITHOUT IT: what it would have drawn of the shared
+      // ground now falls to the cells behind it.
+      const without = plan(request);
+      return {
+        failed: failure,
+        cells: without.order,
+        owed: owedCells(without).length,
+        ...groundOf(without),
+      };
+    }
+  };
+
+  return {
+    forUpdate(request) {
+      failed.clear();
+      failedPaint = undefined;
+      const planned = plan(request);
+      const own = cellUnder(request.position);
+      return answer(
+        planned,
+        owedCells(planned).includes(own) ? own : undefined,
+      );
+    },
+    forNextCell(request) {
+      if (sources.updating()) return undefined;
+      const planned = plan(request);
+      return answer(
+        planned,
+        userFirst(owedCells(planned), request.position)[0],
+      );
+    },
+  };
+}

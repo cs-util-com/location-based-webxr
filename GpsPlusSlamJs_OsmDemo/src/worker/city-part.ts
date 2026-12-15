@@ -24,6 +24,7 @@ import {
   type AreaPlate,
   type BuildingVolume,
   type CityGround,
+  type CityOptions,
   type GroundTint,
   type OsmFeature,
   type PoiMarker,
@@ -41,7 +42,15 @@ export interface CityPartJob {
   /** The drawn ground: areas are cut to it. */
   readonly clip: Bounds;
   readonly choices: DemoCityChoices;
+  /**
+   * Names what an earlier cell draws: it is left out of every buffer, list
+   * and count here. It is still read, because it decides how its neighbours
+   * look and which markers stand on it. Absent means everything is drawn.
+   */
+  readonly skip?: Skip;
 }
+
+type Skip = NonNullable<CityOptions["skip"]>;
 
 /** The built geometry, and the land-use paint when it was asked for. */
 export interface BuiltCityPart {
@@ -56,12 +65,20 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
   // library's `buildCity`, so the globe draws the same one. Barriers are
   // drawn because `nav/obstacles.ts` blocks agents with them: dodging
   // geometry the viewer cannot see would look like a fault.
-  const city = buildCity(all, job.ground, demoCityOptions(job.choices));
+  const { skip } = job;
+  const city = buildCity(all, job.ground, {
+    ...demoCityOptions(job.choices),
+    ...(skip === undefined ? {} : { skip }),
+  });
   const { volumes } = city;
   // ONLY THE AREAS ARE CLIPPED. Ear clipping is quadratic in a ring's size
   // and an area's size is unbounded: one administrative boundary of 25 001
   // points took 2 657 ms of a 2 881 ms build. Buildings and roads are small.
-  const plates = buildAreaPlates(all, { ...job.ground, clipTo: job.clip });
+  const knownPlates = buildAreaPlates(all, { ...job.ground, clipTo: job.clip });
+  const plates =
+    skip === undefined
+      ? knownPlates
+      : knownPlates.filter((plate) => !skip(plate.feature));
   return {
     geometry: {
       buildings: city.buildings,
@@ -73,7 +90,7 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
         (plate) => meshCentroidEnu(plate.mesh),
       ),
       plateCount: plates.length,
-      poi: cityMarkers(all, job.ground, volumes, plates),
+      poi: cityMarkers(all, job.ground, city.knownVolumes, knownPlates, skip),
       roads: city.roads,
       roadCount: city.roadCount,
       volumes: volumes.length,
@@ -94,6 +111,9 @@ export function buildCityPart(job: CityPartJob): BuiltCityPart {
  * The markers, each with the buildings and areas it stands in, then one for
  * every place that exists only as geometry.
  *
+ * A MARKER KNOWS THE HOSTS ANOTHER CELL DRAWS, or it would stand inside a
+ * building that is on screen. Its own feature decides who draws it.
+ *
  * NOTHING IS DECIDED HERE. Which layers are on is the page's business (a
  * toggle does not build anything), so this only collects the hosts and
  * `resolvePoiPlacement` picks one per draw.
@@ -103,6 +123,7 @@ function cityMarkers(
   ground: CityGround,
   volumes: readonly BuildingVolume[],
   plates: readonly AreaPlate[],
+  skip: Skip = () => false,
 ): PoiMarker[] {
   // FROM WHAT WAS BUILT, not from the features: an area cut away at the edge
   // of the drawn ground exists as a feature and is not drawn, and hiding its
@@ -132,7 +153,7 @@ function cityMarkers(
   const byKey = new Map(all.map((feature) => [featureKey(feature), feature]));
   const derived = dropHostedDuplicates(
     hostDerivedMarkers(
-      hosts,
+      hosts.filter((host) => !skip(host.feature)),
       (feature) => {
         const tags = byKey.get(feature)?.tags;
         return tags === undefined ? undefined : poiKind(tags);
@@ -142,7 +163,7 @@ function cityMarkers(
     nodeMarkers,
   );
   return [
-    ...nodeMarkers,
+    ...nodeMarkers.filter((marker) => !skip(marker.feature)),
     ...derived.map((entry) => ({
       feature: entry.feature,
       position: { x: entry.host.x, y: entry.host.y },

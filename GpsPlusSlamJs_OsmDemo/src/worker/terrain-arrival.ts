@@ -11,7 +11,7 @@
  *
  * The damage was narrower than first reported and the distinction matters:
  * the stamp of the held grid DOES change when the field lands, and it is part
- * of the mesh planner's key, so the next refresh from ANY other cause — a category change,
+ * of every city part's key, so the next refresh from ANY other cause, a category change,
  * a layer toggle, a geo-event, the next map click — rebuilds correctly. What
  * was missing is only the trigger from the arrival itself. On the ring the user
  * is actually looking at, nothing prompts that next refresh.
@@ -92,8 +92,7 @@ export interface TerrainArrival {
 /**
  * Whether the standing mesh must be rebuilt because this terrain arrived late.
  *
- * THE BIAS IS TOWARDS NOT SIGNALLING, which is the opposite of `mesh-planner`'s
- * bias and deliberately so. A missed signal leaves the pre-existing behaviour —
+ * THE BIAS IS TOWARDS NOT SIGNALLING. A missed signal leaves the earlier behaviour:
  * the mesh rebuilds on the next interaction, which is what happened before this
  * module existed. A spurious signal aborts an in-flight Overpass fetch. The two
  * costs are not comparable, so every condition below is a reason to stay quiet.

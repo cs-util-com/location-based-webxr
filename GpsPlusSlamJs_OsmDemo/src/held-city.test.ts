@@ -4,14 +4,19 @@ import { describe, expect, it } from "vitest";
 import { cityPart, FIXTURE_ORIGIN } from "./city-part-fixture.js";
 import {
   applyCityUpdate,
+  cityTroubleNote,
   drawnKeys,
   EMPTY_CITY,
   fallbackBuildingsOf,
+  inFrame,
   partShift,
   placedCity,
+  sameDrawing,
   type HeldCity,
+  withoutAnswer,
+  withoutTrouble,
 } from "./held-city.js";
-import type { CityPart } from "./worker/protocol.js";
+import type { CityPart, CityUpdate } from "./worker/protocol.js";
 
 const part = (cell: string, buildKey = "1", over: Partial<CityPart> = {}) =>
   cityPart({ cell, buildKey, ...over });
@@ -82,7 +87,7 @@ describe("applyCityUpdate", () => {
     const painted = applyCityUpdate(EMPTY_CITY, {
       cells: [],
       owed: 0,
-      ground: { key: "g" },
+      ground: { key: "g", frameOrigin: FIXTURE_ORIGIN },
     });
     expect(applyCityUpdate(painted, { cells: [], owed: 0 }).ground?.key).toBe(
       "g",
@@ -97,7 +102,7 @@ describe("drawnKeys", () => {
     const city = applyCityUpdate(cityOf("a", "b"), {
       cells: ["b"],
       owed: 1,
-      ground: { key: "g" },
+      ground: { key: "g", frameOrigin: FIXTURE_ORIGIN },
     });
     expect(drawnKeys(city)).toEqual({ parts: { a: "1", b: "1" }, ground: "g" });
     expect(drawnKeys(EMPTY_CITY)).toEqual({ parts: {} });
@@ -139,6 +144,138 @@ describe("partShift", () => {
 
   it("is exactly zero for a part built here and now", () => {
     expect(partShift(at(50), at(50))).toEqual({ x: 0, y: 0, up: 0 });
+  });
+});
+
+describe("cityTroubleNote", () => {
+  const failed = (cell: string) => ({
+    cell,
+    message: "boom",
+    failedBuild: {
+      colourScheme: "today",
+      inventedRoofs: true,
+      markings: true,
+    },
+  });
+
+  // WHY: the cells around the user are built without a message of their own.
+  // A hole in the city that nothing explains reads as empty land.
+  it("names every cell that could not be built, until its part comes", () => {
+    let city = applyCityUpdate(EMPTY_CITY, {
+      failed: failed("a"),
+      cells: ["b"],
+      owed: 1,
+    });
+    city = applyCityUpdate(city, { part: part("b"), cells: ["b"], owed: 0 });
+    expect(cityTroubleNote(city)).toBe("⚠ map cells not built: a");
+    city = applyCityUpdate(city, {
+      part: part("a"),
+      cells: ["b", "a"],
+      owed: 0,
+    });
+    expect(cityTroubleNote(city)).toBe("");
+  });
+
+  it("says that the ground is not painted until a paint comes", () => {
+    let city = applyCityUpdate(EMPTY_CITY, {
+      cells: [],
+      owed: 0,
+      paintFailed: "no canvas",
+    });
+    city = applyCityUpdate(city, { cells: [], owed: 0 });
+    expect(cityTroubleNote(city)).toBe("⚠ ground paint missing");
+    city = applyCityUpdate(city, {
+      cells: [],
+      owed: 0,
+      ground: { key: "g", frameOrigin: FIXTURE_ORIGIN },
+    });
+    expect(cityTroubleNote(city)).toBe("");
+  });
+
+  it("says that asking failed until an answer comes", () => {
+    const city = withoutAnswer(cityOf("a"));
+    expect(cityTroubleNote(city)).toBe("⚠ the city may be incomplete");
+    expect(
+      cityTroubleNote(applyCityUpdate(city, { cells: ["a"], owed: 0 })),
+    ).toBe("");
+  });
+
+  // WHY: every refresh tries what failed again, so its answer starts anew; a
+  // note kept over it would name cells far behind the user.
+  it("is empty again when a refresh answered", () => {
+    const city = applyCityUpdate(EMPTY_CITY, {
+      failed: failed("a"),
+      cells: [],
+      owed: 0,
+      paintFailed: "no canvas",
+    });
+    expect(cityTroubleNote(withoutTrouble(city))).toBe("");
+  });
+});
+
+describe("sameDrawing", () => {
+  // WHY: each refresh is followed by one question that usually brings
+  // nothing. Drawing the city again for it would hold the page for nothing.
+  it("is true only when a reply changed nothing that is drawn", () => {
+    const city = cityOf("a", "b");
+    const same = { cells: ["a", "b"], owed: 0 };
+    const after = (update: Partial<CityUpdate>) =>
+      applyCityUpdate(city, { ...same, ...update });
+    expect(sameDrawing(city, after({}))).toBe(true);
+    expect(sameDrawing(city, after({ part: part("b", "2") }))).toBe(false);
+    expect(sameDrawing(city, after({ cells: ["a"] }))).toBe(false);
+    // Still drawn, no longer counted.
+    expect(sameDrawing(city, after({ cells: ["a"], owed: 1 }))).toBe(false);
+    expect(
+      sameDrawing(
+        city,
+        after({ ground: { key: "g", frameOrigin: FIXTURE_ORIGIN } }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("inFrame", () => {
+  const tint = {
+    width: 2,
+    height: 2,
+    texelM: 2,
+    originX: -100,
+    originY: -200,
+    classes: new Uint8Array(4),
+    palette: [],
+    shares: {},
+    skipped: 0,
+  };
+  const painted = applyCityUpdate(EMPTY_CITY, {
+    cells: [],
+    owed: 0,
+    ground: { key: "g", frameOrigin: FIXTURE_ORIGIN, tint },
+  });
+
+  // WHY: the paint lies on the ground. Left at its old numbers after the
+  // frame moved, the streets' land use would slide away by kilometres until
+  // the next paint arrives.
+  it("keeps the ground paint on its place when the frame moves", () => {
+    const next = {
+      lat: FIXTURE_ORIGIN.lat + 0.05,
+      lng: FIXTURE_ORIGIN.lng + 0.02,
+    };
+    const { x: east, y: north } = enuFrameAt(FIXTURE_ORIGIN).toEnu(next);
+    const moved = inFrame(painted, next).ground!;
+    expect(north).toBeGreaterThan(5000);
+    expect(east).toBeGreaterThan(1000);
+    expect(moved.tint!.originY).toBeCloseTo(-200 - north, 6);
+    expect(moved.tint!.originX).toBeCloseTo(-100 - east, 6);
+    expect(moved.tint!.classes).toBe(tint.classes);
+    // And not twice, when it is placed there again.
+    expect(inFrame(inFrame(painted, next), next).ground).toEqual(moved);
+  });
+
+  // WHY: another object is another texture upload.
+  it("hands back the same city when the frame stands", () => {
+    expect(inFrame(painted, { ...FIXTURE_ORIGIN })).toBe(painted);
+    expect(inFrame(EMPTY_CITY, FIXTURE_ORIGIN)).toBe(EMPTY_CITY);
   });
 });
 

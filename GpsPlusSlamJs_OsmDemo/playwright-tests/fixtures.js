@@ -815,8 +815,9 @@ export async function recordToasts(page) {
 /**
  * One message between the page and the demo worker, in the order the page saw
  * it. Out: the request's id and kind, and an update's scored radius. In: the
- * reply's id with the request's kind, or a notice's name; a full mesh's
- * reply has the ground tint's size, a forest tile's reply its key and status.
+ * reply's id with the request's kind, or a notice's name; a reply that brings
+ * the city has the cell it built, the number of cells still owed and the size
+ * of a new ground paint, a forest tile's reply its key and status.
  *
  * @typedef {{
  *   dir: "in" | "out",
@@ -825,7 +826,8 @@ export async function recordToasts(page) {
  *   radius?: number,
  *   ok?: boolean,
  *   notice?: string,
- *   mesh?: string,
+ *   part?: string,
+ *   owed?: number,
  *   tint?: { widthM: number, heightM: number },
  *   key?: string,
  *   status?: string,
@@ -868,11 +870,12 @@ export async function recordWorkerTraffic(page) {
           if (kind === "forestTile") {
             Object.assign(entry, { key, status: data.value?.status });
           }
-          if (kind === "update" && data.ok) {
-            const { mesh } = data.value;
-            const tint = mesh.mesh?.groundTint;
+          const city = data.ok ? data.value?.city : undefined;
+          if (city !== undefined) {
+            const tint = city.ground?.tint;
             Object.assign(entry, {
-              mesh: mesh.kind,
+              part: city.part?.cell,
+              owed: city.owed,
               ...(tint && {
                 tint: {
                   widthM: tint.width * tint.texelM,

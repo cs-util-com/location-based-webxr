@@ -170,6 +170,58 @@ describe("the markers", () => {
   });
 });
 
+describe("what an earlier cell draws", () => {
+  const without = (
+    features: readonly OsmFeature[],
+    skipped: readonly OsmFeature[],
+  ) => {
+    const keys = new Set<string>(skipped.map(key));
+    return buildCityPart({
+      features,
+      ground: { frame, groundHeightM: () => GROUND_M },
+      clip: boxOf(500),
+      choices,
+      skip: (feature) => keys.has(feature),
+    }).geometry;
+  };
+
+  it("is left out of every list and count", () => {
+    // WHY: two cells' files overlap. What both draw flickers where it is a
+    // surface, and is counted twice in the status line.
+    const everything = [
+      square({ building: "yes", height: "12" }, 0, 0, 20),
+      square({ leisure: "park" }, 0, 60, 20),
+      square({ building: "yes", amenity: "cafe" }, 100, 0, 20),
+      node({ natural: "tree" }, 40, 0),
+      node({ highway: "street_lamp" }, 45, 0),
+      node({ amenity: "cafe" }, 50, 0),
+    ];
+    expect(without(everything, [])).toEqual(build(everything).geometry);
+    expect(without(everything, everything)).toEqual(build([]).geometry);
+  });
+
+  it("still carries the markers that stand on it", () => {
+    // WHY: the house of the cell next door is on screen too. A marker that
+    // does not know it stands inside the walls.
+    const house = square({ building: "yes", height: "12" }, 0, 0, 20);
+    const lot = square({ amenity: "parking" }, 50, 0, 40);
+    const cafe = node({ amenity: "cafe" }, 10, 10);
+    const parking = node({ amenity: "parking" }, 70, 20);
+    const all = [house, lot, cafe, parking];
+    const part = without(all, [house, lot]);
+    expect(part.poi).toEqual(build(all).geometry.poi);
+    expect(part).toMatchObject({ volumes: 0, plateCount: 0 });
+  });
+
+  it("gets no marker of its own, and its point marks the place for both", () => {
+    const house = square({ building: "yes", amenity: "cafe" }, 0, 0, 20);
+    const point = node({ amenity: "cafe" }, 10, 10);
+    expect(without([house], [house]).poi).toEqual([]);
+    // The point is drawn elsewhere: the house still needs no second marker.
+    expect(without([house, point], [point]).poi).toEqual([]);
+  });
+});
+
 describe("the counters and the choices", () => {
   it("counts what was built", () => {
     const { geometry } = build([

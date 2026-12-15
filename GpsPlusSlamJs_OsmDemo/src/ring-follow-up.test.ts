@@ -1,10 +1,9 @@
 /**
- * Why these tests matter: a ring cell's redraw must never abort the refresh
- * in flight (that can be the centre's own first draw), and must never be
- * lost either, or the ring would stay half drawn until the user moves. Nor
- * may it run for nothing: each refresh holds the page for a moment. The
- * pane state is what the browser suite waits on, so its `ready` must mean
- * every wanted cell is settled.
+ * Why these tests matter: a ring cell must never abort the refresh in flight
+ * (that can be the centre's own first draw), and must never be lost either,
+ * or the ring would stay half drawn until the user moves. Nor may it be asked
+ * for without need. The pane state is what the browser suite waits on, so its
+ * `ready` must mean that every wanted cell failed or is drawn.
  *
  * @see ring-follow-up.ts.md
  */
@@ -12,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  busyWithRingFollowUp,
+  busyThen,
   createRingFollowUp,
   createRingForestWatch,
   ringPaneState,
@@ -30,31 +29,36 @@ const ringAt = (version: number, held: number, failed = 0): RingStatus => ({
 
 function harness() {
   let busy = false;
-  let refreshes = 0;
+  let asked = 0;
   const shown: RingStatus[] = [];
+  const owed: number[] = [];
   const followUp = createRingFollowUp({
     busy: () => busy,
-    refresh: () => {
-      refreshes += 1;
+    ask: () => {
+      asked += 1;
     },
-    show: (status) => shown.push(status),
+    show: (status, left) => {
+      shown.push(status);
+      owed.push(left);
+    },
   });
   return {
     followUp,
     shown,
+    owed,
     setBusy(value: boolean) {
       busy = value;
       followUp.busyChanged(value);
     },
-    refreshes: () => refreshes,
+    asked: () => asked,
   };
 }
 
 describe("createRingFollowUp", () => {
-  it("refreshes at once when nothing runs", () => {
+  it("asks at once when nothing runs", () => {
     const h = harness();
     h.followUp.changed(ringAt(1, 1));
-    expect(h.refreshes()).toBe(1);
+    expect(h.asked()).toBe(1);
     // The cell is not drawn yet, so the pane must not count it.
     expect(h.shown).toEqual([]);
   });
@@ -64,51 +68,51 @@ describe("createRingFollowUp", () => {
     h.setBusy(true);
     h.followUp.changed(ringAt(1, 1));
     h.followUp.changed(ringAt(2, 2));
-    expect(h.refreshes()).toBe(0);
+    expect(h.asked()).toBe(0);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(1);
+    expect(h.asked()).toBe(1);
     // Nothing held any more: the next end of a refresh starts none.
     h.setBusy(true);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(1);
+    expect(h.asked()).toBe(1);
   });
 
-  it("owes no refresh for a cell the running one drew after all", () => {
-    // Why this test matters: a pass that starts after the cell arrived builds
-    // the city with it. A further refresh would clone the same slabs across
-    // for a scene that does not change.
+  it("asks nothing for a cell the running refresh knew after all", () => {
+    // Why this test matters: a pass that starts after the cell arrived plans
+    // the city with it, and its reply says whether the cell is still owed.
     const h = harness();
     h.setBusy(true);
     h.followUp.changed(ringAt(1, 1));
-    h.followUp.drawn(ringAt(1, 1));
+    h.followUp.drawn(ringAt(1, 1), 0);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(0);
+    expect(h.asked()).toBe(0);
     expect(h.shown).toEqual([ringAt(1, 1)]);
   });
 
-  it("still owes one when the running refresh drew only an earlier cell", () => {
+  it("still asks when the running refresh knew only an earlier cell", () => {
     const h = harness();
     h.setBusy(true);
     h.followUp.changed(ringAt(1, 1));
     h.followUp.changed(ringAt(2, 2));
-    h.followUp.drawn(ringAt(1, 1));
+    h.followUp.drawn(ringAt(1, 1), 0);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(1);
+    expect(h.asked()).toBe(1);
   });
 
-  it("shows a failed cell without a refresh, idle or busy", () => {
+  it("shows a failed cell without asking, idle or busy, with what is still owed", () => {
     // Why this test matters: a failure changes nothing that is drawn, but it
     // can be what settles the ring, and an orbit waits for that.
     const h = harness();
-    h.followUp.drawn(ringAt(5, 5));
+    h.followUp.drawn(ringAt(5, 5), 2);
     h.followUp.changed(ringAt(5, 5, 1));
-    expect(h.refreshes()).toBe(0);
+    expect(h.asked()).toBe(0);
+    expect(h.owed).toEqual([2, 2]);
     expect(h.shown.at(-1)).toEqual(ringAt(5, 5, 1));
     expect(h.shown.at(-1)?.settled).toBe(true);
     h.setBusy(true);
     h.followUp.changed(ringAt(5, 5, 1));
     h.setBusy(false);
-    expect(h.refreshes()).toBe(0);
+    expect(h.asked()).toBe(0);
   });
 
   it("does not show the ring settled by a failure before the cell that came first is drawn", () => {
@@ -116,14 +120,14 @@ describe("createRingFollowUp", () => {
     // DRAWN or failed. A failure that settles the ring while an arrived cell
     // still waits for its pass would start the orbit on a half-drawn city.
     const h = harness();
-    h.followUp.drawn(ringAt(4, 4));
+    h.followUp.drawn(ringAt(4, 4), 0);
     h.setBusy(true);
     h.followUp.changed(ringAt(5, 5));
     h.followUp.changed(ringAt(5, 5, 1));
     expect(h.shown.some(({ settled }) => settled)).toBe(false);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(1);
-    h.followUp.drawn(ringAt(5, 5, 1));
+    expect(h.asked()).toBe(1);
+    h.followUp.drawn(ringAt(5, 5, 1), 0);
     expect(h.shown.at(-1)?.settled).toBe(true);
   });
 
@@ -135,14 +139,14 @@ describe("createRingFollowUp", () => {
     h.setBusy(true);
     h.followUp.changed(ringAt(0, 0, 6));
     expect(h.shown).toEqual([]);
-    h.followUp.drawn(ringAt(0, 0, 6));
+    h.followUp.drawn(ringAt(0, 0, 6), 0);
     h.setBusy(false);
-    expect(h.refreshes()).toBe(0);
+    expect(h.asked()).toBe(0);
     expect(h.shown).toEqual([ringAt(0, 0, 6)]);
   });
 });
 
-describe("busyWithRingFollowUp", () => {
+describe("busyThen", () => {
   it("leaves the page busy when the end of a refresh starts the held follow-up", () => {
     // Why this test matters: the follow-up refresh starts inside the call
     // that ends the previous one, and sets the page busy before that call
@@ -151,17 +155,17 @@ describe("busyWithRingFollowUp", () => {
     const shown: boolean[] = [];
     let busy = false;
     const held: { followUp?: ReturnType<typeof createRingFollowUp> } = {};
-    const setBusy = busyWithRingFollowUp(
+    const setBusy = busyThen(
       (value) => {
         busy = value;
         shown.push(value);
       },
-      () => held.followUp,
+      (value) => held.followUp?.busyChanged(value),
     );
     const followUp = createRingFollowUp({
       busy: () => busy,
       // The refresh reports busy synchronously, as `latestOnly` does.
-      refresh: () => setBusy(true),
+      ask: () => setBusy(true),
       show: () => undefined,
     });
     held.followUp = followUp;
@@ -174,12 +178,14 @@ describe("busyWithRingFollowUp", () => {
 });
 
 describe("ringPaneState", () => {
-  it("is ready only when the ring settled, and counts held of wanted", () => {
-    expect(ringPaneState(ringAt(4, 4))).toEqual({
+  it("is ready only when the ring settled and no cell is owed, and counts held of wanted", () => {
+    expect(ringPaneState(ringAt(4, 4), 0)).toEqual({
       ring: "loading",
       cells: "4/6",
     });
-    expect(ringPaneState(ringAt(5, 5, 1))).toEqual({
+    // Every cell arrived, two are not drawn yet.
+    expect(ringPaneState(ringAt(5, 5, 1), 2).ring).toBe("loading");
+    expect(ringPaneState(ringAt(5, 5, 1), 0)).toEqual({
       ring: "ready",
       cells: "5/6",
     });

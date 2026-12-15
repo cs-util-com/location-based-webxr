@@ -18,10 +18,10 @@ export class BuildMemoryLog {
   constructor(private readonly readHeap: () => HeapMemory | undefined) {}
 
   /** Runs `build` and reads the heap around it when it built a part. */
-  around(build: () => CityUpdate): CityUpdate {
+  around<T extends CityUpdate | undefined>(build: () => T): T {
     const heapBefore = this.readHeap();
     const city = build();
-    if (city.part === undefined) return city;
+    if (city?.part === undefined) return city;
     const heapAfter = this.readHeap();
     this.memory = {
       ...(heapBefore === undefined ? {} : { heapBefore }),

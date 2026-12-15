@@ -200,6 +200,20 @@ export interface DrawnCityKeys {
   readonly ground?: string;
 }
 
+/** The land-use paint of the ground. */
+export interface PaintedGround {
+  readonly key: string;
+  /** The origin of the frame `tint` lies in. */
+  readonly frameOrigin: LatLng;
+  /**
+   * Absent when there is nothing to paint (AR, or no window), and the page
+   * then drops the one it has. Cloneable: a typed array, numbers and the
+   * palette as plain objects. COPIED, not moved: at the 2 m texel and the
+   * largest window it is about 2 MB.
+   */
+  readonly tint?: GroundTint;
+}
+
 /** What a reply changes about the city's parts and its ground paint. */
 export interface CityUpdate {
   /** One newly built part; absent when none was due or its build failed. */
@@ -213,15 +227,27 @@ export interface CityUpdate {
   readonly cells: readonly string[];
   /** How many of `cells` the page still has to ask for. */
   readonly owed: number;
-  /**
-   * The land-use paint, only when its key is not the one the page draws.
-   * `tint` is absent when there is nothing to paint (AR, or no window), and
-   * the page then drops the one it has. Cloneable: a typed array, numbers and
-   * the palette as plain objects. COPIED, not moved: at the 2 m texel and the
-   * largest window it is about 2 MB.
-   */
-  readonly ground?: { readonly key: string; readonly tint?: GroundTint };
+  /** The land-use paint, only when its key is not the one the page draws. */
+  readonly ground?: PaintedGround;
+  /** Why the ground could not be painted; the page keeps the paint it has. */
+  readonly paintFailed?: string;
 }
+
+/** The answer to one `cityPart` request. */
+export type CityPartReply =
+  /**
+   * Nothing was planned: an `update` is running, which plans the city
+   * itself.
+   */
+  | { readonly kind: "busy" }
+  | {
+      readonly kind: "built";
+      readonly city: CityUpdate;
+      /** Worker time of the build, ms. */
+      readonly buildMs: number;
+      readonly ring?: RingStatus;
+      readonly memory?: WorkerMemory;
+    };
 
 /**
  * A city build that failed. A part of the reply and not a rejected call, so
@@ -568,6 +594,27 @@ export interface WorkerCalls {
     readonly result: UpdateResult;
   };
   /**
+   * One more cell of the city, after an `update` said that some are owed.
+   *
+   * LIGHT: no fetch, no scoring, no regions. The page asks again until none is
+   * owed, so any other request gets its turn between two cells.
+   */
+  readonly cityPart: {
+    /** As on `update`; `position` is that of the last one. */
+    readonly request: Pick<
+      WorkerCalls["update"]["request"],
+      | "position"
+      | "frameOrigin"
+      | "colourScheme"
+      | "drawn"
+      | "groundTint"
+      | "inventedRoofs"
+      | "markings"
+      | "reportMemory"
+    >;
+    readonly result: CityPartReply;
+  };
+  /**
    * The affordance grid's buffers (W8, R4-13).
    *
    * WHY THIS IS A CALL RATHER THAN PART OF `update`. The grid depends on
@@ -900,7 +947,7 @@ export function isWorkerNotice(value: unknown): value is WorkerNotice {
 
 /**
  * What the user chose to build, as the worker received it. Every switch that
- * changes the built city adds its field here; the planner keys on all of them.
+ * changes the built city adds its field here and to the key of every part.
  */
 export interface MeshBuildChoices {
   readonly colourScheme: string;
@@ -960,6 +1007,7 @@ const CALL_KINDS = new Set<string>(
   Object.keys({
     init: true,
     update: true,
+    cityPart: true,
     explain: true,
     geoEvent: true,
     terrain: true,

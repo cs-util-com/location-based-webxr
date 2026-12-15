@@ -531,8 +531,11 @@ export class DemoPipeline {
   /** Monotonic clock for the stage timings — injectable so attribution is testable. */
   private readonly clock: () => number;
 
-  /** Tiles already handed to the index, so a redraw does not refetch. */
-  private readonly loaded = new Set<string>();
+  /**
+   * The tiles handed to the index, so a redraw does not refetch, each with
+   * its download: the index merges them, and the drawing builds one by one.
+   */
+  private readonly loaded = new Map<string, OsmTileResult>();
 
   constructor(options: DemoPipelineOptions) {
     this.source = options.source;
@@ -734,7 +737,7 @@ export class DemoPipeline {
         if (!aborted) missingTiles.push(tile);
         continue;
       }
-      this.loaded.add(tile);
+      this.loaded.set(tile, result);
       totals.tilesFetched++;
       // ABSENT IS COUNTED, NEVER ZEROED. A source that does not instrument
       // itself must show up as `tilesUnmeasured`, or a fixture-backed run
@@ -860,7 +863,7 @@ export class DemoPipeline {
       aboveThresholdCount: above.length,
       regions,
       missingTiles,
-      loadedTiles: [...this.loaded],
+      loadedTiles: [...this.loaded.keys()],
       stats: {
         chunksScored: this.index.stats.chunksScored,
         chunksReused: this.index.stats.chunksReused,
@@ -889,15 +892,21 @@ export class DemoPipeline {
   }
 
   /**
-   * How many fetch tiles are currently merged in.
-   *
-   * A faithful signature of the FEATURE SET, and that is why it is a count: tiles
-   * are only ever added, never removed or replaced, so "the same count" and "the
-   * same features" are the same statement. W6 uses it to decide whether a pass
-   * has to rebuild the geometry or may re-send only the region slabs.
+   * How many fetch tiles are currently merged in. Tiles are only ever added,
+   * so the same count means the same features.
    */
   loadedTileCount(): number {
     return this.loaded.size;
+  }
+
+  /** The tiles merged in, in the order they were. */
+  loadedTiles(): readonly string[] {
+    return [...this.loaded.keys()];
+  }
+
+  /** A merged tile as it was downloaded; its neighbours overlap it. */
+  tileResult(tile: string): OsmTileResult | undefined {
+    return this.loaded.get(tile);
   }
 
   /** Whether a tile is already merged in — what the prefetch queue skips on. */
@@ -1142,8 +1151,9 @@ export class DemoPipeline {
         throw new DOMException("Aborted", "AbortError");
       }
       try {
-        this.index.acceptTile(await this.source.fetchTile(missing, { signal }));
-        this.loaded.add(missing);
+        const result = await this.source.fetchTile(missing, { signal });
+        this.index.acceptTile(result);
+        this.loaded.set(missing, result);
         // COUNTED ON SUCCESS ONLY. `missingTiles.length` would report tiles
         // that failed to download as work done, and a failed tile is the case
         // where the climbs afterwards are cheapest — the opposite reading.

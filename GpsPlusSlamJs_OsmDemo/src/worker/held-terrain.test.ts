@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { HeightfieldData } from "osm-h3";
 
 import { createHeldTerrain } from "./held-terrain.js";
-import { meshBuildKey, needsFullBuild } from "./mesh-planner.js";
 
 const HERE = { lat: 1, lng: 2 };
 
@@ -20,24 +19,18 @@ const gridAt = (height: number): HeightfieldData => ({
   nearReliefM: 0,
 });
 
-/** The worker's side of one `update`: key, build when asked, record. */
+/** The worker's side of one `update`: build under another stamp, record. */
 function drive() {
   const held = createHeldTerrain();
-  let drawnKey: string | undefined;
+  let drawnStamp: number | undefined;
   let drawnOn: HeightfieldData | undefined;
-  const inputs = () => ({
-    position: HERE,
-    loadedTileCount: 1,
-    terrainStamp: held.gridStamp,
-    choices: {},
-  });
   return {
     held,
     drawnOn: () => drawnOn,
     update() {
-      const full = needsFullBuild(inputs(), drawnKey);
+      const full = held.gridStamp !== drawnStamp;
       if (full) {
-        drawnKey = meshBuildKey(inputs());
+        drawnStamp = held.gridStamp;
         drawnOn = held.grid;
       }
       held.meshBuilt(HERE);

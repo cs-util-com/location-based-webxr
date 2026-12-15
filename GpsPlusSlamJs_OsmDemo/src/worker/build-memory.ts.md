@@ -10,7 +10,8 @@ section (`perf=1` only).
 - `new BuildMemoryLog(readHeap)`, `readHeap` answering the thread's JS heap or
   undefined (`forest-perf.ts` `readHeapMemory`).
   - `around(build)` runs `build`, returns what it returns, and when that holds a
-    part keeps the heap before and after it. A pass without one changes nothing.
+    part keeps the heap before and after it. A pass without one, or a build that
+    answers `undefined`, changes nothing.
   - `replied(city)` takes the size of that reply, for the largest so far. A call
     of its own because it walks the whole reply: read the clock first.
   - `latest()` is the `MeshBuildMemory` of `protocol.ts`, undefined before the

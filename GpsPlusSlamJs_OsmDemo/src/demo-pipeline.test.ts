@@ -36,6 +36,7 @@ import {
   parseRuleTable,
   toFetchTile,
   type OsmDataSource,
+  type OsmTileResult,
 } from "osm-h3";
 
 /** `GEO_EVENT_SEED` and `CLIMB_STEPS`, mirrored from `demo-pipeline.ts`. */
@@ -1541,5 +1542,44 @@ describe("concurrent ring fetching", () => {
     const snapshot = await pipeline.update(position, "walkable");
 
     expect(snapshot.missingTiles).toEqual([failed]);
+  });
+});
+
+describe("the downloads behind the index", () => {
+  it("hands out each tile as it was fetched", async () => {
+    // WHY: the index merges overlapping files into one map. The city is built
+    // file by file, so the files themselves must stay reachable.
+    const files = new Map<string, OsmTileResult>();
+    const source: OsmDataSource = {
+      attribution: "",
+      sourceId: "test",
+      fetchTile: (tile) => {
+        const file: OsmTileResult = {
+          tile,
+          features: [],
+          fetchedAt: files.size,
+          sourceId: "test",
+          schemaVersion: 1,
+          skipped: [],
+        };
+        files.set(tile, file);
+        return Promise.resolve(file);
+      },
+    };
+    const pipeline = new DemoPipeline({
+      source,
+      table: parseRuleTable("id,Key,Value,walkable\npark,leisure,park,3", {
+        source: "test",
+        fetchedAt: 0,
+      }),
+    });
+    expect(pipeline.loadedTiles()).toEqual([]);
+    await pipeline.update({ lat: 50.9, lng: 6.905 }, "walkable");
+    expect(pipeline.loadedTiles()).toEqual([...files.keys()]);
+    expect(files.size).toBeGreaterThan(0);
+    for (const [tile, file] of files) {
+      expect(pipeline.tileResult(tile)).toBe(file);
+    }
+    expect(pipeline.tileResult("elsewhere")).toBeUndefined();
   });
 });

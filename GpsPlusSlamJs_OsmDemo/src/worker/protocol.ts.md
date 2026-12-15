@@ -133,10 +133,27 @@ unknown kinds, a missing id and a malformed abort.
 
 ## The ground paint
 
-`CityUpdate.ground?: { key, tint? }` - the land-use tint over the build window,
-sent only when its key is not the one the page draws. Cloneable (a typed array, numbers, the palette as an array of plain
+`CityUpdate.ground?: { key, frameOrigin, tint? }` - the land-use tint over all
+held cells, sent only when its key is not the one the page draws; without a
+`tint` where no ground is drawn. `CityUpdate.paintFailed?` says why it could not
+be painted. Cloneable (a typed array, numbers, the palette as an array of plain
 objects); COPIED rather than
 transferred (about 2 MB at most), see `demo-worker.ts`.
+
+## `cityPart`
+
+Asks for one more cell of the city, between two updates.
+
+- Request: the fields of `update`'s that a city build depends on (`position`,
+  `frameOrigin`, the choices, `drawn`, `reportMemory`). A separate kind, because
+  an `update` fetches, scores and redraws the map.
+- Reply: `CityPartReply`, either `{ kind: "busy" }` while an `update` runs, or
+  `{ kind: "built", city, buildMs, ring?, memory? }`. `city` is the `CityUpdate`
+  an `update` carries: at most one `part` or one `failed` cell, the `cells` the
+  city consists of, and how many are still `owed`.
+- `city.failed` of a `cityPart` is a cell nobody asked for just now, so the page
+  logs it and names it in the status line; that of an `update` is an error
+  message.
 
 ## `colourScheme`
 
@@ -149,22 +166,21 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 
 ## `buildKey` / `drawn`
 
-- Reply: `CityPart.buildKey` - the build's identity (`meshBuildKey` in
-  `mesh-planner.ts`).
+- Reply: `CityPart.buildKey` - the build's identity
+  ([`city-builder.ts`](city-builder.ts.md)).
 - Request: `update.request.drawn?` - the keys of what the page draws, absent
   when it draws nothing. The worker builds what differs, so a dropped reply
   never leaves the page on an older build while the worker believes it current.
 
 ## `groundTint`
 
-- Request: `update.request.groundTint?` - whether the full build includes the
-  land-use ground tint; omitted means `true`. The page sends `false` while AR
-  runs (AR draws no ground plane). It is a build choice, so it is in the build
-  key and a change rebuilds.
+- Request: `update.request.groundTint?` - whether the land-use ground tint is
+  painted; omitted means `true`. The page sends `false` while AR runs (AR draws
+  no ground plane). It is in the paint's key only, so a change rebuilds no cell.
 
 ## `markings`
 
-- Request: `update.request.markings?` - whether the full build paints zebra
+- Request: `update.request.markings?` - whether the build paints zebra
   crossings and draws the mapped pedestrian areas; omitted means `true`; part
   of the build key.
 - Reply: `CityPart.markings?` echoes it (absent means `true`).
@@ -187,13 +203,14 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
   (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
   page sends `true` unless the link says `ring=off` (`ringAtBoot`).
 - `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
-- `UpdateResult.ring?: RingStatus` is the ring read in the same turn as the
-  build, so it says what this mesh drew.
+- `UpdateResult.ring?: RingStatus` (and a `cityPart` reply's) is the ring read
+  in the same turn as the plan, so with `city.owed` it says whether all its held
+  cells are drawn.
 - `UpdateResult.memory?: WorkerMemory` is `{ heap?, indexFeatures,
 ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker has it
   (`forest-perf.ts` `readHeapMemory`), absent elsewhere, and the features
   the index and the ring hold, which every browser can count. `meshBuild` is
-  `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last full build
+  `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last city build
   ([`build-memory.ts`](build-memory.ts.md)).
 - Tested in `protocol.test.ts` ("accepts a ring notice with the ring's
   state, and never on a reply").

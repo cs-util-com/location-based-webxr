@@ -40,7 +40,6 @@ import {
   cityGround,
   enuFrameAt,
   type CityGround,
-  metresToDegrees,
   explainCell,
   loadRuleTable,
   isPedestrianPath,
@@ -65,19 +64,15 @@ import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
 import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
-import { isLookChoice, type LookChoice } from "../look-choice.js";
-import { buildCityPart } from "./city-part.js";
+import { isLookChoice } from "../look-choice.js";
+import { clipBoxAround } from "./build-window.js";
+import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
 import { createHeldTerrain } from "./held-terrain.js";
 import { createForestProvider } from "osm-h3";
-import {
-  meshBuildChoices,
-  meshBuildKey,
-  needsFullBuild,
-} from "./mesh-planner.js";
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
@@ -102,7 +97,6 @@ import {
   MeshBuildError,
   type CityPlacement,
   type CityUpdate,
-  type DrawnCityKeys,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerNotice,
@@ -247,44 +241,6 @@ function meshOptions(centre: LatLng): CityGround {
 }
 
 /**
- * A lat/lng box of `halfWidthM × CLIP_SLACK` around `centre`.
- *
- * The conversion itself comes from the package (`metresToDegrees`), so this does
- * not re-derive metres-per-degree or the `1 / cos(latitude)` longitude scaling —
- * both of which `cellPaddingDegrees` already owns. Two copies of that arithmetic
- * is the shape this file's own `TERRAIN_EXTENT_M` move was made to avoid, and
- * PR #236 caught it being reintroduced one function later.
- *
- * THE SLACK IS REAL, not decorative. Without it the box is EXACTLY the ground
- * plane, edge-aligned with zero margin, so a plate reaching the very edge of the
- * rendered square is clipped precisely at the boundary the camera can see. A few
- * per cent of over-keeping costs a handful of triangles that fall just outside
- * the view; under-keeping would cut a plate the user is looking at.
- */
-const CLIP_SLACK = 1.05;
-
-function clipBoxAround(
-  centre: LatLng,
-  halfWidthM: number,
-): { south: number; west: number; north: number; east: number } {
-  const reach = halfWidthM * CLIP_SLACK;
-  const { lat } = metresToDegrees(centre.lat, reach);
-  // `metresToDegrees` asks for the latitude FURTHEST from the equator that the
-  // result must cover, and that is the box's poleward edge, not its centre —
-  // passing `centre.lat` would make the far edge slightly short (PR #237).
-  // Negligible here (~0.16 % at 85 deg, many times covered by CLIP_SLACK), but
-  // honouring the contract costs one extra call and removes the need for the
-  // next reader to redo that arithmetic.
-  const { lng } = metresToDegrees(Math.abs(centre.lat) + lat, reach);
-  return {
-    south: centre.lat - lat,
-    north: centre.lat + lat,
-    west: centre.lng - lng,
-    east: centre.lng + lng,
-  };
-}
-
-/**
  * The navigation obstacle index, held across clicks (DEC-R11-16/19).
  *
  * NOT BUILT ON THE PUBLISH PATH, and that is DEC-R11-19 rather than DEC-R11-16
@@ -402,11 +358,6 @@ function packUnderground(
   });
 }
 
-/**
- * The whole city's name as a part, until every map cell is one of its own.
- */
-const WHOLE_CITY = "city";
-
 /** What the coordinates and heights of something built now mean. */
 function placementAt(frameOrigin: LatLng): CityPlacement {
   const referenceHeightM = heldTerrain.grid?.datum;
@@ -416,85 +367,88 @@ function placementAt(frameOrigin: LatLng): CityPlacement {
   };
 }
 
-/**
- * Builds the city when the page does not draw this pass's build already: it
- * depends on the features, the terrain, the frame and the choices, and a
- * widening ring or another category changes none of them.
- */
-function cityUpdateFor(
-  snapshot: { position: LatLng; loadedTiles: readonly string[] },
-  pipeline: DemoPipeline,
-  /** The neighbour ring, drawn beside the index; none with `ring=off`. */
-  ring: RingCells | undefined,
-  frameOrigin: LatLng,
-  scheme: LookChoice,
-  drawn: DrawnCityKeys | undefined,
-  switches: {
-    readonly groundTint: boolean;
-    readonly inventedRoofs: boolean;
-    readonly markings: boolean;
-  },
-): CityUpdate {
-  // Decided against what the PAGE draws (`mesh-planner.ts`), so a reply
-  // dropped on the way is built again.
-  const choices = meshBuildChoices({ colourScheme: scheme, ...switches });
-  const inputs = {
-    position: snapshot.position,
-    loadedTileCount: pipeline.loadedTileCount(),
-    terrainStamp: heldTerrain.gridStamp,
-    choices,
-    ...(ring === undefined ? {} : { ringVersion: ring.version }),
-  };
-  const whole = { cells: [WHOLE_CITY], owed: 0 };
-  if (!needsFullBuild(inputs, drawn?.parts[WHOLE_CITY])) return whole;
-  // A FAILED BUILD CARRIES ITS CHOICES, so the dropdown reverts a switch only
-  // when the build it waits for failed. It is no thrown error: the pass's
-  // snapshot still reaches the page, which keeps the map.
-  try {
-    const clip = clipBoxAround(snapshot.position, TERRAIN_EXTENT_M);
-    const { geometry, groundTint } = buildCityPart({
-      features: ringAwareWorld(pipeline, ring).features(),
-      ground: meshOptions(frameOrigin),
-      clip,
-      choices: {
-        // THE WINDOW is the fetched tiles cut to the drawn ground: nothing is
-        // invented outside it. No overlap: the drawn ground alone.
-        window:
-          fetchedWindow(drawnTiles(snapshot.loadedTiles, ring), clip) ?? clip,
-        scheme,
-        ...switches,
-      },
+/** The cells the city can be drawn from: the index's, then the ring's. */
+function heldCells(): readonly string[] {
+  return state === undefined
+    ? []
+    : drawnTiles(state.pipeline.loadedTiles(), state.ring);
+}
+
+/** Builds the city, one map cell per call (`city-builder.ts`). */
+const cityBuilder = createCityBuilder({
+  updating: () => updatesInFlight > 0,
+  held: heldCells,
+  // THE INDEX FIRST: a cell walked into is in both for a moment.
+  resultOf: (cell) =>
+    state?.pipeline.tileResult(cell) ?? state?.ring?.resultOf(cell),
+  gridStamp: () => heldTerrain.gridStamp,
+  placement: placementAt,
+  ground: meshOptions,
+});
+
+/** What a request wants of the city, its defaults filled in. */
+function cityRequestOf(
+  payload: WorkerCalls["cityPart"]["request"],
+): CityRequest {
+  const { position, frameOrigin, colourScheme, drawn } = payload;
+  const inventedRoofs = payload.inventedRoofs ?? true;
+  const markings = payload.markings ?? true;
+  // THE SCHEME IS A NAME, looked up in the table the page reads; one this
+  // worker does not know is that scheme's build failure.
+  const scheme = colourScheme ?? DEFAULT_COLOUR_SCHEME;
+  if (!isLookChoice(scheme)) {
+    throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
+      colourScheme: scheme,
+      inventedRoofs,
+      markings,
     });
-    const buildKey = meshBuildKey(inputs);
-    return {
-      ...whole,
-      part: {
-        cell: WHOLE_CITY,
-        buildKey,
-        ...placementAt(frameOrigin),
-        colourScheme: scheme,
-        inventedRoofs: switches.inventedRoofs,
-        markings: switches.markings,
-        ...geometry,
-      },
-      ground: {
-        key: buildKey,
-        ...(groundTint === undefined ? {} : { tint: groundTint }),
-      },
-    };
-  } catch (error) {
-    return {
-      ...whole,
-      failed: {
-        cell: WHOLE_CITY,
-        message: `building the city failed: ${error instanceof Error ? error.message : String(error)}`,
-        ...(error instanceof Error && error.stack !== undefined
-          ? { stack: error.stack }
-          : {}),
-        failedBuild: choices,
-      },
-    };
   }
+  return {
+    position,
+    frameOrigin: frameOrigin ?? position,
+    scheme,
+    inventedRoofs,
+    markings,
+    groundTint: payload.groundTint ?? true,
+    drawn,
+  };
+}
+
+/** Runs a city build, its memory logged when the page asked for it. */
+function loggedBuild<T extends CityUpdate | undefined>(
+  reportMemory: boolean | undefined,
+  build: () => T,
+): T {
+  return reportMemory === true ? buildMemory.around(build) : build();
+}
+
+/** The window the forest tiles of now must lie in. */
+function forestWindowAt(position: LatLng): typeof forestWindow {
+  return fetchedWindow(heldCells(), clipBoxAround(position, TERRAIN_EXTENT_M));
+}
+
+/** Builds one more cell of the city, or says that now is not the time. */
+function nextCityPart(
+  payload: WorkerCalls["cityPart"]["request"],
+): WorkerCalls["cityPart"]["result"] {
+  const { pipeline, ring } = requireState();
+  const request = cityRequestOf(payload);
+  const { position, reportMemory } = payload;
+  const start = nowMs();
+  const city = loggedBuild(reportMemory, () =>
+    cityBuilder.forNextCell(request),
+  );
+  if (city === undefined) return { kind: "busy" };
+  const buildMs = Math.max(0, nowMs() - start);
+  if (reportMemory === true) buildMemory.replied(city);
+  forestWindow = forestWindowAt(position);
+  return {
+    kind: "built",
+    city,
+    buildMs,
+    ...(ring === undefined ? {} : { ring: ring.status() }),
+    ...(reportMemory === true ? { memory: workerMemory(pipeline, ring) } : {}),
+  };
 }
 
 /** The memory of the city builds that ran while the page asked for it. */
@@ -661,32 +615,19 @@ async function handle<K extends WorkerCallKind>(
     case "update": {
       const {
         position,
-        frameOrigin,
         category,
         radius,
         includeCells,
         includeUnderground,
         postedAtEpochMs,
         geoidUndulationM,
-        colourScheme,
-        drawn,
-        groundTint,
-        inventedRoofs,
-        markings,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
       const { pipeline, prefetch, ring } = requireState();
-      // THE SCHEME IS A NAME, looked up in the table the page reads; one this
-      // worker does not know is refused before any work, as that scheme's
-      // build failure.
-      const scheme = colourScheme ?? DEFAULT_COLOUR_SCHEME;
-      if (!isLookChoice(scheme)) {
-        throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
-          colourScheme: scheme,
-          inventedRoofs: inventedRoofs ?? true,
-          markings: markings ?? true,
-        });
-      }
+      // REFUSED BEFORE ANY WORK when the scheme is unknown.
+      const cityRequest = cityRequestOf(
+        payload as WorkerCalls["update"]["request"],
+      );
       // THE QUEUE WAIT — post to dispatch, the one measurement here that has
       // to cross the boundary. `nowEpochMs()` is `timeOrigin + now()`, an
       // absolute timeline both sides share, so this is a real duration rather
@@ -791,14 +732,10 @@ async function handle<K extends WorkerCallKind>(
       // Legitimately near zero on a pass that has nothing to build, which is
       // why every timing line is tagged with its ring.
       const meshStart = nowMs();
-      const origin = frameOrigin ?? position;
-      const build = (): CityUpdate =>
-        cityUpdateFor(snapshot, pipeline, ring, origin, scheme, drawn, {
-          groundTint: groundTint ?? true,
-          inventedRoofs: inventedRoofs ?? true,
-          markings: markings ?? true,
-        });
-      const city = reportMemory === true ? buildMemory.around(build) : build();
+      const origin = cityRequest.frameOrigin;
+      const city = loggedBuild(reportMemory, () =>
+        cityBuilder.forUpdate(cityRequest),
+      );
       // WITH EVERY PASS: the slabs are a product of the scoring, which is what
       // a widening ring changes, and the outlines of a layer switch.
       const ground = meshOptions(origin);
@@ -813,21 +750,16 @@ async function handle<K extends WorkerCallKind>(
       const meshMs = Math.max(0, nowMs() - meshStart);
       // AFTER THE CLOCK: measuring the reply walks all of it.
       if (reportMemory === true) buildMemory.replied(city);
-      // WHAT THIS MESH IS STANDING ON. Recorded unconditionally, INCLUDING
-      // when the planner decided against a full rebuild: the record answers
-      // "which field is the geometry on screen sampled against", and a
-      // regions-only pass leaves that geometry exactly where the previous full
-      // build put it — on the field whose stamp is current now. Recording only
-      // on a full build would leave a stale stamp here and make the terrain
-      // handler signal a rebuild that is not needed.
+      // WHAT THE CITY IS STANDING ON. Recorded unconditionally, also when this
+      // pass built no cell: a cell drawn on other heights is owed, and the page
+      // asks for it anyway. Recording only a build would leave a stale stamp
+      // here and make the terrain handler signal a rebuild that is not needed.
       //
       // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
       heldTerrain.meshBuilt(position);
-      forestWindow = fetchedWindow(
-        drawnTiles(snapshot.loadedTiles, ring),
-        clipBoxAround(snapshot.position, TERRAIN_EXTENT_M),
-      );
-      // READ IN THE SAME TURN AS THE BUILD, so it says what this mesh drew.
+      forestWindow = forestWindowAt(snapshot.position);
+      // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether
+      // all the ring's held cells are drawn.
       const ringStatus = ring?.status();
       return {
         snapshot,
@@ -847,6 +779,9 @@ async function handle<K extends WorkerCallKind>(
         },
       };
     }
+
+    case "cityPart":
+      return nextCityPart(payload as WorkerCalls["cityPart"]["request"]);
 
     case "terrain": {
       const { centre, frameOrigin, extentM, spacingM, geoidUndulationM } =
@@ -1018,7 +953,7 @@ async function handle<K extends WorkerCallKind>(
       const { pipeline } = requireState();
       // KEYED ON THE FEATURE SET, not on the mesh build. `loadedTileCount`
       // documents itself as a faithful signature of the features — tiles are
-      // only ever added — whereas `needsFullBuild`'s key also carries
+      // only ever added, whereas a city part's key also carries
       // the terrain's stamp, and terrain does not change what blocks an agent.
       // The invented-roofs switch changes the heights, so the cache keys on
       // it too. The frame does not: the invented roofs do not depend on it.

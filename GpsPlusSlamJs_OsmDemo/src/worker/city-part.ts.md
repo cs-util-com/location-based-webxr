@@ -8,10 +8,12 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 
 ## Public API
 
-- `buildCityPart({ features, ground, clip, choices }) -> { geometry, groundTint? }`
+- `buildCityPart({ features, ground, clip, choices, skip? }) -> { geometry, groundTint? }`
   - `ground`: the frame and the heights everything stands on.
   - `clip`: the drawn ground. Only areas are cut to it.
   - `choices`: `DemoCityChoices` (`city-options.ts`).
+  - `skip(key)`: true for a feature another part draws. It is left out of the
+    geometry and still read as a neighbour and as a marker's host.
 
 ## Invariants & assumptions
 
@@ -20,6 +22,9 @@ line. Outside `demo-worker.ts`, which a test cannot import.
 - Markers get their hosts from what was BUILT: an area cut away at the edge of
   the drawn ground hides no marker. Buildings come before areas, because the
   first enabled host wins.
+- Hosts are looked up among all buildings and areas the features hold, also the
+  skipped ones, so a marker hides with the building another part draws. A marker
+  made from a building comes only from one this part draws.
 - A place mapped only as a building or area gets one marker, at its host's
   anchor, unless a point already marks it there.
 
@@ -37,5 +42,5 @@ const { geometry, groundTint } = buildCityPart({
 ## Tests
 
 `worker/city-part.test.ts`: the clip, the markers and their hosts, no double
-marker, the counters. `worker/plate-clip-call-site.test.ts` pins that the
+marker, the counters, and what `skip` leaves out and what it does not. `worker/plate-clip-call-site.test.ts` pins that the
 worker passes the clip.

@@ -7,7 +7,17 @@
  */
 
 import type { ForestTileReply } from "osm-h3";
-import type { UpdateResult, WorkerCallKind } from "./protocol.js";
+import type { CityUpdate, WorkerCallKind, WorkerCalls } from "./protocol.js";
+
+/** The city news in a reply of either kind that carries some. */
+function cityOf(kind: WorkerCallKind, value: unknown): CityUpdate | undefined {
+  if (kind === "update") {
+    return (value as WorkerCalls["update"]["result"] | undefined)?.city;
+  }
+  if (kind !== "cityPart") return undefined;
+  const reply = value as WorkerCalls["cityPart"]["result"];
+  return reply.kind === "built" ? reply.city : undefined;
+}
 
 /**
  * Buffers to hand over rather than copy, per request kind.
@@ -15,7 +25,7 @@ import type { UpdateResult, WorkerCallKind } from "./protocol.js";
  * WHY PER KIND AND NOT A BLANKET SWEEP. Transferring **detaches** a buffer on this
  * side, so it may only be done for data the worker does not keep:
  *
- * - **update**: the part's geometry comes from `chunkMeshes`, freshly allocated per call and
+ * - **update, cityPart**: the part's geometry comes from `chunkMeshes`, freshly allocated per call and
  *   never retained here, so handing it over is free. This is the payload that
  *   matters: the building geometry is the largest thing that crosses.
  * - **terrain**: the field's `heights` MUST NOT be transferred. That same object
@@ -43,11 +53,10 @@ export function transferablesOf(
       ? [reply.tile.words.buffer as ArrayBuffer]
       : [];
   }
-  if (kind !== "update") return [];
   // A REPLY WITHOUT A PART MOVES NOTHING. The slabs and the outlines are not in
   // this list: they are small, and the win of such a reply is the build it
   // skipped, not a transfer saved.
-  const part = (value as UpdateResult | undefined)?.city.part;
+  const part = cityOf(kind, value)?.part;
   if (part === undefined) return [];
   // PER CHUNK. The layers are lists now, so the transfer list is a
   // flatMap rather than six fields - and it must stay complete: a buffer left

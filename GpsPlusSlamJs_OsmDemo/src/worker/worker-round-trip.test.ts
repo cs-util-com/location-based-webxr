@@ -215,6 +215,26 @@ describe("a time-of-day build across the worker boundary", () => {
   });
 });
 
+describe("a single city part across the worker boundary", () => {
+  // WHY: the part is the same megabytes whichever call brought it. A kind the
+  // list does not know is copied, which nothing but the clock would show.
+  it("moves the same buffers as a full pass, and nothing when busy", () => {
+    const buffer = () => new Float32Array(3);
+    const chunk = {
+      mesh: {
+        positions: buffer(),
+        normals: buffer(),
+        indices: new Uint32Array(3),
+      },
+    };
+    const city = { part: { buildings: [chunk], plates: [], roads: [] } };
+    const moved = transferablesOf("cityPart", { kind: "built", city });
+    expect(moved).toHaveLength(3);
+    expect(moved).toEqual(transferablesOf("update", { city }));
+    expect(transferablesOf("cityPart", { kind: "busy" })).toEqual([]);
+  });
+});
+
 describe("a forest tile across the worker boundary", () => {
   // WHY: a forest tile's words are the reply's own copy (the worker's cache
   // keeps its buffer), so they are moved rather than copied, and the page

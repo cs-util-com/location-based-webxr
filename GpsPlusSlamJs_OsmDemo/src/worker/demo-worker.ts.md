@@ -72,7 +72,7 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   milliseconds per extract, on extracts smaller than the demo's own working set,
   so building it with the city would slow every publish for a feature most
   sessions never use. It is keyed on `pipeline.loadedTileCount()` rather than on
-  the mesh planner's key, because that key also carries the terrain's stamp and
+  the key of a city part, because that key also carries the terrain's stamp and
   terrain does not change what blocks an agent.
 - **`planRoute` is the one SYNCHRONOUS long handler**, so it delays the next
   `update`. Its expansion cap (`agent-route.ts`) is therefore a publish-latency
@@ -152,10 +152,9 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
 
 ## The build window and the forest tiles
 
-- `buildCity` takes a required `window`:
-  `fetchedWindow(loadedTiles, plateClip)`, the loaded tiles' boxes cut to the
-  drawn ground, falling back to the plate clip when no loaded tile reaches
-  the plate. It invents no trees: the forests are tiles of their own.
+- `buildCity` takes a required `window`; which one a part and the ground paint
+  get is [`city-builder.ts`](city-builder.ts.md)'s. It invents no trees: the
+  forests are tiles of their own.
 - `forestTile` requests go to osm-h3's `createForestProvider`. The worker supplies:
   - the merged features, re-indexed when `loadedTileCount` changes;
   - a loaded fetch cell's generation, a constant 1 (cells are only added);
@@ -163,7 +162,8 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
     `terrainFrameOrigin`, the frame origin it was sampled in, with a stamp
     that moves when that grid is replaced, so a new grid re-heights cached
     tiles;
-  - the window: the same `fetchedWindow`, recorded after each `update`;
+  - the window: the boxes of the held cells cut to the drawn ground
+    (`fetchedWindow`), recorded after each `update` and each `cityPart`;
   - the busy flag (`forest-hold.ts`): a count of running `update` and
     `terrain` handlers, kept in the message listener; when it returns to
     zero the listener calls `resume()`. `terrainUpgrade` is not counted: it
@@ -183,8 +183,9 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
 
 ## The land-use tint
 
-`buildCity` is asked for `groundTint: true` on every full pass, over the same
-window as the city; the page switches it with a uniform, so the layer switch
+One picture over all held cells, painted apart from the buildings
+(`buildCityGroundTint`), and only when the held data, the window, the frame or
+the scheme changed; the page switches it with a uniform, so the layer switch
 never costs a rebuild. Its class buffer is copied, not transferred (the
 `colors` lesson in `transferablesOf`). It is asked for no field parcels
 (`parcels: false`): the deployed tint stays the plain class tint until the
@@ -198,11 +199,12 @@ cannot be imported by one.
 ## The colour scheme
 
 The `update` handler checks the request's scheme name against
-`colour-schemes.ts` before any work, hands it to the planner (part of the
-build key) and to `buildCity` as `colours` (even the default, which the
-library's identity test proves byte-identical), and stamps the mesh with it.
-A city build that throws is answered as `city.failed` carrying the message, the
-stack and the build's choices (`failedBuild`), beside the pass's snapshot, so
+`colour-schemes.ts` before any work and hands it to the city's builder: it is
+part of every part's key, goes to `buildCity` as `colours` (even the default,
+which the library's identity test proves byte-identical), and is stamped on the
+part. A city build that throws is answered as `city.failed` carrying the cell,
+the message, the stack and the build's choices (`failedBuild`), beside the
+pass's snapshot, so
 the page keeps the map and can tell its own switch's failure from an Overpass
 error without reading the message. An unknown scheme name, checked before any
 work, rejects the whole update with a `MeshBuildError`. Every failure
@@ -210,39 +212,47 @@ reply carries the error's `stack`. One building that cannot be built no longer
 fails the build at all (`buildings.ts.md` in the Osm package): it is counted,
 and the part carries the count as `fallbackBuildings`.
 
-Whether the city is built is `needsFullBuild(inputs, drawn key)` from
-`mesh-planner.ts`: the page sends the keys of what it draws (`drawn`), and
-every part carries its own, so a reply dropped on the way (an aborted pass) is
-built again on the next pass. The region slabs and the below-surface outlines
-come with every pass.
+## The city, one cell at a time
 
-The land-use ground tint is built on every full pass unless the request sends
+What is built is [`city-builder.ts`](city-builder.ts.md)'s decision: the page
+sends the keys of what it draws (`drawn`), and every part carries its own, so a
+reply dropped on the way (an aborted pass) is built again.
+
+- **`update` builds at most the cell under the user**, and says how many more
+  are owed. The region slabs and the below-surface outlines come with every
+  `update`.
+- **`cityPart` builds one more cell** and answers `built`, or `busy` while an
+  `update` runs. It scores nothing and fetches nothing. Between two of them
+  the worker answers whatever else came, so a tap waits for at most one cell's
+  build.
+- One cell is still one uninterrupted build: `abort` cannot stop it half way.
+
+The land-use ground tint is left out when the request sends
 `groundTint: false`, which the page does while AR runs: AR draws no ground
 plane, and the tint at the demo's window is a ~4 MB class raster costing
 ~85 ms in this worker and ~20 ms of texel expansion on the page
 (`osm-h3` `ground-tint.bench.ts`). On desktop it is built whatever
 the tint layer switch says, because that switch is a uniform and skipping the
-tint while it is off would make switching it on cost a full rebuild. The flag
-is one of the build choices (`meshBuildChoices`), so leaving AR rebuilds the
-city with the tint.
+tint while it is off would make switching it on cost a repaint. Leaving AR
+paints it again and rebuilds no cell for it.
 
 ## Zebras and pedestrian areas
 
-The `update` handler passes `markings ?? true` to the planner's choices and
-to `buildCity` as `roads: { markings }`, and echoes it on the mesh. The
+`markings ?? true` is part of every part's key, goes to `buildCity` as
+`roads: { markings }`, and is echoed on the part. The
 obstacle index ignores it: paint and squares are no obstacle.
 
 ## Invented roofs
 
-The `update` handler passes `inventedRoofs ?? true` to the planner's choices
-and to `buildCity`, and echoes it on the mesh. `planRoute` asks the obstacle
+`inventedRoofs ?? true` is part of every part's key, goes to `buildCity`, and is
+echoed on the part. `planRoute` asks the obstacle
 cache with the same flag, so routes climb over the roofs the city draws and,
 switched off, over the flat lids; the cache rebuilds when the flag flips.
 
 ## The time-of-day blend
 
-A full update with the scheme `"timeofday"` builds with `lookBuildOf`: the
-city baked in its four looks at once, look 0 being the colours. The look
+With the scheme `"timeofday"` a part is built with `lookBuildOf`: its geometry
+baked in its four looks at once, look 0 being the colours. The look
 colour buffers move to the page with the geometry
 (`worker/mesh-transfer.ts`).
 
@@ -275,15 +285,15 @@ colour buffers move to the page with the geometry
   still to fetch, nearest first; that list,
   not `neighbourTilesFor`, goes to `prefetch.replace`, which aborts a tile
   in flight that is no longer wanted.
-- **What it draws.** The full build reads `ringAwareWorld(pipeline, ring)`
-  and the drawn tiles (`drawnTiles`: the loaded ones plus the ring's), and
-  the ring's `version` is part of the mesh key (`mesh-planner.ts`), so an
-  arriving or released cell rebuilds. The forest provider reads the same
-  world, so a forest tile over a ring cell answers from its data, and the
-  forest window spans the drawn tiles. Both stay cut to the ground square.
+- **What it draws.** The city's builder chooses its cells from `drawnTiles` (the
+  loaded ones plus the ring's) and builds each from its own data, so an arriving
+  cell costs its own build and the others stay as they are. The forest provider
+  reads `ringAwareWorld(pipeline, ring)`, so a forest tile over a ring cell
+  answers from its data, and the forest window spans the drawn tiles. Both stay
+  cut to the ground square.
 - **What it leaves alone.** Scoring, regions, routes, the obstacle index and
   `explainCell` read the index only.
 - **Memory.** With `reportMemory` the reply carries `workerMemory(...)`:
   the worker's JS heap where `performance.memory` exists there, the
-  index's and the ring's feature counts, and what the last full build took
+  index's and the ring's feature counts, and what the last city build took
   ([`build-memory.ts`](build-memory.ts.md)). Without it nothing is measured.

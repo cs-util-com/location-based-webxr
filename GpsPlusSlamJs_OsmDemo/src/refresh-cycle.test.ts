@@ -39,6 +39,7 @@ import {
   type BuiltCity,
 } from "./refresh-cycle.js";
 import { builtCity, cityPart } from "./city-part-fixture.js";
+import { createCityLoop, type CityLoop } from "./city-loop.js";
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import type { ClickSummary } from "./click-timings.js";
@@ -1396,7 +1397,8 @@ describe("the colour scheme", () => {
         phase: "error",
         message: "building the city failed: the stitched roof is not closed",
       });
-      expect(drawn).toEqual([]);
+      // The city still goes to the page: it names the cells that can be built.
+      expect(drawn).toHaveLength(1);
       expect(failed).toEqual([CHOICES]);
     });
 
@@ -1607,150 +1609,60 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
   });
 });
 
-describe("a refresh that only answers a neighbour cell", () => {
-  // Why these tests matter: a neighbour cell adds geometry and nothing else.
-  // Run through the whole widening it shrank the cells and regions back to
-  // the first radius, and every further pass held the page for a moment to
-  // send the same slabs again, up to six cells in a row.
-  const ALL = [...PROGRESSIVE_RADII];
-  const LAST = ALL.at(-1)!;
-  const RING = { wanted: 6, held: 1, failed: 0, settled: false, version: 1 };
+describe("a refresh while cells of the city are owed", () => {
+  const RING = { wanted: 6, held: 3, failed: 0, settled: false, version: 3 };
 
-  /** The cycle over a fake worker that records each pass's radius. */
-  function recorded() {
-    const radii: number[] = [];
-    const hooks: { onPass?: (radius: number) => void } = {};
-    const h = setup(
-      (_position, category, radius) => {
-        radii.push(radius);
-        hooks.onPass?.(radius);
-        return Promise.resolve(snapshotAt(category, radius));
+  // Why this test matters: a tap must wait for at most the one cell under
+  // way. The worker answers in order, so a question for the next cell posted
+  // before the refresh would put a second build in front of the tap.
+  it("is posted before the next cell is asked for", async () => {
+    const posted: string[] = [];
+    let owed = 3;
+    /** The cell builds under way, each ended by the test. */
+    const builds: (() => void)[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const reply = () => ({ ...builtCity().city, owed });
+    const loop: { current?: CityLoop } = {};
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          posted.push("update");
+          return Promise.resolve({
+            snapshot: snapshotAt(payload.category, payload.radius),
+            ...builtCity(),
+            city: reply(),
+            ring: RING,
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
       },
-      undefined,
-      RING,
-    );
-    return { ...h, radii, hooks };
-  }
-
-  /** Every loading state the store passes through from now on. */
-  function loadingStates(h: ReturnType<typeof recorded>) {
-    const seen = new Set([selectOsmView(h.store.getState()).loading]);
-    h.store.subscribe(() => {
-      seen.add(selectOsmView(h.store.getState()).loading);
+      onCity: () => {},
+      onBusyChange: (busy) => loop.current?.busyChanged(busy),
     });
-    return seen;
-  }
-
-  it("runs one pass at the radius already shown", async () => {
-    const h = recorded();
-    await h.refresh();
-    expect(h.radii).toEqual(ALL);
-    h.radii.length = 0;
-    const shown: (number | undefined)[] = [];
-    h.store.subscribe(() => {
-      shown.push(selectOsmView(h.store.getState()).snapshot?.radius);
+    loop.current = createCityLoop({
+      mayAsk: () => !refresh.busy,
+      ask: () => {
+        posted.push("cityPart");
+        return new Promise((resolve) => {
+          builds.push(() => {
+            owed -= 1;
+            resolve({ kind: "built", city: reply(), buildMs: 1 });
+          });
+        });
+      },
+      onBuilt: () => {},
+      onFailed: () => {},
     });
-    await h.refresh("ring");
-    expect(h.radii).toEqual([LAST]);
-    expect(new Set(shown)).toEqual(new Set([LAST]));
-  });
-
-  it("still finishes a sequence that was cut short", async () => {
-    const h = recorded();
-    // An error on screen ends the widening after the pass it arrived in.
-    const cutAt = ALL[2]!;
-    h.hooks.onPass = (radius) => {
-      if (radius === cutAt) h.store.dispatch(h.actions.nonFatalError("denied"));
-    };
-    await h.refresh();
-    expect(h.radii).toEqual(ALL.slice(0, 3));
-    delete h.hooks.onPass;
-    h.radii.length = 0;
-    await h.refresh("ring");
-    // From the radius on screen, the one before the pass that was cut.
-    expect(h.radii).toEqual(ALL.slice(1));
-  });
-
-  it("leaves an error message alone, and still draws the cell", async () => {
-    // Why this test matters: the message answers something the user did (a
-    // refused permission, say), and nobody but the user may clear it. The
-    // page listens for every change of the loading state: passing through
-    // "idle" and back would show the message again with each cell. The same
-    // object throughout, so not one listener hears of it.
-    const h = recorded();
-    await h.refresh();
-    h.store.dispatch(h.actions.nonFatalError("denied"));
-    const before = selectOsmView(h.store.getState()).snapshot;
-    const loading = loadingStates(h);
-    h.events.length = 0;
-    h.rings.length = 0;
-
-    await h.refresh("ring");
-    expect([...loading]).toEqual([{ phase: "error", message: "denied" }]);
-    expect(h.events[0]).toBe("mesh");
-    expect(h.rings).toEqual([RING]);
-    const view = selectOsmView(h.store.getState());
-    expect(view.snapshot).not.toBe(before);
-    expect(view.snapshot?.radius).toBe(LAST);
-  });
-
-  it("is still drawn when an error arrives during its pass", async () => {
-    // Why this test matters: the pass brings the cell and the ring's state.
-    // Dropped, the cell stays empty ground, the pane says `loading` for good
-    // and the orbit that waits for the ring never starts.
-    const h = recorded();
-    await h.refresh();
-    h.hooks.onPass = () => {
-      h.store.dispatch(h.actions.nonFatalError("denied"));
-    };
-    h.events.length = 0;
-    h.rings.length = 0;
-
-    await h.refresh("ring");
-    expect(h.events).toContain("mesh");
-    expect(h.rings).toEqual([RING]);
-    expect(selectOsmView(h.store.getState()).loading).toEqual({
-      phase: "error",
-      message: "denied",
-    });
-  });
-
-  it("clears an error when nothing is shown, as any first load does", async () => {
-    // Why this test matters: after a failed fetch the snapshot is gone, so
-    // this refresh is the load itself and no mere extra. Its success must
-    // take the failure's message down.
-    const h = recorded();
-    h.store.dispatch(h.actions.fetchFailed("no data"));
-    await h.refresh("ring");
-    expect(selectOsmView(h.store.getState()).loading.phase).toBe("idle");
-  });
-
-  it("runs the whole sequence when nothing is shown", async () => {
-    const h = recorded();
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-  });
-
-  it("runs the whole sequence for a place or a category not shown yet", async () => {
-    const h = recorded();
-    await h.refresh();
-    h.radii.length = 0;
-    h.store.dispatch(
-      h.actions.positionChanged({ lat: COLOGNE.lat + 0.01, lng: COLOGNE.lng }),
-    );
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-    h.radii.length = 0;
-    h.store.dispatch(h.actions.categoryChanged("drivable"));
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-  });
-
-  it("leaves every other refresh its whole sequence", async () => {
-    const h = recorded();
-    await h.refresh();
-    h.radii.length = 0;
-    await h.refresh();
-    expect(h.radii).toEqual(ALL);
+    await refresh();
+    const passes = PROGRESSIVE_RADII.map(() => "update");
+    expect(posted).toEqual([...passes, "cityPart"]);
+    const tap = refresh();
+    // The cell under way ends in the worker, its reply overtaken by the tap.
+    builds[0]!();
+    await tap;
+    expect(posted).toEqual([...passes, "cityPart", ...passes, "cityPart"]);
   });
 });
