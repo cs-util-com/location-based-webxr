@@ -114,8 +114,11 @@ whatever the page is set to.
 
 A link states the colour scheme only when it is not the default:
 `scheme=today` is written to the address, `scheme=painted` is not. The ground
-mode is read from `ground=` and never written. A `light=` link without a
-scheme keeps the values it states and takes the painted light for the rest.
+mode is read from `ground=` and never written. A key that a link leaves out
+takes its default: `ground=cpu-slope` alone shows the slope ground in the
+painted colours and light, and `ground=cpu-slope&scheme=today` the analysis
+view with the Today light. A `light=` link without a scheme keeps the values
+it states and takes the painted light for the rest.
 
 Read-only link keys, read once at boot and never written back:
 
