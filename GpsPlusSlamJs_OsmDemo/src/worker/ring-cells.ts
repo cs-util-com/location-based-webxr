@@ -1,6 +1,6 @@
 /**
- * The neighbour ring the `ring=1` boot key draws: the six res-7 fetch cells
- * around the loaded one, held for drawing beside the pipeline's index.
+ * The neighbour ring: the six res-7 fetch cells around the loaded one, held
+ * for drawing beside the pipeline's index. `ring=off` builds none.
  *
  * OUTSIDE THE INDEX, on purpose. The index only ever grows (it has no way to
  * drop a tile), and the ring must let go of the cells a move leaves behind,
@@ -10,8 +10,8 @@
  *
  * NEVER A SECOND FETCH. The ring is filled by the background prefetch queue,
  * which already pulls these six cells through the caching source after the
- * centre's visible work; with the key on, the worker hands each prefetched
- * tile here instead of dropping it.
+ * centre's visible work; the worker hands each prefetched tile here instead
+ * of dropping it.
  *
  * @see ring-cells.ts.md
  */
@@ -31,7 +31,7 @@ import {
 /** A feature's key, as the index and `mergeTiles` file it. */
 type FeatureKey = ReturnType<typeof featureKey>;
 
-/** Where the ring stands, for the page's pane and the perf log. */
+/** Where the ring stands, for the page: its pane, its redraws, the perf log. */
 export interface RingStatus {
   /** Ring cells it wants: the six minus those the index already holds. */
   readonly wanted: number;
@@ -41,8 +41,8 @@ export interface RingStatus {
   readonly failed: number;
   /** Every wanted cell is held or failed. */
   readonly settled: boolean;
-  /** Distinct features the held cells carry. */
-  readonly featureCount: number;
+  /** The held data's {@link RingCells.version}: moves only with what is drawn. */
+  readonly version: number;
 }
 
 export interface RingCells {
@@ -50,14 +50,20 @@ export interface RingCells {
    * Re-centres on the cell `position` lies in. Returns what the prefetch
    * should fetch: the centre first when the index lacks it (as the plain
    * prefetch list has it), then the ring cells still to fetch, nearest
-   * first: wanted, neither held nor failed. Releases held cells that left
-   * the ring or that the index now holds.
+   * first: wanted, neither held nor failed; a failed cell due for another
+   * try comes after them. Releases held cells that left the ring or that the
+   * index now holds.
    */
   follow(position: LatLng, indexed: (tile: string) => boolean): string[];
   /** Holds a fetched tile if its cell is still wanted. True when held. */
   accept(result: OsmTileResult): boolean;
   /** Notes a failed fetch of a wanted cell. True when noted. */
   fail(tile: string): boolean;
+  /**
+   * Makes a failed cell due again, so `follow` lists it. It stays failed
+   * until its data is there. True when it is still wanted and not held.
+   */
+  retry(tile: string): boolean;
   holds(tile: string): boolean;
   /** A ring cell it wants and does not hold. */
   wants(tile: string): boolean;
@@ -69,6 +75,10 @@ export interface RingCells {
   features(): ReadonlyMap<FeatureKey, OsmFeature>;
   /** Moves whenever the held data changes. */
   readonly version: number;
+  /** The position last followed. */
+  readonly position: LatLng | undefined;
+  /** Moves whenever the ring centres on another cell. */
+  readonly visit: number;
   status(): RingStatus;
 }
 
@@ -114,7 +124,11 @@ export function createRingCells(): RingCells {
     { readonly result: OsmTileResult; readonly generation: number }
   >();
   const failed = new Set<string>();
+  /** Failed cells to ask for again. */
+  const due = new Set<string>();
   let version = 0;
+  let followed: LatLng | undefined;
+  let visit = 0;
   // 1 is the index's generation for every tile it holds.
   let nextGeneration = 2;
   let merged:
@@ -128,10 +142,13 @@ export function createRingCells(): RingCells {
 
   return {
     follow(position, indexed) {
+      followed = position;
       const here = centreCellOf(position);
       if (here !== centre) {
         centre = here;
+        visit += 1;
         failed.clear();
+        due.clear();
       }
       wanted = ringOrder(here, position).filter((tile) => !indexed(tile));
       const keep = new Set(wanted);
@@ -144,6 +161,7 @@ export function createRingCells(): RingCells {
       return [
         ...(indexed(here) ? [] : [here]),
         ...wanted.filter((tile) => !held.has(tile) && !failed.has(tile)),
+        ...wanted.filter((tile) => due.has(tile)),
       ];
     },
 
@@ -152,15 +170,23 @@ export function createRingCells(): RingCells {
       held.set(result.tile, { result, generation: nextGeneration });
       nextGeneration += 1;
       failed.delete(result.tile);
+      due.delete(result.tile);
       version += 1;
       return true;
     },
 
     fail(tile) {
+      due.delete(tile);
       if (!wanted.includes(tile) || held.has(tile) || failed.has(tile)) {
         return false;
       }
       failed.add(tile);
+      return true;
+    },
+
+    retry(tile) {
+      if (!wanted.includes(tile) || !failed.has(tile)) return false;
+      due.add(tile);
       return true;
     },
 
@@ -181,6 +207,14 @@ export function createRingCells(): RingCells {
       return version;
     },
 
+    get position() {
+      return followed;
+    },
+
+    get visit() {
+      return visit;
+    },
+
     status() {
       const failedWanted = wanted.filter((tile) => failed.has(tile)).length;
       return {
@@ -188,7 +222,7 @@ export function createRingCells(): RingCells {
         held: held.size,
         failed: failedWanted,
         settled: held.size + failedWanted === wanted.length,
-        featureCount: this.features().size,
+        version,
       };
     },
   };
@@ -197,29 +231,38 @@ export function createRingCells(): RingCells {
 /**
  * The prefetch queue's fetch with the ring on: the warmed tile is also
  * KEPT, so the ring is drawn from the one fetch the prefetch makes anyway.
- * `changed` runs when the ring took a cell in or noted it failed, and when
- * an aborted fetch leaves a cell the ring still wants unasked.
+ * `changed` runs when the ring took a cell in or noted it failed.
  *
  * AN ABORT IS NOT THE END OF A WANTED CELL. A cache read may ignore the
  * abort, and a tap back can want the cell again while it is still in
  * flight; the queue then neither aborts nor re-queues it. So data that
  * arrives after an abort is still taken (`accept` refuses a cell the ring
- * no longer wants), and an aborted rejection of a cell still wanted asks
- * the page for one more update, whose `follow` queues it anew. Only a
- * failure that was not an abort marks the cell failed.
+ * no longer wants), and an aborted rejection of a cell still wanted is
+ * `dropped`: nothing else would ask for it again. Only a failure that was
+ * not an abort marks the cell failed, and `refused` runs for each such
+ * failure of a wanted cell. `ring-prefetch.ts` answers both.
  */
 export function ringPrefetchFetch(
   fetchTile: (tile: string, signal: AbortSignal) => Promise<OsmTileResult>,
   ring: RingCells,
-  changed: () => void,
+  told: {
+    readonly changed: () => void;
+    readonly refused: (tile: string) => void;
+    readonly dropped: (tile: string) => void;
+  },
 ): (tile: string, signal: AbortSignal) => Promise<void> {
   return (tile, signal) =>
     fetchTile(tile, signal).then(
       (result) => {
-        if (ring.accept(result)) changed();
+        if (ring.accept(result)) told.changed();
       },
       (error: unknown) => {
-        if (signal.aborted ? ring.wants(tile) : ring.fail(tile)) changed();
+        if (signal.aborted) {
+          if (ring.wants(tile)) told.dropped(tile);
+        } else {
+          if (ring.fail(tile)) told.changed();
+          if (ring.wants(tile)) told.refused(tile);
+        }
         throw error;
       },
     );
@@ -246,6 +289,17 @@ export function leaveBehind(
   prefetch.retain(index.neighbourTilesFor(position));
 }
 
+/**
+ * The fetch tiles the drawing covers: the index's and the ring's. The mesh
+ * build and the forest window both take their extent from it.
+ */
+export function drawnTiles(
+  loadedTiles: readonly string[],
+  ring: RingCells | undefined,
+): readonly string[] {
+  return ring === undefined ? loadedTiles : [...loadedTiles, ...ring.tiles()];
+}
+
 /** What the worker's index offers the drawing side. */
 interface IndexView {
   loadedTileCount(): number;
@@ -255,8 +309,8 @@ interface IndexView {
 
 /**
  * What the mesh build and the forest tiles read: the index, plus the ring
- * when there is one. Without a ring it is the index alone, exactly as before
- * the key existed. A feature both hold is the index's.
+ * when there is one. Without a ring (`ring=off`) it is the index alone. A
+ * feature both hold is the index's.
  */
 export function ringAwareWorld(
   index: IndexView,

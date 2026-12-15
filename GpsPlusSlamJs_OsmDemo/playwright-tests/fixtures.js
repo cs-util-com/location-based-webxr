@@ -380,7 +380,14 @@ const isCdnStylesheet = (url) => /(^|\.)unpkg\.com$/i.test(url.hostname);
  * tiles adds nothing and a test cannot see whether a tile's features were
  * drawn at all.
  *
- * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean }} [options]
+ * `holdOtherTiles` makes every query for another tile than the first one
+ * asked hang until `releaseOverpass()`: the page boots on its own tile while
+ * the first neighbour stays in flight.
+ *
+ * `refuseOtherTiles` answers every query for another tile than the first one
+ * asked with a 400: the page boots on its own tile and no neighbour arrives.
+ *
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {
@@ -430,6 +437,9 @@ export async function stubNetwork(page, options = {}) {
   /** Pending only between `holdOverpass()` and `releaseOverpass()`. */
   let overpassHeld;
   let releaseOverpass = () => undefined;
+  if (options.holdOtherTiles === true) counts.holdOverpass();
+  /** The first query's body: two operators race it, with the same one. */
+  let firstQuery;
 
   await page.route(isOverpass, async (route) => {
     // Counted SEPARATELY from queries. A single combined counter cannot express
@@ -460,9 +470,14 @@ export async function stubNetwork(page, options = {}) {
 
     // Counted BEFORE the hold, so a test can see the request was issued while
     // still deciding when it may answer.
-    if (overpassHeld !== undefined) await overpassHeld;
+    const body = route.request().postData() ?? route.request().url();
+    firstQuery ??= body;
+    const ownTile = body === firstQuery;
+    const exempt = options.holdOtherTiles === true && ownTile;
+    if (overpassHeld !== undefined && !exempt) await overpassHeld;
 
-    const status = options.overpassStatus ?? 200;
+    const refused = options.refuseOtherTiles === true && !ownTile;
+    const status = refused ? 400 : (options.overpassStatus ?? 200);
     if (status !== 200) {
       // 400 rather than 503 on purpose: a non-retryable status escapes the
       // retry loop immediately, so the failure path is exercised in a second
@@ -795,6 +810,91 @@ export async function recordToasts(page) {
           /** @type {Record<string, unknown>} */ (window).__toastHistory ?? []
         ),
     );
+}
+
+/**
+ * One message between the page and the demo worker, in the order the page saw
+ * it. Out: the request's id and kind, and an update's scored radius. In: the
+ * reply's id with the request's kind, or a notice's name; a full mesh's
+ * reply has the ground tint's size, a forest tile's reply its key and status.
+ *
+ * @typedef {{
+ *   dir: "in" | "out",
+ *   id?: number,
+ *   kind?: string,
+ *   radius?: number,
+ *   ok?: boolean,
+ *   notice?: string,
+ *   mesh?: string,
+ *   tint?: { widthM: number, heightM: number },
+ *   key?: string,
+ *   status?: string,
+ * }} WorkerMessage
+ */
+
+/**
+ * Records the traffic between the page and the demo worker. Call it BEFORE
+ * `goto`: it replaces `window.Worker` ahead of the page's first module.
+ *
+ * WHY THE TRAFFIC. Some of the worker's work leaves no mark on the page that
+ * a test could tell from its absence: how far the painted ground reaches,
+ * which forest tiles the window refused, how many passes one change cost.
+ * The messages say it exactly, with nothing added to the app for the tests.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<() => Promise<WorkerMessage[]>>} reads the traffic so far
+ */
+export async function recordWorkerTraffic(page) {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    /** @type {any[]} */
+    const traffic = [];
+    w.__workerTraffic = traffic;
+    const Real = window.Worker;
+    const asked = new Map();
+    // @ts-expect-error - deliberately replacing the constructor.
+    window.Worker = class extends Real {
+      constructor(url, options) {
+        super(url, options);
+        if (!String(url).includes("demo-worker")) return;
+        this.addEventListener("message", ({ data }) => {
+          if (data.notice !== undefined) {
+            traffic.push({ dir: "in", notice: data.notice });
+            return;
+          }
+          const { kind, key } = asked.get(data.id) ?? {};
+          asked.delete(data.id);
+          const entry = { dir: "in", id: data.id, kind, ok: data.ok };
+          if (kind === "forestTile") {
+            Object.assign(entry, { key, status: data.value?.status });
+          }
+          if (kind === "update" && data.ok) {
+            const { mesh } = data.value;
+            const tint = mesh.mesh?.groundTint;
+            Object.assign(entry, {
+              mesh: mesh.kind,
+              ...(tint && {
+                tint: {
+                  widthM: tint.width * tint.texelM,
+                  heightM: tint.height * tint.texelM,
+                },
+              }),
+            });
+          }
+          traffic.push(entry);
+        });
+      }
+
+      postMessage(message, transfer) {
+        const { id, kind, payload } = message;
+        asked.set(id, { kind, key: payload?.key });
+        traffic.push({ dir: "out", id, kind, radius: payload?.radius });
+        super.postMessage(message, transfer);
+      }
+    };
+  });
+  return () =>
+    page.evaluate(() => /** @type {any} */ (window).__workerTraffic ?? []);
 }
 
 /**

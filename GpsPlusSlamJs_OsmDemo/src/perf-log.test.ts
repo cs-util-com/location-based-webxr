@@ -896,7 +896,7 @@ describe("loadPerfSection", () => {
     });
   });
 
-  // WHY: the comparison run without the key must say the ring was off, and
+  // WHY: the comparison run with `ring=off` must say the ring was off, and
   // a log taken early or on a browser without the memory API must say what
   // it lacks rather than print a zero that reads as a measurement.
   it("says ring off, not drawn yet and not reported", () => {

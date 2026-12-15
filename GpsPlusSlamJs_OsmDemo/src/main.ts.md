@@ -388,16 +388,18 @@ and the failure message it shows when a tile cannot be fetched.
   and once after the last move, at the start of a frame. Which driver runs
   is store state (`selectSunDriver`).
 
-## The neighbour ring (`ring=1`)
+## The neighbour ring (on unless `ring=off`)
 
-- `ringAtBoot` read once; init sends `ring: true` only then, and every ring
-  path below is skipped without it.
+- `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
+  `ring=off` every ring path below is skipped.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
-  the refresh's busy state, so a ring cell is drawn by one follow-up refresh
-  after the one in flight instead of aborting it. `setRefreshBusy` is
+  the refresh's busy state, so a ring cell is drawn by one follow-up
+  (`refresh("ring")`, one pass at the radius on screen) after the refresh in
+  flight instead of aborting it, and a failed cell by none. `setRefreshBusy` is
   `busyWithRingFollowUp`, which tells the follow-up after the busy marks,
   so the follow-up's own busy is the one left showing.
-- `onLoadReport` writes `data-ring`, `data-ring-cells` and
+- `showRing` (after each drawn pass through `onLoadReport`, and at once for a
+  failed cell) writes `data-ring`, `data-ring-cells` and
   `data-ring-forests-waiting` on the scene pane and the perf log's load
   marks (the ring's settling once). The forest layer's client is wrapped
   to record each tile's latest reply for that count (`createRingForestWatch`
@@ -407,12 +409,11 @@ and the failure message it shows when a tile cannot be fetched.
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory reaches the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring to settle.
-- **Why the ring's status is not store state.** It is the diagnostic of an
-  experimental key, not app state a user acts on: no control reads it and
-  nothing in the store depends on it. Its three readers are the scene
+- **Why the ring's status is not store state.** It is a diagnostic, not app
+  state a user acts on: the ring shows no state of its own on the page, no
+  control reads it and nothing in the store depends on it. Its three readers are the scene
   pane's attributes (for the browser suite), the perf log's load marks
   (`BuildingView`'s bounded diagnostic buffer, like the perf recorder and
   the orbit marks) and the one-shot orbit gate (like `boot-orbit.ts`'s own
-  `booted`/`drawn` flags). Each is written once from the worker's reply in
-  `onLoadReport`. Should the ring become the default and grow a visible
-  state (a progress line, a switch), that state belongs in the store.
+  `booted`/`drawn` flags). Each is written in one place, `showRing`. Should the ring grow a visible state (a progress line,
+  a switch), that state belongs in the store.

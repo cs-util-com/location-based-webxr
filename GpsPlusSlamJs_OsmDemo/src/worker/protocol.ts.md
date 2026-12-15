@@ -46,10 +46,13 @@ target }`.
   and out of the RPC client; `failedBuildOf(error)` reads it back.
 - `isWorkerReply(value)`, `isWorkerEnvelope(value)` — guards for the two
   `message` handlers.
-- `WorkerNotice` - `{ notice: "downloadStarted" | "ringChanged" }`, the
-  worker's unsolicited messages. `ringChanged` (only with the `ring=1` key):
-  a neighbour ring cell's data arrived or failed, so the page owes one more
-  refresh to draw it (`ring-follow-up.ts`). `downloadStarted`: a tile fetch someone waits on went past the OPFS cache.
+- `WorkerNotice` - `{ notice: "downloadStarted" }` or
+  `{ notice: "ringChanged", ring: RingStatus }`, the
+  worker's unsolicited messages. `ringChanged` (never with `ring=off`):
+  a neighbour ring cell's data arrived or failed; from the ring's state it
+  carries the page knows whether there is a new cell to draw
+  (`ring-follow-up.ts`), and the guard refuses the notice without it.
+  `downloadStarted`: a tile fetch someone waits on went past the OPFS cache.
   Never posted for a cache hit or a ring warm. It has no `id`, so
   `isWorkerReply` rejects it; `isWorkerNotice(value)` guards it and rejects
   anything carrying an `id`, so a reply with a stray `notice` field is never
@@ -173,10 +176,11 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - `TransferableMesh.inventedRoofCount` - how many volumes carry an invented
   pitched roof (`roofIsInvented`), for the status line.
 
-## The neighbour ring (`ring=1`)
+## The neighbour ring
 
 - `init` takes `ring?: boolean`; only `true` builds the ring
-  (`worker/ring-cells.ts`), and without it no reply carries a `ring`.
+  (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
+  page sends `true` unless the link says `ring=off` (`ringAtBoot`).
 - `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
 - `UpdateResult.ring?: RingStatus` is the ring read in the same turn as the
   build, so it says what this mesh drew.
@@ -184,5 +188,5 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 ringFeatures }`: `heap` from `performance.memory` where the worker has it
   (`forest-perf.ts` `readHeapMemory`), absent elsewhere, and the features
   the index and the ring hold, which every browser can count.
-- Tested in `protocol.test.ts` ("accepts a ring notice, and never on a
-  reply").
+- Tested in `protocol.test.ts` ("accepts a ring notice with the ring's
+  state, and never on a reply").

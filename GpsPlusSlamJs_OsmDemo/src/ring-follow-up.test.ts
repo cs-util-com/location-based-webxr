@@ -1,7 +1,8 @@
 /**
  * Why these tests matter: a ring cell's redraw must never abort the refresh
  * in flight (that can be the centre's own first draw), and must never be
- * lost either, or the ring would stay half drawn until the user moves. The
+ * lost either, or the ring would stay half drawn until the user moves. Nor
+ * may it run for nothing: each refresh holds the page for a moment. The
  * pane state is what the browser suite waits on, so its `ready` must mean
  * every wanted cell is settled.
  *
@@ -16,18 +17,31 @@ import {
   createRingForestWatch,
   ringPaneState,
 } from "./ring-follow-up.js";
+import type { RingStatus } from "./worker/ring-cells.js";
+
+/** A ring of six with `held` cells drawn or arrived and `failed` given up. */
+const ringAt = (version: number, held: number, failed = 0): RingStatus => ({
+  wanted: 6,
+  held,
+  failed,
+  settled: held + failed === 6,
+  version,
+});
 
 function harness() {
   let busy = false;
   let refreshes = 0;
+  const shown: RingStatus[] = [];
   const followUp = createRingFollowUp({
     busy: () => busy,
     refresh: () => {
       refreshes += 1;
     },
+    show: (status) => shown.push(status),
   });
   return {
     followUp,
+    shown,
     setBusy(value: boolean) {
       busy = value;
       followUp.busyChanged(value);
@@ -39,15 +53,17 @@ function harness() {
 describe("createRingFollowUp", () => {
   it("refreshes at once when nothing runs", () => {
     const h = harness();
-    h.followUp.changed();
+    h.followUp.changed(ringAt(1, 1));
     expect(h.refreshes()).toBe(1);
+    // The cell is not drawn yet, so the pane must not count it.
+    expect(h.shown).toEqual([]);
   });
 
   it("holds notices during a refresh and answers them once when it ends", () => {
     const h = harness();
     h.setBusy(true);
-    h.followUp.changed();
-    h.followUp.changed();
+    h.followUp.changed(ringAt(1, 1));
+    h.followUp.changed(ringAt(2, 2));
     expect(h.refreshes()).toBe(0);
     h.setBusy(false);
     expect(h.refreshes()).toBe(1);
@@ -55,6 +71,74 @@ describe("createRingFollowUp", () => {
     h.setBusy(true);
     h.setBusy(false);
     expect(h.refreshes()).toBe(1);
+  });
+
+  it("owes no refresh for a cell the running one drew after all", () => {
+    // Why this test matters: a pass that starts after the cell arrived builds
+    // the city with it. A further refresh would clone the same slabs across
+    // for a scene that does not change.
+    const h = harness();
+    h.setBusy(true);
+    h.followUp.changed(ringAt(1, 1));
+    h.followUp.drawn(ringAt(1, 1));
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(0);
+    expect(h.shown).toEqual([ringAt(1, 1)]);
+  });
+
+  it("still owes one when the running refresh drew only an earlier cell", () => {
+    const h = harness();
+    h.setBusy(true);
+    h.followUp.changed(ringAt(1, 1));
+    h.followUp.changed(ringAt(2, 2));
+    h.followUp.drawn(ringAt(1, 1));
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(1);
+  });
+
+  it("shows a failed cell without a refresh, idle or busy", () => {
+    // Why this test matters: a failure changes nothing that is drawn, but it
+    // can be what settles the ring, and an orbit waits for that.
+    const h = harness();
+    h.followUp.drawn(ringAt(5, 5));
+    h.followUp.changed(ringAt(5, 5, 1));
+    expect(h.refreshes()).toBe(0);
+    expect(h.shown.at(-1)).toEqual(ringAt(5, 5, 1));
+    expect(h.shown.at(-1)?.settled).toBe(true);
+    h.setBusy(true);
+    h.followUp.changed(ringAt(5, 5, 1));
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(0);
+  });
+
+  it("does not show the ring settled by a failure before the cell that came first is drawn", () => {
+    // Why this test matters: `data-ring` says `ready` once every cell is
+    // DRAWN or failed. A failure that settles the ring while an arrived cell
+    // still waits for its pass would start the orbit on a half-drawn city.
+    const h = harness();
+    h.followUp.drawn(ringAt(4, 4));
+    h.setBusy(true);
+    h.followUp.changed(ringAt(5, 5));
+    h.followUp.changed(ringAt(5, 5, 1));
+    expect(h.shown.some(({ settled }) => settled)).toBe(false);
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(1);
+    h.followUp.drawn(ringAt(5, 5, 1));
+    expect(h.shown.at(-1)?.settled).toBe(true);
+  });
+
+  it("shows nothing before the first pass is drawn", () => {
+    // Why this test matters: a ring that fails whole while the centre still
+    // loads has version 0, like a drawn scene without a ring cell. Taken for
+    // drawn, it would release the orbit over an empty scene.
+    const h = harness();
+    h.setBusy(true);
+    h.followUp.changed(ringAt(0, 0, 6));
+    expect(h.shown).toEqual([]);
+    h.followUp.drawn(ringAt(0, 0, 6));
+    h.setBusy(false);
+    expect(h.refreshes()).toBe(0);
+    expect(h.shown).toEqual([ringAt(0, 0, 6)]);
   });
 });
 
@@ -78,10 +162,11 @@ describe("busyWithRingFollowUp", () => {
       busy: () => busy,
       // The refresh reports busy synchronously, as `latestOnly` does.
       refresh: () => setBusy(true),
+      show: () => undefined,
     });
     held.followUp = followUp;
     setBusy(true);
-    followUp.changed();
+    followUp.changed(ringAt(1, 1));
     setBusy(false);
     expect(shown.at(-1)).toBe(true);
     expect(busy).toBe(true);
@@ -90,24 +175,14 @@ describe("busyWithRingFollowUp", () => {
 
 describe("ringPaneState", () => {
   it("is ready only when the ring settled, and counts held of wanted", () => {
-    expect(
-      ringPaneState({
-        wanted: 6,
-        held: 4,
-        failed: 0,
-        settled: false,
-        featureCount: 10,
-      }),
-    ).toEqual({ ring: "loading", cells: "4/6" });
-    expect(
-      ringPaneState({
-        wanted: 6,
-        held: 5,
-        failed: 1,
-        settled: true,
-        featureCount: 10,
-      }),
-    ).toEqual({ ring: "ready", cells: "5/6" });
+    expect(ringPaneState(ringAt(4, 4))).toEqual({
+      ring: "loading",
+      cells: "4/6",
+    });
+    expect(ringPaneState(ringAt(5, 5, 1))).toEqual({
+      ring: "ready",
+      cells: "5/6",
+    });
   });
 });
 

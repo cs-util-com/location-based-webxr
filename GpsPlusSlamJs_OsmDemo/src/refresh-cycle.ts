@@ -18,11 +18,12 @@
  * draw in {@link renderSafely} and reports `nonFatalError`. The classification is
  * made where it is actually known, rather than guessed from one `catch`.
  *
- * WHY THE CYCLE TAKES NO ARGUMENTS. Position and category are dispatched intent,
+ * WHY THE CYCLE TAKES NO POSITION OR CATEGORY. Both are dispatched intent,
  * and a coalesced run may start long after the click that queued it. Reading
  * them from the store at call time means the run that survives coalescing always
  * fetches for the CURRENT intent — capturing them at call time would let a
- * superseded position win.
+ * superseded position win. Its one argument says why it runs: `"ring"` for a
+ * neighbour cell that arrived, which needs no widening ({@link radiiToRun}).
  *
  * @see refresh-cycle.ts.md
  */
@@ -126,6 +127,40 @@ interface RefreshWorker {
  */
 export function isFinalRing(radius: number): boolean {
   return radius >= (PROGRESSIVE_RADII.at(-1) ?? SCORE_DISK_MAX_RADIUS);
+}
+
+/**
+ * Why a refresh runs. `"ring"`: only a neighbour cell's data changed. Nothing:
+ * any other reason (a move, a category or layer change, the boot).
+ */
+export type RefreshReason = "ring" | void;
+
+/**
+ * The radii a refresh runs, in order.
+ *
+ * A NEIGHBOUR CELL NEEDS NO WIDENING. It adds geometry and leaves the scored
+ * cells and the regions as they are, so one pass at the radius on screen draws
+ * it. The whole sequence would shrink the cells and regions to the first
+ * radius and hold the page once per pass to send the same slabs again.
+ *
+ * FROM THE RADIUS ON SCREEN, not always the last one: a sequence that was cut
+ * short (an error on screen ends the widening) is finished by the ring's
+ * refresh. With nothing on screen for this place and category, all of it runs.
+ */
+function radiiToRun(
+  reason: RefreshReason,
+  { position, category, snapshot }: ReturnType<typeof selectOsmView>,
+): readonly number[] {
+  if (
+    reason !== "ring" ||
+    snapshot === undefined ||
+    snapshot.category !== category ||
+    snapshot.position.lat !== position.lat ||
+    snapshot.position.lng !== position.lng
+  ) {
+    return PROGRESSIVE_RADII;
+  }
+  return PROGRESSIVE_RADII.filter((radius) => radius >= snapshot.radius);
 }
 
 /** The store handles the cycle writes through. */
@@ -259,7 +294,7 @@ export interface RefreshCycleOptions extends StoreAccess {
   readonly reportMemory?: () => boolean;
   /**
    * The load's extras from a published pass: the neighbour ring's state
-   * (`ring=1` only) and the worker's memory (`reportMemory` only). Called
+   * (none with `ring=off`) and the worker's memory (`reportMemory` only). Called
    * AFTER the mesh and the snapshot are published, so the ring state it
    * carries describes what is drawn; not called when the reply has neither.
    */
@@ -394,13 +429,15 @@ function definedOnly<T extends object>(
  */
 export function createRefreshCycle(
   options: RefreshCycleOptions,
-): LatestOnly<void> {
+): LatestOnly<RefreshReason> {
   const { store, actions, worker, onMesh, anchors, onTimings, onClickSummary } =
     options;
 
   return latestOnly(
-    async (_input: void, signal) => {
-      const { position, category } = selectOsmView(store.getState());
+    async (reason: RefreshReason, signal) => {
+      const view = selectOsmView(store.getState());
+      const { position, category } = view;
+      const radii = radiiToRun(reason, view);
       // READ, NOT DECIDED. The holder was advanced by whoever handled the position
       // change, before the camera and the terrain load read it — see
       // `scene-anchor.ts` for why that ordering is structural rather than a rule.
@@ -442,7 +479,7 @@ export function createRefreshCycle(
         // kind of reply to send and the callback merges it — see `MeshUpdate`.
         // This was recorded here as a known cost for one round.
         const rings: ClickTimings[] = [];
-        for (const radius of PROGRESSIVE_RADII) {
+        for (const radius of radii) {
           // THE CELL ARRAY ONLY TRAVELS IF SOMETHING DRAWS IT (round 10, stage B).
           // Read per ring rather than captured once, so toggling the layer
           // mid-widening takes effect on the next ring instead of being decided by

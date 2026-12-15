@@ -1,15 +1,20 @@
 /**
- * The page side of the neighbour ring (the experimental `ring=1` boot key):
- * when to redraw for a ring cell that arrived, and what the scene pane says
+ * The page side of the neighbour ring (`ring=off` leaves it out): when to
+ * redraw for a ring cell that arrived, and what the scene pane says
  * about the ring.
  *
  * A RING CELL NEVER INTERRUPTS A REFRESH. The worker posts `ringChanged` when
- * a neighbour cell's data arrives or fails; the page then needs one more
- * refresh to draw it. The refresh is latest-wins (`latest-only.ts`), so
+ * a neighbour cell's data arrives or fails; a cell that arrived then needs one
+ * more refresh to be drawn. The refresh is latest-wins (`latest-only.ts`), so
  * calling it while one runs would abort the run in flight, which may be the
- * centre's own first draw. A notice that lands while a refresh runs is
- * therefore held and answered once that refresh ends; several notices in one
- * run cost one follow-up refresh.
+ * centre's own first draw. A cell that lands while a refresh runs is
+ * therefore held and answered once that refresh ends; several in one run cost
+ * one follow-up refresh, and none when a later pass of that run drew them.
+ *
+ * A NOTICE THAT CHANGES NOTHING DRAWN COSTS NO REFRESH. A failed cell only
+ * moves the ring's status. The status carries the `version` of the ring's
+ * data, and every pass says which version it drew, so the two are told apart
+ * by comparing them.
  *
  * THE FORESTS OVER THE RING. A forest tile waits (`not-ready`) while a
  * fetch cell it covers has no data. Inside the seven cells the ring draws,
@@ -25,8 +30,10 @@ import type { ForestTileReply } from "osm-h3";
 import type { RingStatus } from "./worker/ring-cells.js";
 
 export interface RingFollowUp {
-  /** The worker said a ring cell arrived or failed. */
-  changed(): void;
+  /** The worker said a ring cell arrived or failed: the ring's state now. */
+  changed(status: RingStatus): void;
+  /** A pass was drawn: the ring's state its city was built from. */
+  drawn(status: RingStatus): void;
   /** The refresh started (true) or ended (false). */
   busyChanged(busy: boolean): void;
 }
@@ -36,19 +43,35 @@ export function createRingFollowUp(options: {
   readonly busy: () => boolean;
   /** Starts a refresh. */
   readonly refresh: () => void;
+  /** Shows a state whose every held cell is drawn. */
+  readonly show: (status: RingStatus) => void;
 }): RingFollowUp {
-  let held = false;
+  /** The ring's version the page draws; none before the first pass. */
+  let drawnVersion: number | undefined;
+  /** The version a refresh is owed for, held while another one runs. */
+  let held: number | undefined;
+  const isDrawn = (version: number): boolean =>
+    drawnVersion !== undefined && version <= drawnVersion;
   return {
-    changed(): void {
+    changed(status): void {
+      if (isDrawn(status.version)) {
+        options.show(status);
+        return;
+      }
       if (options.busy()) {
-        held = true;
+        held = status.version;
         return;
       }
       options.refresh();
     },
+    drawn(status): void {
+      drawnVersion = status.version;
+      if (held !== undefined && isDrawn(held)) held = undefined;
+      options.show(status);
+    },
     busyChanged(busy: boolean): void {
-      if (busy || !held) return;
-      held = false;
+      if (busy || held === undefined) return;
+      held = undefined;
       options.refresh();
     },
   };
@@ -66,7 +89,7 @@ export function createRingFollowUp(options: {
 export function busyWithRingFollowUp(
   /** Shows the page busy or idle. */
   show: (busy: boolean) => void,
-  /** The follow-up, once it exists (`ring=1` only). */
+  /** The follow-up, once it exists (none with `ring=off`). */
   followUp: () => RingFollowUp | undefined,
 ): (busy: boolean) => void {
   return (busy) => {

@@ -86,8 +86,8 @@ await boot;
 
 No test data required.
 
-## With the neighbour ring (`ring=1`)
+## With the neighbour ring
 
 `main.ts` tells the orbit `cityDrawn()` only once the ring has settled (the
 full mesh of the last ring cell is drawn), so a `perf=1` orbit's frames time
-the seven cells rather than their load. Without the key nothing changes.
+the seven cells rather than their load. With `ring=off` the first full mesh is the whole city.

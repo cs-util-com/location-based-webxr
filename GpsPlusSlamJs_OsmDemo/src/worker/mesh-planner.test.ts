@@ -137,8 +137,8 @@ describe("needsFullBuild", () => {
   });
 
   it("keys the neighbour ring only when there is one", () => {
-    // WHY: without the `ring=1` key the build key must be exactly what it
-    // was, and with it a cell arriving or leaving must rebuild the city, or
+    // WHY: without the ring (`ring=off`) the build key must not name one,
+    // and with the ring a cell arriving or leaving must rebuild the city, or
     // the ring would be held and never drawn.
     expect(meshBuildKey(AT)).toBe("50941|6958|1|1|colourScheme=today");
     const planner = drawingPage();

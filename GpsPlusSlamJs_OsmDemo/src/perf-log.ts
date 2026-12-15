@@ -193,12 +193,12 @@ type LoadHeap = Pick<HeapMemory, "usedBytes" | "totalBytes">;
 /**
  * The load's marks, on the frames' clock (`performance.now()`, so a time is
  * also the time since the page started): when the centre cell first drew,
- * and with the `ring=1` key when its neighbour ring settled, each with the
+ * and, unless `ring=off`, when its neighbour ring settled, each with the
  * draw cost of the first frame after it. Comparing the two costs is the
  * ring's price in draws and triangles at the camera the log was taken from.
  */
 export interface LoadMarks {
-  /** Whether the `ring=1` key drew the neighbour ring this session. */
+  /** Whether the neighbour ring is drawn this session (off with `ring=off`). */
   readonly ring: boolean;
   /** The frame that first drew the centre cell. */
   readonly centreDrawnAtMs?: number;

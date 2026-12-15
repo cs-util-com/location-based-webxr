@@ -1555,7 +1555,7 @@ describe("the colour scheme", () => {
   });
 });
 
-describe("the load report (the ring=1 key and the perf log's memory)", () => {
+describe("the load report (the neighbour ring and the perf log's memory)", () => {
   it("asks for memory only when the page does, and reports the ring after the publish", async () => {
     // Why this test matters: the pane's `data-ring` and the perf log's ring
     // time are set from this report, so it must come after the mesh and the
@@ -1570,13 +1570,7 @@ describe("the load report (the ring=1 key and the perf log's memory)", () => {
         if (!events.includes("snapshot")) events.push("snapshot");
       }
     });
-    const ring = {
-      wanted: 6,
-      held: 6,
-      failed: 0,
-      settled: true,
-      featureCount: 12,
-    };
+    const ring = { wanted: 6, held: 6, failed: 0, settled: true, version: 6 };
     const page = { perf: false };
     const refresh = createRefreshCycle({
       store: demo.store,
@@ -1615,7 +1609,7 @@ describe("the load report (the ring=1 key and the perf log's memory)", () => {
   });
 
   it("stays silent when the reply carries neither", async () => {
-    // Why this test matters: without the `ring=1` key and without `perf=1`
+    // Why this test matters: with `ring=off` and without `perf=1`
     // nothing may change; a report with nothing in it would still mark the
     // pane and the log.
     const reports: unknown[] = [];
@@ -1637,5 +1631,85 @@ describe("the load report (the ring=1 key and the perf log's memory)", () => {
     });
     await refresh();
     expect(reports).toEqual([]);
+  });
+});
+
+describe("a refresh that only answers a neighbour cell", () => {
+  // Why these tests matter: a neighbour cell adds geometry and nothing else.
+  // Run through the whole widening it shrank the cells and regions back to
+  // the first radius, and every further pass held the page for a moment to
+  // send the same slabs again, up to six cells in a row.
+  const ALL = [...PROGRESSIVE_RADII];
+  const LAST = ALL.at(-1)!;
+
+  /** The cycle over a fake worker that records each pass's radius. */
+  function recorded() {
+    const radii: number[] = [];
+    const hooks: { onPass?: (radius: number) => void } = {};
+    const h = setup((_position, category, radius) => {
+      radii.push(radius);
+      hooks.onPass?.(radius);
+      return Promise.resolve(snapshotAt(category, radius));
+    });
+    return { ...h, radii, hooks };
+  }
+
+  it("runs one pass at the radius already shown", async () => {
+    const h = recorded();
+    await h.refresh();
+    expect(h.radii).toEqual(ALL);
+    h.radii.length = 0;
+    const shown: (number | undefined)[] = [];
+    h.store.subscribe(() => {
+      shown.push(selectOsmView(h.store.getState()).snapshot?.radius);
+    });
+    await h.refresh("ring");
+    expect(h.radii).toEqual([LAST]);
+    expect(new Set(shown)).toEqual(new Set([LAST]));
+  });
+
+  it("still finishes a sequence that was cut short", async () => {
+    const h = recorded();
+    // An error on screen ends the widening after the pass it arrived in.
+    const cutAt = ALL[2]!;
+    h.hooks.onPass = (radius) => {
+      if (radius === cutAt) h.store.dispatch(h.actions.nonFatalError("denied"));
+    };
+    await h.refresh();
+    expect(h.radii).toEqual(ALL.slice(0, 3));
+    delete h.hooks.onPass;
+    h.radii.length = 0;
+    await h.refresh("ring");
+    // From the radius on screen, the one before the pass that was cut.
+    expect(h.radii).toEqual(ALL.slice(1));
+  });
+
+  it("runs the whole sequence when nothing is shown", async () => {
+    const h = recorded();
+    await h.refresh("ring");
+    expect(h.radii).toEqual(ALL);
+  });
+
+  it("runs the whole sequence for a place or a category not shown yet", async () => {
+    const h = recorded();
+    await h.refresh();
+    h.radii.length = 0;
+    h.store.dispatch(
+      h.actions.positionChanged({ lat: COLOGNE.lat + 0.01, lng: COLOGNE.lng }),
+    );
+    await h.refresh("ring");
+    expect(h.radii).toEqual(ALL);
+    h.radii.length = 0;
+    h.store.dispatch(h.actions.categoryChanged("drivable"));
+    await h.refresh("ring");
+    expect(h.radii).toEqual(ALL);
+  });
+
+  it("leaves every other refresh its whole sequence", async () => {
+    const h = recorded();
+    await h.refresh();
+    h.radii.length = 0;
+    await h.refresh();
+    expect(h.radii).toEqual(ALL);
   });
 });

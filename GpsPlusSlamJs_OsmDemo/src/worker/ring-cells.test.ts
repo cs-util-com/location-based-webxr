@@ -1,10 +1,9 @@
 /**
- * The neighbour ring behind the `ring=1` boot key.
+ * The neighbour ring.
  *
- * Why these tests matter: the ring is an experiment measured on a phone, and
- * its numbers mean something only if it draws exactly the six cells around
- * the loaded one, nearest first, and lets go of the cells a move leaves
- * behind. A ring that kept every cell it ever held would grow without bound
+ * Why these tests matter: every plain link draws the ring. It must be exactly
+ * the six cells around the loaded one, nearest first, and let go of the cells
+ * a move leaves behind. A ring that kept every cell it ever held would grow without bound
  * on a walk, and the memory the log reports would measure the leak instead of
  * the ring. The forest test pins the reason the ring exists for the woods: a
  * forest tile over a ring cell must answer from the ring's data instead of
@@ -29,6 +28,7 @@ import {
 import { createPrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
+  drawnTiles,
   leaveBehind,
   ringAwareWorld,
   ringPrefetchFetch,
@@ -119,7 +119,7 @@ describe("the ring's order", () => {
 
 describe("what the ring asks the prefetch for", () => {
   it("puts the centre first while the index lacks it, as the plain prefetch does", () => {
-    // Why this test matters: with the key on, the ring's list replaces the
+    // Why this test matters: the ring's list replaces the
     // plain prefetch list. That list held the centre too whenever the index
     // lacked it (a failed foreground fetch), so the next tap read it from
     // the cache; the ring's list must not lose that.
@@ -163,6 +163,7 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
       }
     >();
     const requested: string[] = [];
+    const dropped: string[] = [];
     let changed = 0;
     const queue = createPrefetchQueue({
       fetchTile: ringPrefetchFetch(
@@ -172,8 +173,12 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
             settle.set(tile, { resolve, reject });
           }),
         ring,
-        () => {
-          changed += 1;
+        {
+          changed: () => {
+            changed += 1;
+          },
+          refused: () => undefined,
+          dropped: (tile) => dropped.push(tile),
         },
       ),
     });
@@ -183,7 +188,7 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
     queue.replace(follow(ring, FAR));
     queue.replace(follow(ring, HERE));
     expect(queue.inFlight).toBe(cell);
-    return { ring, queue, cell, settle, requested, changed: () => changed };
+    return { ring, cell, settle, dropped, changed: () => changed };
   }
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -195,23 +200,15 @@ describe("a ring cell aborted by a move and wanted again before it settles", () 
     expect(h.changed()).toBe(1);
   });
 
-  it("asks for the cell again when the aborted fetch rejects", async () => {
+  it("reports the cell dropped, not changed or failed, when the aborted fetch rejects", async () => {
+    // `ring-prefetch.test.ts` pins that it is then fetched again. Nothing
+    // drawn changed, so the page must hear nothing.
     const h = harness();
     h.settle.get(h.cell)!.reject(new DOMException("aborted", "AbortError"));
     await flush();
-    // The notice makes the page refresh, and the refresh's update follows
-    // the ring again, which queues the cell anew.
-    expect(h.changed()).toBe(1);
+    expect(h.dropped).toEqual([h.cell]);
+    expect(h.changed()).toBe(0);
     expect(h.ring.status().failed).toBe(0);
-    h.queue.replace(follow(h.ring, HERE));
-    for (let guard = 0; guard < 10; guard++) {
-      if (h.requested.filter((tile) => tile === h.cell).length === 2) break;
-      const inFlight = h.queue.inFlight;
-      if (inFlight === undefined) break;
-      h.settle.get(inFlight)!.resolve(result(inFlight));
-      await flush();
-    }
-    expect(h.requested.filter((tile) => tile === h.cell)).toHaveLength(2);
   });
 });
 
@@ -238,8 +235,14 @@ describe("a ring cell in flight when a move leaves it behind", () => {
             first ??= { resolve, reject, cell };
           }),
         ring,
-        () => {
-          changed += 1;
+        {
+          changed: () => {
+            changed += 1;
+          },
+          refused: () => undefined,
+          dropped: () => {
+            changed += 1;
+          },
         },
       ),
     });
@@ -309,6 +312,29 @@ describe("the ring on a move", () => {
   });
 });
 
+describe("the tiles the drawing covers", () => {
+  // Why these tests matter: the painted ground, the street furniture and the
+  // forest window are all cut to these tiles. Without the held cells in the
+  // list the ring's buildings stand on bare ground and its woods are refused;
+  // with a cell that is only wanted in it, the ground would be painted as
+  // empty land before its data is there.
+  it("are the loaded ones and the held ring cells, nearest first", () => {
+    const ring = createRingCells();
+    const wanted = follow(ring, HERE);
+    ring.accept(result(wanted[2]!));
+    ring.accept(result(wanted[0]!));
+    expect(drawnTiles(["centre"], ring)).toEqual([
+      "centre",
+      wanted[0],
+      wanted[2],
+    ]);
+  });
+
+  it("are the loaded ones alone without a ring", () => {
+    expect(drawnTiles(["a", "b"], undefined)).toEqual(["a", "b"]);
+  });
+});
+
 describe("the ring's features", () => {
   const wood = (id: number): OsmFeature => ({
     type: "way",
@@ -342,7 +368,7 @@ describe("the ring's features", () => {
     expect(drawn).toHaveLength(2);
     expect(drawn[0]).toBe(indexWood);
     expect(drawn[1]?.id).toBe(2);
-    expect(ring.status().featureCount).toBe(2);
+    expect(ring.features().size).toBe(2);
   });
 
   it("moves its version when the ring takes a cell in and when it lets one go", () => {

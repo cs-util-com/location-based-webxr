@@ -247,20 +247,25 @@ city baked in its four looks at once, look 0 being the colours. The look
 colour buffers move to the page with the geometry
 (`worker/mesh-transfer.ts`).
 
-## The neighbour ring (`ring=1`)
+## The neighbour ring
 
-- **Built only when `init` says `ring: true`**; otherwise `state.ring` is
-  undefined and every path below is the one without the key.
+- **Built when `init` says `ring: true`**, which the page sends unless the
+  link says `ring=off`; otherwise `state.ring` is undefined and only the
+  index is drawn.
 - **Filled from the prefetch, never a second fetch.** The prefetch queue's
   `fetchTile` still goes through the caching source with `speculative: true`;
-  with the ring it is `ringPrefetchFetch` (`ring-cells.ts`), which hands the
+  with the ring the queue is `createRingPrefetch`'s (`ring-prefetch.ts`),
+  whose `ringPrefetchFetch` (`ring-cells.ts`) hands the
   result to `ring.accept` (or a failure to `ring.fail`) and posts
   `ringChanged` when that changed the ring. An aborted prefetch is a move,
   not a failure; its data is still taken if the ring wants the cell again,
-  and an aborted rejection of a cell still wanted posts `ringChanged` so
-  the next update queues it again. Without the ring the queue's `fetchTile`
-  is the plain speculative fetch, as before the key. `isLoaded` counts a held ring
+  and after an aborted rejection of a cell still wanted the queue is given
+  the wanted list again. The notice carries `ring.status()`. Without the ring the queue's `fetchTile`
+  is the plain speculative fetch. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
+- **A refused cell is asked for again** after 30, 60 and 120 s without a
+  move, through the same queue. A pause that ends while an update runs waits
+  for its end (the dispatch's `finally` calls `updatesDone()` once none runs).
 - **Moves before the fetch.** Each `update` first calls `leaveBehind`, which
   moves the ring to the new position and then `prefetch.retain`s its
   neighbours, so a request the move aborted is not taken for a wanted cell

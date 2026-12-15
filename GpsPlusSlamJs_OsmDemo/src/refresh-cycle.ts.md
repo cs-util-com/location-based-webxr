@@ -4,8 +4,8 @@
 
 ## Public API
 
-- `createRefreshCycle({ store, actions, worker, onMesh, anchors, … })` → `LatestOnly<void>`
-  - Takes **no arguments** when called. Reads `position` and `category` from the store at call time.
+- `createRefreshCycle({ store, actions, worker, onMesh, anchors, … })` → `LatestOnly<RefreshReason>`
+  - Called with `"ring"` when only a neighbour cell's data changed, and with nothing for every other reason. Reads `position` and `category` from the store at call time.
   - Dispatches `fetchStarted` → (`snapshotReady` | `fetchFailed`), and for a
     failed city build (a `failed` mesh update) `snapshotReady` then
     `nonFatalError`: the map keeps the pass's snapshot, the 3D view keeps the
@@ -35,11 +35,13 @@
 
 - **A data failure and a view failure are different events and get different treatment.** The old `doRefresh` wrapped fetch-and-score _and_ both view renders in one `try`, so an Overpass 429 and a lost WebGL context arrived at the same `catch`. A data failure means nothing new was produced, so anything still drawn is a claim nothing supports — `fetchFailed` clears it. A view failure means the snapshot is valid and the other view drew it correctly — `nonFatalError` leaves it alone. Blanking a correct map because the 3D pane threw is the same class of lie in the other direction.
 - **`renderSafely` is also what stops one broken pane from blanking the app.** Store subscribers run synchronously inside `dispatch`, so an exception escaping one would propagate out of the dispatch that fed them all and skip every later subscriber.
-- **The cycle takes no arguments on purpose.** A coalesced run may start long after the click that queued it; reading intent from the store at call time means the surviving run always fetches for the _current_ position and category. Capturing them at call time would let a superseded position win — the failure mode `latest-only.ts` exists to prevent, reintroduced one layer up.
+- **The cycle takes no position or category on purpose.** A coalesced run may start long after the click that queued it; reading intent from the store at call time means the surviving run always fetches for the _current_ position and category. Capturing them at call time would let a superseded position win — the failure mode `latest-only.ts` exists to prevent, reintroduced one layer up.
 - **The error path here is not reachable from a network stub.** `DemoPipeline.update` collects refused tiles into `missingTiles` rather than throwing, so an HTTP 400 produces a successful, empty refresh. Only a fault in the scoring/data step reaches `fetchFailed`, which is why this file's unit tests are the primary proof and the e2e says so in a comment.
 - `messageOf` handles a thrown non-`Error`: a rejected fetch can throw anything, and `String(error)` is more useful than `undefined`.
 - **The cycle asks for the cell array only when something draws it (round 10, stage B), and reads that PER RING rather than once.** `includeCells` comes from `isLayerEnabled(selectLayers(...), "cells")` inside the loop, so toggling the layer mid-widening takes effect on the next ring instead of being decided by whatever was true when the click landed. This is the same principle as the point above about taking no arguments: intent is read at the moment it is used, not captured. The saving is real — the array clones in a measured 27–35 ms at the cache cap, three times per move, and the `cells` layer is off by default — but it lives entirely in _asking correctly_, so the two directions are unit-tested here rather than left to the pipeline's own test.
-- **The cycle publishes once per ring, and every publish sets `loading: idle`.** `PROGRESSIVE_RADII` is `[2, 3, 4]` and `snapshotReady` is `{ ...state, snapshot, loading: IDLE }`, so a subscriber that treats `idle` as "the answer is final" is wrong twice out of three times. That is not a bug in the reducer — the first ring genuinely IS a usable answer, which is the whole point of W16 — but it means **"is this the last one?" has to be asked of the snapshot's `radius`, never of `loading`**. Before `isFinalRing` existed, the status line presented ring 2's counts exactly as it presents the final ones and the e2e helper inferred the end of widening from 500 ms of status quiescence, which worker contention defeated: one run scored 845 cells where another scored 1692 from the same fixture (F42).
+- **The cycle publishes once per ring, and every publish sets `loading: idle`.** `PROGRESSIVE_RADII` is `[2, 3, 4, 5, 6]` and `snapshotReady` is `{ ...state, snapshot, loading: IDLE }`, so a subscriber that treats `idle` as "the answer is final" is wrong on every pass but the last. That is not a bug in the reducer — the first ring genuinely IS a usable answer, which is the whole point of W16 — but it means **"is this the last one?" has to be asked of the snapshot's `radius`, never of `loading`**. Before `isFinalRing` existed, the status line presented ring 2's counts exactly as it presents the final ones and the e2e helper inferred the end of widening from 500 ms of status quiescence, which worker contention defeated: one run scored 845 cells where another scored 1692 from the same fixture (F42).
+
+- **A neighbour cell costs one pass, not the sequence.** It adds geometry and leaves the scored cells and regions as they are. `refresh("ring")` therefore starts at the radius of the snapshot on screen: normally the last one, so one pass; an earlier one when an error on screen had cut the widening short, which the ring's refresh then finishes. With no snapshot for the current place and category it runs the whole sequence. A follow-up superseded by a move is that move's refresh: the newest reason wins, and a move's is the whole sequence.
 
 ## Examples
 
@@ -147,6 +149,8 @@ read at POST time".
 
 ## The neighbour ring and the worker's memory
 
+- The passes a ring refresh runs are tested under "a refresh that only
+  answers a neighbour cell".
 - `reportMemory?: () => boolean` is read at post time and sent as the
   update's `reportMemory` (the page passes its `perf=1`).
 - `onLoadReport?: (report: LoadReport) => void` gets the reply's `ring` and
