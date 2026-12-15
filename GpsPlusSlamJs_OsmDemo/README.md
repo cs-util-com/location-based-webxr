@@ -106,7 +106,9 @@ the CPU, on the GPU, or no ground) with how it is coloured:
   `painted` colour scheme, but selectable from a link. The scheme brings a
   bright light of its own by day (`painted-light.ts`): a higher exposure, a
   fill light and a pale haze, handed over to the usual light as the sun
-  sinks from about 9 to 6 degrees.
+  sinks from about 9 to 6 degrees. Where the map names no land use but
+  buildings stand close (a tenth of the ground around covered), the scheme
+  paints the ground as homes, not its meadow green.
 
 Read-only link keys, read once at boot and never written back:
 

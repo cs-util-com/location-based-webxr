@@ -54,6 +54,9 @@ look that asks for it (medians of 15, two sites, desktop).
 - `built-up-ground.test.ts`: the shares against a plain count, the town's edge
   at the threshold and finer than a cell, all and nothing covered, a class
   kept.
+- `built-up-ground.property.test.ts`: for rasters of any size, the shares are
+  the plain means in 0 to 1 (squares larger than the raster too), a class is
+  never overwritten, and a further building never takes town away.
 - `ground-tint.test.ts` ("buildGroundTint with built-up ground"): close houses
   against a lone farm, mapped land use kept, off by default, midtown Manhattan
   and the city option.
