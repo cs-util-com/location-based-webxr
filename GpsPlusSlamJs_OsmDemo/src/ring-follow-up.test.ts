@@ -88,11 +88,32 @@ describe("createRingForestWatch", () => {
     // must not count, or the suite would wait on a state that never comes.
     const watch = createRingForestWatch();
     const seven = new Set(["a", "b"]);
-    watch.replied("t1", { status: "not-ready", missingCells: ["a"] });
-    watch.replied("t2", { status: "not-ready", missingCells: ["z"] });
-    watch.replied("t3", { status: "not-ready", missingCells: ["z", "b"] });
+    watch.replied("t1", { status: "not-ready", missingCells: ["a"] }, seven);
+    watch.replied("t2", { status: "not-ready", missingCells: ["z"] }, seven);
+    watch.replied(
+      "t3",
+      { status: "not-ready", missingCells: ["z", "b"] },
+      seven,
+    );
     expect(watch.waitingInside(seven)).toBe(2);
-    watch.replied("t1", { status: "outside-window" });
+    watch.replied("t1", { status: "outside-window" }, seven);
     expect(watch.waitingInside(seven)).toBe(1);
+  });
+
+  it("forgets a tile the layer stopped asking for once the seven move", () => {
+    // Why this test matters: after a move the layer drops the tiles that
+    // left its window without a further reply. Were their last `not-ready`
+    // kept, a tile waiting on a cell that is now inside the new seven would
+    // keep `data-ring-forests-waiting` above 0 for good.
+    const watch = createRingForestWatch();
+    const before = new Set(["a", "b"]);
+    const after = new Set(["b", "c"]);
+    watch.replied("t1", { status: "not-ready", missingCells: ["c"] }, before);
+    expect(watch.waitingInside(before)).toBe(0);
+    // The move: no further reply for t1, which waited on c, now inside.
+    expect(watch.waitingInside(after)).toBe(0);
+    // A tile the layer still wants asks again and is counted anew.
+    watch.replied("t2", { status: "not-ready", missingCells: ["c"] }, after);
+    expect(watch.waitingInside(after)).toBe(1);
   });
 });

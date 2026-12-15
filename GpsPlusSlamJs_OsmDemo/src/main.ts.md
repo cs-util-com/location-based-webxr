@@ -403,3 +403,12 @@ and the failure message it shows when a tile cannot be fetched.
 - A `perf=1` boot notes the centre's first full draw, and passes
   `reportMemory` so the worker's memory reaches the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring to settle.
+- **Why the ring's status is not store state.** It is the diagnostic of an
+  experimental key, not app state a user acts on: no control reads it and
+  nothing in the store depends on it. Its three readers are the scene
+  pane's attributes (for the browser suite), the perf log's load marks
+  (`BuildingView`'s bounded diagnostic buffer, like the perf recorder and
+  the orbit marks) and the one-shot orbit gate (like `boot-orbit.ts`'s own
+  `booted`/`drawn` flags). Each is written once from the worker's reply in
+  `onLoadReport`. Should the ring become the default and grow a visible
+  state (a progress line, a switch), that state belongs in the store.

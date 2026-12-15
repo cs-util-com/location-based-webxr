@@ -1426,9 +1426,11 @@ async function main(): Promise<void> {
   // one of the seven cells (`data-ring-forests-waiting`): 0 once the ring's
   // data answers them (`ring-follow-up.ts`).
   const ringForests = ringOn ? createRingForestWatch() : undefined;
+  const ringSeven = (): ReadonlySet<string> =>
+    new Set(ringFlower(selectOsmView(store.getState()).position));
   const writeRingForests = (): void => {
     if (ringForests === undefined) return;
-    const seven = new Set(ringFlower(selectOsmView(store.getState()).position));
+    const seven = ringSeven();
     el("scene").dataset["ringForestsWaiting"] = String(
       ringForests.waitingInside(seven),
     );
@@ -1442,7 +1444,7 @@ async function main(): Promise<void> {
           { signal },
         );
         if (ringForests !== undefined) {
-          ringForests.replied(key, reply);
+          ringForests.replied(key, reply, ringSeven());
           writeRingForests();
         }
         return reply;

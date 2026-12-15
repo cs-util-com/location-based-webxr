@@ -420,8 +420,9 @@ test.describe("the neighbour ring (ring=1)", () => {
     await expect(scene).toHaveAttribute("data-ring", "ready", {
       timeout: 60000,
     });
-    // The fixture answers every tile, so every wanted cell is held.
-    await expect(scene).toHaveAttribute("data-ring-cells", /^(\d)\/\1$/);
+    // The fixture answers every tile, so every wanted cell is held, and at
+    // least one is wanted: a ring that wanted none would be ready at once.
+    await expect(scene).toHaveAttribute("data-ring-cells", /^([1-6])\/\1$/);
     await expect(scene).toHaveAttribute("data-forests", "ready", {
       timeout: 60000,
     });

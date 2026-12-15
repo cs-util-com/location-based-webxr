@@ -69,22 +69,44 @@ export function ringPaneState(status: RingStatus): RingPaneState {
   };
 }
 
-/** Counts the forest tiles still waiting on a cell inside the seven. */
+/**
+ * Counts the forest tiles still waiting on a cell inside the seven.
+ *
+ * FORGETS EVERY TILE WHEN THE SEVEN CHANGE. The layer stops asking for a
+ * tile that leaves its window and says nothing about it, so a tile's last
+ * `not-ready` would otherwise stay counted for good after a move (and the
+ * map would grow over a walk). The tiles the layer still wants ask again
+ * when the moved city is drawn (`dataChanged()`), so they come back here
+ * with their new replies.
+ */
 export interface RingForestWatch {
-  /** A forest tile's reply, as the layer received it. */
-  replied(key: string, reply: ForestTileReply): void;
-  /** Tiles whose latest reply waits on one of `cells`. */
+  /** A forest tile's reply, as the layer received it, and the seven now. */
+  replied(
+    key: string,
+    reply: ForestTileReply,
+    seven: ReadonlySet<string>,
+  ): void;
+  /** Tiles whose latest reply waits on one of the seven `cells`. */
   waitingInside(cells: ReadonlySet<string>): number;
 }
 
 export function createRingForestWatch(): RingForestWatch {
   const waiting = new Map<string, readonly string[]>();
+  let centredOn = "";
+  const follow = (seven: ReadonlySet<string>): void => {
+    const signature = [...seven].sort().join(",");
+    if (signature === centredOn) return;
+    centredOn = signature;
+    waiting.clear();
+  };
   return {
-    replied(key, reply) {
+    replied(key, reply, seven) {
+      follow(seven);
       if (reply.status === "not-ready") waiting.set(key, reply.missingCells);
       else waiting.delete(key);
     },
     waitingInside(cells) {
+      follow(cells);
       let count = 0;
       for (const missing of waiting.values()) {
         if (missing.some((cell) => cells.has(cell))) count += 1;

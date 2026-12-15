@@ -16,10 +16,14 @@ which forest tiles still wait on a cell inside the seven.
 - `ringPaneState(status)`: `{ ring: "loading" | "ready", cells: "held/wanted" }`
   for the pane's `data-ring` and `data-ring-cells`; `ready` once the ring
   settled (every wanted cell held or failed).
-- `createRingForestWatch()`: `replied(key, reply)` records each forest tile's
+- `createRingForestWatch()`: `replied(key, reply, seven)` records each forest tile's
   latest reply; `waitingInside(cells)` counts the tiles whose latest reply is
   `not-ready` with a missing cell in `cells`. `main.ts` passes
-  `ringFlower(position)` and writes the count to `data-ring-forests-waiting`.
+  `ringFlower(position)` to both and writes the count to
+  `data-ring-forests-waiting`. When the seven change (a move to another
+  cell) the watch forgets every tile: the layer drops tiles that left its
+  window without a further reply, and the tiles it still wants ask again
+  when the moved city is drawn.
 
 ## Invariants & assumptions
 
@@ -49,4 +53,5 @@ worker.onNotice((n) => n.notice === "ringChanged" && followUp.changed());
 - `ring-follow-up.test.ts`: refreshes at once when idle; holds notices during
   a refresh and answers them once when it ends; `ringPaneState`'s `ready`
   and counts; the forest watch counting only tiles whose latest reply waits
-  on a cell inside the seven.
+  on a cell inside the seven, and forgetting a dropped tile once the seven
+  move.
