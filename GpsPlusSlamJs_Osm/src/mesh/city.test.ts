@@ -8,7 +8,7 @@ import {
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { CORPUS_SITES } from "../places/sites.js";
 import { loadSite } from "../test-utils/load-fixtures.js";
-import { buildCity, cityGround } from "./city.js";
+import { buildCity, buildCityGroundTint, cityGround } from "./city.js";
 import { enuFrameAt } from "./enu.js";
 import { barrierColour } from "./barrier-colours.js";
 import { DEFAULT_CITY_COLOUR_SCHEME } from "./colour-scheme.js";
@@ -1275,6 +1275,51 @@ describe("buildCity with skip", () => {
     // What is known, and the ground under it all, does not depend on skip.
     expect(knownVolumes.map((v) => v.feature)).toEqual(["way/100", "way/200"]);
     expect(groundTint).toEqual(buildCity(both, { frame }, options).groundTint);
+  });
+
+  // A map built one cell at a time paints its ground apart from the cells, over
+  // all of them at once. It has to be the very paint one build would lay.
+  it("paints the same ground alone as with the city", () => {
+    // A street block, not the wide window above: the raster grows with it.
+    const window = { south: 50.94, west: 6.957, north: 50.946, east: 6.963 };
+    const field = block(
+      900,
+      { landuse: "farmland", building: "yes" },
+      0,
+      200,
+      80,
+      80,
+    );
+    const features = [...oneOfEach(100, 0), field];
+    const scheme = DEFAULT_CITY_COLOUR_SCHEME;
+    const other = { ...scheme, ground: 0x102030 };
+    for (const look of [
+      {},
+      { colours: other },
+      { looks: [other, scheme] },
+      { parcels: false },
+    ]) {
+      const alone = buildCityGroundTint(
+        features,
+        { frame },
+        {
+          window,
+          ...look,
+        },
+      );
+      expect(alone.classes.some((texel) => texel !== 0)).toBe(true);
+      expect(alone).toEqual(
+        buildCity(features, { frame }, { ...options, window, ...look })
+          .groundTint,
+      );
+    }
+    // The same refusals, too: a caller that forgets the window learns it here.
+    expect(() =>
+      buildCityGroundTint(features, { frame }, {} as { window: typeof window }),
+    ).toThrow(RangeError);
+    expect(() =>
+      buildCityGroundTint(features, { frame }, { window, looks: [] }),
+    ).toThrow(RangeError);
   });
 
   it("is the same city as without the option when nothing is skipped", () => {

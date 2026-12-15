@@ -73,7 +73,8 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     crossing goes by its own way or node, not by the road it lies on.
   - `knownVolumes` are all volumes within `withinM`, skipped ones included;
     without `skip` the same array as `volumes`.
-  - The ground tint ignores it: it covers the whole `window`.
+  - The ground tint ignores it: it covers the whole `window`. A map built cell
+    by cell paints it apart, with `buildCityGroundTint` below.
   - It saves little time, since everything is still planned and built; what it
     saves is drawing and sending a thing twice.
   - **What the cells together differ in from one build**, all at the edge of
@@ -82,8 +83,15 @@ fallbackBuildings }`. `fallbackBuildings` counts the
     reach of it (`priorRadiusM`, plus the buildings' size); an outline drawn
     in addition when the parts that fill it lie beyond; a barrier drawn
     without the gap of a gate beyond; a crossing or square at another height
-    when the road beyond is not known. Nothing is missing and nothing is drawn
+    when the road beyond is not known; the wall tone of a podium whose tower
+    lies beyond, since the tower rule reads the tallest volume it knows. Nothing is missing and nothing is drawn
     twice, provided every cell uses one `window`.
+- `buildCityGroundTint(features, { frame }, { window, colours?, looks?, parcels? })
+→ GroundTint` - the `groundTint` of a `buildCity` with the same features, frame
+  and options, without building the city. For a map built one cell at a time:
+  its ground is one picture over all cells, and building a city again for it
+  would cost what the cells save. The same RangeErrors for the colours and a
+  missing window.
 - `buildCity(features, ground, { roads: true })` also returns `roads`: the
   `buildRoads` ribbons (draped per vertex on the ground; tunnels, covered
   ways and highway areas left out; paths included) within the window, merged
@@ -177,6 +185,9 @@ counted.
 box by box with `skip` and compared with one build over everything: nothing
 missing, nothing twice, every difference at a box's edge as listed above; and
 one fixed example of each difference, so the bounds are not vacuous.
+
+`city.test.ts` also pins `buildCityGroundTint` to `buildCity`'s own tint, for
+each way to name the colours, and its refusals.
 
 `city.test.ts` - volumes, barriers and trees built; street furniture of
 every kind by default, only the kinds asked for, none for `[]`, within

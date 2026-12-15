@@ -43,7 +43,9 @@ road is skipped rather than given a guessed direction.
   same crossing and is skipped. Otherwise the first car road in input order
   with a vertex there carries it; the stripes run across that road, as long as
   the road is wide (`roadWidthM`), using the neighbouring vertices for the
-  road's direction. A node on no car road vertex draws nothing.
+  road's direction. A node on no car road vertex draws nothing. Where two car
+  roads meet at the node the order decides, and it is the same in every
+  download: the map's answers list ways by id.
 - Points are hashed into `snapM` cells (`PointIndex`), and `near()` returns
   the earliest-added match, so the outcome does not depend on hash order.
 - Stripe count along a straight crossing of length `L` is `floor(L / pitch)`

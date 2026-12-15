@@ -428,10 +428,36 @@ export function buildCity(
     pedestrianAreaCount,
     fallbackBuildings,
   };
-  return {
-    ...city,
-    ...cityGroundTint(all, ground, options, colours, looks),
-  };
+  const tint = () => groundTintOf(all, ground, options, colours, looks);
+  return withGroundTint(city, options.groundTint, tint);
+}
+
+/**
+ * The land use painted over the window alone: the `groundTint` of a
+ * `buildCity` over the same features, frame and options, without building the
+ * city. For a map built one cell at a time, whose ground is one picture over
+ * all cells. The same RangeErrors for the colours and a missing window.
+ */
+export function buildCityGroundTint(
+  features: Iterable<OsmFeature>,
+  ground: Pick<CityGround, "frame">,
+  options: Pick<CityOptions, "window" | "colours" | "looks" | "parcels">,
+): GroundTint {
+  const looks = cityLooks(options);
+  const colours = cityColours(options, looks);
+  if (options.window === undefined) {
+    throw new RangeError("a ground tint needs a window (the fetched bbox)");
+  }
+  return groundTintOf([...features], ground, options, colours, looks);
+}
+
+/** The city with its painted land use when that was asked for. */
+function withGroundTint<T extends object>(
+  city: T,
+  wanted: boolean | undefined,
+  paint: () => GroundTint,
+): T & { readonly groundTint?: GroundTint } {
+  return wanted === true ? { ...city, groundTint: paint() } : city;
 }
 
 /** The volumes to draw: all of them, the same array, when nothing is skipped. */
@@ -515,26 +541,21 @@ function cityLooks(
   return valid;
 }
 
-/**
- * The land use painted over the window in the scheme's colours, as the
- * `groundTint` field, or nothing when it was not asked for.
- */
-function cityGroundTint(
+/** The land use painted over the window in the colours of the scheme. */
+function groundTintOf(
   all: readonly OsmFeature[],
-  ground: CityGround,
-  options: CityOptions & { readonly window: Bbox },
+  ground: Pick<CityGround, "frame">,
+  options: Pick<CityOptions, "window" | "parcels">,
   colours: CityColourScheme,
   looks: readonly CityColourScheme[] | undefined,
-): { readonly groundTint?: GroundTint } {
-  if (options.groundTint !== true) return {};
-  const groundTint = buildGroundTint(all, {
+): GroundTint {
+  return buildGroundTint(all, {
     frame: ground.frame,
     window: options.window,
     ...(options.parcels === undefined ? {} : { parcels: options.parcels }),
     ...tintLook(colours),
     ...(looks === undefined ? {} : { looks: looks.map(tintLook) }),
   });
-  return { groundTint };
 }
 
 /** The colours of a scheme the ground tint reads. */
