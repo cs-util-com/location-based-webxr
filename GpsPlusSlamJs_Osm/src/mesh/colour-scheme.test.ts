@@ -8,6 +8,8 @@ import { buildCity } from "./city.js";
 import {
   DEFAULT_CITY_COLOUR_SCHEME,
   FOREST_MAX_TONES,
+  PAINTED_CITY_PALETTE,
+  PAINTED_TONES,
   validateCityColourScheme,
   type CityColourScheme,
 } from "./colour-scheme.js";
@@ -371,5 +373,41 @@ describe("roadsBySurface", () => {
   it("keeps a pedestrian class first either way", () => {
     const footway = { highway: "footway", surface: "asphalt" };
     expect(roadColour(footway, byClass)).toBe(roadColour(footway));
+  });
+});
+
+describe("the painted city palette", () => {
+  it("spreads over the default into a valid scheme that keeps every other colour", () => {
+    // Why this test matters: a consumer writes the painted look as a spread,
+    // so the palette must hold every land-use class and the exact tone
+    // counts the validator demands, and must not carry a building, road or
+    // tree colour that would repaint more than the ground.
+    const scheme = { ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE };
+    expect(() => validateCityColourScheme(scheme)).not.toThrow();
+    expect(Object.keys(PAINTED_CITY_PALETTE).sort()).toEqual([
+      "fieldBoundary",
+      "fieldTones",
+      "ground",
+      "landUse",
+      "meadowTones",
+    ]);
+    expect(PAINTED_CITY_PALETTE.fieldTones).toHaveLength(FIELD_TONE_COUNT);
+    expect(PAINTED_CITY_PALETTE.meadowTones).toHaveLength(MEADOW_TONE_COUNT);
+  });
+
+  it("paints every land-use class in one of its named tones", () => {
+    // Why this test matters: each class takes the tone of its nearest kind;
+    // a colour from outside the named tones is an unrecorded look change.
+    const tones = new Set<number>(Object.values(PAINTED_TONES));
+    expect([...PAINTED_CITY_PALETTE.landUse.keys()]).toEqual([
+      ...DEFAULT_CITY_COLOUR_SCHEME.landUse.keys(),
+    ]);
+    for (const [cls, rgb] of PAINTED_CITY_PALETTE.landUse) {
+      expect(tones.has(rgb), cls).toBe(true);
+    }
+    expect(PAINTED_CITY_PALETTE.ground).toBe(PAINTED_TONES.base);
+    expect(PAINTED_CITY_PALETTE.landUse.get("industrial")).toBe(
+      PAINTED_TONES.built,
+    );
   });
 });

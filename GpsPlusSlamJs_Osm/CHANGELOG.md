@@ -27,6 +27,10 @@
 
 ### Added
 
+- **The painted city palette** (`mesh`): `PAINTED_CITY_PALETTE` holds the
+  painted land cover's ground-facing colours (the base, every land-use
+  class, ten parcel tones, four meadow tones and the field boundary), to
+  spread over a colour scheme, and `PAINTED_TONES` names its tones.
 - **The forests' rung ladder** (`three`): `FOREST_RUNGS` and
   `forestRung(rung)` map the woods governor's rung to the forest renderer's
   setting, from `{ nearM: 400, farDensity: 1, share: 1 }` to

@@ -22,6 +22,8 @@ import {
   deriveFieldBoundary,
   deriveFieldTones,
   deriveMeadowTones,
+  PAINTED_CITY_PALETTE,
+  PAINTED_TONES,
   type CityColourScheme,
 } from "osm-h3";
 
@@ -741,67 +743,9 @@ export const BLUE_HOUR: ColourScheme = {
   brightnessTrim: 1.6,
 };
 
-/*
- * The painted land cover, ported from the painted-ground prototype: a
- * green-olive base under warm, saturated class tones. Each land-use class
- * takes the prototype tone of its nearest kind (zoning and hard surfaces the
- * "built" tone, homes and farmyards the "village" tone, open grass the meadow
- * green, sports grounds the pitch green, wet and scrubby land the scrub
- * green, sand the palest field tone); no tone is new. The tones are tuned
- * later side by side with the prototype, in this entry alone.
- */
-const PAINTED_TONES = {
-  base: 0xa9b56a,
-  meadow: 0x9cbc5c,
-  field: 0xc9b45a,
-  paleField: 0xd9c983,
-  village: 0xc8b89a,
-  built: 0xb8afa0,
-  scrub: 0x7b9549,
-  forest: 0x3c5528,
-  orchard: 0x97b45a,
-  pitch: 0x86b35a,
-  water: 0x4f8088,
-} as const;
-
-/** The prototype's parcel tones, in its order. */
-const PAINTED_FIELD_TONES = [
-  0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,
-  0xc4c96b, 0xb4c05c, 0xd9c983,
-];
-
-/** The prototype's meadow tones, in its order. */
-const PAINTED_MEADOW_TONES = [0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a];
-
 /**
- * The prototype's field stroke, rgba(70, 75, 35, 0.42), laid over its first
- * field tone and taken opaque: the tint has one colour per boundary.
- */
-const PAINTED_FIELD_BOUNDARY = 0x928843;
-
-/** Each land-use class's prototype kind; a class not listed is "built". */
-const PAINTED_KIND_OF: Readonly<Record<string, number>> = {
-  residential: PAINTED_TONES.village,
-  farmyard: PAINTED_TONES.village,
-  farmland: PAINTED_TONES.field,
-  meadow: PAINTED_TONES.meadow,
-  grass: PAINTED_TONES.meadow,
-  park: PAINTED_TONES.meadow,
-  cemetery: PAINTED_TONES.meadow,
-  orchard: PAINTED_TONES.orchard,
-  allotments: PAINTED_TONES.orchard,
-  wood: PAINTED_TONES.forest,
-  scrub: PAINTED_TONES.scrub,
-  wetland: PAINTED_TONES.scrub,
-  sand: PAINTED_TONES.paleField,
-  sport: PAINTED_TONES.pitch,
-  pitch: PAINTED_TONES.pitch,
-  playground: PAINTED_TONES.pitch,
-  water: PAINTED_TONES.water,
-};
-
-/**
- * Painted land cover: today's city on the painted ground's palette. Only
+ * Painted land cover: today's city on the library's painted city palette
+ * (`PAINTED_CITY_PALETTE`, whose tones are tuned there). Only
  * the ground-facing colours change (the base, the land use and the plates);
  * buildings, roofs, roads and trees stay today's. Exempt from the default's
  * land-use chroma cap: this look's land cover is meant to be read as colour.
@@ -816,14 +760,7 @@ export const PAINTED: ColourScheme = {
   label: "Painted land",
   city: {
     ...D,
-    ground: PAINTED_TONES.base,
-    landUse: recolour(
-      D.landUse,
-      (key) => PAINTED_KIND_OF[key] ?? PAINTED_TONES.built,
-    ),
-    fieldTones: PAINTED_FIELD_TONES,
-    meadowTones: PAINTED_MEADOW_TONES,
-    fieldBoundary: PAINTED_FIELD_BOUNDARY,
+    ...PAINTED_CITY_PALETTE,
   },
   // The plates read as lighter patches on the base: the village tone.
   ground: { slope: SLOPE, plates: PAINTED_TONES.village },

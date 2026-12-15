@@ -243,6 +243,18 @@ forest.setEye(parentLocalEye);
   createForestRenderer({ parent: scene, frame, crowns: "detail" });
   ```
 
+### The painted look
+
+The painted ground's colours are one palette to spread over a colour
+scheme; buildings, roads and trees keep the scheme's own colours.
+
+```ts
+import { DEFAULT_CITY_COLOUR_SCHEME, PAINTED_CITY_PALETTE } from "osm-h3";
+
+const painted = { ...DEFAULT_CITY_COLOUR_SCHEME, ...PAINTED_CITY_PALETTE };
+const city = buildCity(features, ground, { window, colours: painted });
+```
+
 ## Installation
 
 ```bash
