@@ -388,7 +388,7 @@ describe('createOsmViewSlice — a DECLARED place change (DEC-R12-8)', () => {
   //
   // The whole point of a SECOND action is that `positionChanged` must not learn
   // about this. Walking is the common case and blanking the scene on every step
-  // is the cost the mesh planner exists to avoid, so the two intents are two
+  // is a cost nobody asked for, so the two intents are two
   // actions rather than one action with a mode flag — which is also why every
   // test here has a `positionChanged` twin asserting the opposite.
 

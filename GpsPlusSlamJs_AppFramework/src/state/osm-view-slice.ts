@@ -505,8 +505,9 @@ export function createOsmViewSlice<TSnapshot, TGeoEvent = never>(
        * A refresh nobody asked for brought a newer snapshot of the same view.
        *
        * Unlike `snapshotReady` it says nothing about the loading state: an
-       * error on screen is the answer to something else, and the success of a
-       * background refresh must not take it down.
+       * error on screen can be about an earlier build, and the success of a
+       * background refresh must not take it down. It stays until the next
+       * ordinary refresh.
        */
       snapshotRefreshed(state, action: PayloadAction<TSnapshot>) {
         return {
