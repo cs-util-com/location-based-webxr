@@ -1311,8 +1311,7 @@ describe("buildCity with skip", () => {
       );
       expect(alone.classes.some((texel) => texel !== 0)).toBe(true);
       expect(alone).toEqual(
-        buildCity(features, { frame }, { ...options, ...look })
-          .groundTint,
+        buildCity(features, { frame }, { ...options, ...look }).groundTint,
       );
     }
     // The same refusals, too: a caller that forgets the window learns it here.
