@@ -276,9 +276,9 @@ describe("pickQueryKnobs", () => {
   // The crown set and its radius joined too: a file measured with the
   // plain crowns (`trees=plain`, the comparison with the default detail
   // crowns) or another radius must say so. `ao`, `scheme` and `forests`
-  // make eighteen: each changes the per-pixel or per-tree work of a frame, so two logs that differ in one
-  // of them are not comparable unless the file says so, and none holds a
-  // place.
+  // make eighteen: each changes the per-pixel or per-tree work of a frame,
+  // so two logs that differ in one of them are not comparable unless the
+  // file says so, and none holds a place.
   it("keeps only the eighteen woods, forest, ground, orbit and look knobs", () => {
     expect(
       pickQueryKnobs(

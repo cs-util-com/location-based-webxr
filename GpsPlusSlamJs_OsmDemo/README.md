@@ -166,8 +166,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   AR hides them, and `?perf=1` logs their cost (`forestdensity=` and
   `forestnear=` are the measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
-  `treedetail=` is the detail set's radius in metres, 300 by default; the
-  governor's lower rungs cap it at their 250 m near ring).
+  `treedetail=` is the detail set's radius in metres, 300 by default; any
+  rung whose near ring is below it caps it at that ring: the governor's
+  250 m rungs, and rung 0 too with a `forestnear=` below the radius).
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

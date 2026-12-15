@@ -127,6 +127,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - `detail`: each near tree in exactly one shape, close within its dithered hand-off, the same prefixes as `plain`, `nearVertices` and `nearCloseTrees` from the draws;
   - the default close ring at 300 m, its split drop radius inside the near pick radius and each tree's close hand-off inside its near hand-off;
   - the close ring capped at a lower rung's 250 m near ring (the default and a 350 m `detailM`), each tree close exactly within its hand-off at the cap, and the full radius back at rung 0;
+  - a near tile built whole from the lagging close eye at a 250 m rung, split by `setRung` back to rung 0;
   - the switch spread over 0.8 to 1.2 `detailM`;
   - no sort until the eye has moved `FOREST_DETAIL_STEP_M`, a correct sort after;
   - only the tiles within 1.25 `detailM` split, the others mid over their own words;

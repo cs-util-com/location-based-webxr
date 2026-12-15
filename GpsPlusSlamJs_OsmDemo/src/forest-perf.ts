@@ -95,9 +95,11 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
   const p95 = percentileOfSorted(times, 0.95);
   const farTiles =
     renderer === undefined ? undefined : renderer.tiles - renderer.nearTiles;
+  // The renderer caps the close ring at the rung's near ring.
+  const detailInForceM = Math.min(input.knobs.detailM, input.setting.nearM);
   const crowns =
     input.knobs.crowns === "detail"
-      ? `crowns detail ${input.knobs.detailM} m`
+      ? `crowns detail ${detailInForceM} m`
       : `crowns ${input.knobs.crowns}`;
   const lines = [
     `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m · ${crowns}`,
@@ -120,6 +122,7 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
       nearM: input.knobs.nearM,
       crowns: input.knobs.crowns,
       detailM: input.knobs.detailM,
+      detailInForceM,
       nearTiles: renderer?.nearTiles ?? null,
       farTiles: farTiles ?? null,
       nearTreesDrawn: renderer?.nearTreesDrawn ?? null,
