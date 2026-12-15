@@ -15,6 +15,7 @@ import {
   AT_FIXTURE,
   recordStatus,
   recordToasts,
+  recordWorkerTraffic,
   stubNetwork,
   waitForRefresh,
   enableCellLayer,
@@ -414,6 +415,7 @@ test.describe("the neighbour ring", () => {
     // is not compared with an earlier one: the ring is often drawn by the
     // first refresh the test sees.)
     const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
+    const traffic = await recordWorkerTraffic(page);
     await page.goto(`${AT_FIXTURE}&forests=on`);
     await waitForRefresh(page);
     const scene = page.locator("#scene");
@@ -435,6 +437,30 @@ test.describe("the neighbour ring", () => {
       timeout: 60000,
     });
     await expect(scene).toHaveAttribute("data-ring-forests-waiting", "0");
+    // THE WINDOW FOLLOWS THE RING, in its two uses. The volumes above stand
+    // on the features alone: a window still cut to the centre's cell would
+    // draw them and silently lose the ring's painted ground, its street
+    // furniture and its pedestrian areas, and every forest tile out there
+    // would be refused for good. The painted ground must span the whole 4.8 km
+    // ground square, where the centre's cell is under 3 km across.
+    const { widthM, heightM } = lastTint(await traffic());
+    expect(widthM).toBeGreaterThan(4600);
+    expect(heightM).toBeGreaterThan(4600);
+    // And no forest tile well inside that square may end refused.
+    const inside = (await lastForestAnswers(traffic)).filter(
+      ({ key }) => offsetFromFixtureM(key) < 2000,
+    );
+    expect(inside.length).toBeGreaterThan(60);
+    await expect
+      .poll(
+        async () =>
+          (await lastForestAnswers(traffic)).filter(
+            ({ key, status }) =>
+              status === "outside-window" && offsetFromFixtureM(key) < 2000,
+          ),
+        REPAINT,
+      )
+      .toEqual([]);
     expect(counts.overpassQuery).toBeLessThanOrEqual(8);
   });
 
@@ -446,6 +472,7 @@ test.describe("the neighbour ring", () => {
     // while the prefetch still warms them. The volumes are read after the
     // prefetch went quiet, when a drawn neighbour would have shown.
     const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
+    const traffic = await recordWorkerTraffic(page);
     await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
     await expect.poll(() => counts.overpassQuery, REPAINT).toBeGreaterThan(2);
@@ -455,8 +482,95 @@ test.describe("the neighbour ring", () => {
     const scene = page.locator("#scene");
     expect(await scene.getAttribute("data-ring")).toBeNull();
     expect(await scene.getAttribute("data-ring-cells")).toBeNull();
+    // The painted ground ends with the one cell, and no neighbour's arrival
+    // reached the page.
+    const messages = await traffic();
+    expect(lastTint(messages).widthM).toBeLessThan(3500);
+    expect(messages.filter(({ notice }) => notice === "ringChanged")).toEqual(
+      [],
+    );
+  });
+
+  test("a jump away from a neighbour still in flight costs no refresh for the place left behind", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. A jump aborts the neighbour's request before
+    // the user's own fetch starts, and the abort settles while that fetch
+    // runs. The ring must have moved to the new place by then: a ring still
+    // on the old one wants that cell, tells the page it changed, and the
+    // page runs one more full refresh of a scene that did not change.
+    const counts = await stubNetwork(page, { holdOtherTiles: true });
+    const traffic = await recordWorkerTraffic(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    // The centre's tile (raced at two operators), and one neighbour, held.
+    await expect.poll(() => counts.overpassQuery, REPAINT).toBe(3);
+    const before = (await traffic()).length;
+
+    await page.selectOption("#site", "porto-ribeira");
+    // The user's own fetch is out, so the dropped neighbour had its turn.
+    await expect.poll(() => counts.overpassQuery, REPAINT).toBeGreaterThan(3);
+    counts.releaseOverpass();
+    const firstReply = async () =>
+      (await traffic())
+        .slice(before)
+        .findIndex(
+          ({ dir, kind, ok }) => dir === "in" && kind === "update" && ok,
+        );
+    await expect.poll(firstReply, { timeout: 60000 }).toBeGreaterThan(-1);
+    const untilReply = (await traffic()).slice(
+      before,
+      before + (await firstReply()),
+    );
+    expect(untilReply.filter(({ notice }) => notice === "ringChanged")).toEqual(
+      [],
+    );
   });
 });
+
+/**
+ * The painted ground's size in the last full mesh the worker sent.
+ *
+ * @param {import("./fixtures.js").WorkerMessage[]} messages
+ */
+function lastTint(messages) {
+  const tint = messages.findLast((message) => message.tint !== undefined)?.tint;
+  if (tint === undefined) throw new Error("no full mesh with a ground tint");
+  return tint;
+}
+
+/**
+ * Each forest tile's last answer.
+ *
+ * @param {() => Promise<import("./fixtures.js").WorkerMessage[]>} traffic
+ */
+async function lastForestAnswers(traffic) {
+  const last = new Map();
+  for (const { key, status } of await traffic()) {
+    if (key !== undefined) last.set(key, status);
+  }
+  return [...last].map(([key, status]) => ({ key, status }));
+}
+
+/**
+ * How far a `16/x/y` tile's centre lies from the fixture's position, the
+ * larger of its east and north offsets in metres.
+ *
+ * @param {string} key
+ */
+function offsetFromFixtureM(key) {
+  const [, x, y] = key.split("/").map(Number);
+  const tiles = 2 ** 16;
+  const lng = ((x + 0.5) / tiles) * 360 - 180;
+  const lat =
+    (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / tiles))) * 180) /
+    Math.PI;
+  const metresPerDeg = 111320;
+  return Math.max(
+    Math.abs(lat - 50.9231) * metresPerDeg,
+    Math.abs(lng - 6.9445) * metresPerDeg * Math.cos((lat * Math.PI) / 180),
+  );
+}
 
 /**
  * Waits until the background prefetch sends no more queries: four equal

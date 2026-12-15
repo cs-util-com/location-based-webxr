@@ -246,6 +246,17 @@ export function leaveBehind(
   prefetch.retain(index.neighbourTilesFor(position));
 }
 
+/**
+ * The fetch tiles the drawing covers: the index's and the ring's. The mesh
+ * build and the forest window both take their extent from it.
+ */
+export function drawnTiles(
+  loadedTiles: readonly string[],
+  ring: RingCells | undefined,
+): readonly string[] {
+  return ring === undefined ? loadedTiles : [...loadedTiles, ...ring.tiles()];
+}
+
 /** What the worker's index offers the drawing side. */
 interface IndexView {
   loadedTileCount(): number;

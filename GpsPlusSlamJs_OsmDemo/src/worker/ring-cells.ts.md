@@ -47,6 +47,10 @@ none and only the index's data is drawn.
   and the ring's generation for a ring tile, and `featuresVersion` is the
   index's tile count plus the ring's `version`.
 
+- `drawnTiles(loadedTiles, ring)`: the fetch tiles the drawing covers, the
+  loaded ones and the held ring cells. The mesh build (ground tint, street
+  furniture, pedestrian areas) and the forest window are both cut to their
+  box; without a ring it is `loadedTiles`.
 - `leaveBehind(position, prefetch, ring, index)`: what the worker does
   before the user's own fetch: moves the ring to `position`, then
   `prefetch.retain`s the new neighbours. Without the ring it is the `retain`
@@ -108,7 +112,11 @@ buildMesh(world.features() /* ... */);
   behind (no notice, not taken in); the features version and the generations
   moving as cells come and go; the
   features (ring added to the index, the index winning a shared feature;
-  without a ring the index alone, versioned by its tile count); and a forest
+  without a ring the index alone, versioned by its tile count); the tiles the
+  drawing covers (held cells only, none without a ring); and a forest
   tile over a ring cell answering from the ring's data instead of waiting.
 - `playwright-tests/data-and-caching.spec.js` ("the neighbour ring"): the
-  browser run of the default page and of `ring=off`.
+  browser run of the default page and of `ring=off`. It also pins the
+  worker's two uses of `drawnTiles` (the painted ground's extent and the
+  forest tiles' answers) and its call of `leaveBehind` (no notice between a
+  jump and the new place's first reply), read from the worker's messages.

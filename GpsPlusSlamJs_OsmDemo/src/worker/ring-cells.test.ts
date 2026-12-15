@@ -28,6 +28,7 @@ import {
 import { createPrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
+  drawnTiles,
   leaveBehind,
   ringAwareWorld,
   ringPrefetchFetch,
@@ -305,6 +306,29 @@ describe("the ring on a move", () => {
     const far: LatLng = { lat: HERE.lat + 0.5, lng: HERE.lng };
     follow(ring, far);
     expect(follow(ring, HERE)).toEqual(wanted);
+  });
+});
+
+describe("the tiles the drawing covers", () => {
+  // Why these tests matter: the painted ground, the street furniture and the
+  // forest window are all cut to these tiles. Without the held cells in the
+  // list the ring's buildings stand on bare ground and its woods are refused;
+  // with a cell that is only wanted in it, the ground would be painted as
+  // empty land before its data is there.
+  it("are the loaded ones and the held ring cells, nearest first", () => {
+    const ring = createRingCells();
+    const wanted = follow(ring, HERE);
+    ring.accept(result(wanted[2]!));
+    ring.accept(result(wanted[0]!));
+    expect(drawnTiles(["centre"], ring)).toEqual([
+      "centre",
+      wanted[0],
+      wanted[2],
+    ]);
+  });
+
+  it("are the loaded ones alone without a ring", () => {
+    expect(drawnTiles(["a", "b"], undefined)).toEqual(["a", "b"]);
   });
 });
 

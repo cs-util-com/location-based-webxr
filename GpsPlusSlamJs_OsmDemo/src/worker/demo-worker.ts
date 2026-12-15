@@ -99,6 +99,7 @@ import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
+  drawnTiles,
   ringAwareWorld,
   leaveBehind,
   ringPrefetchFetch,
@@ -572,14 +573,6 @@ function drawnWorld(): ReturnType<typeof ringAwareWorld> | undefined {
   return state === undefined
     ? undefined
     : ringAwareWorld(state.pipeline, state.ring);
-}
-
-/** The fetch tiles the drawing covers: the loaded ones and the ring's. */
-function drawnTiles(
-  loadedTiles: readonly string[],
-  ring: RingCells | undefined,
-): readonly string[] {
-  return ring === undefined ? loadedTiles : [...loadedTiles, ...ring.tiles()];
 }
 
 /**
