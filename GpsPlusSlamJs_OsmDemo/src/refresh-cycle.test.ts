@@ -40,7 +40,11 @@ import {
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import type { ClickSummary } from "./click-timings.js";
-import { MeshBuildError, type TransferableMesh } from "./worker/protocol.js";
+import {
+  MeshBuildError,
+  type TransferableMesh,
+  type UpdateResult,
+} from "./worker/protocol.js";
 
 const COLOGNE = { lat: 50.9413, lng: 6.9583 };
 
@@ -147,7 +151,13 @@ type Update = (
   radius: number,
 ) => Promise<DemoSnapshot>;
 
-function setup(update: Update, onReply?: (signal: AbortSignal) => void) {
+function setup(
+  update: Update,
+  onReply?: (signal: AbortSignal) => void,
+  ring?: NonNullable<UpdateResult["ring"]>,
+) {
+  /** Every ring state the page was told, in order. */
+  const rings: unknown[] = [];
   const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
   /** Reply counter, so the fake sends one full mesh and then slabs (W6). */
   let calls = 0;
@@ -177,29 +187,28 @@ function setup(update: Update, onReply?: (signal: AbortSignal) => void) {
         // the region slabs afterwards (W6). The fake reproduces that shape so the
         // cycle is driven by what it will really receive.
         calls += 1;
-        return calls === 1
-          ? {
-              snapshot,
-              mesh: { kind: "full" as const, mesh: NO_MESH },
-              workerTimings: ZERO_WORKER_TIMINGS,
-            }
-          : {
-              snapshot,
-              mesh: { kind: "regions" as const, regions: [], underground: [] },
-              workerTimings: ZERO_WORKER_TIMINGS,
-            };
+        return {
+          snapshot,
+          mesh:
+            calls === 1
+              ? { kind: "full" as const, mesh: NO_MESH }
+              : { kind: "regions" as const, regions: [], underground: [] },
+          workerTimings: ZERO_WORKER_TIMINGS,
+          ...(ring === undefined ? {} : { ring }),
+        };
       },
     },
     onMesh: () => {
       events.push("mesh");
     },
+    onLoadReport: (report) => rings.push(report.ring),
   });
   demo.store.subscribe(() => {
     if (selectOsmView(demo.store.getState()).snapshot !== undefined) {
       events.push("snapshot");
     }
   });
-  return { ...demo, refresh, events };
+  return { ...demo, refresh, events, rings };
 }
 
 describe("createRefreshCycle — the happy path", () => {
@@ -1641,17 +1650,31 @@ describe("a refresh that only answers a neighbour cell", () => {
   // send the same slabs again, up to six cells in a row.
   const ALL = [...PROGRESSIVE_RADII];
   const LAST = ALL.at(-1)!;
+  const RING = { wanted: 6, held: 1, failed: 0, settled: false, version: 1 };
 
   /** The cycle over a fake worker that records each pass's radius. */
   function recorded() {
     const radii: number[] = [];
     const hooks: { onPass?: (radius: number) => void } = {};
-    const h = setup((_position, category, radius) => {
-      radii.push(radius);
-      hooks.onPass?.(radius);
-      return Promise.resolve(snapshotAt(category, radius));
-    });
+    const h = setup(
+      (_position, category, radius) => {
+        radii.push(radius);
+        hooks.onPass?.(radius);
+        return Promise.resolve(snapshotAt(category, radius));
+      },
+      undefined,
+      RING,
+    );
     return { ...h, radii, hooks };
+  }
+
+  /** Every loading state the store passes through from now on. */
+  function loadingStates(h: ReturnType<typeof recorded>) {
+    const seen = new Set([selectOsmView(h.store.getState()).loading]);
+    h.store.subscribe(() => {
+      seen.add(selectOsmView(h.store.getState()).loading);
+    });
+    return seen;
   }
 
   it("runs one pass at the radius already shown", async () => {
@@ -1682,6 +1705,60 @@ describe("a refresh that only answers a neighbour cell", () => {
     await h.refresh("ring");
     // From the radius on screen, the one before the pass that was cut.
     expect(h.radii).toEqual(ALL.slice(1));
+  });
+
+  it("leaves an error message alone, and still draws the cell", async () => {
+    // Why this test matters: the message answers something the user did (a
+    // refused permission, say), and nobody but the user may clear it. The
+    // page listens for every change of the loading state: passing through
+    // "idle" and back would show the message again with each cell. The same
+    // object throughout, so not one listener hears of it.
+    const h = recorded();
+    await h.refresh();
+    h.store.dispatch(h.actions.nonFatalError("denied"));
+    const before = selectOsmView(h.store.getState()).snapshot;
+    const loading = loadingStates(h);
+    h.events.length = 0;
+    h.rings.length = 0;
+
+    await h.refresh("ring");
+    expect([...loading]).toEqual([{ phase: "error", message: "denied" }]);
+    expect(h.events[0]).toBe("mesh");
+    expect(h.rings).toEqual([RING]);
+    const view = selectOsmView(h.store.getState());
+    expect(view.snapshot).not.toBe(before);
+    expect(view.snapshot?.radius).toBe(LAST);
+  });
+
+  it("is still drawn when an error arrives during its pass", async () => {
+    // Why this test matters: the pass brings the cell and the ring's state.
+    // Dropped, the cell stays empty ground, the pane says `loading` for good
+    // and the orbit that waits for the ring never starts.
+    const h = recorded();
+    await h.refresh();
+    h.hooks.onPass = () => {
+      h.store.dispatch(h.actions.nonFatalError("denied"));
+    };
+    h.events.length = 0;
+    h.rings.length = 0;
+
+    await h.refresh("ring");
+    expect(h.events).toContain("mesh");
+    expect(h.rings).toEqual([RING]);
+    expect(selectOsmView(h.store.getState()).loading).toEqual({
+      phase: "error",
+      message: "denied",
+    });
+  });
+
+  it("clears an error when nothing is shown, as any first load does", async () => {
+    // Why this test matters: after a failed fetch the snapshot is gone, so
+    // this refresh is the load itself and no mere extra. Its success must
+    // take the failure's message down.
+    const h = recorded();
+    h.store.dispatch(h.actions.fetchFailed("no data"));
+    await h.refresh("ring");
+    expect(selectOsmView(h.store.getState()).loading.phase).toBe("idle");
   });
 
   it("runs the whole sequence when nothing is shown", async () => {

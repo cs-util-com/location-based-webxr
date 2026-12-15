@@ -41,7 +41,8 @@ three-free; three.js is an optional peer, loaded only by this entry.
 - `setTreeLookWeights(objects, lookWeights)` → mixes the crown colours of
   every tree mesh among `objects` baked in looks (both forms) by the normalised look weights, in linear space, on the CPU
   (`tree-looks.ts`; the trunk form through its last sort's slots,
-  `trunk-trees.ts`). Returns the trees recoloured; meshes without looks
+  `trunk-trees.ts`). A mesh under a sight limit (`instance-sight.ts`) has
+  its built colours mixed, then its drawn ones packed again. Returns the trees recoloured; meshes without looks
   are left alone; `RangeError` for weights that are not one finite value
   at or above 0 per look.
 - `cityObjects(city, { furnitureCutM?, treeForm? })` → buildings, then trees, then roads (when the city has

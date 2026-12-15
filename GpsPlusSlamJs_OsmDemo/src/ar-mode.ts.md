@@ -100,6 +100,9 @@ cold review showed would have left a permanently opaque sphere.
    entry is measured from it, and it is page-relative `elapsed` minus nothing
    else — a session entered thirty seconds after load sees its first frame at
    `elapsed ≈ 30`.
+   Right after it, `buildingView.followArUser()` gets the camera's world
+   position, every frame: the city draws only what is within sight
+   (`ar-sight.ts`), from the first frame on.
 2. **`aligned`** = `arWorldGroup.matrix` is not identity, computed at the top of
    the callback whatever the estimator configuration. It used to live inside the
    `auto !== undefined` block; with `?autoElevation=off` that copy never ran,

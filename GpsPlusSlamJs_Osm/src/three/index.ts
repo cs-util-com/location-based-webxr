@@ -21,6 +21,8 @@ export {
   TREE_LOD_NEAR_M,
   TREE_LOD_REPACK_M,
 } from "./trunk-trees.js";
+export type { SightEye } from "./instance-sight.js";
+export { liftInstanceSight, limitInstanceSight } from "./instance-sight.js";
 export type {
   WoodsGovernor,
   WoodsGovernorMode,

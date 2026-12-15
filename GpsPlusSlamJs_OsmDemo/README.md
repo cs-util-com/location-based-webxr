@@ -194,6 +194,10 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   every one of them fails silently and as something else when wrong.
 - `ar-mode.ts` — the WebXR session lifecycle. Tested against a mocked framework
   session; a real one needs a device.
+- `ar-sight.ts` - what AR leaves out: trees and markers more than 1100 m from
+  the user (the AR camera ends at 1000 m, in full fog). Buildings, roads and
+  areas past the far plane are dropped by the renderer already. It follows
+  the user and ends with the session.
 - `perf-log.ts`, `perf-log-panel.ts` - the `?perf=1` frame readout's log and file export button (shares on a coarse-pointer device with file sharing, downloads as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json` otherwise, built on the framework's `perf-recorder` and `shareOrDownloadBlob`).
 - `view-forests.ts`, `forests-switch.ts`, `forest-perf.ts`, with the
   library's forest provider (`createForestProvider`, in the worker) and forest

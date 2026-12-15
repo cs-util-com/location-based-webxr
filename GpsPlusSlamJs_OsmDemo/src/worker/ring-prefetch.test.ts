@@ -155,3 +155,58 @@ describe("a neighbour cell whose fetch failed", () => {
     expect(h.requested.slice(before)).toEqual([failed]);
   });
 });
+
+describe("a centre cell the server refuses too", () => {
+  it("leaves every neighbour cell its turn", async () => {
+    // Why this test matters: the list then has seven cells. One cut off its
+    // end is never asked for, so the ring never settles and the orbit that
+    // waits for it never starts.
+    const h = ringPrefetchHarness({ centreIndexed: false });
+    h.follow(HERE);
+    await h.answer(false);
+    while (h.open() > 0) await h.answer(true);
+    expect(h.requested).toHaveLength(7);
+    expect(h.ring.status()).toMatchObject({ held: 6, settled: true });
+  });
+
+  it("is not asked for again by a neighbour's further try", async () => {
+    // Why this test matters: the user's own update asks for the centre cell
+    // and says so when it fails. A neighbour's try that names it as well asks
+    // a donated server, which is refusing already, for tens of megabytes more
+    // than the try is about, once per failed neighbour and pause.
+    const h = ringPrefetchHarness({ centreIndexed: false });
+    h.follow(HERE);
+    const centre = await h.answer(false);
+    const failed = await h.answer(false);
+    for (let cell = 0; cell < 5; cell++) await h.answer(true);
+    expect(h.requested).toHaveLength(7);
+    expect(h.requested[0]).toBe(centre);
+
+    await h.pass(FIRST);
+    expect(h.requested.slice(7)).toEqual([failed]);
+    await h.answer(true);
+    expect(h.prefetch.queue.inFlight).toBeUndefined();
+    expect(h.requested).toHaveLength(8);
+  });
+
+  it("is not dropped by a neighbour's try while its own fetch runs", async () => {
+    // Why this test matters: the queue aborts a running fetch whose cell the
+    // new list leaves out. A try that only named neighbours would throw away
+    // the centre's download, the one cell the user stands in.
+    const h = ringPrefetchHarness({ centreIndexed: false });
+    h.follow(HERE);
+    await h.answer(false);
+    h.follow(FAR);
+    h.follow(HERE);
+    // The dropped neighbour settles; the queue goes on with the centre, and
+    // the neighbour is stated anew while the centre is being fetched.
+    await h.answer(false);
+    const centre = h.requested[0]!;
+    expect(h.inFlight()).toBe(centre);
+    const abortedBefore = h.aborted.length;
+
+    await h.pass(0);
+    expect(h.inFlight()).toBe(centre);
+    expect(h.aborted).toHaveLength(abortedBefore);
+  });
+});

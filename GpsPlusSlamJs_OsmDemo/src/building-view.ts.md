@@ -718,6 +718,25 @@ field ask that raised the default was literally about zooming further out.
   minimal view: a rebuild's new furniture is hidden once the hold is
   re-applied, and shown again on leaving AR.
 
+## `followArUser()` draws only what is within sight in AR
+
+- `followArUser(cameraWorld)` limits the city's instanced meshes to what a
+  user at that world position can see (`ar-sight.ts`). `ar-mode.ts` calls it
+  every frame before the frame is drawn, so the objects of a rebuild are
+  limited before they are first submitted.
+- It reads the group's direct children each time it runs, and so does the
+  lifting: objects added during a session without a `render()` are limited on
+  the next frame and restored on leaving AR. An object taken out of the group
+  while limited stays limited; call `liftInstanceSight` on it before using it
+  again.
+- The position is converted into the city group's frame: AR turns and moves
+  the content under another root.
+- It does nothing without a held shell material, that is outside a session.
+  `setArShellMaterial(undefined)` lifts the limit, and every way out of AR
+  runs it, a failed start included.
+- `building-view-ar-hold.test.ts` runs both on a minimal view, through
+  three's own frustum test.
+
 ## Land-use tint and scheme ground colours
 
 - `render(mesh)` hands `mesh.groundTint` to a `land-use-tint.ts` control on

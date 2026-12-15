@@ -32,6 +32,8 @@ export interface RingPrefetchHarness {
   readonly prefetch: RingPrefetch;
   /** Every cell asked for, in order, repeats included. */
   readonly requested: readonly string[];
+  /** Every cell whose fetch the queue aborted, in order. */
+  readonly aborted: readonly string[];
   /** Centres the ring on a position and states its cells to the queue. */
   follow(position: LatLng): void;
   /** The cell being fetched; only call it while there is one. */
@@ -51,10 +53,17 @@ export interface RingPrefetchHarness {
   settleWithOneFailure(): Promise<string>;
 }
 
-/** A ring whose fetches the test answers, on a clock the test moves. */
-export function ringPrefetchHarness(): RingPrefetchHarness {
+/**
+ * A ring whose fetches the test answers, on a clock the test moves. With
+ * `centreIndexed: false` the index never holds a centre cell, as while the
+ * server refuses the user's own cell too.
+ */
+export function ringPrefetchHarness({
+  centreIndexed = true,
+}: { readonly centreIndexed?: boolean } = {}): RingPrefetchHarness {
   const ring = createRingCells();
   const requested: string[] = [];
+  const aborted: string[] = [];
   const settle = new Map<
     string,
     { resolve: (result: OsmTileResult) => void; reject: (e: unknown) => void }
@@ -65,11 +74,12 @@ export function ringPrefetchHarness(): RingPrefetchHarness {
   let changed = 0;
   let open = 0;
   const indexed = (tile: string) =>
-    tile === tileOf(HERE) || tile === tileOf(FAR);
+    centreIndexed && (tile === tileOf(HERE) || tile === tileOf(FAR));
   const prefetch = createRingPrefetch({
-    fetchTile: (tile) =>
+    fetchTile: (tile, signal) =>
       new Promise<OsmTileResult>((resolve, reject) => {
         requested.push(tile);
+        signal.addEventListener("abort", () => aborted.push(tile));
         open += 1;
         settle.set(tile, { resolve, reject });
       }),
@@ -107,6 +117,7 @@ export function ringPrefetchHarness(): RingPrefetchHarness {
     ring,
     prefetch,
     requested,
+    aborted,
     follow,
     inFlight,
     answer,

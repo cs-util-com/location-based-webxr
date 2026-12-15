@@ -176,6 +176,7 @@ function fakeView() {
     offset: { north: number; up: number; east: number } | undefined;
   }[] = [];
   const shellCalls: (THREE.Material | undefined)[] = [];
+  const followed: number[][] = [];
   // The desktop sky's distance haze: RECORDED like the shell, because a
   // session that leaves it on stock fog leaves the desktop view unhazed.
   const haze = {
@@ -204,6 +205,11 @@ function fakeView() {
     // material on the desktop view — which is invisible until someone looks at
     // the map again.
     shellCalls,
+    // RECORDED AS COPIES: the caller reuses one vector for every frame.
+    followed,
+    followArUser: (cameraWorld: THREE.Vector3) => {
+      followed.push(cameraWorld.toArray());
+    },
     setArShellMaterial: (material: THREE.Material | undefined) => {
       shellCalls.push(material);
     },
@@ -431,6 +437,27 @@ describe("the automatic elevation offset", () => {
     }
     return elapsed;
   };
+
+  it("tells the view where the user stands on every frame", async () => {
+    // WHY THIS TEST MATTERS: the view draws only what is within sight of the
+    // user, so a frame that did not pass the position on would leave the city
+    // cut around the place the session started, and walking would reach an
+    // empty edge. (The restore rides the shell material's; see "the AR look".)
+    const view = fakeView();
+    await startArMode(
+      deps({ buildingView: view as unknown as ArModeDeps["buildingView"] }),
+    );
+    const eye = camera.position.clone();
+    camera.position.set(3, 1.6, -7);
+    frameFn()({ dt: 0.016, elapsed: 30 });
+    camera.position.set(4, 1.6, -9);
+    frameFn()({ dt: 0.016, elapsed: 30.016 });
+    camera.position.copy(eye);
+    expect(view.followed).toEqual([
+      [3, 1.6, -7],
+      [4, 1.6, -9],
+    ]);
+  });
 
   it("stamps WHEN the elevation estimate engaged, exactly once", async () => {
     // WHY THIS TEST MATTERS: it is the instrument for a question no gate here
@@ -1641,6 +1668,26 @@ describe("the AR building shell", () => {
     sessionOptions.onSessionEnd();
 
     expect(view.shellCalls.at(-1)).toBeUndefined();
+  });
+
+  it("restores when the start fails after the swap", async () => {
+    // An error is the third way out, and the only one with no session left to
+    // end normally: the map would keep the shell and only the trees and
+    // markers within sight of where the start failed.
+    const view = fakeView();
+    const d = deps({
+      buildingView: {
+        ...view,
+        distanceHaze: () => {
+          throw new Error("no haze");
+        },
+      } as unknown as ArModeDeps["buildingView"],
+    });
+    await startArMode(d);
+
+    expect(view.shellCalls[0]).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(view.shellCalls.at(-1)).toBeUndefined();
+    expect(d.onError).toHaveBeenCalled();
   });
 });
 
