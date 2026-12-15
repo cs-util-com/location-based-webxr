@@ -11,14 +11,12 @@
  */
 
 import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { NATURAL_LIGHT_COMPENSATION_EV } from "./atmosphere-rig.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
   lightDefaultsFor,
-  LIGHT_SETTING_RANGES,
   type LightSettings,
 } from "./light-settings.js";
 import { rigLightOf } from "./look-light.js";
@@ -116,28 +114,6 @@ describe("paintedLight", () => {
     const golden = lightDefaultsFor("golden");
     expect(paintedLight(golden, golden, NONE, 1)).toEqual(at(1));
     expect(paintedLight(golden, golden, NONE, 0)).toEqual(at(0));
-  });
-
-  it("stays inside the sliders' ranges and rises in brightness with the weight", () => {
-    const weight = fc.double({ min: 0, max: 1, noNaN: true });
-    fc.assert(
-      fc.property(weight, weight, (a, b) => {
-        const [low, high] = [at(Math.min(a, b)), at(Math.max(a, b))];
-        for (const { settings } of [low, high]) {
-          for (const field of Object.keys(
-            settings,
-          ) as (keyof LightSettings)[]) {
-            const { min, max } = LIGHT_SETTING_RANGES[field];
-            expect(settings[field]).toBeGreaterThanOrEqual(min);
-            expect(settings[field]).toBeLessThanOrEqual(max);
-          }
-        }
-        expect(high.light.exposure.ev).toBeGreaterThanOrEqual(
-          low.light.exposure.ev,
-        );
-      }),
-      { seed: 1996, numRuns: 100 },
-    );
   });
 
   it("refuses a weight outside [0, 1]", () => {

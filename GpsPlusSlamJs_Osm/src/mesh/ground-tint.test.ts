@@ -619,6 +619,31 @@ describe("buildGroundTint with built-up ground", () => {
     expect(at(tint, -30, 0)).toBe(0);
   });
 
+  // Why this test matters: the ground must agree with the buildings drawn on
+  // it. A garage under a park is not drawn, so it must not turn the park into
+  // town; a block mapped only as building parts is drawn, so it must.
+  it("counts the footprints the building mesh draws", () => {
+    const tagged = (tags: Record<string, string>): number => {
+      const block = quarter.map((f) => ({ ...f, tags }));
+      return at(
+        buildGroundTint(block, { ...wide, builtUpGround: true }),
+        -230,
+        10,
+      );
+    };
+    expect(tagged({ building: "yes", location: "underground" })).toBe(0);
+    expect(tagged({ building: "yes", layer: "-1" })).toBe(0);
+    expect(tagged({ "building:part": "yes" })).toBe(RES);
+  });
+
+  // Why this test matters: the input may be a generator, which can be read
+  // only once, and the town rule needs the features a second time.
+  it("takes features that can be read only once", () => {
+    const asked = { ...wide, builtUpGround: true };
+    const once = buildGroundTint(new Set(features).values(), asked);
+    expect(once.classes).toEqual(buildGroundTint(features, asked).classes);
+  });
+
   // Why this test matters: every other scheme keeps its neutral ground, so
   // the rule must be asked for; without it the raster may not change.
   it("leaves unmapped ground neutral unless asked", () => {

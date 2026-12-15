@@ -43,6 +43,8 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   the plain class raster. `builtUpGround` (default false) paints what no
   land use covers as `residential` where buildings stand close
   (`built-up-ground.ts.md`); unmapped ground away from buildings stays 0.
+  Buildings are the footprints the building mesh draws: outlines and parts,
+  nothing below the surface. `features` is any iterable, read once.
 - `DEFAULT_FIELD_TONES_RGB`, `DEFAULT_MEADOW_TONES_RGB`,
   `DEFAULT_FIELD_BOUNDARY_RGB` - derived from the default farmland and
   meadow (`field-parcels.ts.md`).
@@ -176,8 +178,8 @@ prototype's stroke and two read right.
   count refused.
 
 - `ground-tint.test.ts` ("buildGroundTint with built-up ground") - unmapped
-  ground between close houses, a lone farm, mapped land use kept, off by
-  default, midtown Manhattan, and `CityOptions.builtUpGround`.
+  ground between close houses, a lone farm, mapped land use kept, underground
+  footprints left out and parts counted, a one-pass iterable, off by default, midtown Manhattan, and `CityOptions.builtUpGround`.
 
 ## Field parcels and boundaries
 

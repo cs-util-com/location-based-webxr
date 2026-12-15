@@ -21,8 +21,9 @@ import {
   type OsmFeature,
   type OsmTags,
 } from "../model/osm-feature.js";
+import { isBelowSurface } from "../model/below-surface.js";
 import { toGeometry } from "../model/osm-geometry.js";
-import { isBuilding } from "./building-heights.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
 import { BUILT_UP_CELL_M, paintBuiltUpGround } from "./built-up-ground.js";
 import { enuFrameAt, ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
@@ -629,7 +630,9 @@ function paintTowns(
   const cells = groundTintPlan(box, BUILT_UP_CELL_M);
   const covered = new Uint8Array(cells.width * cells.height);
   for (const feature of features) {
-    if (feature.type === "node" || !isBuilding(feature)) continue;
+    // The footprints the building mesh draws, and no others.
+    if (feature.type === "node" || isBelowSurface(feature)) continue;
+    if (!isBuilding(feature) && !isBuildingPart(feature)) continue;
     for (const polygon of enuPolygons(feature, frame)) {
       fillPolygon(covered, cells, box, polygon, (data, r, c0, c1) => {
         data.fill(1, r * cells.width + c0, r * cells.width + c1 + 1);
@@ -666,9 +669,11 @@ function groundTintEntries(
  * bad texel, an empty window, or a colour map missing a class.
  */
 export function buildGroundTint(
-  features: readonly OsmFeature[],
+  input: Iterable<OsmFeature>,
   options: BuildGroundTintOptions,
 ): GroundTint {
+  // The town rule reads the features a second time.
+  const features = options.builtUpGround === true ? [...input] : input;
   const box = localBox(options.window, options.frame);
   const plan = groundTintPlan(
     box,

@@ -59,4 +59,5 @@ view.setSunAndLight(angles, settings, light);
 `painted-light.test.ts`: both ends exact, the exposure as the sum at the
 middle weights, the density's knee, the veil's fade, the viewer's values
 kept, the same light whatever scheme's defaults the dialog holds, the
-sliders' ranges and a rising exposure (property), the refused weights.
+refused weights. `painted-light.property.test.ts`: at every weight the
+sliders' ranges hold and the exposure rises with it.
