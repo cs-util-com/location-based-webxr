@@ -1138,6 +1138,9 @@ export async function startArMode(deps: ArModeDeps): Promise<ArMode> {
       // long has this session been running" is exactly the drift this file has
       // been bitten by before.
       firstFrameS ??= elapsed;
+      // ONLY WHAT IS WITHIN SIGHT IS DRAWN, and from the first frame on: this
+      // runs before the frame is drawn.
+      deps.buildingView.followArUser(camera.getWorldPosition(cameraWorld));
       // WHETHER THE FUSION HAS SOLVED AT ALL, hoisted out of the auto-elevation
       // block that used to own it (DEC-M1). It gates the veil now, so it must
       // be computed whatever the estimator configuration is — with

@@ -68,11 +68,22 @@ export function createRingPrefetch(options: {
     isLoaded: (tile) => hasTile(tile) || ring.holds(tile),
   });
 
-  /** States the ring's wanted cells to the queue anew, unless an update will. */
+  /**
+   * States the ring's wanted cells to the queue anew, unless an update will.
+   *
+   * THE NEIGHBOURS ONLY. A cell the index does not hold is the update's to
+   * ask for, and a server that refused it must not be asked again with every
+   * neighbour's try. The one exception is its fetch already running: the
+   * queue would abort it if the list left it out.
+   */
   function refill(): void {
     owed = updating();
     if (owed || ring.position === undefined) return;
-    queue.replace(ring.follow(ring.position, hasTile));
+    queue.replace(
+      ring
+        .follow(ring.position, hasTile)
+        .filter((tile) => ring.wants(tile) || tile === queue.inFlight),
+    );
   }
 
   function retryLater(tile: string): void {

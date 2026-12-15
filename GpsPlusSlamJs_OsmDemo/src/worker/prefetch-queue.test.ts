@@ -139,7 +139,23 @@ describe("createPrefetchQueue", () => {
 
     queue.replace(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
 
-    expect(queue.pending).toBeLessThanOrEqual(6);
+    expect(queue.pending).toBeLessThanOrEqual(7);
+  });
+
+  it("takes a cell and its six neighbours, also behind an abandoned fetch", () => {
+    // Why this test matters: seven is the longest list the neighbour ring
+    // states, when the index does not hold the user's own cell. With room for
+    // six the farthest neighbour fell off the end, nothing asked for it
+    // again, and the ring stayed `loading`.
+    const flower = ["a", "b", "c", "d", "e", "f", "g"];
+    const idle = createPrefetchQueue(controllableFetch());
+    idle.replace(flower);
+    expect(idle.pending).toBe(6);
+
+    const busy = createPrefetchQueue(controllableFetch());
+    busy.replace(["elsewhere"]);
+    busy.replace(flower);
+    expect(busy.pending).toBe(7);
   });
 
   it("keeps going after a failure — a prefetch is never an error", async () => {

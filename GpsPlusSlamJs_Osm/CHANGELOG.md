@@ -27,6 +27,11 @@
 
 ### Added
 
+- **A sight limit for instanced meshes** (`three`):
+  `limitInstanceSight(mesh, eye, sightM)` has a mesh submit only the
+  instances within `sightM` of the user, in its one draw, and
+  `liftInstanceSight(mesh)` puts the built buffers back. For views whose far
+  plane is much nearer than the city is wide, such as AR.
 - **The forest tile provider and forest layer** (`mesh`, `three`):
   `createForestProvider` is a worker's forest tile queue and byte-bounded
   cache over `buildForestTile` (one tile per macrotask, none while the
