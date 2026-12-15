@@ -27,6 +27,45 @@ import {
   setting,
 } from "./fixtures.js";
 
+/**
+ * Mean CIE L* and C* of the 3D view's near ground: the canvas rows from 55 %
+ * to 95 % of its height, the band the painted look was measured in.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+const nearBand = (page) =>
+  page.evaluate(() => {
+    const el = document.querySelector("#scene canvas");
+    if (!(el instanceof HTMLCanvasElement)) throw new Error("no 3D canvas");
+    const probe = document.createElement("canvas");
+    probe.width = el.width;
+    probe.height = el.height;
+    const ctx = probe.getContext("2d");
+    if (ctx === null) throw new Error("no 2D context");
+    ctx.drawImage(el, 0, 0);
+    const top = Math.floor(0.55 * el.height);
+    const rows = Math.floor(0.95 * el.height) - top;
+    const { data } = ctx.getImageData(0, top, el.width, rows);
+    const linear = (/** @type {number} */ c) =>
+      c <= 0.04045 * 255 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4;
+    const f = (/** @type {number} */ v) =>
+      v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116;
+    let l = 0;
+    let c = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = linear(data[i] ?? 0);
+      const g = linear(data[i + 1] ?? 0);
+      const b = linear(data[i + 2] ?? 0);
+      const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+      const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+      const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+      l += 116 * y - 16;
+      c += Math.hypot(500 * (x - y), 200 * (y - z));
+    }
+    const n = data.length / 4;
+    return { l: l / n, c: c / n };
+  });
+
 test.describe("the layer toggles", () => {
   // ONE BOOT for the switches, the underground layer, the ground picker and the
   // scene frame. The walks come late because a move cannot be undone, and the
@@ -526,9 +565,9 @@ test.describe("the layer toggles", () => {
     });
   });
 
-  test("a link boots the painted ground and the painted scheme, both hidden in their lists", async ({
+  test("a link boots the painted ground and the painted scheme, both hidden in their lists, in the bright light", async ({
     page,
-  }) => {
+  }, testInfo) => {
     // WHY THIS TEST MATTERS. The painted look is shown from a link before it
     // is offered: both selects must take the hidden value (a select that
     // cannot show its value reads blank), and both options must stay hidden
@@ -537,7 +576,12 @@ test.describe("the layer toggles", () => {
     // painted the default and removes `hidden` flips the two `true` checks
     // below to `false`.
     await stubNetwork(page);
-    await page.goto(`${AT_FIXTURE}&ground=cpu-painted&scheme=painted`);
+    // The camera and the sun (about 20 degrees up) are pinned for the
+    // brightness reading at the end.
+    const paintedAt = (/** @type {string} */ time) =>
+      `${AT_FIXTURE}&clat=50.9231&clng=6.9445&cdist=1430&cyaw=19&cpitch=20` +
+      `&time=${time}&ground=cpu-painted&scheme=painted`;
+    await page.goto(paintedAt("16:10"));
     await waitForRefresh(page);
     const ground = page.locator("#ground-mode");
     const scheme = page.locator("#colour-scheme");
@@ -558,6 +602,36 @@ test.describe("the layer toggles", () => {
     expect(await hidden(ground, "cpu-painted")).toBe(true);
     expect(await hidden(ground, "gpu-painted")).toBe(true);
     expect(await hidden(scheme, "painted")).toBe(true);
+
+    await test.step("the near ground is lit bright by day, its brightness on record", async () => {
+      // WHY THIS STEP MATTERS. The painted light is numbers on their way
+      // through six modules; a part that stops arriving (the exposure
+      // offset, the fill) leaves a picture that still draws, only dark. The
+      // reading goes into the run's record, so a drift shows before it
+      // reaches the bound.
+      // The marker labels off: their colour is not the ground's. The heat
+      // grid, the other layer over the ground, is off at boot.
+      await setting(page, "#layer-poi", (c) => c.uncheck());
+      await expect(page.locator("#layer-cells")).not.toBeChecked();
+      let previous = -1;
+      await expect
+        .poll(async () => {
+          const { l } = await nearBand(page);
+          const moved = Math.abs(l - previous);
+          previous = l;
+          return moved;
+        }, REPAINT)
+        .toBeLessThan(0.05);
+      const { l, c } = await nearBand(page);
+      testInfo.annotations.push({
+        type: "painted-near-band",
+        description: `L* ${l.toFixed(1)}, C* ${c.toFixed(1)} (recorded at this view: L* 48.8, C* 38.0)`,
+      });
+      // Wide on purpose: the bound is for a lost part of the light, the
+      // record for a drift.
+      expect(l).toBeGreaterThan(40);
+      expect(l).toBeLessThan(57);
+    });
   });
 
   test("look=app boots the app's own default look: the slope ground and today's colours @pr", async ({

@@ -21,7 +21,10 @@ import {
   type OsmFeature,
   type OsmTags,
 } from "../model/osm-feature.js";
+import { isBelowSurface } from "../model/below-surface.js";
 import { toGeometry } from "../model/osm-geometry.js";
+import { isBuilding, isBuildingPart } from "./building-heights.js";
+import { BUILT_UP_CELL_M, paintBuiltUpGround } from "./built-up-ground.js";
 import { enuFrameAt, ringToEnu, type EnuFrame, type EnuPoint } from "./enu.js";
 import type { Rgb } from "./feature-colours.js";
 import {
@@ -525,6 +528,13 @@ export interface BuildGroundTintOptions extends GroundTintLook {
    */
   readonly parcels?: boolean;
   /**
+   * Paint the ground no land use covers as `residential` where buildings
+   * stand close (`built-up-ground.ts`); default false. For a look whose
+   * neutral is open country, in which an unmapped city block would read as a
+   * lawn. Unmapped ground away from buildings stays neutral.
+   */
+  readonly builtUpGround?: boolean;
+  /**
    * The colours per look (`GroundTint.lookPalettes`); the caller passes
    * the options' own colours as entry 0. Absent: no look palettes. The
    * raster does not depend on the colours, so it is painted once whatever
@@ -592,6 +602,47 @@ function localBox(window: Bbox, frame: EnuFrame): EnuBox {
   return { minX: sw.x, minY: sw.y, maxX: ne.x, maxY: ne.y };
 }
 
+/** A feature's polygons in `frame`, ring lists; none for a line or a node. */
+function enuPolygons(feature: OsmFeature, frame: EnuFrame): EnuPoint[][][] {
+  const result = toGeometry(feature);
+  const raw = !result.ok
+    ? undefined
+    : result.geometry.kind === "polygon"
+      ? [result.geometry.rings]
+      : result.geometry.kind === "multipolygon"
+        ? result.geometry.polygons
+        : undefined;
+  return (raw ?? [])
+    .map((rings) =>
+      rings.map((ring) => ringToEnu(ring, frame)).filter((r) => r.length >= 3),
+    )
+    .filter((rings) => rings.length > 0);
+}
+
+/** Paints the unpainted ground between close buildings as homes. */
+function paintTowns(
+  classes: Uint8Array,
+  plan: GroundTintPlan,
+  box: EnuBox,
+  features: Iterable<OsmFeature>,
+  frame: EnuFrame,
+): void {
+  const cells = groundTintPlan(box, BUILT_UP_CELL_M);
+  const covered = new Uint8Array(cells.width * cells.height);
+  for (const feature of features) {
+    // The footprints the building mesh reads. An outline it hides under its
+    // parts counts too: they fill 90 % of it, so the share barely moves.
+    if (feature.type === "node" || isBelowSurface(feature)) continue;
+    if (!isBuilding(feature) && !isBuildingPart(feature)) continue;
+    for (const polygon of enuPolygons(feature, frame)) {
+      fillPolygon(covered, cells, box, polygon, (data, r, c0, c1) => {
+        data.fill(1, r * cells.width + c0, r * cells.width + c1 + 1);
+      });
+    }
+  }
+  paintBuiltUpGround(classes, plan, covered, cells, classValue("residential"));
+}
+
 /** Every land-use area of `features` with its class and polygons. */
 function groundTintEntries(
   features: Iterable<OsmFeature>,
@@ -603,21 +654,7 @@ function groundTintEntries(
     if (feature.type === "node") continue;
     const cls = groundClassOf(feature.tags);
     if (cls === undefined) continue;
-    const result = toGeometry(feature);
-    const raw = !result.ok
-      ? undefined
-      : result.geometry.kind === "polygon"
-        ? [result.geometry.rings]
-        : result.geometry.kind === "multipolygon"
-          ? result.geometry.polygons
-          : undefined;
-    const polygons = (raw ?? [])
-      .map((rings) =>
-        rings
-          .map((ring) => ringToEnu(ring, frame))
-          .filter((r) => r.length >= 3),
-      )
-      .filter((rings) => rings.length > 0);
+    const polygons = enuPolygons(feature, frame);
     if (polygons.length === 0) {
       skipped++;
       continue;
@@ -633,9 +670,11 @@ function groundTintEntries(
  * bad texel, an empty window, or a colour map missing a class.
  */
 export function buildGroundTint(
-  features: Iterable<OsmFeature>,
+  input: Iterable<OsmFeature>,
   options: BuildGroundTintOptions,
 ): GroundTint {
+  // The town rule reads the features a second time.
+  const features = options.builtUpGround === true ? [...input] : input;
   const box = localBox(options.window, options.frame);
   const plan = groundTintPlan(
     box,
@@ -653,6 +692,9 @@ export function buildGroundTint(
     entry.polygons.forEach((polygon, index) => {
       paintPolygon(classes, plan, box, entry, polygon, index, parcelFrame);
     });
+  }
+  if (options.builtUpGround === true) {
+    paintTowns(classes, plan, box, features, options.frame);
   }
   const counts = new Array<number>(GROUND_TINT_PALETTE_LENGTH).fill(0);
   for (const v of classes) counts[v] = (counts[v] ?? 0) + 1;

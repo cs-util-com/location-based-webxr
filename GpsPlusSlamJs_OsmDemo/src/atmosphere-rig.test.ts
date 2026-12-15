@@ -12,6 +12,7 @@
  */
 
 import * as THREE from "three";
+import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import { SkyAtmosphereUnsupportedError } from "gps-plus-slam-app-framework/visualization/atmosphere/sky-atmosphere";
 import { describe, expect, it } from "vitest";
 
@@ -33,6 +34,7 @@ import {
   type SkyLike,
   HAZE_RIM_INNER_RATIO,
 } from "./atmosphere-rig.js";
+import { applyArEnvironment } from "./ar-scene-environment.js";
 import { veilDisplayLinear, veilSceneColour } from "./haze-veil.js";
 import { DEFAULT_LIGHT_SETTINGS } from "./light-settings.js";
 import { lookWeightsAt } from "./look-driver.js";
@@ -911,6 +913,138 @@ describe("AtmosphereRig.setLight with a sun (the sun step)", () => {
     expect(low.toArray()).toEqual(
       (again.scene.fog as THREE.Fog).color.toArray(),
     );
+  });
+});
+
+describe("AtmosphereRig.setLight with a map look (the painted light)", () => {
+  const light = blendLookLight(
+    lookLightSettings(
+      DEFAULT_LIGHT_SETTINGS,
+      DEFAULT_LIGHT_SETTINGS,
+      new Set(),
+    ),
+    [1, 0, 0, 0],
+  ).light;
+  const painted = (weight: number, densityScale = 0) => ({
+    ...light,
+    mapLook: { weight, densityScale },
+  });
+  const hemispheres = (scene: THREE.Scene) =>
+    scene.children.filter(
+      (c): c is THREE.HemisphereLight => c instanceof THREE.HemisphereLight,
+    );
+  const extinction = (view: AtmosphereRig) =>
+    (
+      view.haze as unknown as {
+        uniforms: { atmHazeExtinction: { value: THREE.Vector3 } };
+      }
+    ).uniforms.atmHazeExtinction.value.clone();
+
+  // WHY: a light joining the scene recompiles every lit material, so a view
+  // that never draws the painted look must never get one, and a look that
+  // comes and goes at dusk must not add and remove it each evening.
+  it("adds one fill at first use, keeps it dark after, and none before", () => {
+    const { view, scene } = rig();
+    view.setLight(light, sunAt(30));
+    view.setLight(painted(0, 1), sunAt(30));
+    expect(hemispheres(scene)).toHaveLength(0);
+    view.setLight(painted(1));
+    expect(hemispheres(scene)).toHaveLength(1);
+    view.setLight(light);
+    expect(hemispheres(scene)).toHaveLength(1);
+    expect(hemispheres(scene)[0]!.intensity).toBe(0);
+    view.setLight(painted(0.5));
+    expect(hemispheres(scene)).toHaveLength(1);
+    view.dispose();
+    expect(hemispheres(scene)).toHaveLength(0);
+  });
+
+  // WHY: the fill stands for the sky's share of the same daylight. One that
+  // kept its value when the sun's intensity moved would light the ground on
+  // its own at dusk.
+  it("holds the fill at the sun's intensity times the ratio and the weight", () => {
+    const { view, scene, sun } = rig();
+    const ratio = MAP_LOOK.fill.sunRatio;
+    view.setLight(painted(1), sunAt(40));
+    const [fill] = hemispheres(scene);
+    expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio, 12);
+    view.setSun(sunAt(5));
+    expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio, 12);
+    view.setExposure({ ev: -1, adaptation: 0.8 });
+    expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio, 12);
+    view.setLight(painted(0.25));
+    expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio * 0.25, 12);
+  });
+
+  // WHY: the fallback sky brings its own hemisphere; a second one would
+  // light the scene twice.
+  it("adds no fill on the fallback, whose own hemisphere stays the one", () => {
+    const { view, scene } = rig({ unsupported: true });
+    view.setLight(light, sunAt(30));
+    const before = hemispheres(scene)[0]!.intensity;
+    view.setLight(painted(1));
+    expect(hemispheres(scene)).toHaveLength(1);
+    expect(hemispheres(scene)[0]!.intensity).toBe(before);
+    view.dispose();
+    expect(hemispheres(scene)).toHaveLength(0);
+  });
+
+  // WHY: the scale is the painted light's alone; left behind, every other
+  // scheme would lose its distance haze after one look at painted.
+  it("scales the haze's extinction, and gives it back without a map look", () => {
+    const { view } = rig();
+    view.setLight(light, sunAt(30));
+    const today = extinction(view);
+    expect(today.length()).toBeGreaterThan(0);
+    view.setLight(painted(0.25, 0.5));
+    expect(extinction(view).x).toBeCloseTo(today.x / 2, 15);
+    view.setLight(painted(1, 0));
+    expect(extinction(view).length()).toBe(0);
+    view.setLight(light);
+    expect(extinction(view).toArray()).toEqual(today.toArray());
+  });
+
+  // WHY: AR draws the same city in its own scene under the phone's camera
+  // picture. A fill there, or fog at the painted haze's distances, would be
+  // a light no one chose for it.
+  it("leaves an AR session its own lights and fog", () => {
+    const { view } = rig();
+    const session = (): THREE.Scene => {
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+      applyArEnvironment(scene, new THREE.PerspectiveCamera(), null, view.haze);
+      return scene;
+    };
+    view.setLight(light, sunAt(30));
+    const today = session().fog as THREE.Fog;
+    view.setLight(painted(1));
+    const ar = session();
+    expect(view.haze.mode).toBe("fog");
+    expect(hemispheres(ar)).toHaveLength(0);
+    expect(ar.children).toHaveLength(1);
+    const fog = ar.fog as THREE.Fog;
+    expect([fog.near, fog.far, fog.color.getHex()]).toEqual([
+      today.near,
+      today.far,
+      today.color.getHex(),
+    ]);
+  });
+
+  it("refuses a bad weight or density before anything changes", () => {
+    const { view, scene, sky } = rig();
+    view.setLight(light, sunAt(30));
+    const calls = sky.calls.length;
+    for (const [weight, density] of [
+      [1.1, 0],
+      [-0.1, 0],
+      [Number.NaN, 0],
+      [1, -1],
+      [1, Number.NaN],
+    ] as const) {
+      expect(() => view.setLight(painted(weight, density))).toThrow(RangeError);
+    }
+    expect(sky.calls).toHaveLength(calls);
+    expect(hemispheres(scene)).toHaveLength(0);
   });
 });
 
