@@ -139,6 +139,36 @@ describe("planInventedRoofs: who gets a roof", () => {
     expect(plan).toMatchObject({ kind: "lid", why: "flat roofs nearby" });
   });
 
+  it("counts no neighbourhood for a building that keeps its own roof", () => {
+    // Why: the count is the expensive step, and a tagged city is mostly
+    // buildings that never use it. Each count reads this limit.
+    let reads = 0;
+    const params = {
+      ...P,
+      get priorMinEvidence() {
+        reads += 1;
+        return P.priorMinEvidence;
+      },
+    };
+    const kept = [
+      footprint("way/1", rect(0, 0, 10, 8), {
+        building: "yes",
+        "roof:shape": "gabled",
+      }),
+      footprint(
+        "way/2",
+        rect(30, 0, 10, 8),
+        { building: "yes" },
+        { hasParts: true },
+      ),
+    ];
+    expect(planInventedRoofs(kept, { params }).size).toBe(0);
+    expect(reads).toBe(0);
+    const untagged = footprint("way/3", rect(60, 0, 10, 8));
+    expect(planInventedRoofs([...kept, untagged], { params }).size).toBe(1);
+    expect(reads).toBeGreaterThan(0);
+  });
+
   it("does not depend on the order the footprints arrive in", () => {
     const fs = [
       footprint("way/1", rect(0, 0, 12, 8)),

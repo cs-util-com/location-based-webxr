@@ -7,6 +7,7 @@ import {
   inventedEaveHeightM,
   neighbourhoodPriors,
   offsetRing,
+  type NeighbourhoodPrior,
   type PriorEntry,
 } from "./roofscape-rules.js";
 
@@ -78,7 +79,115 @@ function bruteForceFlat(entries: readonly PriorEntry[], self: PriorEntry) {
   return { roofs, flat };
 }
 
+/** Outlines and parts under few enough keys that some keys repeat. */
+const cityArb = fc.array(
+  fc.record({
+    key: fc.integer({ min: 0, max: 25 }),
+    part: fc.boolean(),
+    owner: fc.option(fc.integer({ min: 0, max: 25 }), { nil: undefined }),
+    x: fc.integer({ min: -250, max: 250 }),
+    y: fc.integer({ min: -250, max: 250 }),
+    roof: fc.constantFrom(undefined, "flat", "gabled"),
+    height: fc.constantFrom(undefined, "4", "13", "25"),
+  }),
+  { minLength: 1, maxLength: 60 },
+);
+
+/**
+ * The whole rule counted up front for every entry, without a grid: a part
+ * votes through its outline unless the outline has a roof tag of its own, and
+ * the last entry of a key is the one its prior belongs to.
+ */
+function priorsUpFront(
+  entries: readonly PriorEntry[],
+): Map<string, NeighbourhoodPrior> {
+  const isPart = (e: PriorEntry) => e.tags["building:part"] !== undefined;
+  const last = new Map(entries.map((e) => [e.key, e]));
+  const votes = new Map<PriorEntry, { flat: number; other: number }>();
+  const roofs = new Map<PriorEntry, string>();
+  for (const entry of entries) {
+    const roof = entry.tags["roof:shape"];
+    if (roof === undefined) continue;
+    const owner =
+      isPart(entry) && entry.outlineKey !== undefined
+        ? last.get(entry.outlineKey)
+        : undefined;
+    if (owner === undefined || isPart(owner)) {
+      roofs.set(entry, roof);
+      continue;
+    }
+    const count = votes.get(owner) ?? { flat: 0, other: 0 };
+    count[roof === "flat" ? "flat" : "other"] += 1;
+    votes.set(owner, count);
+  }
+  for (const [owner, { flat, other }] of votes) {
+    if (roofs.has(owner)) continue;
+    roofs.set(owner, flat >= other ? "flat" : "pitched");
+  }
+  const priors = new Map<string, NeighbourhoodPrior>();
+  for (const self of entries) {
+    const near = entries.filter(
+      (o) =>
+        Math.hypot(o.at.x - self.at.x, o.at.y - self.at.y) <=
+        P.priorRadiusM + 1e-6,
+    );
+    const shapes = near.flatMap((o) => roofs.get(o) ?? []);
+    const outlines = near.filter((o) => !isPart(o));
+    const heights = outlines
+      .flatMap((o) => (o.tags["height"] ? [Number(o.tags["height"])] : []))
+      .sort((a, b) => a - b);
+    const tall = heights.filter((h) => h >= P.tallM).length;
+    const flat = shapes.filter((s) => s === "flat").length;
+    const voted = shapes.length >= P.priorMinEvidence;
+    const pitched = flat / shapes.length < P.flatShareMin;
+    const high =
+      outlines.length >= P.priorMinEvidence &&
+      tall / outlines.length >= P.tallShareMin;
+    let verdict = { pitched: true, why: "no evidence" };
+    if (voted) {
+      verdict = {
+        pitched,
+        why: pitched ? "pitched roofs nearby" : "flat roofs nearby",
+      };
+    } else if (high) verdict = { pitched: false, why: "tall neighbourhood" };
+    priors.set(self.key, { ...verdict, heights } as NeighbourhoodPrior);
+  }
+  return priors;
+}
+
 describe("neighbourhoodPriors, as properties", () => {
+  // Why this matters: a prior counted only when asked must not depend on
+  // which other priors were asked, in what order, or on a key that the data
+  // holds twice (a feature that two downloads both delivered).
+  it("answers what counting everything up front answers, in any order asked", () => {
+    fc.assert(
+      fc.property(
+        cityArb,
+        fc.array(fc.nat(25), { maxLength: 40 }),
+        (rows, asked) => {
+          const entries: PriorEntry[] = rows.map((row) => ({
+            key: `way/${row.key}`,
+            at: { x: row.x, y: row.y },
+            tags: {
+              ...(row.part ? { "building:part": "yes" } : { building: "yes" }),
+              ...(row.roof === undefined ? {} : { "roof:shape": row.roof }),
+              ...(row.height === undefined ? {} : { height: row.height }),
+            },
+            ...(row.owner === undefined
+              ? {}
+              : { outlineKey: `way/${row.owner}` }),
+          }));
+          const expected = priorsUpFront(entries);
+          const priors = neighbourhoodPriors(entries, P);
+          for (const n of [...asked, ...rows.map((row) => row.key)]) {
+            const key = `way/${n}`;
+            expect(priors.get(key)).toEqual(expected.get(key));
+          }
+        },
+      ),
+    );
+  });
+
   it("does not depend on the order of its input", () => {
     fc.assert(
       fc.property(

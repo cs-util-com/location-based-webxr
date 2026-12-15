@@ -140,7 +140,7 @@ The warm delivery more than doubles, so the globe builds with
 ## Tests
 
 - `invented-roofs.test.ts`: who gets a roof (a lone house, every keep case,
-  shop, hall, flat neighbourhood, order), the shape (shared wall vertical,
+  shop, hall, flat neighbourhood, order, no count for a kept building), the shape (shared wall vertical,
   overhang on free walls, cut at the rise limit, a stated height, gable
   share), the mesh (top, roof range, soffit winding).
 - `invented-roofs.errors.test.ts`: a `SkeletonFailure` leaves the building

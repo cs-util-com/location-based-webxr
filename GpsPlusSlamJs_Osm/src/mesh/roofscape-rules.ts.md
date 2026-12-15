@@ -29,8 +29,9 @@ the answers into geometry.
 - `inventedRoofRefusal(tags, areaM2, prior, params)`: why a candidate gets a
   flat lid (`"flat by class"`, `"large footprint"`, or the prior's `why`), or
   `undefined`.
-- `neighbourhoodPriors(entries, params)`: `Map<key, NeighbourhoodPrior>` from
-  tags alone. Tagged roofs nearby decide first (one vote per building: an
+- `neighbourhoodPriors(entries, params)`: a `NeighbourhoodPriors`, whose
+  `get(key)` gives the building's `NeighbourhoodPrior` from tags alone
+  (`undefined` for an unknown key). Tagged roofs nearby decide first (one vote per building: an
   outline's tagged parts vote through it); else a neighbourhood whose outlines
   mostly state three storeys or more reads as flat; else nothing is known.
   An entry's optional `xScale` (true metres per frame metre east, default 1)
@@ -56,6 +57,10 @@ the answers into geometry.
   around a building, so the rule is the same anywhere.
 - Stable: every invented value is `mixedUnit(key, salt)` of the feature key,
   so reloads, devices and moved windows draw the same house.
+- A prior is counted when `get` first asks for it, then remembered: only
+  buildings that could get an invented roof read one, and in a dense city
+  counting every entry was a noticeable share of the whole build. With two
+  entries of one key the later one counts.
 - `neighbourhoodPriors` does not depend on the order of its input and finds
   exactly the neighbours a scan of every pair finds (grid of cell size
   `priorRadiusM` plus the slack below, times the largest east-west stretch
@@ -102,9 +107,11 @@ if (keep === undefined) {
 - `roofscape-rules.test.ts`: the keep reasons, the refusals, the heights and
   their bands, part votes collapsing into their outline, the tall
   neighbourhood, a neighbour exactly at the radius in a stretched frame (in
-  the distance test and across a grid cell edge),
+  the distance test and across a grid cell edge), a count only for an asked
+  key and only once,
   shared walls, gable choice, offsets.
 - `roofscape-rules.property.test.ts`: priors are order-invariant, equal a
-  brute-force scan and do not move when a frame stretches east-west and
+  brute-force scan, equal the whole rule counted up front over cities with
+  parts and repeated keys whatever is asked in whatever order, and do not move when a frame stretches east-west and
   `xScale` undoes it; a zero offset is the identity; the untagged eave stays
   within 2.5-10.5 m.

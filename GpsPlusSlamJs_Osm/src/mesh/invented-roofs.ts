@@ -46,6 +46,7 @@ import {
   isSacred,
   keepReason,
   neighbourhoodPriors,
+  type NeighbourhoodPriors,
   offsetRing,
   ROOFSCAPE_DEFAULTS,
   refusedHeightM,
@@ -280,7 +281,7 @@ function placedRing(ring: readonly EnuPoint[], place: PlanPlace): EnuPoint[] {
 function planOne(
   footprint: InventedFootprint,
   local: Local,
-  priors: ReturnType<typeof neighbourhoodPriors>,
+  priors: NeighbourhoodPriors,
   walls: SegmentGrid,
   run: PlanRun,
 ): InventedPlan | undefined {
