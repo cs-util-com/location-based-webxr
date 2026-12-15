@@ -25,6 +25,7 @@ import {
   type TreeVariant,
 } from "../mesh/trees.js";
 import { crownHull } from "./crown-hull.js";
+import { builtInstanceColour, repackInstanceSight } from "./instance-sight.js";
 import { applyLookColours, type LookMix } from "./look-colours.js";
 import { streetFurnitureObjects } from "./street-furniture.js";
 import {
@@ -366,11 +367,12 @@ export function setTreeLookWeights(
       continue;
     }
     const looks = crownLooks.get(mesh);
-    const tint = mesh.instanceColor;
+    const tint = builtInstanceColour(mesh);
     if (looks === undefined || tint === null) continue;
     checkedTreeLookWeights(lookWeights, looks.length);
     mixTreeLooks(looks, lookWeights, tint.array);
     tint.needsUpdate = true;
+    repackInstanceSight(mesh);
     recoloured += tint.count;
   }
   return recoloured;
