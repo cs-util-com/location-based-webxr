@@ -30,6 +30,7 @@ import type { DrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { WOODS_GOVERNOR } from "osm-h3/three";
 
 import type { PixelRatioCap } from "./url-state.js";
+import { mb, type HeapMemory } from "./forest-perf.js";
 
 export type { PerfRecorder };
 
@@ -187,10 +188,7 @@ export function orbitPerfSection(marks: OrbitMarks): PerfSection {
 }
 
 /** A JS heap as the browser reports it (`performance.memory`). */
-export interface LoadHeap {
-  readonly usedBytes: number;
-  readonly totalBytes: number;
-}
+type LoadHeap = Pick<HeapMemory, "usedBytes" | "totalBytes">;
 
 /**
  * The load's marks, on the frames' clock (`performance.now()`, so a time is
@@ -202,10 +200,11 @@ export interface LoadHeap {
 export interface LoadMarks {
   /** Whether the `ring=1` key drew the neighbour ring this session. */
   readonly ring: boolean;
+  /** The frame that first drew the centre cell. */
   readonly centreDrawnAtMs?: number;
   /** The first frame's cost after the centre drew. */
   readonly centreDrawCost?: DrawCost;
-  /** When every wanted ring cell was drawn or had failed. */
+  /** The frame that drew the ring once every wanted cell was held or failed. */
   readonly ringSettledAtMs?: number;
   /** The first frame's cost after the ring settled. */
   readonly ringDrawCost?: DrawCost;
@@ -223,8 +222,6 @@ export interface LoadMarks {
   };
 }
 
-const mib = (bytes: number): string => (bytes / 1_048_576).toFixed(1);
-
 const costLine = (cost: DrawCost | undefined): string =>
   cost === undefined
     ? "draws -"
@@ -233,7 +230,7 @@ const costLine = (cost: DrawCost | undefined): string =>
 const heapText = (heap: LoadHeap | undefined): string =>
   heap === undefined
     ? "-"
-    : `${mib(heap.usedBytes)} MB used of ${mib(heap.totalBytes)} MB`;
+    : `${mb(heap.usedBytes)} MB used of ${mb(heap.totalBytes)} MB`;
 
 /**
  * The report's `load` section: the time to the centre's first draw and to

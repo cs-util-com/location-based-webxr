@@ -258,6 +258,7 @@ import {
 import type { SunAngles } from "./sun-position.js";
 import type { TransferableMesh, WorkerNotice } from "./worker/protocol.js";
 import {
+  busyWithRingFollowUp,
   createRingFollowUp,
   createRingForestWatch,
   ringPaneState,
@@ -371,14 +372,18 @@ async function main(): Promise<void> {
   // the refresh exists, further down.
   const ringOn = ringAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
-  const setRefreshBusy = (busy: boolean): void => {
-    ringFollowUp?.busyChanged(busy);
-    status.classList.toggle("is-loading", busy);
-    // The status line sits behind the bar's info button, so the button
-    // carries the same mark: a refresh stays visible with the panel closed.
-    statusOpener.dataset["busy"] = String(busy);
-    loadingAnnouncer.busyChanged(busy);
-  };
+  // The follow-up is told last (`busyWithRingFollowUp`): the refresh it
+  // starts sets the page busy again before this call returns.
+  const setRefreshBusy = busyWithRingFollowUp(
+    (busy) => {
+      status.classList.toggle("is-loading", busy);
+      // The status line sits behind the bar's info button, so the button
+      // carries the same mark: a refresh stays visible with the panel closed.
+      statusOpener.dataset["busy"] = String(busy);
+      loadingAnnouncer.busyChanged(busy);
+    },
+    () => ringFollowUp,
+  );
 
   /**
    * Where a worker-level failure goes.
@@ -1547,7 +1552,7 @@ async function main(): Promise<void> {
       });
       if (report.ring.settled && !ringSettledNoted) {
         ringSettledNoted = true;
-        buildingView.noteLoad({ ringSettledAtMs: performance.now() });
+        buildingView.loadDrawn("ring");
         // The last cell's mesh is drawn and its forest tiles asked again.
         bootOrbit?.cityDrawn();
       }
@@ -1601,10 +1606,11 @@ async function main(): Promise<void> {
         // once the ring has settled (told below, in `onLoadReport`), so the
         // orbit's frames time the seven cells, not their load.
         if (!ringOn || ringSettledNoted) bootOrbit?.cityDrawn();
-        // The perf log's time to the centre's first draw.
+        // The perf log's time to the centre's first draw, stamped by the
+        // frame that draws it.
         if (!centreDrawnNoted) {
           centreDrawnNoted = true;
-          buildingView.noteLoad({ centreDrawnAtMs: performance.now() });
+          buildingView.loadDrawn("centre");
         }
         return;
       }

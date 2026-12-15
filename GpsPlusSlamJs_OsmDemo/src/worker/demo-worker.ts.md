@@ -253,13 +253,18 @@ colour buffers move to the page with the geometry
   undefined and every path below is the one without the key.
 - **Filled from the prefetch, never a second fetch.** The prefetch queue's
   `fetchTile` still goes through the caching source with `speculative: true`;
-  with the ring it also hands the result to `ring.accept` (or a failure to
-  `ring.fail`) and posts `ringChanged` when that changed the ring. An
-  aborted prefetch is a move, not a failure. `isLoaded` counts a held ring
+  with the ring it is `ringPrefetchFetch` (`ring-cells.ts`), which hands the
+  result to `ring.accept` (or a failure to `ring.fail`) and posts
+  `ringChanged` when that changed the ring. An aborted prefetch is a move,
+  not a failure; its data is still taken if the ring wants the cell again,
+  and an aborted rejection of a cell still wanted posts `ringChanged` so
+  the next update queues it again. Without the ring the queue's `fetchTile`
+  is the plain speculative fetch, as before the key. `isLoaded` counts a held ring
   cell as loaded, so the queue never asks for it again.
 - **Follows the target.** Each `update` calls `ring.follow(position, ...)`,
   which re-centres, releases the cells that left the ring (or that the index
-  took in) and returns the cells still to fetch, nearest first; that list,
+  took in) and returns the centre when the index lacks it, then the cells
+  still to fetch, nearest first; that list,
   not `neighbourTilesFor`, goes to `prefetch.replace`, which aborts a tile
   in flight that is no longer wanted.
 - **What it draws.** The full build reads `ringAwareWorld(pipeline, ring)`

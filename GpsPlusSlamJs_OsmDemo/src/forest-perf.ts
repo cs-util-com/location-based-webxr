@@ -58,7 +58,8 @@ const tenth = (value: number | undefined): number | null =>
 const ms = (value: number | undefined): string =>
   value === undefined || !Number.isFinite(value) ? "-" : value.toFixed(1);
 
-const mb = (bytes: number): string => (bytes / 1_048_576).toFixed(1);
+/** Bytes as MB with one decimal (2^20 bytes, as the browsers count). */
+export const mb = (bytes: number): string => (bytes / 1_048_576).toFixed(1);
 
 const count = (value: number): string => value.toLocaleString("en-US");
 

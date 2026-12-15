@@ -100,6 +100,7 @@ import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
 import {
   createRingCells,
   ringAwareWorld,
+  ringPrefetchFetch,
   type RingCells,
 } from "./ring-cells.js";
 import { readHeapMemory } from "../forest-perf.js";
@@ -810,6 +811,12 @@ async function handle<K extends WorkerCallKind>(
         },
       });
       const pipeline = new DemoPipeline({ source, table: loaded.table });
+      // WHERE THE PREFETCH'S EXEMPTION IS DECLARED. Everything the queue
+      // below fetches is a background ring warm nobody is waiting on, so the
+      // flag belongs to the WIRING rather than inside the queue - the queue
+      // has no opinion about racing and should not grow one.
+      const speculative = (tile: string, tileSignal: AbortSignal) =>
+        source.fetchTile(tile, { signal: tileSignal, speculative: true });
       // THE SAME STORE AGAIN, third tenant: DEM tiles are keyed by their full
       // request URL, so they coexist with `osm/v{n}/…` and `rules/v1/…` the
       // same way those two coexist with each other. The composition itself —
@@ -845,33 +852,15 @@ async function handle<K extends WorkerCallKind>(
         // OPFS blob store the next foreground fetch reads from. A separate
         // source would warm a cache nobody consults.
         prefetch: createPrefetchQueue({
-          // WHERE THE EXEMPTION IS DECLARED. Everything this queue fetches
-          // is a background ring warm nobody is waiting on, so the flag
-          // belongs to the WIRING rather than inside the queue - the queue
-          // has no opinion about racing and should not grow one.
-          fetchTile: (tile, prefetchSignal) => {
-            const fetched = source.fetchTile(tile, {
-              signal: prefetchSignal,
-              speculative: true,
-            });
-            if (ring === undefined) return fetched;
-            // WITH THE RING the warmed tile is also KEPT, so the ring is
-            // drawn from the one fetch the prefetch made anyway. An abort
-            // is a move, not a failure: the ring has already let go of it.
-            return fetched.then(
-              (result) => {
-                if (!prefetchSignal.aborted && ring.accept(result)) {
+          // The `speculative` flag is declared in the wiring above.
+          fetchTile:
+            ring === undefined
+              ? speculative
+              : // WITH THE RING the warmed tile is also KEPT, so the ring
+                // is drawn from the one fetch the prefetch made anyway.
+                ringPrefetchFetch(speculative, ring, () => {
                   postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
-                }
-              },
-              (error: unknown) => {
-                if (!prefetchSignal.aborted && ring.fail(tile)) {
-                  postToMain({ notice: "ringChanged" } satisfies WorkerNotice);
-                }
-                throw error;
-              },
-            );
-          },
+                }),
           isLoaded: (tile) =>
             pipeline.hasTile(tile) || ring?.holds(tile) === true,
         }),

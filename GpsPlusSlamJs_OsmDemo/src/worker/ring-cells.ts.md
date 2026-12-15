@@ -3,7 +3,8 @@
 ## Purpose
 
 The neighbour ring of the experimental `ring=1` boot key: the six res-7 fetch
-cells around the cell the target lies in (H3 disk radius 1 minus the centre),
+cells around the cell the target lies in (the prefetch's `fetchWorkingSet`
+minus the centre),
 held for drawing beside the pipeline's index. Without the key the worker
 builds none and nothing here runs.
 
@@ -11,8 +12,11 @@ builds none and nothing here runs.
 
 - `createRingCells(): RingCells`
   - `follow(position, indexed)`: re-centres on the fetch cell `position` lies
-    in and returns the cells still to fetch, nearest `position` first (ties
-    by cell id): wanted, neither held nor seen failing. Wanted is the six
+    in and returns the prefetch list: the centre first while `indexed` says
+    the index lacks it (as the plain prefetch list has it; the centre is
+    never a ring cell), then the cells still to fetch, nearest `position`
+    first (ties by cell id, longitude differences wrapped so the
+    antimeridian is near): wanted, neither held nor seen failing. Wanted is the six
     neighbours minus those `indexed(tile)` says the index holds. Releases
     every held cell that left the ring or that the index now holds (each
     release moves `version`). A new centre forgets the old centre's
@@ -21,14 +25,22 @@ builds none and nothing here runs.
     not held; true when held. A tile that lands after its cell left the ring
     is dropped.
   - `fail(tile)`: notes a failed fetch of a wanted cell; true when noted.
-  - `holds(tile)`, `tiles()` (the held cells, nearest first),
+  - `holds(tile)`, `wants(tile)` (a ring cell wanted and not held),
+    `tiles()` (the held cells, nearest first),
     `generationOf(tile)` (2 and up, never reused; 1 is the index's),
     `features()` (the held cells merged with `mergeTiles`, cached per
     `version`), `version` and `status()`.
 - `RingStatus`: `{ wanted, held, failed, settled, featureCount }`; `settled`
   when every wanted cell is held or failed.
 - `ringFlower(position)`: the seven fetch cells around `position` (the centre
-  and its ring), for the page's forest watch.
+  and its ring, `fetchWorkingSet`), for the page's forest watch.
+- `ringPrefetchFetch(fetchTile, ring, changed)`: the prefetch queue's
+  `fetchTile` with the ring on. A result goes to `accept`, also after an
+  abort (`accept` refuses a cell the ring no longer wants); a rejection
+  marks the cell failed unless the signal was aborted, and an aborted
+  rejection of a cell the ring still `wants` calls `changed` too, so the
+  page's next update queues it again. `changed` runs whenever the ring
+  changed.
 - `ringAwareWorld(index, ring)`: what the mesh build and the forest provider
   read. Without a ring it is the index alone, exactly as before the key.
   With one, `features()` adds the ring's features the index does not hold
@@ -37,6 +49,12 @@ builds none and nothing here runs.
   index's tile count plus the ring's `version`.
 
 ## Invariants & assumptions
+
+- **An abort is not the end of a wanted cell.** A cache read may ignore the
+  abort, and a tap back can want the cell again while its fetch is still in
+  flight; the queue then neither aborts nor re-queues it, so whatever that
+  fetch settles with is the cell's one chance. Dropping it left the ring
+  `loading` for good (and an orbit waiting on it never started).
 
 - **Outside the index, on purpose.** The index only grows; the ring must let
   go of cells a move leaves behind, or a walk would hold every cell it
@@ -62,7 +80,9 @@ builds none and nothing here runs.
 const ring = createRingCells();
 prefetch.replace(ring.follow(position, (tile) => pipeline.hasTile(tile)));
 // later, per prefetched tile:
-if (ring.accept(result)) postToMain({ notice: "ringChanged" });
+const fetchTile = ringPrefetchFetch(speculative, ring, () =>
+  postToMain({ notice: "ringChanged" }),
+);
 const world = ringAwareWorld(pipeline, ring);
 buildMesh(world.features() /* ... */);
 ```

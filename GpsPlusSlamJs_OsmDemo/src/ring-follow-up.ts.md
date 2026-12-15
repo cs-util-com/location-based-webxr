@@ -13,6 +13,10 @@ which forest tiles still wait on a cell inside the seven.
     refresh runs; otherwise holds the notice.
   - `busyChanged(busy)`: fed from the refresh cycle's `onBusyChange`. When a
     refresh ends with a notice held, refreshes once.
+- `busyWithRingFollowUp(show, followUp)`: the page's refresh-busy setter.
+  Shows busy or idle, then tells the follow-up. Last, because the follow-up
+  refresh that `busyChanged(false)` starts sets the page busy again before
+  the call returns; told first, the page would show idle while it runs.
 - `ringPaneState(status)`: `{ ring: "loading" | "ready", cells: "held/wanted" }`
   for the pane's `data-ring` and `data-ring-cells`; `ready` once the ring
   settled (every wanted cell held or failed).

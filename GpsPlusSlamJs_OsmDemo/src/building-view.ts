@@ -573,7 +573,7 @@ export class BuildingView {
    * `ring` says whether the `ring=1` key drew the neighbour ring.
    */
   private loadMarks: LoadMarks = { ring: false };
-  /** The next frame's cost is the one after the centre or the ring drew. */
+  /** The next frame's time and cost are the centre's or the ring's draw. */
   private loadCostDue: { centre: boolean; ring: boolean } = {
     centre: false,
     ring: false,
@@ -2584,26 +2584,40 @@ export class BuildingView {
     return this.lastDrawCost;
   }
 
-  /**
-   * Adds to the load's marks for the perf log. A centre or ring time also
-   * asks for the next frame's draw cost, so the log holds the cost of the
-   * picture that time describes: the centre alone, then with the ring.
-   */
+  /** Adds to the load's marks for the perf log. */
   noteLoad(patch: Partial<LoadMarks>): void {
     this.loadMarks = { ...this.loadMarks, ...patch };
-    if (patch.centreDrawnAtMs !== undefined) this.loadCostDue.centre = true;
-    if (patch.ringSettledAtMs !== undefined) this.loadCostDue.ring = true;
-    if (this.loadCostDue.centre || this.loadCostDue.ring) this.requestFrame();
   }
 
-  /** Files the frame's cost under the marks that asked for it. */
+  /**
+   * The centre's first mesh, or the settled ring's, has reached the view:
+   * the next frame draws it. That frame stamps the time and its draw cost
+   * (`takeLoadCost`), so the log's time is when the picture was drawn, not
+   * when its data arrived.
+   */
+  loadDrawn(which: "centre" | "ring"): void {
+    this.loadCostDue[which] = true;
+    this.requestFrame();
+  }
+
+  /** Files the frame's time and cost under the marks that asked for them. */
   private takeLoadCost(cost: DrawCost): void {
+    if (!this.loadCostDue.centre && !this.loadCostDue.ring) return;
+    const atMs = performance.now();
     if (this.loadCostDue.centre) {
-      this.loadMarks = { ...this.loadMarks, centreDrawCost: cost };
+      this.loadMarks = {
+        ...this.loadMarks,
+        centreDrawnAtMs: atMs,
+        centreDrawCost: cost,
+      };
       this.loadCostDue.centre = false;
     }
     if (this.loadCostDue.ring) {
-      this.loadMarks = { ...this.loadMarks, ringDrawCost: cost };
+      this.loadMarks = {
+        ...this.loadMarks,
+        ringSettledAtMs: atMs,
+        ringDrawCost: cost,
+      };
       this.loadCostDue.ring = false;
     }
   }

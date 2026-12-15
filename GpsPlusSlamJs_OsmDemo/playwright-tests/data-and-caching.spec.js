@@ -413,7 +413,14 @@ test.describe("the neighbour ring (ring=1)", () => {
     // Tiles at the window's corners may wait on a cell outside the seven;
     // the window is a box and the seven cells are not, so those stay
     // pending and are not counted.
-    const counts = await stubNetwork(page);
+    // Each tile's answer has its own ids here, so every held ring cell adds
+    // the park's 21 buildings again to the drawn city: the status line's
+    // volume count must be the centre's 21 plus 21 per held cell. Without
+    // that the test passes with the ring tracked but never drawn, since
+    // `data-ring` comes from the ring's state, not from the mesh. (The count
+    // is not compared with an earlier one: the ring is often drawn by the
+    // first refresh the test sees.)
+    const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
     await page.goto(`${AT_FIXTURE}&ring=1&forests=on`);
     await waitForRefresh(page);
     const scene = page.locator("#scene");
@@ -423,6 +430,14 @@ test.describe("the neighbour ring (ring=1)", () => {
     // The fixture answers every tile, so every wanted cell is held, and at
     // least one is wanted: a ring that wanted none would be ready at once.
     await expect(scene).toHaveAttribute("data-ring-cells", /^([1-6])\/\1$/);
+    const held = Number(
+      /^(\d)/.exec((await scene.getAttribute("data-ring-cells")) ?? "")?.[1],
+    );
+    // The settled ring's follow-up refresh draws its cells; the count is
+    // read once that mesh is in.
+    await expect
+      .poll(() => volumesIn(page.locator("#status")), { timeout: 60000 })
+      .toBe(PARK_VOLUMES * (1 + held));
     await expect(scene).toHaveAttribute("data-forests", "ready", {
       timeout: 60000,
     });
@@ -430,3 +445,17 @@ test.describe("the neighbour ring (ring=1)", () => {
     expect(counts.overpassQuery).toBeLessThanOrEqual(8);
   });
 });
+
+/** Buildings the park fixture's one answer draws. */
+const PARK_VOLUMES = 21;
+
+/**
+ * The status line's volume count.
+ *
+ * @param {import('@playwright/test').Locator} status
+ */
+async function volumesIn(status) {
+  const match = /(\d+) volumes/.exec(await status.innerText());
+  if (match === null) throw new Error("the status line shows no volume count");
+  return Number(match[1]);
+}

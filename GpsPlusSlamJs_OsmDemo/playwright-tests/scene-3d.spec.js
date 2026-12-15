@@ -3300,6 +3300,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       "== Readout ==",
       "== forests ==",
       "== ground ==",
+      "== load ==",
       "== Bursts ==",
       "== Sun steps ==",
       "== Device ==",
@@ -3333,6 +3334,10 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     // The suite boots the forests off: the block says so, with no tiles.
     expect(json.sections.forests.on).toBe(false);
     expect(json.sections.forests.state).toBe("off");
+    // The load section is there with `perf=1` alone: the ring is off and
+    // the centre's first draw has a time on the frames' clock.
+    expect(json.sections.load.ring).toBe(false);
+    expect(typeof json.sections.load.centreDrawnAtMs).toBe("number");
     expect(json.now.mode).toBe("off");
     expect(json.device.devicePixelRatio).toBeGreaterThan(0);
     // Each burst carries what its first frame drew, read from the renderer.

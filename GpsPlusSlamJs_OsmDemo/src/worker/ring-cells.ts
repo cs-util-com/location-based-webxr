@@ -16,8 +16,9 @@
  * @see ring-cells.ts.md
  */
 
-import { cellToLatLng, gridDisk, latLngToCell } from "h3-js";
+import { cellToLatLng, latLngToCell } from "h3-js";
 import {
+  fetchWorkingSet,
   mergeTiles,
   SCORE_CHUNK_RES,
   toFetchTile,
@@ -46,9 +47,11 @@ export interface RingStatus {
 
 export interface RingCells {
   /**
-   * Re-centres on the cell `position` lies in. Returns the cells still to
-   * fetch, nearest first: wanted, neither held nor failed. Releases held
-   * cells that left the ring or that the index now holds.
+   * Re-centres on the cell `position` lies in. Returns what the prefetch
+   * should fetch: the centre first when the index lacks it (as the plain
+   * prefetch list has it), then the ring cells still to fetch, nearest
+   * first: wanted, neither held nor failed. Releases held cells that left
+   * the ring or that the index now holds.
    */
   follow(position: LatLng, indexed: (tile: string) => boolean): string[];
   /** Holds a fetched tile if its cell is still wanted. True when held. */
@@ -56,6 +59,8 @@ export interface RingCells {
   /** Notes a failed fetch of a wanted cell. True when noted. */
   fail(tile: string): boolean;
   holds(tile: string): boolean;
+  /** A ring cell it wants and does not hold. */
+  wants(tile: string): boolean;
   /** The held cells, nearest first. */
   tiles(): string[];
   /** A held cell's generation (2 and up, never reused), else undefined. */
@@ -67,16 +72,24 @@ export interface RingCells {
   status(): RingStatus;
 }
 
-/** The six neighbours of `centre`, nearest `position` first (ties by id). */
+/** A longitude difference wrapped to [-180, 180), so the antimeridian is near. */
+function lngDelta(a: number, b: number): number {
+  return ((((a - b) % 360) + 540) % 360) - 180;
+}
+
+/**
+ * The six neighbours of `centre` (the prefetch's working set without the
+ * centre), nearest `position` first (ties by id).
+ */
 function ringOrder(centre: string, position: LatLng): string[] {
   const cos = Math.cos((position.lat * Math.PI) / 180);
   const distanceSq = (tile: string): number => {
     const [lat, lng] = cellToLatLng(tile);
-    const dx = (lng - position.lng) * cos;
+    const dx = lngDelta(lng, position.lng) * cos;
     const dy = lat - position.lat;
     return dx * dx + dy * dy;
   };
-  return gridDisk(centre, 1)
+  return fetchWorkingSet(centre)
     .filter((tile) => tile !== centre)
     .map((tile) => ({ tile, d: distanceSq(tile) }))
     .sort((a, b) => a.d - b.d || (a.tile < b.tile ? -1 : 1))
@@ -90,7 +103,7 @@ function centreCellOf(position: LatLng): string {
 
 /** The seven fetch cells the ring draws around `position`: centre and ring. */
 export function ringFlower(position: LatLng): string[] {
-  return gridDisk(centreCellOf(position), 1);
+  return fetchWorkingSet(centreCellOf(position));
 }
 
 export function createRingCells(): RingCells {
@@ -128,7 +141,10 @@ export function createRingCells(): RingCells {
           version += 1;
         }
       }
-      return wanted.filter((tile) => !held.has(tile) && !failed.has(tile));
+      return [
+        ...(indexed(here) ? [] : [here]),
+        ...wanted.filter((tile) => !held.has(tile) && !failed.has(tile)),
+      ];
     },
 
     accept(result) {
@@ -149,6 +165,7 @@ export function createRingCells(): RingCells {
     },
 
     holds: (tile) => held.has(tile),
+    wants: (tile) => wanted.includes(tile) && !held.has(tile),
     tiles: heldInOrder,
     generationOf: (tile) => held.get(tile)?.generation,
 
@@ -175,6 +192,37 @@ export function createRingCells(): RingCells {
       };
     },
   };
+}
+
+/**
+ * The prefetch queue's fetch with the ring on: the warmed tile is also
+ * KEPT, so the ring is drawn from the one fetch the prefetch makes anyway.
+ * `changed` runs when the ring took a cell in or noted it failed, and when
+ * an aborted fetch leaves a cell the ring still wants unasked.
+ *
+ * AN ABORT IS NOT THE END OF A WANTED CELL. A cache read may ignore the
+ * abort, and a tap back can want the cell again while it is still in
+ * flight; the queue then neither aborts nor re-queues it. So data that
+ * arrives after an abort is still taken (`accept` refuses a cell the ring
+ * no longer wants), and an aborted rejection of a cell still wanted asks
+ * the page for one more update, whose `follow` queues it anew. Only a
+ * failure that was not an abort marks the cell failed.
+ */
+export function ringPrefetchFetch(
+  fetchTile: (tile: string, signal: AbortSignal) => Promise<OsmTileResult>,
+  ring: RingCells,
+  changed: () => void,
+): (tile: string, signal: AbortSignal) => Promise<void> {
+  return (tile, signal) =>
+    fetchTile(tile, signal).then(
+      (result) => {
+        if (ring.accept(result)) changed();
+      },
+      (error: unknown) => {
+        if (signal.aborted ? ring.wants(tile) : ring.fail(tile)) changed();
+        throw error;
+      },
+    );
 }
 
 /** What the worker's index offers the drawing side. */

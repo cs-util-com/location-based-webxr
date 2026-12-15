@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  busyWithRingFollowUp,
   createRingFollowUp,
   createRingForestWatch,
   ringPaneState,
@@ -54,6 +55,36 @@ describe("createRingFollowUp", () => {
     h.setBusy(true);
     h.setBusy(false);
     expect(h.refreshes()).toBe(1);
+  });
+});
+
+describe("busyWithRingFollowUp", () => {
+  it("leaves the page busy when the end of a refresh starts the held follow-up", () => {
+    // Why this test matters: the follow-up refresh starts inside the call
+    // that ends the previous one, and sets the page busy before that call
+    // returns. If the outer call showed idle after it, the status dot and
+    // the info button would say "done" while the follow-up still runs.
+    const shown: boolean[] = [];
+    let busy = false;
+    const held: { followUp?: ReturnType<typeof createRingFollowUp> } = {};
+    const setBusy = busyWithRingFollowUp(
+      (value) => {
+        busy = value;
+        shown.push(value);
+      },
+      () => held.followUp,
+    );
+    const followUp = createRingFollowUp({
+      busy: () => busy,
+      // The refresh reports busy synchronously, as `latestOnly` does.
+      refresh: () => setBusy(true),
+    });
+    held.followUp = followUp;
+    setBusy(true);
+    followUp.changed();
+    setBusy(false);
+    expect(shown.at(-1)).toBe(true);
+    expect(busy).toBe(true);
   });
 });
 

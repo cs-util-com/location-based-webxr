@@ -374,7 +374,13 @@ const isCdnStylesheet = (url) => /(^|\.)unpkg\.com$/i.test(url.hostname);
  * quietly refetching on every redraw.
  *
  * @param {import('@playwright/test').Page} page
- * @param {{ overpassStatus?: number }} [options]
+ * `distinctIdsPerQuery` gives each Overpass answer its own element ids (the
+ * first answer keeps the fixture's): the same park, but features no other
+ * tile shares. Without it every tile carries the same features, so merging
+ * tiles adds nothing and a test cannot see whether a tile's features were
+ * drawn at all.
+ *
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean }} [options]
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {
@@ -470,7 +476,9 @@ export async function stubNetwork(page, options = {}) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: payload,
+      body: options.distinctIdsPerQuery
+        ? JSON.stringify(withIdsShifted(parkPayload(), counts.overpassQuery))
+        : payload,
     });
   });
 
@@ -1501,4 +1509,27 @@ export async function focusPageForHotkeys(page) {
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
   });
+}
+
+/**
+ * The payload with every element id, way node and relation member ref moved
+ * into the id range of the `query`th answer (the first keeps its ids).
+ *
+ * @param {{ elements: Array<Record<string, any>> }} payload
+ * @param {number} query
+ */
+function withIdsShifted(payload, query) {
+  const shift = (query - 1) * 1e10;
+  for (const element of payload.elements) {
+    element.id += shift;
+    if (Array.isArray(element.nodes)) {
+      element.nodes = element.nodes.map(
+        (/** @type {number} */ id) => id + shift,
+      );
+    }
+    if (Array.isArray(element.members)) {
+      for (const member of element.members) member.ref += shift;
+    }
+  }
+  return payload;
 }

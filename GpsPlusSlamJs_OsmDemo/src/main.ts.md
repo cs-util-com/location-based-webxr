@@ -394,13 +394,17 @@ and the failure message it shows when a tile cannot be fetched.
   path below is skipped without it.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
   the refresh's busy state, so a ring cell is drawn by one follow-up refresh
-  after the one in flight instead of aborting it.
+  after the one in flight instead of aborting it. `setRefreshBusy` is
+  `busyWithRingFollowUp`, which tells the follow-up after the busy marks,
+  so the follow-up's own busy is the one left showing.
 - `onLoadReport` writes `data-ring`, `data-ring-cells` and
   `data-ring-forests-waiting` on the scene pane and the perf log's load
   marks (the ring's settling once). The forest layer's client is wrapped
   to record each tile's latest reply for that count (`createRingForestWatch`
   over `ringFlower(position)`).
-- A `perf=1` boot notes the centre's first full draw, and passes
+- A `perf=1` boot calls `buildingView.loadDrawn("centre")` on the first
+  full mesh (and `loadDrawn("ring")` once the ring settled), so the frame
+  that draws it stamps the time, and passes
   `reportMemory` so the worker's memory reaches the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring to settle.
 - **Why the ring's status is not store state.** It is the diagnostic of an

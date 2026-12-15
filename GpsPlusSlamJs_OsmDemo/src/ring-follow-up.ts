@@ -54,6 +54,27 @@ export function createRingFollowUp(options: {
   };
 }
 
+/**
+ * The page's refresh-busy setter with the ring's follow-up told LAST.
+ *
+ * WHY LAST. When a refresh ends with a ring notice held, `busyChanged(false)`
+ * starts the follow-up refresh at once, and that refresh sets the page busy
+ * again before the call returns. Told first, the outer call would then show
+ * the page idle (the status dot, the info button's `data-busy` and the
+ * loading announcer) while the follow-up runs.
+ */
+export function busyWithRingFollowUp(
+  /** Shows the page busy or idle. */
+  show: (busy: boolean) => void,
+  /** The follow-up, once it exists (`ring=1` only). */
+  followUp: () => RingFollowUp | undefined,
+): (busy: boolean) => void {
+  return (busy) => {
+    show(busy);
+    followUp()?.busyChanged(busy);
+  };
+}
+
 /** What the scene pane carries for the ring: `data-ring` and `data-ring-cells`. */
 export interface RingPaneState {
   /** `ready` once every wanted cell is drawn or failed, else `loading`. */
