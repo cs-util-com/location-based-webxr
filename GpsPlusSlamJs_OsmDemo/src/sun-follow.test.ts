@@ -149,7 +149,7 @@ afterEach(() => {
 
 describe("the sun follower's light", () => {
   // WHY: the blend's light belongs to a blend build only; a fixed scheme
-  // (or AR's default build) lit as a mix of looks is wrong at every sun.
+  // (or AR's, always `today`) lit as a mix of looks is wrong at every sun.
   it("is the dialog's light for a fixed build and the looks' mix for the blend", () => {
     const { store, view, follow } = setup();
     store.dispatch(sunMoved(at(1)));

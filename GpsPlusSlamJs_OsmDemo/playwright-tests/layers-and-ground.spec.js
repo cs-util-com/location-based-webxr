@@ -18,6 +18,7 @@ import {
   SUN_PIN_DATE,
   appSearch,
   countNonSkyPixels,
+  enableCellLayer,
   stubNetwork,
   waitForRefresh,
   walkByMapClick,
@@ -625,8 +626,9 @@ test.describe("the layer toggles", () => {
         description: `L* ${l.toFixed(1)}, C* ${c.toFixed(1)} (recorded at this view: L* 48.8, C* 38.0)`,
       });
       // Wide on purpose: the bound is for a lost part of the light, the
-      // record for a drift.
-      expect(l).toBeGreaterThan(40);
+      // record for a drift. Without the fill light alone this view reads
+      // L* 43.2, so the lower bound stands half way to it.
+      expect(l).toBeGreaterThan(46);
       expect(l).toBeLessThan(57);
     });
 
@@ -635,10 +637,17 @@ test.describe("the layer toggles", () => {
       // visitor sees, and the bound in `scene-3d.spec.js` is held on the
       // slope and the plain ground only. A number without a bound: it shows
       // a drift, it judges nothing.
+      await enableCellLayer(page);
       await setting(page, "#light-open", (c) => c.click());
-      await page.locator("#light-check").click();
       const readout = page.locator("#light-readout");
-      await expect(readout).toContainText("Heat grid adds");
+      // A check that lands while the grid is still building reports without
+      // it, so the click is repeated until the margin line appears.
+      await expect(async () => {
+        await page.locator("#light-check").click();
+        await expect(readout).toContainText("Heat grid adds", {
+          timeout: 2000,
+        });
+      }).toPass(REPAINT);
       const margin = /adds ([\d.-]+)/.exec((await readout.textContent()) ?? "");
       testInfo.annotations.push({
         type: "painted-heat-grid-margin",

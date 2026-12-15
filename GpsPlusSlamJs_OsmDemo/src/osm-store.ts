@@ -455,7 +455,9 @@ export function selectSunDriver(state: DemoRootState): SunDriverKind {
  * The time-of-day blend's look weights for the sun on screen
  * (`look-driver.ts`), or the link's pinned ones. Always defined: whether
  * the city wears them is the drawn mesh's scheme's business (a build of
- * another scheme, or AR's default build, ignores them).
+ * another scheme ignores them, AR's included). The painted scheme takes its
+ * light's share from its own range of sun heights, and from these only when
+ * the link pins them (`selectPaintedWeight`).
  *
  * MEMOISED on the instant, the place and the pin, so every subscriber sees
  * the same frozen list until the sun moves, and a subscriber can compare by

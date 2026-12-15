@@ -55,10 +55,9 @@ its rules run in the unit suite against the real store.
   every other scheme's, so where painted is chosen or drawn, the light is the
   drawn scheme's (`view.drawnScheme`, the view's own record, so there is no
   second copy to drift): a switch to or from painted changes the light when the new
-  city arrives, not before, and an AR session, which draws the default
-  build, gets the default light. Before the first city the chosen scheme
-  counts. Between two other schemes the light follows the choice at once, as
-  it always did.
+  city arrives, not before, and an AR session, which always draws the `today`
+  build, gets that scheme's light. Before the first city the chosen scheme
+  counts. Between two other schemes the light follows the choice at once.
 - **One store subscription**: new weights go to the view only while it draws
   the blend (`view.drawsBlend`, which is `CityLook.lookWeights !== undefined`,
   so it cannot drift from what is drawn); a new sun steps at once, or, while
