@@ -22,6 +22,7 @@ A sight limit for instanced meshes: only the instances within a distance of the 
 - The limit is held per mesh, so a city that gains or loses meshes needs nothing else: a new mesh is limited by its first call, and a dropped one is forgotten with its mesh (`WeakMap`).
 - The packed buffers' GPU memory is freed when they are garbage collected, as for the other instanced meshes here, which are not disposed explicitly either.
 - The trunk form packs its own two levels per eye, so it takes the limit there (`setTrunkTreeSight`), at its next sort.
+- Both buffers must hold plain floats with one item per instance: no `normalized` bytes and no `meshPerAttribute` above 1. Every instanced mesh of this package is built so.
 - Only matrices and instance colours are packed. A mesh with other per-instance attributes must not be limited.
 
 ## Examples

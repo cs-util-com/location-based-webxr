@@ -48,7 +48,11 @@ interface Held {
 
 const heldBy = new WeakMap<THREE.InstancedMesh, Held>();
 
-/** An empty buffer of the same size, for the packed instances. */
+/**
+ * An empty buffer of the same size, for the packed instances. The built one
+ * holds plain floats, one item per instance, as every instanced mesh of this
+ * package does (no `normalized` bytes, no `meshPerAttribute` above 1).
+ */
 function packedLike(
   built: THREE.InstancedBufferAttribute,
 ): THREE.InstancedBufferAttribute {
@@ -117,10 +121,10 @@ export function limitInstanceSight(
   if (!(sightM > 0)) {
     throw new RangeError(`sightM must be positive, got ${sightM}`);
   }
+  if (!Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return false;
   // The trunk form packs its own levels per eye: it takes the limit there.
   const trunk = setTrunkTreeSight(mesh, sightM);
   if (trunk !== undefined) return trunk;
-  if (!Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return false;
   const known = heldBy.get(mesh);
   if (
     known !== undefined &&

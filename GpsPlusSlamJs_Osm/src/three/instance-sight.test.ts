@@ -106,6 +106,15 @@ describe("limitInstanceSight", () => {
     expect(drawnX(mesh)).toEqual([50]);
   });
 
+  // The trunk form keeps its sight elsewhere; the promise is the same there.
+  it("keeps a trunk form's sight for an eye that is not finite", () => {
+    const meshes = treeObjects([tree(1500), tree(900)], { form: "trunk" });
+    repackTreeLod(meshes[0]!, { x: 0, y: 2, z: 0 });
+    expect(limitInstanceSight(meshes[0]!, { x: NaN, z: 0 }, 1100)).toBe(false);
+    repackTreeLod(meshes[0]!, { x: 50, y: 2, z: 0 });
+    expect(drawnX(meshes[1]!)).toEqual([1500, 900]);
+  });
+
   it("refuses a sight that is not positive", () => {
     const mesh = row([50]);
     for (const sight of [0, -1, NaN]) {
