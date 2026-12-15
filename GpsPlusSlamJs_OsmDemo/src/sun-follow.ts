@@ -3,8 +3,8 @@
  * and the one holder of the sun drivers' timers.
  *
  * - THE SUN STEP: the sun and the light in one atmosphere update
- *   (`SunFollowView.setSunAndLight`), then what the page shows of that light,
- *   the sun controls and, unless the timelapse plays, the light dialog's
+ *   (`SunFollowView.setSunAndLight`), then what the page shows of that light
+ *   (the dialog's sliders among it), the sun controls and, unless the timelapse plays, the light dialog's
  *   brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
@@ -92,6 +92,8 @@ interface SunFollowDialog {
   readonly touched: ReadonlySet<keyof LightSettings>;
   /** Re-reads the brightness (a GPU readback while the dialog is open). */
   refresh(): void;
+  /** Repaints its sliders with the light drawn now. */
+  showDrawn(): void;
 }
 
 export interface SunFollowDeps {
@@ -198,6 +200,7 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
       light.light,
     );
     deps.showLight?.();
+    dialog.showDrawn();
     deps.showSun();
     // The readback waits for the GPU; a timelapse would pay it per step for
     // a readout nobody reads while the sun runs.

@@ -802,6 +802,9 @@ async function main(): Promise<void> {
     initial: initialLight,
     defaults: lightDefaultsFor(selectColourScheme(store.getState())),
     stated: statedLight,
+    // The sun follower exists by the time this is called: never during the
+    // creation.
+    drawn: (settings) => sunFollow.viewLight(settings).settings,
     onChange: (settings) => {
       const { instantMs, place } = selectSun(store.getState());
       const view = sunFollow.viewLight(settings);
@@ -834,7 +837,9 @@ async function main(): Promise<void> {
       const date = sunDateInput.value;
       const { instantMs, place } = selectSun(store.getState());
       const clock = formatSolarClock(instantMs, place);
-      return `${describeLightSettings(settings)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
+      // The values on the sliders, at the sun the link pins.
+      const drawn = sunFollow.viewLight(settings).settings;
+      return `${describeLightSettings(drawn)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
     },
     writeClipboard: (text) => navigator.clipboard.writeText(text),
     // The page's 2D error channel; created further down, before any click.

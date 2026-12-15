@@ -14,7 +14,7 @@ its rules run in the unit suite against the real store.
     members it drives: `drawsBlend`, `drawnScheme`, `setLookWeights`,
     `followMeshScheme`, `setSunAndLight`, `atNextFrame`);
   - `dialog()` (the light dialog, read late because it is created after the
-    follower: `settings`, `defaults`, `touched`, `refresh`);
+    follower: `settings`, `defaults`, `touched`, `refresh`, `showDrawn`);
   - `sunAngles(instantMs, place)`, `showSun()` (paints the sun controls);
   - optional `showLight()`: called in every step once the view has the new
     light, so the page repaints what it reads back from the view (the
@@ -28,7 +28,8 @@ its rules run in the unit suite against the real store.
     `blendLookLight`), by the store's look weights. The painted city takes
     `paintedLight` by the store's `selectPaintedWeight`.
   - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showLight()`,
-    `showSun()`, and the dialog's `refresh()` unless the timelapse plays.
+    the dialog's `showDrawn()`, `showSun()`, and the dialog's `refresh()`
+    unless the timelapse plays.
   - `followMeshScheme(scheme)`: a full mesh arrived; the view follows its
     scheme with the store's weights, and when that turns the drawn city into
     the blend or back, or changes whose light the view takes (below), one
@@ -69,7 +70,8 @@ its rules run in the unit suite against the real store.
   repaint with the driver's last light.
 - **No dialog readback while the timelapse plays**: `refresh()` is a GPU
   readback while the dialog is open, paid per step for a readout nobody reads
-  while the sun runs.
+  while the sun runs. `showDrawn()` is a few DOM writes and runs at every
+  step.
 
 ## Examples
 
@@ -90,7 +92,7 @@ slider.oninput = () => sunFollow.moveSun(instantFromSlider());
 `sun-follow.test.ts` (fake view, dialog and drivers, the real store, fake
 timers): the light for a fixed build and for the blend; a step at once with
 the readout when no driver runs; the new light announced after every step,
-once the view has it; the timelapse's sampled step queued into the
+to the page and to the dialog, once the view has it; the timelapse's sampled step queued into the
 next frame, without the readout; the weights reaching the view only for the
 blend; one step when the drawn city turns into the blend or back, or turns painted
 or back; the painted light by its own weight and by a pinned one, the drawn scheme's light

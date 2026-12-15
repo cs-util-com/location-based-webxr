@@ -647,16 +647,22 @@ test.describe("the layer toggles", () => {
       expect(Number(margin?.[1])).not.toBeNaN();
     });
 
-    await test.step("the draw readout follows the haze as the sun takes the painted light away", async () => {
+    await test.step("the draw readout and the light dialog follow the sun as it takes the painted light away", async () => {
       // WHY THIS STEP MATTERS. The painted light starts its haze nearer than
       // the evening's does. The sun moves that start with no hand on the
       // dial or the dialog, and a readout painted only by those kept naming
-      // the day's distance.
+      // the day's distance. The dialog's sliders named the day's exposure
+      // too, so their first touch in the evening jumped the picture; what
+      // the link would carry stays untouched.
       const readout = page.locator("#render-distance-value");
+      const ev = page.locator("#light-exposureEv");
       await expect(readout).toHaveText("draw 4800 m · haze 2640 m");
+      await expect(ev).toHaveValue("-1");
       // The slider's end is civil dusk: none of the painted light is left.
       await setting(page, "#sun-time", (s) => s.fill("1000"));
       await expect(readout).toHaveText("draw 4800 m · haze 3168 m");
+      await expect(ev).toHaveValue("-3.15");
+      expect(new URL(page.url()).searchParams.has("light")).toBe(false);
     });
   });
 

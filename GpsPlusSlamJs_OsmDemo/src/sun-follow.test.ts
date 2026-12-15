@@ -110,6 +110,7 @@ function setup(
     defaults: DEFAULT_LIGHT_SETTINGS,
     touched: new Set<keyof LightSettings>(),
     refresh: vi.fn(),
+    showDrawn: vi.fn(),
   };
   const showSun = vi.fn();
   const showLight = vi.fn();
@@ -284,8 +285,11 @@ describe("the sun follower's step", () => {
   // WHY: the drawer names the distance where the haze starts, and the
   // painted light moves it with the sun and arrives with its mesh. A readout
   // told before the view has the light would repaint the old distance.
+  // The dialog shows the drawn values, so it is told at the same steps; that
+  // is a few DOM writes, unlike its brightness readback.
   it("says the view has a new light after every step, the timelapse's too", () => {
-    const { store, view, frame, timelapse, follow, showLight } = setup();
+    const { store, view, frame, dialog, timelapse, follow, showLight } =
+      setup();
     showLight.mockImplementation(() => {
       expect(view.setSunAndLight).toHaveBeenCalledTimes(
         showLight.mock.calls.length,
@@ -301,6 +305,7 @@ describe("the sun follower's step", () => {
     vi.advanceTimersByTime(SUN_STEP_TIMELAPSE_MS);
     frame();
     expect(showLight).toHaveBeenCalledTimes(before + 1);
+    expect(dialog.showDrawn).toHaveBeenCalledTimes(before + 1);
   });
 
   // WHY: the timelapse moves the sun every frame; a sky rebuild per frame
