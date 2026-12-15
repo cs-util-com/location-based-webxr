@@ -376,7 +376,8 @@ and the failure message it shows when a tile cannot be fetched.
   the hotkeys, a re-anchor and the drivers move it, all through the sun
   follower (`sun-follow.ts`, created after the light dialog): its one
   store subscription hands new look weights to the view and runs THE SUN
-  STEP for a new sun (one `buildingView.setSunAndLight`, then the controls
+  STEP for a new sun (one `buildingView.setSunAndLight`, then the
+  draw-distance readout, whose haze start the light moves, the controls
   and, unless the timelapse plays, the dialog's brightness). `main.ts`
   keeps only the wiring: `moveSun` for the controls, `placeMoved` for a
   re-anchor, `followMeshScheme` for each mesh, `viewLight` for the dialog.

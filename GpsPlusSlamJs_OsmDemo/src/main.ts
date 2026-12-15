@@ -787,6 +787,15 @@ async function main(): Promise<void> {
     : "desktop";
   const bootShadows = selectCityShadows(store.getState());
   const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
+  // THE DRAW-DISTANCE READOUT, painted from the camera and the fog, never
+  // from the slider, so it cannot name a distance the view does not draw.
+  // Here, before the light, because a light moves where the haze starts.
+  const renderDistanceValue = el("render-distance-value");
+  const paintRenderDistance = (): void => {
+    renderDistanceValue.textContent = `draw ${Math.round(
+      buildingView.farPlaneM(),
+    )} m · haze ${Math.round(buildingView.fogNearM())} m`;
+  };
   const lightDialog = createLightDialog({
     parent: el("scene"),
     opener: lightOpen,
@@ -801,9 +810,8 @@ async function main(): Promise<void> {
         view.settings,
         view.light,
       );
-      // The haze start moves the fog's near, which the draw readout names.
-      // Declared further down; this runs on user input or a scheme switch
-      // only, after boot.
+      // A hand or a scheme switch moved the haze start; the sun's moves and
+      // an arriving mesh come through the follower's `showLight`.
       paintRenderDistance();
       writeLightUrl(serializeLightSettings(settings, lightDialog.defaults));
     },
@@ -880,6 +888,7 @@ async function main(): Promise<void> {
     dialog: () => lightDialog,
     sunAngles: sunAnglesAt,
     showSun: () => showSunControl(),
+    showLight: paintRenderDistance,
   });
   // THE LINK'S DRIVER; a hand on the time controls stops it (`moveSun`).
   sunFollow.start(sunDriver);
@@ -2986,18 +2995,8 @@ async function main(): Promise<void> {
    * why: `render-distance.ts` reads `FAR_PLANE_M` from `building-view.ts`, so
    * the view importing it back would be a cycle and `check:cycles` would
    * reject it. `BuildingView.setFarPlane` therefore takes plain metres.
-   *
-   * THE READOUT IS PAINTED FROM THE CAMERA (`farPlaneM()`, `fogNearM()`),
-   * never from the slider, so it cannot report a distance the projection
-   * matrix does not have.
    */
   const renderDistanceInput = el<HTMLInputElement>("render-distance");
-  const renderDistanceValue = el("render-distance-value");
-  const paintRenderDistance = (): void => {
-    renderDistanceValue.textContent = `draw ${Math.round(
-      buildingView.farPlaneM(),
-    )} m · haze ${Math.round(buildingView.fogNearM())} m`;
-  };
   const applyRenderDistance = (): void => {
     const multiplier = Number.parseFloat(renderDistanceInput.value);
     buildingView.setFarPlane(renderDistanceFor(multiplier).farPlaneM);

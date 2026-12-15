@@ -112,6 +112,7 @@ function setup(
     refresh: vi.fn(),
   };
   const showSun = vi.fn();
+  const showLight = vi.fn();
   const clock = fakeDriver();
   const timelapse = fakeDriver();
   const follow = createSunFollow({
@@ -120,6 +121,7 @@ function setup(
     dialog: () => dialog,
     sunAngles: () => ({ elevationRad: 0.1, azimuthRad: 4 }),
     showSun,
+    showLight,
     drivers: { clock: () => clock.driver, timelapse: () => timelapse.driver },
     now: () => options.nowMs ?? at(3),
   });
@@ -130,6 +132,7 @@ function setup(
     frame,
     dialog,
     showSun,
+    showLight,
     clock,
     timelapse,
     follow,
@@ -276,6 +279,28 @@ describe("the sun follower's step", () => {
     expect(view.setSunAndLight).toHaveBeenCalledTimes(1);
     expect(showSun).toHaveBeenCalledTimes(1);
     expect(dialog.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: the drawer names the distance where the haze starts, and the
+  // painted light moves it with the sun and arrives with its mesh. A readout
+  // told before the view has the light would repaint the old distance.
+  it("says the view has a new light after every step, the timelapse's too", () => {
+    const { store, view, frame, timelapse, follow, showLight } = setup();
+    showLight.mockImplementation(() => {
+      expect(view.setSunAndLight).toHaveBeenCalledTimes(
+        showLight.mock.calls.length,
+      );
+    });
+    store.dispatch(sunMoved(at(5)));
+    expect(showLight).toHaveBeenCalledTimes(1);
+    follow.followMeshScheme("painted");
+    expect(showLight).toHaveBeenCalledTimes(2);
+    follow.start({ kind: "timelapse", seconds: 10 });
+    const before = showLight.mock.calls.length;
+    timelapse.move(at(4));
+    vi.advanceTimersByTime(SUN_STEP_TIMELAPSE_MS);
+    frame();
+    expect(showLight).toHaveBeenCalledTimes(before + 1);
   });
 
   // WHY: the timelapse moves the sun every frame; a sky rebuild per frame

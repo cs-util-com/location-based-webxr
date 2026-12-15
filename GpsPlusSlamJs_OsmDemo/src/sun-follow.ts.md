@@ -16,6 +16,9 @@ its rules run in the unit suite against the real store.
   - `dialog()` (the light dialog, read late because it is created after the
     follower: `settings`, `defaults`, `touched`, `refresh`);
   - `sunAngles(instantMs, place)`, `showSun()` (paints the sun controls);
+  - optional `showLight()`: called in every step once the view has the new
+    light, so the page repaints what it reads back from the view (the
+    draw-distance readout's haze start);
   - optional `drivers.clock` / `drivers.timelapse(seconds)` and `now()`, the
     test seams (the real drivers and `Date.now` by default).
 - `SunFollow`:
@@ -24,8 +27,8 @@ its rules run in the unit suite against the real store.
     light, the fields the viewer set kept (`lookLightSettings`,
     `blendLookLight`), by the store's look weights. The painted city takes
     `paintedLight` by the store's `selectPaintedWeight`.
-  - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showSun()`, and
-    the dialog's `refresh()` unless the timelapse plays.
+  - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showLight()`,
+    `showSun()`, and the dialog's `refresh()` unless the timelapse plays.
   - `followMeshScheme(scheme)`: a full mesh arrived; the view follows its
     scheme with the store's weights, and when that turns the drawn city into
     the blend or back, or changes whose light the view takes (below), one
@@ -86,7 +89,8 @@ slider.oninput = () => sunFollow.moveSun(instantFromSlider());
 
 `sun-follow.test.ts` (fake view, dialog and drivers, the real store, fake
 timers): the light for a fixed build and for the blend; a step at once with
-the readout when no driver runs; the timelapse's sampled step queued into the
+the readout when no driver runs; the new light announced after every step,
+once the view has it; the timelapse's sampled step queued into the
 next frame, without the readout; the weights reaching the view only for the
 blend; one step when the drawn city turns into the blend or back, or turns painted
 or back; the painted light by its own weight and by a pinned one, the drawn scheme's light

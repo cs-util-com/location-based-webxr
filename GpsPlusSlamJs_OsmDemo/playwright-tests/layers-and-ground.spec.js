@@ -646,6 +646,18 @@ test.describe("the layer toggles", () => {
       });
       expect(Number(margin?.[1])).not.toBeNaN();
     });
+
+    await test.step("the draw readout follows the haze as the sun takes the painted light away", async () => {
+      // WHY THIS STEP MATTERS. The painted light starts its haze nearer than
+      // the evening's does. The sun moves that start with no hand on the
+      // dial or the dialog, and a readout painted only by those kept naming
+      // the day's distance.
+      const readout = page.locator("#render-distance-value");
+      await expect(readout).toHaveText("draw 4800 m · haze 2640 m");
+      // The slider's end is civil dusk: none of the painted light is left.
+      await setting(page, "#sun-time", (s) => s.fill("1000"));
+      await expect(readout).toHaveText("draw 4800 m · haze 3168 m");
+    });
   });
 
   test("look=app boots the app's own default look: the painted ground and the painted colours @pr", async ({

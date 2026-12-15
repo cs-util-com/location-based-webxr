@@ -3,8 +3,9 @@
  * and the one holder of the sun drivers' timers.
  *
  * - THE SUN STEP: the sun and the light in one atmosphere update
- *   (`SunFollowView.setSunAndLight`), then the sun controls and, unless the
- *   timelapse plays, the light dialog's brightness readback.
+ *   (`SunFollowView.setSunAndLight`), then what the page shows of that light,
+ *   the sun controls and, unless the timelapse plays, the light dialog's
+ *   brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
  *   the sun's look weights (`look-light.ts`); for the painted city the
@@ -101,6 +102,8 @@ export interface SunFollowDeps {
   readonly sunAngles: (instantMs: number, place: SunPlace) => SunAngles;
   /** Paints the sun controls from the store. */
   readonly showSun: () => void;
+  /** The view has a new light: what the page shows of it is repainted. */
+  readonly showLight?: () => void;
   /** The drivers; the real ones unless a test passes its own. */
   readonly drivers?: {
     readonly clock?: () => SunDriver;
@@ -194,6 +197,7 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
       light.settings,
       light.light,
     );
+    deps.showLight?.();
     deps.showSun();
     // The readback waits for the GPU; a timelapse would pay it per step for
     // a readout nobody reads while the sun runs.
