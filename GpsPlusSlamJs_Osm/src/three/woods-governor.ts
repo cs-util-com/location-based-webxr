@@ -55,7 +55,7 @@
  *   load does not change would pop every `restS` for as long as it runs.
  *   Thinning that proved worthless `tries` times likewise rests until the
  *   full woods are clearly slower than they were then; it does not count
- *   against the rungs it passed.
+ *   against the rungs it passed since the last one that bought its time.
  *
  * A LOAD IS NOT THE DEVICE. While a page loads, its frames are slow for
  * reasons that end with the load. The governor may thin then, which helps,
@@ -217,7 +217,7 @@ export function createWoodsGovernor({
   /** When each rung was left for being too slow, and how often. */
   const leftAt: number[] = [];
   let leftTimes: number[] = [];
-  /** `leftTimes` when the thinning began. */
+  /** `leftTimes` when the thinning began, or last left a rung that paid. */
   let leftBefore: number[] = [];
   /** `startOver()` was called and no frame has come since. */
   let startingOver = false;
@@ -249,12 +249,20 @@ export function createWoodsGovernor({
     at < restUntil ||
     (worthless >= G.tries && now * (1 - G.worthwhile) <= worthlessAt);
 
+  /**
+   * A thinning begins at the full woods or at a rung that bought its time;
+   * should it buy nothing, only what it counted from here on is undone.
+   */
+  const noteTrial = (): void => {
+    if (steps === 0 || bought) leftBefore = [...leftTimes];
+  };
+
   const stepDown = (at: number, now: number): void => {
+    noteTrial();
     if (steps === 0) {
       if (rests(at, now)) return;
       slowAt = now;
       againAt = undefined;
-      leftBefore = [...leftTimes];
     } else if ((bought || steps < judgeRung) && steps < lowest) {
       againAt = now;
     } else if (bought) {

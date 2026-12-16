@@ -370,6 +370,42 @@ describe("createWoodsGovernor", () => {
     }
   });
 
+  // WHY: only the thinning that bought nothing is taken back. A rung that
+  // proved too slow in an earlier one, which did pay, keeps that on record,
+  // or each worthless thinning would hand the phone a fresh set of retries
+  // and it would change the forests for as long as it runs.
+  it("keeps what an earlier thinning that paid proved, when a later one is worthless", () => {
+    const ladder = createLadderGovernor();
+    let atRung1 = 0;
+    let before = 0;
+    const byRung =
+      (...ms: readonly number[]) =>
+      (rung: number) => {
+        if (rung === 1 && before === 2) atRung1 += 1;
+        before = rung;
+        return ms[rung] ?? 20;
+      };
+    const governor: WoodsGovernor = {
+      frame: (atMs, chained) => ladder.frame(atMs, chained),
+      startOver: () => ladder.startOver(),
+      state: () => ({ ...ladder.state(), share: ladder.state().rung }),
+    };
+    // Rungs 0 and 1 are too slow, rung 2 pays; after the rest rung 1 is tried
+    // again, while the scene gets so heavy that rung 2 no longer pays.
+    let at = burst(governor, 0, 60_000, byRung(100, 60, 20));
+    expect(governor.state().rung).toBe(2);
+    at = burst(governor, at + 310_000, 14_000, byRung(100, 60, 20));
+    expect(atRung1).toBe(1);
+    at = burst(governor, at, 8_000, byRung(100, 60, 95));
+    expect(governor.state()).toMatchObject({ rung: 0, mode: "resting" });
+    // The scene is as before: one more thinning is rung 1's second and last.
+    at = burst(governor, at + 310_000, 60_000, byRung(100, 60, 20));
+    expect(governor.state().rung).toBe(2);
+    burst(governor, at + 310_000, 60_000, byRung(100, 60, 20));
+    expect(governor.state().rung).toBe(2);
+    expect(atRung1).toBe(1);
+  });
+
   // WHY: while a page loads, its frames are slow for reasons that end with
   // the load. A phone judged by them would keep thinned woods for minutes,
   // and one between the two lines (36 to 50 ms) for good.
