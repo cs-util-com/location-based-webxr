@@ -226,6 +226,9 @@ class GpuLists {
       const held = this.held.get(a);
       if (held === undefined) {
         this.held.set(a, { words: words.slice(), version: a.version });
+        // three calls it after every upload; the renderer clears the waiting
+        // ranges in it.
+        a.onUploadCallback();
         continue;
       }
       if (held.version === a.version) continue;
