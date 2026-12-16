@@ -155,8 +155,8 @@ describe("startOrbitAfterBoot", () => {
  */
 describe("startWoodsOverAfterLoad", () => {
   // The fresh start takes effect at the next frame and the page may be at
-  // rest, so a frame is asked for, after the start.
-  it("starts the governor over and asks for a frame, once, after the boot, the city and the forests", async () => {
+  // rest, so thinned forests need a frame asked for, after the start.
+  it("starts the governor over and asks thinned forests for a frame, once, after the boot, the city and the forests", async () => {
     const boot = deferred();
     const forests = createForestSettledQueue();
     const calls: string[] = [];
@@ -165,7 +165,10 @@ describe("startWoodsOverAfterLoad", () => {
       forests,
       progress: () => LOADING,
       view: {
-        startWoodsOver: () => calls.push("start over"),
+        startWoodsOver: () => {
+          calls.push("start over");
+          return true;
+        },
         repaint: () => calls.push("frame"),
       },
     });
@@ -180,11 +183,29 @@ describe("startWoodsOverAfterLoad", () => {
     expect(calls).toHaveLength(2);
   });
 
+  // WHY: with the full forests on screen the frame would show nothing new.
+  // It costs a slow renderer over a second, just when the page has loaded.
+  it("asks for no frame when the forests are not thinned", async () => {
+    const boot = deferred();
+    const view = { startWoodsOver: vi.fn(() => false), repaint: vi.fn() };
+    const load = startWoodsOverAfterLoad({
+      boot: boot.promise,
+      forests: createForestSettledQueue(),
+      progress: () => DRAWN,
+      view,
+    });
+    load.cityDrawn();
+    boot.resolve();
+    await flush();
+    expect(view.startWoodsOver).toHaveBeenCalledTimes(1);
+    expect(view.repaint).not.toHaveBeenCalled();
+  });
+
   // A boot that failed shows no whole city, so there is no moment after
   // which the frames are the phone's own.
   it("never starts it over after a rejected boot", async () => {
     const boot = deferred();
-    const view = { startWoodsOver: vi.fn(), repaint: vi.fn() };
+    const view = { startWoodsOver: vi.fn(() => true), repaint: vi.fn() };
     const load = startWoodsOverAfterLoad({
       boot: boot.promise,
       forests: createForestSettledQueue(),

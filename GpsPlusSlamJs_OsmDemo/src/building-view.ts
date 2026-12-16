@@ -2398,10 +2398,10 @@ export class BuildingView {
   /**
    * The woods governor forgets what it judged, at the next frame, for when
    * the page's first load is over (`boot-orbit.ts`, which asks for that
-   * frame too).
+   * frame too when this returns true: the forests are thinned now).
    */
-  startWoodsOver(): void {
-    this.woods.startOver();
+  startWoodsOver(): boolean {
+    return this.woods.startOver();
   }
 
   /** The forest trees drawn now (invented from the mapped woods). */

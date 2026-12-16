@@ -12,9 +12,11 @@ lands.
 
 - `startWoodsOverAfterLoad({ boot, forests, progress, view })` returns a
   `BootOrbit`: once, when the boot has resolved, a full city is drawn and the
-  forests are settled, it calls `view.startWoodsOver()` and then
-  `view.repaint()` (the fresh start takes effect at the next frame, and the
-  page may be at rest); never after a rejected `boot`. `main.ts` calls it
+  forests are settled, it calls `view.startWoodsOver()`, and then
+  `view.repaint()` if that returned true: the forests are thinned, the fresh
+  start takes effect at the next frame, and the page may be at rest. With
+  nothing thinned that frame would only cost time, over a second in a
+  software renderer. Never after a rejected `boot`. `main.ts` calls it
   whether or not the link has an orbit. `FirstLoad` is the type of what both
   functions wait for.
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
@@ -100,7 +102,8 @@ await boot;
   for drawn forests; the progress read when the boot lands and when a late
   city lands; no start after a rejected boot; the link's cue handed to the
   start; the woods governor started over once after all three and the
-  frame asked for after it, never after a rejected boot, and `main.ts`
+  frame asked for after it, no frame without thinned forests, never after a
+  rejected boot, and `main.ts`
   handing the view to it.
 - `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)

@@ -230,9 +230,10 @@ export interface WoodsMeter {
   frame(atMs: number, chained: boolean): number | undefined;
   /**
    * The page's first load has settled: the governor forgets what it judged
-   * from the load's frames. The next `frame` returns rung 0 if it had moved.
+   * from the load's frames. The next `frame` returns rung 0 if it had moved;
+   * true when it had, so that a page at rest knows to ask for that frame.
    */
-  startOver(): void;
+  startOver(): boolean;
   /** The rung now, 0 the full forests. */
   rung(): number;
   /** What the rung draws (`forestSetting` with the meter's near ring). */
@@ -285,6 +286,7 @@ export function createWoodsMeter(
     startOver() {
       recorder?.startOver();
       governor.startOver();
+      return rung > 0;
     },
     rung: () => rung,
     setting: () => forestSetting(rung, nearM),

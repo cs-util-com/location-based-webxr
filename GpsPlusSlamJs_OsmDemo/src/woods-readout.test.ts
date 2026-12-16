@@ -360,6 +360,22 @@ describe("createWoodsMeter", () => {
     expect(meter.frame(t + 6_000, false)).toBeUndefined();
   });
 
+  // WHY: the page asks for a frame on this answer. A missing one leaves a
+  // resting page with thinned forests; a needless one costs a slow renderer
+  // over a second, also where the governor is off.
+  it("says whether the fresh start needs a frame: only while thinned", () => {
+    expect(createWoodsMeter(false).startOver()).toBe(false);
+    const meter = createWoodsMeter(true);
+    expect(meter.startOver()).toBe(false);
+    let t = 0;
+    meter.frame(t, false);
+    while (meter.rung() === 0 && t < 10_000) meter.frame((t += 100), true);
+    expect(meter.rung()).toBe(1);
+    expect(meter.startOver()).toBe(true);
+    meter.frame(t + 5_000, false);
+    expect(meter.startOver()).toBe(false);
+  });
+
   // A meter that recorded only step-downs would leave a log in which the
   // forests never come back: the step up must reach the recorder too.
   it("records a step down and the step back up", () => {

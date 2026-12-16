@@ -30,7 +30,8 @@ interface OrbitView {
 
 /** The part of `BuildingView` the woods governor's fresh start drives. */
 interface WoodsView {
-  startWoodsOver(): void;
+  /** True when the forests are thinned now, so a frame must draw them. */
+  startWoodsOver(): boolean;
   repaint(): void;
 }
 
@@ -93,16 +94,16 @@ function afterFirstLoad(
 /**
  * Starts the woods governor over {@link afterFirstLoad}: it judged the load's
  * slow frames until then. The fresh start takes effect at the next frame,
- * and the page may be at rest by then, so it asks for one; without it the
- * thinned forests would stay until somebody moved the view.
+ * and the page may be at rest by then, so it asks for one where the forests
+ * are thinned; without it they would stay so until somebody moved the view.
+ * With the full forests drawn, that frame would show nothing new.
  */
 export function startWoodsOverAfterLoad({
   view,
   ...load
 }: FirstLoad & { readonly view: WoodsView }): BootOrbit {
   return afterFirstLoad(load, () => {
-    view.startWoodsOver();
-    view.repaint();
+    if (view.startWoodsOver()) view.repaint();
   });
 }
 

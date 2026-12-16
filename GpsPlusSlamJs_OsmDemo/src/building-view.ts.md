@@ -840,7 +840,8 @@ field ask that raised the default was literally about zooming further out.
 - **After the first load:** `startWoodsOver()` starts the governor over at
   the next frame, so the load's slow frames thin nothing afterwards.
   `boot-orbit.ts` (`startWoodsOverAfterLoad`) calls it once, when the city is
-  whole and its forests are drawn, and then `repaint()` for that frame, as
+  whole and its forests are drawn. It returns true when the forests are
+  thinned; only then does the caller ask for that frame with `repaint()`, as
   the page may be at rest. A boot that fails never calls it, and the governor
   then keeps what it learnt.
 - **Trees still to sort:** the forests ask for one more frame
