@@ -10,7 +10,8 @@ import {
   type LatLng,
   type OsmFeature,
 } from "osm-h3";
-import { FOREST_RUNGS } from "osm-h3/three";
+import { createForestRenderer, FOREST_RUNGS } from "osm-h3/three";
+import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 
 import type { ForestLayerState, ForestLayerStats } from "osm-h3/three";
 import { ViewForests } from "./view-forests.js";
@@ -194,5 +195,88 @@ describe("ViewForests", () => {
         }
       ).on,
     ).toBe(false);
+  });
+});
+
+describe("the forests in the distance haze", () => {
+  /** The materials under `root` of one forest ring, each once. */
+  function ringMaterials(
+    root: THREE.Object3D,
+    kind: "near" | "stand-in",
+  ): THREE.Material[] {
+    const found = new Set<THREE.Material>();
+    root.traverse((object) => {
+      const forest = object.userData["forest"] as { kind?: string } | undefined;
+      if (forest?.kind !== kind) return;
+      found.add((object as THREE.Mesh).material as THREE.Material);
+    });
+    return [...found];
+  }
+
+  // WHY THIS TEST MATTERS. Every ring of the forest has to fade with the
+  // ground it stands on. The near crowns are three's own Lambert and always
+  // did; the stand-ins bring their own shader, and while the haze passed
+  // them over, the far woods were dark speckles on pale ground and the two
+  // rings met in a step of colour.
+  it("hazes the near crowns and the stand-ins alike", () => {
+    const view = forests();
+    view.drawer.addTile(woodTile());
+    view.setEye(camera());
+    new AtmosphereHaze({ visibilityKm: 45 }).applyToObject(
+      view.renderer.object,
+    );
+    for (const kind of ["near", "stand-in"] as const) {
+      const materials = ringMaterials(view.renderer.object, kind);
+      expect(materials.length, kind).toBeGreaterThan(0);
+      for (const material of materials) {
+        expect(material.customProgramCacheKey(), kind).toMatch(
+          /\|atmosphere-haze$/,
+        );
+      }
+    }
+  });
+
+  // WHY THIS TEST MATTERS. three shares one compiled program between
+  // materials of one cache key. The stand-ins come with and without the far
+  // shadow map, and the haze must extend each one's own key, or the variant
+  // compiled second would draw with the first one's shadows. And AR switches
+  // the haze to the plain fog through the uniform every material holds: a
+  // stand-in with a copy of its own would keep the desktop sky's haze.
+  it("patches the stand-ins' own shader under each variant's key, and AR's fog reaches it", () => {
+    const keys = [true, false].map((standInShadows) => {
+      const renderer = createForestRenderer({
+        parent: new THREE.Group(),
+        frame,
+        standInShadows,
+      });
+      renderer.addTile(woodTile());
+      renderer.setEye(camera().position);
+      const [material] = ringMaterials(renderer.object, "stand-in");
+      if (!(material instanceof THREE.ShaderMaterial)) throw new Error("none");
+      const ownKey = material.customProgramCacheKey();
+      const haze = new AtmosphereHaze({ visibilityKm: 45 });
+      haze.applyToObject(renderer.object);
+      const key = material.customProgramCacheKey();
+      expect(key).toBe(`${ownKey}|atmosphere-haze`);
+      // What three hands the hook for a ShaderMaterial: its own source and
+      // its own uniforms object.
+      const shader = {
+        vertexShader: material.vertexShader,
+        fragmentShader: material.fragmentShader,
+        uniforms: material.uniforms,
+      } as unknown as THREE.WebGLProgramParametersWithUniforms;
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+      expect(shader.vertexShader).toContain("vAtmViewPosition = mvPosition");
+      expect(shader.fragmentShader).toContain("atmHazeKeep");
+      // The plain fog is still there for AR, behind the same switch.
+      expect(shader.fragmentShader).toMatch(
+        /if \(atmHazeMode < 0\.5\) \{\s*#include <fog_fragment>/,
+      );
+      expect(material.uniforms["atmHazeMode"]).toBe(haze.uniforms.atmHazeMode);
+      // The forest's own uniforms stay.
+      expect(material.uniforms).toHaveProperty("forestRing");
+      return key;
+    });
+    expect(new Set(keys).size).toBe(2);
   });
 });

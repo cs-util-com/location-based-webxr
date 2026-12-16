@@ -191,6 +191,38 @@ describe('AtmosphereHaze.apply', () => {
     group.add(new THREE.Mesh(new THREE.BoxGeometry(), noFog));
     expect(h.applyToObject(group)).toBe(2);
   });
+
+  // WHY THIS TEST MATTERS. An app's own shader is skipped, because it may do
+  // its own fog or lack the chunks the patch hooks (a compile error three
+  // only logs). One written for the haze has to be able to say so, or its
+  // objects stand dark on ground that has already turned pale. The flag must
+  // not override the two other rules: no fog, and display-space colours.
+  it('patches a ShaderMaterial only when it asks for the haze', () => {
+    const h = haze();
+    const shaderMaterial = (
+      asks: boolean,
+      options: THREE.ShaderMaterialParameters = {}
+    ): THREE.ShaderMaterial => {
+      const material = new THREE.ShaderMaterial({ fog: true, ...options });
+      if (asks) material.userData.atmosphereHaze = true;
+      return material;
+    };
+    const asking = shaderMaterial(true);
+    const others = [
+      shaderMaterial(false),
+      shaderMaterial(true, { fog: false }),
+      shaderMaterial(true, { toneMapped: false }),
+    ];
+    const group = new THREE.Group();
+    for (const material of [asking, ...others]) {
+      group.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    }
+    expect(h.applyToObject(group)).toBe(1);
+    expect(asking.customProgramCacheKey()).toContain('atmosphere-haze');
+    for (const material of others) {
+      expect(material.customProgramCacheKey()).not.toContain('atmosphere-haze');
+    }
+  });
 });
 
 describe('AtmosphereHaze modes and sync', () => {

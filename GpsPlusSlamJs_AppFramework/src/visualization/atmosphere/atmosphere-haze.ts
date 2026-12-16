@@ -568,9 +568,11 @@ export class AtmosphereHaze {
   }
 
   /**
-   * Patch every fog-capable material under `root` (materials with
-   * `fog: false`, and ShaderMaterials, are left alone). Returns how many
-   * materials were newly patched or healed.
+   * Patch every fog-capable material under `root`. Materials with
+   * `fog: false` are left alone, and so is a ShaderMaterial, which may fog
+   * itself or lack the patched chunks, unless it asks for the haze with
+   * `userData.atmosphereHaze = true`. Returns how many materials were newly
+   * patched or healed.
    */
   applyToObject(root: THREE.Object3D): number {
     let patched = 0;
@@ -583,7 +585,10 @@ export class AtmosphereHaze {
         // toneMapped:false materials hold display-referred values; fading
         // them toward a scene-linear sky would overshoot (review finding 12).
         const eligible =
-          fogCapable && m.toneMapped && !(m instanceof THREE.ShaderMaterial);
+          fogCapable &&
+          m.toneMapped &&
+          (!(m instanceof THREE.ShaderMaterial) ||
+            m.userData.atmosphereHaze === true);
         if (!eligible || this.holds(m)) continue;
         this.apply(m);
         patched += 1;

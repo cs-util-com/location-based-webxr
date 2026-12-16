@@ -1142,7 +1142,10 @@ void main() {
  * The stand-ins' material for one batch: a camera-facing lit sphere
  * and cone, lit by the scene's ambient, hemisphere and directional lights,
  * the sun (directional light 0) shadowed by the far shadow map (directional
- * shadow 1) when `farShadow`, fogged.
+ * shadow 1) when `farShadow`, fogged. `userData.atmosphereHaze` tells an
+ * app's distance haze that this shader has the chunks it patches: the near
+ * crowns, three's own Lambert, get it unasked, and without it here the far
+ * trees would stay dark on ground that fades.
  */
 function standInMaterial(
   shared: SharedUniforms,
@@ -1163,5 +1166,6 @@ function standInMaterial(
   Object.assign(material.uniforms, shared, { forestSlots: { value: slots } });
   material.customProgramCacheKey = () =>
     farShadow ? FOREST_STAND_IN_SHADOW_PROGRAM : FOREST_STAND_IN_PROGRAM;
+  material.userData["atmosphereHaze"] = true;
   return material;
 }

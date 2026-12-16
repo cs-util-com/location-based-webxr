@@ -718,6 +718,10 @@ describe("programs", () => {
     expect(a.customProgramCacheKey()).toBe(FOREST_STAND_IN_SHADOW_PROGRAM);
     expect(b.customProgramCacheKey()).toBe(FOREST_STAND_IN_PROGRAM);
     expect(a.lights && a.fog).toBe(true);
+    // Both ask an app's distance haze to patch them; unasked it passes a
+    // ShaderMaterial over, and the far trees stay dark on pale ground.
+    expect(a.userData["atmosphereHaze"]).toBe(true);
+    expect(b.userData["atmosphereHaze"]).toBe(true);
     expect(a.vertexShader).toContain("if (!forestFarDraws(t)) gl_Position");
     // The slot index the CPU writes into byte 3 of word 3 (`batchOf`).
     expect(a.vertexShader).toContain(

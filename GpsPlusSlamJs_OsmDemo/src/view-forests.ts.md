@@ -30,6 +30,7 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 
 - **The tree count is cached.** It is recomputed when a tile arrives or leaves, when the forests are shown or hidden, when the rung or the frame changes, or after 500 ms (the eye moves the rings). Counting every tree every frame would cost the frames `?perf=1` measures.
 - **The forests are tagged for the city shadows.** `userData[CITY_LAYER_KEY]` is `FORESTS_SHADOW_LAYER` (`city-shadows.ts`), because `applyShadowCasting` writes every mesh's flags under the content root by its layer. The forests receive in the city mode and cast no shadow.
+- **Both rings take the distance haze**, through the rig's `prepareFrame` (`AtmosphereHaze.applyToObject`): the near crowns' Lambert as any material, the stand-ins because their material asks (`userData.atmosphereHaze`, `forest-renderer.ts.md`). Nothing here applies it; the test pins that the two packages agree on the flag, since neither imports the other's. In AR the haze is on three's plain fog in every material at once, through the one shared uniform.
 - **AR pauses the layer** through `setAr`, which the view's shell material hold calls after every rebuild (`building-view.ts`). AR also shows `data-forests` as `off`.
 
 ## Examples
@@ -59,4 +60,5 @@ forests.setEye(camera);
 - no trees counted while the forests are hidden;
 - the layer paused in AR and resumed after;
 - the eye handed to the renderer in the content's own space;
-- the perf block built from the renderer, the layer and the switch.
+- the perf block built from the renderer, the layer and the switch;
+- the haze on the near crowns and the stand-ins alike, the stand-ins with and without the far shadow under two keys, and AR's plain fog behind the same shared uniform. `playwright-tests/looks-programs.spec.js` compiles and draws the stand-ins' hazed programs on a GPU.

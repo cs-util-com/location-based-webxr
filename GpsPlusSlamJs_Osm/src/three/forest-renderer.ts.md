@@ -88,6 +88,7 @@ The near ring wears one of two crown sets:
   - The stand-in vertex shader declares its quad's facing normal as `transformedNormal` before `shadowmap_vertex`, which older three (the 0.170 peer floor) reads with no `HAS_NORMAL` guard.
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
   - No forest object casts a shadow.
+- **Distance haze.** The stand-ins' material carries `userData.atmosphereHaze = true`: its shader has three's fog and tone mapping chunks, so a haze that patches them (the app framework's `AtmosphereHaze.applyToObject`) may take it, as it takes the near crowns' Lambert unasked. Without the flag the far trees keep three's plain fog on ground that fades into the haze, and the two rings part in colour at the hand-off. An app with no such haze draws them in the plain fog. A patch extends the material's cache key, so the shadowed and the shadowless program stay two.
 - **The fit with the two-map shadow**, recorded:
   - The near map's half width follows the camera distance (`k` = 1) through the steps 120, 170, 240, 340, 480 and 600 m (`shadow-fit.ts`, app framework).
   - The hand-off lies at 250-400 m (`nearM` per rung) and spreads over 0.8-1.2 of it.
@@ -156,6 +157,6 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - the batches culled by their new bounds after a 5 km re-anchor, as a fresh renderer in that frame culls them;
 - a RangeError for a tile whose counts do not match its records;
 - the near patch strings, its one cache key, the per-tile placement, and the error for a missing include;
-- the stand-ins' far-map lookup with the sun's intensity, the one-map branch, the slot index, the declared normal before the shadow include, and the shadowless twin under another cache key.
+- the stand-ins' far-map lookup with the sun's intensity, the one-map branch, the slot index, the declared normal before the shadow include, and the shadowless twin under another cache key, both asking for the distance haze.
 
 `forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte.
