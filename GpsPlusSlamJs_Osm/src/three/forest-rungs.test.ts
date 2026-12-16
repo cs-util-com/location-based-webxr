@@ -213,14 +213,17 @@ interface Walk {
   /** Whether it ever rested at the full forests. */
   readonly rested: boolean;
   readonly path: number[];
-  /** The most times any one rung was entered again. */
-  readonly returns: number;
+  /** How often the rung changed in each hour. */
+  readonly changes: readonly number[];
+  /** When it last changed, ms. */
+  readonly lastAtMs: number;
 }
 
 /**
  * Feeds `seconds` of chained frames through a fresh default governor. The
  * default is an hour: a rung left for being slow is tried again after five
- * minutes, so a shorter run cannot see a device go back and forth.
+ * minutes at the earliest, so a shorter run cannot see a device go back and
+ * forth.
  */
 function settle(
   frame: (rung: number, atMs: number) => number,
@@ -231,6 +234,8 @@ function settle(
   let waiting = settledMs !== undefined;
   governor.frame(at, false);
   const path = [0];
+  const changes = new Array<number>(Math.ceil(seconds / 3600)).fill(0);
+  let lastAtMs = 0;
   let rested = false;
   while (at < seconds * 1000) {
     if (waiting && at >= (settledMs ?? 0)) {
@@ -241,17 +246,20 @@ function settle(
     governor.frame(at, true);
     const { rung, mode } = governor.state();
     if (mode === "resting") rested = true;
-    if (rung !== path.at(-1)) path.push(rung);
+    if (rung !== path.at(-1)) {
+      path.push(rung);
+      const hour = Math.min(changes.length - 1, Math.floor(at / 3_600_000));
+      changes[hour] = (changes[hour] ?? 0) + 1;
+      lastAtMs = at;
+    }
   }
-  const entered = FOREST_RUNGS.map(
-    (_, rung) => path.filter((at) => at === rung).length,
-  );
   return {
     rung: governor.state().rung,
     mode: governor.state().mode,
     rested,
     path,
-    returns: Math.max(...entered) - 1,
+    changes,
+    lastAtMs,
   };
 }
 
@@ -307,9 +315,7 @@ describe("the governor on the forest ladder", () => {
   // avoid). A phone bound by any one cost of the forests, or by two, with
   // the forest 31-80 % of a 55-120 ms frame, steps down without ever resting
   // at full forests, to the first rung under the line or the last. Judged at
-  // rung 1 instead, every stand-in-bound phone of these rests there. Over an
-  // hour it comes back to no rung more than once: its load does not change,
-  // so a second retry would only be a change to look at.
+  // rung 1 instead, every stand-in-bound phone of these rests there.
   for (const [kind, bound] of KINDS) {
     it(`steps a ${kind} device down without a rest, past rung 1 while rung 1 is over the line`, () => {
       const wrong: string[] = [];
@@ -320,7 +326,7 @@ describe("the governor on the forest ladder", () => {
           const got = settle(frame);
           const want = expectedRung(frame);
           if (want >= 2) pastOne += 1;
-          if (got.rested || got.rung !== want || got.returns > 1) {
+          if (got.rested || got.rung !== want) {
             wrong.push(`${full} ms, forest ${forest}: ${got.path.join(">")}`);
           }
         }
@@ -329,6 +335,117 @@ describe("the governor on the forest ladder", () => {
       expect(pastOne).toBeGreaterThan(0);
     });
   }
+
+  // WHY THESE TESTS MATTER. A phone whose load does not change learns nothing
+  // new from another try, so each is only a change to look at: with a fixed
+  // rest of five minutes these change up to 36 times in every hour. The rest
+  // grows instead, so the tries thin out, whether the forests are what makes
+  // the phone slow or not. They never end: see the causes that pass, below.
+  for (const [kind, bound] of KINDS) {
+    it(`changes a steady ${kind} device ever more rarely`, () => {
+      const most = [0, 0, 0];
+      for (const full of FULL_MS) {
+        for (const forest of [0.1, 0.2, 0.31, 0.5, 0.8]) {
+          const { changes } = settle(frameAt(full, forest, bound), {
+            seconds: 3 * 3600,
+          });
+          changes.forEach((count, hour) => {
+            most[hour] = Math.max(most[hour] ?? 0, count);
+          });
+        }
+      }
+      expect(most[0]).toBeGreaterThan(0);
+      expect(most[0]).toBeLessThanOrEqual(12);
+      expect(most[2]).toBeLessThanOrEqual(6);
+    });
+  }
+
+  /** `ms` more or other frames in some spans (s), the device's otherwise. */
+  const during = (
+    spans: readonly (readonly [from: number, seconds: number])[],
+    slow: (rung: number) => number,
+    device: (rung: number, atMs: number) => number,
+  ) => {
+    return (rung: number, atMs: number) =>
+      spans.some(
+        ([from, seconds]) =>
+          atMs >= from * 1000 && atMs < (from + seconds) * 1000,
+      )
+        ? slow(rung)
+        : device(rung, atMs);
+  };
+
+  // WHY: slow frames that have nothing to do with the forests (a new place
+  // loading) look like a thinning that bought nothing. However often that
+  // happened, a phone the first step does help must get back to it, or it
+  // stays at slow frames for as long as the page is open.
+  it("gets back to the rung that helps after slow frames from elsewhere, twice", () => {
+    const device = (rung: number) => [60, 48.75][rung] ?? 40;
+    const walk = settle(
+      during(
+        [
+          [400, 8],
+          [1200, 8],
+        ],
+        (rung) => device(rung) + 60,
+        device,
+      ),
+      { seconds: 4000 },
+    );
+    // Both spans brought the full forests back.
+    expect(walk.path).toEqual([0, 1, 2, 0, 1, 2, 0, 1]);
+    expect(walk).toMatchObject({ rung: 1, mode: "thinned" });
+    expect(walk.lastAtMs).toBeLessThanOrEqual(1_208_000 + 660_000);
+  });
+
+  // WHY: the same with the loads first. Two thinnings that bought nothing
+  // say nothing about the dense forest the phone comes to later.
+  it("thins for a forest that is slow after two loads that were not its doing", () => {
+    for (const full of [80, 100]) {
+      const device = frameAt(full, 0.5, { near: 1 });
+      const walk = settle(
+        // 30 ms a frame after the loads, until the forest comes into view.
+        during(
+          [
+            [0, 8],
+            [400, 8],
+          ],
+          () => 120,
+          (rung, atMs) => (atMs < 600_000 ? 30 : device(rung)),
+        ),
+        { seconds: 2000 },
+      );
+      expect(walk.path.slice(0, 7), `${full} ms`).toEqual([
+        0, 1, 2, 0, 1, 2, 0,
+      ]);
+      expect(walk, `${full} ms`).toMatchObject({
+        rung: expectedRung(device),
+        mode: "thinned",
+      });
+      expect(walk.lastAtMs, `${full} ms`).toBeLessThanOrEqual(1_030_000);
+    }
+  });
+
+  // WHY: the mirror case. A fast phone that loads pushed down must get its
+  // forests back once they are over, however many there were; one rung that
+  // was never returned to would hold back all above it.
+  it("gives a fast device its full forests back after three loads", () => {
+    const walk = settle(
+      during(
+        [
+          [0, 2.5],
+          [400, 2.5],
+          [800, 2.5],
+        ],
+        () => 120,
+        () => 20,
+      ),
+      { seconds: 2000 },
+    );
+    expect(walk.path.slice(0, 5)).toEqual([0, 1, 0, 1, 2]);
+    expect(walk).toMatchObject({ rung: 0, mode: "full" });
+    expect(walk.lastAtMs).toBeLessThanOrEqual(802_500 + 660_000);
+  });
 
   // WHY THIS TEST MATTERS. The docs give the forest share under which a
   // stand-in-bound phone rests at full forests; it follows from the first

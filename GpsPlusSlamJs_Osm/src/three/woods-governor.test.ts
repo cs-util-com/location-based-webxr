@@ -313,68 +313,59 @@ describe("createWoodsGovernor", () => {
   });
 
   // WHY: a phone whose load does not change would otherwise pop between two
-  // settings every five minutes for as long as the page is open. One retry
-  // tells whether it has cooled down; after that the answer is known.
-  it("tries a share that proved too slow once more, then never again", () => {
+  // settings every five minutes for as long as the page is open. Each try
+  // that fails makes the next one rarer, down to one every half an hour, and
+  // none is the last: the phone may have cooled down by then.
+  it("tries a share that proved too slow ever more rarely, and never stops", () => {
     const governor = createWoodsGovernor();
     const entries: number[] = [];
     let before = 1;
-    burst(governor, 0, 3_600_000, (share) => {
-      if (share === 1 && before < 1) entries.push(share);
+    let now = 0;
+    burst(governor, 0, 4 * 3_600_000, (share) => {
+      if (share === 1 && before < 1) entries.push(now);
       before = share;
-      return share === 1 ? 60 : 20;
+      const ms = share === 1 ? 60 : 20;
+      now += ms;
+      return ms;
     });
-    expect(entries).toHaveLength(1);
-    expect(governor.state()).toMatchObject({ share: 0.5, mode: "thinned" });
+    // The step down comes about 2 s after each entry.
+    const rests = entries.map((at, i) =>
+      Math.round((at - (entries[i - 1] ?? 0)) / 60_000),
+    );
+    expect(rests).toEqual([5, 10, 20, 30, 30, 30, 30, 30, 30]);
   });
 
   // WHY: the same for a phone whose slowness is not the woods: thinning
   // them every five minutes to learn the same thing again is only a change
-  // to look at. A much slower scene later is another matter, and is tried.
-  it("thins for nothing twice at most, unless the frames get much slower", () => {
+  // to look at. But a wood that is the cost may come later, so it goes on
+  // asking.
+  it("thins for nothing ever more rarely, and still finds the woods that are the cost", () => {
     const governor = createWoodsGovernor();
-    let thinnings = 0;
+    const thinnings: number[] = [];
     let before = 1;
-    const at = burst(governor, 0, 3_600_000, (share) => {
-      if (share < 1 && before === 1) thinnings += 1;
+    let now = 0;
+    const at = burst(governor, 0, 2 * 3_600_000, (share) => {
+      if (share < 1 && before === 1) thinnings.push(now);
       before = share;
+      now += 60;
       return 60;
     });
-    expect(thinnings).toBe(2);
+    const rests = thinnings
+      .slice(1)
+      .map((time, i) => Math.round((time - (thinnings[i] ?? 0)) / 60_000));
+    expect(rests).toEqual([5, 10, 20, 30, 30]);
     expect(governor.state()).toMatchObject({ share: 1, mode: "resting" });
-    // A dense wood comes into view: 120 ms, and the woods are its cost.
-    burst(governor, at, 20_000, (share) => 30 + 90 * share);
+    // A dense wood comes into view, and the woods are its cost.
+    burst(governor, at, WOODS_GOVERNOR.restMaxS * 1000, (share) =>
+      share === 1 ? 120 : 30 + 90 * share,
+    );
     expect(governor.state()).toMatchObject({ share: 0.25, mode: "thinned" });
   });
 
-  // WHY: a thinning that bought nothing says the woods were not the cost, not
-  // that the full woods are too slow for the phone. Held against them it
-  // would use up their one retry, and a phone that then thins once for a
-  // dense wood would never get its trees back, however fast it runs.
-  it("does not hold a worthless thinning against the rungs it passed", () => {
-    for (const trials of [1, 2]) {
-      const governor = createWoodsGovernor();
-      let at = 0;
-      for (let trial = 0; trial < trials; trial++) {
-        at = burst(governor, trial * 310_000, 8_000, 60);
-        expect(governor.state().mode).toBe("resting");
-      }
-      // The dense wood is in view before the rest ends.
-      at = burst(governor, at, 320_000, (share) => 30 + 90 * share);
-      expect(governor.state().share).toBe(0.25);
-      at = burst(governor, at + 310_000, 60_000, 20);
-      expect(governor.state().share, `${trials} trials`).toBe(1);
-      // Nor does the thinning that paid raise the line for the next one.
-      burst(governor, at, 20_000, (share) => 30 + 90 * share);
-      expect(governor.state().share, `${trials} trials, again`).toBe(0.25);
-    }
-  });
-
-  // WHY: only the thinning that bought nothing is taken back. A rung that
-  // proved too slow in an earlier one, which did pay, keeps that on record,
-  // or each worthless thinning would hand the phone a fresh set of retries
-  // and it would change the forests for as long as it runs.
-  it("keeps what an earlier thinning that paid proved, when a later one is worthless", () => {
+  // WHY: a thinning that bought nothing must not wipe what earlier ones
+  // proved, or each would hand the phone a fresh set of short rests and it
+  // would change the forests every five minutes for as long as it runs.
+  it("keeps counting a rung's failures across a thinning that bought nothing", () => {
     const ladder = createLadderGovernor();
     let atRung1 = 0;
     let before = 0;
@@ -398,12 +389,14 @@ describe("createWoodsGovernor", () => {
     expect(atRung1).toBe(1);
     at = burst(governor, at, 8_000, byRung(100, 60, 95));
     expect(governor.state()).toMatchObject({ rung: 0, mode: "resting" });
-    // The scene is as before: one more thinning is rung 1's second and last.
-    at = burst(governor, at + 310_000, 60_000, byRung(100, 60, 20));
+    // The scene is as before: the next thinning leaves rung 1 for the third
+    // time, so it rests for twenty minutes.
+    at = burst(governor, at + 610_000, 20_000, byRung(100, 60, 20));
     expect(governor.state().rung).toBe(2);
-    burst(governor, at + 310_000, 60_000, byRung(100, 60, 20));
-    expect(governor.state().rung).toBe(2);
+    at = burst(governor, at + 1_100_000, 20_000, byRung(100, 60, 20));
     expect(atRung1).toBe(1);
+    burst(governor, at + 100_000, 20_000, byRung(100, 60, 20));
+    expect(atRung1).toBe(2);
   });
 
   // WHY: while a page loads, its frames are slow for reasons that end with
@@ -427,7 +420,10 @@ describe("createWoodsGovernor", () => {
     const at = burst(governor, 0, 8_000, 60);
     expect(governor.state().mode).toBe("resting");
     governor.startOver();
-    burst(governor, at + 60, 3_000, 60);
+    const thinned = burst(governor, at + 60, 8_000, 60);
+    expect(governor.state().mode).toBe("resting");
+    // And so is how often the full woods were left: the rest is a first one.
+    burst(governor, thinned + WOODS_GOVERNOR.restS * 1000, 1_000, 60);
     expect(governor.state()).toMatchObject({ share: 0.5, mode: "thinned" });
   });
 

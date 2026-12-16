@@ -64,6 +64,49 @@ describe("woods governor properties", () => {
     );
   });
 
+  // WHY: slow frames may come from anything, a new place loading or a busy
+  // phone, in any number and at any rung. Whatever came before, a device that
+  // is fast from now on has its full woods back once the longest rest is
+  // over, and one whose woods are its cost is thinned by then: no verdict is
+  // final.
+  it("locks no device at a wrong rung, whatever slow frames came before", () => {
+    const spells = fc.array(
+      fc.record({
+        ms: fc.double({ min: 10, max: 240, noNaN: true }),
+        seconds: fc.integer({ min: 1, max: 30 }),
+        idleS: fc.integer({ min: 0, max: 900 }),
+      }),
+      { maxLength: 20 },
+    );
+    fc.assert(
+      fc.property(spells, ladders, (input, ladder) => {
+        for (const [full, thinned] of [
+          [20, 20],
+          [60, 40],
+        ] as const) {
+          const governor = createWoodsGovernor(ladder);
+          let at = 0;
+          const run = (seconds: number, ms: (rung: number) => number) => {
+            governor.frame((at += 1), false);
+            for (const end = at + seconds * 1000; at < end;) {
+              governor.frame((at += ms(governor.state().rung)), true);
+            }
+          };
+          for (const { ms, seconds, idleS } of input) {
+            run(seconds, () => ms);
+            at += idleS * 1000;
+          }
+          const device = (rung: number) => (rung === 0 ? full : thinned);
+          // Still mostly fed, so a rest that began in the last spell ends.
+          run(WOODS_GOVERNOR.restMaxS + 120, device);
+          const { rung } = governor.state();
+          expect(rung > 0).toBe(full > 50 && ladder.rungs > 1);
+        }
+      }),
+      { numRuns: 60 },
+    );
+  });
+
   it("never moves with auto off", () => {
     fc.assert(
       fc.property(frames, ladders, (input, ladder) => {
