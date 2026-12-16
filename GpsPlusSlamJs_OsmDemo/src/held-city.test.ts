@@ -13,6 +13,7 @@ import {
   placedCity,
   sameDrawing,
   type HeldCity,
+  wholeCityPart,
   withoutAnswer,
   withoutTrouble,
 } from "./held-city.js";
@@ -92,6 +93,53 @@ describe("applyCityUpdate", () => {
     expect(applyCityUpdate(painted, { cells: [], owed: 0 }).ground?.key).toBe(
       "g",
     );
+  });
+});
+
+describe("wholeCityPart", () => {
+  // WHY: a switch that rebuilds the city says "Applying" until this names a
+  // part. Told of the first rebuilt cell, it would say done and unlock while
+  // the cells around it still show the old choice, for seconds in a big city.
+  it("names none until every cell is built with the choice, then one of them", () => {
+    const toggled = applyCityUpdate(cityOf("a", "b"), {
+      part: part("a", "2", { markings: false }),
+      cells: ["a", "b"],
+      owed: 1,
+    });
+    expect(wholeCityPart(toggled)).toBeUndefined();
+    const done = applyCityUpdate(toggled, {
+      part: part("b", "2", { markings: false }),
+      cells: ["a", "b"],
+      owed: 0,
+    });
+    expect(wholeCityPart(done)?.markings).toBe(false);
+  });
+
+  // WHY: the part of a cell that could not be rebuilt still shows the old
+  // choice. Read from it, the switch would wait for ever.
+  it("never names the old part of a cell whose build failed", () => {
+    const after = applyCityUpdate(
+      applyCityUpdate(cityOf("a", "b"), {
+        part: part("b", "2"),
+        cells: ["a", "b"],
+        owed: 1,
+      }),
+      {
+        cells: ["b"],
+        owed: 0,
+        failed: {
+          cell: "a",
+          message: "no",
+          failedBuild: {
+            colourScheme: "today",
+            inventedRoofs: true,
+            markings: true,
+          },
+        },
+      },
+    );
+    expect(wholeCityPart(after)?.buildKey).toBe("2");
+    expect(wholeCityPart(EMPTY_CITY)).toBeUndefined();
   });
 });
 

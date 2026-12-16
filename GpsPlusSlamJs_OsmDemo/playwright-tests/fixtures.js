@@ -901,6 +901,53 @@ export async function recordWorkerTraffic(page) {
 }
 
 /**
+ * Holds the page's calls to the demo worker back on demand, so a test can look
+ * at the page while it waits for a build, however short that build is. Call it
+ * BEFORE `goto`, like `recordWorkerTraffic`.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{
+ *   hold: (kind: string) => Promise<void>,
+ *   held: () => Promise<number>,
+ *   release: () => Promise<void>,
+ * }>} `hold` keeps every later call of that kind back, `held` counts the calls
+ *   kept back so far, and `release` sends them and holds nothing any more.
+ */
+export async function holdWorkerCalls(page) {
+  await page.addInitScript(() => {
+    /** @type {{ kind?: string, calls: Array<() => void> }} */
+    const state = { calls: [] };
+    /** @type {any} */ (window).__heldWorkerCalls = state;
+    const Real = window.Worker;
+    // @ts-expect-error - deliberately replacing the constructor.
+    window.Worker = class extends Real {
+      postMessage(message, transfer) {
+        const post = () => super.postMessage(message, transfer);
+        if (state.kind !== undefined && message?.kind === state.kind) {
+          state.calls.push(post);
+        } else post();
+      }
+    };
+  });
+  return {
+    hold: (kind) =>
+      page.evaluate((k) => {
+        /** @type {any} */ (window).__heldWorkerCalls.kind = k;
+      }, kind),
+    held: () =>
+      page.evaluate(
+        () => /** @type {any} */ (window).__heldWorkerCalls.calls.length,
+      ),
+    release: () =>
+      page.evaluate(() => {
+        const state = /** @type {any} */ (window).__heldWorkerCalls;
+        state.kind = undefined;
+        for (const post of state.calls.splice(0)) post();
+      }),
+  };
+}
+
+/**
  * Counts the pixels of the 3D pane that sit on a HARD EDGE, and says where they
  * are — the palette-independent way of asking "is there geometry on screen?".
  *

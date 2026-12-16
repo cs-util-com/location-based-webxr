@@ -287,7 +287,10 @@ None. Entry point only, loaded by `index.html`.
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on
   every change of the store's choice, the refresh cycle reads it at post
   time; the switch is ended by `meshDrawn(mesh.markings)` and reverted by
-  `failed(failedBuild.markings)`. Not read by the agent cycle: paint is no
+  `failed(failedBuild.markings)`. Like the other two build switches it ends
+  only once no cell is owed (`wholeCityPart`), because the cells around the
+  user are rebuilt after the user's own. A call for a cell that gets no answer
+  ends the wait too, its choice kept. Not read by the agent cycle: paint is no
   obstacle.
 - **The invented roofs:**
   - **`?roofs=off`** boots with them off. A read-only boot override: nothing
@@ -296,7 +299,7 @@ None. Entry point only, loaded by `index.html`.
     toggle dispatches `inventedRoofsChanged`; the switch's own store
     subscription shows it and refreshes, which rebuilds because the flag is a build choice in the
     worker's key. The refresh cycle and the agent cycle read it at post time,
-    AR included; `onCity` ends the switch on the echo, `onBuildFailed` reverts
+    AR included; the echo of the whole city ends the switch, `onBuildFailed` reverts
     its own failed build.
   - **The status line** counts the invented roofs beside the guessed heights,
     and names the buildings simplified or left out when there are some
@@ -314,8 +317,8 @@ None. Entry point only, loaded by `index.html`.
     choice dispatches `colourSchemeChanged`; a plain store subscription
     shows it, writes the link and runs an ordinary `refresh()`, which
     rebuilds because the scheme is a build choice in the worker's key.
-    `onCity` calls `schemeSwitch.meshDrawn` with the scheme the drawn part
-    echoes, which ends "Applying...".
+    `schemeSwitch.meshDrawn` is called with the scheme the parts echo once
+    the whole city is built in it, which ends "Applying...".
   - **Failures:** `onBuildFailed` passes a failed city build's scheme to
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
     select), and the loading-error subscriber calls `schemeSwitch.failed()`

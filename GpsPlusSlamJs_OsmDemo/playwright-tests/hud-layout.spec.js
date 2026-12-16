@@ -24,6 +24,7 @@ import {
   enableCellLayer,
   expectCanvasFillsContainer,
   focusPageForHotkeys,
+  holdWorkerCalls,
   stubNetwork,
   waitForRefresh,
 } from "./fixtures.js";
@@ -743,6 +744,7 @@ test.describe("the command bar at 1280 x 720", () => {
     // status line lives: held open here, so the busy state cannot be missed.
     const counts = await stubNetwork(page);
     counts.holdOverpass();
+    const worker = await holdWorkerCalls(page);
     await page.goto(AT_FIXTURE);
     await expect(page.locator("#info-open")).toHaveAttribute(
       "data-busy",
@@ -766,7 +768,9 @@ test.describe("the command bar at 1280 x 720", () => {
       await expect(page.locator(panel)).toBeHidden();
 
     // A build choice is a rebuild with an "Applying" status line; with the
-    // drawer closed again, the bar's settings button carries the state.
+    // drawer closed again, the bar's settings button carries the state. The
+    // rebuild is held: it can be over before the drawer is closed.
+    await worker.hold("update");
     await page.locator("#settings-open").click();
     await page.locator("#layer-group-look > summary").click();
     await page.locator("#markings").uncheck();
@@ -776,6 +780,7 @@ test.describe("the command bar at 1280 x 720", () => {
       "data-busy",
       "true",
     );
+    await worker.release();
     await expect(page.locator("#settings-open")).toHaveAttribute(
       "data-busy",
       "false",

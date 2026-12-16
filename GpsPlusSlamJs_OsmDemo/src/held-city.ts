@@ -156,6 +156,16 @@ export function cityTroubleNote({ trouble }: HeldCity): string {
     .join(" · ");
 }
 
+/**
+ * A part that speaks for the whole city: one of the counted cells, all built
+ * with the same choices. None while a cell is owed, because such a cell still
+ * shows an older build, and none where no cell is built.
+ */
+export function wholeCityPart(held: HeldCity): CityPart | undefined {
+  if (held.owed > 0) return undefined;
+  return held.parts.find((part) => held.cells.includes(part.cell));
+}
+
 /** Whether both draw the same parts, count the same cells and paint alike. */
 export function sameDrawing(a: HeldCity, b: HeldCity): boolean {
   const equal = <T>(one: readonly T[], other: readonly T[]): boolean =>

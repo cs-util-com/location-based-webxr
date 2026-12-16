@@ -20,6 +20,9 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
   whether the part's cell is still one of the city's.
 - `inFrame(held, frameOrigin)` - the city with its ground paint moved into that
   frame; the same object when nothing moved.
+- `wholeCityPart(held)` - one of the counted parts once nothing is owed: all of
+  them carry the same choices then, so the switches that rebuild the city end on
+  it. `undefined` while a cell is owed, or with no cell built.
 - `sameDrawing(a, b)` - whether a reply changed nothing that is drawn.
 - `fallbackBuildingsOf(held)` - the sum over the cells still held.
 - `withoutTrouble(held)` - the trouble forgotten, at the start of a refresh's
@@ -60,4 +63,4 @@ view.render(placedCity(city, { frameOrigin, referenceHeightM }), tint);
 
 `held-city.test.ts`: replacing, leaving and failed cells, the keys, the shifts
 with and without terrain data, the paint in a moved frame, the notes about what
-failed and when each goes, `sameDrawing`, and the counted cells.
+failed and when each goes, `sameDrawing`, when a part speaks for the whole city, and the counted cells.

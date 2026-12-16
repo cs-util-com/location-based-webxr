@@ -1656,7 +1656,10 @@ test.describe("the read-only boot overrides (roofs, markings, furniture, ao, sch
   }) => {
     await stubNetwork(page);
     await page.goto(
-      `${AT_FIXTURE}&roofs=off&markings=off&furniture=off&ao=off&scheme=neon`,
+      // `ring=off`: a build switch ends once every drawn cell shows its choice,
+      // and seven software-drawn cells take longer than a step may wait. That
+      // it waits for all of them is the neighbour ring's own test.
+      `${AT_FIXTURE}&ring=off&roofs=off&markings=off&furniture=off&ao=off&scheme=neon`,
     );
     await waitForRefresh(page);
 
@@ -1739,11 +1742,12 @@ test.describe("the city-look section", () => {
     page,
   }) => {
     await stubNetwork(page);
-    await page.goto(`/?lat=${50.9231}&lng=${6.9445}`);
+    // `ring=off`: one cell to rebuild per switch, as in the test above.
+    await page.goto(`/?lat=${50.9231}&lng=${6.9445}&ring=off`);
     await waitForRefresh(page);
     // NO FRAME READOUT WITHOUT `perf=1`: the default picture and every pixel
     // assertion stay as they were (the readout's own describe boots with the
-    // knob). Asserted on this boot because it is one without any knob.
+    // knob). Asserted on this boot because it is one without that knob.
     await expect(page.getByTestId("perf-readout")).toHaveCount(0);
     await expect(page.getByTestId("perf-log-export")).toHaveCount(0);
     const section = page.locator("#layer-group-look");
@@ -3177,7 +3181,8 @@ test.describe("the ambient occlusion", () => {
   test("at the June noon a scheme switch repaints the city, says Applying until the echo, and writes the link", async ({
     page,
   }) => {
-    await bootJuneNoon(page);
+    // `ring=off`: one cell to repaint, so no later cell changes the pixels.
+    await bootJuneNoon(page, "&ring=off");
     await installFrameProbe(page);
     const select = page.locator("#colour-scheme");
     const status = page.locator("#colour-scheme-status");

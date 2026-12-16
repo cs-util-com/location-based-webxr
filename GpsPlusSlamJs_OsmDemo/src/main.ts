@@ -260,6 +260,7 @@ import { failedBuildError, reportFailedBuild } from "./failure-log.js";
 import type { SunAngles } from "./sun-position.js";
 import type {
   CityUpdate,
+  MeshBuildChoices,
   UpdateResult,
   WorkerNotice,
 } from "./worker/protocol.js";
@@ -272,6 +273,7 @@ import {
   inFrame,
   placedCity,
   sameDrawing,
+  wholeCityPart,
   withoutAnswer,
   withoutTrouble,
   type HeldCity,
@@ -1558,6 +1560,31 @@ async function main(): Promise<void> {
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
+  /**
+   * Ends the wait of the switches that rebuild the city, its choice kept;
+   * with the choices of a failed build, the one that asked for it turns back.
+   */
+  const endBuildSwitches = (failed?: MeshBuildChoices): void => {
+    schemeSwitch.failed(failed?.colourScheme);
+    roofsSwitch.failed(failed?.inventedRoofs);
+    markingsSwitch.failed(failed?.markings);
+  };
+  /**
+   * A switch is done when the WHOLE city shows its choice, not at the first
+   * cell: the cells around the user are rebuilt after it, for seconds in a
+   * big city. With no cell to build there is nothing to wait for.
+   */
+  const settleBuildSwitches = (): void => {
+    if (city.owed > 0) return;
+    const part = wholeCityPart(city);
+    if (part === undefined) {
+      endBuildSwitches();
+      return;
+    }
+    schemeSwitch.meshDrawn(part.colourScheme);
+    roofsSwitch.meshDrawn(part.inventedRoofs);
+    markingsSwitch.meshDrawn(part.markings);
+  };
   /** Takes a reply's city in, and tells everything that follows the city. */
   const takeCity = (update: CityUpdate): void => {
     city = applyCityUpdate(city, update);
@@ -1566,6 +1593,7 @@ async function main(): Promise<void> {
     if (update.part !== undefined || update.failed !== undefined) {
       forestLayer.dataChanged();
     }
+    settleBuildSwitches();
     const part = update.part;
     if (part === undefined) return;
     // THE PAGE'S COLOURS FOLLOW THE BUILT SCHEME, not the choice, so the
@@ -1574,9 +1602,6 @@ async function main(): Promise<void> {
     // The light follows the drawn scheme too: the blend's light comes
     // and goes with a blend build (and AR's default build), at once.
     sunFollow.followMeshScheme(part.colourScheme);
-    schemeSwitch.meshDrawn(part.colourScheme);
-    roofsSwitch.meshDrawn(part.inventedRoofs);
-    markingsSwitch.meshDrawn(part.markings);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
     // asked for this city's tiles. With the ring the city is whole only
     // once the ring has settled (told in `showRing`), so the
@@ -1611,11 +1636,7 @@ async function main(): Promise<void> {
     geoidUndulationM: () => arUndulationM,
     // A FAILED CITY BUILD names its choices; reported before the error
     // reaches the store, so the switch reverts only its own failed build.
-    onBuildFailed: (failed) => {
-      schemeSwitch.failed(failed.colourScheme);
-      roofsSwitch.failed(failed.inventedRoofs);
-      markingsSwitch.failed(failed.markings);
-    },
+    onBuildFailed: endBuildSwitches,
     // WHAT DRIVES BOTH LOADING INDICATORS. Not the store's `loading.phase`:
     // this cycle dispatches `fetchStarted` once, above the ring loop, and every
     // ring's `snapshotReady` sets the phase back to idle — so the phase is idle
@@ -1689,6 +1710,8 @@ async function main(): Promise<void> {
     onFailed: (error) => {
       reportFailedBuild(error);
       city = withoutAnswer(city);
+      // The loop rests now, so a switch would wait for cells nobody asks for.
+      endBuildSwitches();
       writeStatus();
     },
   });
@@ -3715,9 +3738,7 @@ async function main(): Promise<void> {
         toast.show(loading.message);
         // Any failure ends a switch in progress; its echo will not come. A
         // switch whose own build failed was reverted by `onBuildFailed`.
-        schemeSwitch.failed();
-        roofsSwitch.failed();
-        markingsSwitch.failed();
+        endBuildSwitches();
       }
     },
   );

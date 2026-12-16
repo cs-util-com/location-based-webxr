@@ -41,7 +41,7 @@ export interface ColourSchemeSwitchOptions {
 export interface ColourSchemeSwitch {
   /** The store's choice changed (a pick, a revert): the select follows it. */
   show(name: LookChoice): void;
-  /** A full mesh was drawn, built in `scheme` (absent means the default). */
+  /** The whole city is drawn, built in `scheme` (absent means the default). */
   meshDrawn(scheme: string | undefined): void;
   /**
    * A refresh failed. `failedScheme` is the scheme of the city build that

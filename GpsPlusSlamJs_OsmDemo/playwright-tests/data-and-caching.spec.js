@@ -15,11 +15,13 @@ import {
   AT_FIXTURE,
   recordStatus,
   recordToasts,
+  holdWorkerCalls,
   recordWorkerTraffic,
   stubNetwork,
   waitForRefresh,
   enableCellLayer,
   REPAINT,
+  setting,
 } from "./fixtures.js";
 
 test.describe("the static tile host switch", () => {
@@ -555,6 +557,42 @@ test.describe("the neighbour ring", () => {
     const built = since.flatMap(({ part }) => part ?? []);
     expect(built).toHaveLength(held);
     expect(new Set(built).size).toBe(held);
+  });
+
+  test("a build switch stays applying until the neighbours show the choice too", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The cells are rebuilt one after the other, the
+    // user's own first. A switch that ended on that first one would say done
+    // and unlock while the streets around still show the old choice. The
+    // question for the next cell is held, so the page stands exactly there.
+    await stubNetwork(page, { distinctIdsPerQuery: true });
+    const worker = await holdWorkerCalls(page);
+    const traffic = await recordWorkerTraffic(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    await expect(page.locator("#scene")).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+
+    const before = (await traffic()).length;
+    await worker.hold("cityPart");
+    const box = page.locator("#markings");
+    const status = page.locator("#markings-status");
+    await setting(page, "#markings", (c) => c.uncheck());
+    await expect.poll(() => worker.held(), { timeout: 60000 }).toBe(1);
+    // The own cell is drawn with the choice, and others are still owed.
+    const own = (await traffic()).slice(before).filter(({ part }) => part);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.owed).toBeGreaterThan(0);
+    await expect(status).not.toHaveText("");
+    await expect(box).toBeDisabled();
+
+    await worker.release();
+    await expect(status).toHaveText("", { timeout: 60000 });
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
+    expect((await traffic()).findLast(({ part }) => part)?.owed).toBe(0);
   });
 
   test("refused neighbours cost no build, release a waiting orbit, and are asked for again without a move", async ({
