@@ -180,9 +180,10 @@ describe("a time-of-day build across the worker boundary", () => {
       ],
     };
     const reply = {
-      mesh: {
-        kind: "full",
-        mesh: { buildings: [chunk], plates: [], roads: [chunk] },
+      city: {
+        part: { buildings: [chunk], plates: [], roads: [chunk] },
+        cells: ["city"],
+        owed: 0,
       },
     } as unknown as UpdateResult;
     return { chunk, reply };
@@ -201,16 +202,40 @@ describe("a time-of-day build across the worker boundary", () => {
     expect(transfer).not.toContain(chunk.mesh.colors.buffer);
     const unique = [...new Set(transfer)];
     const arrived = structuredClone(reply, { transfer: unique }) as unknown as {
-      mesh: { mesh: { buildings: { lookColours: Uint8Array[] }[] } };
+      city: { part: { buildings: { lookColours: Uint8Array[] }[] } };
     };
     expect(
-      arrived.mesh.mesh.buildings[0]?.lookColours.map((c) => Array.from(c)),
+      arrived.city.part.buildings[0]?.lookColours.map((c) => Array.from(c)),
     ).toEqual([
       [1, 2, 3, 4, 5, 6, 7, 8, 9],
       [9, 8, 7, 6, 5, 4, 3, 2, 1],
     ]);
     // Moved, not copied: the worker's side is detached.
     expect(chunk.lookColours[0]?.byteLength).toBe(0);
+  });
+});
+
+describe("a single city part across the worker boundary", () => {
+  // WHY: the part is the same megabytes whichever call brought it. A kind the
+  // list does not know is copied, which nothing but the clock would show.
+  it("moves the same buffers as a full pass, and nothing when busy", () => {
+    const buffer = () => new Float32Array(3);
+    const chunk = {
+      mesh: {
+        positions: buffer(),
+        normals: buffer(),
+        indices: new Uint32Array(3),
+      },
+    };
+    const city = { part: { buildings: [chunk], plates: [], roads: [] } };
+    const moved = transferablesOf("cityPart", { kind: "built", city });
+    expect(moved).toHaveLength(3);
+    expect(moved).toEqual(transferablesOf("update", { city }));
+    expect(transferablesOf("cityPart", { kind: "busy" })).toEqual([]);
+    // The squares over the cells' edges come with a part or without one.
+    const squares = { buildings: [], plates: [], roads: [chunk] };
+    const alone = { kind: "built", city: { squares } };
+    expect(transferablesOf("cityPart", alone)).toEqual(moved);
   });
 });
 

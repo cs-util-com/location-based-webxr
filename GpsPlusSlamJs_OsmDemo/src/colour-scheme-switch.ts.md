@@ -11,7 +11,7 @@ failed, and disables it in AR.
 `attachColourSchemeSwitch({select, status, initial, choose}) -> ColourSchemeSwitch`
 
 - `show(name)` - the store's choice changed; the select follows.
-- `meshDrawn(scheme)` - a full mesh built in `scheme` (absent = AR's) is
+- `meshDrawn(scheme)` - the whole city, built in `scheme` (absent = AR's) is
   drawn; ends the switch when it is the scheme being applied.
 - `failed(failedScheme?)` - a refresh failed. ANY failure ends a switch in
   progress and enables the select (the echo will not come); the choice stays,
@@ -46,7 +46,7 @@ failed, and disables it in AR.
 
 ```ts
 const control = attachColourSchemeSwitch({ select, status, initial, choose });
-control.meshDrawn(mesh.colourScheme); // in onMesh, full meshes
+control.meshDrawn(mesh.colourScheme); // once no cell is owed
 control.failed(loading.message); // on the error phase
 ```
 

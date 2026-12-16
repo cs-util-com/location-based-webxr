@@ -14,8 +14,17 @@ union, and two runtime guards. No behaviour.
   points at.
 - `init` may carry `forestDensityPerHa`: the forests' wood density for this
   page (the `forestdensity` knob); absent keeps the library's default.
-- `TransferableMesh` — built geometry plus the status-line counters. Since
-  objects M5 it carries `furniture` (`City.furniture`, mapped lamps and bollards, plain placements).
+- `TransferableMesh` - built geometry plus the status-line counters.
+- `CityPart` - one map cell's share of it: the geometry without region slabs,
+  the `cell`, the `buildKey`, the choices it was built with, and its
+  `CityPlacement` (`frameOrigin`, `referenceHeightM`), so the page can move an
+  old part into the present frame.
+- `DrawnCityKeys` - the builds the page draws, sent with every request.
+- `CityUpdate` - what a reply changes: at most one `part` or one `failed`
+  build, the `cells` of the city in order, how many are still `owed`, and the
+  `ground` paint and the border `squares` when their key changed.
+- `RegionSlabs` - a pass's slabs with their placement; every pass sends them
+  and the below-surface outlines, which belong to no part.
 - `UpdateResult`, `TerrainResult` - the two compound replies.
   - `TerrainResult.demSourceId` — the worker provider's own `sourceId`
     (`mapterhorn+terrarium`), reported **on the result rather than shared as a
@@ -33,11 +42,8 @@ target }`.
 - `WorkerReply` - `{ id, ok: true, value } | { id, ok: false, message, failedBuild?, stack? }`;
   `failedBuild` (`MeshBuildChoices`) is set only for a failed city build,
   `stack` whenever the worker's error had one.
-- `MeshUpdate` - `full` (a `TransferableMesh`), `regions` (the slabs and
-  the underground outlines only), or `failed` (`message`, `stack?`,
-  `failedBuild`): the city build failed and the pass still carries its
-  snapshot, so the page keeps the map and reports the failure as non-fatal
-  rather than losing both.
+- `CityBuildFailure` - `cell`, `message`, `stack?`, `failedBuild`. Part of the
+  reply, so the pass still carries its snapshot and the page keeps the map.
 - `TransferableMesh.fallbackBuildings` - the buildings not drawn as built
   (`City.fallbackBuildings`), for the status line.
 - `MeshBuildChoices` - what the user chose to build (`colourScheme`,
@@ -125,44 +131,68 @@ to the plain object it clones into, passing for exactly the value that fails).
 list is a `Record` over the union too, so it cannot fall behind) and rejects
 unknown kinds, a missing id and a malformed abort.
 
-## `groundTint`
+## The ground paint
 
-`TransferableMesh.groundTint?: GroundTint` - the land-use tint over the build
-window. Cloneable (a typed array, numbers, the palette as an array of plain
+`CityUpdate.ground?: { key, frameOrigin, tint? }` - the land-use tint over all
+held cells, sent only when its key is not the one the page draws; without a
+`tint` where no ground is drawn. `CityUpdate.paintFailed?` says why it could not
+be painted. Cloneable (a typed array, numbers, the palette as an array of plain
 objects); COPIED rather than
 transferred (about 2 MB at most), see `demo-worker.ts`.
+
+## The border squares
+
+`CityUpdate.squares?: CityPart` - the pedestrian squares that reach over the edge
+of a cell's box, all in one part whose `cell` names no cell, because they are
+built from every held cell ([`city-builder.ts`](city-builder.ts.md)). Sent only
+when its `buildKey` is not the `DrawnCityKeys.squares` of the request; one
+without roads replaces squares that are gone. `CityUpdate.squaresFailed?` says
+why they could not be built.
+
+## `cityPart`
+
+Asks for one more cell of the city, between two updates.
+
+- Request: the fields of `update`'s that a city build depends on (`position`,
+  `frameOrigin`, the choices, `drawn`, `reportMemory`). A separate kind, because
+  an `update` fetches, scores and redraws the map.
+- Reply: `CityPartReply`, either `{ kind: "busy" }` while an `update` runs, or
+  `{ kind: "built", city, buildMs, ring?, memory? }`. `city` is the `CityUpdate`
+  an `update` carries: at most one `part` or one `failed` cell, the `cells` the
+  city consists of, and how many are still `owed`.
+- `city.failed` of a `cityPart` is a cell nobody asked for just now, so the page
+  logs it and names it in the status line; that of an `update` is an error
+  message.
 
 ## `colourScheme`
 
 - Request: `update.request.colourScheme?` - the scheme's NAME; omitted is the
   default. The worker refuses a name outside the table as that scheme's build
   failure.
-- Reply: `TransferableMesh.colourScheme?` - the scheme the mesh was built in;
+- Reply: `CityPart.colourScheme?` - the scheme the part was built in;
   the page's ground, plates and trim follow it, and the dropdown's switch ends
   on it.
 
-## `buildKey` / `drawnBuildKey`
+## `buildKey` / `drawn`
 
-- Reply: `TransferableMesh.buildKey` - the full build's identity
-  (`meshBuildKey` in `mesh-planner.ts`).
-- Request: `update.request.drawnBuildKey?` - the key of the full mesh the page
-  draws, absent when it draws none. The worker builds in full whenever this
-  pass's key differs, so a dropped reply never leaves the page on an older
-  build while the worker believes it current.
+- Reply: `CityPart.buildKey` - the build's identity
+  ([`city-builder.ts`](city-builder.ts.md)).
+- Request: `update.request.drawn?` - the keys of what the page draws, absent
+  when it draws nothing. The worker builds what differs, so a dropped reply
+  never leaves the page on an older build while the worker believes it current.
 
 ## `groundTint`
 
-- Request: `update.request.groundTint?` - whether the full build includes the
-  land-use ground tint; omitted means `true`. The page sends `false` while AR
-  runs (AR draws no ground plane). It is a build choice, so it is in the build
-  key and a change rebuilds.
+- Request: `update.request.groundTint?` - whether the land-use ground tint is
+  painted; omitted means `true`. The page sends `false` while AR runs (AR draws
+  no ground plane). It is in the paint's key only, so a change rebuilds no cell.
 
 ## `markings`
 
-- Request: `update.request.markings?` - whether the full build paints zebra
+- Request: `update.request.markings?` - whether the build paints zebra
   crossings and draws the mapped pedestrian areas; omitted means `true`; part
   of the build key.
-- Reply: `TransferableMesh.markings?` echoes it (absent means `true`).
+- Reply: `CityPart.markings?` echoes it (absent means `true`).
 - `MeshBuildChoices.markings` names it in every failed build.
 
 ## `inventedRoofs`
@@ -170,7 +200,7 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
 - Request: `update.request.inventedRoofs?` and `planRoute.request.inventedRoofs?`
   - whether buildings without a mapped roof shape get a planned roof; omitted
     means `true`.
-- Reply: `TransferableMesh.inventedRoofs?` echoes the choice the mesh was built
+- Reply: `CityPart.inventedRoofs?` echoes the choice the part was built
   with (absent means `true`), so the page's switch ends on the durable build.
 - `MeshBuildChoices.inventedRoofs` names it in every failed build, the unknown-scheme refusal included (resolved there as the build would: absent is on).
 - `TransferableMesh.inventedRoofCount` - how many volumes carry an invented
@@ -182,13 +212,14 @@ transferred (about 2 MB at most), see `demo-worker.ts`.
   (`worker/ring-cells.ts`), and without it no reply carries a `ring`. The
   page sends `true` unless the link says `ring=off` (`ringAtBoot`).
 - `update` takes `reportMemory?: boolean` (the page sends it with `perf=1`).
-- `UpdateResult.ring?: RingStatus` is the ring read in the same turn as the
-  build, so it says what this mesh drew.
+- `UpdateResult.ring?: RingStatus` (and a `cityPart` reply's) is the ring read
+  in the same turn as the plan, so with `city.owed` it says whether all its held
+  cells are drawn.
 - `UpdateResult.memory?: WorkerMemory` is `{ heap?, indexFeatures,
 ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker has it
   (`forest-perf.ts` `readHeapMemory`), absent elsewhere, and the features
   the index and the ring hold, which every browser can count. `meshBuild` is
-  `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last full build
+  `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last city build
   ([`build-memory.ts`](build-memory.ts.md)).
 - Tested in `protocol.test.ts` ("accepts a ring notice with the ring's
   state, and never on a reply").

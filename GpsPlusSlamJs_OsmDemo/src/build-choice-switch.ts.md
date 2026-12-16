@@ -22,7 +22,7 @@ without its rebuild (the zebras switch once was, and waited forever).
     boolean.
   - `applying(on)` - the status text while `on` is applied.
 - `BuildChoiceSwitch`
-  - `meshDrawn(on | undefined)` - a full mesh was drawn with that choice
+  - `meshDrawn(on | undefined)` - the whole city is drawn with that choice
     (absent means on); ends a pending switch that asked for it.
   - `failed(failedOn?)` - any failure ends a pending switch; only a failed city
     build WITH the pending choice reverts the box and calls `choose(drawn)`.

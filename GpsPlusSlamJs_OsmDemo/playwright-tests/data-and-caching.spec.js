@@ -15,11 +15,13 @@ import {
   AT_FIXTURE,
   recordStatus,
   recordToasts,
+  holdWorkerCalls,
   recordWorkerTraffic,
   stubNetwork,
   waitForRefresh,
   enableCellLayer,
   REPAINT,
+  setting,
 } from "./fixtures.js";
 
 test.describe("the static tile host switch", () => {
@@ -409,11 +411,10 @@ test.describe("the neighbour ring", () => {
     // pending and are not counted.
     // Each tile's answer has its own ids here, so every held ring cell adds
     // the park's 21 buildings again to the drawn city: the status line's
-    // volume count must be the centre's 21 plus 21 per held cell. Without
-    // that the test passes with the ring tracked but never drawn, since
-    // `data-ring` comes from the ring's state, not from the mesh. (The count
-    // is not compared with an earlier one: the ring is often drawn by the
-    // first refresh the test sees.)
+    // volume count must be the centre's 21 plus 21 per held cell. It is
+    // read once, with no waiting: `ready` has to mean that every held cell is
+    // drawn, and the cells are built one after the other, so a pane that only
+    // followed the ring's state would be ready with some of them missing.
     const counts = await stubNetwork(page, { distinctIdsPerQuery: true });
     const traffic = await recordWorkerTraffic(page);
     await page.goto(`${AT_FIXTURE}&forests=on`);
@@ -428,11 +429,9 @@ test.describe("the neighbour ring", () => {
     const held = Number(
       /^(\d)/.exec((await scene.getAttribute("data-ring-cells")) ?? "")?.[1],
     );
-    // The settled ring's follow-up refresh draws its cells; the count is
-    // read once that mesh is in.
-    await expect
-      .poll(() => volumesIn(page.locator("#status")), { timeout: 60000 })
-      .toBe(PARK_VOLUMES * (1 + held));
+    expect(await volumesIn(page.locator("#status"))).toBe(
+      PARK_VOLUMES * (1 + held),
+    );
     await expect(scene).toHaveAttribute("data-forests", "ready", {
       timeout: 60000,
     });
@@ -527,14 +526,14 @@ test.describe("the neighbour ring", () => {
     );
   });
 
-  test("an arriving neighbour is drawn by one pass at the radius on screen", async ({
+  test("an arriving neighbour costs its own build and no refresh", async ({
     page,
   }) => {
     // WHY THIS TEST MATTERS. A neighbour cell adds geometry and changes no
-    // score, so one pass draws it. The whole widening sequence would shrink
-    // the cells and regions to the first radius and back for every cell, and
-    // hold the page five times instead of once. The neighbours are held until
-    // the boot's own sequence is through, so every later pass is the ring's.
+    // score. A refresh for it would shrink the cells and regions to the first
+    // radius and back, and building the drawn cells again with it made every
+    // arrival dearer than the last. The neighbours are held until the boot's
+    // own sequence is through, so everything later is the ring's.
     const counts = await stubNetwork(page, {
       holdOtherTiles: true,
       distinctIdsPerQuery: true,
@@ -544,7 +543,6 @@ test.describe("the neighbour ring", () => {
     await waitForRefresh(page);
     await expect.poll(() => counts.overpassQuery, REPAINT).toBe(3);
     const booted = await traffic();
-    const lastRadius = booted.findLast(passAsked)?.radius;
     expect(booted.filter(isRingNotice)).toEqual([]);
 
     counts.releaseOverpass();
@@ -554,13 +552,50 @@ test.describe("the neighbour ring", () => {
     });
     await expect(scene).toHaveAttribute("data-ring-cells", /^([1-6])\/\1$/);
     const since = (await traffic()).slice(booted.length);
-    const radii = since.filter(passAsked).map(({ radius }) => radius);
-    expect(radii.length).toBeGreaterThan(0);
-    expect(radii.length).toBeLessThanOrEqual(since.filter(isRingNotice).length);
-    expect(radii.filter((radius) => radius !== lastRadius)).toEqual([]);
+    expect(since.filter(passAsked)).toEqual([]);
+    const held = Number((await scene.getAttribute("data-ring-cells"))?.[0]);
+    const built = since.flatMap(({ part }) => part ?? []);
+    expect(built).toHaveLength(held);
+    expect(new Set(built).size).toBe(held);
   });
 
-  test("refused neighbours cost no pass, release a waiting orbit, and are asked for again without a move", async ({
+  test("a build switch stays applying until the neighbours show the choice too", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The cells are rebuilt one after the other, the
+    // user's own first. A switch that ended on that first one would say done
+    // and unlock while the streets around still show the old choice. The
+    // question for the next cell is held, so the page stands exactly there.
+    await stubNetwork(page, { distinctIdsPerQuery: true });
+    const worker = await holdWorkerCalls(page);
+    const traffic = await recordWorkerTraffic(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    await expect(page.locator("#scene")).toHaveAttribute("data-ring", "ready", {
+      timeout: 60000,
+    });
+
+    const before = (await traffic()).length;
+    await worker.hold("cityPart");
+    const box = page.locator("#markings");
+    const status = page.locator("#markings-status");
+    await setting(page, "#markings", (c) => c.uncheck());
+    await expect.poll(() => worker.held(), { timeout: 60000 }).toBe(1);
+    // The own cell is drawn with the choice, and others are still owed.
+    const own = (await traffic()).slice(before).filter(({ part }) => part);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.owed).toBeGreaterThan(0);
+    await expect(status).not.toHaveText("");
+    await expect(box).toBeDisabled();
+
+    await worker.release();
+    await expect(status).toHaveText("", { timeout: 60000 });
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
+    expect((await traffic()).findLast(({ part }) => part)?.owed).toBe(0);
+  });
+
+  test("refused neighbours cost no build, release a waiting orbit, and are asked for again without a move", async ({
     page,
   }) => {
     // WHY THIS TEST MATTERS. A refused cell changes nothing drawn, so the
@@ -594,6 +629,7 @@ test.describe("the neighbour ring", () => {
     const since = (await traffic()).slice(booted);
     expect(since.filter(isRingNotice).length).toBeGreaterThan(0);
     expect(since.filter(passAsked)).toEqual([]);
+    expect(since.filter(cellAsked)).toEqual([]);
 
     const asked = counts.overpassQuery;
     await expect
@@ -608,18 +644,23 @@ function passAsked({ dir, kind }) {
 }
 
 /** @param {import("./fixtures.js").WorkerMessage} message */
+function cellAsked({ dir, kind }) {
+  return dir === "out" && kind === "cityPart";
+}
+
+/** @param {import("./fixtures.js").WorkerMessage} message */
 function isRingNotice({ notice }) {
   return notice === "ringChanged";
 }
 
 /**
- * The painted ground's size in the last full mesh the worker sent.
+ * The size of the last ground paint the worker sent.
  *
  * @param {import("./fixtures.js").WorkerMessage[]} messages
  */
 function lastTint(messages) {
   const tint = messages.findLast((message) => message.tint !== undefined)?.tint;
-  if (tint === undefined) throw new Error("no full mesh with a ground tint");
+  if (tint === undefined) throw new Error("the worker sent no ground paint");
   return tint;
 }
 

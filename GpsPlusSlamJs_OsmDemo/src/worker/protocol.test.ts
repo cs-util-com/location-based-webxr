@@ -15,6 +15,7 @@ import {
 const EVERY_KIND = {
   init: true,
   update: true,
+  cityPart: true,
   cellMesh: true,
   explain: true,
   geoEvent: true,

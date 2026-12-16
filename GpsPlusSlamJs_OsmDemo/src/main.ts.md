@@ -212,7 +212,7 @@ None. Entry point only, loaded by `index.html`.
   than drawing it for the 20–30 s the next Overpass fetch takes. A map click, a
   GPS fix and a simulated walk keep dispatching `positionChanged`, which keeps
   both — blanking a scene that is about to be mostly identical is the cost the
-  mesh planner exists to avoid. The `placeChangeDeclared` flag stays demo-local
+  held parts exist to avoid. The `placeChangeDeclared` flag stays demo-local
   and now only carries the ANCHORING half of the same intent.
 - **The URL has exactly TWO writers, one per fact, and each preserves the
   other's keys** (DEC-R12-5, then DEC-R13-7; `url-state.ts`).
@@ -291,7 +291,10 @@ None. Entry point only, loaded by `index.html`.
   `#markings`, dispatching `markingsChanged`; the switch itself rebuilds on
   every change of the store's choice, the refresh cycle reads it at post
   time; the switch is ended by `meshDrawn(mesh.markings)` and reverted by
-  `failed(failedBuild.markings)`. Not read by the agent cycle: paint is no
+  `failed(failedBuild.markings)`. Like the other two build switches it ends
+  only once no cell is owed (`wholeCityPart`), because the cells around the
+  user are rebuilt after the user's own. A call for a cell that gets no answer
+  ends the wait too, its choice kept. Not read by the agent cycle: paint is no
   obstacle.
 - **The invented roofs:**
   - **`?roofs=off`** boots with them off. A read-only boot override: nothing
@@ -300,7 +303,7 @@ None. Entry point only, loaded by `index.html`.
     toggle dispatches `inventedRoofsChanged`; the switch's own store
     subscription shows it and refreshes, which rebuilds because the flag is a build choice in the
     worker's key. The refresh cycle and the agent cycle read it at post time,
-    AR included; `onMesh` ends the switch on the echo, `onBuildFailed` reverts
+    AR included; the echo of the whole city ends the switch, `onBuildFailed` reverts
     its own failed build.
   - **The status line** counts the invented roofs beside the guessed heights,
     and names the buildings simplified or left out when there are some
@@ -318,8 +321,8 @@ None. Entry point only, loaded by `index.html`.
     choice dispatches `colourSchemeChanged`; a plain store subscription
     shows it, writes the link and runs an ordinary `refresh()`, which
     rebuilds because the scheme is a build choice in the worker's key.
-    `onMesh` calls `schemeSwitch.meshDrawn` with the scheme the drawn mesh
-    echoes, which ends "Applying...".
+    `schemeSwitch.meshDrawn` is called with the scheme the parts echo once
+    the whole city is built in it, which ends "Applying...".
   - **Failures:** `onBuildFailed` passes a failed city build's scheme to
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
     select), and the loading-error subscriber calls `schemeSwitch.failed()`
@@ -328,16 +331,28 @@ None. Entry point only, loaded by `index.html`.
     `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
     with its reason, so neither the choice nor the link changes in AR.
-  - **The drawn build:** `drawnBuildKey: () => latestMesh?.buildKey` tells
-    the worker which full build the page draws, so a dropped reply is rebuilt.
+  - **The drawn city:** the page holds a `HeldCity` (`held-city.ts`) and sends
+    the keys of its parts with every request (`drawn: () => drawnKeys(city)`),
+    so a dropped reply is built again.
+    - A refresh brings at most the cell under the user; the city loop
+      (`city-loop.ts`) asks for the others between two refreshes, also with
+      `ring=off` (the cells visited before). Both send the same choices
+      (`cityChoices`).
+    - A cell the loop could not get is logged and named in the status line. It
+      raises no message and turns no switch back.
+    - New terrain and a new anchor redraw the held parts in the same turn,
+      shifted, so no frame shows them beside their ground.
+    - After a scheme switch the parts change one by one, so for some seconds two
+      schemes stand side by side; the ground and the light follow the last part
+      drawn.
 - **The land-use tint:**
   - **The layer switch** (`tint` in the layer bar) is a uniform, not a mesh
     layer: the layers subscriber calls `buildingView.setLandUseTint(on)`,
     and boot sets it once from the store, so toggling never rebuilds.
-  - **AR builds no tint:** `groundTint: () => arSession === undefined` on the
-    refresh cycle, because AR draws no ground plane (the ground lives on the
-    desktop scene, outside the content AR reparents). Leaving AR rebuilds
-    with the tint, since the flag is a build choice.
+  - **AR builds no tint:** `groundTint: () => arSession === undefined` in
+    `cityChoices`, because AR draws no ground plane (the ground lives on the
+    desktop scene, outside the content AR reparents). Leaving AR paints it
+    again.
 
 ## Examples
 
@@ -401,22 +416,23 @@ and the failure message it shows when a tile cannot be fetched.
 - `ringAtBoot` read once; with the ring on init sends `ring: true`, and with
   `ring=off` every ring path below is skipped.
 - The worker's `ringChanged` notice goes to `createRingFollowUp`, fed with
-  the refresh's busy state, so a ring cell is drawn by one follow-up
-  (`refresh("ring")`, one pass at the radius on screen) after the refresh in
-  flight instead of aborting it, and a failed cell by none. `setRefreshBusy` is
-  `busyWithRingFollowUp`, which tells the follow-up after the busy marks,
-  so the follow-up's own busy is the one left showing.
-- `showRing` (after each drawn pass through `onLoadReport`, and at once for a
-  failed cell) writes `data-ring`, `data-ring-cells` and
+  the refresh's busy state, so a ring cell waits for the refresh in flight
+  instead of aborting it, and a failed cell asks for nothing. It then wakes the
+  city loop. Only when no place is shown, or the cell the user stands in is
+  among the snapshot's missing tiles, does it start an ordinary refresh,
+  because then the map lacks that data too. `setRefreshBusy` is `busyThen`,
+  which tells the followers after the busy marks, so a refresh one of them
+  starts is the one left showing.
+- `showRing` (after each drawn reply, and at once for a failed cell) writes `data-ring`, `data-ring-cells` and
   `data-ring-forests-waiting` on the scene pane and the perf log's load
   marks (the ring's settling once). The forest layer's client is wrapped
   to record each tile's latest reply for that count (`createRingForestWatch`
   over `ringFlower(position)`).
 - A `perf=1` boot calls `buildingView.loadDrawn("centre")` on the first
-  full mesh (and `loadDrawn("ring")` once the ring settled), so the frame
+  part (and `loadDrawn("ring")` once the ring's cells are drawn), so the frame
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory reaches the log.
-- With `orbit`, the orbit's `cityDrawn()` waits for the ring to settle.
+- With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no
   control reads it and nothing in the store depends on it. Its three readers are the scene

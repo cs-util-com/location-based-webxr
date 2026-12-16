@@ -114,8 +114,7 @@ function fullMesh(): TransferableMesh {
 /** A mesh in which every layer is present but empty. */
 function emptyMesh(): TransferableMesh {
   return {
-    buildKey: "test",
-    // NO chunks rather than one empty chunk (W20): an empty BufferGeometry is
+    // NO chunks rather than one empty chunk: an empty BufferGeometry is
     // still a draw call and a disposal obligation.
     buildings: [],
     trees: [],
@@ -124,7 +123,6 @@ function emptyMesh(): TransferableMesh {
     plateCount: 0,
     roads: [],
     roadCount: 0,
-    underground: [],
     regions: [],
     poi: [],
     volumes: 0,
@@ -467,14 +465,14 @@ describe("materials — what the light has to work with (W13)", () => {
     expect(materialOf("roads").roughness).toBeGreaterThan(0.8);
   });
 
-  it("gives every chunk its OWN material, and hands all of them to `clear()`", () => {
+  it("gives every chunk its OWN material, and hands all of them to the disposal", () => {
     // WHY THIS TEST MATTERS — it is the pairing, not either half.
     //
     // PR #239 read a comment here claiming the material was shared across
     // chunks; it never was, since `new MeshStandardMaterial` sits inside the
     // `.map()`. That is fine — identical materials share one compiled program,
     // so a material per chunk costs a small object and no draw call. What is
-    // NOT fine is hoisting it to a module constant on its own: `clear()` skips
+    // NOT fine is hoisting it to a module constant on its own: `city-parts.ts` skips
     // a child entirely when `sharedResources` is set, so a hoisted material
     // either gets destroyed on the first refresh (no flag) or takes the chunk's
     // per-render GEOMETRY with it into a leak (flag set, since the flag is
@@ -483,7 +481,7 @@ describe("materials — what the light has to work with (W13)", () => {
     //
     // So this asserts the shape the disposal path actually assumes: owned
     // material, owned geometry, no borrow flag. Anyone hoisting the material
-    // has to come here and teach `clear()` about a material-only borrow first.
+    // has to come here and teach `city-parts.ts` about a material-only borrow first.
     const twoChunks = [
       { key: "0,0", mesh: triangle() },
       { key: "1,0", mesh: triangle() },
@@ -632,7 +630,7 @@ describe("drawMeshLayers — trees are instanced, one mesh per variant (W6)", ()
 
   it("marks its geometry and material as BORROWED", () => {
     // Shared across every instance and every render — that is the point. If
-    // `clear()` disposed them, the first refresh would destroy them and every
+    // `city-parts.ts` disposed them, the first refresh would destroy them and every
     // later frame would silently draw nothing: three.js does not throw for a
     // disposed geometry, and the counters would keep reporting the trees.
     for (const mesh of treeMeshes(forest())) {
@@ -722,7 +720,7 @@ describe("drawMeshLayers — POI markers get their own models (W19)", () => {
   it("shares geometry across renders, so a rebuild allocates nothing", () => {
     // W7's instancing removed the per-marker allocation; fifty kinds would put
     // it straight back if each render rebuilt their geometry. The cache is what
-    // makes Stage 2 affordable, and `sharedResources` is what stops `clear()`
+    // makes Stage 2 affordable, and `sharedResources` is what stops `city-parts.ts`
     // destroying it.
     const first = poiMesh(["amenity=bench"])[0];
     const second = poiMesh(["amenity=bench"])[0];
@@ -740,7 +738,7 @@ describe("drawMeshLayers — POI markers", () => {
     //
     // ORDER IS THE ASSERTION, not presence. The table is built in the same loop
     // as the instance matrices precisely so the two cannot disagree; a table
-    // assembled anywhere else would survive a `clear()` and the next render
+    // assembled anywhere else would survive a `city-parts.ts` and the next render
     // while pointing at the PREVIOUS working set, which is a panel confidently
     // describing the wrong feature.
     const { objects } = drawMeshLayers(fullMesh(), ALL_ON);
@@ -753,14 +751,14 @@ describe("drawMeshLayers — POI markers", () => {
   it("SHARES one geometry and material, and flags them so nothing disposes them", () => {
     // WHY THIS TEST MATTERS. Markers are numerous and identical, which is the
     // whole reason the package emits placements instead of geometry — so the pins
-    // share one geometry and one material. But `BuildingView.clear()` disposes the
+    // share one geometry and one material. But `city-parts.ts` disposes the
     // geometry and material of every child it removes, which for a shared resource
     // means the FIRST refresh destroys it and every later frame draws nothing.
     //
     // That failure is silent in exactly the way this codebase keeps meeting:
     // three.js does not throw for a disposed geometry, the counters still report
     // the markers, and the layer simply stops appearing. The flag is what lets
-    // `clear()` tell "mine to free" from "borrowed".
+    // `city-parts.ts` tell "mine to free" from "borrowed".
     const first = drawMeshLayers(fullMesh(), ALL_ON).objects.find(
       (o) => o.userData["poiInstances"] !== undefined,
     );

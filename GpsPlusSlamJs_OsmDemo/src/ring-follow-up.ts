@@ -1,20 +1,16 @@
 /**
- * The page side of the neighbour ring (`ring=off` leaves it out): when to
- * redraw for a ring cell that arrived, and what the scene pane says
- * about the ring.
+ * The page side of the neighbour ring (`ring=off` leaves it out): when to ask
+ * for a ring cell that arrived, and what the scene pane says about the ring.
  *
  * A RING CELL NEVER INTERRUPTS A REFRESH. The worker posts `ringChanged` when
- * a neighbour cell's data arrives or fails; a cell that arrived then needs one
- * more refresh to be drawn. The refresh is latest-wins (`latest-only.ts`), so
- * calling it while one runs would abort the run in flight, which may be the
- * centre's own first draw. A cell that lands while a refresh runs is
- * therefore held and answered once that refresh ends; several in one run cost
- * one follow-up refresh, and none when a later pass of that run drew them.
+ * a neighbour cell's data arrives or fails. A cell that lands while a refresh
+ * runs is held and answered once that refresh ends; several in one run cost
+ * one answer, and none when a later pass of that run knew them.
  *
- * A NOTICE THAT CHANGES NOTHING DRAWN COSTS NO REFRESH. A failed cell only
- * moves the ring's status. The status carries the `version` of the ring's
- * data, and every pass says which version it drew, so the two are told apart
- * by comparing them.
+ * A NOTICE WITHOUT NEW DATA ASKS FOR NOTHING. A failed cell only moves the
+ * ring's status. The status carries the `version` of the ring's data, and
+ * every reply says which version it was planned from, so the two are told
+ * apart by comparing them.
  *
  * THE FORESTS OVER THE RING. A forest tile waits (`not-ready`) while a
  * fetch cell it covers has no data. Inside the seven cells the ring draws,
@@ -32,8 +28,11 @@ import type { RingStatus } from "./worker/ring-cells.js";
 export interface RingFollowUp {
   /** The worker said a ring cell arrived or failed: the ring's state now. */
   changed(status: RingStatus): void;
-  /** A pass was drawn: the ring's state its city was built from. */
-  drawn(status: RingStatus): void;
+  /**
+   * A reply was drawn: the ring's state it was planned from, and how many
+   * held cells the page still has to ask for.
+   */
+  drawn(status: RingStatus, owed: number): void;
   /** The refresh started (true) or ended (false). */
   busyChanged(busy: boolean): void;
 }
@@ -41,74 +40,81 @@ export interface RingFollowUp {
 export function createRingFollowUp(options: {
   /** Whether a refresh runs now. */
   readonly busy: () => boolean;
-  /** Starts a refresh. */
-  readonly refresh: () => void;
-  /** Shows a state whose every held cell is drawn. */
-  readonly show: (status: RingStatus) => void;
+  /** Asks the worker for what the city lacks; called with no refresh on. */
+  readonly ask: () => void;
+  /** Shows a state the page has asked about, with the cells still owed. */
+  readonly show: (status: RingStatus, owed: number) => void;
 }): RingFollowUp {
-  /** The ring's version the page draws; none before the first pass. */
+  /** The ring's version of the last reply; none before the first pass. */
   let drawnVersion: number | undefined;
-  /** The version a refresh is owed for, held while another one runs. */
+  /** The cells the last reply left to ask for. */
+  let stillOwed = 0;
+  /** The version to ask for, held while a refresh runs. */
   let held: number | undefined;
   const isDrawn = (version: number): boolean =>
     drawnVersion !== undefined && version <= drawnVersion;
   return {
     changed(status): void {
       if (isDrawn(status.version)) {
-        options.show(status);
+        options.show(status, stillOwed);
         return;
       }
       if (options.busy()) {
         held = status.version;
         return;
       }
-      options.refresh();
+      options.ask();
     },
-    drawn(status): void {
+    drawn(status, owed): void {
       drawnVersion = status.version;
+      stillOwed = owed;
       if (held !== undefined && isDrawn(held)) held = undefined;
-      options.show(status);
+      options.show(status, owed);
     },
     busyChanged(busy: boolean): void {
       if (busy || held === undefined) return;
       held = undefined;
-      options.refresh();
+      options.ask();
     },
   };
 }
 
 /**
- * The page's refresh-busy setter with the ring's follow-up told LAST.
+ * The page's refresh-busy setter, with what follows a refresh told LAST.
  *
- * WHY LAST. When a refresh ends with a ring notice held, `busyChanged(false)`
- * starts the follow-up refresh at once, and that refresh sets the page busy
- * again before the call returns. Told first, the outer call would then show
- * the page idle (the status dot, the info button's `data-busy` and the
- * loading announcer) while the follow-up runs.
+ * WHY LAST. The end of a refresh can start the next one at once (a ring cell
+ * was held and the user's own cell is still missing), and that refresh sets
+ * the page busy again before the call returns. Told first, the outer call
+ * would then show the page idle (the status dot, the info button's
+ * `data-busy` and the loading announcer) while the next refresh runs.
  */
-export function busyWithRingFollowUp(
+export function busyThen(
   /** Shows the page busy or idle. */
   show: (busy: boolean) => void,
-  /** The follow-up, once it exists (none with `ring=off`). */
-  followUp: () => RingFollowUp | undefined,
+  /** Told after `show`, in this order. */
+  ...followers: readonly ((busy: boolean) => void)[]
 ): (busy: boolean) => void {
   return (busy) => {
     show(busy);
-    followUp()?.busyChanged(busy);
+    for (const follow of followers) follow(busy);
   };
 }
 
 /** What the scene pane carries for the ring: `data-ring` and `data-ring-cells`. */
 export interface RingPaneState {
-  /** `ready` once every wanted cell is drawn or failed, else `loading`. */
+  /** `ready` once every wanted cell failed or is drawn, else `loading`. */
   readonly ring: "loading" | "ready";
   /** Held of wanted cells, as `held/wanted`. */
   readonly cells: string;
 }
 
-export function ringPaneState(status: RingStatus): RingPaneState {
+export function ringPaneState(
+  status: RingStatus,
+  /** Held cells not drawn yet. */
+  owed: number,
+): RingPaneState {
   return {
-    ring: status.settled ? "ready" : "loading",
+    ring: status.settled && owed === 0 ? "ready" : "loading",
     cells: `${status.held}/${status.wanted}`,
   };
 }

@@ -816,8 +816,9 @@ export async function recordToasts(page) {
 /**
  * One message between the page and the demo worker, in the order the page saw
  * it. Out: the request's id and kind, and an update's scored radius. In: the
- * reply's id with the request's kind, or a notice's name; a full mesh's
- * reply has the ground tint's size, a forest tile's reply its key and status.
+ * reply's id with the request's kind, or a notice's name; a reply that brings
+ * the city has the cell it built, the number of cells still owed and the size
+ * of a new ground paint, a forest tile's reply its key and status.
  *
  * @typedef {{
  *   dir: "in" | "out",
@@ -826,7 +827,8 @@ export async function recordToasts(page) {
  *   radius?: number,
  *   ok?: boolean,
  *   notice?: string,
- *   mesh?: string,
+ *   part?: string,
+ *   owed?: number,
  *   tint?: { widthM: number, heightM: number },
  *   key?: string,
  *   status?: string,
@@ -869,11 +871,12 @@ export async function recordWorkerTraffic(page) {
           if (kind === "forestTile") {
             Object.assign(entry, { key, status: data.value?.status });
           }
-          if (kind === "update" && data.ok) {
-            const { mesh } = data.value;
-            const tint = mesh.mesh?.groundTint;
+          const city = data.ok ? data.value?.city : undefined;
+          if (city !== undefined) {
+            const tint = city.ground?.tint;
             Object.assign(entry, {
-              mesh: mesh.kind,
+              part: city.part?.cell,
+              owed: city.owed,
               ...(tint && {
                 tint: {
                   widthM: tint.width * tint.texelM,
@@ -896,6 +899,53 @@ export async function recordWorkerTraffic(page) {
   });
   return () =>
     page.evaluate(() => /** @type {any} */ (window).__workerTraffic ?? []);
+}
+
+/**
+ * Holds the page's calls to the demo worker back on demand, so a test can look
+ * at the page while it waits for a build, however short that build is. Call it
+ * BEFORE `goto`, like `recordWorkerTraffic`.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{
+ *   hold: (kind: string) => Promise<void>,
+ *   held: () => Promise<number>,
+ *   release: () => Promise<void>,
+ * }>} `hold` keeps every later call of that kind back, `held` counts the calls
+ *   kept back so far, and `release` sends them and holds nothing any more.
+ */
+export async function holdWorkerCalls(page) {
+  await page.addInitScript(() => {
+    /** @type {{ kind?: string, calls: Array<() => void> }} */
+    const state = { calls: [] };
+    /** @type {any} */ (window).__heldWorkerCalls = state;
+    const Real = window.Worker;
+    // @ts-expect-error - deliberately replacing the constructor.
+    window.Worker = class extends Real {
+      postMessage(message, transfer) {
+        const post = () => super.postMessage(message, transfer);
+        if (state.kind !== undefined && message?.kind === state.kind) {
+          state.calls.push(post);
+        } else post();
+      }
+    };
+  });
+  return {
+    hold: (kind) =>
+      page.evaluate((k) => {
+        /** @type {any} */ (window).__heldWorkerCalls.kind = k;
+      }, kind),
+    held: () =>
+      page.evaluate(
+        () => /** @type {any} */ (window).__heldWorkerCalls.calls.length,
+      ),
+    release: () =>
+      page.evaluate(() => {
+        const state = /** @type {any} */ (window).__heldWorkerCalls;
+        state.kind = undefined;
+        for (const post of state.calls.splice(0)) post();
+      }),
+  };
 }
 
 /**

@@ -7,9 +7,9 @@ map scored.
 
 ## Public API
 
-- `class BuildingView` — `render(mesh: TransferableMesh, layers?: MeshLayers): BuildingStats`
-  (the geometry is built in the WORKER now; this file only turns typed arrays
-  into three.js objects, which is what its header always claimed it was for),
+- `class BuildingView` - `render(city: PlacedCity, groundTint, layers?, context?): BuildingStats`
+  (the geometry is built in the worker; this class hands it to `CityLook`,
+  which draws it part by part through `city-parts.ts`),
   `renderCells(mesh)`, `setTerrain(field | undefined)`,
   `setGroundDebug(enabled)`, `clearScene()`, `resize()`, `dispose()`,
   `followRoute(path)`, `clearRoute()`, `agentAt()`, `cameraView()`,
@@ -143,8 +143,8 @@ map scored.
     frame and would schedule one behind the cancellation's back.
 - **The route and the agent live on the SCENE, not on `this.group`** — for the
   same reason the affordance grid is also kept out of the group (though the grid
-  now sits on `this.content`, see below): `clear()` empties
-  the group on every mesh rebuild, and a route dropped by an unrelated republish
+  now sits on `this.content`, see below): the
+  group holds only what the city's parts put there, and a route dropped by an unrelated republish
   would read as the agent having been cancelled. The scene's frame is fixed
   (round 5B), so a publish does not invalidate their coordinates; only a
   re-anchor does, and `main.ts` calls `clearRoute()` there.

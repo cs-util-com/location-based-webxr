@@ -115,7 +115,7 @@ describe("createRpcClient", () => {
       position: { lat: 50.94, lng: 6.96 },
       category: "walkable",
     });
-    const stack = "Error: boom\n    at buildMesh (demo-worker.ts:1:1)";
+    const stack = "Error: boom\n    at buildCityPart (demo-worker.ts:1:1)";
     fake.reply({ id: fake.posted[0]?.id, ok: false, message: "boom", stack });
     const error = await promise.catch((caught: unknown) => caught);
     expect((error as Error).stack).toBe(stack);

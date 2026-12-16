@@ -3,7 +3,7 @@
  * buildings OpenStreetMap gives no roof shape on or off, shows the switch in
  * progress, and reverts a switch whose build failed.
  *
- * The behaviour (the rebuild, the echo on `TransferableMesh.inventedRoofs`,
+ * The behaviour (the rebuild, the echo on `CityPart.inventedRoofs`,
  * the revert on `failedBuild.inventedRoofs`) is the shared build-choice
  * switch, described in `build-choice-switch.ts`; this names it and words its
  * status.

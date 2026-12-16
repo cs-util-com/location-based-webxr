@@ -255,16 +255,38 @@ import {
   sunDateOf,
   type SunPlace,
 } from "./sun-clock.js";
+import { createCityLoop } from "./city-loop.js";
+import { failedBuildError, reportFailedBuild } from "./failure-log.js";
 import type { SunAngles } from "./sun-position.js";
-import type { TransferableMesh, WorkerNotice } from "./worker/protocol.js";
+import type {
+  CityUpdate,
+  MeshBuildChoices,
+  UpdateResult,
+  WorkerNotice,
+} from "./worker/protocol.js";
 import {
-  busyWithRingFollowUp,
+  applyCityUpdate,
+  cityTroubleNote,
+  drawnKeys,
+  EMPTY_CITY,
+  fallbackBuildingsOf,
+  inFrame,
+  placedCity,
+  sameDrawing,
+  wholeCityPart,
+  withoutAnswer,
+  withoutTrouble,
+  type HeldCity,
+} from "./held-city.js";
+import {
+  busyThen,
   createRingFollowUp,
   createRingForestWatch,
   ringPaneState,
   type RingFollowUp,
 } from "./ring-follow-up.js";
-import { ringFlower, type RingStatus } from "./worker/ring-cells.js";
+import { cellUnder, ringFlower } from "./worker/cell-order.js";
+import type { RingStatus } from "./worker/ring-cells.js";
 import { createRpcClient, workerTransport } from "./worker/rpc-client.js";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import { startErrorReporting } from "gps-plus-slam-app-framework/utils/sentry-options";
@@ -368,13 +390,12 @@ async function main(): Promise<void> {
    */
   const statusOpener = el("info-open");
   // THE NEIGHBOUR RING (unless the link says `ring=off`): a cell that arrived
-  // is drawn by one more pass, held while a refresh runs (`ring-follow-up.ts`).
-  // Set once the refresh exists, further down.
+  // is asked for once no refresh runs (`ring-follow-up.ts`), and the city
+  // loop then brings the owed cells one by one (`city-loop.ts`). Both are
+  // made once the refresh exists, further down, and only it calls this.
   const ringOn = ringAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
-  // The follow-up is told last (`busyWithRingFollowUp`): the refresh it
-  // starts sets the page busy again before this call returns.
-  const setRefreshBusy = busyWithRingFollowUp(
+  const setRefreshBusy = busyThen(
     (busy) => {
       status.classList.toggle("is-loading", busy);
       // The status line sits behind the bar's info button, so the button
@@ -382,7 +403,8 @@ async function main(): Promise<void> {
       statusOpener.dataset["busy"] = String(busy);
       loadingAnnouncer.busyChanged(busy);
     },
-    () => ringFollowUp,
+    (busy) => ringFollowUp?.busyChanged(busy),
+    (busy) => cityLoop.busyChanged(busy),
   );
 
   /**
@@ -664,7 +686,7 @@ async function main(): Promise<void> {
     store.dispatch(actions.groundModeChanged(groundPicker.value));
   });
   // THE COLOUR SCHEMES: the dropdown records the choice; the subscriber
-  // further down rebuilds and writes the link, and `onMesh` ends the switch
+  // further down rebuilds and writes the link, and `onCity` ends the switch
   // on the echoing mesh.
   const schemeSwitch = attachColourSchemeSwitch({
     select: el<HTMLSelectElement>("colour-scheme"),
@@ -674,7 +696,7 @@ async function main(): Promise<void> {
   });
   // THE INVENTED ROOFS, the same pattern: the box records the choice, the
   // switch rebuilds on every change of it (`refresh` is defined further
-  // down; no store change reaches it before then), and `onMesh` ends it.
+  // down; no store change reaches it before then), and `onCity` ends it.
   const roofsSwitch = attachInventedRoofsSwitch({
     box: el<HTMLInputElement>("invented-roofs"),
     status: el("invented-roofs-status"),
@@ -1505,11 +1527,11 @@ async function main(): Promise<void> {
   if (ringOn) el("scene").dataset["ring"] = "loading";
   /**
    * Shows the ring's state on the pane (`data-ring`, for the browser suite)
-   * and in the perf log's `load`: after each drawn pass, and at once for a
-   * failed cell, which changes nothing drawn.
+   * and in the perf log's `load`: after each reply that was drawn, and at
+   * once for a failed cell, which changes nothing drawn.
    */
-  const showRing = (ringNow: RingStatus): void => {
-    const pane = ringPaneState(ringNow);
+  const showRing = (ringNow: RingStatus, owed: number): void => {
+    const pane = ringPaneState(ringNow, owed);
     const scene = el("scene");
     scene.dataset["ring"] = pane.ring;
     scene.dataset["ringCells"] = pane.cells;
@@ -1521,13 +1543,101 @@ async function main(): Promise<void> {
         failed: ringNow.failed,
       },
     });
-    if (!ringNow.settled || ringSettledNoted) return;
+    if (pane.ring !== "ready" || ringSettledNoted) return;
     ringSettledNoted = true;
     buildingView.loadDrawn("ring");
-    // The last cell's mesh is drawn and its forest tiles asked again.
+    // The last cell is drawn and its forest tiles asked again.
     bootOrbit?.cityDrawn();
   };
+  /**
+   * What a build of the city depends on, read when a request is posted: the
+   * refresh and the loop that asks for the owed cells send the same, so two
+   * parts of one city never differ in it.
+   */
+  const cityChoices = {
+    // THE SCHEME: AR always builds its own, and the choice and the link
+    // stay as they are. The same pure rule (`resolveLook`) the switch's
+    // echo is checked against.
+    colourScheme: () =>
+      resolveLook(selectColourScheme(store.getState()), {
+        ar: arSession !== undefined,
+      }),
+    // THE BUILDS THE PAGE DRAWS, so the worker builds again what a reply
+    // that never reached the page (an aborted pass) had brought.
+    drawn: () => drawnKeys(city),
+    // THE GROUND TINT ONLY WHERE A GROUND IS DRAWN: AR shows no ground plane,
+    // so its passes skip the tint's rasterise, transfer and texture.
+    groundTint: () => arSession === undefined,
+    // AR draws the same buildings, so its roofs follow the choice too.
+    inventedRoofs: () => selectInventedRoofs(store.getState()),
+    markings: () => selectMarkings(store.getState()),
+    // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
+    reportMemory: () => woodsKnobs.perf,
+  };
+  /**
+   * Ends the wait of the switches that rebuild the city, its choice kept;
+   * with the choices of a failed build, the one that asked for it turns back.
+   */
+  const endBuildSwitches = (failed?: MeshBuildChoices): void => {
+    schemeSwitch.failed(failed?.colourScheme);
+    roofsSwitch.failed(failed?.inventedRoofs);
+    markingsSwitch.failed(failed?.markings);
+  };
+  /**
+   * A switch is done when the WHOLE city shows its choice, not at the first
+   * cell: the cells around the user are rebuilt after it, for seconds in a
+   * big city. With no cell to build there is nothing to wait for.
+   */
+  const settleBuildSwitches = (): void => {
+    if (city.owed > 0) return;
+    const part = wholeCityPart(city);
+    if (part === undefined) {
+      endBuildSwitches();
+      return;
+    }
+    schemeSwitch.meshDrawn(part.colourScheme);
+    roofsSwitch.meshDrawn(part.inventedRoofs);
+    markingsSwitch.meshDrawn(part.markings);
+  };
+  /** Takes a reply's city in, and tells everything that follows the city. */
+  const takeCity = (update: CityUpdate): void => {
+    city = applyCityUpdate(city, update);
+    // New features or a new window: the forest tiles that waited ask again,
+    // also those of a cell whose buildings failed.
+    if (update.part !== undefined || update.failed !== undefined) {
+      forestLayer.dataChanged();
+    }
+    settleBuildSwitches();
+    const part = update.part;
+    if (part === undefined) return;
+    // THE PAGE'S COLOURS FOLLOW THE BUILT SCHEME, not the choice, so the
+    // ground never changes before the buildings it belongs with and AR's
+    // build gets its own scheme's ground (`city-look.ts`).
+    // The light follows the drawn scheme too: the blend's light comes
+    // and goes with a blend build (and AR's own build), at once.
+    sunFollow.followMeshScheme(part.colourScheme);
+    // After `dataChanged()`, so the orbit's forest wait reads the layer
+    // asked for this city's tiles. With the ring the city is whole only
+    // once the ring has settled (told in `showRing`), so the
+    // orbit's frames time the seven cells, not their load.
+    if (!ringOn || ringSettledNoted) bootOrbit?.cityDrawn();
+    // The perf log's time to the centre's first draw, stamped by the
+    // frame that draws it.
+    if (!centreDrawnNoted) {
+      centreDrawnNoted = true;
+      buildingView.loadDrawn("centre");
+    }
+  };
+  /** What a reply says beside its city: the worker's memory and the ring. */
+  const takeReport = ({
+    memory,
+    ring,
+  }: Pick<UpdateResult, "memory" | "ring">): void => {
+    if (memory !== undefined) buildingView.noteLoad({ worker: memory });
+    if (ring !== undefined) ringFollowUp?.drawn(ring, city.owed);
+  };
   const refresh = createRefreshCycle({
+    ...cityChoices,
     store,
     actions,
     worker,
@@ -1535,47 +1645,19 @@ async function main(): Promise<void> {
     // THE DATUM THE MESH MUST STAND ON. A getter, not a value: this cycle
     // outlives an AR session and the datum changes with the mode. Reading the
     // one held value here is what keeps the mesh build's declared datum and the
-    // terrain load's requested datum identical — the worker's gate compares
+    // terrain load's requested datum identical: the worker's gate compares
     // them, and two independent samples would be two chances to disagree.
     geoidUndulationM: () => arUndulationM,
-    // THE SCHEME, read at post time like the datum: AR always builds its
-    // own, and the choice and the link stay as they are. The same
-    // pure rule (`resolveLook`) the switch's echo is checked against.
-    colourScheme: () =>
-      resolveLook(selectColourScheme(store.getState()), {
-        ar: arSession !== undefined,
-      }),
-    // THE BUILD THE PAGE DRAWS, so the worker rebuilds after a reply that
-    // never reached the page (an aborted pass) instead of sending slabs for
-    // a mesh this side does not have.
-    drawnBuildKey: () => latestMesh?.buildKey,
-    // THE GROUND TINT ONLY WHERE A GROUND IS DRAWN: AR shows no ground plane,
-    // so its passes skip the tint's rasterise, transfer and texture.
-    groundTint: () => arSession === undefined,
-    // THE INVENTED ROOFS, read at post time; AR draws the same buildings.
-    inventedRoofs: () => selectInventedRoofs(store.getState()),
-    markings: () => selectMarkings(store.getState()),
     // A FAILED CITY BUILD names its choices; reported before the error
     // reaches the store, so the switch reverts only its own failed build.
-    onBuildFailed: (failed) => {
-      schemeSwitch.failed(failed.colourScheme);
-      roofsSwitch.failed(failed.inventedRoofs);
-      markingsSwitch.failed(failed.markings);
-    },
+    onBuildFailed: endBuildSwitches,
     // WHAT DRIVES BOTH LOADING INDICATORS. Not the store's `loading.phase`:
     // this cycle dispatches `fetchStarted` once, above the ring loop, and every
     // ring's `snapshotReady` sets the phase back to idle — so the phase is idle
     // for most of a wait that can run to a minute.
     onBusyChange: setRefreshBusy,
-    // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
-    reportMemory: () => woodsKnobs.perf,
     // THE RING'S STATE AND THE WORKER'S MEMORY, after the pass is drawn.
-    onLoadReport: (report) => {
-      if (report.memory !== undefined) {
-        buildingView.noteLoad({ worker: report.memory });
-      }
-      if (report.ring !== undefined) ringFollowUp?.drawn(report.ring);
-    },
+    onLoadReport: takeReport,
     // THE CLICK-PATH BREAKDOWN, one line per ring. `console.info` rather than
     // the status bar for the reason `describeGeoEventStats` uses it: this is a
     // developer diagnostic and the status line already carries the cell counts
@@ -1596,60 +1678,72 @@ async function main(): Promise<void> {
       // eslint-disable-next-line no-console -- the breakdown's only output.
       console.info(describeClickSummary(summary));
     },
-    // A pass either rebuilds the geometry or re-sends only the region slabs
-    // (W6). The slabs are the one layer a widening ring changes; everything else
-    // depends on the features, the terrain and the frame origin, none of which a
-    // wider radius touches.
-    //
-    // MERGED INTO THE HELD MESH rather than replacing it, and the guard matters:
-    // a regions-only reply with no mesh behind it can only happen if the worker
-    // decided nothing changed since a full build this side never received, which
-    // would be a protocol bug. Dropping the update is the safe reading — the next
-    // full build repairs it — and drawing slabs over no city is not.
-    onMesh: (built) => {
-      if (built.kind === "full") {
-        latestMesh = built.mesh;
-        // THE PAGE'S COLOURS FOLLOW THE MESH'S SCHEME, not the choice, so the
-        // ground never changes before the buildings it belongs with and AR's
-        // build gets its own scheme's ground (`city-look.ts`).
-        // The light follows the drawn scheme too: the blend's light comes
-        // and goes with a blend build (and AR's own build), at once.
-        sunFollow.followMeshScheme(built.mesh.colourScheme);
-        schemeSwitch.meshDrawn(built.mesh.colourScheme);
-        roofsSwitch.meshDrawn(built.mesh.inventedRoofs);
-        markingsSwitch.meshDrawn(built.mesh.markings);
-        // New features or a new window: the forest tiles that waited ask again.
-        forestLayer.dataChanged();
-        // After `dataChanged()`, so the orbit's forest wait reads the layer
-        // asked for this city's tiles. With the ring the city is whole only
-        // once the ring has settled (told in `showRing`), so the
-        // orbit's frames time the seven cells, not their load.
-        if (!ringOn || ringSettledNoted) bootOrbit?.cityDrawn();
-        // The perf log's time to the centre's first draw, stamped by the
-        // frame that draws it.
-        if (!centreDrawnNoted) {
-          centreDrawnNoted = true;
-          buildingView.loadDrawn("centre");
-        }
-        return;
+    // EVERY PASS brings the region slabs and the below-surface outlines: a
+    // widening ring or a layer switch changes them while the city stands.
+    // The parts already held stay until a new one replaces them
+    // (`held-city.ts`).
+    onCity: ({ city: update, slabs, underground }) => {
+      // EVERY REFRESH TRIES WHAT FAILED AGAIN, so the notes start anew.
+      city = { ...withoutTrouble(city), slabs, underground };
+      takeCity(update);
+    },
+  });
+
+  // THE CELLS AROUND THE USER, one at a time between two refreshes. Also with
+  // `ring=off`: the cells visited before stay part of the city.
+  const cityLoop = createCityLoop({
+    mayAsk: () =>
+      !refresh.busy && selectOsmView(store.getState()).snapshot !== undefined,
+    ask: (signal) =>
+      worker.call(
+        "cityPart",
+        {
+          position: selectOsmView(store.getState()).position,
+          frameOrigin: anchors.origin,
+          colourScheme: cityChoices.colourScheme(),
+          drawn: cityChoices.drawn(),
+          groundTint: cityChoices.groundTint(),
+          inventedRoofs: cityChoices.inventedRoofs(),
+          markings: cityChoices.markings(),
+          reportMemory: cityChoices.reportMemory(),
+        },
+        { signal },
+      ),
+    onBuilt: (reply) => {
+      const before = city;
+      takeCity(reply.city);
+      // ONLY LOGGED AND NAMED IN THE STATUS LINE. Nobody asked for this cell
+      // just now, so it raises no message, and no switch turns back for it.
+      if (reply.city.failed !== undefined) {
+        reportFailedBuild(failedBuildError(reply.city.failed));
       }
-      if (latestMesh === undefined) return;
-      // The outlines merge like the slabs, and for the same reason: both change
-      // without the features or the frame changing, so the cheap reply carries
-      // both or the layer stays empty until something unrelated forces a full
-      // rebuild.
-      latestMesh = {
-        ...latestMesh,
-        regions: built.regions,
-        underground: built.underground,
-      };
+      if (!sameDrawing(before, city)) redrawCity();
+      takeReport(reply);
+      writeStatus();
+    },
+    onFailed: (error) => {
+      reportFailedBuild(error);
+      city = withoutAnswer(city);
+      // The loop rests now, so a switch would wait for cells nobody asks for.
+      endBuildSwitches();
+      writeStatus();
     },
   });
 
   if (ringOn) {
     ringFollowUp = createRingFollowUp({
       busy: () => refresh.busy,
-      refresh: () => void refresh("ring"),
+      // A REFRESH ONLY WHERE THE MAP ITSELF LACKS DATA: nothing is shown, or
+      // the cell the user stands in was missing and may have come by now.
+      ask: () => {
+        const { snapshot, position } = selectOsmView(store.getState());
+        if (
+          snapshot === undefined ||
+          snapshot.missingTiles.includes(cellUnder(position))
+        ) {
+          void refresh();
+        } else cityLoop.wanted();
+      },
       show: showRing,
     });
   }
@@ -3039,15 +3133,20 @@ async function main(): Promise<void> {
   let mesh: BuildingStats | undefined;
 
   /**
-   * The most recent geometry the worker built, awaiting a draw.
+   * The city as the worker has built it so far, one part per map cell.
    *
    * Not in the store: it is `Float32Array` vertex data, which RTK's
    * serialisability scan rejects and devtools would try to serialise on every
    * action. Set by the refresh cycle immediately BEFORE `snapshotReady` is
    * dispatched, so the 3D view's snapshot subscriber never draws a snapshot
    * against the previous position's buildings.
+   *
+   * Its plain fields (`owed`, `cells`, `trouble`) stay beside the data: they
+   * say what these buffers lack, and one reply changes both. In the store they
+   * would be a second copy, in which a subscriber could read a part as drawn
+   * before it is, or as owed after. Only the worker's answers change them, no user does.
    */
-  let latestMesh: TransferableMesh | undefined;
+  let city: HeldCity = EMPTY_CITY;
 
   /**
    * Terrain under the current position, or `undefined` while it is flat.
@@ -3173,6 +3272,10 @@ async function main(): Promise<void> {
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
       buildingView.setTerrain(terrain, centreEnu);
+      // THE PARTS ALREADY DRAWN FOLLOW IN THE SAME TURN: their heights are
+      // measured from the old ground's reference, and one frame on the new
+      // ground would show the city floating or sunk by the difference.
+      redrawCity();
       // The forests stand on the ground: each tile is re-heighted in turn.
       forestLayer.terrainChanged();
       // AND THE QUEST MARKS FOLLOW THE GROUND THEY MARK (DEC-M4). Their height
@@ -3334,60 +3437,49 @@ async function main(): Promise<void> {
     },
   });
 
-  function drawScene(snapshot: DemoSnapshot | undefined): void {
-    if (snapshot === undefined) {
-      buildingView.clearScene();
-      buildingView.renderCells(EMPTY_CELL_MESH);
-      mesh = undefined;
-      latestMesh = undefined;
-      return;
-    }
-    const view = selectOsmView(store.getState());
+  /** Draws the held city again where it stands now, if a place is shown. */
+  function redrawCity(): void {
+    const snapshot = selectOsmView(store.getState()).snapshot;
+    if (snapshot === undefined) return;
+    renderSafely(access, "3D view", () => {
+      drawCity(snapshot);
+    });
+  }
+
+  /** The city's parts and paint, placed for the frame and ground of now. */
+  function drawCity(snapshot: DemoSnapshot): void {
     const layers = selectLayers(store.getState());
-    // EVERY LAYER GOES THROUGH THE REGISTRY (W10). The two that already existed —
-    // buildings and trees — are routed through it here BEFORE any new builder is
-    // written, which is the only way the migration is verifiable: the default set
-    // reproduces the previous picture exactly, so the e2e that passed before must
-    // still pass.
+    city = inFrame(city, anchors.origin);
+    // `city` OUTLIVES THE DRAW: a layer switch has no new snapshot behind it
+    // and draws from the parts the last replies brought.
     //
-    // `latestMesh` IS DELIBERATELY NEVER CLEARED, and an earlier version of this
-    // comment was wrong about it. It claimed the `undefined` branch handled a
-    // category switch and the below-threshold toggle — but nothing clears the
-    // variable, so once the first fetch has succeeded that branch is unreachable.
-    // A reviewer spotted the dead claim and suggested clearing on consumption
-    // (#228); that would have been right at the time and is wrong now.
-    //
-    // It has to persist, because a LAYER change has no new snapshot behind it and
-    // still needs the geometry rebuilt — switching plates on must re-render from
-    // the mesh the last refresh produced. Clearing it would make the layer toggles
-    // silently no-ops on everything except the affordance grid.
-    //
-    // KNOWN COST, recorded rather than hidden: a below-threshold toggle now
-    // rebuilds the building and tree geometry it did not need to. Distinguishing
-    // "layers changed" from "only the draw filter changed" would avoid it and is a
-    // follow-up, not a correctness issue.
-    // The height ramp USED TO BE APPLIED HERE, from the layer set. It is now an
-    // appearance of the ground mode (W6, DEC-R5-4), so it is driven by the ground
-    // subscription below — which is also the only place that knows whether there
-    // is a plane to colour at all.
+    // The height ramp is not applied here: it is an appearance of the ground
+    // mode, and the ground subscription below is the only place that knows
+    // whether there is a plane to colour at all.
     // ASKED OF THE TABLE, not hand-listed. Both of these used to enumerate the
     // three mesh layers by name, so adding one meant remembering two places and
     // forgetting either gave a layer that toggles in the UI but never draws.
     const wantsMeshLayers = wantsAnyMeshLayer(layers);
-    if (latestMesh !== undefined && wantsMeshLayers) {
-      // ONE SCALE, BOTH VIEWS, and DERIVED IN ONE PLACE. W14 first computed a
-      // second scale here from the same snapshot — agreeing with the map's
-      // by construction, but by construction is not the same as by design: two
-      // derivations of the identical thing is how they eventually differ, and
-      // the failure would be silent because each view stays self-consistent.
+    if (city.parts.length > 0 && wantsMeshLayers) {
+      // ONE SCALE, BOTH VIEWS, derived in one place: two derivations of the
+      // same thing would differ one day, and silently, because each view
+      // stays consistent with itself.
       const scale = scaleFor(snapshot);
-      mesh = buildingView.render(latestMesh, meshLayerSelection(layers), {
-        colourForScore: (score) => {
-          const { r, g, b } = heatColour(score, scale);
-          return (r << 16) | (g << 8) | b;
+      mesh = buildingView.render(
+        placedCity(city, {
+          frameOrigin: anchors.origin,
+          ...(terrain === undefined ? {} : { referenceHeightM: terrain.datum }),
+        }),
+        city.ground?.tint,
+        meshLayerSelection(layers),
+        {
+          colourForScore: (score) => {
+            const { r, g, b } = heatColour(score, scale);
+            return (r << 16) | (g << 8) | b;
+          },
+          treeForm: woodsKnobs.treeForm,
         },
-        treeForm: woodsKnobs.treeForm,
-      });
+      );
     } else if (!wantsMeshLayers) {
       buildingView.clearScene();
       mesh = undefined;
@@ -3395,16 +3487,27 @@ async function main(): Promise<void> {
 
     // The below-surface outlines, in ENU, packed by the worker alongside every
     // other piece of scene geometry. Gated on the SAME switch the map reads, or
-    // the two views would disagree about what was excluded — the cross-view
+    // the two views would disagree about what was excluded: the cross-view
     // divergence the layer registry exists to prevent.
     //
     // OUTSIDE the `wantsMeshLayers` branch: this is a diagnostic about what is
     // NOT in the scene, so it must still draw when every world layer is off.
     buildingView.renderUnderground(
-      isLayerEnabled(layers, "underground") && latestMesh !== undefined
-        ? latestMesh.underground
-        : [],
+      isLayerEnabled(layers, "underground") ? city.underground : [],
     );
+  }
+
+  function drawScene(snapshot: DemoSnapshot | undefined): void {
+    if (snapshot === undefined) {
+      buildingView.clearScene();
+      buildingView.renderCells(EMPTY_CELL_MESH);
+      mesh = undefined;
+      city = EMPTY_CITY;
+      return;
+    }
+    const view = selectOsmView(store.getState());
+    const layers = selectLayers(store.getState());
+    drawCity(snapshot);
     // THE GRID IS BUILT IN THE WORKER NOW (W8). It was `buildCellMesh` inline —
     // one `cellToBoundary` per drawn cell, thousands of H3 calls on the thread
     // that also has to stay responsive, on every publish. The builder itself is
@@ -3501,7 +3604,7 @@ async function main(): Promise<void> {
       // so this note is where a viewer learns of it. Shown only when some are.
       mesh === undefined
         ? ""
-        : fallbackBuildingsNote(latestMesh?.fallbackBuildings ?? 0),
+        : fallbackBuildingsNote(fallbackBuildingsOf(city)),
       // Reported only when there are some, like the plate and POI counts: a
       // zero would be noise at every site with no mapped walls, and the
       // interesting reading is "this walled site drew none".
@@ -3547,6 +3650,7 @@ async function main(): Promise<void> {
       describeExtent(snapshot.loadedTiles),
       terrainNote,
       tableNote,
+      cityTroubleNote(city),
       snapshot.missingTiles.length > 0
         ? `⚠ ${snapshot.missingTiles.length} tile(s) unavailable`
         : "",
@@ -3638,9 +3742,7 @@ async function main(): Promise<void> {
         toast.show(loading.message);
         // Any failure ends a switch in progress; its echo will not come. A
         // switch whose own build failed was reverted by `onBuildFailed`.
-        schemeSwitch.failed();
-        roofsSwitch.failed();
-        markingsSwitch.failed();
+        endBuildSwitches();
       }
     },
   );
@@ -3690,6 +3792,9 @@ async function main(): Promise<void> {
       if (anchor.reanchored) forestLayer.setFrame(enuFrameAt(anchors.origin));
       // The paint's noise stays on the ground: its offset follows the anchor.
       if (anchor.reanchored) buildingView.setGroundPaintOrigin(anchors.origin);
+      // AND SO DOES THE CITY, in the same turn: the parts built in the old
+      // frame stay on their places until new ones replace them.
+      if (anchor.reanchored) redrawCity();
       // THE SUN FOLLOWS THE ANCHOR, keeping its phase (the same elevation on
       // the same limb): golden hour in Cologne stays golden hour in Tokyo.
       if (anchor.reanchored) {
@@ -4081,7 +4186,7 @@ async function main(): Promise<void> {
     refresh(),
   ]);
   if (orbitSeconds !== undefined) {
-    // Set before any reply can land: `onMesh` runs after the worker's await.
+    // Set before any reply can land: `onCity` runs after the worker's await.
     bootOrbit = startOrbitAfterBoot({
       boot,
       forests: forestsSettled,

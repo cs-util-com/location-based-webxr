@@ -3,7 +3,7 @@
 ## Purpose
 
 The one status-line phrase that names the buildings the city build could not
-draw as built (`TransferableMesh.fallbackBuildings`, from
+draw as built (`CityPart.fallbackBuildings`, from
 `City.fallbackBuildings` in the Osm package): a roof drawn as a flat lid
 because its mesh did not close, a house drawn plain because planning its
 roof hit a defect, or an outline drawn plain (or skipped) because its build

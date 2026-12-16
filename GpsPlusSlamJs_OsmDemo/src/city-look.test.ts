@@ -39,12 +39,14 @@ import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { TIME_OF_DAY, TIME_OF_DAY_LOOKS } from "./look-choice.js";
 import { LANDUSE_PLATE_TAG } from "./mesh-layers.js";
 import { mixedPageLook } from "./mixed-page-look.js";
-import type { TransferableMesh } from "./worker/protocol.js";
+import { cityPart } from "./city-part-fixture.js";
+import { placedCity, EMPTY_CITY, type PlacedCity } from "./held-city.js";
+import type { CityPart } from "./worker/protocol.js";
 
 const LOOKS = TIME_OF_DAY_LOOKS.length;
 
 /** One triangle with vertex colours, baked in every look. */
-function lookChunk(): unknown {
+function lookChunk(): CityPart["buildings"][number] {
   return {
     key: "0,0",
     mesh: {
@@ -61,29 +63,23 @@ function lookChunk(): unknown {
   };
 }
 
-/** A mesh with buildings, roads and plates, built in `scheme`. */
-function meshIn(scheme: string): TransferableMesh {
-  return {
-    buildKey: `test-${scheme}`,
+/** A city of one part with buildings, roads and plates, built in `scheme`. */
+function cityIn(scheme: string): PlacedCity {
+  const part = cityPart({
+    cell: scheme,
     colourScheme: scheme,
     buildings: [lookChunk()],
-    trees: [],
-    furniture: [],
     plates: [lookChunk()],
     plateCount: 1,
     roads: [lookChunk()],
     roadCount: 1,
-    underground: [],
-    regions: [],
-    poi: [],
     volumes: 1,
     parts: 1,
-    guessedHeights: 0,
-    approximateRoofs: 0,
-    inventedRoofCount: 0,
-    barriers: 0,
-    fallbackBuildings: 0,
-  } as unknown as TransferableMesh;
+  });
+  return placedCity(
+    { ...EMPTY_CITY, parts: [part], cells: [scheme] },
+    { frameOrigin: part.frameOrigin },
+  );
 }
 
 function cityLook(): {
@@ -141,7 +137,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     look.setSurfaceGain(GAIN);
     look.followScheme(TRIMMED, GOLDEN);
     look.followScheme(TIME_OF_DAY, GOLDEN);
-    look.draw(meshIn(TIME_OF_DAY), undefined, undefined);
+    look.draw(cityIn(TIME_OF_DAY), undefined, undefined);
 
     const surfaces = neutral(root);
     expect(surfaces).toHaveLength(2);
@@ -185,10 +181,9 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     const { look, root } = cityLook();
     look.setSurfaceGain(GAIN);
     look.followScheme(TIME_OF_DAY, GOLDEN);
-    look.draw(meshIn(TIME_OF_DAY), undefined, undefined);
+    look.draw(cityIn(TIME_OF_DAY), undefined, undefined);
     look.followScheme(TRIMMED, GOLDEN);
-    root.clear();
-    look.draw(meshIn(TRIMMED ?? ""), undefined, undefined);
+    look.draw(cityIn(TRIMMED ?? ""), undefined, undefined);
     const trim = colourSchemeOf(TRIMMED).brightnessTrim;
     for (const m of neutral(root)) {
       expect(m.color.r).toBeCloseTo(GAIN * trim, 12);
@@ -210,7 +205,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
   it("recolours the drawn plates, ground and land use when the weights move", () => {
     const { look, root, grounds, landUse } = cityLook();
     look.followScheme(TIME_OF_DAY, GOLDEN);
-    look.draw(meshIn(TIME_OF_DAY), undefined, undefined);
+    look.draw(cityIn(TIME_OF_DAY), undefined, undefined);
     const dusk = [0, 0, 1, 0];
     look.setLookWeights(dusk);
     const mixed = mixedPageLook(dusk);
@@ -272,8 +267,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     expect(mixTrees).toHaveBeenCalledTimes(1);
   });
 
-  // WHY: a draw mixes every tree it draws (the root is cleared first) at
-  // the weights held then, so the gate must measure the next move from
+  // WHY: a draw mixes the trees at the weights held then, so the gate must measure the next move from
   // those weights, not from an older mix.
   it("measures the next tree mix from the weights a draw used", () => {
     const { look } = cityLook();
@@ -281,7 +275,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     const s = TREE_MIX_STEP;
     look.followScheme(TIME_OF_DAY, [0, 1, 0, 0]);
     look.setLookWeights([0, 1 - 0.6 * s, 0.6 * s, 0]);
-    look.draw(meshIn(TIME_OF_DAY), undefined, undefined);
+    look.draw(cityIn(TIME_OF_DAY), undefined, undefined);
     mixTrees.mockClear();
     look.setLookWeights([0, 1 - 1.2 * s, 1.2 * s, 0]);
     expect(mixTrees).not.toHaveBeenCalled();
@@ -314,18 +308,16 @@ describe("CityLook - the page routes through it", () => {
   const main = readFileSync(path.join(HERE, "main.ts"), "utf-8");
 
   it("BuildingView draws the city only through the city look", () => {
-    expect(view).toContain("this.cityLook.draw(mesh, layers, context)");
+    expect(view).toContain("this.cityLook.draw(city, layers, context)");
     expect(view).not.toMatch(/\bdrawMeshLayers\(/);
     expect(view).not.toMatch(/\bapplySurfaceGain\(/);
     expect(view).not.toMatch(/\bsetTrimWeights\(/);
   });
 
-  it("main routes every full mesh's scheme to the city look", () => {
+  it("main routes every built part's scheme to the city look", () => {
     // Through the sun follower, which steps the light when the drawn
     // city turns into the blend or back (`sun-follow.test.ts`).
-    expect(main).toContain(
-      "sunFollow.followMeshScheme(built.mesh.colourScheme)",
-    );
+    expect(main).toContain("sunFollow.followMeshScheme(part.colourScheme)");
     expect(main).not.toContain("plateColour");
   });
 });

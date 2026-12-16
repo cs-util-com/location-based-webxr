@@ -243,6 +243,15 @@ export const NEUTRAL_CONTEXT: MeshLayerContext = {
 /** What one drawable layer contributes to the scene and to the status line. */
 export interface MeshLayerDescriptor {
   readonly layer: MeshLayerKind;
+  /**
+   * What one set of its objects covers (`city-parts.ts`).
+   * - `part`: one map cell's part; a new part leaves the others' alone.
+   * - `joined`: every drawn part together. One instanced mesh per model is
+   *   one draw, and a mesh per cell and model would multiply the draws by the
+   *   number of cells.
+   * - `pass`: the scoring pass, which no cell owns.
+   */
+  readonly scope: "part" | "joined" | "pass";
   /** Objects to add to the scene. Empty when the layer has nothing to draw. */
   build(mesh: TransferableMesh, context: MeshLayerContext): THREE.Object3D[];
   /** The counters this layer owns, supplied only when it is drawn. */
@@ -306,7 +315,7 @@ export function poiMarkerPosition(
  * allocation instancing removed — fifty times over.
  *
  * Everything in here is BORROWED by the scene (`sharedResources`), so
- * `BuildingView.clear()` must not dispose it.
+ * `city-parts.ts` must not dispose it when a part or a joined set goes.
  */
 const modelResources = new Map<
   string,
@@ -376,16 +385,17 @@ function totalTriangles(chunks: readonly { mesh: MeshData }[]): number {
 export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   {
     layer: "buildings",
-    // ONE MESH PER CHUNK (W20). Each is frustum-culled on its own, which one
+    scope: "part",
+    // ONE MESH PER CHUNK. Each is frustum-culled on its own, which one
     // merged city could not be — see `chunk-meshes.ts`.
     //
     // A MATERIAL PER CHUNK, and deliberately so — this said "the material is
-    // shared across chunks" until PR #239 pointed out that the constructor is
+    // shared across chunks" until it was noticed that the constructor is
     // inside the `.map()`. Identical materials share one compiled program in
     // three, so the cost is a small object per chunk and never a draw call.
-    // Hoisting it to a module constant is NOT a free improvement: `clear()`
-    // skips a child wholesale when `sharedResources` is set, so a hoisted
-    // material is either disposed on the first refresh or drags the chunk's
+    // Hoisting it to a module constant is NOT a free improvement:
+    // `city-parts.ts` skips the disposal of a child wholesale when
+    // `sharedResources` is set, so a hoisted material is either disposed on the first refresh or drags the chunk's
     // owned geometry into a leak. `mesh-layers.test.ts` pins the pairing.
     // The library's `buildingObjects` (osm-h3/three): one mesh per
     // chunk, a material per chunk, white plus vertex colours, single-sided,
@@ -405,6 +415,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "plates",
+    scope: "part",
     build: (mesh, context) =>
       mesh.plates.map((chunk) => {
         const plate = new THREE.Mesh(
@@ -439,14 +450,16 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "trees",
+    scope: "joined",
     // The library's `treeObjects`: one instanced mesh per variant on shared,
-    // lazily made resources, each flagged `sharedResources` so `clear()` never
-    // disposes them (three.js would silently draw nothing afterwards).
+    // lazily made resources, each flagged `sharedResources` so `city-parts.ts`
+    // never disposes them (three.js would silently draw nothing afterwards).
     build: (mesh, context) => treeObjects(mesh.trees, treeOptions(context)),
     counters: (mesh) => ({ trees: mesh.trees.length }),
   },
   {
     layer: "furniture",
+    scope: "joined",
     // The library's `streetFurnitureObjects`: mapped lamps and bollards, one instanced mesh per model on shared
     // resources, each tagged `cityLayer: "furniture"` (hidden in AR by
     // `showFurniture`), drawing only the items within 80 m of the camera.
@@ -455,6 +468,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "areas",
+    scope: "pass",
     build: (mesh, context) =>
       mesh.regions
         .filter((slab) => slab.mesh.triangleCount > 0)
@@ -521,6 +535,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "roads",
+    scope: "part",
     // The library's `roadObjects` (the globe draws the same roads): WHITE plus
     // VERTEX COLOURS (W23; the class and surface palette is per vertex and
     // contrast-checked against the ground for the whole palette by
@@ -541,6 +556,7 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
   },
   {
     layer: "poi",
+    scope: "joined",
     build: (mesh, context) => {
       if (mesh.poi.length === 0) return [];
       // WHERE EACH MARKER ACTUALLY GOES (DEC-S1, DEC-S2), resolved HERE because
@@ -651,11 +667,11 @@ export const MESH_LAYERS: readonly MeshLayerDescriptor[] = [
         //
         // BUILT IN THIS LOOP, with the geometry, and that is the whole
         // guarantee: an index-keyed table assembled anywhere else survives a
-        // `clear()` and the next render while pointing at the PREVIOUS working
+        // removal and the next render while pointing at the PREVIOUS working
         // set, which is a panel confidently describing the wrong feature.
         //
         // `sharedResources` tells the scene owner the geometry and material are
-        // BORROWED. `BuildingView.clear()` disposes both for every child it
+        // BORROWED. `city-parts.ts` disposes both for every child it
         // removes, which for a shared resource means the first refresh destroys
         // it and every later frame silently draws nothing — three.js does not
         // throw for a disposed geometry.
@@ -694,9 +710,10 @@ export function drawMeshLayers(
   > = NEUTRAL_CONTEXT,
   /** The look mix, for a mesh built in looks (a time-of-day build). */
   looks?: LookMix,
+  /** The rows to draw; a caller that redraws one layer passes that one. */
+  rows: readonly MeshLayerDescriptor[] = MESH_LAYERS,
 ): { objects: THREE.Object3D[]; stats: BuildingStats } {
   const objects: THREE.Object3D[] = [];
-  let stats = NO_STATS;
   // THE HOST LAYERS ARE DERIVED FROM THE SAME SET THAT GATES DRAWING two lines
   // below, so "is this layer drawn" cannot give one answer to the loop and a
   // different one to the POI row. Reading the store separately here is exactly
@@ -705,26 +722,50 @@ export function drawMeshLayers(
     ...context,
     ...(looks === undefined ? {} : { looks }),
     drawnHostLayers: new Set(
-      (["buildings", "plates"] as const).filter(
-        (layer) => layers?.[layer] ?? true,
+      (["buildings", "plates"] as const).filter((layer) =>
+        drawsLayer(layers, layer),
       ),
     ),
   };
-  for (const descriptor of MESH_LAYERS) {
-    // AN OMITTED LAYER DRAWS (W9). The per-row `defaultOn` flag was deleted
-    // rather than flipped to `true` everywhere: it existed to reproduce a
-    // baseline that no longer exists, and a field that can only ever hold one
-    // value is a field that can only ever be wrong.
-    if (!(layers?.[descriptor.layer] ?? true)) continue;
+  for (const descriptor of rows) {
+    if (!drawsLayer(layers, descriptor.layer)) continue;
     const built = descriptor.build(mesh, hostAware);
     // THE LAYER TAG the city shadows' table reads (`city-shadows.ts`); a
     // builder's own finer tag (the furniture's) is kept.
     for (const object of built)
       object.userData["cityLayer"] ??= descriptor.layer;
     objects.push(...built);
-    stats = { ...stats, ...descriptor.counters(mesh) };
   }
-  return { objects, stats };
+  return { objects, stats: meshLayerStats([mesh], layers, rows) };
+}
+
+/**
+ * Whether a layer is drawn. AN OMITTED LAYER DRAWS: a layer nobody switched
+ * off belongs to the picture.
+ */
+export function drawsLayer(
+  layers: MeshLayers | undefined,
+  layer: MeshLayerKind,
+): boolean {
+  return layers?.[layer] ?? true;
+}
+
+/** The counters of the enabled layers, summed over `meshes`. */
+export function meshLayerStats(
+  meshes: readonly TransferableMesh[],
+  layers?: MeshLayers,
+  rows: readonly MeshLayerDescriptor[] = MESH_LAYERS,
+): BuildingStats {
+  const sums = { ...NO_STATS } as Record<keyof BuildingStats, number>;
+  for (const descriptor of rows) {
+    if (!drawsLayer(layers, descriptor.layer)) continue;
+    for (const mesh of meshes) {
+      for (const [key, count] of Object.entries(descriptor.counters(mesh))) {
+        sums[key as keyof BuildingStats] += count;
+      }
+    }
+  }
+  return sums;
 }
 
 /**

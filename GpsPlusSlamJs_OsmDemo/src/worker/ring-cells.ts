@@ -16,17 +16,15 @@
  * @see ring-cells.ts.md
  */
 
-import { cellToLatLng, latLngToCell } from "h3-js";
 import {
-  fetchWorkingSet,
   mergeTiles,
-  SCORE_CHUNK_RES,
-  toFetchTile,
   type LatLng,
   type OsmFeature,
   type OsmTileResult,
   type featureKey,
 } from "osm-h3";
+
+import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 
 /** A feature's key, as the index and `mergeTiles` file it. */
 type FeatureKey = ReturnType<typeof featureKey>;
@@ -69,6 +67,8 @@ export interface RingCells {
   wants(tile: string): boolean;
   /** The held cells, nearest first. */
   tiles(): string[];
+  /** A held cell's data as it was fetched. */
+  resultOf(tile: string): OsmTileResult | undefined;
   /** A held cell's generation (2 and up, never reused), else undefined. */
   generationOf(tile: string): number | undefined;
   /** The held cells' features, merged across cells. */
@@ -80,40 +80,6 @@ export interface RingCells {
   /** Moves whenever the ring centres on another cell. */
   readonly visit: number;
   status(): RingStatus;
-}
-
-/** A longitude difference wrapped to [-180, 180), so the antimeridian is near. */
-function lngDelta(a: number, b: number): number {
-  return ((((a - b) % 360) + 540) % 360) - 180;
-}
-
-/**
- * The six neighbours of `centre` (the prefetch's working set without the
- * centre), nearest `position` first (ties by id).
- */
-function ringOrder(centre: string, position: LatLng): string[] {
-  const cos = Math.cos((position.lat * Math.PI) / 180);
-  const distanceSq = (tile: string): number => {
-    const [lat, lng] = cellToLatLng(tile);
-    const dx = lngDelta(lng, position.lng) * cos;
-    const dy = lat - position.lat;
-    return dx * dx + dy * dy;
-  };
-  return fetchWorkingSet(centre)
-    .filter((tile) => tile !== centre)
-    .map((tile) => ({ tile, d: distanceSq(tile) }))
-    .sort((a, b) => a.d - b.d || (a.tile < b.tile ? -1 : 1))
-    .map(({ tile }) => tile);
-}
-
-/** The fetch cell `position` lies in: the ring's centre. */
-function centreCellOf(position: LatLng): string {
-  return toFetchTile(latLngToCell(position.lat, position.lng, SCORE_CHUNK_RES));
-}
-
-/** The seven fetch cells the ring draws around `position`: centre and ring. */
-export function ringFlower(position: LatLng): string[] {
-  return fetchWorkingSet(centreCellOf(position));
 }
 
 export function createRingCells(): RingCells {
@@ -143,14 +109,17 @@ export function createRingCells(): RingCells {
   return {
     follow(position, indexed) {
       followed = position;
-      const here = centreCellOf(position);
+      const here = cellUnder(position);
       if (here !== centre) {
         centre = here;
         visit += 1;
         failed.clear();
         due.clear();
       }
-      wanted = ringOrder(here, position).filter((tile) => !indexed(tile));
+      wanted = nearestFirst(
+        ringFlower(position).filter((tile) => tile !== here && !indexed(tile)),
+        position,
+      );
       const keep = new Set(wanted);
       for (const tile of [...held.keys()]) {
         if (!keep.has(tile)) {
@@ -193,6 +162,7 @@ export function createRingCells(): RingCells {
     holds: (tile) => held.has(tile),
     wants: (tile) => wanted.includes(tile) && !held.has(tile),
     tiles: heldInOrder,
+    resultOf: (tile) => held.get(tile)?.result,
     generationOf: (tile) => held.get(tile)?.generation,
 
     features() {

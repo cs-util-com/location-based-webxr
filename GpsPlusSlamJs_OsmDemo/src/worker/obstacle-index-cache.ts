@@ -10,8 +10,8 @@
  * import it to ask how many times it built anything.
  *
  * **THE KEY IS THE FEATURE SET, NOT THE MESH BUILD.** The obvious wiring is to
- * build the index inside `buildMesh`, which attaches it to `needsFullBuild` —
- * whose inputs include `terrainStamp`. Terrain does not change what blocks an
+ * build the index with the city, whose key includes the terrain's stamp.
+ * Terrain does not change what blocks an
  * agent, so that would re-run a res-13 sweep for a DEM refresh. `DemoPipeline`'s
  * `loadedTileCount()` documents itself as "a faithful signature of the FEATURE
  * SET" because tiles are only ever added, never removed or replaced — so a count

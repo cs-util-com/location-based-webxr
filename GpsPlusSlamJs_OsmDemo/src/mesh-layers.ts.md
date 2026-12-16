@@ -24,7 +24,13 @@ the counters and the layers only OsmDemo draws.
   on purpose:
   an omitted layer falls back to its row's `defaultOn`.
 - `BuildingStats` — the eight counters. Always fully populated.
-- `MeshLayerDescriptor` — `{ layer, defaultOn, build(mesh), counters(mesh) }`.
+- `MeshLayerDescriptor` - `{ layer, scope, defaultOn, build(mesh), counters(mesh) }`.
+  `scope` says who owns the objects (`city-parts.ts`): each `part`, one
+  `joined` set over the city, or the scoring `pass`.
+- `drawsLayer(layers, layer)` - whether the layer is drawn, its row's default
+  included.
+- `meshLayerStats(meshes, layers)` - the counters over several meshes, off
+  layers counting zero.
 - `MESH_LAYERS: readonly MeshLayerDescriptor[]` — the table.
 - `drawMeshLayers(mesh, layers?) → { objects, stats }` — builds every enabled
   layer. No error modes: an empty layer yields no objects, and an unknown key in
@@ -157,7 +163,7 @@ the two tagged materials scale, idempotent, bad gains refused):
   `poi-host-placement.test.ts`.
 - **The instanced trees (W6)** — one `InstancedMesh` per variant rather than one
   `Mesh` per tree, distinct geometry per variant, the instance matrix's position
-  and scale, and the `sharedResources` flag that stops `clear()` disposing a
+  and scale, and the `sharedResources` flag that stops `city-parts.ts` disposing a
   geometry every later frame depends on.
 
 ## The furniture layer

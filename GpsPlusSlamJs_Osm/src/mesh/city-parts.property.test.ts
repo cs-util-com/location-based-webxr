@@ -178,7 +178,12 @@ const cityArb = fc
       maxLength: 60,
     },
   )
-  .map((slots) => slots.flatMap(featuresOf));
+  // Ids from 1 in every city, or a replayed counterexample is another city: the
+  // ids pick the invented roofs.
+  .map((slots) => {
+    nextId = 1;
+    return slots.flatMap(featuresOf);
+  });
 
 const FAR = 2000;
 /**
@@ -496,6 +501,48 @@ describe("a city built one cell at a time", () => {
       const { comparison } = compare([outline, inside, beyond], [WEST, EAST]);
       expect(comparison.extraVolumes).toEqual([featureKey(outline)]);
       expect(comparison.missing).toEqual([]);
+    });
+
+    it("tones a podium as a low building when its tower lies beyond the edge", () => {
+      const outline = way({ building: "yes" }, rect(-60, 0, 80, 30));
+      const podium = way(
+        { "building:part": "yes", height: "20" },
+        rect(-60, 0, 58, 30),
+      );
+      const tower = way(
+        { "building:part": "yes", height: "150" },
+        rect(2, 0, 18, 30),
+      );
+      // Flat ground: the wall tones are what is compared. One tone per list,
+      // so the tower rule alone decides which of the two is drawn.
+      const colours = {
+        ...DEFAULT_CITY_COLOUR_SCHEME,
+        walls: [0xff0000],
+        towerWalls: [0x0000ff],
+        towerFromM: 100,
+      };
+      const tones = (features: readonly OsmFeature[], skip: OsmFeature[]) => {
+        const skipped = new Set(skip.map(featureKey));
+        const city = buildCity(
+          features,
+          { frame },
+          { window: WINDOW, colours, skip: (key) => skipped.has(key) },
+        );
+        const drawn = new Set<string>();
+        for (const { colors = [] } of city.buildings) {
+          for (let v = 0; v < colors.length; v += 3) {
+            if (colors[v] === 1 && colors[v + 2] === 0) drawn.add("low");
+            if (colors[v] === 0 && colors[v + 2] === 1) drawn.add("tower");
+          }
+        }
+        return [...drawn];
+      };
+      expect(tones([outline, podium, tower], [])).toEqual(["tower"]);
+      // The western cell holds outline and podium, the eastern one all but the
+      // podium: the same building in two tones.
+      expect(holds(WEST, tower)).toBe(false);
+      expect(tones([outline, podium], [])).toEqual(["low"]);
+      expect(tones([outline, tower], [outline])).toEqual(["tower"]);
     });
 
     it("leaves a wall whole whose gate lies beyond the edge", () => {
