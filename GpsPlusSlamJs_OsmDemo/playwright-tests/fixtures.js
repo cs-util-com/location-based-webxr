@@ -667,6 +667,29 @@ export async function waitForRefresh(page) {
 }
 
 /**
+ * Waits until the neighbour cells are drawn too, then for the refresh and
+ * the forests.
+ *
+ * WHY {@link waitForRefresh} IS NOT ENOUGH while the ring still loads: a
+ * neighbour cell that arrives starts no refresh, but it asks the forest tiles
+ * again. So `data-forests` is `ready`, goes back to `loading` with the next
+ * cell, and the helper can return in between. A test that then counts
+ * trees or map requests reads a scene that is still growing. `data-ring` is
+ * `ready` only once the last wanted cell is drawn (or failed) and its forest
+ * tiles are asked again, so the forests' state read after it is final.
+ *
+ * Not for a page with `ring=off`: it has no `data-ring`.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+export async function waitForRing(page) {
+  await expect(page.locator("#scene")).toHaveAttribute("data-ring", "ready", {
+    timeout: 60000,
+  });
+  await waitForRefresh(page);
+}
+
+/**
  * The same recording, installed BEFORE the page's own scripts run.
  *
  * WHY A SECOND HELPER RATHER THAN A FLAG ON THE FIRST. `recordStatus` answers
