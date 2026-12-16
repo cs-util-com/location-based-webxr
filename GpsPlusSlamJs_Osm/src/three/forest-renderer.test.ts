@@ -1443,28 +1443,9 @@ describe("crown sets", () => {
     const total = trees(forest);
     const tileTrees = Math.max(...keys.map((k) => treeCount(tileFor(k, 60))));
     const eye = start.clone().add(new THREE.Vector3(12, 0, 0));
-    const versions = () =>
-      new Map(
-        meshes(forest, "near").map((m) => [
-          m.name,
-          {
-            version: (
-              m.geometry.getAttribute("forestTree") as THREE.BufferAttribute
-            ).version,
-            tile: info(m).tile,
-          },
-        ]),
-      );
     let sortedFrames = 0;
     for (let frames = 0; frames < 12; frames++) {
-      const before = versions();
-      forest.setEye(eye);
-      const touched = new Set<string>();
-      for (const [name, v] of versions()) {
-        if (before.get(name)?.version !== v.version) touched.add(v.tile);
-      }
-      let sorted = 0;
-      for (const key of touched) sorted += treeCount(tileFor(key, 60));
+      const sorted = treesSortedBy(forest, () => forest.setEye(eye));
       expect(sorted).toBeLessThan(FOREST_SORT_TREES + tileTrees);
       expect(trees(forest)).toBe(total);
       if (sorted > 0) sortedFrames++;
@@ -1472,19 +1453,40 @@ describe("crown sets", () => {
     expect(sortedFrames).toBeGreaterThan(1);
     const { close, mid } = census(forest, frame, eye, 600);
     expect(close.length).toBeGreaterThan(FOREST_SORT_TREES / 2);
-    for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
-    for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+    expectExact({ close, mid });
 
     // A jump past the hand-off's own spread is sorted whole: the frames
     // after it may never come, and whole tiles would wear the wrong crown.
     const far = start.clone().add(new THREE.Vector3(0, 0, 400));
     forest.setEye(far);
-    const jumped = census(forest, frame, far, 600);
-    for (const t of jumped.close) {
-      expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
-    }
-    for (const t of jumped.mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+    expectExact(census(forest, frame, far, 600));
   });
+
+  /** Every close tree is within its hand-off and every mid tree beyond it. */
+  function expectExact({ close, mid }: ReturnType<typeof census>): void {
+    for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+    for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+  }
+
+  /** The trees of the tiles whose near lists `step` wrote again. */
+  function treesSortedBy(forest: ForestRenderer, step: () => void): number {
+    const lists = () =>
+      meshes(forest, "near").map((m) => ({
+        name: m.name,
+        tile: info(m).tile,
+        version: (
+          m.geometry.getAttribute("forestTree") as THREE.BufferAttribute
+        ).version,
+      }));
+    const before = new Map(lists().map((l) => [l.name, l.version]));
+    step();
+    const touched = new Set(
+      lists()
+        .filter((l) => before.get(l.name) !== l.version)
+        .map((l) => l.tile),
+    );
+    return [...touched].reduce((n, k) => n + treeCount(tileFor(k, 60)), 0);
+  }
 
   /** The trees the near draws hold. */
   function trees(forest: ForestRenderer): number {

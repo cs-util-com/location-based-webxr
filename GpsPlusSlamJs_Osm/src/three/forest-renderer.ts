@@ -754,30 +754,38 @@ class Forest implements ForestRenderer {
       return 0;
     }
     near.sorted = { crown: allOne, counts };
-    const { words, broadleafCount } = entry.tile;
-    for (let k = 0; k < 2; k++) {
-      const close = near.meshes[2 * k];
-      const mid = near.meshes[2 * k + 1];
-      if (close === undefined || mid === undefined) continue;
-      const closeTrees = treeAttribute(close);
-      const midTrees = treeAttribute(mid);
-      const first = k === 0 ? 0 : broadleafCount;
-      const run = words.subarray(
-        first * FOREST_TREE_WORDS,
-        (first + (counts[k] ?? 0)) * FOREST_TREE_WORDS,
-      );
-      const sorted = partitionForestRun(
-        run,
-        entry.placement,
-        this.closeEye,
-        this.detailM,
-        closeTrees.array as Uint32Array,
-        midTrees.array as Uint32Array,
-      );
-      upload(close, closeTrees, sorted.close);
-      upload(mid, midTrees, sorted.mid);
-    }
+    this.sortRun(entry, near, 0, counts[0]);
+    this.sortRun(entry, near, 1, counts[1]);
     return counts[0] + counts[1];
+  }
+
+  /** Sorts the first `count` trees of run `k` (0 broadleaf, 1 needle). */
+  private sortRun(
+    entry: Entry,
+    near: NearObjects,
+    k: 0 | 1,
+    count: number,
+  ): void {
+    const close = near.meshes[2 * k];
+    const mid = near.meshes[2 * k + 1];
+    if (close === undefined || mid === undefined) return;
+    const closeTrees = treeAttribute(close);
+    const midTrees = treeAttribute(mid);
+    const { words, broadleafCount } = entry.tile;
+    const first = k === 0 ? 0 : broadleafCount;
+    const sorted = partitionForestRun(
+      words.subarray(
+        first * FOREST_TREE_WORDS,
+        (first + count) * FOREST_TREE_WORDS,
+      ),
+      entry.placement,
+      this.closeEye,
+      this.detailM,
+      closeTrees.array as Uint32Array,
+      midTrees.array as Uint32Array,
+    );
+    upload(close, closeTrees, sorted.close);
+    upload(mid, midTrees, sorted.mid);
   }
 
   /**

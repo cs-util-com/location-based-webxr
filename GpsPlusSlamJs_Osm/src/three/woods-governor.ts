@@ -205,9 +205,16 @@ export function createWoodsGovernor({
     afterStep = true;
   };
 
+  /** The thinning bought its time: against where it began, or got slow again. */
+  const paid = (now: number): boolean => {
+    const line = 1 - G.worthwhile;
+    return (
+      now <= slowAt * line || (againAt !== undefined && now <= againAt * line)
+    );
+  };
+
   const stepDown = (at: number, now: number): void => {
     if (at < restUntil) return;
-    const line = 1 - G.worthwhile;
     if (steps === 0) {
       slowAt = now;
       againAt = undefined;
@@ -218,10 +225,7 @@ export function createWoodsGovernor({
       // holds until a step up, so a phone that heats up keeps its last rung
       // rather than getting every tree back with a rest.
       return;
-    } else if (
-      now > slowAt * line &&
-      (againAt === undefined || now > againAt * line)
-    ) {
+    } else if (!paid(now)) {
       enter(0);
       restUntil = at + restMs;
       return;
