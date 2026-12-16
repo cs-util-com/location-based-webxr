@@ -216,6 +216,8 @@ export function hostScale(spanM: number): number {
  * convex-ish building, and a symbol 2 m off the middle of a roof is not a defect
  * anyone can see. An L-shaped building is where it is worst, and there the true
  * area centroid can fall OUTSIDE the polygon anyway, so neither is right.
+ *
+ * Map rings come closed; the repeated closing point counts once.
  */
 export function footprintAnchor(footprint: readonly EnuPoint[]): {
   x: number;
@@ -251,8 +253,14 @@ export function footprintAnchor(footprint: readonly EnuPoint[]): {
       maxY: -Infinity,
     };
   }
-  let sumX = 0;
-  let sumY = 0;
+  const first = footprint[0]!;
+  const last = footprint[footprint.length - 1]!;
+  const closed =
+    footprint.length > 1 && first.x === last.x && first.y === last.y;
+  // Starting below zero takes the repeated closing point out of the sum.
+  let sumX = closed ? -first.x : 0;
+  let sumY = closed ? -first.y : 0;
+  const count = closed ? footprint.length - 1 : footprint.length;
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -266,8 +274,8 @@ export function footprintAnchor(footprint: readonly EnuPoint[]): {
     maxY = Math.max(maxY, point.y);
   }
   return {
-    x: sumX / footprint.length,
-    y: sumY / footprint.length,
+    x: sumX / count,
+    y: sumY / count,
     spanM: Math.hypot(maxX - minX, maxY - minY),
     minX,
     maxX,
