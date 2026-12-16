@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { FOREST_DETAIL_M, FOREST_FAR_M } from "./forest-renderer.js";
 import { FOREST_RUNGS, forestRung } from "./forest-rungs.js";
-import { createWoodsGovernor, WOODS_GOVERNOR } from "./woods-governor.js";
+import {
+  createWoodsGovernor,
+  WOODS_GOVERNOR,
+  type WoodsGovernorMode,
+} from "./woods-governor.js";
 
 /**
  * The forests' rung ladder: what the woods governor's rung index means for
@@ -191,34 +195,64 @@ function frameAt(
   bound: Partial<Record<keyof typeof COSTS, number>>,
 ): (rung: number) => number {
   const forest = full * forestShare;
-  return (rung) => {
+  const perRung = FOREST_RUNGS.map((rung) => {
     let cost = 0;
     for (const [name, part] of Object.entries(bound)) {
       const of: Cost = COSTS[name as keyof typeof COSTS];
-      cost += (part * of(forestRung(rung))) / of(forestRung(0));
+      cost += (part * of(rung)) / of(forestRung(0));
     }
     return full - forest + forest * cost;
-  };
+  });
+  return (rung) => perRung[rung] ?? Number.NaN;
 }
 
-/** Feeds `seconds` of chained frames through a fresh default governor. */
+/** Where a device went, and how often it came back to a rung it had left. */
+interface Walk {
+  readonly rung: number;
+  readonly mode: WoodsGovernorMode;
+  /** Whether it ever rested at the full forests. */
+  readonly rested: boolean;
+  readonly path: number[];
+  /** The most times any one rung was entered again. */
+  readonly returns: number;
+}
+
+/**
+ * Feeds `seconds` of chained frames through a fresh default governor. The
+ * default is an hour: a rung left for being slow is tried again after five
+ * minutes, so a shorter run cannot see a device go back and forth.
+ */
 function settle(
-  frame: (rung: number) => number,
-  seconds = 120,
-): { rung: number; rested: boolean; path: number[] } {
+  frame: (rung: number, atMs: number) => number,
+  { seconds = 3600, settledMs }: { seconds?: number; settledMs?: number } = {},
+): Walk {
   const governor = createWoodsGovernor();
   let at = 0;
+  let waiting = settledMs !== undefined;
   governor.frame(at, false);
   const path = [0];
   let rested = false;
   while (at < seconds * 1000) {
-    at += frame(governor.state().rung);
+    if (waiting && at >= (settledMs ?? 0)) {
+      waiting = false;
+      governor.startOver();
+    }
+    at += frame(governor.state().rung, at);
     governor.frame(at, true);
     const { rung, mode } = governor.state();
     if (mode === "resting") rested = true;
     if (rung !== path.at(-1)) path.push(rung);
   }
-  return { rung: governor.state().rung, rested, path };
+  const entered = FOREST_RUNGS.map(
+    (_, rung) => path.filter((at) => at === rung).length,
+  );
+  return {
+    rung: governor.state().rung,
+    mode: governor.state().mode,
+    rested,
+    path,
+    returns: Math.max(...entered) - 1,
+  };
 }
 
 /** The rung a device should end at: the first under the line, else the last. */
@@ -230,6 +264,17 @@ function expectedRung(frame: (rung: number) => number): number {
 }
 
 const FULL_MS = [55, 60, 70, 80, 90, 100, 110, 120];
+
+/** What binds a device: one cost of the forests, or two. */
+const KINDS = [
+  ["stand-in-bound", { standIns: 1 }],
+  ["near-bound", { near: 1 }],
+  ["mixed", { standIns: 0.5, near: 0.5 }],
+  ["vertex-bound", { vertices: 1 }],
+  ["draw-bound", { draws: 1 }],
+  ["sort-bound", { sort: 1 }],
+  ["vertex- and stand-in-bound", { vertices: 0.5, standIns: 0.5 }],
+] as const;
 
 describe("the governor on the forest ladder", () => {
   // The default ladder, rung by rung: a device over the line at every rung,
@@ -262,16 +307,10 @@ describe("the governor on the forest ladder", () => {
   // avoid). A phone bound by any one cost of the forests, or by two, with
   // the forest 31-80 % of a 55-120 ms frame, steps down without ever resting
   // at full forests, to the first rung under the line or the last. Judged at
-  // rung 1 instead, every stand-in-bound phone of these rests there.
-  for (const [kind, bound] of [
-    ["stand-in-bound", { standIns: 1 }],
-    ["near-bound", { near: 1 }],
-    ["mixed", { standIns: 0.5, near: 0.5 }],
-    ["vertex-bound", { vertices: 1 }],
-    ["draw-bound", { draws: 1 }],
-    ["sort-bound", { sort: 1 }],
-    ["vertex- and stand-in-bound", { vertices: 0.5, standIns: 0.5 }],
-  ] as const) {
+  // rung 1 instead, every stand-in-bound phone of these rests there. Over an
+  // hour it comes back to no rung more than once: its load does not change,
+  // so a second retry would only be a change to look at.
+  for (const [kind, bound] of KINDS) {
     it(`steps a ${kind} device down without a rest, past rung 1 while rung 1 is over the line`, () => {
       const wrong: string[] = [];
       let pastOne = 0;
@@ -281,7 +320,7 @@ describe("the governor on the forest ladder", () => {
           const got = settle(frame);
           const want = expectedRung(frame);
           if (want >= 2) pastOne += 1;
-          if (got.rested || got.rung !== want) {
+          if (got.rested || got.rung !== want || got.returns > 1) {
             wrong.push(`${full} ms, forest ${forest}: ${got.path.join(">")}`);
           }
         }
@@ -357,5 +396,39 @@ describe("the governor on the forest ladder", () => {
     }
     expect(wrong).toEqual([]);
     expect(fast).toEqual(['55 ms, {"near":1}', '55 ms, {"vertices":1}']);
+  });
+
+  // WHY THIS TEST MATTERS. A page's frames are slow while it loads, whatever
+  // the phone. Once the load is over the phone must be where it would be had
+  // it never loaded: the fast ones at the full forests at once, not after
+  // the five minutes a slow rung is remembered, and the ones between the two
+  // lines (36 to 50 ms) not below them for good. Swept over loads of 2.5 to
+  // 120 s at 120 ms a frame whatever the rung, or with the forest its half.
+  it("leaves no trace of a slow load once the page has settled", () => {
+    const loads = [2.5, 5, 8, 30, 120].flatMap((loadS) => [
+      { loadS, scales: false },
+      { loadS, scales: true },
+    ]);
+    const devices = [20, 25, 33.3, 40, 45, 49, 55, 60].flatMap((ms) =>
+      KINDS.map(([kind, bound]) => ({ ms, kind, bound })),
+    );
+    const wrong: string[] = [];
+    for (const { loadS, scales } of loads) {
+      for (const { ms, kind, bound } of devices) {
+        const device = frameAt(ms, 0.5, bound);
+        const loading = scales ? frameAt(120, 0.5, bound) : () => 120;
+        const settledMs = loadS * 1000;
+        const got = settle(
+          (rung, atMs) => (atMs < settledMs ? loading(rung) : device(rung)),
+          { settledMs, seconds: loadS + 20 },
+        );
+        const fast = ms <= WOODS_GOVERNOR.slowMs;
+        const want = fast ? 0 : expectedRung(device);
+        if (got.rung !== want || got.mode !== (fast ? "full" : "thinned")) {
+          wrong.push(`${loadS} s, ${ms} ms ${kind}: ${got.path.join(">")}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

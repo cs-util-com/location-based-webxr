@@ -42,7 +42,8 @@ The forests' rung ladder: what the woods governor's rung index (`woods-governor.
 - **What this costs.**
   - A phone bound by the stand-ins alone passes rung 1 at a longer frame than at rung 0 (the forest's part up to 1.46 times) for the two seconds of one verdict.
   - A phone whose slowness is not the forest takes two steps in place of one before it gets its trees back.
-  - A phone under 36 ms at rung 1 and over 50 ms at rung 0 tries rung 0 again every `restS` (five minutes) and steps down after a verdict.
+  - A phone under 36 ms at rung 1 and over 50 ms at rung 0 tries rung 0 once more after `restS` (five minutes), steps down after a verdict, and then stays at rung 1 for the session (`WOODS_GOVERNOR.tries`).
+  - With noisy frames 4 of 576 simulated devices end at frames 14 to 16 % longer than on the ladder from 400 m down; the others end no slower.
 - **The 30 % edge**: a stand-in-bound phone rests at full forests when the forest's share of the frame at rung 1 x the first judged cut is under 0.15. That cut is 1 - 3,093,750 / 6,090,000 = 0.492 (trees per ring area out to 2500 m, the hand-off at `nearM`), so the edge is a share of 30.49 % at rung 1, which is 23.1 % of the shorter frame at rung 0, with steady frames seeding the averages exactly. It holds for a phone still over the line at rung 2 (a phone under it at rung 1 or 2 stays there).
 - **Never no forest**: every rung draws trees in both rings.
 - **What is not known**: how a phone's frame divides between these costs, and whether a stand-in quad with `discard` is cheaper than a crown on a fill-bound phone. The sweeps rest on counts; the phone's perf log decides.
@@ -65,6 +66,7 @@ forest.setRung(forestRung(governor.state().rung));
   - every judged step cuts at least 45 % of each ring, and the first step at least 45 % of the near trees, the vertices, the draws and the sorting;
   - `forestRung` returns each setting and throws for -1, 5, 1.5, NaN and Infinity;
   - frames of 140, 120, 100, 80 and 60 ms on rungs 0-4 walk down one rung per verdict to rung 4, thinned;
-  - devices bound by the stand-ins, the near trees, the vertices, the draws, the sorting or a mixture never rest and end at the first rung under 50 ms, or at the last, with some past rung 1;
+  - devices bound by the stand-ins, the near trees, the vertices, the draws, the sorting or a mixture, run for an hour, never rest, come back to no rung more than once, and end at the first rung under 50 ms, or at the last, with some past rung 1;
+  - a slow load of 2.5 to 120 s leaves no trace once the governor has started over: each device of 20-60 ms is where it would be without the load;
   - a stand-in-bound device rests just under the 30.49 % edge and steps just over it;
   - a forest at 10 % of the frame rests at full, unless a rung up to the judged one brings the frame under the line.

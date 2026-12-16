@@ -2395,6 +2395,17 @@ export class BuildingView {
     this.forests?.setRung(this.woods.setting());
   }
 
+  /**
+   * The page's first load is over: the city is whole and its forests are
+   * drawn. The woods governor judged the load's slow frames until now and
+   * starts over; the frame asked for here is the one that brings a thinned
+   * forest back, as the page may be at rest.
+   */
+  firstLoadSettled(): void {
+    this.woods.startOver();
+    this.requestFrame();
+  }
+
   /** The forest trees drawn now (invented from the mapped woods). */
   forestTreesDrawn(): number {
     return this.forests?.treesDrawn(this.camera, performance.now()) ?? 0;

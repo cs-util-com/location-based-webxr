@@ -338,6 +338,30 @@ describe("createWoodsMeter", () => {
 
   // A meter that recorded only step-downs would leave a log in which the
   // forests never come back: the step up must reach the recorder too.
+  // WHY: a page's loading frames are slow on every phone. The view applies a
+  // rung only when `frame` returns it, so the fresh start has to come back
+  // through the next frame, also an unchained one: the page may be at rest.
+  it("returns rung 0 with the next frame after it starts over", () => {
+    const recorder = createPerfRecorder();
+    const meter = createWoodsMeter(true, recorder);
+    let t = 0;
+    meter.frame(t, false);
+    while (meter.rung() === 0 && t < 10_000) meter.frame((t += 100), true);
+    expect(meter.rung()).toBe(1);
+    meter.startOver();
+    expect(meter.rung()).toBe(1);
+    expect(meter.frame(t + 5_000, false)).toBe(0);
+    expect(meter.setting()).toBe(FOREST_RUNGS[0]);
+    expect(recorder.snapshot().rungChanges.at(-1)).toMatchObject({
+      from: 1,
+      to: 0,
+      mode: "full",
+    });
+    // At the full forests already, starting over moves nothing.
+    meter.startOver();
+    expect(meter.frame(t + 6_000, false)).toBeUndefined();
+  });
+
   it("records a step down and the step back up", () => {
     const recorder = createPerfRecorder();
     const meter = createWoodsMeter(true, recorder);

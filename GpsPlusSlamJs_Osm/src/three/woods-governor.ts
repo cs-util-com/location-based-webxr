@@ -50,7 +50,17 @@
  *   time, has no rung left and keeps that purchase until it steps up. A
  *   rung re-entered from below counts as bought: the rung under it paid;
  * - a rung left for being too slow is not returned to within `restS` of
- *   leaving it, so the governor does not pop between two rungs.
+ *   leaving it, so the governor does not pop between two rungs, and once it
+ *   was too slow `tries` times it is not returned to at all: a device whose
+ *   load does not change would pop every `restS` for as long as it runs.
+ *   Thinning that proved worthless `tries` times likewise rests until the
+ *   full woods are clearly slower than they were then.
+ *
+ * A LOAD IS NOT THE DEVICE. While a page loads, its frames are slow for
+ * reasons that end with the load. The governor may thin then, which helps,
+ * but `startOver()` forgets all it learnt, and the consumer calls it once,
+ * when its first load has settled.
+ *
  * Rests run on the clock passed in (wall time), so idle time counts toward
  * them; the verdicts run on counted frames only.
  *
@@ -58,7 +68,7 @@
  */
 
 export const WOODS_GOVERNOR = Object.freeze({
-  /** Slower than this for `slowS` steps down (ms; the owner's 50 ms). */
+  /** Slower than this for `slowS` steps down (ms). */
   slowMs: 50,
   /**
    * Faster than this for `fastS` gives back a step (ms). Above a 30 Hz
@@ -72,6 +82,11 @@ export const WOODS_GOVERNOR = Object.freeze({
   worthwhile: 0.15,
   /** How long a too-slow rung and a worthless step are remembered (s). */
   restS: 300,
+  /**
+   * How often a rung may prove too slow, and thinning worthless, before the
+   * answer is taken as final: the first time, and one retry.
+   */
+  tries: 2,
   /** How much of a frame reaches the average. */
   smoothing: 0.1,
   /**
@@ -120,6 +135,12 @@ export interface WoodsGovernor {
    * or one not after the last is ignored.
    */
   frame(atMs: number, chained: boolean): void;
+  /**
+   * Forgets every verdict and goes back to rung 0, as a new governor: for
+   * the moment the consumer's first load has settled. Takes effect at the
+   * next frame, so the consumer sees the rung change where it sees them all.
+   */
+  startOver(): void;
   state(): WoodsGovernorState;
 }
 
@@ -189,11 +210,13 @@ export function createWoodsGovernor({
   let gapBefore = false;
   /** No step-down before this time (the worthwhile test's rest). */
   let restUntil = Number.NEGATIVE_INFINITY;
-  /** When each rung was left for being too slow. */
-  const leftAt: number[] = Array.from(
-    { length: rungs },
-    () => Number.NEGATIVE_INFINITY,
-  );
+  /** How often thinning bought nothing. */
+  let worthless = 0;
+  /** When each rung was left for being too slow, and how often. */
+  const leftAt: number[] = [];
+  const leftTimes: number[] = [];
+  /** `startOver()` was called and no frame has come since. */
+  let startingOver = false;
 
   /** A new rung: its purchase and its average start over. */
   const enter = (rung: number): void => {
@@ -213,9 +236,18 @@ export function createWoodsGovernor({
     );
   };
 
+  /**
+   * Whether the full woods are left alone: for `restS` after thinning bought
+   * nothing, and after the last of the `tries` until they are slower than
+   * they were then by what a step has to save.
+   */
+  const rests = (at: number, now: number): boolean =>
+    at < restUntil ||
+    (worthless >= G.tries && now * (1 - G.worthwhile) <= slowAt);
+
   const stepDown = (at: number, now: number): void => {
-    if (at < restUntil) return;
     if (steps === 0) {
+      if (rests(at, now)) return;
       slowAt = now;
       againAt = undefined;
     } else if ((bought || steps < judgeRung) && steps < lowest) {
@@ -228,21 +260,39 @@ export function createWoodsGovernor({
     } else if (!paid(now)) {
       enter(0);
       restUntil = at + restMs;
+      worthless += 1;
       return;
     }
     if (steps < lowest) {
       leftAt[steps] = at;
+      leftTimes[steps] = (leftTimes[steps] ?? 0) + 1;
       enter(steps + 1);
     }
   };
 
   const stepUp = (at: number): void => {
     if (steps === 0) return;
+    if ((leftTimes[steps - 1] ?? 0) >= G.tries) return;
     if (at - (leftAt[steps - 1] ?? Number.NEGATIVE_INFINITY) < restMs) return;
     enter(steps - 1);
     // A rung re-entered from below: the rung under it bought its time, so a
     // slow verdict here is a new one rather than the woods not paying.
     bought = steps > 0;
+  };
+
+  /** As a new governor, but for the clock and the frame that brings it. */
+  const reset = (): void => {
+    startingOver = false;
+    enter(0);
+    seedOf = 3;
+    average = undefined;
+    slowFor = 0;
+    fastFor = 0;
+    againAt = undefined;
+    restUntil = Number.NEGATIVE_INFINITY;
+    worthless = 0;
+    leftAt.length = 0;
+    leftTimes.length = 0;
   };
 
   /** The interval this frame measures, or undefined when it measures none. */
@@ -297,6 +347,10 @@ export function createWoodsGovernor({
   return {
     frame(atMs, chained) {
       const ms = measured(atMs, chained);
+      if (startingOver) {
+        reset();
+        return;
+      }
       if (ms === undefined) return;
       if (afterStep) {
         afterStep = false;
@@ -304,12 +358,17 @@ export function createWoodsGovernor({
       }
       count(atMs, ms);
     },
+    startOver() {
+      // With auto off there is no verdict to forget, and the measured
+      // average stays on the readout.
+      startingOver = auto;
+    },
     state() {
       const mode: WoodsGovernorMode = !auto
         ? "off"
         : steps > 0
           ? "thinned"
-          : last !== undefined && last < restUntil
+          : worthless >= G.tries || (last !== undefined && last < restUntil)
             ? "resting"
             : "full";
       return { rung: steps, mode, averageMs: average };

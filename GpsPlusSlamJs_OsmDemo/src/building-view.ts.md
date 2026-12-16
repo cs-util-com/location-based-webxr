@@ -837,6 +837,15 @@ field ask that raised the default was literally about zooming further out.
   is never re-applied. The forests live outside the rebuilt city group, so a
   refetch keeps the rung. The readout is written AFTER the render, with this
   frame's draws and triangles.
+- **After the first load:** `firstLoadSettled()` starts the governor over, so
+  the load's slow frames thin nothing afterwards, and asks for the frame that
+  brings thinned forests back (the page may be at rest by then). `main.ts`
+  calls it once, when the city is whole and its forests are drawn
+  (`boot-orbit.ts` `afterFirstLoad`). A boot that fails never calls it, and
+  the governor then keeps what it learnt.
+- **Trees still to sort:** the forests ask for one more frame
+  (`requestFrame`) while trees near the eye wait for their crown, so a view
+  that comes to rest ends with the right crowns.
 - **The forests** (`view-forests.ts`): `attachForests(frame, farM)` creates
   them under the content root once the scene anchor exists, the far trees
   drawn out to `farM` from the eye (the `forestfar` knob), and returns the

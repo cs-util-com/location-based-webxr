@@ -271,6 +271,9 @@ None. Entry point only, loaded by `index.html`.
   `?perf=1`, read once by `readWoodsKnobs` (`woods-readout.ts`) with whether
   the pointer is coarse; auto and perf go to `BuildingView`, the tree form
   into the render context. Read-only boot overrides with no app control.
+  Once the first load has settled, `main.ts` starts the governor over
+  (`afterFirstLoad`, then `BuildingView.firstLoadSettled`), so a slow load
+  does not leave a fast phone with thinned forests.
 - **The ground at boot:** `?ground=<mode>` seeds the store's
   `initialGroundMode` through `groundModeAtBoot` (`url-state.ts`), hidden
   modes included; an unknown name boots the default with one

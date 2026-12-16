@@ -10,6 +10,11 @@ lands.
 
 ## Public API
 
+- `afterFirstLoad({ boot, forests, progress }, run)` returns a `BootOrbit`:
+  the wait on its own. It runs `run` once, when the boot has resolved, a full
+  city is drawn and the forests are settled; never after a rejected `boot`.
+  `main.ts` starts the woods governor over with it, whether or not the link
+  has an orbit. `FirstLoad` is the type of what it waits for.
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);
@@ -49,24 +54,32 @@ lands.
 ## Examples
 
 ```ts
-let bootOrbit: BootOrbit | undefined;
+const afterLoad: BootOrbit[] = [];
 // in the refresh cycle's onCity, for a full mesh:
 forestLayer.dataChanged();
-bootOrbit?.cityDrawn();
+for (const waiting of afterLoad) waiting.cityDrawn();
 // at the boot's end:
 const boot = Promise.all([loadTerrain(...), refresh()]);
+const firstLoad: FirstLoad = {
+  boot,
+  forests: forestsSettled,
+  progress: () => ({
+    state: forestLayer.state,
+    tiles: forestLayer.tiles,
+    pending: forestLayer.stats().pending,
+  }),
+};
+afterLoad.push(
+  afterFirstLoad(firstLoad, () => buildingView.firstLoadSettled()),
+);
 if (orbitSeconds !== undefined) {
-  bootOrbit = startOrbitAfterBoot({
-    boot,
-    forests: forestsSettled,
-    progress: () => ({
-      state: forestLayer.state,
-      tiles: forestLayer.tiles,
-      pending: forestLayer.stats().pending,
+  afterLoad.push(
+    startOrbitAfterBoot({
+      ...firstLoad,
+      view: buildingView,
+      seconds: orbitSeconds,
     }),
-    view: buildingView,
-    seconds: orbitSeconds,
-  });
+  );
 }
 await boot;
 ```
@@ -78,7 +91,8 @@ await boot;
   the boot lands even with a city drawn (forests off); after both, a wait
   for drawn forests; the progress read when the boot lands and when a late
   city lands; no start after a rejected boot; the link's cue handed to the
-  start.
+  start; `afterFirstLoad` running its work once after all three, and never
+  after a rejected boot.
 - `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
   and on (`running` only with forest tiles drawn; a drag stops it), and

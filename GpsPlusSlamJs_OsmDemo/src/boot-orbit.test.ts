@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { startOrbitAfterBoot } from "./boot-orbit.js";
+import { afterFirstLoad, startOrbitAfterBoot } from "./boot-orbit.js";
 import type { OrbitCue } from "./building-view.js";
 import {
   createForestSettledQueue,
@@ -139,5 +139,33 @@ describe("startOrbitAfterBoot", () => {
     t.boot.resolve();
     await flush();
     expect(t.view.startOrbit).toHaveBeenCalledWith(60, cue);
+  });
+});
+
+/**
+ * Why this test matters: on a phone the page thins the forests while it
+ * loads and takes it back once, when the load is over. Run too early, the
+ * rest of the load thins them again and that verdict stays for minutes; run
+ * again at every later city, a slow phone would show the full forests, and
+ * draw them slowly, after every click.
+ */
+describe("afterFirstLoad", () => {
+  it("runs once, after the boot, the city and the forests", async () => {
+    const boot = deferred();
+    const forests = createForestSettledQueue();
+    const run = vi.fn();
+    const load = afterFirstLoad(
+      { boot: boot.promise, forests, progress: () => LOADING },
+      run,
+    );
+    load.cityDrawn();
+    boot.resolve();
+    await flush();
+    expect(run).not.toHaveBeenCalled();
+    forests.notify(DRAWN);
+    expect(run).toHaveBeenCalledTimes(1);
+    load.cityDrawn();
+    forests.notify(DRAWN);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
