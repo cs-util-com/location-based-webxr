@@ -14,13 +14,13 @@ It is a file of its own because `BuildingView` builds a `WebGLRenderer` and cann
 
 ## Public API
 
-- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM })`:
+- `new ViewForests({ parent, frame, nearM, farM, setting, densityPerHa, crowns, detailM, requestFrame })`:
   - `renderer`: the library's renderer.
   - `drawer`: the `ForestDrawer` handed to `createForestLayer`. It marks the tree count stale on every change.
   - `bindLayer(layer, enabled)`: the page's layer and the switch, for the AR pause and the perf log. It pauses the layer at once if AR is already on.
   - `setRung(setting)`: a rung the governor just moved to.
   - `setAr(inAr)`: AR entered or left. Only a change pauses or resumes the layer.
-  - `setEye(camera)`: every frame, before the render. The camera's eye in the content root's space.
+  - `setEye(camera)`: every frame, before the render. The camera's eye in the content root's space. It calls `requestFrame` while the renderer still has trees to sort for that eye: the view draws on demand, and after the camera stopped nothing else would draw the frame that finishes them.
   - `treesDrawn(camera, nowMs)`: the forest trees drawn (near crowns and stand-ins), and 0 while hidden.
   - `perfSection(camera, rung, setting, memory)`: the perf log's `forests` block (`forest-perf.ts`).
   - `dispose()`.
@@ -45,6 +45,7 @@ const forests = new ViewForests({
   densityPerHa,
   crowns: knobs.forestCrowns,
   detailM: knobs.forestDetailM,
+  requestFrame: () => this.requestFrame(),
 });
 forests.bindLayer(layer, () => selectForests(store.getState()));
 // each frame, before the render:
@@ -60,5 +61,6 @@ forests.setEye(camera);
 - no trees counted while the forests are hidden;
 - the layer paused in AR and resumed after;
 - the eye handed to the renderer in the content's own space;
+- another frame asked for while the renderer still sorts, and none once it is done;
 - the perf block built from the renderer, the layer and the switch;
 - the haze on the near crowns and the stand-ins alike, the stand-ins with and without the far shadow under two keys, and AR's plain fog behind the same shared uniform. `playwright-tests/looks-programs.spec.js` compiles and draws the stand-ins' hazed programs on a GPU.

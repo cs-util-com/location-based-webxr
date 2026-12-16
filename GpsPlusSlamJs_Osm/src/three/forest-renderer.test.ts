@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WebGLAttributes } from "three/src/renderers/webgl/WebGLAttributes.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CITY_COLOUR_SCHEME } from "../mesh/colour-scheme.js";
@@ -216,6 +217,22 @@ describe("createForestRenderer", () => {
         ...over,
       }),
     ).toThrow(RangeError);
+  });
+
+  // WHY: the default near ring (1440 m) is wider than a short far edge a
+  // caller may ask for. A caller who named only `farM` did not ask for that
+  // ring, so it has to shrink to fit, not throw about a value they never gave.
+  it("shrinks the default near ring to a nearer far edge", () => {
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame: enuFrameAt(BASE),
+      farM: 1000,
+    });
+    forest.addTile(tileFor(forestTileKey(BASE.lat, BASE.lng), 60));
+    const mesh = meshes(forest, "stand-in")[0];
+    const ring = (mesh?.material as THREE.ShaderMaterial).uniforms["forestRing"]
+      ?.value as THREE.Vector4;
+    expect([ring.x, ring.y]).toEqual([1000, 1000]);
   });
 });
 
@@ -1460,6 +1477,144 @@ describe("crown sets", () => {
     const far = start.clone().add(new THREE.Vector3(0, 0, 400));
     forest.setEye(far);
     expectExact(census(forest, frame, far, 600));
+  });
+
+  // WHY: a page that draws on demand draws no frame after the camera stopped
+  // unless something asks for one. The tiles a large sort left over would
+  // then keep the crowns of the old eye on screen until the next drag, so
+  // the renderer has to say that it is not done, and to stop saying so.
+  it("says while tiles still wait to be sorted, and stops once the lists are exact", () => {
+    const frame = enuFrameAt(BASE);
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame,
+      crowns: "detail",
+      detailM: 600,
+      nearM: 720,
+    });
+    for (const key of forestTilesAround(BASE, 1000)) {
+      forest.addTile(tileFor(key, 60));
+    }
+    const start = eyeAt(frame, BASE);
+    expect(forest.setEye(start), "the first eye is sorted whole").toBe(false);
+    const eye = start.clone().add(new THREE.Vector3(12, 0, 0));
+    expect(forest.setEye(eye)).toBe(true);
+    let frames = 1;
+    while (forest.setEye(eye)) {
+      frames++;
+      expect(frames).toBeLessThan(12);
+    }
+    expectExact(census(forest, frame, eye, 600));
+    expect(forest.setEye(eye)).toBe(false);
+  });
+
+  // WHY: while the camera moves, every step lists all tiles again and the
+  // budget covers only some of them. If each step began with the same tiles,
+  // the last ones would keep the crowns of where the drag began, and a long
+  // drag would show plain crowns right beside the eye.
+  it("lets no tile wait for ever while the eye keeps moving", () => {
+    const frame = enuFrameAt(BASE);
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame,
+      crowns: "detail",
+      detailM: 600,
+      nearM: 720,
+    });
+    for (const key of forestTilesAround(BASE, 1200)) {
+      forest.addTile(tileFor(key, 60));
+    }
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const stepM = FOREST_DETAIL_STEP_M + 0.1;
+    const steps = 60;
+    let left = 0;
+    for (let i = 0; i < steps; i++) {
+      eye.x += stepM;
+      if (forest.setEye(eye)) left++;
+    }
+    expect(left, "the budget is too small for a step").toBe(steps);
+    const { close, mid } = census(forest, frame, eye, 600);
+    const lagM = Math.max(
+      ...close.map((t) => t.d - t.handOff),
+      ...mid.map((t) => t.handOff - t.d),
+    );
+    // Within ten steps of the eye, after sixty.
+    expect(lagM).toBeLessThan(10 * stepM);
+  });
+
+  // WHY: a tile that wears one crown throughout keeps its lists while the
+  // eye moves. A rung that draws fewer trees in the same rings changes how
+  // many of them belong in the lists; kept, they would go on drawing every
+  // tree, and the step down would buy nothing in the tiles near the eye.
+  it("sorts a tile of one crown again when a rung draws fewer of its trees", () => {
+    const rung = { nearM: 720, farDensity: 1, share: 0.5 };
+    const counts = (thinFirst: boolean) => {
+      const frame = enuFrameAt(BASE);
+      const forest = createForestRenderer({
+        parent: new THREE.Scene(),
+        frame,
+        crowns: "detail",
+        detailM: 600,
+        nearM: 720,
+      });
+      if (thinFirst) forest.setRung(rung);
+      for (const key of forestTilesAround(BASE, 700)) {
+        forest.addTile(tileFor(key));
+      }
+      forest.setEye(eyeAt(frame, BASE));
+      if (!thinFirst) forest.setRung(rung);
+      return meshes(forest, "near")
+        .map((m) => `${m.name}: ${m.geometry.instanceCount}`)
+        .sort();
+    };
+    expect(counts(false)).toEqual(counts(true));
+  });
+
+  // WHY: three sends a new buffer whole and leaves the waiting range on it,
+  // which the next step would join to its own: the first step of a drag
+  // would send every list again, whole. Run through three's own upload code,
+  // since its handling of the ranges is what the renderer relies on.
+  it("sends only the changed records after a buffer's first, whole upload", () => {
+    const { forest, frame } = setup(BASE, 700, undefined, {
+      crowns: "detail",
+      nearM: 720,
+      detailM: 600,
+    });
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    let sentWords = 0;
+    const gl = {
+      UNSIGNED_INT: 1,
+      createBuffer: () => ({}),
+      bindBuffer: () => undefined,
+      bufferData: (_target: number, array: Uint32Array) => {
+        sentWords += array.length;
+      },
+      bufferSubData: (...args: [number, number, Uint32Array, number, number]) =>
+        (sentWords += args[4]),
+    };
+    const gpu = new WebGLAttributes(gl as unknown as WebGL2RenderingContext);
+    const send = (): number => {
+      sentWords = 0;
+      for (const mesh of meshes(forest, "near")) {
+        gpu.update(mesh.geometry.getAttribute("forestTree"), 0);
+      }
+      return sentWords;
+    };
+    const whole = send();
+    expect(whole).toBeGreaterThan(0);
+    forest.setEye(
+      start.clone().add(new THREE.Vector3(FOREST_DETAIL_STEP_M + 0.5, 0, 0)),
+    );
+    const changed = meshes(forest, "near").reduce((sum, mesh) => {
+      const { updateRanges: ranges } = mesh.geometry.getAttribute(
+        "forestTree",
+      ) as THREE.BufferAttribute;
+      return sum + ranges.reduce((n, r) => n + r.count, 0);
+    }, 0);
+    expect(changed).toBeLessThan(whole / 4);
+    expect(send()).toBe(changed);
   });
 
   /** Every close tree is within its hand-off and every mid tree beyond it. */

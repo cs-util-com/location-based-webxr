@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 
 import {
@@ -81,7 +81,10 @@ function fakeLayer(): {
   };
 }
 
-function forests(parent = new THREE.Group()): ViewForests {
+function forests(
+  parent = new THREE.Group(),
+  requestFrame = () => undefined,
+): ViewForests {
   return new ViewForests({
     parent,
     frame,
@@ -91,6 +94,7 @@ function forests(parent = new THREE.Group()): ViewForests {
     densityPerHa: 60,
     crowns: "detail",
     detailM: 60,
+    requestFrame,
   });
 }
 
@@ -163,6 +167,26 @@ describe("ViewForests", () => {
     parent.updateMatrixWorld();
     view.setEye(cam);
     expect(view.renderer.stats().nearTreesDrawn).toBeGreaterThan(0);
+  });
+
+  // WHY THIS TEST MATTERS. The renderer spreads a large sort over frames and
+  // the view draws on demand: with no further frame after the camera stopped,
+  // trees would keep the crowns of an eye that has moved on. And a frame asked
+  // for after the sort is done would be a loop that never goes quiet.
+  it("asks for a frame while trees wait to be sorted, and for none after", () => {
+    const requestFrame = vi.fn();
+    const view = forests(undefined, requestFrame);
+    vi.spyOn(view.renderer, "setEye")
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(true)
+      .mockReturnValue(false);
+    const cam = camera();
+    view.setEye(cam);
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+    view.setEye(cam);
+    expect(requestFrame).toHaveBeenCalledTimes(2);
+    view.setEye(cam);
+    expect(requestFrame).toHaveBeenCalledTimes(2);
   });
 
   // WHY THIS TEST MATTERS. The perf file's `forests` block must carry the

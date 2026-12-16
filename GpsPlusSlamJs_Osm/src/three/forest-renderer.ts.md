@@ -17,7 +17,7 @@ The near ring wears one of two crown sets:
 ## Public API
 
 - `createForestRenderer({ parent, frame, nearM?, farM?, looks?, standInShadows?, crowns?, detailM? })` gives a `ForestRenderer`. Its group is added under `parent`, whose space is the frame's (x east, y up, z minus north).
-  - It throws RangeError when `nearM`, `farM` or `detailM` is not finite and above 0, when `farM` is below `nearM`, or when there are not 1..`MAX_CITY_LOOKS` looks.
+  - It throws RangeError when `nearM`, `farM` or `detailM` is not finite and above 0, when `farM` is below a given `nearM` (the default near ring shrinks to a nearer `farM` instead), or when there are not 1..`MAX_CITY_LOOKS` looks.
   - `looks` defaults to the default scheme's forest tones. `standInShadows` defaults to true.
   - `crowns` (`ForestCrownSet`, `plain` or `detail`) defaults to `plain`; `detailM` to `FOREST_DETAIL_M`, and only the `detail` set reads it.
 - `ForestRenderer`:
@@ -32,7 +32,7 @@ The near ring wears one of two crown sets:
     - it throws RangeError for a `nearM` that is not finite, not above 0 or above `farM`, for a `detailM` that is not finite or not above 0, and for a `farDensity` or `share` outside 0..1.
   - `setLookWeights(weights)`: one CPU mix into the shared palette uniform. RangeError as for `mixForestTones`.
   - `setVisible(on)`.
-  - `setEye(eye)`: the eye in the frame, every frame. It moves the eye uniform and picks the near tiles.
+  - `setEye(eye)`: the eye in the frame, every frame. It moves the eye uniform and picks the near tiles. It returns true while tiles still wait to be sorted for that eye; a page that draws on demand then draws one more frame.
   - `setFrame(frame)`: re-anchors. It sets new placements, near object transforms and batch bounds, and touches no buffer. Call `setEye` with the eye in the new frame after it.
   - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees }`.
     - The tree counts come from the CPU mirror.
@@ -68,7 +68,7 @@ The near ring wears one of two crown sets:
   - Every tree within its close hand-off lies in a split tile (its box is at most as far as its foot, at most 1.2 `detailM`), so a tile not split holds mid trees only.
   - **The default close ring sits inside the default near ring.** Every tile the close ring may split (held out to 1.35 `detailM`, 1620 m) is a near tile (picked within 1.25 `nearM`, 1800 m). Both hand-offs scale the same dither byte of a tree, so with `detailM` below `nearM` each tree's close hand-off (960-1440 m) lies inside its near hand-off (1152-1728 m), and no close crown is submitted only to be collapsed.
   - **The close ring in force is the smallest of three**: the asked radius (`FOREST_DETAIL_M` or the `detailM` option), the rung's own `detailM` if it names one, and the near ring. On a rung whose `nearM` lies inside the asked radius (the governor's 250 m rungs) an uncapped close crown beyond a tree's near hand-off would be built only to be collapsed to a stand-in, and a rung exists to save work. A rung names a close ring when it wants one smaller than its near ring (the 400 m rung: 300 m), and then draws what a forest asked for with those two rings draws. Going back to rung 0 restores the asked radius.
-  - A sort rewrites the lists in place and uploads only the records that changed (`addUpdateRange`); a list that did not change uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
+  - A sort rewrites the lists in place and uploads only the records that changed (`addUpdateRange`); three's first, whole upload of a buffer clears its waiting range, so the next step does not send the whole list again; a list that did not change uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
   - **The sort while the eye moves.** Every step of `FOREST_DETAIL_STEP_M` changes the lists, and in a solid wood a wide close ring has some 30 000 trees in the tiles its edge crosses. Three things keep that out of one frame:
     - a split tile whose box lies wholly inside the closest hand-off (0.8 `detailM`) or wholly beyond the farthest (1.2) wears one crown throughout; while that and its drawn prefix hold, it is not read at all;
     - only the changed records are uploaded, joined with a range three has not sent yet (a tile out of view keeps its range until it is drawn);
@@ -128,7 +128,7 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 
 `forest-renderer.test.ts` (node; three without WebGL):
 
-- option RangeErrors;
+- option RangeErrors, and the default near ring shrunk to a nearer `farM`;
 - the cosmetic and shadow flags;
 - every object asking to be left out of a normal pass;
 - the crowns each run draws (64 and 14 triangles);
@@ -144,6 +144,10 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - only the tiles within 1.25 `detailM` split, the others mid over their own words;
   - a tile split as the eye walks up to it in steps, held split out to 1.35 `detailM` on the way back, each tree close exactly within its hand-off at every step, also after a re-anchor that leaves the eye's numbers where they were;
   - an empty list sorted again uploads nothing (its version unchanged), and a step of the eye uploads only the lists it changed;
+  - `setEye` true while tiles wait, false once the lists are exact;
+  - no tile waiting for ever while the eye keeps moving: its lag behind the eye stays bounded;
+  - a tile of one crown sorted again when a rung draws fewer of its trees;
+  - only the changed records sent after a buffer's first, whole upload, run through three's own upload code;
   - a large sort spread over several `setEye` calls, none reading more than `FOREST_SORT_TREES` trees and one tile, no tree missing meanwhile, the exact lists at the end, and a jump sorted whole at once;
   - the same trees close after a re-anchor;
   - `dispose` freeing the owned lists and never the shared detail crowns;

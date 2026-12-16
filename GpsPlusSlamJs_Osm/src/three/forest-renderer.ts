@@ -105,7 +105,7 @@ export interface ForestRendererOptions {
   /** The object the forest is added to; its space is the frame's. */
   readonly parent: THREE.Object3D;
   readonly frame: EnuFrame;
-  /** Default `FOREST_NEAR_M`. */
+  /** Default `FOREST_NEAR_M`, or `farM` where that is nearer. */
   readonly nearM?: number;
   /** The stand-ins' far edge from the eye: default `FOREST_DRAW_M`, at least `nearM`. */
   readonly farM?: number;
@@ -167,8 +167,12 @@ export interface ForestRenderer {
   setRung(rung: ForestRung): void;
   setLookWeights(weights: readonly number[]): void;
   setVisible(on: boolean): void;
-  /** The eye in the frame (scene coordinates), every frame. */
-  setEye(eye: THREE.Vector3Like): void;
+  /**
+   * The eye in the frame (scene coordinates), every frame. True while tiles
+   * still wait to be sorted for it: a page that draws on demand then asks
+   * for one more frame, or they keep the last eye's crowns.
+   */
+  setEye(eye: THREE.Vector3Like): boolean;
   /** Re-anchors: new placements and uniforms, no buffer touched. */
   setFrame(frame: EnuFrame): void;
   stats(camera?: THREE.Camera): ForestRendererStats;
@@ -219,16 +223,16 @@ const SHARED_CROWN_ATTRIBUTES = ["position", "normal", "color"] as const;
 
 /**
  * A forest renderer under `options.parent`. RangeError for a `nearM` or
- * `farM` that is not finite and above 0, a `farM` below `nearM`, or looks
- * outside 1..`MAX_CITY_LOOKS`.
+ * `farM` that is not finite and above 0, a `farM` below a given `nearM`, or
+ * looks outside 1..`MAX_CITY_LOOKS`.
  */
 export function createForestRenderer(
   options: ForestRendererOptions,
 ): ForestRenderer {
-  const nearM = options.nearM ?? FOREST_NEAR_M;
   const farM = options.farM ?? FOREST_DRAW_M;
-  checkDistance("nearM", nearM);
   checkDistance("farM", farM);
+  const nearM = options.nearM ?? Math.min(FOREST_NEAR_M, farM);
+  checkDistance("nearM", nearM);
   if (farM < nearM) {
     throw new RangeError(`farM ${farM} must be at least nearM ${nearM}`);
   }
@@ -422,21 +426,22 @@ class Forest implements ForestRenderer {
     this.object.visible = on;
   }
 
-  setEye(eye: THREE.Vector3Like): void {
+  setEye(eye: THREE.Vector3Like): boolean {
     this.flush();
     this.eye.set(eye.x, eye.y, eye.z);
     const jumped = this.crowns === "detail" && this.moveCloseEye();
     for (const entry of this.entries.values()) this.pickNear(entry);
     this.sortWaiting(jumped ? Number.POSITIVE_INFINITY : FOREST_SORT_TREES);
+    return this.waiting.size > 0;
   }
 
   /**
    * Takes the eye as the close eye once it has moved a step, and lists every
    * near tile to be sorted again: those still waiting from the last step
    * first, so none waits for ever while the eye keeps moving. True when the
-   * eye jumped past the spread of the hand-off (0.4 `detailM`): a tile may
-   * then wear the wrong crown throughout, and a page that draws on demand may
-   * draw no second frame, so they are all sorted at once.
+   * eye jumped past the spread of the hand-off (0.4 `detailM`): whole tiles
+   * would then wear the wrong crown until their turn came, so they are all
+   * sorted at once.
    */
   private moveCloseEye(): boolean {
     const moved = this.closeEyeSet
@@ -682,10 +687,11 @@ class Forest implements ForestRenderer {
       const a = crown.getAttribute(name);
       if (a !== undefined) geometry.setAttribute(name, a);
     }
-    geometry.setAttribute(
-      "forestTree",
-      new THREE.InstancedBufferAttribute(words, FOREST_TREE_WORDS),
-    );
+    const trees = new THREE.InstancedBufferAttribute(words, FOREST_TREE_WORDS);
+    // three sends a new buffer whole and leaves the waiting range on it; the
+    // next `upload` would join that range and send the whole list again.
+    trees.onUpload(() => trees.clearUpdateRanges());
+    geometry.setAttribute("forestTree", trees);
     geometry.boundingSphere = entry.localSphere?.clone() ?? null;
     const mesh = new THREE.Mesh(geometry, material);
     const form = needle ? "needle" : "broad";

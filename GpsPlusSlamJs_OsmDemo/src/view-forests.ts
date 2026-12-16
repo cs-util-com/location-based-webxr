@@ -61,6 +61,8 @@ export interface ViewForestsOptions {
   readonly crowns: ForestCrownSet;
   /** The detail set's close radius, metres (the `treedetail` knob). */
   readonly detailM: number;
+  /** Asks the view, which draws on demand, for one more frame. */
+  readonly requestFrame: () => void;
 }
 
 /** How long a tree count stands while only the eye moves. */
@@ -83,6 +85,7 @@ export class ViewForests {
   private readonly densityPerHa: number;
   private readonly crowns: ForestCrownSet;
   private readonly detailM: number;
+  private readonly requestFrame: () => void;
 
   constructor(options: ViewForestsOptions) {
     this.nearM = options.nearM;
@@ -90,6 +93,7 @@ export class ViewForests {
     this.densityPerHa = options.densityPerHa;
     this.crowns = options.crowns;
     this.detailM = options.detailM;
+    this.requestFrame = options.requestFrame;
     this.renderer = createForestRenderer({
       parent: options.parent,
       frame: options.frame,
@@ -144,7 +148,11 @@ export class ViewForests {
     this.layer?.setPaused(inAr);
   }
 
-  /** Every frame, before the render: the camera's eye in the forests' space. */
+  /**
+   * Every frame, before the render: the camera's eye in the forests' space.
+   * Asks for another frame while trees still wait to be sorted for it: the
+   * camera may have stopped, and then nothing else would draw one.
+   */
   setEye(camera: THREE.Camera): void {
     const parent = this.renderer.object.parent;
     camera.getWorldPosition(this.eye);
@@ -152,7 +160,7 @@ export class ViewForests {
       parent.updateWorldMatrix(true, false);
       parent.worldToLocal(this.eye);
     }
-    this.renderer.setEye(this.eye);
+    if (this.renderer.setEye(this.eye)) this.requestFrame();
   }
 
   /** The forest trees drawn (near crowns and stand-ins), for the readout. */

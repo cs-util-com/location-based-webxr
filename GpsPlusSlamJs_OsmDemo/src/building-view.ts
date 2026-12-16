@@ -2417,6 +2417,7 @@ export class BuildingView {
       densityPerHa: this.forestDensityPerHa,
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
+      requestFrame: () => this.requestFrame(),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();
