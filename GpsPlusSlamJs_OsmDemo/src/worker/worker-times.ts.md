@@ -41,5 +41,5 @@ times.latest(); // { cells: { built: 1, ms: [812.3] } }
 
 ## Tests
 
-`worker-times.test.ts`: the cells in order with the last paint, an error, the
+`worker-times.property.test.ts`: after any run of steps, failed ones included, the log says what the whole history says, and no earlier answer changes. `worker-times.test.ts`: the cells in order with the last paint, an error, the
 last terrain load, the bound on the list, and that a reply is a copy.
