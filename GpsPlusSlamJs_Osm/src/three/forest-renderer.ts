@@ -44,8 +44,12 @@ import {
   type ForestTileExtent,
 } from "./forest-geometry.js";
 
-/** The near ring's default radius: crowns as geometry out to here. */
-export const FOREST_NEAR_M = 400;
+/**
+ * The near ring's default radius: crowns as geometry out to here. A fifth
+ * over `FOREST_DETAIL_M`, so that each tree changes from the close-up to the
+ * mid crown before it becomes a stand-in.
+ */
+export const FOREST_NEAR_M = 1440;
 /**
  * How far around the camera's target a page asks for forest tiles, and the
  * widest near ring that makes sense. Not a distance from the eye: see
@@ -68,10 +72,11 @@ export const FOREST_NEAR_PICK = 1.25;
  */
 export const FOREST_NEAR_DROP = 1.35;
 /**
- * The `detail` set's default close ring: close-up crowns out to here. 300 m
- * keeps the swap from close-up to mid crowns out of sight when zooming out.
+ * The `detail` set's default close ring: close-up crowns out to here. At 300
+ * and 800 m the swap from close-up to mid crowns was plain to see when
+ * zooming out.
  */
-export const FOREST_DETAIL_M = 300;
+export const FOREST_DETAIL_M = 1200;
 /**
  * How far the eye moves before the `detail` set sorts its near trees into
  * the close and mid lists again. Below it the lists stand, so an eye that
@@ -114,9 +119,14 @@ export interface ForestRendererOptions {
   readonly detailM?: number;
 }
 
-/** A density rung: the near radius, the far thinning and the share drawn. */
+/** A density rung: the rings' radii, the far thinning and the share drawn. */
 export interface ForestRung {
   readonly nearM: number;
+  /**
+   * The farthest the rung lets the `detail` set's close ring reach (m);
+   * without it the ring asked for, like every rung's capped at `nearM`.
+   */
+  readonly detailM?: number;
   /** 0..1, the share of the drawn trees the stand-ins keep. */
   readonly farDensity: number;
   /** 0..1, the share of each run drawn at all. */
@@ -255,8 +265,10 @@ class Forest implements ForestRenderer {
   private readonly standInShadows: boolean;
   private disposed = false;
   private readonly crowns: ForestCrownSet;
-  /** The close ring asked for; `detailM` is it capped at the near ring. */
+  /** The close ring asked for; `detailM` is the one in force. */
   private readonly fullDetailM: number;
+  /** The rung's cap on the close ring. */
+  private rungDetailM = Number.POSITIVE_INFINITY;
   /** The eye the close and mid lists were last sorted from. */
   private readonly closeEye = new THREE.Vector3();
   /** False until the first `setEye`, and after a re-anchor. */
@@ -300,14 +312,14 @@ class Forest implements ForestRenderer {
   }
 
   /**
-   * The close ring in force: the one asked for, capped at the near ring. On
-   * a governor rung whose near ring lies inside it, a close crown beyond a
-   * tree's near hand-off would be built only to be collapsed to a stand-in
-   * (both hand-offs scale the same dither byte), and a rung exists to save
-   * work. Rung 0's near ring (400 m) leaves the default 300 m whole.
+   * The close ring in force: the one asked for, capped at the rung's own and
+   * at the near ring. On a governor rung whose near ring lies inside it, a
+   * close crown beyond a tree's near hand-off would be built only to be
+   * collapsed to a stand-in (both hand-offs scale the same dither byte), and
+   * a rung exists to save work. Rung 0 leaves the ring asked for whole.
    */
   private get detailM(): number {
-    return Math.min(this.fullDetailM, this.nearM);
+    return Math.min(this.fullDetailM, this.rungDetailM, this.nearM);
   }
 
   private get farRankLimit(): number {
@@ -383,7 +395,9 @@ class Forest implements ForestRenderer {
         `rung nearM ${rung.nearM} must be at most farM ${this.uniforms.forestRing.value.y}`,
       );
     }
+    if (rung.detailM !== undefined) checkDistance("rung detailM", rung.detailM);
     this.share = rung.share;
+    this.rungDetailM = rung.detailM ?? Number.POSITIVE_INFINITY;
     const ring = this.uniforms.forestRing.value;
     ring.x = rung.nearM;
     ring.z = Math.min(256, Math.ceil(256 * rung.share * rung.farDensity));

@@ -11,8 +11,9 @@ import {
  * on the woods' three shares, 1, 0.5 and 0.25, so they run on a ladder of
  * three rungs and read each rung as its old share: the rules are the same
  * on any ladder, and a frame time modelled on the share stays the one the
- * tables describe. The default ladder of four is tested beside the forest
- * rungs (`forest-rungs.test.ts`).
+ * tables describe. On it every step thins, so each is judged (`judgeRung`
+ * 1). The default ladder is tested beside the forest rungs
+ * (`forest-rungs.test.ts`).
  */
 const OLD_SHARES = [1, 0.5, 0.25] as const;
 
@@ -24,7 +25,11 @@ interface WoodsGovernor {
 function createWoodsGovernor(
   options: { readonly auto?: boolean } = {},
 ): WoodsGovernor {
-  const governor = createLadderGovernor({ ...options, rungs: 3 });
+  const governor = createLadderGovernor({
+    ...options,
+    rungs: 3,
+    judgeRung: 1,
+  });
   return {
     frame: (atMs, chained) => governor.frame(atMs, chained),
     state: () => {
@@ -1137,4 +1142,73 @@ describe("a hitch pair at a session's start on cheap woods over the line", () =>
       }
     });
   }
+});
+
+/**
+ * A ladder may begin with a step that cuts one cost and raises another (the
+ * forests' first step makes the ring of crowns smaller, and the trees that
+ * leave it become stand-ins). On a device bound by the cost it raises that
+ * step buys nothing, and judging it would bring everything back for a rest
+ * and never reach the rungs that cut every cost. So the worthwhile test
+ * speaks first at `judgeRung`.
+ */
+describe("the first judged rung", () => {
+  const run = (
+    frameMs: readonly number[],
+    judgeRung: number,
+    seconds = 60,
+  ): { path: number[]; rested: boolean } => {
+    const governor = createLadderGovernor({
+      rungs: frameMs.length,
+      judgeRung,
+    });
+    let at = 0;
+    governor.frame(at, false);
+    const path = [0];
+    let rested = false;
+    while (at < seconds * 1000) {
+      at += frameMs[governor.state().rung] ?? Number.NaN;
+      governor.frame(at, true);
+      const { rung, mode } = governor.state();
+      rested ||= mode === "resting";
+      if (rung !== path.at(-1)) path.push(rung);
+    }
+    return { path, rested };
+  };
+
+  it("passes over a step that made the frame longer, and rests there when that step is judged", () => {
+    const frameMs = [80, 92, 70, 60, 45];
+    expect(run(frameMs, 2)).toEqual({ path: [0, 1, 2, 3, 4], rested: false });
+    expect(run(frameMs, 1)).toEqual({ path: [0, 1, 0], rested: true });
+  });
+
+  // The rung above the first judged one is a baseline too: 72 ms is under
+  // 15 % better than the full forests' 80, but the thinning took it there
+  // from 95, so the trees are what the device pays for.
+  it("judges the first judged rung against the rung before it as well", () => {
+    expect(run([80, 95, 72, 45], 2)).toEqual({
+      path: [0, 1, 2, 3],
+      rested: false,
+    });
+  });
+
+  // The test still does its work one rung later: a frame that no rung
+  // shortens gets its trees back and rests.
+  it("still brings the full forests back when no rung buys time", () => {
+    expect(run([80, 80, 80, 80], 2)).toEqual({
+      path: [0, 1, 2, 0],
+      rested: true,
+    });
+  });
+
+  it("judges at the last rung of a ladder that ends before it", () => {
+    expect(run([80, 80], 2)).toEqual({ path: [0, 1, 0], rested: true });
+  });
+
+  // Rung 0 is what the others are judged against, so it cannot be judged.
+  it("throws RangeError for a first judged rung that is not a whole number of at least 1", () => {
+    for (const judgeRung of [0, -1, 1.5, Number.NaN]) {
+      expect(() => createLadderGovernor({ judgeRung })).toThrow(RangeError);
+    }
+  });
 });

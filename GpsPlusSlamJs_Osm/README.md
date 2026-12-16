@@ -204,7 +204,12 @@ import {
   forestTilesAround,
   DEFAULT_FOREST_TILE_OPTIONS,
 } from "osm-h3";
-import { createForestRenderer, forestRung, FOREST_FAR_M } from "osm-h3/three";
+import {
+  createForestRenderer,
+  forestRung,
+  FOREST_FAR_M,
+  FOREST_NEAR_M,
+} from "osm-h3/three";
 
 // In a worker: one tile per message, from the merged features.
 const index = createForestFeatureIndex(merged.features.values());
@@ -235,8 +240,9 @@ forest.setEye(parentLocalEye);
   collision pass can skip it.
 - `crowns: "detail"` swaps the near ring's crowns for two finer sets:
   close-up crowns within `detailM` of the eye (default `FOREST_DETAIL_M`,
-  300 m, with a dithered 0.8 to 1.2 hand-off) and mid crowns beyond. A
-  rung whose near ring is smaller caps the close ring at it. The
+  1200 m, with a dithered 0.8 to 1.2 hand-off) and mid crowns beyond. A
+  rung whose near ring is smaller caps the close ring at it, and a rung may
+  name a smaller close ring of its own (`detailM`). The
   default, `crowns: "plain"`, draws today's crowns at today's cost.
 
   ```ts
@@ -262,7 +268,7 @@ forest.setEye(parentLocalEye);
     pane,
     requestRender,
     farM: FOREST_FAR_M,
-    nearM: 400,
+    nearM: FOREST_NEAR_M,
     now: () => performance.now(),
   });
   layer.setTarget(cameraTarget);

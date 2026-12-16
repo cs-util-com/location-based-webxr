@@ -42,6 +42,7 @@ import {
   createForestRenderer,
   type ForestRenderer,
   type ForestRendererOptions,
+  type ForestRung,
 } from "./forest-renderer.js";
 
 /**
@@ -489,6 +490,9 @@ describe("the rings", () => {
     expect(() =>
       forest.setRung({ nearM: FOREST_DRAW_M + 1, farDensity: 1, share: 1 }),
     ).toThrow(RangeError);
+    expect(() =>
+      forest.setRung({ nearM: 400, detailM: 0, farDensity: 1, share: 1 }),
+    ).toThrow(RangeError);
   });
 });
 
@@ -929,15 +933,16 @@ describe("crown sets", () => {
   }
   const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
 
-  // WHY: 300 m keeps the swap from close-up to mid crowns out of sight when
-  // zooming out. The radius must still sit inside the
+  // WHY: nearer than 1200 m the swap from close-up to mid crowns is plain to
+  // see when zooming out. The radius must still sit inside the
   // default near ring: every tile the close ring may split (held out to
   // 1.35 detailM) is a near tile (picked within 1.25 nearM), and since both
   // hand-offs scale the same dither byte of a tree, detailM below nearM puts
   // each tree's close hand-off inside its near hand-off, so no close crown
   // is submitted only to be collapsed at the default ring.
-  it("puts the default close ring at 300 m, inside the near ring", () => {
-    expect(FOREST_DETAIL_M).toBe(300);
+  it("puts the default close ring at 1200 m, inside the near ring", () => {
+    expect(FOREST_DETAIL_M).toBe(1200);
+    expect(FOREST_NEAR_M).toBe(1440);
     expect(FOREST_DETAIL_M * FOREST_NEAR_DROP).toBeLessThan(
       FOREST_NEAR_M * FOREST_NEAR_PICK,
     );
@@ -1004,6 +1009,40 @@ describe("crown sets", () => {
         expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
       }
     }
+  });
+
+  // WHY: the rung below the full forests is for a device that cannot hold the
+  // wide ring of close-up crowns, and it promises the picture of a forest
+  // asked for with the small rings. So a rung may name its own close ring;
+  // without it the close crowns would go on to the edge of its near ring.
+  it("draws a rung that names its close ring as a forest asked for with those rings", () => {
+    const eye = eyeAt(enuFrameAt(BASE), BASE);
+    const picture = (rings: {
+      nearM: number;
+      detailM: number;
+      rung?: ForestRung;
+    }) => {
+      const { forest, frame } = setup(BASE, 900, undefined, {
+        crowns: "detail",
+        nearM: rings.nearM,
+        detailM: rings.detailM,
+      });
+      forest.setEye(eye);
+      if (rings.rung) forest.setRung(rings.rung);
+      const { close } = census(forest, frame, eye);
+      return {
+        rings: [...forest.rings()].map(([key, r]) => `${key} ${r.join(",")}`),
+        close: close.map((t) => t.d).sort((a, b) => a - b),
+      };
+    };
+    const asked = picture({ nearM: NEAR_M, detailM: DETAIL_M });
+    expect(asked.close.length).toBeGreaterThan(100);
+    const rung = { nearM: NEAR_M, detailM: DETAIL_M, farDensity: 1, share: 1 };
+    expect(picture({ nearM: 840, detailM: 700, rung })).toEqual(asked);
+    // It caps: a forest asked for with a smaller close ring keeps that one.
+    const small = picture({ nearM: 840, detailM: 120, rung });
+    expect(small.close).toEqual(picture({ nearM: NEAR_M, detailM: 120 }).close);
+    expect(small.rings).toEqual(asked.rings);
   });
 
   // WHY: the close lists are sorted from a close eye that lags the eye by

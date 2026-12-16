@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createWoodsGovernor, WOODS_GOVERNOR } from "./woods-governor.js";
 
 /**
- * Whatever the frames and the ladder's length, the governor's rung stays on
+ * Whatever the frames, the ladder's length and its first judged rung, the governor's rung stays on
  * its ladder (never past the last, so never no woods), moves one rung at a
  * time except for the worthwhile test's return to full, and is a function
  * of its input alone: the same frames give the same rungs, which is what
@@ -18,14 +18,17 @@ const frames = fc.array(
   { maxLength: 400 },
 );
 
-const ladders = fc.integer({ min: 1, max: 6 });
+const ladders = fc.record({
+  rungs: fc.integer({ min: 1, max: 6 }),
+  judgeRung: fc.integer({ min: 1, max: 6 }),
+});
 
 function rungs(
   input: readonly { ms: number; chained: boolean }[],
   auto = true,
-  length: number = WOODS_GOVERNOR.rungs,
+  ladder: { rungs?: number; judgeRung?: number } = {},
 ): number[] {
-  const governor = createWoodsGovernor({ auto, rungs: length });
+  const governor = createWoodsGovernor({ auto, ...ladder });
   const out: number[] = [];
   let at = 0;
   for (const { ms, chained } of input) {
@@ -39,12 +42,12 @@ function rungs(
 describe("woods governor properties", () => {
   it("keeps the rung on the ladder and moves it one rung at a time, or back to full", () => {
     fc.assert(
-      fc.property(frames, ladders, (input, length) => {
+      fc.property(frames, ladders, (input, ladder) => {
         let before = 0;
-        for (const rung of rungs(input, true, length)) {
+        for (const rung of rungs(input, true, ladder)) {
           expect(Number.isInteger(rung)).toBe(true);
           expect(rung).toBeGreaterThanOrEqual(0);
-          expect(rung).toBeLessThan(length);
+          expect(rung).toBeLessThan(ladder.rungs);
           const step = rung - before;
           expect(step === 0 || Math.abs(step) === 1 || rung === 0).toBe(true);
           before = rung;
@@ -55,16 +58,16 @@ describe("woods governor properties", () => {
 
   it("is deterministic", () => {
     fc.assert(
-      fc.property(frames, ladders, (input, length) => {
-        expect(rungs(input, true, length)).toEqual(rungs(input, true, length));
+      fc.property(frames, ladders, (input, ladder) => {
+        expect(rungs(input, true, ladder)).toEqual(rungs(input, true, ladder));
       }),
     );
   });
 
   it("never moves with auto off", () => {
     fc.assert(
-      fc.property(frames, ladders, (input, length) => {
-        expect(rungs(input, false, length).every((rung) => rung === 0)).toBe(
+      fc.property(frames, ladders, (input, ladder) => {
+        expect(rungs(input, false, ladder).every((rung) => rung === 0)).toBe(
           true,
         );
       }),

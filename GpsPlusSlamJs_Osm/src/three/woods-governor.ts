@@ -1,9 +1,9 @@
 /**
  * The woods governor: on a phone too slow for the invented woods it draws
- * fewer of them (the owner's rule: above 50 ms a frame the library lowers
- * the density on the phone by itself; the desktop stays full).
+ * fewer of them (above 50 ms a frame the library lowers the density on the
+ * phone by itself; the desktop stays full).
  *
- * WHAT IT SETS. A rung on a ladder of `rungs` (default 4): rung 0 is the
+ * WHAT IT SETS. A rung on a ladder of `rungs` (default 5): rung 0 is the
  * full forest, each rung below draws fewer trees, and the last is never no
  * forest (the rule asks for less density, not for no woods). The
  * governor moves only the index; the consumer maps it to a setting, the
@@ -37,7 +37,12 @@
  *   (the woods re-sort their draw order) counts toward nothing;
  * - the worthwhile test: when thinning bought less than `worthwhile` of the
  *   frame time, measured against the full woods, the woods were not the
- *   cost, so they come back in full and the step-down rests for `restS`;
+ *   cost, so they come back in full and the step-down rests for `restS`.
+ *   It speaks first at `judgeRung`, the first rung that cuts every cost: a
+ *   step above it may cut one cost and raise another, so on a device bound
+ *   by the other it proves nothing. A slow verdict there steps on and
+ *   remembers the slowness that sent it, as a rung that bought its time
+ *   does (next);
  * - a thinned rung that stayed under `slowMs` for `fastS` has bought its
  *   time. A later slow verdict there is a new one: it steps on a rung and
  *   remembers the slowness that sent it, and the next rung is worthwhile
@@ -83,9 +88,15 @@ export const WOODS_GOVERNOR = Object.freeze({
   spikeLimit: 4,
   /**
    * The ladder's default length: rung 0 is full, the last the fewest, never
-   * none. Four is the forest ladder (`FOREST_RUNGS`).
+   * none. Five is the forest ladder (`FOREST_RUNGS`).
    */
-  rungs: 4,
+  rungs: 5,
+  /**
+   * The first rung the worthwhile test judges. On the forest ladder rung 1
+   * only draws the close trees less finely and nearer; rung 2 is the first
+   * with fewer trees in both rings.
+   */
+  judgeRung: 2,
 });
 
 /**
@@ -114,16 +125,28 @@ export interface WoodsGovernor {
 
 /**
  * The governor on a ladder of `rungs` (a whole number of at least 1,
- * RangeError otherwise); with `auto` false it never moves the rung
+ * RangeError otherwise), its worthwhile test speaking first at `judgeRung`
+ * (a whole number of at least 1, RangeError otherwise; the last rung where
+ * the ladder ends before it); with `auto` false it never moves the rung
  * (desktop) and still measures, so a readout can show the frame time there
  * too.
  */
 export function createWoodsGovernor({
   auto = true,
   rungs = WOODS_GOVERNOR.rungs,
-}: { readonly auto?: boolean; readonly rungs?: number } = {}): WoodsGovernor {
+  judgeRung = WOODS_GOVERNOR.judgeRung,
+}: {
+  readonly auto?: boolean;
+  readonly rungs?: number;
+  readonly judgeRung?: number;
+} = {}): WoodsGovernor {
   if (!Number.isInteger(rungs) || rungs < 1) {
     throw new RangeError(`woods governor: ${rungs} rungs is not a ladder`);
+  }
+  if (!Number.isInteger(judgeRung) || judgeRung < 1) {
+    throw new RangeError(
+      `woods governor: rung ${judgeRung} cannot be judged against rung 0`,
+    );
   }
   const G = WOODS_GOVERNOR;
   const lowest = rungs - 1;
@@ -135,7 +158,10 @@ export function createWoodsGovernor({
   let fastFor = 0;
   /** The average when the thinning began, for the worthwhile test. */
   let slowAt = 0;
-  /** The average when a thinned rung that had bought its time got slow. */
+  /**
+   * The average when a thinned rung that had bought its time, or one above
+   * `judgeRung`, got slow.
+   */
   let againAt: number | undefined;
   /** The average stayed under `slowMs` for `fastS` at this rung. */
   let bought = false;
@@ -185,7 +211,7 @@ export function createWoodsGovernor({
     if (steps === 0) {
       slowAt = now;
       againAt = undefined;
-    } else if (bought && steps < lowest) {
+    } else if ((bought || steps < judgeRung) && steps < lowest) {
       againAt = now;
     } else if (bought) {
       // The fewest woods bought their time: no rung left, and the purchase
