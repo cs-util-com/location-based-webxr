@@ -87,7 +87,7 @@ const gate = createTerrainGate();
 // `undefined` for the desktop view — settling without it would release an
 // AR-entry wait with a window-centre field, ~99 m out.
 try {
-  return await loadTerrain(field, centre, extentM, spacingM, signal);
+  return await terrainLoads.load(request, signal);
 } finally {
   gate.settle({ ...centre, undulationM: geoidUndulationM });
 }
@@ -95,7 +95,7 @@ try {
 // In the update handler, immediately before building the mesh. The build states
 // the datum it REQUIRES; the held field carries the datum it HAS.
 const wanted = { ...position, undulationM: geoidUndulationM };
-if (needsTerrainFor(heldCentre, wanted)) {
+if (needsTerrainFor(terrainLoads.centre, wanted)) {
   await gate.waitFor(wanted, signal);
 }
 ```

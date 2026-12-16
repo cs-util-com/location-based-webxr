@@ -43,8 +43,6 @@ import {
   explainCell,
   loadRuleTable,
   isPedestrianPath,
-  type RacingElevationProvider,
-  type RacingProviderStats,
   type LatLng,
   type OsmFeature,
   type RuleTable,
@@ -52,17 +50,15 @@ import {
 } from "osm-h3";
 
 import { planRouteWithIndex } from "../agent-route.js";
-import { createDemProvider } from "../dem-provider.js";
+import { createDemProvider, createOuterDemProvider } from "../dem-provider.js";
 import { createOsmTileSource, openOsmStore } from "../osm-tile-cache.js";
 import { WALKABLE_CATEGORY, walkableScoreOf } from "../route-penalty.js";
 import { buildCellMesh } from "../cell-mesh.js";
 import { DemoPipeline } from "../demo-pipeline.js";
 import { fetchedWindow } from "../fetch-extent.js";
 import { nowMs, nowEpochMs } from "../monotonic-clock.js";
-import { describeTerrain } from "../terrain-note.js";
 import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
-import { createTerrainField, type TerrainField } from "osm-h3";
-import { terrainWindowFor } from "osm-h3";
+import { createTerrainField } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice } from "../look-choice.js";
 import { clipBoxAround } from "./build-window.js";
@@ -86,11 +82,8 @@ import {
   type RingCells,
 } from "./ring-cells.js";
 import { readHeapMemory } from "../forest-perf.js";
-import {
-  createTerrainGate,
-  needsTerrainFor,
-  sameGateCentre,
-} from "./terrain-gate.js";
+import { createTerrainGate, needsTerrainFor } from "./terrain-gate.js";
+import { createTerrainLoads, type TerrainLoads } from "./terrain-loads.js";
 import { createTerrainUpgradeSink } from "./terrain-upgrade-sink.js";
 import {
   failedBuildOf,
@@ -131,34 +124,11 @@ interface WorkerState {
   /** The prefetch above with the ring's further tries; undefined without it. */
   readonly ringPrefetch: RingPrefetch | undefined;
   /**
-   * The terrain cache, built once and grown for the whole session (DEC-R2-21).
-   *
-   * Session-scoped rather than per-request: that IS the change. A post fetched
-   * for one position is reused for every later one nearby, so walking costs only
-   * the new edge instead of re-sampling the whole square.
+   * The terrain loads on the two height sources (`terrain-loads.ts`), built
+   * once: a post fetched for one position is reused for every later one
+   * nearby, so walking costs only the new edge.
    */
-  readonly terrainField: TerrainField;
-  /**
-   * The composed DEM provider's `sourceId`, reported with every terrain
-   * result so the page labels a field with the provider that sampled it.
-   */
-  readonly demSourceId: string;
-  /**
-   * A snapshot of the provider's cumulative serving stats — which member
-   * answered how many positions. A FUNCTION, not a value: the counters live
-   * on the provider and move with every batch, and each terrain result must
-   * carry the numbers as of ITS load, copied so the page's snapshot cannot
-   * mutate under it.
-   */
-  readonly demStats: () => RacingProviderStats;
-  /**
-   * The racing provider itself, so `terrainUpgrade` can await the loser.
-   *
-   * Held alongside `demStats` rather than replacing it because the two answer
-   * different questions and are read at different moments: `demStats` is
-   * snapshotted into every reply, this is awaited by one RPC.
-   */
-  readonly demProvider: RacingElevationProvider;
+  readonly terrainLoads: TerrainLoads;
 }
 
 let state: WorkerState | undefined;
@@ -174,23 +144,6 @@ let state: WorkerState | undefined;
  * surface the ground plane draws cannot disagree.
  */
 const heldTerrain = createHeldTerrain();
-
-/**
- * Which centre {@link heldTerrain} belongs to — including when it came back empty.
- *
- * RECORDED EVEN ON FAILURE, and that is the difference between a degraded scene
- * and a stalled one: it answers "is the terrain question resolved for this
- * position?", not "is there relief?". A DEM outage resolves the question.
- */
-let terrainCentre:
-  { lat: number; lng: number; undulationM: number | undefined } | undefined;
-
-/**
- * The frame origin {@link heldTerrain} was sampled in: what its x and y MEAN.
- * Set beside it, so the forest tiles, which sample heights by lat/lng, read
- * the field in the frame it was built for.
- */
-let terrainFrameOrigin: LatLng | undefined;
 
 /**
  * Releases a mesh build that is waiting for its own position's terrain (W3).
@@ -276,7 +229,10 @@ let forestWindow: ReturnType<typeof fetchedWindow>;
  * moves when that grid is replaced (`forest-ground.ts`).
  */
 const forestGround = createForestGround({
-  held: () => ({ terrain: heldTerrain.grid, origin: terrainFrameOrigin }),
+  held: () => ({
+    terrain: heldTerrain.grid,
+    origin: state?.terrainLoads.frameOrigin,
+  }),
   fieldOf: fieldFor,
 });
 
@@ -575,9 +531,10 @@ async function handle<K extends WorkerCallKind>(
           heights: readonly (number | undefined)[],
         ) => void;
       } = {};
+      const decodePng = browserPngDecoder();
       const demProvider = createDemProvider({
         store,
-        decodePng: browserPngDecoder(),
+        decodePng,
         onUpgrade: (positions, heights) =>
           upgradeSink.apply?.(positions, heights),
       });
@@ -618,10 +575,14 @@ async function handle<K extends WorkerCallKind>(
           createPrefetchQueue({ fetchTile: speculative, isLoaded: hasTile }),
         ring,
         ringPrefetch,
-        terrainField,
-        demSourceId: demProvider.sourceId,
-        demStats: () => ({ ...demProvider.stats }),
-        demProvider,
+        terrainLoads: createTerrainLoads({
+          terrainField,
+          demProvider,
+          outerProvider: createOuterDemProvider({ store, decodePng }),
+          held: heldTerrain,
+          updatesInFlight: () => updatesInFlight,
+          loaded: (times) => workerTimes.terrainLoaded(times),
+        }),
       };
       return {
         categories: loaded.table.categories,
@@ -643,7 +604,7 @@ async function handle<K extends WorkerCallKind>(
         geoidUndulationM,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
-      const { pipeline, prefetch, ring } = requireState();
+      const { pipeline, prefetch, ring, terrainLoads } = requireState();
       // REFUSED BEFORE ANY WORK when the scheme is unknown.
       const cityRequest = cityRequestOf(
         payload as WorkerCalls["update"]["request"],
@@ -726,7 +687,7 @@ async function handle<K extends WorkerCallKind>(
       // where the held field is ~99 m out. The comment above predicted this
       // class of failure and named the frame origin; the datum got there first.
       const wantedField = { ...position, undulationM: geoidUndulationM };
-      if (needsTerrainFor(terrainCentre, wantedField)) {
+      if (needsTerrainFor(terrainLoads.centre, wantedField)) {
         await terrainGate.waitFor(wantedField, signal);
       }
       const terrainWaitMs = Math.max(0, nowMs() - terrainStart);
@@ -775,7 +736,7 @@ async function handle<K extends WorkerCallKind>(
       // asks for it anyway. Recording only a build would leave a stale stamp
       // here and make the terrain handler signal a rebuild that is not needed.
       //
-      // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
+      // NO DATUM, unlike `TerrainLoads.centre` — see `MeshBuildRecord.centre`.
       heldTerrain.meshBuilt(position);
       forestWindow = forestWindowAt(snapshot.position);
       // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether
@@ -802,23 +763,9 @@ async function handle<K extends WorkerCallKind>(
       return nextCityPart(payload as WorkerCalls["cityPart"]["request"]);
 
     case "terrain": {
-      const { centre, frameOrigin, extentM, spacingM, geoidUndulationM } =
-        payload as WorkerCalls["terrain"]["request"];
-      const { terrainField, demSourceId, demStats, demProvider } =
-        requireState();
+      const request = payload as WorkerCalls["terrain"]["request"];
       try {
-        return await loadTerrain(
-          terrainField,
-          demSourceId,
-          demStats,
-          () => demProvider.upgradesPending,
-          centre,
-          frameOrigin ?? centre,
-          extentM,
-          spacingM,
-          geoidUndulationM,
-          signal,
-        );
+        return await requireState().terrainLoads.load(request, signal);
       } finally {
         // IN A `finally`, and that is load-bearing. A mesh build waiting on this
         // centre is asking "is the terrain question resolved here?", not "is
@@ -828,7 +775,10 @@ async function handle<K extends WorkerCallKind>(
         // WITH THE DATUM, or an AR-entry wait is released by the desktop field
         // that settled just before it — the same ~99 m mismatch the gate now
         // exists to catch, one layer down.
-        terrainGate.settle({ ...centre, undulationM: geoidUndulationM });
+        terrainGate.settle({
+          ...request.centre,
+          undulationM: request.geoidUndulationM,
+        });
       }
     }
 
@@ -837,71 +787,13 @@ async function handle<K extends WorkerCallKind>(
       return forests.request(key, priority, signal);
     }
 
-    case "terrainUpgrade": {
-      // WAITS FOR THE LOSER, then re-describes the window it has just improved.
-      //
-      // It does NOT start a load. `loadTerrain` would, and that load would
-      // cancel the very in-flight request whose result this call exists to
-      // collect — the reason this is a distinct kind rather than a second
-      // `terrain` call.
-      //
-      // The reply is the same shape as `terrain`'s on purpose: the page's
-      // existing handling, `meshOutdated` and the rebuild it triggers included,
-      // is reused rather than written twice.
-      const { centre, frameOrigin, extentM, spacingM, geoidUndulationM } =
-        payload as WorkerCalls["terrainUpgrade"]["request"];
-      const { terrainField, demSourceId, demStats, demProvider } =
-        requireState();
-      // Resolves immediately when nothing is pending, so a page that asks
-      // speculatively — or twice — cannot hang.
-      await demProvider.awaitUpgrades();
-
-      // TWO GUARDS, BOTH ADDED AFTER THE MILESTONE REVIEW FOUND THIS HANDLER
-      // WRITING STATE FOR A WINDOW THE USER HAD LEFT.
-      //
-      // This wait is long — bounded only by the preferred source's 30 s
-      // deadline — and `describeCurrentTerrain` adopts its result as the
-      // worker's current terrain unconditionally. Between the two, the user can
-      // easily have walked somewhere else. Without these checks a superseded
-      // upgrade overwrites `heldTerrain` and `terrainCentre` with the OLD window,
-      // including setting them empty if that window had no data — which is by
-      // name the "older load writes last" interleaving this file's header says
-      // holding the field worker-side prevents.
-      //
-      // The dispatcher suppresses the REPLY on abort but still runs the
-      // handler, so the abort check has to be here rather than left to it.
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      // And the centre check catches the case an abort does not: a load that
-      // completed normally for a different position while this was waiting.
-      // `terrainCentre` is what the worker currently holds; if it has moved on,
-      // this upgrade describes somewhere nobody is looking.
-      // THE DATUM IS PART OF THE IDENTITY, exactly as in `needsTerrainFor`,
-      // `keyOf` and `terrainCentre` itself. This compared `lat`/`lng` only, and
-      // AR entry and AR exit both re-sample at the UNCHANGED position with a
-      // different datum — so an upgrade issued before the switch passed the
-      // guard and `describeCurrentTerrain` re-sampled the window against the
-      // wrong datum, leaving the worker holding a field ~99 m from the camera.
-      // Found in review of PR #334.
-      if (
-        !sameGateCentre(terrainCentre, {
-          ...centre,
-          undulationM: geoidUndulationM,
-        })
-      ) {
-        throw new DOMException("Terrain upgrade superseded", "AbortError");
-      }
-      return describeCurrentTerrain(
-        terrainField,
-        demSourceId,
-        demStats,
-        () => demProvider.upgradesPending,
-        centre,
-        frameOrigin ?? centre,
-        extentM,
-        spacingM,
-        geoidUndulationM,
+    case "terrainUpgrade":
+      // The reply has the shape of `terrain`'s, so the page's handling, the
+      // rebuild of an outdated mesh included, is the same for both.
+      return requireState().terrainLoads.upgrade(
+        payload as WorkerCalls["terrainUpgrade"]["request"],
+        signal,
       );
-    }
 
     case "cellMesh": {
       const request = payload as WorkerCalls["cellMesh"]["request"];
@@ -1046,186 +938,6 @@ async function handle<K extends WorkerCallKind>(
     default:
       throw new Error(`Unknown request kind: ${String(kind)}`);
   }
-}
-
-/**
- * Samples the DEM grid for one centre and adopts it as the current terrain.
- *
- * Split out of {@link handle} so the `finally` that settles the terrain gate has
- * exactly one statement to guard — with the body inline, the gate's release
- * would sit ~30 lines away from the `try` it belongs to.
- */
-async function loadTerrain(
-  terrainField: TerrainField,
-  /** The provider's `sourceId`, reported back with the field it sampled. */
-  demSourceId: string,
-  /** Snapshots the provider's cumulative serving stats for this result. */
-  demStats: () => RacingProviderStats,
-  /**
-   * How many DEM upgrades are still in flight, read AFTER the load.
-   *
-   * A function for the same reason `demStats` is: the count moves with every
-   * batch, and this result must carry the value as of its own load.
-   */
-  upgradesPending: () => number,
-  /** Where the user is. Keys the gate, and says which load this was. */
-  centre: LatLng,
-  /** Where the scene's frame is anchored. Says what the heights mean. */
-  frameOrigin: LatLng,
-  extentM: number,
-  spacingM: number,
-  /** Geoid undulation at the frame origin. AR only; absent means desktop. */
-  geoidUndulationM: number | undefined,
-  signal: AbortSignal,
-): Promise<WorkerCalls["terrain"]["result"]> {
-  // GROW the cache to cover the view, then RENDER a bounded grid from it.
-  // The split is the whole point: the growth is incremental and permanent,
-  // while what crosses the boundary stays a fixed-shape grid.
-  //
-  // WHERE that window sits, and in whose coordinates, is `terrain-window.ts`'s
-  // decision — including why the radius is NOT a `sqrt(2)` margin (it cost
-  // ~321 000 posts against a 250 000 cap when it was) and why the fetch centre
-  // and the sample centre have to move together or not at all.
-  const window = terrainWindowFor({ frameOrigin, centre, extentM });
-  // THE SIGNAL GOES IN, not just checked on the way out. The check below is
-  // what keeps a superseded load from being APPLIED; passing the signal is what
-  // keeps it from being PAID FOR. Without it `ensureAround` reaches
-  // `InFlightRequests` as an unsignalled caller, which pins the DEM request for
-  // every joiner, so a walk across the map fetched every abandoned view to
-  // completion (#270). `ensureAround` swallows the resulting `AbortError` into
-  // "degrade to what is held", so the check still does its job.
-  const start = nowMs();
-  await terrainField.ensureAround(
-    window.fetchCentre,
-    window.fetchRadiusM,
-    signal,
-  );
-  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-  // The mesh key reads this: a new field means the heights every builder samples
-  // have changed, so the next pass must rebuild rather than re-send slabs (W6).
-  //
-  // BUMPED HERE AND NOT IN `describeCurrentTerrain`, because the upgrade path
-  // shares that function and has already bumped — but only if its replacement
-  // was actually applied. Bumping unconditionally there would report a refused
-  // upgrade as a changed field and rebuild an identical mesh.
-  heldTerrain.heightsChanged();
-  const there = nowMs();
-  const result = describeCurrentTerrain(
-    terrainField,
-    demSourceId,
-    demStats,
-    upgradesPending,
-    centre,
-    frameOrigin,
-    extentM,
-    spacingM,
-    geoidUndulationM,
-  );
-  workerTimes.terrainLoaded({
-    waitMs: Math.max(0, there - start),
-    sampleMs: Math.max(0, nowMs() - there),
-    extentM,
-    spacingM,
-  });
-  return result;
-}
-
-/**
- * Builds a terrain reply from the field ALREADY held — no fetching, no
- * cancellation.
- *
- * Shared by `terrain` (after its load) and `terrainUpgrade` (after the DEM
- * race's loser has been applied), so the two replies cannot drift apart. That
- * shared shape is the point: the page's whole terrain path, including the
- * `meshOutdated` rebuild, works for an upgrade without knowing an upgrade
- * happened.
- *
- * Synchronous on purpose. Everything it touches is already in memory, and an
- * `await` in here would reopen the window the abort check above closes.
- */
-function describeCurrentTerrain(
-  terrainField: TerrainField,
-  demSourceId: string,
-  demStats: () => RacingProviderStats,
-  upgradesPending: () => number,
-  centre: LatLng,
-  frameOrigin: LatLng,
-  extentM: number,
-  spacingM: number,
-  geoidUndulationM: number | undefined,
-): WorkerCalls["terrain"]["result"] {
-  const window = terrainWindowFor({ frameOrigin, centre, extentM });
-  const field = terrainField.sampleGrid({
-    frame: window.frame,
-    centreEnu: window.sampleCentreEnu,
-    extentM,
-    spacingM,
-    // AR ONLY, and absent on every desktop request — see `geoidUndulationM` in
-    // `protocol.ts`. Passing it switches the datum from the window centre to
-    // `−N`, which is what makes the heights ellipsoidal and the datum fixed.
-    ...(geoidUndulationM === undefined
-      ? {}
-      : { absoluteDatum: { undulationMetres: geoidUndulationM } }),
-  });
-  // Stored even when empty, so a later mesh build cannot stand on the
-  // PREVIOUS position's relief after a DEM outage at this one.
-  //
-  // A SUPERSEDED LOAD CANNOT REACH THIS LINE, and the reason is worth stating
-  // because it is not obvious: the `signal.aborted` throw above is the last
-  // `await` boundary in this function, so everything from that check to this
-  // assignment runs in one synchronous turn. An `abort` message can only be
-  // delivered between turns, so it cannot land in the gap.
-  //
-  // That matters because the alternative is the exact failure this file's
-  // header says holding the field worker-side prevents: two overlapping loads
-  // where the OLDER one writes last, leaving the mesh built on one position's
-  // relief while the main thread's ground plane draws another's. Raised in
-  // review against the commit before the terrain cache landed, where there was
-  // no check here at all and the hole was real.
-  // THE GRID TAKES THE STAMP OF THE HEIGHTS IT WAS SAMPLED FROM, here and
-  // nowhere earlier (`held-terrain.ts`).
-  heldTerrain.hold(field.hasData ? field : undefined);
-  terrainFrameOrigin = frameOrigin;
-  // RECORDED EVEN WHEN THE FIELD IS EMPTY. This is what the mesh build's join
-  // reads to decide whether it already has the terrain for its own position, and
-  // "the DEM failed here" is an answer to that question. Recording it only on
-  // success would make every later mesh build at this position wait out the
-  // gate's full timeout.
-  // THE DATUM TRAVELS WITH THE CENTRE. A field is identified by where it was
-  // sampled AND by what its heights are measured from; recording only the
-  // position is what let an AR-entry mesh build stand on the desktop field,
-  // ~99 m out. See `GateCentre.undulationM`.
-  terrainCentre = { ...centre, undulationM: geoidUndulationM };
-  // DID THIS FIELD ARRIVE TOO LATE FOR THE MESH ALREADY ON SCREEN?
-  //
-  // Computed AFTER `hold` above, so the stamp compared is the one any
-  // rebuild would use, and BEFORE the reply is built, so the page learns about
-  // it on the same message that delivers the field. The alternative — an
-  // unsolicited worker→page push — is not what the one push, `WorkerNotice`,
-  // is for: it carries live wait state only, results ride replies keyed on
-  // `id`, and widening it would be real protocol surface for a boolean.
-  const meshOutdated = heldTerrain.meshOutdated({ centre, updatesInFlight });
-  return {
-    field: heldTerrain.grid,
-    note: describeTerrain(field),
-    demSourceId,
-    meshOutdated,
-    // READ AFTER THE LOAD, so it reflects upgrades this batch registered. The
-    // page uses it to decide whether to issue `terrainUpgrade`; reading it
-    // before the sampling would always report the previous load's state and
-    // the very first field — the one that matters most, on a cold start —
-    // would never be upgraded.
-    upgradePending: upgradesPending() > 0,
-    meanFilledPosts: terrainField.meanFilledCount,
-    // SNAPSHOT AT RESULT TIME, after the sampling above, so the counts include
-    // this load's own batches. Cumulative for the session — the HUD reports a
-    // share, and a share needs the denominator to keep meaning something.
-    demStats: demStats(),
-    // REPORTED EVEN WHEN THE FIELD IS EMPTY, and that is the point: the ground
-    // plane follows this centre, and a plane left behind during a DEM outage
-    // stops covering the user as soon as they walk past its extent.
-    centreEnu: window.sampleCentreEnu,
-  };
 }
 
 /**

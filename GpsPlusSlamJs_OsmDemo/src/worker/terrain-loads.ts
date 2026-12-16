@@ -1,0 +1,298 @@
+/**
+ * The worker's terrain loads: the near heights, the ground beyond them, and
+ * the one later call that brings what came too late.
+ *
+ * Outside `demo-worker.ts` because a test cannot import that file.
+ *
+ * @see terrain-loads.ts.md
+ */
+
+import {
+  terrainWindowFor,
+  type ElevationProvider,
+  type HeightfieldData,
+  type LatLng,
+  type OuterRing,
+  type RacingElevationProvider,
+  type TerrainField,
+} from "osm-h3";
+
+import { nowMs } from "../monotonic-clock.js";
+import { describeTerrain } from "../terrain-note.js";
+import type { HeldTerrain } from "./held-terrain.js";
+import {
+  readOuterHeights,
+  withOuterPart,
+  type OuterHeight,
+} from "./outer-heights.js";
+import type {
+  TerrainLoadTimes,
+  TerrainResult,
+  WorkerCalls,
+} from "./protocol.js";
+import { sameGateCentre, type GateCentre } from "./terrain-gate.js";
+
+/**
+ * How long finished near heights wait for the outer ones, ms. The outer ones
+ * came at most 164 ms after them in 17 loads without an upgrade due.
+ */
+export const OUTER_WAIT_MS = 300;
+
+export type TerrainRequest = WorkerCalls["terrain"]["request"];
+
+export interface TerrainLoads {
+  /** Loads the heights around a position and holds their grid. */
+  load(request: TerrainRequest, signal: AbortSignal): Promise<TerrainResult>;
+  /**
+   * Waits for the heights still due for the held place, then holds the better
+   * grid. Starts no load, which would cancel the very requests it waits for.
+   */
+  upgrade(request: TerrainRequest, signal: AbortSignal): Promise<TerrainResult>;
+  /**
+   * Which position the held grid belongs to, also when the grid is empty: it
+   * answers "is the terrain question resolved here?", not "is there relief?".
+   */
+  readonly centre: GateCentre | undefined;
+  /** The frame origin the held grid was sampled in: what its x and y mean. */
+  readonly frameOrigin: LatLng | undefined;
+}
+
+export interface TerrainLoadsOptions {
+  readonly terrainField: Pick<
+    TerrainField,
+    "ensureAround" | "sampleGrid" | "meanFilledCount"
+  >;
+  readonly demProvider: Pick<
+    RacingElevationProvider,
+    "sourceId" | "stats" | "upgradesPending" | "awaitUpgrades"
+  >;
+  /** The source of the ground beyond the near square. */
+  readonly outerProvider: ElevationProvider;
+  readonly held: HeldTerrain;
+  /** `update` handlers now running (`TerrainArrival.updatesInFlight`). */
+  readonly updatesInFlight: () => number;
+  /** Told how long each load took whose grid is now held. */
+  readonly loaded: (times: TerrainLoadTimes) => void;
+}
+
+/** One load's reading of the outer heights. */
+interface OuterRead {
+  /** Whether the answer is there, a failed one included. */
+  settled: boolean;
+  /** The heights; `undefined` until they are there, and when one is missing. */
+  heights: readonly OuterHeight[] | undefined;
+  /** Resolves with the answer, never rejects. */
+  readonly done: Promise<void>;
+  stop(): void;
+}
+
+export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
+  const { terrainField, demProvider, held } = options;
+  let centre: GateCentre | undefined;
+  let frameOrigin: LatLng | undefined;
+  /** The held place's outer heights; a new load drops them. */
+  let outer: OuterRead | undefined;
+
+  const startOuter = (
+    request: TerrainRequest,
+    ring: OuterRing,
+    signal: AbortSignal,
+  ): OuterRead => {
+    const { frame, sampleCentreEnu } = windowOf(request);
+    const stopper = new AbortController();
+    const stop = (): void => stopper.abort();
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    const read: OuterRead = {
+      settled: false,
+      heights: undefined,
+      stop,
+      done: readOuterHeights(
+        options.outerProvider,
+        frame,
+        {
+          side: Math.round((request.extentM * 2) / request.spacingM) + 1,
+          extentM: request.extentM,
+          centreEnu: sampleCentreEnu,
+        },
+        ring,
+        stopper.signal,
+      )
+        .then(
+          (heights) => {
+            read.heights = heights;
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          read.settled = true;
+          signal.removeEventListener("abort", stop);
+        }),
+    };
+    return read;
+  };
+
+  /** The near grid from the store as it is now, with `heights` if they fit. */
+  const sample = (
+    request: TerrainRequest,
+    heights: readonly OuterHeight[] | undefined,
+  ): HeightfieldData => {
+    const { frame, sampleCentreEnu } = windowOf(request);
+    const { extentM, spacingM, geoidUndulationM } = request;
+    const near = terrainField.sampleGrid({
+      frame,
+      centreEnu: sampleCentreEnu,
+      extentM,
+      spacingM,
+      // AR only: heights above the ellipsoid, not above the window's centre
+      // (`geoidUndulationM` in `protocol.ts`).
+      ...(geoidUndulationM === undefined
+        ? {}
+        : { absoluteDatum: { undulationMetres: geoidUndulationM } }),
+    });
+    return request.outer === undefined
+      ? near
+      : withOuterPart(near, request.outer, heights);
+  };
+
+  /**
+   * Holds `field` and describes it.
+   *
+   * SYNCHRONOUS, FROM THE CALLER'S ABORT CHECK TO HERE. An abort message is
+   * only delivered between turns, so a superseded load cannot write last and
+   * leave the city on one place's relief and the ground on another's.
+   */
+  const hold = (
+    request: TerrainRequest,
+    field: HeightfieldData,
+  ): TerrainResult => {
+    // Held and recorded even when empty: a later build must not stand on the
+    // previous place's relief, nor wait for terrain that will not come.
+    held.hold(field.hasData ? field : undefined);
+    frameOrigin = request.frameOrigin ?? request.centre;
+    centre = keyOf(request);
+    return {
+      field: held.grid,
+      note: describeTerrain(field),
+      demSourceId: demProvider.sourceId,
+      // After `hold`, so it compares the stamp a rebuild would use.
+      meshOutdated: held.meshOutdated({
+        centre: request.centre,
+        updatesInFlight: options.updatesInFlight(),
+      }),
+      // Read after the load, so it counts what this load left open.
+      upgradePending:
+        demProvider.upgradesPending > 0 || outer?.settled === false,
+      meanFilledPosts: terrainField.meanFilledCount,
+      // Copied: the provider goes on counting.
+      demStats: { ...demProvider.stats },
+      // Also without a field: the ground plane follows this centre.
+      centreEnu: windowOf(request).sampleCentreEnu,
+    };
+  };
+
+  return {
+    get centre() {
+      return centre;
+    },
+    get frameOrigin() {
+      return frameOrigin;
+    },
+
+    async load(request, signal) {
+      outer?.stop();
+      const read =
+        request.outer === undefined
+          ? undefined
+          : startOuter(request, request.outer, signal);
+      outer = read;
+      const { fetchCentre, fetchRadiusM } = windowOf(request);
+      const start = nowMs();
+      // With the signal, so an abandoned load's downloads stop too.
+      await terrainField.ensureAround(fetchCentre, fetchRadiusM, signal);
+      if (read?.settled === false && demProvider.upgradesPending === 0) {
+        await atMost(OUTER_WAIT_MS, read.done);
+      }
+      throwIfAborted(signal);
+      // Only here and not in `hold`: an upgrade that brought nothing must not
+      // pass for changed heights.
+      held.heightsChanged();
+      const there = nowMs();
+      // While better near heights are due, the outer ones wait for them: one
+      // rebuild of the city instead of two, and one source at the edge.
+      const field = sample(
+        request,
+        demProvider.upgradesPending > 0 ? undefined : read?.heights,
+      );
+      const result = hold(request, field);
+      options.loaded({
+        waitMs: Math.max(0, there - start),
+        sampleMs: Math.max(0, nowMs() - there),
+        extentM: field.extentM,
+        spacingM: request.spacingM,
+      });
+      return result;
+    },
+
+    async upgrade(request, signal) {
+      const read = outer;
+      await Promise.all([demProvider.awaitUpgrades(), read?.done]);
+      throwIfAborted(signal);
+      // A load for another place, or for the same place with other heights in
+      // mind, may have come meanwhile; its grid must stay.
+      if (outer !== read || !sameGateCentre(centre, keyOf(request))) {
+        throw new DOMException("Terrain upgrade superseded", "AbortError");
+      }
+      const field = sample(request, read?.heights);
+      // Better near heights moved the stamp when they reached the store. The
+      // outer part does it here, and only when the ground now reaches farther
+      // or less far than the held one.
+      if (field.hasData && field.extentM !== held.grid?.extentM) {
+        held.heightsChanged();
+      }
+      return hold(request, field);
+    },
+  };
+}
+
+/** The place as the gate and the mesh name it: the user's own, unmoved. */
+function keyOf(request: TerrainRequest): GateCentre {
+  return { ...request.centre, undulationM: request.geoidUndulationM };
+}
+
+/**
+ * The square to fetch and to sample.
+ *
+ * With an outer part its centre is the next point of a lattice of the outer
+ * spacing, fixed in the scene's frame: read at other points after each small
+ * step, the far hills would shift a little at every load.
+ */
+function windowOf(
+  request: TerrainRequest,
+): ReturnType<typeof terrainWindowFor> {
+  const { centre, frameOrigin = centre, extentM, outer } = request;
+  const window = terrainWindowFor({ frameOrigin, centre, extentM });
+  if (outer === undefined) return window;
+  const onLattice = (metres: number): number =>
+    Math.round(metres / outer.spacingM) * outer.spacingM;
+  const { x, y } = window.sampleCentreEnu;
+  return terrainWindowFor({
+    frameOrigin,
+    centre: window.frame.toLatLng({ x: onLattice(x), y: onLattice(y) }),
+    extentM,
+  });
+}
+
+/** Resolves with `done`, or after `ms` without it. */
+async function atMost(ms: number, done: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([done, late]);
+  clearTimeout(timer);
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+}
