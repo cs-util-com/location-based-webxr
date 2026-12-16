@@ -46,6 +46,7 @@ The near ring wears one of two crown sets:
 - `FOREST_NEAR_M` (400), `FOREST_DRAW_M` (4800, `farM`) and `FOREST_DETAIL_M` (300) are the defaults. 300 m keeps the swap from close-up to mid crowns out of sight when zooming out.
 - `FOREST_FAR_M` (2500): how far around the camera's target a page asks for tiles (`createForestLayer`'s `farM`). The renderer itself does not read it.
 - `FOREST_DETAIL_STEP_M` (4): how far the eye moves before the `detail` set sorts its near trees into close and mid lists again.
+- `FOREST_SORT_TREES` (8000): how many trees one `setEye` sorts between close and mid before it leaves the rest to the next ones (see "The sort while the eye moves").
 - `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
 - `FOREST_NEAR_DROP` (1.35): a near tile stops being near when its box is more than `1.35 * nearM` away.
 - `batchOf(key)` gives `{ batch, slot }`: the zoom-14 parent `14/(x>>2)/(y>>2)` and `slot = (x & 3) + 4 * (y & 3)`.
@@ -67,7 +68,13 @@ The near ring wears one of two crown sets:
   - Every tree within its close hand-off lies in a split tile (its box is at most as far as its foot, at most 1.2 `detailM`), so a tile not split holds mid trees only.
   - **The default close ring sits inside the default near ring.** Every tile the close ring may split (held out to 1.35 `detailM`, 405 m) is a near tile (picked within 1.25 `nearM`, 500 m). Both hand-offs scale the same dither byte of a tree, so with `detailM` below `nearM` each tree's close hand-off (240-360 m) lies inside its near hand-off (320-480 m), and no close crown is submitted only to be collapsed.
   - **The close ring in force is `detailM` capped at the near ring**, the asked radius (`FOREST_DETAIL_M` or the `detailM` option) otherwise. On a rung whose `nearM` lies inside it (the governor's 250 m rungs) an uncapped close crown beyond a tree's near hand-off would be built only to be collapsed to a stand-in, and a rung exists to save work. Rung 0 (400 m) keeps the full 300 m, and going back to it restores the asked radius.
-  - A sort rewrites the lists in place and uploads only the used part (`addUpdateRange`); an empty list uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
+  - A sort rewrites the lists in place and uploads only the records that changed (`addUpdateRange`); a list that did not change uploads nothing, since WebGL2 reads an update range of length 0 as "to the end". A tile that crosses the split pick or drop radius is rebuilt whole with the same material; `setRung`, `addTile` (replace) and a new near tile sort from the close eye; `setFrame` makes the next `setEye` sort again from the eye in the new frame.
+  - **The sort while the eye moves.** Every step of `FOREST_DETAIL_STEP_M` changes the lists, and in a solid wood a wide close ring has some 30 000 trees in the tiles its edge crosses. Three things keep that out of one frame:
+    - a split tile whose box lies wholly inside the closest hand-off (0.8 `detailM`) or wholly beyond the farthest (1.2) wears one crown throughout; while that and its drawn prefix hold, it is not read at all;
+    - only the changed records are uploaded, joined with a range three has not sent yet (a tile out of view keeps its range until it is drawn);
+    - one `setEye` reads tiles until `FOREST_SORT_TREES` trees are done (so at most that many plus one tile) and the rest wait for the next ones, the longest waiting first. Meanwhile each tree is still in exactly one list, in the crown it wore a few metres ago.
+    - A jump of more than 0.4 `detailM` (the width of the hand-off band), the first eye and the first eye after a re-anchor are sorted whole: whole tiles could wear the wrong crown, and a page that draws on demand may draw no second frame.
+    - Measured in Node on a solid wood (60 trees/ha) with `detailM` 1200 and `nearM` 1440, a step of 4.5 m a frame: median 12.6-15.4 ms and 0.98 MB uploaded a step before, 0.5-0.7 ms (p95 1.5-3.0) and 0.1 MB a frame now.
   - Both shapes use the tile's one near material, so the near program stays one, and the near hand-off collapses close and mid crowns alike.
   - A split tile's lists cost 16 B a tree twice more; `gpuBytes` counts them.
 - **Stand-in batches.** One draw per zoom-14 parent (16 slots) holds the trees of up to 16 resident tiles, concatenated in key order, with each tree's slot byte rewritten to its tile's slot.
@@ -135,7 +142,8 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
   - no sort until the eye has moved `FOREST_DETAIL_STEP_M`, a correct sort after;
   - only the tiles within 1.25 `detailM` split, the others mid over their own words;
   - a tile split as the eye walks up to it in steps, held split out to 1.35 `detailM` on the way back, each tree close exactly within its hand-off at every step, also after a re-anchor that leaves the eye's numbers where they were;
-  - an empty list sorted again uploads nothing (its version unchanged);
+  - an empty list sorted again uploads nothing (its version unchanged), and a step of the eye uploads only the lists it changed;
+  - a large sort spread over several `setEye` calls, none reading more than `FOREST_SORT_TREES` trees and one tile, no tree missing meanwhile, the exact lists at the end, and a jump sorted whole at once;
   - the same trees close after a re-anchor;
   - `dispose` freeing the owned lists and never the shared detail crowns;
 - GPU bytes equal to 16 B x (resident + near-resident) and to the buffers, and a rebuilt batch holding exactly the remaining tiles with their slots;
@@ -159,4 +167,4 @@ forest.setRung({ nearM: 300, farDensity: 0.5, share: 0.8 });
 - the near patch strings, its one cache key, the per-tile placement, and the error for a missing include;
 - the stand-ins' far-map lookup with the sun's intensity, the one-map branch, the slot index, the declared normal before the shadow include, and the shadowless twin under another cache key, both asking for the distance haze.
 
-`forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte.
+`forest-renderer.property.test.ts`: any sequence of adds, removes and eye moves keeps exactly the live tiles, GPU bytes between one and two copies of their records, and removing them all leaves no object and no byte; after any walk the GPU's copy of each list (the ranges replayed as three sends them) holds what a fresh sort from the same eye gives.

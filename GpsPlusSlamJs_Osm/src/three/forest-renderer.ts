@@ -30,6 +30,7 @@ import {
   FOREST_TREE_GLSL,
   forestCrownGeometry,
   forestExtentSphere,
+  forestHandOffM,
   forestPlacementUniform,
   forestStandInQuad,
   forestTileExtent,
@@ -39,6 +40,7 @@ import {
   type ForestCrownShape,
   type ForestLook,
   type ForestRing,
+  type ForestSortedList,
   type ForestTileExtent,
 } from "./forest-geometry.js";
 
@@ -77,6 +79,18 @@ export const FOREST_DETAIL_M = 300;
  * list.
  */
 export const FOREST_DETAIL_STEP_M = 4;
+/**
+ * How many trees one frame sorts between close and mid crowns before it
+ * leaves the rest to the next frames. In a solid wood the default close
+ * ring has some 30 000 trees in the tiles its edge crosses, and sorting
+ * them all costs a slow phone most of a frame at every step of the eye.
+ */
+export const FOREST_SORT_TREES = 8000;
+/**
+ * How far a tile's box must lie clear of the hand-off band to be taken whole
+ * (m): more than any rounding between the box and the packed feet.
+ */
+const FOREST_BOX_SLACK_M = 0.5;
 /** The near ring's crown sets: today's crowns, or close-up and mid ones. */
 export type ForestCrownSet = "plain" | "detail";
 /** The tiles of one stand-in batch: a zoom-14 parent holds 4 x 4 zoom-16 tiles. */
@@ -162,6 +176,15 @@ interface NearObjects {
    * copy); otherwise each run draws over the tile's words with one shape.
    */
   readonly split: boolean;
+  /**
+   * A split tile's lists as they stand: the one crown all its trees wear, if
+   * they do, and the drawn prefix of each run. While both hold, a sort would
+   * give the same lists.
+   */
+  sorted?: {
+    readonly crown: "close" | "mid" | undefined;
+    readonly counts: readonly [number, number];
+  };
 }
 
 interface Entry {
@@ -238,6 +261,8 @@ class Forest implements ForestRenderer {
   private readonly closeEye = new THREE.Vector3();
   /** False until the first `setEye`, and after a re-anchor. */
   private closeEyeSet = false;
+  /** Near tiles whose lists were sorted from an earlier close eye. */
+  private readonly waiting = new Set<Entry>();
 
   private readonly looks: readonly ForestLook[];
 
@@ -386,20 +411,43 @@ class Forest implements ForestRenderer {
   setEye(eye: THREE.Vector3Like): void {
     this.flush();
     this.eye.set(eye.x, eye.y, eye.z);
-    const resort =
-      this.crowns === "detail" &&
-      (!this.closeEyeSet ||
-        this.closeEye.distanceTo(this.eye) >= FOREST_DETAIL_STEP_M);
-    if (resort) {
-      this.closeEye.copy(this.eye);
-      this.closeEyeSet = true;
-    }
+    const jumped = this.crowns === "detail" && this.moveCloseEye();
+    for (const entry of this.entries.values()) this.pickNear(entry);
+    this.sortWaiting(jumped ? Number.POSITIVE_INFINITY : FOREST_SORT_TREES);
+  }
+
+  /**
+   * Takes the eye as the close eye once it has moved a step, and lists every
+   * near tile to be sorted again: those still waiting from the last step
+   * first, so none waits for ever while the eye keeps moving. True when the
+   * eye jumped past the spread of the hand-off (0.4 `detailM`): a tile may
+   * then wear the wrong crown throughout, and a page that draws on demand may
+   * draw no second frame, so they are all sorted at once.
+   */
+  private moveCloseEye(): boolean {
+    const moved = this.closeEyeSet
+      ? this.closeEye.distanceTo(this.eye)
+      : Number.POSITIVE_INFINITY;
+    if (moved < FOREST_DETAIL_STEP_M) return false;
+    this.closeEye.copy(this.eye);
+    this.closeEyeSet = true;
     for (const entry of this.entries.values()) {
-      const held = entry.near;
-      this.pickNear(entry);
-      if (resort && held !== undefined && entry.near === held) {
-        this.resortNear(entry, held);
-      }
+      if (entry.near !== undefined) this.waiting.add(entry);
+    }
+    return moved > 0.4 * this.detailM;
+  }
+
+  /**
+   * Sorts the waiting tiles until `budget` trees were read. What is left
+   * over keeps its lists: each tree is still in exactly one, in the crown it
+   * wore a few metres ago.
+   */
+  private sortWaiting(budget: number): void {
+    let left = budget;
+    for (const entry of this.waiting) {
+      if (left <= 0) return;
+      this.waiting.delete(entry);
+      if (entry.near !== undefined) left -= this.resortNear(entry, entry.near);
     }
   }
 
@@ -643,11 +691,35 @@ class Forest implements ForestRenderer {
   }
 
   /**
+   * The one crown every tree of a split tile wears: `close` when its box
+   * lies wholly inside the closest hand-off (0.8 `detailM`), `mid` when it
+   * lies wholly beyond the farthest (1.2), undefined when the band crosses
+   * it and each tree has to be asked.
+   */
+  private oneCrown(entry: Entry): "close" | "mid" | undefined {
+    const e = entry.extent;
+    if (e === undefined) return undefined;
+    const p = entry.placement;
+    const eye = this.closeEye;
+    const slack = FOREST_BOX_SLACK_M;
+    if (
+      farthestBoxDistance(e, p, eye) <
+      forestHandOffM(this.detailM, 0) - slack
+    )
+      return "close";
+    if (boxDistance(e, p, eye) > forestHandOffM(this.detailM, 255) + slack)
+      return "mid";
+    return undefined;
+  }
+
+  /**
    * Each run's drawn prefix: a whole run's instance count, or, split, its
    * trees sorted into the close list (within their close hand-off of the
-   * close eye) and the mid list, each tree into exactly one.
+   * close eye) and the mid list, each tree into exactly one. A tile that
+   * wore one crown throughout and still does keeps its lists unread.
+   * Returns how many trees it read.
    */
-  private setNearCounts(entry: Entry, near: NearObjects): void {
+  private setNearCounts(entry: Entry, near: NearObjects): number {
     const counts = this.nearCounts(entry.tile);
     if (!near.split) {
       near.meshes.forEach((mesh, k) => {
@@ -655,8 +727,19 @@ class Forest implements ForestRenderer {
         (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount =
           counts[k] ?? 0;
       });
-      return;
+      return 0;
     }
+    const allOne = this.oneCrown(entry);
+    const stands = near.sorted;
+    if (
+      allOne !== undefined &&
+      stands?.crown === allOne &&
+      stands.counts[0] === counts[0] &&
+      stands.counts[1] === counts[1]
+    ) {
+      return 0;
+    }
+    near.sorted = { crown: allOne, counts };
     const { words, broadleafCount } = entry.tile;
     for (let k = 0; k < 2; k++) {
       const close = near.meshes[2 * k];
@@ -669,7 +752,7 @@ class Forest implements ForestRenderer {
         first * FOREST_TREE_WORDS,
         (first + (counts[k] ?? 0)) * FOREST_TREE_WORDS,
       );
-      const { nClose, nMid } = partitionForestRun(
+      const sorted = partitionForestRun(
         run,
         entry.placement,
         this.closeEye,
@@ -677,21 +760,23 @@ class Forest implements ForestRenderer {
         closeTrees.array as Uint32Array,
         midTrees.array as Uint32Array,
       );
-      upload(close, closeTrees, nClose);
-      upload(mid, midTrees, nMid);
+      upload(close, closeTrees, sorted.close);
+      upload(mid, midTrees, sorted.mid);
     }
+    return counts[0] + counts[1];
   }
 
   /**
    * The close eye moved: a split tile sorts its lists again, and a tile that
    * crossed the close ring's pick or drop radius is rebuilt split or whole.
+   * Returns how many trees it read.
    */
-  private resortNear(entry: Entry, near: NearObjects): void {
+  private resortNear(entry: Entry, near: NearObjects): number {
     if (this.wantsSplit(entry, near) !== near.split) {
       this.remakeNear(entry, near);
-    } else if (near.split) {
-      this.setNearCounts(entry, near);
+      return entry.tile.words.length / FOREST_TREE_WORDS;
     }
+    return near.split ? this.setNearCounts(entry, near) : 0;
   }
 
   /** Rebuilds a near tile's meshes, keeping its material (and program). */
@@ -701,6 +786,7 @@ class Forest implements ForestRenderer {
   }
 
   private dropNear(entry: Entry): void {
+    this.waiting.delete(entry);
     const near = entry.near;
     if (near === undefined) return;
     this.releaseNearMeshes(near);
@@ -875,6 +961,24 @@ function boxDistance(
   return Math.hypot(dx, dy, dz);
 }
 
+/** The distance from the eye to the farthest corner of the same box. */
+function farthestBoxDistance(
+  e: ForestTileExtent,
+  placement: THREE.Vector4,
+  eye: THREE.Vector3,
+): number {
+  const far = (a: number, b: number): number =>
+    Math.max(Math.abs(a), Math.abs(b));
+  return Math.hypot(
+    far(
+      e.minX * placement.w + placement.x - eye.x,
+      e.maxX * placement.w + placement.x - eye.x,
+    ),
+    far(e.minGround + placement.y - eye.y, e.maxTop + placement.y - eye.y),
+    far(-e.maxNorth + placement.z - eye.z, -e.minNorth + placement.z - eye.z),
+  );
+}
+
 function frameSphere(
   local: THREE.Sphere,
   placement: THREE.Vector4,
@@ -938,19 +1042,27 @@ function treeAttribute(mesh: THREE.Mesh): THREE.InstancedBufferAttribute {
 }
 
 /**
- * Draws the first `count` trees of an owned list and uploads only them. An
- * empty list uploads nothing: WebGL2 reads an update range of length 0 as
- * "to the end", so three would send the whole list.
+ * Draws a sorted list and uploads the records that changed. A list that did
+ * not change uploads nothing: WebGL2 reads an update range of length 0 as
+ * "to the end", so three would send the whole buffer. A range still waiting
+ * (the tile was out of view since the sort that asked for it) is joined, not
+ * replaced: the GPU has not seen those records.
  */
 function upload(
   mesh: THREE.Mesh,
   trees: THREE.InstancedBufferAttribute,
-  count: number,
+  list: ForestSortedList,
 ): void {
-  (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
-  if (count === 0) return;
+  (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = list.count;
+  if (list.to === 0) return;
+  let from = list.from * FOREST_TREE_WORDS;
+  let to = list.to * FOREST_TREE_WORDS;
+  for (const waiting of trees.updateRanges) {
+    from = Math.min(from, waiting.start);
+    to = Math.max(to, waiting.start + waiting.count);
+  }
   trees.clearUpdateRanges();
-  trees.addUpdateRange(0, count * FOREST_TREE_WORDS);
+  trees.addUpdateRange(from, to - from);
   trees.needsUpdate = true;
 }
 
