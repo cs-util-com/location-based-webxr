@@ -67,7 +67,8 @@ WebGL.
   - `refresh()`: re-reads the brightness when open. The page calls it on
     every sun move.
   - `showDrawn()`: repaints the sliders, readouts and notes with the light
-    drawn now, open or not. The sun follower calls it in every step.
+    drawn now. Closed it does nothing, as opening repaints them all. The
+    sun follower calls it in every step.
   - `settings` (the held ones), `defaults` and `dispose()`.
   - `touched`: the fields the viewer set (a copy), forgotten on Reset. The
     time-of-day blend keeps these in every look (`look-light.ts`).
@@ -211,7 +212,7 @@ dialog.toggle();
   - with a view that draws another light: the drawn values shown and
     followed, only the moved field held, a set value shown as set until
     Reset, a dragged thumb left alone, a pressed one too until the press ends,
-    no call during the creation;
+    no call during the creation, no repaint while closed;
   - the brightness alone on release, the margin only on the check;
   - `refresh()` while open and while closed;
   - Reset, to the shipped look and to a scheme's own defaults, and

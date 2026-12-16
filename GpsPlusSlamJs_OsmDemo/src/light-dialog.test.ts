@@ -365,8 +365,22 @@ describe("createLightDialog", () => {
       const drawn = vi.fn((s: LightSettings) => s);
       const { dialog } = setup({ drawn });
       expect(drawn).not.toHaveBeenCalled();
-      dialog.showDrawn();
+      dialog.toggle();
       expect(drawn).toHaveBeenCalledTimes(1);
+    });
+
+    // WHY: the sun's every step calls this, under a timelapse many times a
+    // second. Nobody sees a closed dialog, and opening it paints the light
+    // drawn then, so a closed one must do no work and still open right.
+    it("repaints nothing while closed, and opens on the light drawn then", () => {
+      const { dialog, field, sinkTo } = evening();
+      const ev = field("exposureEv");
+      const before = ev.out.value;
+      sinkTo(-3.15);
+      dialog.showDrawn();
+      expect(ev.out.value).toBe(before);
+      dialog.toggle();
+      expect(ev.out.value).toBe("-3.15");
     });
   });
 

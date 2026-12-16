@@ -389,7 +389,10 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     skyNote.hidden = !(skyBalanceOf(s)?.some((c) => c === 0) ?? false);
   };
   const drawnNow = () => deps.drawn?.(settings) ?? settings;
-  const showDrawn = () => show(drawnNow(), { keepDragged: true });
+  const showDrawn = () => {
+    // Nobody sees a closed panel, and opening it paints the light drawn then.
+    if (!panel.hidden) show(drawnNow(), { keepDragged: true });
+  };
   // On the window: a drag may end outside the slider. A moved thumb still
   // differs from its painted place here, so it waits for its `change`.
   const release = () => {
