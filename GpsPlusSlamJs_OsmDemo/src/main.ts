@@ -39,7 +39,12 @@ import { DEM_ATTRIBUTION_ENTRIES } from "./dem-provider.js";
 import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
-import { startOrbitAfterBoot, type BootOrbit } from "./boot-orbit.js";
+import {
+  startOrbitAfterBoot,
+  startWoodsOverAfterLoad,
+  type BootOrbit,
+  type FirstLoad,
+} from "./boot-orbit.js";
 import { createForestSettledQueue } from "./forest-settled.js";
 import {
   browserPlaceUrl,
@@ -1459,10 +1464,14 @@ async function main(): Promise<void> {
   /** The boot orbit waits here for the forests to be drawn. */
   const forestsSettled = createForestSettledQueue();
   /**
-   * The link's waiting orbit (`orbit=<seconds>`), told when a full city mesh
-   * lands; set at the boot's end, undefined without the key.
+   * What waits for the first load, told when the whole city is drawn; filled
+   * at the boot's end: the woods governor's fresh start, and the link's
+   * orbit (`orbit=<seconds>`) with the key.
    */
-  let bootOrbit: BootOrbit | undefined;
+  const afterLoad: BootOrbit[] = [];
+  const cityDrawn = (): void => {
+    for (const waiting of afterLoad) waiting.cityDrawn();
+  };
   // WITH THE RING, the pane also counts the forest tiles still waiting on
   // one of the seven cells (`data-ring-forests-waiting`): 0 once the ring's
   // data answers them (`ring-follow-up.ts`).
@@ -1547,7 +1556,7 @@ async function main(): Promise<void> {
     ringSettledNoted = true;
     buildingView.loadDrawn("ring");
     // The last cell is drawn and its forest tiles asked again.
-    bootOrbit?.cityDrawn();
+    cityDrawn();
   };
   /**
    * What a build of the city depends on, read when a request is posted: the
@@ -1620,7 +1629,7 @@ async function main(): Promise<void> {
     // asked for this city's tiles. With the ring the city is whole only
     // once the ring has settled (told in `showRing`), so the
     // orbit's frames time the seven cells, not their load.
-    if (!ringOn || ringSettledNoted) bootOrbit?.cityDrawn();
+    if (!ringOn || ringSettledNoted) cityDrawn();
     // The perf log's time to the centre's first draw, stamped by the
     // frame that draws it.
     if (!centreDrawnNoted) {
@@ -1628,12 +1637,14 @@ async function main(): Promise<void> {
       buildingView.loadDrawn("centre");
     }
   };
-  /** What a reply says beside its city: the worker's memory and the ring. */
+  /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({
     memory,
+    stepTimes,
     ring,
-  }: Pick<UpdateResult, "memory" | "ring">): void => {
+  }: Pick<UpdateResult, "memory" | "stepTimes" | "ring">): void => {
     if (memory !== undefined) buildingView.noteLoad({ worker: memory });
+    if (stepTimes !== undefined) buildingView.noteLoad({ stepTimes });
     if (ring !== undefined) ringFollowUp?.drawn(ring, city.owed);
   };
   const refresh = createRefreshCycle({
@@ -4185,16 +4196,21 @@ async function main(): Promise<void> {
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),
   ]);
+  const firstLoad: FirstLoad = {
+    boot,
+    forests: forestsSettled,
+    progress: () => ({
+      state: forestLayer.state,
+      tiles: forestLayer.tiles,
+      pending: forestLayer.stats().pending,
+    }),
+  };
+  // Filled before any reply can land: `onCity` runs after the worker's await.
+  // The governor first, so the orbit's frames are judged afresh.
+  afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
   if (orbitSeconds !== undefined) {
-    // Set before any reply can land: `onCity` runs after the worker's await.
-    bootOrbit = startOrbitAfterBoot({
-      boot,
-      forests: forestsSettled,
-      progress: () => ({
-        state: forestLayer.state,
-        tiles: forestLayer.tiles,
-        pending: forestLayer.stats().pending,
-      }),
+    const orbit = startOrbitAfterBoot({
+      ...firstLoad,
       view: buildingView,
       seconds: orbitSeconds,
       ...(groundSwitchS === undefined
@@ -4207,6 +4223,7 @@ async function main(): Promise<void> {
             },
           }),
     });
+    afterLoad.push(orbit);
   }
   await boot;
 }

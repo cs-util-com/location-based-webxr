@@ -80,6 +80,7 @@ import {
   noteGroundChange,
   orbitPerfSection,
   loadPerfSection,
+  workerTimesPerfSection,
   type LoadMarks,
   type OrbitMarks,
   type GroundChange,
@@ -2394,6 +2395,15 @@ export class BuildingView {
     this.forests?.setRung(this.woods.setting());
   }
 
+  /**
+   * The woods governor forgets what it judged, at the next frame, for when
+   * the page's first load is over (`boot-orbit.ts`, which asks for that
+   * frame too when this returns true: the forests are thinned now).
+   */
+  startWoodsOver(): boolean {
+    return this.woods.startOver();
+  }
+
   /** The forest trees drawn now (invented from the mapped woods). */
   forestTreesDrawn(): number {
     return this.forests?.treesDrawn(this.camera, performance.now()) ?? 0;
@@ -2416,13 +2426,17 @@ export class BuildingView {
       densityPerHa: this.forestDensityPerHa,
       crowns: this.forestCrowns,
       detailM: this.forestDetailM,
+      requestFrame: () => this.requestFrame(),
     });
     this.forests.setAr(this.arShellMaterial !== undefined);
     this.requestFrame();
     return this.forests.drawer;
   }
 
-  /** Asks for a frame (the view draws on demand): a forest tile arrived. */
+  /**
+   * Asks for a frame (the view draws on demand): a forest tile arrived, or
+   * the woods governor starts over.
+   */
   repaint(): void {
     this.requestFrame();
   }
@@ -2484,6 +2498,7 @@ export class BuildingView {
           changes: [...this.groundChanges],
         }),
         load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
+        workerTimes: workerTimesPerfSection(this.loadMarks.stepTimes),
         ...(this.orbitMarks === undefined
           ? {}
           : { orbit: orbitPerfSection(this.orbitMarks) }),

@@ -11,6 +11,7 @@ import {
   GROUND_CHANGES_KEPT,
   groundPerfSection,
   loadPerfSection,
+  workerTimesPerfSection,
   noteGroundChange,
   orbitPerfSection,
   OSMDEMO_FORMAT,
@@ -858,6 +859,64 @@ describe("noteGroundChange", () => {
     expect(changes).toHaveLength(GROUND_CHANGES_KEPT);
     expect(changes[0]?.atMs).toBe(5);
     expect(changes.at(-1)?.atMs).toBe(GROUND_CHANGES_KEPT + 4);
+  });
+});
+
+describe("workerTimesPerfSection", () => {
+  // WHY: how far the ground may reach is decided on these figures from a
+  // phone. The wait for the heights holds downloads and other work of the
+  // worker, so a reader must be able to tell it from the worker's own time.
+  it("gives the last terrain load, each cell build and the last paint", () => {
+    const section = workerTimesPerfSection({
+      terrain: {
+        waitMs: 1234.56,
+        sampleMs: 78.91,
+        extentM: 2400,
+        spacingM: 20,
+      },
+      cells: { built: 3, ms: [812.34, 640, 95.06] },
+      paintMs: 120.04,
+    });
+    expect(section.lines).toEqual([
+      "last terrain load: 1234.6 ms waiting for the heights, 78.9 ms sampling the grid (extent 2400 m, spacing 20 m)",
+      "3 cells built: 812.3, 640, 95.1 ms",
+      "last ground paint: 120 ms",
+      "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
+    ]);
+    expect(section.json).toEqual({
+      terrain: {
+        waitMs: 1234.6,
+        sampleMs: 78.9,
+        extentM: 2400,
+        spacingM: 20,
+      },
+      cells: { built: 3, ms: [812.3, 640, 95.1] },
+      paintMs: 120,
+    });
+  });
+
+  // WHY: an early log, a place without heights and a page without a painted
+  // ground lack a figure each; a zero there would read as a measurement. And
+  // a cut list must say so, or its sum is taken for the whole session's.
+  it("says what is missing and what was cut", () => {
+    expect(workerTimesPerfSection(undefined)).toEqual({
+      lines: ["not reported"],
+      json: null,
+    });
+    const section = workerTimesPerfSection({ cells: { built: 0, ms: [] } });
+    expect(section.lines.slice(0, 3)).toEqual([
+      "last terrain load: none yet",
+      "no cell built yet",
+      "last ground paint: none yet",
+    ]);
+    expect(section.json).toEqual({
+      terrain: null,
+      cells: { built: 0, ms: [] },
+      paintMs: null,
+    });
+    expect(
+      workerTimesPerfSection({ cells: { built: 9, ms: [4, 5] } }).lines[1],
+    ).toBe("9 cells built, the last 2: 4, 5 ms");
   });
 });
 

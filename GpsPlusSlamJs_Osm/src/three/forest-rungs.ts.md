@@ -7,23 +7,46 @@ The forests' rung ladder: what the woods governor's rung index (`woods-governor.
 ## Public API
 
 - `FOREST_RUNGS`: the ladder, frozen, rung 0 first:
-  - rung 0: `{ nearM: 400, farDensity: 1, share: 1 }` (full forests; `nearM` is `FOREST_NEAR_M`);
-  - rung 1: `{ nearM: 250, farDensity: 0.5, share: 1 }`;
-  - rung 2: `{ nearM: 250, farDensity: 0.5, share: 0.5 }`;
-  - rung 3: `{ nearM: 250, farDensity: 0.25, share: 0.25 }`.
-- `forestRung(rung)`: the setting of `rung`; a `RangeError` for a value that is not an integer from 0 to 3.
+  - rung 0: `{ nearM: 1440, farDensity: 1, share: 1 }` (full forests; `nearM` is `FOREST_NEAR_M`, the close ring the one the page asked for);
+  - rung 1: `{ nearM: 400, detailM: 300, farDensity: 1, share: 1 }` (every tree still, in small rings);
+  - rung 2: `{ nearM: 250, farDensity: 0.5, share: 1 }`;
+  - rung 3: `{ nearM: 250, farDensity: 0.5, share: 0.5 }`;
+  - rung 4: `{ nearM: 250, farDensity: 0.25, share: 0.25 }`.
+- `forestRung(rung)`: the setting of `rung`; a `RangeError` for a value that is not an integer from 0 to 4.
 
 ## Invariants & assumptions
 
-- **Its length is the governor's default** (`WOODS_GOVERNOR.rungs`, 4); a test pins the two equal, so the governor stays free of three.js.
-- **Trees drawn per ring**, relative to rung 0 (stand-ins out to the tile radius `FOREST_FAR_M`, 2500 m, with the eye at the target):
-  - stand-ins: `farDensity x share` of the stand-in trees, plus the trees between `nearM` and 400 m that leave the near ring: 1, 1.016 x 0.5, 1.016 x 0.25, 1.016 x 0.0625, so 1, 0.508, 0.254, 0.063;
-  - near crowns: the near ring's area x `share`: 1, 0.39, 0.195, 0.098.
-- **Every step cuts at least 45 % of the trees drawn in each ring**, for a wood spread evenly around the eye (a ring's trees in proportion to its area, the model of these counts and of the sweeps; a wood that lies wholly within 200 m of the eye, inside the dithered hand-off of 0.8-1.2 x `nearM` at both rungs, is left unchanged by the first step): the stand-in ring's first step cuts 49.2 % (not 50 %, for the trees that join it from 250-400 m), its next two 50 % and 75 %; the near ring's first step cuts 61 %, its next two 50 %. A phone bound by either ring therefore sees each step buy time, and the worthwhile test (a step must save 15 % of the frame) does not rest it at full forests unless the forest is a small part of the frame.
-- **Why not a near-ring-only first step** (a 5-rung ladder with `{ 250, 1, 1 }` as rung 1): on a stand-in-bound timeline it adds 1.6 % to the stand-ins, so it saves nothing, the governor rests at full forests and never tries the rungs below. Swept in `woods-governor.ts.md` ("The ladder at 4 rungs"): it rests all 210 stand-in-bound cases.
+- **Its length is the governor's default** (`WOODS_GOVERNOR.rungs`, 5); a test pins the two equal, so the governor stays free of three.js.
+- **What a step has to buy.** A step helps a phone only in the share it cuts of the cost that binds it, so each cost has its own question:
+  - bound by **vertices** (the near crowns): the step must shrink the near or the close ring, or draw a smaller share of it;
+  - bound by **draws** (two a near tile, two more where it is split between close and mid crowns): the step must bring fewer tiles into those rings;
+  - bound by **the sorting** of close from mid crowns while the eye moves: the step must shorten the edge of the close ring or draw fewer trees on it;
+  - bound by **pixels or the stand-ins**: the step must draw fewer stand-ins. A smaller near ring does the opposite, its trees join them.
+- **The rule of the ladder.**
+  - The first step takes the wide ring away, and at least 45 % of the near trees, the vertices, the draws and the sorting with it. It cannot cut the stand-ins (it adds 45.8 %), so the governor does not judge it (`WOODS_GOVERNOR.judgeRung` is 2, the first rung with fewer stand-ins than the rung before; a test ties the two).
+  - Every step from there on cuts at least 45 % of the trees drawn in **each** ring: the near ring 60.9, 50 and 50 %, the stand-ins 49.2 (not 50, for the trees that join from 250-400 m), 50 and 75 %. A phone bound by either ring sees each of them buy time, and the worthwhile test (a step must save 15 % of the frame) does not rest it at full forests unless the forest is a small part of the frame.
+  - Against rung 0, the first judged rung still draws 26 % fewer stand-ins.
+- **The model behind these numbers** is a wood spread evenly around the eye, a ring's trees in proportion to its area, the stand-ins out to the tile radius `FOREST_FAR_M`. What each step cuts there, in per cent:
+  - stand-ins: -46, 49, 50, 75;
+  - near trees: 92, 61, 50, 50;
+  - vertices: 90, 38, 25, 17 (every held tree's stand-in keeps its four corners at every rung, so the lower steps buy less here);
+  - draws: 85, 27, 0, 0 (below rung 2 only the stand-ins' batches and the nearest tiles are left);
+  - sorting: 85, 20, 50, 50.
+- **Rung 1 is a whole picture of its own**: every tree, in the rings the forests had before the wide ones. A phone that cannot hold the wide ring loses that ring and nothing else.
+- **The ladders that were compared**, on 48 simulated devices for each cost and for two mixtures (55-120 ms a frame, the forest 31-80 % of it), counting those that rest at full forests though the forest is what makes them slow:
+  - the ladder from 400 m on with its first ring widened to 1440 m: 22 stand-in-bound devices rest, its first step cuts only 26 % of the stand-ins. Thinning the stand-ins to 34 % there repairs it, and draws a sparser forest on every slow phone than before;
+  - this ladder with its first step judged: all 48 stand-in-bound devices rest, 29 and 30 of the two mixtures;
+  - this ladder, judged from rung 2: none, and each device ends at the first rung under the line or at the last;
+  - a middle rung of 720 and 600 m between rungs 0 and 1: none either, if it is not judged. It is left out because it costs every slow phone one more verdict and buys little: in a solid wood seen from 1500 or 2800 m the step from it to rung 1 cuts 35 and 0 % of the near vertices;
+  - 1440, 720, then 250 m: none, but a phone loses the picture of rung 1.
+- **What this costs.**
+  - A phone bound by the stand-ins alone passes rung 1 at a longer frame than at rung 0 (the forest's part up to 1.46 times) for the two seconds of one verdict.
+  - A phone whose slowness is not the forest takes two steps in place of one before it gets its trees back.
+  - A phone under 36 ms at rung 1 and over 50 ms at rung 0 tries rung 0 again after 5, 10 and 20 minutes and then every 30 (`WOODS_GOVERNOR.restS`, `restMaxS`), each time for the 2 s of a verdict.
+  - With noisy frames 4 of 576 simulated devices end at frames 14 to 16 % longer than on the ladder from 400 m down; the others end no slower.
+- **The 30 % edge**: a stand-in-bound phone rests at full forests when the forest's share of the frame at rung 1 x the first judged cut is under 0.15. That cut is 1 - 3,093,750 / 6,090,000 = 0.492 (trees per ring area out to 2500 m, the hand-off at `nearM`), so the edge is a share of 30.49 % at rung 1, which is 23.1 % of the shorter frame at rung 0, with steady frames seeding the averages exactly. It holds for a phone still over the line at rung 2 (a phone under it at rung 1 or 2 stays there).
 - **Never no forest**: every rung draws trees in both rings.
-- **What is not known**: whether a step saves a comparable share of the forest's _cost_, not only of its trees. A crown at 300 m drawn as a stand-in quad with `discard` is not necessarily cheaper on a fill-bound phone. The counts above and the sweeps rest on trees drawn; the phone's perf log decides.
-- **The 30 % edge**: on a stand-in-bound phone with the forest at 30 % of the frame, the first step saves 0.3 x 49.2 % = 14.8 % of the frame, under the worthwhile 15 %, so such a phone rests at full forests. The boundary is a forest share of 30.49 %: the rule rests while the share x the first stand-in cut is under 0.15, and that cut is 1 - 3,093,750 / 6,090,000 = 0.492 (trees per ring area out to 2500 m, the hand-off at `nearM`), with steady frames seeding the averages exactly; with the hand-off dithered uniformly over 0.8-1.2 x `nearM` it is 30.50 %. It holds for a phone still over the line at rung 1, since the rule judges only a second slow verdict (a phone under it at rung 1 stays there). The 3-rung woods ladder rested at 20-29 %.
+- **What is not known**: how a phone's frame divides between these costs, and whether a stand-in quad with `discard` is cheaper than a crown on a fill-bound phone. The sweeps rest on counts; the phone's perf log decides.
 
 ## Examples
 
@@ -37,4 +60,15 @@ forest.setRung(forestRung(governor.state().rung));
 
 ## Tests
 
-- `forest-rungs.test.ts`: the exact ladder, frozen; its length equals `WOODS_GOVERNOR.rungs`; trees drawn fall at every step in both rings and never reach zero; every step cuts at least 45 % of each ring (the stand-in ring's first step 49.2 %, the near ring's 61 %); `forestRung` returns each setting and throws for -1, 4, 1.5, NaN and Infinity; frames of 120, 100, 80 and 60 ms on rungs 0-3 walk down one rung per verdict to rung 3, thinned; stand-in-bound, near-bound and mixed timelines (full 55-120 ms, forest 31-80 % of the frame) never rest and end at the first rung under 50 ms, or at the last, with some past rung 1; a stand-in-bound device over the line at rung 1 rests just under the 30.49 % edge and steps just over it; a forest at 10 % of the frame rests at full.
+- `forest-rungs.test.ts`:
+  - the exact ladder, frozen; its length equals `WOODS_GOVERNOR.rungs`; it is monotone and never reaches no forest;
+  - the governor's first judged rung is the first that draws fewer stand-ins than the rung before;
+  - every judged step cuts at least 45 % of each ring, and the first step at least 45 % of the near trees, the vertices, the draws and the sorting;
+  - `forestRung` returns each setting and throws for -1, 5, 1.5, NaN and Infinity;
+  - frames of 140, 120, 100, 80 and 60 ms on rungs 0-4 walk down one rung per verdict to rung 4, thinned;
+  - devices bound by the stand-ins, the near trees, the vertices, the draws, the sorting or a mixture, run for an hour, never rest, and end at the first rung under 50 ms, or at the last, with some past rung 1;
+  - steady devices of every kind, the forest 10-80 % of the frame, change at most 12 times in the first hour and 6 in the third;
+  - slow frames that were not the forests' doing lock no device: one the first step helps is back at it, one that meets a dense forest later is thinned, and a fast one has its full forests back, each within the rest it had earned;
+  - a slow load of 2.5 to 120 s leaves no trace once the governor has started over: each device of 20-60 ms is where it would be without the load;
+  - a stand-in-bound device rests just under the 30.49 % edge and steps just over it;
+  - a forest at 10 % of the frame rests at full, unless a rung up to the judged one brings the frame under the line.

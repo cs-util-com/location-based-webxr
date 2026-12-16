@@ -7,7 +7,7 @@ The perf log's `forests` block: what a phone check reads about the forests, buil
 ## Public API
 
 - `forestsPerfSection({ enabled, state, rung, setting, renderer, layer, knobs, memory })` returns a `PerfSection` (`gps-plus-slam-app-framework/utils/perf-recorder`), printed as `== forests ==` and kept as `sections.forests` in the JSON. It has four lines:
-  - the switch, the layer state, the rung, the density (`forestdensity`), the near ring (`forestnear`), how far from the eye the far trees are drawn (`forestfar`) and the crown set (`trees`, with the detail radius in force when it is `detail`). The renderer caps the close ring at the rung's near ring, so the line gives the smaller of `treedetail` and the `setting`'s `nearM`; the JSON keeps the asked radius as `detailM` and the one in force as `detailInForceM`;
+  - the switch, the layer state, the rung, the density (`forestdensity`), the near ring (`forestnear`), how far from the eye the far trees are drawn (`forestfar`) and the crown set (`trees`, with the detail radius in force when it is `detail`). The renderer caps the close ring at the rung's own close ring and at its near ring, so the line gives the smallest of `treedetail` and the `setting`'s `detailM` (if it has one) and `nearM`; the JSON keeps the asked radius as `detailM` and the one in force as `detailInForceM`;
   - the near and far tiles, the near trees and stand-ins drawn, the near crowns' vertices and how many instances they submit in close-up crowns (not a part of the near trees: the close lists are sorted from an eye that may lag by `FOREST_DETAIL_STEP_M`, so a close tree within that of its near hand-off is submitted and drawn by no ring), the draw calls and the GPU bytes, or dashes before the renderer exists or while it is hidden;
   - the generation count with its p50 and p95, the time to the first near tiles, the worker cache, and the requests and pending tiles;
   - the JS heap, or a dash where the browser does not report it.
@@ -50,7 +50,7 @@ const section = forestsPerfSection({
 - the switch, the rung, the tiles, the trees, the generation times and the memory;
 - the forests off and no memory, as dashes and nulls;
 - the detail set named with its radius, its close trees and the near vertices;
-- the close ring in force printed at a rung below the detail radius, with the asked and the in-force radius in the JSON;
+- the close ring in force printed at a rung that caps the detail radius, by its near ring or by a close ring of its own, with the asked and the in-force radius in the JSON;
 - Chrome's heap numbers read, and nothing read elsewhere.
 
 The e2e in `playwright-tests/scene-3d.spec.js` ("perf=1 downloads a perf log").

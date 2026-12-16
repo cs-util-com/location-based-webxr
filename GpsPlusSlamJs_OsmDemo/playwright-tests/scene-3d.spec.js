@@ -3307,6 +3307,7 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
       "== forests ==",
       "== ground ==",
       "== load ==",
+      "== workerTimes ==",
       "== Bursts ==",
       "== Sun steps ==",
       "== Device ==",
@@ -3344,6 +3345,13 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
     // the centre's first draw has a time on the frames' clock.
     expect(json.sections.load.ring).toBe(true);
     expect(typeof json.sections.load.centreDrawnAtMs).toBe("number");
+    // The worker's own times came over with the replies: the heights the
+    // first cell waited for, that cell, and the paint.
+    const { terrain, cells, paintMs } = json.sections.workerTimes;
+    expect(terrain.sampleMs).toBeGreaterThan(0);
+    expect(cells.ms.length).toBeGreaterThan(0);
+    expect(Math.min(...cells.ms)).toBeGreaterThan(0);
+    expect(paintMs).toBeGreaterThan(0);
     expect(json.now.mode).toBe("off");
     expect(json.device.devicePixelRatio).toBeGreaterThan(0);
     // Each burst carries what its first frame drew, read from the renderer.

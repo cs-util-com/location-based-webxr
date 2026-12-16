@@ -837,6 +837,16 @@ field ask that raised the default was literally about zooming further out.
   is never re-applied. The forests live outside the rebuilt city group, so a
   refetch keeps the rung. The readout is written AFTER the render, with this
   frame's draws and triangles.
+- **After the first load:** `startWoodsOver()` starts the governor over at
+  the next frame, so the load's slow frames thin nothing afterwards.
+  `boot-orbit.ts` (`startWoodsOverAfterLoad`) calls it once, when the city is
+  whole and its forests are drawn. It returns true when the forests are
+  thinned; only then does the caller ask for that frame with `repaint()`, as
+  the page may be at rest. A boot that fails never calls it, and the governor
+  then keeps what it learnt.
+- **Trees still to sort:** the forests ask for one more frame
+  (`requestFrame`) while trees near the eye wait for their crown, so a view
+  that comes to rest ends with the right crowns.
 - **The forests** (`view-forests.ts`): `attachForests(frame, farM)` creates
   them under the content root once the scene anchor exists, the far trees
   drawn out to `farM` from the eye (the `forestfar` knob), and returns the
@@ -985,7 +995,8 @@ blend AND weights are set; a fixed build never sees the mix.
 ## `noteLoad()` and `loadDrawn()`: the perf log's `load` section
 
 `noteLoad(patch)` merges the page's load marks (`perf-log.ts` `LoadMarks`):
-whether the ring is on, the ring's cells and the worker's memory.
+whether the ring is on, the ring's cells, the worker's memory and its step times
+(these the export writes as a section of their own, `workerTimes`).
 `loadDrawn("centre" | "ring")` says the centre's first full mesh, or the
 settled ring's, has reached the view; it asks for a frame, and the first
 frame drawn after it stamps the time (`performance.now()` after the render)

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WebGLAttributes } from "three/src/renderers/webgl/WebGLAttributes.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CITY_COLOUR_SCHEME } from "../mesh/colour-scheme.js";
@@ -35,12 +36,14 @@ import {
   FOREST_NEAR_M,
   FOREST_NEAR_PICK,
   FOREST_NEAR_PROGRAM,
+  FOREST_SORT_TREES,
   FOREST_STAND_IN_PROGRAM,
   FOREST_STAND_IN_SHADOW_PROGRAM,
   batchOf,
   createForestRenderer,
   type ForestRenderer,
   type ForestRendererOptions,
+  type ForestRung,
 } from "./forest-renderer.js";
 
 /**
@@ -90,17 +93,31 @@ function tileFor(key: string, densityPerHa = 12): ForestTile {
 
 const treeCount = (t: ForestTile) => t.words.length / FOREST_TREE_WORDS;
 
+/**
+ * The rings of every forest below that names none. Small against the
+ * defaults, so a test needs tiles for some hundred metres only, and a change
+ * of the defaults leaves what the tests say as it is.
+ */
+const NEAR_M = 400;
+const DETAIL_M = 300;
+
 function setup(
   centre: LatLng,
   radiusM: number,
   frame: EnuFrame = enuFrameAt(centre),
   extra: Pick<
     ForestRendererOptions,
-    "standInShadows" | "crowns" | "detailM" | "farM"
+    "standInShadows" | "crowns" | "detailM" | "nearM" | "farM"
   > = {},
 ) {
   const parent = new THREE.Scene();
-  const forest = createForestRenderer({ parent, frame, ...extra });
+  const forest = createForestRenderer({
+    parent,
+    frame,
+    nearM: NEAR_M,
+    detailM: DETAIL_M,
+    ...extra,
+  });
   const keys = forestTilesAround(centre, radiusM);
   for (const key of keys) forest.addTile(tileFor(key));
   return { parent, forest, frame, keys };
@@ -200,6 +217,22 @@ describe("createForestRenderer", () => {
         ...over,
       }),
     ).toThrow(RangeError);
+  });
+
+  // WHY: the default near ring (1440 m) is wider than a short far edge a
+  // caller may ask for. A caller who named only `farM` did not ask for that
+  // ring, so it has to shrink to fit, not throw about a value they never gave.
+  it("shrinks the default near ring to a nearer far edge", () => {
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame: enuFrameAt(BASE),
+      farM: 1000,
+    });
+    forest.addTile(tileFor(forestTileKey(BASE.lat, BASE.lng), 60));
+    const mesh = meshes(forest, "stand-in")[0];
+    const ring = (mesh?.material as THREE.ShaderMaterial).uniforms["forestRing"]
+      ?.value as THREE.Vector4;
+    expect([ring.x, ring.y]).toEqual([1000, 1000]);
   });
 });
 
@@ -473,6 +506,9 @@ describe("the rings", () => {
     ).toThrow(RangeError);
     expect(() =>
       forest.setRung({ nearM: FOREST_DRAW_M + 1, farDensity: 1, share: 1 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      forest.setRung({ nearM: 400, detailM: 0, farDensity: 1, share: 1 }),
     ).toThrow(RangeError);
   });
 });
@@ -914,15 +950,16 @@ describe("crown sets", () => {
   }
   const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
 
-  // WHY: 300 m keeps the swap from close-up to mid crowns out of sight when
-  // zooming out. The radius must still sit inside the
+  // WHY: nearer than 1200 m the swap from close-up to mid crowns is plain to
+  // see when zooming out. The radius must still sit inside the
   // default near ring: every tile the close ring may split (held out to
   // 1.35 detailM) is a near tile (picked within 1.25 nearM), and since both
   // hand-offs scale the same dither byte of a tree, detailM below nearM puts
   // each tree's close hand-off inside its near hand-off, so no close crown
   // is submitted only to be collapsed at the default ring.
-  it("puts the default close ring at 300 m, inside the near ring", () => {
-    expect(FOREST_DETAIL_M).toBe(300);
+  it("puts the default close ring at 1200 m, inside the near ring", () => {
+    expect(FOREST_DETAIL_M).toBe(1200);
+    expect(FOREST_NEAR_M).toBe(1440);
     expect(FOREST_DETAIL_M * FOREST_NEAR_DROP).toBeLessThan(
       FOREST_NEAR_M * FOREST_NEAR_PICK,
     );
@@ -938,7 +975,7 @@ describe("crown sets", () => {
     forest: ForestRenderer,
     frame: EnuFrame,
     eye: THREE.Vector3,
-    detailM = FOREST_DETAIL_M,
+    detailM = DETAIL_M,
   ) {
     const close: { d: number; handOff: number }[] = [];
     const mid: { d: number; handOff: number }[] = [];
@@ -962,7 +999,7 @@ describe("crown sets", () => {
   // at the rung's near ring, a `treedetail` radius too, and rung 0 gets
   // its full radius back.
   it("caps the close ring at a lower rung's near ring, and restores it", () => {
-    for (const detailM of [FOREST_DETAIL_M, 350]) {
+    for (const detailM of [DETAIL_M, 350]) {
       const { forest, frame } = setup(BASE, 600, undefined, {
         crowns: "detail",
         detailM,
@@ -982,13 +1019,47 @@ describe("crown sets", () => {
         expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
       }
 
-      forest.setRung({ nearM: FOREST_NEAR_M, farDensity: 1, share: 1 });
+      forest.setRung({ nearM: NEAR_M, farDensity: 1, share: 1 });
       const back = census(forest, frame, eye, detailM);
       expect(back.close.length).toBe(full.close.length);
       for (const t of back.close) {
         expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
       }
     }
+  });
+
+  // WHY: the rung below the full forests is for a device that cannot hold the
+  // wide ring of close-up crowns, and it promises the picture of a forest
+  // asked for with the small rings. So a rung may name its own close ring;
+  // without it the close crowns would go on to the edge of its near ring.
+  it("draws a rung that names its close ring as a forest asked for with those rings", () => {
+    const eye = eyeAt(enuFrameAt(BASE), BASE);
+    const picture = (rings: {
+      nearM: number;
+      detailM: number;
+      rung?: ForestRung;
+    }) => {
+      const { forest, frame } = setup(BASE, 900, undefined, {
+        crowns: "detail",
+        nearM: rings.nearM,
+        detailM: rings.detailM,
+      });
+      forest.setEye(eye);
+      if (rings.rung) forest.setRung(rings.rung);
+      const { close } = census(forest, frame, eye);
+      return {
+        rings: [...forest.rings()].map(([key, r]) => `${key} ${r.join(",")}`),
+        close: close.map((t) => t.d).sort((a, b) => a - b),
+      };
+    };
+    const asked = picture({ nearM: NEAR_M, detailM: DETAIL_M });
+    expect(asked.close.length).toBeGreaterThan(100);
+    const rung = { nearM: NEAR_M, detailM: DETAIL_M, farDensity: 1, share: 1 };
+    expect(picture({ nearM: 840, detailM: 700, rung })).toEqual(asked);
+    // It caps: a forest asked for with a smaller close ring keeps that one.
+    const small = picture({ nearM: 840, detailM: 120, rung });
+    expect(small.close).toEqual(picture({ nearM: NEAR_M, detailM: 120 }).close);
+    expect(small.rings).toEqual(asked.rings);
   });
 
   // WHY: the close lists are sorted from a close eye that lags the eye by
@@ -1049,7 +1120,7 @@ describe("crown sets", () => {
     expect(near.length).toBeGreaterThan(0);
     expect(closeMeshes()).toEqual([]);
 
-    forest.setRung({ nearM: FOREST_NEAR_M, farDensity: 1, share: 1 });
+    forest.setRung({ nearM: NEAR_M, farDensity: 1, share: 1 });
     expect(closeMeshes().length).toBeGreaterThan(0);
   });
 
@@ -1134,13 +1205,12 @@ describe("crown sets", () => {
     forest.setEye(eye);
     const { close, mid } = census(forest, frame, eye);
     const band = (t: { d: number }) =>
-      t.d > 0.8 * FOREST_DETAIL_M && t.d <= 1.2 * FOREST_DETAIL_M;
-    expect(close.some((t) => band(t) && t.d > FOREST_DETAIL_M)).toBe(true);
-    expect(mid.some((t) => band(t) && t.d < FOREST_DETAIL_M)).toBe(true);
+      t.d > 0.8 * DETAIL_M && t.d <= 1.2 * DETAIL_M;
+    expect(close.some((t) => band(t) && t.d > DETAIL_M)).toBe(true);
+    expect(mid.some((t) => band(t) && t.d < DETAIL_M)).toBe(true);
     for (const t of close)
-      expect(t.d).toBeLessThanOrEqual(1.2 * FOREST_DETAIL_M + 1e-3);
-    for (const t of mid)
-      expect(t.d).toBeGreaterThan(0.8 * FOREST_DETAIL_M - 1e-3);
+      expect(t.d).toBeLessThanOrEqual(1.2 * DETAIL_M + 1e-3);
+    for (const t of mid) expect(t.d).toBeGreaterThan(0.8 * DETAIL_M - 1e-3);
   });
 
   // WHY: the eye is an AR pose that jitters every frame; sorting the
@@ -1198,7 +1268,7 @@ describe("crown sets", () => {
       ),
     }));
     const expected = tiles.map(({ key, own }) => {
-      const reach = boxDistanceOf(key, frame, eye) <= FOREST_DETAIL_M * 1.25;
+      const reach = boxDistanceOf(key, frame, eye) <= DETAIL_M * 1.25;
       return {
         key,
         shapes: reach ? ["close", "mid"] : ["mid"],
@@ -1251,14 +1321,20 @@ describe("crown sets", () => {
   // edge), and after a re-anchor the next eye must sort again even when its
   // numbers in the new frame match the old close eye's.
   it("splits a tile as the eye walks up to it and joins it past the drop radius", () => {
-    const { forest, frame } = setup(BASE, 600, undefined, { crowns: "detail" });
+    // A small ring: the walk crosses the same edges in fewer steps.
+    const detailM = 120;
+    const { forest, frame } = setup(BASE, 300, undefined, {
+      crowns: "detail",
+      nearM: 160,
+      detailM,
+    });
     const tile = forestTileKey(BASE.lat, BASE.lng);
     const edge = westEdgeOf(tile, frame);
     /** The place `d` metres west of the tile's box. */
     const at = (d: number) => frame.toLatLng({ x: edge.x - d, y: edge.north });
     const step = FOREST_DETAIL_STEP_M + 0.5;
-    const pick = FOREST_DETAIL_M * FOREST_NEAR_PICK;
-    const drop = FOREST_DETAIL_M * FOREST_NEAR_DROP;
+    const pick = detailM * FOREST_NEAR_PICK;
+    const drop = detailM * FOREST_NEAR_DROP;
     let current = frame;
     let split = false;
     let heldPastPick = 0;
@@ -1270,12 +1346,12 @@ describe("crown sets", () => {
       if (split && reach > pick) heldPastPick++;
       const isSplit = shapedMeshes(forest, tile, "close").length > 0;
       expect(isSplit, `box ${reach.toFixed(1)} m away`).toBe(split);
-      const { close, mid } = census(forest, current, eye);
+      const { close, mid } = census(forest, current, eye, detailM);
       for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
       for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
     };
-    let d = 1.5 * FOREST_DETAIL_M;
-    for (; d - step > 0.5 * FOREST_DETAIL_M; d -= step) visit(d);
+    let d = 1.5 * detailM;
+    for (; d - step > 0.5 * detailM; d -= step) visit(d);
     visit(d);
     // Re-anchor 30 m east and step 30 m east: the eye's numbers stay put,
     // so only the re-anchor can make this step sort again.
@@ -1290,7 +1366,7 @@ describe("crown sets", () => {
       0,
     );
     expect(closeTrees).toBeGreaterThan(0);
-    for (; d < 1.5 * FOREST_DETAIL_M; d += step) visit(d);
+    for (; d < 1.5 * detailM; d += step) visit(d);
     expect(split).toBe(false);
     expect(heldPastPick).toBeGreaterThan(0);
   });
@@ -1302,7 +1378,7 @@ describe("crown sets", () => {
     const { forest, frame } = setup(BASE, 300, undefined, { crowns: "detail" });
     const tile = forestTileKey(BASE.lat, BASE.lng);
     const edge = westEdgeOf(tile, frame);
-    const d = 1.22 * FOREST_DETAIL_M;
+    const d = 1.22 * DETAIL_M;
     forest.setEye(
       eyeAt(frame, frame.toLatLng({ x: edge.x - d, y: edge.north })),
     );
@@ -1327,6 +1403,253 @@ describe("crown sets", () => {
       })),
     ).toEqual(before.map((b) => ({ ...b, count: 0 })));
   });
+
+  // WHY: with a close ring of over a kilometre a step of the eye reaches
+  // tens of thousands of trees, and most of them keep their crown: those of
+  // a tile wholly inside the ring's band or wholly outside it, and of a run
+  // whose hand-offs the step did not cross. Sorting and uploading them all
+  // was a frame of its own at every few metres of walking. A step must leave
+  // the lists that hold the same trees alone.
+  it("uploads only the lists a step of the eye changed", () => {
+    const { forest, frame } = setup(BASE, 700, undefined, {
+      crowns: "detail",
+      nearM: 720,
+      detailM: 600,
+    });
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    const owned = () =>
+      meshes(forest, "near").map((m) => ({
+        name: m.name,
+        trees: drawnTrees(m).join(";"),
+        version: (
+          m.geometry.getAttribute("forestTree") as THREE.BufferAttribute
+        ).version,
+      }));
+    const before = owned();
+    forest.setEye(
+      start.clone().add(new THREE.Vector3(FOREST_DETAIL_STEP_M + 0.5, 0, 0)),
+    );
+    const after = new Map(owned().map((l) => [l.name, l]));
+    const stood = before.filter((l) => after.get(l.name)?.trees === l.trees);
+    expect(stood.length).toBeGreaterThan(4);
+    expect(stood.length).toBeLessThan(before.length);
+    for (const l of stood) {
+      expect(after.get(l.name)?.version, l.name).toBe(l.version);
+    }
+  });
+
+  // WHY: in a solid wood a close ring of 1200 m has some 30 000 trees in
+  // the tiles its edge crosses. Sorting them all in the frame the eye takes
+  // its step in made that one frame long on a phone, every few metres of a
+  // walk. A frame may sort so many trees and no more; the tiles left over
+  // come first in the next frames, and no tree is ever missing meanwhile.
+  it("spreads a large sort over frames, and ends at the exact lists", () => {
+    const frame = enuFrameAt(BASE);
+    const keys = forestTilesAround(BASE, 1000);
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame,
+      crowns: "detail",
+      detailM: 600,
+      nearM: 720,
+    });
+    for (const key of keys) forest.addTile(tileFor(key, 60));
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    const total = trees(forest);
+    const tileTrees = Math.max(...keys.map((k) => treeCount(tileFor(k, 60))));
+    const eye = start.clone().add(new THREE.Vector3(12, 0, 0));
+    let sortedFrames = 0;
+    for (let frames = 0; frames < 12; frames++) {
+      const sorted = treesSortedBy(forest, () => forest.setEye(eye));
+      expect(sorted).toBeLessThan(FOREST_SORT_TREES + tileTrees);
+      expect(trees(forest)).toBe(total);
+      if (sorted > 0) sortedFrames++;
+    }
+    expect(sortedFrames).toBeGreaterThan(1);
+    const { close, mid } = census(forest, frame, eye, 600);
+    expect(close.length).toBeGreaterThan(FOREST_SORT_TREES / 2);
+    expectExact({ close, mid });
+
+    // A jump past the hand-off's own spread is sorted whole: the frames
+    // after it may never come, and whole tiles would wear the wrong crown.
+    const far = start.clone().add(new THREE.Vector3(0, 0, 400));
+    forest.setEye(far);
+    expectExact(census(forest, frame, far, 600));
+  });
+
+  // WHY: a page that draws on demand draws no frame after the camera stopped
+  // unless something asks for one. The tiles a large sort left over would
+  // then keep the crowns of the old eye on screen until the next drag, so
+  // the renderer has to say that it is not done, and to stop saying so.
+  it("says while tiles still wait to be sorted, and stops once the lists are exact", () => {
+    const frame = enuFrameAt(BASE);
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame,
+      crowns: "detail",
+      detailM: 600,
+      nearM: 720,
+    });
+    for (const key of forestTilesAround(BASE, 1000)) {
+      forest.addTile(tileFor(key, 60));
+    }
+    const start = eyeAt(frame, BASE);
+    expect(forest.setEye(start), "the first eye is sorted whole").toBe(false);
+    const eye = start.clone().add(new THREE.Vector3(12, 0, 0));
+    expect(forest.setEye(eye)).toBe(true);
+    let frames = 1;
+    while (forest.setEye(eye)) {
+      frames++;
+      expect(frames).toBeLessThan(12);
+    }
+    expectExact(census(forest, frame, eye, 600));
+    expect(forest.setEye(eye)).toBe(false);
+  });
+
+  // WHY: while the camera moves, every step lists all tiles again and the
+  // budget covers only some of them. If each step began with the same tiles,
+  // the last ones would keep the crowns of where the drag began, and a long
+  // drag would show plain crowns right beside the eye.
+  it("lets no tile wait for ever while the eye keeps moving", () => {
+    const frame = enuFrameAt(BASE);
+    const forest = createForestRenderer({
+      parent: new THREE.Scene(),
+      frame,
+      crowns: "detail",
+      detailM: 600,
+      nearM: 720,
+    });
+    for (const key of forestTilesAround(BASE, 1200)) {
+      forest.addTile(tileFor(key, 60));
+    }
+    const eye = eyeAt(frame, BASE);
+    forest.setEye(eye);
+    const stepM = FOREST_DETAIL_STEP_M + 0.1;
+    const steps = 60;
+    let left = 0;
+    for (let i = 0; i < steps; i++) {
+      eye.x += stepM;
+      if (forest.setEye(eye)) left++;
+    }
+    expect(left, "the budget is too small for a step").toBe(steps);
+    const { close, mid } = census(forest, frame, eye, 600);
+    const lagM = Math.max(
+      ...close.map((t) => t.d - t.handOff),
+      ...mid.map((t) => t.handOff - t.d),
+    );
+    // Within ten steps of the eye, after sixty.
+    expect(lagM).toBeLessThan(10 * stepM);
+  });
+
+  // WHY: a tile that wears one crown throughout keeps its lists while the
+  // eye moves. A rung that draws fewer trees in the same rings changes how
+  // many of them belong in the lists; kept, they would go on drawing every
+  // tree, and the step down would buy nothing in the tiles near the eye.
+  it("sorts a tile of one crown again when a rung draws fewer of its trees", () => {
+    const rung = { nearM: 720, farDensity: 1, share: 0.5 };
+    const counts = (thinFirst: boolean) => {
+      const frame = enuFrameAt(BASE);
+      const forest = createForestRenderer({
+        parent: new THREE.Scene(),
+        frame,
+        crowns: "detail",
+        detailM: 600,
+        nearM: 720,
+      });
+      if (thinFirst) forest.setRung(rung);
+      for (const key of forestTilesAround(BASE, 700)) {
+        forest.addTile(tileFor(key));
+      }
+      forest.setEye(eyeAt(frame, BASE));
+      if (!thinFirst) forest.setRung(rung);
+      return meshes(forest, "near")
+        .map((m) => `${m.name}: ${m.geometry.instanceCount}`)
+        .sort();
+    };
+    expect(counts(false)).toEqual(counts(true));
+  });
+
+  // WHY: three sends a new buffer whole and leaves the waiting range on it,
+  // which the next step would join to its own: the first step of a drag
+  // would send every list again, whole. Run through three's own upload code,
+  // since its handling of the ranges is what the renderer relies on.
+  it("sends only the changed records after a buffer's first, whole upload", () => {
+    const { forest, frame } = setup(BASE, 700, undefined, {
+      crowns: "detail",
+      nearM: 720,
+      detailM: 600,
+    });
+    const start = eyeAt(frame, BASE);
+    forest.setEye(start);
+    let sentWords = 0;
+    const gl = {
+      UNSIGNED_INT: 1,
+      createBuffer: () => ({}),
+      bindBuffer: () => undefined,
+      bufferData: (_target: number, array: Uint32Array) => {
+        sentWords += array.length;
+      },
+      bufferSubData: (...args: [number, number, Uint32Array, number, number]) =>
+        (sentWords += args[4]),
+    };
+    const gpu = new WebGLAttributes(gl as unknown as WebGL2RenderingContext);
+    const send = (): number => {
+      sentWords = 0;
+      for (const mesh of meshes(forest, "near")) {
+        gpu.update(mesh.geometry.getAttribute("forestTree"), 0);
+      }
+      return sentWords;
+    };
+    const whole = send();
+    expect(whole).toBeGreaterThan(0);
+    forest.setEye(
+      start.clone().add(new THREE.Vector3(FOREST_DETAIL_STEP_M + 0.5, 0, 0)),
+    );
+    const changed = meshes(forest, "near").reduce((sum, mesh) => {
+      const { updateRanges: ranges } = mesh.geometry.getAttribute(
+        "forestTree",
+      ) as THREE.BufferAttribute;
+      return sum + ranges.reduce((n, r) => n + r.count, 0);
+    }, 0);
+    expect(changed).toBeLessThan(whole / 4);
+    expect(send()).toBe(changed);
+  });
+
+  /** Every close tree is within its hand-off and every mid tree beyond it. */
+  function expectExact({ close, mid }: ReturnType<typeof census>): void {
+    for (const t of close) expect(t.d).toBeLessThanOrEqual(t.handOff + 1e-3);
+    for (const t of mid) expect(t.d).toBeGreaterThan(t.handOff - 1e-3);
+  }
+
+  /** The trees of the tiles whose near lists `step` wrote again. */
+  function treesSortedBy(forest: ForestRenderer, step: () => void): number {
+    const lists = () =>
+      meshes(forest, "near").map((m) => ({
+        name: m.name,
+        tile: info(m).tile,
+        version: (
+          m.geometry.getAttribute("forestTree") as THREE.BufferAttribute
+        ).version,
+      }));
+    const before = new Map(lists().map((l) => [l.name, l.version]));
+    step();
+    const touched = new Set(
+      lists()
+        .filter((l) => before.get(l.name) !== l.version)
+        .map((l) => l.tile),
+    );
+    return [...touched].reduce((n, k) => n + treeCount(tileFor(k, 60)), 0);
+  }
+
+  /** The trees the near draws hold. */
+  function trees(forest: ForestRenderer): number {
+    return meshes(forest, "near").reduce(
+      (n, m) => n + m.geometry.instanceCount,
+      0,
+    );
+  }
 
   // WHY: the detail crowns are shared by every split tile like today's;
   // disposing the forest must free the owned lists and never the crowns.

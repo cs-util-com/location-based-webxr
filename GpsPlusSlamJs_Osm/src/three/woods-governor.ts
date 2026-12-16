@@ -1,9 +1,9 @@
 /**
  * The woods governor: on a phone too slow for the invented woods it draws
- * fewer of them (the owner's rule: above 50 ms a frame the library lowers
- * the density on the phone by itself; the desktop stays full).
+ * fewer of them (above 50 ms a frame the library lowers the density on the
+ * phone by itself; the desktop stays full).
  *
- * WHAT IT SETS. A rung on a ladder of `rungs` (default 4): rung 0 is the
+ * WHAT IT SETS. A rung on a ladder of `rungs` (default 5): rung 0 is the
  * full forest, each rung below draws fewer trees, and the last is never no
  * forest (the rule asks for less density, not for no woods). The
  * governor moves only the index; the consumer maps it to a setting, the
@@ -37,15 +37,31 @@
  *   (the woods re-sort their draw order) counts toward nothing;
  * - the worthwhile test: when thinning bought less than `worthwhile` of the
  *   frame time, measured against the full woods, the woods were not the
- *   cost, so they come back in full and the step-down rests for `restS`;
+ *   cost, so they come back in full and the step-down rests (below).
+ *   It speaks first at `judgeRung`, the first rung that cuts every cost: a
+ *   step above it may cut one cost and raise another, so on a device bound
+ *   by the other it proves nothing. A slow verdict there steps on and
+ *   remembers the slowness that sent it, as a rung that bought its time
+ *   does (next);
  * - a thinned rung that stayed under `slowMs` for `fastS` has bought its
  *   time. A later slow verdict there is a new one: it steps on a rung and
  *   remembers the slowness that sent it, and the next rung is worthwhile
  *   against that or the full woods; the last rung, once it had bought its
  *   time, has no rung left and keeps that purchase until it steps up. A
  *   rung re-entered from below counts as bought: the rung under it paid;
- * - a rung left for being too slow is not returned to within `restS` of
- *   leaving it, so the governor does not pop between two rungs.
+ * - a rung left for being too slow is not returned to before its rest is
+ *   over, so the governor does not pop between two rungs. The rest is
+ *   `restS` the first time the rung was left and twice as long each further
+ *   time, up to `restMaxS`: a device whose load does not change pops ever
+ *   more rarely, and none is kept from a rung for good, as the slow frames
+ *   may have come from something that has passed. The rest after thinning
+ *   that bought nothing is the one the full woods have earned by then.
+ *
+ * A LOAD IS NOT THE DEVICE. While a page loads, its frames are slow for
+ * reasons that end with the load. The governor may thin then, which helps,
+ * but `startOver()` forgets all it learnt, and the consumer calls it once,
+ * when its first load has settled.
+ *
  * Rests run on the clock passed in (wall time), so idle time counts toward
  * them; the verdicts run on counted frames only.
  *
@@ -53,7 +69,7 @@
  */
 
 export const WOODS_GOVERNOR = Object.freeze({
-  /** Slower than this for `slowS` steps down (ms; the owner's 50 ms). */
+  /** Slower than this for `slowS` steps down (ms). */
   slowMs: 50,
   /**
    * Faster than this for `fastS` gives back a step (ms). Above a 30 Hz
@@ -65,8 +81,12 @@ export const WOODS_GOVERNOR = Object.freeze({
   fastS: 12,
   /** The share of the frame time thinning must save. */
   worthwhile: 0.15,
-  /** How long a too-slow rung and a worthless step are remembered (s). */
+  /**
+   * How long a too-slow rung and a worthless step are remembered (s): the
+   * first time, and at most. Each further time the rung is left doubles it.
+   */
   restS: 300,
+  restMaxS: 1800,
   /** How much of a frame reaches the average. */
   smoothing: 0.1,
   /**
@@ -83,9 +103,15 @@ export const WOODS_GOVERNOR = Object.freeze({
   spikeLimit: 4,
   /**
    * The ladder's default length: rung 0 is full, the last the fewest, never
-   * none. Four is the forest ladder (`FOREST_RUNGS`).
+   * none. Five is the forest ladder (`FOREST_RUNGS`).
    */
-  rungs: 4,
+  rungs: 5,
+  /**
+   * The first rung the worthwhile test judges. On the forest ladder rung 1
+   * only draws the close trees less finely and nearer; rung 2 is the first
+   * with fewer trees in both rings.
+   */
+  judgeRung: 2,
 });
 
 /**
@@ -109,25 +135,43 @@ export interface WoodsGovernor {
    * or one not after the last is ignored.
    */
   frame(atMs: number, chained: boolean): void;
+  /**
+   * Forgets every verdict and goes back to rung 0, as a new governor: for
+   * the moment the consumer's first load has settled. Takes effect at the
+   * next frame that is not ignored, so the consumer sees the rung change
+   * where it sees them all.
+   */
+  startOver(): void;
   state(): WoodsGovernorState;
 }
 
 /**
  * The governor on a ladder of `rungs` (a whole number of at least 1,
- * RangeError otherwise); with `auto` false it never moves the rung
+ * RangeError otherwise), its worthwhile test speaking first at `judgeRung`
+ * (a whole number of at least 1, RangeError otherwise; the last rung where
+ * the ladder ends before it); with `auto` false it never moves the rung
  * (desktop) and still measures, so a readout can show the frame time there
  * too.
  */
 export function createWoodsGovernor({
   auto = true,
   rungs = WOODS_GOVERNOR.rungs,
-}: { readonly auto?: boolean; readonly rungs?: number } = {}): WoodsGovernor {
+  judgeRung = WOODS_GOVERNOR.judgeRung,
+}: {
+  readonly auto?: boolean;
+  readonly rungs?: number;
+  readonly judgeRung?: number;
+} = {}): WoodsGovernor {
   if (!Number.isInteger(rungs) || rungs < 1) {
     throw new RangeError(`woods governor: ${rungs} rungs is not a ladder`);
   }
+  if (!Number.isInteger(judgeRung) || judgeRung < 1) {
+    throw new RangeError(
+      `woods governor: rung ${judgeRung} cannot be judged against rung 0`,
+    );
+  }
   const G = WOODS_GOVERNOR;
   const lowest = rungs - 1;
-  const restMs = G.restS * 1000;
   let steps = 0;
   let last: number | undefined;
   let average: number | undefined;
@@ -135,7 +179,10 @@ export function createWoodsGovernor({
   let fastFor = 0;
   /** The average when the thinning began, for the worthwhile test. */
   let slowAt = 0;
-  /** The average when a thinned rung that had bought its time got slow. */
+  /**
+   * The average when a thinned rung that had bought its time, or one above
+   * `judgeRung`, got slow.
+   */
   let againAt: number | undefined;
   /** The average stayed under `slowMs` for `fastS` at this rung. */
   let bought = false;
@@ -163,11 +210,11 @@ export function createWoodsGovernor({
   let gapBefore = false;
   /** No step-down before this time (the worthwhile test's rest). */
   let restUntil = Number.NEGATIVE_INFINITY;
-  /** When each rung was left for being too slow. */
-  const leftAt: number[] = Array.from(
-    { length: rungs },
-    () => Number.NEGATIVE_INFINITY,
-  );
+  /** When each rung was left for being too slow, and how often. */
+  const leftAt: number[] = [];
+  const leftTimes: number[] = [];
+  /** `startOver()` was called and no frame has come since. */
+  let startingOver = false;
 
   /** A new rung: its purchase and its average start over. */
   const enter = (rung: number): void => {
@@ -179,46 +226,69 @@ export function createWoodsGovernor({
     afterStep = true;
   };
 
-  const stepDown = (at: number, now: number): void => {
-    if (at < restUntil) return;
+  /** The thinning bought its time: against where it began, or got slow again. */
+  const paid = (now: number): boolean => {
     const line = 1 - G.worthwhile;
+    return (
+      now <= slowAt * line || (againAt !== undefined && now <= againAt * line)
+    );
+  };
+
+  /** How long `rung` is left alone, by how often it was too slow (ms). */
+  const restMs = (rung: number): number =>
+    Math.min(G.restS * 2 ** ((leftTimes[rung] ?? 1) - 1), G.restMaxS) * 1000;
+
+  const stepDown = (at: number, now: number): void => {
     if (steps === 0) {
+      if (at < restUntil) return;
       slowAt = now;
       againAt = undefined;
-    } else if (bought && steps < lowest) {
+    } else if ((bought || steps < judgeRung) && steps < lowest) {
       againAt = now;
     } else if (bought) {
       // The fewest woods bought their time: no rung left, and the purchase
       // holds until a step up, so a phone that heats up keeps its last rung
       // rather than getting every tree back with a rest.
       return;
-    } else if (
-      now > slowAt * line &&
-      (againAt === undefined || now > againAt * line)
-    ) {
+    } else if (!paid(now)) {
       enter(0);
-      restUntil = at + restMs;
+      restUntil = at + restMs(0);
       return;
     }
     if (steps < lowest) {
       leftAt[steps] = at;
+      leftTimes[steps] = (leftTimes[steps] ?? 0) + 1;
       enter(steps + 1);
     }
   };
 
   const stepUp = (at: number): void => {
     if (steps === 0) return;
-    if (at - (leftAt[steps - 1] ?? Number.NEGATIVE_INFINITY) < restMs) return;
-    enter(steps - 1);
+    const above = steps - 1;
+    const left = leftAt[above] ?? Number.NEGATIVE_INFINITY;
+    if (at - left < restMs(above)) return;
+    enter(above);
     // A rung re-entered from below: the rung under it bought its time, so a
     // slow verdict here is a new one rather than the woods not paying.
     bought = steps > 0;
   };
 
+  /** As a new governor, but for the clock and the frame that brings it. */
+  const reset = (): void => {
+    startingOver = false;
+    enter(0);
+    seedOf = 3;
+    average = undefined;
+    slowFor = 0;
+    fastFor = 0;
+    againAt = undefined;
+    restUntil = Number.NEGATIVE_INFINITY;
+    leftAt.length = 0;
+    leftTimes.length = 0;
+  };
+
   /** The interval this frame measures, or undefined when it measures none. */
   const measured = (atMs: number, chained: boolean): number | undefined => {
-    if (!Number.isFinite(atMs)) return undefined;
-    if (last !== undefined && !(atMs > last)) return undefined;
     const before = last;
     last = atMs;
     if (!chained || before === undefined) return undefined;
@@ -266,13 +336,24 @@ export function createWoodsGovernor({
 
   return {
     frame(atMs, chained) {
+      if (!Number.isFinite(atMs)) return;
+      if (last !== undefined && !(atMs > last)) return;
       const ms = measured(atMs, chained);
+      if (startingOver) {
+        reset();
+        return;
+      }
       if (ms === undefined) return;
       if (afterStep) {
         afterStep = false;
         return;
       }
       count(atMs, ms);
+    },
+    startOver() {
+      // With auto off there is no verdict to forget, and the measured
+      // average stays on the readout.
+      startingOver = auto;
     },
     state() {
       const mode: WoodsGovernorMode = !auto

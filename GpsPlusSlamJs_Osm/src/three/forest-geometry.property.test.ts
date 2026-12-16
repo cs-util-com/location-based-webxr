@@ -247,12 +247,61 @@ describe("forest geometry properties", () => {
               forestHandOffM(detailM, dither);
             (near ? want : rest).push(...words.subarray(i * 4, i * 4 + 4));
           }
-          expect(counts).toEqual({
-            nClose: want.length / 4,
-            nMid: rest.length / 4,
-          });
+          expect(counts.close.count).toBe(want.length / 4);
+          expect(counts.mid.count).toBe(rest.length / 4);
           expect(Array.from(close.subarray(0, want.length))).toEqual(want);
           expect(Array.from(mid.subarray(0, rest.length))).toEqual(rest);
+        },
+      ),
+    );
+  });
+
+  // WHY: the renderer uploads only the span of records a sort reports as
+  // changed. A changed record outside the span would leave the GPU drawing
+  // an old tree there, in the wrong place, until the list happens to change
+  // again; a span wider than the changes would upload for nothing.
+  it("reports exactly the span of records a second sort changed", () => {
+    const eyeArb = fc.record({
+      x: fc.integer({ min: -400, max: 400 }),
+      z: fc.integer({ min: -400, max: 400 }),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(treeArb, { minLength: 1, maxLength: 24 }),
+        eyeArb,
+        eyeArb,
+        fc.integer({ min: 10, max: 400 }),
+        (trees, a, b, detailM) => {
+          const { words } = tileOf(trees);
+          const uniform = new THREE.Vector4(0, 0, 0, 1);
+          const close = new Uint32Array(words.length);
+          const mid = new Uint32Array(words.length);
+          const sort = (e: { x: number; z: number }) =>
+            partitionForestRun(
+              words,
+              uniform,
+              new THREE.Vector3(e.x, 0, e.z),
+              detailM,
+              close,
+              mid,
+            );
+          sort(a);
+          const before = { close: close.slice(), mid: mid.slice() };
+          const second = sort(b);
+          const held = { close, mid };
+          for (const name of ["close", "mid"] as const) {
+            const changed: number[] = [];
+            for (let i = 0; i < words.length / 4; i++) {
+              const at = [0, 1, 2, 3].map((w) => i * 4 + w);
+              if (at.some((k) => held[name][k] !== before[name][k])) {
+                changed.push(i);
+              }
+            }
+            const { from, to } = second[name];
+            expect([from, to]).toEqual(
+              changed.length === 0 ? [0, 0] : [changed[0], changed.at(-1)! + 1],
+            );
+          }
         },
       ),
     );

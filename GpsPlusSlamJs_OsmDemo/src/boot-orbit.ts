@@ -13,6 +13,9 @@
  * forests-on layer has been asked for the city's tiles (`dataChanged()`
  * with the full mesh), so the forest wait reads the real state.
  *
+ * The same moment is when the woods governor may judge the phone instead of
+ * the load (`startWoodsOverAfterLoad`).
+ *
  * @see boot-orbit.ts.md
  */
 
@@ -25,13 +28,24 @@ interface OrbitView {
   startOrbit(seconds: number, cue?: OrbitCue): void;
 }
 
-export interface BootOrbitOptions {
+/** The part of `BuildingView` the woods governor's fresh start drives. */
+interface WoodsView {
+  /** True when the forests are thinned now, so a frame must draw them. */
+  startWoodsOver(): boolean;
+  repaint(): void;
+}
+
+/** What both starts below wait for. */
+export interface FirstLoad {
   /** Settles when the boot's first refresh and terrain load have ended. */
   readonly boot: Promise<unknown>;
   /** The queue `main.ts` feeds with the forest layer's state changes. */
   readonly forests: ForestSettledQueue;
   /** The forest layer's progress now; read once boot and city are in. */
   readonly progress: () => ForestProgress;
+}
+
+export interface BootOrbitOptions extends FirstLoad {
   readonly view: OrbitView;
   readonly seconds: number;
   /** Run once that many seconds into the turn (`groundswitch`). */
@@ -45,24 +59,22 @@ export interface BootOrbit {
 }
 
 /**
- * Shows the orbit waiting at once, then starts it once the boot has landed,
- * a city is drawn and the forests are drawn, in whatever order the first two
- * come. A rejected boot never starts it; the failure itself is the boot's
- * own handler's to report, so it is not rethrown here.
+ * Runs `run` once, when the boot has landed, a city is drawn and the forests
+ * are drawn, in whatever order the first two come. A rejected boot never
+ * runs it; the failure itself is the boot's own handler's to report, so it
+ * is not rethrown here.
  */
-export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
-  const { boot, forests, progress, view, seconds, cue } = options;
-  view.markOrbitWaiting();
+function afterFirstLoad(
+  { boot, forests, progress }: FirstLoad,
+  run: () => void,
+): BootOrbit {
   let booted = false;
   let drawn = false;
   let queued = false;
   const queueOnce = () => {
     if (!booted || !drawn || queued) return;
     queued = true;
-    forests.whenSettled(progress(), () => {
-      if (cue === undefined) view.startOrbit(seconds);
-      else view.startOrbit(seconds, cue);
-    });
+    forests.whenSettled(progress(), run);
   };
   void boot.then(
     () => {
@@ -77,4 +89,30 @@ export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
       queueOnce();
     },
   };
+}
+
+/**
+ * Starts the woods governor over {@link afterFirstLoad}: it judged the load's
+ * slow frames until then. The fresh start takes effect at the next frame,
+ * and the page may be at rest by then, so it asks for one where the forests
+ * are thinned; without it they would stay so until somebody moved the view.
+ * With the full forests drawn, that frame would show nothing new.
+ */
+export function startWoodsOverAfterLoad({
+  view,
+  ...load
+}: FirstLoad & { readonly view: WoodsView }): BootOrbit {
+  return afterFirstLoad(load, () => {
+    if (view.startWoodsOver()) view.repaint();
+  });
+}
+
+/** Shows the orbit waiting at once, then starts it {@link afterFirstLoad}. */
+export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
+  const { view, seconds, cue } = options;
+  view.markOrbitWaiting();
+  return afterFirstLoad(options, () => {
+    if (cue === undefined) view.startOrbit(seconds);
+    else view.startOrbit(seconds, cue);
+  });
 }

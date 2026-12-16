@@ -22,7 +22,10 @@ repaint of the ground and the squares at the cells' edges.
   keys of what the page draws.
 - `CitySources`: where the builder reads the world from (the held cells and
   their data, the height grid and its stamp, whether a pass runs). `build` and
-  `paint` can be replaced by a test.
+  `paint` can be replaced by a test. `timed` runs each cell build and each
+  ground paint and keeps its time for the perf log
+  ([`worker-times.ts`](worker-times.ts.md)); the plan and the border squares are
+  in neither.
 
 ## Invariants & assumptions
 
@@ -88,7 +91,7 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
   fail; what a cell leaves to an earlier one, also with files of different age
   and with a building whose parts are spread over two files; the squares over
   an edge: their height against one build of everything, what they are built
-  from, when, and what happens when they fail.
+  from, when, and what happens when they fail; and which steps are timed.
 - `city-builder.property.test.ts`: after any sequence of arrivals, refusals,
   walks, jumps, newer files, heights and schemes, the page holds what its cells
   give when they are built directly in one go; and where the files agree, each

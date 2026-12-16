@@ -14,9 +14,13 @@
  * @see boot-orbit.ts.md
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it, vi } from "vitest";
 
-import { startOrbitAfterBoot } from "./boot-orbit.js";
+import { startOrbitAfterBoot, startWoodsOverAfterLoad } from "./boot-orbit.js";
 import type { OrbitCue } from "./building-view.js";
 import {
   createForestSettledQueue,
@@ -139,5 +143,95 @@ describe("startOrbitAfterBoot", () => {
     t.boot.resolve();
     await flush();
     expect(t.view.startOrbit).toHaveBeenCalledWith(60, cue);
+  });
+});
+
+/**
+ * Why this test matters: on a phone the page thins the forests while it
+ * loads and takes it back once, when the load is over. Run too early, the
+ * rest of the load thins them again and that verdict stays for minutes; run
+ * again at every later city, a slow phone would show the full forests, and
+ * draw them slowly, after every click.
+ */
+describe("startWoodsOverAfterLoad", () => {
+  // The fresh start takes effect at the next frame and the page may be at
+  // rest, so thinned forests need a frame asked for, after the start.
+  it("starts the governor over and asks thinned forests for a frame, once, after the boot, the city and the forests", async () => {
+    const boot = deferred();
+    const forests = createForestSettledQueue();
+    const calls: string[] = [];
+    const load = startWoodsOverAfterLoad({
+      boot: boot.promise,
+      forests,
+      progress: () => LOADING,
+      view: {
+        startWoodsOver: () => {
+          calls.push("start over");
+          return true;
+        },
+        repaint: () => calls.push("frame"),
+      },
+    });
+    load.cityDrawn();
+    boot.resolve();
+    await flush();
+    expect(calls).toEqual([]);
+    forests.notify(DRAWN);
+    expect(calls).toEqual(["start over", "frame"]);
+    load.cityDrawn();
+    forests.notify(DRAWN);
+    expect(calls).toHaveLength(2);
+  });
+
+  // WHY: with the full forests on screen the frame would show nothing new.
+  // It costs a slow renderer over a second, just when the page has loaded.
+  it("asks for no frame when the forests are not thinned", async () => {
+    const boot = deferred();
+    const view = { startWoodsOver: vi.fn(() => false), repaint: vi.fn() };
+    const load = startWoodsOverAfterLoad({
+      boot: boot.promise,
+      forests: createForestSettledQueue(),
+      progress: () => DRAWN,
+      view,
+    });
+    load.cityDrawn();
+    boot.resolve();
+    await flush();
+    expect(view.startWoodsOver).toHaveBeenCalledTimes(1);
+    expect(view.repaint).not.toHaveBeenCalled();
+  });
+
+  // A boot that failed shows no whole city, so there is no moment after
+  // which the frames are the phone's own.
+  it("never starts it over after a rejected boot", async () => {
+    const boot = deferred();
+    const view = { startWoodsOver: vi.fn(() => true), repaint: vi.fn() };
+    const load = startWoodsOverAfterLoad({
+      boot: boot.promise,
+      forests: createForestSettledQueue(),
+      progress: () => DRAWN,
+      view,
+    });
+    load.cityDrawn();
+    boot.reject(new Error("no terrain"));
+    await flush();
+    expect(view.startWoodsOver).not.toHaveBeenCalled();
+    expect(view.repaint).not.toHaveBeenCalled();
+  });
+
+  // `main.ts` cannot be loaded in a unit test, and without this line there
+  // the page works as before but for a fast phone's thinned forests.
+  it("is connected in main.ts, among the waits told of the drawn city", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const code = readFileSync(path.join(here, "main.ts"), "utf-8").replace(
+      /\/\/[^\n]*/g,
+      "",
+    );
+    expect(code).toMatch(
+      /afterLoad\.push\(\s*startWoodsOverAfterLoad\(\{\s*\.\.\.firstLoad,\s*view: buildingView,?\s*\}\),?\s*\);/,
+    );
+    expect(code).toMatch(
+      /for \(const waiting of afterLoad\) waiting\.cityDrawn\(\);/,
+    );
   });
 });

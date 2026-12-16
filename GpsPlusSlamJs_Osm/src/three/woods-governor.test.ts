@@ -11,22 +11,29 @@ import {
  * on the woods' three shares, 1, 0.5 and 0.25, so they run on a ladder of
  * three rungs and read each rung as its old share: the rules are the same
  * on any ladder, and a frame time modelled on the share stays the one the
- * tables describe. The default ladder of four is tested beside the forest
- * rungs (`forest-rungs.test.ts`).
+ * tables describe. On it every step thins, so each is judged (`judgeRung`
+ * 1). The default ladder is tested beside the forest rungs
+ * (`forest-rungs.test.ts`).
  */
 const OLD_SHARES = [1, 0.5, 0.25] as const;
 
 interface WoodsGovernor {
   frame(atMs: number, chained: boolean): void;
+  startOver(): void;
   state(): WoodsGovernorState & { readonly share: number };
 }
 
 function createWoodsGovernor(
   options: { readonly auto?: boolean } = {},
 ): WoodsGovernor {
-  const governor = createLadderGovernor({ ...options, rungs: 3 });
+  const governor = createLadderGovernor({
+    ...options,
+    rungs: 3,
+    judgeRung: 1,
+  });
   return {
     frame: (atMs, chained) => governor.frame(atMs, chained),
+    startOver: () => governor.startOver(),
     state: () => {
       const state = governor.state();
       return { ...state, share: OLD_SHARES[state.rung] ?? Number.NaN };
@@ -37,7 +44,7 @@ function createWoodsGovernor(
 /*
  * The phone's woods governor: above 50 ms a frame it thins the invented
  * woods, and only for frames that belong to a burst, because OsmDemo draws
- * on demand. These scenarios pin the owner's rule and the guards around it:
+ * on demand. These scenarios pin that rule and the guards around it:
  * idle time is never a slow frame, one hitch is never a verdict, a step that
  * buys nothing is taken back, and a share that proved too slow is not
  * re-entered for a rest period (no popping between 1 and 0.5).
@@ -85,7 +92,7 @@ describe("createWoodsGovernor", () => {
     expect(createLadderGovernor().state().rung).toBe(0);
   });
 
-  // The owner's rule itself: a steady 60 ms frame is a phone too slow for the
+  // The rule itself: a steady 60 ms frame is a phone too slow for the
   // woods, and two seconds of it is the verdict.
   it("steps down to half after about two seconds of 60 ms frames", () => {
     const governor = createWoodsGovernor();
@@ -303,6 +310,150 @@ describe("createWoodsGovernor", () => {
     at += WOODS_GOVERNOR.restS * 1000;
     burst(governor, at, 20_000, 1000 / 30);
     expect(governor.state()).toMatchObject({ share: 1, mode: "full" });
+  });
+
+  // WHY: a phone whose load does not change would otherwise pop between two
+  // settings every five minutes for as long as the page is open. Each try
+  // that fails makes the next one rarer, down to one every half an hour, and
+  // none is the last: the phone may have cooled down by then.
+  it("tries a share that proved too slow ever more rarely, and never stops", () => {
+    const governor = createWoodsGovernor();
+    const entries: number[] = [];
+    let before = 1;
+    let now = 0;
+    burst(governor, 0, 4 * 3_600_000, (share) => {
+      if (share === 1 && before < 1) entries.push(now);
+      before = share;
+      const ms = share === 1 ? 60 : 20;
+      now += ms;
+      return ms;
+    });
+    // The step down comes about 2 s after each entry.
+    const rests = entries.map((at, i) =>
+      Math.round((at - (entries[i - 1] ?? 0)) / 60_000),
+    );
+    expect(rests).toEqual([5, 10, 20, 30, 30, 30, 30, 30, 30]);
+  });
+
+  // WHY: the same for a phone whose slowness is not the woods: thinning
+  // them every five minutes to learn the same thing again is only a change
+  // to look at. But a wood that is the cost may come later, so it goes on
+  // asking.
+  it("thins for nothing ever more rarely, and still finds the woods that are the cost", () => {
+    const governor = createWoodsGovernor();
+    const thinnings: number[] = [];
+    let before = 1;
+    let now = 0;
+    const at = burst(governor, 0, 2 * 3_600_000, (share) => {
+      if (share < 1 && before === 1) thinnings.push(now);
+      before = share;
+      now += 60;
+      return 60;
+    });
+    const rests = thinnings
+      .slice(1)
+      .map((time, i) => Math.round((time - (thinnings[i] ?? 0)) / 60_000));
+    expect(rests).toEqual([5, 10, 20, 30, 30]);
+    expect(governor.state()).toMatchObject({ share: 1, mode: "resting" });
+    // A dense wood comes into view, and the woods are its cost.
+    burst(governor, at, WOODS_GOVERNOR.restMaxS * 1000, (share) =>
+      share === 1 ? 120 : 30 + 90 * share,
+    );
+    expect(governor.state()).toMatchObject({ share: 0.25, mode: "thinned" });
+  });
+
+  // WHY: a thinning that bought nothing must not wipe what earlier ones
+  // proved, or each would hand the phone a fresh set of short rests and it
+  // would change the forests every five minutes for as long as it runs.
+  it("keeps counting a rung's failures across a thinning that bought nothing", () => {
+    const ladder = createLadderGovernor();
+    let atRung1 = 0;
+    let before = 0;
+    const byRung =
+      (...ms: readonly number[]) =>
+      (rung: number) => {
+        if (rung === 1 && before === 2) atRung1 += 1;
+        before = rung;
+        return ms[rung] ?? 20;
+      };
+    const governor: WoodsGovernor = {
+      frame: (atMs, chained) => ladder.frame(atMs, chained),
+      startOver: () => ladder.startOver(),
+      state: () => ({ ...ladder.state(), share: ladder.state().rung }),
+    };
+    // Rungs 0 and 1 are too slow, rung 2 pays; after the rest rung 1 is tried
+    // again, while the scene gets so heavy that rung 2 no longer pays.
+    let at = burst(governor, 0, 60_000, byRung(100, 60, 20));
+    expect(governor.state().rung).toBe(2);
+    at = burst(governor, at + 310_000, 14_000, byRung(100, 60, 20));
+    expect(atRung1).toBe(1);
+    at = burst(governor, at, 8_000, byRung(100, 60, 95));
+    expect(governor.state()).toMatchObject({ rung: 0, mode: "resting" });
+    // The scene is as before: the next thinning leaves rung 1 for the third
+    // time, so it rests for twenty minutes.
+    at = burst(governor, at + 610_000, 20_000, byRung(100, 60, 20));
+    expect(governor.state().rung).toBe(2);
+    at = burst(governor, at + 1_100_000, 20_000, byRung(100, 60, 20));
+    expect(atRung1).toBe(1);
+    burst(governor, at + 100_000, 20_000, byRung(100, 60, 20));
+    expect(atRung1).toBe(2);
+  });
+
+  // WHY: while a page loads, its frames are slow for reasons that end with
+  // the load. A phone judged by them would keep thinned woods for minutes,
+  // and one between the two lines (36 to 50 ms) for good.
+  it("forgets every verdict when it starts over", () => {
+    for (const after of [20, 33, 45, 49]) {
+      const governor = createWoodsGovernor();
+      let at = burst(governor, 0, 30_000, (share) => 30 + 90 * share);
+      expect(governor.state().share).toBe(0.25);
+      governor.startOver();
+      at = burst(governor, at + after, 120_000, after);
+      expect(governor.state(), `${after} ms`).toMatchObject({
+        share: 1,
+        mode: "full",
+      });
+      expect(at).toBeGreaterThan(0);
+    }
+    // A rest that a loading scene's frames led to is forgotten too.
+    const governor = createWoodsGovernor();
+    const at = burst(governor, 0, 8_000, 60);
+    expect(governor.state().mode).toBe("resting");
+    governor.startOver();
+    const thinned = burst(governor, at + 60, 8_000, 60);
+    expect(governor.state().mode).toBe("resting");
+    // And so is how often the full woods were left: the rest is a first one.
+    burst(governor, thinned + WOODS_GOVERNOR.restS * 1000, 1_000, 60);
+    expect(governor.state()).toMatchObject({ share: 0.5, mode: "thinned" });
+  });
+
+  // WHY: the consumer applies a rung inside the frame that brought it; a
+  // rung that changed between two frames would be missed by it, and the
+  // step's own frame would be counted as the device's.
+  it("starts over at the next frame, not before it, and counts neither that frame nor the next", () => {
+    const governor = createWoodsGovernor();
+    const at = burst(governor, 0, 3_000, 60);
+    governor.startOver();
+    expect(governor.state().share).toBe(0.5);
+    governor.frame(at + 200, true);
+    expect(governor.state()).toMatchObject({ share: 1, averageMs: undefined });
+    governor.frame(at + 400, true);
+    expect(governor.state().averageMs).toBeUndefined();
+    governor.frame(at + 420, true);
+    expect(governor.state().averageMs).toBeCloseTo(20, 6);
+  });
+
+  // WHY: a frame the governor ignores is in no log. Had it used up the fresh
+  // start, a replay of the logged frames would count one frame differently.
+  it("waits with the fresh start for a frame it does not ignore", () => {
+    const governor = createWoodsGovernor();
+    const at = burst(governor, 0, 3_000, 60);
+    governor.startOver();
+    governor.frame(at, true);
+    governor.frame(Number.NaN, true);
+    expect(governor.state().share).toBe(0.5);
+    governor.frame(at + 20, true);
+    expect(governor.state().share).toBe(1);
   });
 
   // Desktop and `woodsauto=off`: the measurement link must be able to switch
@@ -1137,4 +1288,73 @@ describe("a hitch pair at a session's start on cheap woods over the line", () =>
       }
     });
   }
+});
+
+/**
+ * A ladder may begin with a step that cuts one cost and raises another (the
+ * forests' first step makes the ring of crowns smaller, and the trees that
+ * leave it become stand-ins). On a device bound by the cost it raises that
+ * step buys nothing, and judging it would bring everything back for a rest
+ * and never reach the rungs that cut every cost. So the worthwhile test
+ * speaks first at `judgeRung`.
+ */
+describe("the first judged rung", () => {
+  const run = (
+    frameMs: readonly number[],
+    judgeRung: number,
+    seconds = 60,
+  ): { path: number[]; rested: boolean } => {
+    const governor = createLadderGovernor({
+      rungs: frameMs.length,
+      judgeRung,
+    });
+    let at = 0;
+    governor.frame(at, false);
+    const path = [0];
+    let rested = false;
+    while (at < seconds * 1000) {
+      at += frameMs[governor.state().rung] ?? Number.NaN;
+      governor.frame(at, true);
+      const { rung, mode } = governor.state();
+      rested ||= mode === "resting";
+      if (rung !== path.at(-1)) path.push(rung);
+    }
+    return { path, rested };
+  };
+
+  it("passes over a step that made the frame longer, and rests there when that step is judged", () => {
+    const frameMs = [80, 92, 70, 60, 45];
+    expect(run(frameMs, 2)).toEqual({ path: [0, 1, 2, 3, 4], rested: false });
+    expect(run(frameMs, 1)).toEqual({ path: [0, 1, 0], rested: true });
+  });
+
+  // The rung above the first judged one is a baseline too: 72 ms is under
+  // 15 % better than the full forests' 80, but the thinning took it there
+  // from 95, so the trees are what the device pays for.
+  it("judges the first judged rung against the rung before it as well", () => {
+    expect(run([80, 95, 72, 45], 2)).toEqual({
+      path: [0, 1, 2, 3],
+      rested: false,
+    });
+  });
+
+  // The test still does its work one rung later: a frame that no rung
+  // shortens gets its trees back and rests.
+  it("still brings the full forests back when no rung buys time", () => {
+    expect(run([80, 80, 80, 80], 2)).toEqual({
+      path: [0, 1, 2, 0],
+      rested: true,
+    });
+  });
+
+  it("judges at the last rung of a ladder that ends before it", () => {
+    expect(run([80, 80], 2)).toEqual({ path: [0, 1, 0], rested: true });
+  });
+
+  // Rung 0 is what the others are judged against, so it cannot be judged.
+  it("throws RangeError for a first judged rung that is not a whole number of at least 1", () => {
+    for (const judgeRung of [0, -1, 1.5, Number.NaN]) {
+      expect(() => createLadderGovernor({ judgeRung })).toThrow(RangeError);
+    }
+  });
 });

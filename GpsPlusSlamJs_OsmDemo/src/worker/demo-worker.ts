@@ -68,6 +68,7 @@ import { isLookChoice } from "../look-choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
+import { WorkerTimesLog } from "./worker-times.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
@@ -95,6 +96,7 @@ import {
   failedBuildOf,
   isWorkerEnvelope,
   MeshBuildError,
+  type UpdateResult,
   type CityPlacement,
   type CityUpdate,
   type WorkerCallKind,
@@ -374,6 +376,9 @@ function heldCells(): readonly string[] {
     : drawnTiles(state.pipeline.loadedTiles(), state.ring);
 }
 
+/** How long the long steps took; sent when the page asks (`reportMemory`). */
+const workerTimes = new WorkerTimesLog(nowMs);
+
 /** Builds the city, one map cell per call (`city-builder.ts`). */
 const cityBuilder = createCityBuilder({
   updating: () => updatesInFlight > 0,
@@ -384,6 +389,7 @@ const cityBuilder = createCityBuilder({
   gridStamp: () => heldTerrain.gridStamp,
   placement: placementAt,
   ground: meshOptions,
+  timed: (step, run) => workerTimes.time(step, run),
 });
 
 /** What a request wants of the city, its defaults filled in. */
@@ -447,7 +453,7 @@ function nextCityPart(
     city,
     buildMs,
     ...(ring === undefined ? {} : { ring: ring.status() }),
-    ...(reportMemory === true ? { memory: workerMemory(pipeline, ring) } : {}),
+    ...workerReport(reportMemory, pipeline, ring),
   };
 }
 
@@ -471,6 +477,20 @@ function workerMemory(
     indexFeatures: pipeline.features().size,
     ringFeatures: ring?.features().size ?? 0,
   };
+}
+
+/** What a reply carries for the perf log: nothing unless the page asked. */
+function workerReport(
+  reportMemory: boolean | undefined,
+  pipeline: DemoPipeline,
+  ring: RingCells | undefined,
+): Pick<UpdateResult, "memory" | "stepTimes"> {
+  return reportMemory === true
+    ? {
+        memory: workerMemory(pipeline, ring),
+        stepTimes: workerTimes.latest(),
+      }
+    : {};
 }
 
 /** The state, or a clear error rather than a confusing `undefined` dereference. */
@@ -767,9 +787,7 @@ async function handle<K extends WorkerCallKind>(
         slabs,
         underground,
         ...(ringStatus === undefined ? {} : { ring: ringStatus }),
-        ...(reportMemory === true
-          ? { memory: workerMemory(pipeline, ring) }
-          : {}),
+        ...workerReport(reportMemory, pipeline, ring),
         workerTimings: {
           terrainWaitMs,
           meshMs,
@@ -1076,6 +1094,7 @@ async function loadTerrain(
   // every joiner, so a walk across the map fetched every abandoned view to
   // completion (#270). `ensureAround` swallows the resulting `AbortError` into
   // "degrade to what is held", so the check still does its job.
+  const start = nowMs();
   await terrainField.ensureAround(
     window.fetchCentre,
     window.fetchRadiusM,
@@ -1090,7 +1109,8 @@ async function loadTerrain(
   // was actually applied. Bumping unconditionally there would report a refused
   // upgrade as a changed field and rebuild an identical mesh.
   heldTerrain.heightsChanged();
-  return describeCurrentTerrain(
+  const there = nowMs();
+  const result = describeCurrentTerrain(
     terrainField,
     demSourceId,
     demStats,
@@ -1101,6 +1121,13 @@ async function loadTerrain(
     spacingM,
     geoidUndulationM,
   );
+  workerTimes.terrainLoaded({
+    waitMs: Math.max(0, there - start),
+    sampleMs: Math.max(0, nowMs() - there),
+    extentM,
+    spacingM,
+  });
+  return result;
 }
 
 /**

@@ -271,6 +271,9 @@ None. Entry point only, loaded by `index.html`.
   `?perf=1`, read once by `readWoodsKnobs` (`woods-readout.ts`) with whether
   the pointer is coarse; auto and perf go to `BuildingView`, the tree form
   into the render context. Read-only boot overrides with no app control.
+  Once the first load has settled, `main.ts` starts the governor over
+  (`boot-orbit.ts` `startWoodsOverAfterLoad`), so a slow load
+  does not leave a fast phone with thinned forests.
 - **The ground at boot:** `?ground=<mode>` seeds the store's
   `initialGroundMode` through `groundModeAtBoot` (`url-state.ts`), hidden
   modes included; an unknown name boots the default with one
@@ -431,7 +434,7 @@ and the failure message it shows when a tile cannot be fetched.
 - A `perf=1` boot calls `buildingView.loadDrawn("centre")` on the first
   part (and `loadDrawn("ring")` once the ring's cells are drawn), so the frame
   that draws it stamps the time, and passes
-  `reportMemory` so the worker's memory reaches the log.
+  `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no

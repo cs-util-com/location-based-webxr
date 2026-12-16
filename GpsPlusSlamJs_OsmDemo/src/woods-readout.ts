@@ -146,8 +146,8 @@ export function readWoodsKnobs(
 
 /**
  * What `rung` draws with a near ring of `nearM` for the full forests: rung
- * 0 takes `nearM`, every lower rung keeps its own ring but never wider than
- * `nearM`, so each step still shrinks or keeps the ring.
+ * 0 takes `nearM`, every lower rung keeps its own rings but no near ring
+ * wider than `nearM`, so each step still shrinks or keeps the ring.
  */
 export function forestSetting(rung: number, nearM: number): ForestRung {
   const setting = forestRung(rung);
@@ -228,6 +228,12 @@ export interface WoodsMeter {
    * when the governor just moved it, otherwise undefined.
    */
   frame(atMs: number, chained: boolean): number | undefined;
+  /**
+   * The page's first load has settled: the governor forgets what it judged
+   * from the load's frames. The next `frame` returns rung 0 if it had moved;
+   * true when it had, so that a page at rest knows to ask for that frame.
+   */
+  startOver(): boolean;
   /** The rung now, 0 the full forests. */
   rung(): number;
   /** What the rung draws (`forestSetting` with the meter's near ring). */
@@ -276,6 +282,11 @@ export function createWoodsMeter(
       });
       rung = next;
       return next;
+    },
+    startOver() {
+      recorder?.startOver();
+      governor.startOver();
+      return rung > 0;
     },
     rung: () => rung,
     setting: () => forestSetting(rung, nearM),

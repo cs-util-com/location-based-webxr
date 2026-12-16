@@ -245,34 +245,37 @@ export function forestTreeInFrame(
   index: number,
   uniform: THREE.Vector4,
 ): THREE.Vector3 {
-  return treeInFrameInto(words, index, uniform, new THREE.Vector3());
-}
-
-/** `forestTreeInFrame` into `out`, so a loop over a run allocates nothing. */
-function treeInFrameInto(
-  words: Uint32Array,
-  index: number,
-  uniform: THREE.Vector4,
-  out: THREE.Vector3,
-): THREE.Vector3 {
   const t = readFoot(words, index);
   const f = Math.fround;
-  return out.set(
+  return new THREE.Vector3(
     f(f(t.x * f(uniform.w)) + f(uniform.x)),
     f(t.ground + f(uniform.y)),
     f(-t.y + f(uniform.z)),
   );
 }
 
-const runFoot = new THREE.Vector3();
+/** One list a sort wrote: how many trees, and which of its records changed. */
+export interface ForestSortedList {
+  readonly count: number;
+  /**
+   * The records `from <= i < to` hold every one that now differs from what
+   * the list held before; both 0 when none does.
+   */
+  readonly from: number;
+  readonly to: number;
+}
 
 /**
  * Copies a run's packed trees into `closeWords` (each tree whose foot in the
  * frame is within its dithered `forestHandOffM(detailM, dither)` of `eye`)
  * or `midWords` (every other tree), each tree into exactly one, in the run's
- * order; returns how many went into each. The detail crown set's sort: it
- * decodes the foot exactly as `forestTreeInFrame` does, so the close ring
- * and the near hand-off share one decode.
+ * order; returns for each list its length and the span of records that
+ * changed. The detail crown set's sort: it takes the foot by the float32
+ * steps of `forestTreeInFrame`, so the close ring and the near hand-off
+ * share one decode. A step of the eye runs it over every tree near the close
+ * ring's edge, tens of thousands in a solid wood, so the loop compares
+ * squared distances and copies word by word: no call that allocates or
+ * checks per tree.
  */
 export function partitionForestRun(
   run: Uint32Array,
@@ -281,21 +284,42 @@ export function partitionForestRun(
   detailM: number,
   closeWords: Uint32Array,
   midWords: Uint32Array,
-): { nClose: number; nMid: number } {
-  let nClose = 0;
-  let nMid = 0;
-  const trees = run.length / FOREST_TREE_WORDS;
-  for (let i = 0; i < trees; i++) {
-    const at = i * FOREST_TREE_WORDS;
-    const dither = ((run[at + 3] ?? 0) >>> 16) & 0xff;
-    const isClose =
-      treeInFrameInto(run, i, uniform, runFoot).distanceTo(eye) <=
-      forestHandOffM(detailM, dither);
+): { close: ForestSortedList; mid: ForestSortedList } {
+  const f = Math.fround;
+  const scaleX = f(uniform.w);
+  const offsetX = f(uniform.x);
+  const offsetY = f(uniform.y);
+  const offsetZ = f(uniform.z);
+  const close = { count: 0, from: -1, to: 0 };
+  const mid = { count: 0, from: -1, to: 0 };
+  for (let at = 0; at < run.length; at += FOREST_TREE_WORDS) {
+    const w3 = run[at + 3] ?? 0;
+    const foot = readFoot(run, at / FOREST_TREE_WORDS);
+    const dx = f(f(foot.x * scaleX) + offsetX) - eye.x;
+    const dy = f(foot.ground + offsetY) - eye.y;
+    const dz = f(-foot.y + offsetZ) - eye.z;
+    const handOff = forestHandOffM(detailM, (w3 >>> 16) & 0xff);
+    const isClose = dx * dx + dy * dy + dz * dz <= handOff * handOff;
+    const list = isClose ? close : mid;
     const into = isClose ? closeWords : midWords;
-    const n = isClose ? nClose++ : nMid++;
-    into.set(run.subarray(at, at + FOREST_TREE_WORDS), n * FOREST_TREE_WORDS);
+    const to = list.count * FOREST_TREE_WORDS;
+    let same = true;
+    for (let w = 0; w < FOREST_TREE_WORDS; w++) {
+      const word = run[at + w] ?? 0;
+      if (into[to + w] !== word) {
+        into[to + w] = word;
+        same = false;
+      }
+    }
+    if (!same) {
+      if (list.from < 0) list.from = list.count;
+      list.to = list.count + 1;
+    }
+    list.count++;
   }
-  return { nClose, nMid };
+  close.from = Math.max(0, close.from);
+  mid.from = Math.max(0, mid.from);
+  return { close, mid };
 }
 
 /** The hand-off distance of a tree with dither byte `dither`. */

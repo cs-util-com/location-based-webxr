@@ -257,6 +257,7 @@ export type CityPartReply =
       readonly buildMs: number;
       readonly ring?: RingStatus;
       readonly memory?: WorkerMemory;
+      readonly stepTimes?: WorkerStepTimes;
     };
 
 /**
@@ -339,6 +340,29 @@ export interface UpdateResult {
   readonly ring?: RingStatus;
   /** The worker's memory, only when the request asked (`reportMemory`). */
   readonly memory?: WorkerMemory;
+  /** How long its steps took, under the same condition. */
+  readonly stepTimes?: WorkerStepTimes;
+}
+
+/** One terrain load, in worker time, ms (`worker-times.ts`). */
+export interface TerrainLoadTimes {
+  /** Until the heights were there: downloads, and other work meanwhile. */
+  readonly waitMs: number;
+  /** Sampling the grid the builders read, then. */
+  readonly sampleMs: number;
+  /** The grid that was asked for. */
+  readonly extentM: number;
+  readonly spacingM: number;
+}
+
+/** How long the worker's long steps took, for the perf log. */
+export interface WorkerStepTimes {
+  /** The last load; absent until one ended. */
+  readonly terrain?: TerrainLoadTimes;
+  /** Every cell build so far: their number, and the newest ones' times. */
+  readonly cells: { readonly built: number; readonly ms: readonly number[] };
+  /** The last ground paint; absent until one ended. */
+  readonly paintMs?: number;
 }
 
 /**
@@ -596,7 +620,7 @@ export interface WorkerCalls {
        */
       readonly postedAtEpochMs?: number;
       /**
-       * Report the worker's memory on the result (the page sends it with
+       * Report the worker's memory and step times on the result (the page sends it with
        * `?perf=1` only). Absent means no.
        */
       readonly reportMemory?: boolean;

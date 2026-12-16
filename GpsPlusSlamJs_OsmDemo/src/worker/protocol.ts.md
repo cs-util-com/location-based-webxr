@@ -157,7 +157,7 @@ Asks for one more cell of the city, between two updates.
   `frameOrigin`, the choices, `drawn`, `reportMemory`). A separate kind, because
   an `update` fetches, scores and redraws the map.
 - Reply: `CityPartReply`, either `{ kind: "busy" }` while an `update` runs, or
-  `{ kind: "built", city, buildMs, ring?, memory? }`. `city` is the `CityUpdate`
+  `{ kind: "built", city, buildMs, ring?, memory?, stepTimes? }`. `city` is the `CityUpdate`
   an `update` carries: at most one `part` or one `failed` cell, the `cells` the
   city consists of, and how many are still `owed`.
 - `city.failed` of a `cityPart` is a cell nobody asked for just now, so the page
@@ -221,5 +221,10 @@ ringFeatures, meshBuild? }`: `heap` from `performance.memory` where the worker h
   the index and the ring hold, which every browser can count. `meshBuild` is
   `{ heapBefore?, heapAfter?, largestReplyBytes }` of the last city build
   ([`build-memory.ts`](build-memory.ts.md)).
+- `UpdateResult.stepTimes?: WorkerStepTimes` (and a `cityPart` reply's) is
+  `{ terrain?, cells: { built, ms }, paintMs? }`, how long the last terrain load,
+  each cell build and the last ground paint took
+  ([`worker-times.ts`](worker-times.ts.md)), under the same `reportMemory`.
+  `workerTimings` beside it is this one pass's, on every reply.
 - Tested in `protocol.test.ts` ("accepts a ring notice with the ring's
   state, and never on a reply").

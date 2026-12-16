@@ -21,6 +21,7 @@ import {
   enableCellLayer,
   stubNetwork,
   waitForRefresh,
+  waitForRing,
   walkByMapClick,
   withPinnedSunDate,
   REPAINT,
@@ -816,11 +817,20 @@ test.describe("the layer toggles", () => {
     // the same camera, without a refetch of the map data. The park fixture
     // maps a wood, so the forests there are not empty. Read from the perf
     // readout's tree count, which counts what the renderer draws.
-    const counts = await stubNetwork(page);
+    //
+    // The neighbour cells are held until the first refresh is through, so the
+    // scene always settles twice: what is compared below must be read after
+    // the second time, and a wait that stops at the first one fails every run
+    // instead of some.
+    const counts = await stubNetwork(page, { holdOtherTiles: true });
     // `forests=on` is the default (anything but `off`); it only keeps the
-    // suite's `forests=off` default away.
-    await page.goto(`${AT_FIXTURE}&perf=1&forests=on`);
+    // suite's `forests=off` default away. `damping=off`: a damped drag runs
+    // on for some 50 frames, over a minute on a software renderer, and it
+    // would still be moving the camera when the requests are read.
+    await page.goto(`${AT_FIXTURE}&perf=1&forests=on&damping=off`);
     await waitForRefresh(page);
+    counts.releaseOverpass();
+    await waitForRing(page);
     const scene = page.locator("#scene");
     const readout = page.getByTestId("perf-readout");
     /** The readout's forest tree count, or -1 before it shows one. */

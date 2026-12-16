@@ -31,6 +31,7 @@ import { WOODS_GOVERNOR } from "osm-h3/three";
 
 import type { PixelRatioCap } from "./url-state.js";
 import { mb, type HeapMemory } from "./forest-perf.js";
+import type { WorkerStepTimes } from "./worker/protocol.js";
 
 export type { PerfRecorder };
 
@@ -227,6 +228,8 @@ export interface LoadMarks {
       readonly largestReplyBytes: number;
     };
   };
+  /** The worker's step times, sent with its memory; a section of their own. */
+  readonly stepTimes?: WorkerStepTimes;
 }
 
 const costLine = (cost: DrawCost | undefined): string =>
@@ -276,6 +279,47 @@ export function loadPerfSection(
       memoryApi: "performance.memory",
     },
   };
+}
+
+/**
+ * The report's `workerTimes` section: the last terrain load, each cell build
+ * and the last ground paint, as the worker clocked them (`worker-times.ts`).
+ */
+export function workerTimesPerfSection(
+  times: WorkerStepTimes | undefined,
+): PerfSection {
+  if (times === undefined) return { lines: ["not reported"], json: null };
+  const { terrain, paintMs } = times;
+  const cells = { built: times.cells.built, ms: times.cells.ms.map(tenthMs) };
+  const paint = paintMs === undefined ? null : tenthMs(paintMs);
+  const load =
+    terrain === undefined
+      ? null
+      : {
+          ...terrain,
+          waitMs: tenthMs(terrain.waitMs),
+          sampleMs: tenthMs(terrain.sampleMs),
+        };
+  return {
+    lines: [
+      load === null
+        ? "last terrain load: none yet"
+        : `last terrain load: ${load.waitMs} ms waiting for the heights, ${load.sampleMs} ms sampling the grid (extent ${load.extentM} m, spacing ${load.spacingM} m)`,
+      cellTimesLine(cells),
+      paint === null
+        ? "last ground paint: none yet"
+        : `last ground paint: ${paint} ms`,
+      "the wait holds downloads and whatever else the worker did meanwhile; the other times are the step's own",
+    ],
+    json: { terrain: load, cells, paintMs: paint },
+  };
+}
+
+/** Every cell build's time, or the newest ones' when the list was cut. */
+function cellTimesLine({ built, ms }: WorkerStepTimes["cells"]): string {
+  if (built === 0) return "no cell built yet";
+  const cut = ms.length < built ? `, the last ${ms.length}` : "";
+  return `${built} ${built === 1 ? "cell" : "cells"} built${cut}: ${ms.join(", ")} ms`;
 }
 
 /** The last full build's memory, and what these figures leave out. */

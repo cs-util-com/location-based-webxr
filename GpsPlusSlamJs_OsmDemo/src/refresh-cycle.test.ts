@@ -1560,7 +1560,10 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
             workerTimings: ZERO_WORKER_TIMINGS,
             ring,
             ...(payload.reportMemory === true
-              ? { memory: { indexFeatures: 3, ringFeatures: 12 } }
+              ? {
+                  memory: { indexFeatures: 3, ringFeatures: 12 },
+                  stepTimes: { cells: { built: 1, ms: [5] } },
+                }
               : {}),
           });
         },
@@ -1570,7 +1573,9 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
       },
       reportMemory: () => page.perf,
       onLoadReport: (report) => {
-        events.push(report.memory === undefined ? "ring" : "ring+memory");
+        events.push(
+          ["ring", "memory", "stepTimes"].filter((k) => k in report).join("+"),
+        );
       },
     });
     await refresh();
@@ -1579,7 +1584,7 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
     page.perf = true;
     events.length = 0;
     await refresh();
-    expect(events).toContain("ring+memory");
+    expect(events).toContain("ring+memory+stepTimes");
     expect(events).not.toContain("ring");
   });
 

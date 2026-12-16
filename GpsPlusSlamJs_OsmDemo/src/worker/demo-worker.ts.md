@@ -296,4 +296,7 @@ colour buffers move to the page with the geometry
 - **Memory.** With `reportMemory` the reply carries `workerMemory(...)`:
   the worker's JS heap where `performance.memory` exists there, the
   index's and the ring's feature counts, and what the last city build took
-  ([`build-memory.ts`](build-memory.ts.md)). Without it nothing is measured.
+  ([`build-memory.ts`](build-memory.ts.md)). Without it no memory is measured.
+- **Step times.** With `reportMemory` the reply also carries `stepTimes`: the last
+  terrain load, each cell build and the last ground paint
+  ([`worker-times.ts`](worker-times.ts.md)).

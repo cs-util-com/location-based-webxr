@@ -2,7 +2,8 @@
  * Bounded frame-time perf recorder and report builder.
  *
  * Keeps a session's timeline (chained frame intervals, burst starts with
- * their draw cost and slowest frame, quality rung changes, and sun steps)
+ * their draw cost and slowest frame, quality rung changes, the governor's
+ * fresh starts, and sun steps)
  * and builds a human-and-machine-readable report with a trailing JSON line.
  *
  * Pure: no DOM, no renderer, no location. Callers feed frame timestamps,
@@ -24,12 +25,17 @@ const PERF_LOG_LIMITS = Object.freeze({
   bursts: 1000,
   rungChanges: 500,
   sunSteps: 1000,
+  startOvers: 100,
 });
 
-/** The rings' sizes; the sun steps' is optional (the default above). */
+/** The rings the limits may leave out; they then get the default above. */
+type OptionalRing = 'sunSteps' | 'startOvers';
+
+/** The rings' sizes. */
 export type PerfLogLimits = Readonly<
-  Record<Exclude<keyof typeof PERF_LOG_LIMITS, 'sunSteps'>, number>
-> & { readonly sunSteps?: number };
+  Record<Exclude<keyof typeof PERF_LOG_LIMITS, OptionalRing>, number> &
+    Partial<Record<OptionalRing, number>>
+>;
 
 /** A ring of the newest `capacity` items, with a count of those dropped. */
 export interface Ring<T> {
@@ -133,6 +139,12 @@ export interface PerfTimeline {
   readonly droppedBursts: number;
   readonly rungChanges: readonly RungChange[];
   readonly droppedRungChanges: number;
+  /**
+   * Where the governor started over, oldest first: each the time of the last
+   * frame before it, null before the first frame. It acts on the frame after.
+   */
+  readonly startOvers: readonly (number | null)[];
+  readonly droppedStartOvers: number;
   /** The newest sun steps, oldest first. */
   readonly sunSteps: readonly SunStepTiming[];
   readonly droppedSunSteps: number;
@@ -144,6 +156,8 @@ export interface PerfRecorder {
   /** What the frame just drawn cost (`renderer.info.render` after the render). */
   drawn(cost: DrawCost): void;
   rungChange(change: RungChange): void;
+  /** The governor starts over at the next frame. */
+  startOver(): void;
   /** One sun step, timed (`SunStepTiming`). */
   sunStep(timing: SunStepTiming): void;
   snapshot(): PerfTimeline;
@@ -170,6 +184,9 @@ export function createPerfRecorder(
   const rungChanges = createRing<RungChange>(limits.rungChanges);
   const sunSteps = createRing<SunStepTiming>(
     limits.sunSteps ?? PERF_LOG_LIMITS.sunSteps
+  );
+  const startOvers = createRing<number | null>(
+    limits.startOvers ?? PERF_LOG_LIMITS.startOvers
   );
   let lastMs: number | undefined;
   let lastCost: DrawCost | null = null;
@@ -223,6 +240,9 @@ export function createPerfRecorder(
     rungChange(change) {
       rungChanges.push({ ...change, setting: { ...change.setting } });
     },
+    startOver() {
+      startOvers.push(lastMs ?? null);
+    },
     sunStep(timing) {
       sunSteps.push({ ...timing });
     },
@@ -237,6 +257,8 @@ export function createPerfRecorder(
       droppedBursts: bursts.dropped(),
       rungChanges: rungChanges.items(),
       droppedRungChanges: rungChanges.dropped(),
+      startOvers: startOvers.items(),
+      droppedStartOvers: startOvers.dropped(),
       sunSteps: sunSteps.items(),
       droppedSunSteps: sunSteps.dropped(),
     }),
@@ -301,6 +323,7 @@ export function summarizeFrames(timeline: PerfTimeline): FrameSummary {
       timeline.droppedIntervals === 0 &&
       timeline.droppedBursts === 0 &&
       timeline.droppedRungChanges === 0 &&
+      timeline.droppedStartOvers === 0 &&
       timeline.intervals.every(([atMs]) => onGrid(atMs)) &&
       timeline.bursts.every((burst) => onGrid(burst.atMs)),
   };
@@ -424,7 +447,8 @@ function summaryLines(input: PerfReportInput, summary: FrameSummary): string[] {
       ? 'replayable yes (the timeline is whole since load)'
       : timeline.droppedIntervals +
             timeline.droppedBursts +
-            timeline.droppedRungChanges >
+            timeline.droppedRungChanges +
+            timeline.droppedStartOvers >
           0
         ? 'replayable no (a ring dropped its oldest entries)'
         : 'replayable no (frame times are finer than 0.1 ms, so a replay is within the rounding)',
@@ -552,6 +576,8 @@ export function buildPerfReport(input: PerfReportInput): string {
         averageMs: tenth(change.averageMs),
       })),
       droppedRungChanges: timeline.droppedRungChanges,
+      startOvers: timeline.startOvers.map((atMs) => tenth(atMs ?? undefined)),
+      droppedStartOvers: timeline.droppedStartOvers,
       sunSteps: timeline.sunSteps.map((s) => [
         tenth(s.atMs),
         tenth(s.gpuWaitMs),

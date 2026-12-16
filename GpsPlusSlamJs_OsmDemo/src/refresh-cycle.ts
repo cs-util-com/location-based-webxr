@@ -261,15 +261,16 @@ export interface RefreshCycleOptions extends StoreAccess {
   readonly reportMemory?: () => boolean;
   /**
    * The load's extras from a published pass: the neighbour ring's state
-   * (none with `ring=off`) and the worker's memory (`reportMemory` only). Called
+   * (none with `ring=off`) and the worker's memory and step times
+   * (`reportMemory` only). Called
    * AFTER the mesh and the snapshot are published, so the ring state it
-   * carries describes what is drawn; not called when the reply has neither.
+   * carries describes what is drawn; not called when the reply has none.
    */
   readonly onLoadReport?: (report: LoadReport) => void;
 }
 
 /** What a pass reports beside its snapshot, for the pane and the perf log. */
-type LoadReport = Pick<UpdateResult, "ring" | "memory">;
+type LoadReport = Pick<UpdateResult, "ring" | "memory" | "stepTimes">;
 
 /** `Error` messages when we have one, the value's text when we do not. */
 function messageOf(error: unknown): string {
@@ -303,17 +304,13 @@ function postTimeReads(options: RefreshCycleOptions): {
   });
 }
 
-/** Hands a pass's ring state and memory on, when it carries either. */
+/** Hands on what a pass carries of ring state, memory and step times. */
 function reportLoad(
   onLoadReport: RefreshCycleOptions["onLoadReport"],
-  ring: UpdateResult["ring"],
-  memory: UpdateResult["memory"],
+  { ring, memory, stepTimes }: UpdateResult,
 ): void {
-  if (ring === undefined && memory === undefined) return;
-  onLoadReport?.({
-    ...(ring === undefined ? {} : { ring }),
-    ...(memory === undefined ? {} : { memory }),
-  });
+  const report: LoadReport = definedOnly({ ring, memory, stepTimes });
+  if (Object.keys(report).length > 0) onLoadReport?.(report);
 }
 
 /** What a pass brings for the 3D view's geometry. */
@@ -407,15 +404,7 @@ export function createRefreshCycle(
           // than an elapsed time — and every existing timing in this demo is
           // taken inside the worker, so nothing here warned about it.
           const callStart = nowMs();
-          const {
-            snapshot,
-            city,
-            slabs,
-            underground,
-            workerTimings,
-            ring: ringState,
-            memory,
-          } = await worker.call(
+          const reply = await worker.call(
             "update",
             {
               position,
@@ -439,6 +428,7 @@ export function createRefreshCycle(
             },
             { signal },
           );
+          const { snapshot, city, slabs, underground, workerTimings } = reply;
           const roundTripMs = Math.max(0, nowMs() - callStart);
           // NOTHING IS APPLIED FOR A SUPERSEDED RUN. Normally the abort rejects the
           // call before it resolves, but there is a real race: if the worker's reply
@@ -494,14 +484,14 @@ export function createRefreshCycle(
             onCity({ city, slabs, underground });
             store.dispatch(actions.snapshotReady(snapshot));
             store.dispatch(actions.nonFatalError(city.failed.message));
-            reportLoad(options.onLoadReport, ringState, memory);
+            reportLoad(options.onLoadReport, reply);
             return;
           }
           const drawStart = nowMs();
           onCity({ city, slabs, underground });
           store.dispatch(actions.snapshotReady(snapshot));
           const drawMs = Math.max(0, nowMs() - drawStart);
-          reportLoad(options.onLoadReport, ringState, memory);
+          reportLoad(options.onLoadReport, reply);
 
           // REPORTED AFTER THE PUBLISH, so measuring never delays what the user
           // is waiting for. Always computed, even with no listener: a breakdown

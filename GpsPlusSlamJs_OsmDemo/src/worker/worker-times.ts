@@ -1,0 +1,47 @@
+/**
+ * How long the worker's long steps took, for the perf log.
+ *
+ * @see worker-times.ts.md
+ */
+
+import type { TerrainLoadTimes, WorkerStepTimes } from "./protocol.js";
+
+/** The cell builds whose times are kept, the newest ones. */
+export const CELL_TIMES_KEPT = 64;
+
+/** Keeps the last terrain load, each cell build and the last ground paint. */
+export class WorkerTimesLog {
+  private terrain: TerrainLoadTimes | undefined;
+  private paintMs: number | undefined;
+  private cellMs: number[] = [];
+  private cellsBuilt = 0;
+
+  constructor(private readonly now: () => number) {}
+
+  /** Runs `run` and keeps its time; a step that throws leaves none. */
+  time<T>(step: "cell" | "paint", run: () => T): T {
+    const start = this.now();
+    const result = run();
+    const ms = Math.max(0, this.now() - start);
+    if (step === "paint") {
+      this.paintMs = ms;
+    } else {
+      this.cellsBuilt += 1;
+      this.cellMs = [...this.cellMs, ms].slice(-CELL_TIMES_KEPT);
+    }
+    return result;
+  }
+
+  /** A terrain load whose grid the worker now holds. */
+  terrainLoaded(load: TerrainLoadTimes): void {
+    this.terrain = load;
+  }
+
+  latest(): WorkerStepTimes {
+    return {
+      ...(this.terrain === undefined ? {} : { terrain: this.terrain }),
+      cells: { built: this.cellsBuilt, ms: [...this.cellMs] },
+      ...(this.paintMs === undefined ? {} : { paintMs: this.paintMs }),
+    };
+  }
+}
