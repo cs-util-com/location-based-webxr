@@ -156,8 +156,7 @@ export const NEAR_FIELD_M = 300;
  *   reach at least as far as the camera can see. 2400 rather than 2800 is the
  *   SMALLEST value satisfying that — corner reach is still 3394 m, so the
  *   diagonal keeps margin, and the accepted cost is ~3x the ground vertices
- *   (54 756 -> 160 801) rather than ~4x. See `MAX_GROUND_SEGMENTS` for the
- *   measurement.
+ *   (54 756 -> 160 801) rather than ~4x.
  *
  * WHY THE COST OBJECTION DID NOT HOLD. DEC-15 costed this in Terrarium tiles,
  * and a z13 tile is ~3.1 km of ground at Cologne — so covering the whole

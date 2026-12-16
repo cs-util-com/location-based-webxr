@@ -98,7 +98,7 @@ map scored.
 - **`TERRAIN_EXTENT_M` is imported from `heightfield.ts`, not owned here.** It
   moved on 2026-07-31 because the worker needs the same number (to clip ground
   plates before triangulating) and must not import three. This file uses it for
-  the ground plane's size and the terrain grid; there is no re-export, so other
+  the haze's rim and the shadow's reach; there is no re-export, so other
   consumers import it from `heightfield.js` directly.
 - **Frames are scheduled ON DEMAND, never in a permanent loop.** The scene is
   static except while the camera is moving, so `requestFrame()` coalesces to one
@@ -434,9 +434,8 @@ file owns the material swap and when the colours are refreshed.
   material multiplies the vertex colour by the incoming light, so the ramp would
   be modulated by exactly the shading it exists to see past — ground in shadow
   would read as low, the precise misreading the layer is here to eliminate.
-- **The heights are SAMPLED FROM THE FIELD, not read back out of the position
-  buffer.** This bullet said the opposite until W10; the code's own comment at
-  `applyGroundRamp` has been explicit about it for longer.
+- **The heights are the mesh's own**, which `ground-geometry.ts` copies from
+  the field's grid.
 - **The colour attribute is WRITTEN INTO, never replaced.** three keys its
   `WebGLBuffer`s off the attribute object and only frees the attributes a
   geometry still holds at dispose time, so replacing it every terrain load
@@ -456,12 +455,11 @@ file owns the material swap and when the colours are refreshed.
   (`groundPositionFor`, exported so `far-field.test.ts` can assert the
   relationship rather than restate it). Two consequences, and both are the
   reason it is done this way:
-  - **A plane-local vertex is exactly grid-local.**
-  - **`heightAt` still speaks the SCENE's frame**, so `setTerrain` and
-    `applyGroundRamp` add `centreEnu` back before querying it. Feeding
-    plane-local coordinates straight in is precisely the desynchronisation that
-    made this worth threading through, and it is silent: each surface stays
-    internally smooth while the two part company by the walked distance.
+  - **A vertex of the mesh is exactly grid-local**, so the heights are copied
+    from the grid without any offset ([`ground-geometry.ts.md`](./ground-geometry.ts.md)).
+  - **`heightAt` still speaks the SCENE's frame**, the place the mesh is put
+    at. If the two disagreed, each surface would stay smooth while they part
+    company by the walked distance.
   - **A failed load moves the plane too, and the earlier reasoning for not doing
     so was wrong.** It said moving a flat plane is invisible — true, and beside
     the point: the plane is FINITE. It reaches `TERRAIN_EXTENT_M` from its centre

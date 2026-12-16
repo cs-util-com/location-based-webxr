@@ -41,8 +41,8 @@
     UNDER the terrain wherever the ground twists. That was the reported bug, and
     no lift constant chosen this way could have fixed it.
   - **Two preconditions, both asserted rather than assumed** in
-    `heightfield.plane.test.ts`: the plane's lattice is the field's lattice (it is,
-    only while `MAX_GROUND_SEGMENTS` does not bind), and the DIAGONAL is three's.
+    `heightfield.plane.test.ts`: the drawn mesh has a vertex on every post of the
+    field and nowhere else, and the DIAGONAL is three's.
     The diagonal is a property of a dependency and this file must stay three-free
     because the worker imports it, so the rule is necessarily restated here — and
     a three upgrade that flipped the winding would otherwise silently restore the

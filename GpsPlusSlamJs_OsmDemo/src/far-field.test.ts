@@ -13,14 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import {
-  FAR_PLANE_M,
-  FOG_NEAR_M,
-  GROUND_SEGMENTS,
-  groundPositionFor,
-  MAX_GROUND_SEGMENTS,
-  TERRAIN_SPACING_M,
-} from "./building-view.js";
+import { FAR_PLANE_M, FOG_NEAR_M, groundPositionFor } from "./building-view.js";
 import { TERRAIN_EXTENT_M } from "osm-h3";
 import { HAZE_START_RATIO } from "./atmosphere-rig.js";
 import {
@@ -161,20 +154,6 @@ describe("the far field", () => {
       expect(reach).toBe(TERRAIN_EXTENT_M);
       expect(reach).toBeGreaterThanOrEqual(FAR_PLANE_M);
     }
-  });
-
-  it("keeps the ground plane at the DEM's own pitch (N5)", () => {
-    // The second half of the same invariant, and the one that makes raising the
-    // extent a real decision rather than a constant edit. `GROUND_SEGMENTS` is
-    // derived from the extent and CAPPED; if the cap binds, the plane is coarser
-    // than the height field and the relief R5-2 complains is invisible gets
-    // quietly worse — by the change that was meant to improve the view.
-    //
-    // STRICTLY less than the cap, not `<=`. A cap equal to the value it bounds is
-    // a ceiling only until someone nudges the extent, and the failure is silent.
-    const derived = Math.round((TERRAIN_EXTENT_M * 2) / TERRAIN_SPACING_M);
-    expect(derived).toBeLessThan(MAX_GROUND_SEGMENTS);
-    expect(GROUND_SEGMENTS).toBe(derived);
   });
 
   it("hazes before the ground can run out", () => {

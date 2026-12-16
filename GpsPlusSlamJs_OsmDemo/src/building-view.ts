@@ -64,6 +64,7 @@ import {
   type ForestCrownSet,
 } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
+import { groundGeometryFor } from "./ground-geometry.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
 import { ViewForests, type ViewForestLayer } from "./view-forests.js";
@@ -280,78 +281,6 @@ const AO_FADE = { fadeStartM: 700, fadeEndM: 1400 } as const;
  * look was chosen for this demo. A fixed choice, not a link knob.
  */
 const AO_DISPLAY_EXPONENT = 1;
-
-/**
- * Upper bound on plane subdivisions per axis.
- *
- * RAISED FROM 128 TO 256 ON 2026-07-30, because the measurement that justified
- * 128 does not reproduce. The old comment here read: "Deriving the segment count
- * purely from extent / spacing gives 234 at the 2.8 km extent - a 55 000-vertex
- * plane that setTerrain walks and then re-normals on every terrain update. That
- * tripled three e2e tests (3.7 s -> 12.6 s each) and made the suite flaky."
- *
- * Re-measured directly, by instrumenting `setTerrain` and counting its calls:
- *
- *   128 segments (16 641 vertices)   1 call per load, 12 ms total
- *   234 segments (55 225 vertices)   1 call per load, 30 ms total
- *   full e2e suite at 234            38 passed in 1.5 min, unchanged
- *
- * **One call per load, not hundreds.** A +9 s per-test cost would need roughly 300
- * calls of that walk, so whatever produced the original numbers, it was not the
- * per-update vertex walk this constant was introduced to bound. The most likely
- * culprit is the era it was measured in: the permanent rAF loop that was removed
- * around the same time, or the shader outage that ran from W20 until 2026-07-30
- * and made every ground-touching test behave oddly.
- *
- * RAISED AGAIN, 256 -> 480, WITH THE RE-MEASUREMENT THAT COMMENT DEMANDED (W5,
- * DEC-R5-3, DEC-R5-12). The extent grew from 1400 to 2400 m so the far plane
- * could double, which takes the derived count from 233 to 400. Measured the way
- * the last entry was — the per-call vertex walk plus `computeVertexNormals`, at
- * the sizes actually in play, median of seven:
- *
- *   233 segments (54 756 vertices, extent 1400)   14.3 ms
- *   400 segments (160 801 vertices, extent 2400)  44.4 ms
- *   480 segments (231 361 vertices, extent 2880)  42.3 ms
- *
- * **~3x, once per terrain load rather than per frame**, which is the number that
- * makes this affordable: 44 ms on a position change is a hitch, not a frame-rate
- * cost. (The 480 row measuring the same as 400 is JIT warmth, not a discovery —
- * it is listed because leaving it out would imply a cleaner curve than there is.)
- *
- * 480 is a CEILING, not a target, and it is deliberately STRICTLY above the
- * derived 400. A cap equal to the value it bounds is a ceiling only until someone
- * nudges the extent, and the failure is silent: the plane quietly becomes coarser
- * than the height field, which is the very relief R5-2 reports as invisible.
- * `far-field.test.ts` asserts the strict inequality so that nudge fails a gate
- * instead of costing detail. **If you raise the extent again, re-measure rather
- * than trusting this number.**
- */
-export const MAX_GROUND_SEGMENTS = 480;
-
-/**
- * Plane subdivisions per axis, DERIVED and then CAPPED.
- *
- * The derivation is the part that matters (finding B2): this was a hard-coded 64
- * with a comment explaining that 64 over 600 m gave a ~9.4 m quad, just finer than
- * the DEM's ~12 m pitch. Prose does not follow a constant — at 2.8 km that same 64
- * is 44 m quads, and the symptom would be "the terrain got blurry" rather than an
- * error. Deriving it enforces the relationship the comment only described.
- *
- * The cap is a ceiling against a much larger extent; see `MAX_GROUND_SEGMENTS`.
- * At the current 4.8 km plane (`TERRAIN_EXTENT_M = 2400`) the derived value is
- * 400 against a cap of 480, so it does not bind: the DEM pitch is matched
- * exactly and every quad of the ground plane carries real data. `far-field.
- * test.ts` asserts the inequality STRICTLY, so the next extent change fails a
- * gate rather than silently coarsening the ground.
- *
- * (This paragraph said "at the current 2.8 km extent" one commit after the
- * extent became 4.8 km — the same trap the first paragraph is about, in the same
- * docstring.)
- */
-export const GROUND_SEGMENTS = Math.min(
-  MAX_GROUND_SEGMENTS,
-  Math.round((TERRAIN_EXTENT_M * 2) / TERRAIN_SPACING_M),
-);
 
 /**
  * The route polyline and the agent share ONE colour, and that is the point.
@@ -609,7 +538,7 @@ export class BuildingView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly onPointerDown: (event: PointerEvent) => void;
   private readonly onPointerStart: (event: PointerEvent) => void;
-  private readonly ground: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
+  private readonly ground: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** The AR shell material while a session runs; see `setArShellMaterial`. */
   private arShellMaterial: THREE.Material | undefined;
   /** The desktop shadow compile check is on; see `enableShadowCheck`. */
@@ -650,8 +579,6 @@ export class BuildingView {
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
   /** The desktop view's distance haze (`scene.fog` outside AR). */
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
-  /** The flat plane's vertex positions, kept so terrain can be re-applied. */
-  private flatGround: Float32Array | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -926,12 +853,7 @@ export class BuildingView {
     // world. `heightfield.ts` owns the constant and `far-field.test.ts` pins the
     // relationship.
     this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(
-        TERRAIN_EXTENT_M * 2,
-        TERRAIN_EXTENT_M * 2,
-        GROUND_SEGMENTS,
-        GROUND_SEGMENTS,
-      ),
+      groundGeometryFor(undefined),
       // REFLECTIVE, and flat-shaded, for the analysis modes: normal-based
       // shading that accepts that genuinely flat ground looks flat, on a
       // reflective surface so the facet edges show up as a highlight slides
@@ -1212,16 +1134,10 @@ export class BuildingView {
   }
 
   /**
-   * Displaces the ground plane by a heightfield, or flattens it again.
+   * Draws the ground of a height field, or flat ground without one.
    *
-   * The plane is built in its own XY space and rotated into place, so the
-   * height goes into the vertex's **z** before the rotation — putting it in `y`
-   * would push the terrain sideways, which looks like a sheared plane rather
-   * than like a mistake.
-   *
-   * The undisplaced positions are kept rather than recomputed: re-applying a
-   * new field to already-displaced vertices would accumulate the relief on
-   * every refresh, and a city would grow into a mountain over a few clicks.
+   * The mesh lies in its own x/y plane with the height in **z** and is rotated
+   * into place (`ground-geometry.ts`).
    */
   setTerrain(
     field: Heightfield | undefined,
@@ -1247,31 +1163,7 @@ export class BuildingView {
     // The shadow fit's city box spans the terrain's relief too (a hill
     // above the tallest building, a valley below its floor).
     this.cityShadows.groundChanged(groundReliefOf(field));
-    const attribute = this.ground.geometry.getAttribute("position");
-    const positions = attribute.array as Float32Array;
-    this.flatGround ??= Float32Array.from(positions);
-    const flat = this.flatGround;
-
-    for (let i = 0; i < positions.length; i += 3) {
-      const x = flat[i] ?? 0;
-      const planeY = flat[i + 1] ?? 0;
-      // The plane's +y becomes the scene's -z under the -90° x rotation, and
-      // `cell-mesh.ts` uses the same north convention.
-      //
-      // PLANE-LOCAL PLUS THE PLANE'S CENTRE, because `heightAt` is in the
-      // scene's frame while these vertices are grid-local. Feeding the local
-      // coordinates straight in silently desynchronises the plane from the
-      // field by exactly the walked distance.
-      positions[i + 2] =
-        field === undefined
-          ? 0
-          : field.heightAt({
-              x: x + field.centreEnu.x,
-              y: planeY + field.centreEnu.y,
-            });
-    }
-    attribute.needsUpdate = true;
-    this.ground.geometry.computeVertexNormals();
+    this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has
@@ -1527,42 +1419,20 @@ export class BuildingView {
   }
 
   /**
-   * Writes a `color` attribute over the ground plane, from the terrain field.
-   *
-   * The mechanics — where the heights come from, and why the attribute is
-   * written into rather than replaced — are in the body, next to the code they
-   * describe. This header said the heights were read back out of the POSITION
-   * buffer until W10 corrected the body three lines below it and left the header
-   * alone; a summary that contradicts its own function is worse than no summary.
+   * Writes a `color` attribute over the ground from its drawn heights, which
+   * are the field's own.
    */
   private applyGroundRamp(): void {
-    // SAMPLED FROM THE FIELD, not read back out of the position buffer.
-    const flat = this.flatGround;
-    const field = this.terrain;
-    const positions = this.ground.geometry.getAttribute("position")
-      .array as Float32Array;
-    const heights = new Float32Array(positions.length / 3);
-    for (let i = 0; i < heights.length; i += 1) {
-      const source = flat ?? positions;
-      // GRID-LOCAL VERTEX PLUS THE PLANE'S CENTRE — the same conversion
-      // `setTerrain` makes, and for the same reason: these coordinates are the
-      // plane's own, and `heightAt` speaks the scene's frame.
-      heights[i] =
-        field === undefined
-          ? 0
-          : field.heightAt({
-              x: (source[i * 3] ?? 0) + field.centreEnu.x,
-              y: (source[i * 3 + 1] ?? 0) + field.centreEnu.y,
-            });
-    }
+    const position = this.ground.geometry.getAttribute("position");
+    const heights = Float32Array.from({ length: position.count }, (_, i) =>
+      position.getZ(i),
+    );
     // WRITTEN INTO THE EXISTING ATTRIBUTE, NOT REPLACED WITH A NEW ONE. three
     // keys its `WebGLBuffer`s off the attribute OBJECT, and only deletes the
     // buffers of the attributes a geometry still holds when it is disposed — so
     // every replaced attribute leaks its buffer until the context goes away.
-    // This runs on every terrain load, and since W6 the ramp is the DEFAULT, so
-    // that would be ~1.9 MB of VRAM abandoned per position change (160 801
-    // vertices x 3 floats) for every user rather than only for someone who had
-    // opted into a diagnostic.
+    // This runs on every terrain load while the ramp shows, so that would be
+    // about 2 MB of VRAM abandoned per position change.
     const colours = heightRampColours(heights);
     const existing = this.ground.geometry.getAttribute("color");
     if (

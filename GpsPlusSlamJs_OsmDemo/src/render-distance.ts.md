@@ -57,10 +57,8 @@ this section exists to prevent.
   negatives, and anything below 1. This number reaches the camera's `far`, where
   a `NaN` renders nothing and raises no error; the field report would read "the
   3D view is empty", which is indistinguishable from several unrelated causes.
-- **The ceiling is about draw cost and legibility, NOT memory** — the original
-  wording claimed an unbounded multiplier would OOM because `GROUND_SEGMENTS`
-  grows with the extent. It does not: the derivation is capped at
-  `MAX_GROUND_SEGMENTS` (480).
+- **The ceiling is about draw cost and legibility, NOT memory**: the ground's
+  mesh follows the height grid and does not grow with the view distance.
 - **10× survived a measurement that looked fatal.** A spike found the
   **cold-start** loaded radius is 1048–2346 m with a best case of ~5 km, which
   says a 24 km far plane can only draw empty space. True of a fresh session and
