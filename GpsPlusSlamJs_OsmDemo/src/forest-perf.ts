@@ -38,12 +38,13 @@ export interface ForestsPerfInput {
   /** Undefined before the layer exists. */
   readonly layer: ForestLayerStats | undefined;
   /**
-   * The boot knobs in force: trees a hectare, the near ring, the crown set
-   * and its detail radius.
+   * The boot knobs in force: trees a hectare, the near ring, the far trees'
+   * edge from the eye, the crown set and its detail radius.
    */
   readonly knobs: {
     readonly densityPerHa: number;
     readonly nearM: number;
+    readonly farM: number;
     readonly crowns: ForestCrownSet;
     readonly detailM: number;
   };
@@ -103,7 +104,7 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
       ? `crowns detail ${detailInForceM} m`
       : `crowns ${input.knobs.crowns}`;
   const lines = [
-    `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m · ${crowns}`,
+    `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m · far ${input.knobs.farM} m · ${crowns}`,
     renderer === undefined
       ? "tiles - · trees -"
       : `tiles ${renderer.nearTiles} near, ${farTiles} far · trees ${count(renderer.nearTreesDrawn)} near, ${count(renderer.standInsDrawn)} stand-ins · near vertices ${count(renderer.nearVertices)}, ${count(renderer.nearCloseTrees)} in close crowns · ${renderer.draws} draws · GPU ${mb(renderer.gpuBytes)} MB`,
@@ -121,6 +122,7 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
       setting: input.setting,
       densityPerHa: input.knobs.densityPerHa,
       nearM: input.knobs.nearM,
+      farM: input.knobs.farM,
       crowns: input.knobs.crowns,
       detailM: input.knobs.detailM,
       detailInForceM,

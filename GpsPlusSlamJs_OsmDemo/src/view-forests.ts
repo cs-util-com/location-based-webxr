@@ -79,12 +79,14 @@ export class ViewForests {
   private count = 0;
   private readonly eye = new THREE.Vector3();
   private readonly nearM: number;
+  private readonly farM: number;
   private readonly densityPerHa: number;
   private readonly crowns: ForestCrownSet;
   private readonly detailM: number;
 
   constructor(options: ViewForestsOptions) {
     this.nearM = options.nearM;
+    this.farM = options.farM;
     this.densityPerHa = options.densityPerHa;
     this.crowns = options.crowns;
     this.detailM = options.detailM;
@@ -182,6 +184,7 @@ export class ViewForests {
       knobs: {
         densityPerHa: this.densityPerHa,
         nearM: this.nearM,
+        farM: this.farM,
         crowns: this.crowns,
         detailM: this.detailM,
       },

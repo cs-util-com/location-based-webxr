@@ -36,7 +36,13 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[1]!,
       renderer: RENDERER,
       layer: LAYER,
-      knobs: { densityPerHa: 60, nearM: 400, crowns: "plain", detailM: 120 },
+      knobs: {
+        densityPerHa: 60,
+        nearM: 400,
+        farM: 4800,
+        crowns: "plain",
+        detailM: 120,
+      },
       memory: {
         usedBytes: 50_000_000,
         totalBytes: 80_000_000,
@@ -50,6 +56,7 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[1],
       densityPerHa: 60,
       nearM: 400,
+      farM: 4800,
       crowns: "plain",
       detailM: 120,
       detailInForceM: 120,
@@ -73,7 +80,7 @@ describe("forestsPerfSection", () => {
       },
     });
     expect(section.lines).toEqual([
-      "switch on · ready · rung 1 · density 60 /ha · near 400 m · crowns plain",
+      "switch on · ready · rung 1 · density 60 /ha · near 400 m · far 4800 m · crowns plain",
       "tiles 6 near, 24 far · trees 4,200 near, 18,000 stand-ins · near vertices 806,400, 0 in close crowns · 19 draws · GPU 0.4 MB",
       "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near tiles at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
       "JS heap 47.7 MB used of 76.3 MB",
@@ -91,7 +98,13 @@ describe("forestsPerfSection", () => {
       setting: FOREST_RUNGS[0]!,
       renderer: undefined,
       layer: undefined,
-      knobs: { densityPerHa: 60, nearM: 400, crowns: "plain", detailM: 120 },
+      knobs: {
+        densityPerHa: 60,
+        nearM: 400,
+        farM: 4800,
+        crowns: "plain",
+        detailM: 120,
+      },
       memory: undefined,
     });
     expect(section.json).toMatchObject({
@@ -103,7 +116,7 @@ describe("forestsPerfSection", () => {
       memory: null,
     });
     expect(section.lines[0]).toBe(
-      "switch off · off · rung 0 · density 60 /ha · near 400 m · crowns plain",
+      "switch off · off · rung 0 · density 60 /ha · near 400 m · far 4800 m · crowns plain",
     );
     expect(section.lines.at(-1)).toBe("JS heap -");
   });
@@ -125,7 +138,13 @@ describe("forestsPerfSection crown set", () => {
       setting: FOREST_RUNGS[0]!,
       renderer: { ...RENDERER, nearVertices: 900_000, nearCloseTrees: 5_000 },
       layer: LAYER,
-      knobs: { densityPerHa: 60, nearM: 400, crowns: "detail", detailM: 60 },
+      knobs: {
+        densityPerHa: 60,
+        nearM: 400,
+        farM: 4800,
+        crowns: "detail",
+        detailM: 60,
+      },
       memory: undefined,
     });
     expect(section.json).toMatchObject({
@@ -135,7 +154,7 @@ describe("forestsPerfSection crown set", () => {
       nearCloseTrees: 5_000,
     });
     expect(section.lines[0]).toBe(
-      "switch on · ready · rung 0 · density 60 /ha · near 400 m · crowns detail 60 m",
+      "switch on · ready · rung 0 · density 60 /ha · near 400 m · far 4800 m · crowns detail 60 m",
     );
     expect(section.lines[1]).toContain(
       "trees 4,200 near, 18,000 stand-ins · near vertices 900,000, 5,000 in close crowns",
@@ -157,7 +176,13 @@ describe("forestsPerfSection capped close ring", () => {
         setting: FOREST_RUNGS[rung]!,
         renderer: RENDERER,
         layer: LAYER,
-        knobs: { densityPerHa: 60, nearM: 400, crowns: "detail", detailM: 300 },
+        knobs: {
+          densityPerHa: 60,
+          nearM: 400,
+          farM: 4800,
+          crowns: "detail",
+          detailM: 300,
+        },
         memory: undefined,
       });
     const low = at(1);
