@@ -54,7 +54,8 @@
  *   was too slow `tries` times it is not returned to at all: a device whose
  *   load does not change would pop every `restS` for as long as it runs.
  *   Thinning that proved worthless `tries` times likewise rests until the
- *   full woods are clearly slower than they were then.
+ *   full woods are clearly slower than they were then; it does not count
+ *   against the rungs it passed.
  *
  * A LOAD IS NOT THE DEVICE. While a page loads, its frames are slow for
  * reasons that end with the load. The governor may thin then, which helps,
@@ -210,11 +211,14 @@ export function createWoodsGovernor({
   let gapBefore = false;
   /** No step-down before this time (the worthwhile test's rest). */
   let restUntil = Number.NEGATIVE_INFINITY;
-  /** How often thinning bought nothing. */
+  /** How often thinning bought nothing, and the average it last began at. */
   let worthless = 0;
+  let worthlessAt = 0;
   /** When each rung was left for being too slow, and how often. */
   const leftAt: number[] = [];
-  const leftTimes: number[] = [];
+  let leftTimes: number[] = [];
+  /** `leftTimes` when the thinning began. */
+  let leftBefore: number[] = [];
   /** `startOver()` was called and no frame has come since. */
   let startingOver = false;
 
@@ -243,13 +247,14 @@ export function createWoodsGovernor({
    */
   const rests = (at: number, now: number): boolean =>
     at < restUntil ||
-    (worthless >= G.tries && now * (1 - G.worthwhile) <= slowAt);
+    (worthless >= G.tries && now * (1 - G.worthwhile) <= worthlessAt);
 
   const stepDown = (at: number, now: number): void => {
     if (steps === 0) {
       if (rests(at, now)) return;
       slowAt = now;
       againAt = undefined;
+      leftBefore = [...leftTimes];
     } else if ((bought || steps < judgeRung) && steps < lowest) {
       againAt = now;
     } else if (bought) {
@@ -261,6 +266,9 @@ export function createWoodsGovernor({
       enter(0);
       restUntil = at + restMs;
       worthless += 1;
+      worthlessAt = slowAt;
+      // It was not the woods, so no rung it passed proved too slow for them.
+      leftTimes = leftBefore;
       return;
     }
     if (steps < lowest) {
@@ -292,7 +300,7 @@ export function createWoodsGovernor({
     restUntil = Number.NEGATIVE_INFINITY;
     worthless = 0;
     leftAt.length = 0;
-    leftTimes.length = 0;
+    leftTimes = [];
   };
 
   /** The interval this frame measures, or undefined when it measures none. */

@@ -347,6 +347,29 @@ describe("createWoodsGovernor", () => {
     expect(governor.state()).toMatchObject({ share: 0.25, mode: "thinned" });
   });
 
+  // WHY: a thinning that bought nothing says the woods were not the cost, not
+  // that the full woods are too slow for the phone. Held against them it
+  // would use up their one retry, and a phone that then thins once for a
+  // dense wood would never get its trees back, however fast it runs.
+  it("does not hold a worthless thinning against the rungs it passed", () => {
+    for (const trials of [1, 2]) {
+      const governor = createWoodsGovernor();
+      let at = 0;
+      for (let trial = 0; trial < trials; trial++) {
+        at = burst(governor, trial * 310_000, 8_000, 60);
+        expect(governor.state().mode).toBe("resting");
+      }
+      // The dense wood is in view before the rest ends.
+      at = burst(governor, at, 320_000, (share) => 30 + 90 * share);
+      expect(governor.state().share).toBe(0.25);
+      at = burst(governor, at + 310_000, 60_000, 20);
+      expect(governor.state().share, `${trials} trials`).toBe(1);
+      // Nor does the thinning that paid raise the line for the next one.
+      burst(governor, at, 20_000, (share) => 30 + 90 * share);
+      expect(governor.state().share, `${trials} trials, again`).toBe(0.25);
+    }
+  });
+
   // WHY: while a page loads, its frames are slow for reasons that end with
   // the load. A phone judged by them would keep thinned woods for minutes,
   // and one between the two lines (36 to 50 ms) for good.
