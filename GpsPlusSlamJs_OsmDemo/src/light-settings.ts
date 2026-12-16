@@ -391,7 +391,21 @@ export function rebaseLightSettings(
   return out;
 }
 
-/** The one-line summary the Copy button puts on the clipboard. */
+/**
+ * The light as the Copy button names it: the held settings, which can be
+ * pasted back, then what the view draws of them where that is another light
+ * (a low sun). Pasting the drawn one back would apply the evening twice.
+ */
+export function describeLightCopy(
+  held: LightSettings,
+  drawn: LightSettings,
+): string {
+  const line = describeLightSettings(held);
+  const shown = describeLightSettings(drawn);
+  return shown === line ? line : `${line} | drawn at this sun: ${shown}`;
+}
+
+/** One light in one line, every value named. */
 export function describeLightSettings(s: LightSettings): string {
   return (
     `light: gain ${round(s.gainMax)} (${round(s.gainFromDeg)}° to ${round(s.gainFullDeg)}°), ` +

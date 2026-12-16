@@ -122,9 +122,11 @@ WebGL.
   - One jump is left: the veil's strength has no slider. While the painted
     veil fades out, its lightness slider shows the full veil's value, and
     touching it draws the veil at full strength, as set.
-- **A thumb being dragged is the hand's.** `showDrawn()` leaves a slider whose
-  position is not the one last painted, so a running clock cannot pull it
-  back before the release commits it.
+- **A thumb being dragged is the hand's.** `showDrawn()` leaves the slider a
+  pointer holds down, and one whose position is not the one last painted, so
+  a running clock cannot pull it back before the release commits it. The
+  position alone would miss a thumb dragged out and back. The end of the
+  press repaints a slider that was left where it was.
 - **The gain ramp always rises.** A start dragged past the end moves the
   end, and the other way round, so the view never receives a ramp that
   `surfaceGainAt` refuses.
@@ -182,7 +184,7 @@ const dialog = createLightDialog({
     ...view.measureLight({ withMargin }),
     view: "height analysis (slope)", // groundModeLabel of the store's mode
   }),
-  copyText: (s) => describeLightSettings(s),
+  copyText: (s) => describeLightCopy(s, drawnLight(s)),
   writeClipboard: (t) => navigator.clipboard.writeText(t),
   showError: (m) => toast.show(m),
 });
@@ -208,7 +210,8 @@ dialog.toggle();
   - opening on the committed settings after a thumb was left uncommitted;
   - with a view that draws another light: the drawn values shown and
     followed, only the moved field held, a set value shown as set until
-    Reset, a dragged thumb left alone, no call during the creation;
+    Reset, a dragged thumb left alone, a pressed one too until the press ends,
+    no call during the creation;
   - the brightness alone on release, the margin only on the check;
   - `refresh()` while open and while closed;
   - Reset, to the shipped look and to a scheme's own defaults, and

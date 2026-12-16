@@ -358,8 +358,10 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   panel.append(readout, buttons);
   deps.parent.append(panel);
 
-  /** The thumbs as last painted: one that differs is being dragged. */
+  /** The thumbs as last painted: one that differs holds a drag's value. */
   const painted = new Map<keyof LightSettings, string>();
+  /** The slider a pointer holds down, wherever its thumb stands. */
+  let pressed: keyof LightSettings | undefined;
   const paint = (field: keyof LightSettings, text: string) => {
     const input = inputs.get(field)!;
     input.value = text;
@@ -373,7 +375,8 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     const s = { ...drawn };
     for (const [field, input] of inputs) {
       if (touched.has(field)) s[field] = settings[field];
-      if (keepDragged && input.value !== painted.get(field)) continue;
+      const dragged = field === pressed || input.value !== painted.get(field);
+      if (keepDragged && dragged) continue;
       // A drawn value can lie anywhere between two steps.
       const value = touched.has(field) ? s[field] : Number(s[field].toFixed(2));
       paint(field, String(value));
@@ -386,6 +389,15 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     skyNote.hidden = !(skyBalanceOf(s)?.some((c) => c === 0) ?? false);
   };
   const drawnNow = () => deps.drawn?.(settings) ?? settings;
+  const showDrawn = () => show(drawnNow(), { keepDragged: true });
+  // On the window: a drag may end outside the slider. A moved thumb still
+  // differs from its painted place here, so it waits for its `change`.
+  const release = () => {
+    window.removeEventListener("pointerup", release);
+    window.removeEventListener("pointercancel", release);
+    pressed = undefined;
+    showDrawn();
+  };
   const failed = (error: unknown) => `Could not measure: ${messageOf(error)}`;
   const brightness = () => {
     try {
@@ -419,6 +431,11 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   };
   for (const [field, input] of inputs) {
     const onRelease = APPLIED_ON_RELEASE.has(field);
+    input.addEventListener("pointerdown", () => {
+      pressed = field;
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", release);
+    });
     input.addEventListener("input", () => {
       if (onRelease) values.get(field)!.value = input.value;
       else applyField(field, input);
@@ -543,9 +560,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     refresh() {
       if (!panel.hidden) brightness();
     },
-    showDrawn() {
-      show(drawnNow(), { keepDragged: true });
-    },
+    showDrawn,
     get settings() {
       return settings;
     },
@@ -562,6 +577,8 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     },
     dispose() {
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
       panel.remove();
     },
   };

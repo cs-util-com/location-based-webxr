@@ -340,6 +340,25 @@ describe("createLightDialog", () => {
       });
     });
 
+    // WHY: a thumb dragged out and back stands where it was last painted, so
+    // its position alone does not show that a hand still holds it. An idle
+    // slider keeps following, and a press that ends without a change lets go.
+    it.each(["pointerup", "pointercancel"])(
+      "leaves a pressed thumb alone at its old position until %s",
+      (release) => {
+        const { dialog, field, sinkTo } = evening();
+        dialog.toggle();
+        const { input, out } = field("exposureEv");
+        const held = [input.value, out.value];
+        input.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        sinkTo(-3.15);
+        dialog.showDrawn();
+        expect([input.value, out.value]).toEqual(held);
+        window.dispatchEvent(new Event(release));
+        expect(out.value).toBe("-3.15");
+      },
+    );
+
     // WHY: the page creates the dialog before what computes the drawn light,
     // so asking during the creation would stop the boot.
     it("does not ask for the drawn light while it is created", () => {

@@ -100,9 +100,11 @@ None. Entry point only, loaded by `index.html`.
   change goes to
   `buildingView.setLightSettings` and, sampled at 400 ms like the camera,
   to `writeLight` (browsers refuse `replaceState` past a rate a drag
-  reaches). The sliders and Copy name the light the view draws
+  reaches). The sliders name the light the view draws
   (`sunFollow.viewLight`), which at a low sun is not the one held for the
-  link: a sun move repaints them and refreshes the brightness. Its margin check
+  link: a sun move repaints them and refreshes the brightness. Copy leads
+  with the held light, the one the link states, and names the drawn one after
+  it where they differ (`describeLightCopy`). Its margin check
   refuses while the heat grid is still building (`buildGrid.busy`) and
   names the ground mode. Copy carries the settings, the sun's date and
   solar clock, and the page URL with the sun pinned in
