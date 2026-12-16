@@ -236,9 +236,11 @@ describe('perf-recorder', () => {
     expect(timeline.startOvers).toEqual([null, 116]);
     expect(timeline.droppedStartOvers).toBe(0);
     expect(summarizeFrames(timeline).replayable).toBe(true);
-    expect(reportJson(buildPerfReport(sampleInput({ timeline })))).toMatchObject(
-      { timeline: { startOvers: [null, 116], droppedStartOvers: 0 } }
-    );
+    expect(
+      reportJson(buildPerfReport(sampleInput({ timeline })))
+    ).toMatchObject({
+      timeline: { startOvers: [null, 116], droppedStartOvers: 0 },
+    });
 
     recorder.startOver();
     const cut = recorder.snapshot();
