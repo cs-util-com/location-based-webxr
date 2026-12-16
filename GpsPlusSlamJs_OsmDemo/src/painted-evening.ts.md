@@ -60,5 +60,7 @@ parsePaintedEvening("10,2"); // { highDeg: 10, lowDeg: 2 }
 ## Tests
 
 `painted-evening.test.ts`: both ends exact, the default's width and its share
-at 9 degrees, the weight in [0, 1] and never rising for any range, the link's
-two numbers and its refusals.
+at 9 degrees, the link's two numbers and its refusals.
+
+`painted-evening.property.test.ts` (fixed seed): the weight in [0, 1] and
+never rising for any range, and any range read from a link passing the check.
