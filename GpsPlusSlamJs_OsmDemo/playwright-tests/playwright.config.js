@@ -57,7 +57,7 @@ export default defineConfig({
   // RAISED 90 s -> 120 s when the slope shader landed, and the reason is
   // worth recording because it reads like slack for slow code and is not. The
   // slope treatment adds per-fragment work — `fwidth`, an aspect tint and a
-  // rim term — to the DEFAULT ground, which is a 4.8 km plane with heavy
+  // rim term, to the ground the suite draws, which is a 4.8 km plane with heavy
   // overdraw at grazing angles. Measured effect on this suite: **5.5 min ->
   // 8.3 min**, and two tests that pass standalone in ~50-60 s began timing
   // out under contention.

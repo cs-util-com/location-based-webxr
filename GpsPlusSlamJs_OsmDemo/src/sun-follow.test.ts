@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position";
 
-import { DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
+import { AR_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
   lightDefaultsFor,
@@ -28,10 +28,12 @@ import { blendLookLight, lookLightSettings, rigLightOf } from "./look-light.js";
 import {
   createDemoStore,
   selectLookWeights,
+  selectPaintedWeight,
   selectSun,
   selectSunDriver,
   sunMoved,
 } from "./osm-store.js";
+import { paintedWeightAt } from "./painted-evening.js";
 import { paintedLight } from "./painted-light.js";
 import { relocate } from "./sun-clock.js";
 import { clockInstant, type SunDriver } from "./sun-driver.js";
@@ -59,7 +61,7 @@ function fakeView() {
     },
     setLookWeights: vi.fn<SunFollowView["setLookWeights"]>(),
     followMeshScheme: vi.fn<SunFollowView["followMeshScheme"]>((scheme) => {
-      drawn = scheme ?? DEFAULT_COLOUR_SCHEME;
+      drawn = scheme ?? AR_COLOUR_SCHEME;
     }),
     setSunAndLight: vi.fn<SunFollowView["setSunAndLight"]>(),
     atNextFrame: vi.fn<SunFollowView["atNextFrame"]>((task) => {
@@ -89,13 +91,18 @@ function fakeDriver() {
 }
 
 function setup(
-  options: { readonly nowMs?: number; readonly scheme?: LookChoice } = {},
+  options: {
+    readonly nowMs?: number;
+    readonly scheme?: LookChoice;
+    readonly lookWeights?: readonly number[];
+  } = {},
 ) {
   const { store } = createDemoStore({
     start: COLOGNE,
     category: "x",
     sun: { instantMs: at(20), place: COLOGNE },
-    ...(options.scheme === undefined ? {} : { colourScheme: options.scheme }),
+    colourScheme: options.scheme ?? "today",
+    lookWeightsOverride: options.lookWeights ?? null,
   });
   const { view, tasks, frame } = fakeView();
   const dialog = {
@@ -103,8 +110,10 @@ function setup(
     defaults: DEFAULT_LIGHT_SETTINGS,
     touched: new Set<keyof LightSettings>(),
     refresh: vi.fn(),
+    showDrawn: vi.fn(),
   };
   const showSun = vi.fn();
+  const showLight = vi.fn();
   const clock = fakeDriver();
   const timelapse = fakeDriver();
   const follow = createSunFollow({
@@ -113,6 +122,7 @@ function setup(
     dialog: () => dialog,
     sunAngles: () => ({ elevationRad: 0.1, azimuthRad: 4 }),
     showSun,
+    showLight,
     drivers: { clock: () => clock.driver, timelapse: () => timelapse.driver },
     now: () => options.nowMs ?? at(3),
   });
@@ -123,6 +133,7 @@ function setup(
     frame,
     dialog,
     showSun,
+    showLight,
     clock,
     timelapse,
     follow,
@@ -138,7 +149,7 @@ afterEach(() => {
 
 describe("the sun follower's light", () => {
   // WHY: the blend's light belongs to a blend build only; a fixed scheme
-  // (or AR's default build) lit as a mix of looks is wrong at every sun.
+  // (or AR's, always `today`) lit as a mix of looks is wrong at every sun.
   it("is the dialog's light for a fixed build and the looks' mix for the blend", () => {
     const { store, view, follow } = setup();
     store.dispatch(sunMoved(at(1)));
@@ -162,29 +173,42 @@ describe("the sun follower's painted light", () => {
   const NONE = new Set<keyof LightSettings>();
 
   // WHY: painted under today's light is nearly black by day, and under its
-  // own light glaring at night; the weight is the day look's.
-  it("lights the painted city by the day look's weight", () => {
+  // own light glaring at night; the weight is painted's own range of sun
+  // heights, which is wider than the day look's.
+  it("lights the painted city by its own weight over the sun's height", () => {
     const { store, dialog, follow } = setup({ scheme: "painted" });
     dialog.settings = dialog.defaults = PAINTED;
     follow.followMeshScheme("painted");
-    for (const [deg, weight] of [
-      [20, 1],
-      [7.5, 0.5],
-      [5, 0],
-      [-9, 0],
-    ] as const) {
+    for (const deg of [20, 7.5, 5, -9]) {
       store.dispatch(sunMoved(at(deg)));
       const got = follow.viewLight(PAINTED);
-      expect(got.light.mapLook?.weight ?? 0).toBeCloseTo(weight, 2);
+      expect(got.light.mapLook?.weight ?? 0).toBeCloseTo(
+        paintedWeightAt(deg),
+        2,
+      );
       expect(got).toEqual(
         paintedLight(
           PAINTED,
           PAINTED,
           NONE,
-          selectLookWeights(store.getState())[0]!,
+          selectPaintedWeight(store.getState()),
         ),
       );
     }
+  });
+
+  // WHY: pinned links and the screenshots taken with them were made with
+  // the day look's weight as the painted one, whatever the sun.
+  it("takes the day look's weight where the link pins the look weights", () => {
+    const { dialog, follow } = setup({
+      scheme: "painted",
+      lookWeights: [0.25, 0.75, 0, 0],
+    });
+    dialog.settings = dialog.defaults = PAINTED;
+    follow.followMeshScheme("painted");
+    expect(follow.viewLight(PAINTED)).toEqual(
+      paintedLight(PAINTED, PAINTED, NONE, 0.25),
+    );
   });
 
   // WHY: the light belongs to the drawn city. AR's session and a switch
@@ -256,6 +280,32 @@ describe("the sun follower's step", () => {
     expect(view.setSunAndLight).toHaveBeenCalledTimes(1);
     expect(showSun).toHaveBeenCalledTimes(1);
     expect(dialog.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: the drawer names the distance where the haze starts, and the
+  // painted light moves it with the sun and arrives with its mesh. A readout
+  // told before the view has the light would repaint the old distance.
+  // The dialog shows the drawn values, so it is told at the same steps; that
+  // is a few DOM writes, unlike its brightness readback.
+  it("says the view has a new light after every step, the timelapse's too", () => {
+    const { store, view, frame, dialog, timelapse, follow, showLight } =
+      setup();
+    showLight.mockImplementation(() => {
+      expect(view.setSunAndLight).toHaveBeenCalledTimes(
+        showLight.mock.calls.length,
+      );
+    });
+    store.dispatch(sunMoved(at(5)));
+    expect(showLight).toHaveBeenCalledTimes(1);
+    follow.followMeshScheme("painted");
+    expect(showLight).toHaveBeenCalledTimes(2);
+    follow.start({ kind: "timelapse", seconds: 10 });
+    const before = showLight.mock.calls.length;
+    timelapse.move(at(4));
+    vi.advanceTimersByTime(SUN_STEP_TIMELAPSE_MS);
+    frame();
+    expect(showLight).toHaveBeenCalledTimes(before + 1);
+    expect(dialog.showDrawn).toHaveBeenCalledTimes(before + 1);
   });
 
   // WHY: the timelapse moves the sun every frame; a sky rebuild per frame

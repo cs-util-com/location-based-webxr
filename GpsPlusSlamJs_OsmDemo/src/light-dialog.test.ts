@@ -2,13 +2,14 @@
 /**
  * Tests for the light dialog.
  *
- * Why this file matters: the owner tunes the noon by it. A slider that did
- * not reach the view, a Reset that left a value behind, a check that never
- * left "Measuring…", or a Copy that claimed success on a failure would each
- * mislead him while the page looked fine. The UI rule (async actions show an
+ * Why this file matters: the light is tuned by it. A slider that did not
+ * reach the view, a Reset that left a value behind, a check that never left
+ * "Measuring…", or a Copy that claimed success on a failure would each
+ * mislead while the page looked fine. The UI rule (async actions show an
  * in-progress state and end in the durable result) is asserted for both the
  * check and the copy, on success and on failure.
  */
+import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -242,6 +243,177 @@ describe("createLightDialog", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(slider.value).toBe("0");
     expect(out.value).toBe("0");
+  });
+
+  describe("with a view that draws another light than the one held", () => {
+    // The drawn light of a low sun: the evening's exposure and haze start
+    // under a scheme whose own light is the bright day's, with what the
+    // viewer stated kept, as the sun follower gives it.
+    const DAY = lightDefaultsFor("painted");
+    function evening(overrides: Partial<LightDialogDeps> = {}) {
+      let drawnEv = -2.071875;
+      const kit = setup({
+        initial: DAY,
+        defaults: DAY,
+        drawn: (s) => ({
+          ...s,
+          exposureEv: kit.dialog.touched.has("exposureEv")
+            ? s.exposureEv
+            : drawnEv,
+          hazeStartRatio: kit.dialog.touched.has("hazeStartRatio")
+            ? s.hazeStartRatio
+            : 0.62,
+        }),
+        ...overrides,
+      });
+      const field = (name: keyof LightSettings) => {
+        const input = kit.$<HTMLInputElement>(`light-${name}`);
+        return {
+          input,
+          out: input.parentElement!.querySelector("output")!,
+        };
+      };
+      return { ...kit, field, sinkTo: (ev: number) => (drawnEv = ev) };
+    }
+
+    // WHY: at a low sun the dialog named the day's exposure while the
+    // evening's was drawn, so the first touch of the slider jumped the
+    // picture by two stops. A drawn value between two steps is shown at two
+    // decimals, not at a float's fifteen.
+    it("shows the drawn values of the fields nobody set, and follows the sun", () => {
+      const { dialog, field, sinkTo, onChange } = evening();
+      dialog.toggle();
+      const ev = field("exposureEv");
+      expect(ev.out.value).toBe("-2.07");
+      expect(Number(ev.input.value)).toBeCloseTo(-2.05, 1);
+      expect(field("hazeStartRatio").out.value).toBe("0.62");
+      sinkTo(-3.15);
+      dialog.showDrawn();
+      expect(ev.out.value).toBe("-3.15");
+      expect(ev.input.value).toBe("-3.15");
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    // WHY: what is held, linked and reset must stay the scheme's light plus
+    // the viewer's values. Holding a shown evening value would write it into
+    // the link and keep it at noon.
+    it("takes only the moved field from the sliders", () => {
+      const { dialog, slide, onChange } = evening();
+      dialog.toggle();
+      slide("hazeStartRatio", 0.4);
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...DAY,
+        hazeStartRatio: 0.4,
+      });
+      expect(dialog.settings.exposureEv).toBe(DAY.exposureEv);
+      expect([...dialog.touched]).toEqual(["hazeStartRatio"]);
+    });
+
+    // WHY: a value the viewer states is theirs at every sun height, shown as
+    // stated; Reset gives the field back to the sun.
+    it("shows a stated value as stated whatever is drawn, until Reset", () => {
+      const { dialog, $, slide, field, sinkTo } = evening();
+      dialog.toggle();
+      slide("exposureEv", -2);
+      sinkTo(-3.15);
+      dialog.showDrawn();
+      expect(field("exposureEv").out.value).toBe("-2");
+      $("light-reset").click();
+      expect(field("exposureEv").out.value).toBe("-3.15");
+      expect(dialog.settings).toEqual(DAY);
+    });
+
+    // WHY: the sun moves while a hand holds a thumb that applies on release
+    // (the clock, a timelapse). Repainting it would pull it back and the
+    // release would commit a value nobody chose.
+    it("leaves a thumb being dragged alone while the sun moves", () => {
+      const { dialog, field, onChange } = evening();
+      dialog.toggle();
+      const { input, out } = field("hazeVisibilityKm");
+      input.value = "20";
+      input.dispatchEvent(new Event("input"));
+      dialog.showDrawn();
+      expect([input.value, out.value]).toEqual(["20", "20"]);
+      input.dispatchEvent(new Event("change"));
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...DAY,
+        hazeVisibilityKm: 20,
+      });
+    });
+
+    // WHY: a thumb dragged out and back stands where it was last painted, so
+    // its position alone does not show that a hand still holds it. An idle
+    // slider keeps following, and a press that ends without a change lets go.
+    it.each(["pointerup", "pointercancel"])(
+      "leaves a pressed thumb alone at its old position until %s",
+      (release) => {
+        const { dialog, field, sinkTo } = evening();
+        dialog.toggle();
+        const { input, out } = field("exposureEv");
+        const held = [input.value, out.value];
+        input.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        sinkTo(-3.15);
+        dialog.showDrawn();
+        expect([input.value, out.value]).toEqual(held);
+        window.dispatchEvent(new Event(release));
+        expect(out.value).toBe("-3.15");
+      },
+    );
+
+    // WHY: a swipe over a slider that scrolls the page ends in a cancelled
+    // pointer, and the page's scroll guard puts the old value back once more
+    // when the touch itself ends. A repaint between the two left the thumb at
+    // the old value and its number at the new one, and every later sun step
+    // then took the thumb for one still dragged.
+    it.each(["touchend", "touchcancel"])(
+      "follows the sun again after a scroll over a slider, from %s on",
+      (end) => {
+        const unguard = guardSlidersIn(document);
+        try {
+          const { dialog, field, sinkTo } = evening();
+          dialog.toggle();
+          const { input, out } = field("exposureEv");
+          const send = (type: string) =>
+            input.dispatchEvent(new Event(type, { bubbles: true }));
+          send("pointerdown");
+          send("touchstart");
+          sinkTo(-3.15);
+          dialog.showDrawn();
+          send("pointercancel");
+          send(end);
+          expect([input.value, out.value]).toEqual(["-3.15", "-3.15"]);
+          sinkTo(-3.4);
+          dialog.showDrawn();
+          expect([input.value, out.value]).toEqual(["-3.4", "-3.4"]);
+        } finally {
+          unguard();
+        }
+      },
+    );
+
+    // WHY: the page creates the dialog before what computes the drawn light,
+    // so asking during the creation would stop the boot.
+    it("does not ask for the drawn light while it is created", () => {
+      const drawn = vi.fn((s: LightSettings) => s);
+      const { dialog } = setup({ drawn });
+      expect(drawn).not.toHaveBeenCalled();
+      dialog.toggle();
+      expect(drawn).toHaveBeenCalledTimes(1);
+    });
+
+    // WHY: the sun's every step calls this, under a timelapse many times a
+    // second. Nobody sees a closed dialog, and opening it paints the light
+    // drawn then, so a closed one must do no work and still open right.
+    it("repaints nothing while closed, and opens on the light drawn then", () => {
+      const { dialog, field, sinkTo } = evening();
+      const ev = field("exposureEv");
+      const before = ev.out.value;
+      sinkTo(-3.15);
+      dialog.showDrawn();
+      expect(ev.out.value).toBe(before);
+      dialog.toggle();
+      expect(ev.out.value).toBe("-3.15");
+    });
   });
 
   // WHY: in the sliders' cool corner the cast leaves the screen's colours

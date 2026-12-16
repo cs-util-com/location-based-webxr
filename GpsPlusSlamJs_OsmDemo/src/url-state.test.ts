@@ -512,7 +512,7 @@ describe("the colour scheme in the link", () => {
   it("writes only its own key, and removes it for the default", () => {
     // Why this test matters: four writers share one query through
     // replaceState, so each must preserve the others' keys; and the default
-    // is the absence, so a link never pins "today".
+    // is the absence (which scheme that is, `look-choice.ts` decides).
     expect(schemeQuery("?lat=1&lng=2&light=v1", "night")).toBe(
       "?lat=1&lng=2&light=v1&scheme=night",
     );
@@ -717,11 +717,11 @@ describe("the camera damping knob (read-only, damping=off)", () => {
   });
 });
 
-// A preview link names a ground mode, hidden ones included, so a look can be
-// shown before it is offered. An unknown name must not blank the ground or
-// stop the page: it boots the default and says so once.
+// A link names a ground mode, so a look can be shown to someone. An unknown
+// name must not blank the ground or stop the page: it boots the default and
+// says so once.
 describe("the ground mode boot override (read-only, ground=<mode>)", () => {
-  it("boots the named mode, hidden modes included", () => {
+  it("boots the named mode", () => {
     const warn = vi.fn();
     expect(groundModeAtBoot("?ground=cpu-painted", warn)).toBe("cpu-painted");
     expect(groundModeAtBoot("?lat=1&ground=gpu-ramp", warn)).toBe("gpu-ramp");
@@ -930,7 +930,7 @@ describe("the ground switch boot key (read-only, groundswitch=<seconds>)", () =>
 
 // The view keys are never written: a link that pins them keeps them through
 // any walk, drag, light or scheme change, so a reload measures the same view.
-describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
+describe("every writer keeps the read-only view and look keys", () => {
   it("over arbitrary queries and values, in any order of writes", () => {
     const owned = new Set([
       "lat",
@@ -942,7 +942,13 @@ describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
       "light",
       "scheme",
     ]);
-    const viewKeys = ["cyaw", "cpitch", "orbit", "groundswitch"] as const;
+    const viewKeys = [
+      "cyaw",
+      "cpitch",
+      "orbit",
+      "groundswitch",
+      "paintevening",
+    ] as const;
     fc.assert(
       fc.property(
         fc.dictionary(
@@ -956,7 +962,13 @@ describe("every writer keeps cyaw, cpitch, orbit and groundswitch", () => {
           fc.string(),
           { maxKeys: 5 },
         ),
-        fc.tuple(fc.string(), fc.string(), fc.string(), fc.string()),
+        fc.tuple(
+          fc.string(),
+          fc.string(),
+          fc.string(),
+          fc.string(),
+          fc.string(),
+        ),
         fc.double({ min: -80, max: 80, noNaN: true }),
         fc.double({ min: -179, max: 179, noNaN: true }),
         fc.shuffledSubarray([0, 1, 2, 3], { minLength: 1 }),

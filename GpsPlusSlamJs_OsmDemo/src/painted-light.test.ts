@@ -1,5 +1,5 @@
 /**
- * The painted scheme's light by the day look's weight.
+ * The painted scheme's light by its weight.
  *
  * WHY THESE TESTS MATTER. The painted ground is drawn for a bright light: at
  * today's exposure it is nearly black, and at the painted exposure an

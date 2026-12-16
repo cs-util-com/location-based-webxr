@@ -20,7 +20,15 @@ of three's fog chunks.
     a heal its own old key is passed as the stale key, so it is not kept.
   - `applyToObject(root)` → how many materials were newly patched or healed (skips
     `fog: false`, `toneMapped: false` materials, which draw in display
-    space where a scene-linear haze would be wrong, and `ShaderMaterial`s).
+    space where a scene-linear haze would be wrong, and `ShaderMaterial`s
+    that do not ask for it).
+    - **A `ShaderMaterial` asks with `userData.atmosphereHaze = true`.** It
+      promises that its shaders include `fog_pars_vertex`, `fog_vertex`,
+      `fog_pars_fragment`, `tonemapping_fragment` and `fog_fragment`, that
+      a view-space `mvPosition` is in scope at `fog_vertex`, and that
+      `gl_FragColor` is scene-linear at `tonemapping_fragment`. Any other
+      keeps what it does: it may fog itself, and a missing chunk throws
+      `HazeAnchorError` at its first compile.
   - `sync({ sharedUniforms, visibilityKm })` — copy the current atmosphere's
     state (sun, scale, sky-view LUT, visibility) in, and derive the
     observer altitude from its `atmObserverRadius` (validated). Call after
@@ -124,7 +132,8 @@ haze.setMode(inAr ? 'fog' : 'atmosphere');
   distinct cache keys, idempotence, self-healing after a replaced hook (the
   new hook first, a key naming it, a custom key kept), the second-owner
   refusal, the named
-  anchor error, subtree application (skips included), modes, sync after an
+  anchor error, subtree application (skips included, and a `ShaderMaterial`
+  patched only when it asks), modes, sync after an
   atmosphere replacement (altitude derived), density, the veil (off by
   default, kept through a sync, mixed in after the sky lookup, bad colours
   refused), the sky balance (neutral by default, applied to the sky lookup

@@ -35,6 +35,7 @@ import {
 import {
   DEFAULT_LIGHT_SETTINGS,
   LIGHT_SETTING_RANGES,
+  describeLightCopy,
   describeLightSettings,
   gainOf,
   lightDefaultsFor,
@@ -524,6 +525,28 @@ describe("describeLightSettings", () => {
     });
     const max = veilLightnessBounds(2, 40)!.max;
     expect(held).toContain(`, veil L* 90 (shown at ${max}) a* 2 b* 40 up to`);
+  });
+});
+
+describe("describeLightCopy", () => {
+  // WHY: the line is pasted back as settings. At a low sun the view draws an
+  // evening mixed from them; pasting that mix back would apply the evening
+  // twice. The held settings lead, and what is drawn is named as such.
+  it("leads with the held settings and names the drawn ones apart", () => {
+    const held = { ...DEFAULT_LIGHT_SETTINGS, exposureEv: -1.5 };
+    const drawn = { ...held, exposureEv: -3 };
+    expect(describeLightCopy(held, drawn)).toBe(
+      `${describeLightSettings(held)} | drawn at this sun: ${describeLightSettings(drawn)}`,
+    );
+  });
+
+  // WHY: at a high sun both are one light, and a second clause would only
+  // make the reader compare two equal lines.
+  it("names one light when the view draws the held settings", () => {
+    const held = DEFAULT_LIGHT_SETTINGS;
+    expect(describeLightCopy(held, { ...held })).toBe(
+      describeLightSettings(held),
+    );
   });
 });
 

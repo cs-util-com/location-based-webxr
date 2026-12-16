@@ -491,11 +491,9 @@ file owns the material swap and when the colours are refreshed.
   ground" rule — four special cases for one entry, which is what finally said it
   did not belong there. `ground-mode.ts` owns it now, and `main.ts` drives it
   from `groundShowsRamp(mode)`.
-- **DEC-R2-1 is not violated, and the argument changed.** That decision rejected
-  a hypsometric ramp as the _primary_ look. It **is** the default appearance now
-  (DEC-R5-4, which overrides DEC-R4-5), so what keeps the decision intact is that
-  the plain reflective ground stays one click away and the e2e asserts the
-  round-trip — not that the ramp is off.
+- **The ramp is a diagnosis, not the look.** The page opens on the painted
+  ground (`DEFAULT_GROUND_MODE`); the ramp and the plain ground are one choice
+  away, and the e2e asserts the round trip.
 
 ## The underground layer
 
@@ -840,7 +838,8 @@ field ask that raised the default was literally about zooming further out.
   refetch keeps the rung. The readout is written AFTER the render, with this
   frame's draws and triangles.
 - **The forests** (`view-forests.ts`): `attachForests(frame, farM)` creates
-  them under the content root once the scene anchor exists and returns the
+  them under the content root once the scene anchor exists, the far trees
+  drawn out to `farM` from the eye (the `forestfar` knob), and returns the
   drawer the page's forest layer (osm-h3's `createForestLayer`) drives;
   `bindForestLayer(layer, enabled)` hands the view the layer (AR pause, perf
   block) and the switch; `drawFrame` hands the renderer the eye each frame;
@@ -946,8 +945,8 @@ and orbit for some seconds, then read the line: `frame` (smoothed
 counted-frame ms), `p95` (last 10 s), `forests rung N (mode)` with the rung's
 setting (near radius, stand-in density, share), the invented trees drawn,
 draws and triangles. Repeat with `&woodsauto=off` for the full forests,
-with `&forestdensity=` and `&forestnear=` to try another density or near
-ring, with `&trees=plain` for the plain crowns (and `&treedetail=` for the
+with `&forestdensity=`, `&forestnear=` and `&forestfar=` to try another
+density, near ring or far edge, with `&trees=plain` for the plain crowns (and `&treedetail=` for the
 default detail crowns' radius), and with `&treeform=trunk` for the trunk form. After each run, tap "Share perf
 log" (or "Download perf log" on desktop) to save the file: it holds the newest
 3000 frame intervals, 1000 bursts with their draw cost and 500 rung changes

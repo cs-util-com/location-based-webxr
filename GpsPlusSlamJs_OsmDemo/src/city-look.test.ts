@@ -33,7 +33,7 @@ vi.mock("osm-h3/three", async (importOriginal) => {
 import {
   colourSchemeOf,
   COLOUR_SCHEME_NAMES,
-  DEFAULT_COLOUR_SCHEME,
+  AR_COLOUR_SCHEME,
 } from "./colour-schemes.js";
 import type { GroundSlopeColours } from "./ground-slope-colours.js";
 import { TIME_OF_DAY, TIME_OF_DAY_LOOKS } from "./look-choice.js";
@@ -167,7 +167,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
 
   // WHY: the page lights the painted city by the scheme of the city on
   // screen, so every kind of build must leave its name here, the default
-  // build (which names none) the default's.
+  // build (which names none) AR's.
   it("names the scheme of the drawn city", () => {
     const { look } = cityLook();
     expect(look.drawnScheme).toBeUndefined();
@@ -176,7 +176,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     look.followScheme(TIME_OF_DAY, GOLDEN);
     expect(look.drawnScheme).toBe(TIME_OF_DAY);
     look.followScheme(undefined, GOLDEN);
-    expect(look.drawnScheme).toBe(DEFAULT_COLOUR_SCHEME);
+    expect(look.drawnScheme).toBe(AR_COLOUR_SCHEME);
   });
 
   // WHY: the trim is the scheme's, so a fixed build after the blend must get

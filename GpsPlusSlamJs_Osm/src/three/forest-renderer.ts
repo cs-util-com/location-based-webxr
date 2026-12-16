@@ -44,8 +44,20 @@ import {
 
 /** The near ring's default radius: crowns as geometry out to here. */
 export const FOREST_NEAR_M = 400;
-/** The stand-ins' default far edge. */
+/**
+ * How far around the camera's target a page asks for forest tiles, and the
+ * widest near ring that makes sense. Not a distance from the eye: see
+ * `FOREST_DRAW_M`.
+ */
 export const FOREST_FAR_M = 2500;
+/**
+ * The stand-ins' default far edge, from the eye. Longer than the tile radius
+ * because a camera stands up to its own distance away from its target: with
+ * one radius for both, zooming out emptied the tiles it still held. 4800 m is
+ * OsmDemo's far plane at its draw-distance dial's default; a longer dial
+ * shows ground beyond it, without trees.
+ */
+export const FOREST_DRAW_M = 4800;
 /** Near tiles are those whose box comes within this many `nearM` of the eye. */
 export const FOREST_NEAR_PICK = 1.25;
 /**
@@ -76,7 +88,7 @@ export interface ForestRendererOptions {
   readonly frame: EnuFrame;
   /** Default `FOREST_NEAR_M`. */
   readonly nearM?: number;
-  /** Default `FOREST_FAR_M`; at least `nearM`. */
+  /** The stand-ins' far edge from the eye: default `FOREST_DRAW_M`, at least `nearM`. */
   readonly farM?: number;
   /** 1..`MAX_CITY_LOOKS` looks; default the default scheme's tones. */
   readonly looks?: readonly ForestLook[];
@@ -181,7 +193,7 @@ export function createForestRenderer(
   options: ForestRendererOptions,
 ): ForestRenderer {
   const nearM = options.nearM ?? FOREST_NEAR_M;
-  const farM = options.farM ?? FOREST_FAR_M;
+  const farM = options.farM ?? FOREST_DRAW_M;
   checkDistance("nearM", nearM);
   checkDistance("farM", farM);
   if (farM < nearM) {
@@ -1131,7 +1143,10 @@ void main() {
  * The stand-ins' material for one batch: a camera-facing lit sphere
  * and cone, lit by the scene's ambient, hemisphere and directional lights,
  * the sun (directional light 0) shadowed by the far shadow map (directional
- * shadow 1) when `farShadow`, fogged.
+ * shadow 1) when `farShadow`, fogged. `userData.atmosphereHaze` tells an
+ * app's distance haze that this shader has the chunks it patches: the near
+ * crowns, three's own Lambert, get it unasked, and without it here the far
+ * trees would stay dark on ground that fades.
  */
 function standInMaterial(
   shared: SharedUniforms,
@@ -1152,5 +1167,6 @@ function standInMaterial(
   Object.assign(material.uniforms, shared, { forestSlots: { value: slots } });
   material.customProgramCacheKey = () =>
     farShadow ? FOREST_STAND_IN_SHADOW_PROGRAM : FOREST_STAND_IN_PROGRAM;
+  material.userData["atmosphereHaze"] = true;
   return material;
 }

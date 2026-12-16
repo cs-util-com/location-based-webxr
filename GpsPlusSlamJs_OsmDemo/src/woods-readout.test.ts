@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { FOREST_DETAIL_M, FOREST_NEAR_M, FOREST_RUNGS } from "osm-h3/three";
+import {
+  FOREST_DETAIL_M,
+  FOREST_DRAW_M,
+  FOREST_FAR_M,
+  FOREST_NEAR_M,
+  FOREST_RUNGS,
+} from "osm-h3/three";
 
 import {
   createFrameWindow,
@@ -78,6 +84,32 @@ describe("readWoodsKnobs", () => {
     expect(readWoodsKnobs("?forestnear=49.5", false).forestNearM).toBe(
       FOREST_NEAR_M,
     );
+  });
+
+  // WHY THIS TEST MATTERS. The distance at which the far trees end is
+  // compared on a phone from a link. An edge inside the near ring makes the
+  // renderer throw at boot, and `forestnear` reaches up to the tile radius,
+  // so that radius is the smallest edge a link may ask for.
+  it("reads forestfar from the tile radius to 10 km, and falls back on any other value", () => {
+    const farOf = (search: string) => readWoodsKnobs(search, false).forestFarM;
+    expect(farOf("")).toBe(FOREST_DRAW_M);
+    expect(farOf("?forestfar=3500")).toBe(3500);
+    expect(farOf("?forestfar=2500")).toBe(FOREST_FAR_M);
+    expect(farOf("?forestfar=10000")).toBe(10_000);
+    for (const bad of ["2499", "10001", "", "far", "-4800", "Infinity"]) {
+      expect(farOf(`?forestfar=${bad}`), bad).toBe(FOREST_DRAW_M);
+    }
+  });
+
+  // WHY: a longer drawing edge brings no more tiles, so a near or close ring
+  // wider than the tile radius would ask for crowns no tile can give.
+  it("keeps forestnear and treedetail within the tile radius whatever forestfar says", () => {
+    const knobs = readWoodsKnobs(
+      "?forestfar=6000&forestnear=3000&treedetail=3000",
+      false,
+    );
+    expect(knobs.forestNearM).toBe(FOREST_NEAR_M);
+    expect(knobs.forestDetailM).toBe(FOREST_DETAIL_M);
   });
 });
 

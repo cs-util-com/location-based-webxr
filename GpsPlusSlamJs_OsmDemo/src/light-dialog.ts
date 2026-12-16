@@ -1,8 +1,12 @@
 /**
- * OsmDemo's light dialog (plan 2026-09-24-2140-osm-demo-light-settings-dialog-plan):
- * the owner tunes the noon lighting live, reads the lit-surface brightness
- * and the heat-grid margin, and copies the result to paste back. A DOM
- * panel with its dependencies passed in, so it is tested without WebGL.
+ * OsmDemo's light dialog: tunes the lighting live, reads the lit-surface
+ * brightness and the heat-grid margin, and copies the result to paste back.
+ * A DOM panel with its dependencies passed in, so it is tested without WebGL.
+ *
+ * TWO SETS OF SETTINGS. The HELD ones are the scheme's light plus what the
+ * viewer set: they are applied, linked and reset. The SHOWN ones are what the
+ * view draws of them (`LightDialogDeps.drawn`), which at a low sun can be
+ * another light; a field the viewer set is shown as set.
  *
  * @see light-dialog.ts.md
  */
@@ -98,6 +102,12 @@ export interface LightDialogDeps {
    * keeps them, even where a value equals the scheme's default.
    */
   readonly stated?: ReadonlySet<keyof LightSettings>;
+  /**
+   * What the view draws for the held settings: shown for every field the
+   * viewer did not set. The held settings when left out. Not called while
+   * the dialog is created.
+   */
+  readonly drawn?: (settings: LightSettings) => LightSettings;
   /** Applies a setting live (the view, the URL). */
   readonly onChange: (settings: LightSettings) => void;
   /**
@@ -140,6 +150,11 @@ export interface LightDialog {
   close(): void;
   /** Re-reads the brightness when open (the page calls it on a sun move). */
   refresh(): void;
+  /**
+   * Repaints the sliders with what the view draws now (the page calls it
+   * when its light changed). Leaves a thumb being dragged alone.
+   */
+  showDrawn(): void;
   readonly settings: LightSettings;
   /** The defaults Reset returns to and the light link is written against. */
   readonly defaults: LightSettings;
@@ -343,17 +358,56 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   panel.append(readout, buttons);
   deps.parent.append(panel);
 
-  const show = (s: LightSettings) => {
+  /** The thumbs as last painted: one that differs holds a drag's value. */
+  const painted = new Map<keyof LightSettings, string>();
+  /** The slider a pointer holds down, wherever its thumb stands. */
+  let pressed: keyof LightSettings | undefined;
+  /** Whether that press is a touch, which ends with its own event. */
+  let pressIsTouch = false;
+  const paint = (field: keyof LightSettings, text: string) => {
+    const input = inputs.get(field)!;
+    input.value = text;
+    values.get(field)!.value = text;
+    painted.set(field, input.value);
+  };
+  const show = (
+    drawn: LightSettings,
+    { keepDragged = false }: { readonly keepDragged?: boolean } = {},
+  ) => {
+    const s = { ...drawn };
     for (const [field, input] of inputs) {
-      input.value = String(s[field]);
-      values.get(field)!.value = String(s[field]);
+      if (touched.has(field)) s[field] = settings[field];
+      const dragged = field === pressed || input.value !== painted.get(field);
+      if (keepDragged && dragged) continue;
+      // A drawn value can lie anywhere between two steps.
+      const value = touched.has(field) ? s[field] : Number(s[field].toFixed(2));
+      paint(field, String(value));
     }
-    const drawn = veilOf(s)?.lightness;
-    veilNote.hidden = drawn === undefined || drawn === s.hazeVeilLightness;
-    if (drawn !== undefined && drawn !== s.hazeVeilLightness) {
-      veilNote.textContent = `Veil shown at L* ${drawn}: ${heldBecause(s)}`;
+    const veil = veilOf(s)?.lightness;
+    veilNote.hidden = veil === undefined || veil === s.hazeVeilLightness;
+    if (veil !== undefined && veil !== s.hazeVeilLightness) {
+      veilNote.textContent = `Veil shown at L* ${veil}: ${heldBecause(s)}`;
     }
     skyNote.hidden = !(skyBalanceOf(s)?.some((c) => c === 0) ?? false);
+  };
+  const drawnNow = () => deps.drawn?.(settings) ?? settings;
+  const showDrawn = () => {
+    // Nobody sees a closed panel, and opening it paints the light drawn then.
+    if (!panel.hidden) show(drawnNow(), { keepDragged: true });
+  };
+  // On the window: a drag may end outside the slider. A moved thumb still
+  // differs from its painted place here, so it waits for its `change`.
+  const release = () => {
+    window.removeEventListener("pointerup", release);
+    window.removeEventListener("pointercancel", cancelled);
+    pressed = undefined;
+    showDrawn();
+  };
+  // A touch that became a scroll is not over yet: the page's scroll guard
+  // writes the old value back once more when the touch ends, over whatever a
+  // repaint put there. The press ends with the touch then.
+  const cancelled = () => {
+    if (!pressIsTouch) release();
   };
   const failed = (error: unknown) => `Could not measure: ${messageOf(error)}`;
   const brightness = () => {
@@ -366,7 +420,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   };
   const apply = (next: LightSettings) => {
     settings = next;
-    show(settings);
+    show(drawnNow());
     // "Copied" was said of the settings before this change.
     copy.textContent = "Copy";
     deps.onChange(settings);
@@ -388,6 +442,24 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   };
   for (const [field, input] of inputs) {
     const onRelease = APPLIED_ON_RELEASE.has(field);
+    input.addEventListener("pointerdown", () => {
+      pressed = field;
+      pressIsTouch = false; // its `touchstart` follows
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", cancelled);
+    });
+    input.addEventListener(
+      "touchstart",
+      () => {
+        pressIsTouch = true;
+      },
+      { passive: true },
+    );
+    for (const end of ["touchend", "touchcancel"]) {
+      input.addEventListener(end, () => {
+        if (field === pressed) release();
+      });
+    }
     input.addEventListener("input", () => {
       if (onRelease) values.get(field)!.value = input.value;
       else applyField(field, input);
@@ -482,7 +554,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     // A release-applied thumb may hold a value never committed (dragged,
     // then closed before the release); the panel opens on the settings in
     // force.
-    show(settings);
+    show(drawnNow());
     copy.textContent = "Copy";
     brightness();
     inputs.get("gainMax")?.focus();
@@ -498,6 +570,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   closeButton.addEventListener("click", close);
   back.addEventListener("click", close);
 
+  // The held settings: what computes the drawn ones may not exist yet.
   show(settings);
   return {
     get open() {
@@ -511,6 +584,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     refresh() {
       if (!panel.hidden) brightness();
     },
+    showDrawn,
     get settings() {
       return settings;
     },
@@ -527,6 +601,8 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     },
     dispose() {
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", cancelled);
       panel.remove();
     },
   };

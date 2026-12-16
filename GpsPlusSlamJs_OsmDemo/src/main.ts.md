@@ -100,7 +100,11 @@ None. Entry point only, loaded by `index.html`.
   change goes to
   `buildingView.setLightSettings` and, sampled at 400 ms like the camera,
   to `writeLight` (browsers refuse `replaceState` past a rate a drag
-  reaches). A sun move refreshes the dialog's brightness. Its margin check
+  reaches). The sliders name the light the view draws
+  (`sunFollow.viewLight`), which at a low sun is not the one held for the
+  link: a sun move repaints them and refreshes the brightness. Copy leads
+  with the held light, the one the link states, and names the drawn one after
+  it where they differ (`describeLightCopy`). Its margin check
   refuses while the heat grid is still building (`buildGrid.busy`) and
   names the ground mode. Copy carries the settings, the sun's date and
   solar clock, and the page URL with the sun pinned in
@@ -320,8 +324,8 @@ None. Entry point only, loaded by `index.html`.
     `schemeSwitch.failed(name)` (only that scheme's own failure reverts the
     select), and the loading-error subscriber calls `schemeSwitch.failed()`
     for every other failure, which ends the wait and keeps the choice.
-  - **AR always builds the default** (D9): the refresh cycle's
-    `colourScheme` getter answers `DEFAULT_COLOUR_SCHEME` while
+  - **AR always builds its own scheme**: the refresh cycle's
+    `colourScheme` getter answers `AR_COLOUR_SCHEME` while
     `arSession` is set, and `schemeSwitch.setArActive` disables the select
     with its reason, so neither the choice nor the link changes in AR.
   - **The drawn build:** `drawnBuildKey: () => latestMesh?.buildKey` tells
@@ -358,22 +362,26 @@ and the failure message it shows when a tile cannot be fetched.
   derived from the sun (`selectLookWeights`, `osm-store.ts`; the rule is
   `look-driver.ts`); `?lookWeights=a,b,c,d` (normalised on read, invalid
   input ignored with a warning) pins them instead, a test and review hook.
-- The refresh builds `resolveLook(choice, {ar})`, so AR builds the default.
+- The painted light does not follow those weights but its own range of sun
+  heights (`painted-evening.ts`), which `?paintevening=high,low` replaces;
+  pinned look weights decide it too.
+- The refresh builds `resolveLook(choice, {ar})`, so AR builds `AR_COLOUR_SCHEME`.
 - Every full mesh goes to `sunFollow.followMeshScheme(scheme)`, which hands
   the view `followMeshScheme(scheme, weights)`
   (`city-look.ts`): a blend mesh sets the view's look weights, a fixed one
   clears them and sets the scheme's ground, plates and trim. The plates'
   colour comes from the view's city look, not from this file.
 - The light blends with the looks while a blend mesh is drawn (the view's
-  `drawsBlend`, from the scheme the mesh was BUILT in, so AR's default
-  build keeps the default light): each look's light, the fields the viewer
+  `drawsBlend`, from the scheme the mesh was BUILT in, so AR's
+  build keeps its own scheme's light): each look's light, the fields the viewer
   set kept, mixed by the look weights (`look-light.ts`). A fixed build takes
   the dialog's settings as they are.
 - **The sun is store state** (`sun`, `osm-store.ts`): the time controls,
   the hotkeys, a re-anchor and the drivers move it, all through the sun
   follower (`sun-follow.ts`, created after the light dialog): its one
   store subscription hands new look weights to the view and runs THE SUN
-  STEP for a new sun (one `buildingView.setSunAndLight`, then the controls
+  STEP for a new sun (one `buildingView.setSunAndLight`, then the
+  draw-distance readout, whose haze start the light moves, the controls
   and, unless the timelapse plays, the dialog's brightness). `main.ts`
   keeps only the wiring: `moveSun` for the controls, `placeMoved` for a
   re-anchor, `followMeshScheme` for each mesh, `viewLight` for the dialog.

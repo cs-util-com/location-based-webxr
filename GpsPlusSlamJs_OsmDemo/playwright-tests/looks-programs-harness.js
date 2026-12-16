@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * Draws the colour-looks shader programs of `osm-h3/three`, and the
- * framework's painted-ground patch, in a
- * real WebGL 2 context, for `looks-programs.spec.js`. The unit tests check
+ * Draws the colour-looks shader programs of `osm-h3/three`, the
+ * framework's painted-ground patch, and the forests' stand-in trees under
+ * the framework's distance haze, in a real WebGL 2 context, for `looks-programs.spec.js`. The unit tests check
  * the shader TEXT the patches write; only a GPU driver says whether that
  * text compiles and links, and what it draws. Each check renders the fixed
  * program and the looks program side by side from the same data, reads the
@@ -10,10 +10,17 @@
  */
 
 import * as THREE from "three";
-import { decodeLookColours } from "osm-h3";
+import {
+  buildForestTile,
+  decodeLookColours,
+  enuFrameAt,
+  forestTileCentre,
+  forestTileKey,
+} from "osm-h3";
 import {
   applyGroundTint,
   buildingObjects,
+  createForestRenderer,
   createLookMix,
   roadObjects,
   setTrimWeights,
@@ -23,6 +30,7 @@ import {
   groundPaintFactor,
   installGroundPaint,
 } from "gps-plus-slam-app-framework/visualization/ground-paint";
+import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import { enableSunShadows } from "gps-plus-slam-app-framework/visualization/sun-shadow";
 import { withTwoMapShadow } from "gps-plus-slam-app-framework/visualization/two-map-shadow";
 import { createTwoMapSunShadow } from "gps-plus-slam-app-framework/visualization/two-map-sun-shadow";
@@ -628,4 +636,113 @@ export function groundPaintCheck() {
     tilted,
     flat,
   };
+}
+
+/** The haze check's two colours, linear 0 to 1: far apart in red and blue. */
+const VEIL = /** @type {const} */ ([0.8, 0.4, 0.1]);
+const PLAIN_FOG = /** @type {const} */ ([0.1, 0.3, 0.9]);
+
+/** One forest tile under a wood wider than it, on flat ground. */
+function woodTile() {
+  const key = forestTileKey(47.9, 8.1);
+  const frame = enuFrameAt(forestTileCentre(key));
+  const at = (/** @type {number} */ x, /** @type {number} */ y) =>
+    frame.toLatLng({ x, y });
+  const built = buildForestTile(key, {
+    features: [
+      {
+        type: "way",
+        id: 1,
+        tags: { landuse: "forest" },
+        geometry: [
+          at(-3000, -3000),
+          at(3000, -3000),
+          at(3000, 3000),
+          at(-3000, 3000),
+          at(-3000, -3000),
+        ],
+      },
+    ],
+    heightAt: () => 0,
+    loadedCells: { has: () => true },
+  });
+  if (built.status !== "ok") throw new Error(built.status);
+  return { tile: built.tile, frame };
+}
+
+/**
+ * The forests' stand-in trees under the distance haze, far past where it
+ * completes, so a tree shows the haze's one colour and nothing of its own:
+ * the veil in atmosphere mode, three's plain fog in fog mode (AR). Drawn
+ * with the far shadow map's lookup (two casting lights) and without it. Per
+ * draw: how many pixels hold a tree, and the worst channel difference
+ * between such a pixel and the colour the mode must show.
+ *
+ * @returns {{ errors: string[], draws: { standInShadows: boolean, mode: "atmosphere" | "fog", treePixels: number, worst: number }[] }}
+ */
+export function forestHazeCheck() {
+  const { renderer, errors } = checkedRenderer();
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  enableSunShadows(renderer);
+  const { tile, frame } = woodTile();
+  const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
+  camera.position.set(0, 900, 300);
+  camera.lookAt(0, 0, 0);
+  const draws = [true, false].flatMap((standInShadows) => {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(new THREE.Color(...PLAIN_FOG), 1, 2);
+    scene.add(new THREE.AmbientLight(0xffffff, 1));
+    for (let i = 0; i < 2; i++) {
+      const light = new THREE.DirectionalLight(0xffffff, 1);
+      light.position.set(1, 1, 0);
+      light.castShadow = true;
+      scene.add(light);
+    }
+    const forest = createForestRenderer({
+      parent: scene,
+      frame,
+      nearM: 1,
+      standInShadows,
+    });
+    forest.addTile(tile);
+    forest.setEye(camera.position);
+    const haze = new AtmosphereHaze({ visibilityKm: 45 });
+    // The haze draws only once it holds a sky; the veil then hides the sky.
+    haze.sync({
+      visibilityKm: 45,
+      sharedUniforms: /** @type {any} */ ({
+        atmMieExtinction: { value: 0.03 },
+        atmSkyViewLut: { value: haze.uniforms.atmHazeSkyView.value },
+        atmSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+        atmObserverRadius: { value: 6360.2 },
+        atmRadianceToScene: { value: 0 },
+      }),
+    });
+    haze.setVeil(VEIL);
+    haze.applyToObject(scene);
+    const read = (/** @type {"atmosphere" | "fog"} */ mode) => {
+      haze.setMode(mode);
+      const want = mode === "atmosphere" ? VEIL : PLAIN_FOG;
+      const pixels = draw(renderer, scene, camera);
+      let treePixels = 0;
+      let worst = 0;
+      for (let k = 0; k < pixels.length; k += 4) {
+        // The clear colour is black, and neither haze colour is.
+        if ((pixels[k] ?? 0) + (pixels[k + 2] ?? 0) === 0) continue;
+        treePixels++;
+        for (let c = 0; c < 3; c++) {
+          worst = Math.max(
+            worst,
+            Math.abs((pixels[k + c] ?? 0) - 255 * (want[c] ?? 0)),
+          );
+        }
+      }
+      return { standInShadows, mode, treePixels, worst };
+    };
+    const modes = [read("atmosphere"), read("fog")];
+    forest.dispose();
+    return modes;
+  });
+  renderer.dispose();
+  return { errors, draws };
 }

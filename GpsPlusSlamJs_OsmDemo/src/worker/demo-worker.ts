@@ -78,7 +78,7 @@ import { describeTerrain } from "../terrain-note.js";
 import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
-import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
+import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice, type LookChoice } from "../look-choice.js";
 import { demoCityOptions } from "./city-options.js";
 import { BuildMemoryLog } from "./build-memory.js";
@@ -335,7 +335,7 @@ function buildMesh(
    */
   loadedTiles: readonly string[] = [],
   /** The colours to build in. */
-  scheme: LookChoice = DEFAULT_COLOUR_SCHEME,
+  scheme: LookChoice = AR_COLOUR_SCHEME,
   /** Whether to rasterise the land-use ground tint (AR draws no ground). */
   groundTint = true,
   /** Whether to invent roofs for the buildings the map says nothing about. */
@@ -899,7 +899,7 @@ async function handle<K extends WorkerCallKind>(
       // THE SCHEME IS A NAME, looked up in the table the page reads; one this
       // worker does not know is refused before any work, as that scheme's
       // build failure.
-      const scheme = colourScheme ?? DEFAULT_COLOUR_SCHEME;
+      const scheme = colourScheme ?? AR_COLOUR_SCHEME;
       if (!isLookChoice(scheme)) {
         throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
           colourScheme: scheme,

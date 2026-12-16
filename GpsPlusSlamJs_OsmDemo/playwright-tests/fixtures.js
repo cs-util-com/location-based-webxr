@@ -44,8 +44,8 @@ export const SUN_PIN_DATE = "2026-09-23";
 
 /**
  * The look every spec's bounds were measured with: the slope-shaded ground
- * and today's colours. Pinned in the URL so a later change of the app's
- * default look does not move every pixel bound in the suite at once.
+ * and today's colours. The app opens in another look, so every spec names
+ * this one in its URL.
  */
 export const SUITE_GROUND = "cpu-slope";
 export const SUITE_SCHEME = "today";
@@ -129,8 +129,9 @@ function addLookPins(params) {
  * app's own URL keys (`url-state.ts` keeps parameters it does not own, so
  * the pins survive every write): the sun date, the forests default and the
  * ground mode always (the app never writes `ground`), and `scheme=today`
- * only when the fixture added it, never under `look=app` (the app removes
- * the default scheme's name itself, so this matters only before it does).
+ * only when the fixture added it, never under `look=app`: the app writes
+ * that name itself when the Today colours are chosen, and an assertion must
+ * see it then.
  *
  * @param {string} url
  * @returns {string}
