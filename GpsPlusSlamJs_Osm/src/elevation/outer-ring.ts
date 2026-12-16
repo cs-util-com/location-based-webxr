@@ -17,6 +17,12 @@ export interface OuterRing {
   readonly spacingM: number;
 }
 
+/** Where a finely spaced field lies, known before its heights are. */
+export type NearSquare = Pick<
+  HeightfieldData,
+  "side" | "extentM" | "centreEnu"
+>;
+
 /** The ring's lattice, counted in its own squares. */
 interface RingLattice {
   /** Squares on each side of the middle. */
@@ -29,16 +35,11 @@ interface RingLattice {
   readonly ratio: number;
 }
 
-function latticeOf(near: HeightfieldData, ring: OuterRing): RingLattice {
+function latticeOf(near: NearSquare, ring: OuterRing): RingLattice {
   const pad = (ring.extentM - near.extentM) / ring.spacingM;
   const inner = (near.extentM * 2) / ring.spacingM;
   const ratio = (near.side - 1) / inner;
-  if (
-    !near.hasData ||
-    near.fine !== undefined ||
-    pad < 1 ||
-    ![pad, inner, ratio].every(Number.isInteger)
-  ) {
+  if (pad < 1 || ![pad, inner, ratio].every(Number.isInteger)) {
     throw new RangeError(
       `a ring to ${ring.extentM} m every ${ring.spacingM} m does not fit ` +
         `${near.side} posts to ${near.extentM} m`,
@@ -72,7 +73,7 @@ function* ringCells({
  * Throws a `RangeError` when the ring's lattice does not meet the field's edge.
  */
 export function outerPoints(
-  near: HeightfieldData,
+  near: NearSquare,
   ring: OuterRing,
 ): (EnuPoint & { readonly onEdge: boolean })[] {
   const at = (i: number): number => i * ring.spacingM - ring.extentM;
@@ -117,13 +118,17 @@ function readRing(
  * ring's posts beside the middle, where the fine lines run on outward, lie on
  * the straight line between two of the points.
  *
- * Throws a `RangeError` when a height is missing: a ring is whole or not there.
+ * Throws a `RangeError` when a height is missing (a ring is whole or not
+ * there), and for a field without heights or with a ring already.
  */
 export function withOuterHeights(
   near: HeightfieldData,
   ring: OuterRing,
   heights: ArrayLike<number>,
 ): HeightfieldData {
+  if (!near.hasData || near.fine !== undefined) {
+    throw new RangeError("a ring goes around a field of one spacing");
+  }
   const lattice = latticeOf(near, ring);
   const { pad, inner, side: coarseSide, ratio } = lattice;
   const { coarse, added } = readRing(lattice, heights);

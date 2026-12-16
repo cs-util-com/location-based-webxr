@@ -95,7 +95,7 @@ export {
   heightfieldFrom,
   peakToTrough,
 } from "./heightfield.js";
-export type { OuterRing } from "./outer-ring.js";
+export type { NearSquare, OuterRing } from "./outer-ring.js";
 export { outerPoints, withOuterHeights } from "./outer-ring.js";
 export type { TerrainField, TerrainFieldOptions } from "./terrain-field.js";
 export {

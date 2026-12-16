@@ -37,6 +37,7 @@ import {
   TerrariumProvider,
   createCachingTileFetch,
   racingProvider,
+  type ElevationProvider,
   type LatLng,
   type OsmBlobStore,
   type PngDecoder,
@@ -183,6 +184,19 @@ export const FALLBACK_DEM_TIMEOUT_MS = 8_000;
 export const PUBLISH_DEADLINE_MS = 12_000;
 
 /**
+ * The zoom the ground beyond the near square is read at. Its pixels are about
+ * 24 m wide in the middle latitudes, for a height every 48 m, and the whole
+ * square lies in a few tiles.
+ */
+export const OUTER_DEM_ZOOM = 11;
+
+/**
+ * Decoded outer tiles kept, about 1 MB each. The square touches at most three
+ * by three of them up to 70 degrees of latitude.
+ */
+const OUTER_TILES_KEPT = 9;
+
+/**
  * The two arms' tile URLs, the preferred (Mapterhorn) and the fast (AWS).
  *
  * Named here, and used by {@link createDemProvider} itself, because the
@@ -269,4 +283,30 @@ export function createDemProvider(
         : { onUpgrade: options.onUpgrade }),
     },
   );
+}
+
+/**
+ * The source of the ground beyond the near square: Mapterhorn alone.
+ *
+ * NO SECOND SOURCE. The AWS tiles have broken pixels at this zoom (a needle of
+ * 1236 m over Hong Kong, where the land stays below 550 m), and the far ground
+ * can be left out when its one source fails. A failed tile therefore answers
+ * `undefined` and nothing fills it.
+ */
+export function createOuterDemProvider(
+  options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl">,
+): ElevationProvider {
+  const { store, decodePng, fetchImpl } = options;
+  return new TerrariumProvider({
+    decodePng,
+    fetchImpl: createCachingTileFetch({
+      store,
+      ...(fetchImpl === undefined ? {} : { fetchImpl }),
+    }),
+    urlTemplate: DEM_URL_TEMPLATES.preferred,
+    requestTimeoutMs: PRIMARY_DEM_TIMEOUT_MS,
+    sourceId: PREFERRED_DEM_SOURCE_ID,
+    zoom: OUTER_DEM_ZOOM,
+    maxCachedTiles: OUTER_TILES_KEPT,
+  });
 }
