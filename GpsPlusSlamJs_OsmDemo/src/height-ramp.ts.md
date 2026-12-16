@@ -77,7 +77,7 @@ The pixel half — that the ramp reaches the screen — is
 `playwright-tests/` › "shows the terrain as a height ramp, which is the default ground".
 It counts the ramp's **two ends** (blue-dominant for the floor, bright-neutral
 for the top) and asserts both are present from a fresh load, that selecting the
-plain `cpu` ground entry returns the scene to neither, and that `gpu-ramp`
+plain `cpu` ground entry returns the scene to neither, and that `cpu-ramp`
 brings them back — the ramp is an appearance of the ground mode since W6, not a
 checkbox.
 

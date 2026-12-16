@@ -388,8 +388,7 @@ describe("the city box and the terrain's relief", () => {
     expect(consume(c)[1]).toBe(true);
   });
 
-  // Why: switching the ground's displacement path hands the same field
-  // over again; the same relief must neither measure the city again (a
+  // Why: an upgrade can hand over a field with the same relief; that must neither measure the city again (a
   // walk of every mesh) nor render a map.
   it("measures and renders nothing for the same relief handed over again", () => {
     const c = city();

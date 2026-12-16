@@ -370,7 +370,7 @@ function definedMarks(marks: LoadMarks): Record<string, unknown> {
 
 /** The ground a report was taken with. */
 export interface GroundInUse {
-  /** How the plane is displaced: `cpu`, `gpu` or `none`. */
+  /** Whether the ground is drawn: `cpu`, or `none`. */
   readonly displacement: string;
   /** How it is coloured: `plain`, `slope`, `ramp` or `painted`. */
   readonly appearance: string;
@@ -383,7 +383,7 @@ export interface GroundInUse {
   };
   /**
    * Whether the ambient occlusion pass runs (`data-ao`): on by default, off
-   * with `ao=off`, the light dialog's box, or under GPU displacement.
+   * with `ao=off` or the light dialog's box.
    */
   readonly ao: "on" | "off";
   /** The renderer's pixel ratio now, after the cap. */

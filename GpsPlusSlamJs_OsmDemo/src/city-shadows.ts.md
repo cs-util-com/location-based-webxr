@@ -38,9 +38,9 @@ the globe city can wire the same pieces with its own table.
   is a cache of what the view was given, not app state.
 - `groundReliefOf(field | undefined) -> GroundRelief`: `{ lowM, highM }`,
   the ground plane's lowest and highest point about its own y, from one
-  scan of the height field's posts, datum-relative as both displacement
-  paths draw them; a post that is not finite counts as 0 m (the texture
-  draws it at the datum); no field, no data or a datum that is not finite
+  scan of the height field's posts, datum-relative as the
+  ground draws them; a post that is not finite counts as 0 m (drawn at the
+  datum); no field, no data or a datum that is not finite
   is flat (`0, 0`): the field crosses a worker boundary, and a non-finite
   datum would make the relief infinite and the city box's fit throw in
   the render loop.
@@ -69,8 +69,7 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     rebuilt), whatever order the page calls it in.
   - `groundChanged(relief)`: the view's `setTerrain` hands over the new
     field's relief (`groundReliefOf`); the city box is measured again,
-    unless the relief is the one it holds (the same field handed over
-    again by a change of the displacement path).
+    unless the relief is the one it holds.
   - `castersChanged()`: a build, AR props or beacons: bumps the build
     generation and re-writes the flags. The forests cast nothing, so their
     tiles and the governor's steps are no caster change.
@@ -94,7 +93,7 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
   bare hill above the tallest building fell in front of the far map's near
   plane, and a valley below the floor past its far plane. The ground plane
   sits at y 0; its relief is the height field's (`groundReliefOf`), the
-  same posts both displacement paths draw.
+  same posts the ground draws.
 - **Nothing happens with the tier off and no AR casting**: the sun, the
   renderer and the lights stay as they were.
 - **Suspended or before the first sun**: `frame` does nothing.

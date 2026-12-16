@@ -729,8 +729,8 @@ describe("groundPerfSection", () => {
   });
 
   // Why this test matters: the ambient occlusion is on by default and its
-  // pass is a large share of a phone frame, so a log taken with `ao=off` or
-  // under GPU displacement (where the pass does not run) must say "ao off",
+  // pass is a large share of a phone frame, so a log taken with `ao=off`
+  // must say "ao off",
   // and a cap a link set must say it came from `pr`; each value is swept so
   // the line follows the input rather than one case. The device's ratio is
   // swept too, below and above the cap, so the line cannot mix the ratio
@@ -745,7 +745,7 @@ describe("groundPerfSection", () => {
         for (const devicePixelRatio of [1.1, 2.36]) {
           const pixelRatio = Math.min(pixelRatioCap.cap, devicePixelRatio);
           const section = groundPerfSection({
-            displacement: "gpu",
+            displacement: "cpu",
             appearance: "slope",
             paint: {
               octaves: 3,

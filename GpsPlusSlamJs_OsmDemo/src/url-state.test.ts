@@ -724,8 +724,20 @@ describe("the ground mode boot override (read-only, ground=<mode>)", () => {
   it("boots the named mode", () => {
     const warn = vi.fn();
     expect(groundModeAtBoot("?ground=cpu-painted", warn)).toBe("cpu-painted");
-    expect(groundModeAtBoot("?lat=1&ground=gpu-ramp", warn)).toBe("gpu-ramp");
+    expect(groundModeAtBoot("?lat=1&ground=cpu-ramp", warn)).toBe("cpu-ramp");
     expect(groundModeAtBoot("", warn)).toBe(DEFAULT_GROUND_MODE);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("boots the same appearance for a link with a retired GPU mode, unwarned", () => {
+    // Links with these names were handed out, and nothing is wrong with them
+    // that a user could correct.
+    const warn = vi.fn();
+    for (const appearance of ["", "-slope", "-ramp", "-painted"]) {
+      expect(groundModeAtBoot(`?ground=gpu${appearance}`, warn)).toBe(
+        `cpu${appearance}`,
+      );
+    }
     expect(warn).not.toHaveBeenCalled();
   });
 

@@ -675,8 +675,7 @@ async function main(): Promise<void> {
   if (shadowCheckEnabled(window.location.search)) {
     buildingView.enableShadowCheck();
   }
-  // THE GROUND PICKER (W11, DEC-R3-3). Three exclusive states rather than W23's
-  // checkbox: the CPU path, the GPU path, and none at all — the last of which is
+  // THE GROUND PICKER: one ground in one of its colourings, or none, which is
   // what makes the OSM ground areas inspectable on their own, since `plates`
   // stays an ordinary layer. Options come from `GROUND_MODES`, so the picker
   // cannot drift from the union.
@@ -891,8 +890,7 @@ async function main(): Promise<void> {
     },
   });
   // The view follows the store's AO switch: one redraw, no rebuild. Only a
-  // change after boot that flipped the pass drawn (not a tick under GPU
-  // displacement, where it stays off) is a switch the perf log lists, as
+  // change after boot that flipped the pass is a switch the perf log lists, as
   // with the picker.
   let aoAsked = selectAmbientOcclusion(store.getState());
   buildingView.setAmbientOcclusion(aoAsked);
@@ -3642,10 +3640,7 @@ async function main(): Promise<void> {
         ? ""
         : `${mesh.roads} roads (${mesh.roadTriangles} tri)`,
       mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} area slabs`,
-      // W23's comparison, as a NUMBER. Both displacement paths ship precisely so
-      // they can be measured against each other on a phone, and "it feels about
-      // the same" is not a measurement — this repo has already had one constant
-      // justified by a remembered figure that did not reproduce.
+      // What the last terrain cost to draw, as a number.
       `ground ${terrainCost.mode} ${terrainCost.ms} ms`,
       // WHICH LOOK IS ACTIVE. Reported for the same reason the ground mode
       // is: an experiment you cannot name is an experiment whose result you
@@ -4007,11 +4002,7 @@ async function main(): Promise<void> {
   );
 
   /**
-   * Puts the view in line with a ground mode. Both axes, from one value.
-   *
-   * `setGroundDisplacement` takes the STRATEGY only — the ramp is a material swap
-   * on the same plane and both materials carry the displacement, so an
-   * appearance change must not re-apply the terrain.
+   * Puts the view in line with a ground mode: drawn or not, and the colouring.
    */
   const applyGroundMode = (mode: string): void => {
     const ground = parseGroundMode(mode);
@@ -4019,9 +4010,8 @@ async function main(): Promise<void> {
     buildingView.setGroundDisplacement(groundStrategy(ground));
     // THE APPEARANCE, not a boolean: there are four of them.
     buildingView.setGroundAppearance(groundAppearance(ground));
-    // The status line reports `ground <mode> <ms>`, which is W23's whole
-    // measurement — it has to follow the picker rather than the last terrain
-    // load.
+    // The status line reports `ground <mode> <ms>`, so it has
+    // to follow the picker and not only the last terrain load.
     writeStatus();
   };
 

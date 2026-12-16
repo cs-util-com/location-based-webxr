@@ -285,9 +285,8 @@ None. Entry point only, loaded by `index.html`.
   picker also calls `noteGroundSwitch()` once, after both axes are set, so
   the perf log lists it as one switch; the boot's own `applyGroundMode` does
   not, as no frame ran another ground before it. A change of the store's AO
-  switch after boot (the light dialog's box) calls it too when the pass drawn
-  flipped (`setAmbientOcclusion` says so; under GPU displacement it stays
-  off), so the log's frames say which ran without the AO pass; the boot's
+  switch after boot (the light dialog's box) calls it too when the pass
+  flipped (`setAmbientOcclusion` says so), so the log's frames say which ran without the AO pass; the boot's
   own setting does not.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on

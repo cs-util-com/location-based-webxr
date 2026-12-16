@@ -41,8 +41,8 @@
   unit test, because `BuildingView` needs WebGL and cannot be built under
   vitest; the browser tests that boot with `damping=off` exercise it.
 - `groundModeAtBoot(search, warn): GroundMode` - the `ground` key when it
-  names a mode of `GROUND_MODES` (a hidden one too, so a preview link can
-  show it), else `DEFAULT_GROUND_MODE`. A key naming no mode calls `warn`
+  names a mode (`groundModeNamed`; a retired `gpu` name gives its `cpu`
+  twin), else `DEFAULT_GROUND_MODE`. A key naming no mode calls `warn`
   once (`console.warn` by default) and boots the default. Seeds the
   store's `initialGroundMode`.
 - `groundPaintKnobs(search): GroundPaintKnobs` - the painted ground's noise

@@ -160,13 +160,8 @@ map scored.
   two: setting the membership without the marker is a silent no-op, which is
   exactly how the first implementation failed (the ray hit the plane, the hit
   could not be identified, and the click read as a dead control).
-  - **The ground joins it only while `visible` AND on the CPU displacement
-    path.** three's raycaster does not skip invisible objects, so `visible` has
-    to be checked here; and only the CPU path writes the displaced POSITION
-    BUFFER, which is the only geometry a ray meets. Under `gpu` the ray would
-    hit a FLAT plane while the user looks at a shader-displaced one, and since
-    the destination is read as `x`/`z` the error is horizontal — roughly
-    `relief / tan(elevation)` on an oblique click. See `groundIsOrderable`.
+  - **The ground joins it only while `visible`.** three's raycaster does not
+    skip invisible objects, so `visible` has to be checked here.
   - **Picking blocks on the DRAWN volume; navigation blocks on the SOLID one.**
     `solidBuildingFootprints` lets an agent under a `building=roof` canopy and a
     `min_height > 0` arch, while `userData.solid` is per CHUNK and a chunk
@@ -441,8 +436,7 @@ file owns the material swap and when the colours are refreshed.
   would read as low, the precise misreading the layer is here to eliminate.
 - **The heights are SAMPLED FROM THE FIELD, not read back out of the position
   buffer.** This bullet said the opposite until W10; the code's own comment at
-  `applyGroundRamp` has been explicit about it for longer. Reading the buffer
-  back would only work on the CPU path, since GPU-mode positions stay flat.
+  `applyGroundRamp` has been explicit about it for longer.
 - **The colour attribute is WRITTEN INTO, never replaced.** three keys its
   `WebGLBuffer`s off the attribute object and only frees the attributes a
   geometry still holds at dispose time, so replacing it every terrain load
@@ -462,11 +456,7 @@ file owns the material swap and when the colours are refreshed.
   (`groundPositionFor`, exported so `far-field.test.ts` can assert the
   relationship rather than restate it). Two consequences, and both are the
   reason it is done this way:
-  - **A plane-local vertex is exactly grid-local**, which is the space the
-    height texture is indexed in — so the vertex shader needs no origin-offset
-    uniform, and `terrain-texture.ts`'s CPU mirror needs no matching one. The
-    plan expected a `uOriginOffsetM` in three places at once; positioning the
-    plane removes the question instead of answering it three times.
+  - **A plane-local vertex is exactly grid-local.**
   - **`heightAt` still speaks the SCENE's frame**, so `setTerrain` and
     `applyGroundRamp` add `centreEnu` back before querying it. Feeding
     plane-local coordinates straight in is precisely the desynchronisation that
@@ -570,8 +560,7 @@ location; `building-view-content.test.ts` pins the four invariants above.
   `gps-plus-slam-app-framework/visualization/ambient-occlusion`) and
   schedules one frame. Nothing is rebuilt. The view starts with it off
   (`data-ao="off"`); `main.ts` switches it from the store at boot. It
-  returns whether the pass drawn flipped (never under GPU displacement), so
-  `main.ts` lists only such a switch in the perf log. Tested in
+  returns whether the pass flipped, so `main.ts` lists only such a switch in the perf log. Tested in
   `building-view-ground-paint.test.ts` ("BuildingView.setAmbientOcclusion").
 - **Every render path multiplies it on**: the frame (`requestFrame`) and
   `measureLight`'s reads, so the brightness readout measures the view as
@@ -592,26 +581,14 @@ location; `building-view-content.test.ts` pins the four invariants above.
   stays unchanged for every other caller. The stronger look was chosen
   side by side on the phone; it is fixed here, and no link or option
   changes it (`building-view-ambient-occlusion.test.ts` pins both).
-- **Off while the ground is displaced on the GPU**, whatever the switch
-  says. The AO's normal/depth pass draws every mesh with one override
-  material, which does not run the ground's displacement shader, so it
-  would see a flat ground under raised terrain and darken the wrong places.
-  `setAmbientOcclusion` records the wish (`aoWanted`), and both it and
-  `setGroundDisplacement` call `applyAmbientOcclusion`, which draws the AO
-  only for `aoWanted && displacement !== "gpu"`. Leaving `gpu` brings it
-  back without a further switch.
-- `data-ao` ("on" / "off") on the container says which is drawn (so it
-  reads "off" in the `gpu` ground mode with the switch on).
+- `data-ao` ("on" / "off") on the container says which is drawn.
 - `dispose()` frees the pass with the renderer.
 - Tests: `building-view-ambient-occlusion.test.ts` (source-level: the
-  fade ends before the fog, the draw order, the GPU-ground condition in both
-  setters, the only importer); the frame itself in
+  fade ends before the fog, the draw order, the only importer); the frame itself in
   `playwright-tests/scene-3d.spec.js` ("ambient occlusion", which also
-  logs the heat grid's margin with the AO on and off as a reported number,
-  and proves `data-ao` goes off in the `gpu` ground mode and back on after).
+  logs the heat grid's margin with the AO on and off as a reported number).
   The tests that ask about geometry rather than the look boot with `ao=off`:
-  the light gates, the CPU/GPU ground A/B (the AO would be drawn on one side
-  only) and the buildings-from-beneath test with its sky-only page (the
+  the light gates and the buildings-from-beneath test with its sky-only page (the
   AO's second pass slows each software frame past the damping settle wait).
 
 ### Measuring the AO's cost on a phone
@@ -665,7 +642,7 @@ wrong".
 **Why the ground plane does NOT move.** Seeing empty scene past its edge is
 acceptable (owner decision, 2026-08-21). Seeing **invented** terrain is not, and
 widening the plane past the height field is how that happens: `surfaceHeight`
-clamps its sample index per axis and the GPU path uses `ClampToEdgeWrapping`, so
+clamps its sample index per axis, so
 the edge profile extrudes outward as stripes that read as relief and are
 fabricated — finding R2-9, named in `moveGroundTo`. So this method touches the
 camera and the fog and nothing else.
@@ -759,13 +736,11 @@ field ask that raised the default was literally about zooming further out.
 ## The painted ground appearance
 
 - `installLitGroundPatches(material, uniforms)` (exported) puts the lit
-  ground's three shader patches on in their one valid order: the
-  displacement (which sets the hook), the slope treatment (chained), then
-  the framework's ground paint (`ground-paint.ts`, chained and keyed). The
+  ground's two shader patches on in their one valid order: the slope
+  treatment, then the framework's ground paint (`ground-paint.ts`, chained and keyed). The
   paint is last because a keyless hook installed after a keyed patch is
   compiled into a program its key does not describe. The land-use tint,
-  applied later, chains on top and extends the key. The ramp material gets
-  the displacement only.
+  applied later, chains on top and extends the key.
 - `setGroundAppearance("painted")`: `uSlope` 0, `uPaint` 1, `flatShading`
   off and roughness 1 (smooth and matte). Any other appearance: `uPaint` 0,
   `flatShading` on and roughness `GROUND_ROUGHNESS` (0.42). Flat shading is a

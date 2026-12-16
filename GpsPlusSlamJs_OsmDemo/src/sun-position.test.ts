@@ -11,8 +11,7 @@
  * notice by looking: a sun that rises in the west, an azimuth that jumps by 2π
  * mid-sweep, a direction vector that is not unit length so the `DirectionalLight`
  * and the sky shader disagree about where the sun is. None of that throws, and
- * a GPU cannot be asked about it in CI — so it is proved here, in JS, exactly as
- * `sampleTerrainTexture` is proved against `heightAt`.
+ * a GPU cannot be asked about it in CI, so it is proved here, in JS.
  *
  * The compass convention is asserted rather than assumed, because it is the one
  * thing a reader cannot recover from the code: azimuth is measured CLOCKWISE

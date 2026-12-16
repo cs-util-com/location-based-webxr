@@ -45,8 +45,6 @@
     because the worker imports it, so the rule is necessarily restated here — and
     a three upgrade that flipped the winding would otherwise silently restore the
     error.
-  - **The GPU path lands on the same surface for free**: it displaces the same
-    posts and the rasteriser interpolates linearly across the same triangles.
 
 - **It is pre-fetched, not lazy.** `buildBuildings` and `buildTrees` take a synchronous `groundHeightM(position) => number`, called per volume inside a mesh build, so all network work must finish first. That is the entire reason this is a grid rather than the provider passed straight through.
 - **`undefined` is never `0`.** `elevationAt` returns `undefined` for "no data", and `?? 0` would turn a DEM outage into a sea-level hole shaped exactly like the outage — which reads as terrain rather than as a failure, and buries the buildings standing in it. Missing posts take the mean of the posts that did arrive; when _nothing_ arrives the field is flat and `hasData` is false.

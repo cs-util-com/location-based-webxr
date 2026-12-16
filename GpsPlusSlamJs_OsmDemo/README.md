@@ -93,10 +93,10 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
 
 ## The ground modes
 
-The ground picker (`ground-mode.ts`) pairs how the terrain is displaced (on
-the CPU, on the GPU, or no ground) with how it is coloured:
+The ground picker (`ground-mode.ts`) chooses how the terrain is coloured, or
+no ground:
 
-- **Painted** (`cpu-painted`, the default, and `gpu-painted`): the lit
+- **Painted** (`cpu-painted`, the default): the lit
   ground smooth and matte with the framework's ground paint, a world-fixed
   mottle, under the land-use colours. It goes with the `painted` colour
   scheme, also the default. The scheme brings a bright light of its own by
@@ -111,6 +111,9 @@ the CPU, on the GPU, or no ground) with how it is coloured:
 
 AR draws no ground and always builds the `today` colours with their light,
 whatever the page is set to.
+
+Older links may name a `gpu` mode (`gpu`, `gpu-slope`, `gpu-ramp`,
+`gpu-painted`); it opens the `cpu` mode with the same colouring.
 
 A link states the colour scheme only when it is not the default:
 `scheme=today` is written to the address, `scheme=painted` is not. The ground

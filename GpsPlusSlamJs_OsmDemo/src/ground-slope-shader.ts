@@ -3,9 +3,8 @@
  * light, patched into `MeshStandardMaterial`.
  *
  * WHY A PATCH AND NOT A `ShaderMaterial`. The prototype is a standalone
- * `ShaderMaterial`, and porting it verbatim would silently lose FOUR things
- * the ground already has: PBR response, the environment map, fog,
- * and the GPU displacement patch. Losing the environment map one stage after
+ * `ShaderMaterial`, and porting it verbatim would silently lose three things
+ * the ground already has: PBR response, the environment map and fog. Losing the environment map one stage after
  * adopting it would be self-defeating, and reimplementing three's fog and IBL
  * chunks by hand is a large amount of shader we would own forever — on the
  * surface that has already taken the whole scene off screen once.
@@ -14,8 +13,7 @@
  * Three things, and the third is the one that matters:
  *
  * - The anchors are three's own `#include` markers, which are stable API in
- *   practice — `installGroundDisplacement` and `installCellEmissive` already
- *   depend on them.
+ *   practice: `installCellEmissive` already depends on them.
  * - The maths is NOT in the shader alone. `terrain-slope.ts` is the same
  *   arithmetic in JS, unit-tested, and this mirrors it.
  * - **A patch whose anchor moved is a SILENT no-op**, so the anchors are
@@ -24,9 +22,8 @@
  *   be trusted across a three upgrade.
  *
  * IT CHAINS RATHER THAN REPLACES. `material.onBeforeCompile` is a single
- * function, so assigning it here after `installGroundDisplacement` would throw
- * the displacement away — the ground would flatten, silently, and only in GPU
- * mode. Any existing hook is captured and called first.
+ * function, so assigning it would silently throw away a patch that is already
+ * on the material. Any existing hook is captured and called first.
  *
  * @see ground-slope-shader.ts.md
  */
@@ -129,8 +126,7 @@ export function installGroundSlope(
   // also what keeps a previous hook that DOES use `this` working.
   const previous = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
-    // CHAINED, NOT REPLACED. See the header: overwriting the displacement hook
-    // would flatten the terrain in GPU mode with nothing reported.
+    // CHAINED, NOT REPLACED. See the header.
     previous(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
 
@@ -145,9 +141,8 @@ export function installGroundSlope(
         `#include <defaultnormal_vertex>
         // WORLD space, not view space. three's own \`vNormal\` is view-space, and
         // steepness is meaningless there — it would change as the camera moved.
-        // \`objectNormal\` is used rather than \`transformedNormal\` so this picks
-        // up the displacement patch's rewritten normal, which runs earlier in
-        // \`<beginnormal_vertex>\`.
+        // \`transformedNormal\` is view-space too, so this starts from
+        // \`objectNormal\`.
         vGroundWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
       );
 

@@ -1097,7 +1097,7 @@ export async function expectCanvasFillsContainer(page) {
  * read zero. With the single high corner the user stands ON the low plateau:
  * the ramp floor is close and saturated, the 40 m corner keeps the surface
  * measurably non-flat (~±7 m within the near field, ±40 m in view), and the
- * displacement A/B still runs over real slopes.
+ * ground is still drawn over real slopes.
  *
  * Written as a real PNG rather than a stub so the whole path runs for real:
  * fetch, decode, sample, displace. An aborted tile would exercise only the

@@ -23,8 +23,8 @@ arithmetic behind the r541 reporter's _"wie viel weiter man rendern könnte"_.
 - **Seeing empty scene past the ground's edge is acceptable.** That was the
   entire objection to a far-plane-only control, and it was cosmetic.
 - **Seeing _invented_ terrain is not** — and that is what widening the plane
-  actually produces. `surfaceHeight` clamps its sample index per axis and the GPU
-  path uses `ClampToEdgeWrapping`, so the edge profile extrudes outward as
+  actually produces. `surfaceHeight` clamps its sample index per axis, so the
+  edge profile extrudes outward as
   stripes that read as relief and are fabricated. That is finding R2-9 in its
   real form, and `moveGroundTo` names it.
 

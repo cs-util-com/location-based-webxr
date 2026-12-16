@@ -17,8 +17,8 @@ import { FAR_PLANE_M } from "./building-view.js";
  * - Seeing **empty scene** past the ground's edge is acceptable. That was the
  *   whole objection to a far-plane-only control, and it was cosmetic.
  * - Seeing **invented terrain** is not, which is what widening the plane
- *   actually produces: `surfaceHeight` clamps its sample index per axis and
- *   the GPU path uses `ClampToEdgeWrapping`, so the edge profile extrudes
+ *   actually produces: `surfaceHeight` clamps its sample index per axis,
+ *   so the edge profile extrudes
  *   outward as stripes that read as relief and are fabricated. That is finding
  *   R2-9 in its real form, and `moveGroundTo` names it.
  *

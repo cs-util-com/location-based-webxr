@@ -182,12 +182,6 @@ describe("BuildingView.setTerrain and the city shadows", () => {
       Object.create(BuildingView.prototype) as object,
       {
         ground: new THREE.Mesh(new THREE.PlaneGeometry(10, 10, 1, 1)),
-        groundUniforms: {
-          uHeightMap: { value: null },
-          uSide: { value: 0 },
-          uExtentM: { value: 0 },
-          uSpacingM: { value: 0 },
-        },
         displacement: "cpu",
         atmosphere: { setGroundRim: () => undefined },
         groundDebug: false,

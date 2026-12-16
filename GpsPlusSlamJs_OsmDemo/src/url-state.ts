@@ -87,7 +87,7 @@ import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualizat
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
-  GROUND_MODES,
+  groundModeNamed,
   type GroundMode,
 } from "./ground-mode.js";
 
@@ -495,8 +495,9 @@ export function ringAtBoot(search: string): boolean {
 
 /**
  * The ground mode the page boots in: the `ground` key when it names a mode
- * of `GROUND_MODES`, else the default. A key that names no mode calls `warn` once and boots the
- * default, so an old or mistyped link still opens. A read-only boot
+ * (`groundModeNamed`, which also knows the retired names), else the default.
+ * A key that names no mode calls `warn` once and boots the default, so a
+ * mistyped link still opens. A read-only boot
  * override (see the header): the picker changes the mode, never the link.
  */
 export function groundModeAtBoot(
@@ -506,9 +507,8 @@ export function groundModeAtBoot(
 ): GroundMode {
   const value = new URLSearchParams(search).get("ground");
   if (value === null) return DEFAULT_GROUND_MODE;
-  if ((GROUND_MODES as readonly string[]).includes(value)) {
-    return value as GroundMode;
-  }
+  const mode = groundModeNamed(value);
+  if (mode !== undefined) return mode;
   warn(
     `unknown ground mode "${value}" in the link; booting ${DEFAULT_GROUND_MODE}`,
   );
