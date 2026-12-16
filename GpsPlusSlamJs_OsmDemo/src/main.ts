@@ -1628,12 +1628,14 @@ async function main(): Promise<void> {
       buildingView.loadDrawn("centre");
     }
   };
-  /** What a reply says beside its city: the worker's memory and the ring. */
+  /** What a reply says beside its city: the worker's report and the ring. */
   const takeReport = ({
     memory,
+    stepTimes,
     ring,
-  }: Pick<UpdateResult, "memory" | "ring">): void => {
+  }: Pick<UpdateResult, "memory" | "stepTimes" | "ring">): void => {
     if (memory !== undefined) buildingView.noteLoad({ worker: memory });
+    if (stepTimes !== undefined) buildingView.noteLoad({ stepTimes });
     if (ring !== undefined) ringFollowUp?.drawn(ring, city.owed);
   };
   const refresh = createRefreshCycle({

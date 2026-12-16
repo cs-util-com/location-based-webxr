@@ -111,6 +111,7 @@ export const keysOf = (file: OsmTileResult): Set<string> =>
 export interface CityWorldOptions {
   readonly build?: CitySources["build"];
   readonly paint?: CitySources["paint"];
+  readonly timed?: CitySources["timed"];
   /** False as with `ring=off`. */
   readonly ring?: boolean;
 }
@@ -123,6 +124,7 @@ export interface CityWorldOptions {
 export function cityWorld({
   build,
   paint,
+  timed,
   ring = true,
 }: CityWorldOptions = {}) {
   const index = new Map<string, OsmTileResult>();
@@ -153,6 +155,7 @@ export function cityWorld({
     ground,
     ...(build === undefined ? {} : { build }),
     ...(paint === undefined ? {} : { paint }),
+    ...(timed === undefined ? {} : { timed }),
   };
   const builder = createCityBuilder(sources);
 

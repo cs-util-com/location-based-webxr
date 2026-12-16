@@ -81,6 +81,8 @@ export interface CitySources {
   /** Replaced by tests that need a build to fail. */
   readonly build?: typeof buildCityPart;
   readonly paint?: typeof buildCityGroundTint;
+  /** Runs a step and keeps its time (`worker-times.ts`); absent times none. */
+  readonly timed?: <T>(step: "cell" | "paint", run: () => T) => T;
 }
 
 export interface CityBuilder {
@@ -147,6 +149,7 @@ function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
 export function createCityBuilder(sources: CitySources): CityBuilder {
   const build = sources.build ?? buildCityPart;
   const paint = sources.paint ?? buildCityGroundTint;
+  const timed = sources.timed ?? ((_step, run) => run());
   let order: readonly string[] = [];
   /**
    * Cells whose last build failed, each with what it was built from. WITHOUT
@@ -349,12 +352,14 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ]);
     if (request.drawn?.ground === key || failedPaint === key) return {};
     try {
-      const tint: GroundTint = paint(
-        firstOfEach(
-          reached.map((cell) => sources.resultOf(cell)?.features ?? []),
+      const tint: GroundTint = timed("paint", () =>
+        paint(
+          firstOfEach(
+            reached.map((cell) => sources.resultOf(cell)?.features ?? []),
+          ),
+          sources.ground(request.frameOrigin),
+          demoCityOptions(choicesOf(request, window)),
         ),
-        sources.ground(request.frameOrigin),
-        demoCityOptions(choicesOf(request, window)),
       );
       failedPaint = undefined;
       return { ground: { key, frameOrigin: request.frameOrigin, tint } };
@@ -373,7 +378,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       return wholeCity(planned, owedCells(planned).length);
     }
     try {
-      const part = buildCell(planned, cell);
+      const part = timed("cell", () => buildCell(planned, cell));
       return {
         part,
         ...wholeCity(

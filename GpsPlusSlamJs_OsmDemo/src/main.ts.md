@@ -431,7 +431,7 @@ and the failure message it shows when a tile cannot be fetched.
 - A `perf=1` boot calls `buildingView.loadDrawn("centre")` on the first
   part (and `loadDrawn("ring")` once the ring's cells are drawn), so the frame
   that draws it stamps the time, and passes
-  `reportMemory` so the worker's memory reaches the log.
+  `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no

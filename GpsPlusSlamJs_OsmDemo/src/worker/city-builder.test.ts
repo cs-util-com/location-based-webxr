@@ -654,6 +654,39 @@ describe("the squares at a cell's edge", () => {
   });
 });
 
+describe("the times of the steps", () => {
+  // WHY: a cell's time must hold everything that cell costs the worker, and
+  // neither the paint nor the squares, or the log blames the wrong step.
+  it("times each cell build and each paint, and nothing else", () => {
+    const steps: string[] = [];
+    const world = cityWorld({
+      paint: () => {
+        steps.push("painting");
+        return {} as GroundTint;
+      },
+      timed: (step, run) => {
+        steps.push(step);
+        const result = run();
+        steps.push(`${step} done`);
+        return result;
+      },
+    });
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    expect(steps).toEqual([
+      "cell",
+      "cell done",
+      "paint",
+      "painting",
+      "paint done",
+    ]);
+    steps.length = 0;
+    world.next();
+    expect(steps).toEqual([]);
+  });
+});
+
 describe("the ground paint", () => {
   const painted = () => {
     // Only what it is asked to paint is read here.

@@ -148,10 +148,10 @@ read at POST time".
   tested here ("is posted before the next cell is asked for").
 - `reportMemory?: () => boolean` is read at post time and sent as the
   update's `reportMemory` (the page passes its `perf=1`).
-- `onLoadReport?: (report: LoadReport) => void` gets the reply's `ring` and
-  `memory` after the pass is published and drawn, so a pane attribute set
+- `onLoadReport?: (report: LoadReport) => void` gets the reply's `ring`,
+  `memory` and `stepTimes` after the pass is published and drawn, so a pane attribute set
   there never runs ahead of the drawn city. It is not called when the reply
-  carries neither.
+  carries none of them.
 - Tested in `refresh-cycle.test.ts` ("asks for memory only when the page
   does, and reports the ring after the publish", "stays silent when the
   reply carries neither").

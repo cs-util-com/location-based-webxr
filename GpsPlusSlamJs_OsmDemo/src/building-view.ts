@@ -80,6 +80,7 @@ import {
   noteGroundChange,
   orbitPerfSection,
   loadPerfSection,
+  workerTimesPerfSection,
   type LoadMarks,
   type OrbitMarks,
   type GroundChange,
@@ -2484,6 +2485,7 @@ export class BuildingView {
           changes: [...this.groundChanges],
         }),
         load: loadPerfSection(this.loadMarks, readHeapMemory(performance)),
+        workerTimes: workerTimesPerfSection(this.loadMarks.stepTimes),
         ...(this.orbitMarks === undefined
           ? {}
           : { orbit: orbitPerfSection(this.orbitMarks) }),

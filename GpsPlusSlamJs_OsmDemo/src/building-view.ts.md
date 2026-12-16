@@ -985,7 +985,8 @@ blend AND weights are set; a fixed build never sees the mix.
 ## `noteLoad()` and `loadDrawn()`: the perf log's `load` section
 
 `noteLoad(patch)` merges the page's load marks (`perf-log.ts` `LoadMarks`):
-whether the ring is on, the ring's cells and the worker's memory.
+whether the ring is on, the ring's cells, the worker's memory and its step times
+(these the export writes as a section of their own, `workerTimes`).
 `loadDrawn("centre" | "ring")` says the centre's first full mesh, or the
 settled ring's, has reached the view; it asks for a frame, and the first
 frame drawn after it stamps the time (`performance.now()` after the render)

@@ -12,7 +12,7 @@ the app's bundle.
 - `featureMaker()`: `node`, `way` and `box` at metres from `HOME`.
 - `fileOf(cell, city, fetchedAt?)`: the cell's file, everything in its bounding
   box. `keysOf(file)`: the feature keys in it.
-- `cityWorld({ build, paint, ring }?)`: the world under test.
+- `cityWorld({ build, paint, timed, ring }?)`: the world under test.
   - What happens: `arrive` (a neighbour's file), `raiseGround`, `setScheme`,
     `clearPage` (as after a jump).
   - What the page does: `startUpdate` and `finishUpdate` (the two halves of a
