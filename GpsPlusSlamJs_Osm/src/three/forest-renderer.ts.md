@@ -73,6 +73,7 @@ The near ring wears one of two crown sets:
     - a split tile whose box lies wholly inside the closest hand-off (0.8 `detailM`) or wholly beyond the farthest (1.2) wears one crown throughout; while that and its drawn prefix hold, it is not read at all;
     - only the changed records are uploaded, joined with a range three has not sent yet (a tile out of view keeps its range until it is drawn);
     - one `setEye` reads tiles until `FOREST_SORT_TREES` trees are done (so at most that many plus one tile) and the rest wait for the next ones, the longest waiting first. Meanwhile each tree is still in exactly one list, in the crown it wore a few metres ago.
+    - A tile that becomes a near tile within the split radius is sorted at once and outside that limit, as it has no lists yet. With the default rings none does: the near ring picks a tile (1.25 `nearM`, 1800 m) before the close ring splits it (1.25 `detailM`, 1500 m).
     - A jump of more than 0.4 `detailM` (the width of the hand-off band), the first eye and the first eye after a re-anchor are sorted whole: whole tiles could wear the wrong crown, and a page that draws on demand may draw no second frame.
     - Measured in Node on a solid wood (60 trees/ha) with `detailM` 1200 and `nearM` 1440, a step of 4.5 m a frame: median 12.6-15.4 ms and 0.98 MB uploaded a step before, 0.5-0.7 ms (p95 1.5-3.0) and 0.1 MB a frame now.
   - Both shapes use the tile's one near material, so the near program stays one, and the near hand-off collapses close and mid crowns alike.
