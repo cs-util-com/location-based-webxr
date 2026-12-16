@@ -9,6 +9,7 @@
  * in-progress state and end in the durable result) is asserted for both the
  * check and the copy, on success and on failure.
  */
+import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -356,6 +357,37 @@ describe("createLightDialog", () => {
         expect([input.value, out.value]).toEqual(held);
         window.dispatchEvent(new Event(release));
         expect(out.value).toBe("-3.15");
+      },
+    );
+
+    // WHY: a swipe over a slider that scrolls the page ends in a cancelled
+    // pointer, and the page's scroll guard puts the old value back once more
+    // when the touch itself ends. A repaint between the two left the thumb at
+    // the old value and its number at the new one, and every later sun step
+    // then took the thumb for one still dragged.
+    it.each(["touchend", "touchcancel"])(
+      "follows the sun again after a scroll over a slider, from %s on",
+      (end) => {
+        const unguard = guardSlidersIn(document);
+        try {
+          const { dialog, field, sinkTo } = evening();
+          dialog.toggle();
+          const { input, out } = field("exposureEv");
+          const send = (type: string) =>
+            input.dispatchEvent(new Event(type, { bubbles: true }));
+          send("pointerdown");
+          send("touchstart");
+          sinkTo(-3.15);
+          dialog.showDrawn();
+          send("pointercancel");
+          send(end);
+          expect([input.value, out.value]).toEqual(["-3.15", "-3.15"]);
+          sinkTo(-3.4);
+          dialog.showDrawn();
+          expect([input.value, out.value]).toEqual(["-3.4", "-3.4"]);
+        } finally {
+          unguard();
+        }
       },
     );
 

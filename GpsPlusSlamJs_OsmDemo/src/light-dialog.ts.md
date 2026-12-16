@@ -127,7 +127,10 @@ WebGL.
   pointer holds down, and one whose position is not the one last painted, so
   a running clock cannot pull it back before the release commits it. The
   position alone would miss a thumb dragged out and back. The end of the
-  press repaints a slider that was left where it was.
+  press repaints a slider that was left where it was. A touch that became a
+  scroll (`pointercancel`) ends with its `touchend` or `touchcancel`: the
+  page's scroll guard writes the old value back at that moment, after which
+  the repaint keeps thumb and number together.
 - **The gain ramp always rises.** A start dragged past the end moves the
   end, and the other way round, so the view never receives a ramp that
   `surfaceGainAt` refuses.
@@ -212,6 +215,7 @@ dialog.toggle();
   - with a view that draws another light: the drawn values shown and
     followed, only the moved field held, a set value shown as set until
     Reset, a dragged thumb left alone, a pressed one too until the press ends,
+    the sun followed again after a scroll over a slider (with the real guard),
     no call during the creation, no repaint while closed;
   - the brightness alone on release, the margin only on the check;
   - `refresh()` while open and while closed;

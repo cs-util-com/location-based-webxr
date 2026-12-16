@@ -362,6 +362,8 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   const painted = new Map<keyof LightSettings, string>();
   /** The slider a pointer holds down, wherever its thumb stands. */
   let pressed: keyof LightSettings | undefined;
+  /** Whether that press is a touch, which ends with its own event. */
+  let pressIsTouch = false;
   const paint = (field: keyof LightSettings, text: string) => {
     const input = inputs.get(field)!;
     input.value = text;
@@ -397,9 +399,15 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
   // differs from its painted place here, so it waits for its `change`.
   const release = () => {
     window.removeEventListener("pointerup", release);
-    window.removeEventListener("pointercancel", release);
+    window.removeEventListener("pointercancel", cancelled);
     pressed = undefined;
     showDrawn();
+  };
+  // A touch that became a scroll is not over yet: the page's scroll guard
+  // writes the old value back once more when the touch ends, over whatever a
+  // repaint put there. The press ends with the touch then.
+  const cancelled = () => {
+    if (!pressIsTouch) release();
   };
   const failed = (error: unknown) => `Could not measure: ${messageOf(error)}`;
   const brightness = () => {
@@ -436,9 +444,22 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     const onRelease = APPLIED_ON_RELEASE.has(field);
     input.addEventListener("pointerdown", () => {
       pressed = field;
+      pressIsTouch = false; // its `touchstart` follows
       window.addEventListener("pointerup", release);
-      window.addEventListener("pointercancel", release);
+      window.addEventListener("pointercancel", cancelled);
     });
+    input.addEventListener(
+      "touchstart",
+      () => {
+        pressIsTouch = true;
+      },
+      { passive: true },
+    );
+    for (const end of ["touchend", "touchcancel"]) {
+      input.addEventListener(end, () => {
+        if (field === pressed) release();
+      });
+    }
     input.addEventListener("input", () => {
       if (onRelease) values.get(field)!.value = input.value;
       else applyField(field, input);
@@ -581,7 +602,7 @@ export function createLightDialog(deps: LightDialogDeps): LightDialog {
     dispose() {
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("pointercancel", cancelled);
       panel.remove();
     },
   };
