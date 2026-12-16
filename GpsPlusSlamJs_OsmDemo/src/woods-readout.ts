@@ -282,7 +282,10 @@ export function createWoodsMeter(
       rung = next;
       return next;
     },
-    startOver: () => governor.startOver(),
+    startOver() {
+      recorder?.startOver();
+      governor.startOver();
+    },
     rung: () => rung,
     setting: () => forestSetting(rung, nearM),
     state: () => governor.state(),

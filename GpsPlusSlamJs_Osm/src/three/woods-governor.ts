@@ -138,7 +138,8 @@ export interface WoodsGovernor {
   /**
    * Forgets every verdict and goes back to rung 0, as a new governor: for
    * the moment the consumer's first load has settled. Takes effect at the
-   * next frame, so the consumer sees the rung change where it sees them all.
+   * next frame that is not ignored, so the consumer sees the rung change
+   * where it sees them all.
    */
   startOver(): void;
   state(): WoodsGovernorState;
@@ -288,8 +289,6 @@ export function createWoodsGovernor({
 
   /** The interval this frame measures, or undefined when it measures none. */
   const measured = (atMs: number, chained: boolean): number | undefined => {
-    if (!Number.isFinite(atMs)) return undefined;
-    if (last !== undefined && !(atMs > last)) return undefined;
     const before = last;
     last = atMs;
     if (!chained || before === undefined) return undefined;
@@ -337,6 +336,8 @@ export function createWoodsGovernor({
 
   return {
     frame(atMs, chained) {
+      if (!Number.isFinite(atMs)) return;
+      if (last !== undefined && !(atMs > last)) return;
       const ms = measured(atMs, chained);
       if (startingOver) {
         reset();

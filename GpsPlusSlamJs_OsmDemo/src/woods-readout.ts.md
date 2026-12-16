@@ -20,7 +20,7 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
 - `describeWoodsReadout({ averageMs, p95Ms, rung, setting, mode, inventedTrees, drawCost })`: one line, e.g. `frame 61.2 ms · p95 88.0 ms · forests rung 2 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri`; `-` for an unmeasured time, the cost dropped while unmeasured (`describeDrawCost`).
 - `createWoodsMeter(auto, recorder?, nearM = FOREST_NEAR_M)`: what `building-view.ts` holds. The optional `recorder` (`perf-log.ts`, only with `?perf=1`) receives every frame and every rung change with its setting and the governor's mode and average just after it.
   - `frame(atMs, chained)`: feeds the library's `createWoodsGovernor`, on a ladder as long as `FOREST_RUNGS`, and the window; returns the rung when the governor just moved it, otherwise undefined.
-  - `startOver()`: the governor's fresh start (`osm-h3` `woods-governor.ts`), for when the page's first load has settled. The next `frame` returns rung 0 if the load had thinned the forests. The perf log lists it as a change to rung 0 in mode `full` with no average.
+  - `startOver()`: the governor's fresh start (`osm-h3` `woods-governor.ts`), for when the page's first load has settled. The next `frame` returns rung 0 if the load had thinned the forests. The perf log lists where it happened (`timeline.startOvers`), and a thinned forest's return as a change to rung 0 in mode `full` with no average.
   - `rung()`, `setting()`: the current rung and what it draws (`forestSetting` with the meter's `nearM`).
   - `describe(inventedTrees, drawCost)`: the readout line.
   - `state()`: the governor's state now (`rung`, `mode`, `averageMs`), for the perf log.

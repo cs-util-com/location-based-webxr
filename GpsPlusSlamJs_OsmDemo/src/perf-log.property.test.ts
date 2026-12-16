@@ -42,6 +42,8 @@ const frames = fc.array(
 
 /** Runs of frames: an opening frame after `gap`, then `count` chained ones. */
 interface Segment {
+  /** The governor starts over before the opening frame. */
+  readonly startOver: boolean;
   readonly gap: number;
   readonly chained: boolean;
   readonly count: number;
@@ -50,6 +52,7 @@ interface Segment {
 
 const segments: fc.Arbitrary<Segment[]> = fc.array(
   fc.record({
+    startOver: fc.boolean(),
     // An idle pause of 400 s outlasts the governor's rests.
     gap: fc.oneof(fc.integer({ min: 0, max: 300 }), fc.constant(400_000)),
     chained: fc.boolean(),
@@ -66,14 +69,27 @@ const segments: fc.Arbitrary<Segment[]> = fc.array(
 
 /** Slow until a step down, a long idle pause, then fast long enough to step up. */
 const DOWN_AND_UP: Segment[] = [
-  { gap: 0, chained: false, count: 25, ms: 100 },
-  { gap: 400_000, chained: false, count: 0, ms: 16 },
+  { startOver: false, gap: 0, chained: false, count: 25, ms: 100 },
+  { startOver: false, gap: 400_000, chained: false, count: 0, ms: 16 },
   ...Array.from({ length: 15 }, () => ({
+    startOver: false,
     gap: 16,
     chained: true,
     count: 60,
     ms: 16,
   })),
+];
+
+/** Thinned, and back at the full forests because the governor starts over. */
+const DOWN_AND_STARTED_OVER: Segment[] = [
+  { startOver: false, gap: 0, chained: false, count: 30, ms: 100 },
+  { startOver: true, gap: 100, chained: true, count: 5, ms: 100 },
+];
+
+/** The frame after the fresh start has the time of the one before it. */
+const STARTED_OVER_AT_AN_IGNORED_FRAME: Segment[] = [
+  { startOver: false, gap: 0, chained: false, count: 0, ms: 0 },
+  { startOver: true, gap: 0, chained: false, count: 10, ms: 223 },
 ];
 
 interface ReplayJson {
@@ -83,6 +99,7 @@ interface ReplayJson {
     readonly intervals: readonly (readonly [number, number])[];
     readonly bursts: readonly { readonly atMs: number }[];
     readonly rungChanges: readonly unknown[];
+    readonly startOvers: readonly (number | null)[];
   };
 }
 
@@ -101,7 +118,15 @@ function replay(json: ReplayJson): unknown[] {
   });
   let rung = governor.state().rung;
   const changes: unknown[] = [];
+  const startOvers = [...json.timeline.startOvers];
+  let last: number | null = null;
   for (const [atMs, chained] of frames) {
+    // Each is logged with the frame before it and acts on the one after.
+    while (startOvers.length > 0 && startOvers[0] === last) {
+      startOvers.shift();
+      governor.startOver();
+    }
+    last = atMs;
     governor.frame(atMs, chained);
     const state = governor.state();
     if (state.rung === rung) continue;
@@ -301,7 +326,8 @@ describe("perf log properties", () => {
   // governor (with the logged auto setting) must give exactly the logged
   // rung changes, setting, mode and average included. A report that dropped
   // or reordered a frame, or mislabelled a rung change, would replay
-  // differently. The replay reads only the frame times, so it does not
+  // differently, and so would one that left out where the governor started
+  // over. The replay reads only the frame times, so it does not
   // check the logged interval lengths (the unit tests pin those). Times are
   // whole milliseconds so the report's tenth-of-a-millisecond rounding is
   // exact.
@@ -312,6 +338,7 @@ describe("perf log properties", () => {
         const meter = createWoodsMeter(auto, recorder);
         let t = 0;
         for (const seg of segs) {
+          if (seg.startOver) meter.startOver();
           t += seg.gap;
           meter.frame(t, seg.chained);
           for (let i = 0; i < seg.count; i++) {
@@ -325,7 +352,13 @@ describe("perf log properties", () => {
         expect(json.summary.replayable).toBe(true);
         expect(replay(json)).toEqual(json.timeline.rungChanges);
       }),
-      { examples: [[true, DOWN_AND_UP]] },
+      {
+        examples: [
+          [true, DOWN_AND_UP],
+          [true, DOWN_AND_STARTED_OVER],
+          [true, STARTED_OVER_AT_AN_IGNORED_FRAME],
+        ],
+      },
     );
   });
 

@@ -443,6 +443,19 @@ describe("createWoodsGovernor", () => {
     expect(governor.state().averageMs).toBeCloseTo(20, 6);
   });
 
+  // WHY: a frame the governor ignores is in no log. Had it used up the fresh
+  // start, a replay of the logged frames would count one frame differently.
+  it("waits with the fresh start for a frame it does not ignore", () => {
+    const governor = createWoodsGovernor();
+    const at = burst(governor, 0, 3_000, 60);
+    governor.startOver();
+    governor.frame(at, true);
+    governor.frame(Number.NaN, true);
+    expect(governor.state().share).toBe(0.5);
+    governor.frame(at + 20, true);
+    expect(governor.state().share).toBe(1);
+  });
+
   // Desktop and `woodsauto=off`: the measurement link must be able to switch
   // the governor off, and then nothing moves the share.
   it("never steps with auto off", () => {

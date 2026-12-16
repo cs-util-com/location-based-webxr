@@ -218,6 +218,37 @@ describe('perf-recorder', () => {
     expect(summarizeFrames(recorder.snapshot()).replayable).toBe(false);
   });
 
+  // Why: a governor that starts over forgets its verdicts with no frame and
+  // maybe no rung change to show for it. A replay needs the place: after which
+  // frame, or before the first. A log that lost one cannot be replayed.
+  it('logs where the governor started over, and is not replayable without it', () => {
+    const recorder = createPerfRecorder({
+      intervals: 10,
+      bursts: 10,
+      rungChanges: 10,
+      startOvers: 2,
+    });
+    recorder.startOver();
+    recorder.frame(100, false);
+    recorder.frame(116, true);
+    recorder.startOver();
+    const timeline = recorder.snapshot();
+    expect(timeline.startOvers).toEqual([null, 116]);
+    expect(timeline.droppedStartOvers).toBe(0);
+    expect(summarizeFrames(timeline).replayable).toBe(true);
+    expect(reportJson(buildPerfReport(sampleInput({ timeline })))).toMatchObject(
+      { timeline: { startOvers: [null, 116], droppedStartOvers: 0 } }
+    );
+
+    recorder.startOver();
+    const cut = recorder.snapshot();
+    expect(cut.startOvers).toEqual([116, 116]);
+    expect(summarizeFrames(cut).replayable).toBe(false);
+    expect(buildPerfReport(sampleInput({ timeline: cut }))).toContain(
+      'replayable no (a ring dropped its oldest entries)'
+    );
+  });
+
   // Why: an app reports its own subsystem (OsmDemo's forests) beside the
   // frame times; its lines must sit in their own section of the human part,
   // its numbers in the JSON under the section's name, and a line break in a
