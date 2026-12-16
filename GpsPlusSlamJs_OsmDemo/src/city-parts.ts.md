@@ -19,6 +19,9 @@ objects, and the objects of the others keep their buffers.
 - **Every object is a direct child of the root.** The AR sight limit and the
   picking walk the root's children.
 - The whole change happens in one turn: no frame shows a hole or a part twice.
+- When an object cannot be made, `draw` throws and the drawn city stays as it
+  was: what was already made is removed again, so every object under the root
+  is known here and `clear()` takes it.
 - A layer's `scope` (`mesh-layers.ts`) says who owns its objects:
   - `part` (buildings, roads, plates): each part its own, moved by the part's
     shift, which is ADDED to the lift the layer gave them.
@@ -48,4 +51,5 @@ const { added, stats } = parts.draw(placed, { layers, context, looksOf });
 `city-parts.test.ts`: adding a part leaves the others' objects untouched,
 removing disposes exactly its own, parts on two reference heights and two
 frames stand at the same absolute place (tree, lamp, markers on ground and
-roof, plates and roads with their lift), and the counters.
+roof, plates and roads with their lift), a draw that throws leaves the old
+city whole and removable, and the counters.

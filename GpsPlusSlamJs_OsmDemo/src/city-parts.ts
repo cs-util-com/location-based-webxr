@@ -76,13 +76,14 @@ const NO_MESH: TransferableMesh = {
 
 /** The drawn parts under one root (see the file header). */
 export class CityParts {
-  private readonly drawn = new Map<string, Map<unknown, Drawn>>();
+  private drawn = new Map<string, Map<unknown, Drawn>>();
 
   constructor(private readonly root: THREE.Object3D) {}
 
   /**
    * Draws `city`: adds what is new, moves what stays, removes and disposes
-   * the rest, all in one turn, so no frame shows a hole or a part twice.
+   * the rest, all in one turn, so no frame shows a hole or a part twice. When
+   * one of them cannot be drawn it throws and the drawn city stays as it was.
    * Returns the objects it added and the counters of the cells still held.
    */
   draw(
@@ -91,26 +92,43 @@ export class CityParts {
   ): { added: THREE.Object3D[]; stats: BuildingStats } {
     const { layers } = options;
     const added: THREE.Object3D[] = [];
+    const fresh: Drawn[] = [];
+    const next = new Map<string, Map<unknown, Drawn>>();
+    const moves: { readonly drawn: Drawn; readonly shift: PartShift }[] = [];
     // IN THE TABLE'S ORDER, all parts of one layer before the next layer:
     // the order objects are made in decides ties in three's sort.
-    for (const row of MESH_LAYERS) {
-      const before = this.drawn.get(row.layer) ?? new Map<unknown, Drawn>();
-      const after = new Map<unknown, Drawn>();
-      this.drawn.set(row.layer, after);
-      const wanted = drawsLayer(layers, row.layer)
-        ? wantedOf(row, city, options)
-        : [];
-      for (const want of wanted) {
-        const standing = before.get(want.owner);
-        const keep =
-          standing !== undefined && sameInputs(standing.inputs, want.inputs);
-        const drawn = keep ? standing : this.add(row, want, options, added);
-        if (keep) before.delete(want.owner);
-        after.set(want.owner, drawn);
-        place(drawn, want.shift);
+    try {
+      for (const row of MESH_LAYERS) {
+        const before = this.drawn.get(row.layer);
+        const after = new Map<unknown, Drawn>();
+        next.set(row.layer, after);
+        const wanted = drawsLayer(layers, row.layer)
+          ? wantedOf(row, city, options)
+          : [];
+        for (const want of wanted) {
+          let drawn = before?.get(want.owner);
+          if (drawn === undefined || !sameInputs(drawn.inputs, want.inputs)) {
+            drawn = this.add(row, want, options, added);
+            fresh.push(drawn);
+          }
+          after.set(want.owner, drawn);
+          moves.push({ drawn, shift: want.shift });
+        }
       }
-      for (const gone of before.values()) this.remove(gone);
+    } catch (error) {
+      // THE OLD CITY STAYS, WHOLE: an object nobody keeps track of would
+      // stand on screen for ever.
+      for (const one of fresh) this.remove(one);
+      throw error;
     }
+    for (const { drawn, shift } of moves) place(drawn, shift);
+    for (const [layer, before] of this.drawn) {
+      const after = next.get(layer);
+      for (const [owner, drawn] of before) {
+        if (after?.get(owner) !== drawn) this.remove(drawn);
+      }
+    }
+    this.drawn = next;
     const held = city.parts.filter((part) => part.held);
     return {
       added,

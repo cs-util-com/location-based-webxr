@@ -337,6 +337,33 @@ describe("CityParts", () => {
     expect(root.children.filter(isPart)).toHaveLength(6);
   });
 
+  // WHY: an object the parts lose track of stands on screen as a ghost of the
+  // old city, through every later draw and even after `clear()`. And a new
+  // object that stayed without being handed back would miss the city's look.
+  it.each(["buildings", "roads"] as const)(
+    "leaves the drawn city as it was when drawing a part's %s throws",
+    (layer) => {
+      const a = fullPart("a");
+      const b = fullPart("b");
+      const { root, city, draw } = drawn(a, b);
+      const standing = [...root.children];
+      const gone = disposals(root);
+      const broken = [{ ...chunk(0)[0]!, mesh: undefined }];
+      const bad = fullPart("a", 0, {
+        buildKey: "2",
+        [layer]: broken as unknown as CityPart["buildings"],
+      });
+      expect(() => draw(HERE, bad, b)).toThrow();
+      expect(root.children).toEqual(standing);
+      for (const object of standing) expect(gone.get(object)?.()).toBe(0);
+
+      draw(HERE, fullPart("a", 0, { buildKey: "3" }), b);
+      expect(root.children).toHaveLength(standing.length);
+      city.clear();
+      expect(root.children).toEqual([]);
+    },
+  );
+
   // WHY: a building in the AR shell borrows its material; disposing that one
   // would take the shell from every other building, and leaving the
   // building's own would leak it.
