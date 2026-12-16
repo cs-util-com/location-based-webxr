@@ -19,7 +19,10 @@
 
 import { TREE_SHAPES } from "./tree-shapes.js";
 
-/** The renderer's near crown radius in metres (FOREST_NEAR_M). */
+/**
+ * The near crown radius the costs are counted for, in metres: the renderer's
+ * ring on a phone that cannot hold its wide one.
+ */
 export const NEAR_M = 400;
 
 /** The close-up detail ring's radius in metres. */

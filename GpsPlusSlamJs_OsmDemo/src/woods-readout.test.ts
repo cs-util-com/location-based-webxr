@@ -148,13 +148,24 @@ describe("readWoodsKnobs crown set", () => {
 describe("forestSetting", () => {
   // WHY THIS TEST MATTERS. `forestnear` is the full forests' near ring; the
   // lower rungs must still shrink it, or a 700 m sweep would never step down
-  // to the 250 m ring the ladder's savings were measured with.
+  // to the 400 and 250 m rings the ladder's savings were measured with. The
+  // first step's own close ring goes with it, whatever caps the near ring.
   it("puts the forestnear radius on rung 0 and caps the lower rungs' rings at it", () => {
     expect(forestSetting(0, FOREST_NEAR_M)).toEqual(FOREST_RUNGS[0]);
     expect(forestSetting(0, 700)).toEqual({ ...FOREST_RUNGS[0], nearM: 700 });
-    expect(forestSetting(1, 700)).toEqual(FOREST_RUNGS[1]);
-    expect(forestSetting(1, 200)).toEqual({ ...FOREST_RUNGS[1], nearM: 200 });
-    expect(forestSetting(3, 200).share).toBe(FOREST_RUNGS[3]?.share);
+    for (const rung of [1, 2, 3, 4]) {
+      expect(forestSetting(rung, 700)).toEqual(FOREST_RUNGS[rung]);
+      expect(forestSetting(rung, 200)).toEqual({
+        ...FOREST_RUNGS[rung],
+        nearM: 200,
+      });
+    }
+    expect(forestSetting(1, 350)).toEqual({
+      nearM: 350,
+      detailM: 300,
+      farDensity: 1,
+      share: 1,
+    });
   });
 });
 
@@ -227,8 +238,8 @@ describe("createWoodsMeter", () => {
   it("reports a new rung once, when the governor moves it", () => {
     const meter = createWoodsMeter(true);
     const changes: number[] = [];
-    // 60 ms a frame at full forests, 40 ms once thinned: the step buys time,
-    // so the governor keeps it (a steady 60 ms would send it back to full).
+    // 60 ms a frame at full forests, 40 ms a rung down: the step buys
+    // time, so the governor keeps it (a steady 60 ms would go on and back).
     for (let t = 0; t <= 8_000; t += meter.rung() === 0 ? 60 : 40) {
       const rung = meter.frame(t, t > 0);
       if (rung !== undefined) changes.push(rung);
@@ -245,7 +256,7 @@ describe("createWoodsMeter", () => {
   // check in place of `undefined` would keep the old woods thinned for good.
   it("walks the whole forest ladder down to its last rung and reports the way back to rung 0", () => {
     const meter = createWoodsMeter(true);
-    const frameMs = [120, 100, 80, 60];
+    const frameMs = [140, 120, 100, 80, 60];
     const down: number[] = [];
     let t = 0;
     meter.frame(t, false);
@@ -254,9 +265,8 @@ describe("createWoodsMeter", () => {
       const rung = meter.frame(t, true);
       if (rung !== undefined) down.push(rung);
     }
-    expect(down).toEqual([1, 2, 3]);
-    expect(meter.setting()).toBe(FOREST_RUNGS[3]);
-    expect(meter.setting()).toBe(FOREST_RUNGS[3]);
+    expect(down).toEqual([1, 2, 3, 4]);
+    expect(meter.setting()).toBe(FOREST_RUNGS[4]);
     // An idle pause past every rest, then fast frames: one rung up per 12 s.
     t += 400_000;
     meter.frame(t, false);
@@ -266,7 +276,7 @@ describe("createWoodsMeter", () => {
       const rung = meter.frame(t, true);
       if (rung !== undefined) up.push(rung);
     }
-    expect(up).toEqual([2, 1, 0]);
+    expect(up).toEqual([3, 2, 1, 0]);
     expect(meter.rung()).toBe(0);
     expect(meter.setting()).toBe(FOREST_RUNGS[0]);
   });
@@ -298,7 +308,7 @@ describe("createWoodsMeter", () => {
     meter.frame(10_016, false);
     meter.frame(10_032, true);
     expect(meter.describe(3, undefined)).toBe(
-      "frame 16.0 ms · p95 16.0 ms · forests rung 0 (off) · near 400 m, far 100 %, share 100 % · 3 invented trees",
+      "frame 16.0 ms · p95 16.0 ms · forests rung 0 (off) · near 1440 m, far 100 %, share 100 % · 3 invented trees",
     );
   });
 
@@ -319,7 +329,7 @@ describe("createWoodsMeter", () => {
     expect(change).toMatchObject({
       from: 0,
       to: 1,
-      setting: { nearM: 250, farDensity: 0.5, share: 1 },
+      setting: { nearM: 400, detailM: 300, farDensity: 1, share: 1 },
       mode: "thinned",
     });
     expect(change?.averageMs).toBeGreaterThan(50);

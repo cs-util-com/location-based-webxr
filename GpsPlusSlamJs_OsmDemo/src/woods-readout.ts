@@ -146,8 +146,8 @@ export function readWoodsKnobs(
 
 /**
  * What `rung` draws with a near ring of `nearM` for the full forests: rung
- * 0 takes `nearM`, every lower rung keeps its own ring but never wider than
- * `nearM`, so each step still shrinks or keeps the ring.
+ * 0 takes `nearM`, every lower rung keeps its own rings but no near ring
+ * wider than `nearM`, so each step still shrinks or keeps the ring.
  */
 export function forestSetting(rung: number, nearM: number): ForestRung {
   const setting = forestRung(rung);

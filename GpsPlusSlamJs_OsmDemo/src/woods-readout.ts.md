@@ -11,13 +11,13 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
   - `treeForm`: `"trunk"` for `treeform=trunk`, otherwise `"crown"` (an unknown value opens the default).
   - `perf`: `perf=1`.
   - `forestDensityPerHa`: `forestdensity` in (0, 2000], otherwise undefined (the tile generator's default).
-  - `forestNearM`: `forestnear` from 50 m to the tile radius (`FOREST_FAR_M`, 2500 m), otherwise `FOREST_NEAR_M`.
+  - `forestNearM`: `forestnear` from 50 m to the tile radius (`FOREST_FAR_M`, 2500 m), otherwise `FOREST_NEAR_M` (1440 m).
   - `forestFarM`: `forestfar`, how far from the eye the stand-ins are drawn, from `FOREST_FAR_M` (the longest `forestnear`, as the renderer throws on an edge inside the near ring) to 10,000 m, otherwise `FOREST_DRAW_M` (4800 m). It brings no more tiles.
   - `forestCrowns`: `"plain"` (the plain crowns, for a comparison) for `trees=plain`, otherwise `"detail"`, the default look (an unknown value opens the default).
-  - `forestDetailM`: `treedetail` from 10 m to `FOREST_FAR_M`, otherwise `FOREST_DETAIL_M` (300 m).
-- `forestSetting(rung, nearM)`: what a rung draws with the full forests' near ring `nearM`: rung 0 takes `nearM`, every lower rung keeps its own ring but never wider than `nearM`.
+  - `forestDetailM`: `treedetail` from 10 m to `FOREST_FAR_M`, otherwise `FOREST_DETAIL_M` (1200 m).
+- `forestSetting(rung, nearM)`: what a rung draws with the full forests' near ring `nearM`: rung 0 takes `nearM`, every lower rung keeps its own rings but no near ring wider than `nearM`.
 - `createFrameWindow(windowMs = 10000)`: `add(atMs, ms)` keeps the intervals of the last `windowMs` (non-positive or non-finite ignored); `p95()` is the nearest-rank 95th percentile (the framework's `percentileOfSorted`, `gps-plus-slam-app-framework/utils/percentile`), undefined while empty.
-- `describeWoodsReadout({ averageMs, p95Ms, rung, setting, mode, inventedTrees, drawCost })`: one line, e.g. `frame 61.2 ms · p95 88.0 ms · forests rung 1 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri`; `-` for an unmeasured time, the cost dropped while unmeasured (`describeDrawCost`).
+- `describeWoodsReadout({ averageMs, p95Ms, rung, setting, mode, inventedTrees, drawCost })`: one line, e.g. `frame 61.2 ms · p95 88.0 ms · forests rung 2 (thinned) · near 250 m, far 50 %, share 100 % · 1,234 invented trees · 120 draws / 456,789 tri`; `-` for an unmeasured time, the cost dropped while unmeasured (`describeDrawCost`).
 - `createWoodsMeter(auto, recorder?, nearM = FOREST_NEAR_M)`: what `building-view.ts` holds. The optional `recorder` (`perf-log.ts`, only with `?perf=1`) receives every frame and every rung change with its setting and the governor's mode and average just after it.
   - `frame(atMs, chained)`: feeds the library's `createWoodsGovernor`, on a ladder as long as `FOREST_RUNGS`, and the window; returns the rung when the governor just moved it, otherwise undefined.
   - `rung()`, `setting()`: the current rung and what it draws (`forestSetting` with the meter's `nearM`).
@@ -30,7 +30,7 @@ The woods governor's link knobs and its `?perf=1` frame readout for OsmDemo: the
 - Only a chained frame's interval enters the percentile, the same rule as the governor's: the first frame of a burst follows an idle pause.
 - `frame` returns a rung only on a change, so the view never re-applies an unchanged one (which would re-sort the trunk form's trees every drag frame).
 - **The rung goes to the forests**: `building-view.ts` hands a moved rung's setting to the forest renderer (`view-forests.ts`); the meter itself draws nothing.
-- **`forestnear` never widens a lower rung**: each step down still shrinks or keeps the near ring.
+- **`forestnear` never widens a lower rung**: each step down still shrinks or keeps the near ring. `treedetail=300&forestnear=400` asks for the rings of rung 1, so there the first step down changes nothing and the phone only spends one verdict on it; with `woodsauto=off` it holds that picture on any device.
 - With `auto` false the rung never moves, and the frame time and p95 are still measured, so a desktop readout shows numbers too.
 
 ## Examples

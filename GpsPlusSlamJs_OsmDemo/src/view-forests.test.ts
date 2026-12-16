@@ -87,7 +87,7 @@ function forests(parent = new THREE.Group()): ViewForests {
     frame,
     nearM: 400,
     farM: 2500,
-    setting: FOREST_RUNGS[0]!,
+    setting: { ...FOREST_RUNGS[0]!, nearM: 400 },
     densityPerHa: 60,
     crowns: "detail",
     detailM: 60,

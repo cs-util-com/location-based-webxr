@@ -8,7 +8,7 @@ what each costs the forest renderer's near crowns, next to today's (A).
 
 ## Public API
 
-- `NEAR_M` (400): the renderer's near crown radius in metres.
+- `NEAR_M` (400): the near crown radius the costs are counted for, in metres: the renderer's ring on a phone that cannot hold its wide one.
 - `DETAIL_M` (120): the close-up detail ring's radius in metres.
 - `DEFAULT_DENSITY_PER_HA` (60): the forest tiles' default trees a hectare.
 - `VARIANTS`: `{ id, name, note, needle, broad }` each, where `needle` and

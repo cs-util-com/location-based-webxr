@@ -227,9 +227,13 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   `forestnear=` and `forestfar=`, how far from the eye the far trees are
   drawn, 4800 m by default, are the measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
-  `treedetail=` is the detail set's radius in metres, 300 by default; any
-  rung whose near ring is below it caps it at that ring: the governor's
-  250 m rungs, and rung 0 too with a `forestnear=` below the radius).
+  `treedetail=` is the detail set's radius in metres, 1200 by default, inside
+  a near ring of 1440 (`forestnear=`); any rung whose near ring is below it
+  caps it at that ring: the governor's 250 m rungs, and rung 0 too with a
+  `forestnear=` below the radius. On a phone too slow for that the governor
+  first steps to rings of 300 and 400 m with every tree still drawn;
+  `woodsauto=off` holds the wide rings, and
+  `woodsauto=off&treedetail=300&forestnear=400` that first step).
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

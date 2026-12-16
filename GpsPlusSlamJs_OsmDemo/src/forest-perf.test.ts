@@ -163,11 +163,11 @@ describe("forestsPerfSection crown set", () => {
 });
 
 describe("forestsPerfSection capped close ring", () => {
-  // WHY THIS TEST MATTERS. On a rung whose near ring is below the detail
-  // radius the renderer caps the close ring at that near ring. The line a
+  // WHY THIS TEST MATTERS. On a rung whose near ring, or whose own close
+  // ring, is below the detail radius the renderer caps the close ring at it. The line a
   // phone check reads must give the radius the frames were drawn with, and
   // the JSON keeps the asked radius beside the one in force.
-  it("prints the close ring in force at a rung below the detail radius", () => {
+  it("prints the close ring in force at a rung that caps the detail radius", () => {
     const at = (rung: number) =>
       forestsPerfSection({
         enabled: true,
@@ -178,20 +178,25 @@ describe("forestsPerfSection capped close ring", () => {
         layer: LAYER,
         knobs: {
           densityPerHa: 60,
-          nearM: 400,
+          nearM: 1440,
           farM: 4800,
           crowns: "detail",
-          detailM: 300,
+          detailM: 1200,
         },
         memory: undefined,
       });
-    const low = at(1);
-    expect(FOREST_RUNGS[1]!.nearM).toBe(250);
+    const low = at(2);
+    expect(FOREST_RUNGS[2]!.nearM).toBe(250);
     expect(low.lines[0]).toContain("· crowns detail 250 m");
-    expect(low.json).toMatchObject({ detailM: 300, detailInForceM: 250 });
+    expect(low.json).toMatchObject({ detailM: 1200, detailInForceM: 250 });
     const full = at(0);
-    expect(full.lines[0]).toContain("· crowns detail 300 m");
-    expect(full.json).toMatchObject({ detailM: 300, detailInForceM: 300 });
+    expect(full.lines[0]).toContain("· crowns detail 1200 m");
+    expect(full.json).toMatchObject({ detailM: 1200, detailInForceM: 1200 });
+    // The first step names a close ring smaller than its near ring.
+    const first = at(1);
+    expect(FOREST_RUNGS[1]).toMatchObject({ nearM: 400, detailM: 300 });
+    expect(first.lines[0]).toContain("· crowns detail 300 m");
+    expect(first.json).toMatchObject({ detailM: 1200, detailInForceM: 300 });
   });
 });
 
