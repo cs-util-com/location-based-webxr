@@ -9,8 +9,12 @@
  * WHY THE PAGE COLOURS FOLLOW THE DRAWN MESH, NOT THE CHOICE. The page applies
  * the colours of the scheme a mesh was BUILT with (`CityPart.colourScheme`),
  * so the ground and the plates never change before the buildings they belong
- * with, and AR (which always builds the default, D9) gets the default page
+ * with, and AR (which always builds `AR_COLOUR_SCHEME`) gets that scheme's page
  * colours without a second rule.
+ *
+ * TWO CONSTANTS, TWO QUESTIONS. `DEFAULT_COLOUR_SCHEME` is what a page opens
+ * in when its link names no scheme. `AR_COLOUR_SCHEME` is what AR builds, and
+ * what a mesh or a request that names no scheme is taken to be.
  *
  * @see colour-schemes.ts.md
  */
@@ -106,7 +110,7 @@ export function validateColourScheme(scheme: ColourScheme): ColourScheme {
   return scheme;
 }
 
-/** Today's look: every colour as it was before the schemes (D8). */
+/** Today's look: every colour as it was before the schemes. */
 const TODAY: ColourScheme = {
   label: "Today",
   city: DEFAULT_CITY_COLOUR_SCHEME,
@@ -138,7 +142,19 @@ export const COLOUR_SCHEMES = Object.freeze({
 
 export type ColourSchemeName = keyof typeof COLOUR_SCHEMES;
 
-export const DEFAULT_COLOUR_SCHEME: ColourSchemeName = "today";
+/**
+ * The scheme a page opens in when its link names none: the painted land
+ * cover, which belongs with the painted ground (`DEFAULT_GROUND_MODE`).
+ */
+export const DEFAULT_COLOUR_SCHEME: ColourSchemeName = "painted";
+
+/**
+ * The scheme AR builds whatever is chosen, and the one a mesh or a request
+ * without a name is taken to be. Not the page's default: AR draws no ground
+ * and no sky, so the painted land cover and the bright light that goes with
+ * it would have nothing to belong to there.
+ */
+export const AR_COLOUR_SCHEME: ColourSchemeName = "today";
 
 /** The names in dropdown order. */
 export const COLOUR_SCHEME_NAMES: readonly ColourSchemeName[] = Object.freeze(
@@ -149,30 +165,19 @@ for (const name of COLOUR_SCHEME_NAMES) {
   validateColourScheme(COLOUR_SCHEMES[name]);
 }
 
-/**
- * Whether a scheme's option is hidden in the open dropdown: the painted
- * look, reachable by link (`?scheme=painted`) until it becomes the default.
- * A hidden option stays selectable by value and shows when chosen.
- */
-export function colourSchemeHidden(name: ColourSchemeName): boolean {
-  return name === "painted";
-}
-
 /** Whether `value` names a scheme in the table (own keys only). */
 export function isColourSchemeName(value: unknown): value is ColourSchemeName {
   return typeof value === "string" && Object.hasOwn(COLOUR_SCHEMES, value);
 }
 
-/** The entry for a name; an unknown or absent name gives the default's. */
+/** The entry for a name; an unknown or absent name gives {@link AR_COLOUR_SCHEME}'s. */
 export function colourSchemeOf(name: string | undefined): ColourScheme {
-  return COLOUR_SCHEMES[
-    isColourSchemeName(name) ? name : DEFAULT_COLOUR_SCHEME
-  ];
+  return COLOUR_SCHEMES[isColourSchemeName(name) ? name : AR_COLOUR_SCHEME];
 }
 
 /**
  * The `?scheme=` value that names `name` in a link: `null` (no parameter)
- * for the default, so a link carries a scheme only when it is not today's.
+ * for the default, so a link carries a scheme only when it is another one.
  */
 export function schemeLinkValue(name: ColourSchemeName): string | null {
   return name === DEFAULT_COLOUR_SCHEME ? null : name;

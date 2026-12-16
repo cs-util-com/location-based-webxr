@@ -20,8 +20,8 @@ import {
 } from "osm-h3/three";
 
 import {
+  AR_COLOUR_SCHEME,
   colourSchemeOf,
-  DEFAULT_COLOUR_SCHEME,
   MAX_BRIGHTNESS_TRIM,
   MIN_BRIGHTNESS_TRIM,
 } from "./colour-schemes.js";
@@ -126,7 +126,7 @@ export class CityLook {
     return this.weights;
   }
 
-  /** The scheme last followed, the default's name for a build that names none. */
+  /** The scheme last followed, AR's for a build that names none. */
   get drawnScheme(): string | undefined {
     return this.scheme;
   }
@@ -156,7 +156,7 @@ export class CityLook {
     this.targets.setGroundColours(look.city.ground, look.ground.slope);
     this.setPlateColour(look.ground.plates);
     this.setBrightnessTrim(look.brightnessTrim);
-    this.scheme = scheme ?? DEFAULT_COLOUR_SCHEME;
+    this.scheme = scheme ?? AR_COLOUR_SCHEME;
   }
 
   /**

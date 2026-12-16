@@ -134,7 +134,7 @@ describe("installGroundSlope", () => {
 
 describe("the slope colours", () => {
   it("default to exactly the literals the shader carried", () => {
-    // WHY: the default scheme must leave the default look unchanged; the
+    // WHY: the Today scheme must keep the look the shader always had; the
     // colours became uniforms only so other schemes can move them.
     expect(DEFAULT_GROUND_SLOPE_COLOURS).toEqual({
       cool: [0.1, 0.25, 0.35],

@@ -3,7 +3,7 @@
 ## Purpose
 
 The light of the painted scheme: today's light, handed over to the app
-framework's map look (`map-look.ts`) by the day look's weight. The painted
+framework's map look (`map-look.ts`) by a weight that falls with the sun. The painted
 ground is drawn for a bright light; under today's exposure it is close to
 black by day, and under the painted one an evening would glare.
 
@@ -12,8 +12,8 @@ black by day, and under the painted one an evening would glare.
 - `paintedLight(current, defaults, touched, weight): BlendedLight` - the
   dialog settings as drawn and the rig's light, for the dialog's `current`
   settings read against its `defaults`, with the `touched` fields kept.
-  `weight` is the day look's share in [0, 1] (1 above about 9 degrees of
-  sun, 0 by 6; `look-driver.ts`). `RangeError` for any other weight.
+  `weight` is the painted light's share in [0, 1] at the sun's height
+  (`painted-evening.ts`). `RangeError` for any other weight.
 
 ## Invariants & assumptions
 
@@ -49,7 +49,7 @@ const { settings, light } = paintedLight(
   dialog.settings,
   dialog.defaults,
   dialog.touched,
-  dayWeight,
+  selectPaintedWeight(state),
 );
 view.setSunAndLight(angles, settings, light);
 ```

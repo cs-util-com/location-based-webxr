@@ -63,7 +63,7 @@ import { describeTerrain } from "../terrain-note.js";
 import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
-import { DEFAULT_COLOUR_SCHEME } from "../colour-schemes.js";
+import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
 import { isLookChoice } from "../look-choice.js";
 import { clipBoxAround } from "./build-window.js";
 import { createCityBuilder, type CityRequest } from "./city-builder.js";
@@ -395,7 +395,7 @@ function cityRequestOf(
   const markings = payload.markings ?? true;
   // THE SCHEME IS A NAME, looked up in the table the page reads; one this
   // worker does not know is that scheme's build failure.
-  const scheme = colourScheme ?? DEFAULT_COLOUR_SCHEME;
+  const scheme = colourScheme ?? AR_COLOUR_SCHEME;
   if (!isLookChoice(scheme)) {
     throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
       colourScheme: scheme,

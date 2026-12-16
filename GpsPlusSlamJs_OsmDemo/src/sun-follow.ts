@@ -3,12 +3,14 @@
  * and the one holder of the sun drivers' timers.
  *
  * - THE SUN STEP: the sun and the light in one atmosphere update
- *   (`SunFollowView.setSunAndLight`), then the sun controls and, unless the
+ *   (`SunFollowView.setSunAndLight`), then what the page shows of that light
+ *   (the dialog's sliders among it), the sun controls and, unless the
  *   timelapse plays, the light dialog's brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
  *   the sun's look weights (`look-light.ts`); for the painted city the
- *   bright map look by the day look's weight (`painted-light.ts`).
+ *   bright map look, which leaves over its own range of sun heights
+ *   (`painted-light.ts`, `selectPaintedWeight`).
  * - THE TIMELAPSE moves the sun every frame: the look weights follow every
  *   move (uniform and colour writes), the step at most every
  *   `SUN_STEP_TIMELAPSE_MS` and once after the last move, run at the START
@@ -31,7 +33,6 @@ import {
   rebaseLightSettings,
   type LightSettings,
 } from "./light-settings.js";
-import { TIME_OF_DAY_LOOKS } from "./look-choice.js";
 import type { SunAngles } from "./sun-position.js";
 import {
   blendLookLight,
@@ -42,6 +43,7 @@ import {
 import {
   selectColourScheme,
   selectLookWeights,
+  selectPaintedWeight,
   selectSun,
   selectSunDriver,
   sunDriverChanged,
@@ -90,6 +92,8 @@ interface SunFollowDialog {
   readonly touched: ReadonlySet<keyof LightSettings>;
   /** Re-reads the brightness (a GPU readback while the dialog is open). */
   refresh(): void;
+  /** Repaints its sliders with the light drawn now. */
+  showDrawn(): void;
 }
 
 export interface SunFollowDeps {
@@ -100,6 +104,8 @@ export interface SunFollowDeps {
   readonly sunAngles: (instantMs: number, place: SunPlace) => SunAngles;
   /** Paints the sun controls from the store. */
   readonly showSun: () => void;
+  /** The view has a new light: what the page shows of it is repainted. */
+  readonly showLight?: () => void;
   /** The drivers; the real ones unless a test passes its own. */
   readonly drivers?: {
     readonly clock?: () => SunDriver;
@@ -127,8 +133,6 @@ export interface SunFollow {
 }
 
 const PAINTED = "painted";
-/** The look whose weight is how much of the day there is. */
-const DAY_LOOK = TIME_OF_DAY_LOOKS.indexOf("today");
 
 const noop = (): void => undefined;
 
@@ -157,19 +161,24 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
 
   const viewLight = (settings: LightSettings): BlendedLight => {
     const { defaults, touched } = deps.dialog();
-    const weights = selectLookWeights(store.getState());
+    const state = store.getState();
     if (view.drawsBlend) {
       return blendLookLight(
         lookLightSettings(settings, defaults, touched),
-        weights,
+        selectLookWeights(state),
       );
     }
     const scheme = lightScheme();
     if (scheme === PAINTED) {
-      return paintedLight(settings, defaults, touched, weights[DAY_LOOK]!);
+      return paintedLight(
+        settings,
+        defaults,
+        touched,
+        selectPaintedWeight(state),
+      );
     }
     const lit =
-      scheme === selectColourScheme(store.getState())
+      scheme === selectColourScheme(state)
         ? settings
         : rebaseLightSettings(
             settings,
@@ -190,6 +199,8 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
       light.settings,
       light.light,
     );
+    deps.showLight?.();
+    dialog.showDrawn();
     deps.showSun();
     // The readback waits for the GPU; a timelapse would pay it per step for
     // a readout nobody reads while the sun runs.

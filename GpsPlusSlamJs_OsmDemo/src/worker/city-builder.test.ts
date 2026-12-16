@@ -1,6 +1,7 @@
 import { cellToLatLng, gridDisk } from "h3-js";
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildCity,
   featureKey,
   TERRAIN_EXTENT_M,
   type buildCityGroundTint,
@@ -12,6 +13,7 @@ import {
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
 import type { HeldCity } from "../held-city.js";
 import { buildCentre, clipBoxAround } from "./build-window.js";
+import { demoCityOptions } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
 import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
 import {
@@ -722,6 +724,74 @@ describe("the ground paint", () => {
     expect(paint).toHaveBeenCalledTimes(1);
     world.startUpdate();
     expect(world.finishUpdate().paintFailed).toBeDefined();
+  });
+
+  // WHY: the painted ground is what a page opens on, and it alone reads the
+  // BUILDINGS too: unmapped ground is town where houses stand close. Painted
+  // apart from them, a town cut by a cell's edge must become the one town a
+  // full build paints as soon as the neighbour is there.
+  it("is the picture a full build paints, houses across the edge included", () => {
+    const make = featureMaker();
+    const edge = FRAME.toEnu({ ...HOME, lng: tileBounds(own).east }).x;
+    const town = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((column) =>
+      [0, 1, 2, 3].map((row) =>
+        make.box(
+          { building: "house" },
+          edge - 80 + column * 30,
+          row * 30,
+          12,
+          12,
+        ),
+      ),
+    );
+    const city = [...town, make.box({ leisure: "park" }, 300, 300, 80, 60)];
+    const world = cityWorld();
+    const expectFullPicture = () => {
+      const { scheme, frameOrigin } = world.request();
+      const { clip } = world.extent();
+      const { cells, ground } = world.held();
+      const files = cells.map((cell) => world.sources.resultOf(cell)!);
+      const all = new Map(
+        files.flatMap((f) => f.features).map((f) => [featureKey(f), f]),
+      );
+      const { groundTint } = buildCity(
+        [...all.values()],
+        world.sources.ground(frameOrigin),
+        demoCityOptions({
+          window: fetchedWindow(cells, clip)!,
+          scheme,
+          groundTint: true,
+          inventedRoofs: true,
+          markings: true,
+        }),
+      );
+      // Millions of texels: compared as bytes, the rest as it is.
+      const { classes, ...rest } = ground!.tint!;
+      const { classes: full, ...fullRest } = groundTint!;
+      expect(rest).toEqual(fullRest);
+      expect(Buffer.compare(classes, full)).toBe(0);
+      return groundTint!;
+    };
+    world.setScheme("painted");
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    const alone = expectFullPicture();
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    world.settle();
+    const joined = expectFullPicture();
+    const townM2 = ({ shares, width, height, texelM }: GroundTint) =>
+      (shares.residential ?? 0) * width * height * texelM ** 2;
+    expect(townM2(alone)).toBeGreaterThan(0);
+    expect(townM2(joined)).toBeGreaterThan(1.2 * townM2(alone));
+    // The switch to a scheme without the town rule, and back.
+    for (const scheme of ["today", "painted"] as const) {
+      world.setScheme(scheme);
+      world.startUpdate();
+      world.finishUpdate();
+      world.settle();
+      const { shares } = expectFullPicture();
+      expect((shares.residential ?? 0) > 0).toBe(scheme === "painted");
+    }
   });
 
   it("is absent where no ground is drawn, and said so once", () => {

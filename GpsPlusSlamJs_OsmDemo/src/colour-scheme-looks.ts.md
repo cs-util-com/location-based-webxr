@@ -19,7 +19,7 @@ puts them into the table after `today`.
 
 - Every scheme is `{ ...DEFAULT_CITY_COLOUR_SCHEME, overrides }`, so a field
   nobody overrides stays today's.
-- **Every map is the default's map with its values replaced** (`recolour`).
+- **Every map is today's map with its values replaced** (`recolour`).
   The library's `validateCityColourScheme` refuses a missing or an unknown
   key, so a hand-written list would break the moment the default gains a road
   class or a land-use class; rebuilding from the default's keys cannot.
@@ -33,7 +33,7 @@ puts them into the table after `today`.
   today; the seven stylised schemes paint over the tags and colour roads by
   class only (`roadsBySurface: false`), and set every surface to the minor
   road colour so a stray surface read cannot leak today's colours in.
-- The slope treatment keeps the default colours in every scheme (no scheme
+- The slope treatment keeps today's colours in every scheme (no scheme
   retunes it yet); the plates are each scheme's own and lighter than its
   ground.
 - Trims: `NIGHT` 1.4 (reads at noon), `ARCHITECT` 0.9 (no glare), `URBAN`
@@ -84,11 +84,10 @@ tone (`0x928843`). Every other scheme derives its parcel tones and boundary
 from its own farmland and meadow colours (`landUseOf`, through the
 library's `deriveFieldTones`, `deriveMeadowTones` and
 `deriveFieldBoundary`). Every other city field is today's by reference.
-Hidden in the dropdown
-(`colourSchemeHidden`) and paired with the painted ground appearance until it
-becomes the default.
+The page opens in it, paired with the painted ground appearance.
 
-- **Exempt from the land-use chroma cap** the library holds the default to:
+- **Exempt from the land-use chroma cap** the library holds its default scheme
+  (Today) to:
   this look's land cover is meant to be read as colour.
 - **Exempt from the lightness rule's roads-against-ground pair, and only
   from it:** today's grey roads (car roads mean L* 68.4) lie on a base of
@@ -118,11 +117,11 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
   `dusk`, `bluehour` and `painted`; painted's city equal to today's except
   the ground, the land use and its parcel tones, its tones the prototype's
   (its parcels, meadows and field boundaries too), its roads held by
-  hue and chroma, and it alone hidden; the urban
+  hue and chroma; the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness
-  distance, plates lighter than the ground, the tag rule, only the default on
-  today's city colours, the two trims.
+  distance, plates lighter than the ground, the tag rule, only Today on the
+  library's default city colours, the two trims.
 - `colour-scheme-painted-identity.test.ts`: the painted scheme's value and
   its ground tint palette, pinned as digests, so a library palette change
   that alters a byte the page draws fails.

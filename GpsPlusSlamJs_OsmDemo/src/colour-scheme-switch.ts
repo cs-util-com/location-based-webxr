@@ -3,10 +3,10 @@
  * and reverts a switch whose build failed.
  *
  * WHY "DONE" IS THE ECHO, NOT THE DISPATCH. A switch is a full rebuild in the
- * worker (D1), and a pass already in flight with the old scheme also ends in a
+ * worker, and a pass already in flight with the old scheme also ends in a
  * full mesh. So the in-progress state clears only on a drawn mesh BUILT in
  * the chosen scheme (`CityPart.colourScheme`), which is the durable
- * end state the root CLAUDE.md asks the final state to reflect.
+ * end state a finished switch has to show.
  *
  * WHY EVERY FAILURE ENDS THE SWITCH, AND ONLY ITS OWN REVERTS IT. After any
  * failure the echo the switch waits for will not come, so the select is
@@ -19,12 +19,11 @@
  * @see colour-scheme-switch.ts.md
  */
 
-import { colourSchemeHidden, DEFAULT_COLOUR_SCHEME } from "./colour-schemes.js";
+import { AR_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
   isLookChoice,
   LOOK_CHOICES,
   lookLabel,
-  TIME_OF_DAY,
   type LookChoice,
 } from "./look-choice.js";
 
@@ -41,21 +40,21 @@ export interface ColourSchemeSwitchOptions {
 export interface ColourSchemeSwitch {
   /** The store's choice changed (a pick, a revert): the select follows it. */
   show(name: LookChoice): void;
-  /** The whole city is drawn, built in `scheme` (absent means the default). */
+  /** The whole city is drawn, built in `scheme` (absent means AR's). */
   meshDrawn(scheme: string | undefined): void;
   /**
    * A refresh failed. `failedScheme` is the scheme of the city build that
    * failed, absent for any other failure.
    */
   failed(failedScheme?: string): void;
-  /** AR draws the default whatever is chosen (D9): the select is disabled. */
+  /** AR draws its own scheme whatever is chosen: the select is disabled. */
   setArActive(active: boolean): void;
   /** The look being applied, or `undefined` when none is. */
   pending(): LookChoice | undefined;
 }
 
 /** Why the select is disabled in AR; also its tooltip. */
-export const AR_REASON = "AR always shows the default colours";
+export const AR_REASON = "AR always shows the Today colours";
 
 /** Wires the select. Fills it once; the caller keeps it in the page. */
 export function attachColourSchemeSwitch(
@@ -70,7 +69,6 @@ export function attachColourSchemeSwitch(
     const option = select.ownerDocument.createElement("option");
     option.value = name;
     option.textContent = lookLabel(name);
-    option.hidden = name !== TIME_OF_DAY && colourSchemeHidden(name);
     select.append(option);
   }
   select.value = options.initial;
@@ -110,7 +108,7 @@ export function attachColourSchemeSwitch(
     },
     meshDrawn(scheme) {
       if (scheme !== undefined && !isLookChoice(scheme)) return;
-      drawn = scheme ?? DEFAULT_COLOUR_SCHEME;
+      drawn = scheme ?? AR_COLOUR_SCHEME;
       if (waitingFor !== undefined && drawn === waitingFor) {
         waitingFor = undefined;
         paint();
@@ -128,7 +126,7 @@ export function attachColourSchemeSwitch(
     setArActive(active) {
       if (active === arActive) return;
       arActive = active;
-      // AR's entry pass builds the default, so the chosen scheme's echo will
+      // AR's entry pass builds its own scheme, so the chosen scheme's echo will
       // not come before the exit pass, which builds it unasked.
       if (active) waitingFor = undefined;
       paint();

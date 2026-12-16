@@ -65,6 +65,7 @@ export type {
 export {
   createForestRenderer,
   FOREST_DETAIL_M,
+  FOREST_DRAW_M,
   FOREST_FAR_M,
   FOREST_NEAR_M,
 } from "./forest-renderer.js";

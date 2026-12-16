@@ -1,6 +1,7 @@
 /**
  * The painted scheme's light: today's light, handed over to the map look
- * (`map-look.ts` in the app framework) by the day look's weight. At weight 1
+ * (`map-look.ts` in the app framework) by a weight that falls with the sun
+ * (`painted-evening.ts`). At weight 1
  * it is the light the dialog shows under the painted scheme (brighter
  * exposure, pale veil, earlier haze start) with a fill light and without the
  * physical haze; at weight 0 it is exactly today's light, so evening and
@@ -31,7 +32,7 @@ import { rigLightOf, type BlendedLight } from "./look-light.js";
 import { blendVeils, veilBlendOf } from "./veil-blend.js";
 
 /**
- * The painted light at `weight` (the day look's, in [0, 1]) for the
+ * The painted light at `weight` (its share, in [0, 1]) for the
  * dialog's `current` settings, read against its `defaults` with the
  * `touched` fields kept.
  *

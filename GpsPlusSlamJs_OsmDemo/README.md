@@ -96,24 +96,37 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
 The ground picker (`ground-mode.ts`) pairs how the terrain is displaced (on
 the CPU, on the GPU, or no ground) with how it is coloured:
 
-- **Analysis modes**, the default among them (`cpu-slope`): the plain lit
-  ground, the slope treatment (isoclines and aspect tint, the default) and
-  the height ramp (did the elevation data load?). Faceted and slightly
-  glossy, so every change of slope shows as an edge.
-- **Painted** (`cpu-painted`, `gpu-painted`): the lit ground smooth and
-  matte with the framework's ground paint, a world-fixed mottle, under the
-  land-use colours. Hidden in the picker for now, like the matching
-  `painted` colour scheme, but selectable from a link. The scheme brings a
-  bright light of its own by day (`painted-light.ts`): a higher exposure, a
-  fill light and a pale haze, handed over to the usual light as the sun
-  sinks from about 9 to 6 degrees. Where the map names no land use but
+- **Painted** (`cpu-painted`, the default, and `gpu-painted`): the lit
+  ground smooth and matte with the framework's ground paint, a world-fixed
+  mottle, under the land-use colours. It goes with the `painted` colour
+  scheme, also the default. The scheme brings a bright light of its own by
+  day (`painted-light.ts`): a higher exposure, a fill light and a pale haze,
+  handed over to the usual light as the sun sinks from 12 to 3 degrees.
+  Where the map names no land use but
   buildings stand close (a tenth of the ground around covered), the scheme
   paints the ground as homes, not its meadow green.
+- **Analysis modes**: the plain lit ground, the slope treatment (isoclines
+  and aspect tint) and the height ramp (did the elevation data load?).
+  Faceted and slightly glossy, so every change of slope shows as an edge.
+
+AR draws no ground and always builds the `today` colours with their light,
+whatever the page is set to.
+
+A link states the colour scheme only when it is not the default:
+`scheme=today` is written to the address, `scheme=painted` is not. The ground
+mode is read from `ground=` and never written. A key that a link leaves out
+takes its default: `ground=cpu-slope` alone shows the slope ground in the
+painted colours and light, and `ground=cpu-slope&scheme=today` the analysis
+view with the Today light. A `light=` link without a scheme keeps the values
+it states and takes the painted light for the rest.
 
 Read-only link keys, read once at boot and never written back:
 
-- `ground=<mode>` boots the picker on a mode, hidden ones included; an
+- `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
+- `paintevening=<high>,<low>` (two sun heights in degrees, the higher first)
+  replaces the 12 to 3 degrees over which the painted light leaves; anything
+  else is ignored with one console warning.
 - `paintoct` (octaves, 1 to 3), `paintamp` (mottle amplitude, 0 to 0.15),
   `paintscale` (largest noise cell, 32 or 128 m) and `paintsun` (sun term
   weight, 0 to 0.25) tune the paint; `pr` (1 to 2) caps the pixel ratio.
@@ -219,8 +232,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   zoom-16 forest tile from the mapped woods and caches it, the page asks for the
   tiles around the camera and hands them to the library's forest renderer, the
   World section's switch shows or frees them (`?forests=off` boots them off),
-  AR hides them, and `?perf=1` logs their cost (`forestdensity=` and
-  `forestnear=` are the measuring knobs; the detail crown set near the eye
+  AR hides them, and `?perf=1` logs their cost (`forestdensity=`,
+  `forestnear=` and `forestfar=`, how far from the eye the far trees are
+  drawn, 4800 m by default, are the measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
   `treedetail=` is the detail set's radius in metres, 300 by default; any
   rung whose near ring is below it caps it at that ring: the governor's

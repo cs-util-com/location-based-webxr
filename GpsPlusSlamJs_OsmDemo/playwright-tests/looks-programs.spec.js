@@ -122,6 +122,37 @@ test.describe("the colour-looks programs in WebGL 2", () => {
     expect(Math.abs(result.flat - 1)).toBeLessThanOrEqual(0.01);
   });
 
+  test("the forests' stand-in trees compile with the distance haze and fade into its colour, with and without the far shadow, and into the plain fog in AR's mode", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The stand-ins bring a shader of their own and
+    // the haze is spliced into it, so only a driver says whether the two
+    // compile together, in the program with the far shadow lookup and in the
+    // one without. A failed program draws nothing and three only logs it.
+    // Past the distance where the haze completes a tree must show the haze's
+    // colour alone; a stand-in the haze passed over shows the plain fog
+    // instead, which on faded ground is a dark speckle. And AR switches
+    // every material to the plain fog through one uniform, so the same
+    // program must then draw that.
+    //
+    // TOLERANCE 1 of 255 per channel: 8-bit rounding. The two colours lie
+    // 178 steps apart in red.
+    await page.goto("/playwright-tests/looks-programs.html");
+    const result = await page.evaluate(async (url) => {
+      /** @type {{ forestHazeCheck: () => { errors: string[], draws: { standInShadows: boolean, mode: string, treePixels: number, worst: number }[] } }} */
+      const harness = await import(url);
+      return harness.forestHazeCheck();
+    }, HARNESS);
+    expect(result.errors).toEqual([]);
+    expect(result.draws).toHaveLength(4);
+    for (const drawn of result.draws) {
+      const which = JSON.stringify(drawn);
+      // Not an empty frame matching anything: the wood fills part of it.
+      expect(drawn.treePixels, which).toBeGreaterThan(100);
+      expect(drawn.worst, which).toBeLessThanOrEqual(1);
+    }
+  });
+
   /** Runs the harness's two-map check on a fresh page. */
   const twoMap = async (page, options) => {
     await page.goto("/playwright-tests/looks-programs.html");

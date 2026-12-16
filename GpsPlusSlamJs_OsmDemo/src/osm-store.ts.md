@@ -139,6 +139,13 @@ deviceClass)`: the tier in effect through the framework's
 - **`lookWeightsOverride`**: the `?lookWeights=` pin, a constant of the
   boot (`createDemoStore({lookWeightsOverride})`, `RangeError` unless one
   finite value >= 0 per look), null by default.
+- **`paintedEvening`**: the sun heights over which the painted light leaves
+  (`?paintevening=`), a constant of the boot
+  (`createDemoStore({paintedEvening})`, `RangeError` for one
+  `isPaintedEvening` refuses), `PAINTED_EVENING` by default.
+- **`selectPaintedWeight(state)`**: the painted light's share at the sun's
+  height (`paintedWeightAt`), or the day look's weight where the link pins
+  the look weights.
 - **`selectLookWeights(state)`**: the pin, else `lookWeightsAt` of the
   sun's elevation and limb (`look-driver.ts`). Memoised by hand on the sun
   and the pin, and an equal result keeps the previous reference, so a sun

@@ -177,7 +177,7 @@ function barriersOf(
   };
 }
 
-/** The default's slope colours: no scheme retunes the slope treatment yet. */
+/** Today's slope colours: no scheme retunes the slope treatment yet. */
 const SLOPE = DEFAULT_GROUND_SLOPE_COLOURS;
 
 /** Ivory model with pale grey roofs, from the V3 lab's tuned colours. */
@@ -499,7 +499,7 @@ export const CONTRAST: ColourScheme = {
  * gravel, slate and muted clay, and the car roads one aged-asphalt family
  * (drawn raw, so the hex is the reflectance). The walls' mean reflectance is
  * about 0.25 against today's 0.59, which the trim of 1.6 makes up. Tags
- * honoured; land use, trees and barriers stay the default's.
+ * honoured; land use, trees and barriers stay today's.
  *
  * Height, use and material aware (direction B): a building of 40 m or more
  * draws from glass, dark stone, limestone and steel tones; a mapped
@@ -747,14 +747,13 @@ export const BLUE_HOUR: ColourScheme = {
  * Painted land cover: today's city on the library's painted city palette
  * (`PAINTED_CITY_PALETTE`, whose tones are tuned there). Only
  * the ground-facing colours change (the base, the land use and the plates);
- * buildings, roofs, roads and trees stay today's. Exempt from the default's
+ * buildings, roofs, roads and trees stay today's. Exempt from today's
  * land-use chroma cap: this look's land cover is meant to be read as colour.
  * Exempt as well from the roads-against-ground pair of the lightness rule:
  * today's grey roads and the olive base sit about 3 L* apart, so the roads
  * are told from the ground by hue and chroma, and the tests hold every car
- * road colour at least 15 a*b* units from the base instead. Paired with the
- * painted ground appearance, and hidden in the dropdown until it becomes the
- * default.
+ * road colour at least 15 a*b* units from the base instead. The page opens in
+ * it, paired with the painted ground appearance.
  */
 export const PAINTED: ColourScheme = {
   label: "Painted land",

@@ -99,7 +99,11 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
   the fallback itself is not caught: the defaults are held valid by tests.
 - The adaptation's range is 0.5-1: measured, lowering it barely changes
   noon and mostly darkens dawn and dusk.
-- `describeLightSettings(settings)`: the Copy line, e.g.
+- `describeLightCopy(held, drawn)`: the light in the Copy text: the held
+  settings' line, to paste back, and ` | drawn at this sun: ...` after it
+  where the view draws another light. The drawn values are never the ones to
+  paste back: the evening would be applied to them again.
+- `describeLightSettings(settings)`: one light in one line, e.g.
   `light: gain 1.8 (20° to 45°), sky light 1.3, adaptation 0.6, EV -2.5,
 haze 45 km from 0.66 of the draw distance`.
   The sky balance clause is added when either axis is non-zero, read from
@@ -209,7 +213,9 @@ writeLight(browserPlaceUrl(window), serializeLightSettings(settings, defaults));
   round-trips writing only `veil` and `tint` (a property test, fixed seed);
 - a rebase keeps the gain ramp rising: a kept start or end wins, and any
   rebase of rising ramps rises (a property test, fixed seed);
-- the Copy line names every value, and the veil only when one is set.
+- the Copy line names every value, and the veil only when one is set; the
+  Copy text leads with the held settings and names the drawn light only where
+  it differs.
 - an off-grid veil lightness a link states (L\* 28.22 at a\* -10 b\* -21,
   which threw at boot before `clampHazeVeil` snapped it, and 2.55) is kept
   as stated and drawn without a throw, under the shipped and the urban

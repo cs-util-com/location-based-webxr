@@ -24,13 +24,13 @@ state, which is why it is a class and not store state.
   - `setLandUseLookWeights(weights | undefined)`: the land-use tint's weights.
 - `mix` - the shared `LookMix` every look material of a time-of-day build reads.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.
-- `drawnScheme` - the scheme last followed (the default's name for a build
+- `drawnScheme` - the scheme last followed (`AR_COLOUR_SCHEME` for a build
   that names none), undefined before the first.
 - `neutralSurfaceFactor` - the noon gain times the trim, as buildings and
   roads wear it.
 - `followScheme(scheme, lookWeights)` - follows the scheme a part was BUILT
   in: `"timeofday"` takes `lookWeights`; any other name (unknown names fall
-  back to the default scheme, as `colourSchemeOf` does) clears the weights and
+  back to `AR_COLOUR_SCHEME`, as `colourSchemeOf` does) clears the weights and
   sets that scheme's ground, slope, plates and brightness trim.
 - `setLookWeights(weights | undefined)` - with weights: the trim weights go
   to the mix (`mixedPageLook`), the material trim to 1, and the land-use

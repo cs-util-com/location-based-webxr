@@ -2,7 +2,7 @@
 
 ## Purpose
 
-OsmDemo's light dialog: tunes noon lighting live, reads the lit-surface
+OsmDemo's light dialog: tunes the lighting live, reads the lit-surface
 brightness and the heat-grid margin, and copies the result to paste back. A
 DOM panel whose dependencies are passed in, so it is tested in jsdom without
 WebGL.
@@ -21,6 +21,10 @@ WebGL.
     longer in the link.
   - `deps.defaults?`: what Reset returns to, the colour scheme's light
     (`lightDefaultsFor`); the shipped look when left out.
+  - `deps.drawn?(settings)`: what the view draws for the held settings
+    (`SunFollow.viewLight` in `main.ts`). Never called while the dialog is
+    created, so the page may create what it needs later. The held settings
+    when left out.
   - `deps.onChange(settings)`: called on every slider `input`, on Reset and
     on `setDefaults`, except the haze visibility and the two sky balance
     sliders, which are applied on `change` (release).
@@ -56,13 +60,16 @@ WebGL.
     the note reads "Not available on this device". Not a light setting either: Copy, Reset and the link never
     carry it.
 - `LightDialog`:
-  - `open`, `toggle()` and `close()`. Opening shows the settings in force
+  - `open`, `toggle()` and `close()`. Opening shows the light drawn
     on every slider and readout (a release-applied thumb left uncommitted
     by a close mid-drag does not survive it), refreshes the brightness and
     focuses the first slider.
   - `refresh()`: re-reads the brightness when open. The page calls it on
     every sun move.
-  - `settings`, `defaults` and `dispose()`.
+  - `showDrawn()`: repaints the sliders, readouts and notes with the light
+    drawn now. Closed it does nothing, as opening repaints them all. The
+    sun follower calls it in every step.
+  - `settings` (the held ones), `defaults` and `dispose()`.
   - `touched`: the fields the viewer set (a copy), forgotten on Reset. The
     time-of-day blend keeps these in every look (`look-light.ts`).
   - `setDefaults(next)`: moves onto a new scheme's defaults
@@ -74,7 +81,7 @@ WebGL.
     `touched`, so a value that
     happens to equal one scheme's default still stays on the way back;
     Reset forgets them.
-- `HEAT_GRID_MARGIN_BOUND = 5`: the DEC-R4-5 bound that the check compares
+- `HEAT_GRID_MARGIN_BOUND = 5`: the bound that the check compares
   against.
 
 ## Invariants & assumptions
@@ -106,6 +113,24 @@ WebGL.
   - `#light-readout`;
   - `#light-back`, `#light-check`, `#light-copy`, `#light-reset` and
     `#light-close`.
+- **Held and shown settings are two things.** Held: the scheme's light plus
+  what the viewer set; `onChange`, the link and Reset work on these. Shown:
+  for a field nobody set, what the view draws (`deps.drawn`), rounded to two
+  decimals; for a set one, the value as set. At a low sun the painted
+  scheme's evening is drawn, and a slider showing the held day value would
+  jump the picture at its first touch. Moving a slider sets that field only:
+  the shown values of the others are never held.
+  - One jump is left: the veil's strength has no slider. While the painted
+    veil fades out, its lightness slider shows the full veil's value, and
+    touching it draws the veil at full strength, as set.
+- **A thumb being dragged is the hand's.** `showDrawn()` leaves the slider a
+  pointer holds down, and one whose position is not the one last painted, so
+  a running clock cannot pull it back before the release commits it. The
+  position alone would miss a thumb dragged out and back. The end of the
+  press repaints a slider that was left where it was. A touch that became a
+  scroll (`pointercancel`) ends with its `touchend` or `touchcancel`: the
+  page's scroll guard writes the old value back at that moment, after which
+  the repaint keeps thumb and number together.
 - **The gain ramp always rises.** A start dragged past the end moves the
   end, and the other way round, so the view never receives a ramp that
   `surfaceGainAt` refuses.
@@ -130,7 +155,7 @@ WebGL.
   - A settings change after "Copied" sets the label back to "Copy": the
     claim was about the settings copied.
 - **The margin applies to this view only.** The text names the ground
-  mode. It is not the DEC-R4-5 sweep, which covers every sun point.
+  mode. It is not the e2e sweep, which covers every sun point.
   It measures the view as drawn, forests included, so at a mapped
   wood it can read "below the bound": wooded scenes relax the heat-ramp
   loudness rule, and the e2e sweep in `scene-3d.spec.js` runs with the forests off (`?forests=off`) for that
@@ -163,7 +188,7 @@ const dialog = createLightDialog({
     ...view.measureLight({ withMargin }),
     view: "height analysis (slope)", // groundModeLabel of the store's mode
   }),
-  copyText: (s) => describeLightSettings(s),
+  copyText: (s) => describeLightCopy(s, drawnLight(s)),
   writeClipboard: (t) => navigator.clipboard.writeText(t),
   showError: (m) => toast.show(m),
 });
@@ -187,6 +212,11 @@ dialog.toggle();
   - the clipped sky balance note: shown in the cool corner, hidden inside
     the screen's colours and on Reset;
   - opening on the committed settings after a thumb was left uncommitted;
+  - with a view that draws another light: the drawn values shown and
+    followed, only the moved field held, a set value shown as set until
+    Reset, a dragged thumb left alone, a pressed one too until the press ends,
+    the sun followed again after a scroll over a slider (with the real guard),
+    no call during the creation, no repaint while closed;
   - the brightness alone on release, the margin only on the check;
   - `refresh()` while open and while closed;
   - Reset, to the shipped look and to a scheme's own defaults, and

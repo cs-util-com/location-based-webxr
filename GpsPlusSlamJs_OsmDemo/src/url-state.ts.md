@@ -187,8 +187,8 @@ writePlace(placeUrl, { position });
   sun pins set, replaced and every other key kept.
 - The read-only overrides in `url-state.test.ts` - the forests' writer
   property also holds `ground` and the five paint and pixel ratio knobs
-  (never written, never dropped); `ground` boots a named mode, hidden ones
-  included, and an unknown or empty name boots the default with exactly one
+  (never written, never dropped); `ground` boots a named mode,
+  and an unknown or empty name boots the default with exactly one
   warning; each knob reads in range as given, clamps out of range (the
   octaves rounded) and ignores junk.
 - The pixel ratio cap in `url-state.test.ts` - 1.5 from a coarse pointer
@@ -207,10 +207,10 @@ No test data required.
 ## `scheme`
 
 The fourth writer: `schemeQuery(search, name | null)` / `writeScheme(url, name | null)`
-own `scheme` only; `null` (the default scheme) removes the key, so
-`?scheme=today` is never written. The read side is `resolveColourScheme` in
-`colour-schemes.ts`. Presentation state, the second documented exception to
-DEC-R12-5 after the light. Tested in `url-state.test.ts` (own key only,
+own `scheme` only; `null` (the default scheme, `painted`) removes the key, so
+`?scheme=painted` is never written and `?scheme=today` is. The read side is
+`resolveLookChoice` in `look-choice.ts`. Presentation state, the second
+documented exception, after the light, to keeping it out of the link. Tested in `url-state.test.ts` (own key only,
 default removes, a property over arbitrary queries, no write when unchanged).
 
 ## Read-only boot overrides
@@ -219,15 +219,16 @@ default removes, a property over arbitrary queries, no write when unchanged).
 areas), `furniture=off` (the street furniture layer off), `ao=off` (the
 ambient occlusion off), `woodsauto=off` (the woods governor never thins the
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
-`forestdensity=` and `forestnear=` (the forests' trees a hectare and near
-ring, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
+`forestdensity=`, `forestnear=` and `forestfar=` (the forests' trees a hectare, near
+ring and far edge from the eye, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
 frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test
 knob, since each eased frame is a software-rendered repaint in the browser
-suite) and `ground=<mode>` (the ground picker's mode at boot, hidden modes
-included, `groundModeAtBoot`) and the painted ground's knobs `paintoct`,
+suite) and `ground=<mode>` (the ground picker's mode at boot,
+`groundModeAtBoot`) and the painted ground's knobs `paintoct`,
 `paintamp`, `paintscale`, `paintsun` with the pixel ratio cap `pr`
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
-(`parseCameraAngles`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
+(`parseCameraAngles`), `paintevening` (the sun heights over which the painted
+light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
 (`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

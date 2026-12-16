@@ -26,6 +26,9 @@ Internal to the library (not exported from its index).
 - The square is cut at the window's edge, so the edge is not read as open
   ground. The result near the edge still depends on the window; the tint fades
   to the neutral there anyway.
+- Only the buildings the caller has are counted: those of a tile that is not
+  loaded yet read as open ground, so a town beside it can be painted green
+  until the tile arrives and the tint is built again.
 - The share is interpolated between cell centres, so the town's edge is finer
   than a cell.
 

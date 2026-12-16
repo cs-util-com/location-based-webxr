@@ -63,7 +63,7 @@ import {
 import { createLightDialog } from "./light-dialog.js";
 import {
   applyLightOrFallback,
-  describeLightSettings,
+  describeLightCopy,
   lightDefaultsFor,
   parseLightLink,
   serializeLightSettings,
@@ -191,7 +191,6 @@ import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
   GROUND_MODES,
-  groundModeHidden,
   groundModeLabel,
   groundAppearance,
   groundStrategy,
@@ -231,6 +230,7 @@ import {
   resolveLook,
   resolveLookChoice,
 } from "./look-choice.js";
+import { parsePaintedEvening } from "./painted-evening.js";
 import { attachColourSchemeSwitch } from "./colour-scheme-switch.js";
 import { attachBuildChoiceSwitch } from "./build-choice-switch.js";
 import { attachInventedRoofsSwitch } from "./invented-roofs-switch.js";
@@ -511,6 +511,8 @@ async function main(): Promise<void> {
     // test and review hook, `look-choice.ts`); absent, the sun derives
     // them (`selectLookWeights`).
     lookWeightsOverride: parseLookWeights(sunParams.get("lookWeights")) ?? null,
+    // The sun heights over which the painted light leaves (`?paintevening=`).
+    paintedEvening: parsePaintedEvening(sunParams.get("paintevening")),
     // THE LINK CAN SWITCH THE AMBIENT OCCLUSION OFF (?ao=off), read-only like
     // the roofs: the light dialog's box changes it, never the link.
     ambientOcclusion:
@@ -531,9 +533,8 @@ async function main(): Promise<void> {
     // THE FORESTS (?forests=off), read-only alike: the switch changes the
     // choice, never the link (`url-state.ts`).
     forests: forestsAtBoot(window.location.search),
-    // THE GROUND MODE (?ground=<mode>), read-only alike; hidden modes too, so
-    // a preview link can show one. An unknown name boots the default and
-    // warns once.
+    // THE GROUND MODE (?ground=<mode>), read-only alike. An unknown name
+    // boots the default and warns once.
     initialGroundMode: groundModeAtBoot(window.location.search),
     // THE LINK CAN SWITCH THE STREET FURNITURE OFF (?furniture=off), read-only
     // like the roofs: the layer box changes it, never the link.
@@ -602,9 +603,10 @@ async function main(): Promise<void> {
   let followForests: (view: CameraView) => void = () => undefined;
 
   // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
-  // ?forestdensity=, ?forestnear=, ?trees=, ?treedetail=), read-only boot overrides with no app
-  // control: read once here, never written back. The governor runs only on a coarse pointer (a phone),
-  // which also lowers the default pixel ratio cap.
+  // ?forestdensity=, ?forestnear=, ?forestfar=, ?trees=, ?treedetail=),
+  // read-only boot overrides with no app control: read once here, never
+  // written back. The governor runs only on a coarse pointer (a phone), which
+  // also lowers the default pixel ratio cap.
   const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
   const woodsKnobs = readWoodsKnobs(window.location.search, coarsePointer);
   const buildingView = new BuildingView({
@@ -678,7 +680,6 @@ async function main(): Promise<void> {
     const option = document.createElement("option");
     option.value = mode;
     option.textContent = groundModeLabel(mode);
-    option.hidden = groundModeHidden(mode);
     groundPicker.append(option);
   }
   groundPicker.addEventListener("change", () => {
@@ -809,12 +810,24 @@ async function main(): Promise<void> {
     : "desktop";
   const bootShadows = selectCityShadows(store.getState());
   const shadowOn = bootShadows === "off" ? "auto" : bootShadows;
+  // THE DRAW-DISTANCE READOUT, painted from the camera and the fog, never
+  // from the slider, so it cannot name a distance the view does not draw.
+  // Here, before the light, because a light moves where the haze starts.
+  const renderDistanceValue = el("render-distance-value");
+  const paintRenderDistance = (): void => {
+    renderDistanceValue.textContent = `draw ${Math.round(
+      buildingView.farPlaneM(),
+    )} m · haze ${Math.round(buildingView.fogNearM())} m`;
+  };
   const lightDialog = createLightDialog({
     parent: el("scene"),
     opener: lightOpen,
     initial: initialLight,
     defaults: lightDefaultsFor(selectColourScheme(store.getState())),
     stated: statedLight,
+    // The sun follower exists by the time this is called: never during the
+    // creation.
+    drawn: (settings) => sunFollow.viewLight(settings).settings,
     onChange: (settings) => {
       const { instantMs, place } = selectSun(store.getState());
       const view = sunFollow.viewLight(settings);
@@ -823,9 +836,8 @@ async function main(): Promise<void> {
         view.settings,
         view.light,
       );
-      // The haze start moves the fog's near, which the draw readout names.
-      // Declared further down; this runs on user input or a scheme switch
-      // only, after boot.
+      // A hand or a scheme switch moved the haze start; the sun's moves and
+      // an arriving mesh come through the follower's `showLight`.
       paintRenderDistance();
       writeLightUrl(serializeLightSettings(settings, lightDialog.defaults));
     },
@@ -848,7 +860,8 @@ async function main(): Promise<void> {
       const date = sunDateInput.value;
       const { instantMs, place } = selectSun(store.getState());
       const clock = formatSolarClock(instantMs, place);
-      return `${describeLightSettings(settings)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
+      const drawn = sunFollow.viewLight(settings).settings;
+      return `${describeLightCopy(settings, drawn)} | sun ${date} ${clock} solar time | ${sunPinnedHref(window.location.href, date, clock)}`;
     },
     writeClipboard: (text) => navigator.clipboard.writeText(text),
     // The page's 2D error channel; created further down, before any click.
@@ -894,7 +907,7 @@ async function main(): Promise<void> {
   // store's sun (the sun step, its light, the look weights) and the holder
   // of the drivers' timers. Whether the drawn city is the blend is the
   // view's (`BuildingView.drawsBlend`, from the drawn mesh's scheme), so
-  // AR's default build gets the default's light. Created after the light
+  // AR's build gets its own scheme's light. Created after the light
   // dialog, whose changes (user input only) read its light.
   const sunFollow = createSunFollow({
     store,
@@ -902,6 +915,7 @@ async function main(): Promise<void> {
     dialog: () => lightDialog,
     sunAngles: sunAnglesAt,
     showSun: () => showSunControl(),
+    showLight: paintRenderDistance,
   });
   // THE LINK'S DRIVER; a hand on the time controls stops it (`moveSun`).
   sunFollow.start(sunDriver);
@@ -1479,7 +1493,7 @@ async function main(): Promise<void> {
     },
     drawer: buildingView.attachForests(
       enuFrameAt(anchors.origin),
-      FOREST_FAR_M,
+      woodsKnobs.forestFarM,
     ),
     pane: el("scene"),
     requestRender: () => {
@@ -1541,7 +1555,7 @@ async function main(): Promise<void> {
    * parts of one city never differ in it.
    */
   const cityChoices = {
-    // THE SCHEME: AR always builds the default, and the choice and the link
+    // THE SCHEME: AR always builds its own, and the choice and the link
     // stay as they are. The same pure rule (`resolveLook`) the switch's
     // echo is checked against.
     colourScheme: () =>
@@ -1598,9 +1612,9 @@ async function main(): Promise<void> {
     if (part === undefined) return;
     // THE PAGE'S COLOURS FOLLOW THE BUILT SCHEME, not the choice, so the
     // ground never changes before the buildings it belongs with and AR's
-    // default build gets the default ground (`city-look.ts`).
+    // build gets its own scheme's ground (`city-look.ts`).
     // The light follows the drawn scheme too: the blend's light comes
-    // and goes with a blend build (and AR's default build), at once.
+    // and goes with a blend build (and AR's own build), at once.
     sunFollow.followMeshScheme(part.colourScheme);
     // After `dataChanged()`, so the orbit's forest wait reads the layer
     // asked for this city's tiles. With the ring the city is whole only
@@ -3080,18 +3094,8 @@ async function main(): Promise<void> {
    * why: `render-distance.ts` reads `FAR_PLANE_M` from `building-view.ts`, so
    * the view importing it back would be a cycle and `check:cycles` would
    * reject it. `BuildingView.setFarPlane` therefore takes plain metres.
-   *
-   * THE READOUT IS PAINTED FROM THE CAMERA (`farPlaneM()`, `fogNearM()`),
-   * never from the slider, so it cannot report a distance the projection
-   * matrix does not have.
    */
   const renderDistanceInput = el<HTMLInputElement>("render-distance");
-  const renderDistanceValue = el("render-distance-value");
-  const paintRenderDistance = (): void => {
-    renderDistanceValue.textContent = `draw ${Math.round(
-      buildingView.farPlaneM(),
-    )} m · haze ${Math.round(buildingView.fogNearM())} m`;
-  };
   const applyRenderDistance = (): void => {
     const multiplier = Number.parseFloat(renderDistanceInput.value);
     buildingView.setFarPlane(renderDistanceFor(multiplier).farPlaneM);
@@ -4002,9 +4006,7 @@ async function main(): Promise<void> {
     const ground = parseGroundMode(mode);
     groundPicker.value = ground;
     buildingView.setGroundDisplacement(groundStrategy(ground));
-    // THE APPEARANCE, not a boolean. There are three of them now — plain,
-    // slope, ramp — and `setGroundDebug(boolean)` could only ever express
-    // two, so a `cpu-slope` mode would silently have rendered plain.
+    // THE APPEARANCE, not a boolean: there are four of them.
     buildingView.setGroundAppearance(groundAppearance(ground));
     // The status line reports `ground <mode> <ms>`, which is W23's whole
     // measurement — it has to follow the picker rather than the last terrain
@@ -4022,13 +4024,9 @@ async function main(): Promise<void> {
     },
   );
 
-  // AND ONCE AT BOOT, which is new and is a defect fix rather than tidiness (W6).
-  // `subscribe` fires on CHANGE only, so nothing ever applied the initial mode —
-  // it worked because three independent defaults happened to agree: the store's
-  // seed, `GROUND_MODES[0]` (which is what a `<select>` shows when nothing sets
-  // its value) and `building-view`'s own initial field. DEC-R5-4 makes the
-  // default `cpu-ramp`, which is not `GROUND_MODES[0]`, so the coincidence
-  // breaks: the picker would have read "CPU ground" over a ramped scene.
+  // AND ONCE AT BOOT: `subscribe` fires on CHANGE only, and the boot mode is
+  // neither `GROUND_MODES[0]` (what a `<select>` shows when nothing sets its
+  // value) nor `building-view`'s own initial field.
   applyGroundMode(selectOsmView(store.getState()).groundMode);
   buildingView.setLandUseTint(
     isLayerEnabled(selectLayers(store.getState()), "tint"),

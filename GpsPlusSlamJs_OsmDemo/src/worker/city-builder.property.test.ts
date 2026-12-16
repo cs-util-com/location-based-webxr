@@ -131,7 +131,7 @@ type Event =
   | { readonly kind: "break"; readonly which: number }
   | { readonly kind: "repair" }
   | { readonly kind: "heights"; readonly byM: number }
-  | { readonly kind: "colours"; readonly scheme: "today" | "night" };
+  | { readonly kind: "colours"; readonly scheme: "today" | "painted" };
 
 const which = fc.nat({ max: 5 });
 const to = fc.nat({ max: PLACES.length - 1 });
@@ -151,7 +151,7 @@ const eventArb: fc.Arbitrary<Event> = fc.oneof(
   }),
   fc.record({
     kind: fc.constant("colours"),
-    scheme: fc.constantFrom("today", "night"),
+    scheme: fc.constantFrom("today", "painted"),
   }),
 );
 
