@@ -27,6 +27,12 @@
 
 ### Added
 
+- **A coarse ring of heights around a height field** (`elevation`):
+  `outerPoints(near, ring)` lists the points a ring needs and
+  `withOuterHeights(near, ring, heights)` joins both into one grid with a
+  fine middle and a coarse ring. `HeightfieldData.fine` describes that
+  middle, `gridOffsets(grid)` gives the line positions of either kind of
+  grid, and `Heightfield` reads the middle exactly as before.
 - **A sight limit for instanced meshes** (`three`):
   `limitInstanceSight(mesh, eye, sightM)` has a mesh submit only the
   instances within `sightM` of the user, in its one draw, and

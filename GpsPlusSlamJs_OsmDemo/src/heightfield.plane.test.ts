@@ -26,9 +26,12 @@ import * as THREE from "three";
 
 import { GROUND_SEGMENTS, TERRAIN_SPACING_M } from "./building-view.js";
 import {
+  gridOffsets,
   heightfieldFrom,
+  outerPoints,
   TERRAIN_EXTENT_M,
   type HeightfieldData,
+  withOuterHeights,
 } from "osm-h3";
 
 /** A field with deliberate TWIST, which is the only thing that separates the two
@@ -65,7 +68,8 @@ function twistedField(
 /**
  * The height of the DRAWN plane at a plan position, from a real `PlaneGeometry`.
  *
- * Displaces every vertex exactly as `BuildingView.setTerrain` does, then finds
+ * Puts every vertex on the field's grid lines, which is where it already is
+ * when the field has one spacing, and displaces it, then finds
  * the triangle containing the point and interpolates barycentrically — which is
  * what a GPU does when it rasterises it.
  */
@@ -84,6 +88,15 @@ function drawnHeightAt(
   const position = geometry.getAttribute("position");
   const index = geometry.getIndex();
   if (index === null) throw new Error("PlaneGeometry has no index buffer");
+  const lines = gridOffsets(field);
+  for (let i = 0; i < position.count; i++) {
+    const row = Math.floor(i / field.side); // three counts rows from the north
+    position.setXY(
+      i,
+      lines[i % field.side] ?? NaN,
+      lines[field.side - 1 - row] ?? NaN,
+    );
+  }
 
   /**
    * Plane-local (x, y) and the height the view would displace it by.
@@ -163,6 +176,32 @@ describe("heightAt reads the same surface the ground plane draws", () => {
         expect(
           field.heightAt({ x: x + centreEnu.x, y: y + centreEnu.y }),
         ).toBeCloseTo(drawnHeightAt(field, SEGMENTS, x, y), 6);
+      }
+    },
+  );
+
+  it.each(WINDOWS)(
+    "agrees with the drawn triangle over both spacings of a field with a coarse ring ($name)",
+    ({ centreEnu }) => {
+      // Why: the squares of the ring are larger, and beside the middle they are
+      // long and narrow. A road out there lies on the ground only if both
+      // readers split the same square along the same diagonal.
+      const near = twistedField(11, EXTENT, centreEnu); // posts every 10 m
+      const ring = { extentM: 130, spacingM: 20 };
+      const field = heightfieldFrom(
+        withOuterHeights(
+          near,
+          ring,
+          outerPoints(near, ring).map((_, i) => ((i * 37) % 101) - 20),
+        ),
+      );
+
+      for (let i = 0; i < 400; i++) {
+        const x = -130 + ((i * 7.37) % 260);
+        const y = -130 + ((i * 11.13) % 260);
+        expect(
+          field.heightAt({ x: x + centreEnu.x, y: y + centreEnu.y }),
+        ).toBeCloseTo(drawnHeightAt(field, field.side - 1, x, y), 2);
       }
     },
   );
