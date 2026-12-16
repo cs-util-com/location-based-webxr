@@ -336,8 +336,6 @@ describe("createWoodsMeter", () => {
     expect(meter.state()).toMatchObject({ rung: 1, mode: "thinned" });
   });
 
-  // A meter that recorded only step-downs would leave a log in which the
-  // forests never come back: the step up must reach the recorder too.
   // WHY: a page's loading frames are slow on every phone. The view applies a
   // rung only when `frame` returns it, so the fresh start has to come back
   // through the next frame, also an unchained one: the page may be at rest.
@@ -362,6 +360,8 @@ describe("createWoodsMeter", () => {
     expect(meter.frame(t + 6_000, false)).toBeUndefined();
   });
 
+  // A meter that recorded only step-downs would leave a log in which the
+  // forests never come back: the step up must reach the recorder too.
   it("records a step down and the step back up", () => {
     const recorder = createPerfRecorder();
     const meter = createWoodsMeter(true, recorder);

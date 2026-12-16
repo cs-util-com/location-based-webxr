@@ -14,7 +14,7 @@
  * with the full mesh), so the forest wait reads the real state.
  *
  * The same moment is when the woods governor may judge the phone instead of
- * the load, so the wait stands on its own (`afterFirstLoad`).
+ * the load (`startWoodsOverAfterLoad`).
  *
  * @see boot-orbit.ts.md
  */
@@ -26,6 +26,12 @@ import type { ForestProgress, ForestSettledQueue } from "./forest-settled.js";
 interface OrbitView {
   markOrbitWaiting(): void;
   startOrbit(seconds: number, cue?: OrbitCue): void;
+}
+
+/** The part of `BuildingView` the woods governor's fresh start drives. */
+interface WoodsView {
+  startWoodsOver(): void;
+  repaint(): void;
 }
 
 /** What both starts below wait for. */
@@ -57,7 +63,7 @@ export interface BootOrbit {
  * runs it; the failure itself is the boot's own handler's to report, so it
  * is not rethrown here.
  */
-export function afterFirstLoad(
+function afterFirstLoad(
   { boot, forests, progress }: FirstLoad,
   run: () => void,
 ): BootOrbit {
@@ -82,6 +88,22 @@ export function afterFirstLoad(
       queueOnce();
     },
   };
+}
+
+/**
+ * Starts the woods governor over {@link afterFirstLoad}: it judged the load's
+ * slow frames until then. The fresh start takes effect at the next frame,
+ * and the page may be at rest by then, so it asks for one; without it the
+ * thinned forests would stay until somebody moved the view.
+ */
+export function startWoodsOverAfterLoad({
+  view,
+  ...load
+}: FirstLoad & { readonly view: WoodsView }): BootOrbit {
+  return afterFirstLoad(load, () => {
+    view.startWoodsOver();
+    view.repaint();
+  });
 }
 
 /** Shows the orbit waiting at once, then starts it {@link afterFirstLoad}. */

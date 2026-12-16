@@ -40,8 +40,8 @@ import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
 import {
-  afterFirstLoad,
   startOrbitAfterBoot,
+  startWoodsOverAfterLoad,
   type BootOrbit,
   type FirstLoad,
 } from "./boot-orbit.js";
@@ -4207,9 +4207,7 @@ async function main(): Promise<void> {
   };
   // Filled before any reply can land: `onCity` runs after the worker's await.
   // The governor first, so the orbit's frames are judged afresh.
-  afterLoad.push(
-    afterFirstLoad(firstLoad, () => buildingView.firstLoadSettled()),
-  );
+  afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
   if (orbitSeconds !== undefined) {
     const orbit = startOrbitAfterBoot({
       ...firstLoad,

@@ -10,11 +10,13 @@ lands.
 
 ## Public API
 
-- `afterFirstLoad({ boot, forests, progress }, run)` returns a `BootOrbit`:
-  the wait on its own. It runs `run` once, when the boot has resolved, a full
-  city is drawn and the forests are settled; never after a rejected `boot`.
-  `main.ts` starts the woods governor over with it, whether or not the link
-  has an orbit. `FirstLoad` is the type of what it waits for.
+- `startWoodsOverAfterLoad({ boot, forests, progress, view })` returns a
+  `BootOrbit`: once, when the boot has resolved, a full city is drawn and the
+  forests are settled, it calls `view.startWoodsOver()` and then
+  `view.repaint()` (the fresh start takes effect at the next frame, and the
+  page may be at rest); never after a rejected `boot`. `main.ts` calls it
+  whether or not the link has an orbit. `FirstLoad` is the type of what both
+  functions wait for.
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);
@@ -44,6 +46,14 @@ lands.
 - `main.ts` calls `cityDrawn()` in `onCity` for a full mesh, after
   `forestLayer.dataChanged()`, so the forest progress read then is the
   layer's real state for the city's tiles.
+- Two failures end the wait for good, for the orbit and for the woods
+  governor's fresh start alike; the governor then keeps what it judged from
+  the load's frames, and its rests end in their own time:
+  - a rejected boot;
+  - a rejected worker call for a cell of the ring that is still owed
+    (`onFailed` of the city loop in `main.ts`): the loop rests, so the ring
+    does not settle and `cityDrawn()` does not come until a later load
+    settles it.
 - `data-orbit="waiting"` stays until the orbit starts. A wait that never
   ends (no city is ever drawn, a rejected boot, or `ready` with nothing
   drawn and tiles pending for good) shows as `waiting`, never as a link
@@ -69,9 +79,7 @@ const firstLoad: FirstLoad = {
     pending: forestLayer.stats().pending,
   }),
 };
-afterLoad.push(
-  afterFirstLoad(firstLoad, () => buildingView.firstLoadSettled()),
-);
+afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
 if (orbitSeconds !== undefined) {
   afterLoad.push(
     startOrbitAfterBoot({
@@ -91,8 +99,9 @@ await boot;
   the boot lands even with a city drawn (forests off); after both, a wait
   for drawn forests; the progress read when the boot lands and when a late
   city lands; no start after a rejected boot; the link's cue handed to the
-  start; `afterFirstLoad` running its work once after all three, and never
-  after a rejected boot.
+  start; the woods governor started over once after all three and the
+  frame asked for after it, never after a rejected boot, and `main.ts`
+  handing the view to it.
 - `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
   and on (`running` only with forest tiles drawn; a drag stops it), and

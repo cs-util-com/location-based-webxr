@@ -2396,14 +2396,12 @@ export class BuildingView {
   }
 
   /**
-   * The page's first load is over: the city is whole and its forests are
-   * drawn. The woods governor judged the load's slow frames until now and
-   * starts over; the frame asked for here is the one that brings a thinned
-   * forest back, as the page may be at rest.
+   * The woods governor forgets what it judged, at the next frame, for when
+   * the page's first load is over (`boot-orbit.ts`, which asks for that
+   * frame too).
    */
-  firstLoadSettled(): void {
+  startWoodsOver(): void {
     this.woods.startOver();
-    this.requestFrame();
   }
 
   /** The forest trees drawn now (invented from the mapped woods). */
@@ -2435,7 +2433,10 @@ export class BuildingView {
     return this.forests.drawer;
   }
 
-  /** Asks for a frame (the view draws on demand): a forest tile arrived. */
+  /**
+   * Asks for a frame (the view draws on demand): a forest tile arrived, or
+   * the woods governor starts over.
+   */
   repaint(): void {
     this.requestFrame();
   }
