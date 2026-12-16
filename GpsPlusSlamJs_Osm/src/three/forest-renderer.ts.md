@@ -99,8 +99,9 @@ The near ring wears one of two crown sets:
 - **The fit with the two-map shadow**, recorded:
   - The near map's half width follows the camera distance (`k` = 1) through the steps 120, 170, 240, 340, 480 and 600 m (`shadow-fit.ts`, app framework).
   - The hand-off lies at 1440 m at rung 0 and at 400 or 250 m on the lower rungs (`nearM`) and spreads over 0.8-1.2 of it.
-  - At rung 0 at every step, and for a walker (steps 120-240 m) at every rung, the near map ends inside the near ring, so the outer near crowns already take the far map. The stand-ins beyond the hand-off are therefore never cut off from shade: the far map covers the whole loaded city.
-  - On the lower rungs, at the highest camera steps (480 and 600 m), the near map reaches past the hand-off. The stand-ins there still read only the far map: coarser than the near crowns beside them, but the same map the far crowns use.
+  - The near map is centred on the camera's target and not on the eye, so behind the target it can reach as far as the camera distance plus its half width from the eye.
+  - The first stand-ins begin at 0.8 of the hand-off: 1152, 320 and 200 m from the eye for rings of 1440, 400 and 250 m. Near map and stand-ins can therefore overlap from a half width of 600, 170 and 120 m on.
+  - A stand-in inside the near map still reads only the far map: coarser than the near crowns beside it, but the same map the far crowns use. No stand-in is cut off from shade, as the far map covers the whole loaded city.
 - **Recorded draw counts** (the test "draws N near meshes"), with the plain crowns, `nearM` 400, 12 trees/ha woods and the eye 1.7 m up looking north and a little down (60 deg, 16:9):
   - at 50 deg N: 24 near meshes (12 tiles), 14 after culling;
   - at 60 deg N: 38 near meshes (19 tiles), 18 after culling.
