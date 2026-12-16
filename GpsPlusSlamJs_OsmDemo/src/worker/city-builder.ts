@@ -3,7 +3,8 @@
  * many the page still has to ask for.
  *
  * ONE CELL PER CALL, so the worker can answer something else in between and a
- * tap never waits for more than one build. What is due is read off the keys
+ * tap never waits for more than one cell, the repaint of the ground and the
+ * squares at the cells' edges. What is due is read off the keys
  * of the parts the page draws, so a reply that was dropped on the way, a
  * changed file, better heights and another colour scheme all need no
  * bookkeeping of their own: the key differs, and the cell is owed again.

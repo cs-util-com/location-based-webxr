@@ -1,16 +1,23 @@
 import { readFileSync } from "node:fs";
-import { gridDisk } from "h3-js";
+import { cellToLatLng, gridDisk } from "h3-js";
 import { describe, expect, it } from "vitest";
 import {
   buildCity,
   enuFrameAt,
   featureKey,
   parseOverpassJson,
+  TERRAIN_EXTENT_M,
+  type CityGround,
   type LatLng,
+  type MeshChunk,
   type OsmFeature,
 } from "osm-h3";
 
 import { fetchedWindow, tileBounds } from "../fetch-extent.js";
+import { applyCityUpdate, drawnKeys, EMPTY_CITY } from "../held-city.js";
+import { buildCentre, clipBoxAround } from "./build-window.js";
+import { cityCells, ringFlower } from "./cell-order.js";
+import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { demoCityOptions, type DemoCityChoices } from "./city-options.js";
 import { buildCityPart } from "./city-part.js";
 import { fileOf, keysOf } from "./city-world-fixture.js";
@@ -60,21 +67,25 @@ function extract(site: string) {
   return { features: parseOverpassJson(payload).features, centre, tile };
 }
 
+/** Curved, so that a road's height differs from the ground's beside it. */
+function hillsAround(centre: LatLng): CityGround {
+  const frame = enuFrameAt(centre);
+  return {
+    frame,
+    groundHeightM(position: LatLng) {
+      const { x, y } = frame.toEnu(position);
+      return 8 * Math.sin(x / 40) + 5 * Math.cos(y / 30);
+    },
+  };
+}
+
 /** One build: the list of everything in it, and what the demo draws of it. */
 function built(
   features: Iterable<OsmFeature>,
   site: { centre: LatLng; window: DemoCityChoices["window"] },
   skip: (key: string) => boolean = () => false,
 ) {
-  const frame = enuFrameAt(site.centre);
-  const ground = {
-    frame,
-    // Curved, so that a road's height differs from the ground's beside it.
-    groundHeightM(position: LatLng) {
-      const { x, y } = frame.toEnu(position);
-      return 8 * Math.sin(x / 40) + 5 * Math.cos(y / 30);
-    },
-  };
+  const ground = hillsAround(site.centre);
   const choices: DemoCityChoices = {
     window: site.window,
     scheme: "today",
@@ -232,4 +243,116 @@ describe("a real quarter built cell by cell", () => {
     },
     60_000,
   );
+});
+
+/** The corners of every triangle drawn. */
+function corners(chunks: readonly MeshChunk[]): (readonly number[])[] {
+  return chunks.flatMap(({ mesh: { positions, indices } }) =>
+    Array.from(indices, (i) => [...positions.slice(i * 3, i * 3 + 3)]),
+  );
+}
+
+/** Those of `points` without one of `others` within `reachM` on each axis. */
+function farFrom(
+  points: readonly (readonly number[])[],
+  others: readonly (readonly number[])[],
+  reachM: number,
+) {
+  const boxOf = (point: readonly number[]) =>
+    point.map((value) => Math.floor(value / reachM));
+  const byBox = new Map<string, (readonly number[])[]>();
+  for (const other of others) {
+    const at = boxOf(other).join();
+    byBox.set(at, [...(byBox.get(at) ?? []), other]);
+  }
+  const steps = [-1, 0, 1];
+  return points.filter((point) => {
+    const [x, y, z] = boxOf(point) as [number, number, number];
+    return !steps.some((i) =>
+      steps.some((j) =>
+        steps.some((k) =>
+          byBox
+            .get([x + i, y + j, z + k].join())
+            ?.some((other) =>
+              other.every((value, n) => Math.abs(value - point[n]!) <= reachM),
+            ),
+        ),
+      ),
+    );
+  });
+}
+
+describe("the roads, areas and squares of a real quarter", () => {
+  it.each(Object.keys(SITES))("%s lie where one build puts them", (site) => {
+    // WHY: the counts above stay right when a surface lies at another height.
+    // Real squares reach over several cells and are crossed by many paths, so
+    // this goes through the builder, which draws them from all cells' data.
+    const { features, tile } = extract(site);
+    const cells = gridDisk(tile, 1);
+    const files = new Map(cells.map((cell) => [cell, fileOf(cell, features)]));
+    // FROM A NEIGHBOUR: the builder keeps the six nearest cells, and these
+    // must include the one in the middle.
+    const [lat, lng] = cellToLatLng(cells[1]!);
+    const position = { lat, lng };
+    const drawnCells = [...cityCells(cells, position).all];
+    expect(drawnCells).toHaveLength(6);
+    expect(drawnCells).toContain(tile);
+
+    const ground = hillsAround(position);
+    const builder = createCityBuilder({
+      updating: () => false,
+      held: () => cells,
+      resultOf: (cell) => files.get(cell),
+      gridStamp: () => 1,
+      placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
+      ground: () => ground,
+    });
+    let held = EMPTY_CITY;
+    const request = (): CityRequest => ({
+      position,
+      frameOrigin: position,
+      scheme: "today",
+      inventedRoofs: true,
+      markings: true,
+      groundTint: false,
+      drawn: drawnKeys(held),
+    });
+    held = applyCityUpdate(held, builder.forUpdate(request()));
+    for (const _cell of drawnCells) {
+      held = applyCityUpdate(held, builder.forNextCell(request())!);
+    }
+    expect(held.owed).toBe(0);
+    expect(held.squares!.roads.length).toBeGreaterThan(0);
+
+    const clip = clipBoxAround(buildCentre(position), TERRAIN_EXTENT_M);
+    const window = fetchedWindow(
+      [...ringFlower(position), ...drawnCells],
+      clip,
+    )!;
+    const { geometry } = buildCityPart({
+      features: new Map(
+        drawnCells.flatMap((cell) =>
+          files.get(cell)!.features.map((f) => [featureKey(f), f] as const),
+        ),
+      ).values(),
+      ground,
+      clip,
+      choices: {
+        window,
+        scheme: "today",
+        groundTint: false,
+        inventedRoofs: true,
+        markings: true,
+      },
+    });
+    const parts = [...held.parts, held.squares!];
+    for (const layer of ["roads", "plates"] as const) {
+      const whole = corners(geometry[layer]);
+      const drawn = corners(parts.flatMap((part) => part[layer]));
+      expect(whole.length).toBeGreaterThan(0);
+      expect(drawn).toHaveLength(whole.length);
+      expect(farFrom(whole, drawn, 0.1)).toEqual([]);
+      expect(farFrom(drawn, whole, 0.1)).toEqual([]);
+    }
+  });
 });

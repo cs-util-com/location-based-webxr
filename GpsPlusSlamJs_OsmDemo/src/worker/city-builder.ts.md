@@ -4,7 +4,8 @@
 
 Decides which map cell of the city is built next, builds it, and says how many
 the page still has to ask for. One cell per call, so the worker can answer
-something else in between and a tap waits for at most one build.
+something else in between and a tap waits for at most one cell, the
+repaint of the ground and the squares at the cells' edges.
 
 ## Public API
 
@@ -96,3 +97,5 @@ const next = builder.forNextCell({ ...request, drawn }); // a neighbour
 - `city-extracts.test.ts`: two real quarters cut into small cells, against one
   build of the whole: nothing missing or twice, and the number of buildings,
   barriers and markers that look different at a cut edge, pinned per kind.
+  The same quarters through this builder: every corner of the roads, areas and
+  squares within 0.1 m of where one build puts it.
