@@ -63,4 +63,5 @@ parsePaintedEvening("10,2"); // { highDeg: 10, lowDeg: 2 }
 at 9 degrees, the link's two numbers and its refusals.
 
 `painted-evening.property.test.ts` (fixed seed): the weight in [0, 1] and
-never rising for any range, and any range read from a link passing the check.
+never rising for any range, and every valid range read from a link as written
+and refused when swapped.

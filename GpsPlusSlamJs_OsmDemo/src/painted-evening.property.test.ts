@@ -34,18 +34,23 @@ describe("the painted evening range", () => {
     );
   });
 
-  // WHY: the store refuses what this check refuses, so any range it reads
-  // from any text must pass it.
-  it("only ever returns a range the check accepts", () => {
-    const part = fc.oneof(
-      fc.string(),
-      fc.double().map(String),
-      fc.integer({ min: -100, max: 100 }).map(String),
-    );
+  // WHY: a link is how a range is tried on a phone. Every pair of sun
+  // heights has to arrive as written, and the same pair the wrong way round
+  // must be refused: the store's check would throw on it.
+  it("reads every valid range from a link, and refuses it swapped", () => {
+    // `+ 0` turns -0 into 0: a link's text has no negative zero.
+    const deg = fc
+      .double({ min: -90, max: 90, noNaN: true })
+      .map((value) => value + 0);
     fc.assert(
-      fc.property(fc.array(part, { maxLength: 4 }), (parts) => {
-        const got = parsePaintedEvening(parts.join(","), () => undefined);
-        expect(got === undefined || isPaintedEvening(got)).toBe(true);
+      fc.property(deg, deg, (a, b) => {
+        fc.pre(a !== b);
+        const range = { highDeg: Math.max(a, b), lowDeg: Math.min(a, b) };
+        const read = (first: number, second: number) =>
+          parsePaintedEvening(`${first},${second}`, () => undefined);
+        expect(read(range.highDeg, range.lowDeg)).toEqual(range);
+        expect(isPaintedEvening(range)).toBe(true);
+        expect(read(range.lowDeg, range.highDeg)).toBeUndefined();
       }),
       { seed: 42 },
     );

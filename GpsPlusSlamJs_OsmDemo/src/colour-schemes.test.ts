@@ -391,9 +391,10 @@ describe("the schemes", () => {
     expect(COLOUR_SCHEMES.map.city.roadsBySurface).toBe(false);
   });
 
-  it("leave only the default on today's city colours", () => {
-    // Why this test matters: D8 binds DEC-R4-5 to the default alone; another
-    // scheme sharing the default's object would hide that it was never tuned.
+  it("leave only Today on the library's default city colours", () => {
+    // Why this test matters: Today is the library's default scheme by
+    // reference; another scheme sharing that object would hide that it was
+    // never tuned.
     for (const name of COLOUR_SCHEME_NAMES.slice(1)) {
       expect(COLOUR_SCHEMES[name].city, name).not.toBe(
         DEFAULT_CITY_COLOUR_SCHEME,
