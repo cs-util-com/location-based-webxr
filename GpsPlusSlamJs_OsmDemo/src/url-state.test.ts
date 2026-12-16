@@ -717,8 +717,9 @@ describe("the camera damping knob (read-only, damping=off)", () => {
   });
 });
 
-// A link names a ground mode, so a look can be shown to someone. An unknown name must not blank the ground or
-// stop the page: it boots the default and says so once.
+// A link names a ground mode, so a look can be shown to someone. An unknown
+// name must not blank the ground or stop the page: it boots the default and
+// says so once.
 describe("the ground mode boot override (read-only, ground=<mode>)", () => {
   it("boots the named mode", () => {
     const warn = vi.fn();

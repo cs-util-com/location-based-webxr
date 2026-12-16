@@ -1,8 +1,8 @@
 /**
  * The look the user chose: one colour scheme, or "by time of day", a blend
- * of the four sun looks that follows the sun. One value in the store; `resolveLook` turns it into what a
- * build uses, on both sides of the build echo, so the page and the worker
- * can never disagree about it.
+ * of the four sun looks that follows the sun. One value in the store;
+ * `resolveLook` turns it into what a build uses, on both sides of the build
+ * echo, so the page and the worker can never disagree about it.
  *
  * WHY THE BLEND IS A BUILD OF ITS OWN. The city is baked in all four looks
  * at once (`CityOptions.looks`) and mixed by uniforms, so a sun step costs

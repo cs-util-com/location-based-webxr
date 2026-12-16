@@ -86,7 +86,8 @@ library's `deriveFieldTones`, `deriveMeadowTones` and
 `deriveFieldBoundary`). Every other city field is today's by reference.
 The page opens in it, paired with the painted ground appearance.
 
-- **Exempt from the land-use chroma cap** the library holds the default to:
+- **Exempt from the land-use chroma cap** the library holds its default scheme
+  (Today) to:
   this look's land cover is meant to be read as colour.
 - **Exempt from the lightness rule's roads-against-ground pair, and only
   from it:** today's grey roads (car roads mean L* 68.4) lie on a base of
@@ -119,8 +120,8 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
   hue and chroma; the urban
   ladder's hex proxy (walls mean L* 53-57 spanning at least 30, car roads
   10-14, ground 40-44) and its flags, validation, the lightness
-  distance, plates lighter than the ground, the tag rule, only the default on
-  today's city colours, the two trims.
+  distance, plates lighter than the ground, the tag rule, only Today on the
+  library's default city colours, the two trims.
 - `colour-scheme-painted-identity.test.ts`: the painted scheme's value and
   its ground tint palette, pinned as digests, so a library palette change
   that alters a byte the page draws fails.

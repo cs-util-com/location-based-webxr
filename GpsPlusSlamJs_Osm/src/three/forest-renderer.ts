@@ -54,7 +54,8 @@ export const FOREST_FAR_M = 2500;
  * The stand-ins' default far edge, from the eye. Longer than the tile radius
  * because a camera stands up to its own distance away from its target: with
  * one radius for both, zooming out emptied the tiles it still held. 4800 m is
- * a usual far plane for a city view; nothing beyond it is drawn anyway.
+ * OsmDemo's far plane at its draw-distance dial's default; a longer dial
+ * shows ground beyond it, without trees.
  */
 export const FOREST_DRAW_M = 4800;
 /** Near tiles are those whose box comes within this many `nearM` of the eye. */

@@ -4,8 +4,8 @@
  *
  * - THE SUN STEP: the sun and the light in one atmosphere update
  *   (`SunFollowView.setSunAndLight`), then what the page shows of that light
- *   (the dialog's sliders among it), the sun controls and, unless the timelapse plays, the light dialog's
- *   brightness readback.
+ *   (the dialog's sliders among it), the sun controls and, unless the
+ *   timelapse plays, the light dialog's brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
  *   the sun's look weights (`look-light.ts`); for the painted city the

@@ -699,8 +699,9 @@ test.describe("the layer toggles", () => {
     // WHY THIS TEST MATTERS. The address bar is what people share. A link
     // that names its ground and its scheme must keep its picture whatever the
     // app opens in (a key it leaves out takes the default), and the address
-    // must say so when the colours are not the default. A light link made while another scheme was the default names
-    // none: its stated values hold, the rest is the default scheme's light.
+    // must say so when the colours are not the default. A light link made
+    // while another scheme was the default names none: its stated values
+    // hold, the rest is the default scheme's light.
     // The link's reading and writing happen in `main.ts`, so a page shows it.
     await stubNetwork(page);
     const ground = page.locator("#ground-mode");

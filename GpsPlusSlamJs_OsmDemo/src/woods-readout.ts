@@ -15,9 +15,9 @@
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
  * switches the governor off for a measurement, `treeform=trunk` draws the
  * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
- * a hectare in a wood) `forestnear` (the near ring, metres) and `forestfar`
- * (how far from the eye the far trees are drawn, metres) run the
- * phone sweeps without a build, `trees=plain` draws the plain crowns in
+ * a hectare in a wood), `forestnear` (the near ring, metres) and `forestfar`
+ * (how far from the eye the far trees are drawn, metres) run the phone
+ * sweeps without a build, `trees=plain` draws the plain crowns in
  * place of the default detail crown set (close-up crowns near the eye) and
  * `treedetail` (metres) sweeps its radius. There is no app control for any
  * of them and

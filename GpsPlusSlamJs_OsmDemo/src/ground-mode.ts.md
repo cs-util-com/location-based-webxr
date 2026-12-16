@@ -70,8 +70,8 @@ buildingView.setGroundAppearance(groundAppearance(ground));
 
 `ground-mode.test.ts` covers the ways this fails silently: an unknown value
 leaving the scene with no ground and no explanation, a retired value still
-falling back, both strategies keeping every appearance, and no mode combining
-"no ground" with an appearance. End to end, `playwright-tests/` asserts that
-the picture changes on `none`, that the mesh layers are not cleared with it,
-that the picker offers exactly the nine entries, and that a link without a
-`ground` key boots the painted one.
+falling back, both strategies keeping every appearance (so the picker's nine
+entries), and no mode combining "no ground" with an appearance. End to end,
+`playwright-tests/` asserts that the picture changes on `none`, that the mesh
+layers are not cleared with it, and that a link without a `ground` key boots
+the painted one.
