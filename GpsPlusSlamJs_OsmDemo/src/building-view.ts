@@ -1157,12 +1157,14 @@ export class BuildingView {
     // THE PLANE FOLLOWS THE WINDOW. The field is sampled around the USER while
     // the ENU frame stays anchored to the scene, so a plane left at the origin
     // would stop covering the ground under the user as soon as they walked
-    // `extentM` — and `surfaceHeight`'s per-axis clamp then extrudes the edge
+    // `extentM`, and `surfaceHeight`'s per-axis clamp then extrudes the edge
     // profile outward as stripes that look like terrain and are not (R2-9).
-    this.moveGroundTo(centreEnu);
+    // Where no field was loaded, the flat ground is drawn this far.
+    const reachM = field?.extentM ?? TERRAIN_EXTENT_M;
+    this.moveGroundTo(centreEnu, reachM);
     // The shadow fit's city box spans the terrain's relief too (a hill
     // above the tallest building, a valley below its floor).
-    this.cityShadows.groundChanged(groundReliefOf(field));
+    this.cityShadows.groundChanged(groundReliefOf(field), reachM);
     this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
@@ -1174,11 +1176,12 @@ export class BuildingView {
   }
 
   /**
-   * Puts the ground plane where the window was sampled.
+   * Puts the ground plane where the window was sampled, and the haze's rim
+   * where the ground ends.
    *
    * **MOVES FOR A FAILED LOAD TOO, and the earlier reasoning for not doing so
    * was wrong.** It said moving a flat plane is invisible — true, and beside the
-   * point: the plane is FINITE. It reaches `TERRAIN_EXTENT_M` from its centre
+   * point: the plane is FINITE. It reaches `reachM` from its centre
    * and stops, so a plane left behind during a DEM outage stops covering the
    * user as soon as they walk past that, leaving them off the edge of the world
    * with no ground at all. The 5 km re-anchor threshold puts that well inside a
@@ -1189,11 +1192,12 @@ export class BuildingView {
    */
   private moveGroundTo(
     centreEnu: { readonly x: number; readonly y: number } | undefined,
+    reachM: number,
   ): void {
     if (centreEnu === undefined) return;
     const at = groundPositionFor(centreEnu);
     this.ground.position.set(at.x, at.y, at.z);
-    this.atmosphere.setGroundRim({ x: at.x, z: at.z }, TERRAIN_EXTENT_M);
+    this.atmosphere.setGroundRim({ x: at.x, z: at.z }, reachM);
   }
 
   /** How long the last `setTerrain` took, and whether the ground is drawn. */

@@ -383,21 +383,42 @@ describe("the city box and the terrain's relief", () => {
     c.shadows.setTier("high");
     c.shadows.frame(c.view);
     consume(c);
-    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.groundChanged({ lowM: -40, highM: 120 }, 2400);
     c.shadows.frame(c.view);
     expect(consume(c)[1]).toBe(true);
+  });
+
+  // Why: the far map spans the ground. Kept at the near square, a hill
+  // beyond it would throw its shadow from outside the map: none at all.
+  it("fits the far map to the ground's reach", () => {
+    const c = city();
+    const relief = { lowM: -40, highM: 120 };
+    c.shadows.setTier("high");
+    c.shadows.groundChanged(relief, 2400);
+    c.shadows.frame(c.view);
+    consume(c);
+    c.shadows.groundChanged(relief, 5568);
+    c.shadows.frame(c.view);
+    expect(consume(c)[1]).toBe(true);
+    const farHalfWidths = c.scene.children.flatMap((child) =>
+      child instanceof THREE.DirectionalLight
+        ? [child.shadow.camera.right]
+        : [],
+    );
+    expect(farHalfWidths).toContain(5568);
+    expect(() => c.shadows.groundChanged(relief, 0)).toThrow(RangeError);
   });
 
   // Why: an upgrade can hand over a field with the same relief; that must neither measure the city again (a
   // walk of every mesh) nor render a map.
   it("measures and renders nothing for the same relief handed over again", () => {
     const c = city();
-    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.groundChanged({ lowM: -40, highM: 120 }, 2400);
     c.shadows.setTier("high");
     c.shadows.frame(c.view);
     consume(c);
     const walks = vi.spyOn(c.content, "traverse");
-    c.shadows.groundChanged({ lowM: -40, highM: 120 });
+    c.shadows.groundChanged({ lowM: -40, highM: 120 }, 2400);
     c.shadows.frame(c.view);
     expect(walks).not.toHaveBeenCalled();
     expect(consume(c)).toEqual([false, false]);

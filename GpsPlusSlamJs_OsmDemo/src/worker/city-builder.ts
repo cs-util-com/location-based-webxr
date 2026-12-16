@@ -16,7 +16,6 @@ import {
   buildCityGroundTint,
   featureKey,
   mergeTiles,
-  TERRAIN_EXTENT_M,
   type CityGround,
   type GroundTint,
   type LatLng,
@@ -24,9 +23,14 @@ import {
   type OsmTileResult,
 } from "osm-h3";
 
-import { fetchedWindow, tileBounds, type Bounds } from "../fetch-extent.js";
+import {
+  fetchedWindow,
+  tileBounds,
+  touches,
+  type Bounds,
+} from "../fetch-extent.js";
 import type { LookChoice } from "../look-choice.js";
-import { buildCentre, clipBoxAround } from "./build-window.js";
+import { buildArea, type BuildArea } from "./build-window.js";
 import {
   cellUnder,
   cityCells,
@@ -74,6 +78,8 @@ export interface CitySources {
   resultOf(cell: string): OsmTileResult | undefined;
   /** Moves with every replacement of the height grid by different heights. */
   gridStamp(): number;
+  /** How far measured heights reach from the ground's centre, metres. */
+  groundReachM(): number;
   /** What coordinates and heights built now at this origin mean. */
   placement(frameOrigin: LatLng): CityPlacement;
   /** The frame at an origin, with the held heights. */
@@ -110,7 +116,7 @@ interface Plan {
   readonly request: CityRequest;
   readonly order: readonly string[];
   readonly window: Bounds;
-  readonly clip: Bounds;
+  readonly area: BuildArea;
   /** The key each cell of `order` has to be drawn with. */
   readonly keys: ReadonlyMap<string, string>;
   /** What a cell is built from, whatever the cells before it draw. */
@@ -130,9 +136,6 @@ const choicesOf = (request: CityRequest, window: Bounds): DemoCityChoices => ({
   inventedRoofs: request.inventedRoofs,
   markings: request.markings,
 });
-
-const touches = (a: Bounds, b: Bounds): boolean =>
-  a.south < b.north && b.south < a.north && a.west < b.east && b.west < a.east;
 
 /** Every feature once, as the first list that has it says. */
 function firstOfEach(lists: Iterable<Iterable<OsmFeature>>): OsmFeature[] {
@@ -186,14 +189,17 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
 
   const plan = (request: CityRequest): Plan => {
     const { position, frameOrigin, scheme, inventedRoofs, markings } = request;
-    const { visited, all } = cityCells(sources.held(), position);
-    const clip = clipBoxAround(buildCentre(position), TERRAIN_EXTENT_M);
+    const area = buildArea(position, sources.groundReachM());
+    const { clip } = area;
+    const { visited, all } = cityCells(sources.held(), position, area);
     // NOT FROM THE CELLS THAT ARRIVED, or every arrival would move the window
     // and with it every cell that is built already.
     const window =
       fetchedWindow([...ringFlower(position), ...visited], clip) ?? clip;
     const inputs = [
       window,
+      // ALSO THE BOX: areas are cut to it, and it can move inside a window.
+      clip,
       frameOrigin,
       sources.gridStamp(),
       scheme,
@@ -217,7 +223,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       request,
       order,
       window,
-      clip,
+      area,
       ownKey,
       wholeKey: JSON.stringify([versions, ...inputs]),
       keys: new Map(
@@ -241,11 +247,11 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     buildKey: string,
     job: Pick<CityPartJob, "features" | "skip" | "skipSquares">,
   ): CityPart => {
-    const { request, window, clip } = planned;
+    const { request, window, area } = planned;
     const { geometry } = build({
       ...job,
       ground: sources.ground(request.frameOrigin),
-      clip,
+      clip: area.clip,
       // THE PAINT IS ONE PICTURE over all cells, so no part brings its own.
       choices: { ...choicesOf(request, window), groundTint: false },
     });
@@ -328,22 +334,39 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
     ...squaresOf(planned, owed),
   });
 
+  /**
+   * The ground the paint shows, and every held cell that reaches into it, also
+   * one whose buildings failed.
+   */
+  const paintedGround = (planned: Plan) => {
+    const { clip, holdsRing } = planned.area;
+    const held = [...new Set([...planned.order, ...sources.held()])];
+    const within = (box: Bounds): string[] =>
+      held.filter((cell) => touches(tileBounds(cell), box));
+    const ring = new Set(ringFlower(planned.request.position));
+    // THE SEVEN CELLS ALONE where the ground holds them whole: the picture then
+    // stays while the user walks about the cell. The visited ones would widen
+    // it, and it has a fixed number of texels.
+    const shown = holdsRing ? held.filter((cell) => ring.has(cell)) : held;
+    const window = fetchedWindow(
+      shown.filter((cell) => touches(tileBounds(cell), clip)),
+      clip,
+    );
+    return { window: window ?? clip, reached: within(window ?? clip) };
+  };
+
   /** The land-use paint when the page has another one, or what went wrong. */
   const groundOf = (
     planned: Plan,
   ): Pick<CityUpdate, "ground" | "paintFailed"> => {
-    const { request, clip } = planned;
+    const { request } = planned;
     if (!request.groundTint) {
       const key = "none";
       return request.drawn?.ground === key
         ? {}
         : { ground: { key, frameOrigin: request.frameOrigin } };
     }
-    // EVERY HELD CELL THE PAINT REACHES, also one whose buildings failed.
-    const reached = [...new Set([...planned.order, ...sources.held()])].filter(
-      (cell) => touches(tileBounds(cell), clip),
-    );
-    const window = fetchedWindow(reached, clip) ?? clip;
+    const { window, reached } = paintedGround(planned);
     const key = JSON.stringify([
       window,
       request.frameOrigin,

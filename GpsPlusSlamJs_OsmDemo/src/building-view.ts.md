@@ -98,7 +98,8 @@ map scored.
 - **`TERRAIN_EXTENT_M` is imported from `heightfield.ts`, not owned here.** It
   moved on 2026-07-31 because the worker needs the same number (to clip ground
   plates before triangulating) and must not import three. This file uses it for
-  the haze's rim and the shadow's reach; there is no re-export, so other
+  the haze's rim and the shadow's reach until a field says how far its ground
+  goes; there is no re-export, so other
   consumers import it from `heightfield.js` directly.
 - **Frames are scheduled ON DEMAND, never in a permanent loop.** The scene is
   static except while the camera is moving, so `requestFrame()` coalesces to one
@@ -446,8 +447,8 @@ file owns the material swap and when the colours are refreshed.
   over the field's own range, so a new field is a new range; leaving the old
   colours would show the previous position's relief over this position's ground —
   the half-swapped scene this demo has twice had to engineer away.
-- **`setTerrain` hands the city shadows the field's relief**
-  (`cityShadows.groundChanged(groundReliefOf(field))`): the shadow fit's
+- **`setTerrain` hands the city shadows the field's relief and reach**
+  (`cityShadows.groundChanged(groundReliefOf(field), reachM)`): the shadow fit's
   city box spans the terrain's lowest and highest ground, not only the
   buildings (`city-shadows.ts.md`; `building-view-city-shadows.test.ts`).
 - **The ground plane FOLLOWS the sampled window, and that is what keeps the GLSL
@@ -462,7 +463,7 @@ file owns the material swap and when the colours are refreshed.
     company by the walked distance.
   - **A failed load moves the plane too, and the earlier reasoning for not doing
     so was wrong.** It said moving a flat plane is invisible — true, and beside
-    the point: the plane is FINITE. It reaches `TERRAIN_EXTENT_M` from its centre
+    the point: the plane is FINITE. It reaches the field's `extentM` from its centre
     and stops, so one left behind during a DEM outage stops covering the user as
     soon as they walk past that, leaving them off the edge of the world with no
     ground at all — and the 5 km re-anchor threshold puts that well inside a
@@ -470,8 +471,8 @@ file owns the material swap and when the colours are refreshed.
     the field, because the field is `undefined` in exactly that case. Raised in
     review on #269.
   - **Wherever the plane moves, the haze's rim moves with it**
-    (`atmosphere.setGroundRim(centre, TERRAIN_EXTENT_M)` in `moveGroundTo`,
-    and at the origin when the plane is built), so under a veil the plane's
+    (`atmosphere.setGroundRim(centre, reachM)` in `moveGroundTo`, with the
+    field's reach, and at the origin when the plane is built), so under a veil the plane's
     edge fades into the haze instead of floating against the void.
 - **It is a GROUND MODE, not a layer (W6, DEC-R5-4).** It used to be
   `terrainDebug` in `ALL_LAYERS`, applied from the layer set in `main.ts`, with a

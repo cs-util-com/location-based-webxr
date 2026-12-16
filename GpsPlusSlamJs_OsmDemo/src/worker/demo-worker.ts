@@ -325,6 +325,10 @@ function placementAt(frameOrigin: LatLng): CityPlacement {
   };
 }
 
+/** How far measured heights reach from the ground's centre, metres. */
+const groundReachM = (): number =>
+  heldTerrain.grid?.extentM ?? TERRAIN_EXTENT_M;
+
 /** The cells the city can be drawn from: the index's, then the ring's. */
 function heldCells(): readonly string[] {
   return state === undefined
@@ -343,6 +347,7 @@ const cityBuilder = createCityBuilder({
   resultOf: (cell) =>
     state?.pipeline.tileResult(cell) ?? state?.ring?.resultOf(cell),
   gridStamp: () => heldTerrain.gridStamp,
+  groundReachM,
   placement: placementAt,
   ground: meshOptions,
   timed: (step, run) => workerTimes.time(step, run),
@@ -386,7 +391,7 @@ function loggedBuild<T extends CityUpdate | undefined>(
 
 /** The window the forest tiles of now must lie in. */
 function forestWindowAt(position: LatLng): typeof forestWindow {
-  return fetchedWindow(heldCells(), clipBoxAround(position, TERRAIN_EXTENT_M));
+  return fetchedWindow(heldCells(), clipBoxAround(position, groundReachM()));
 }
 
 /** Builds one more cell of the city, or says that now is not the time. */
@@ -736,7 +741,7 @@ async function handle<K extends WorkerCallKind>(
       // asks for it anyway. Recording only a build would leave a stale stamp
       // here and make the terrain handler signal a rebuild that is not needed.
       //
-      // NO DATUM, unlike `TerrainLoads.centre` — see `MeshBuildRecord.centre`.
+      // NO DATUM, unlike `TerrainLoads.centre`. See `MeshBuildRecord.centre`.
       heldTerrain.meshBuilt(position);
       forestWindow = forestWindowAt(snapshot.position);
       // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether

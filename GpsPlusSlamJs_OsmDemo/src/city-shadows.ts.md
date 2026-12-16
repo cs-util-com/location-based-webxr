@@ -67,9 +67,11 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
     casting while no city tier is on; with a tier on, the controller owns
     the shadow's configuration, and the call changes nothing (no map is
     rebuilt), whatever order the page calls it in.
-  - `groundChanged(relief)`: the view's `setTerrain` hands over the new
-    field's relief (`groundReliefOf`); the city box is measured again,
-    unless the relief is the one it holds.
+  - `groundChanged(relief, halfExtentM)`: the view's `setTerrain` hands over
+    the new field's relief (`groundReliefOf`) and reach; the city box is
+    measured again, unless both are the ones it holds. The far map spans the
+    ground, so on ground that reaches 5568 m its texels are 2.3 times as wide
+    as on 2400 m. `RangeError` for a reach that is not > 0.
   - `castersChanged()`: a build, AR props or beacons: bumps the build
     generation and re-writes the flags. The forests cast nothing, so their
     tiles and the governor's steps are no caster change.
@@ -86,8 +88,8 @@ sun, scene, content, ground, groundHalfExtentM }`. `RangeError` for a sun
 - **The mode is derived, never stored**: every held input change and every
   rebuild re-derives it and writes both flags on every mesh, so the order of
   AR start, stop, suspend, resume and rebuild cannot leave a stale flag.
-- **The city box** is the ground's square (`groundHalfExtentM` around the
-  ground's position), from the lowest of the terrain's lowest ground and the
+- **The city box** is the ground's square (`groundHalfExtentM`, then the
+  field's reach, around the ground's position), from the lowest of the terrain's lowest ground and the
   visible casters' bounding boxes to the highest of a caster top and the
   terrain's highest ground (`cityBoxOf`), as `shadow-fit.ts` requires: a
   bare hill above the tallest building fell in front of the far map's near
@@ -127,7 +129,8 @@ alone; the shadow check together with a tier, and toggled with a tier on
 rebuilding no map; the relief of a synthetic field (both signs, a missing
 post, no data, a datum that is not finite), the box holding the lowest ground and the highest top
 (buildings or hills, no casters), and a new terrain rendering the far map
-again and the same relief neither measuring nor rendering; the refusals;
+again, as does ground that reaches farther, and the same ground neither
+measuring nor rendering; the refusals;
 `parseCityShadows`; `followCityShadows` reaches the view once per change of
 the tier in effect, never on a sun step. `building-view-city-shadows.test.ts`:
 `setTerrain` hands the shadows each field's relief.

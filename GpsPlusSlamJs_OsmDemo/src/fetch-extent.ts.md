@@ -12,6 +12,7 @@ the demo can draw it and put a number on it.
   is loaded or they do not overlap. The worker passes it to `buildCity` as the
   build window, so invented trees stay
   on fetched, drawn ground. Tested in `fetch-extent.test.ts` ("the build window").
+- `touches(a, b): boolean`: whether two boxes share ground.
 - `tileBounds(tile: string): Bounds` — the H3 cell's bounding box, i.e. exactly
   what `buildTileQuery` asks Overpass for.
 - `summariseExtent(tile: string): ExtentSummary` — `widthKm`, `heightKm`,

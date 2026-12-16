@@ -176,14 +176,17 @@ describe("BuildingView.setTerrain and the city shadows", () => {
   // city box (a hill above the tallest building, a valley below the
   // floor). The relief reaches the shadows only through this call, so a
   // terrain load that skipped it would fit the far map to a flat city.
-  it("hands the shadows the new field's relief", () => {
+  // Its reach too: the haze hides the ground's end, and one that began at
+  // the near square's end would hide the ground beyond it.
+  it("hands the shadows and the haze the new field's relief and reach", () => {
     const groundChanged = vi.fn();
+    const setGroundRim = vi.fn();
     const view = Object.assign(
       Object.create(BuildingView.prototype) as object,
       {
         ground: new THREE.Mesh(new THREE.PlaneGeometry(10, 10, 1, 1)),
         displacement: "cpu",
-        atmosphere: { setGroundRim: () => undefined },
+        atmosphere: { setGroundRim },
         groundDebug: false,
         requestFrame: () => undefined,
         cityShadows: { groundChanged },
@@ -193,7 +196,7 @@ describe("BuildingView.setTerrain and the city shadows", () => {
       heights: Float32Array.from([40, 50, 75, 60]),
       side: 2,
       extentM: 5,
-      centreEnu: { x: 0, y: 0 },
+      centreEnu: { x: 3, y: 4 },
       datum: 50,
       hasData: true,
       missing: 0,
@@ -203,8 +206,10 @@ describe("BuildingView.setTerrain and the city shadows", () => {
       heightAt: () => 0,
     };
     BuildingView.prototype.setTerrain.call(view, field);
-    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: -10, highM: 25 });
-    BuildingView.prototype.setTerrain.call(view, undefined, { x: 0, y: 0 });
-    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: 0, highM: 0 });
+    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: -10, highM: 25 }, 5);
+    expect(setGroundRim).toHaveBeenLastCalledWith({ x: 3, z: -4 }, 5);
+    BuildingView.prototype.setTerrain.call(view, undefined, { x: 3, y: 4 });
+    expect(groundChanged).toHaveBeenLastCalledWith({ lowM: 0, highM: 0 }, 2400);
+    expect(setGroundRim).toHaveBeenLastCalledWith({ x: 3, z: -4 }, 2400);
   });
 });

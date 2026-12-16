@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { featureKey, type GroundTint, type OsmFeature } from "osm-h3";
 
 import { buildCityPart } from "./city-part.js";
-import { cellUnder, cityCells } from "./cell-order.js";
+import { cellUnder } from "./cell-order.js";
 import {
   cityWorld,
   featureMaker,
@@ -29,6 +29,8 @@ import { openSquares } from "./open-squares.js";
 const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
 /** Two places in neighbouring cells, and one in the first again. */
 const PLACES = [HOME, at(2126, 1147), at(150, 300)];
+/** Where the measured ground ends, without and with its outer part. */
+const REACHES = [2400, 5568];
 
 type Kind =
   | "house"
@@ -131,6 +133,7 @@ type Event =
   | { readonly kind: "break"; readonly which: number }
   | { readonly kind: "repair" }
   | { readonly kind: "heights"; readonly byM: number }
+  | { readonly kind: "reach"; readonly reachM: number }
   | { readonly kind: "colours"; readonly scheme: "today" | "painted" };
 
 const which = fc.nat({ max: 5 });
@@ -148,6 +151,10 @@ const eventArb: fc.Arbitrary<Event> = fc.oneof(
   fc.record({
     kind: fc.constant("heights"),
     byM: fc.integer({ min: 1, max: 9 }),
+  }),
+  fc.record({
+    kind: fc.constant("reach"),
+    reachM: fc.constantFrom(...REACHES),
   }),
   fc.record({
     kind: fc.constant("colours"),
@@ -217,6 +224,10 @@ function play(
       world.raiseGround(e.byM);
       pass();
     },
+    reach(e) {
+      world.endGroundAt(e.reachM);
+      pass();
+    },
     colours(e) {
       world.setScheme(e.scheme);
       pass();
@@ -228,7 +239,7 @@ function play(
     (steps[event.kind] as (e: Event) => void)(event);
     if (event.kind === "jump") continue;
     // NO STAYING CELL IS EVER WITHOUT A PART, whatever happened to it.
-    const staying = cityCells(world.sources.held(), world.position()).all;
+    const staying = world.cells();
     const now = new Set(world.held().parts.map((part) => part.cell));
     if (broken !== undefined) continue;
     expect(drawn.filter((c) => staying.has(c) && !now.has(c))).toEqual([]);
@@ -280,8 +291,7 @@ describe("the city after any sequence of events", () => {
         expect(held.owed).toBe(0);
         expect(world.next()).toEqual({ cells: held.cells, owed: 0 });
         // Every cell there is data for, each once.
-        const { all } = cityCells(world.sources.held(), world.position());
-        expect(new Set(held.cells)).toEqual(all);
+        expect(new Set(held.cells)).toEqual(world.cells());
         expect(held.parts.map((part) => part.cell)).toEqual(held.cells);
         builtDirectly(world).forEach((geometry, i) => {
           expect(held.parts[i]).toMatchObject(geometry);

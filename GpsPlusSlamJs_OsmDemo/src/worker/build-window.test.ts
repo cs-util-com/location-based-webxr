@@ -1,7 +1,11 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { enuFrameAt } from "osm-h3";
+import { enuFrameAt, TERRAIN_EXTENT_M } from "osm-h3";
 
-import { buildCentre, clipBoxAround } from "./build-window.js";
+import { tileBounds } from "../fetch-extent.js";
+import { buildArea, buildCentre, clipBoxAround } from "./build-window.js";
+import { ringFlower } from "./cell-order.js";
+import { OUTER_RING } from "./outer-heights.js";
 
 /**
  * The box one build covers.
@@ -46,4 +50,40 @@ describe("the build window", () => {
       }
     },
   );
+});
+
+describe("the area of a build", () => {
+  it("holds the user's cell and its neighbours whole on the far ground", () => {
+    // WHY: an area is cut to this box. One that ended inside the seven cells
+    // would cut a wood on ground that is drawn, and would move the paint's
+    // picture, which is then made again, with every 111 m. The size of a map
+    // cell differs by more than a third from place to place, so any place.
+    fc.assert(
+      fc.property(
+        fc.double({ min: -75, max: 75, noNaN: true }),
+        // Clear of the date line, where a cell's box is no box.
+        fc.double({ min: -175, max: 175, noNaN: true }),
+        (lat, lng) => {
+          const user = { lat, lng };
+          const { clip, holdsRing } = buildArea(user, OUTER_RING.extentM);
+          expect(holdsRing).toBe(true);
+          for (const box of ringFlower(user).map(tileBounds)) {
+            expect(box.south).toBeGreaterThanOrEqual(clip.south);
+            expect(box.north).toBeLessThanOrEqual(clip.north);
+            expect(box.west).toBeGreaterThanOrEqual(clip.west);
+            expect(box.east).toBeLessThanOrEqual(clip.east);
+          }
+        },
+      ),
+      { numRuns: 3000 },
+    );
+  });
+
+  it("is the box it always was on the near ground alone", () => {
+    const user = { lat: 47.0003, lng: 8.0002 };
+    expect(buildArea(user, TERRAIN_EXTENT_M)).toEqual({
+      clip: clipBoxAround(buildCentre(user), TERRAIN_EXTENT_M),
+      holdsRing: false,
+    });
+  });
 });

@@ -743,6 +743,36 @@ describe("the ground paint", () => {
     expect([...paint.mock.lastCall![0]]).toEqual(fileOf(own, city).features);
   });
 
+  it("stays for a step on the far ground, and shows the seven cells", () => {
+    // WHY: painting costs a phone seconds. The picture of the seven cells is
+    // the same wherever in the user's cell the user stands. The visited cells
+    // would make it wider and so every texel coarser.
+    const { paint, world } = painted();
+    const city = smallCity();
+    const [lat, lng] = cellToLatLng(
+      gridDisk(own, 2).find((cell) => !ringFlower(HOME).includes(cell))!,
+    );
+    world.endGroundAt(5568);
+    world.visit({ lat, lng }, city);
+    world.visit(HOME, city);
+    expect(world.held().cells.length).toBeGreaterThan(7);
+    const seven = fetchedWindow(ringFlower(HOME), world.extent().clip);
+    expect(paint.mock.lastCall![2].window).toEqual(seven);
+    const built = world.held().parts.map((part) => part.buildKey);
+    paint.mockClear();
+    world.startUpdate(at(0, 250));
+    world.finishUpdate();
+    world.settle();
+    expect(world.held().parts.map((part) => part.buildKey)).not.toEqual(built);
+    expect(paint).not.toHaveBeenCalled();
+    // On the near ground the picture follows the user, as the ground does.
+    world.endGroundAt(2400);
+    world.startUpdate(HOME);
+    world.finishUpdate();
+    world.settle();
+    expect(paint.mock.lastCall![2].window).toEqual(world.extent().window);
+  });
+
   it("fails alone, is named once, and is tried again by a refresh", () => {
     const { paint, world } = painted();
     paint.mockImplementation(() => {
