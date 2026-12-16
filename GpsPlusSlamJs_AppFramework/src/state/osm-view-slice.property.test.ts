@@ -54,7 +54,6 @@ const anyAction = fc.oneof(
   fc.string().map((m) => actions.fetchStarted(m)),
   fc.string().map((m) => actions.scoringStarted(m)),
   fc.nat().map((n) => actions.snapshotReady({ cells: n })),
-  fc.nat().map((n) => actions.snapshotRefreshed({ cells: n })),
   fc
     .option(
       fc.nat().map((eventTime) => ({ eventTime })),
