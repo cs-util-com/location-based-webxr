@@ -36,13 +36,16 @@ import {
   createRefreshCycle,
   isFinalRing,
   renderSafely,
+  type BuiltCity,
 } from "./refresh-cycle.js";
+import { builtCity, cityPart } from "./city-part-fixture.js";
+import { createCityLoop, type CityLoop } from "./city-loop.js";
 import { createAnchorHolder } from "./scene-anchor.js";
 import type { DemoSnapshot } from "./demo-pipeline.js";
 import type { ClickSummary } from "./click-timings.js";
 import {
   MeshBuildError,
-  type TransferableMesh,
+  type DrawnCityKeys,
   type UpdateResult,
 } from "./worker/protocol.js";
 
@@ -102,28 +105,6 @@ const EMPTY_MESH_DATA = {
   forcedEars: 0,
 };
 
-/** An empty mesh — these tests are about the cycle, not about geometry. */
-const NO_MESH: TransferableMesh = {
-  buildKey: "test",
-  buildings: [],
-  trees: [],
-  furniture: [],
-  plates: [],
-  plateCount: 0,
-  poi: [],
-  roads: [],
-  roadCount: 0,
-  underground: [],
-  regions: [],
-  volumes: 0,
-  parts: 0,
-  guessedHeights: 0,
-  approximateRoofs: 0,
-  inventedRoofCount: 0,
-  fallbackBuildings: 0,
-  barriers: 0,
-};
-
 /**
  * Never resolves; rejects when the run is superseded.
  *
@@ -159,7 +140,7 @@ function setup(
   /** Every ring state the page was told, in order. */
   const rings: unknown[] = [];
   const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
-  /** Reply counter, so the fake sends one full mesh and then slabs (W6). */
+  /** Reply counter, so the fake sends one part and then slabs alone. */
   let calls = 0;
   /** Records the order of mesh handoffs and dispatches — see the ordering test. */
   const events: string[] = [];
@@ -183,22 +164,18 @@ function setup(
         // The signal is FORWARDED to the test, so a test can supersede the run
         // after the reply has landed — the exact race the guard exists for.
         onReply?.(options.signal);
-        // The worker sends the FULL mesh on the first pass of a click and only
-        // the region slabs afterwards (W6). The fake reproduces that shape so the
-        // cycle is driven by what it will really receive.
+        // The worker builds the city on the first pass of a click and sends the
+        // slabs alone afterwards; the fake does the same.
         calls += 1;
         return {
           snapshot,
-          mesh:
-            calls === 1
-              ? { kind: "full" as const, mesh: NO_MESH }
-              : { kind: "regions" as const, regions: [], underground: [] },
+          ...builtCity(calls === 1 ? cityPart() : undefined),
           workerTimings: ZERO_WORKER_TIMINGS,
           ...(ring === undefined ? {} : { ring }),
         };
       },
     },
-    onMesh: () => {
+    onCity: () => {
       events.push("mesh");
     },
     onLoadReport: (report) => rings.push(report.ring),
@@ -639,16 +616,16 @@ describe("createRefreshCycle — an error stops the widening (W16)", () => {
   });
 });
 
-describe("createRefreshCycle — the mesh is built once per click (W6)", () => {
-  it("merges a regions-only pass into the mesh it already holds", async () => {
-    // WHY THIS TEST MATTERS. Progressive scoring runs three passes and only the
-    // region slabs change between them, so the worker sends the full geometry
-    // once and slabs afterwards. The obvious way to get that wrong is to treat a
-    // slabs-only reply as "no geometry" and blank the buildings on rings 3 and 4
-    // — which would look exactly like the reset bug W2 just fixed.
-    const held: unknown[] = [];
+describe("createRefreshCycle - the city is built once per click", () => {
+  it("hands every pass over, with a part only where the worker built one", async () => {
+    // WHY THIS TEST MATTERS. Progressive scoring runs several passes and only
+    // the region slabs change between them. Every pass must reach the page
+    // with its own slabs, and one without a part must say so: read as "the
+    // city is empty" it would blank the buildings as the search widens.
+    const held: BuiltCity[] = [];
     const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
     let calls = 0;
+    const part = cityPart();
     const refresh = createRefreshCycle({
       store: demo.store,
       actions: demo.actions,
@@ -656,47 +633,27 @@ describe("createRefreshCycle — the mesh is built once per click (W6)", () => {
       worker: {
         call: (_kind, payload) => {
           calls += 1;
-          return Promise.resolve(
-            calls === 1
-              ? {
-                  snapshot: snapshotAt(payload.category, payload.radius),
-                  mesh: { kind: "full" as const, mesh: NO_MESH },
-                  workerTimings: ZERO_WORKER_TIMINGS,
-                }
-              : {
-                  snapshot: snapshotAt(payload.category, payload.radius),
-                  mesh: {
-                    kind: "regions" as const,
-                    // Region slabs are NOT chunked (W20): a region is one
-                    // contiguous claim and is drawn as one slab, so it stays a
-                    // single `MeshData` while buildings, plates and roads became
-                    // chunk lists.
-                    regions: [
-                      {
-                        medianScore: calls,
-                        id: `r${calls}`,
-                        mesh: EMPTY_MESH_DATA,
-                      },
-                    ],
-                    underground: [],
-                  },
-                  workerTimings: ZERO_WORKER_TIMINGS,
-                },
-          );
+          return Promise.resolve({
+            snapshot: snapshotAt(payload.category, payload.radius),
+            ...builtCity(calls === 1 ? part : undefined, [
+              { medianScore: calls, id: `r${calls}`, mesh: EMPTY_MESH_DATA },
+            ]),
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
         },
       },
-      onMesh: (mesh) => held.push(mesh),
+      onCity: (built) => held.push(built),
     });
 
     await refresh();
 
-    // One full reply, then one per remaining ring. The COUNT of full replies is
-    // the whole claim: it used to be one per ring.
-    const kinds = held.map((mesh) => (mesh as { kind: string }).kind);
-    expect(kinds[0]).toBe("full");
-    expect(kinds.filter((kind) => kind === "full")).toHaveLength(1);
-    expect(kinds.filter((kind) => kind === "regions")).toHaveLength(
-      SCORE_DISK_MAX_RADIUS - SCORE_DISK_RADIUS,
+    const passes = 1 + SCORE_DISK_MAX_RADIUS - SCORE_DISK_RADIUS;
+    expect(held.map((built) => built.city.part)).toEqual([
+      part,
+      ...Array.from({ length: passes - 1 }, () => undefined),
+    ]);
+    expect(held.map((built) => built.slabs.regions[0]?.medianScore)).toEqual(
+      Array.from({ length: passes }, (_, i) => i + 1),
     );
   });
 });
@@ -771,12 +728,12 @@ describe("the refresh cycle asks for cells only when they are drawn", () => {
           asked.push(payload.includeCells);
           return Promise.resolve({
             snapshot: snapshot("walkable"),
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
     });
 
     await refresh();
@@ -831,12 +788,12 @@ describe("the refresh cycle asks for cells only when they are drawn", () => {
           );
           return Promise.resolve({
             snapshot: snapshot("walkable"),
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
     });
 
     await refresh();
@@ -877,12 +834,12 @@ describe("the scene anchor", () => {
           sent.push(payload.frameOrigin);
           return Promise.resolve({
             snapshot: snapshot("walkable"),
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
     });
 
     for (const position of positions) {
@@ -933,12 +890,12 @@ describe("the scene anchor", () => {
           sent.push(payload.frameOrigin);
           return Promise.resolve({
             snapshot: snapshot("walkable"),
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
     });
 
     await refresh();
@@ -970,12 +927,12 @@ describe("the scene anchor", () => {
           sent.push(payload.frameOrigin);
           return Promise.resolve({
             snapshot: snapshot("walkable"),
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
     });
 
     // The user has moved and the holder was advanced for it — a step, so the
@@ -1035,12 +992,12 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
           );
           return {
             snapshot,
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           };
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
       onTimings: (t) => seen.push(t.radius),
     });
     return { ...demo, refresh, seen };
@@ -1081,11 +1038,11 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
         call: (_kind, payload) =>
           Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           }),
       },
-      onMesh: () => order.push("mesh"),
+      onCity: () => order.push("mesh"),
       onTimings: () => order.push("timings"),
     });
     demo.store.subscribe(() => {
@@ -1132,11 +1089,11 @@ describe("the click-path breakdown is reported exactly once per PUBLISHED ring",
         call: (_kind, payload) =>
           Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           }),
       },
-      onMesh: () => {},
+      onCity: () => {},
       onClickSummary: (s) => {
         summary = s;
       },
@@ -1195,12 +1152,12 @@ describe("the colour scheme", () => {
                 ...snapshot(payload.category),
                 radius: payload.radius,
               },
-              mesh: { kind: "regions" as const, regions: [], underground: [] },
+              ...builtCity(),
               workerTimings: ZERO_WORKER_TIMINGS,
             });
           },
         },
-        onMesh: () => {},
+        onCity: () => {},
         ...(colourScheme === undefined ? {} : { colourScheme }),
       });
     };
@@ -1218,35 +1175,38 @@ describe("the colour scheme", () => {
     expect(new Set(sent)).toEqual(new Set([undefined]));
   });
 
-  it("sends the drawn mesh's build key, read at POST time", async () => {
-    // Why this test matters: the worker rebuilds whenever the page does not
-    // draw this pass's build; a key captured once would hide a dropped reply.
-    const sent: (string | undefined)[] = [];
+  it("sends the keys of what the page draws, read at POST time", async () => {
+    // Why this test matters: the worker builds whatever the page does not
+    // draw; keys captured once would hide a dropped reply.
+    const sent: (DrawnCityKeys | undefined)[] = [];
     const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
-    const page: { drawn?: string } = {};
+    const page: { drawn: DrawnCityKeys } = { drawn: { parts: {} } };
     const refresh = createRefreshCycle({
       store: demo.store,
       actions: demo.actions,
       anchors: createAnchorHolder(COLOGNE),
       worker: {
         call: (_kind, payload) => {
-          sent.push(payload.drawnBuildKey);
+          sent.push(payload.drawn);
           return Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
-      drawnBuildKey: () => page.drawn,
+      onCity: () => {},
+      drawn: () => page.drawn,
     });
     await refresh();
-    page.drawn = "k1";
+    page.drawn = { parts: { a: "k1" } };
     const before = sent.length;
     await refresh();
-    expect(sent.slice(0, before).every((key) => key === undefined)).toBe(true);
-    expect(new Set(sent.slice(before))).toEqual(new Set(["k1"]));
+    expect(
+      sent.slice(0, before).every((d) => d?.parts["a"] === undefined),
+    ).toBe(true);
+    expect(sent.length).toBeGreaterThan(before);
+    expect(sent.slice(before).every((d) => d?.parts["a"] === "k1")).toBe(true);
   });
 
   it("sends whether the ground tint is wanted, read at POST time", async () => {
@@ -1265,12 +1225,12 @@ describe("the colour scheme", () => {
           sent.push(payload.groundTint);
           return Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
       groundTint: () => !page.inAr,
     });
     await refresh();
@@ -1296,12 +1256,12 @@ describe("the colour scheme", () => {
           sent.push(payload.inventedRoofs);
           return Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
       inventedRoofs: () => page.roofs,
     });
     await refresh();
@@ -1327,12 +1287,12 @@ describe("the colour scheme", () => {
           sent.push(payload.markings);
           return Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           });
         },
       },
-      onMesh: () => {},
+      onCity: () => {},
       markings: () => page.markings,
     });
     await refresh();
@@ -1360,7 +1320,7 @@ describe("the colour scheme", () => {
         actions: demo.actions,
         anchors: createAnchorHolder(COLOGNE),
         worker: { call: () => Promise.reject(error) },
-        onMesh: () => {},
+        onCity: () => {},
         onBuildFailed: (failed) => order.push(`build:${failed.colourScheme}`),
       });
     await failing(
@@ -1388,10 +1348,10 @@ describe("the colour scheme", () => {
       markings: false,
     };
 
-    /** A cycle whose worker answers with `mesh` and the pass's snapshot. */
+    /** A cycle whose worker answers with a failed build and the snapshot. */
     function failingMesh(onBuildFailed?: (failed: unknown) => void) {
       const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
-      const drawn: string[] = [];
+      const drawn: BuiltCity[] = [];
       const refresh = createRefreshCycle({
         store: demo.store,
         actions: demo.actions,
@@ -1400,18 +1360,23 @@ describe("the colour scheme", () => {
           call: (_kind, payload) =>
             Promise.resolve({
               snapshot: snapshotAt(payload.category, payload.radius),
-              mesh: {
-                kind: "failed" as const,
-                message:
-                  "building the city failed: the stitched roof is not closed",
-                stack:
-                  "SkeletonFailure: the stitched roof is not closed\n    at assertClosed (skeleton-mesh.ts:1:1)",
-                failedBuild: CHOICES,
+              ...builtCity(),
+              city: {
+                cells: [],
+                owed: 0,
+                failed: {
+                  cell: "city",
+                  message:
+                    "building the city failed: the stitched roof is not closed",
+                  stack:
+                    "SkeletonFailure: the stitched roof is not closed\n    at assertClosed (skeleton-mesh.ts:1:1)",
+                  failedBuild: CHOICES,
+                },
               },
               workerTimings: ZERO_WORKER_TIMINGS,
             }),
         },
-        onMesh: (mesh) => drawn.push(mesh.kind),
+        onCity: (built) => drawn.push(built),
         ...(onBuildFailed === undefined ? {} : { onBuildFailed }),
       });
       return { demo, drawn, refresh };
@@ -1432,7 +1397,8 @@ describe("the colour scheme", () => {
         phase: "error",
         message: "building the city failed: the stitched roof is not closed",
       });
-      expect(drawn).toEqual([]);
+      // The city still goes to the page: it names the cells that can be built.
+      expect(drawn).toHaveLength(1);
       expect(failed).toEqual([CHOICES]);
     });
 
@@ -1469,7 +1435,7 @@ describe("the colour scheme", () => {
               new Error("Cell 8a0000000000fff has no usable boundary"),
             ),
         },
-        onMesh: () => {},
+        onCity: () => {},
       })();
       const entry = getLogBuffer().at(-1);
       expect(entry?.level).toBe(LogLevel.ERROR);
@@ -1492,7 +1458,7 @@ describe("the colour scheme", () => {
         actions: demo.actions,
         anchors: createAnchorHolder(COLOGNE),
         worker: { call: () => Promise.reject(error) },
-        onMesh: () => {},
+        onCity: () => {},
       })();
       const entry = getLogBuffer().at(-1);
       expect(entry?.message).toContain(
@@ -1522,7 +1488,7 @@ describe("the colour scheme", () => {
         actions: demo.actions,
         anchors: createAnchorHolder(COLOGNE),
         worker: { call: () => Promise.reject(error) },
-        onMesh: () => {},
+        onCity: () => {},
       })();
       const entry = getLogBuffer().at(-1);
       expect(entry?.message).toContain("RangeError");
@@ -1551,7 +1517,7 @@ describe("the colour scheme", () => {
           actions: demo.actions,
           anchors: createAnchorHolder(COLOGNE),
           worker: { call: () => Promise.reject(error) },
-          onMesh: () => {},
+          onCity: () => {},
         })();
         const entry = getLogBuffer().at(-1);
         expect(entry?.message).toContain(
@@ -1590,7 +1556,7 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
           asked.push(payload.reportMemory);
           return Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
             ring,
             ...(payload.reportMemory === true
@@ -1599,7 +1565,7 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
           });
         },
       },
-      onMesh: () => {
+      onCity: () => {
         events.push("mesh");
       },
       reportMemory: () => page.perf,
@@ -1631,11 +1597,11 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
         call: (_kind, payload) =>
           Promise.resolve({
             snapshot: { ...snapshot(payload.category), radius: payload.radius },
-            mesh: { kind: "regions" as const, regions: [], underground: [] },
+            ...builtCity(),
             workerTimings: ZERO_WORKER_TIMINGS,
           }),
       },
-      onMesh: () => {},
+      onCity: () => {},
       onLoadReport: (report) => reports.push(report),
     });
     await refresh();
@@ -1643,150 +1609,60 @@ describe("the load report (the neighbour ring and the perf log's memory)", () =>
   });
 });
 
-describe("a refresh that only answers a neighbour cell", () => {
-  // Why these tests matter: a neighbour cell adds geometry and nothing else.
-  // Run through the whole widening it shrank the cells and regions back to
-  // the first radius, and every further pass held the page for a moment to
-  // send the same slabs again, up to six cells in a row.
-  const ALL = [...PROGRESSIVE_RADII];
-  const LAST = ALL.at(-1)!;
-  const RING = { wanted: 6, held: 1, failed: 0, settled: false, version: 1 };
+describe("a refresh while cells of the city are owed", () => {
+  const RING = { wanted: 6, held: 3, failed: 0, settled: false, version: 3 };
 
-  /** The cycle over a fake worker that records each pass's radius. */
-  function recorded() {
-    const radii: number[] = [];
-    const hooks: { onPass?: (radius: number) => void } = {};
-    const h = setup(
-      (_position, category, radius) => {
-        radii.push(radius);
-        hooks.onPass?.(radius);
-        return Promise.resolve(snapshotAt(category, radius));
+  // Why this test matters: a tap must wait for at most the one cell under
+  // way. The worker answers in order, so a question for the next cell posted
+  // before the refresh would put a second build in front of the tap.
+  it("is posted before the next cell is asked for", async () => {
+    const posted: string[] = [];
+    let owed = 3;
+    /** The cell builds under way, each ended by the test. */
+    const builds: (() => void)[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const reply = () => ({ ...builtCity().city, owed });
+    const loop: { current?: CityLoop } = {};
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          posted.push("update");
+          return Promise.resolve({
+            snapshot: snapshotAt(payload.category, payload.radius),
+            ...builtCity(),
+            city: reply(),
+            ring: RING,
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
       },
-      undefined,
-      RING,
-    );
-    return { ...h, radii, hooks };
-  }
-
-  /** Every loading state the store passes through from now on. */
-  function loadingStates(h: ReturnType<typeof recorded>) {
-    const seen = new Set([selectOsmView(h.store.getState()).loading]);
-    h.store.subscribe(() => {
-      seen.add(selectOsmView(h.store.getState()).loading);
+      onCity: () => {},
+      onBusyChange: (busy) => loop.current?.busyChanged(busy),
     });
-    return seen;
-  }
-
-  it("runs one pass at the radius already shown", async () => {
-    const h = recorded();
-    await h.refresh();
-    expect(h.radii).toEqual(ALL);
-    h.radii.length = 0;
-    const shown: (number | undefined)[] = [];
-    h.store.subscribe(() => {
-      shown.push(selectOsmView(h.store.getState()).snapshot?.radius);
+    loop.current = createCityLoop({
+      mayAsk: () => !refresh.busy,
+      ask: () => {
+        posted.push("cityPart");
+        return new Promise((resolve) => {
+          builds.push(() => {
+            owed -= 1;
+            resolve({ kind: "built", city: reply(), buildMs: 1 });
+          });
+        });
+      },
+      onBuilt: () => {},
+      onFailed: () => {},
     });
-    await h.refresh("ring");
-    expect(h.radii).toEqual([LAST]);
-    expect(new Set(shown)).toEqual(new Set([LAST]));
-  });
-
-  it("still finishes a sequence that was cut short", async () => {
-    const h = recorded();
-    // An error on screen ends the widening after the pass it arrived in.
-    const cutAt = ALL[2]!;
-    h.hooks.onPass = (radius) => {
-      if (radius === cutAt) h.store.dispatch(h.actions.nonFatalError("denied"));
-    };
-    await h.refresh();
-    expect(h.radii).toEqual(ALL.slice(0, 3));
-    delete h.hooks.onPass;
-    h.radii.length = 0;
-    await h.refresh("ring");
-    // From the radius on screen, the one before the pass that was cut.
-    expect(h.radii).toEqual(ALL.slice(1));
-  });
-
-  it("leaves an error message alone, and still draws the cell", async () => {
-    // Why this test matters: the message answers something the user did (a
-    // refused permission, say), and nobody but the user may clear it. The
-    // page listens for every change of the loading state: passing through
-    // "idle" and back would show the message again with each cell. The same
-    // object throughout, so not one listener hears of it.
-    const h = recorded();
-    await h.refresh();
-    h.store.dispatch(h.actions.nonFatalError("denied"));
-    const before = selectOsmView(h.store.getState()).snapshot;
-    const loading = loadingStates(h);
-    h.events.length = 0;
-    h.rings.length = 0;
-
-    await h.refresh("ring");
-    expect([...loading]).toEqual([{ phase: "error", message: "denied" }]);
-    expect(h.events[0]).toBe("mesh");
-    expect(h.rings).toEqual([RING]);
-    const view = selectOsmView(h.store.getState());
-    expect(view.snapshot).not.toBe(before);
-    expect(view.snapshot?.radius).toBe(LAST);
-  });
-
-  it("is still drawn when an error arrives during its pass", async () => {
-    // Why this test matters: the pass brings the cell and the ring's state.
-    // Dropped, the cell stays empty ground, the pane says `loading` for good
-    // and the orbit that waits for the ring never starts.
-    const h = recorded();
-    await h.refresh();
-    h.hooks.onPass = () => {
-      h.store.dispatch(h.actions.nonFatalError("denied"));
-    };
-    h.events.length = 0;
-    h.rings.length = 0;
-
-    await h.refresh("ring");
-    expect(h.events).toContain("mesh");
-    expect(h.rings).toEqual([RING]);
-    expect(selectOsmView(h.store.getState()).loading).toEqual({
-      phase: "error",
-      message: "denied",
-    });
-  });
-
-  it("clears an error when nothing is shown, as any first load does", async () => {
-    // Why this test matters: after a failed fetch the snapshot is gone, so
-    // this refresh is the load itself and no mere extra. Its success must
-    // take the failure's message down.
-    const h = recorded();
-    h.store.dispatch(h.actions.fetchFailed("no data"));
-    await h.refresh("ring");
-    expect(selectOsmView(h.store.getState()).loading.phase).toBe("idle");
-  });
-
-  it("runs the whole sequence when nothing is shown", async () => {
-    const h = recorded();
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-  });
-
-  it("runs the whole sequence for a place or a category not shown yet", async () => {
-    const h = recorded();
-    await h.refresh();
-    h.radii.length = 0;
-    h.store.dispatch(
-      h.actions.positionChanged({ lat: COLOGNE.lat + 0.01, lng: COLOGNE.lng }),
-    );
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-    h.radii.length = 0;
-    h.store.dispatch(h.actions.categoryChanged("drivable"));
-    await h.refresh("ring");
-    expect(h.radii).toEqual(ALL);
-  });
-
-  it("leaves every other refresh its whole sequence", async () => {
-    const h = recorded();
-    await h.refresh();
-    h.radii.length = 0;
-    await h.refresh();
-    expect(h.radii).toEqual(ALL);
+    await refresh();
+    const passes = PROGRESSIVE_RADII.map(() => "update");
+    expect(posted).toEqual([...passes, "cityPart"]);
+    const tap = refresh();
+    // The cell under way ends in the worker, its reply overtaken by the tap.
+    builds[0]!();
+    await tap;
+    expect(posted).toEqual([...passes, "cityPart", ...passes, "cityPart"]);
   });
 });

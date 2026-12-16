@@ -115,6 +115,8 @@ put it there is worth not repeating.**
   the dense side. It stays on the roof for any convex-ish building, and for the
   L-shape where it is worst the true area centroid can fall **outside** the
   polygon — so neither is right and the cheap one is honest about it.
+  The repeated closing point of a closed ring counts once, so a square house is
+  marked in its middle.
 - **Degenerate inputs return the safe answer, never `NaN`.** A zero-span host
   scales to 1 and an empty footprint anchors at the origin, because one `NaN` in
   a transform removes the object from the scene with nothing reported.
@@ -144,7 +146,8 @@ those are where a marker disappears:
 - Several hosts: the first enabled one wins, and disabling it falls through to
   the next rather than giving up.
 - `hostScale` clamped at both ends and safe on degenerate spans.
-- `footprintAnchor`'s middle, its empty case, and its stated vertex-mean bias.
+- `footprintAnchor`'s middle, open and closed rings alike, its empty and
+  one-point cases, and its stated vertex-mean bias.
 
 `poi-hosts-cost.test.ts` — how the pass GROWS, at 1 copy of the site against 9,
 in counts rather than milliseconds. It pins that ray casts and pairs both grow

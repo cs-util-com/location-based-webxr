@@ -2,39 +2,25 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /**
- * Why this file exists: `GpsPlusSlamJs_Osm/src/mesh/plates-clip.test.ts` proves
- * that `clipTo` **does something when passed** — it removes ~55 % of the mesh
- * vertices and ~16× of the build time. It does **not** prove that production
- * passes it, and those are different claims.
+ * Why this file exists: `GpsPlusSlamJs_Osm/src/mesh/plates-clip.test.ts`
+ * proves that `clipTo` does something when passed (it removes about 55 % of
+ * the mesh vertices and most of the build time). It does not prove that
+ * production passes it, and every assertion there makes its own box: delete
+ * `clipTo` from the demo and that gate stays green while the build returns to
+ * about 2 s.
  *
- * Cold review of the commit that added that guard caught the gap: every
- * assertion there constructs its own box and calls `buildAreaPlates` directly,
- * while the only production call site lives here, in a different package. Delete
- * `clipTo` from `demo-worker.ts` and the entire gate stays green while the mesh
- * build returns to ~2 s — which is precisely the regression the other file's
- * docstring claims to prevent.
- *
- * **This is a SOURCE-TEXT check, and that is a deliberate trade.** The honest
- * alternative — importing `buildMesh` and spying — is not available: `buildMesh`
- * is module-private to `demo-worker.ts`, and the worker cannot be instantiated in
- * a unit test without a `Worker` global and an `init` round-trip. A source check
- * cannot see a `clipTo` that is passed but computed wrongly; it can see the one
- * failure mode actually reported from measurement, which is the option going
- * missing. `plates-clip.test.ts` covers the other half.
+ * A SOURCE-TEXT CHECK, beside the behaviour test in `city-part.test.ts`: that
+ * one sees a box computed wrongly, this one a second call added without it,
+ * which costs time and changes nothing visible.
  */
 
-const WORKER_SRC = new URL("./demo-worker.ts", import.meta.url);
+const WORKER_SRC = new URL("./city-part.ts", import.meta.url);
 
 /**
  * Every `buildAreaPlates(...)` call in `source`, its argument list bounded by
  * walking to the matching close-paren rather than by a guessed character
- * budget or a trailing `);`.
- *
- * Extracted so the WALKER ITSELF is testable against synthetic sources — the
- * PR #333 review noted the commit message claimed it was "mutation-tested
- * against that shape" while, inline in the test body, the only source it
- * could ever see was the real `demo-worker.ts` (PR #333 review, second
- * thread).
+ * budget or a trailing `);`. A function of its own, so the walker itself is
+ * tested against synthetic sources.
  */
 function enumerateBuildAreaPlatesCalls(
   source: string,
@@ -95,22 +81,17 @@ describe("the production area-plate call site", () => {
     // The measured cost of not doing so: ~2 160 ms against ~135 ms, with the
     // same plate count returned either way — so nothing downstream looks wrong
     // and no other assertion in the repo fires.
-    // ENUMERATED BY COUNTING PARENTHESES, not by matching a closing `);`.
-    //
-    // The first version required the call to end in `)` `;` within 400
-    // characters, which silently skipped the two shapes that matter most —
-    // `buildAreaPlates(all, options).filter(...)` and any call whose arguments
-    // ran long. Since `calls.length` was only checked against zero, the existing
-    // clipped call kept the guard green while an added unclipped one in either
-    // shape went unseen. That is precisely "a new call site without it", one of
-    // the three regressions this file names. Caught in review of PR #333.
+    // ENUMERATED BY COUNTING PARENTHESES, not by matching a closing `);`,
+    // which would skip `buildAreaPlates(all, options).filter(...)` and any
+    // call whose arguments run long, and the clipped call would keep the
+    // guard green.
     const calls = enumerateBuildAreaPlatesCalls(source);
     expect(calls.length).toBeGreaterThan(0);
 
     for (const call of calls) {
       expect(
         call.args,
-        `demo-worker.ts:${call.at} calls buildAreaPlates without clipTo, which costs ~2 s per full mesh build and changes nothing visible`,
+        `city-part.ts:${call.at} calls buildAreaPlates without clipTo, which costs ~2 s per full mesh build and changes nothing visible`,
       ).toMatch(/clipTo\s*:/);
     }
   });

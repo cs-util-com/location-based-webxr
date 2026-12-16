@@ -46,8 +46,8 @@ colours). Light stays with the light dialog.
   importer at once.
 - The NAME crosses the worker boundary, never the scheme: small, part of the
   build key, and the worker cannot be handed an unvalidated scheme.
-- The page applies the colours of the scheme a mesh was BUILT in
-  (`TransferableMesh.colourScheme`), not the choice: the ground never changes
+- The page applies the colours of the scheme a part was BUILT in
+  (`CityPart.colourScheme`), not the choice: the ground never changes
   before its buildings, and AR gets the page colours of `AR_COLOUR_SCHEME`
   without a rule of its own.
 - No three.js import (the worker reads this module).

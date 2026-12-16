@@ -1,0 +1,830 @@
+import { cellToLatLng, gridDisk } from "h3-js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildCity,
+  featureKey,
+  TERRAIN_EXTENT_M,
+  type buildCityGroundTint,
+  type GroundTint,
+  type MeshChunk,
+  type OsmFeature,
+} from "osm-h3";
+
+import { fetchedWindow, tileBounds } from "../fetch-extent.js";
+import type { HeldCity } from "../held-city.js";
+import { buildCentre, clipBoxAround } from "./build-window.js";
+import { demoCityOptions } from "./city-options.js";
+import { buildCityPart } from "./city-part.js";
+import { cellUnder, nearestFirst, ringFlower } from "./cell-order.js";
+import {
+  cityWorld,
+  featureMaker,
+  fileOf,
+  FRAME,
+  HOME,
+  type CityWorld,
+} from "./city-world-fixture.js";
+
+/**
+ * Which cell of the city is built, when, and what it leaves to the others.
+ *
+ * WHY THESE TESTS MATTER. The worker builds each map cell once. It can go
+ * wrong in two directions: a cell built again for nothing gives the seconds
+ * back that the whole scheme saves, and a cell not built again leaves a hole
+ * or yesterday's houses. `city-builder.property.test.ts` plays any order of
+ * events; the cases here are the ones with a name.
+ */
+
+const at = (x: number, y: number) => FRAME.toLatLng({ x, y });
+const own = cellUnder(HOME);
+
+/** A lamp per cell centre region, and a house that two cells share. */
+function smallCity(): OsmFeature[] {
+  const make = featureMaker();
+  return [
+    make.box({ building: "house" }, 0, 0, 10, 10),
+    // Reaches into the eastern neighbour's file too.
+    make.box({ building: "house" }, 900, 500, 10, 10),
+    make.box({ building: "house" }, 2000, 500, 10, 10),
+    make.box({ building: "house" }, -2500, 500, 10, 10),
+    make.node({ highway: "street_lamp" }, 900, 520),
+  ];
+}
+
+const volumes = (world: CityWorld): number =>
+  world.held().parts.reduce((sum, part) => sum + part.volumes, 0);
+const cellsOf = (world: CityWorld): string[] =>
+  world.held().parts.map((part) => part.cell);
+
+describe("the order of the cells", () => {
+  it("builds the user's cell with the pass and the nearest neighbour next", () => {
+    const world = cityWorld();
+    const city = smallCity();
+    world.startUpdate();
+    // All neighbours came first, from a warm cache.
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    const reply = world.finishUpdate(fileOf(own, city));
+    expect(reply.part?.cell).toBe(own);
+    expect(reply.owed).toBe(6);
+    const built = world.settle();
+    expect([own, ...built]).toEqual(world.held().cells);
+    expect(new Set(built).size).toBe(6);
+    expect(volumes(world)).toBe(4);
+  });
+
+  it("appends a late neighbour and leaves every built cell alone", () => {
+    // WHY: the nearest cell may be the last to download. Given the place its
+    // distance asks for, it would make every cell behind it be built again.
+    const world = cityWorld();
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    const wanted = world.wanted();
+    for (const cell of [...wanted].reverse()) {
+      world.arrive(fileOf(cell, city));
+      expect(world.settle()).toEqual([cell]);
+    }
+    expect(world.held().cells).toEqual([own, ...[...wanted].reverse()]);
+  });
+
+  it("keeps place and version of a held neighbour the user walks into", () => {
+    // WHY: the ring lets go of the new centre before the index has it. A plan
+    // made in between would move the cell to the end, and everything that was
+    // built after it would be built again.
+    const world = cityWorld();
+    const city = smallCity();
+    world.visit(HOME, city);
+    const before = world.held();
+    const east = at(2126, 1147);
+    const next = cellUnder(east);
+    expect(before.cells).toContain(next);
+
+    world.startUpdate(east);
+    expect(world.sources.resultOf(next)).toBeUndefined();
+    expect(world.next()).toBeUndefined();
+    const reply = world.finishUpdate(fileOf(next, city));
+    expect(reply.cells).toEqual(
+      before.cells.filter(
+        (cell) => cell === own || ringFlower(east).includes(cell),
+      ),
+    );
+  });
+
+  it("builds the cells nearest to the new place first after a move", () => {
+    // WHY: every part is outdated then, and the user looks at what is near,
+    // not at what was built first at the place before.
+    const world = cityWorld();
+    const city = smallCity();
+    world.visit(HOME, city);
+    const north = at(-300, 1800);
+    world.startUpdate(north);
+    world.finishUpdate();
+    expect(cellUnder(north)).toBe(own);
+    const owed = world.held().cells.filter((cell) => cell !== own);
+    expect(world.settle()).toEqual(nearestFirst(owed, north));
+    expect(nearestFirst(owed, north)).not.toEqual(owed);
+  });
+
+  it("starts anew once the page draws nothing", () => {
+    // WHY: after a jump to a chosen place nothing is on screen whose place
+    // would have to be kept, and the cell under the user comes first.
+    const world = cityWorld();
+    const city = smallCity();
+    world.visit(HOME, city);
+    const east = at(2126, 1147);
+    world.clearPage();
+    world.startUpdate(east);
+    const reply = world.finishUpdate(fileOf(cellUnder(east), city));
+    expect(reply.cells[0]).toBe(cellUnder(east));
+    expect(reply.part?.cell).toBe(cellUnder(east));
+  });
+
+  it("draws the seven and six more visited cells, the nearest", () => {
+    // WHY: the index never drops a place. Without the limit a long walk would
+    // rebuild every cell it ever passed on every further step.
+    const world = cityWorld({ ring: false });
+    let x = 0;
+    for (; x < 24_000; x += 1500) {
+      world.startUpdate(at(x, -150));
+      world.finishUpdate(fileOf(cellUnder(at(x, 0)), []));
+      world.settle();
+    }
+    const seven = ringFlower(world.position());
+    const visited = world.held().cells.filter((c) => !seven.includes(c));
+    expect(visited).toHaveLength(6);
+    expect(world.sources.resultOf(own)).toBeDefined();
+    expect(world.held().cells).not.toContain(own);
+    expect(world.held().parts).toHaveLength(world.held().cells.length);
+  });
+});
+
+describe("a user's cell whose download failed", () => {
+  it("does not keep the neighbours off the screen", () => {
+    // WHY: offline, with the neighbours in the cache, the city around the
+    // missing cell is there to be drawn.
+    const world = cityWorld();
+    const city = smallCity();
+    world.startUpdate();
+    expect(world.finishUpdate()).toMatchObject({ cells: [], owed: 0 });
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    expect(world.settle()).toHaveLength(6);
+    world.startUpdate();
+    expect(world.finishUpdate(fileOf(own, city)).part?.cell).toBe(own);
+    expect(world.held().owed).toBe(0);
+    expect(volumes(world)).toBe(4);
+  });
+});
+
+describe("when a cell is built again", () => {
+  const ready = () => {
+    const world = cityWorld();
+    world.visit(HOME, smallCity());
+    return world;
+  };
+
+  it("builds nothing for a pass that changes nothing", () => {
+    // The widening rings of one click, and another category.
+    const world = ready();
+    world.startUpdate();
+    expect(world.finishUpdate()).toEqual({
+      cells: world.held().cells,
+      owed: 0,
+    });
+  });
+
+  it("builds a dropped reply again", () => {
+    const world = cityWorld();
+    const file = fileOf(own, smallCity());
+    world.startUpdate();
+    world.finishUpdate(file, { dropped: true });
+    expect(world.held().parts).toEqual([]);
+    expect(world.next({ dropped: true })?.part?.cell).toBe(own);
+    expect(world.next()?.part?.cell).toBe(own);
+    expect(world.next()).toEqual({ cells: [own], owed: 0 });
+  });
+
+  it.each([
+    ["other heights", (world: CityWorld) => world.raiseGround(5)],
+    ["another colour scheme", (world: CityWorld) => world.setScheme("night")],
+  ])("builds every cell again for %s", (_name, change) => {
+    const world = ready();
+    const keys = world.held().parts.map((part) => part.buildKey);
+    change(world);
+    world.startUpdate();
+    expect(world.finishUpdate().part?.cell).toBe(own);
+    expect(world.held().parts).toHaveLength(7);
+    expect(world.settle()).toHaveLength(6);
+    for (const part of world.held().parts) {
+      expect(keys).not.toContain(part.buildKey);
+    }
+  });
+
+  it("ends on the newest heights when they change between two cells", () => {
+    const world = cityWorld();
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    world.next();
+    world.raiseGround(40);
+    world.settle();
+    const low = world
+      .held()
+      .parts.flatMap((part) => part.buildings)
+      .map((chunk) => Math.min(...everyThird(chunk.mesh.positions)));
+    expect(low.length).toBeGreaterThan(0);
+    // Every house starts at the new ground, whatever it sinks into it.
+    for (const bottom of low) expect(bottom).toBeGreaterThan(30);
+  });
+
+  it("stands still for a step and follows a walk", () => {
+    // WHY: a build costs seconds. 600 m in steps of 20 m cross the bucket
+    // five or six times; the position as it is would rebuild at every step,
+    // and no position at all would let the user walk off the drawn ground.
+    const world = cityWorld({ ring: false });
+    let builds = 0;
+    for (let step = 0; step <= 30; step++) {
+      world.startUpdate(at(0, step * 20));
+      if (world.finishUpdate(fileOf(own, [])).part !== undefined) builds += 1;
+    }
+    expect(builds).toBeGreaterThanOrEqual(5);
+    expect(builds).toBeLessThanOrEqual(8);
+    const east = cityWorld({ ring: false });
+    east.startUpdate(HOME);
+    east.finishUpdate(fileOf(own, []));
+    east.startUpdate(at(2, 0));
+    expect(east.finishUpdate().part).toBeUndefined();
+    east.startUpdate(at(300, 0));
+    expect(east.finishUpdate().part).toBeDefined();
+  });
+});
+
+describe("the build window", () => {
+  it("reaches a visited cell beyond the seven", () => {
+    // WHY: near a corner of the cell the drawn ground is wider than the seven
+    // boxes. A visited cell fills that strip, and its land use is cut to the
+    // window.
+    const north = at(-400, 2100);
+    const build = vi.fn(buildCityPart);
+    const clip = clipBoxAround(buildCentre(north), TERRAIN_EXTENT_M);
+    const boxes = (cells: readonly string[]) => fetchedWindow(cells, clip)!;
+    const seven = boxes(ringFlower(north));
+    const visited = gridDisk(own, 2).find(
+      (cell) => boxes([...ringFlower(north), cell]).north > seven.north,
+    );
+    const [lat, lng] = cellToLatLng(visited!);
+    const world = cityWorld({ build, ring: false });
+    world.startUpdate({ lat, lng });
+    world.finishUpdate(fileOf(visited!, []));
+    world.startUpdate(north);
+    world.finishUpdate(fileOf(own, []));
+    expect(build.mock.lastCall![0].choices.window).toEqual(
+      boxes([...ringFlower(north), visited!]),
+    );
+  });
+});
+
+describe("a cell that cannot be built", () => {
+  /** A world whose builds throw while `broken()` names the cell's feature. */
+  function brittle(city: readonly OsmFeature[]) {
+    let broken: OsmFeature | undefined;
+    const build = vi.fn<typeof buildCityPart>((job) => {
+      const features = [...job.features];
+      if (broken !== undefined && features.includes(broken)) {
+        throw new Error("no roof");
+      }
+      return buildCityPart({ ...job, features });
+    });
+    const world = cityWorld({ build });
+    return {
+      world,
+      build,
+      breakOn(feature: OsmFeature | undefined) {
+        broken = feature;
+      },
+      city,
+    };
+  }
+
+  it("leaves it out, builds the others, and does not try it again", () => {
+    // WHY: one cell with a broken feature must cost its own ground and not
+    // the city, nor the worker's time at every arrival.
+    const city = smallCity();
+    const { world, build, breakOn } = brittle(city);
+    // Only the western neighbours hold it.
+    const western = city[3]!;
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    breakOn(western);
+    const holders = world
+      .held()
+      .cells.concat(ringFlower(HOME))
+      .filter((cell, i, all) => all.indexOf(cell) === i)
+      .filter((cell) => fileOf(cell, city).features.includes(western));
+    expect(holders.length).toBeGreaterThan(0);
+
+    const failures = Array.from({ length: 12 }, () => world.next()).flatMap(
+      (reply) => reply?.failed ?? [],
+    );
+    expect(failures.map(({ cell }) => cell).sort()).toEqual(holders.sort());
+    for (const failure of failures) {
+      expect(failure).toMatchObject({
+        message: "building the city failed: no roof",
+        failedBuild: {
+          colourScheme: "today",
+          inventedRoofs: true,
+          markings: true,
+        },
+      });
+    }
+    expect(world.held().owed).toBe(0);
+    expect(cellsOf(world)).toHaveLength(7 - holders.length);
+    const calls = build.mock.calls.length;
+    world.next();
+    expect(build.mock.calls).toHaveLength(calls);
+
+    // A refresh by the user tries again, and the cells come back at the end.
+    breakOn(undefined);
+    world.startUpdate();
+    expect(world.finishUpdate().owed).toBe(holders.length);
+    expect(world.settle().sort()).toEqual(holders.sort());
+    expect(cellsOf(world)).toHaveLength(7);
+  });
+
+  it("tells the pass about the user's own cell and goes on with the rest", () => {
+    const city = smallCity();
+    const { world, breakOn } = brittle(city);
+    breakOn(city[0]);
+    world.startUpdate();
+    const reply = world.finishUpdate(fileOf(own, city));
+    expect(reply.part).toBeUndefined();
+    expect(reply.failed?.cell).toBe(own);
+    const [first] = world
+      .wanted()
+      .filter((cell) => !fileOf(cell, city).features.includes(city[0]!));
+    world.arrive(fileOf(first!, city));
+    expect(world.next()?.part?.cell).toBe(first);
+  });
+});
+
+describe("what a cell leaves to an earlier one", () => {
+  it("draws the house of an older file that its neighbour lost", () => {
+    // WHY: two files of different days disagree. What the earlier cell does
+    // not know, the later one must draw, or the house is gone from the map.
+    const make = featureMaker();
+    const shared = make.box({ building: "house" }, 900, 500, 10, 10);
+    const moved = make.box({ building: "house" }, 900, 600, 10, 10);
+    const movedOld = { ...moved, geometry: shiftEast(moved, 20) };
+    const area = make.box({ building: "house" }, 900, 700, 10, 10);
+    const areaOld = { ...area, tags: { leisure: "park" } } as OsmFeature;
+    const now = [shared, moved, area];
+    const then = [movedOld, areaOld];
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, then));
+    const [first] = world
+      .wanted()
+      .filter((cell) => fileOf(cell, now).features.length === 3);
+    world.arrive(fileOf(first!, now, 2));
+    world.settle();
+    const [mine, theirs] = world.held().parts;
+    // The moved house once, as the first cell knows it; the area as an area.
+    expect(mine).toMatchObject({ volumes: 1, plateCount: 1 });
+    expect(theirs).toMatchObject({ volumes: 1, plateCount: 0 });
+  });
+
+  it("gives a house back to a later cell when a newer file lacks it", () => {
+    // WHY: a held neighbour the user walks into can come from the server
+    // again, newer, in its old place. The cells behind it left out what its
+    // old file drew, and must draw what the new one does not.
+    // One step over the border, so nothing but the file tells the two apart.
+    const make = featureMaker();
+    const x = [...Array(500).keys()].find(
+      (x) => cellUnder(at(x + 1, -150)) !== own,
+    )!;
+    const second = cellUnder(at(x + 1, -150));
+    // In the boxes of that cell and of the eastern one, not in the first.
+    const house = make.box({ building: "house" }, 1500, 100, 10, 10);
+    const added = make.box({ building: "house" }, 1500, -1000, 10, 10);
+    const world = cityWorld();
+    world.startUpdate(at(x, -150));
+    const before = world.extent();
+    world.finishUpdate(fileOf(own, [house]));
+    world.arrive(fileOf(second, [house]));
+    world.next();
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, [house]));
+    world.settle();
+    const drawers = () =>
+      world
+        .held()
+        .parts.filter((part) => part.volumes > 0)
+        .map((part) => part.cell);
+    const holders = world
+      .held()
+      .cells.filter((cell) => fileOf(cell, [house]).features.length > 0);
+    expect(holders.length).toBeGreaterThan(1);
+    expect(holders[0]).toBe(second);
+    expect(drawers()).toEqual([second]);
+
+    world.startUpdate(at(x + 1, -150));
+    world.finishUpdate(fileOf(second, [added], 2));
+    expect(world.extent()).toEqual(before);
+    world.settle();
+    expect(drawers()).toEqual([second, holders[1]]);
+    expect(volumes(world)).toBe(2);
+  });
+
+  it("draws a building whose parts are spread over two files once each", () => {
+    const make = featureMaker();
+    const outline = make.box({ building: "yes" }, 940, 500, 80, 20);
+    const west = make.box(
+      { "building:part": "yes", height: "8" },
+      940,
+      500,
+      20,
+      20,
+    );
+    const east = make.box(
+      { "building:part": "yes", height: "30" },
+      990,
+      500,
+      30,
+      20,
+    );
+    const city = [outline, west, east];
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    expect(fileOf(own, city).features).toEqual([outline, west]);
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    world.settle();
+    expect(volumes(world)).toBeGreaterThanOrEqual(2);
+    expect(world.held().parts.reduce((sum, part) => sum + part.parts, 0)).toBe(
+      2,
+    );
+  });
+
+  it("draws an outline the first file holds no part or all of", () => {
+    // The first cell's file has one part and not the outline: the outline
+    // comes with the next cell, which must not draw the part again.
+    const make = featureMaker();
+    const outline = make.box({ building: "yes" }, 900, 500, 40, 20);
+    const part = make.box(
+      { "building:part": "yes", height: "8" },
+      900,
+      500,
+      40,
+      20,
+    );
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, [part]));
+    const [first] = world
+      .wanted()
+      .filter((cell) => fileOf(cell, [outline, part]).features.length === 2);
+    world.arrive(fileOf(first!, [outline, part], 2));
+    world.settle();
+    expect(volumes(world)).toBe(1);
+  });
+});
+
+describe("the squares at a cell's edge", () => {
+  const SQUARE = { highway: "pedestrian", area: "yes" };
+  // The own cell's box ends here.
+  const edge = FRAME.toEnu({
+    lat: HOME.lat,
+    lng: tileBounds(own).east,
+  }).x;
+  /** A square over the edge, and a path on it that only the neighbour knows. */
+  const squareCity = () => {
+    const make = featureMaker();
+    const square = make.box(SQUARE, edge - 60, 0, 100, 60);
+    // On a line of the square's corners, which lie 12 m apart.
+    const x = Math.round((edge + 30) / 12) * 12;
+    const path = make.way({ highway: "footway" }, [
+      [x, -20],
+      [x, 80],
+    ]);
+    const inside = make.box(SQUARE, 0, 0, 40, 40);
+    return { square, path, inside, all: [square, path, inside] };
+  };
+  const corners = (chunks: readonly MeshChunk[]) =>
+    chunks
+      .flatMap(({ mesh: { positions: p } }) =>
+        Array.from({ length: p.length / 3 }, (_unused, i) =>
+          [...p.slice(i * 3, i * 3 + 3)].join(),
+        ),
+      )
+      .sort();
+  /** Every surface the page draws, against one build of the whole. */
+  const drawn = ({ parts, squares }: HeldCity) =>
+    corners([...parts, ...(squares ? [squares] : [])].flatMap((p) => p.roads));
+  const whole = (world: CityWorld, features: readonly OsmFeature[]) => {
+    const { window, clip } = world.extent();
+    const { scheme, frameOrigin } = world.request();
+    return corners(
+      buildCityPart({
+        features,
+        ground: world.sources.ground(frameOrigin),
+        clip,
+        choices: {
+          window,
+          scheme,
+          inventedRoofs: true,
+          markings: true,
+          groundTint: false,
+        },
+      }).geometry.roads,
+    );
+  };
+  const neighbour = (world: CityWorld, path: OsmFeature) =>
+    world.wanted().find((cell) => fileOf(cell, [path]).features.length > 0)!;
+
+  it("lie under a path that only a later neighbour brings", () => {
+    // WHY: the square is drawn by the cell that came first. Placed from that
+    // cell's data alone it stands on the ground, and the neighbour's path,
+    // which cuts straight through the hill, is buried under it.
+    const { path, all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    expect(fileOf(own, [path]).features).toEqual([]);
+    expect(drawn(world.held())).toEqual(
+      whole(world, fileOf(own, all).features),
+    );
+    const before = world.held();
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, all));
+    world.settle();
+    expect(drawn(world.held())).toEqual(whole(world, all));
+    // Only the square was replaced, not the cell that draws it.
+    expect(world.held().parts[0]).toBe(before.parts[0]);
+  });
+
+  it("are the only ones built apart, from the roads near them alone", () => {
+    const { square, path, inside, all } = squareCity();
+    const far = featureMaker().way({ highway: "footway" }, [
+      [-300, -300],
+      [-200, -300],
+    ]);
+    const build = vi.fn(buildCityPart);
+    const world = cityWorld({ build });
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, [...all, { ...far, id: 99 }]));
+    world.arrive(fileOf(neighbour(world, path), all));
+    world.settle();
+    expect([...build.mock.lastCall![0].features]).toEqual([square, path]);
+    expect(build.mock.lastCall![0].skip!(featureKey(inside))).toBe(true);
+  });
+
+  it("are built again for other data and heights, and for nothing else", () => {
+    const { path, all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    expect(world.finishUpdate(fileOf(own, all)).squares).toBeDefined();
+    expect(world.next()!.squares).toBeUndefined();
+    world.arrive(fileOf(neighbour(world, path), all));
+    expect(world.next()!.squares).toBeDefined();
+    world.startUpdate();
+    expect(world.finishUpdate().squares).toBeUndefined();
+    world.raiseGround(3);
+    world.settle();
+    expect(drawn(world.held())).toEqual(whole(world, all));
+  });
+
+  it("wait for the last owed cell while old ones are drawn", () => {
+    // WHY: after a move the parts of the cells left behind stay until the new
+    // ones stand. Their squares have to stay as long, or the old ground shows
+    // holes; and building them with every cell would cost their time again.
+    const { all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    const before = world.held().squares;
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, all));
+    while (world.next()!.owed > 0) expect(world.held().squares).toBe(before);
+    expect(world.held().squares).not.toBe(before);
+  });
+
+  it("are gone where no pedestrian area is drawn", () => {
+    const { all } = squareCity();
+    const world = cityWorld();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, all));
+    const off = { ...world.request(), markings: false };
+    const none = { ...off, drawn: undefined };
+    expect(world.builder.forUpdate(none).squares).toBeUndefined();
+    const reply = world.builder.forUpdate(off);
+    expect(reply.squares?.roads).toEqual([]);
+    const drawnKey = reply.squares!.buildKey;
+    expect(
+      world.builder.forUpdate({
+        ...off,
+        drawn: { ...off.drawn!, squares: drawnKey },
+      }).squares,
+    ).toBeUndefined();
+  });
+
+  it("are not mentioned where there are none", () => {
+    const world = cityWorld();
+    world.visit(HOME, smallCity());
+    expect(world.held().squares).toBeUndefined();
+  });
+
+  it("fail alone, are named once, and are tried again by a refresh", () => {
+    const { square, all } = squareCity();
+    const build = vi.fn((job: Parameters<typeof buildCityPart>[0]) => {
+      const features = [...job.features];
+      if (features.length === 1 && features[0] === square) {
+        throw new Error("no ring");
+      }
+      return buildCityPart({ ...job, features });
+    });
+    const world = cityWorld({ build });
+    world.startUpdate();
+    const reply = world.finishUpdate(fileOf(own, all));
+    expect(reply.part?.cell).toBe(own);
+    expect(reply.failed).toBeUndefined();
+    expect(reply.squaresFailed).toBe("building the squares failed: no ring");
+    const tries = build.mock.calls.length;
+    expect(world.next()?.squaresFailed).toBeUndefined();
+    expect(build).toHaveBeenCalledTimes(tries);
+    world.startUpdate();
+    expect(world.finishUpdate().squaresFailed).toBeDefined();
+  });
+});
+
+describe("the ground paint", () => {
+  const painted = () => {
+    // Only what it is asked to paint is read here.
+    const paint = vi.fn<typeof buildCityGroundTint>(() => ({}) as GroundTint);
+    return { paint, world: cityWorld({ paint }) };
+  };
+
+  it("is painted once per change of data, and not for other heights", () => {
+    const { paint, world } = painted();
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    expect(paint).toHaveBeenCalledTimes(1);
+    const [cell] = world.wanted();
+    world.arrive(fileOf(cell!, city));
+    world.settle();
+    expect(paint).toHaveBeenCalledTimes(2);
+    world.raiseGround(3);
+    world.startUpdate();
+    world.finishUpdate();
+    world.settle();
+    expect(paint).toHaveBeenCalledTimes(2);
+    world.setScheme("night");
+    world.startUpdate();
+    world.finishUpdate();
+    expect(paint).toHaveBeenCalledTimes(3);
+  });
+
+  it("takes a feature of two files once, from the earlier cell", () => {
+    const { paint, world } = painted();
+    const make = featureMaker();
+    const park = make.box({ leisure: "park" }, 900, 500, 40, 20);
+    const old = { ...park, tags: { landuse: "forest" } } as OsmFeature;
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, [old]));
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, [park], 2));
+    world.settle();
+    expect([...paint.mock.lastCall![0]]).toEqual([old]);
+  });
+
+  it("also covers a cell whose buildings failed", () => {
+    // WHY: the two are built apart, so the failure of one is no reason to
+    // leave the other's ground bare.
+    const paint = vi.fn<typeof buildCityGroundTint>(() => ({}) as GroundTint);
+    const world = cityWorld({
+      paint,
+      build: () => {
+        throw new Error("no roof");
+      },
+    });
+    const city = smallCity();
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    expect([...paint.mock.lastCall![0]]).toEqual(fileOf(own, city).features);
+  });
+
+  it("fails alone, is named once, and is tried again by a refresh", () => {
+    const { paint, world } = painted();
+    paint.mockImplementation(() => {
+      throw new Error("no canvas");
+    });
+    world.startUpdate();
+    const reply = world.finishUpdate(fileOf(own, smallCity()));
+    expect(reply.part?.cell).toBe(own);
+    expect(reply.failed).toBeUndefined();
+    expect(reply.paintFailed).toBe("painting the ground failed: no canvas");
+    expect(world.next()?.paintFailed).toBeUndefined();
+    expect(paint).toHaveBeenCalledTimes(1);
+    world.startUpdate();
+    expect(world.finishUpdate().paintFailed).toBeDefined();
+  });
+
+  // WHY: the painted ground is what a page opens on, and it alone reads the
+  // BUILDINGS too: unmapped ground is town where houses stand close. Painted
+  // apart from them, a town cut by a cell's edge must become the one town a
+  // full build paints as soon as the neighbour is there.
+  it("is the picture a full build paints, houses across the edge included", () => {
+    const make = featureMaker();
+    const edge = FRAME.toEnu({ ...HOME, lng: tileBounds(own).east }).x;
+    const town = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((column) =>
+      [0, 1, 2, 3].map((row) =>
+        make.box(
+          { building: "house" },
+          edge - 80 + column * 30,
+          row * 30,
+          12,
+          12,
+        ),
+      ),
+    );
+    const city = [...town, make.box({ leisure: "park" }, 300, 300, 80, 60)];
+    const world = cityWorld();
+    const expectFullPicture = () => {
+      const { scheme, frameOrigin } = world.request();
+      const { clip } = world.extent();
+      const { cells, ground } = world.held();
+      const files = cells.map((cell) => world.sources.resultOf(cell)!);
+      const all = new Map(
+        files.flatMap((f) => f.features).map((f) => [featureKey(f), f]),
+      );
+      const { groundTint } = buildCity(
+        [...all.values()],
+        world.sources.ground(frameOrigin),
+        demoCityOptions({
+          window: fetchedWindow(cells, clip)!,
+          scheme,
+          groundTint: true,
+          inventedRoofs: true,
+          markings: true,
+        }),
+      );
+      // Millions of texels: compared as bytes, the rest as it is.
+      const { classes, ...rest } = ground!.tint!;
+      const { classes: full, ...fullRest } = groundTint!;
+      expect(rest).toEqual(fullRest);
+      expect(Buffer.compare(classes, full)).toBe(0);
+      return groundTint!;
+    };
+    world.setScheme("painted");
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, city));
+    const alone = expectFullPicture();
+    for (const cell of world.wanted()) world.arrive(fileOf(cell, city));
+    world.settle();
+    const joined = expectFullPicture();
+    const townM2 = ({ shares, width, height, texelM }: GroundTint) =>
+      (shares.residential ?? 0) * width * height * texelM ** 2;
+    expect(townM2(alone)).toBeGreaterThan(0);
+    expect(townM2(joined)).toBeGreaterThan(1.2 * townM2(alone));
+    // The switch to a scheme without the town rule, and back.
+    for (const scheme of ["today", "painted"] as const) {
+      world.setScheme(scheme);
+      world.startUpdate();
+      world.finishUpdate();
+      world.settle();
+      const { shares } = expectFullPicture();
+      expect((shares.residential ?? 0) > 0).toBe(scheme === "painted");
+    }
+  });
+
+  it("is absent where no ground is drawn, and said so once", () => {
+    const { paint, world } = painted();
+    const drawn = { parts: {} };
+    world.startUpdate();
+    world.finishUpdate(fileOf(own, smallCity()));
+    paint.mockClear();
+    const request = { ...world.request(), groundTint: false, drawn };
+    const builder = world.builder;
+    const { ground } = builder.forUpdate(request);
+    expect(ground).toEqual({
+      key: "none",
+      frameOrigin: request.frameOrigin,
+    });
+    expect(
+      builder.forUpdate({
+        ...request,
+        drawn: { ...drawn, ground: "none" },
+      }).ground,
+    ).toBeUndefined();
+    expect(paint).not.toHaveBeenCalled();
+  });
+});
+
+function everyThird(positions: Float32Array): number[] {
+  return [...positions].filter((_value, i) => i % 3 === 1);
+}
+
+function shiftEast(feature: OsmFeature, metres: number) {
+  if (feature.type !== "way") throw new Error(featureKey(feature));
+  return feature.geometry.map((p) => {
+    const { x, y } = FRAME.toEnu(p);
+    return FRAME.toLatLng({ x: x + metres, y });
+  });
+}

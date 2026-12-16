@@ -292,6 +292,19 @@ describe("the ring on a move", () => {
     expect([...wanted, ...ring.tiles()].sort()).toEqual([...newRing].sort());
   });
 
+  it("gives a held cell's data as it was fetched, until it lets go", () => {
+    // WHY: the city is built cell by cell, each from its whole file; the
+    // merged features say nothing about which file a feature came from.
+    const ring = createRingCells();
+    const [cell] = follow(ring, HERE);
+    expect(ring.resultOf(cell!)).toBeUndefined();
+    const file = result(cell!);
+    ring.accept(file);
+    expect(ring.resultOf(cell!)).toBe(file);
+    follow(ring, FAR);
+    expect(ring.resultOf(cell!)).toBeUndefined();
+  });
+
   it("drops a tile that arrives after its cell left the ring", () => {
     const ring = createRingCells();
     const [first] = follow(ring, HERE);

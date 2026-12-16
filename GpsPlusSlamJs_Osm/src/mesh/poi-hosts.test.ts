@@ -193,6 +193,27 @@ describe("footprintAnchor", () => {
     expect(anchor.spanM).toBeCloseTo(Math.hypot(10, 10), 6);
   });
 
+  it("counts the repeated closing point of a ring once", () => {
+    // Why this test matters: map rings come closed, so their first point is
+    // there twice. Counted twice it pulls the marker towards that corner: 2 m
+    // off the middle on this 20 m square house.
+    const open = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 20 },
+      { x: 0, y: 20 },
+    ];
+    const closed = [...open, { x: 0, y: 0 }];
+    expect(footprintAnchor(closed)).toEqual(footprintAnchor(open));
+    expect(footprintAnchor(closed)).toMatchObject({ x: 10, y: 10 });
+  });
+
+  it("anchors a footprint of one point at that point", () => {
+    // Why this test matters: its first point is also its last, and leaving it
+    // out would divide by zero.
+    expect(footprintAnchor([{ x: 3, y: 4 }])).toMatchObject({ x: 3, y: 4 });
+  });
+
   it("survives an empty footprint rather than returning NaN", () => {
     // A collapsed way triangulates to nothing and can reach here. `0 / 0` is
     // NaN, and a NaN anchor would delete the marker it was meant to place.

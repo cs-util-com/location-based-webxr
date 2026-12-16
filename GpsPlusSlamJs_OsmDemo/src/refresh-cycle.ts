@@ -22,15 +22,17 @@
  * and a coalesced run may start long after the click that queued it. Reading
  * them from the store at call time means the run that survives coalescing always
  * fetches for the CURRENT intent — capturing them at call time would let a
- * superseded position win. Its one argument says why it runs: `"ring"` for a
- * neighbour cell that arrived, which needs no widening ({@link radiiToRun}).
+ * superseded position win.
+ *
+ * THE CELLS AROUND THE USER ARE NOT ITS WORK. A pass brings the city's part
+ * under the user; `city-loop.ts` asks for the others while no refresh runs.
  *
  * @see refresh-cycle.ts.md
  */
 
 import { PROGRESSIVE_RADII, SCORE_DISK_MAX_RADIUS } from "osm-h3";
-import { createLogger } from "gps-plus-slam-app-framework/utils/logger";
 
+import { failedBuildError, reportFailedBuild } from "./failure-log.js";
 import { latestOnly, type LatestOnly } from "./latest-only.js";
 import {
   composeClickSummary,
@@ -42,12 +44,10 @@ import { nowMs, nowEpochMs } from "./monotonic-clock.js";
 import { isLayerEnabled } from "./layers.js";
 import type { AnchorHolder } from "./scene-anchor.js";
 import { selectLayers, selectOsmView, type DemoStore } from "./osm-store.js";
-import {
-  failedBuildOf,
-  MeshBuildError,
-  type MeshBuildChoices,
-  type MeshUpdate,
-  type UpdateResult,
+import type {
+  DrawnCityKeys,
+  MeshBuildChoices,
+  UpdateResult,
 } from "./worker/protocol.js";
 
 /**
@@ -88,8 +88,8 @@ interface RefreshWorker {
       geoidUndulationM?: number;
       /** The colour scheme's name. */
       colourScheme?: string;
-      /** The build key of the full mesh the page draws; see `protocol.ts`. */
-      drawnBuildKey?: string;
+      /** The builds the page draws; see `protocol.ts`. */
+      drawn?: DrawnCityKeys;
       /** Whether to build the land-use ground tint; see `protocol.ts`. */
       groundTint?: boolean;
       /** Whether to invent roofs; see `protocol.ts`. */
@@ -129,46 +129,6 @@ export function isFinalRing(radius: number): boolean {
   return radius >= (PROGRESSIVE_RADII.at(-1) ?? SCORE_DISK_MAX_RADIUS);
 }
 
-/**
- * Why a refresh runs. `"ring"`: only a neighbour cell's data changed. Nothing:
- * any other reason (a move, a category or layer change, the boot).
- */
-export type RefreshReason = "ring" | void;
-
-/** Whether the snapshot on screen is one of the present place and category. */
-function showsPresentView({
-  position,
-  category,
-  snapshot,
-}: ReturnType<typeof selectOsmView>): boolean {
-  return (
-    snapshot !== undefined &&
-    snapshot.category === category &&
-    snapshot.position.lat === position.lat &&
-    snapshot.position.lng === position.lng
-  );
-}
-
-/**
- * The radii a refresh runs, in order.
- *
- * A NEIGHBOUR CELL NEEDS NO WIDENING. It adds geometry and leaves the scored
- * cells and the regions as they are, so one pass at the radius on screen draws
- * it. The whole sequence would shrink the cells and regions to the first
- * radius and hold the page once per pass to send the same slabs again.
- *
- * FROM THE RADIUS ON SCREEN, not always the last one: a sequence that was cut
- * short (an error on screen ends the widening) is finished by the ring's
- * refresh. With nothing on screen for this place and category, all of it runs.
- */
-function radiiToRun(
-  neighbourPass: boolean,
-  { snapshot }: ReturnType<typeof selectOsmView>,
-): readonly number[] {
-  if (!neighbourPass || snapshot === undefined) return PROGRESSIVE_RADII;
-  return PROGRESSIVE_RADII.filter((radius) => radius >= snapshot.radius);
-}
-
 /** The store handles the cycle writes through. */
 export interface StoreAccess {
   readonly store: DemoStore["store"];
@@ -178,15 +138,16 @@ export interface StoreAccess {
 export interface RefreshCycleOptions extends StoreAccess {
   readonly worker: RefreshWorker;
   /**
-   * Receives the freshly built mesh, BEFORE the snapshot is dispatched.
+   * Receives what the pass changed of the city, BEFORE the snapshot is
+   * dispatched.
    *
-   * The mesh cannot live in the store: it is `Float32Array` vertex data, which
-   * RTK's serialisability scan rejects and devtools would try to serialise on
-   * every action. But the 3D view is a snapshot subscriber, so the mesh has to be
-   * in place by the time that subscriber runs — hence "before", and hence a
-   * callback rather than a return value.
+   * The geometry cannot live in the store: it is `Float32Array` vertex data,
+   * which RTK's serialisability scan rejects and devtools would try to
+   * serialise on every action. But the 3D view is a snapshot subscriber, so it
+   * has to be in place by the time that subscriber runs: hence "before", and
+   * hence a callback rather than a return value.
    */
-  readonly onMesh: (mesh: DrawableMeshUpdate) => void;
+  readonly onCity: (built: BuiltCity) => void;
   /**
    * Where the scene is anchored — READ, never decided here.
    *
@@ -220,11 +181,11 @@ export interface RefreshCycleOptions extends StoreAccess {
    */
   readonly colourScheme?: () => string;
   /**
-   * The `buildKey` of the full mesh the page DRAWS, read at post time, so the
-   * worker rebuilds whenever the page does not draw this pass's build (a
-   * dropped reply included). Omitted sends none, which always builds in full.
+   * The keys of the parts and the ground paint the page DRAWS, read at post
+   * time, so the worker builds whatever the page lacks (a dropped reply
+   * included). Omitted sends none, and then everything is built.
    */
-  readonly drawnBuildKey?: () => string | undefined;
+  readonly drawn?: () => DrawnCityKeys;
   /**
    * Whether the build should include the land-use ground tint, read at post
    * time: the page answers `false` while AR runs, because AR draws no ground
@@ -251,7 +212,7 @@ export interface RefreshCycleOptions extends StoreAccess {
   /**
    * The nine-stage breakdown for one pass, once it is complete.
    *
-   * **A callback rather than a `console.info` here**, for the reason `onMesh`
+   * **A callback rather than a `console.info` here**, for the reason `onCity`
    * is one: this module is tested without a DOM and without a worker, and a
    * cycle that printed for itself could not be asserted on. `main.ts` wires it
    * to the console, exactly as it does for `GeoEventStats`.
@@ -325,7 +286,7 @@ function messageOf(error: unknown): string {
 function postTimeReads(options: RefreshCycleOptions): {
   geoidUndulationM?: number;
   colourScheme?: string;
-  drawnBuildKey?: string;
+  drawn?: DrawnCityKeys;
   groundTint?: boolean;
   inventedRoofs?: boolean;
   markings?: boolean;
@@ -334,7 +295,7 @@ function postTimeReads(options: RefreshCycleOptions): {
   return definedOnly({
     geoidUndulationM: options.geoidUndulationM?.(),
     colourScheme: options.colourScheme?.(),
-    drawnBuildKey: options.drawnBuildKey?.(),
+    drawn: options.drawn?.(),
     groundTint: options.groundTint?.(),
     inventedRoofs: options.inventedRoofs?.(),
     markings: options.markings?.(),
@@ -355,66 +316,8 @@ function reportLoad(
   });
 }
 
-/** A mesh update the page draws: every kind but a failed build. */
-type DrawableMeshUpdate = Exclude<MeshUpdate, { kind: "failed" }>;
-
-const log = createLogger("OsmRefresh");
-
-/**
- * Logs a failed refresh with its stack, and hands a failed city build's
- * choices to `onBuildFailed`. The log is tagged with the build's choices and
- * nothing else: never a cell or a position, which would put where the user
- * is into the log buffer. For the same reason every failure is logged
- * WITHOUT its message (a data error can name its cell; a failed build's is
- * on screen already): its name and stack frames.
- */
-function reportFailedBuild(
-  error: unknown,
-  onBuildFailed: ((failed: MeshBuildChoices) => void) | undefined,
-): void {
-  const failedBuild = failedBuildOf(error);
-  if (failedBuild === undefined) {
-    log.error("The refresh failed", withoutMessage(error));
-    return;
-  }
-  log.error("The city build failed", { failedBuild }, withoutMessage(error));
-  onBuildFailed?.(failedBuild);
-}
-
-/**
- * An error's name and stack frames, its message left out. V8 opens a stack
- * with the message (which can run over several lines) and prefixes every
- * frame with "    at ", so there only those lines are kept; Firefox and
- * Safari list bare `fn@url:line:col` frames without the message, so there
- * every line is, except any that is the message after all: a V8 stack with
- * no frames still opens with "Name: message". That name need not be this
- * error's own (a failed build carries the worker's stack, whose error may be
- * a `TypeError`, or a custom name with spaces or brackets), so any line
- * with a ": " (or a closing ":") before its first `@` is dropped; a frame
- * never has one, as its name is followed by `@` and the colons come after.
- */
-function withoutMessage(error: unknown): string {
-  if (!(error instanceof Error)) return typeof error;
-  const lines = (error.stack ?? "")
-    .split("\n")
-    .filter((line) => line.trim() !== "");
-  const v8 = lines.filter((line) => /^\s+at /.test(line));
-  if (v8.length > 0) return [error.name, ...v8].join("\n");
-  const message = new Set(error.message.split("\n").map((line) => line.trim()));
-  const frames = lines.filter(
-    (line) => !/^[^@]*:(\s|$)/.test(line) && !message.has(line.trim()),
-  );
-  return [error.name, ...frames].join("\n");
-}
-
-/** The error of a failed build as the page throws one, its stack the worker's. */
-function failedBuildError(
-  failed: Extract<MeshUpdate, { kind: "failed" }>,
-): MeshBuildError {
-  const error = new MeshBuildError(failed.message, failed.failedBuild);
-  if (failed.stack !== undefined) error.stack = failed.stack;
-  return error;
-}
+/** What a pass brings for the 3D view's geometry. */
+export type BuiltCity = Pick<UpdateResult, "city" | "slabs" | "underground">;
 
 /** The fields whose value is not `undefined`, so absent stays absent. */
 function definedOnly<T extends object>(
@@ -435,29 +338,13 @@ function definedOnly<T extends object>(
  */
 export function createRefreshCycle(
   options: RefreshCycleOptions,
-): LatestOnly<RefreshReason> {
-  const { store, actions, worker, onMesh, anchors, onTimings, onClickSummary } =
+): LatestOnly<void> {
+  const { store, actions, worker, onCity, anchors, onTimings, onClickSummary } =
     options;
 
   return latestOnly(
-    async (reason: RefreshReason, signal) => {
-      const view = selectOsmView(store.getState());
-      const { position, category } = view;
-      // A NEIGHBOUR'S PASS ADDS TO A PICTURE ALREADY SHOWN, AND NOBODY ASKED
-      // FOR IT. So an error on screen is never about it: the pass leaves the
-      // message alone and is published beside it. With nothing shown for
-      // this place and category the refresh is the load itself, whatever its
-      // reason, and treats errors as any load does.
-      const neighbourPass = reason === "ring" && showsPresentView(view);
-      const showsError = () =>
-        selectOsmView(store.getState()).loading.phase === "error";
-      const publish = (snapshot: UpdateResult["snapshot"]) =>
-        store.dispatch(
-          neighbourPass && showsError()
-            ? actions.snapshotRefreshed(snapshot)
-            : actions.snapshotReady(snapshot),
-        );
-      const radii = radiiToRun(neighbourPass, view);
+    async (_input: void, signal) => {
+      const { position, category } = selectOsmView(store.getState());
       // READ, NOT DECIDED. The holder was advanced by whoever handled the position
       // change, before the camera and the terrain load read it — see
       // `scene-anchor.ts` for why that ordering is structural rather than a rule.
@@ -479,13 +366,11 @@ export function createRefreshCycle(
       // in the instrument that can ever see page time — the per-ring algebra
       // cancels it — an unmeasured page stage here is invisible everywhere.
       const clickStart = nowMs();
-      if (!neighbourPass || !showsError()) {
-        store.dispatch(
-          actions.fetchStarted(
-            `Fetching and scoring around ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}…`,
-          ),
-        );
-      }
+      store.dispatch(
+        actions.fetchStarted(
+          `Fetching and scoring around ${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}…`,
+        ),
+      );
 
       try {
         // RING BY RING (W16). Each pass widens the scored disk and publishes what
@@ -494,14 +379,12 @@ export function createRefreshCycle(
         // so an interrupted run has done the most useful work first; this is the
         // interruption it was written for.
         //
-        // THE MESH IS BUILT ONCE PER CLICK (W6), not once per pass. Only the
-        // region slabs change with the radius; the buildings, trees, POI markers,
-        // roads and plates depend on the features, the terrain and the ENU frame
-        // origin, none of which a widening ring touches. The worker decides which
-        // kind of reply to send and the callback merges it — see `MeshUpdate`.
-        // This was recorded here as a known cost for one round.
+        // THE CITY IS NOT BUILT AGAIN PER PASS. Only the region slabs change
+        // with the radius; the city depends on the features, the terrain and
+        // the frame, none of which a widening ring touches. The worker sees
+        // what the page draws and builds only what differs.
         const rings: ClickTimings[] = [];
-        for (const radius of radii) {
+        for (const radius of PROGRESSIVE_RADII) {
           // THE CELL ARRAY ONLY TRAVELS IF SOMETHING DRAWS IT (round 10, stage B).
           // Read per ring rather than captured once, so toggling the layer
           // mid-widening takes effect on the next ring instead of being decided by
@@ -526,7 +409,9 @@ export function createRefreshCycle(
           const callStart = nowMs();
           const {
             snapshot,
-            mesh,
+            city,
+            slabs,
+            underground,
             workerTimings,
             ring: ringState,
             memory,
@@ -580,12 +465,11 @@ export function createRefreshCycle(
           // that ring's own dispatch is then what erases it — a top-of-loop check
           // runs too early to see it.
           //
-          // `fetchStarted` clears any earlier error at the top of the run, so an
-          // error visible here always belongs to THIS run. A neighbour's pass
-          // is the exception on both counts: it neither clears an error nor
-          // ends on one, because `publish` leaves the message standing. Dropped
-          // here, the cell would stay undrawn and the ring's state unreported.
-          if (!neighbourPass && showsError()) return;
+          // NOT ALWAYS AN ERROR OF THIS RUN. `fetchStarted` clears what was on
+          // screen at the top, but a failure reported while the run is under
+          // way can be about an earlier build; it stays until the next
+          // ordinary refresh.
+          if (selectOsmView(store.getState()).loading.phase === "error") return;
           // Mesh FIRST, then dispatch. The 3D view draws from a snapshot
           // subscription, so a dispatch before the mesh is in place would draw the
           // new snapshot's cells over the PREVIOUS mesh — one frame of buildings
@@ -599,18 +483,23 @@ export function createRefreshCycle(
           // A FAILED CITY BUILD KEEPS THE MAP. The snapshot is sound (scoring
           // and the map do not depend on the mesh), so it is published and
           // the failure reported beside it as non-fatal: the error is on
-          // screen, which ends the widening, and the 3D view keeps the city it
-          // drew last until a build succeeds (the worker retries the full
-          // build on the next pass, because the page never drew this one).
-          if (mesh.kind === "failed") {
-            reportFailedBuild(failedBuildError(mesh), options.onBuildFailed);
-            publish(snapshot);
-            store.dispatch(actions.nonFatalError(mesh.message));
+          // screen, which ends the widening, and the 3D view keeps what it drew
+          // last of that cell. The reply's city still goes to the page: it
+          // names the cells that can be built, and they are asked for next.
+          if (city.failed !== undefined) {
+            reportFailedBuild(
+              failedBuildError(city.failed),
+              options.onBuildFailed,
+            );
+            onCity({ city, slabs, underground });
+            store.dispatch(actions.snapshotReady(snapshot));
+            store.dispatch(actions.nonFatalError(city.failed.message));
+            reportLoad(options.onLoadReport, ringState, memory);
             return;
           }
           const drawStart = nowMs();
-          onMesh(mesh);
-          publish(snapshot);
+          onCity({ city, slabs, underground });
+          store.dispatch(actions.snapshotReady(snapshot));
           const drawMs = Math.max(0, nowMs() - drawStart);
           reportLoad(options.onLoadReport, ringState, memory);
 

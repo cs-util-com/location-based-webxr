@@ -1,0 +1,101 @@
+# `worker/city-builder.ts`
+
+## Purpose
+
+Decides which map cell of the city is built next, builds it, and says how many
+the page still has to ask for. One cell per call, so the worker can answer
+something else in between and a tap waits for at most one cell, the
+repaint of the ground and the squares at the cells' edges.
+
+## Public API
+
+- `createCityBuilder(sources): CityBuilder`
+  - `forUpdate(request)`: for a full pass. Builds the cell under the user when
+    it is owed, and no other. Forgets which cells and paint failed, so a refresh
+    tries them again.
+  - `forNextCell(request)`: builds the next owed cell, the user's first, then
+    the nearest. `undefined` while a full pass runs.
+  - Both answer with a `CityUpdate` (`protocol.ts`): at most one part or one
+    failure, the planned cells in order, how many are still owed, and the
+    ground paint and the border squares when the page has others.
+- `CityRequest`: where the user is, the frame's origin, the choices, and the
+  keys of what the page draws.
+- `CitySources`: where the builder reads the world from (the held cells and
+  their data, the height grid and its stamp, whether a pass runs). `build` and
+  `paint` can be replaced by a test.
+
+## Invariants & assumptions
+
+- **A cell is owed when the key of its drawn part is not the planned one.** So
+  a reply lost on the way, a changed file, better heights and another scheme
+  need no bookkeeping.
+- **A part's key** is made of the cell and its file's version, each earlier cell
+  and version, the build window, the frame's origin, the stamp of the height
+  grid and the choices. A version is the file's source and download time.
+- **An item is drawn by the first cell in the order whose data holds it**
+  (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as
+  taken: the order and the data alone decide, so any order of arrivals that
+  leads to the same order of cells gives the same parts.
+- **Every cell is built from its whole data**, also what it skips, so a
+  building's neighbours and a marker's host are known.
+- **What two cells cannot agree on.** A building whose outline is in one file
+  and whose parts are in the other is drawn by both, and an invented height or
+  roof can differ where a neighbouring house lies outside the cell's box. This
+  happens only at a box's edge or where two files differ in age.
+- **The window does not depend on what has arrived.** It spans the seven cells
+  around the user and the kept visited ones, cut to the drawn ground.
+- **The order starts anew when the page draws nothing**: at boot and after a
+  jump to another place.
+- **A cell that cannot be built is left out.** It is remembered with its own
+  inputs, without the earlier cells, so a neighbour's arrival does not try it
+  again. The cells behind it are planned without it and draw the ground it
+  shared with them.
+- **The ground paint is one picture over all held cells** its window touches,
+  also one whose buildings failed. It is made again only when the held data,
+  the window, the frame or the scheme change, not for other heights. A paint
+  that failed is named once and tried again by a refresh. Where the page draws
+  no ground its key is `"none"`.
+- **A pedestrian square that reaches over the edge of its cell's box is built
+  apart** ([`open-squares.ts`](open-squares.ts.md)). It has to lie under the
+  roads that cross it, and a road beyond the box may be in a neighbour's data
+  only: built from its own cell alone it can bury that road. All such squares
+  are one more part, `CityUpdate.squares`, built from the roads of every planned
+  cell. The cell that comes first still decides that a square is drawn, and as
+  which version, and it keeps everything of it but the surface.
+  - They are built when the page has none, and else with the last owed cell. So
+    while cells are owed after a move or an arrival, a path that is new over a
+    square can be buried, and a square that another cell takes over can be
+    missing or be drawn twice in the same place.
+  - Their key holds every planned cell's version, so any arrival builds them
+    again. Without any, or with the markings off, the key is `"none"`.
+  - A failure is named once and tried again by a refresh, like the paint's.
+- The planned cells' features are kept by key until the cell leaves the plan or
+  its file changes.
+
+## Examples
+
+```ts
+const builder = createCityBuilder(sources);
+const first = builder.forUpdate(request); // the user's cell
+const next = builder.forNextCell({ ...request, drawn }); // a neighbour
+```
+
+## Tests
+
+- `city-builder.test.ts`: the order of the builds (user, nearest, a late
+  neighbour, a walk into a held neighbour, a move, a jump, the visited cells);
+  when a cell is built again and when not; the window; cells and paint that
+  fail; what a cell leaves to an earlier one, also with files of different age
+  and with a building whose parts are spread over two files; the squares over
+  an edge: their height against one build of everything, what they are built
+  from, when, and what happens when they fail.
+- `city-builder.property.test.ts`: after any sequence of arrivals, refusals,
+  walks, jumps, newer files, heights and schemes, the page holds what its cells
+  give when they are built directly in one go; and where the files agree, each
+  thing of one build over everything exactly once.
+- Both run on [`city-world-fixture.ts`](city-world-fixture.ts.md).
+- `city-extracts.test.ts`: two real quarters cut into small cells, against one
+  build of the whole: nothing missing or twice, and the number of buildings,
+  barriers and markers that look different at a cut edge, pinned per kind.
+  The same quarters through this builder: every corner of the roads, areas and
+  squares within 0.1 m of where one build puts it.

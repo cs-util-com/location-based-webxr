@@ -174,23 +174,38 @@ Read-only link keys, read once at boot and never written back:
   - A neighbour cell the map server refused is asked for again after 30, 60
     and 120 seconds without a move, then given up until the next move to
     another cell.
-  - Its cost: one more pass per arriving cell (the status dot, not the
-    loading overlay; the cells and regions stay as they are), none for a
-    refused one, and up to six cells' features held in the worker; its
-    draws and triangles at the camera in use are in the `load` section
-    below.
+  - The city is built cell by cell, the one under the user first. An arriving
+    cell costs its own build in the worker, one repaint of the ground over all
+    cells there are and, once no other cell is waiting, the pedestrian squares
+    that reach over a cell's edge. Nothing already drawn is built again; the
+    map, the status dot and the error message do not change for it. A refused
+    cell costs no build.
+  - In midtown Manhattan with all seven cells the repaint takes 0.5 s and the
+    squares 0.3 s, together 0.8 s beside a longest worker block of 2.3 s
+    (painted ground, measured in Node on a desktop computer).
+  - A tap comes first and waits for at most one such step: one cell's build with
+    its repaint, and the squares if it was the last. The old city stays on
+    screen until each cell's new part replaces it, which a move, better heights
+    and another colour scheme need for every cell.
+  - Beside the seven cells the city keeps up to six cells visited before, the
+    nearest ones, also with `ring=off`.
+  - A building cut by the edge of a cell's data can differ there: a plain outline
+    beside its parts, or another invented height or roof.
+  - It holds up to six cells' features in the worker; its draws and triangles at
+    the camera in use are in the `load` section below.
   - What it measures: with `perf=1` the log's `load` section gives the
     time to the centre's first draw and to the last ring cell drawn, the
     draws and triangles at both, the page's JS heap and the worker's
     (`performance.memory`, Chrome only, one thread's JS heap without GPU
     memory; the worker's is reported only where the browser offers it
     there, which Chromium does not), the worker's heap before and after the
-    last full city build and the buffers of the largest mesh reply so far,
+    last city build and the buffers of the largest reply so far,
     and the features held by the index and the ring. No reading shows the
     peak inside a build. With `orbit`
     the turn starts once the ring has settled, so its frame times are the
     seven cells'.
-  - The scene pane says `data-ring` (`loading`, `ready`), `data-ring-cells`
+  - The scene pane says `data-ring` (`loading`, then `ready` once every
+    neighbour cell is drawn or given up), `data-ring-cells`
     (`held/wanted`) and `data-ring-forests-waiting` (forest tiles still
     waiting on a cell inside the seven).
 

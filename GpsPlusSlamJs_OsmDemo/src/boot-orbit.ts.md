@@ -5,7 +5,7 @@
 Decides when the link's hands-off orbit (`orbit=<seconds>`) starts: once
 the boot has landed and a full city mesh is drawn, then once the forests
 are drawn (`forest-settled.ts`). `main.ts` calls it once at the end of the
-boot with the boot's promise, and tells it from `onMesh` when a full mesh
+boot with the boot's promise, and tells it from `onCity` when a full mesh
 lands.
 
 ## Public API
@@ -36,7 +36,7 @@ lands.
   (`mesh.kind === "failed"`), a caught fetch error and a superseded run, so
   the boot resolves with an empty scene. The orbit then stays `waiting`
   until a later refresh draws a full mesh, and starts then.
-- `main.ts` calls `cityDrawn()` in `onMesh` for a full mesh, after
+- `main.ts` calls `cityDrawn()` in `onCity` for a full mesh, after
   `forestLayer.dataChanged()`, so the forest progress read then is the
   layer's real state for the city's tiles.
 - `data-orbit="waiting"` stays until the orbit starts. A wait that never
@@ -50,7 +50,7 @@ lands.
 
 ```ts
 let bootOrbit: BootOrbit | undefined;
-// in the refresh cycle's onMesh, for a full mesh:
+// in the refresh cycle's onCity, for a full mesh:
 forestLayer.dataChanged();
 bootOrbit?.cityDrawn();
 // at the boot's end:

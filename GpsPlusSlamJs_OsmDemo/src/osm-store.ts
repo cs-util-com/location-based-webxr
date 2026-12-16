@@ -723,10 +723,7 @@ export function createDemoStore(options: CreateDemoStoreOptions) {
      * spelled out, so a slice rename cannot silently stop matching.
      */
     serializableIgnoredPaths: ["osmView.snapshot"],
-    serializableIgnoredActions: [
-      slice.actions.snapshotReady.type,
-      slice.actions.snapshotRefreshed.type,
-    ],
+    serializableIgnoredActions: [slice.actions.snapshotReady.type],
     immutableIgnoredPaths: ["osmView.snapshot"],
   });
 

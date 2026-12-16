@@ -7,7 +7,7 @@
  * unvalidated scheme: it looks the name up in this same table.
  *
  * WHY THE PAGE COLOURS FOLLOW THE DRAWN MESH, NOT THE CHOICE. The page applies
- * the colours of the scheme a mesh was BUILT with (`TransferableMesh.colourScheme`),
+ * the colours of the scheme a mesh was BUILT with (`CityPart.colourScheme`),
  * so the ground and the plates never change before the buildings they belong
  * with, and AR (which always builds `AR_COLOUR_SCHEME`) gets that scheme's page
  * colours without a second rule.

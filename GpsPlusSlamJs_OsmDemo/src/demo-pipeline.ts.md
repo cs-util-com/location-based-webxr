@@ -8,7 +8,8 @@ path, with no DOM in it.
 ## Public API
 
 - `class DemoPipeline` — `update(position, category, signal?): Promise<DemoSnapshot>` (the signal is checked PER TILE, which is where the saving is: a tile is ~21 MB), `scoreFor(cell): CellScore | undefined` (so `explainCell` can be answered inside the worker, where the merged features already are),
-  `features()`, static `chunkFor(position)`
+  `features()`, `loadedTiles()` and `tileResult(tile)` (a held cell's data as it
+  was fetched, for the city's cell-by-cell build), static `chunkFor(position)`
   - `geoEvent(position, category, now, signal?, options?)` →
     `{ event, stats }`. `options.overlapMinutes` is the C#'s handover window;
     omit it for the production default and pass `0` for an explicitly picked

@@ -5,7 +5,7 @@
  * WHY "DONE" IS THE ECHO, NOT THE DISPATCH. A switch is a full rebuild in the
  * worker, and a pass already in flight with the old scheme also ends in a
  * full mesh. So the in-progress state clears only on a drawn mesh BUILT in
- * the chosen scheme (`TransferableMesh.colourScheme`), which is the durable
+ * the chosen scheme (`CityPart.colourScheme`), which is the durable
  * end state a finished switch has to show.
  *
  * WHY EVERY FAILURE ENDS THE SWITCH, AND ONLY ITS OWN REVERTS IT. After any
@@ -40,7 +40,7 @@ export interface ColourSchemeSwitchOptions {
 export interface ColourSchemeSwitch {
   /** The store's choice changed (a pick, a revert): the select follows it. */
   show(name: LookChoice): void;
-  /** A full mesh was drawn, built in `scheme` (absent means AR's). */
+  /** The whole city is drawn, built in `scheme` (absent means AR's). */
   meshDrawn(scheme: string | undefined): void;
   /**
    * A refresh failed. `failedScheme` is the scheme of the city build that

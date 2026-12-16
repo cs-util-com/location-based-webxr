@@ -202,26 +202,6 @@ describe('createOsmViewSlice — the refresh cycle', () => {
   });
 });
 
-describe('createOsmViewSlice: snapshotRefreshed', () => {
-  it('stores the snapshot and leaves the loading state the very same object', () => {
-    // Why this test matters: a background refresh can succeed while an error
-    // the user has to read is shown. It must not take the message down, and
-    // a listener comparing by reference must not hear of the loading state.
-    const slice = makeSlice();
-    const failed = reduceAll(
-      slice,
-      slice.actions.snapshotReady(SNAPSHOT),
-      slice.actions.cellSelected('cell-1'),
-      slice.actions.nonFatalError('denied')
-    );
-    const next = { ...SNAPSHOT };
-    const after = slice.reducer(failed, slice.actions.snapshotRefreshed(next));
-    expect(after.snapshot).toBe(next);
-    expect(after.loading).toBe(failed.loading);
-    expect(after.selectedCell).toBe('cell-1');
-  });
-});
-
 describe('createOsmViewSlice — the failure split (DEC-16)', () => {
   it('a DATA failure clears the snapshot, so no view can keep drawing the old place', () => {
     // The reported defect: `Failed: …` in the status line while the map still
@@ -388,7 +368,7 @@ describe('createOsmViewSlice — a DECLARED place change (DEC-R12-8)', () => {
   //
   // The whole point of a SECOND action is that `positionChanged` must not learn
   // about this. Walking is the common case and blanking the scene on every step
-  // is the cost the mesh planner exists to avoid, so the two intents are two
+  // is a cost nobody asked for, so the two intents are two
   // actions rather than one action with a mode flag — which is also why every
   // test here has a `positionChanged` twin asserting the opposite.
 

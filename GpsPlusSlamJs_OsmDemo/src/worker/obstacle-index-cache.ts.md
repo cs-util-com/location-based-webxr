@@ -24,8 +24,8 @@ feature set moves** — so many route requests over one publish pay for one res-
   `pipeline.loadedTileCount()`, which `DemoPipeline` documents as "a faithful
   signature of the feature set" — tiles are only ever added, never removed or
   replaced.
-  - The wiring NOT to use is `buildMesh`, whose `needsFullBuild` inputs include
-    `terrainStamp`. Terrain does not change what blocks an agent, so keying on
+  - The wiring NOT to use is the city build, whose key includes the terrain's
+    stamp. Terrain does not change what blocks an agent, so keying on
     that would re-run the sweep for a DEM refresh.
 - **Built on demand, not on the publish path** (DEC-R11-19). The index appears
   on the first route request of a feature set, so a session where nobody orders a

@@ -35,29 +35,14 @@
 
 import {
   browserPngDecoder,
-  buildAreaPlates,
-  annotatePoiHosts,
-  buildPoiMarkers,
-  dropHostedDuplicates,
-  hostDerivedMarkers,
-  poiKind,
-  poiModelFor,
-  stablePoiScale,
-  stableRotationY,
   buildObstacleIndex,
   buildRegionSlabs,
-  type SlabRegion,
-  buildCity,
   cityGround,
   enuFrameAt,
   type CityGround,
-  metresToDegrees,
   explainCell,
   loadRuleTable,
-  chunkMeshes,
-  featureKey,
   isPedestrianPath,
-  meshCentroidEnu,
   type RacingElevationProvider,
   type RacingProviderStats,
   type LatLng,
@@ -79,19 +64,15 @@ import { createHeightfieldCache, TERRAIN_EXTENT_M } from "osm-h3";
 import { createTerrainField, type TerrainField } from "osm-h3";
 import { terrainWindowFor } from "osm-h3";
 import { AR_COLOUR_SCHEME } from "../colour-schemes.js";
-import { isLookChoice, type LookChoice } from "../look-choice.js";
-import { demoCityOptions } from "./city-options.js";
+import { isLookChoice } from "../look-choice.js";
+import { clipBoxAround } from "./build-window.js";
+import { createCityBuilder, type CityRequest } from "./city-builder.js";
 import { BuildMemoryLog } from "./build-memory.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import { createForestGround } from "./forest-ground.js";
 import { createForestHold } from "./forest-hold.js";
 import { createHeldTerrain } from "./held-terrain.js";
 import { createForestProvider } from "osm-h3";
-import {
-  meshBuildChoices,
-  meshBuildKey,
-  needsFullBuild,
-} from "./mesh-planner.js";
 import { createObstacleIndexCache } from "./obstacle-index-cache.js";
 import { osmStoreWarn } from "./osm-store-warn.js";
 import { createPrefetchQueue, type PrefetchQueue } from "./prefetch-queue.js";
@@ -114,7 +95,8 @@ import {
   failedBuildOf,
   isWorkerEnvelope,
   MeshBuildError,
-  type TransferableMesh,
+  type CityPlacement,
+  type CityUpdate,
   type WorkerCallKind,
   type WorkerCalls,
   type WorkerNotice,
@@ -259,259 +241,6 @@ function meshOptions(centre: LatLng): CityGround {
 }
 
 /**
- * A lat/lng box of `halfWidthM × CLIP_SLACK` around `centre`.
- *
- * The conversion itself comes from the package (`metresToDegrees`), so this does
- * not re-derive metres-per-degree or the `1 / cos(latitude)` longitude scaling —
- * both of which `cellPaddingDegrees` already owns. Two copies of that arithmetic
- * is the shape this file's own `TERRAIN_EXTENT_M` move was made to avoid, and
- * PR #236 caught it being reintroduced one function later.
- *
- * THE SLACK IS REAL, not decorative. Without it the box is EXACTLY the ground
- * plane, edge-aligned with zero margin, so a plate reaching the very edge of the
- * rendered square is clipped precisely at the boundary the camera can see. A few
- * per cent of over-keeping costs a handful of triangles that fall just outside
- * the view; under-keeping would cut a plate the user is looking at.
- */
-const CLIP_SLACK = 1.05;
-
-function clipBoxAround(
-  centre: LatLng,
-  halfWidthM: number,
-): { south: number; west: number; north: number; east: number } {
-  const reach = halfWidthM * CLIP_SLACK;
-  const { lat } = metresToDegrees(centre.lat, reach);
-  // `metresToDegrees` asks for the latitude FURTHEST from the equator that the
-  // result must cover, and that is the box's poleward edge, not its centre —
-  // passing `centre.lat` would make the far edge slightly short (PR #237).
-  // Negligible here (~0.16 % at 85 deg, many times covered by CLIP_SLACK), but
-  // honouring the contract costs one extra call and removes the need for the
-  // next reader to redo that arithmetic.
-  const { lng } = metresToDegrees(Math.abs(centre.lat) + lat, reach);
-  return {
-    south: centre.lat - lat,
-    north: centre.lat + lat,
-    west: centre.lng - lng,
-    east: centre.lng + lng,
-  };
-}
-
-/** Builds the scene geometry for the current features, on the current terrain. */
-function buildMesh(
-  features: Iterable<OsmFeature>,
-  /**
-   * Where the user is — what to CLIP to, not what the coordinates mean.
-   *
-   * Kept separate from `frameOrigin` below. Conflating the two is what made
-   * every vertex move whenever the user did.
-   */
-  centre: LatLng,
-  /**
-   * Where the scene's ENU frame is anchored. Defaults to `centre`, which is the
-   * pre-anchor behaviour.
-   */
-  frameOrigin: LatLng,
-  /**
-   * The scored regions.
-   *
-   * From the SNAPSHOT, not from the features: a region is a product of scoring
-   * — a flood fill over affordance cells — rather than of geometry, so it is the
-   * one input to the mesh build that the feature set cannot supply. Passed in
-   * rather than re-derived, so the slab a user sees and the outline the map
-   * draws are the same region.
-   */
-  regions: readonly SlabRegion[] = [],
-  /**
-   * Outlines of the features excluded as below-surface, in lat/lng.
-   *
-   * EMPTY UNLESS THE LAYER IS ON. Converting and packing them costs a pass over
-   * every excluded feature, which is wasted whenever nobody is drawing them --
-   * the same rule the cell array follows since round 10 stage B.
-   */
-  undergroundOutlines: readonly (readonly LatLng[])[] = [],
-  /**
-   * The fetch tiles loaded so far. Their boxes, cut to the drawn ground, are
-   * the build window: no tree is invented outside it.
-   */
-  loadedTiles: readonly string[] = [],
-  /** The colours to build in. */
-  scheme: LookChoice = AR_COLOUR_SCHEME,
-  /** Whether to rasterise the land-use ground tint (AR draws no ground). */
-  groundTint = true,
-  /** Whether to invent roofs for the buildings the map says nothing about. */
-  inventedRoofs = true,
-  /** Whether to paint zebras and draw the mapped pedestrian areas. */
-  markings = true,
-): Omit<TransferableMesh, "buildKey"> {
-  const options = meshOptions(frameOrigin);
-  const all = [...features];
-  // Areas are clipped to what is actually rendered before they are triangulated.
-  // WHY ONLY THE PLATES: ear clipping is O(n²) in ring size and OSM area size is
-  // unbounded, so ONE administrative boundary relation — 25 001 points, spanning
-  // 100+ km of which 2.8 km is drawn — cost 2 657 ms of the 2 881 ms this build
-  // took, on every click (measured 2026-07-31). Buildings and roads are small
-  // polygons and short ribbons, so they never reach the quadratic and are left
-  // unclipped rather than changed on speculation.
-  const plateClip = clipBoxAround(centre, TERRAIN_EXTENT_M);
-
-  // THE CITY (buildings, the barriers drawn with them, trees) uses the
-  // library's `buildCity` so the globe draws the same city. BARRIERS ARE
-  // DRAWN with the buildings: `nav/obstacles.ts` blocks agents with these,
-  // and an NPC dodging geometry the viewer cannot see demonstrates nothing.
-  // No toggle: a wall is part of the built world. Each barrier kind has its
-  // own muted colour (`barrierColour`); barriers ride in the building chunks.
-  // THE ROADS (shared with the globe): PER-VERTEX terrain, like the plates (a
-  // road is a long surface, and one sample would cut into the hill at one end
-  // and float at the other), chunked and coloured by class and surface. THE
-  // WINDOW is the fetched tiles cut to the drawn ground: a relation
-  // reaches far past both. No overlap, no fetched ground: the drawn ground
-  // alone.
-  const window = fetchedWindow(loadedTiles, plateClip);
-  // THE OPTIONS (furniture, markings, tint, looks, roofs, no parcels) are
-  // `demoCityOptions`, where a test pins them.
-  const city = buildCity(
-    all,
-    options,
-    demoCityOptions({
-      window: window ?? plateClip,
-      scheme,
-      groundTint,
-      inventedRoofs,
-      markings,
-    }),
-  );
-  const { volumes, barriers, trees } = city;
-  // Per-vertex terrain again: a region can be hundreds of metres across.
-  const regionSlabs = buildRegionSlabs(regions, options);
-  // PER-VERTEX terrain for plates, unlike buildings: a 30 m car park sampled once
-  // would cut into the ground at one end and float at the other, which is exactly
-  // the artefact the building change removed. The same option name carries both
-  // because the builders call it differently, which is where the difference belongs.
-  const plates = buildAreaPlates(all, { ...options, clipTo: plateClip });
-
-  // EVERY MARKER LEARNS WHAT IT SITS INSIDE (DEC-S1, DEC-S2, stage 1).
-  //
-  // AFTER THE PLATES, DELIBERATELY. Plates are clipped to the rendered extent
-  // before triangulation, so a pool near the tile edge exists as a feature and
-  // is NOT drawn. Matching against `all` rather than against what
-  // `buildAreaPlates` returned would suppress that pool's marker and draw
-  // nothing in its place — the data loss DEC-S1 is written to prevent, arriving
-  // through the back door.
-  //
-  // NOTHING IS DECIDED HERE. The worker cannot know which layers are on (a
-  // toggle does not re-run it), so this only collects candidates;
-  // `resolvePoiPlacement` picks on the main thread, per rebuild.
-  //
-  // BUILDINGS FIRST, because the first enabled host wins and a building is the
-  // more specific claim about a marker standing on a landuse plate inside it.
-  const hostCandidates = [
-    ...volumes.map((volume) => ({
-      layer: "buildings" as const,
-      feature: volume.feature,
-      footprint: volume.footprint,
-      topM: volume.topHeightM,
-    })),
-    ...plates.map((plate) => ({
-      layer: "plates" as const,
-      feature: plate.feature,
-      footprint: plate.footprint,
-      // A plate is on the ground, and it only ever suppresses — nothing is
-      // placed above it — so there is no top to report.
-      topM: 0,
-    })),
-  ];
-  const nodeMarkers = annotatePoiHosts(
-    buildPoiMarkers(all, options),
-    hostCandidates,
-  );
-
-  // STAGE 2: the places that exist ONLY as geometry (DEC-S2). A restaurant
-  // mapped as a building way and no node has no marker to re-anchor, and that
-  // is ORDINARY tagging rather than an edge case — it is most of the owner's
-  // headline example, "das Gebäude ist also ein Restaurant".
-  //
-  // ELIGIBILITY IS AN ALLOW-LIST, not "anything with a POI tag". `plates.ts`
-  // owns every area whose tags match its own keys, and those OVERLAP the POI
-  // keys — so a deny-list would let a car park through, since a restaurant
-  // building and a car park both carry `amenity`. Only kinds with a symbol to
-  // float qualify, which is exactly `poiModelFor(kind)?.symbol`.
-  const byKey = new Map(all.map((feature) => [featureKey(feature), feature]));
-  const derived = dropHostedDuplicates(
-    hostDerivedMarkers(
-      hostCandidates,
-      (feature) => {
-        const tags = byKey.get(feature)?.tags;
-        return tags === undefined ? undefined : poiKind(tags);
-      },
-      (kind) => poiModelFor(kind)?.symbol !== undefined,
-    ),
-    nodeMarkers,
-  );
-
-  // APPENDED, NEVER INTERLEAVED. The consumer indexes marker identity by
-  // position in this array, so putting a way-derived marker in the middle would
-  // renumber every node marker after it and make each later pick name the wrong
-  // feature.
-  const poi = [
-    ...nodeMarkers,
-    ...derived.map((entry) => ({
-      feature: entry.feature,
-      position: { x: entry.host.x, y: entry.host.y },
-      groundHeightM: entry.host.topM,
-      kind: entry.kind,
-      label: entry.kind.slice(entry.kind.indexOf("=") + 1),
-      rotationY: stableRotationY(entry.feature),
-      scale: stablePoiScale(entry.feature),
-      hosts: [entry.host],
-    })),
-  ];
-  // BATCHED PER CHUNK, not merged into one (W20, R4-16). The comment that used
-  // to be here said a single batch was right "even though the package's general
-  // guidance is to batch per res-8/res-9 cell", on the grounds that the view is
-  // always wholly on screen. DEC-R2-8 grew the extent to 2.8 km and that stopped
-  // being true — and one mesh cannot be frustum-culled in parts, which is
-  // exactly what R4-16 reports.
-  const buildings = city.buildings;
-
-  return {
-    buildings,
-    trees,
-    furniture: city.furniture,
-    plates: chunkMeshes(
-      plates,
-      (plate) => plate.mesh,
-      (plate) => meshCentroidEnu(plate.mesh),
-    ),
-    plateCount: plates.length,
-    poi,
-    roads: city.roads,
-    roadCount: city.roadCount,
-    colourScheme: scheme,
-    inventedRoofs,
-    markings,
-    // COPIED, not transferred: at the 2 m texel and the largest window it is
-    // about 2 MB, and the `colors` lesson in `transferablesOf` (a moved
-    // buffer something re-read) is not worth relearning for a copy that cheap.
-    ...(city.groundTint === undefined ? {} : { groundTint: city.groundTint }),
-    // CONVERTED HERE because this is where the frame is. Every other piece of
-    // scene geometry is built in this function for the same reason, and
-    // `recentre` invalidates ENU coordinates, so a page-side copy of the frame
-    // would go stale exactly when the user moves.
-    underground: packUnderground(undergroundOutlines, options.frame),
-    regions: regionSlabs,
-    volumes: volumes.length,
-    parts: volumes.filter((v) => v.parentFeature !== undefined).length,
-    guessedHeights: volumes.filter((v) => v.heights.heightIsGuessed).length,
-    // THE REAL FLAG, not a proxy: a gabled roof on an actual rectangle is EXACT,
-    // and that is the common case the approximation trade rests on.
-    approximateRoofs: volumes.filter((v) => v.roofIsApproximate).length,
-    inventedRoofCount: volumes.filter((v) => v.roofIsInvented).length,
-    fallbackBuildings: city.fallbackBuildings,
-    barriers: barriers.length,
-  };
-}
-
-/**
  * The navigation obstacle index, held across clicks (DEC-R11-16/19).
  *
  * NOT BUILT ON THE PUBLISH PATH, and that is DEC-R11-19 rather than DEC-R11-16
@@ -519,7 +248,7 @@ function buildMesh(
  * (`GpsPlusSlamJs_Osm/src/testdata/sites/site-obstacle-index-cost.test.ts`) put
  * a res-13 sweep at ~1 900–2 700 covered cells per extract and a few hundred
  * milliseconds — on extracts smaller than this demo's working set — so building
- * it inside `buildMesh` would slow every publish for a feature most sessions
+ * it with the city would slow every publish for a feature most sessions
  * never use. It appears on the first route request instead and survives until
  * the feature set moves.
  */
@@ -609,9 +338,8 @@ let updatesInFlight = 0;
 /**
  * Packs below-surface outlines into ENU x,y pairs.
  *
- * ONE IMPLEMENTATION FOR BOTH REPLY KINDS. The full mesh and the regions-only
- * reply each need these, and two copies of the conversion is how they would
- * eventually disagree about the frame.
+ * CONVERTED HERE because this is where the frame is: a re-anchor invalidates
+ * ENU coordinates, and a page-side copy of the frame would go stale then.
  */
 function packUnderground(
   outlines: readonly (readonly LatLng[])[],
@@ -630,100 +358,106 @@ function packUnderground(
   });
 }
 
-/**
- * Builds what this pass actually needs to send.
- *
- * The region slabs are ALWAYS rebuilt, because they are a product of SCORING and
- * scoring is exactly what a widening ring changes. Everything else is a product
- * of the features, the terrain and the frame origin.
- */
-function meshUpdateFor(
-  snapshot: {
-    position: LatLng;
-    regions: readonly SlabRegion[];
-    undergroundOutlines: readonly (readonly LatLng[])[];
-    loadedTiles: readonly string[];
-  },
-  pipeline: DemoPipeline,
-  /** The neighbour ring, drawn beside the index; none with `ring=off`. */
-  ring: RingCells | undefined,
-  frameOrigin: LatLng,
-  scheme: LookChoice,
-  /** The key of the full mesh the page draws (`undefined`: none). */
-  drawnBuildKey: string | undefined,
-  /** Whether the full build includes the ground tint. */
-  groundTint: boolean,
-  /** Whether the full build invents roofs. */
-  inventedRoofs: boolean,
-  /** Whether the full build paints zebras and draws pedestrian areas. */
-  markings: boolean,
-): WorkerCalls["update"]["result"]["mesh"] {
-  // FULL BUILD VERSUS REGIONS ONLY (W6), decided in `mesh-planner.ts` against
-  // the mesh the PAGE draws, so a reply dropped on the way is rebuilt.
-  const choices = meshBuildChoices({
-    colourScheme: scheme,
-    groundTint,
-    inventedRoofs,
-    markings,
-  });
-  const inputs = {
-    position: snapshot.position,
-    loadedTileCount: pipeline.loadedTileCount(),
-    terrainStamp: heldTerrain.gridStamp,
-    choices,
-    ...(ring === undefined ? {} : { ringVersion: ring.version }),
+/** What the coordinates and heights of something built now mean. */
+function placementAt(frameOrigin: LatLng): CityPlacement {
+  const referenceHeightM = heldTerrain.grid?.datum;
+  return {
+    frameOrigin,
+    ...(referenceHeightM === undefined ? {} : { referenceHeightM }),
   };
-
-  if (!needsFullBuild(inputs, drawnBuildKey)) {
-    const options = meshOptions(frameOrigin);
-    return {
-      kind: "regions",
-      regions: buildRegionSlabs(snapshot.regions, options),
-      underground: packUnderground(snapshot.undergroundOutlines, options.frame),
-    };
-  }
-  // A FAILED BUILD CARRIES ITS CHOICES, so the dropdown reverts a switch
-  // only when the build it waits for failed. It is a mesh update, not a
-  // thrown error: the pass's snapshot still reaches the page, which keeps
-  // the map while it reports the failure.
-  try {
-    return {
-      kind: "full",
-      mesh: {
-        buildKey: meshBuildKey(inputs),
-        ...buildMesh(
-          ringAwareWorld(pipeline, ring).features(),
-          snapshot.position,
-          frameOrigin,
-          snapshot.regions,
-          snapshot.undergroundOutlines,
-          drawnTiles(snapshot.loadedTiles, ring),
-          scheme,
-          choices.groundTint,
-          choices.inventedRoofs,
-          choices.markings,
-        ),
-      },
-    };
-  } catch (error) {
-    return {
-      kind: "failed",
-      message: `building the city failed: ${error instanceof Error ? error.message : String(error)}`,
-      ...(error instanceof Error && error.stack !== undefined
-        ? { stack: error.stack }
-        : {}),
-      failedBuild: choices,
-    };
-  }
 }
 
-/** The memory of the full builds that ran while the page asked for it. */
+/** The cells the city can be drawn from: the index's, then the ring's. */
+function heldCells(): readonly string[] {
+  return state === undefined
+    ? []
+    : drawnTiles(state.pipeline.loadedTiles(), state.ring);
+}
+
+/** Builds the city, one map cell per call (`city-builder.ts`). */
+const cityBuilder = createCityBuilder({
+  updating: () => updatesInFlight > 0,
+  held: heldCells,
+  // THE INDEX FIRST: a cell walked into is in both for a moment.
+  resultOf: (cell) =>
+    state?.pipeline.tileResult(cell) ?? state?.ring?.resultOf(cell),
+  gridStamp: () => heldTerrain.gridStamp,
+  placement: placementAt,
+  ground: meshOptions,
+});
+
+/** What a request wants of the city, its defaults filled in. */
+function cityRequestOf(
+  payload: WorkerCalls["cityPart"]["request"],
+): CityRequest {
+  const { position, frameOrigin, colourScheme, drawn } = payload;
+  const inventedRoofs = payload.inventedRoofs ?? true;
+  const markings = payload.markings ?? true;
+  // THE SCHEME IS A NAME, looked up in the table the page reads; one this
+  // worker does not know is that scheme's build failure.
+  const scheme = colourScheme ?? AR_COLOUR_SCHEME;
+  if (!isLookChoice(scheme)) {
+    throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
+      colourScheme: scheme,
+      inventedRoofs,
+      markings,
+    });
+  }
+  return {
+    position,
+    frameOrigin: frameOrigin ?? position,
+    scheme,
+    inventedRoofs,
+    markings,
+    groundTint: payload.groundTint ?? true,
+    drawn,
+  };
+}
+
+/** Runs a city build, its memory logged when the page asked for it. */
+function loggedBuild<T extends CityUpdate | undefined>(
+  reportMemory: boolean | undefined,
+  build: () => T,
+): T {
+  return reportMemory === true ? buildMemory.around(build) : build();
+}
+
+/** The window the forest tiles of now must lie in. */
+function forestWindowAt(position: LatLng): typeof forestWindow {
+  return fetchedWindow(heldCells(), clipBoxAround(position, TERRAIN_EXTENT_M));
+}
+
+/** Builds one more cell of the city, or says that now is not the time. */
+function nextCityPart(
+  payload: WorkerCalls["cityPart"]["request"],
+): WorkerCalls["cityPart"]["result"] {
+  const { pipeline, ring } = requireState();
+  const request = cityRequestOf(payload);
+  const { position, reportMemory } = payload;
+  const start = nowMs();
+  const city = loggedBuild(reportMemory, () =>
+    cityBuilder.forNextCell(request),
+  );
+  if (city === undefined) return { kind: "busy" };
+  const buildMs = Math.max(0, nowMs() - start);
+  if (reportMemory === true) buildMemory.replied(city);
+  forestWindow = forestWindowAt(position);
+  return {
+    kind: "built",
+    city,
+    buildMs,
+    ...(ring === undefined ? {} : { ring: ring.status() }),
+    ...(reportMemory === true ? { memory: workerMemory(pipeline, ring) } : {}),
+  };
+}
+
+/** The memory of the city builds that ran while the page asked for it. */
 const buildMemory = new BuildMemoryLog(() => readHeapMemory(performance));
 
 /**
  * The worker's memory for the perf log: `performance.memory` where this
  * thread has it, the feature counts every browser can give, and what the last
- * full build took.
+ * city build took.
  */
 function workerMemory(
   pipeline: DemoPipeline,
@@ -881,32 +615,19 @@ async function handle<K extends WorkerCallKind>(
     case "update": {
       const {
         position,
-        frameOrigin,
         category,
         radius,
         includeCells,
         includeUnderground,
         postedAtEpochMs,
         geoidUndulationM,
-        colourScheme,
-        drawnBuildKey,
-        groundTint,
-        inventedRoofs,
-        markings,
         reportMemory,
       } = payload as WorkerCalls["update"]["request"];
       const { pipeline, prefetch, ring } = requireState();
-      // THE SCHEME IS A NAME, looked up in the table the page reads; one this
-      // worker does not know is refused before any work, as that scheme's
-      // build failure.
-      const scheme = colourScheme ?? AR_COLOUR_SCHEME;
-      if (!isLookChoice(scheme)) {
-        throw new MeshBuildError(`no such colour scheme: "${scheme}"`, {
-          colourScheme: scheme,
-          inventedRoofs: inventedRoofs ?? true,
-          markings: markings ?? true,
-        });
-      }
+      // REFUSED BEFORE ANY WORK when the scheme is unknown.
+      const cityRequest = cityRequestOf(
+        payload as WorkerCalls["update"]["request"],
+      );
       // THE QUEUE WAIT — post to dispatch, the one measurement here that has
       // to cross the boundary. `nowEpochMs()` is `timeOrigin + now()`, an
       // absolute timeline both sides share, so this is a real duration rather
@@ -1008,43 +729,43 @@ async function handle<K extends WorkerCallKind>(
           : ring.follow(position, (tile) => pipeline.hasTile(tile)),
       );
       const prefetchMs = Math.max(0, nowMs() - prefetchStart);
-      // STAGE 7. `meshPlanner` decides full-build versus regions-only, so this
-      // is legitimately near-zero on passes 2 and 3 — which is why every line
-      // is tagged with its ring rather than summed per click.
+      // Legitimately near zero on a pass that has nothing to build, which is
+      // why every timing line is tagged with its ring.
       const meshStart = nowMs();
-      const build = (): WorkerCalls["update"]["result"]["mesh"] =>
-        meshUpdateFor(
-          snapshot,
-          pipeline,
-          ring,
-          frameOrigin ?? position,
-          scheme,
-          drawnBuildKey,
-          groundTint ?? true,
-          inventedRoofs ?? true,
-          markings ?? true,
-        );
-      const mesh = reportMemory === true ? buildMemory.around(build) : build();
+      const origin = cityRequest.frameOrigin;
+      const city = loggedBuild(reportMemory, () =>
+        cityBuilder.forUpdate(cityRequest),
+      );
+      // WITH EVERY PASS: the slabs are a product of the scoring, which is what
+      // a widening ring changes, and the outlines of a layer switch.
+      const ground = meshOptions(origin);
+      const slabs = {
+        ...placementAt(origin),
+        regions: buildRegionSlabs(snapshot.regions, ground),
+      };
+      const underground = packUnderground(
+        snapshot.undergroundOutlines,
+        ground.frame,
+      );
       const meshMs = Math.max(0, nowMs() - meshStart);
-      // WHAT THIS MESH IS STANDING ON. Recorded unconditionally, INCLUDING
-      // when the planner decided against a full rebuild: the record answers
-      // "which field is the geometry on screen sampled against", and a
-      // regions-only pass leaves that geometry exactly where the previous full
-      // build put it — on the field whose stamp is current now. Recording only
-      // on a full build would leave a stale stamp here and make the terrain
-      // handler signal a rebuild that is not needed.
+      // AFTER THE CLOCK: measuring the reply walks all of it.
+      if (reportMemory === true) buildMemory.replied(city);
+      // WHAT THE CITY IS STANDING ON. Recorded unconditionally, also when this
+      // pass built no cell: a cell drawn on other heights is owed, and the page
+      // asks for it anyway. Recording only a build would leave a stale stamp
+      // here and make the terrain handler signal a rebuild that is not needed.
       //
       // NO DATUM, unlike `terrainCentre` — see `MeshBuildRecord.centre`.
       heldTerrain.meshBuilt(position);
-      forestWindow = fetchedWindow(
-        drawnTiles(snapshot.loadedTiles, ring),
-        clipBoxAround(snapshot.position, TERRAIN_EXTENT_M),
-      );
-      // READ IN THE SAME TURN AS THE BUILD, so it says what this mesh drew.
+      forestWindow = forestWindowAt(snapshot.position);
+      // READ IN THE SAME TURN AS THE PLAN, so with `city.owed` it says whether
+      // all the ring's held cells are drawn.
       const ringStatus = ring?.status();
       return {
         snapshot,
-        mesh,
+        city,
+        slabs,
+        underground,
         ...(ringStatus === undefined ? {} : { ring: ringStatus }),
         ...(reportMemory === true
           ? { memory: workerMemory(pipeline, ring) }
@@ -1058,6 +779,9 @@ async function handle<K extends WorkerCallKind>(
         },
       };
     }
+
+    case "cityPart":
+      return nextCityPart(payload as WorkerCalls["cityPart"]["request"]);
 
     case "terrain": {
       const { centre, frameOrigin, extentM, spacingM, geoidUndulationM } =
@@ -1121,7 +845,7 @@ async function handle<K extends WorkerCallKind>(
       // deadline — and `describeCurrentTerrain` adopts its result as the
       // worker's current terrain unconditionally. Between the two, the user can
       // easily have walked somewhere else. Without these checks a superseded
-      // upgrade overwrites `terrain` and `terrainCentre` with the OLD window,
+      // upgrade overwrites `heldTerrain` and `terrainCentre` with the OLD window,
       // including setting them empty if that window had no data — which is by
       // name the "older load writes last" interleaving this file's header says
       // holding the field worker-side prevents.
@@ -1229,7 +953,7 @@ async function handle<K extends WorkerCallKind>(
       const { pipeline } = requireState();
       // KEYED ON THE FEATURE SET, not on the mesh build. `loadedTileCount`
       // documents itself as a faithful signature of the features — tiles are
-      // only ever added — whereas `needsFullBuild`'s key also carries
+      // only ever added, whereas a city part's key also carries
       // the terrain's stamp, and terrain does not change what blocks an agent.
       // The invented-roofs switch changes the heights, so the cache keys on
       // it too. The frame does not: the invented roofs do not depend on it.

@@ -10,8 +10,8 @@ so a mesh can never be recorded under heights it does not stand on.
 
 - `createHeldTerrain(): HeldTerrain`
   - `grid`: the grid every builder samples; `undefined` draws flat ground.
-  - `gridStamp`: the stamp of the heights in `grid`, part of the mesh's build
-    key (`MeshInputs.terrainStamp` in [`mesh-planner.ts`](./mesh-planner.ts.md)).
+  - `gridStamp`: the stamp of the heights in `grid`, part of every city part's
+    build key ([`city-builder.ts`](./city-builder.ts.md)).
   - `heightsChanged()`: the DEM store holds new heights; `grid` is as it was.
   - `hold(grid)`: a grid sampled from the store as it is now replaces the held
     one, an empty one (`undefined`) included.
@@ -48,7 +48,7 @@ const meshOutdated = heldTerrain.meshOutdated({ centre, updatesInFlight });
 
 ## Tests
 
-`held-terrain.test.ts` plays the worker's order of events against the mesh
-planner: a mesh built between the new heights and their grid is rebuilt once
+`held-terrain.test.ts` plays the worker's order of events against the city's
+builder: a mesh built between the new heights and their grid is rebuilt once
 the grid lands; new heights alone cause no rebuild; equal heights sampled
 again cause none; an empty grid counts as a replacement.

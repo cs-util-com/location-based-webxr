@@ -14,7 +14,7 @@ and can it be made non-blocking for the heat-map tile and area computation?**
 
 Related: [rebuild.bench.ts](../src/rebuild.bench.ts) (existing figures),
 [demo-worker.ts.md](../src/worker/demo-worker.ts.md),
-[mesh-planner.ts.md](../src/worker/mesh-planner.ts.md).
+[city-builder.ts.md](../src/worker/city-builder.ts.md).
 
 ## What is already known, before any new measurement
 
@@ -33,7 +33,7 @@ sub-builds, in order:
 
 **So the honest first answer to "is it needed for the heat map" is: no.** The
 heat map is cell geometry; this is building/road/tree/POI geometry. They are
-separable in principle. Whether they are separable *cheaply* is what the
+separable in principle. Whether they are separable _cheaply_ is what the
 measurement has to establish — the two currently share one worker round-trip and
 one publish.
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { HeapMemory } from "../forest-perf.js";
 import { BuildMemoryLog, bufferBytes } from "./build-memory.js";
-import type { UpdateResult } from "./protocol.js";
+import type { CityUpdate } from "./protocol.js";
 
 const heap = (usedBytes: number): HeapMemory => ({
   usedBytes,
@@ -10,15 +10,13 @@ const heap = (usedBytes: number): HeapMemory => ({
   limitBytes: 1e9,
 });
 
-const full = (bytes: number): UpdateResult["mesh"] =>
+const built = (bytes: number): CityUpdate =>
   ({
-    kind: "full",
-    mesh: { buildings: [{ mesh: { positions: new Uint8Array(bytes) } }] },
-  }) as unknown as UpdateResult["mesh"];
-const regionsOnly = {
-  kind: "regions",
-  regions: [],
-} as unknown as UpdateResult["mesh"];
+    cells: ["a"],
+    owed: 0,
+    part: { buildings: [{ mesh: { positions: new Uint8Array(bytes) } }] },
+  }) as unknown as CityUpdate;
+const nothingBuilt: CityUpdate = { cells: ["a"], owed: 0 };
 
 // WHY: how much a reply copies or moves decides whether a phone survives a
 // large city. A buffer missed here makes the log promise room that is not
@@ -51,17 +49,18 @@ describe("BuildMemoryLog", () => {
   // WHY: the two readings only mean something when nothing but the build lies
   // between them, and the size must be the largest, since that is the moment
   // a phone runs out.
-  it("reads the heap around a full build and keeps the largest reply", () => {
+  it("reads the heap around a build and keeps the largest reply", () => {
     let used = 100;
     const log = new BuildMemoryLog(() => heap(used));
     const build = (bytes: number) => () => {
       used += bytes;
-      return full(bytes);
+      return built(bytes);
     };
     expect(log.latest()).toBeUndefined();
-    const mesh = log.around(build(50));
-    expect(mesh).toEqual(full(50));
-    log.around(build(10));
+    const city = log.around(build(50));
+    expect(city).toEqual(built(50));
+    log.replied(city);
+    log.replied(log.around(build(10)));
     expect(log.latest()).toEqual({
       heapBefore: heap(150),
       heapAfter: heap(160),
@@ -73,11 +72,11 @@ describe("BuildMemoryLog", () => {
   // the figures of the build the log is about.
   it("leaves the figures alone when nothing was built", () => {
     const log = new BuildMemoryLog(() => heap(1));
-    log.around(() => regionsOnly);
+    log.replied(log.around(() => nothingBuilt));
     expect(log.latest()).toBeUndefined();
-    log.around(() => full(5));
+    log.replied(log.around(() => built(5)));
     const after = log.latest();
-    log.around(() => regionsOnly);
+    log.replied(log.around(() => nothingBuilt));
     expect(log.latest()).toEqual(after);
   });
 
@@ -85,7 +84,17 @@ describe("BuildMemoryLog", () => {
   // the one figure left and must not be lost with it.
   it("keeps the reply's size where the browser offers no heap", () => {
     const log = new BuildMemoryLog(() => undefined);
-    log.around(() => full(5));
+    log.replied(log.around(() => built(5)));
+    expect(log.latest()).toEqual({ largestReplyBytes: 5 });
+  });
+
+  // WHY: sizing a reply walks all of it. Inside `around` that walk counted
+  // as build time in the worker's timing line whenever the log was on.
+  it("sizes nothing while the build is being timed", () => {
+    const log = new BuildMemoryLog(() => undefined);
+    const city = log.around(() => built(5));
+    expect(log.latest()).toEqual({ largestReplyBytes: 0 });
+    log.replied(city);
     expect(log.latest()).toEqual({ largestReplyBytes: 5 });
   });
 });

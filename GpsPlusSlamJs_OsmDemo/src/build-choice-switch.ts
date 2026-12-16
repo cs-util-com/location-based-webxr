@@ -43,7 +43,7 @@ export interface BuildChoiceSwitchOptions {
 }
 
 export interface BuildChoiceSwitch {
-  /** A full mesh was drawn, built with `on` (absent means on). */
+  /** The whole city is drawn, built with `on` (absent means on). */
   meshDrawn(on: boolean | undefined): void;
   /**
    * A refresh failed. `failedOn` is the choice the failed city build used,

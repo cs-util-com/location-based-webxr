@@ -49,14 +49,17 @@ import type { HeapMemory } from "../forest-perf.js";
 import type { RingStatus } from "./ring-cells.js";
 
 /**
- * A built mesh plus the counters the status line reports.
+ * The geometry the page's layer table draws, plus the counters the status
+ * line reports: one cell's share of it inside a `CityPart`, with the region
+ * slabs of the pass.
  *
- * Trees cross as `TreePlacement` — the package's own ENU form — rather than as
- * scene coordinates. The ENU→scene reflection is a real trap (`+y` north becomes
- * `-z` north, and getting it wrong renders a forest 100 m from the buildings it
- * stands beside), but the package's own `packInstances` applies it — and that is
- * where its test lives. Converting here would drag the reflection into a module
- * that must not import `three` and would separate it from its test for no gain.
+ * Trees cross as `TreePlacement`, the package's own ENU form, rather than as
+ * scene coordinates. The ENU to scene reflection is a real trap (`+y` north
+ * becomes `-z` north, and getting it wrong renders a forest 100 m from the
+ * buildings it stands beside), but the package's own `packInstances` applies
+ * it, and that is where its test lives. Converting here would drag the
+ * reflection into a module that must not import `three` and would separate it
+ * from its test for no gain.
  */
 export interface TransferableMesh {
   /**
@@ -106,48 +109,6 @@ export interface TransferableMesh {
   readonly roads: readonly MeshChunk[];
   readonly roadCount: number;
   /**
-   * The land-use tint over the build window: a class byte per texel plus the
-   * scheme's palette. Absent when the build had no window to paint. Cloneable:
-   * a typed array, numbers, and the palette as an array of plain objects.
-   */
-  readonly groundTint?: GroundTint;
-  /**
-   * The colour scheme this mesh was BUILT in: the page applies that scheme's
-   * ground, plates and trim, and the dropdown's switch ends on it. Absent
-   * means the default.
-   */
-  readonly colourScheme?: string;
-  /**
-   * Whether this mesh was built with invented roofs; the layer list's
-   * switch ends on it. Absent means `true`, the library default.
-   */
-  readonly inventedRoofs?: boolean;
-  /**
-   * Whether this mesh was built with zebras and pedestrian areas; the layer
-   * list's switch ends on it. Absent means `true`, the library default.
-   */
-  readonly markings?: boolean;
-  /**
-   * The identity of this build (`meshBuildKey` in `mesh-planner.ts`). The page
-   * sends it back as `drawnBuildKey` on its next `update`, so the worker
-   * rebuilds whenever the page does not draw this pass's build, including after
-   * a reply that was dropped on the way.
-   */
-  readonly buildKey: string;
-  /**
-   * The below-surface features' outlines, in ENU, packed x,y per point.
-   *
-   * HERE RATHER THAN IN THE SNAPSHOT because the frame lives in the worker, as
-   * it does for every other piece of scene geometry. A page converting lat/lng
-   * for itself would need a second copy of the frame — and `recentre`
-   * invalidates every ENU coordinate, so that copy goes stale exactly when the
-   * user moves.
-   *
-   * EMPTY UNLESS THE LAYER IS ON. Like the cell array, this is a diagnostic that
-   * is off by default and should not be built or transferred for nobody.
-   */
-  readonly underground: readonly Float32Array[];
-  /**
    * Merged affordance regions as slabs (W14), one entry per region.
    *
    * ONE ENTRY PER REGION, and NOT chunked like the plates and the roads. The
@@ -185,6 +146,141 @@ export interface TransferableMesh {
 }
 
 /**
+ * What the coordinates of a built thing mean: the place its frame is anchored
+ * at, and the height its own heights are measured from. The page moves what
+ * it drew before by the difference to the present ones, so nothing has to be
+ * built again for it (`held-city.ts`).
+ */
+export interface CityPlacement {
+  readonly frameOrigin: LatLng;
+  /**
+   * The reference height (`datum`) of the height grid it was sampled on;
+   * absent when it was built without terrain data.
+   */
+  readonly referenceHeightM?: number;
+}
+
+/**
+ * One map cell's share of the city: everything built from that cell's data
+ * that no earlier cell of the order draws.
+ */
+export interface CityPart
+  extends Omit<TransferableMesh, "regions">, CityPlacement {
+  /** The map cell this part draws. */
+  readonly cell: string;
+  /**
+   * The identity of this build. The page sends the keys of the parts it draws
+   * with every request (`DrawnCityKeys`), so the worker sees what is missing
+   * or outdated there, also after a reply that was dropped on the way.
+   */
+  readonly buildKey: string;
+  /**
+   * The colour scheme this part was BUILT in: the page applies that scheme's
+   * ground, plates and trim, and the dropdown's switch ends on it. Absent
+   * means the default.
+   */
+  readonly colourScheme?: string;
+  /**
+   * Whether this part was built with invented roofs; the layer list's switch
+   * ends on it. Absent means `true`, the library default.
+   */
+  readonly inventedRoofs?: boolean;
+  /**
+   * Whether this part was built with zebras and pedestrian areas; the layer
+   * list's switch ends on it. Absent means `true`, the library default.
+   */
+  readonly markings?: boolean;
+}
+
+/** The builds the page draws, as a request names them. */
+export interface DrawnCityKeys {
+  /** The `buildKey` of each drawn part, by its cell. */
+  readonly parts: Readonly<Record<string, string>>;
+  /** The key of the drawn ground paint; absent when there is none. */
+  readonly ground?: string;
+  /** The `buildKey` of the drawn border squares; absent when there are none. */
+  readonly squares?: string;
+}
+
+/** The land-use paint of the ground. */
+export interface PaintedGround {
+  readonly key: string;
+  /** The origin of the frame `tint` lies in. */
+  readonly frameOrigin: LatLng;
+  /**
+   * Absent when there is nothing to paint (AR, or no window), and the page
+   * then drops the one it has. Cloneable: a typed array, numbers and the
+   * palette as plain objects. COPIED, not moved: at the 2 m texel and the
+   * largest window it is about 2 MB.
+   */
+  readonly tint?: GroundTint;
+}
+
+/** What a reply changes about the city's parts and its ground paint. */
+export interface CityUpdate {
+  /** One newly built part; absent when none was due or its build failed. */
+  readonly part?: CityPart;
+  /** A cell whose build failed. Everything else of the reply is sound. */
+  readonly failed?: CityBuildFailure;
+  /**
+   * The cells the city consists of now, in the order they are built. A drawn
+   * part of a cell not named here is one the user left behind.
+   */
+  readonly cells: readonly string[];
+  /** How many of `cells` the page still has to ask for. */
+  readonly owed: number;
+  /** The land-use paint, only when its key is not the one the page draws. */
+  readonly ground?: PaintedGround;
+  /** Why the ground could not be painted; the page keeps the paint it has. */
+  readonly paintFailed?: string;
+  /**
+   * The pedestrian squares that reach over a cell's edge (`open-squares.ts`),
+   * one part for all of them whose `cell` names no cell. Only when they are
+   * not the ones the page draws, and then they replace those.
+   */
+  readonly squares?: CityPart;
+  /** Why they could not be built; the page keeps the ones it has. */
+  readonly squaresFailed?: string;
+}
+
+/** The answer to one `cityPart` request. */
+export type CityPartReply =
+  /**
+   * Nothing was planned: an `update` is running, which plans the city
+   * itself.
+   */
+  | { readonly kind: "busy" }
+  | {
+      readonly kind: "built";
+      readonly city: CityUpdate;
+      /** Worker time of the build, ms. */
+      readonly buildMs: number;
+      readonly ring?: RingStatus;
+      readonly memory?: WorkerMemory;
+    };
+
+/**
+ * A city build that failed. A part of the reply and not a rejected call, so
+ * the pass keeps its SNAPSHOT: the map and the cells are drawn from it, and
+ * one city that cannot be built does not blank the map too.
+ */
+export interface CityBuildFailure {
+  readonly cell: string;
+  readonly message: string;
+  readonly stack?: string;
+  /** The choices it was built with, as on a failed reply. */
+  readonly failedBuild: MeshBuildChoices;
+}
+
+/**
+ * The region slabs of a pass. They belong to no cell and are built anew with
+ * every pass, because they are a product of the scoring.
+ */
+export interface RegionSlabs extends CityPlacement {
+  readonly regions: readonly RegionSlabData[];
+}
+
+/**
  * One region's slab, with the score the main thread colours it by.
  *
  * Not exported: it is reachable as `TransferableMesh["regions"][number]`, which
@@ -205,57 +301,27 @@ interface InitResult {
   readonly degradedBecause?: string;
 }
 
-/**
- * What one pass contributes to the geometry (W6, finding R3-3).
- *
- * AN EXPLICIT `kind` RATHER THAN AN OPTIONAL `mesh`. Progressive scoring runs
- * three passes per click and only the region slabs change between them — the
- * buildings, trees, POI markers, roads and plates are identical, because they
- * depend on the features, the terrain and the ENU frame origin, none of which a
- * widening ring touches. Rebuilding the whole city three times was most of the
- * per-click cost the round-3 notes reported as "the calculation just takes
- * longer".
- *
- * An optional field would read as "sometimes missing"; this is "deliberately not
- * resent", and a consumer that fails to handle it should fail at compile time
- * rather than draw nothing.
- */
-export type MeshUpdate =
-  | { readonly kind: "full"; readonly mesh: TransferableMesh }
-  | {
-      readonly kind: "regions";
-      readonly regions: readonly RegionSlabData[];
-      /**
-       * The below-surface outlines, carried on the CHEAP reply as well.
-       *
-       * They belong here for the same reason the region slabs do: both change
-       * without the features, the terrain or the frame origin changing, so a
-       * reply that omitted them would leave the layer empty until something
-       * unrelated forced a full rebuild. Toggling the layer does exactly that —
-       * it refreshes at the SAME position, which is precisely when
-       * `needsFullBuild` says no.
-       */
-      readonly underground: readonly Float32Array[];
-    }
-  | {
-      /**
-       * The city build failed, and the pass still has its SNAPSHOT: the map,
-       * the cells and the cell rectangle are drawn from it. A failed build
-       * used to reject the whole update, and the page cleared the snapshot
-       * with it, so one city that could not be built blanked the map too.
-       * `message` and `stack` are the build error's; `failedBuild` the
-       * choices it was built with, as on a failed reply.
-       */
-      readonly kind: "failed";
-      readonly message: string;
-      readonly stack?: string;
-      readonly failedBuild: MeshBuildChoices;
-    };
-
 /** One finished data cycle. */
 export interface UpdateResult {
   readonly snapshot: DemoSnapshot;
-  readonly mesh: MeshUpdate;
+  /**
+   * The city's parts: at most the one of the cell under the user, so a tap
+   * never waits for a second cell's build.
+   */
+  readonly city: CityUpdate;
+  readonly slabs: RegionSlabs;
+  /**
+   * The below-surface features' outlines, in ENU, packed x,y per point.
+   *
+   * HERE RATHER THAN IN THE SNAPSHOT because the frame lives in the worker, as
+   * it does for every other piece of scene geometry. Sent by every pass, like
+   * the slabs: toggling the layer refreshes at the same place, where no part
+   * is due.
+   *
+   * EMPTY UNLESS THE LAYER IS ON: a diagnostic that is off by default should
+   * not be built or transferred for nobody.
+   */
+  readonly underground: readonly Float32Array[];
   /**
    * Stages 6–7 and the worker's own wall clock.
    *
@@ -469,11 +535,11 @@ export interface WorkerCalls {
        */
       readonly colourScheme?: string;
       /**
-       * The `buildKey` of the full mesh the page DRAWS, absent when it draws
-       * none. The worker builds in full whenever this pass's key differs, so
-       * a dropped reply cannot leave the page on an older build.
+       * The builds the page DRAWS; absent when it draws none. The worker
+       * builds whatever differs from them, so a dropped reply cannot leave
+       * the page on an older build.
        */
-      readonly drawnBuildKey?: string;
+      readonly drawn?: DrawnCityKeys;
       /**
        * Whether the full build includes the land-use ground tint. The page
        * sends `false` while AR runs, which draws no ground plane, so AR
@@ -536,6 +602,27 @@ export interface WorkerCalls {
       readonly reportMemory?: boolean;
     };
     readonly result: UpdateResult;
+  };
+  /**
+   * One more cell of the city, after an `update` said that some are owed.
+   *
+   * LIGHT: no fetch, no scoring, no regions. The page asks again until none is
+   * owed, so any other request gets its turn between two cells.
+   */
+  readonly cityPart: {
+    /** As on `update`; `position` is that of the last one. */
+    readonly request: Pick<
+      WorkerCalls["update"]["request"],
+      | "position"
+      | "frameOrigin"
+      | "colourScheme"
+      | "drawn"
+      | "groundTint"
+      | "inventedRoofs"
+      | "markings"
+      | "reportMemory"
+    >;
+    readonly result: CityPartReply;
   };
   /**
    * The affordance grid's buffers (W8, R4-13).
@@ -870,7 +957,7 @@ export function isWorkerNotice(value: unknown): value is WorkerNotice {
 
 /**
  * What the user chose to build, as the worker received it. Every switch that
- * changes the built city adds its field here; the planner keys on all of them.
+ * changes the built city adds its field here and to the key of every part.
  */
 export interface MeshBuildChoices {
   readonly colourScheme: string;
@@ -930,6 +1017,7 @@ const CALL_KINDS = new Set<string>(
   Object.keys({
     init: true,
     update: true,
+    cityPart: true,
     explain: true,
     geoEvent: true,
     terrain: true,
