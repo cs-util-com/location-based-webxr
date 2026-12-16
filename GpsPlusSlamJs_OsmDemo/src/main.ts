@@ -3113,6 +3113,11 @@ async function main(): Promise<void> {
    * action. Set by the refresh cycle immediately BEFORE `snapshotReady` is
    * dispatched, so the 3D view's snapshot subscriber never draws a snapshot
    * against the previous position's buildings.
+   *
+   * Its plain fields (`owed`, `cells`, `trouble`) stay beside the data: they
+   * say what these buffers lack, and one reply changes both. In the store they
+   * would be a second copy, in which a subscriber could read a part as drawn
+   * before it is, or as owed after. Only the worker's answers change them, no user does.
    */
   let city: HeldCity = EMPTY_CITY;
 

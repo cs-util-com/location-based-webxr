@@ -44,7 +44,10 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
   Sideways it is read at the present frame's origin. Without terrain data on
   either side nothing moves up or down.
 - The geometry is `Float32Array` data, which the store cannot hold, so this
-  state lives beside it.
+  state lives beside it. `owed`, `cells` and `trouble` stay with it: they say
+  what these buffers lack, one reply changes both, and a second copy in the
+  store could name a part as drawn before it is. The status line and the ring's
+  state are told again after every reply.
 
 ## Examples
 
