@@ -81,6 +81,26 @@ export const REPLACE_MIN_GAP_MS = DAY_MS;
  */
 export const PENDING_STALE_MS = 15 * 60_000;
 
+/**
+ * The same for a fill that only waits: a full backlog is worked off in turn
+ * and can take an hour or more. A marker that lapses early costs one more
+ * message, which finds the tile stored or the cell in backoff.
+ */
+const QUEUED_STALE_MS = 2 * HOUR_MS;
+
+/** How often the store itself tries a busy cell again, after the first. */
+export const BUSY_RETRIES = 3;
+
+/**
+ * The wait after the `count`th failure in a row that only met busy
+ * operators: 10, 20 and 40 minutes, then that of {@link failureBackoffMs}.
+ */
+export function busyBackoffMs(count: number): number {
+  return count <= BUSY_RETRIES
+    ? 10 * 60_000 * 2 ** Math.max(0, count - 1)
+    : failureBackoffMs(count - BUSY_RETRIES);
+}
+
 /** One queued or running fill, as the backlog lists it. */
 export interface PendingFill {
   readonly cell: string;
@@ -385,18 +405,24 @@ async function allPending(bucket: TileBucket): Promise<PendingFill[]> {
   );
 }
 
-function isFresh(pending: { readonly queuedAt: number }, now: number): boolean {
-  return now - pending.queuedAt < PENDING_STALE_MS;
+function isFresh(marker: { readonly queuedAt: number }, now: number): boolean {
+  return now - marker.queuedAt < PENDING_STALE_MS;
 }
 
-/** The fresh markers, oldest first: the backlog the fill endpoint reads. */
+function isFreshPending(pending: PendingFill, now: number): boolean {
+  return pending.running
+    ? isFresh(pending, now)
+    : now - pending.queuedAt < QUEUED_STALE_MS;
+}
+
+/** The fresh markers, oldest first: the fill backlog. */
 export async function listPending(
   bucket: TileBucket,
   now: number,
 ): Promise<PendingFill[]> {
   const pending = await allPending(bucket);
   return pending
-    .filter((p) => isFresh(p, now))
+    .filter((p) => isFreshPending(p, now))
     .sort((a, b) => a.queuedAt - b.queuedAt);
 }
 
@@ -410,7 +436,7 @@ export async function sweepPending(
   now: number,
 ): Promise<void> {
   for (const pending of await allPending(bucket)) {
-    if (pending.running || !isFresh(pending, now)) {
+    if (pending.running || !isFreshPending(pending, now)) {
       await clearPending(bucket, pending.cell);
     }
   }

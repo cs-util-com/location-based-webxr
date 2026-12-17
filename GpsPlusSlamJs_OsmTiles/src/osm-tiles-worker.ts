@@ -117,6 +117,14 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
     );
     // One line per fill: what `wrangler tail` and the dashboard logs show.
     console.log(JSON.stringify({ fill: outcome }));
+    // A busy operator: the same message again later. It needs no pending
+    // marker, as the cell's failure record holds other fills off until then.
+    if (outcome.retryInS !== undefined) {
+      await env.FILL_QUEUE.send(
+        { cell, kind, at: body.at },
+        { delaySeconds: outcome.retryInS },
+      );
+    }
   } catch (error) {
     console.log(
       JSON.stringify({ fill: "error", cell, error: describeError(error) }),
@@ -127,14 +135,22 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
 }
 
 export default {
-  fetch(request: Request, env: OsmTilesEnv): Promise<Response> {
-    return handleRequest(request, { env, now: () => Date.now() });
+  fetch(
+    request: Request,
+    env: OsmTilesEnv,
+    ctx: { waitUntil(work: Promise<unknown>): void },
+  ): Promise<Response> {
+    return handleRequest(request, {
+      env,
+      now: () => Date.now(),
+      waitUntil: (work) => ctx.waitUntil(work),
+    });
   },
 
   /**
    * Serial by configuration (`max_batch_size = 1`, `max_concurrency = 1`),
-   * and every message is acknowledged: a failed tile is retried only through
-   * its failure record, never by the queue re-sending the same request.
+   * and every message is acknowledged: a failed tile is tried again only
+   * after its failure record's wait, never by the queue's own retries.
    */
   async queue(batch: QueueBatch, env: OsmTilesEnv): Promise<void> {
     for (const message of batch.messages) {

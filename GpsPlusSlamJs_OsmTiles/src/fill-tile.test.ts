@@ -177,13 +177,44 @@ describe("fillTile", () => {
     ]);
   });
 
+  it("tries a cell again soon only when the operators were busy, not when its answer is bad", async () => {
+    // Why: a 504 says nothing about the cell, so waiting an hour only keeps
+    // it missing. A body no reader accepts is about the cell: asking again
+    // soon would cost the donated servers the same useless download.
+    const busy = () => new Response("x", { status: 504 });
+    const limited = () => new Response("x", { status: 429 });
+    const remark = () =>
+      new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
+    const down = () => {
+      throw new Error("timeout");
+    };
+    for (const [name, answers, soon] of [
+      ["busy", [busy], true],
+      ["limited", [limited], true],
+      ["no answer", [down], true],
+      ["bad", [remark], false],
+      ["bad and busy", [busy, remark, busy], false],
+      ["refused", [() => new Response("x", { status: 400 })], false],
+    ] as const) {
+      const bucket = new FakeBucket();
+      const { deps: d } = deps(bucket, (_url, i) =>
+        (answers[i % answers.length] as () => Response)(),
+      );
+      const outcome = await fillTile(fill, d);
+      const record = await readFailure(bucket, CELL);
+      expect(outcome.outcome, name).toBe("failed");
+      expect(record?.retryAt, name).toBe(NOW + (soon ? 600_000 : 3_600_000));
+      expect(outcome.retryInS, name).toBe(soon ? 630 : undefined);
+    }
+  });
+
   it("records a failure with backoff, and a tile in backoff costs no request", async () => {
     const bucket = new FakeBucket();
     const { deps: d } = deps(bucket, () => new Response("x", { status: 504 }));
     expect((await fillTile(fill, d)).outcome).toBe("failed");
     const record = await readFailure(bucket, CELL);
     expect(record?.count).toBe(1);
-    expect(record?.retryAt).toBe(NOW + 3_600_000);
+    expect(record?.retryAt).toBe(NOW + 600_000);
 
     const again = deps(
       bucket,
@@ -477,7 +508,7 @@ describe("fillTile", () => {
     await fillTile(fill, d);
     expect(await readFailure(bucket, CELL)).toEqual({
       count: 1,
-      retryAt: NOW + 3_600_000,
+      retryAt: NOW + 600_000,
       reason: "status",
     });
   });

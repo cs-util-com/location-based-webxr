@@ -28,6 +28,8 @@ import {
   checkOverpassHead,
 } from "./overpass-body-check";
 import {
+  BUSY_RETRIES,
+  busyBackoffMs,
   clearFailure,
   clearVerified,
   readDaily,
@@ -136,6 +138,8 @@ export interface FillOutcome {
   /** Decoded size: the length of a raw answer, the gzip trailer's ISIZE. */
   readonly rawBytes?: number;
   readonly storedBytes?: number;
+  /** A busy failure the store tries again by itself: seconds from now. */
+  readonly retryInS?: number;
   readonly wallMs: number;
 }
 
@@ -395,6 +399,23 @@ async function store(
   });
 }
 
+/** Past the failure record's time, so the retry does not meet the backoff. */
+const RETRY_SLACK_S = 30;
+
+/**
+ * Whether a failed fill says something about the operators and not about the
+ * cell: one of them was busy, failed or did not answer in time, and none
+ * sent a body that had to be refused (too large, not JSON, a remark).
+ */
+function onlyBusy(attempts: readonly FillAttempt[]): boolean {
+  return (
+    !attempts.some((a) => a.status === 200) &&
+    attempts.some(
+      ({ status }) => status === undefined || status === 429 || status >= 500,
+    )
+  );
+}
+
 export async function fillTile(
   message: FillMessage,
   deps: FillDeps,
@@ -439,9 +460,21 @@ export async function fillTile(
   );
   if (fetched === undefined) {
     const reason = attempts.at(-1)?.result ?? "cap";
-    await writeFailure(deps.bucket, message.cell, { ...pending, reason });
+    const wait = onlyBusy(attempts) ? busyBackoffMs(pending.count) : undefined;
+    const retryAt = wait === undefined ? pending.retryAt : deps.now() + wait;
+    await writeFailure(deps.bucket, message.cell, {
+      ...pending,
+      retryAt,
+      reason,
+    });
     await bumpDaily(deps, (d) => ({ ...d, failures: d.failures + 1 }));
-    return done("failed", { attempts });
+    // A replace has its own gap of a day, so it is not tried again here.
+    const retries =
+      wait !== undefined && !replace && pending.count <= BUSY_RETRIES;
+    return done("failed", {
+      attempts,
+      ...(retries ? { retryInS: wait / 1000 + RETRY_SLACK_S } : {}),
+    });
   }
   const { rawBytes } = fetched;
   const facts = {

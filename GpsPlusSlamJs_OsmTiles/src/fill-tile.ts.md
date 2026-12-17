@@ -18,7 +18,13 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   - `present` (a `fill` for a stored tile), `fresh` (a `refresh` for a tile
     younger than 30 days), `backoff`, `cap` - no request was sent;
   - `failed` - every attempt failed; the failure record names the last
-    attempt's reason;
+    attempt's reason. When the operators were only busy (429, a 5xx, a
+    timeout or a network error, and no 200 whose body had to be refused)
+    the record backs off by `busyBackoffMs` (10, 20, 40 min) and, for the
+    first three such failures and not for a `replace`, the outcome carries
+    `retryInS`: that backoff plus 30 s, after which the consumer sends the
+    message again. A cell that is itself bad (too large, not JSON, a
+    remark) keeps the long backoff and no `retryInS`;
   - `kept-newer` - the answer's data is not newer than the stored tile's;
   - `missing` - a `replace` for a cell with no stored tile; no request;
   - `too-soon` - a `replace` within 24 h of the cell's last one; no
@@ -44,7 +50,8 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   (200 s), `wallLimitMs` (14 min).
 - `FillOutcome` - the outcome above with its attempts and sizes; one JSON
   log line per fill.
-- `REFRESH_AGE_MS` (30 days) - also read by the fill endpoint.
+- `REFRESH_AGE_MS` (30 days) - also read by the tile route, which queues the
+  refresh of an older tile.
 
 ## Invariants & assumptions
 
@@ -106,7 +113,7 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   the Free plan: `exceededCpu` at 325 ms) and the queue does not retry it
   (`max_retries = 0`); a record written only after the attempts left
   nothing, and every later request queued the same download again. Now a
-  kill is backoff, and the endpoint answers `503` at once.
+  kill is backoff, and a GET queues nothing until it has passed.
 - **No attempt can run past the consumer's wall limit**: an attempt starts
   only while `elapsed + attemptTimeoutMs <= 14 min`, leaving a minute of the
   15-minute invocation for storing the tile.
@@ -133,7 +140,8 @@ raw (a partial one refused), a gzip answer refused by its trailer's ISIZE
 and one by its length, the ISIZE stored as `rawBytes` and counted, a gzip
 answer with a tail remark stored (the reader's check), each early outcome sending no
 request, 429 skipping an operator, a `remark` answer refused and the next
-operator used, failure backoff and its clearing, the record written before
+operator used, failure backoff and its clearing, the short backoff
+and `retryInS` of a busy fill and the long one of a bad cell, the record written before
 the first attempt (a killed fill backs off), the reason named without a
 second count, no attempt started past the wall limit, a future data
 timestamp refused, the cap stopping mid-fill, the attempt timeout,
