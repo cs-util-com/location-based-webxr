@@ -24,15 +24,15 @@
   - `hasData: false` means flat zero everywhere.
   - `reliefM` is peak-to-trough across the field; `nearReliefM` is the same within `NEAR_FIELD_M` of `centreEnu` — i.e. of the USER (DEC-R11-10), not of the frame origin, or the status line’s “relief around you” describes somewhere they walked away from (DEC-R2-22 — over a 2.8 km field the whole-field number stops describing the ground the user is standing on).
 - `TERRAIN_SPACING_M = 12` - metres between posts, the Terrarium z13 pitch (~12 m at Cologne). Moved here from OsmDemo's `building-view.ts` (three.js) with the field, so its two numbers live together.
-- `TERRAIN_EXTENT_M = 2400` — half-width of the ground plane and of the terrain sampled under it, i.e. a 4.8 km square. **It is exactly `FAR_PLANE_M`, and that is a constraint rather than a coincidence** (W5, DEC-R5-3/R5-12): the plane ends here, so a camera that can see further looks past the edge of the world. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so the two cannot be edited apart. Was 600 m (DEC-15), then 1400 m (DEC-R2-8, sized to the rendered geometry). **Moved here from `building-view.ts` on 2026-07-31** because the worker also needs it (to clip ground plates before triangulating) and must not import three.
+- `TERRAIN_EXTENT_M = 2400` — half-width of the finely sampled ground, i.e. a 4.8 km square; a coarse ring can continue it (`outer-ring.ts`). **It is exactly `FAR_PLANE_M`, and that is a constraint rather than a coincidence** (W5, DEC-R5-3/R5-12): without the ring the ground ends here, so a camera that can see further looks past the edge of the world. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so the two cannot be edited apart. Was 600 m (DEC-15), then 1400 m (DEC-R2-8, sized to the rendered geometry). **Moved here from `building-view.ts` on 2026-07-31** because the worker also needs it (to clip ground plates before triangulating) and must not import three.
 - `NEAR_FIELD_M = 300` — radius treated as "around the user" for `nearReliefM`. Always lived here; listed now because PR #237 pointed out neither constant was.
 - `peakToTrough(values)` — a fold, never a spread into `Math.max`, which throws above ~100 k elements. Exported because `terrain-field.ts` needs exactly this and two copies is two chances for someone to "simplify" one back into a spread.
 
 ## Invariants & assumptions
 
 - **The sampled surface IS the drawn surface (W10, finding R3-6).** `heightAt`
-  interpolates over the SAME triangles `THREE.PlaneGeometry` draws — barycentric
-  on the plane's own lattice and diagonal — not bilinearly over the posts.
+  interpolates over the SAME triangles the ground mesh draws (barycentric, on
+  its lattice and diagonal), not bilinearly over the posts.
   - **Why it had to change:** the two are different surfaces. The plane carries
     heights only at the posts and the GPU interpolates linearly across each
     triangle; a bilinear read is a hyperbolic paraboloid that agrees only at the
@@ -42,11 +42,9 @@
     no lift constant chosen this way could have fixed it.
   - **Two preconditions, both asserted rather than assumed** in
     `heightfield.plane.test.ts`: the drawn mesh has a vertex on every post of the
-    field and nowhere else, and the DIAGONAL is three's.
-    The diagonal is a property of a dependency and this file must stay three-free
-    because the worker imports it, so the rule is necessarily restated here — and
-    a three upgrade that flipped the winding would otherwise silently restore the
-    error.
+    field and nowhere else, and each square is split from its LOW corner to its
+    HIGH corner. OsmDemo's `ground-geometry.ts` writes that split. It is restated
+    here because this file must stay three-free for the worker.
 
 - **A ring changes nothing in the middle, to the bit.** A point there goes through the same arithmetic with and without `fine`; only the index of the square is shifted. `outer-ring.test.ts` compares with `toBe`.
 - **It is pre-fetched, not lazy.** `buildBuildings` and `buildTrees` take a synchronous `groundHeightM(position) => number`, called per volume inside a mesh build, so all network work must finish first. That is the entire reason this is a grid rather than the provider passed straight through.

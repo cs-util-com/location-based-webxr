@@ -11,18 +11,16 @@
  * decimetres in city DEM data, an order of magnitude more than the ladder.
  *
  * So the fix is not a bigger lift, it is one surface. These tests are what make
- * that a property rather than an intention. They read the ground's own mesh, with
- * a REAL `THREE.PlaneGeometry` as the oracle for its triangles: the diagonal each quad is split on is a
- * property of a dependency, `heightfield.ts` must stay three-free because the
- * worker imports it, and the rule is therefore restated there. A three upgrade
- * that flipped the winding would silently restore the twist-term error, and this
- * file is what would stop it.
+ * that a property rather than an intention. They read the ground's own mesh from
+ * `ground-geometry.ts`. `heightfield.ts` must stay three-free because the worker
+ * imports it, so it restates the diagonal each square is split on. A change on
+ * either side would silently restore the twist-term error, and this file is what
+ * would stop it.
  *
  * @see heightfield.ts.md
  */
 
 import { describe, expect, it } from "vitest";
-import * as THREE from "three";
 
 import { groundGeometryFor } from "./ground-geometry.js";
 import {
@@ -168,23 +166,16 @@ describe("heightAt reads the same surface the ground plane draws", () => {
     },
   );
 
-  it("pins the DIAGONAL, so a three upgrade cannot flip it silently", () => {
+  it("pins the DIAGONAL of the ground mesh, low corner to high corner", () => {
     // The one assumption `heightfield.ts` has to restate because it may not
-    // import three. Measured from the real index buffer: the first quad splits
-    // into (top-left, bottom-left, top-right) and (bottom-left, bottom-right,
-    // top-right), i.e. the shared edge runs from the LOW corner to the HIGH
-    // corner. If three ever reorders this, the sampler above starts reading the
-    // wrong triangle for half of every quad — and only this test would notice.
-    const geometry = new THREE.PlaneGeometry(4, 4, 2, 2);
+    // import three. If the mesh ever splits its squares the other way, the
+    // sampler reads the wrong triangle for half of every square.
+    const geometry = groundGeometryFor(heightfieldFrom(twistedField(3, 2)));
     const index = geometry.getIndex();
     const position = geometry.getAttribute("position");
-    if (index === null) throw new Error("PlaneGeometry has no index buffer");
+    if (index === null) throw new Error("the ground mesh has no index buffer");
 
-    // `+ 0` NORMALISES NEGATIVE ZERO, which `toEqual` distinguishes from `0`.
-    // `PlaneGeometry` computes `iy * step - half`, so the centre row comes out as
-    // `-0` and the assertion fails with a diff of `0` against `-0`. This repo has
-    // a follow-up doc about exactly this trap in another file; it is not worth a
-    // second one.
+    // `+ 0` turns a `-0` into the `0` that `toEqual` expects.
     const corner = (slot: number): [number, number] => {
       const i = index.getX(slot);
       return [position.getX(i) + 0, position.getY(i) + 0];

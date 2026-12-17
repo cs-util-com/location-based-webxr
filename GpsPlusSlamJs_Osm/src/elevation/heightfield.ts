@@ -133,13 +133,13 @@ export interface HeightfieldData {
 export const NEAR_FIELD_M = 300;
 
 /**
- * Half-width of the ground plane and of the terrain sampled under it, metres.
+ * Half-width of the finely sampled ground, metres. A coarse ring can continue
+ * the ground beyond it (`outer-ring.ts`), but only where its heights arrived.
  *
- * 2400 m — a 4.8 km plane — which is **exactly `FAR_PLANE_M`**, and that equality
- * is the constraint rather than a coincidence (W5, DEC-R5-3/R5-12). The plane
- * ends here; a camera that can see further looks past the edge of the world, and
- * a default view that does is finding R2-9 (buildings standing on nothing)
- * coming back. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so
+ * 2400 m is **exactly `FAR_PLANE_M`**, and that equality is a constraint rather
+ * than a coincidence. Without the ring the ground ends here, and a default view
+ * that sees further looks past the edge of the world, with buildings standing on
+ * nothing. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so
  * the two cannot be edited apart. **This overrides DEC-15's 600 m** (DEC-R2-8)
  * and the 1400 m that replaced it.
  *
@@ -552,15 +552,11 @@ function surfaceSampler({
     // construction rather than by a larger guess: anything sampled here lies
     // exactly on the surface that is drawn.
     //
-    // THE DIAGONAL IS `THREE.PlaneGeometry`'s, and it is a property of a
-    // dependency rather than of this file: `heightfield.ts` must stay three-free
-    // (the worker imports it), so the rule is necessarily RESTATED here. Measured
-    // from the real index buffer: the quad is split into
-    // (top-left, bottom-left, top-right) and (bottom-left, bottom-right,
-    // top-right), i.e. the shared edge runs from the LOW corner to the HIGH
-    // corner. `heightfield.plane.test.ts` asserts that against a real
-    // `PlaneGeometry`, so a three upgrade that flips the winding fails a test
-    // instead of silently restoring the twist-term error.
+    // THE DIAGONAL IS THE GROUND MESH'S: from the LOW corner of each square to
+    // the HIGH corner. `ground-geometry.ts` in OsmDemo writes it, and it is
+    // RESTATED here because this file must stay three-free (the worker imports
+    // it). `heightfield.plane.test.ts` reads the real mesh, so a change on either
+    // side fails a test instead of silently restoring the twist-term error.
     if (fy >= fx) {
       // Upper-left triangle: (x0,y0), (x0,y1), (x1,y1).
       return h00 + (at(x0, y1) - h00) * (fy - fx) + (h11 - h00) * fx;
