@@ -42,6 +42,7 @@ import {
 } from "../elevation/heightfield.js";
 import {
   createTerrainField,
+  latticePost,
   latticeWindow,
 } from "../elevation/terrain-field.js";
 import {
@@ -50,7 +51,6 @@ import {
 } from "../elevation/terrain-window.js";
 import {
   TerrariumProvider,
-  fromWorldPixel,
   toTilePixel,
   type PngDecoder,
 } from "../elevation/terrarium.js";
@@ -172,7 +172,7 @@ function requireRadii(radii: readonly number[]): void {
 
 /**
  * The tile indices one axis of the lattice window touches, by the same round
- * trip the provider makes (`fromWorldPixel`, then `toTilePixel`). The axes
+ * trip the provider makes (`latticePost`, then `toTilePixel`). The axes
  * are separable: longitude depends only on x, latitude only on y.
  */
 function tilesAlong(
@@ -185,7 +185,7 @@ function tilesAlong(
   const tiles = new Set<number>();
   for (let v = from; v <= to; v++) {
     const pixel = axis === "x" ? { x: v, y: other } : { x: other, y: v };
-    tiles.add(toTilePixel(fromWorldPixel(pixel, zoom), zoom)[axis]);
+    tiles.add(toTilePixel(latticePost(pixel, zoom), zoom)[axis]);
   }
   return [...tiles].sort((a, b) => a - b);
 }

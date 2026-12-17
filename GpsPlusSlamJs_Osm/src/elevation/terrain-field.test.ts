@@ -22,12 +22,17 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TERRARIUM_ZOOM, toWorldPixel } from "./terrarium.js";
+import {
+  DEFAULT_TERRARIUM_ZOOM,
+  TerrariumProvider,
+  fromWorldPixel,
+  toWorldPixel,
+} from "./terrarium.js";
 import { enuFrameAt } from "../mesh/enu.js";
 import type { ElevationProvider } from "./elevation-provider.js";
 import type { LatLng } from "../model/osm-feature.js";
 
-import { createTerrainField } from "./terrain-field.js";
+import { createTerrainField, latticeWindow } from "./terrain-field.js";
 import { heightfieldFrom } from "./heightfield.js";
 
 const COLOGNE: LatLng = { lat: 50.9413, lng: 6.9583 };
@@ -106,9 +111,58 @@ describe("createTerrainField", () => {
 
     for (const position of asked[0] ?? []) {
       const pixel = toWorldPixel(position, DEFAULT_TERRARIUM_ZOOM);
-      expect(pixel.x).toBeCloseTo(Math.round(pixel.x), 6);
-      expect(pixel.y).toBeCloseTo(Math.round(pixel.y), 6);
+      expect(pixel.x % 1).toBeCloseTo(0.5, 6);
+      expect(pixel.y % 1).toBeCloseTo(0.5, 6);
     }
+  });
+
+  it("holds the same heights on a tile's border whatever way the user came", async () => {
+    // Why this matters: a post is fetched once and kept. If a post on the
+    // border needed the next tile's pixels, walking west or north would ask
+    // for it before that tile is there, and the wrong height would stay.
+    const size = 256;
+    // Steep across the border, 10 m per pixel, and one ramp per tile column.
+    const tileImage = (x: number) => {
+      const data = new Uint8ClampedArray(size * size * 4);
+      for (let i = 0; i < size * size; i += 1) {
+        const height = ((x % 2) * size + (i % size)) * 10 + 32_768;
+        data[i * 4] = height >> 8;
+        data[i * 4 + 1] = height & 255;
+      }
+      return { width: size, height: size, data };
+    };
+    const providerOf = () =>
+      new TerrariumProvider({
+        urlTemplate: "{x}",
+        fetchImpl: (column) =>
+          Promise.resolve(new Response(column as string, { status: 200 })),
+        decodePng: (bytes) =>
+          Promise.resolve(tileImage(Number(new TextDecoder().decode(bytes)))),
+      });
+    const zoom = DEFAULT_TERRARIUM_ZOOM;
+    const from = toWorldPixel(COLOGNE, zoom);
+    const tileX = Math.floor(from.x / size) * size;
+    const y = Math.floor(from.y / size) * size + size / 2;
+    const at = (x: number): LatLng => fromWorldPixel({ x, y }, zoom);
+    // A window whose western edge is the tile's first column, then a step of
+    // one pixel to the west, against one window over the border from the start.
+    const border = at(tileX + 0.5);
+    const walked = createTerrainField({ provider: providerOf() });
+    const reach = latticeWindow(border, 100).reach;
+    await walked.ensureAround(at(tileX + reach + 0.1), 100);
+    await walked.ensureAround(at(tileX - 0.5), 100);
+    const direct = createTerrainField({ provider: providerOf() });
+    await direct.ensureAround(border, 100);
+    const grid = {
+      frame: enuFrameAt(border),
+      extentM: 40,
+      spacingM: 5,
+      absoluteDatum: { undulationMetres: 0 },
+    };
+    const expected = direct.sampleGrid(grid).heights;
+    const got = walked.sampleGrid(grid).heights;
+    for (let i = 0; i < expected.length; i += 1)
+      expect(got[i]).toBeCloseTo(expected[i]!, 3);
   });
 
   it("RE-ASKS FOR NOTHING when the area is already covered", async () => {
@@ -345,7 +399,7 @@ describe("createTerrainField", () => {
 
     const keys = (asked[0] ?? []).map((p) => {
       const pixel = toWorldPixel(p, DEFAULT_TERRARIUM_ZOOM);
-      return `${Math.round(pixel.x)}/${Math.round(pixel.y)}`;
+      return `${Math.floor(pixel.x)}/${Math.floor(pixel.y)}`;
     });
     expect(new Set(keys).size).toBe(keys.length);
   });

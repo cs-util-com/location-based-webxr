@@ -101,6 +101,7 @@ export type { TerrainField, TerrainFieldOptions } from "./terrain-field.js";
 export {
   absoluteDatumFor,
   createTerrainField,
+  latticePost,
   latticeWindow,
 } from "./terrain-field.js";
 export type { TerrainWindow, TerrainWindowOptions } from "./terrain-window.js";

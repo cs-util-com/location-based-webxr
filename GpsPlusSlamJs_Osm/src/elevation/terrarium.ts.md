@@ -79,8 +79,8 @@ sampling, and the provider that ties them together.
   is neither in the batch nor in the cache the edge pixel is held, and no
   request is made for it. Measured on real tiles along one border each (z13,
   median / 95th percentile / largest error of the held edge): 0.75 / 2.4 / 3.8 m
-  in a hilly valley, 0.5 / 1.1 / 1.6 m in Heidelberg, 0 / 0.5 / 1.6 m in
-  Cologne. Extrapolating from inside the tile was closer on slopes but made a
+  in a hilly valley, 0.5 / 1.1 / 1.6 m in a town on a slope, 0 / 0.5 / 1.6 m
+  in a flat city. Extrapolating from inside the tile was closer on slopes but made a
   step of hundreds of metres from one faulty pixel, so it is not used.
 - **Tile-index maths is independent of tile size; within-tile offsets are
   not.** `toWorldPixel` scales with 2^z · tileSize, so `worldX / tileSize`
