@@ -91,9 +91,10 @@ export const CI_JOBS = Object.freeze([
   },
   // OsmDemo's builds, static checks and unit tests; its browser specs run in
   // the three lanes below. In one job the suite took about 27 min of a 30 min
-  // job (2026-11-16), the longest of a run; the lanes hold about 12, 7 and 8
-  // min of tests (e2e-lanes.js). The limits are 2.5 to 3.5 times that, room
-  // for a test's two retries of 3 min each in the full set, plus contention.
+  // job (2026-11-16), the longest of a run; the lanes hold about 13 to
+  // 25 (the runner's speed decides), 17 and 15 min of tests by the CI runs of
+  // 2026-12-16 and 17 (e2e-lanes.js). Lane 2 met its limit on a slow runner
+  // when it held 20.
   { job: 'osm-demo-static-unit', scripts: 'test:osm-demo', skip_browser: '1', timeout: 30 },
   laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 30, 55),
   laneJob('osm-demo-2', OSM_DEMO, 'osm-2', 25, 50),
