@@ -8,7 +8,12 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parsePoly, regionCells } from "./region-cells";
-import { readManifest, saveTile, type ManifestEntry } from "./region-store";
+import {
+  readManifest,
+  saveTile,
+  trimCutLine,
+  type ManifestEntry,
+} from "./region-store";
 import { buildRegionTile, type RegionTileDeps } from "./region-tile";
 
 /** Asks of one cell before it counts as failed. */
@@ -48,6 +53,7 @@ export async function buildCells(
   deps: RegionTileDeps,
   onTile: (built: number, total: number) => void = () => undefined,
 ): Promise<BuildResult> {
+  trimCutLine(folder);
   const done = readManifest(folder);
   const todo = cells.filter((cell) => !done.has(cell));
   const failures: { cell: string; reason: string }[] = [];

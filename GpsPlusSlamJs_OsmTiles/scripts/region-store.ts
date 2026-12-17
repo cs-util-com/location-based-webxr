@@ -36,19 +36,28 @@ function sha256(bytes: Uint8Array): string {
 }
 
 /**
- * The tiles built so far, by cell. A last line cut by a killed run is
- * dropped (that tile is built again); a damaged line elsewhere throws.
+ * Removes a last line that a killed run left cut, so that the next line does
+ * not join it. Only for the build: it is the folder's one writer.
+ */
+export function trimCutLine(folder: string): void {
+  const file = path.join(folder, MANIFEST);
+  if (!existsSync(file)) return;
+  const text = readFileSync(file, "utf8");
+  const whole = text.slice(0, text.lastIndexOf("\n") + 1);
+  if (whole !== text) writeFileSync(file, whole);
+}
+
+/**
+ * The tiles built so far, by cell. Changes nothing, so it is safe while a
+ * build runs: a last line without its end is ignored. A damaged line
+ * elsewhere throws.
  */
 export function readManifest(folder: string): Map<string, ManifestEntry> {
   const file = path.join(folder, MANIFEST);
   const entries = new Map<string, ManifestEntry>();
   if (!existsSync(file)) return entries;
-  const text = readFileSync(file, "utf8");
-  const lines = text.split("\n");
-  // What follows the last newline is empty, or a line that was cut.
-  const cut = lines.pop() ?? "";
-  if (cut !== "") writeFileSync(file, text.slice(0, -cut.length));
-  for (const line of lines) {
+  // What follows the last newline is empty, or a line without its end.
+  for (const line of readFileSync(file, "utf8").split("\n").slice(0, -1)) {
     const entry = JSON.parse(line) as ManifestEntry;
     if (parseTileCell(entry.cell) === undefined) {
       throw new Error(`${file}: not a tile cell: ${entry.cell}`);

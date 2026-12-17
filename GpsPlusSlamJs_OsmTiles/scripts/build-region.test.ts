@@ -1,4 +1,10 @@
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -40,6 +46,17 @@ describe("buildCells", () => {
     expect(result).toEqual({ built: 2, failures: [] });
     expect(second.asked()).toBe(2);
     expect([...readManifest(folder).keys()].sort()).toEqual([...CELLS].sort());
+  });
+
+  // An upload or a comparison may look while a build is writing a line. If
+  // the look changed the file, it would lose the lines written meanwhile.
+  it("reads past a line that is still being written, and leaves it", async () => {
+    await buildCells(CELLS.slice(0, 1), folder, 1, deps().deps);
+    const file = path.join(folder, "manifest.jsonl");
+    appendFileSync(file, '{"cell":"871f83');
+    const before = readFileSync(file, "utf8");
+    expect([...readManifest(folder).keys()]).toEqual([CELLS[0]]);
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 
   it("asks a failing cell three times, names it, and builds the others", async () => {
