@@ -77,6 +77,9 @@
 - `ringAtBoot(search): boolean` - `ring`, the neighbour ring; true unless the
   link says exactly `ring=off`, so a plain link, `ring=1` and any other value
   draw the ring.
+- `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
+  the ground's end is complete, metres from the ground's centre, 2400 to 5568;
+  anything else ignored. Without it the haze follows the ground.
 - `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
@@ -231,4 +234,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

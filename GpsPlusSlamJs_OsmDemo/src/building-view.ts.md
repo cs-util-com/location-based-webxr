@@ -472,7 +472,8 @@ file owns the material swap and when the colours are refreshed.
     review on #269.
   - **Wherever the plane moves, the haze's rim moves with it**
     (`atmosphere.setGroundRim(centre, reachM)` in `moveGroundTo`, with the
-    field's reach, and at the origin when the plane is built), so under a veil the plane's
+    field's reach or the link's `hazerim` when that is nearer, and at the
+    origin when the plane is built), so under a veil the plane's
     edge fades into the haze instead of floating against the void.
 - **It is a GROUND MODE, not a layer (W6, DEC-R5-4).** It used to be
   `terrainDebug` in `ALL_LAYERS`, applied from the layer set in `main.ts`, with a

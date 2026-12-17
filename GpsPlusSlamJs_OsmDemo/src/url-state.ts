@@ -40,7 +40,8 @@
  * zebras and pedestrian areas, `furniture=off` with the street furniture
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
  * off (`forestsAtBoot`), `ring=off` without the neighbour ring
- * (`ringAtBoot`). `ao=off` boots with the ambient
+ * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
+ * at that distance (see {@link hazeRimAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
@@ -82,7 +83,7 @@
  * @see url-state.ts.md
  */
 
-import type { LatLng } from "osm-h3";
+import { TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
@@ -90,6 +91,7 @@ import {
   groundModeNamed,
   type GroundMode,
 } from "./ground-mode.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -491,6 +493,21 @@ export function forestsAtBoot(search: string): boolean {
  */
 export function ringAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("ring") !== "off";
+}
+
+/**
+ * Where the haze over the ground's end is complete (`hazerim`), metres from
+ * the ground's centre, or undefined for the ground's own end. From the near
+ * ground's reach to the far one's; anything else is ignored. For comparing
+ * the two pictures from a link; read-only (see the header).
+ */
+export function hazeRimAtBoot(search: string): number | undefined {
+  const rimM = numberIn(new URLSearchParams(search), "hazerim");
+  return rimM !== undefined &&
+    rimM >= TERRAIN_EXTENT_M &&
+    rimM <= OUTER_RING.extentM
+    ? rimM
+    : undefined;
 }
 
 /**

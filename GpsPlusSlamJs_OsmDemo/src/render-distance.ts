@@ -16,16 +16,14 @@ import { FAR_PLANE_M } from "./building-view.js";
  *
  * - Seeing **empty scene** past the ground's edge is acceptable. That was the
  *   whole objection to a far-plane-only control, and it was cosmetic.
- * - Seeing **invented terrain** is not, which is what widening the plane
- *   actually produces: `surfaceHeight` clamps its sample index per axis,
- *   so the edge profile extrudes
- *   outward as stripes that read as relief and are fabricated. That is finding
- *   R2-9 in its real form, and `moveGroundTo` names it.
+ * - Seeing **invented terrain** is not, which is what widening the plane past
+ *   its height field produces: `surfaceHeight` clamps its sample index per
+ *   axis, so the edge profile extrudes outward as stripes that read as relief.
  *
- * So the ground plane must NOT follow this control. Widening it would require
- * widening the height field with it, which is a worker-protocol change nobody
- * has scoped. `BuildingView.setFarPlane` moves the camera and the fog and
- * nothing else.
+ * So the ground does NOT follow this control. It reaches as far as measured
+ * heights do: 5568 m with the far ground, which covers the default view, and
+ * 2400 m where that ground could not be had. `BuildingView.setFarPlane` moves
+ * the camera and the fog and nothing else.
  *
  * **DEC-Y24 IS SUPERSEDED (DEC-K2, 2026-08-22).** It said "an instrument, not a
  * new default", and that the shipped view was pinned by `far-field.test.ts`.
@@ -83,13 +81,9 @@ export const MAX_RENDER_MULTIPLIER = 10;
  * the whole reason the number is 2 rather than something with a formula behind
  * it.
  *
- * **THE DEFAULT VIEW NOW DRAWS PAST THE GROUND PLATE, AND THAT IS THE ACCEPTED
- * HALF OF A DECISION WHOSE OTHER HALF STILL HOLDS.** `TERRAIN_EXTENT_M` is
- * 2400, so at 2x there is empty scene beyond the ground's edge. The owner
- * decision of 2026-08-21 says exactly that is acceptable and that INVENTED
- * terrain is not — widening the plate to match would extrude the edge profile
- * outward as fabricated relief (R2-9). So this constant may be raised; the
- * ground plate still must not follow it.
+ * **THE FAR GROUND COVERS THE DEFAULT VIEW:** it reaches 5568 m. Above 2.3x, or
+ * at a place where only the near heights (2400 m) could be had, there is empty
+ * scene past the ground's edge, which is accepted.
  *
  * **IT IS THE MARKUP'S VALUE TOO.** `index.html` carries it as the dial's
  * `value` and the boot path applies `renderDistanceFor` to whatever the input

@@ -166,7 +166,9 @@ None. Entry point only, loaded by `index.html`.
   centre must follow the user, which is the counterweight that stops "nothing
   moved" passing for "nothing is sampled where you are". `data-*` rather than a
   `window` global, matching `data-state` on the locate button and
-  `data-busy` on the bar's settings button.
+  `data-busy` on the bar's settings button. `data-ground-reach` is how far the
+  ground goes from that centre, metres: 5568 with the far ground, 2400 where it
+  could not be had.
   - **The e2e that reads these must not pin a map pixel** (J2, 2026-08-22).
     Both scene-frame tests walked the user by clicking `#map` at a hard-coded
     `(60, 60)`, which only works while that pixel is bare map. Leaflet holds the

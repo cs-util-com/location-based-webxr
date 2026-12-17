@@ -549,16 +549,16 @@ export async function stubNetwork(page, options = {}) {
     }),
   );
   // DEM tiles — BOTH hosts (Mapterhorn primary, AWS Terrarium fallback),
-  // through one handler. Served as a REAL 2x2 PNG rather than aborted, so the
+  // through one handler. Served as a REAL PNG rather than aborted, so the
   // decode + sample path runs for real: an aborted tile would exercise only the
   // "terrain unavailable" branch and the displaced-ground code would never be
-  // reached by any test. The four pixels encode distinct heights, so the
-  // resulting surface is measurably non-flat.
+  // reached by any test. Its heights differ, so the surface is
+  // measurably non-flat (`demTilePng`).
   //
   // Terrarium decodes as (r * 256 + g + b / 256) - 32768, so r = 128, g = 0
   // is exactly 0 m and larger g values step up one metre each.
   //
-  // MAPTERHORN GETS THE SAME 2x2 PNG, deliberately, not a 512-px WebP: the
+  // MAPTERHORN GETS THE SAME PNG, deliberately, not a 512-px WebP: the
   // provider's tile arithmetic is size-invariant (its own library tests pin
   // the 512-px rescale) and `createImageBitmap` sniffs bytes rather than
   // trusting the `.webp` URL, so the identical tile keeps the PRIMARY path —
@@ -590,7 +590,7 @@ export async function stubNetwork(page, options = {}) {
     await route.fulfill({
       status: 200,
       contentType: "image/png",
-      body: demTilePng(),
+      body: demTilePng(demZoomOf(new URL(route.request().url()))),
     });
   };
   await page.route(isMapterhorn, serveDemTile);
@@ -1110,8 +1110,36 @@ export async function expectCanvasFillsContainer(page) {
  * pre-fix relief assertion in this suite ran against a flat field and proved
  * nothing about displacement.
  */
-function demTilePng() {
-  return terrariumPng(2, 2, (col, row) => (col === 1 && row === 1 ? 40 : 0));
+/** @param {number} zoom */
+function demTilePng(zoom) {
+  if (zoom >= DEM_PATTERN_ZOOM) {
+    return terrariumPng(2, 2, (col, row) => (col === 1 && row === 1 ? 40 : 0));
+  }
+  // A COARSER TILE SHOWS THE SAME GROUND: one of zoom 11 holds the sixteen of
+  // zoom 13 under it, drawn as the provider samples them (it rises to the
+  // second pixel and stays there to the tile's edge). With the 2x2 pattern
+  // stretched over it, the near and the far heights would contradict each
+  // other and the app would rightly refuse the far ones.
+  const side = DEM_PATTERN_PX * 2 ** (DEM_PATTERN_ZOOM - zoom);
+  const rise = (/** @type {number} */ at) =>
+    Math.min(1, (2 * (at % DEM_PATTERN_PX)) / DEM_PATTERN_PX);
+  return terrariumPng(side, side, (col, row) =>
+    Math.round(40 * rise(col) * rise(row)),
+  );
+}
+
+/** The zoom whose tiles are the 2x2 pattern. */
+const DEM_PATTERN_ZOOM = 13;
+
+/** Pixels a coarser tile spends on one such tile, per axis. */
+const DEM_PATTERN_PX = 32;
+
+/**
+ * The zoom in a tile's path (`.../{z}/{x}/{y}.webp` or `.png`).
+ * @param {URL} url
+ */
+function demZoomOf(url) {
+  return Number(url.pathname.split("/").at(-3));
 }
 
 /**

@@ -1,7 +1,8 @@
 // @ts-check
 /**
- * The ground window during a DEM outage. The frame across a normal walk runs in
- * the layer test of `layers-and-ground.spec.js`, on its boot.
+ * How far the ground reaches, with heights and during a DEM outage. The frame
+ * across a normal walk runs in the layer test of `layers-and-ground.spec.js`,
+ * on its boot.
  *
  * Split out of the single 4 486-line `osm-demo.spec.js` so the suite's shape
  * and its growth are visible; `fixtures.js` carries the shared setup and the
@@ -18,6 +19,24 @@ import {
   REPAINT,
 } from "./fixtures.js";
 
+test.describe("the ground's reach", () => {
+  test("covers the whole neighbour ring when the heights arrive", async ({
+    page,
+  }) => {
+    // WHY THIS TEST MATTERS. The far ground comes from a request of its own
+    // that the worker may refuse, and a page that never sends it looks like
+    // one whose request was refused: the city's outer cells stand on nothing.
+    await stubNetwork(page);
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "data-ground-reach",
+      "5568",
+      REPAINT,
+    );
+  });
+});
+
 test.describe("the scene frame during a DEM outage", () => {
   test("keeps the ground under the user even when the terrain fails to load", async ({
     page,
@@ -29,7 +48,7 @@ test.describe("the scene frame during a DEM outage", () => {
     // reasoning that moving a flat plane is invisible.
     //
     // That reasoning covered the appearance and missed the COVERAGE. The plane
-    // is finite: it reaches TERRAIN_EXTENT_M from its centre and then stops. A
+    // is finite: without heights it reaches 2400 m from its centre and stops. A
     // user who walks past that during an outage ends up off the edge of it with
     // no ground beneath them at all — and because the re-anchor threshold is
     // 5 km, that is reachable well inside one anchor.
@@ -47,6 +66,7 @@ test.describe("the scene frame during a DEM outage", () => {
     await expect(page.locator("#status")).toContainText(/terrain unavailable/);
 
     await expect.poll(groundCentre, REPAINT).toBe("0,0");
+    await expect(scene).toHaveAttribute("data-ground-reach", "2400");
 
     await walkByMapClick(page);
     await waitForRefresh(page);

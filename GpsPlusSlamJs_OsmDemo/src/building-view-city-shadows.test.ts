@@ -212,4 +212,28 @@ describe("BuildingView.setTerrain and the city shadows", () => {
     expect(groundChanged).toHaveBeenLastCalledWith({ lowM: 0, highM: 0 }, 2400);
     expect(setGroundRim).toHaveBeenLastCalledWith({ x: 3, z: -4 }, 2400);
   });
+
+  // Why this test matters: a link may keep the haze at the near ground's end
+  // to compare the two pictures. Where the ground ends nearer than the link
+  // says, the haze has to hide that end, or the ground stops as a hard line.
+  it("keeps the haze where the link wants it, never beyond the ground", () => {
+    const setGroundRim = vi.fn();
+    const view = Object.assign(
+      Object.create(BuildingView.prototype) as object,
+      { ground: new THREE.Mesh(), atmosphere: { setGroundRim } },
+    );
+    const rimFor = (hazeRimM: number | undefined, reachM: number): unknown => {
+      Object.assign(view, { hazeRimM });
+      (
+        BuildingView.prototype as unknown as {
+          moveGroundTo(c: { x: number; y: number }, reachM: number): void;
+        }
+      ).moveGroundTo.call(view, { x: 0, y: 0 }, reachM);
+      return setGroundRim.mock.lastCall?.[1];
+    };
+    expect(rimFor(2400, 5568)).toBe(2400);
+    expect(rimFor(5568, 5568)).toBe(5568);
+    expect(rimFor(5568, 2400)).toBe(2400);
+    expect(rimFor(undefined, 5568)).toBe(5568);
+  });
 });

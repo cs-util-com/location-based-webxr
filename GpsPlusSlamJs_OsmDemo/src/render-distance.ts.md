@@ -28,9 +28,8 @@ arithmetic behind the r541 reporter's _"wie viel weiter man rendern könnte"_.
   stripes that read as relief and are fabricated. That is finding R2-9 in its
   real form, and `moveGroundTo` names it.
 
-Widening the plane honestly would mean widening the height field with it, which
-is a worker-protocol change nobody has scoped: `createTerrainCycle` destructures
-`extentM`/`spacingM` once at construction and closes over them. So
+The ground reaches as far as measured heights do: 5568 m with the far ground
+(`worker/outer-heights.ts`), 2400 m where that could not be had. So
 `BuildingView.setFarPlane` moves the camera and the fog, and nothing else.
 
 **Do not "finish the wiring" by moving the ground plane.** That is the failure
@@ -45,10 +44,9 @@ this section exists to prevent.
   - ⚠️ **DEC-Y24 ("an instrument, not a new default") IS SUPERSEDED by DEC-K2,
     2026-08-22.** The page boots at `DEFAULT_RENDER_MULTIPLIER = 2` — draw
     4800 m, haze 3168 m — because a field session tested that value on a phone
-    and asked for it. So the default view deliberately draws past the 2400 m
-    ground plate; the 2026-08-21 decision that empty scene there is acceptable
-    is what permits it, and the other half of that decision — that the plate
-    must NOT be widened to match — still holds.
+    and asked for it. The far ground (5568 m) covers it. Where only the near
+    heights (2400 m) could be had, the view draws past the ground's edge, and
+    the 2026-08-21 decision that empty scene there is acceptable permits it.
   - **Two constants were raised with it**, because they were derived from the
     1x baseline and would otherwise have capped the shipped app rather than a
     debug session: `MAX_CAMERA_DISTANCE_M` 1200 → 2400 (half the boot far
@@ -75,10 +73,9 @@ this section exists to prevent.
   change." That separate change is DEC-K2 (2026-08-22): the measurement was
   taken on a phone, the answer was 2x, and `DEFAULT_RENDER_MULTIPLIER` is it.
   The page boots there.
-  - ⚠️ **The known consequence:** at 2x the haze starts at 3168 m while the
-    ground plate ends at 2400 m, so the plate's edge is a hard line instead of
-    fading out as it did at 1x. Accepted by owner decision; pinned by
-    `far-field.test.ts` so it cannot change silently.
+  - Where the ground ends at 2400 m (no far ground at this place) its edge is
+    nearer than the distance haze, which starts at 3168 m at 2x. The haze over
+    the ground's rim hides it while a veil is on.
 - **It does not know about the fog**, deliberately. The fog moves with the far
   plane — it must, or the control is a no-op — but that coupling lives in
   `BuildingView.setFarPlane` as a single ratio, not as a second number here.
@@ -101,7 +98,5 @@ buildingView.setFarPlane(renderDistanceFor(4).farPlaneM);
   boots at 2x, and is still inert at 1x" — the wiring, asserted through a readout painted from the
   camera and the fog rather than from the slider. It cannot be a unit test:
   `BuildingView` constructs a `WebGLRenderer`.
-- `far-field.test.ts` — the 1x baseline against `TERRAIN_EXTENT_M`, and the
-  default view's overhang: that it is real, that it is bounded, and that its haze
-  deliberately starts beyond the ground plate. **Not "unchanged"** — this line
-  said so until DEC-K2 rewrote that file.
+- `far-field.test.ts`: the 1x baseline against `TERRAIN_EXTENT_M`, and that the
+  far ground reaches the far plane at the default distance.

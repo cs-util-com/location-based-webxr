@@ -45,6 +45,7 @@ import {
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
+  hazeRimAtBoot,
   ringAtBoot,
   staticTilesEnabled,
   sunPinnedHref,
@@ -652,6 +653,20 @@ describe("the neighbour ring key (read-only, ring=off)", () => {
         },
       ),
     );
+  });
+});
+
+// Why this test matters: two links must show the same place with the haze
+// beginning where the near ground ends and where the far one does. A value the
+// ground cannot have would put the haze somewhere no build does.
+describe("the haze rim key (read-only, hazerim=)", () => {
+  it("takes the near to the far ground's reach and ignores the rest", () => {
+    expect(hazeRimAtBoot("?hazerim=2400")).toBe(2400);
+    expect(hazeRimAtBoot("?lat=1&hazerim=5568")).toBe(5568);
+    for (const other of ["", "?hazerim=", "?hazerim=2399", "?hazerim=5569"]) {
+      expect(hazeRimAtBoot(other)).toBeUndefined();
+    }
+    expect(hazeRimAtBoot("?hazerim=far")).toBeUndefined();
   });
 });
 

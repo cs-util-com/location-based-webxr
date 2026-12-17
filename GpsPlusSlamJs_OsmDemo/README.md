@@ -164,13 +164,18 @@ Read-only link keys, read once at boot and never written back:
   With `ground=cpu-painted` it fires but switches nothing (the log's
   `ground.changes` stays empty), and a `groundswitch` at or past the
   `orbit` length never fires.
+- `hazerim=<metres>` (2400 to 5568) ends the land in haze at that distance
+  from the user; without it the haze follows the ground's end. The ground
+  has measured heights every 12 m to 2.4 km from the user and every 48 m from
+  there to 5.6 km, which covers the neighbour ring. The outer heights come
+  from Mapterhorn alone and are used whole or not at all: if one tile fails,
+  or they differ from the near ones by more than 30 m along the seam, the
+  ground ends at 2.4 km and the next load tries again.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
   Only the exact value `off` does; without the key, with `ring=1` and with
   any other value the page also draws the six cells around it (the
   neighbour ring), nearest first, one at a time after the centre has drawn:
-  buildings, roads, ground and paint and the forests over them, inside the
-  same 4.8 km ground square (the ring fills what the centre cell alone
-  leaves empty; it does not widen the ground or the far plane). The centre
+  buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.

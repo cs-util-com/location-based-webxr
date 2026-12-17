@@ -189,11 +189,10 @@ export { TERRAIN_SPACING_M };
  *   actually culls and distance costs what is VISIBLE rather than everything
  *   fetched. The trade the 1200 was priced against no longer exists.
  *
- * **IT IS EXACTLY `TERRAIN_EXTENT_M`, and that is the constraint rather than a
- * coincidence.** The ground plane reaches `TERRAIN_EXTENT_M` along each axis and
- * then stops; a far plane beyond it lets the default view see the edge of the
- * world, which is finding R2-9 (buildings standing on nothing) returning. The
- * three constants move together or not at all — `far-field.test.ts` asserts it.
+ * **IT IS EXACTLY `TERRAIN_EXTENT_M`,** the reach of the near heights, so the
+ * 1x view stays on them even where no far ground can be had. The page boots at
+ * twice this distance (`render-distance.ts`), which the far ground covers
+ * (`worker/outer-heights.ts`). `far-field.test.ts` asserts both.
  *
  * AR will still want its own number: `AR_CAMERA_FAR` is 200 in the framework,
  * nothing in this demo enters AR yet, and the draw-call readout is how that gets
@@ -345,6 +344,11 @@ export interface BuildingViewOptions {
   readonly forestCrowns?: ForestCrownSet;
   /** The detail set's close radius (`treedetail`); absent the default. */
   readonly forestDetailM?: number;
+  /**
+   * Where the haze over the ground's end is complete (`hazerim`), metres from
+   * the ground's centre; absent means where the ground ends.
+   */
+  readonly hazeRimM?: number | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -662,6 +666,7 @@ export class BuildingView {
   /** The forests, from `attachForests` on (they need the scene's frame). */
   private forests: ViewForests | undefined;
   /** The full forests' near ring and the density in force. */
+  private readonly hazeRimM: number | undefined;
   private readonly forestNearM: number;
   private readonly forestDensityPerHa: number;
   /** The crown set and its detail radius in force. */
@@ -697,6 +702,7 @@ export class BuildingView {
       options.perfReadout === true ? createPerfRecorder() : undefined;
     this.perfRecorder = recorder;
     this.woodsAuto = options.woodsAuto ?? false;
+    this.hazeRimM = options.hazeRimM;
     this.forestNearM = options.forestNearM ?? FOREST_NEAR_M;
     this.forestDensityPerHa =
       options.forestDensityPerHa ??
@@ -839,19 +845,10 @@ export class BuildingView {
     // A ground plane, so a building with no neighbours still reads as standing
     // on something rather than floating in the void.
     //
-    // SIZED BY `TERRAIN_EXTENT_M`, which is 2400 m — a 4.8 km plane (W5, N6).
-    // This comment used to argue for 600 m on the grounds that "the scoring
-    // working set reaches ~128 m from the user, so a 2 km plane is mostly ground
-    // no cell is ever scored on". **Every number in that argument had expired**:
-    // the plane has been `TERRAIN_EXTENT_M * 2` since round 3, the working set
-    // reaches ~326 m (`SCORE_DISK_MAX_RADIUS = 6`), and the decision it defended
-    // was reversed twice — first by DEC-R2-8, then by DEC-R5-3.
-    //
-    // The size is not a scoring question at all any more, and that is the useful
-    // correction: it is a RENDERING one. The plane has to reach at least as far
-    // as the camera can see, or the default view looks past the edge of the
-    // world. `heightfield.ts` owns the constant and `far-field.test.ts` pins the
-    // relationship.
+    // FLAT TO `TERRAIN_EXTENT_M` until the first heights arrive; from then on
+    // its mesh is the height grid's (`ground-geometry.ts`), which reaches
+    // 5568 m where the far ground could be had. How far it must reach is a
+    // question of what the camera sees: `far-field.test.ts` pins it.
     this.ground = new THREE.Mesh(
       groundGeometryFor(undefined),
       // REFLECTIVE, and flat-shaded, for the analysis modes: normal-based
@@ -1197,7 +1194,11 @@ export class BuildingView {
     if (centreEnu === undefined) return;
     const at = groundPositionFor(centreEnu);
     this.ground.position.set(at.x, at.y, at.z);
-    this.atmosphere.setGroundRim({ x: at.x, z: at.z }, reachM);
+    this.atmosphere.setGroundRim(
+      { x: at.x, z: at.z },
+      // Never beyond the ground: its end would then stand in clear air.
+      Math.min(this.hazeRimM ?? reachM, reachM),
+    );
   }
 
   /** How long the last `setTerrain` took, and whether the ground is drawn. */
