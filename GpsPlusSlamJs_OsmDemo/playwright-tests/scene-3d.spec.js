@@ -684,17 +684,15 @@ test.describe("the 3D view", () => {
   test("keeps buildings unpickable, grades the sky, and redraws on a camera move", async ({
     page,
   }) => {
-    // THREE BEHAVIOURS ON ONE BOOT, with the camera drag last: it is the only
-    // one of the three that leaves the view somewhere else.
+    // THREE BEHAVIOURS ON ONE BOOT. The building click comes first: it needs
+    // the boot camera, and the two steps after it move the camera.
     //
-    // AT THE GOLDEN HOUR THE SKY ASSERTION WAS CALIBRATED AT, pinned by
-    // `?time=` since the boot moved to the 20° afternoon. Measured there at the
-    // top-left sample: 63,57,50, a pale hazy sky with a spread of 13, the same
-    // with or without clouds; the golden hour's warm sky is what the
-    // "chromatic, not a grey wash" claim below was calibrated against, so it
-    // keeps its threshold there.
+    // AT THE GOLDEN HOUR, pinned by `?time=`: its warm sky is what the
+    // "chromatic, not a grey wash" claim below was calibrated against.
+    // `damping=off`: the camera stops where each drag ends, so the sky step
+    // reads the pose it turned to.
     await stubNetwork(page);
-    await page.goto(`${AT_FIXTURE}&time=17:36`);
+    await page.goto(`${AT_FIXTURE}&time=17:36&damping=off`);
     await waitForRefresh(page);
 
     await test.step("a building stays unpickable, which W12 must not have undone", async () => {
@@ -737,34 +735,25 @@ test.describe("the 3D view", () => {
     });
 
     await test.step("has a graded sky, so the ground reads against it", async () => {
-      // WHY THIS TEST MATTERS (DEC-R2-2). The background was 0x11131a and the ground
-      // 0x1d2230 — two near-blacks, which is the whole reported symptom.
+      // WHY THIS TEST MATTERS. The background was 0x11131a and the ground
+      // 0x1d2230, two near-blacks, which is the whole reported symptom.
       //
-      // WHAT IT ASSERTS, AND WHY THE THRESHOLD IS SMALL. The gradient's SHAPE is
-      // pinned by five unit tests in `sky-gradient.test.ts` (orientation,
-      // monotonicity, opacity, contrast against the ground). This test's job is only
-      // that it reached the canvas.
+      // WHAT IT ASSERTS. The gradient's SHAPE (orientation, monotonicity,
+      // opacity, contrast against the ground) is pinned by five unit tests in
+      // `sky-gradient.test.ts`. This step only establishes that the sky reached
+      // the canvas, so it does not assert a slope.
       //
-      // The threshold has to be small because only a sliver of sky is on screen: the
-      // ground plane is 2.8 km across, so at this camera it fills everything below
-      // ~7% of the frame height, and the gradient across that sliver is about 1 luma.
-      // An earlier version asserted +8 between 2% and 45% — which passed only because
-      // the ground plane was not being drawn at all (every MeshStandardMaterial had
-      // failed to compile), so it was measuring sky against sky. It started failing
-      // the moment that was fixed.
+      // THE CAMERA IS TURNED TO THE HORIZON FIRST. At the boot camera the
+      // ground, which reaches 5568 m, fills the frame to its top edge, and a
+      // sample there reads far ground and not sky.
+      await rotateUnder(page, -30);
+      const angles = await page
+        .locator("#scene")
+        .getAttribute("data-camera-angles");
+      const pitchDeg = Number(angles?.split(" ")[1]);
+      expect(pitchDeg).toBeGreaterThan(0);
+      expect(pitchDeg).toBeLessThan(18);
 
-      // WHAT THIS ASSERTS, AND WHAT IT DELIBERATELY DOES NOT. The gradient's SHAPE —
-      // orientation, monotonicity, opacity, contrast against the ground — is pinned by
-      // five unit tests in `sky-gradient.test.ts`, where it can be checked exactly.
-      // This test only establishes that the gradient reached the canvas.
-      //
-      // The slope is NOT asserted here, and that is a measurement rather than a
-      // preference: the ground plane is 2.8 km across, so only a thin band of sky is
-      // on screen at this camera, and the luma change across that band is about 1 —
-      // below the dithering noise, and a threshold on it would be flaky by
-      // construction. An earlier version asserted +8 luma and passed only because
-      // every MeshStandardMaterial had failed to compile, so the ground plane was not
-      // drawn and it was comparing sky against sky.
       const sky = await page.evaluate(() => {
         const el = document.querySelector("#scene canvas");
         if (!(el instanceof HTMLCanvasElement)) return null;
@@ -774,7 +763,7 @@ test.describe("the 3D view", () => {
         const ctx = probe.getContext("2d");
         if (ctx === null) return null;
         ctx.drawImage(el, 0, 0);
-        // Top-left: above the horizon at any framing this scene uses.
+        // Top-left: well above the horizon at this pitch.
         const [r, g, b] = ctx.getImageData(2, 2, 1, 1).data;
         return {
           r: r ?? 0,
