@@ -1079,65 +1079,50 @@ export async function expectCanvasFillsContainer(page) {
 }
 
 /**
- * A 2x2 Terrarium DEM tile: a low plateau with one 40 m corner.
+ * A Terrarium DEM tile: from its north-west corner the ground rises to 40 m
+ * at the middle of the tile and stays there to the far edges.
  *
  * DECLARED HERE as heights rather than checked in as a binary, because the
  * interesting part is the ENCODING and a base64 blob hides it; the bytes come
  * from the workspace's one Terrarium encoder (`scripts/e2e/terrarium-png.mjs`).
- * Terrarium stores height as
- * `(r * 256 + g + b / 256) - 32768`, so `r = 128, g = 0` is exactly 0 m and each
- * step of `g` is one metre.
  *
- * WHY THREE ZEROS AND ONE 40, not four distinct heights. The provider samples a
- * tile at its DECODED size (the library's tile-size fix), so a 2x2 tile is one
- * smooth bilinear surface per z13 tile (~3 km at the fixture's latitude) —
- * `h = 40·x·y` with this layout. The previous four-value tile put the low
- * ground mid-distance from `AT_FIXTURE`, where scene fog washes the ramp's
- * saturated floor colour out and the ramp test's "cool end on screen" count
- * read zero. With the single high corner the user stands ON the low plateau:
- * the ramp floor is close and saturated, the 40 m corner keeps the surface
- * measurably non-flat (~±7 m within the near field, ±40 m in view), and the
- * ground is still drawn over real slopes.
+ * WHY THIS GROUND. `AT_FIXTURE` stands on the low ground: the ramp floor is
+ * close and saturated (further off, scene fog washes it out and the ramp
+ * test's "cool end on screen" count reads zero), and the high part keeps the
+ * surface measurably non-flat (~±7 m within the near field, ±40 m in view).
+ * The approved brightness floors were set on it, so a change of the ground
+ * changes what they measure.
+ *
+ * WHY 32 PIXELS A SIDE AND NOT TWO. A pixel's height stands at the pixel's
+ * centre. In a tile of two pixels half a pixel is 750 m, so the ground would
+ * depend on how the provider places its samples; here it is 50 m.
  *
  * Written as a real PNG rather than a stub so the whole path runs for real:
  * fetch, decode, sample, displace. An aborted tile would exercise only the
  * "terrain unavailable" branch, and the displaced-ground code would never be
  * reached by any test in the suite.
- *
- * HISTORY WORTH KEEPING: before the library's tile-size fix, the provider
- * sampled this 2x2 tile at 256-px offsets, so clamping pinned every read to
- * one pixel and the whole tile decoded to a constant 10 m — meaning every
- * pre-fix relief assertion in this suite ran against a flat field and proved
- * nothing about displacement.
  * @param {number} zoom
  */
 function demTilePng(zoom) {
-  if (zoom >= DEM_PATTERN_ZOOM) {
-    return terrariumPng(2, 2, (col, row) => (col === 1 && row === 1 ? 40 : 0));
-  }
   // Only the globe asks for these, from far off; the pattern over them would
   // be an image of up to 262144 pixels a side.
   if (zoom < DEM_FLAT_BELOW_ZOOM) return terrariumPng(2, 2, () => 0);
   // A COARSER TILE SHOWS THE SAME GROUND: one of zoom 11 holds the sixteen of
-  // zoom 13 under it, drawn as the provider samples them (it rises to the
-  // second pixel and stays there to the tile's edge). With the 2x2 pattern
-  // stretched over it, the near and the far heights would contradict each
-  // other and the app would rightly refuse the far ones.
-  const side = DEM_PATTERN_PX * 2 ** (DEM_PATTERN_ZOOM - zoom);
+  // zoom 13 under it. If the near and the far heights contradicted each
+  // other, the app would rightly refuse the far ones.
+  const side = DEM_PATTERN_PX * 2 ** Math.max(0, DEM_PATTERN_ZOOM - zoom);
   const rise = (/** @type {number} */ at) =>
-    Math.min(1, (2 * (at % DEM_PATTERN_PX)) / DEM_PATTERN_PX);
-  return terrariumPng(side, side, (col, row) =>
-    Math.round(40 * rise(col) * rise(row)),
-  );
+    Math.min(1, (2 * ((at % DEM_PATTERN_PX) + 0.5)) / DEM_PATTERN_PX);
+  return terrariumPng(side, side, (col, row) => 40 * rise(col) * rise(row));
 }
 
-/** The zoom whose tiles are the 2x2 pattern. */
+/** The zoom whose tiles hold the pattern once. */
 const DEM_PATTERN_ZOOM = 13;
 
 /** Under this zoom a tile is flat: the city's own heights come from 11 up. */
 const DEM_FLAT_BELOW_ZOOM = 10;
 
-/** Pixels a coarser tile spends on one such tile, per axis. */
+/** Pixels the pattern has, per axis. */
 const DEM_PATTERN_PX = 32;
 
 /**
