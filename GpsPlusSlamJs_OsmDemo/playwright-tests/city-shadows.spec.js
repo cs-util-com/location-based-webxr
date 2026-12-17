@@ -266,6 +266,10 @@ test.describe("the building shadows", () => {
   // orbit before it: three local runs without one held exactly two maps a
   // step.
   //
+  // THE NEIGHBOUR CELLS ARE IN THE CITY BEFORE THE WINDOW OPENS. When the last
+  // of them joins, the casters change and both maps render without a sun step,
+  // rightly, which put one pair too many in the window.
+  //
   // RECORDED MUTATION (run once, in CI, 2026-11-29): maps forced to render
   // every frame (a random part appended to the caster generation in
   // `city-shadows.ts`) fails the bound, with the frames precondition held:
@@ -281,6 +285,7 @@ test.describe("the building shadows", () => {
     await waitForRefresh(page);
     const view = page.locator("#scene");
     await expect(view).toHaveAttribute("data-city-shadows", "high");
+    await expect(view).toHaveAttribute("data-ring", "ready", REPAINT);
     const counts = () =>
       page.evaluate(() => {
         const d = document.getElementById("scene")?.dataset ?? {};
