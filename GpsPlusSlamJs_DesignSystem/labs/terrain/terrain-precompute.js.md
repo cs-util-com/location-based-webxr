@@ -25,7 +25,7 @@
 - Invariants & assumptions:
   - Grids are row-major, `side * side`, row 0 at the SOUTH edge (the order
     OsmDemo's `buildHeightfieldData` samples in).
-  - Heights are datum-relative (OsmDemo's `terrainTextureFrom`), so half
+  - Heights are datum-relative (`terrain-pipeline.js`), so half
     floats step 1 m up to 2 km of relief; slopes are never re-derived from
     them.
   - The padding ring (`terrain-params.js`, `FIELD.padM`) is at least the
