@@ -1109,8 +1109,8 @@ export async function expectCanvasFillsContainer(page) {
  * one pixel and the whole tile decoded to a constant 10 m — meaning every
  * pre-fix relief assertion in this suite ran against a flat field and proved
  * nothing about displacement.
+ * @param {number} zoom
  */
-/** @param {number} zoom */
 function demTilePng(zoom) {
   if (zoom >= DEM_PATTERN_ZOOM) {
     return terrariumPng(2, 2, (col, row) => (col === 1 && row === 1 ? 40 : 0));
