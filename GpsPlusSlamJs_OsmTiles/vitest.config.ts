@@ -18,7 +18,7 @@ export default defineConfig({
         ),
       ),
     ],
-    include: ["src/**/*.test.ts"],
+    include: ["{src,scripts}/**/*.test.ts"],
     environment: "node",
   },
 });
