@@ -537,7 +537,7 @@ function surfaceSampler({
     const h00 = at(x0, y0);
     const h11 = at(x1, y1);
 
-    // BARYCENTRIC ON THE PLANE'S OWN TRIANGLES, NOT BILINEAR (W10, finding R3-6).
+    // BARYCENTRIC ON THE MESH'S OWN TRIANGLES, NOT BILINEAR.
     //
     // The two are different surfaces, and the difference is exactly the reported
     // bug. The ground plane carries heights only at these posts and the GPU

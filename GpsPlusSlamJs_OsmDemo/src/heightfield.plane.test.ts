@@ -1,5 +1,5 @@
 /**
- * The sampled surface IS the drawn surface (W10, finding R3-6).
+ * The sampled surface IS the drawn surface.
  *
  * Why these tests matter:
  * The reported bug was that ground plates are "usually invisible, sitting under

@@ -30,7 +30,7 @@
 
 ## Invariants & assumptions
 
-- **The sampled surface IS the drawn surface (W10, finding R3-6).** `heightAt`
+- **The sampled surface IS the drawn surface.** `heightAt`
   interpolates over the SAME triangles the ground mesh draws (barycentric, on
   its lattice and diagonal), not bilinearly over the posts.
   - **Why it had to change:** the two are different surfaces. The plane carries
