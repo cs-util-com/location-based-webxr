@@ -1,0 +1,21 @@
+# theater-check.ts
+
+## Purpose
+
+Wires `theater-check.html`: one step on screen at a time, its result in plain words, and at the end one file with all numbers.
+
+## Public API
+
+- `startTheaterCheck(doc, deps?)` - `deps` replaces the hardware, the storage, the file hand-off and the clock. Throws when the page lacks one of its elements.
+
+## Invariants & assumptions
+
+- State is `#status[data-state]`: `idle`, `busy`, `done` or `error` (then `role="alert"`).
+- While a step runs every button is disabled, except Stop in AR; every outcome enables them again.
+- A step that failed adds no result. One that ended early is kept and listed as one to repeat.
+- After a reload the page goes on at the first step without a result.
+- The file is shared where the phone can share it, else saved, with the framework's `shareOrDownloadBlob`.
+
+## Tests
+
+- `theater-check.test.ts` (jsdom, the page's own markup) - all steps to the file, an answer in the file, failures, a phone without AR, Stop, a reload, a blocked storage, an early end, a file that was not handed over.

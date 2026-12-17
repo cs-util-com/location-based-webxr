@@ -1,0 +1,25 @@
+# ar-session.ts
+
+## Purpose
+
+One AR session that walks a person through a script and keeps every frame's head pose.
+
+## Public API
+
+- `runArScript(deps) -> Promise<ArRun>` - samples, the times of the segments, whether the script ran to its end, supported frame rates, errors in frames. Rejects when AR cannot start.
+- `ArRunDeps` - the XR system, overlay, `ArScene`, script, abort signal, `onSegment`, `onTick`.
+- `ArScene` - the rendering side. `XrSystemLike`, `XrFrameLike` - the few parts of WebXR used.
+- `SegmentTime { segment, fromMs, toMs }`.
+
+## Invariants & assumptions
+
+- Call it from a click: the session request is the first thing awaited.
+- The DOM overlay is a required feature: without it nobody could read what to do.
+- The script starts at the first tracked pose. A guessed position (`emulatedPosition`) counts as lost.
+- Stop and the phone's back gesture end the run; what was measured until then is returned with `complete: false`.
+- An error in a frame is counted and the run goes on.
+- `onSegment(null)` and `scene.stop()` run on every way out.
+
+## Tests
+
+- `ar-session.test.ts` - a whole run, guessed poses, both early ends, an error in a frame, an `end()` that fails, a scene that cannot start.

@@ -1,0 +1,344 @@
+/**
+ * Turns what one step recorded into the numbers the results file holds. All
+ * of it is arithmetic on poses, times and decoded sound; nothing here
+ * touches the browser.
+ *
+ * Sidecar: `run-analysis.ts.md`.
+ */
+
+import { createFrameHistogram } from "gps-plus-slam-app-framework/utils/frame-histogram";
+import { LEAD_MS, type SegmentKind } from "./ar-script";
+import type { ArRun, SegmentTime } from "./ar-session";
+import {
+  cut,
+  findKnock,
+  findSilentRuns,
+  levelDb,
+  measureDeficit,
+  measureLeak,
+  type DurationDeficit,
+  type DurationMark,
+  type SilentRuns,
+  type Sound,
+  type ToneLeak,
+} from "./audio-measures";
+import {
+  findAccelerationHit,
+  findSwingStop,
+  judgePoseRate,
+  measurePoseRate,
+  type AccelerationSample,
+  type IntervalStats,
+  type PoseRate,
+  type PoseRateOutcome,
+} from "./pose-measures";
+import type { PoseBound } from "./pose-rate-sweep";
+import {
+  judgeLatency,
+  summarizeShifts,
+  type LatencyResult,
+  type ShiftSummary,
+} from "./timing-measures";
+
+/** The poses a second each accuracy needs; the middle one decides. */
+export interface NeededRate {
+  readonly bound: PoseBound;
+  readonly hz: number | null;
+}
+
+interface SegmentRate {
+  readonly id: string;
+  readonly kind: SegmentKind;
+  readonly characters: number;
+  readonly rate: PoseRate;
+  readonly outcomes: readonly {
+    readonly neededHz: number | null;
+    readonly outcome: PoseRateOutcome;
+  }[];
+}
+
+export interface MotionResult {
+  readonly needed: readonly NeededRate[];
+  readonly segments: readonly SegmentRate[];
+  /** The largest cast whose fast segment passes at the deciding bound. */
+  readonly mostCharacters: number | null;
+  /** The fast segment without characters, at the deciding bound. */
+  readonly outcome: PoseRateOutcome;
+}
+
+/** The middle bound decides; the outer ones show how the answer moves. */
+const DECIDING = 1;
+
+function measuredPart({ fromMs, toMs }: SegmentTime): [number, number] {
+  return [fromMs + LEAD_MS, toMs];
+}
+
+export function analyseMotion(
+  run: Pick<ArRun, "samples" | "segments">,
+  needed: readonly NeededRate[],
+): MotionResult {
+  const segments = run.segments.map((time): SegmentRate => {
+    const [from, to] = measuredPart(time);
+    const rate = measurePoseRate(
+      run.samples.filter((s) => s.t >= from && s.t <= to),
+    );
+    return {
+      id: time.segment.id,
+      kind: time.segment.kind,
+      characters: time.segment.characters,
+      rate,
+      outcomes: needed.map(({ hz }) => ({
+        neededHz: hz,
+        outcome: hz === null ? "fail" : judgePoseRate(rate.poseIntervals, hz),
+      })),
+    };
+  });
+  const decided = (s: SegmentRate): PoseRateOutcome =>
+    s.outcomes[DECIDING]?.outcome ?? "no-data";
+  const fast = segments.filter((s) => s.kind === "fast");
+  const passing = fast.filter((s) => decided(s) === "pass");
+  const alone = fast.find((s) => s.characters === 0);
+  return {
+    needed,
+    segments,
+    mostCharacters:
+      passing.length === 0
+        ? null
+        : Math.max(...passing.map((s) => s.characters)),
+    outcome: alone === undefined ? "no-data" : decided(alone),
+  };
+}
+
+/** A verdict given at several limits, so a reader sees where it turns. */
+interface AtLimit {
+  readonly limit: number;
+  readonly holds: boolean;
+}
+
+const SPEECH_LIMITS_DB = [3, 6, 10] as const;
+const GROWTH_LIMITS_MS = [20, 60, 120] as const;
+const SILENCE_LIMITS = [0, 1e-5, 1e-4] as const;
+/** One frame of the sound codec. */
+const DROPOUT_MS = 20;
+/** The end of a segment is not used: the file lags the motion a little. */
+const TAIL_MS = 500;
+
+export interface RecordingInput {
+  readonly timesliceMs: number;
+  readonly format: string;
+  readonly startedMs: number;
+  readonly error: string | null;
+  readonly chunkTimes: readonly number[];
+  readonly marks: readonly DurationMark[];
+  readonly sound: Sound | null;
+}
+
+export interface RecordingResult {
+  readonly timesliceMs: number;
+  readonly format: string;
+  readonly error: string | null;
+  readonly chunks: number;
+  readonly chunkGaps: IntervalStats;
+  /**
+   * Silences longer than 20 ms, counted at three limits of "silent"; `null`
+   * when the recording could not be decoded.
+   */
+  readonly silences:
+    readonly (SilentRuns & { readonly limit: number })[] | null;
+  readonly deficit: DurationDeficit;
+  readonly steady: readonly AtLimit[];
+}
+
+export function analyseRecording(input: RecordingInput): RecordingResult {
+  const { sound, chunkTimes } = input;
+  const gaps = createFrameHistogram();
+  chunkTimes.forEach((t, i) => {
+    if (i > 0) gaps.push(t - chunkTimes[i - 1]!);
+  });
+  const { count, p50Ms, p95Ms, maxMs } = gaps.snapshot();
+  const deficit = measureDeficit(input.marks);
+  return {
+    timesliceMs: input.timesliceMs,
+    format: input.format,
+    error: input.error,
+    chunks: chunkTimes.length,
+    chunkGaps: { count, p50Ms, p95Ms, maxMs },
+    silences:
+      sound === null
+        ? null
+        : SILENCE_LIMITS.map((limit) => ({
+            limit,
+            ...findSilentRuns(sound, limit, DROPOUT_MS),
+          })),
+    deficit,
+    steady: GROWTH_LIMITS_MS.map((limit) => ({
+      limit,
+      holds: deficit.growthMs !== null && Math.abs(deficit.growthMs) <= limit,
+    })),
+  };
+}
+
+export interface VoiceResult {
+  readonly roomDb: number | null;
+  readonly speechDb: number | null;
+  readonly marginDb: number | null;
+  readonly live: readonly AtLimit[];
+  readonly leak: ToneLeak | null;
+  /** The speaker may play: its tones stay under the room's own noise. */
+  readonly speakerCovered: boolean | null;
+}
+
+export function analyseVoice(
+  input: Pick<RecordingInput, "sound" | "startedMs">,
+  segments: readonly SegmentTime[],
+  tonesHz: readonly number[],
+): VoiceResult {
+  const part = (kind: SegmentKind): Sound => {
+    const time = segments.find((s) => s.segment.kind === kind);
+    if (input.sound === null || time === undefined) {
+      return { samples: new Float32Array(0), rate: 1 };
+    }
+    const [from, to] = measuredPart(time);
+    return cut(
+      input.sound,
+      (from - input.startedMs) / 1000,
+      (to - TAIL_MS - input.startedMs) / 1000,
+    );
+  };
+  const room = part("room");
+  const roomDb = levelDb(room);
+  const speechDb = levelDb(part("speak"));
+  const marginDb =
+    roomDb === null || speechDb === null ? null : speechDb - roomDb;
+  const leak = measureLeak(room, part("listen"), tonesHz);
+  return {
+    roomDb,
+    speechDb,
+    marginDb,
+    live: SPEECH_LIMITS_DB.map((limit) => ({
+      limit,
+      holds: marginDb !== null && marginDb >= limit,
+    })),
+    leak,
+    speakerCovered: leak === null ? null : leak.overRoomDb < 0,
+  };
+}
+
+export interface TakeInput {
+  readonly time: SegmentTime;
+  readonly startedMs: number;
+  readonly sound: Sound | null;
+}
+
+interface TakeResult {
+  /** Add this to a time in the file to get the time of the motion. */
+  readonly byPoseMs: number | null;
+  readonly byAccelerationMs: number | null;
+  /** How exact the stop is known from the poses: one interval. */
+  readonly poseResolutionMs: number | null;
+  readonly accelerationResolutionMs: number | null;
+}
+
+export interface TakesResult {
+  readonly takes: readonly TakeResult[];
+  readonly byPose: ShiftSummary | null;
+  readonly byAcceleration: ShiftSummary | null;
+}
+
+/** Further apart, the knock and the stop are not the same event. */
+const MAX_SHIFT_MS = 1000;
+
+const isNumber = (v: number | null): v is number => v !== null;
+
+export function analyseTakes(
+  run: Pick<ArRun, "samples">,
+  acceleration: readonly AccelerationSample[],
+  inputs: readonly TakeInput[],
+): TakesResult {
+  const takes = inputs.map(({ time, startedMs, sound }): TakeResult => {
+    const during = (s: { t: number }): boolean =>
+      s.t >= time.fromMs && s.t <= time.toMs;
+    const knock = sound === null ? null : findKnock(sound);
+    const stop = findSwingStop(run.samples.filter(during));
+    const hit = findAccelerationHit(acceleration.filter(during));
+    const shift = (at: { t: number } | null): number | null => {
+      if (knock === null || at === null) return null;
+      const ms = at.t - (startedMs + knock.atS * 1000);
+      return Math.abs(ms) <= MAX_SHIFT_MS ? ms : null;
+    };
+    return {
+      byPoseMs: shift(stop),
+      byAccelerationMs: shift(hit),
+      poseResolutionMs: stop?.resolutionMs ?? null,
+      accelerationResolutionMs: hit?.resolutionMs ?? null,
+    };
+  });
+  return {
+    takes,
+    byPose: summarizeShifts(takes.map((t) => t.byPoseMs).filter(isNumber)),
+    byAcceleration: summarizeShifts(
+      takes.map((t) => t.byAccelerationMs).filter(isNumber),
+    ),
+  };
+}
+
+/**
+ * The one shift to apply: from the acceleration where every take it needs
+ * has one (the finer clock), else from the poses.
+ */
+export function bestShift({
+  byPose,
+  byAcceleration,
+}: TakesResult): ShiftSummary | null {
+  if (byAcceleration?.enoughTakes === true || byPose === null) {
+    return byAcceleration;
+  }
+  return byPose;
+}
+
+export interface LatencyInput {
+  readonly sound: Sound | null;
+  readonly startedMs: number;
+  /** When each click was handed to the sound output, page clock, ms. */
+  readonly playedMs: readonly number[];
+  readonly baseMs: number;
+  readonly outputMs: number | null;
+  /** From the swings: file time to real time. `null`: not measured. */
+  readonly inputShiftMs: number | null;
+}
+
+export interface LatencyStepResult extends LatencyResult {
+  readonly baseMs: number;
+  readonly outputMs: number | null;
+  readonly heardMs: readonly number[];
+  readonly clicksPlayed: number;
+  readonly inputShiftMs: number | null;
+}
+
+/** A click is looked for this long: before the next one is played. */
+const CLICK_WINDOW_MS = 900;
+/** The room just before the click, which it must stand out from. */
+const BEFORE_CLICK_MS = 60;
+
+export function analyseLatency(input: LatencyInput): LatencyStepResult {
+  const { sound, baseMs, outputMs, inputShiftMs } = input;
+  const fileStartMs = input.startedMs + (inputShiftMs ?? 0);
+  const heardMs =
+    sound === null
+      ? []
+      : input.playedMs.flatMap((played) => {
+          const from = Math.max(0, played - BEFORE_CLICK_MS - fileStartMs);
+          const until = played + CLICK_WINDOW_MS - fileStartMs;
+          const knock = findKnock(cut(sound, from / 1000, until / 1000));
+          if (knock === null) return [];
+          return [fileStartMs + from + knock.atS * 1000 - played];
+        });
+  return {
+    ...judgeLatency({ baseMs, outputMs, heardMs }),
+    baseMs,
+    outputMs,
+    heardMs,
+    clicksPlayed: input.playedMs.length,
+    inputShiftMs,
+  };
+}
