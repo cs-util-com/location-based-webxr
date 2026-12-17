@@ -19,9 +19,9 @@
  * WHY THE LATTICE IS WEB MERCATOR PIXELS AT THE TERRARIUM ZOOM. Two reasons, and
  * both matter:
  *
- *  - **It is the DEM's own sampling grid.** Every post lands on a source pixel
- *    centre, so nothing is resampled and no detail is invented. Sampling finer
- *    than the source buys interpolated pixels and nothing else.
+ *  - **It has the DEM's own spacing.** Sampling finer than the source buys
+ *    interpolated pixels and nothing else. A post lies on a pixel's corner, so
+ *    its height is the mean of the four pixels around it.
  *  - **It is global and does not move.** An ENU grid is anchored at the user, so
  *    it shifts with every step and no post is ever reusable — which is precisely
  *    the flaw being fixed. Pixel indices are absolute.

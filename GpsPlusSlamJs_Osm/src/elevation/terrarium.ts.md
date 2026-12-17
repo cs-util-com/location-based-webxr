@@ -10,7 +10,9 @@ sampling, and the provider that ties them together.
 - `decodeTerrarium(r, g, b): number`
 - `toTilePixel(position, zoom, tileSize?): TilePixel`
 - `toElevationTile(image, z, x, y): ElevationTile`
-- `sampleTile(tile, px, py): number`
+- `sampleTile(tile, px, py, neighbour?): number` - bilinear; sample i stands at
+  `i + 0.5`. `neighbour(dx, dy)` may hand over the next tile for the half pixel
+  along a border.
 - `class TerrariumProvider` (+ `stats`: `fetches`, `cacheHits`, `decodeFailures`)
   - `TerrariumProviderOptions.requestTimeoutMs?` — how long one tile request may
     take before it degrades to "no data". **Unset by default**, and the absence
@@ -68,9 +70,18 @@ sampling, and the provider that ties them together.
   posting: sampling finer than the source buys interpolated pixels only.
 - **Samples are `Float32Array`**, so a decoded tile transfers rather than copies
   across a worker boundary.
-- **Bilinear sampling, clamping at tile edges.** Nearest-neighbour is a visible
-  staircase at ~12 m/pixel; wrapping at the edge would be wrong by half the
-  planet where clamping is wrong by half a pixel.
+- **A pixel's height stands for the pixel's centre** (`i + 0.5`), the rule of
+  the globe's terrain tiles. The half pixel is taken off after the rescale to
+  the tile's real size, because half a pixel is 6.5 m of ground on a 256-px
+  tile and 3.3 m on a 512-px one (z13, 47 degrees north).
+- **Bilinear sampling, across tile borders where the neighbour is loaded.**
+  Nearest-neighbour is a visible staircase at ~12 m/pixel. Where the next tile
+  is neither in the batch nor in the cache the edge pixel is held, and no
+  request is made for it. Measured on real tiles along one border each (z13,
+  median / 95th percentile / largest error of the held edge): 0.75 / 2.4 / 3.8 m
+  in a hilly valley, 0.5 / 1.1 / 1.6 m in Heidelberg, 0 / 0.5 / 1.6 m in
+  Cologne. Extrapolating from inside the tile was closer on slopes but made a
+  step of hundreds of metres from one faulty pixel, so it is not used.
 - **Tile-index maths is independent of tile size; within-tile offsets are
   not.** `toWorldPixel` scales with 2^z · tileSize, so `worldX / tileSize`
   names the same tile whatever the size — which is why the provider can group
@@ -115,7 +126,8 @@ const provider = new TerrariumProvider({
 
 `terrarium.test.ts` — the encoding against the published formula including
 negative ground and both extremes, tile arithmetic direction/clamping/wrapping,
-exact and interpolated sampling, edge clamping, non-square rejection, the
+exact and interpolated sampling, the held edge, evenly rising ground read back
+exactly in and across 256- and 512-px tiles, non-square rejection, the
 provider's one-fetch-per-tile, caching, `undefined`-not-zero and abort
 behaviour, and 512-px tiles (quadrant-distinct synthetic tiles pin that the
 within-tile offset is rescaled to the decoded size, including end-to-end with

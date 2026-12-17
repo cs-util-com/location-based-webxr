@@ -32,6 +32,10 @@ const ORIGIN = fromWorldPixel(
 );
 const FRAME = enuFrameAt(ORIGIN);
 
+const TILE_PX = 256;
+/** Metres a pixel covers at the outer zoom here, rounded up. */
+const PIXEL_M = 52;
+
 /** One height per tile, so a point's height names the tile it was read from. */
 const tileHeight = (x: number, y: number): number =>
   100 + (x - CORNER.x) * 8 + (y - CORNER.y) * 16;
@@ -52,17 +56,17 @@ function outerProvider(failing?: string) {
           : new Response(new Uint8Array([tileHeight(x, y)])),
       );
     }) as unknown as typeof fetch,
-    decodePng: (bytes): Promise<DecodedImage> =>
-      Promise.resolve({
-        width: 1,
-        height: 1,
-        data: new Uint8ClampedArray([
-          128,
-          new Uint8Array(bytes)[0] ?? 0,
-          0,
-          255,
-        ]),
-      }),
+    decodePng: (bytes): Promise<DecodedImage> => {
+      // As many pixels as a real tile: a reader blends two tiles only within
+      // half a pixel of their border.
+      const data = new Uint8ClampedArray(TILE_PX * TILE_PX * 4);
+      const height = new Uint8Array(bytes)[0] ?? 0;
+      for (let o = 0; o < data.length; o += 4) {
+        data[o] = 128;
+        data[o + 1] = height;
+      }
+      return Promise.resolve({ width: TILE_PX, height: TILE_PX, data });
+    },
   });
   return { provider, asked };
 }
@@ -96,8 +100,8 @@ describe("readOuterHeights", () => {
     expect(asked).toHaveLength(4);
     expect(asked.every((url) => url.includes("mapterhorn.com/11/"))).toBe(true);
     const wrong = (outer ?? []).filter(({ x, y, height }) => {
-      // On the line between two tiles either one is right.
-      if (Math.abs(x) < 1 || Math.abs(y) < 1) return false;
+      // Within half a pixel of the border the two tiles are blended.
+      if (Math.min(Math.abs(x), Math.abs(y)) < PIXEL_M / 2) return false;
       return (
         height !==
         tileHeight(CORNER.x - (x < 0 ? 1 : 0), CORNER.y - (y > 0 ? 1 : 0))

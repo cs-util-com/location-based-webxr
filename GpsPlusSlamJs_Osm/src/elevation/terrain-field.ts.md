@@ -65,8 +65,8 @@ pixel grid, fetched once each and reused as the user moves.
   two grids for a discontinuity to live on. That is why there is no seam test — the
   condition cannot occur.
 - **The lattice is Web Mercator pixels at the Terrarium zoom.** Two independent
-  reasons: it is the DEM's own sampling grid, so every post is a source pixel centre
-  and nothing is resampled; and it is absolute, unlike an ENU grid, which shifts
+  reasons: it has the DEM's own spacing (a post lies on a pixel's corner and is the
+  mean of the four pixels around it); and it is absolute, unlike an ENU grid, which shifts
   with the user so no post would ever be reusable.
 - **Gaps are filled with the mean of what arrived, never zero.** Zero is sea level,
   and a sea-level hole is shaped exactly like the outage that caused it — it reads

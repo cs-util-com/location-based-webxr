@@ -1,5 +1,5 @@
 /**
- * The terrain cache: one growing lattice, sampled at the DEM's own pixel centres.
+ * The terrain cache: one growing lattice on the DEM's own pixel grid.
  *
  * WHY THIS REPLACED A FIXED SQUARE (DEC-R2-21). The previous design sampled a
  * square centred on the user and re-sampled ALL of it whenever the user moved —
@@ -15,8 +15,8 @@
  * condition it would check cannot occur.
  *
  * WHY THE LATTICE IS THE DEM'S PIXEL GRID. Indexing on Web Mercator pixels at the
- * Terrarium zoom means every post lands on a source pixel centre, so nothing is
- * resampled and no detail is invented. It is also globally consistent, unlike an
+ * Terrarium zoom gives the posts the source's own spacing, so no detail is
+ * invented. It is also globally consistent, unlike an
  * ENU grid, which would shift with the user and reintroduce the re-sampling this
  * exists to remove.
  */
@@ -96,9 +96,9 @@ describe("createTerrainField", () => {
     expect(asked[0]?.length ?? 0).toBeGreaterThan(10);
   });
 
-  it("snaps its posts to the DEM's own pixel centres", async () => {
-    // The whole reason for indexing in pixel space. A post off a pixel centre is
-    // an interpolated value dressed up as a measurement.
+  it("snaps its posts to the DEM's own pixel grid", async () => {
+    // The whole reason for indexing in pixel space: the same posts for every
+    // position of the user, so that each is asked for once.
     const { provider, asked } = rampProvider();
     const field = createTerrainField({ provider });
 
