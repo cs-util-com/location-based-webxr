@@ -88,16 +88,22 @@ function viewerPose(frame: XrFrameLike, space: unknown): Pose | null {
 }
 
 /**
- * Runs the script from the first tracked pose on. Call it from a click: the
- * session request is the first thing awaited. Rejects when AR cannot start.
+ * Runs the script from the first tracked pose on. Call it within a few
+ * seconds of a click: the browser starts AR only then. Rejects when AR cannot
+ * start.
  */
 export async function runArScript(deps: ArRunDeps): Promise<ArRun> {
   const { scene, script } = deps;
-  const session = await deps.xr.requestSession("immersive-ar", {
-    // Without the overlay nobody could read what to do.
-    requiredFeatures: ["dom-overlay"],
-    domOverlay: { root: deps.overlayRoot },
-  });
+  const session = await deps.xr
+    .requestSession("immersive-ar", {
+      // Without the overlay nobody could read what to do.
+      requiredFeatures: ["dom-overlay"],
+      domOverlay: { root: deps.overlayRoot },
+    })
+    .catch((error: unknown) => {
+      scene.stop();
+      throw error;
+    });
 
   const samples: PoseSample[] = [];
   const segments: { segment: Segment; fromMs: number; toMs: number }[] = [];

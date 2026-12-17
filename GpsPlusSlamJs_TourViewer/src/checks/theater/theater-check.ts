@@ -14,7 +14,6 @@ import {
 } from "gps-plus-slam-app-framework/storage";
 import type { ScriptPosition } from "./ar-script";
 import {
-  createRunStore,
   describeResult,
   endedEarly,
   knownInputShiftMs,
@@ -29,6 +28,14 @@ import {
   type RunUi,
 } from "./check-runs";
 import { STEPS, type Step, type StepId } from "./check-steps";
+import {
+  answered,
+  createTheaterCheckStore,
+  newestRun,
+  runAdded,
+  statusChanged,
+  stepShown,
+} from "./theater-check-store";
 
 export interface TheaterCheckDeps {
   readonly hardware?: CheckHardware;
@@ -70,15 +77,18 @@ export function startTheaterCheck(
 
   const hardware = deps.hardware ?? createCheckHardware(overlay);
   const now = deps.now ?? (() => new Date());
-  const store = createRunStore(deps.storage ?? doc.defaultView!.localStorage);
+  const store = createTheaterCheckStore(
+    deps.storage ?? doc.defaultView!.localStorage,
+  );
   const shares = prefersFileShare(JSON_FILE_TYPE, deps.share);
 
-  let current: Step = STEPS[0]!;
-  let busy = false;
+  // Ends the AR run that is open; not state, only its handle.
   let abort: AbortController | null = null;
 
-  const newest = (id: StepId) =>
-    store.runs.filter((run) => run.step === id).at(-1);
+  const current = (): Step =>
+    STEPS.find((step) => step.id === store.getState().step)!;
+  const isBusy = (): boolean => store.getState().status.state === "busy";
+  const newest = (id: StepId) => newestRun(store.getState(), id);
 
   const el = (tag: string, text: string): HTMLElement => {
     const element = doc.createElement(tag);
@@ -86,11 +96,12 @@ export function startTheaterCheck(
     return element;
   };
 
-  const say = (text: string, state: "idle" | "busy" | "done" | "error") => {
+  function renderStatus(): void {
+    const { text, state } = store.getState().status;
     status.textContent = text;
     status.dataset["state"] = state;
     status.setAttribute("role", state === "error" ? "alert" : "status");
-  };
+  }
 
   function renderSteps(): void {
     steps.replaceChildren(
@@ -101,32 +112,34 @@ export function startTheaterCheck(
           `${i + 1}${done ? " ✓" : ""}`,
         ) as HTMLButtonElement;
         chip.type = "button";
-        chip.disabled = busy;
+        chip.disabled = isBusy();
         chip.setAttribute(
           "aria-label",
           `Step ${i + 1}: ${step.title}${done ? " (done)" : ""}`,
         );
-        if (step === current) chip.setAttribute("aria-current", "step");
-        chip.addEventListener("click", () => show(step));
+        if (step === current()) chip.setAttribute("aria-current", "step");
+        chip.addEventListener("click", () =>
+          store.dispatch(stepShown(step.id)),
+        );
         return chip;
       }),
     );
   }
 
   function renderQuestion(): void {
-    const run = newest(current.id);
-    question.hidden = current.question === undefined || run === undefined;
-    if (current.question === undefined || run === undefined) return;
+    const step = current();
+    const run = newest(step.id);
+    question.hidden = step.question === undefined || run === undefined;
+    if (step.question === undefined || run === undefined) return;
     question.replaceChildren(
-      el("p", current.question.text),
-      ...current.question.answers.map((answer) => {
+      el("p", step.question.text),
+      ...step.question.answers.map((answer) => {
         const button = el("button", answer) as HTMLButtonElement;
         button.type = "button";
-        button.disabled = busy;
+        button.disabled = isBusy();
         button.setAttribute("aria-pressed", String(run.answer === answer));
         button.addEventListener("click", () => {
-          store.answer(run.step, answer);
-          renderQuestion();
+          store.dispatch(answered({ step: run.step, answer }));
         });
         return button;
       }),
@@ -154,9 +167,10 @@ export function startTheaterCheck(
   }
 
   function renderResult(): void {
-    const run = newest(current.id);
+    const { id } = current();
+    const run = newest(id);
     const lines =
-      current.id === "file"
+      id === "file"
         ? fileLines()
         : run === undefined
           ? []
@@ -165,38 +179,36 @@ export function startTheaterCheck(
   }
 
   function renderButtons(): void {
-    const again = current.id !== "file" && newest(current.id) !== undefined;
+    const step = current();
+    const busy = isBusy();
+    const isFile = step.id === "file";
     startButton.disabled =
-      busy || (current.id === "file" && store.runs.length === 0);
+      busy || (isFile && store.getState().runs.length === 0);
     startButton.textContent = busy
       ? "Please wait ..."
-      : current.id === "file"
+      : isFile
         ? shares
           ? "Share the results file"
           : "Save the results file"
-        : again
+        : newest(step.id) !== undefined
           ? "Do this step again"
-          : current.start;
+          : step.start;
     next.disabled = busy;
-    next.hidden = current === STEPS.at(-1);
+    next.hidden = step === STEPS.at(-1);
   }
 
   function render(): void {
-    const number = STEPS.indexOf(current) + 1;
-    progress.textContent = `Step ${number} of ${STEPS.length}, about ${current.time}${current.optional ? ", optional" : ""}`;
-    title.textContent = current.title;
-    todo.replaceChildren(...current.todo.map((text) => el("li", text)));
-    trouble.replaceChildren(...current.trouble.map((text) => el("li", text)));
+    const step = current();
+    const number = STEPS.indexOf(step) + 1;
+    progress.textContent = `Step ${number} of ${STEPS.length}, about ${step.time}${step.optional ? ", optional" : ""}`;
+    title.textContent = step.title;
+    todo.replaceChildren(...step.todo.map((text) => el("li", text)));
+    trouble.replaceChildren(...step.trouble.map((text) => el("li", text)));
     renderSteps();
+    renderStatus();
     renderButtons();
     renderResult();
     renderQuestion();
-  }
-
-  function show(step: Step): void {
-    current = step;
-    say("", "idle");
-    render();
   }
 
   function tick(position: ScriptPosition | null): void {
@@ -224,7 +236,12 @@ export function startTheaterCheck(
         onTick: tick,
         onAnalysing() {
           overlay.hidden = true;
-          say("Working out the numbers ...", "busy");
+          store.dispatch(
+            statusChanged({
+              text: "Working out the numbers ...",
+              state: "busy",
+            }),
+          );
         },
       });
     } finally {
@@ -237,14 +254,20 @@ export function startTheaterCheck(
     "mic-on": () => inAr((ui) => hardware.runMic(true, ui)),
     "mic-off": () => inAr((ui) => hardware.runMic(false, ui)),
     swings: () => inAr((ui) => hardware.runSwings(ui)),
-    speaker: () => hardware.runLatency(knownInputShiftMs(store.runs)),
-    bluetooth: () => hardware.runLatency(knownInputShiftMs(store.runs)),
-    wired: () => hardware.runLatency(knownInputShiftMs(store.runs)),
+    speaker: () =>
+      hardware.runLatency(knownInputShiftMs(store.getState().runs)),
+    bluetooth: () =>
+      hardware.runLatency(knownInputShiftMs(store.getState().runs)),
+    wired: () => hardware.runLatency(knownInputShiftMs(store.getState().runs)),
   };
 
   async function exportFile(): Promise<string> {
     const at = now();
-    const text = resultsText(await hardware.device(), store.runs, at);
+    const text = resultsText(
+      await hardware.device(),
+      store.getState().runs,
+      at,
+    );
     const { delivered, route } = await shareOrDownloadBlob(
       new Blob([text], { type: JSON_FILE_TYPE.mimeType }),
       resultsFileName(at),
@@ -265,49 +288,48 @@ export function startTheaterCheck(
       if (!arSupported) throw new Error("This browser cannot start AR.");
       return "Ready. Remember how loud the tones were, then press Next step.";
     }
-    const kept = store.add({
-      step: id,
-      at: now().toISOString(),
-      result: await measure[id](),
-      answer: null,
-    });
-    return kept
+    store.dispatch(
+      runAdded({
+        step: id,
+        at: now().toISOString(),
+        result: await measure[id](),
+        answer: null,
+      }),
+    );
+    return store.getState().saved
       ? "Done. The numbers are kept on this phone."
       : "Done. Do not close this page before you have sent the file: the phone could not keep the numbers.";
   }
 
   startButton.addEventListener("click", () => {
-    const step = current;
-    if (busy) return;
-    busy = true;
-    say(step.id === "file" ? "Writing the file ..." : "Running ...", "busy");
-    render();
-    void perform(step.id)
-      .then(
-        (text) => say(text, "done"),
-        (error: unknown) =>
-          say(
-            `It did not work: ${errorText(error)} See "If it does not work" below.`,
-            "error",
-          ),
-      )
-      .finally(() => {
-        busy = false;
-        render();
-      });
+    if (isBusy()) return;
+    const { id } = current();
+    store.dispatch(
+      statusChanged({
+        text: id === "file" ? "Writing the file ..." : "Running ...",
+        state: "busy",
+      }),
+    );
+    void perform(id).then(
+      (text) => store.dispatch(statusChanged({ text, state: "done" })),
+      (error: unknown) =>
+        store.dispatch(
+          statusChanged({
+            text: `It did not work: ${errorText(error)} See "If it does not work" below.`,
+            state: "error",
+          }),
+        ),
+    );
   });
   next.addEventListener("click", () => {
-    const following = STEPS[STEPS.indexOf(current) + 1];
-    if (following !== undefined) show(following);
+    const following = STEPS[STEPS.indexOf(current()) + 1];
+    if (following !== undefined) store.dispatch(stepShown(following.id));
   });
   stop.addEventListener("click", () => {
     stop.disabled = true;
     abort?.abort();
   });
 
-  // After a reload: on with the first step that has no result.
-  const unfinished = STEPS.find(
-    (s) => s.id !== "prepare" && !s.optional && newest(s.id) === undefined,
-  );
-  show(store.runs.length === 0 ? STEPS[0]! : (unfinished ?? STEPS[0]!));
+  store.subscribe(render);
+  render();
 }

@@ -13,7 +13,7 @@ One AR session that walks a person through a script and keeps every frame's head
 
 ## Invariants & assumptions
 
-- Call it from a click: the session request is the first thing awaited.
+- Call it within a few seconds of a click: the browser starts AR only then.
 - The DOM overlay is a required feature: without it nobody could read what to do.
 - The script starts at the first tracked pose. A guessed position (`emulatedPosition`) counts as lost.
 - Stop and the phone's back gesture end the run; what was measured until then is returned with `complete: false`.

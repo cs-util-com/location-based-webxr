@@ -164,6 +164,15 @@ describe("runArScript", () => {
     expect((await run).complete).toBe(false);
   });
 
+  // Why this test matters: a step may be pressed many times; a renderer left
+  // behind by each failed start would use up what the browser allows.
+  it("frees the scene when AR is refused", async () => {
+    const { deps, scene } = setUp();
+    deps.xr.requestSession.mockRejectedValueOnce(new Error("refused"));
+    await expect(runArScript(deps)).rejects.toThrow("refused");
+    expect(scene.stop).toHaveBeenCalledOnce();
+  });
+
   // Why this test matters: a session left open keeps the camera on.
   it("ends the session when the scene cannot start", async () => {
     const { deps, scene, session } = setUp();

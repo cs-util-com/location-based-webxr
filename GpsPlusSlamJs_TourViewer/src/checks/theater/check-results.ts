@@ -95,46 +95,29 @@ function isRun(v: unknown): v is CheckRun {
 const VERSION = 1;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
-export interface RunStore {
-  readonly runs: readonly CheckRun[];
-  /** `false` when the browser refused to keep it beyond this visit. */
-  add(run: CheckRun): boolean;
-  /** Sets the answer of the newest run of `step`. */
-  answer(step: MeasuredStep, answer: string): boolean;
-}
+type RunStorage = Pick<Storage, "getItem" | "setItem">;
 
-export function createRunStore(
-  storage: Pick<Storage, "getItem" | "setItem">,
-): RunStore {
-  let runs: CheckRun[] = [];
+/** The runs the browser kept; none when they are unreadable or blocked. */
+export function loadRuns(storage: RunStorage): CheckRun[] {
   try {
     const kept: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "[]");
-    if (Array.isArray(kept)) runs = kept.filter(isRun);
+    return Array.isArray(kept) ? kept.filter(isRun) : [];
   } catch {
-    // Unreadable or blocked: begin with none.
+    return [];
   }
-  const save = (): boolean => {
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(runs, roundNumbers));
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  return {
-    get runs() {
-      return runs;
-    },
-    add(run) {
-      runs = [...runs, run];
-      return save();
-    },
-    answer(step, answer) {
-      const newest = runs.filter((r) => r.step === step).at(-1);
-      runs = runs.map((r) => (r === newest ? { ...r, answer } : r));
-      return save();
-    },
-  };
+}
+
+/** `false` when the browser refused to keep them beyond this visit. */
+export function saveRuns(
+  storage: RunStorage,
+  runs: readonly CheckRun[],
+): boolean {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(runs, roundNumbers));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A thousandth is finer than anything measured here. */

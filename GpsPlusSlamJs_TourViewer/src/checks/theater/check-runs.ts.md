@@ -12,7 +12,8 @@ The steps on the real phone: opens the microphone, AR and the speaker, records, 
 ## Invariants & assumptions
 
 - Sound and poses are dropped when a step returns; only its numbers leave.
-- The microphone and the speaker are closed on every way out.
+- The microphone and the speaker are closed on every way out, also when only one of them opened.
+- The microphone opens before AR. When that used up the few seconds a click counts for, the step fails with the words to press again.
 - The same sound is recorded in chunks of 250 and of 1000 ms side by side.
 - Swings and clicks run without voice processing, which would take both for noise.
 - The audio clock moves in steps; its offset to the page's clock is the smallest of 50 readings.
@@ -20,4 +21,5 @@ The steps on the real phone: opens the microphone, AR and the speaker, records, 
 
 ## Tests
 
-- Needs a real microphone, speaker and AR, so no unit test. The parts it joins have theirs; `theater-check.test.ts` covers the page with this module replaced.
+- `check-runs.test.ts` - the microphone closes when the speaker fails, and a click that has run out.
+- The runs themselves need a real microphone, speaker and AR. The parts they join have their own tests; `theater-check.test.ts` covers the page with this module replaced.

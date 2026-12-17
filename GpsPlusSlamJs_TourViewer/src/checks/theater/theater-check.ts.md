@@ -10,10 +10,10 @@ Wires `theater-check.html`: one step on screen at a time, its result in plain wo
 
 ## Invariants & assumptions
 
-- State is `#status[data-state]`: `idle`, `busy`, `done` or `error` (then `role="alert"`).
+- All state is in the store of `theater-check-store.ts`; every change renders the page.
+- The page shows it as `#status[data-state]`: `idle`, `busy`, `done` or `error` (then `role="alert"`).
 - While a step runs every button is disabled, except Stop in AR; every outcome enables them again.
 - A step that failed adds no result. One that ended early is kept and listed as one to repeat.
-- After a reload the page goes on at the first step without a result.
 - The file is shared where the phone can share it, else saved, with the framework's `shareOrDownloadBlob`.
 
 ## Tests

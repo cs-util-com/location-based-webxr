@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  createRunStore,
   describeResult,
   knownInputShiftMs,
+  loadRuns,
   resultsFileName,
   resultsText,
   type CheckRun,
@@ -17,45 +17,7 @@ import {
   swingsResult,
 } from "../../test-support/theater-check-results";
 
-function memory(fails = false) {
-  const kept = new Map<string, string>();
-  return {
-    kept,
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem(key: string, value: string) {
-      if (fails) throw new Error("QuotaExceededError");
-      kept.set(key, value);
-    },
-  };
-}
-
-describe("createRunStore", () => {
-  // Why this test matters: AR can make the browser drop the page. The steps
-  // already done must survive that, every attempt with its answer.
-  it("keeps every attempt over a reload, the answer with the newest", () => {
-    const storage = memory();
-    const store = createRunStore(storage);
-    expect(store.add(run("mic-on", micResult()))).toBe(true);
-    store.add(run("mic-on", micResult()));
-    store.add(run("speaker", latencyResult()));
-    expect(store.answer("mic-on", "Quieter")).toBe(true);
-    expect(createRunStore(storage).runs.map((r) => [r.step, r.answer])).toEqual(
-      [
-        ["mic-on", null],
-        ["mic-on", "Quieter"],
-        ["speaker", null],
-      ],
-    );
-  });
-
-  // Why this test matters: a full or blocked storage must be said on the
-  // page, and must not lose the result of a step that just took minutes.
-  it("says when the browser keeps nothing, and goes on", () => {
-    const store = createRunStore(memory(true));
-    expect(store.add(run("speaker", latencyResult()))).toBe(false);
-    expect(store.runs).toHaveLength(1);
-  });
-
+describe("loadRuns", () => {
   // Why this test matters: what is stored may be damaged or of another
   // shape; the page must start anyway.
   it.each([
@@ -68,8 +30,8 @@ describe("createRunStore", () => {
     ],
     ["nothing in it", "[null]"],
   ])("drops %s", (_name, text) => {
-    const storage = { ...memory(), getItem: () => text };
-    expect(createRunStore(storage).runs).toEqual([]);
+    const storage = { getItem: () => text, setItem: () => undefined };
+    expect(loadRuns(storage)).toEqual([]);
   });
 });
 

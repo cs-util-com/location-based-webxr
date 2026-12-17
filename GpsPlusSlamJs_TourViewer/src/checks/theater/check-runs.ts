@@ -27,6 +27,7 @@ import {
   openMic,
   recordableFormats,
   startRecording,
+  type OpenMic,
   type Recorded,
   type Recording,
 } from "./mic-recorder";
@@ -69,8 +70,26 @@ const xrSystem = (): XrSystemLike | undefined =>
 
 async function openSpeaker(): Promise<AudioContext> {
   const context = new AudioContext();
-  await context.resume();
+  try {
+    await context.resume();
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
   return context;
+}
+
+/** Both or none: a microphone never stays open without its step. */
+async function openSound(
+  processing: boolean,
+): Promise<{ mic: OpenMic; speaker: AudioContext }> {
+  const mic = await openMic(navigator.mediaDevices, processing);
+  try {
+    return { mic, speaker: await openSpeaker() };
+  } catch (error) {
+    mic.close();
+    throw error;
+  }
 }
 
 function factsOf(run: ArRun): ArFacts {
@@ -87,6 +106,13 @@ async function runInAr(
 ): Promise<ArRun> {
   const xr = xrSystem();
   if (xr === undefined) throw new Error("This browser has no AR.");
+  // AR starts only within a few seconds of a click, and the microphone,
+  // which is opened first, may have taken them.
+  if (!navigator.userActivation.isActive) {
+    throw new Error(
+      "The microphone took too long to open. Press the button again.",
+    );
+  }
   return runArScript({
     xr,
     overlayRoot,
@@ -103,8 +129,7 @@ async function runMic(
   processing: boolean,
   ui: RunUi,
 ): Promise<MicResult> {
-  const mic = await openMic(navigator.mediaDevices, processing);
-  const speaker = await openSpeaker();
+  const { mic, speaker } = await openSound(processing);
   let recordings: Recording[] = [];
   let run: ArRun;
   let recorded: Recorded[];
@@ -164,8 +189,7 @@ async function runSwings(
   overlayRoot: Element,
   ui: RunUi,
 ): Promise<SwingsResult> {
-  const mic = await openMic(navigator.mediaDevices, false);
-  const speaker = await openSpeaker();
+  const { mic, speaker } = await openSound(false);
   const acceleration: AccelerationSample[] = [];
   const unwatch = watchAcceleration(acceleration);
   const takes = new Map<string, Promise<Recorded>>();
@@ -245,8 +269,7 @@ async function pageClockOffsetMs(context: AudioContext): Promise<number> {
 async function runLatency(
   inputShiftMs: number | null,
 ): Promise<LatencyRunResult> {
-  const mic = await openMic(navigator.mediaDevices, false);
-  const speaker = await openSpeaker();
+  const { mic, speaker } = await openSound(false);
   try {
     const recording = startRecording(mic.stream, TIMESLICES_MS[0]);
     const offsetMs = await pageClockOffsetMs(speaker);
