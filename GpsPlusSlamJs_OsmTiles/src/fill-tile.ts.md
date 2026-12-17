@@ -24,7 +24,8 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
     first three such failures and not for a `replace`, the outcome carries
     `retryInS`: that backoff plus 30 s, after which the consumer sends the
     message again. A cell that is itself bad (too large, not JSON, a
-    remark) keeps the long backoff and no `retryInS`;
+    remark) keeps the long backoff and no `retryInS`, also when a later
+    try meets only busy operators, until a fill succeeds;
   - `kept-newer` - the answer's data is not newer than the stored tile's;
   - `missing` - a `replace` for a cell with no stored tile; no request;
   - `too-soon` - a `replace` within 24 h of the cell's last one; no
@@ -141,7 +142,8 @@ and one by its length, the ISIZE stored as `rawBytes` and counted, a gzip
 answer with a tail remark stored (the reader's check), each early outcome sending no
 request, 429 skipping an operator, a `remark` answer refused and the next
 operator used, failure backoff and its clearing, the short backoff
-and `retryInS` of a busy fill and the long one of a bad cell, the record written before
+and `retryInS` of a busy fill and the long one of a bad cell (kept when a
+later try meets busy operators), the record written before
 the first attempt (a killed fill backs off), the reason named without a
 second count, no attempt started past the wall limit, a future data
 timestamp refused, the cap stopping mid-fill, the attempt timeout,

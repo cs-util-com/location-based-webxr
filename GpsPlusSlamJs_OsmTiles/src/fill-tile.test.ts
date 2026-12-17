@@ -208,6 +208,31 @@ describe("fillTile", () => {
     }
   });
 
+  it("keeps the long backoff of a cell that failed for itself when a later try meets busy operators", async () => {
+    // Why: busy operators say nothing new about a broken cell. Taking the
+    // short wait here would send a useless download more often exactly while
+    // the donated servers are overloaded.
+    const remark = () =>
+      new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
+    const busy = () => new Response("x", { status: 504 });
+    const HOUR = 3_600_000;
+    const bucket = new FakeBucket();
+    let now = NOW;
+    for (const [answer, waitMs] of [
+      [remark, HOUR],
+      [busy, 2 * HOUR],
+      [busy, 4 * HOUR],
+    ] as const) {
+      const { deps: d } = deps(bucket, answer);
+      const outcome = await fillTile(fill, { ...d, now: () => now });
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.retryInS).toBeUndefined();
+      const retryAt = (await readFailure(bucket, CELL))?.retryAt ?? 0;
+      expect(retryAt - now).toBe(waitMs);
+      now = retryAt;
+    }
+  });
+
   it("records a failure with backoff, and a tile in backoff costs no request", async () => {
     const bucket = new FakeBucket();
     const { deps: d } = deps(bucket, () => new Response("x", { status: 504 }));
@@ -510,6 +535,7 @@ describe("fillTile", () => {
       count: 1,
       retryAt: NOW + 600_000,
       reason: "status",
+      busy: true,
     });
   });
 

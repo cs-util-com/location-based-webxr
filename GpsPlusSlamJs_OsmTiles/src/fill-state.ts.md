@@ -21,7 +21,9 @@ reads), and one verified memo per cell (the ETag a verify found good).
   only met busy operators: 10, 20 and 40 minutes, then the ladder of
   `failureBackoffMs` from its start. The fill writes it into the record;
   `BUSY_RETRIES` is also how often the store itself tries again.
-- `FailureRecord` - `{ count, retryAt, reason, badCount? }`; `readFailure`,
+- `FailureRecord` - `{ count, retryAt, reason, badCount?, busy? }` (`busy`:
+  every failure counted only met busy operators; any other failure drops
+  it, and a record without it keeps the long backoff); `readFailure`,
   `recordFailure(bucket, cell, now, reason)` (count + 1, backoff from
   `failureBackoffMs`, `badCount` kept), `writeFailure(bucket, cell, record)` (stores a
   record as is: the fill names the reason at the end without counting a

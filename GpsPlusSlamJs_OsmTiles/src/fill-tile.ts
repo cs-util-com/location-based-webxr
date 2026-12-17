@@ -232,7 +232,12 @@ async function precheck(
   message: FillMessage,
   deps: FillDeps,
   now: number,
-): Promise<{ outcome?: FillOutcome["outcome"]; existingBase?: string }> {
+): Promise<{
+  outcome?: FillOutcome["outcome"];
+  existingBase?: string;
+  /** No failure on record says anything against the cell itself. */
+  unblamed?: boolean;
+}> {
   const existing = await deps.bucket.head(tileObjectKey(message.cell));
   const existingBase = existing?.customMetadata?.["osmBase"];
   if (existing !== null && message.kind === "fill")
@@ -264,7 +269,9 @@ async function precheck(
   if (budgetSpent(daily, deps, message.kind === "replace")) {
     return { outcome: "cap" };
   }
-  return existingBase === undefined ? {} : { existingBase };
+  const unblamed =
+    failure === undefined || failure.count === 0 || failure.busy === true;
+  return { unblamed, ...(existingBase === undefined ? {} : { existingBase }) };
 }
 
 async function attemptOnce(
@@ -460,12 +467,18 @@ export async function fillTile(
   );
   if (fetched === undefined) {
     const reason = attempts.at(-1)?.result ?? "cap";
-    const wait = onlyBusy(attempts) ? busyBackoffMs(pending.count) : undefined;
+    // A cell that once failed for itself keeps the long backoff: that the
+    // operators are busy now says nothing new about it.
+    const wait =
+      pre.unblamed === true && onlyBusy(attempts)
+        ? busyBackoffMs(pending.count)
+        : undefined;
     const retryAt = wait === undefined ? pending.retryAt : deps.now() + wait;
     await writeFailure(deps.bucket, message.cell, {
       ...pending,
       retryAt,
       reason,
+      ...(wait === undefined ? {} : { busy: true }),
     });
     await bumpDaily(deps, (d) => ({ ...d, failures: d.failures + 1 }));
     // A replace has its own gap of a day, so it is not tried again here.

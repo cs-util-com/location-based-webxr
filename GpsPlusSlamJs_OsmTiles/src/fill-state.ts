@@ -44,6 +44,11 @@ export interface FailureRecord {
    * bad tile is longer (no fill, report, delete loop once an hour).
    */
   readonly badCount?: number;
+  /**
+   * Every failure counted here only met busy operators, so nothing is known
+   * against the cell itself. Any other failure drops it.
+   */
+  readonly busy?: true;
 }
 
 const EMPTY_DAY: DailyState = Object.freeze({
@@ -195,6 +200,7 @@ export async function readFailure(
     retryAt: count(raw["retryAt"]),
     reason: typeof raw["reason"] === "string" ? raw["reason"] : "unknown",
     ...(badCount > 0 ? { badCount } : {}),
+    ...(raw["busy"] === true ? { busy: true } : {}),
   };
 }
 
