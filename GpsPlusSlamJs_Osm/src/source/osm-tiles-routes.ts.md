@@ -19,14 +19,13 @@ to the Overpass race with no visible error.
   exported from the `source` barrel.
 - `TILE_PREFIX` - `osm/v<schema>/`, the path prefix of the stored tiles
   and the Worker's R2 key prefix.
-- `FILL_PREFIX` - `fill/v<schema>/`, the path prefix of fill requests.
 - `REPORT_PREFIX` - `report/v<schema>/`, the path prefix of bad-tile
   reports.
 - `TILE_FILE_SUFFIX` - `.json.gz`, what follows the cell in a tile's path.
 
 `<schema>` is `OVERPASS_SCHEMA_VERSION` (`overpass-query.ts`), so a change
 of the query moves every path and key at once: a client of one schema never
-reads, fills or reports a tile stored under another.
+reads or reports a tile stored under another.
 
 ## Invariants & assumptions
 

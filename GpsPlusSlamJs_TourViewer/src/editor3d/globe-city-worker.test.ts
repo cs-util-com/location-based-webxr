@@ -110,8 +110,8 @@ describe("globe-city-worker", () => {
   // donated Overpass servers, as OsmDemo does. The Globe core asks the host
   // only when its app passes the base URL, so this shell is the one place
   // the editor opts in; without it every city load goes to the race. A 404
-  // (not stored) and a refused fill must hand the tile to the race at once,
-  // so a host without the tile costs the editor two requests and no wait.
+  // (not stored) must hand the tile to the race at once, so a host without
+  // the tile costs the editor one request and no wait.
   it("asks the project's tile host for a city tile before the Overpass race, which takes over on a 404", async () => {
     const { scope } = workerScope();
     const asked = network(404);

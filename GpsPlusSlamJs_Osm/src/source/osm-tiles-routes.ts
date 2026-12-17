@@ -22,9 +22,6 @@ export const OSM_TILES_BASE_URL = "https://osm-tiles.csutil.workers.dev";
  */
 export const TILE_PREFIX = `osm/v${OVERPASS_SCHEMA_VERSION}/`;
 
-/** The path prefix of fill requests, versioned the same way. */
-export const FILL_PREFIX = `fill/v${OVERPASS_SCHEMA_VERSION}/`;
-
 /** The path prefix of bad-tile reports, versioned the same way. */
 export const REPORT_PREFIX = `report/v${OVERPASS_SCHEMA_VERSION}/`;
 
