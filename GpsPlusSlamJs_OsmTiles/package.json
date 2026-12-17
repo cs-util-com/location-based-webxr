@@ -7,11 +7,10 @@
   "scripts": {
     "test": "node ../scripts/test-timing/run-gate.mjs",
     "format": "node ../scripts/test-timing/timed-stage.mjs format",
-    "format:check": "prettier --check --ignore-unknown src scripts package.json README.md wrangler.toml",
+    "format:check": "prettier --check --ignore-unknown src package.json README.md wrangler.toml",
     "typecheck": "node ../scripts/test-timing/timed-stage.mjs typecheck",
     "test:unit": "node ../scripts/test-timing/timed-stage.mjs test:unit",
     "deploy": "wrangler deploy",
-    "prefill": "node scripts/prefill-cells.mjs",
     "build:osm": "node ../scripts/build-workspace-package-if-stale.mjs osm-h3 GpsPlusSlamJs_Osm"
   },
   "engines": {

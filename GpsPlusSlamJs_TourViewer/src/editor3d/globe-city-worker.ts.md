@@ -58,8 +58,7 @@ The worker starts its own error reporting, `startWorkerErrorReporting({ app: "to
 `globe-city-worker.test.ts` (the real shell, core and library, only
 `fetch` stubbed): the shell answers a load whose target is no place with
 the core's refusal; a city tile is asked of the tile host before the
-Overpass race, and on a 404 the fill is asked and refused before the race
-takes it; a stored tile (200) is read from the host alone. The full path
+Overpass race, once, and on a 404 the race takes it; a stored tile (200) is read from the host alone. The full path
 (the host answering 404, Overpass and heights routed) runs in
 `../../playwright-tests/editor3d-globe-buildings.spec.js`, which also
 checks the host was asked.

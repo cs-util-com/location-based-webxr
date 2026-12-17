@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
 import { latLngToCell } from "h3-js";
 import { afterEach, describe, expect, it } from "vitest";
-import { isAllowedFillOrigin } from "../src/routes";
 import { cellsOf, EXAMPLE_PLACES, prefill } from "./prefill-cells.mjs";
 
 const HEIDELBERG = {
@@ -80,7 +79,9 @@ describe("prefill against a store on localhost", () => {
     expect(asks.map(({ cell }) => cell)).toEqual(
       all.slice(1, 5).map(({ cell }) => cell),
     );
-    expect(asks.every(({ origin }) => isAllowedFillOrigin(origin))).toBe(true);
+    expect(new Set(asks.map(({ origin }) => origin))).toEqual(
+      new Set(["https://gps.csutil.com"]),
+    );
     expect(pauses).toEqual([60_000, 60_000, 60_000, 60_000]);
     expect(missing).toEqual(all.slice(5));
   });

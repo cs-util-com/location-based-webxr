@@ -29,9 +29,8 @@ const EMPTY_ANSWER = JSON.stringify({
 
 /**
  * The network as the worker sees it: every request recorded in order, the
- * tile host answering `tileHost` for a stored tile and 404 for a fill (a
- * refusal: the race at once), Overpass an empty answer, everything else
- * (the height tiles) 404.
+ * tile host answering `tileHost` (a 404: the race at once), Overpass an
+ * empty answer, everything else (the height tiles) 404.
  */
 function network(tileHost: 200 | 404) {
   const asked: { host: string; method: string; path: string }[] = [];
@@ -43,7 +42,7 @@ function network(tileHost: 200 | 404) {
       asked.push({ host: url.hostname, method, path: url.pathname });
       if (url.hostname === TILES_HOST) {
         return Promise.resolve(
-          method === "GET" && tileHost === 200
+          tileHost === 200
             ? new Response(EMPTY_ANSWER, { status: 200 })
             : new Response("nf", { status: 404 }),
         );
@@ -131,12 +130,11 @@ describe("globe-city-worker", () => {
     const tile = asked[firstHost];
     expect(tile?.method).toBe("GET");
     expect(tile?.path).toMatch(/^\/osm\/v\d+\/[0-9a-f]{15}\.json\.gz$/);
-    // The fill was asked for and refused before the race took the tile.
-    const fill = asked.findIndex(
-      (r) => r.host === TILES_HOST && r.method === "POST",
+    // One request per tile and no more: the host fills a missing one itself.
+    const asksForTile = asked.filter(
+      (r) => r.host === TILES_HOST && r.path === tile?.path,
     );
-    expect(fill).toBeGreaterThan(firstHost);
-    expect(fill).toBeLessThan(firstRace);
+    expect(asksForTile).toHaveLength(1);
   });
 
   // Why: the other half of the contract - a tile the host has stored is

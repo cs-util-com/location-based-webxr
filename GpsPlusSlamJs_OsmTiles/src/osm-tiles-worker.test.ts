@@ -81,10 +81,10 @@ describe("the worker entry", () => {
       let rounds = 0;
       while (message !== undefined) {
         rounds++;
-        const before = fetchSpy.mock.calls.length;
+        fetchSpy.mockClear();
         await worker.queue(batch([message]).batch, env);
         // Each delayed message arrives past the backoff, or it does nothing.
-        expect(fetchSpy.mock.calls.length).toBeGreaterThan(before);
+        expect(fetchSpy).toHaveBeenCalled();
         expect(await listPending(bucket, Date.now())).toEqual([]);
         message = queue.sent.shift();
         vi.advanceTimersByTime((queue.delays.at(-1) ?? 0) * 1000);

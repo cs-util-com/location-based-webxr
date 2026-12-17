@@ -51,8 +51,9 @@ and does not send that.
   without parsing; `src/body-window.ts` - bounded head and tail reads of a
   (gzip) body; `src/tile-cell.ts` - cell validation and keys;
   `src/bindings.ts` - binding shapes.
-- `scripts/prefill-cells.mjs` - lists which cells of our example places are
-  stored and, with `--fill`, asks for the missing ones one a minute.
+- `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - lists which cells of
+  our example places are stored and, with `--fill`, asks for the missing ones
+  one a minute.
 
 ## What it costs
 
@@ -71,8 +72,9 @@ part of the queue's.
 pnpm test           # format + build the OSM package + typecheck + unit
 pnpm run test:unit
 pnpm run deploy     # wrangler deploy of THIS Worker only
-pnpm run prefill    # which example cells are stored (reads only)
-pnpm run prefill --fill   # and ask for the missing ones, slowly
+# which example cells are stored (reads only), and ask for the missing ones
+pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill
+pnpm --dir ../GpsPlusSlamJs_OsmDemo run prefill --fill
 ```
 
 `wrangler.toml` here is the Worker's whole configuration: the R2 bucket

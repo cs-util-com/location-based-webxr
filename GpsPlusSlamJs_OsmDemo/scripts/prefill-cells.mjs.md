@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Fills the store with the cells of our example places (the map demo's picker
+Fills the tile store (`GpsPlusSlamJs_OsmTiles`) with the cells of our example places (the map demo's picker
 and a few more), so their first visitor already finds them. Run by hand.
 
 ## Usage
@@ -17,7 +17,7 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 
 ## Public API
 
-- `EXAMPLE_PLACES` - the places, the picker's read from the demo itself.
+- `EXAMPLE_PLACES` - the picker's places and four more.
 - `cellsOf(places)` - their cells and six neighbours each, every cell once, all
   centres first.
 - `prefill({ base, places, fill, max, pause, log })` - the run; returns the

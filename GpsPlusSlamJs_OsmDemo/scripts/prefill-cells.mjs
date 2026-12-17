@@ -16,9 +16,9 @@ import {
   TILE_FILE_SUFFIX,
   TILE_PREFIX,
 } from "osm-h3/source/osm-tiles-routes";
-import { PICKER_PLACES } from "../../GpsPlusSlamJs_OsmDemo/src/picker-places.ts";
+import { PICKER_PLACES } from "../src/picker-places.ts";
 
-/** An origin the store fills for (`isAllowedFillOrigin`). */
+/** An origin the store fills for (`isAllowedFillOrigin` of the Worker). */
 const APP_ORIGIN = "https://gps.csutil.com";
 
 /** The resolution of one stored file (`FETCH_RES` of the Osm package). */
