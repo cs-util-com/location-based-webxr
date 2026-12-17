@@ -74,11 +74,11 @@ export interface MotionResult {
 const DECIDING = 1;
 
 /**
- * Half the top speed of the nods the needed rates were worked out for (15
- * degrees at 4 a second: 377 degrees a second). Slower ones need fewer
- * poses, so passing them proves nothing.
+ * Four fifths of the top speed of the slowest nod the needed rates were
+ * worked out for (15 degrees at 2 a second: 188 degrees a second). Slower
+ * ones need fewer poses, so passing them proves nothing.
  */
-const MIN_FAST_DEG_PER_S = 190;
+const MIN_FAST_DEG_PER_S = 150;
 
 function measuredPart({ fromMs, toMs }: SegmentTime): [number, number] {
   return [fromMs + LEAD_MS, toMs];

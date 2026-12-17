@@ -39,16 +39,18 @@ const at = (x: number): Pose => ({
   rotation: [0, 0, 0, 1],
 });
 
-/** A nod of 15 degrees, four times a second, every `everyMs`. */
+/** A nod of 15 degrees, four times a second, with a pose every `everyMs`. */
 function moving(
   fromMs: number,
   toMs: number,
   everyMs: number,
   degrees = 15,
+  nodHz = 4,
 ): PoseSample[] {
   const samples: PoseSample[] = [];
   for (let t = fromMs; t < toMs; t += everyMs) {
-    const half = (degrees * Math.PI * Math.sin((8 * Math.PI * t) / 1000)) / 360;
+    const angle = degrees * Math.sin((2 * Math.PI * nodHz * t) / 1000);
+    const half = (angle * Math.PI) / 360;
     samples.push({
       t,
       pose: {
@@ -123,16 +125,22 @@ describe("analyseMotion", () => {
   });
 
   // Why this test matters: a slow nod is caught at any rate; a pass on it
-  // would say nothing about a wild puppet.
-  it("does not judge nods that were too gentle", () => {
+  // would say nothing about a wild puppet. The needed rates cover nods of 15
+  // degrees at 2 to 4 Hz, so the slowest of those must still be judged.
+  it.each([
+    [15, 4, "pass"],
+    [15, 2, "pass"],
+    [10, 2, "too-gentle"],
+    [5, 4, "too-gentle"],
+  ])("a nod of %i degrees at %i Hz: %s", (degrees, nodHz, expected) => {
     const { outcome } = analyseMotion(
       {
         segments: [time("fast", 0, 0, 5000)],
-        samples: moving(0, 5000, 33, 5),
+        samples: moving(0, 5000, 33, degrees, nodHz),
       },
       needed,
     );
-    expect(outcome).toBe("too-gentle");
+    expect(outcome).toBe(expected);
   });
 
   // Why this test matters: five characters that pass by luck after two

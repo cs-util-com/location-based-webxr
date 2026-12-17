@@ -16,7 +16,7 @@ Turns what one step recorded into the numbers the results file holds. Arithmetic
 
 - Every verdict is given at three limits: voice over room 3, 6 and 10 dB; growth of the missing sound 20, 60 and 120 ms; "silent" 0, 0.00001 and 0.0001.
 - The middle pose bound decides.
-- A fast part that passes with its 95th percentile under 190 degrees a second is `too-gentle`: that is half the top speed the needed rates were worked out for.
+- A fast part that passes with its 95th percentile under 150 degrees a second is `too-gentle`: that is four fifths of the top speed of the slowest nod the needed rates were worked out for (15 degrees at 2 Hz).
 - The first 1.5 s of a segment are left out, and for sound also its last 0.5 s.
 - A knock more than a second from the stop is not that swing's.
 - The acceleration decides the shift when its takes are usable, else the poses. Each take keeps the strength of its knock, swing and hit, to judge one that does not fit.
