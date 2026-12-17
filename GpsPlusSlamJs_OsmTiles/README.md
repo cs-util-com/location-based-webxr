@@ -1,17 +1,20 @@
 # GpsPlusSlamJs_OsmTiles
 
 The `osm-tiles` Cloudflare Worker: OpenStreetMap city data as static files,
-one per H3 resolution-7 cell, filled lazily the first time an app asks for
-a cell and then served to everyone from R2.
+one per H3 resolution-7 cell. The store fills itself: the first time an app
+asks for a cell it answers "not there" at once and fetches the cell in the
+background; from then on it serves it to everyone from R2.
 
 - `GET /osm/v3/<cell>.json.gz` - the cell's Overpass `out geom` JSON
   (gzip as the operator sent it, or uncompressed and compressed by the edge),
   open to every origin (`Access-Control-Allow-Origin: *`).
-- `POST /fill/v3/<cell>` - ask for a missing cell (app origins only; per-IP
-  limit; global daily cap; a short backlog, beyond which it answers busy at
-  once). A serial queue consumer fetches the exact query the browser would
-  have sent, from the public Overpass instances one after another, asking
-  for gzip, and stores the bytes as sent.
+  When the cell is missing and an app asked (an allowed `Origin`), the answer
+  is an uncached 404 and the store queues the fill itself, under a per-IP
+  limit, a global daily cap and a backlog of 28; what does not fit comes with
+  the next request. A serial queue consumer fetches the exact query the
+  browser would have sent, from the public Overpass instances one after
+  another, asking for gzip, and stores the bytes as sent. When they are all
+  busy it tries again after about 10, 20 and 40 minutes.
 - `POST /report/v3/<cell>?etag=` - a viewer found the stored tile bad (app
   origins only; per-IP limit; daily verify cap). The consumer checks the
   stored bytes itself and deletes only a bad tile; a report alone deletes
@@ -22,7 +25,7 @@ follows it. The host and the paths have one home, the Osm package's
 `source/osm-tiles-routes.ts`, which the Worker and the client both import.
 
 The client side is the `StaticTileSource` of `GpsPlusSlamJs_Osm`, an opt-in
-of `createCityTileSource`; on any refusal or delay it falls back to the
+of `createCityTileSource`; for a missing cell, or on any error, it takes the
 direct Overpass race at once.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. The files are an unmodified
@@ -30,21 +33,37 @@ copy of the Overpass answer, and each one carries the licence notice in its
 headers (`Link: <https://www.openstreetmap.org/copyright>; rel="license"`
 and `X-Data-License`).
 
-There is deliberately no list of stored cells. Fills follow viewers' GPS, so
-a stored cell can be the area around someone's home; a public list with
-dates would show every such place in one request, while without it finding
-an unknown place takes a probe per cell.
+There is deliberately no list of stored cells. Fills follow viewers' GPS: an
+app asks for the viewer's cell and its six neighbours, and all seven are
+stored, so a group of stored cells can be the area around someone's home. A
+public list with dates would show every such place in one request, while
+without it finding an unknown place takes a probe per cell. Nothing is
+stored about who asked for a cell; the store only knows when it filled one,
+and does not send that.
 
 ## Files
 
 - `src/osm-tiles-worker.ts` - the entry (routes + queue consumer).
-- `src/routes.ts` - the HTTP surface and the fill endpoint's guards.
+- `src/routes.ts` - the HTTP surface and the bounds on what a GET may queue.
 - `src/fill-tile.ts` - one fill; `src/verify-tile.ts` - one verify of a
   reported tile; `src/fill-state.ts` - daily caps, failure backoff, pending
   markers, verified memos; `src/overpass-body-check.ts` - completeness
   without parsing; `src/body-window.ts` - bounded head and tail reads of a
   (gzip) body; `src/tile-cell.ts` - cell validation and keys;
   `src/bindings.ts` - binding shapes.
+- `scripts/prefill-cells.mjs` - lists which cells of our example places are
+  stored and, with `--fill`, asks for the missing ones one a minute.
+
+## What it costs
+
+Cloudflare's Free plan allows 100,000 Worker requests and 10,000 queue
+operations a day. One cold visit is 7 requests (one per cell; nothing is
+asked twice), 7 queue messages of 3 operations each and, when the operators
+answer at the first try, 7 upstream requests; a later visit is at most 7
+requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
+(300 requests to the donated Overpass servers a day): about 40 new places a
+day at best, fewer when operators are busy. A full day's budget uses a small
+part of the queue's.
 
 ## Develop, test, deploy
 
@@ -52,6 +71,8 @@ an unknown place takes a probe per cell.
 pnpm test           # format + build the OSM package + typecheck + unit
 pnpm run test:unit
 pnpm run deploy     # wrangler deploy of THIS Worker only
+pnpm run prefill    # which example cells are stored (reads only)
+pnpm run prefill --fill   # and ask for the missing ones, slowly
 ```
 
 `wrangler.toml` here is the Worker's whole configuration: the R2 bucket
@@ -67,7 +88,9 @@ needs the repository secret `CLOUDFLARE_API_TOKEN` (the "Edit Cloudflare
 Workers" token template, scoped to the account in `wrangler.toml`); without
 it the job skips. Until then deploys are manual (`pnpm run deploy`).
 
-**Deploy order: the client first, then the Worker.** The Worker stores an
+**Deploy order: the client first, then the Worker**, for a change to what
+a stored file may hold. (A change to how a fill is asked for is safe in
+either order: a client that meets a 404 takes the race.) The Worker stores an
 operator's gzip answer on its inflated head alone, so a partial answer
 (Overpass's top-level `remark` after a timeout) can be stored, and only the
 reader catches it: `StaticTileSource` and `OverpassSource` in the Osm
