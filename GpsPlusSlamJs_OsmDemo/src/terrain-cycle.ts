@@ -226,12 +226,18 @@ export function createTerrainCycle(
    * own side, because either end alone leaves the other's state stale.
    */
   const collectUpgrade = latestOnly(async (load: TerrainLoad, signal) => {
-    const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
-      signal,
-    });
-    if (signal.aborted) return;
-    if (currentLoad !== load) return;
-    apply(upgraded);
+    // Again while the reply says that more is due: better near heights do not
+    // wait for a stalled far tile, which then comes with a later reply.
+    let more = true;
+    while (more) {
+      const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
+        signal,
+      });
+      if (signal.aborted) return;
+      if (currentLoad !== load) return;
+      apply(upgraded);
+      more = upgraded.upgradePending === true;
+    }
   });
 
   return latestOnly(async (load: TerrainLoad, signal) => {

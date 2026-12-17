@@ -194,10 +194,10 @@ describe("createTerrainLoads", () => {
     expect(first.ms + second.ms).toBe(2500);
   });
 
-  // Why this test matters: the near source's better heights rebuild the city
-  // anyway. The far ground comes with them, so there is one rebuild, and the
-  // two sources do not meet at the edge for a moment.
-  it("holds the outer heights for a near upgrade that is still due", async () => {
+  // Why this test matters: on a walk the near source's better answer is due at
+  // every step for seconds. Held back for it, the far ground would drop to the
+  // near square and come back each time.
+  it("joins outer heights that are there while a near upgrade is still due", async () => {
     const { loads, held, live } = start({
       nearMs: 500,
       upgradeMs: 3000,
@@ -205,7 +205,8 @@ describe("createTerrainLoads", () => {
     });
     const first = await timed(loads.load(requestAt(0, 0), live));
     expect(first.ms).toBe(500);
-    expect(first.value.field?.extentM).toBe(EXTENT_M);
+    expect(first.value.field?.extentM).toBe(RING.extentM);
+    expect(first.value.field?.datum).toBe(100);
     expect(first.value.upgradePending).toBe(true);
     held.meshBuilt(requestAt(0, 0).centre);
 
@@ -216,9 +217,10 @@ describe("createTerrainLoads", () => {
     expect(second.value.upgradePending).toBe(false);
   });
 
-  // Why this test matters: the far ground does not depend on the near
-  // source's race; a refused near answer must not cost it too.
-  it("still joins the outer heights when the near upgrade is refused", async () => {
+  // Why this test matters: the far ground does not depend on the near source's
+  // race. A refused near answer must not cost it, nor rebuild the city for the
+  // ground that is already drawn.
+  it("keeps the outer heights without a rebuild when the near upgrade is refused", async () => {
     const { loads, held, live } = start({
       upgradeMs: 3000,
       upgradeRefused: true,
@@ -228,7 +230,55 @@ describe("createTerrainLoads", () => {
     const { value } = await timed(loads.upgrade(requestAt(0, 0), live));
     expect(value.field?.extentM).toBe(RING.extentM);
     expect(value.field?.datum).toBe(100);
-    expect(value.meshOutdated).toBe(true);
+    expect(value.meshOutdated).toBe(false);
+  });
+
+  // Why this test matters: each change of the reach is seen as hills that go
+  // and come back, and each move of the stamp rebuilds the whole city.
+  it("keeps the far ground on a walk and rebuilds once per place", async () => {
+    const { loads, held, live } = start({
+      nearMs: 200,
+      upgradeMs: 2000,
+      upgradeRefused: true,
+      outerMs: 100,
+    });
+    const before = held.gridStamp;
+    for (const [i, x] of [0, 480].entries()) {
+      const request = requestAt(x, 0);
+      const loaded = await timed(loads.load(request, live));
+      expect(loaded.value.field?.extentM).toBe(RING.extentM);
+      expect(loaded.value.upgradePending).toBe(true);
+      held.meshBuilt(request.centre);
+      const upgraded = await timed(loads.upgrade(request, live));
+      expect(upgraded.value.field?.extentM).toBe(RING.extentM);
+      expect(upgraded.value.meshOutdated).toBe(false);
+      expect(held.gridStamp).toBe(before + i + 1);
+    }
+  });
+
+  // Why this test matters: one far tile can stall for up to 30 s. The better
+  // ground under the user must not wait for it, nor the far ground be lost.
+  it("replies with better near heights while a far tile stalls", async () => {
+    const { loads, held, live } = start({
+      nearMs: 500,
+      upgradeMs: 3000,
+      outerMs: 20_000,
+    });
+    const request = requestAt(0, 0);
+    const first = await timed(loads.load(request, live));
+    held.meshBuilt(request.centre);
+    const second = await timed(loads.upgrade(request, live));
+    expect(first.ms + second.ms).toBe(500 + 3000 + OUTER_WAIT_MS);
+    expect(second.value.field?.datum).toBe(110);
+    expect(second.value.field?.extentM).toBe(EXTENT_M);
+    expect(second.value.upgradePending).toBe(true);
+    held.meshBuilt(request.centre);
+
+    const third = await timed(loads.upgrade(request, live));
+    expect(first.ms + second.ms + third.ms).toBe(20_000);
+    expect(third.value.field?.extentM).toBe(RING.extentM);
+    expect(third.value.meshOutdated).toBe(true);
+    expect(third.value.upgradePending).toBe(false);
   });
 
   // Why this test matters: a failed tile changes nothing on the screen, so
@@ -294,9 +344,9 @@ describe("createTerrainLoads", () => {
     expect(loads.frameOrigin).toEqual(ORIGIN);
   });
 
-  // Why this test matters: a page that does not ask for the far ground gets
-  // exactly the ground of before, centred on the user.
-  it("leaves a request without an outer part as it was", async () => {
+  // Why this test matters: a page that does not ask for the far ground must not
+  // pay for it: no download, no wait, and the square centred on the user.
+  it("gives a request without an outer part the near square alone", async () => {
     const { loads, live, sampledAt, outerSignals } = start({});
     const request = { ...requestAt(30, -70), outer: undefined };
     const { value, ms } = await timed(loads.load(request, live));

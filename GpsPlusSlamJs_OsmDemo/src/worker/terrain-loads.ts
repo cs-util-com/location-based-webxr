@@ -210,20 +210,15 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
       const start = nowMs();
       // With the signal, so an abandoned load's downloads stop too.
       await terrainField.ensureAround(fetchCentre, fetchRadiusM, signal);
-      if (read?.settled === false && demProvider.upgradesPending === 0) {
-        await atMost(OUTER_WAIT_MS, read.done);
-      }
+      if (read?.settled === false) await atMost(OUTER_WAIT_MS, read.done);
       throwIfAborted(signal);
       // Only here and not in `hold`: an upgrade that brought nothing must not
       // pass for changed heights.
       held.heightsChanged();
       const there = nowMs();
-      // While better near heights are due, the outer ones wait for them: one
-      // rebuild of the city instead of two, and one source at the edge.
-      const field = sample(
-        request,
-        demProvider.upgradesPending > 0 ? undefined : read?.heights,
-      );
+      // Also while better near heights are due. On a walk they are due at every
+      // step, and without the outer ones the far ground would go and come back.
+      const field = sample(request, read?.heights);
       const result = hold(request, field);
       options.loaded({
         waitMs: Math.max(0, there - start),
@@ -236,7 +231,14 @@ export function createTerrainLoads(options: TerrainLoadsOptions): TerrainLoads {
 
     async upgrade(request, signal) {
       const read = outer;
-      await Promise.all([demProvider.awaitUpgrades(), read?.done]);
+      if (demProvider.upgradesPending > 0) {
+        await demProvider.awaitUpgrades();
+        // A stalled far tile must not hold back better near heights. The reply
+        // then says that more is due, and the page asks again.
+        if (read?.settled === false) await atMost(OUTER_WAIT_MS, read.done);
+      } else {
+        await read?.done;
+      }
       throwIfAborted(signal);
       // A load for another place, or for the same place with other heights in
       // mind, may have come meanwhile; its grid must stay.

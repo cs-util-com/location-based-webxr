@@ -94,5 +94,9 @@ making every readout keyed on `busy` claim the view is still loading long after
 it finished. `latestOnly` also gives the right cancellation for free: walking
 away supersedes an upgrade for a window nobody is looking at.
 
+**It asks again while the upgrade's own reply says `upgradePending`.** Better
+near heights come without waiting for a stalled far tile, so the far heights can
+follow with a later reply.
+
 The upgrade reply is the SAME shape as `terrain`'s, so `apply` — including the
 `meshOutdated` rebuild — is reused rather than duplicated.
