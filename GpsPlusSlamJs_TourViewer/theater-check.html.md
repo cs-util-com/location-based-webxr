@@ -12,7 +12,7 @@ A check page for one phone: can it record a voice and the phone's motion in AR a
   3. the same with the browser's voice processing off;
   4. six swings, each stopped hard in the palm: how far sound and motion are apart;
   5. clicks from the phone: the delay of its speaker;
-  6. clicks in Bluetooth earphones;
+  6. clicks in Bluetooth earphones (optional);
   7. clicks in wired earphones (optional);
   8. the results file.
 - Each step shows what to do, its result in plain words, and what to do when it does not work.
@@ -20,7 +20,8 @@ A check page for one phone: can it record a voice and the phone's motion in AR a
 
 ## Behaviour
 
-- One action at a time; each step can be repeated alone, and every attempt is kept in the file.
+- One action at a time; each step can be repeated alone, and every attempt is kept in the file, failed ones with their error.
+- A run that was interrupted, lost tracking, or was too gentle or too uneven to judge says so and asks for a repeat.
 - Results survive a reload (`localStorage`).
 - Inside AR the overlay shows one instruction with a countdown, and Stop.
 - Needs Chrome on an Android phone with Google Play Services for AR; without AR the first step says so.

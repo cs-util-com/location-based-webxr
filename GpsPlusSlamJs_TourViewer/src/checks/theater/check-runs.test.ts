@@ -70,6 +70,26 @@ describe("createCheckHardware", () => {
     expect(closeSpeaker).toHaveBeenCalledTimes(1);
   });
 
+  // Why this test matters: the model is a nice extra. A browser that refuses
+  // to name it must not keep all the numbers on the phone.
+  it("describes the phone when the browser refuses its model", async () => {
+    for (const name of ["COMMIT", "TIME"]) {
+      vi.stubGlobal(`__BUILD_${name}__`, "x");
+    }
+    for (const name of ["APP", "LIB", "FW"]) {
+      vi.stubGlobal(`__${name}_VERSION__`, "x");
+    }
+    vi.stubGlobal("navigator", {
+      userAgent: "Browser",
+      userAgentData: {
+        getHighEntropyValues: () => Promise.reject(new Error("refused")),
+      },
+    });
+    await expect(
+      createCheckHardware({} as Element).device(),
+    ).resolves.toMatchObject({ userAgent: "Browser" });
+  });
+
   // Why this test matters: the browser starts AR only within a few seconds
   // of a click. After a slow microphone its own error tells nobody to press
   // again, which is all it takes.

@@ -17,9 +17,10 @@ The steps on the real phone: opens the microphone, AR and the speaker, records, 
 - The same sound is recorded in chunks of 250 and of 1000 ms side by side.
 - Swings and clicks run without voice processing, which would take both for noise.
 - The audio clock moves in steps; its offset to the page's clock is the smallest of 50 readings.
+- A browser that refuses the phone's model does not stop the file.
 - An `outputLatency` of 0 means the browser does not know it.
 
 ## Tests
 
-- `check-runs.test.ts` - the microphone closes when the speaker fails, and a click that has run out.
+- `check-runs.test.ts` - the microphone closes when the speaker fails, a click that has run out, and a refused model.
 - The runs themselves need a real microphone, speaker and AR. The parts they join have their own tests; `theater-check.test.ts` covers the page with this module replaced.

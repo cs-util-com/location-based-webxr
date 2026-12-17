@@ -12,9 +12,11 @@ import {
   type PayloadAction,
 } from "@reduxjs/toolkit";
 import {
-  loadRuns,
-  saveRuns,
+  isComplete,
+  loadResults,
+  saveResults,
   type CheckRun,
+  type Failure,
   type MeasuredStep,
 } from "./check-results";
 import { STEPS, type StepId } from "./check-steps";
@@ -27,7 +29,9 @@ interface TheaterCheckStatus {
 export interface TheaterCheckState {
   /** Every attempt, in order. */
   readonly runs: readonly CheckRun[];
-  /** `false` when the browser refused to keep the runs beyond this visit. */
+  /** Every attempt that gave no result, in order. */
+  readonly failures: readonly Failure[];
+  /** `false` when the browser refused to keep them beyond this visit. */
   readonly saved: boolean;
   readonly step: StepId;
   /** `busy` while a step runs; nothing else can be started then. */
@@ -38,6 +42,7 @@ const IDLE: TheaterCheckStatus = { text: "", state: "idle" };
 
 const initialState: TheaterCheckState = {
   runs: [],
+  failures: [],
   saved: true,
   step: STEPS[0]!.id,
   status: IDLE,
@@ -60,6 +65,10 @@ const slice = createSlice({
       ...s,
       runs: [...s.runs, a.payload],
     }),
+    failureAdded: (s, a: PayloadAction<Failure>) => ({
+      ...s,
+      failures: [...s.failures, a.payload],
+    }),
     /** Sets the answer of the newest run of the step. */
     answered(s, a: PayloadAction<{ step: MeasuredStep; answer: string }>) {
       const newest = s.runs.filter((r) => r.step === a.payload.step).at(-1);
@@ -69,20 +78,24 @@ const slice = createSlice({
   },
 });
 
-export const { stepShown, statusChanged, runAdded, answered } = slice.actions;
+export const { stepShown, statusChanged, runAdded, failureAdded, answered } =
+  slice.actions;
 
 export const newestRun = (
   state: TheaterCheckState,
   step: StepId,
 ): CheckRun | undefined => state.runs.filter((r) => r.step === step).at(-1);
 
-/** After a reload the page goes on with the first step without a result. */
+/** The newest attempt of the step went through to its end. */
+export function isDone(runs: readonly CheckRun[], step: StepId): boolean {
+  const newest = runs.filter((r) => r.step === step).at(-1);
+  return newest !== undefined && isComplete(newest.result);
+}
+
+/** After a reload the page goes on with the first step that is not done. */
 function firstOpenStep(runs: readonly CheckRun[]): StepId {
   const open = STEPS.find(
-    (step) =>
-      step.id !== "prepare" &&
-      !step.optional &&
-      !runs.some((run) => run.step === step.id),
+    (step) => step.id !== "prepare" && !step.optional && !isDone(runs, step.id),
   );
   return (runs.length === 0 ? STEPS[0]! : (open ?? STEPS[0]!)).id;
 }
@@ -90,21 +103,21 @@ function firstOpenStep(runs: readonly CheckRun[]): StepId {
 export function createTheaterCheckStore(
   storage: Pick<Storage, "getItem" | "setItem">,
 ) {
-  const loaded = loadRuns(storage);
+  const loaded = loadResults(storage);
   const store = configureStore({
     reducer: slice.reducer,
     preloadedState: {
       ...initialState,
-      runs: loaded,
-      step: firstOpenStep(loaded),
+      ...loaded,
+      step: firstOpenStep(loaded.runs),
     },
   });
-  let { runs } = store.getState();
+  let kept = store.getState();
   store.subscribe(() => {
-    const now = store.getState().runs;
-    if (now === runs) return;
-    runs = now;
-    store.dispatch(slice.actions.saveTried(saveRuns(storage, runs)));
+    const now = store.getState();
+    if (now.runs === kept.runs && now.failures === kept.failures) return;
+    kept = now;
+    store.dispatch(slice.actions.saveTried(saveResults(storage, now)));
   });
   return store;
 }

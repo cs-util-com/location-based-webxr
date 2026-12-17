@@ -39,11 +39,23 @@ const at = (x: number): Pose => ({
   rotation: [0, 0, 0, 1],
 });
 
-/** A pose that differs every `everyMs`, from `fromMs` up to `toMs`. */
-function moving(fromMs: number, toMs: number, everyMs: number): PoseSample[] {
+/** A nod of 15 degrees, four times a second, every `everyMs`. */
+function moving(
+  fromMs: number,
+  toMs: number,
+  everyMs: number,
+  degrees = 15,
+): PoseSample[] {
   const samples: PoseSample[] = [];
   for (let t = fromMs; t < toMs; t += everyMs) {
-    samples.push({ t, pose: at(t / 1000) });
+    const half = (degrees * Math.PI * Math.sin((8 * Math.PI * t) / 1000)) / 360;
+    samples.push({
+      t,
+      pose: {
+        position: [t / 1000, 1.6, 0],
+        rotation: [Math.sin(half), 0, 0, Math.cos(half)],
+      },
+    });
   }
   return samples;
 }
@@ -92,6 +104,56 @@ describe("analyseMotion", () => {
     ]);
     expect(result.outcome).toBe("pass");
     expect(result.mostCharacters).toBe(2);
+  });
+
+  // Why this test matters: 95 good poses of 100 hide one gap of three
+  // seconds, in which a whole movement of the character is missing.
+  it("does not pass a fast part in which tracking was lost", () => {
+    const { outcome, segments } = analyseMotion(
+      {
+        segments: [time("fast", 0, 0, 9500)],
+        samples: moving(0, 9500, 33).map((s) =>
+          s.t > 5000 && s.t < 8000 ? { t: s.t, pose: null } : s,
+        ),
+      },
+      needed,
+    );
+    expect(outcome).toBe("lost");
+    expect(segments[0]!.outcome).toBe("lost");
+  });
+
+  // Why this test matters: a slow nod is caught at any rate; a pass on it
+  // would say nothing about a wild puppet.
+  it("does not judge nods that were too gentle", () => {
+    const { outcome } = analyseMotion(
+      {
+        segments: [time("fast", 0, 0, 5000)],
+        samples: moving(0, 5000, 33, 5),
+      },
+      needed,
+    );
+    expect(outcome).toBe("too-gentle");
+  });
+
+  // Why this test matters: five characters that pass by luck after two
+  // failed do not mean that five work.
+  it("counts characters only up to the first cast that does not pass", () => {
+    const { mostCharacters } = analyseMotion(
+      {
+        segments: [
+          time("fast", 0, 0, 5000),
+          time("fast", 2, 5000, 10000),
+          time("fast", 5, 10000, 15000),
+        ],
+        samples: [
+          ...moving(0, 5000, 33),
+          ...moving(5000, 10000, 100),
+          ...moving(10000, 15000, 33),
+        ],
+      },
+      needed,
+    );
+    expect(mostCharacters).toBe(0);
   });
 
   // Why this test matters: while a person still reads the next instruction
@@ -235,6 +297,10 @@ describe("analyseTakes", () => {
     expect(takes[0]!.byPoseMs).toBeGreaterThan(-60 - 20);
     expect(takes[0]!.byPoseMs).toBeLessThan(-60 + 20);
     expect(takes[0]!.byAccelerationMs).toBeCloseTo(-60, 0);
+    // How clear each event was, to judge a take that does not fit.
+    expect(takes[0]!.knockDb).toBeGreaterThan(30);
+    expect(takes[0]!.swingMPerS).toBeCloseTo(2, 1);
+    expect(takes[0]!.hitMPerS2).toBeCloseTo(30, 0);
   });
 
   // Why this test matters: a cough long after the swing is not its knock;
@@ -263,7 +329,11 @@ describe("bestShift", () => {
 
   // Why this test matters: the acceleration's clock is the finer one, but
   // some phones give a web page none; the poses must then still answer.
-  it("prefers a complete acceleration, else the poses", () => {
+  it("prefers a usable acceleration, else the poses", () => {
+    const wide = summarizeShifts([10, 10, 10, 10, 500]);
+    expect(bestShift({ ...takes, byPose: five, byAcceleration: wide })).toBe(
+      five,
+    );
     expect(bestShift({ ...takes, byPose: two, byAcceleration: five })).toBe(
       five,
     );
@@ -300,9 +370,24 @@ describe("analyseLatency", () => {
   // Why this test matters: the microphone's own lateness is in what was
   // heard; the swings measured it, and it must come off, not go on top.
   it("takes the microphone's own lateness off", () => {
-    expect(
-      analyseLatency({ ...input, inputShiftMs: -60 }).measuredMs,
-    ).toBeCloseTo(120, 0);
+    const corrected = analyseLatency({ ...input, inputShiftMs: -60 });
+    expect(corrected.measuredMs).toBeCloseTo(120, 0);
+    expect(corrected).toMatchObject({ corrected: true, verified: true });
+    expect(analyseLatency(input)).toMatchObject({
+      corrected: false,
+      verified: false,
+    });
+  });
+
+  // Why this test matters: a file that starts 150 ms later than it says
+  // puts each click into the window of the one before.
+  it("does not confirm clicks paired with the one before", () => {
+    const late = { ...input, sound: knocks(5, [0.89, 1.89, 2.89]) };
+    expect(analyseLatency({ ...late, inputShiftMs: 0 })).toMatchObject({
+      plausible: false,
+      verified: false,
+      usedMs: 50,
+    });
   });
 
   it("falls back to the report when nothing was heard", () => {

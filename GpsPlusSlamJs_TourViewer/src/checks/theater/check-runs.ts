@@ -93,8 +93,15 @@ async function openSound(
 }
 
 function factsOf(run: ArRun): ArFacts {
-  const { complete, supportedFrameRates, frameErrors, firstError } = run;
-  return { complete, supportedFrameRates, frameErrors, firstError };
+  const { complete, longestGapMs, supportedFrameRates } = run;
+  const { frameErrors, firstError } = run;
+  return {
+    complete,
+    longestGapMs,
+    supportedFrameRates,
+    frameErrors,
+    firstError,
+  };
 }
 
 async function runInAr(
@@ -323,13 +330,10 @@ async function deviceFacts(): Promise<DeviceFacts> {
     commit: commitHash ?? "unknown",
     built: buildTime ?? "unknown",
   };
-  const known = await (
-    navigator as BrandedNavigator
-  ).userAgentData?.getHighEntropyValues([
-    "model",
-    "platformVersion",
-    "fullVersionList",
-  ]);
+  const known = await (navigator as BrandedNavigator).userAgentData
+    ?.getHighEntropyValues(["model", "platformVersion", "fullVersionList"])
+    // The browser may refuse; the numbers count without the model too.
+    .catch(() => undefined);
   if (known === undefined) return facts;
   return {
     ...facts,

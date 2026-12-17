@@ -15,7 +15,8 @@ import {
 import type { ScriptPosition } from "./ar-script";
 import {
   describeResult,
-  endedEarly,
+  asksForRepeat,
+  isComplete,
   knownInputShiftMs,
   resultsFileName,
   resultsText,
@@ -31,6 +32,8 @@ import { STEPS, type Step, type StepId } from "./check-steps";
 import {
   answered,
   createTheaterCheckStore,
+  failureAdded,
+  isDone,
   newestRun,
   runAdded,
   statusChanged,
@@ -106,7 +109,7 @@ export function startTheaterCheck(
   function renderSteps(): void {
     steps.replaceChildren(
       ...STEPS.map((step, i) => {
-        const done = newest(step.id) !== undefined;
+        const done = isDone(store.getState().runs, step.id);
         const chip = el(
           "button",
           `${i + 1}${done ? " ✓" : ""}`,
@@ -156,11 +159,13 @@ export function startTheaterCheck(
             ? step.optional
               ? "not done (optional)"
               : "not done"
-            : endedEarly(run.result)
-              ? "ended early, please repeat it"
-              : step.question !== undefined && run.answer === null
-                ? "done, its question is not answered"
-                : "done";
+            : !isComplete(run.result)
+              ? "not complete, please repeat it"
+              : asksForRepeat(run.result)
+                ? "done, but please repeat it"
+                : step.question !== undefined && run.answer === null
+                  ? "done, its question is not answered"
+                  : "done";
         return `Step ${STEPS.indexOf(step) + 1}, ${step.title}: ${state}`;
       },
     );
@@ -182,8 +187,9 @@ export function startTheaterCheck(
     const step = current();
     const busy = isBusy();
     const isFile = step.id === "file";
+    const { runs, failures } = store.getState();
     startButton.disabled =
-      busy || (isFile && store.getState().runs.length === 0);
+      busy || (isFile && runs.length === 0 && failures.length === 0);
     startButton.textContent = busy
       ? "Please wait ..."
       : isFile
@@ -263,11 +269,7 @@ export function startTheaterCheck(
 
   async function exportFile(): Promise<string> {
     const at = now();
-    const text = resultsText(
-      await hardware.device(),
-      store.getState().runs,
-      at,
-    );
+    const text = resultsText(await hardware.device(), store.getState(), at);
     const { delivered, route } = await shareOrDownloadBlob(
       new Blob([text], { type: JSON_FILE_TYPE.mimeType }),
       resultsFileName(at),
@@ -312,13 +314,21 @@ export function startTheaterCheck(
     );
     void perform(id).then(
       (text) => store.dispatch(statusChanged({ text, state: "done" })),
-      (error: unknown) =>
+      (error: unknown) => {
+        const { name, message } =
+          error instanceof Error
+            ? error
+            : { name: "unknown", message: String(error) };
+        store.dispatch(
+          failureAdded({ step: id, at: now().toISOString(), name, message }),
+        );
         store.dispatch(
           statusChanged({
             text: `It did not work: ${errorText(error)} See "If it does not work" below.`,
             state: "error",
           }),
-        ),
+        );
+      },
     );
   });
   next.addEventListener("click", () => {

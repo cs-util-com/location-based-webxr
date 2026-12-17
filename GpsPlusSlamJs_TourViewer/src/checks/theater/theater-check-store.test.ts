@@ -7,6 +7,7 @@ import {
 import {
   answered,
   createTheaterCheckStore,
+  failureAdded,
   newestRun,
   runAdded,
   statusChanged,
@@ -44,6 +45,35 @@ describe("createTheaterCheckStore", () => {
     expect(again.step).toBe("mic-off");
     expect(newestRun(again, "mic-on")?.answer).toBe("Quieter");
     expect(newestRun(again, "wired")).toBeUndefined();
+  });
+
+  // Why this test matters: a step that never works leaves no result. How
+  // often and why it failed is then all there is to learn from.
+  it("keeps failed attempts over a reload", () => {
+    const storage = memory();
+    const failure = {
+      step: "swings",
+      at: "2030-05-06T07:08:00.000Z",
+      name: "NotAllowedError",
+      message: "denied",
+    };
+    createTheaterCheckStore(storage).dispatch(failureAdded(failure));
+    expect(createTheaterCheckStore(storage).getState().failures).toEqual([
+      failure,
+    ]);
+  });
+
+  // Why this test matters: a run with a hole in it is to be done again, so
+  // the page must not pass over it after a reload.
+  it("goes on at a run that did not complete", () => {
+    const storage = memory();
+    const whole = micResult();
+    createTheaterCheckStore(storage).dispatch(
+      runAdded(
+        run("mic-on", { ...whole, ar: { ...whole.ar, complete: false } }),
+      ),
+    );
+    expect(createTheaterCheckStore(storage).getState().step).toBe("mic-on");
   });
 
   // Why this test matters: a full or blocked storage must be said on the

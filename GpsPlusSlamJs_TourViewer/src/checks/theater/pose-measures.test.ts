@@ -43,6 +43,45 @@ describe("measurePoseRate", () => {
     expect(rate.poseIntervals.maxMs).toBe(99);
   });
 
+  // Why this test matters: the needed rate was worked out for nods of 15
+  // degrees, up to 4 a second. The file must show what was really done.
+  it("gives the speed, the size and the pace of the nods", () => {
+    const samples: PoseSample[] = Array.from({ length: 200 }, (_, i) => {
+      const half =
+        (15 * Math.PI * Math.sin((2 * Math.PI * 3 * i * 33) / 1000)) / 360;
+      return {
+        t: i * 33,
+        pose: {
+          position: [0, 1.6, 0],
+          rotation: [Math.sin(half), 0, 0, Math.cos(half)],
+        },
+      };
+    });
+    const { turn } = measurePoseRate(samples);
+    expect(turn.nodDeg).toBeGreaterThan(13.5);
+    expect(turn.nodDeg).toBeLessThan(15.1);
+    expect(turn.nodHz).toBeGreaterThan(2.7);
+    expect(turn.nodHz).toBeLessThan(3.3);
+    // The true peak is 283 degrees a second.
+    expect(turn.peakDegPerS).toBeGreaterThan(265);
+    expect(turn.peakDegPerS).toBeLessThan(284);
+    expect(turn.p95DegPerS).toBeLessThanOrEqual(turn.peakDegPerS!);
+  });
+
+  it("finds no nod in a phone held still", () => {
+    // Why this test matters: a tremble must not be given as a fast nod.
+    const samples = Array.from({ length: 50 }, (_, i) => ({
+      t: i * 33,
+      pose: at(0.001 * (i % 2)),
+    }));
+    expect(measurePoseRate(samples).turn).toEqual({
+      peakDegPerS: 0,
+      p95DegPerS: 0,
+      nodDeg: null,
+      nodHz: null,
+    });
+  });
+
   it("has no intervals without poses", () => {
     // Why this test matters: an AR session that never tracked must not read
     // as an infinitely fast one.
@@ -56,11 +95,17 @@ describe("measurePoseRate", () => {
 });
 
 describe("judgePoseRate", () => {
-  const stats = (p50Ms: number, p95Ms: number) => ({
-    count: 100,
-    p50Ms,
-    p95Ms,
-    maxMs: p95Ms,
+  const stats = (
+    p50Ms: number,
+    p95Ms: number,
+    maxMs = p95Ms,
+    lostFrames = 0,
+    longestFrameMs = 34,
+  ) => ({
+    frames: 200,
+    lostFrames,
+    frameIntervals: { count: 199, p50Ms, p95Ms, maxMs: longestFrameMs },
+    poseIntervals: { count: 100, p50Ms, p95Ms, maxMs },
   });
 
   // Why this test matters: the three outcomes must cover every rate, with no
@@ -71,14 +116,26 @@ describe("judgePoseRate", () => {
     [stats(33.3, 66), 25, "degrade"],
     [stats(66, 70), 25, "fail"],
     [stats(16.7, 16.8), 60, "pass"],
+    // One gap of three seconds hides behind 95 good poses of 100.
+    [stats(33.3, 33.4, 3000), 25, "lost"],
+    [stats(33.3, 33.4, 249), 25, "pass"],
+    [stats(33.3, 33.4, 250), 25, "lost"],
+    // The same gap without any frame is the phone's, not the tracking's.
+    [stats(33.3, 33.4, 300, 0, 300), 25, "paused"],
+    [stats(33.3, 33.4, 33.4, 10), 25, "pass"],
+    [stats(33.3, 33.4, 33.4, 11), 25, "lost"],
   ] as const)("%o for %d Hz: %s", (intervals, hz, outcome) => {
     expect(judgePoseRate(intervals, hz)).toBe(outcome);
   });
 
   it("says so when nothing was measured", () => {
     // Why this test matters: a missing value compared as 0 would pass.
+    const none = { count: 0, p50Ms: null, p95Ms: null, maxMs: null };
     expect(
-      judgePoseRate({ count: 0, p50Ms: null, p95Ms: null, maxMs: null }, 25),
+      judgePoseRate(
+        { frames: 0, lostFrames: 0, frameIntervals: none, poseIntervals: none },
+        25,
+      ),
     ).toBe("no-data");
   });
 });
@@ -102,6 +159,7 @@ describe("findSwingStop", () => {
       const stop = findSwingStop(swing(1417, 33.3, phase));
       expect(stop?.t).toBeCloseTo(1417, 0);
       expect(stop?.resolutionMs).toBeCloseTo(33.3, 5);
+      expect(stop?.strength).toBeCloseTo(1, 1);
     },
   );
 
@@ -138,10 +196,11 @@ describe("findAccelerationHit", () => {
       const swinging = i > 30 && i < 60 ? 4 * Math.sin((i - 30) / 10) : 0;
       return { t: i * 16, x: i === 60 ? 45 : swinging, y: 9.8, z: 0 };
     });
-    expect(findAccelerationHit(samples)).toEqual({
+    expect(findAccelerationHit(samples)).toMatchObject({
       t: 960,
       resolutionMs: 16,
     });
+    expect(findAccelerationHit(samples)!.strength).toBeGreaterThan(40);
   });
 
   it("finds nothing in a phone held still", () => {

@@ -7,13 +7,15 @@ The two time shifts a recorded take needs: between its sound and its motion, and
 ## Public API
 
 - `MIN_TAKES` (5).
-- `summarizeShifts(shiftsMs) -> ShiftSummary | null` - mean, spread, and whether one value serves every take at 40, 80 and 120 ms.
+- `summarizeShifts(shiftsMs) -> ShiftSummary | null` - median, spread, whether the takes are `usable` for a correction, and whether one value serves every take at 40, 80 and 120 ms.
 - `judgeLatency({ baseMs, outputMs, heardMs }) -> LatencyResult` - the reported, the measured and the used delay.
 
 ## Invariants & assumptions
 
-- Fewer than five takes hold at no bound.
-- The reported delay is used while the microphone agrees with it within one audio buffer (`baseMs`), or heard nothing; `verified` says which. Otherwise the median of what was heard counts.
+- Fewer than five takes hold at no bound. `usable` means five within 120 ms: a wider spread holds a wrong pair of knock and stop.
+- The reported delay is used while the microphone agrees with it within one audio buffer (`baseMs`), or heard nothing. Otherwise the median of what was heard counts.
+- A median below 0 or above 800 ms cannot be a delay (`plausible: false`) and is not used: the click was paired with its neighbour.
+- `verified` needs a plausible measurement with the microphone's own lateness taken off.
 
 ## Tests
 

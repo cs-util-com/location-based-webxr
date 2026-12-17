@@ -48,6 +48,14 @@ const goTo = (id: StepId): void =>
     .querySelectorAll("button")
     [STEPS.findIndex((s) => s.id === id)]!.click();
 
+async function parsed(blob: Blob): Promise<unknown> {
+  const reader = new FileReader();
+  const read = new Promise((r) => (reader.onload = r));
+  reader.readAsText(blob);
+  await read;
+  return JSON.parse(reader.result as string);
+}
+
 function memory() {
   const kept = new Map<string, string>();
   return {
@@ -128,12 +136,7 @@ describe("the voice and motion check page", () => {
     goTo("file");
     start().click();
     await settled("done");
-    const blob = share.download.mock.calls[0]![0];
-    const reader = new FileReader();
-    const read = new Promise((r) => (reader.onload = r));
-    reader.readAsText(blob);
-    await read;
-    expect(JSON.parse(reader.result as string)).toMatchObject({
+    expect(await parsed(share.download.mock.calls[0]![0])).toMatchObject({
       device: { model: "Phone" },
       runs: [{ step: "mic-on", answer: "Quieter" }],
     });
@@ -219,8 +222,9 @@ describe("the voice and motion check page", () => {
     start().click();
     await settled("done");
     await vi.waitFor(() => expect(start().disabled).toBe(false));
+    expect(text("steps")).not.toContain("✓");
     goTo("file");
-    expect(text("result")).toContain("Voice and moves: ended early");
+    expect(text("result")).toContain("Voice and moves: not complete");
   });
 
   it("warns when the phone keeps nothing", async () => {
@@ -236,6 +240,44 @@ describe("the voice and motion check page", () => {
     start().click();
     await settled("done");
     expect(text("status")).toContain("Do not close this page");
+  });
+
+  it("lists a whole run that could not be judged as one to repeat", async () => {
+    const { hardware } = setUp();
+    hardware.runSwings.mockResolvedValueOnce(swingsResult([1, 1, 1, 1, 900]));
+    goTo("swings");
+    start().click();
+    await settled("done");
+    await vi.waitFor(() => expect(start().disabled).toBe(false));
+    goTo("file");
+    expect(text("result")).toContain("Six swings: done, but please repeat it");
+  });
+
+  it("lets a person send a file that holds only what failed", async () => {
+    const { hardware, share } = setUp();
+    const denied = new Error("denied");
+    denied.name = "NotAllowedError";
+    hardware.runMic.mockRejectedValueOnce(denied);
+    hardware.prepare.mockResolvedValueOnce({ arSupported: false });
+    goTo("file");
+    expect(start().disabled).toBe(true);
+    for (const step of ["prepare", "mic-on"] as const) {
+      goTo(step);
+      start().click();
+      await settled("error");
+      await vi.waitFor(() => expect(start().disabled).toBe(false));
+    }
+    goTo("file");
+    start().click();
+    await settled("done");
+    const at = new Date(2030, 4, 6, 7, 8).toISOString();
+    expect(await parsed(share.download.mock.calls[0]![0])).toMatchObject({
+      runs: [],
+      failures: [
+        { step: "prepare", at, name: "Error" },
+        { step: "mic-on", at, name: "NotAllowedError" },
+      ],
+    });
   });
 
   it("says when no file left the page, and offers none without results", async () => {

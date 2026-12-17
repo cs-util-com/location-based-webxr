@@ -28,6 +28,7 @@ export type MeasuredStep = (typeof MEASURED_STEPS)[number];
 
 export interface ArFacts {
   readonly complete: boolean;
+  readonly longestGapMs: number;
   readonly supportedFrameRates: readonly number[] | null;
   readonly frameErrors: number;
   readonly firstError: string | null;
@@ -66,6 +67,21 @@ export interface CheckRun {
   readonly answer: string | null;
 }
 
+/** An attempt that gave no result: refused, or broken off by an error. */
+export interface Failure {
+  readonly step: string;
+  readonly at: string;
+  /** The error's name and words. */
+  readonly name: string;
+  readonly message: string;
+}
+
+/** Everything the page has to tell. */
+export interface Results {
+  readonly runs: readonly CheckRun[];
+  readonly failures: readonly Failure[];
+}
+
 const KIND_OF_STEP: Readonly<Record<MeasuredStep, StepResult["kind"]>> = {
   "mic-on": "mic",
   "mic-off": "mic",
@@ -91,29 +107,47 @@ function isRun(v: unknown): v is CheckRun {
   );
 }
 
+function isFailure(v: unknown): v is Failure {
+  return (
+    isObject(v) &&
+    ["step", "at", "name", "message"].every((k) => typeof v[k] === "string")
+  );
+}
+
 /** Raise it whenever a result's shape changes: old ones are then dropped. */
-const VERSION = 1;
+const VERSION = 2;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
 type RunStorage = Pick<Storage, "getItem" | "setItem">;
 
-/** The runs the browser kept; none when they are unreadable or blocked. */
-export function loadRuns(storage: RunStorage): CheckRun[] {
+/** What the browser kept; nothing when it is unreadable or blocked. */
+export function loadResults(storage: RunStorage): Results {
+  let kept: unknown = null;
   try {
-    const kept: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(kept) ? kept.filter(isRun) : [];
+    kept = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
   } catch {
-    return [];
+    // Damaged or blocked: the page starts empty.
   }
+  const list = (key: keyof Results): unknown[] => {
+    const value = isObject(kept) ? kept[key] : null;
+    return Array.isArray(value) ? value : [];
+  };
+  return {
+    runs: list("runs").filter(isRun),
+    failures: list("failures").filter(isFailure),
+  };
 }
 
 /** `false` when the browser refused to keep them beyond this visit. */
-export function saveRuns(
+export function saveResults(
   storage: RunStorage,
-  runs: readonly CheckRun[],
+  { runs, failures }: Results,
 ): boolean {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(runs, roundNumbers));
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ runs, failures }, roundNumbers),
+    );
     return true;
   } catch {
     return false;
@@ -131,7 +165,7 @@ export type DeviceFacts = Readonly<Record<string, string>>;
 
 export function resultsText(
   device: DeviceFacts,
-  runs: readonly CheckRun[],
+  { runs, failures }: Results,
   now: Date,
 ): string {
   return JSON.stringify(
@@ -142,6 +176,7 @@ export function resultsText(
       contents: "Numbers only: no sound, no positions, no camera picture.",
       device,
       runs,
+      failures,
     },
     roundNumbers,
     2,
@@ -158,8 +193,32 @@ const MOTION_TEXT: Readonly<Record<MotionResult["outcome"], string>> = {
   pass: "Motion: fast moves are caught well enough.",
   degrade: "Motion: fast moves are caught only in part.",
   fail: "Motion: too few positions a second for fast moves.",
+  lost: "Motion: the phone lost its place during the fast moves.",
+  paused: "Motion: the picture stopped for a moment during the fast moves.",
+  "too-gentle": "Motion: the fast moves were too gentle to judge.",
   "no-data": "Motion: not measured, the fast part was not reached.",
 };
+
+const AGAIN = "Please repeat this step";
+/** What to do about a fast part that could not be judged. */
+const MOTION_ADVICE: Partial<Record<MotionResult["outcome"], string>> = {
+  lost: `${AGAIN} in a bright room with things to see.`,
+  paused: `${AGAIN} with all other apps closed.`,
+  "too-gentle": `${AGAIN} and nod harder, as fast as you can.`,
+};
+
+/** The first fast part that could not be judged decides what to do. */
+function motionAdvice({ segments }: MotionResult): string[] {
+  const unjudged = segments.find(
+    (s) => s.kind === "fast" && MOTION_ADVICE[s.outcome] !== undefined,
+  );
+  if (unjudged === undefined) return [];
+  const { characters, outcome } = unjudged;
+  const advice = MOTION_ADVICE[outcome]!;
+  return characters === 0
+    ? [advice]
+    : [`With ${characters} characters. ${MOTION_TEXT[outcome]} ${advice}`];
+}
 
 function describeMotion(motion: MotionResult): string[] {
   const { mostCharacters } = motion;
@@ -168,6 +227,7 @@ function describeMotion(motion: MotionResult): string[] {
     ...(mostCharacters === null
       ? []
       : [`Other characters playing at the same time: ${mostCharacters} work.`]),
+    ...motionAdvice(motion),
   ];
 }
 
@@ -188,6 +248,7 @@ function describeVoice(voice: VoiceResult): string[] {
 }
 
 function describeRecordings(recordings: readonly RecordingResult[]): string {
+  if (recordings.length === 0) return `No recording was made. ${AGAIN}.`;
   if (recordings.some((r) => r.deficit.growthMs === null)) {
     return "Recording: too short or unreadable, so gaps are not known.";
   }
@@ -210,45 +271,72 @@ function describeMic(result: MicResult): string[] {
 function describeSwings({ shifts }: SwingsResult): string[] {
   const best = bestShift(shifts);
   const asked = shifts.takes.length;
-  if (best === null) return [`None of ${asked} swings could be read.`];
+  if (best === null) {
+    return [`None of ${asked} swings could be read. ${AGAIN}.`];
+  }
   return [
     `${best.count} of ${asked} swings could be read.`,
-    `Sound and motion are ${ms(Math.abs(best.meanMs))} apart, varying by ${ms(best.spreadMs)}.`,
-    ...(best.enoughTakes ? [] : ["Five are needed. Please repeat this step."]),
+    `Sound and motion are ${ms(Math.abs(best.medianMs))} apart, varying by ${ms(best.spreadMs)}.`,
+    ...(best.usable
+      ? []
+      : best.enoughTakes
+        ? [
+            `They vary too much. ${AGAIN}: one hard stop per swing, and quiet in between.`,
+          ]
+        : [`Five are needed. ${AGAIN}.`]),
   ];
 }
 
 function describeLatency({ latency }: LatencyRunResult): string[] {
   const { heardMs, clicksPlayed, measuredMs, reportedMs } = latency;
+  const measured = (delayMs: number): string => {
+    if (!latency.plausible) {
+      return `Measured delay: ${ms(delayMs)}, which cannot be right. ${AGAIN} in a quiet room.`;
+    }
+    return latency.corrected
+      ? `Measured delay: ${ms(delayMs)}.`
+      : `Measured delay: ${ms(delayMs)}, not corrected. Do the six swings first. ${AGAIN} after them.`;
+  };
   return [
     `The microphone heard ${heardMs.length} of ${clicksPlayed} clicks.`,
-    ...(measuredMs === null ? [] : [`Measured delay: ${ms(measuredMs)}.`]),
+    ...(measuredMs === null ? [] : [measured(measuredMs)]),
     reportedMs === null
       ? "The browser reports no delay."
       : `The browser reports ${ms(reportedMs)}.`,
   ];
 }
 
-/** An AR run that did not reach the end of its script. */
-export function endedEarly(result: StepResult): boolean {
-  return result.kind !== "latency" && !result.ar.complete;
+/** `false` for a run with a hole in it: it has to be done again. */
+export function isComplete(result: StepResult): boolean {
+  if (result.kind === "latency") return true;
+  return (
+    result.ar.complete &&
+    (result.kind === "swings" || result.recordings.length > 0)
+  );
 }
 
 /** What a result says, one short sentence per line. */
 export function describeResult(result: StepResult): string[] {
   if (result.kind === "latency") return describeLatency(result);
+  const { complete, firstError } = result.ar;
   return [
-    ...(endedEarly(result) ? ["The run ended early. You can repeat it."] : []),
+    ...(complete ? [] : [`The run was interrupted or ended early. ${AGAIN}.`]),
+    ...(firstError === null ? [] : [`An error during the run: ${firstError}`]),
     ...(result.kind === "mic" ? describeMic(result) : describeSwings(result)),
   ];
 }
 
-/** The newest known shift between a file's time and real time. */
+/** Its words ask for another try, though the run may be complete. */
+export function asksForRepeat(result: StepResult): boolean {
+  return describeResult(result).some((line) => line.includes(AGAIN));
+}
+
+/** The newest usable shift between a file's time and real time. */
 export function knownInputShiftMs(runs: readonly CheckRun[]): number | null {
   for (const { result } of [...runs].reverse()) {
     if (result.kind !== "swings") continue;
     const best = bestShift(result.shifts);
-    if (best !== null) return best.meanMs;
+    if (best?.usable === true) return best.medianMs;
   }
   return null;
 }

@@ -13,7 +13,7 @@ Wires `theater-check.html`: one step on screen at a time, its result in plain wo
 - All state is in the store of `theater-check-store.ts`; every change renders the page.
 - The page shows it as `#status[data-state]`: `idle`, `busy`, `done` or `error` (then `role="alert"`).
 - While a step runs every button is disabled, except Stop in AR; every outcome enables them again.
-- A step that failed adds no result. One that ended early is kept and listed as one to repeat.
+- A step that failed adds a failure to the file, which can be sent with nothing else in it. A run that was interrupted is kept, gets no check mark and is listed as one to repeat.
 - The file is shared where the phone can share it, else saved, with the framework's `shareOrDownloadBlob`.
 
 ## Tests

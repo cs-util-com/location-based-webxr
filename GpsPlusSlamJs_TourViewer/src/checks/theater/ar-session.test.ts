@@ -112,6 +112,52 @@ describe("runArScript", () => {
     expect(scene.stop).toHaveBeenCalledOnce();
   });
 
+  // Why this test matters: a call or a locked screen stops the frames while
+  // the clock runs on. The script then jumps ahead, and a run with a hole in
+  // it would count as a whole one.
+  it.each([
+    ["a pause over the end", [0, 500, 9000]],
+    ["a pause with every segment entered", [0, 100, 1200, 2000]],
+  ])("does not call a run complete after %s", async (_name, times) => {
+    const { start } = setUp();
+    const { run, frame } = await start();
+    for (const t of times) frame(t, tracked(1));
+    const result = await run;
+    expect(result.complete).toBe(false);
+    expect(result.longestGapMs).toBeGreaterThan(1000);
+  });
+
+  // Why this test matters: a person who walked past the characters would
+  // measure the rest of the run with nothing to draw.
+  it("puts the characters in front again once they are out of view", async () => {
+    const { deps, scene, abort, start } = setUp();
+    deps.script = [segment("a", 3)];
+    const { run, frame } = await start();
+    const turned = (degrees: number): XrFrameLike => ({
+      getViewerPose: () => ({
+        emulatedPosition: false,
+        transform: {
+          position: { x: 0, y: 1.5, z: 0 },
+          orientation: {
+            x: 0,
+            y: Math.sin((degrees * Math.PI) / 360),
+            z: 0,
+            w: Math.cos((degrees * Math.PI) / 360),
+          },
+        },
+      }),
+    });
+    frame(0, turned(0));
+    frame(16, turned(40));
+    expect(scene.place).toHaveBeenCalledTimes(1);
+    frame(32, turned(120));
+    expect(scene.place).toHaveBeenCalledTimes(2);
+    frame(48, turned(120));
+    expect(scene.place).toHaveBeenCalledTimes(2);
+    abort.abort();
+    await run;
+  });
+
   // Why this test matters: a guessed position is not a measured one; taken
   // as a pose it would count as a good frame.
   it("treats a guessed position as lost", async () => {

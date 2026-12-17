@@ -8,6 +8,9 @@
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
 import { createFrameHistogram } from "gps-plus-slam-app-framework/utils/frame-histogram";
+import { interpolatingMedian } from "gps-plus-slam-app-framework/utils/median";
+import { nearestRankPercentile } from "gps-plus-slam-app-framework/utils/percentile";
+import { Quaternion } from "three";
 
 export interface PoseSample {
   /** The frame's time, ms on the page's clock. */
@@ -23,6 +26,16 @@ export interface IntervalStats {
   readonly maxMs: number | null;
 }
 
+/** How fast the phone was really turned and nodded. */
+interface TurnStats {
+  readonly peakDegPerS: number | null;
+  readonly p95DegPerS: number | null;
+  /** Half the swing of the usual nod, degrees; `null` without nods. */
+  readonly nodDeg: number | null;
+  /** Nods a second while nodding. */
+  readonly nodHz: number | null;
+}
+
 export interface PoseRate {
   readonly frames: number;
   /** Frames without a tracked pose. */
@@ -32,6 +45,7 @@ export interface PoseRate {
   readonly frameIntervals: IntervalStats;
   /** Between one pose and the next that differs from it. */
   readonly poseIntervals: IntervalStats;
+  readonly turn: TurnStats;
 }
 
 function samePose(a: Pose, b: Pose): boolean {
@@ -65,6 +79,58 @@ function intervalStats(times: readonly number[]): IntervalStats {
   return { count, p50Ms, p95Ms, maxMs };
 }
 
+const DEG = 180 / Math.PI;
+/** A smaller change of the pitch is a tremble, not the turn of a nod. */
+const MIN_NOD_DEG = 4;
+
+/** Where the pitch turns round, each at least `MIN_NOD_DEG` from the next. */
+function nodTurns(
+  poses: readonly { t: number; pose: Pose }[],
+): { t: number; deg: number }[] {
+  const turns: { t: number; deg: number }[] = [];
+  let direction = 0;
+  for (const { t, pose } of poses) {
+    const [x, y, z, w] = pose.rotation;
+    const deg = DEG * Math.asin(Math.max(-1, Math.min(1, 2 * (w * x - y * z))));
+    const last = turns.at(-1);
+    if (last === undefined) {
+      turns.push({ t, deg });
+      continue;
+    }
+    const change = deg - last.deg;
+    if (direction !== 0 && change * direction > 0) {
+      turns[turns.length - 1] = { t, deg };
+    } else if (Math.abs(change) >= MIN_NOD_DEG) {
+      direction = Math.sign(change);
+      turns.push({ t, deg });
+    }
+  }
+  // The first and the last one are only where the samples begin and end.
+  return turns.slice(1, -1);
+}
+
+function measureTurn(poses: readonly { t: number; pose: Pose }[]): TurnStats {
+  const speeds = poses.slice(1).flatMap((b, i) => {
+    const a = poses[i]!;
+    const angle = new Quaternion(...a.pose.rotation).angleTo(
+      new Quaternion(...b.pose.rotation),
+    );
+    return b.t > a.t ? [(DEG * angle * 1000) / (b.t - a.t)] : [];
+  });
+  const turns = nodTurns(poses);
+  const halfNods = turns.slice(1).map((b, i) => ({
+    ms: b.t - turns[i]!.t,
+    deg: Math.abs(b.deg - turns[i]!.deg) / 2,
+  }));
+  const nods = halfNods.length > 0;
+  return {
+    peakDegPerS: speeds.length > 0 ? Math.max(...speeds) : null,
+    p95DegPerS: speeds.length > 0 ? nearestRankPercentile(speeds, 0.95) : null,
+    nodDeg: nods ? interpolatingMedian(halfNods.map((n) => n.deg)) : null,
+    nodHz: nods ? 500 / interpolatingMedian(halfNods.map((n) => n.ms)) : null,
+  };
+}
+
 export function measurePoseRate(samples: readonly PoseSample[]): PoseRate {
   const distinct = distinctPoses(samples);
   const lostFrames = samples.filter((s) => s.pose === null).length;
@@ -74,23 +140,41 @@ export function measurePoseRate(samples: readonly PoseSample[]): PoseRate {
     repeatedPoses: samples.length - lostFrames - distinct.length,
     frameIntervals: intervalStats(samples.map((s) => s.t)),
     poseIntervals: intervalStats(distinct.map((s) => s.t)),
+    turn: measureTurn(distinct),
   };
 }
 
-export type PoseRateOutcome = "pass" | "degrade" | "fail" | "no-data";
+export type PoseRateOutcome =
+  "pass" | "degrade" | "fail" | "lost" | "paused" | "no-data";
 
 /** Frame times are rounded; a 60 Hz phone must not fail a 60 Hz rule. */
 const ROUNDING_MS = 0.5;
 
+/** The share that the 95 of 100 below already allow to be late. */
+const MAX_LOST_SHARE = 0.05;
+/** A whole nod at four a second: a gap this long hides a movement. */
+const MAX_GAP_MS = 250;
+
 /**
+ * `lost`: more than 5 % of the frames had no pose, or none came for 250 ms.
+ * `paused`: the same gap, but the phone drew no frame either.
  * `pass`: 95 of 100 poses come in time for `neededHz`. `degrade`: at least
  * half do. `fail`: less than half.
  */
 export function judgePoseRate(
-  { p50Ms, p95Ms }: IntervalStats,
+  {
+    frames,
+    lostFrames,
+    frameIntervals,
+    poseIntervals: { p50Ms, p95Ms, maxMs },
+  }: Omit<PoseRate, "repeatedPoses" | "turn">,
   neededHz: number,
 ): PoseRateOutcome {
+  if (lostFrames > frames * MAX_LOST_SHARE) return "lost";
   if (p50Ms === null || p95Ms === null) return "no-data";
+  if (maxMs !== null && maxMs >= MAX_GAP_MS) {
+    return (frameIntervals.maxMs ?? 0) >= MAX_GAP_MS ? "paused" : "lost";
+  }
   const allowed = 1000 / neededHz + ROUNDING_MS;
   if (p95Ms <= allowed) return "pass";
   return p50Ms <= allowed ? "degrade" : "fail";
@@ -100,6 +184,8 @@ export interface SwingStop {
   readonly t: number;
   /** The interval the stop fell into: how exact `t` can be. */
   readonly resolutionMs: number;
+  /** How clear it was: the swing's speed, m/s, or the hit's jump, m/s2. */
+  readonly strength: number;
 }
 
 /** Below this a hand is only drifting, not swinging. */
@@ -139,7 +225,11 @@ export function findSwingStop(
     if (drop <= sharpest) continue;
     sharpest = drop;
     const part = Math.min(1, speed / before);
-    stop = { t: from + part * (to - from), resolutionMs: to - from };
+    stop = {
+      t: from + part * (to - from),
+      resolutionMs: to - from,
+      strength: before,
+    };
   }
   return stop;
 }
@@ -178,5 +268,9 @@ export function findAccelerationHit(
   const first = jumps.find(
     (j) => j.t >= largest.t - HIT_RISE_MS && j.size >= largest.size / 2,
   )!;
-  return { t: first.t, resolutionMs: first.resolutionMs };
+  return {
+    t: first.t,
+    resolutionMs: first.resolutionMs,
+    strength: largest.size,
+  };
 }

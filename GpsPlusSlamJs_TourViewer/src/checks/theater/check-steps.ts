@@ -122,8 +122,9 @@ export const STEPS: readonly Step[] = [
     id: "bluetooth",
     title: "Clicks in Bluetooth earphones",
     time: "1 minute",
-    optional: false,
+    optional: true,
     todo: [
+      "Only if you have Bluetooth earphones. Otherwise go on.",
       "Connect your Bluetooth earphones to the phone.",
       "Hold one earphone right against the phone's microphone (the small hole in the bottom edge).",
       "Press Play clicks and keep silent for 10 seconds.",
@@ -133,7 +134,6 @@ export const STEPS: readonly Step[] = [
     question: HEARD_IN,
     trouble: [
       "The microphone heard no clicks: turn the volume up and move the earphone along the bottom edge. If it still hears none, go on: the delay the phone reports is in the file too.",
-      "No Bluetooth earphones at hand: go on to the next step.",
     ],
   },
   {

@@ -46,6 +46,8 @@ export interface NeededRate {
   readonly hz: number | null;
 }
 
+type MotionOutcome = PoseRateOutcome | "too-gentle";
+
 interface SegmentRate {
   readonly id: string;
   readonly kind: SegmentKind;
@@ -55,19 +57,28 @@ interface SegmentRate {
     readonly neededHz: number | null;
     readonly outcome: PoseRateOutcome;
   }[];
+  /** At the deciding bound; a fast part must also have been fast. */
+  readonly outcome: MotionOutcome;
 }
 
 export interface MotionResult {
   readonly needed: readonly NeededRate[];
   readonly segments: readonly SegmentRate[];
-  /** The largest cast whose fast segment passes at the deciding bound. */
+  /** The largest cast up to which every fast segment passes. */
   readonly mostCharacters: number | null;
   /** The fast segment without characters, at the deciding bound. */
-  readonly outcome: PoseRateOutcome;
+  readonly outcome: MotionOutcome;
 }
 
 /** The middle bound decides; the outer ones show how the answer moves. */
 const DECIDING = 1;
+
+/**
+ * Half the top speed of the nods the needed rates were worked out for (15
+ * degrees at 4 a second: 377 degrees a second). Slower ones need fewer
+ * poses, so passing them proves nothing.
+ */
+const MIN_FAST_DEG_PER_S = 190;
 
 function measuredPart({ fromMs, toMs }: SegmentTime): [number, number] {
   return [fromMs + LEAD_MS, toMs];
@@ -82,30 +93,33 @@ export function analyseMotion(
     const rate = measurePoseRate(
       run.samples.filter((s) => s.t >= from && s.t <= to),
     );
+    const { id, kind, characters } = time.segment;
+    const outcomes = needed.map(({ hz }) => ({
+      neededHz: hz,
+      outcome: hz === null ? "fail" : judgePoseRate(rate, hz),
+    }));
+    const decided = outcomes[DECIDING]?.outcome ?? "no-data";
+    const gentle =
+      kind === "fast" && (rate.turn.p95DegPerS ?? 0) < MIN_FAST_DEG_PER_S;
     return {
-      id: time.segment.id,
-      kind: time.segment.kind,
-      characters: time.segment.characters,
+      id,
+      kind,
+      characters,
       rate,
-      outcomes: needed.map(({ hz }) => ({
-        neededHz: hz,
-        outcome: hz === null ? "fail" : judgePoseRate(rate.poseIntervals, hz),
-      })),
+      outcomes,
+      outcome: decided === "pass" && gentle ? "too-gentle" : decided,
     };
   });
-  const decided = (s: SegmentRate): PoseRateOutcome =>
-    s.outcomes[DECIDING]?.outcome ?? "no-data";
-  const fast = segments.filter((s) => s.kind === "fast");
-  const passing = fast.filter((s) => decided(s) === "pass");
-  const alone = fast.find((s) => s.characters === 0);
+  const fast = segments
+    .filter((s) => s.kind === "fast")
+    .sort((a, b) => a.characters - b.characters);
+  const firstMiss = fast.findIndex((s) => s.outcome !== "pass");
+  const passing = firstMiss < 0 ? fast : fast.slice(0, firstMiss);
   return {
     needed,
     segments,
-    mostCharacters:
-      passing.length === 0
-        ? null
-        : Math.max(...passing.map((s) => s.characters)),
-    outcome: alone === undefined ? "no-data" : decided(alone),
+    mostCharacters: passing.at(-1)?.characters ?? null,
+    outcome: fast.find((s) => s.characters === 0)?.outcome ?? "no-data",
   };
 }
 
@@ -237,6 +251,10 @@ interface TakeResult {
   /** How exact the stop is known from the poses: one interval. */
   readonly poseResolutionMs: number | null;
   readonly accelerationResolutionMs: number | null;
+  /** How clear each event was: a weak one may be the wrong one. */
+  readonly knockDb: number | null;
+  readonly swingMPerS: number | null;
+  readonly hitMPerS2: number | null;
 }
 
 export interface TakesResult {
@@ -271,6 +289,9 @@ export function analyseTakes(
       byAccelerationMs: shift(hit),
       poseResolutionMs: stop?.resolutionMs ?? null,
       accelerationResolutionMs: hit?.resolutionMs ?? null,
+      knockDb: knock?.overFloorDb ?? null,
+      swingMPerS: stop?.strength ?? null,
+      hitMPerS2: hit?.strength ?? null,
     };
   });
   return {
@@ -283,17 +304,20 @@ export function analyseTakes(
 }
 
 /**
- * The one shift to apply: from the acceleration where every take it needs
- * has one (the finer clock), else from the poses.
+ * The one shift to apply: from the acceleration (the finer clock) where its
+ * takes are usable, else from the poses. Without a usable one, the one with
+ * more takes.
  */
 export function bestShift({
   byPose,
   byAcceleration,
 }: TakesResult): ShiftSummary | null {
-  if (byAcceleration?.enoughTakes === true || byPose === null) {
-    return byAcceleration;
+  if (byAcceleration === null || byPose === null) {
+    return byAcceleration ?? byPose;
   }
-  return byPose;
+  if (byAcceleration.usable) return byAcceleration;
+  if (byPose.usable) return byPose;
+  return byAcceleration.count >= byPose.count ? byAcceleration : byPose;
 }
 
 export interface LatencyInput {
@@ -334,7 +358,12 @@ export function analyseLatency(input: LatencyInput): LatencyStepResult {
           return [fileStartMs + from + knock.atS * 1000 - played];
         });
   return {
-    ...judgeLatency({ baseMs, outputMs, heardMs }),
+    ...judgeLatency({
+      baseMs,
+      outputMs,
+      heardMs,
+      corrected: inputShiftMs !== null,
+    }),
     baseMs,
     outputMs,
     heardMs,

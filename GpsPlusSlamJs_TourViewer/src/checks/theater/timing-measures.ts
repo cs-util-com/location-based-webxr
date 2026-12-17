@@ -12,13 +12,18 @@ export const MIN_TAKES = 5;
 
 /** The answer is given at each of these, ms, never at one alone. */
 const SPREAD_BOUNDS_MS = [40, 80, 120] as const;
+/** The widest of them. Takes further apart include a wrong pair. */
+const MAX_SPREAD_MS = 120;
 
 export interface ShiftSummary {
   readonly count: number;
-  readonly meanMs: number;
+  /** Not the mean: one wrong pair would move that. */
+  readonly medianMs: number;
   /** Largest minus smallest. */
   readonly spreadMs: number;
   readonly enoughTakes: boolean;
+  /** Enough takes, all within the widest bound: good for a correction. */
+  readonly usable: boolean;
   /** Does one fixed correction serve every take? Per bound. */
   readonly oneValueServes: readonly {
     readonly boundMs: number;
@@ -34,9 +39,10 @@ export function summarizeShifts(
   const enoughTakes = shiftsMs.length >= MIN_TAKES;
   return {
     count: shiftsMs.length,
-    meanMs: shiftsMs.reduce((a, b) => a + b, 0) / shiftsMs.length,
+    medianMs: interpolatingMedian(shiftsMs),
     spreadMs,
     enoughTakes,
+    usable: enoughTakes && spreadMs <= MAX_SPREAD_MS,
     oneValueServes: SPREAD_BOUNDS_MS.map((boundMs) => ({
       boundMs,
       holds: enoughTakes && spreadMs <= boundMs,
@@ -50,6 +56,8 @@ export interface LatencyReading {
   readonly outputMs: number | null;
   /** From "play" to the microphone, per click heard, ms. */
   readonly heardMs: readonly number[];
+  /** The microphone's own lateness is already taken off `heardMs`. */
+  readonly corrected: boolean;
 }
 
 export interface LatencyResult {
@@ -58,30 +66,43 @@ export interface LatencyResult {
   readonly measuredSpreadMs: number | null;
   readonly usedMs: number | null;
   readonly source: "measured" | "reported" | "none";
-  /** The microphone heard the clicks, so the used value is checked. */
+  readonly corrected: boolean;
+  /** `false` for a measured delay that cannot be one. */
+  readonly plausible: boolean;
+  /** A corrected, plausible measurement confirms the used value. */
   readonly verified: boolean;
 }
 
 /**
+ * Nothing is heard before it is played, and no earphone is this late. With
+ * clicks a second apart, a larger value belongs to the click after it.
+ */
+const MAX_LATENCY_MS = 800;
+
+/**
  * The reported value is trusted while the microphone agrees with it within
- * one audio buffer (`baseMs`); otherwise what was heard counts.
+ * one audio buffer (`baseMs`); otherwise what was heard counts, unless it
+ * cannot be a delay.
  */
 export function judgeLatency(reading: LatencyReading): LatencyResult {
-  const { baseMs, outputMs, heardMs } = reading;
+  const { baseMs, outputMs, heardMs, corrected } = reading;
   const reportedMs = outputMs === null ? null : baseMs + outputMs;
-  const verified = heardMs.length > 0;
-  const measuredMs = verified ? interpolatingMedian(heardMs) : null;
-  const agrees =
+  const measuredMs = heardMs.length > 0 ? interpolatingMedian(heardMs) : null;
+  const plausible =
+    measuredMs === null || (measuredMs >= 0 && measuredMs <= MAX_LATENCY_MS);
+  const heard = plausible ? measuredMs : null;
+  const useReport =
     reportedMs !== null &&
-    (measuredMs === null || Math.abs(measuredMs - reportedMs) <= baseMs);
+    (heard === null || Math.abs(heard - reportedMs) <= baseMs);
   return {
     reportedMs,
     measuredMs,
-    measuredSpreadMs: verified
-      ? Math.max(...heardMs) - Math.min(...heardMs)
-      : null,
-    usedMs: agrees ? reportedMs : measuredMs,
-    source: agrees ? "reported" : verified ? "measured" : "none",
-    verified,
+    measuredSpreadMs:
+      measuredMs === null ? null : Math.max(...heardMs) - Math.min(...heardMs),
+    usedMs: useReport ? reportedMs : heard,
+    source: useReport ? "reported" : heard === null ? "none" : "measured",
+    corrected,
+    plausible,
+    verified: corrected && heard !== null,
   };
 }
