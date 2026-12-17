@@ -5,7 +5,7 @@
  * @see build-window.ts.md
  */
 
-import { metresToDegrees, type LatLng } from "osm-h3";
+import { metresToDegrees, TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
 
 import type { Bounds } from "../fetch-extent.js";
 
@@ -21,7 +21,8 @@ const CLIP_SLACK = 1.05;
  *
  * A BUCKET AND NOT THE POSITION, or every step would rebuild the whole city.
  * The user is then at most 79 m from the box's centre, which `CLIP_SLACK`
- * covers (120 m at the demo's extent).
+ * covers (120 m on the near ground, 278 m on the far one, whose centre may lie
+ * 34 m from the user's).
  */
 const POSITION_BUCKET_DEG = 0.001;
 
@@ -44,5 +45,24 @@ export function clipBoxAround(centre: LatLng, halfWidthM: number): Bounds {
     north: centre.lat + lat,
     west: centre.lng - lng,
     east: centre.lng + lng,
+  };
+}
+
+/** The box of a build, and what it holds. */
+export interface BuildArea {
+  /** The ground the areas are cut to. */
+  readonly clip: Bounds;
+  /**
+   * Whether the user's cell and its six neighbours lie in it whole. They do on
+   * ground that has its outer part. The near square alone ends inside them.
+   */
+  readonly holdsRing: boolean;
+}
+
+/** The area of a build at `position`, on ground measured to `groundReachM`. */
+export function buildArea(position: LatLng, groundReachM: number): BuildArea {
+  return {
+    clip: clipBoxAround(buildCentre(position), groundReachM),
+    holdsRing: groundReachM > TERRAIN_EXTENT_M,
   };
 }

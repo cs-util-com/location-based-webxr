@@ -17,7 +17,7 @@ import {
 
 import { fetchedWindow, tileBounds, type Bounds } from "../fetch-extent.js";
 import { applyCityUpdate, drawnKeys, EMPTY_CITY } from "../held-city.js";
-import { buildCentre, clipBoxAround } from "./build-window.js";
+import { buildArea } from "./build-window.js";
 import { cellUnder, cityCells, ringFlower } from "./cell-order.js";
 import {
   createCityBuilder,
@@ -133,6 +133,7 @@ export function cityWorld({
   let updating = false;
   let stamp = 1;
   let heightM = 0;
+  let groundReachM = TERRAIN_EXTENT_M;
   let held = EMPTY_CITY;
   let scheme: CityRequest["scheme"] = "today";
 
@@ -151,6 +152,7 @@ export function cityWorld({
     held: () => [...index.keys(), ...(cells?.tiles() ?? [])],
     resultOf: (cell) => index.get(cell) ?? cells?.resultOf(cell),
     gridStamp: () => stamp,
+    groundReachM: () => groundReachM,
     placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
     ground,
     ...(build === undefined ? {} : { build }),
@@ -174,8 +176,9 @@ export function cityWorld({
     builder,
     /** The build window and the drawn ground the city must be built with. */
     extent() {
-      const clip = clipBoxAround(buildCentre(position), TERRAIN_EXTENT_M);
-      const { visited } = cityCells(sources.held(), position);
+      const area = buildArea(position, groundReachM);
+      const { clip } = area;
+      const { visited } = cityCells(sources.held(), position, area);
       const boxes = [...ringFlower(position), ...visited];
       return { clip, window: fetchedWindow(boxes, clip) ?? clip };
     },
@@ -192,6 +195,15 @@ export function cityWorld({
       heightM += byM;
       stamp += 1;
     },
+    /** The measured ground ends farther out or nearer, in a new grid. */
+    endGroundAt(reachM: number) {
+      groundReachM = reachM;
+      stamp += 1;
+    },
+    /** The cells the page has to draw. */
+    cells: () =>
+      cityCells(sources.held(), position, buildArea(position, groundReachM))
+        .all,
     /** The page threw everything away, as after a jump. */
     clearPage() {
       held = EMPTY_CITY;

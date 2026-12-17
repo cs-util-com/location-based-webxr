@@ -52,8 +52,11 @@ worker is busy.
   stored under the new stamp; it is not regenerated.
 - **The cache keeps its own buffer**: every `ok` reply carries a slice, which
   the worker may transfer.
-- **Least recently used goes first** past the byte bound (`cacheBytes`, 8 MiB by default); the entry just
-  stored always stays.
+- **Least recently used goes first** past the byte bound (`cacheBytes`,
+  `FOREST_CACHE_BYTES`, 8 MiB by default); the entry just stored always stays.
+  The default holds every tile within 4800 m of a place that is all forest, at
+  any latitude; a smaller bound than the asked radius needs would build its
+  tiles over and over.
 - **Features** are indexed once per `featuresVersion` with the library's
   `createForestFeatureIndex`, and each tile gets only the features that
   reach it.
@@ -80,6 +83,8 @@ if (reply.status === "ok") self.postMessage(reply, [reply.tile.words.buffer]);
 - the cached buffer stays usable after a reply's copy was transferred;
 - a new heightfield re-heights a cached tile without building it;
 - least-recently-used eviction past the byte bound;
+- the default bound against all-forest places at 0, 25, 50 and 65 degrees, out
+  to 4800 m;
 - `outside-window` beyond the window and with no window, never built;
 - a cached tile refused once the window moved off it, and served again
   when the window holds it;

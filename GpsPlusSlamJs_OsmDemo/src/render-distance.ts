@@ -16,16 +16,14 @@ import { FAR_PLANE_M } from "./building-view.js";
  *
  * - Seeing **empty scene** past the ground's edge is acceptable. That was the
  *   whole objection to a far-plane-only control, and it was cosmetic.
- * - Seeing **invented terrain** is not, which is what widening the plane
- *   actually produces: `surfaceHeight` clamps its sample index per axis and
- *   the GPU path uses `ClampToEdgeWrapping`, so the edge profile extrudes
- *   outward as stripes that read as relief and are fabricated. That is finding
- *   R2-9 in its real form, and `moveGroundTo` names it.
+ * - Seeing **invented terrain** is not, which is what widening the plane past
+ *   its height field produces: `surfaceHeight` clamps its sample index per
+ *   axis, so the edge profile extrudes outward as stripes that read as relief.
  *
- * So the ground plane must NOT follow this control. Widening it would require
- * widening the height field with it, which is a worker-protocol change nobody
- * has scoped. `BuildingView.setFarPlane` moves the camera and the fog and
- * nothing else.
+ * So the ground does NOT follow this control. It reaches as far as measured
+ * heights do: 5568 m with the far ground, which covers the default view, and
+ * 2400 m where that ground could not be had. `BuildingView.setFarPlane` moves
+ * the camera and the fog and nothing else.
  *
  * **DEC-Y24 IS SUPERSEDED (DEC-K2, 2026-08-22).** It said "an instrument, not a
  * new default", and that the shipped view was pinned by `far-field.test.ts`.
@@ -54,23 +52,8 @@ import { FAR_PLANE_M } from "./building-view.js";
  *
  * The reporter asked to "really push it to the extreme", and 10× is that.
  *
- * **THE ORIGINAL RATIONALE HERE WAS WRONG, and the correction matters for
- * whoever wires this.** It said an unbounded multiplier would be an
- * out-of-memory because `GROUND_SEGMENTS` derives from
- * `TERRAIN_EXTENT_M * 2 / TERRAIN_SPACING_M`. That derivation is **capped**:
- * `GROUND_SEGMENTS = Math.min(MAX_GROUND_SEGMENTS, derived)`, and
- * `MAX_GROUND_SEGMENTS` is 480. At 10x
- * the derived value is 4000 against a cap of 480, so the vertex count is pinned
- * and cannot grow at all. Caught in review of PR #333.
- *
- * What actually degrades is **resolution, not memory**: with the segment count
- * fixed, widening the plane grows each quad from ~12 m to ~120 m, so the terrain
- * relief the reporter wants to see further away is exactly what gets coarser as
- * they turn the dial. That is worth knowing before reading the result — a flat-
- * looking distance at 10× may be the sampling, not the ground.
- *
- * The ceiling therefore exists to bound **draw cost and legibility**, not to
- * prevent a crash.
+ * The ceiling bounds **draw cost and legibility**. It does not bound memory: the
+ * ground's mesh follows the height grid and does not grow with the view distance.
  *
  * **AND 10x IS DELIBERATE, AGAINST A MEASUREMENT THAT LOOKED LIKE IT REFUTED IT**
  * (owner decision, 2026-08-21). A spike measured the COLD-START working set --
@@ -98,13 +81,9 @@ export const MAX_RENDER_MULTIPLIER = 10;
  * the whole reason the number is 2 rather than something with a formula behind
  * it.
  *
- * **THE DEFAULT VIEW NOW DRAWS PAST THE GROUND PLATE, AND THAT IS THE ACCEPTED
- * HALF OF A DECISION WHOSE OTHER HALF STILL HOLDS.** `TERRAIN_EXTENT_M` is
- * 2400, so at 2x there is empty scene beyond the ground's edge. The owner
- * decision of 2026-08-21 says exactly that is acceptable and that INVENTED
- * terrain is not — widening the plate to match would extrude the edge profile
- * outward as fabricated relief (R2-9). So this constant may be raised; the
- * ground plate still must not follow it.
+ * **THE FAR GROUND COVERS THE DEFAULT VIEW:** it reaches 5568 m. Above 2.3x, or
+ * at a place where only the near heights (2400 m) could be had, there is empty
+ * scene past the ground's edge, which is accepted.
  *
  * **IT IS THE MARKUP'S VALUE TOO.** `index.html` carries it as the dial's
  * `value` and the boot path applies `renderDistanceFor` to whatever the input

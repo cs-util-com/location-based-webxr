@@ -12,10 +12,8 @@
  *   something draw" stays green. A three upgrade renaming a chunk is exactly how
  *   that arrives, and it would arrive at a user's GPU rather than in CI.
  * - **A hook that replaced another.** `material.onBeforeCompile` is ONE
- *   function. The ground already carries `installGroundDisplacement`, so an
- *   assignment here would throw the displacement away — the terrain would
- *   flatten, in GPU mode only, with nothing reported. That is the same shape as
- *   the W20 outage: correct-looking output, green suite, missing feature.
+ *   function. An assignment would throw away a patch that is already on the
+ *   material: correct-looking output, green suite, missing feature.
  */
 
 import * as THREE from "three";
@@ -80,11 +78,11 @@ describe("installGroundSlope", () => {
   });
 
   it("CHAINS onto an existing hook instead of replacing it", () => {
-    // The ground already carries the displacement patch. Replacing its hook
-    // would flatten the terrain in GPU mode with nothing reported.
+    // Replacing an earlier patch's hook would drop that patch with nothing
+    // reported.
     const material = new THREE.MeshStandardMaterial();
     const first = vi.fn((shader: { vertexShader: string }) => {
-      shader.vertexShader = `// displacement\n${shader.vertexShader}`;
+      shader.vertexShader = `// earlier patch\n${shader.vertexShader}`;
     });
     material.onBeforeCompile = first;
     installGroundSlope(material, {
@@ -100,7 +98,7 @@ describe("installGroundSlope", () => {
     );
     expect(first).toHaveBeenCalledTimes(1);
     // Both patches present: the earlier one's marker AND ours.
-    expect(shader.vertexShader).toContain("// displacement");
+    expect(shader.vertexShader).toContain("// earlier patch");
     expect(shader.vertexShader).toContain("vGroundWorldNormal");
   });
 

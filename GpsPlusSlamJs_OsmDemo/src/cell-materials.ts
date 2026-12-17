@@ -42,7 +42,7 @@ const CELL_EMISSIVE_INTENSITY = 0.5;
  * off screen for ten work items when `scene.environment` was set: three logs a
  * shader-compilation failure and then silently does not draw the material. This
  * patch is one additive line against `totalEmissiveRadiance`, a `vec3` that
- * exists in every lit fragment shader, and `installGroundDisplacement` in
+ * exists in every lit fragment shader, and `installGroundSlope` in
  * `ground-slope-shader.ts` establishes the same pattern. The e2e that counts
  * cell pixels is what catches it if that stops being true.
  */

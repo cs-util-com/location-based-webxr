@@ -1,17 +1,16 @@
 # terrain-pipeline.js: decoded tiles to the metric grid
 
 - Purpose: the terrain lab's data chain: stitch the decoded Terrarium tiles
-  (`terrain-mosaic.js`), resample them onto the ENU grid with OsmDemo's
-  `buildHeightfieldData`, make the grid datum-relative with OsmDemo's
-  `terrainTextureFrom`, and mark the posts that had no data.
+  (`terrain-mosaic.js`), resample them onto the ENU grid with the Osm
+  library's `buildHeightfieldData`, make the grid datum-relative, and mark the
+  posts that had no data.
 - Public API:
   - `reliefField({ decoded, range, spec, deps })` -> `Promise<{ side,
 height, valid, datum, hasData, missing, total, reliefM, missingTiles }>`.
     - `decoded`: the library's `ElevationTile`s (256 px); `range`: the tile
       range they cover; `spec`: `fieldSpec(place)`.
-    - `deps`: `{ toWorldPixel, enuFrameAt, buildHeightfieldData,
-terrainTextureFrom }`, injected: the worker passes the served modules
-      (`/osm-lib/`, `/osm/`), the test the same TypeScript sources.
+    - `deps`: `{ toWorldPixel, enuFrameAt, buildHeightfieldData }`, injected: the
+      worker passes the served modules (`/osm-lib/`), the test the same TypeScript sources.
     - `height`: datum-relative metres, row-major, row 0 at the SOUTH edge;
       `valid`: 1 for data, 0 where the heightfield filled the post from the
       mean (a missing tile).

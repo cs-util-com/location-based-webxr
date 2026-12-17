@@ -168,7 +168,7 @@ export interface CityShadowsConfig {
   readonly content: THREE.Object3D;
   /** The ground plane (on the scene, not in the content). */
   readonly ground: THREE.Object3D;
-  /** The ground's half extent, metres (`TERRAIN_EXTENT_M`). */
+  /** The ground's half extent until `groundChanged`, metres. */
   readonly groundHalfExtentM: number;
 }
 
@@ -185,8 +185,13 @@ export interface CityShadows {
   setArCasting(on: boolean): void;
   /** The shadow check keeps the sun casting whatever the city tier. */
   setShadowCheck(on: boolean): void;
-  /** The ground took a new height field: its relief (`groundReliefOf`). */
-  groundChanged(relief: GroundRelief): void;
+  /**
+   * The ground took a new height field: its relief (`groundReliefOf`) and its
+   * half extent, metres.
+   *
+   * @throws RangeError for a half extent that is not > 0.
+   */
+  groundChanged(relief: GroundRelief, halfExtentM: number): void;
   suspend(): void;
   resume(): void;
   /** The casters were rebuilt or added (a build, props, beacons). */
@@ -278,6 +283,14 @@ export function cityBoxOf(
   };
 }
 
+function assertHalfExtent(halfExtentM: number): void {
+  if (!(Number.isFinite(halfExtentM) && halfExtentM > 0)) {
+    throw new RangeError(
+      `the ground half extent must be > 0, got ${halfExtentM}`,
+    );
+  }
+}
+
 /**
  * Creates the wiring with the tier `off`; nothing changes on the scene until
  * a tier is set or the AR casting is asked for.
@@ -290,13 +303,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   if (sun.parent !== scene) {
     throw new RangeError("the sun light must be a child of the scene");
   }
-  if (!(
-    Number.isFinite(config.groundHalfExtentM) && config.groundHalfExtentM > 0
-  )) {
-    throw new RangeError(
-      `the ground half extent must be > 0, got ${config.groundHalfExtentM}`,
-    );
-  }
+  assertHalfExtent(config.groundHalfExtentM);
   ground.userData[CITY_LAYER_KEY] = GROUND_LAYER;
   let tier: ShadowTier = "off";
   let arCasting = false;
@@ -311,6 +318,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
   let sunDir: Vec3 | undefined;
   let city: CityBox | undefined;
   let relief: GroundRelief = FLAT;
+  let halfExtentM = config.groundHalfExtentM;
   let disposed = false;
 
   const countCasters = (): number => {
@@ -330,7 +338,7 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
         box.expandByObject(o);
       }
     });
-    return cityBoxOf(box, ground.position, relief, config.groundHalfExtentM);
+    return cityBoxOf(box, ground.position, relief, halfExtentM);
   };
 
   const applyMode = (): void => {
@@ -389,12 +397,20 @@ export function createCityShadows(config: CityShadowsConfig): CityShadows {
       // and `applyTier` would rebuild both for a flag that changes nothing.
       if (shadowCheck && controller === undefined) sun.castShadow = true;
     },
-    groundChanged(next) {
+    groundChanged(next, nextHalfExtentM) {
       if (!live()) return;
-      // The same field handed over again (a change of the displacement
-      // path): the box stands, so the city is not walked again.
-      if (next.lowM === relief.lowM && next.highM === relief.highM) return;
+      assertHalfExtent(nextHalfExtentM);
+      // The same ground handed over again: the box stands, so the city is
+      // not walked again.
+      if (
+        next.lowM === relief.lowM &&
+        next.highM === relief.highM &&
+        nextHalfExtentM === halfExtentM
+      ) {
+        return;
+      }
       relief = next;
+      halfExtentM = nextHalfExtentM;
       city = undefined;
     },
     suspend() {

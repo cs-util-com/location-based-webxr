@@ -45,6 +45,7 @@ import {
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
+  hazeRimAtBoot,
   ringAtBoot,
   staticTilesEnabled,
   sunPinnedHref,
@@ -655,6 +656,20 @@ describe("the neighbour ring key (read-only, ring=off)", () => {
   });
 });
 
+// Why this test matters: two links must show the same place with the haze
+// beginning where the near ground ends and where the far one does. A value the
+// ground cannot have would put the haze somewhere no build does.
+describe("the haze rim key (read-only, hazerim=)", () => {
+  it("takes the near to the far ground's reach and ignores the rest", () => {
+    expect(hazeRimAtBoot("?hazerim=2400")).toBe(2400);
+    expect(hazeRimAtBoot("?lat=1&hazerim=5568")).toBe(5568);
+    for (const other of ["", "?hazerim=", "?hazerim=2399", "?hazerim=5569"]) {
+      expect(hazeRimAtBoot(other)).toBeUndefined();
+    }
+    expect(hazeRimAtBoot("?hazerim=far")).toBeUndefined();
+  });
+});
+
 // Why this test matters: the static tile host is on in OsmDemo, and `tiles=off`
 // is the one way to compare it against the direct Overpass race from a link.
 // The knob is read-only: no writer may set or clear it, so a walk keeps it.
@@ -724,8 +739,20 @@ describe("the ground mode boot override (read-only, ground=<mode>)", () => {
   it("boots the named mode", () => {
     const warn = vi.fn();
     expect(groundModeAtBoot("?ground=cpu-painted", warn)).toBe("cpu-painted");
-    expect(groundModeAtBoot("?lat=1&ground=gpu-ramp", warn)).toBe("gpu-ramp");
+    expect(groundModeAtBoot("?lat=1&ground=cpu-ramp", warn)).toBe("cpu-ramp");
     expect(groundModeAtBoot("", warn)).toBe(DEFAULT_GROUND_MODE);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("boots the same appearance for a link with a retired GPU mode, unwarned", () => {
+    // Links with these names were handed out, and nothing is wrong with them
+    // that a user could correct.
+    const warn = vi.fn();
+    for (const appearance of ["", "-slope", "-ramp", "-painted"]) {
+      expect(groundModeAtBoot(`?ground=gpu${appearance}`, warn)).toBe(
+        `cpu${appearance}`,
+      );
+    }
     expect(warn).not.toHaveBeenCalled();
   });
 

@@ -91,9 +91,12 @@ export {
   buildHeightfield,
   buildHeightfieldData,
   createHeightfieldCache,
+  gridOffsets,
   heightfieldFrom,
   peakToTrough,
 } from "./heightfield.js";
+export type { NearSquare, OuterRing } from "./outer-ring.js";
+export { outerPoints, withOuterHeights } from "./outer-ring.js";
 export type { TerrainField, TerrainFieldOptions } from "./terrain-field.js";
 export {
   absoluteDatumFor,

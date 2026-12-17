@@ -14,9 +14,8 @@ into `MeshStandardMaterial` via `onBeforeCompile`.
 ## Invariants & assumptions
 
 - **It CHAINS, it does not replace.** `material.onBeforeCompile` is a single
-  function and the ground already carries `installGroundDisplacement`. An
-  assignment would throw the displacement away — the terrain would flatten, in
-  GPU mode only, with nothing reported. The previous hook is **bound** to the
+  function, so an assignment would silently throw away a patch that is already
+  on the material. The previous hook is **bound** to the
   material, not merely captured, so a hook that uses `this` keeps working.
 - **The anchors are asserted against three's real shader source.** A
   `String.replace` with a missing needle returns the input unchanged, so a
@@ -25,8 +24,8 @@ into `MeshStandardMaterial` via `onBeforeCompile`.
   that most examples still use no longer exists.
 - **The world normal is computed in the vertex shader, not derived from
   `vNormal`.** three's `vNormal` is view-space and steepness is meaningless
-  there — it would change as the camera moved. `objectNormal` is used so the
-  displacement patch's rewritten normal flows through.
+  there: it would change as the camera moved. It starts from `objectNormal`,
+  as `transformedNormal` is view-space too.
 - **Only the lit material is patched.** The height-ramp material is
   `MeshBasicMaterial` — unlit on purpose so the hypsometric colour is not
   modulated by shading — and has no `outgoingLight` to patch.
@@ -45,8 +44,7 @@ instrument that matters (F39), and it has not been taken.
 ## Examples
 
 ```ts
-installGroundDisplacement(material, uniforms);
-installGroundSlope(material, uniforms); // chains; order matters
+installGroundSlope(material, uniforms); // chains onto an earlier hook
 uniforms.uSlope.value = 1; // no recompile
 ```
 

@@ -283,13 +283,15 @@ describe("pickQueryKnobs", () => {
   // file says so, and none holds a place. `ring` the nineteenth: a file
   // measured with the neighbour ring drawn is a different scene. `forestfar`
   // the twentieth: it sets how many far trees a zoomed-out frame draws.
-  it("keeps only the twenty woods, forest, ground, orbit, look and ring knobs", () => {
+  // `hazerim` sets how much of the far ground is seen, and `forestreach` how
+  // many trees are planted and held.
+  it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700&forestfar=3500" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off&ring=1",
+          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000",
       ),
     ).toEqual({
       woodsauto: null,
@@ -312,6 +314,8 @@ describe("pickQueryKnobs", () => {
       scheme: "painted",
       forests: "off",
       ring: "1",
+      hazerim: "2400",
+      forestreach: "4000",
     });
   });
 });
@@ -729,8 +733,8 @@ describe("groundPerfSection", () => {
   });
 
   // Why this test matters: the ambient occlusion is on by default and its
-  // pass is a large share of a phone frame, so a log taken with `ao=off` or
-  // under GPU displacement (where the pass does not run) must say "ao off",
+  // pass is a large share of a phone frame, so a log taken with `ao=off`
+  // must say "ao off",
   // and a cap a link set must say it came from `pr`; each value is swept so
   // the line follows the input rather than one case. The device's ratio is
   // swept too, below and above the cap, so the line cannot mix the ratio
@@ -745,7 +749,7 @@ describe("groundPerfSection", () => {
         for (const devicePixelRatio of [1.1, 2.36]) {
           const pixelRatio = Math.min(pixelRatioCap.cap, devicePixelRatio);
           const section = groundPerfSection({
-            displacement: "gpu",
+            displacement: "cpu",
             appearance: "slope",
             paint: {
               octaves: 3,

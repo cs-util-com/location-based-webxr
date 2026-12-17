@@ -5,7 +5,7 @@
  * `forestdensity`, `forestnear`, `forestfar`, `trees`, `treedetail`), the ground's
  * (`ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`),
  * the hands-off orbit's length (`orbit`) and ground switch
- * (`groundswitch`), and the look's (`ao`, `scheme`, `forests`). The
+ * (`groundswitch`), the look's (`ao`, `scheme`, `forests`) and the haze's (`hazerim`). The
  * camera's heading and tilt stay out: with the place dropped they say
  * little, but a view is not a knob. The ground in use is its own section
  * ({@link groundPerfSection}), and so is the orbit's window
@@ -37,7 +37,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests and ring knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring and hazerim knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -99,6 +99,7 @@ const QUERY_KNOBS = [
   "forestdensity",
   "forestnear",
   "forestfar",
+  "forestreach",
   "trees",
   "treedetail",
   "ground",
@@ -113,6 +114,7 @@ const QUERY_KNOBS = [
   "scheme",
   "forests",
   "ring",
+  "hazerim",
 ] as const;
 
 export type QueryKnobs = Readonly<
@@ -370,7 +372,7 @@ function definedMarks(marks: LoadMarks): Record<string, unknown> {
 
 /** The ground a report was taken with. */
 export interface GroundInUse {
-  /** How the plane is displaced: `cpu`, `gpu` or `none`. */
+  /** Whether the ground is drawn: `cpu`, or `none`. */
   readonly displacement: string;
   /** How it is coloured: `plain`, `slope`, `ramp` or `painted`. */
   readonly appearance: string;
@@ -383,7 +385,7 @@ export interface GroundInUse {
   };
   /**
    * Whether the ambient occlusion pass runs (`data-ao`): on by default, off
-   * with `ao=off`, the light dialog's box, or under GPU displacement.
+   * with `ao=off` or the light dialog's box.
    */
   readonly ao: "on" | "off";
   /** The renderer's pixel ratio now, after the cap. */

@@ -65,6 +65,10 @@ export function tileBounds(tile: string): Bounds {
   };
 }
 
+/** Whether two boxes share ground. */
+export const touches = (a: Bounds, b: Bounds): boolean =>
+  a.south < b.north && b.south < a.north && a.west < b.east && b.west < a.east;
+
 /**
  * The build window: the union of the loaded tiles' boxes (what Overpass was
  * asked for), cut to `clip` (the drawn ground). Undefined when no tile is

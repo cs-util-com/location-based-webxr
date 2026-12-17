@@ -41,8 +41,8 @@
   unit test, because `BuildingView` needs WebGL and cannot be built under
   vitest; the browser tests that boot with `damping=off` exercise it.
 - `groundModeAtBoot(search, warn): GroundMode` - the `ground` key when it
-  names a mode of `GROUND_MODES` (a hidden one too, so a preview link can
-  show it), else `DEFAULT_GROUND_MODE`. A key naming no mode calls `warn`
+  names a mode (`groundModeNamed`; a retired `gpu` name gives its `cpu`
+  twin), else `DEFAULT_GROUND_MODE`. A key naming no mode calls `warn`
   once (`console.warn` by default) and boots the default. Seeds the
   store's `initialGroundMode`.
 - `groundPaintKnobs(search): GroundPaintKnobs` - the painted ground's noise
@@ -77,6 +77,9 @@
 - `ringAtBoot(search): boolean` - `ring`, the neighbour ring; true unless the
   link says exactly `ring=off`, so a plain link, `ring=1` and any other value
   draw the ring.
+- `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
+  the ground's end is complete, metres from the ground's centre, 2400 to 5568;
+  anything else ignored. Without it the haze follows the ground.
 - `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
@@ -219,8 +222,8 @@ default removes, a property over arbitrary queries, no write when unchanged).
 areas), `furniture=off` (the street furniture layer off), `ao=off` (the
 ambient occlusion off), `woodsauto=off` (the woods governor never thins the
 forests), `forests=off` (the forests switch off at boot, `forestsAtBoot`),
-`forestdensity=`, `forestnear=` and `forestfar=` (the forests' trees a hectare, near
-ring and far edge from the eye, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
+`forestdensity=`, `forestnear=`, `forestfar=` and `forestreach=` (the forests' trees a
+hectare, near ring, far edge from the eye and planted radius, `woods-readout.ts` `readWoodsKnobs`), `trees=plain` and `treedetail=` (the plain crowns in place of the default detail crown set, and the detail set's radius, `readWoodsKnobs`), `treeform=trunk` (every tree drawn with a trunk) and `perf=1` (the
 frame readout over the 3D pane, `woods-readout.ts`) and `tiles=off` (the static
 tile host off, `staticTilesEnabled` below) and `damping=off` (the 3D camera
 stops where a drag ends instead of easing on, `cameraDampingEnabled`; a test
@@ -231,4 +234,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

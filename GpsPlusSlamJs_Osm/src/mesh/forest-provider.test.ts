@@ -3,14 +3,17 @@ import type { LatLng, OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt } from "./enu.js";
 import { decodeForestTree, forestTreeCount } from "./forest-tile-pack.js";
 import {
+  buildForestTile,
   forestTileCentre,
   forestTileFetchCells,
   forestTileKey,
   forestTileReachBounds,
+  forestTilesAround,
 } from "./forest-tiles.js";
 
 import {
   createForestProvider,
+  FOREST_CACHE_BYTES,
   type ForestProvider,
   type ForestTileReply,
   type ForestWorld,
@@ -126,6 +129,49 @@ function okTile(reply: ForestTileReply) {
   if (reply.status !== "ok") throw new Error(`not ok: ${reply.status}`);
   return reply;
 }
+
+describe("the default cache bound", () => {
+  // WHY THIS TEST MATTERS. A page that asks for more tiles than the cache
+  // holds evicts the first while the last are built, and builds them all over
+  // again on the next heightfield. 4800 m is the widest radius the demo's link
+  // asks for; the sizes and the number of a place's tiles change with its
+  // latitude, so one place does not prove the bound.
+  it.each([0, 25, 50, 65])(
+    "holds every tile of an all-forest place at %i degrees out to 4800 m",
+    (lat) => {
+      const centre: LatLng = { lat: lat + 0.0003, lng: 8.0004 };
+      const key = forestTileKey(centre.lat, centre.lng);
+      const around = enuFrameAt(forestTileCentre(key));
+      const corner = (x: number, y: number) => around.toLatLng({ x, y });
+      const wood: OsmFeature = {
+        ...WOOD,
+        geometry: [
+          corner(-1500, -1500),
+          corner(1500, -1500),
+          corner(1500, 1500),
+          corner(-1500, 1500),
+          corner(-1500, -1500),
+        ],
+      };
+      const result = buildForestTile(key, {
+        features: [wood],
+        heightAt: () => 0,
+        loadedCells: { has: () => true },
+        window: {
+          south: centre.lat - 1,
+          north: centre.lat + 1,
+          west: centre.lng - 1,
+          east: centre.lng + 1,
+        },
+      });
+      if (result.status !== "ok") throw new Error(result.status);
+      const tileBytes = result.tile.words.byteLength;
+      expect(tileBytes).toBeGreaterThan(4000);
+      const tiles = forestTilesAround(centre, 4800).length;
+      expect(tiles * tileBytes).toBeLessThanOrEqual(FOREST_CACHE_BYTES);
+    },
+  );
+});
 
 describe("forest provider: readiness and the cache", () => {
   // WHY: a tile built while a neighbouring fetch cell is still loading would

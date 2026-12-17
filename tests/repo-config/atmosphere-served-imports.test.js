@@ -320,7 +320,6 @@ describe("the terrain lab served modules stay servable inside a worker", () => {
         "GpsPlusSlamJs_Osm/src/elevation/terrarium.ts",
         "GpsPlusSlamJs_Osm/src/mesh/enu.ts",
         "GpsPlusSlamJs_Osm/src/elevation/heightfield.ts",
-        "GpsPlusSlamJs_OsmDemo/src/terrain-texture.ts",
       ]),
     );
     for (const file of TERRAIN_LAB_SERVED)

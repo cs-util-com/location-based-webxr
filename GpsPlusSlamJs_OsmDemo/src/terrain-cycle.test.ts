@@ -492,6 +492,67 @@ describe("collecting the DEM race's better answer (N2)", () => {
     expect(applied).toEqual(["first", "upgraded"]);
   });
 
+  it("asks again while the upgrade's own reply says more is due", async () => {
+    // Why this test matters: better near heights come without waiting for a
+    // stalled far tile. Asked only once, the page would never get the far ones.
+    const replies = [
+      { note: "first", upgradePending: true },
+      { note: "near", upgradePending: true },
+      { note: "far", upgradePending: false },
+      { note: "never asked", upgradePending: false },
+    ];
+    const applied: string[] = [];
+    let asked = 0;
+    const load = createTerrainCycle({
+      worker: {
+        call: async () => {
+          await Promise.resolve();
+          return {
+            field: undefined,
+            demSourceId: "test-dem",
+            centreEnu: { x: 0, y: 0 },
+            ...replies[asked++],
+          };
+        },
+      } as unknown as Parameters<typeof createTerrainCycle>[0]["worker"],
+      extentM: 100,
+      spacingM: 10,
+      apply: (state) => applied.push(state.note),
+    });
+
+    await load(LOAD);
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+
+    expect(applied).toEqual(["first", "near", "far"]);
+    expect(asked).toBe(3);
+  });
+
+  it("asks for the ground beyond the square in the load and in its upgrade", async () => {
+    // Why this test matters: an upgrade asked for without it would sample the
+    // near square alone, and the far hills would vanish a moment after they
+    // were drawn.
+    const outer = { extentM: 400, spacingM: 40 };
+    const asked: unknown[] = [];
+    const { worker } = recordingWorker({ terrain: { upgradePending: true } });
+    const load = createTerrainCycle({
+      worker: {
+        call: (kind, payload, options) => {
+          asked.push(payload.outer);
+          return worker.call(kind, payload, options);
+        },
+      },
+      extentM: 100,
+      spacingM: 10,
+      outer,
+      apply: () => {},
+    });
+
+    await load(LOAD);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+
+    expect(asked).toEqual([outer, outer]);
+  });
+
   it("does NOT ask when the published heights are already the best available", async () => {
     // The other half of the contract. A page that always asks would hold a
     // worker call open for every load on a fast connection, where the preferred

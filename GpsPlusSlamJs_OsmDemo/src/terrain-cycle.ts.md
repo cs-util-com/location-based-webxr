@@ -4,7 +4,7 @@
 
 ## Public API
 
-- `createTerrainCycle({ worker, extentM, spacingM, apply })` → `LatestOnly<TerrainLoad>`
+- `createTerrainCycle({ worker, extentM, spacingM, outer?, apply })` → `LatestOnly<TerrainLoad>`
   - Called with `{ centre, frameOrigin }` — where the user is, and where the
     scene's ENU frame is anchored. **TWO values, not one:** they were a single
     `centre` while the frame followed the user, and once the scene got a fixed
@@ -17,7 +17,7 @@
   - Coalesced through `latestOnly`: at most one load in flight, only the newest waiting position survives, never rejects.
 - `interface TerrainState` — `field` (`Heightfield | undefined`; `undefined` means the ground stays flat), `note` (one status-line phrase, never empty), `demSourceId` (which DEM composition sampled the field — the worker provider's `sourceId`, applied atomically with the field for the same reason the note is), `demStats` (which member of that composition actually served, as position counts — the worker's snapshot, optional, applied atomically for the same reason again) and `centreEnu` (where the window was sampled, in the scene’s frame).
   - **`centreEnu` is reported even when `field` is `undefined`**, and that is the point of it being a separate value. The ground plane follows this centre and the plane is FINITE — it reaches `TERRAIN_EXTENT_M` and stops — so one left behind during a DEM outage stops covering the user as soon as they walk past that, and the 5 km re-anchor threshold puts that well inside a single anchor. Raised in review on #269, where the code returned early instead: that fixed the appearance (moving a flat plane is invisible) and missed the coverage.
-- `interface TerrainCycleOptions` — `worker` (the narrowed RPC surface), `extentM`, `spacingM`, `apply`. The SAMPLING moved into the worker; this module is now the coalescing wrapper around an RPC call, and `apply` receives `HeightfieldData` (not `Heightfield` — `heightAt` is a method and structured clone drops methods silently).
+- `interface TerrainCycleOptions`: `worker` (the narrowed RPC surface), `extentM`, `spacingM`, `outer` (the ground beyond the square, sent with the load and its upgrade; absent asks for the square alone), `apply`. The SAMPLING moved into the worker; this module is now the coalescing wrapper around an RPC call, and `apply` receives `HeightfieldData` (not `Heightfield`: `heightAt` is a method and structured clone drops methods silently).
 
 ## Invariants & assumptions
 
@@ -93,6 +93,10 @@ that cycle `busy` for the whole wait, delaying the next position's terrain and
 making every readout keyed on `busy` claim the view is still loading long after
 it finished. `latestOnly` also gives the right cancellation for free: walking
 away supersedes an upgrade for a window nobody is looking at.
+
+**It asks again while the upgrade's own reply says `upgradePending`.** Better
+near heights come without waiting for a stalled far tile, so the far heights can
+follow with a later reply.
 
 The upgrade reply is the SAME shape as `terrain`'s, so `apply` — including the
 `meshOutdated` rebuild — is reused rather than duplicated.

@@ -13,10 +13,7 @@
  *
  * The rest is the usual reason this repo keeps its arithmetic in pure modules:
  * CI has no GPU and jsdom cannot compile a shader, so anything expressed only in
- * GLSL is untestable. This is what the fragment shader does, in JS — the same
- * relationship `sampleTerrainTexture` already has to the vertex shader, and for
- * the same reason (`terrain-texture.ts`: "if the two disagree, the GPU becomes a
- * second source of truth").
+ * GLSL is untestable. This is what the fragment shader does, in JS.
  */
 
 import { describe, expect, it } from "vitest";

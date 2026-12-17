@@ -93,10 +93,10 @@ to openstreetmap.org — the provenance map is what turns "that looks wrong" int
 
 ## The ground modes
 
-The ground picker (`ground-mode.ts`) pairs how the terrain is displaced (on
-the CPU, on the GPU, or no ground) with how it is coloured:
+The ground picker (`ground-mode.ts`) chooses how the terrain is coloured, or
+no ground:
 
-- **Painted** (`cpu-painted`, the default, and `gpu-painted`): the lit
+- **Painted** (`cpu-painted`, the default): the lit
   ground smooth and matte with the framework's ground paint, a world-fixed
   mottle, under the land-use colours. It goes with the `painted` colour
   scheme, also the default. The scheme brings a bright light of its own by
@@ -111,6 +111,9 @@ the CPU, on the GPU, or no ground) with how it is coloured:
 
 AR draws no ground and always builds the `today` colours with their light,
 whatever the page is set to.
+
+Older links may name a `gpu` mode (`gpu`, `gpu-slope`, `gpu-ramp`,
+`gpu-painted`); it opens the `cpu` mode with the same colouring.
 
 A link states the colour scheme only when it is not the default:
 `scheme=today` is written to the address, `scheme=painted` is not. The ground
@@ -161,13 +164,18 @@ Read-only link keys, read once at boot and never written back:
   With `ground=cpu-painted` it fires but switches nothing (the log's
   `ground.changes` stays empty), and a `groundswitch` at or past the
   `orbit` length never fires.
+- `hazerim=<metres>` (2400 to 5568) ends the land in haze at that distance
+  from the user; without it the haze follows the ground's end. The ground
+  has measured heights every 12 m to 2.4 km from the user and every 48 m from
+  there to 5.6 km, which covers the neighbour ring. The outer heights come
+  from Mapterhorn alone and are used whole or not at all: if one tile fails,
+  or they differ from the near ones by more than 30 m along the seam, the
+  ground ends at 2.4 km and the next load tries again.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
   Only the exact value `off` does; without the key, with `ring=1` and with
   any other value the page also draws the six cells around it (the
   neighbour ring), nearest first, one at a time after the centre has drawn:
-  buildings, roads, ground and paint and the forests over them, inside the
-  same 4.8 km ground square (the ring fills what the centre cell alone
-  leaves empty; it does not widen the ground or the far plane). The centre
+  buildings, roads, paint and the forests, on measured ground. The centre
   never waits for it, and it reuses the tiles the background prefetch
   fetches anyway, so it costs no extra download. A move re-centres it and
   lets go of the cells that left it.
@@ -239,8 +247,10 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   tiles around the camera and hands them to the library's forest renderer, the
   World section's switch shows or frees them (`?forests=off` boots them off),
   AR hides them, and `?perf=1` logs their cost (`forestdensity=`,
-  `forestnear=` and `forestfar=`, how far from the eye the far trees are
-  drawn, 4800 m by default, are the measuring knobs; the detail crown set near the eye
+  `forestnear=`, `forestfar=`, how far from the eye the far trees are
+  drawn, 4800 m by default, and `forestreach=`, how far around the camera's
+  target trees are planted, 2500 to 4800 m, 3500 by default, are the
+  measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
   `treedetail=` is the detail set's radius in metres, 1200 by default, inside
   a near ring of 1440 (`forestnear=`); any rung whose near ring is below it

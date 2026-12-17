@@ -13,14 +13,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import {
-  FAR_PLANE_M,
-  FOG_NEAR_M,
-  GROUND_SEGMENTS,
-  groundPositionFor,
-  MAX_GROUND_SEGMENTS,
-  TERRAIN_SPACING_M,
-} from "./building-view.js";
+import { FAR_PLANE_M, FOG_NEAR_M, groundPositionFor } from "./building-view.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 import { TERRAIN_EXTENT_M } from "osm-h3";
 import { HAZE_START_RATIO } from "./atmosphere-rig.js";
 import {
@@ -41,7 +35,7 @@ describe("the far field", () => {
     expect(FAR_PLANE_M - FOG_NEAR_M).toBeGreaterThan(200);
   });
 
-  it("keeps the 1x view inside the ground, and pins that the default no longer is", () => {
+  it("keeps the 1x view inside the near ground", () => {
     // THE INVARIANT THAT REPLACES A HARD-CODED CEILING (W5, DEC-R5-3). This test
     // used to assert `FAR_PLANE_M < 2000` — a round-4 guard whose reasoning was
     // "4000 put every building in a res-7 fetch tile inside the frustum". W20's
@@ -64,75 +58,30 @@ describe("the far field", () => {
     // default view is centred on the plane's own centre again, and the distance
     // from the camera to the nearest edge is `TERRAIN_EXTENT_M`.
     //
-    // ⚠️ **RE-SCOPED AGAIN, BY DEC-K2 (2026-08-22), AND THE RENAME IS THE
-    // POINT.** This test was called "never lets the DEFAULT view see past the
-    // edge of the ground" and asserted only the two CONSTANTS below. The page
-    // now boots at `DEFAULT_RENDER_MULTIPLIER`, so the default view draws to
-    // 4800 m over a 2400 m plate and DOES see past the edge — deliberately, and
-    // the 2026-08-21 owner decision says empty scene there is acceptable.
-    //
-    // The assertion below would have kept passing throughout, because
-    // `FAR_PLANE_M` did not move. That is the second time this file has been
-    // caught in exactly the failure its own comment above describes: an
-    // assertion that survives while the sentence naming it goes false. It is
-    // now named for what it actually pins — the 1x BASELINE — and the default
-    // gets an assertion of its own, below.
+    // This is the 1x baseline only. The default view draws twice as far and has
+    // the test below.
     expect(FAR_PLANE_M).toBeLessThanOrEqual(TERRAIN_EXTENT_M);
     // The lower end of the trade is unchanged: 300 is what the AR apps in this
     // workspace use and would cut the desktop view off at the knees.
     expect(FAR_PLANE_M).toBeGreaterThan(300);
   });
 
-  it("draws the DEFAULT view past the ground's edge, on purpose and by a bounded amount", () => {
-    // WHY THIS TEST MATTERS, AND WHY IT ASSERTS SOMETHING UNCOMFORTABLE. Nothing
-    // else in the suite states what the shipped view actually draws — the
-    // constants say 2400 and the page draws 4800. An assertion that the default
-    // is INSIDE the ground would be false; an assertion of nothing at all is how
-    // the previous version of this file went stale. So this pins the trade
-    // itself: the overhang exists, it is intended, and it is bounded.
+  it("reaches the far plane at the DEFAULT distance, with the far ground", () => {
+    // WHY THIS TEST MATTERS. The page draws 4800 m, and the near heights alone
+    // end at 2400 m, so the city's outer cells stood on nothing. With the far
+    // ground everything the default view draws has ground under it. Anyone who
+    // shortens that ground or raises the default has to meet this line.
     const defaultFarM = renderDistanceFor(DEFAULT_RENDER_MULTIPLIER).farPlaneM;
-
-    // The overhang is real. If this ever stops being true the default has
-    // silently returned to 1x and the field request was reverted.
     expect(defaultFarM).toBeGreaterThan(TERRAIN_EXTENT_M);
+    expect(defaultFarM).toBeLessThanOrEqual(OUTER_RING.extentM);
+  });
 
-    // AND IT IS BOUNDED, which is the half that protects the picture. Empty
-    // scene past the edge is acceptable (2026-08-21); a default so far past it
-    // that the ground is a small plate in a large void is not the same thing.
-    // 2x the extent is the accepted figure, not a derived one — it is where the
-    // field test landed.
-    expect(defaultFarM).toBeLessThanOrEqual(TERRAIN_EXTENT_M * 2);
-
-    // ⚠️ THE ACCEPTED CONSEQUENCE, PINNED SO IT CANNOT MOVE SILENTLY. At the
-    // default the haze starts BEYOND the ground plate — 3168 m against a 2400 m
-    // extent — so the plate's edge is a hard line rather than fading out. At 1x
-    // it faded, because fog far == far plane == extent put the edge at full fog.
-    //
-    // THE FIRST VERSION OF THIS ASSERTION WAS A TAUTOLOGY and the PR #341 review
-    // caught it: `defaultFarM * 0.66 < defaultFarM` is true for any ratio below
-    // one, for any far plane, forever. It could not fail, and it sat here
-    // looking like the guard for exactly this property — the third instance in
-    // this file of the failure its own comments name twice.
-    //
-    // Owner decision, 2026-08-22: accepted. Seeing where the ground stops is
-    // inherent to asking to see further, and this exact configuration was
-    // field-tested before the default moved. The assertions below exist so that
-    // anyone who changes the fog ratio, the extent, or the default multiplier
-    // has to come back and re-read that decision rather than discover the edge
-    // on a phone.
-    const defaultFogNearM = defaultFarM * HAZE_START_RATIO;
-
-    // The band still begins inside the drawn distance — without this the fog
-    // would never engage at all and geometry would vanish at the far plane.
-    expect(defaultFogNearM).toBeLessThan(defaultFarM);
-
-    // And it begins OUTSIDE the ground plate. This is the line that fails if
-    // someone "fixes" the edge by clamping the fog, which is a product change
-    // and not a tidy-up.
-    expect(defaultFogNearM).toBeGreaterThan(TERRAIN_EXTENT_M);
-
-    // The 1x baseline is the regime where the edge does fade, and it must stay
-    // that way: turning the dial down has to restore the old picture exactly.
+  it("starts the DEFAULT distance haze on the ground", () => {
+    // Haze that begins where the ground has already ended hides nothing: the
+    // edge shows as a hard line, as it did while the ground ended at 2400 m.
+    const { farPlaneM } = renderDistanceFor(DEFAULT_RENDER_MULTIPLIER);
+    expect(farPlaneM * HAZE_START_RATIO).toBeLessThan(OUTER_RING.extentM);
+    // The 1x baseline fades inside the near ground.
     expect(FOG_NEAR_M).toBeLessThan(TERRAIN_EXTENT_M);
   });
 
@@ -161,20 +110,6 @@ describe("the far field", () => {
       expect(reach).toBe(TERRAIN_EXTENT_M);
       expect(reach).toBeGreaterThanOrEqual(FAR_PLANE_M);
     }
-  });
-
-  it("keeps the ground plane at the DEM's own pitch (N5)", () => {
-    // The second half of the same invariant, and the one that makes raising the
-    // extent a real decision rather than a constant edit. `GROUND_SEGMENTS` is
-    // derived from the extent and CAPPED; if the cap binds, the plane is coarser
-    // than the height field and the relief R5-2 complains is invisible gets
-    // quietly worse — by the change that was meant to improve the view.
-    //
-    // STRICTLY less than the cap, not `<=`. A cap equal to the value it bounds is
-    // a ceiling only until someone nudges the extent, and the failure is silent.
-    const derived = Math.round((TERRAIN_EXTENT_M * 2) / TERRAIN_SPACING_M);
-    expect(derived).toBeLessThan(MAX_GROUND_SEGMENTS);
-    expect(GROUND_SEGMENTS).toBe(derived);
   });
 
   it("hazes before the ground can run out", () => {

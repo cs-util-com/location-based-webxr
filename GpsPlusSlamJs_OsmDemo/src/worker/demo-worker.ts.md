@@ -30,6 +30,9 @@ Vite detection finds `src/main.ts` through `index.html` but does not follow
   is per-position while the mesh is also rebuilt on a category change. One owner
   means the main thread cannot hand back a stale field — the exact bug
   `terrain-cycle.ts` was written to prevent when both lived on the main thread.
+  - The loads themselves, the ground beyond the near square and the upgrade
+    are [`terrain-loads.ts`](./terrain-loads.ts.md)'s; this file builds it in
+    `init` and settles the terrain gate after each load.
   - A DEM outage stores `undefined`, deliberately, so a later mesh build cannot
     silently stand on the **previous** position's relief.
 - **OPFS works here, and is better here.** `navigator.storage.getDirectory()` is
@@ -159,7 +162,7 @@ The `update` handler reports `terrainWaitMs`, `meshMs` and its own
   - the merged features, re-indexed when `loadedTileCount` changes;
   - a loaded fetch cell's generation, a constant 1 (cells are only added);
   - the heights (`forest-ground.ts`): the held grid sampled by lat/lng in
-    `terrainFrameOrigin`, the frame origin it was sampled in, with a stamp
+    `TerrainLoads.frameOrigin`, the frame origin it was sampled in, with a stamp
     that moves when that grid is replaced, so a new grid re-heights cached
     tiles;
   - the window: the boxes of the held cells cut to the drawn ground

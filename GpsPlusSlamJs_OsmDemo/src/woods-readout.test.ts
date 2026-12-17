@@ -88,24 +88,42 @@ describe("readWoodsKnobs", () => {
 
   // WHY THIS TEST MATTERS. The distance at which the far trees end is
   // compared on a phone from a link. An edge inside the near ring makes the
-  // renderer throw at boot, and `forestnear` reaches up to the tile radius,
-  // so that radius is the smallest edge a link may ask for.
-  it("reads forestfar from the tile radius to 10 km, and falls back on any other value", () => {
+  // renderer throw at boot, and `forestnear` reaches up to 2500 m, so that is
+  // the smallest edge a link may ask for. A wider default tile radius must not
+  // move it: links with an edge of 2500 m are in use.
+  it("reads forestfar from 2500 m to 10 km, and falls back on any other value", () => {
     const farOf = (search: string) => readWoodsKnobs(search, false).forestFarM;
     expect(farOf("")).toBe(FOREST_DRAW_M);
     expect(farOf("?forestfar=3500")).toBe(3500);
-    expect(farOf("?forestfar=2500")).toBe(FOREST_FAR_M);
+    expect(farOf("?forestfar=2500")).toBe(2500);
     expect(farOf("?forestfar=10000")).toBe(10_000);
     for (const bad of ["2499", "10001", "", "far", "-4800", "Infinity"]) {
       expect(farOf(`?forestfar=${bad}`), bad).toBe(FOREST_DRAW_M);
     }
   });
 
+  // WHY THIS TEST MATTERS. How far out the woods are planted is compared on a
+  // phone from a link. Below 2500 m a near ring could be wider than the
+  // planted ground; past 4800 m the tiles no longer fit the worker's cache
+  // and stand beyond the far trees' edge. Both must open the default.
+  it("reads forestreach from 2500 to 4800 m, and falls back on any other value", () => {
+    const reachOf = (search: string) =>
+      readWoodsKnobs(search, false).forestReachM;
+    expect(FOREST_FAR_M).toBe(3500);
+    expect(reachOf("")).toBe(FOREST_FAR_M);
+    expect(reachOf("?forestreach=2500")).toBe(2500);
+    expect(reachOf("?forestreach=4000")).toBe(4000);
+    expect(reachOf("?forestreach=4800")).toBe(4800);
+    for (const bad of ["2499", "4801", "", "wide", "-3500", "Infinity"]) {
+      expect(reachOf(`?forestreach=${bad}`), bad).toBe(FOREST_FAR_M);
+    }
+  });
+
   // WHY: a longer drawing edge brings no more tiles, so a near or close ring
-  // wider than the tile radius would ask for crowns no tile can give.
-  it("keeps forestnear and treedetail within the tile radius whatever forestfar says", () => {
+  // wider than the smallest tile radius could ask for crowns no tile can give.
+  it("keeps forestnear and treedetail within 2500 m whatever forestfar and forestreach say", () => {
     const knobs = readWoodsKnobs(
-      "?forestfar=6000&forestnear=3000&treedetail=3000",
+      "?forestfar=6000&forestreach=4800&forestnear=3000&treedetail=3000",
       false,
     );
     expect(knobs.forestNearM).toBe(FOREST_NEAR_M);

@@ -1,0 +1,82 @@
+# `worker/terrain-loads.ts`
+
+## Purpose
+
+The worker's terrain loads: the near heights, the ground beyond them, and the
+one later call that brings what came too late. It decides when the held grid is
+replaced and whether that asks for a rebuild of the city. Outside
+[`demo-worker.ts`](./demo-worker.ts.md) because a test cannot import that file.
+
+## Public API
+
+- `createTerrainLoads(options): TerrainLoads`
+  - `load(request, signal)`: fetches the heights around `request.centre`, holds
+    their grid ([`held-terrain.ts`](./held-terrain.ts.md)) and describes it.
+  - `upgrade(request, signal)`: waits for the heights still due for the held
+    place, then holds the better grid. It starts no load.
+  - `centre`: which position and datum the held grid belongs to, also when the
+    grid is empty.
+  - `frameOrigin`: the frame origin it was sampled in.
+- `TerrainRequest`: the `terrain` request of [`protocol.ts`](./protocol.ts.md).
+- `OUTER_WAIT_MS = 300`
+
+## Invariants & assumptions
+
+- **The outer heights are asked at the same moment as the near ones** when the
+  request has `outer`, and come in one of three ways:
+  - with the first reply, when they are there at most 0.3 s after the near
+    ones;
+  - with the upgrade of the near heights, when one is due and they are there at
+    most 0.3 s after it;
+  - as an upgrade of their own.
+- **Outer heights that are there are joined at once**, also while better near
+  heights are due. On a walk those are due at every step, and without the outer
+  ones the far ground would drop to the near square and come back. Until they
+  come, the two sources can meet at the near square's edge; the check on that
+  edge (`withOuterPart`) decides whether they fit.
+- **`upgradePending` is true while either is due**, and the page asks again
+  while it is. `upgrade` waits for the near heights first and then at most 0.3 s
+  for the outer ones, so a stalled far tile does not hold back better near
+  heights. When only the outer ones are due it waits for them. Each tile request
+  ends after 30 s, so the calls do too.
+- **An outer answer that brings nothing asks for no rebuild.** The stamp of the
+  heights moves only when the ground now reaches farther or less far than the
+  held one. A refused near upgrade does not cost the outer part.
+- **A new load drops the outer answer of the load before it** and stops its
+  downloads; an upgrade that waited for it rejects with `AbortError`.
+- **With an outer part the square is centred on a lattice** of the outer
+  spacing, fixed in the scene's frame, so at most 34 m from the user. The far
+  hills are then read at the same points after a small step. The load keeps the
+  user's own place as its name: the gate and the mesh compare that.
+- **No `await` between the abort check and the held grid.** An abort message
+  arrives only between turns, so a superseded load cannot write last and leave
+  the city on one place's relief and the ground on another's.
+- An empty grid is held and named too: a later build must not stand on the
+  previous place's relief, nor wait for terrain that will not come.
+- A request without `outer` gives exactly the near square, centred on the user.
+
+## Examples
+
+```ts
+const terrainLoads = createTerrainLoads({
+  terrainField,
+  demProvider,
+  outerProvider: createOuterDemProvider({ store, decodePng }),
+  held: heldTerrain,
+  updatesInFlight: () => updatesInFlight,
+  loaded: (times) => workerTimes.terrainLoaded(times),
+});
+const reply = await terrainLoads.load(request, signal);
+// Until a reply has `upgradePending: false`.
+if (reply.upgradePending) await terrainLoads.upgrade(request, signal);
+```
+
+## Tests
+
+`terrain-loads.test.ts`, on a clock of its own: outer heights 0.2 s late come
+with the first reply; 2 s late they come as one upgrade; with a near upgrade
+due they are there from the first reply, also when it is refused; on a walk over
+two places the reach stays and the stamp moves once per place; a stalled far
+tile does not hold back a near upgrade; failed or unfitting ones ask for
+no rebuild; a move drops them; an abandoned load stops and writes nothing; the
+lattice; a request without an outer part.

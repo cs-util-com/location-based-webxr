@@ -29,7 +29,7 @@
  * @see terrain-cycle.ts.md
  */
 
-import { type LatLng, type RacingProviderStats } from "osm-h3";
+import { type LatLng, type OuterRing, type RacingProviderStats } from "osm-h3";
 
 import type { HeightfieldData } from "osm-h3";
 import { latestOnly, type LatestOnly } from "./latest-only.js";
@@ -110,6 +110,7 @@ interface TerrainWorker {
       frameOrigin: LatLng;
       extentM: number;
       spacingM: number;
+      outer?: OuterRing;
     },
     options: { signal: AbortSignal },
   ): Promise<TerrainResult>;
@@ -146,6 +147,8 @@ export interface TerrainCycleOptions {
   readonly extentM: number;
   /** Distance between posts, metres. Match the DEM's own resolution. */
   readonly spacingM: number;
+  /** The ground beyond that square; absent asks for the square alone. */
+  readonly outer?: OuterRing;
   /** Called once per surviving load, with everything the UI needs. */
   readonly apply: (state: TerrainState) => void;
 }
@@ -165,7 +168,7 @@ export interface TerrainCycleOptions {
 export function createTerrainCycle(
   options: TerrainCycleOptions,
 ): LatestOnly<TerrainLoad> {
-  const { worker, extentM, spacingM, apply } = options;
+  const { worker, extentM, spacingM, outer, apply } = options;
 
   const payloadFor = (
     load: TerrainLoad,
@@ -174,6 +177,7 @@ export function createTerrainCycle(
     frameOrigin: LatLng;
     extentM: number;
     spacingM: number;
+    outer?: OuterRing;
     geoidUndulationM?: number;
   } => ({
     centre: load.centre,
@@ -183,6 +187,7 @@ export function createTerrainCycle(
     frameOrigin: load.frameOrigin,
     extentM,
     spacingM,
+    ...(outer === undefined ? {} : { outer }),
     ...(load.geoidUndulationM === undefined
       ? {}
       : { geoidUndulationM: load.geoidUndulationM }),
@@ -221,12 +226,18 @@ export function createTerrainCycle(
    * own side, because either end alone leaves the other's state stale.
    */
   const collectUpgrade = latestOnly(async (load: TerrainLoad, signal) => {
-    const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
-      signal,
-    });
-    if (signal.aborted) return;
-    if (currentLoad !== load) return;
-    apply(upgraded);
+    // Again while the reply says that more is due: better near heights do not
+    // wait for a stalled far tile, which then comes with a later reply.
+    let more = true;
+    while (more) {
+      const upgraded = await worker.call("terrainUpgrade", payloadFor(load), {
+        signal,
+      });
+      if (signal.aborted) return;
+      if (currentLoad !== load) return;
+      apply(upgraded);
+      more = upgraded.upgradePending === true;
+    }
   });
 
   return latestOnly(async (load: TerrainLoad, signal) => {

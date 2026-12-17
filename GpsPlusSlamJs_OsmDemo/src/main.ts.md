@@ -166,7 +166,9 @@ None. Entry point only, loaded by `index.html`.
   centre must follow the user, which is the counterweight that stops "nothing
   moved" passing for "nothing is sampled where you are". `data-*` rather than a
   `window` global, matching `data-state` on the locate button and
-  `data-busy` on the bar's settings button.
+  `data-busy` on the bar's settings button. `data-ground-reach` is how far the
+  ground goes from that centre, metres: 5568 with the far ground, 2400 where it
+  could not be had.
   - **The e2e that reads these must not pin a map pixel** (J2, 2026-08-22).
     Both scene-frame tests walked the user by clicking `#map` at a hard-coded
     `(60, 60)`, which only works while that pixel is bare map. Leaflet holds the
@@ -285,9 +287,8 @@ None. Entry point only, loaded by `index.html`.
   picker also calls `noteGroundSwitch()` once, after both axes are set, so
   the perf log lists it as one switch; the boot's own `applyGroundMode` does
   not, as no frame ran another ground before it. A change of the store's AO
-  switch after boot (the light dialog's box) calls it too when the pass drawn
-  flipped (`setAmbientOcclusion` says so; under GPU displacement it stays
-  off), so the log's frames say which ran without the AO pass; the boot's
+  switch after boot (the light dialog's box) calls it too when the pass
+  flipped (`setAmbientOcclusion` says so), so the log's frames say which ran without the AO pass; the boot's
   own setting does not.
 - **The zebras and pedestrian areas:** `?markings=off` boots them off
   (read-only, like the roofs); the switch is `attachBuildChoiceSwitch` on

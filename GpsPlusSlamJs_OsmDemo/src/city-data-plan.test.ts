@@ -10,7 +10,8 @@
  *   `PROGRESSIVE_RADII`, as the refresh cycle runs it;
  * - the DEM URLs with the real `createDemProvider` + `createTerrainField`,
  *   asked for the terrain window `main.ts` asks for at arrival, recording
- *   every URL it sends to the network.
+ *   every URL it sends to the network. These are the NEAR heights only: the
+ *   ground beyond them is OsmDemo's own and `cityDataPlan` does not name it.
  * (Until 2026-10-11 this compared OsmDemo's own `arrival-plan.ts`, the plan
  * of the globe's former arrival prefetch; both moved into the library.)
  */

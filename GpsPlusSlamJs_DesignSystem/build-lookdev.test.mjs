@@ -704,7 +704,6 @@ describe("buildLookdev with the real terrain lab", () => {
       "osm-lib/source/in-flight-requests.js",
       "osm-lib/mesh/enu.js",
       "osm-lib/elevation/heightfield.js",
-      "osm/terrain-texture.js",
       // Style C's far field (T2): the globe's source registry and the
       // imagery it names (the Blue Ridge's level-5 tile, the level it
       // reads).

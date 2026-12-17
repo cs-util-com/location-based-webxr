@@ -2,15 +2,14 @@
  * The painted ground on the lit ground material: the hook order and the
  * appearance switch.
  *
- * Why these tests matter: the lit ground carries three shader patches
- * (displacement, slope, paint), and the paint patch sets a program cache key.
+ * Why these tests matter: the lit ground carries two shader patches
+ * (slope, paint), and the paint patch sets a program cache key.
  * A patch installed after it without a key would be compiled into a program
  * the key does not describe, so two materials could share a stale program;
- * one installed by replacement would silently drop the others (a flat GPU
- * ground, or no paint). And the painted appearance changes two compile-time
- * material settings (flat shading) as well as uniforms: if the material is not
- * marked for recompilation, the switch shows the old facets under the new
- * colour, and if `data-ground-program` is not rewritten, the e2e cannot tell
+ * one installed by replacement would silently drop the other. And the painted
+ * appearance changes two compile-time material settings (flat shading) as well
+ * as uniforms: if the material is not marked for recompilation, the switch
+ * shows the old facets under the new colour, and if `data-ground-program` is not rewritten, the e2e cannot tell
  * the switch happened. The paint's noise must stay on the ground across a
  * re-anchor, and its sun must be the scene's sun.
  *
@@ -31,9 +30,7 @@ import type * as SlopeModule from "./ground-slope-shader.js";
  * The install order, as it happens. The slope patch sets no program cache
  * key, so a slope installed after the paint leaves every uniform, every
  * chunk and the key's "ground-paint" as they were: only the order of the
- * calls shows it. These pass-through wrappers log each install, and the
- * slope's entry records whether the displacement hook was already on the
- * material when it came.
+ * calls shows it. These pass-through wrappers log each install.
  */
 const installs = vi.hoisted(() => [] as string[]);
 vi.mock("./ground-slope-shader.js", async (importActual) => {
@@ -43,10 +40,6 @@ vi.mock("./ground-slope-shader.js", async (importActual) => {
     installGroundSlope: (
       ...args: Parameters<typeof actual.installGroundSlope>
     ) => {
-      const [material] = args;
-      if (compile(material).vertexShader.includes("uHeightMap")) {
-        installs.push("displacement");
-      }
       installs.push("slope");
       actual.installGroundSlope(...args);
     },
@@ -73,11 +66,6 @@ import { slopeColourUniforms } from "./ground-slope-shader.js";
 
 function groundUniforms() {
   return {
-    uHeightMap: { value: null as THREE.Texture | null },
-    uExtentM: { value: 0 },
-    uSpacingM: { value: 0 },
-    uSide: { value: 0 },
-    uDisplace: { value: 0 },
     uSlope: { value: 0 },
     ...slopeColourUniforms(),
     ...createGroundPaintUniforms(),
@@ -97,33 +85,27 @@ function compile(
 }
 
 describe("installLitGroundPatches", () => {
-  it("installs displacement, slope and paint, with the paint last and keyed", () => {
+  it("installs slope and paint, with the paint last and keyed", () => {
     const material = new THREE.MeshStandardMaterial();
     installLitGroundPatches(material, groundUniforms());
     const shader = compile(material);
-    // All three patches reached the program: none replaced another.
-    expect(shader.vertexShader).toContain("uniform sampler2D uHeightMap;");
+    // Both patches reached the program: neither replaced the other.
     expect(shader.fragmentShader).toContain("uSlope");
     expect(shader.fragmentShader).toContain("uniform float uPaint;");
     expect(Object.keys(shader.uniforms)).toEqual(
-      expect.arrayContaining([
-        "uHeightMap",
-        "uSlope",
-        "uPaint",
-        "uPaintOffset",
-      ]),
+      expect.arrayContaining(["uSlope", "uPaint", "uPaintOffset"]),
     );
     // The paint's key is the material's key (the order itself is pinned by
     // the next test).
     expect(material.customProgramCacheKey()).toContain("ground-paint");
   });
 
-  it("installs the displacement, then the slope, then the paint", () => {
+  it("installs the slope, then the paint", () => {
     // The paint's key must describe the whole program, so no keyless patch
     // may come after it: the order is the rule `ground-paint.ts` states.
     installs.length = 0;
     installLitGroundPatches(new THREE.MeshStandardMaterial(), groundUniforms());
-    expect(installs).toEqual(["displacement", "slope", "paint"]);
+    expect(installs).toEqual(["slope", "paint"]);
   });
 
   it("refuses a second install on the same material", () => {
@@ -315,17 +297,12 @@ describe("BuildingView sun step - the paint's sun", () => {
 
 describe("BuildingView.setAmbientOcclusion", () => {
   // Why this test matters: main.ts lists an AO box switch in the perf log
-  // only when the pass drawn actually flipped. Under GPU displacement the
-  // pass stays off whatever the box says, so a tick there must report no
-  // flip, or the log claims earlier frames ran another setting.
+  // only when the pass actually flipped, or the log claims earlier frames ran another setting.
   interface AoView {
     ao: { enabled: boolean };
   }
-  // The prototype carries the private `applyAmbientOcclusion` the setter calls.
-  function aoView(displacement: string, enabled: boolean): AoView {
+  function aoView(enabled: boolean): AoView {
     return Object.assign(Object.create(BuildingView.prototype) as object, {
-      aoWanted: enabled,
-      displacement,
       ao: { enabled },
       container: { dataset: {} },
       requestFrame: () => {},
@@ -337,8 +314,8 @@ describe("BuildingView.setAmbientOcclusion", () => {
       on,
     );
 
-  it("reports a flip of the pass drawn on the CPU ground", () => {
-    const v = aoView("cpu", true);
+  it("reports a flip of the pass", () => {
+    const v = aoView(true);
     expect(setAo(v, false)).toBe(true);
     expect(v.ao.enabled).toBe(false);
     expect(setAo(v, true)).toBe(true);
@@ -346,16 +323,8 @@ describe("BuildingView.setAmbientOcclusion", () => {
   });
 
   it("reports no flip when the box asks for what is drawn", () => {
-    expect(setAo(aoView("cpu", true), true)).toBe(false);
-    expect(setAo(aoView("cpu", false), false)).toBe(false);
-  });
-
-  it("reports no flip under GPU displacement, where the pass stays off", () => {
-    for (const on of [true, false]) {
-      const v = aoView("gpu", false);
-      expect(setAo(v, on)).toBe(false);
-      expect(v.ao.enabled).toBe(false);
-    }
+    expect(setAo(aoView(true), true)).toBe(false);
+    expect(setAo(aoView(false), false)).toBe(false);
   });
 });
 
@@ -372,7 +341,7 @@ describe("BuildingView.noteGroundSwitch", () => {
         appearance: string;
         ao: string;
       }[],
-      displacement: "gpu",
+      displacement: "none",
       groundAppearance: "painted" as GroundAppearance,
       ao: { enabled: false },
     };
@@ -383,7 +352,7 @@ describe("BuildingView.noteGroundSwitch", () => {
     BuildingView.prototype.noteGroundSwitch.call(v as unknown as BuildingView);
     expect(v.groundChanges).toEqual([
       expect.objectContaining({
-        displacement: "gpu",
+        displacement: "none",
         appearance: "painted",
         ao: "off",
       }),

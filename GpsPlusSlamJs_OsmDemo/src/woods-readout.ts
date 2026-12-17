@@ -15,8 +15,9 @@
  * THE KNOBS ARE READ-ONLY BOOT OVERRIDES (`url-state.ts`): `woodsauto=off`
  * switches the governor off for a measurement, `treeform=trunk` draws the
  * trunk-and-crown trees, `perf=1` shows this readout, `forestdensity` (trees
- * a hectare in a wood), `forestnear` (the near ring, metres) and `forestfar`
- * (how far from the eye the far trees are drawn, metres) run the phone
+ * a hectare in a wood), `forestnear` (the near ring, metres), `forestfar`
+ * (how far from the eye the far trees are drawn, metres) and `forestreach`
+ * (how far around the camera's target trees are planted, metres) run the phone
  * sweeps without a build, `trees=plain` draws the plain crowns in
  * place of the default detail crown set (close-up crowns near the eye) and
  * `treedetail` (metres) sweeps its radius. There is no app control for any
@@ -63,6 +64,8 @@ export interface WoodsKnobs {
   readonly forestNearM: number;
   /** How far from the eye the stand-ins are drawn, metres (`forestfar`). */
   readonly forestFarM: number;
+  /** How far around the camera's target tiles are asked for, metres. */
+  readonly forestReachM: number;
   /** The crown set: the detail crowns, the plain ones for `trees=plain`. */
   readonly forestCrowns: ForestCrownSet;
   /** The detail set's close radius, metres (`treedetail`). */
@@ -71,14 +74,19 @@ export interface WoodsKnobs {
 
 /** The `forestdensity` range the tile generator accepts: (0, 2000]. */
 const MAX_FOREST_DENSITY = 2000;
-/** The shortest `forestnear` ring; the longest is the tile radius. */
-const MIN_FOREST_NEAR_M = 50;
-/** The shortest `treedetail` radius; the longest is the tile radius. */
-const MIN_FOREST_DETAIL_M = 10;
 /**
- * The longest `forestfar` edge. The shortest is the tile radius, the longest
- * `forestnear`: the renderer throws on an edge inside the near ring.
+ * The `forestreach` range. Its low end is also the widest `forestnear` and
+ * `treedetail` ring and the shortest `forestfar` edge, so no ring outgrows
+ * the planted ground or the drawing edge (the renderer throws on that). At
+ * its high end the tiles of an all-forest place still fit the worker's cache.
  */
+const MIN_FOREST_REACH_M = 2500;
+const MAX_FOREST_REACH_M = 4800;
+/** The shortest `forestnear` ring. */
+const MIN_FOREST_NEAR_M = 50;
+/** The shortest `treedetail` radius. */
+const MIN_FOREST_DETAIL_M = 10;
+/** The longest `forestfar` edge. */
 const MAX_FOREST_DRAW_M = 10_000;
 
 /**
@@ -123,22 +131,29 @@ export function readWoodsKnobs(
       numberIn(
         params.get("forestnear"),
         MIN_FOREST_NEAR_M,
-        FOREST_FAR_M,
+        MIN_FOREST_REACH_M,
         true,
       ) ?? FOREST_NEAR_M,
     forestFarM:
       numberIn(
         params.get("forestfar"),
-        FOREST_FAR_M,
+        MIN_FOREST_REACH_M,
         MAX_FOREST_DRAW_M,
         true,
       ) ?? FOREST_DRAW_M,
+    forestReachM:
+      numberIn(
+        params.get("forestreach"),
+        MIN_FOREST_REACH_M,
+        MAX_FOREST_REACH_M,
+        true,
+      ) ?? FOREST_FAR_M,
     forestCrowns: params.get("trees") === "plain" ? "plain" : "detail",
     forestDetailM:
       numberIn(
         params.get("treedetail"),
         MIN_FOREST_DETAIL_M,
-        FOREST_FAR_M,
+        MIN_FOREST_REACH_M,
         true,
       ) ?? FOREST_DETAIL_M,
   };

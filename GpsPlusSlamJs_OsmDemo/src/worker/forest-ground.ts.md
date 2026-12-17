@@ -10,7 +10,7 @@ osm-h3's `createForestProvider`), and the stamp the forest cache re-heights by.
 - `createForestGround({ held, fieldOf })` returns a `ForestGround`, a call
   that gives `{ stamp, heightAt(lat, lng) }` as of now:
   - `held()`: the grid the worker holds (`terrain`) and the frame origin it
-    was sampled in (`terrainFrameOrigin`);
+    was sampled in (`TerrainLoads.frameOrigin`);
   - `fieldOf(grid)`: its sampler (the worker's identity-keyed
     `createHeightfieldCache`).
 
@@ -30,7 +30,7 @@ osm-h3's `createForestProvider`), and the stamp the forest cache re-heights by.
 
 ```ts
 const forestGround = createForestGround({
-  held: () => ({ terrain, origin: terrainFrameOrigin }),
+  held: () => ({ terrain, origin: terrainLoads.frameOrigin }),
   fieldOf: fieldFor,
 });
 createForestProvider({ world: { ...world, heights: forestGround }, ... });
