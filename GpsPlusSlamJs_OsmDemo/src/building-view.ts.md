@@ -163,6 +163,8 @@ map scored.
   could not be identified, and the click read as a dead control).
   - **The ground joins it only while `visible`.** three's raycaster does not
     skip invisible objects, so `visible` has to be checked here.
+  - **The ground answers the ray itself** ([`ground-raycast.ts`](./ground-raycast.ts.md)):
+    one hit, found by walking its grid.
   - **Picking blocks on the DRAWN volume; navigation blocks on the SOLID one.**
     `solidBuildingFootprints` lets an agent under a `building=roof` canopy and a
     `min_height > 0` arch, while `userData.solid` is per CHUNK and a chunk

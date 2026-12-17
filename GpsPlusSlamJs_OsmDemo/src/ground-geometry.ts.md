@@ -31,7 +31,7 @@ a fine middle.
   read from the neighbouring posts of the grid and not from the triangles of the
   mesh. A mesh cut into pieces would therefore need no seam treatment.
 - **The bounding sphere is set with the heights.** three computes it only once,
-  and a stale one hides slopes from the camera and from a click.
+  and a stale one hides slopes from the camera.
 - **The heights must be finite.** The library fills gaps before it hands out a
   field.
 

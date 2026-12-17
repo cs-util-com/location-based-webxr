@@ -65,6 +65,7 @@ import {
 } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
 import { groundGeometryFor } from "./ground-geometry.js";
+import { raycastGround } from "./ground-raycast.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
 import { ViewForests, type ViewForestLayer } from "./view-forests.js";
@@ -893,6 +894,9 @@ export class BuildingView {
       }),
     );
     this.ground.rotation.x = -Math.PI / 2;
+    // A click tests the squares under the ray, not all 566,000 triangles.
+    this.ground.raycast = (raycaster, hits) =>
+      raycastGround(this.ground, raycaster, hits);
     const groundMaterial = this.ground.material;
     if (!(groundMaterial instanceof THREE.MeshStandardMaterial)) {
       throw new TypeError("the ground material must be a MeshStandardMaterial");
