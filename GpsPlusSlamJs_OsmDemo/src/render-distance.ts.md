@@ -46,7 +46,7 @@ this section exists to prevent.
     4800 m, haze 3168 m — because a field session tested that value on a phone
     and asked for it. The far ground (5568 m) covers it. Where only the near
     heights (2400 m) could be had, the view draws past the ground's edge, and
-    the 2026-08-21 decision that empty scene there is acceptable permits it.
+    the haze closes at that edge.
   - **Two constants were raised with it**, because they were derived from the
     1x baseline and would otherwise have capped the shipped app rather than a
     debug session: `MAX_CAMERA_DISTANCE_M` 1200 → 2400 (half the boot far

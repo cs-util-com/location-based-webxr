@@ -4,10 +4,10 @@
  *
  * WHY A PATCH AND NOT A `ShaderMaterial`. The prototype is a standalone
  * `ShaderMaterial`, and porting it verbatim would silently lose three things
- * the ground already has: PBR response, the environment map and fog. Losing the environment map one stage after
- * adopting it would be self-defeating, and reimplementing three's fog and IBL
- * chunks by hand is a large amount of shader we would own forever — on the
- * surface that has already taken the whole scene off screen once.
+ * the ground already has: PBR response, the environment map and fog.
+ * Reimplementing three's fog and IBL chunks by hand is a large amount of shader
+ * we would own forever, on the surface that can take the whole scene off
+ * screen.
  *
  * WHAT MAKES STRING PATCHING SURVIVABLE HERE, since it is otherwise a bad idea.
  * Three things, and the third is the one that matters:

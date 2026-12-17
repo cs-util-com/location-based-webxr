@@ -79,7 +79,9 @@ describe("the area of a build", () => {
     );
   });
 
-  it("is the box it always was on the near ground alone", () => {
+  // Why this test matters: a place without far heights must not build cells
+  // that would stand beyond its ground.
+  it("is the box of the ground's own size on the near ground alone", () => {
     const user = { lat: 47.0003, lng: 8.0002 };
     expect(buildArea(user, TERRAIN_EXTENT_M)).toEqual({
       clip: clipBoxAround(buildCentre(user), TERRAIN_EXTENT_M),

@@ -6,10 +6,10 @@
  * (slope, paint), and the paint patch sets a program cache key.
  * A patch installed after it without a key would be compiled into a program
  * the key does not describe, so two materials could share a stale program;
- * one installed by replacement would silently drop the other. And the painted appearance changes two compile-time
- * material settings (flat shading) as well as uniforms: if the material is not
- * marked for recompilation, the switch shows the old facets under the new
- * colour, and if `data-ground-program` is not rewritten, the e2e cannot tell
+ * one installed by replacement would silently drop the other. And the painted
+ * appearance changes two compile-time material settings (flat shading) as well
+ * as uniforms: if the material is not marked for recompilation, the switch
+ * shows the old facets under the new colour, and if `data-ground-program` is not rewritten, the e2e cannot tell
  * the switch happened. The paint's noise must stay on the ground across a
  * re-anchor, and its sun must be the scene's sun.
  *

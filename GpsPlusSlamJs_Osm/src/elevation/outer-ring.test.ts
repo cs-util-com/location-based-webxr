@@ -176,6 +176,8 @@ describe("withOuterHeights", () => {
   });
 
   it("clamps beyond the ring's end, as the plain field does beyond its own", () => {
+    // Why: a road of an outer cell can reach past the last post. A height that
+    // ran on with the last slope would lift it off into the air.
     const { data } = joined();
     const field = heightfieldFrom(data);
     const end = field.heightAt({ x: CENTRE.x + 480, y: CENTRE.y + 100 });
@@ -207,6 +209,8 @@ describe("withOuterHeights", () => {
   });
 
   it("refuses heights that do not match the points, and a middle without data", () => {
+    // Why: shifted by one point or with a gap, the ring would still draw, as
+    // needles and cliffs far from the user where nobody looks for the cause.
     const near = middle();
     const points = outerPoints(near, RING);
     expect(() => withOuterHeights(near, RING, [1, 2])).toThrow(RangeError);
@@ -225,6 +229,8 @@ describe("withOuterHeights", () => {
 
 describe("gridOffsets", () => {
   it("lists the grid lines of a plain field evenly", () => {
+    // Why: a field without a ring is drawn from the same lines, so one that is
+    // off would shift the whole ground against the buildings.
     const offsets = gridOffsets(middle());
     expect(offsets).toHaveLength(41);
     expect(offsets[0]).toBe(-240);

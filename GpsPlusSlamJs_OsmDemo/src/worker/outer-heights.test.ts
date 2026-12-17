@@ -143,7 +143,8 @@ describe("withOuterPart", () => {
     expect(withOuterPart(near, OUTER_RING, outer).extentM).toBe(5568);
   });
 
-  // Why this test matters: without an outer part the picture is the old one.
+  // Why this test matters: a failed far tile must cost the far ground only. The
+  // near square stays whole, and stays a hole-free field of its own.
   it("keeps the near square when nothing was read or it has no heights", async () => {
     const near = nearAt(95);
     expect(withOuterPart(near, OUTER_RING, undefined)).toBe(near);

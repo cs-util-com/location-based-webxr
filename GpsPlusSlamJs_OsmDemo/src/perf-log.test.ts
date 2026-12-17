@@ -283,8 +283,8 @@ describe("pickQueryKnobs", () => {
   // file says so, and none holds a place. `ring` the nineteenth: a file
   // measured with the neighbour ring drawn is a different scene. `forestfar`
   // the twentieth: it sets how many far trees a zoomed-out frame draws.
-  // `hazerim` joined as well: it sets how much of the far ground is seen,
-  // and `forestreach`: it sets how many trees are planted and held.
+  // `hazerim` sets how much of the far ground is seen, and `forestreach` how
+  // many trees are planted and held.
   it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
     expect(
       pickQueryKnobs(

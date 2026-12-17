@@ -87,7 +87,7 @@ The near ring wears one of two crown sets:
   - the near prefix holds every such tree;
   - near tiles hold every tree within 1.2 `nearM`.
     A tree above the rank cap is drawn near only.
-- **The drawing edge is longer than the tile radius.** Tiles are held around the camera's target, the edge is measured from the eye, and the eye stands its whole camera distance away from the target. With 2500 m for both, as once built, the woods ended in a hard line across the ground as the camera zoomed out and were gone at 2.8 km, with every tile still held. The edge is the uniform `forestRing.y`, read by the shader and by the CPU counts alike; no other step culls stand-ins by distance.
+- **The drawing edge is longer than the tile radius.** Tiles are held around the camera's target, the edge is measured from the eye, and the eye stands its whole camera distance away from the target. With one length for both, the woods would end in a hard line across the ground as the camera zooms out, with every tile still held. The edge is the uniform `forestRing.y`, read by the shader and by the CPU counts alike; no other step culls stand-ins by distance.
 - **Shadows.**
   - The near crowns are Lambert: they receive the scene's shadows through three's lighting, so under the two-map shadow they take the near map inside its square and the far map outside it.
   - The stand-ins shade the sun (directional light 0) by the far map only (directional shadow 1), behind `FOREST_FAR_SHADOW && USE_SHADOWMAP && NUM_DIR_LIGHT_SHADOWS >= 2`.

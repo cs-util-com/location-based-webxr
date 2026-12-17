@@ -33,7 +33,7 @@ The forests' rung ladder: what the woods governor's rung index (`woods-governor.
   - draws: 85, 27, 0, 0 (below rung 2 only the stand-ins' batches and the nearest tiles are left);
   - sorting: 85, 20, 50, 50.
 - **Rung 1 is a whole picture of its own**: every tree, in the rings the forests had before the wide ones. A phone that cannot hold the wide ring loses that ring and nothing else.
-- **The ladders that were compared**, on 48 simulated devices for each cost and for two mixtures (55-120 ms a frame, the forest 31-80 % of it; counted with trees planted out to 2500 m, the radius at the time), counting those that rest at full forests though the forest is what makes them slow:
+- **The ladders that were compared**, on 48 simulated devices for each cost and for two mixtures (55-120 ms a frame, the forest 31-80 % of it; counted with trees planted out to 2500 m), counting those that rest at full forests though the forest is what makes them slow:
   - the ladder from 400 m on with its first ring widened to 1440 m: 22 stand-in-bound devices rest, its first step cuts only 26 % of the stand-ins. Thinning the stand-ins to 34 % there repairs it, and draws a sparser forest on every slow phone than before;
   - this ladder with its first step judged: all 48 stand-in-bound devices rest, 29 and 30 of the two mixtures;
   - this ladder, judged from rung 2: none, and each device ends at the first rung under the line or at the last;
