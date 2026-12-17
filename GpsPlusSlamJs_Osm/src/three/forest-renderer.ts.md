@@ -44,7 +44,7 @@ The near ring wears one of two crown sets:
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
 - `FOREST_NEAR_M` (1440), `FOREST_DRAW_M` (4800, `farM`) and `FOREST_DETAIL_M` (1200) are the defaults. At 300 m the change from detailed to simple crowns was plainly visible; of 300, 800 and 1200 m, compared on a phone, 1200 m looked best. The near ring is 1.2 times that, so the widest close hand-off ends where the near ring does. A device that cannot hold them steps down to 400 and 300 m (`forest-rungs.ts`).
-- `FOREST_FAR_M` (2500): how far around the camera's target a page asks for tiles (`createForestLayer`'s `farM`). The renderer itself does not read it.
+- `FOREST_FAR_M` (3500): how far around the camera's target a page asks for tiles (`createForestLayer`'s `farM`). The renderer itself does not read it.
 - `FOREST_DETAIL_STEP_M` (4): how far the eye moves before the `detail` set sorts its near trees into close and mid lists again.
 - `FOREST_SORT_TREES` (8000): how many trees one `setEye` sorts between close and mid before it leaves the rest to the next ones (see "The sort while the eye moves").
 - `FOREST_NEAR_PICK` (1.25): a tile becomes near when its box comes within `1.25 * nearM` of the eye, measured in 3D (the box spans the tile's lowest ground to its highest crown top).
@@ -87,7 +87,7 @@ The near ring wears one of two crown sets:
   - the near prefix holds every such tree;
   - near tiles hold every tree within 1.2 `nearM`.
     A tree above the rank cap is drawn near only.
-- **The drawing edge is longer than the tile radius.** Tiles are held around the camera's target, the edge is measured from the eye, and the eye stands its whole camera distance away from the target. With 2500 m for both, the woods ended in a hard line across the ground as the camera zoomed out and were gone at 2.8 km, with every tile still held. The edge is the uniform `forestRing.y`, read by the shader and by the CPU counts alike; no other step culls stand-ins by distance.
+- **The drawing edge is longer than the tile radius.** Tiles are held around the camera's target, the edge is measured from the eye, and the eye stands its whole camera distance away from the target. With 2500 m for both, as once built, the woods ended in a hard line across the ground as the camera zoomed out and were gone at 2.8 km, with every tile still held. The edge is the uniform `forestRing.y`, read by the shader and by the CPU counts alike; no other step culls stand-ins by distance.
 - **Shadows.**
   - The near crowns are Lambert: they receive the scene's shadows through three's lighting, so under the two-map shadow they take the near map inside its square and the far map outside it.
   - The stand-ins shade the sun (directional light 0) by the far map only (directional shadow 1), behind `FOREST_FAR_SHADOW && USE_SHADOWMAP && NUM_DIR_LIGHT_SHADOWS >= 2`.

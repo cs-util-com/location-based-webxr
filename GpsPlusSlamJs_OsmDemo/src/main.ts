@@ -79,7 +79,7 @@ import { createSunFollow } from "./sun-follow.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
-import { createForestLayer, FOREST_FAR_M } from "osm-h3/three";
+import { createForestLayer } from "osm-h3/three";
 import { OUTER_RING } from "./worker/outer-heights.js";
 import {
   attachForestsSwitch,
@@ -610,7 +610,8 @@ async function main(): Promise<void> {
   let followForests: (view: CameraView) => void = () => undefined;
 
   // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
-  // ?forestdensity=, ?forestnear=, ?forestfar=, ?trees=, ?treedetail=),
+  // ?forestdensity=, ?forestnear=, ?forestfar=, ?forestreach=,
+  // ?trees=, ?treedetail=),
   // read-only boot overrides with no app control: read once here, never
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
@@ -1510,7 +1511,7 @@ async function main(): Promise<void> {
       buildingView.repaint();
       followTreeCount();
     },
-    farM: FOREST_FAR_M,
+    farM: woodsKnobs.forestReachM,
     nearM: woodsKnobs.forestNearM,
     now: () => performance.now(),
     onState: (state, counts) => {

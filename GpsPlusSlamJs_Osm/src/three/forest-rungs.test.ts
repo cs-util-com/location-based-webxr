@@ -129,7 +129,7 @@ describe("FOREST_RUNGS", () => {
   // was buys nothing on a phone bound by that ring. Counted on trees drawn
   // per ring, with the near-ring trees that become stand-ins counted as
   // stand-ins: every step from the first judged rung on cuts at least 45 %
-  // of each ring. The stand-in ring's first such step cuts 49.2 %, not 50 %,
+  // of each ring. The stand-in ring's first such step cuts 49.6 %, not 50 %,
   // because the trees between 250 and 400 m join it as the near ring
   // shrinks.
   it("cuts at least 45 % of the trees drawn in each ring at every judged step", () => {
@@ -145,7 +145,7 @@ describe("FOREST_RUNGS", () => {
       expect(cutBy(COSTS.standIns, rung)).toBeGreaterThanOrEqual(0.45);
     }
     expect(cutBy(COSTS.near, 2)).toBeCloseTo(0.609, 3);
-    expect(cutBy(COSTS.standIns, 2)).toBeCloseTo(0.492, 3);
+    expect(cutBy(COSTS.standIns, 2)).toBeCloseTo(0.496, 3);
   });
 
   // WHY THIS TEST MATTERS. The first step is the one a phone takes that
@@ -157,9 +157,9 @@ describe("FOREST_RUNGS", () => {
     for (const name of ["near", "vertices", "draws", "sort"] as const) {
       expect(cutBy(COSTS[name], 1), name).toBeGreaterThanOrEqual(0.45);
     }
-    expect(cutBy(COSTS.standIns, 1)).toBeCloseTo(-0.458, 3);
+    expect(cutBy(COSTS.standIns, 1)).toBeCloseTo(-0.188, 3);
     // Against the full forests the first judged rung still draws fewer.
-    expect(treesDrawn(forestRung(2)).standIns).toBeCloseTo(0.741, 3);
+    expect(treesDrawn(forestRung(2)).standIns).toBeCloseTo(0.599, 3);
   });
 });
 
@@ -452,23 +452,28 @@ describe("the governor on the forest ladder", () => {
   // judged step's stand-in cut and the 15 % worthwhile rule (rest while
   // share x cut < 0.15, the share and the cut both taken at rung 1), with
   // steady frames seeding the averages exactly and the hand-off at `nearM`.
-  // At rung 1 that is 30.49 % of the frame, which is 23.1 % of the shorter
+  // At rung 1 that is 30.24 % of the frame, which is 26.7 % of the shorter
   // frame at rung 0, where the wide ring keeps trees out of the stand-ins.
   // Pinned here so the documented number and the governor on either side of
   // it cannot drift apart.
-  it("rests a stand-in-bound device just under the 30.49 % edge and steps one just over it", () => {
+  it("rests a stand-in-bound device just under the 30.24 % edge and steps one just over it", () => {
     const edge = WOODS_GOVERNOR.worthwhile / cutBy(COSTS.standIns, 2);
-    expect(edge).toBeCloseTo(0.3049, 4);
+    expect(edge).toBeCloseTo(0.3024, 4);
     const atOne = treesDrawn(forestRung(1)).standIns;
     /** The share of rung 0's frame that is `share` of rung 1's. */
     const atFull = (share: number) => share / (atOne - share * (atOne - 1));
-    expect(atFull(edge)).toBeCloseTo(0.231, 3);
+    expect(atFull(edge)).toBeCloseTo(0.267, 3);
     const wrong: string[] = [];
+    const fast: number[] = [];
     for (const full of FULL_MS) {
       const under = frameAt(full, atFull(edge - 0.001), { standIns: 1 });
       const over = frameAt(full, atFull(edge + 0.001), { standIns: 1 });
-      // The rule judges a slow verdict at the first judged rung only.
-      expect(over(2)).toBeGreaterThan(WOODS_GOVERNOR.slowMs);
+      // The rule judges a slow verdict at the first judged rung only: a
+      // device that this rung brings under the line stays there unjudged.
+      if (over(2) <= WOODS_GOVERNOR.slowMs) {
+        fast.push(full);
+        continue;
+      }
       if (!settle(under).rested) {
         wrong.push(`${full} ms under the edge did not rest`);
       }
@@ -477,6 +482,7 @@ describe("the governor on the forest ladder", () => {
       }
     }
     expect(wrong).toEqual([]);
+    expect(fast).toEqual([55]);
   });
 
   // The worthwhile test still does its job: forests at 10 % of the frame
@@ -512,7 +518,7 @@ describe("the governor on the forest ladder", () => {
       }
     }
     expect(wrong).toEqual([]);
-    expect(fast).toEqual(['55 ms, {"near":1}', '55 ms, {"vertices":1}']);
+    expect(fast).toEqual(['55 ms, {"near":1}']);
   });
 
   // WHY THIS TEST MATTERS. A page's frames are slow while it loads, whatever

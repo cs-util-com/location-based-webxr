@@ -278,6 +278,7 @@ describe("perf log properties", () => {
             "forestdensity",
             "forestfar",
             "forestnear",
+            "forestreach",
             "forests",
             "ground",
             "groundswitch",

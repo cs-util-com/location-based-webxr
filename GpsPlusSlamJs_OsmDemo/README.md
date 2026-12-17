@@ -247,8 +247,10 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   tiles around the camera and hands them to the library's forest renderer, the
   World section's switch shows or frees them (`?forests=off` boots them off),
   AR hides them, and `?perf=1` logs their cost (`forestdensity=`,
-  `forestnear=` and `forestfar=`, how far from the eye the far trees are
-  drawn, 4800 m by default, are the measuring knobs; the detail crown set near the eye
+  `forestnear=`, `forestfar=`, how far from the eye the far trees are
+  drawn, 4800 m by default, and `forestreach=`, how far around the camera's
+  target trees are planted, 2500 to 4800 m, 3500 by default, are the
+  measuring knobs; the detail crown set near the eye
   is the default, `trees=plain` draws the plain crowns instead, and
   `treedetail=` is the detail set's radius in metres, 1200 by default, inside
   a near ring of 1440 (`forestnear=`); any rung whose near ring is below it

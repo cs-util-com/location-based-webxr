@@ -283,14 +283,15 @@ describe("pickQueryKnobs", () => {
   // file says so, and none holds a place. `ring` the nineteenth: a file
   // measured with the neighbour ring drawn is a different scene. `forestfar`
   // the twentieth: it sets how many far trees a zoomed-out frame draws.
-  // `hazerim` joined as well: it sets how much of the far ground is seen.
+  // `hazerim` joined as well: it sets how much of the far ground is seen,
+  // and `forestreach`: it sets how many trees are planted and held.
   it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700&forestfar=3500" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400",
+          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000",
       ),
     ).toEqual({
       woodsauto: null,
@@ -314,6 +315,7 @@ describe("pickQueryKnobs", () => {
       forests: "off",
       ring: "1",
       hazerim: "2400",
+      forestreach: "4000",
     });
   });
 });
