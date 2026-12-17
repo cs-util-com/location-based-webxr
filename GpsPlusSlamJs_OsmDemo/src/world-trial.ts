@@ -289,7 +289,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   const loadUnder = (ready: WorldGlobe, m: number, atMs: number): boolean => {
     show("loading", atMs);
     loadingSince ??= atMs;
-    ready.frame(m);
+    ready.frame(m, false);
     const passedMs = atMs - loadingSince;
     const settled = passedMs >= WORLD_TRIAL.minLoadMs && ready.ready();
     if (!settled && passedMs < WORLD_TRIAL.maxLoadMs) return false;
@@ -327,7 +327,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         // One frame's passes are counted together.
         renderer.info.autoReset = false;
         renderer.info.reset();
-        globe.frame(m);
+        globe.frame(m, true);
         return true;
       } catch (error) {
         fail(error);

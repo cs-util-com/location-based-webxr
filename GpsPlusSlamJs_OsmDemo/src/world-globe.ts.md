@@ -13,7 +13,7 @@ the globe is wanted.
 - `createWorldGlobe(options): WorldGlobe`: `parts` of the demo's view
   (`WorldParts`), the place (`anchor`), the demo's instant (`sunMs`, so both
   suns agree) and whether the pointer is coarse (the globe's quality).
-- `WorldGlobe`: `frame(distanceM)`, `ready()` (the terrain under the place is
+- `WorldGlobe`: `frame(distanceM, shown)`, `ready()` (the terrain under the place is
   there and at rest), `farthestM()` (the whole Earth fits), `credits`, `note`,
   `dispose()`.
 
@@ -37,6 +37,9 @@ the globe is wanted.
   mesh stand in the clouds' depth as copies that share their geometry.
   Instanced trees cannot, so below 2000 m over the sea the near scene is
   drawn after the clouds instead (`world-hand-over.ts`).
+- **Unseen frames draw both orders in turn**, so the shaders of the second
+  one are built while the globe loads. Built later, they stood as one frame of
+  0.8 to 3 s (a PC, an integrated GPU) in the middle of the zoom-out.
 - **The air**: the demo's skies are hidden and its fog is out of reach while
   the globe draws, so there is one sky. Its materials take the globe's haze,
   blended in between 2 and 4 km, as uniforms.
@@ -47,7 +50,7 @@ the globe is wanted.
 
 ```ts
 const globe = createWorldGlobe({ parts, anchor, sunMs, coarsePointer });
-globe.frame(camera.position.distanceTo(controls.target));
+globe.frame(camera.position.distanceTo(controls.target), false);
 if (globe.ready()) showIt();
 globe.dispose();
 ```

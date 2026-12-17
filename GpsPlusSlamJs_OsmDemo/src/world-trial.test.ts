@@ -40,7 +40,7 @@ function setup(
   const renderer = { info: { autoReset: true, reset: vi.fn() } };
   const world = { ready: false, throws: false };
   const globe = {
-    frame: vi.fn(() => {
+    frame: vi.fn((_distanceM: number, _shown: boolean) => {
       if (world.throws) throw new Error("context lost");
     }),
     ready: () => world.ready,
@@ -148,6 +148,21 @@ describe("createWorldTrial", () => {
     expect(t.frame(5016)).toBe(true);
     expect(t.container.dataset["world"]).toBe("globe");
     expect(t.container.textContent).toContain("A map maker");
+  });
+
+  // WHY: unseen frames may draw both of the globe's orders, which builds
+  // their shaders there and not in a frame that stands still on the way out.
+  it("tells the globe which frames nobody sees", async () => {
+    const t = setup("zoom");
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.frame(100);
+    t.frame(200);
+    expect(t.globe.frame.mock.calls.map((c) => c[1])).toEqual([false, false]);
+    t.world.ready = true;
+    t.frame(100 + WORLD_TRIAL.minLoadMs);
+    expect(t.globe.frame.mock.calls.at(-1)?.[1]).toBe(true);
   });
 
   it("shows an incomplete globe in the end, so a missing tile cannot hold it back", async () => {

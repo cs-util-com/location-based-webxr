@@ -81,8 +81,12 @@ export interface WorldCredit {
 
 /** The globe as the trial drives it. */
 export interface WorldGlobe {
-  /** One whole frame: sky, the demo's scene, the globe, clouds, air. */
-  frame(distanceM: number): void;
+  /**
+   * One whole frame: sky, the demo's scene, the globe, clouds, air. Frames
+   * that are not `shown` take turns with the near scene before and after the
+   * clouds, so that both orders' shaders are there when the camera rises.
+   */
+  frame(distanceM: number, shown: boolean): void;
   /** Whether the terrain around the place is there to be shown. */
   ready(): boolean;
   /** How far the controls may zoom out (camera to place, metres). */
@@ -330,6 +334,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     let distanceM = 0;
     /** The near scene this frame: after the clouds, or before them. */
     let nearLast = false;
+    let seen = false;
     let altitudeM = 0;
     let field: Heightfield | undefined;
     const worldFromNear = new THREE.Matrix4();
@@ -418,7 +423,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
       clouds: globeViewClouds(view, {
-        shadowShare: () => cloudShadowShare(altitudeM),
+        shadowShare: () => (seen ? cloudShadowShare(altitudeM) : 1),
         extra: () =>
           nearSceneShown(distanceM) && !nearLast ? [blockers.root] : [],
       }),
@@ -515,7 +520,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const updateLayers = (now: number) => {
       cutHole();
       altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
-      nearLast = nearOverClouds(altitudeM);
+      nearLast = seen ? nearOverClouds(altitudeM) : !nearLast;
       if (nearSceneShown(distanceM) && !nearLast) blockers.follow(parts);
       relief.step(now, { altitudeM });
       relief.draw({
@@ -586,8 +591,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     let clockMs = Number.NaN;
     putBack();
     return {
-      frame(nowM) {
+      frame(nowM, shown) {
         distanceM = nowM;
+        seen = shown;
         const ms = sunMs();
         if (ms !== clockMs) {
           clockMs = ms;

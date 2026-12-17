@@ -6,6 +6,8 @@
  *
  * @see world-hand-over.ts.md
  */
+import { smoothstep } from "./easing.js";
+
 export type WorldMode = "zoom" | "on";
 
 export const WORLD_HAND_OVER = Object.freeze({
@@ -44,9 +46,9 @@ const EARTH_RADIUS_M = 6_378_137;
 /** The air and the mountains beyond the horizon still belong to the view. */
 const BEYOND_HORIZON_M = 300_000;
 
-function smoothstep(from: number, to: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
+/** How far `x` is on the way, 0 to 1, eased at both ends. */
+function eased(from: number, to: number, x: number): number {
+  return smoothstep(Math.min(1, Math.max(0, (x - from) / (to - from))));
 }
 
 /** Whether the globe should draw, with a gap between going out and back. */
@@ -61,11 +63,7 @@ export function wantsGlobe(
 
 /** 0 with the city's look, 1 with the globe's. */
 export function handOverShare(distanceM: number): number {
-  return smoothstep(
-    WORLD_HAND_OVER.blendFromM,
-    WORLD_HAND_OVER.blendToM,
-    distanceM,
-  );
+  return eased(WORLD_HAND_OVER.blendFromM, WORLD_HAND_OVER.blendToM, distanceM);
 }
 
 /** A value that goes from the city's to the globe's between 2 and 4 km. */
@@ -97,7 +95,7 @@ export function holeHalfM(nearExtentM: number): number {
 /** 0 looking at the place, 1 at the Earth's centre (the whole Earth). */
 export function lookAtCentreShare(distanceM: number): number {
   const { centreFromM, centreToM } = WORLD_HAND_OVER;
-  return smoothstep(
+  return eased(
     Math.log(centreFromM),
     Math.log(centreToM),
     Math.log(Math.max(1, distanceM)),
@@ -119,7 +117,7 @@ export function nearOverClouds(altitudeM: number): boolean {
  */
 export function cloudShadowShare(altitudeM: number): number {
   const { cloudsAboveM, shadowWholeFromM } = WORLD_HAND_OVER;
-  return smoothstep(cloudsAboveM, shadowWholeFromM, altitudeM);
+  return eased(cloudsAboveM, shadowWholeFromM, altitudeM);
 }
 
 /** The hands-off run: out, a hold at the farthest point, back. */
