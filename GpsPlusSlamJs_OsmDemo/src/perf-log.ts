@@ -5,7 +5,8 @@
  * `forestdensity`, `forestnear`, `forestfar`, `trees`, `treedetail`), the ground's
  * (`ground`, `paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`),
  * the hands-off orbit's length (`orbit`) and ground switch
- * (`groundswitch`), the look's (`ao`, `scheme`, `forests`) and the haze's (`hazerim`). The
+ * (`groundswitch`), the look's (`ao`, `scheme`, `forests`), the haze's
+ * (`hazerim`) and the globe trial's (`world`, `zoomrun`). The
  * camera's heading and tilt stay out: with the place dropped they say
  * little, but a view is not a knob. The ground in use is its own section
  * ({@link groundPerfSection}), and so is the orbit's window
@@ -37,7 +38,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring and hazerim knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring, hazerim, world and zoomrun knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -115,6 +116,8 @@ const QUERY_KNOBS = [
   "forests",
   "ring",
   "hazerim",
+  "world",
+  "zoomrun",
 ] as const;
 
 export type QueryKnobs = Readonly<

@@ -511,6 +511,11 @@ export interface WorkerCalls {
        * absent counts as off.
        */
       readonly ring?: boolean;
+      /**
+       * The globe may stand around the city (`world` in the URL): the ground
+       * beyond the near square is then read a zoom finer. Absent is off.
+       */
+      readonly besideGlobe?: boolean;
     };
     readonly result: InitResult;
   };

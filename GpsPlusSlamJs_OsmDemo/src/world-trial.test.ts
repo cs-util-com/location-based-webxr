@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+/**
+ * `world-trial.ts`: when the globe around the city is loaded, drawn and
+ * freed.
+ *
+ * Why these tests matter: the globe costs megabytes and a second renderer's
+ * worth of textures. Fetched before the zoom-out it would slow every start
+ * with the switch; shown before its terrain is there it would put a hole
+ * under the city; kept while AR runs it would take the memory AR needs; and
+ * an error in it must leave the city on screen, not a dead page.
+ *
+ * @see world-trial.ts.md
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PerspectiveCamera, Vector3 } from "three";
+
+import type { WorldGlobe, WorldParts } from "./world-globe.js";
+import type { WorldMode } from "./world-hand-over.js";
+import { createWorldTrial, WORLD_TRIAL } from "./world-trial.js";
+
+const FARTHEST_M = 20_000_000;
+
+const flush = () => new Promise((done) => setTimeout(done, 0));
+
+function setup(
+  mode: WorldMode,
+  options: { runSeconds?: number; loadFails?: boolean } = {},
+) {
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 600, 800);
+  const controls = {
+    target: new Vector3(),
+    maxDistance: 4800,
+    maxPolarAngle: 1.5,
+    zoomSpeed: 1,
+    mouseButtons: { LEFT: 2 },
+    touches: { ONE: 1 },
+  };
+  const container = document.createElement("div");
+  const renderer = { info: { autoReset: true, reset: vi.fn() } };
+  const world = { ready: false, throws: false };
+  const globe = {
+    frame: vi.fn(() => {
+      if (world.throws) throw new Error("context lost");
+    }),
+    ready: () => world.ready,
+    farthestM: () => FARTHEST_M,
+    credits: [{ full: "A map maker", href: "https://example.org/" }],
+    note: "A note",
+    dispose: vi.fn(),
+  } satisfies WorldGlobe;
+  const loadGlobe = vi.fn(() =>
+    options.loadFails === true
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve(() => globe),
+  );
+  const trial = createWorldTrial({
+    mode,
+    runSeconds: options.runSeconds,
+    parts: {
+      camera,
+      controls,
+      container,
+      renderer,
+    } as unknown as WorldParts,
+    loadGlobe,
+    globe: {
+      anchor: () => ({ lat: 1, lng: 2 }),
+      sunMs: () => 0,
+      coarsePointer: false,
+    },
+    requestFrame: vi.fn(),
+  });
+  const standAt = (m: number) => {
+    camera.position.sub(controls.target).setLength(m).add(controls.target);
+  };
+  /** One of the view's frames; true when the globe drew it. */
+  const frame = (atMs: number) => {
+    trial.driveCamera(atMs);
+    return trial.draw(atMs);
+  };
+  return {
+    trial,
+    camera,
+    controls,
+    container,
+    globe,
+    loadGlobe,
+    world,
+    standAt,
+    frame,
+    distanceM: () => camera.position.distanceTo(controls.target),
+  };
+}
+
+/** Out to 3 km with the globe loaded and drawn. */
+async function outAtTheGlobe(mode: WorldMode = "zoom") {
+  const t = setup(mode);
+  t.trial.start();
+  t.standAt(3000);
+  t.frame(0);
+  await flush();
+  t.frame(100);
+  t.world.ready = true;
+  expect(t.frame(100 + WORLD_TRIAL.minLoadMs)).toBe(true);
+  return t;
+}
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+
+describe("createWorldTrial", () => {
+  it("with `zoom` asks for no globe before the camera is 2 km out", async () => {
+    const t = setup("zoom");
+    t.trial.start();
+    for (const m of [100, 1000, 1990]) {
+      t.standAt(m);
+      expect(t.frame(m)).toBe(false);
+    }
+    await flush();
+    expect(t.loadGlobe).not.toHaveBeenCalled();
+    expect(t.trial.wantsFrame()).toBe(false);
+    t.standAt(2100);
+    expect(t.frame(3000)).toBe(false);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("with `on` asks for it after the first load, not before", () => {
+    const t = setup("on");
+    t.frame(0);
+    expect(t.loadGlobe).not.toHaveBeenCalled();
+    t.trial.start();
+    t.frame(16);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the city until the terrain under it is there", async () => {
+    const t = setup("zoom");
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    for (const atMs of [100, 1000, 5000]) expect(t.frame(atMs)).toBe(false);
+    expect(t.container.dataset["world"]).toBe("loading");
+    expect(t.container.textContent).toContain("Loading the globe");
+    expect(t.trial.wantsFrame()).toBe(true);
+    t.world.ready = true;
+    expect(t.frame(5016)).toBe(true);
+    expect(t.container.dataset["world"]).toBe("globe");
+    expect(t.container.textContent).toContain("A map maker");
+  });
+
+  it("shows an incomplete globe in the end, so a missing tile cannot hold it back", async () => {
+    const t = setup("zoom");
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.frame(0);
+    expect(t.frame(WORLD_TRIAL.maxLoadMs - 1)).toBe(false);
+    expect(t.frame(WORLD_TRIAL.maxLoadMs)).toBe(true);
+  });
+
+  it("lets the controls out to the whole Earth only while the globe draws, and gives them back", async () => {
+    const t = await outAtTheGlobe();
+    const own = { left: 2, one: 1 };
+    t.standAt(1_000_000);
+    t.frame(1000);
+    expect(t.controls.maxDistance).toBe(FARTHEST_M);
+    expect(t.controls.mouseButtons.LEFT).not.toBe(own.left);
+    t.standAt(1400);
+    expect(t.frame(2000)).toBe(false);
+    t.frame(2016);
+    expect(t.controls).toMatchObject({
+      maxDistance: 4800,
+      maxPolarAngle: 1.5,
+      zoomSpeed: 1,
+      mouseButtons: { LEFT: own.left },
+      touches: { ONE: own.one },
+    });
+  });
+
+  it("on the way back keeps the globe in memory, draws nothing of it and comes back without a new load", async () => {
+    const t = await outAtTheGlobe();
+    t.standAt(1400);
+    t.frame(1000);
+    const drawn = t.globe.frame.mock.calls.length;
+    t.frame(1016);
+    expect(t.globe.frame).toHaveBeenCalledTimes(drawn);
+    expect(t.globe.dispose).not.toHaveBeenCalled();
+    expect(t.trial.wantsFrame()).toBe(false);
+    expect(t.container.textContent).toBe("");
+    t.standAt(2500);
+    t.frame(3000);
+    expect(t.frame(3000 + WORLD_TRIAL.minLoadMs)).toBe(true);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the globe for AR, and a load under way is dropped", async () => {
+    const t = await outAtTheGlobe();
+    t.trial.release();
+    expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    expect(t.container.dataset["world"]).toBe("city");
+
+    const late = setup("zoom");
+    late.standAt(3000);
+    late.frame(0);
+    late.trial.release();
+    await flush();
+    late.standAt(1000);
+    late.frame(1000);
+    expect(late.globe.frame).not.toHaveBeenCalled();
+    expect(late.container.dataset["world"]).toBe("city");
+  });
+
+  it("keeps the city when the globe does not load", async () => {
+    const t = setup("zoom", { loadFails: true });
+    const drawn = vi.fn();
+    t.trial.whenDrawn(drawn);
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    expect(t.frame(100)).toBe(false);
+    expect(t.container.dataset["world"]).toBe("failed");
+    expect(t.container.textContent).toContain("did not load");
+    // What waits for the globe goes on without it.
+    expect(drawn).toHaveBeenCalledTimes(1);
+    expect(t.controls.maxDistance).toBe(4800);
+  });
+
+  it("falls back to the city's own frame when the globe throws", async () => {
+    const t = await outAtTheGlobe();
+    t.world.throws = true;
+    expect(t.frame(1000)).toBe(false);
+    expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    expect(t.frame(1016)).toBe(false);
+    expect(t.container.dataset["world"]).toBe("failed");
+  });
+});
+
+describe("the hands-off run", () => {
+  // WHY: a phone's log of the run must hold the whole way out and back with
+  // nobody touching the page, and end where it began.
+  it("waits for the globe, reaches the whole Earth and ends at the view it began with", async () => {
+    const t = setup("zoom", { runSeconds: 20 });
+    const from = t.camera.position.clone();
+    expect(t.container.dataset["zoomrun"]).toBe("waiting");
+    t.frame(0);
+    expect(t.distanceM()).toBeCloseTo(1000, 6);
+    t.trial.start();
+    let atMs = 0;
+    for (; atMs < 6000; atMs += 100) {
+      t.frame(atMs);
+      await flush();
+    }
+    // The globe is not there yet: the way out holds.
+    expect(t.distanceM()).toBeLessThan(WORLD_TRIAL.runHoldM + 1);
+    expect(t.distanceM()).toBeGreaterThan(2000);
+    t.world.ready = true;
+    let farthest = 0;
+    for (; atMs < 40_000; atMs += 100) {
+      t.frame(atMs);
+      farthest = Math.max(farthest, t.distanceM());
+    }
+    expect(farthest).toBeCloseTo(FARTHEST_M, 0);
+    expect(t.container.dataset["zoomrun"]).toBe("done");
+    expect(t.camera.position.distanceTo(from)).toBeLessThan(0.01);
+    expect(t.trial.wantsFrame()).toBe(false);
+    const { json, lines } = t.trial.perfSection();
+    expect(JSON.stringify(json)).toContain("out over 100 km");
+    expect(lines.join("\n")).toContain("back under 100 km");
+    expect(lines.join("\n")).toContain("run done");
+  });
+
+  // WHY: in a slow renderer one frame's step led over the hold at once, and
+  // the run stood still under the distance that loads the globe.
+  it("reaches the globe's distance however slow the frames are", async () => {
+    const t = setup("zoom", { runSeconds: 20 });
+    t.trial.start();
+    for (let atMs = 0; atMs < 8000; atMs += 2000) {
+      t.frame(atMs);
+      await flush();
+    }
+    expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.runHoldM, 3);
+    expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends at the user's first gesture, also while it waits", () => {
+    const t = setup("zoom", { runSeconds: 20 });
+    t.trial.tookCamera();
+    t.trial.start();
+    t.frame(0);
+    t.frame(1000);
+    expect(t.distanceM()).toBeCloseTo(1000, 6);
+    expect(t.container.dataset["zoomrun"]).toBe("stopped");
+  });
+});

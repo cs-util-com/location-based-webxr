@@ -1115,6 +1115,9 @@ function demTilePng(zoom) {
   if (zoom >= DEM_PATTERN_ZOOM) {
     return terrariumPng(2, 2, (col, row) => (col === 1 && row === 1 ? 40 : 0));
   }
+  // Only the globe asks for these, from far off; the pattern over them would
+  // be an image of up to 262144 pixels a side.
+  if (zoom < DEM_FLAT_BELOW_ZOOM) return terrariumPng(2, 2, () => 0);
   // A COARSER TILE SHOWS THE SAME GROUND: one of zoom 11 holds the sixteen of
   // zoom 13 under it, drawn as the provider samples them (it rises to the
   // second pixel and stays there to the tile's edge). With the 2x2 pattern
@@ -1130,6 +1133,9 @@ function demTilePng(zoom) {
 
 /** The zoom whose tiles are the 2x2 pattern. */
 const DEM_PATTERN_ZOOM = 13;
+
+/** Under this zoom a tile is flat: the city's own heights come from 11 up. */
+const DEM_FLAT_BELOW_ZOOM = 10;
 
 /** Pixels a coarser tile spends on one such tile, per axis. */
 const DEM_PATTERN_PX = 32;

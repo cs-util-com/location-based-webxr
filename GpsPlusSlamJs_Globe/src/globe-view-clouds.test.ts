@@ -299,6 +299,31 @@ describe("createGlobeViewClouds", () => {
     }
   });
 
+  // Why: an app that draws its own scene over the clouds near the ground has
+  // no shadow on it there, so the shadow must fade with the height or the
+  // scene would jump in brightness where the order changes.
+  it("scales both shadows by the app's share, asked each step", () => {
+    let share = 1;
+    const fakes = fakeParts();
+    const view = fakeView(500_000);
+    const clouds = createGlobeViewClouds(view, fakes.parts, {
+      shadowShare: () => share,
+    });
+    const step = () => {
+      clouds.step({ observerKm: 500, shareClouds: () => 1 });
+      return clouds.state();
+    };
+    const whole = step();
+    share = 0.25;
+    const quarter = step();
+    share = 0;
+    const none = step();
+    expect(whole.shellShadow + whole.surfaceShadow).toBeGreaterThan(0);
+    expect(quarter.shellShadow).toBeCloseTo(whole.shellShadow / 4, 9);
+    expect(quarter.surfaceShadow).toBeCloseTo(whole.surfaceShadow / 4, 9);
+    expect(none.shellShadow + none.surfaceShadow).toBe(0);
+  });
+
   // Why: with the world in ECEF there is no frame for the shell's law;
   // the shell stays off and the flat layer draws, as in the lab.
   it("keeps the shell off without a frame", () => {

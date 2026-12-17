@@ -155,6 +155,42 @@ describe("BuildingView routes AR content through the content root", () => {
   });
 });
 
+describe("the world around the city (`?world`)", () => {
+  // WHY, for all of these: `world-trial.ts` is tested with fakes, and the
+  // lines that call it sit in a class that needs a WebGL context.
+  it("is freed before AR takes the GPU, and on teardown", () => {
+    expect(SOURCE).toMatch(
+      /suspend\(\): void \{\s*if \(this\.suspended\) return;\s*this\.suspended = true;\s*this\.world\?\.release\(\);/,
+    );
+    expect(SOURCE).toMatch(
+      /dispose\(\): void \{[\s\S]*?this\.cancelFrame\(\);[\s\S]*?this\.world\?\.release\(\);/,
+    );
+  });
+
+  it("draws in place of the city's frame and its ambient occlusion, or not at all", () => {
+    expect(SOURCE).toMatch(
+      /const worldDrew = this\.world\?\.draw\(atMs\) === true;\s*if \(!worldDrew\) this\.renderer\.render\(this\.scene, this\.camera\);/,
+    );
+    expect(SOURCE).toContain("if (!worldDrew) this.ao.render();");
+  });
+
+  it("asks for a stencil buffer only for it", () => {
+    expect(SOURCE).toContain(
+      "...(options.stencil === true ? { stencil: true } : {}),",
+    );
+  });
+
+  it("is imported by the page only behind the switch", () => {
+    const main = readFileSync(path.join(HERE, "main.ts"), "utf-8");
+    expect(main).toContain('await import("./world-trial.js")');
+    expect(main).toContain('await import("./world-globe.js")');
+    const statically = /^import (?!type )[^;]*?from "\.\/world-[^"]*";/m;
+    for (const source of [SOURCE, main]) {
+      expect(source).not.toMatch(statically);
+    }
+  });
+});
+
 describe("the demo store keeps its devtools summariser wired", () => {
   it("passes summariseSnapshot to the factory", () => {
     // The migration DROPPED this once already, and nothing noticed: devtools

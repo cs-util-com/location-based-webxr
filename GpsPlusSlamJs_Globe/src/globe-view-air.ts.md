@@ -37,6 +37,9 @@
     - `state()`: `{ weight, observerKm, groundSky, clouds }` (`clouds`:
       the clouds' `state()`, or null) (the ground sky's
       `state()`: `supported`, `lastStage`, `rebuilds`, its exposure).
+    - `skyUniforms()`: the ground sky's tables and sun, for a scene drawn
+      into the same frame that needs the same haze; null while no ground
+      sky is mounted or drawn.
     - `dispose()`: frees the clouds and the three drawers (one that throws leaves the
       others to run); idempotent; every part then does nothing.
 - Invariants & assumptions:

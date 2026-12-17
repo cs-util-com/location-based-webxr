@@ -171,6 +171,13 @@ Read-only link keys, read once at boot and never written back:
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
   ground ends at 2.4 km and the next load tries again.
+- `world=zoom` (a trial) shows the globe around the city once the camera is
+  more than 2 km from its target, out to the whole Earth, and the city alone
+  again under 1.5 km; `world=on` shows it after the first load at every
+  distance. Without the key nothing of it is loaded.
+- `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
+  camera out to the whole Earth and back, hands off; with `perf=1` the log
+  dates the distances it passed. A drag stops it.
 - `ring=off` draws only the res-7 cell the target lies in, for comparisons.
   Only the exact value `off` does; without the key, with `ring=1` and with
   any other value the page also draws the six cells around it (the
