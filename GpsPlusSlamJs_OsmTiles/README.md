@@ -42,9 +42,12 @@ without it finding an unknown place takes a probe per cell. Nothing is
 stored about who asked for a cell. When it was fetched can be told: every
 answer carries the date of its map data (`X-Osm-Base`, and the timestamp in
 the body), which is close to it. The Worker's log (Workers Logs, kept for at
-most 7 days) holds its own lines, which name cells, outcomes and times; the
-runtime's log of each request, with the visitor's IP address, is off
-(`invocation_logs = false`).
+most 7 days) holds queue consumer lines naming cells, outcomes and times.
+Request logging is off (`invocation_logs = false`). The HTTP handler stays
+silent because the runtime attaches the request event, including the
+visitor's IP address, to any line it writes. The private bucket object
+`state/last-request-error` holds the latest request failure when storage
+is available. A failed tile read returns an uncached 500 with open CORS.
 
 ## Files
 

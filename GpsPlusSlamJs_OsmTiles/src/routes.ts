@@ -326,14 +326,36 @@ function isOld(object: TileObjectHead, now: number): boolean {
   return Number.isFinite(base) && now - base >= REFRESH_AGE_MS;
 }
 
-function logEnqueueFailure(cell: string, error: unknown): void {
-  console.log(
-    JSON.stringify({
-      enqueue: "failed",
+/** A request log line would carry the visitor's address with the cell. */
+export async function recordRequestError(
+  env: OsmTilesEnv,
+  now: () => number,
+  kind: FillMessage["kind"] | "fetch" | "background",
+  error: unknown,
+  cell?: string,
+): Promise<void> {
+  try {
+    const text = error instanceof Error ? error.message : error;
+    const record = {
+      at: now(),
       cell,
-      error: error instanceof Error ? error.message : String(error),
-    }),
-  );
+      kind,
+      error: typeof text === "string" ? text.slice(0, 512) : "unknown error",
+    };
+    await env.TILES.put("state/last-request-error", JSON.stringify(record));
+  } catch {
+    // A diagnostic must never change the answer or reject background work.
+  }
+}
+
+async function clientLimited(env: OsmTilesEnv, key: string): Promise<boolean> {
+  try {
+    const result = await env.FILL_LIMITER?.limit({ key });
+    return result !== undefined && !result.success;
+  } catch {
+    // This binding sees the address and could echo its key in the error.
+    throw new Error("rate limiter failed");
+  }
 }
 
 /**
@@ -349,7 +371,13 @@ async function enqueue(
     await deps.env.FILL_QUEUE.send(message);
     return true;
   } catch (error) {
-    logEnqueueFailure(message.cell, error);
+    await recordRequestError(
+      deps.env,
+      deps.now,
+      message.kind,
+      error,
+      message.cell,
+    );
     await clearPending(deps.env.TILES, message.cell).catch(() => undefined);
     return false;
   }
@@ -374,8 +402,7 @@ async function queueFill(
   const { env } = deps;
   const now = deps.now();
   try {
-    const limited = await env.FILL_LIMITER?.limit({ key: ip });
-    if (limited !== undefined && !limited.success) return;
+    if (await clientLimited(env, ip)) return;
     // A running fill writes its failure record before its first attempt, so
     // this also stops a second message for a fill that is under way.
     const failure = await readFailure(env.TILES, cell);
@@ -386,7 +413,7 @@ async function queueFill(
     const daily = await readDaily(env.TILES, now);
     if (daily.upstreamRequests >= dailyUpstreamCap(env)) return;
   } catch (error) {
-    logEnqueueFailure(cell, error);
+    await recordRequestError(env, deps.now, kind, error, cell);
     return;
   }
   await enqueue({ cell, kind, at: now }, deps);
@@ -417,8 +444,7 @@ async function guardPost(
     return fillAnswer(400, { status: "invalid-cell" }, origin);
   }
   const key = `report:${clientKey(request)}`;
-  const limited = await deps.env.FILL_LIMITER?.limit({ key });
-  if (limited !== undefined && !limited.success) {
+  if (await clientLimited(deps.env, key)) {
     return fillAnswer(429, { status: "limited" }, origin, LIMIT_RETRY_AFTER_S);
   }
   return { cell, origin };
@@ -559,13 +585,7 @@ async function enqueueVerify(
     await deps.env.FILL_QUEUE.send({ cell, kind: "verify", at: now, etag });
     return true;
   } catch (error) {
-    console.log(
-      JSON.stringify({
-        report: "enqueue-failed",
-        cell,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    await recordRequestError(deps.env, deps.now, "verify", error, cell);
     await clearVerifying(deps.env.TILES, cell).catch(() => undefined);
     return false;
   }

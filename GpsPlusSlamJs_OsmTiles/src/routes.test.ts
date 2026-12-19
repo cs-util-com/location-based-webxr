@@ -25,6 +25,7 @@ import {
 import { FakeBucket, FakeLimiter, FakeQueue } from "./testing/fake-bindings";
 import { fillTile } from "./fill-tile";
 import { verifyTile } from "./verify-tile";
+import worker from "./osm-tiles-worker";
 
 // Why these tests matter: these are the Worker's whole public surface. The
 // GET side must serve a stored tile to ANY origin (the files are open, CORS
@@ -279,19 +280,46 @@ describe("GET of a missing tile queues its fill", () => {
     expect((await handleRequest(appGet(CELL), deps)).status).toBe(404);
   });
 
-  it("logs an outage of the queue or the store, and leaves no marker", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  it("keeps only the latest queue or store outage and leaves no marker", async () => {
+    // Why: diagnostics must not build a history of visits or identify a visitor.
+    const key = "state/last-request-error";
     const { bucket, ask, queue } = setup();
     queue.failWith = new Error("queue unavailable");
     expect((await ask(CELL)).status).toBe(404);
     // A marker left behind would count as queued for two hours.
     expect(await listPending(bucket, NOW)).toEqual([]);
-    expect(String(log.mock.calls[0]?.[0])).toContain("queue unavailable");
+    const first = bucket.textOf(key);
+    expect(JSON.parse(first ?? "null")).toEqual({
+      at: NOW,
+      cell: CELL,
+      kind: "fill",
+      error: "queue unavailable",
+    });
     bucket.list = () => Promise.reject(new Error("R2 down"));
     expect((await ask(CELL)).status).toBe(404);
-    expect(String(log.mock.calls[1]?.[0])).toContain("R2 down");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("203.0.113.7");
-    log.mockRestore();
+    const second = bucket.textOf(key);
+    expect(JSON.parse(second ?? "null")).toEqual({
+      at: NOW,
+      cell: CELL,
+      kind: "fill",
+      error: "R2 down",
+    });
+    expect([first, second].join()).not.toContain("203.0.113.7");
+    expect([...bucket.objects.keys()]).toEqual([key]);
+  });
+
+  it("keeps a limiter failure private even if it echoes the address", async () => {
+    // Why: the per-address binding can include its input in an exception.
+    const { bucket, limiter, ask } = setup();
+    limiter.limit = ({ key }) => Promise.reject(new Error("failed for " + key));
+    expect((await ask(CELL)).status).toBe(404);
+    const record = bucket.textOf("state/last-request-error");
+    expect(JSON.parse(record ?? "null")).toEqual({
+      at: NOW,
+      cell: CELL,
+      kind: "fill",
+      error: "rate limiter failed",
+    });
   });
 
   it("only reads without an allowed origin, and on HEAD", async () => {
@@ -908,18 +936,84 @@ describe("POST a bad-tile report", () => {
     ).toBe(405);
   });
 
-  it("answers a queue outage 503 with CORS", async () => {
+  it("keeps every route silent through queue and bucket failures", async () => {
+    // Why: even a harmless console line carries the visitor's request event.
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "console",
+      new Proxy(console, {
+        get: (_, method) => () => calls.push(String(method)),
+      }),
+    );
+    try {
+      for (const mode of ["ok", "queue", "bucket", "both"]) {
+        const { bucket, queue, deps, settle } = setup();
+        const broken = mode === "bucket" || mode === "both";
+        const refused = mode === "queue" || mode === "both";
+        if (refused) queue.failWith = new Error("queue down");
+        await storeTile(bucket, "2000-01-01T00:00:00Z");
+        const etag = await etagOf(bucket);
+        const missing = gridDisk(CELL, 1)[1]!;
+        if (broken) {
+          const failRead = () => Promise.reject(new Error("R2 down"));
+          bucket.get = failRead;
+          bucket.head = failRead;
+          bucket.put = () => Promise.reject(new Error("write failed"));
+        }
+        const check = async (request: Request, status: number) => {
+          const response = await worker.fetch(request, deps.env, deps);
+          await settle();
+          expect(response.status).toBe(status);
+        };
+        await check(get("/"), 200);
+        await check(get("/", { method: "HEAD" }), 200);
+        await check(get("/unknown"), 404);
+        await check(get(`/${KEY}`, { method: "OPTIONS" }), 204);
+        await check(get(`/${KEY}`, { method: "POST" }), 405);
+        await check(get(`/${KEY}`, { method: "HEAD" }), broken ? 500 : 200);
+        await check(appGet(missing), broken ? 500 : 404);
+        await check(appGet(CELL), broken ? 500 : 200);
+        await check(report(CELL, etag, PROD, "OPTIONS"), 204);
+        await check(report(CELL, etag, PROD, "GET"), 405);
+        await check(report(CELL, etag), broken ? 500 : refused ? 503 : 202);
+        expect(calls, mode).toEqual([]);
+        if (!broken) {
+          await clearPending(bucket, CELL);
+          await writeVerified(bucket, CELL, etag, Date.now());
+          await check(report(CELL, etag), refused ? 503 : 202);
+          if (refused) {
+            const record = bucket.textOf("state/last-request-error");
+            expect(JSON.parse(record ?? "null")).toMatchObject({
+              kind: "replace",
+              cell: CELL,
+            });
+          }
+        }
+        expect(calls, mode).toEqual([]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("answers a queue outage 503 with CORS and records the verify", async () => {
+    // Why: a refusal needs a diagnosis without copying the report or ETag.
     const { bucket, deps, queue } = setup();
     await storeTile(bucket, "2026-11-11T09:00:00Z");
     queue.failWith = new Error("queue down");
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const response = await handleRequest(
       report(CELL, await etagOf(bucket)),
       deps,
     );
-    log.mockRestore();
     expect(response.status).toBe(503);
     expect(response.headers.get("access-control-allow-origin")).toBe(PROD);
+    const record = bucket.textOf("state/last-request-error");
+    expect(JSON.parse(record ?? "null")).toEqual({
+      at: NOW,
+      cell: CELL,
+      kind: "verify",
+      error: "queue down",
+    });
   });
 
   it("queues one verify per object: further reports while it is open send nothing", async () => {
@@ -971,12 +1065,11 @@ describe("POST a bad-tile report", () => {
   });
 
   it("removes its marker again when the queue refuses the message", async () => {
+    // Why: a stale marker would stop the next report from retrying.
     const { bucket, deps, queue } = setup();
     await storeTile(bucket, "2026-11-11T09:00:00Z");
     queue.failWith = new Error("queue down");
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     await handleRequest(report(CELL, await etagOf(bucket)), deps);
-    log.mockRestore();
     expect(await listVerifying(bucket, NOW)).toEqual([]);
   });
 
