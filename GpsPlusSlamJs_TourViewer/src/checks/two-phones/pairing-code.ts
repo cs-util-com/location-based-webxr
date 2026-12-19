@@ -7,6 +7,11 @@
  *
  * Sidecar: `pairing-code.ts.md`.
  */
+import { crc32 } from "gps-plus-slam-app-framework/utils/crc32";
+import {
+  decodeBase32Up,
+  encodeBase32Up,
+} from "gps-plus-slam-app-framework/utils/qr-payload/base32up";
 
 export type PairingRole = "offer" | "answer";
 
@@ -45,10 +50,11 @@ const FINGERPRINT_BYTES = 32;
 const MAX_ADDRESSES = 5;
 /** They take 19 bytes each, an IPv4 address 7. */
 const MAX_LONG_ADDRESSES = 2;
+const ROLES: readonly PairingRole[] = ["offer", "answer"];
 const KINDS = ["ipv4", "ipv6", "mdns"] as const;
 const ADDRESS_BYTES = { ipv4: 4, ipv6: 16, mdns: 16 } as const;
 
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const CHECK_BYTES = 4;
 /** The letters an ICE name and password may have, six bits each. */
 const ICE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -243,9 +249,15 @@ export function sdpFromPayload(payload: PairingPayload): string {
   ].join("\r\n");
 }
 
+/** The check value at the end of a code. */
+function checkOf(bytes: readonly number[]): number[] {
+  const sum = crc32(Uint8Array.from(bytes));
+  return [24, 16, 8, 0].map((shift) => (sum >>> shift) & 255);
+}
+
 export function encodePairing(payload: PairingPayload): string {
   const bytes = [
-    payload.role === "offer" ? 0 : 1,
+    ROLES.indexOf(payload.role),
     payload.pairId >> 8,
     payload.pairId & 255,
     ...iceBytes(payload.ufrag),
@@ -260,10 +272,7 @@ export function encodePairing(payload: PairingPayload): string {
     ]),
   ];
   return (
-    PREFIX +
-    regroup(bytes, 8, 5)
-      .map((v) => BASE32[v])
-      .join("")
+    PREFIX + encodeBase32Up(Uint8Array.from([...bytes, ...checkOf(bytes)]))
   );
 }
 
@@ -273,19 +282,18 @@ export function decodePairing(text: string): PairingPayload {
   if (!code.startsWith(PREFIX)) {
     throw new Error("This is not a code of this page.");
   }
-  const letters = code.slice(PREFIX.length);
-  if (!/^[A-Z2-7]*$/.test(letters)) {
-    throw new Error("This is not a code of this page.");
+  const all = [...(decodeBase32Up(code.slice(PREFIX.length)) ?? [])];
+  const bytes = all.slice(0, -CHECK_BYTES);
+  if (
+    bytes.length === 0 ||
+    checkOf(bytes).join() !== all.slice(-CHECK_BYTES).join()
+  ) {
+    throw new Error("The code is not complete or has a typing mistake.");
   }
-  // The bits left over at the end are only filling.
-  const bytes = regroup(indexesIn(BASE32, letters), 5, 8).slice(
-    0,
-    Math.floor((letters.length * 5) / 8),
-  );
   let at = 0;
   const take = (count: number): number[] => {
     if (at + count > bytes.length) {
-      throw new Error("The code is not complete.");
+      throw new Error("The code is damaged.");
     }
     at += count;
     return bytes.slice(at - count, at);
@@ -299,7 +307,8 @@ export function decodePairing(text: string): PairingPayload {
       .map((v) => ICE[v])
       .join("");
   };
-  const role = one() === 0 ? "offer" : "answer";
+  const role = ROLES[one()];
+  if (role === undefined) throw new Error("The code is damaged.");
   const pairId = two();
   const ufrag = ice();
   const password = ice();

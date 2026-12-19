@@ -15,12 +15,13 @@ The few parts of a WebRTC offer or answer that differ from one to the next, pack
 
 ## Invariants & assumptions
 
-- A code is `TPC1` and then RFC 4648 base32: capital letters and digits only, which a QR code stores in 5.5 bits each instead of 8. Spaces, line breaks and small letters do not matter when it is pasted.
+- A code is `TPC1` and then RFC 4648 base32 (the framework's `qr-payload/base32up`): capital letters and digits only, which a QR code stores in 5.5 bits each instead of 8. Spaces, line breaks and small letters do not matter when it is pasted.
 - It holds the role, a 16-bit pair id (an answer repeats the offer's), the ICE name and password, the certificate's SHA-256, and up to five UDP addresses, at most two of them longer than IPv4.
 - The local network's addresses come first, then hidden names (`.local`), then the mobile network's. No address range is assumed: a hotspot picks its own.
-- Sizes, held by a test: one IPv4 address gives at most 115 letters and 37 x 37 squares; the most addresses give at most 221 letters and 49 x 49 squares.
-- A code that is cut short, too long or of another kind is refused.
+- Sizes, held by a test: one IPv4 address gives at most 122 letters and 37 x 37 squares; the most addresses give at most 221 letters and 49 x 49 squares.
+- The last four bytes are the CRC-32 of the rest, which finds every wrong letter and every swapped pair. Without it a typing mistake would look like a hotspot that does not work.
+- A code that is cut short, too long, mistyped or of another kind is refused.
 
 ## Tests
 
-- `pairing-code.test.ts`: what a rebuilt offer holds, the order of the addresses, the size, random contents there and back, pasted and cut codes.
+- `pairing-code.test.ts`: what a rebuilt offer holds, the order of the addresses, the size, random contents there and back, pasted, cut and mistyped codes.

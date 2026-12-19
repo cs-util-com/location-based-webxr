@@ -128,7 +128,7 @@ describe("the pairing code", () => {
       QRCode.create(text, { errorCorrectionLevel: "M" }).modules.size;
     const usual = code(HOTSPOT);
     expect(usual).toMatch(/^[A-Z0-9]+$/);
-    expect(usual.length).toBeLessThanOrEqual(115);
+    expect(usual.length).toBeLessThanOrEqual(122);
     expect(modules(usual)).toBeLessThanOrEqual(37);
     const most = code(
       HOTSPOT,
@@ -202,6 +202,33 @@ describe("the pairing code", () => {
     expect(() => decodePairing("https://example.com/")).toThrow(
       "not a code of this page",
     );
+  });
+
+  // Why this test matters: without a camera a person types the code. A wrong
+  // letter that still reads as a code gives a link that never opens, and the
+  // file would then blame the hotspot for a typing mistake.
+  it("finds every wrong letter and every swapped pair of letters", () => {
+    const code = encodePairing(payloadFromSdp(offer(HOTSPOT), "offer", 7));
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    const missed: string[] = [];
+    for (let at = 4; at < code.length; at += 1) {
+      const typed = [...letters].map(
+        (letter) => code.slice(0, at) + letter + code.slice(at + 1),
+      );
+      typed.push(
+        code.slice(0, at) +
+          code
+            .slice(at, at + 2)
+            .split("")
+            .reverse()
+            .join("") +
+          code.slice(at + 2),
+      );
+      missed.push(...typed.filter((t) => t !== code && isPairingCode(t)));
+    }
+    expect(missed).toEqual([]);
+    const wrong = `${code.slice(0, 40)}${code[40] === "A" ? "B" : "A"}${code.slice(41)}`;
+    expect(() => decodePairing(wrong)).toThrow("has a typing mistake");
   });
 
   it("refuses an offer it cannot pack", () => {

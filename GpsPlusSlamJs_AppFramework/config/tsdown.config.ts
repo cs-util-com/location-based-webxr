@@ -560,6 +560,8 @@ const entryFiles = [
   'src/utils/base58btc.ts',
   'src/utils/did-key.ts',
   'src/utils/qr-payload/base64url.ts',
+  // The pairing code of the Tour Viewer's two-phone check.
+  'src/utils/qr-payload/base32up.ts',
   'src/ar/qr/qr-level.ts',
   'src/ar/qr/qr-level-archive.ts',
   'src/ar/qr/qr-mint-level.ts',
