@@ -20,15 +20,16 @@
     "node": ">=26.0.0"
   },
   "dependencies": {
-    "osm-h3": "workspace:*",
-    "h3-js": "^4.5.0"
+    "h3-js": "^4.5.0",
+    "osm-h3": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^25.9.5",
     "fast-check": "^4.9.0",
     "prettier": "^3.9.6",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wrangler": "4.127.1"
   },
   "license": "Apache-2.0"
 }

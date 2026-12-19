@@ -16,6 +16,7 @@ pnpm run region:upload --tiles <folder> --limit 5 --go
 
 - `--limit <n>` - at most `n` puts; required with `--go`.
 - `--parallel <n>` - objects at a time, 8 by default.
+- Warns when tiles are older than the Worker's refresh age (30 days).
 - The last line is the count of each outcome (`UploadCounts`). Exit code 0,
   1 when a tile failed, 2 on a usage error.
 - `uploadTiles(entries, read, target, run, say?)` - the loop;

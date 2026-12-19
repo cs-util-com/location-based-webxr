@@ -40,6 +40,14 @@ import)
     ' _ "$3"
   ;;
 start)
+  # The image sets an uninitialised volume up by itself, from the planet's
+  # public data. Only a finished import leaves the marker.
+  if ! docker volume inspect "$NAME" >/dev/null 2>&1 ||
+    ! docker run --rm --network none -v "$NAME:/db:ro" --entrypoint test \
+      "$IMAGE" -e /db/init_done; then
+    echo "volume $NAME holds no finished import" >&2
+    exit 1
+  fi
   # Reachable from this computer only, no updates, no area tables.
   docker run -d --name "$NAME" "${LIMITS[@]}" -p "127.0.0.1:$PORT:80" \
     -v "$NAME:/db" -e OVERPASS_USE_AREAS=false -e OVERPASS_RATE_LIMIT=0 \

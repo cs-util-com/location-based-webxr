@@ -33,12 +33,21 @@ const ENTRIES = CELLS.map(entry);
 const keyOf = (cell: string): string => `osm/v3/${cell}.json.gz`;
 const read = (): Uint8Array => new Uint8Array([1, 2, 3]);
 
+/** A store that honours the put's condition, as the bucket does. */
 function fakeStore(stored: Record<string, StoredTile> = {}) {
   const objects = new Map(Object.entries(stored));
   const puts: string[] = [];
   const target: UploadTarget = {
     head: (key) => Promise.resolve(objects.get(key) ?? null),
-    put: (key, _bytes, options) => {
+    put: (key, _bytes, options, onlyIf) => {
+      const etag = objects.get(key)?.etag;
+      const { etagMatches, etagDoesNotMatch } = onlyIf ?? {};
+      if (etagDoesNotMatch === "*" && etag !== undefined) {
+        return Promise.resolve(false);
+      }
+      if (etagMatches !== undefined && etagMatches !== etag) {
+        return Promise.resolve(false);
+      }
       puts.push(key);
       objects.set(key, {
         etag: "new",
@@ -47,7 +56,7 @@ function fakeStore(stored: Record<string, StoredTile> = {}) {
       return Promise.resolve(true);
     },
   };
-  return { target, puts };
+  return { target, puts, objects };
 }
 const run = { go: true, limit: 10, parallel: 2 };
 
@@ -78,6 +87,31 @@ describe("uploadTiles", () => {
     });
   });
 
+  // The promise that matters most: a fill that lands between the look and the
+  // put is newer than what was seen, and must survive.
+  it.each([
+    ["nothing was there", undefined],
+    ["an older tile was there", { etag: "old", osmBase: OLDER }],
+  ])("leaves a tile written after the look, when %s", async (_, before) => {
+    const key = keyOf(CELLS[0] as string);
+    const { target, puts, objects } = fakeStore(
+      before === undefined ? {} : { [key]: before },
+    );
+    const fill = { etag: "fill", osmBase: NEWER };
+    const racing: UploadTarget = {
+      ...target,
+      head: async (at) => {
+        const seen = await target.head(at);
+        objects.set(at, fill);
+        return seen;
+      },
+    };
+    const counts = await uploadTiles(ENTRIES.slice(0, 1), read, racing, run);
+    expect(counts).toMatchObject({ overtaken: 1, put: 0, replaced: 0 });
+    expect(puts).toEqual([]);
+    expect(objects.get(key)).toEqual(fill);
+  });
+
   it("stops at the limit, and the next run goes on behind it", async () => {
     const { target, puts } = fakeStore();
     await uploadTiles(ENTRIES, read, target, { ...run, limit: 1 });
@@ -105,7 +139,8 @@ describe("uploadTiles", () => {
 
 describe("bucketTarget", () => {
   // Against wrangler's local bucket, not a fake: the conditions are R2's own
-  // semantics (the unquoted etag, `*` for "no object yet").
+  // semantics (the unquoted etag, `*` for "no object yet"). The key is none
+  // the Worker serves, should the bucket ever not be the local one.
   it("puts with the metadata, and only over the object that was seen", async () => {
     const proxy = await getPlatformProxy<{ TILES: UploadBucket }>({
       configPath: fileURLToPath(
@@ -117,7 +152,7 @@ describe("bucketTarget", () => {
     try {
       const bucket = proxy.env.TILES;
       const target = bucketTarget(bucket);
-      const key = keyOf(CELLS[0] as string);
+      const key = "upload-region-test/tile";
       const options = entry(CELLS[0] as string).options;
       const none = { etagDoesNotMatch: "*" };
       expect(await target.head(key)).toBeNull();

@@ -9,7 +9,7 @@ limits, the key and the metadata are the Worker's and not a copy of them.
 ## Public API
 
 - `buildRegionTile(cell, deps)` - the tile (`key`, `bytes`, `options`,
-  `rawBytes`), or `{ failed }` with the fill's own result name and the HTTP
+  `rawBytes`, and `empty` for a valid answer without elements), or `{ failed }` with the fill's own result name and the HTTP
   status when there was one. Throws only for a name that is no tile cell.
 
 ## Invariants & assumptions

@@ -18,6 +18,8 @@ pnpm run region:build --poly <file.poly> --out <folder>
   requests, which the public servers must never get from here.
 - `--parallel <n>` - requests at a time, 4 by default.
 - `--cells <cell,cell>` - only these, all of them inside the region.
+- `--allow-empty` - keeps tiles without elements, for a region that has such
+  cells (open sea).
 - Prints each failed cell with its reason, then one JSON line over the whole
   folder: tiles, and median, 95th percentile, worst and sum of the
   milliseconds and of the gzip and raw bytes. Exit code 0, 1 when a cell
@@ -28,6 +30,10 @@ pnpm run region:build --poly <file.poly> --out <folder>
 
 - Resumable: a tile the manifest names is not asked for again. A failed cell
   is asked three times, then reported; starting again asks only for those.
+- A tile without elements is counted, not kept, and makes the exit code 1,
+  unless `--allow-empty`. Nothing else ties the polygon to the extract the
+  server holds, and a wrong or empty database answers every cell that way.
+  Switzerland's 7874 cells have none.
 - Every answer passes the Worker's own checks (`region-tile.ts`).
 
 ## What a built tile can lack

@@ -11,7 +11,9 @@ servers. Needs Docker, or Podman under that name.
 - `import <folder> <file.osm.pbf>` - fills a new volume from the extract,
   then prints the seconds, the database size and the peak memory. Fails when
   the volume holds a database already or the extract names no data time.
-- `start` - serves it on `127.0.0.1` and prints the address.
+- `start` - serves it on `127.0.0.1` and prints the address. Refuses a
+  volume without a finished import, which the image would otherwise fill by
+  itself.
 - `stats` - the memory of the running server.
 - `remove` - deletes the container **and the database**.
 - Environment: `REGION_OVERPASS_NAME` (container and volume,

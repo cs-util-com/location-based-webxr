@@ -24,7 +24,13 @@ export interface BuiltTile {
   readonly bytes: Uint8Array;
   readonly options: TilePutOptions;
   readonly rawBytes: number;
+  /** The answer is valid and holds no element. */
+  readonly empty: boolean;
 }
+
+/** An empty answer is its short preamble and then this. */
+const NO_ELEMENTS = /"elements":\s*\[\s*\]/;
+const EMPTY_ANSWER_MAX_BYTES = 4096;
 
 export interface RegionTileDeps {
   readonly endpoint: string;
@@ -67,6 +73,7 @@ export async function buildRegionTile(
   const { bucket, caught } = catchPut(key);
   // One reading for both checks, so that they cannot disagree on a data time.
   const at = deps.now();
+  let empty = false;
   const fetchChecked = async (
     url: string | URL | Request,
     init?: RequestInit,
@@ -77,6 +84,9 @@ export async function buildRegionTile(
     if (response.status !== 200) return response;
     const raw = new Uint8Array(await response.arrayBuffer());
     if (!checkOverpassBody(raw, at).ok) return new Response(raw);
+    empty =
+      raw.length <= EMPTY_ANSWER_MAX_BYTES &&
+      NO_ELEMENTS.test(new TextDecoder().decode(raw));
     return new Response(gzipSync(raw, { level: 9 }), {
       headers: { "content-encoding": "gzip" },
     });
@@ -102,6 +112,7 @@ export async function buildRegionTile(
     key,
     bytes: tile.bytes,
     rawBytes: outcome.rawBytes ?? 0,
+    empty,
     options: {
       ...tile.options,
       customMetadata: {

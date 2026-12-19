@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { OSM_TILES_BASE_URL } from "osm-h3/source/osm-tiles-routes";
 import type { TilePutOptions } from "../src/bindings";
+import { REFRESH_AGE_MS } from "../src/fill-tile";
 import { tileObjectKey } from "../src/tile-cell";
 import { readManifest, readTile, type ManifestEntry } from "./region-store";
 
@@ -207,6 +208,16 @@ async function main(): Promise<number> {
     return 2;
   }
   const entries = [...readManifest(tiles).values()];
+  const old = entries.filter(
+    ({ options }) =>
+      Date.now() - Date.parse(options.customMetadata?.["osmBase"] ?? "") >=
+      REFRESH_AGE_MS,
+  ).length;
+  if (old > 0) {
+    console.warn(
+      `${old} tiles are old enough that each visit asks for a refresh`,
+    );
+  }
   const run = { go, limit: limit ?? Number.POSITIVE_INFINITY, parallel };
   const upload = (target: UploadTarget): Promise<UploadCounts> =>
     uploadTiles(entries, (e) => readTile(tiles, e), target, run, console.log);

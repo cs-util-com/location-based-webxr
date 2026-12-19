@@ -39,19 +39,26 @@ export function spread(values: readonly number[]): {
 
 export interface BuildResult {
   readonly built: number;
+  /** Tiles without elements, kept or not. */
+  readonly empty: number;
   readonly failures: readonly { cell: string; reason: string }[];
 }
 
 /**
  * Builds `cells` into `folder`, `parallel` at a time, each asked up to three
- * times. A failed cell is reported and the others go on.
+ * times. A failed cell is reported and the others go on. A tile without
+ * elements fails too, unless `allowEmpty`: it is what a database of another
+ * region, or an empty one, answers for every cell.
  */
 export async function buildCells(
   cells: readonly string[],
   folder: string,
   parallel: number,
   deps: RegionTileDeps,
-  onTile: (built: number, total: number) => void = () => undefined,
+  options: {
+    readonly allowEmpty?: boolean;
+    readonly onTile?: (built: number, total: number) => void;
+  } = {},
 ): Promise<BuildResult> {
   trimCutLine(folder);
   const done = readManifest(folder);
@@ -59,6 +66,7 @@ export async function buildCells(
   const failures: { cell: string; reason: string }[] = [];
   let next = 0;
   let built = 0;
+  let empty = 0;
   const work = async (): Promise<void> => {
     for (;;) {
       const cell = todo[next++];
@@ -71,16 +79,25 @@ export async function buildCells(
           reason = tile.failed;
           continue;
         }
+        if (tile.empty) {
+          empty++;
+          if (options.allowEmpty !== true) {
+            reason = "no elements";
+            break;
+          }
+        }
         saveTile(folder, cell, tile, Math.round(performance.now() - started));
         reason = "";
         break;
       }
-      if (reason === "") onTile(++built, todo.length);
-      else failures.push({ cell, reason });
+      if (reason === "") {
+        built++;
+        options.onTile?.(built, todo.length);
+      } else failures.push({ cell, reason });
     }
   };
   await Promise.all(Array.from({ length: parallel }, work));
-  return { built, failures };
+  return { built, empty, failures };
 }
 
 function report(entries: readonly ManifestEntry[]): void {
@@ -108,6 +125,7 @@ async function main(): Promise<number> {
       },
       parallel: { type: "string", default: "4" },
       cells: { type: "string" },
+      "allow-empty": { type: "boolean", default: false },
     },
   });
   const parallel = Number(values.parallel);
@@ -118,7 +136,7 @@ async function main(): Promise<number> {
     parallel < 1
   ) {
     console.error(
-      "usage: build-region.ts --poly <file> --out <folder> [--endpoint <url>] [--parallel 4] [--cells <cell,cell>]",
+      "usage: build-region.ts --poly <file> --out <folder> [--endpoint <url>] [--parallel 4] [--cells <cell,cell>] [--allow-empty]",
     );
     return 2;
   }
@@ -139,23 +157,33 @@ async function main(): Promise<number> {
     return 2;
   }
   const started = performance.now();
-  const { built, failures } = await buildCells(
+  const { built, empty, failures } = await buildCells(
     wanted,
     values.out,
     parallel,
     { endpoint: values.endpoint, fetchImpl: fetch, now: Date.now },
-    (count, total) => {
-      if (count % 100 === 0) {
-        const seconds = Math.round((performance.now() - started) / 1000);
-        console.log(`${count}/${total} in ${seconds} s`);
-      }
+    {
+      allowEmpty: values["allow-empty"],
+      onTile: (count, total) => {
+        if (count % 100 === 0) {
+          const seconds = Math.round((performance.now() - started) / 1000);
+          console.log(`${count}/${total} in ${seconds} s`);
+        }
+      },
     },
   );
   for (const { cell, reason } of failures) {
     console.log(`failed ${cell}: ${reason}`);
   }
   const seconds = Math.round((performance.now() - started) / 1000);
-  console.log(`built ${built}, failed ${failures.length}, in ${seconds} s`);
+  console.log(
+    `built ${built}, failed ${failures.length}, without elements ${empty}, in ${seconds} s`,
+  );
+  if (empty > 0 && !values["allow-empty"]) {
+    console.error(
+      "Tiles without elements were not kept. Does the server hold this region? If they are right, start again with --allow-empty.",
+    );
+  }
   report([...readManifest(values.out).values()]);
   return failures.length === 0 ? 0 : 1;
 }

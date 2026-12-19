@@ -15,8 +15,9 @@ import { readManifest, readTile } from "./region-store";
 // where it was, and a tile on disk must be provably the one that was built.
 
 const CELLS = ["871f8309bffffff", "871f832adffffff", "871f832a5ffffff"];
-const ANSWER =
-  '{\n  "osm3s": {\n    "timestamp_osm_base": "2026-12-16T21:21:18Z"\n  },\n  "elements": [\n\n  ]\n}\n';
+const answer = (elements: string): string =>
+  `{\n  "osm3s": {\n    "timestamp_osm_base": "2026-12-16T21:21:18Z"\n  },\n  "elements": [\n\n${elements}  ]\n}\n`;
+const ANSWER = answer('{\n  "type": "node",\n  "id": 1\n}\n\n');
 
 let folder = "";
 beforeEach(() => {
@@ -25,11 +26,11 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A server that answers from `statuses` in turn, then always 200. */
-function deps(statuses: number[] = []) {
+function deps(statuses: number[] = [], body = ANSWER) {
   let asked = 0;
   const fetchImpl = (() =>
     Promise.resolve(
-      new Response(ANSWER, { status: statuses[asked++] ?? 200 }),
+      new Response(body, { status: statuses[asked++] ?? 200 }),
     )) as unknown as typeof fetch;
   return {
     deps: { endpoint: "http://127.0.0.1:1/api", fetchImpl, now: Date.now },
@@ -43,7 +44,7 @@ describe("buildCells", () => {
     appendFileSync(path.join(folder, "manifest.jsonl"), '{"cell":"871f83');
     const second = deps();
     const result = await buildCells(CELLS, folder, 2, second.deps);
-    expect(result).toEqual({ built: 2, failures: [] });
+    expect(result).toEqual({ built: 2, empty: 0, failures: [] });
     expect(second.asked()).toBe(2);
     expect([...readManifest(folder).keys()].sort()).toEqual([...CELLS].sort());
   });
@@ -65,6 +66,34 @@ describe("buildCells", () => {
     expect(result.built).toBe(2);
     expect(result.failures).toEqual([{ cell: CELLS[0], reason: "status 504" }]);
     expect(server.asked()).toBe(3 + 2 + 1);
+  });
+
+  // A database of another region, or none, answers every cell with a valid
+  // answer without elements. Kept, such a tile could replace a good one.
+  it("keeps no tile without elements, so the right database builds it later", async () => {
+    const empty = deps([], answer(""));
+    const result = await buildCells(CELLS, folder, 2, empty.deps);
+    expect(result.built).toBe(0);
+    expect(result.empty).toBe(3);
+    expect(result.failures.map(({ reason }) => reason)).toEqual(
+      CELLS.map(() => "no elements"),
+    );
+    expect(empty.asked()).toBe(3);
+    expect(readManifest(folder).size).toBe(0);
+    const right = await buildCells(CELLS, folder, 2, deps().deps);
+    expect(right).toEqual({ built: 3, empty: 0, failures: [] });
+  });
+
+  it("keeps tiles without elements when told to, and still counts them", async () => {
+    const result = await buildCells(
+      CELLS,
+      folder,
+      2,
+      deps([], answer("")).deps,
+      { allowEmpty: true },
+    );
+    expect(result).toEqual({ built: 3, empty: 3, failures: [] });
+    expect(readManifest(folder).size).toBe(3);
   });
 
   it("refuses to read a tile that is not the built one", async () => {

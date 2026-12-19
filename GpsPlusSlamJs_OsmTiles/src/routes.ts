@@ -109,7 +109,7 @@ POST /${REPORT_PREFIX}<cell>?etag=  report a stored cell as broken; the service
 
 Data (c) OpenStreetMap contributors, available under the Open Database
 Licence (ODbL) 1.0: https://www.openstreetmap.org/copyright
-The files are an unmodified copy of the public Overpass API's answer to one
+The files are an unmodified copy of an Overpass server's answer to one
 fixed query per cell; the query and this service's source code are in
 https://github.com/cs-util-com/location-based-webxr (GpsPlusSlamJs_OsmTiles).
 `;

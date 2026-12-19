@@ -30,7 +30,7 @@ of `createCityTileSource`; for a missing cell, or on any error, it takes the
 direct Overpass race at once.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. The files are an unmodified
-copy of the Overpass answer, and each one carries the licence notice in its
+copy of an Overpass server's answer, and each one carries the licence notice in its
 headers (`Link: <https://www.openstreetmap.org/copyright>; rel="license"`
 and `X-Data-License`).
 
@@ -59,6 +59,8 @@ runtime's log of each request, with the visitor's IP address, is off
 - `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - lists which cells of
   our example places are stored and, with `--fill`, asks for the missing ones
   one a minute.
+- `scripts/` - building a region in advance, see below. Not part of the
+  Worker.
 
 ## What it costs
 
@@ -75,9 +77,6 @@ cell's few requests every ten minutes, not one set per waiting cell. The
 waiting messages go back to the queue without a request; with a full backlog
 waiting all day that could take most of the queue's allowance, otherwise a
 day's budget uses a small part of it.
-
-- `scripts/` - building a region in advance, see below. Not part of the
-  Worker.
 
 ## Build a region in advance
 
@@ -103,6 +102,8 @@ bash scripts/region-overpass.sh remove                      # and its database
 - Build and upload can be stopped and started again at any time. A raised
   `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
   as built, under the old keys.
+- A cell that comes back without elements is not kept and fails the build:
+  the server may hold another region. `--allow-empty` keeps such cells.
 - An upload never replaces an object whose data is as new or newer.
 - Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
   addressed by OpenStreetMap's ids. They hardly grow for a larger country.
