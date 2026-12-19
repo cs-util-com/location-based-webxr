@@ -198,7 +198,7 @@ import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
 import type { WorldMode } from "./world-hand-over.js";
-import type { WorldTrial } from "./world-trial.js";
+import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -4273,7 +4273,7 @@ async function main(): Promise<void> {
   await boot;
 }
 
-type CreateWorldTrial = typeof import("./world-trial.js").createWorldTrial;
+type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
 
 /** The trial's controller; undefined, with a warning, when it does not load:
  *  the city goes on without it. */
