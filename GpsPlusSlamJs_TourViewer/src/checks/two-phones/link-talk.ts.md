@@ -8,8 +8,8 @@ What the two phones say over an open link: numbered messages that the other side
 
 - `createLinkTalk({ send, onAsked, now }) -> LinkTalk`
   - `hear(text)` - give it every message that arrives.
-  - `count({ ms, run?, onProgress? })` - five messages of 200 bytes a second for `ms`, then 3 s for late echoes; gives the numbers of `message-count.ts`.
-  - `signOfLife(withinMs)` - time until an echo came back, or `null`.
+  - `count({ ms, run?, onProgress?, signal? })` - five messages of 200 bytes a second for `ms`, then 3 s for late echoes; gives the numbers of `message-count.ts`. `signal` ends it early.
+  - `signOfLife(withinMs, signal?)` - time until an echo came back, or `null`.
 
 ## Invariants & assumptions
 

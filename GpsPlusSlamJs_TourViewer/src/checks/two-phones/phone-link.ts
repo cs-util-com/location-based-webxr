@@ -102,8 +102,10 @@ async function routeOf(
   const transport = [...stats.values()].find((s) => s["type"] === "transport");
   const pair = stats.get(String(transport?.["selectedCandidatePairId"]));
   if (pair === undefined) return null;
-  const of = (side: string, what: string): string =>
-    String(stats.get(String(pair[side]))?.[what] ?? "unknown");
+  const of = (side: string, what: string): string => {
+    const value = stats.get(String(pair[side]))?.[what];
+    return typeof value === "string" ? value : "unknown";
+  };
   return {
     local: of("localCandidateId", "address"),
     remote: of("remoteCandidateId", "address"),

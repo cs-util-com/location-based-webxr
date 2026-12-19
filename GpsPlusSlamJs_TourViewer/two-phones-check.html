@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Two phones check</title>
+    <link rel="icon" href="data:," />
+    <script>
+      // The list of loaded files is what is kept for offline use. It must
+      // not lose an entry.
+      performance.setResourceTimingBufferSize(1000);
+    </script>
+    <link rel="stylesheet" href="./src/checks/step-page.css" />
+    <style>
+      #steps {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      .choice {
+        display: grid;
+        gap: 8px;
+        margin: 0 0 16px;
+      }
+      .choice p {
+        margin: 0;
+        font-weight: 600;
+      }
+      .choice button {
+        text-align: left;
+      }
+      .choice button[aria-pressed="true"] {
+        border-color: #14549c;
+        background: #14549c;
+        color: #fff;
+      }
+      #code {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 420px;
+        margin: 0 auto 12px;
+        padding: 5%;
+        background: #fff;
+      }
+      #camera {
+        display: block;
+        width: 100%;
+        max-height: 55vh;
+        margin: 0 0 12px;
+        border-radius: 12px;
+        background: #10161a;
+        object-fit: cover;
+      }
+      #as-text {
+        margin: 12px 0;
+      }
+      #as-text textarea {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 5.5em;
+        margin: 8px 0;
+        padding: 8px;
+        border: 1px solid #7b8790;
+        border-radius: 10px;
+        font: 16px/1.4 monospace;
+      }
+      .wide {
+        display: block;
+        width: 100%;
+        margin: 0 0 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Two phones check</h1>
+      <p id="about" class="note">
+        Can two phones play together without internet? Six steps, about 15
+        minutes, for one person with two phones. Nothing is uploaded. The file
+        at the end holds the network addresses of both phones, and no pictures.
+      </p>
+      <nav id="steps" aria-label="Steps"></nav>
+      <p id="progress"></p>
+      <h2 id="title"></h2>
+      <ol id="todo"></ol>
+      <div id="setup"></div>
+      <img id="code" alt="The code for the other phone" hidden />
+      <video id="camera" muted playsinline hidden></video>
+      <button id="start" type="button"></button>
+      <div id="times" class="choice"></div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button id="stop" class="wide" type="button">Stop now</button>
+      <ul id="result"></ul>
+      <div id="question" hidden></div>
+      <button id="probe" class="wide" type="button">
+        Test: ask the local network
+      </button>
+      <details id="as-text">
+        <summary>Hand the code over as text</summary>
+        <div id="own-text">
+          <textarea
+            id="code-text"
+            readonly
+            aria-label="This phone's code"
+          ></textarea>
+          <button id="copy" type="button">Copy the code</button>
+        </div>
+        <div id="other-text">
+          <textarea
+            id="paste"
+            aria-label="The other phone's code"
+            placeholder="Paste the other phone's code here"
+            autocapitalize="off"
+            autocomplete="off"
+            spellcheck="false"
+          ></textarea>
+          <button id="use" type="button">Use this code</button>
+        </div>
+      </details>
+      <button id="over" class="wide" type="button">Start over</button>
+      <button id="next" type="button">Next step</button>
+      <details>
+        <summary>If it does not work</summary>
+        <ul id="trouble-list"></ul>
+      </details>
+    </main>
+    <script type="module">
+      import { startTwoPhonesCheck } from "./src/checks/two-phones/two-phones-check.ts";
+
+      startTwoPhonesCheck(document);
+    </script>
+  </body>
+</html>

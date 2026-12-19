@@ -77,6 +77,18 @@ describe("createLinkTalk", () => {
     expect(seen).toEqual([5, 10]);
   });
 
+  // Why this test matters: ten minutes over a dead link are ten minutes
+  // of the person's time for nothing.
+  it("ends early and keeps the numbers so far", async () => {
+    const { a } = pair();
+    const stop = new AbortController();
+    const done = a.count({ ms: 600_000, signal: stop.signal });
+    await vi.advanceTimersByTimeAsync(1900);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await done).toMatchObject({ sent: 10, answered: 10 });
+  });
+
   // Why this test matters: after a locked screen only an echo proves that
   // the link still works; its state may say "open" for many seconds.
   it("waits for a sign of life, and gives up", async () => {

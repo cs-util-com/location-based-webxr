@@ -30,7 +30,7 @@ interface Message {
 }
 
 function messageOf(text: string): Message | null {
-  let v: unknown = null;
+  let v: unknown;
   try {
     v = JSON.parse(text);
   } catch {
@@ -61,9 +61,11 @@ export interface LinkTalk {
     /** The other phone's run to join; without it a new one begins. */
     readonly run?: string;
     readonly onProgress?: (numbers: CountNumbers) => void;
+    /** Ends it early; the numbers so far count. */
+    readonly signal?: AbortSignal;
   }): Promise<CountNumbers>;
   /** Time until any echo came back, ms; `null` when none came in time. */
-  signOfLife(withinMs: number): Promise<number | null>;
+  signOfLife(withinMs: number, signal?: AbortSignal): Promise<number | null>;
 }
 
 export function createLinkTalk({ send, onAsked, now }: LinkTalkDeps): LinkTalk {
@@ -103,12 +105,12 @@ export function createLinkTalk({ send, onAsked, now }: LinkTalkDeps): LinkTalk {
       }
     },
 
-    async count({ ms, run = newRun(), onProgress }) {
+    async count({ ms, run = newRun(), onProgress, signal }) {
       const start = now();
       const count = createMessageCount(INTERVAL_MS, start);
       counting = { run, count };
       const total = Math.floor(ms / INTERVAL_MS);
-      for (let i = 0; i < total; i += 1) {
+      for (let i = 0; i < total && signal?.aborted !== true; i += 1) {
         say({ k: "ping", run, n: count.sending(now()), ms });
         if ((i + 1) % PER_PROGRESS === 0) onProgress?.(count.result(now()));
         // Against the clock: a late timer does not make the next one later.
@@ -120,10 +122,12 @@ export function createLinkTalk({ send, onAsked, now }: LinkTalkDeps): LinkTalk {
       return count.result(end);
     },
 
-    async signOfLife(withinMs) {
+    async signOfLife(withinMs, signal) {
       const start = now();
       const run = newRun();
-      for (let n = 0; now() - start < withinMs; n += 1) {
+      const isOver = (): boolean =>
+        signal?.aborted === true || now() - start >= withinMs;
+      for (let n = 0; !isOver(); n += 1) {
         say({ k: "hi", run, n, ms: 0 });
         await sleep(INTERVAL_MS);
         if (lastLife?.run === run) return lastLife.at - start;

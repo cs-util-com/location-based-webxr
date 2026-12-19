@@ -40,10 +40,11 @@
     "gps-plus-slam-app-framework": "workspace:*",
     "gps-plus-slam-editor-kit": "workspace:*",
     "gps-plus-slam-globe": "workspace:*",
-    "osm-h3": "workspace:*",
     "leaflet": "^1.9.4",
+    "osm-h3": "workspace:*",
     "qrcode": "^1.5.4",
-    "three": "^0.185.1"
+    "three": "^0.185.1",
+    "zxing-wasm": "3.1.4"
   },
   "devDependencies": {
     "@carlosjeurissen/stylelint-csstree-validator": "^3.3.1",
