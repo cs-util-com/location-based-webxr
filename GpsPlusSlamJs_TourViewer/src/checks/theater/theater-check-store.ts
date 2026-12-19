@@ -11,12 +11,12 @@ import {
   createSlice,
   type PayloadAction,
 } from "@reduxjs/toolkit";
+import type { Failure, PageStorage } from "../step-page";
 import {
   isComplete,
   loadResults,
   saveResults,
   type CheckRun,
-  type Failure,
   type MeasuredStep,
 } from "./check-results";
 import { STEPS, type StepId } from "./check-steps";
@@ -100,9 +100,7 @@ function firstOpenStep(runs: readonly CheckRun[]): StepId {
   return (runs.length === 0 ? STEPS[0]! : (open ?? STEPS[0]!)).id;
 }
 
-export function createTheaterCheckStore(
-  storage: Pick<Storage, "getItem" | "setItem">,
-) {
+export function createTheaterCheckStore(storage: PageStorage) {
   const loaded = loadResults(storage);
   const store = configureStore({
     reducer: slice.reducer,

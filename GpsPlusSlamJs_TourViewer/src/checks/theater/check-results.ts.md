@@ -6,7 +6,7 @@ The results file: what it holds, how it survives a reload, and what each result 
 
 ## Public API
 
-- `MeasuredStep`, `StepResult` (`MicResult`, `SwingsResult`, `LatencyRunResult`), `CheckRun`, `Failure`, `Results { runs, failures }`, `ArFacts`, `DeviceFacts`.
+- `MeasuredStep`, `StepResult` (`MicResult`, `SwingsResult`, `LatencyRunResult`), `CheckRun`, `Results { runs, failures }`, `ArFacts`.
 - `loadResults(storage)`, `saveResults(storage, results)` - `false` when the browser did not keep them.
 - `resultsText(device, results, now)`, `resultsFileName(now)` - `YYYY-MM-DD-HHMM-theater-check.json`.
 - `describeResult(result)` - short sentences. `isComplete(result)` - `false` for an interrupted run, for one without a recording, and after a microphone that stopped early. `asksForRepeat(result)` - its sentences ask for another try.

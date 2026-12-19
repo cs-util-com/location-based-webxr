@@ -6,6 +6,15 @@
  */
 
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
+import type { DeviceFacts } from "../device-facts";
+import {
+  isObject,
+  loadKept,
+  roundNumbers,
+  saveKept,
+  type Failure,
+  type PageStorage,
+} from "../step-page";
 import type { MicHealth } from "./mic-recorder";
 import {
   bestShift,
@@ -67,15 +76,6 @@ export interface CheckRun {
   readonly answer: string | null;
 }
 
-/** An attempt that gave no result: refused, or broken off by an error. */
-export interface Failure {
-  readonly step: string;
-  readonly at: string;
-  /** The error's name and words. */
-  readonly name: string;
-  readonly message: string;
-}
-
 /** Everything the page has to tell. */
 export interface Results {
   readonly runs: readonly CheckRun[];
@@ -90,9 +90,6 @@ const KIND_OF_STEP: Readonly<Record<MeasuredStep, StepResult["kind"]>> = {
   bluetooth: "latency",
   wired: "latency",
 };
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null;
 
 /** The page can tell what it says; a missing part throws or has no words. */
 function isReadable(result: StepResult): boolean {
@@ -118,61 +115,21 @@ function isRun(v: unknown): v is CheckRun {
   );
 }
 
-function isFailure(v: unknown): v is Failure {
-  return (
-    isObject(v) &&
-    ["step", "at", "name", "message"].every((k) => typeof v[k] === "string")
-  );
-}
-
 /** Raise it whenever a result's shape changes: old ones are then dropped. */
 const VERSION = 3;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
-type RunStorage = Pick<Storage, "getItem" | "setItem">;
-
 /** What the browser kept; nothing when it is unreadable or blocked. */
-export function loadResults(storage: RunStorage): Results {
-  let kept: unknown = null;
-  try {
-    kept = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
-  } catch {
-    // Damaged or blocked: the page starts empty.
-  }
-  const list = (key: keyof Results): unknown[] => {
-    const value = isObject(kept) ? kept[key] : null;
-    return Array.isArray(value) ? value : [];
-  };
-  return {
-    runs: list("runs").filter(isRun),
-    failures: list("failures").filter(isFailure),
-  };
+export function loadResults(storage: PageStorage): Results {
+  const { entries, failures } = loadKept(storage, STORAGE_KEY, "runs", isRun);
+  return { runs: entries, failures };
 }
 
 /** `false` when the browser refused to keep them beyond this visit. */
-export function saveResults(
-  storage: RunStorage,
+export const saveResults = (
+  storage: PageStorage,
   { runs, failures }: Results,
-): boolean {
-  try {
-    storage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ runs, failures }, roundNumbers),
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A thousandth is finer than anything measured here. */
-function roundNumbers(_key: string, value: unknown): unknown {
-  if (typeof value !== "number" || Number.isInteger(value)) return value;
-  // The limits of "silent" are smaller than that and stay as they are.
-  return Math.abs(value) < 0.001 ? value : Math.round(value * 1000) / 1000;
-}
-
-export type DeviceFacts = Readonly<Record<string, string>>;
+): boolean => saveKept(storage, STORAGE_KEY, { runs, failures });
 
 export function resultsText(
   device: DeviceFacts,

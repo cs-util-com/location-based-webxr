@@ -6,7 +6,7 @@
  * Sidecar: `check-runs.ts.md`.
  */
 
-import { getBuildInfo } from "gps-plus-slam-app-framework/utils/build-info";
+import { deviceFacts, type DeviceFacts } from "../device-facts";
 import {
   MIC_SCRIPT,
   TAKE_SCRIPT,
@@ -16,7 +16,6 @@ import {
 import { runArScript, type ArRun, type XrSystemLike } from "./ar-session";
 import type {
   ArFacts,
-  DeviceFacts,
   LatencyRunResult,
   MicResult,
   SwingsResult,
@@ -311,39 +310,6 @@ async function runLatency(
     mic.close();
     await speaker.close();
   }
-}
-
-interface BrandedNavigator {
-  readonly userAgentData?: {
-    getHighEntropyValues(hints: string[]): Promise<{
-      model?: string;
-      platform?: string;
-      platformVersion?: string;
-      fullVersionList?: { brand: string; version: string }[];
-    }>;
-  };
-}
-
-async function deviceFacts(): Promise<DeviceFacts> {
-  const { commitHash, buildTime } = getBuildInfo();
-  const facts = {
-    userAgent: navigator.userAgent,
-    commit: commitHash ?? "unknown",
-    built: buildTime ?? "unknown",
-  };
-  const known = await (navigator as BrandedNavigator).userAgentData
-    ?.getHighEntropyValues(["model", "platformVersion", "fullVersionList"])
-    // The browser may refuse; the numbers count without the model too.
-    .catch(() => undefined);
-  if (known === undefined) return facts;
-  return {
-    ...facts,
-    model: known.model ?? "unknown",
-    system: `${known.platform ?? "unknown"} ${known.platformVersion ?? ""}`,
-    browser: (known.fullVersionList ?? [])
-      .map((b) => `${b.brand} ${b.version}`)
-      .join(", "),
-  };
 }
 
 const TONES_PLAYED_MS = 5000;

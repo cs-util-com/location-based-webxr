@@ -9,9 +9,15 @@
 import {
   JSON_FILE_TYPE,
   prefersFileShare,
-  shareOrDownloadBlob,
   type ShareOrDownloadDeps,
 } from "gps-plus-slam-app-framework/storage";
+import {
+  browserStorage,
+  errorText,
+  failureOf,
+  shareResults,
+  type PageStorage,
+} from "../step-page";
 import type { ScriptPosition } from "./ar-script";
 import {
   describeResult,
@@ -45,32 +51,6 @@ export interface TheaterCheckDeps {
   readonly storage?: PageStorage;
   readonly share?: ShareOrDownloadDeps;
   readonly now?: () => Date;
-}
-
-function errorText(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  return error.name === "NotAllowedError"
-    ? "The phone or the browser did not allow it."
-    : error.message;
-}
-
-type PageStorage = Pick<Storage, "getItem" | "setItem">;
-
-/**
- * The browser's storage. A browser that forbids it throws on the look at
- * it; then one that keeps nothing, so the page warns before it is closed.
- */
-function browserStorage(doc: Document): PageStorage {
-  try {
-    return doc.defaultView!.localStorage;
-  } catch {
-    return {
-      getItem: () => null,
-      setItem() {
-        throw new Error("The browser forbids its storage.");
-      },
-    };
-  }
 }
 
 export function startTheaterCheck(
@@ -287,16 +267,7 @@ export function startTheaterCheck(
   async function exportFile(): Promise<string> {
     const at = now();
     const text = resultsText(await hardware.device(), store.getState(), at);
-    const { delivered, route } = await shareOrDownloadBlob(
-      new Blob([text], { type: JSON_FILE_TYPE.mimeType }),
-      resultsFileName(at),
-      JSON_FILE_TYPE,
-      deps.share,
-    );
-    if (!delivered) throw new Error("No file left the page.");
-    return route === "share"
-      ? "The file was shared."
-      : "The file is in your downloads.";
+    return shareResults(text, resultsFileName(at), deps.share);
   }
 
   /** Does the current step and returns what to say when it worked. */
@@ -332,13 +303,7 @@ export function startTheaterCheck(
     void perform(id).then(
       (text) => store.dispatch(statusChanged({ text, state: "done" })),
       (error: unknown) => {
-        const { name, message } =
-          error instanceof Error
-            ? error
-            : { name: "unknown", message: String(error) };
-        store.dispatch(
-          failureAdded({ step: id, at: now().toISOString(), name, message }),
-        );
+        store.dispatch(failureAdded(failureOf(id, now(), error)));
         store.dispatch(
           statusChanged({
             text: `It did not work: ${errorText(error)} See "If it does not work" below.`,
