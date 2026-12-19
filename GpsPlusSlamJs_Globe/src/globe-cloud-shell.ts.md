@@ -25,7 +25,8 @@
       `uShellHole`). RangeError for a radius not positive or a height not
       finite. The program key is v2 since the hole, v3 since it reads the
       clouds through the B-spline (`globe-cloud-filter.ts`, with the
-      surface's `uCloudCubic`).
+      surface's `uCloudCubic`), v4 since the far clouds' look
+      (`globe-cloud-look.ts`: the tint toward the sun and the haze cut).
     - `heightM()`, `dispose()` (geometry and material).
   - RangeError for radii that are not three positive finite numbers.
 - Invariants & assumptions:

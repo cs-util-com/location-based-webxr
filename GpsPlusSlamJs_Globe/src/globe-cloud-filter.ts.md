@@ -48,6 +48,8 @@ the point.
 
 - `globe-surface-material.ts`: the clouds and their shadow on the ground.
 - `globe-cloud-shell.ts`: the shell.
+- Not through it: the two comparison reads of the far clouds' shading toward
+  the sun (`globe-cloud-look.ts`), plain bilinear for their cost.
 - `globe-cloud-volume.ts`: the volume's coverage (`CLOUD_VOLUME_COVERAGE_GLSL`),
   also the volume's shadow.
 - Each program gets `uCloudCubic` from the surface's uniforms object.

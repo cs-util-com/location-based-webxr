@@ -217,6 +217,14 @@
     the side of a cloud mass facing the sun lighter, from the coverage's
     screen-space gradient against the sun's direction on screen
     (`uCloudRelief`);
+  - `cloudLook` (A, B, C or D; A when absent or unknown): the far clouds'
+    version, four looks to compare by link (`globe-cloud-look.ts`): A as they
+    are, B `cloudRelief=1`, C shaded toward the sun, D the same with the
+    map's haze cut and a bluer sea. It sets `cloudRelief`, `cloudSunShade`
+    (0-20, the strength), `cloudSunNearKm` (1-500) and `cloudSunFarKm`
+    (1-1000) (where the map is compared toward the sun), `cloudHaze` (0-1)
+    and `seaBlue` (0-1); any of them set in the hash wins over the version's
+    value. The plate's "Far clouds" select writes it;
   - `twilight` (item 3): the night side faintly blue-grey (from the
     ground's own colour), a soft band just past the terminator, and warm
     orange city lights (`uTwilight`);
