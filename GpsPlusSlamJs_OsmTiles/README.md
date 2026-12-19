@@ -14,7 +14,8 @@ background; from then on it serves it to everyone from R2.
   the next request. A serial queue consumer fetches the exact query the
   browser would have sent, from the public Overpass instances one after
   another, asking for gzip, and stores the bytes as sent. When they are all
-  busy it tries again after about 10, 20 and 40 minutes.
+  busy it tries again after about 10, 20 and 40 minutes, and every other
+  fill waits ten minutes too.
 - `POST /report/v3/<cell>?etag=` - a viewer found the stored tile bad (app
   origins only; per-IP limit; daily verify cap). The consumer checks the
   stored bytes itself and deletes only a bad tile; a report alone deletes
@@ -38,16 +39,20 @@ app asks for the viewer's cell and its six neighbours, and all seven are
 stored, so a group of stored cells can be the area around someone's home. A
 public list with dates would show every such place in one request, while
 without it finding an unknown place takes a probe per cell. Nothing is
-stored about who asked for a cell; the store only knows when it filled one,
-and does not send that.
+stored about who asked for a cell. When it was fetched can be told: every
+answer carries the date of its map data (`X-Osm-Base`, and the timestamp in
+the body), which is close to it. The Worker's log (Workers Logs, kept for at
+most 7 days) holds its own lines, which name cells, outcomes and times; the
+runtime's log of each request, with the visitor's IP address, is off
+(`invocation_logs = false`).
 
 ## Files
 
 - `src/osm-tiles-worker.ts` - the entry (routes + queue consumer).
 - `src/routes.ts` - the HTTP surface and the bounds on what a GET may queue.
 - `src/fill-tile.ts` - one fill; `src/verify-tile.ts` - one verify of a
-  reported tile; `src/fill-state.ts` - daily caps, failure backoff, pending
-  markers, verified memos; `src/overpass-body-check.ts` - completeness
+  reported tile; `src/fill-state.ts` - daily caps, failure backoff, the busy
+  hold, pending markers, verified memos; `src/overpass-body-check.ts` - completeness
   without parsing; `src/body-window.ts` - bounded head and tail reads of a
   (gzip) body; `src/tile-cell.ts` - cell validation and keys;
   `src/bindings.ts` - binding shapes.
@@ -63,8 +68,13 @@ asked twice), 7 queue messages of 3 operations each and, when the operators
 answer at the first try, 7 upstream requests; a later visit is at most 7
 requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
 (300 requests to the donated Overpass servers a day): about 40 new places a
-day at best, fewer when operators are busy. A full day's budget uses a small
-part of the queue's.
+day at best, fewer when operators are busy. A busy answer (429 or a 5xx)
+skips that operator's other hosts, and after a fill that met only busy
+servers no fill runs for ten minutes, so a bad hour costs the servers one
+cell's few requests every ten minutes, not one set per waiting cell. The
+waiting messages go back to the queue without a request; with a full backlog
+waiting all day that could take most of the queue's allowance, otherwise a
+day's budget uses a small part of it.
 
 ## Develop, test, deploy
 
@@ -115,6 +125,6 @@ is a configuration change: a `routes` entry here and the client's base URL
 (`OSM_TILES_BASE_URL` in the Osm package's `source/osm-tiles-routes.ts`). It goes
 on the Worker only, never on the R2 bucket. The main reason: a bucket
 domain serves every object in it, and the bucket also holds the Worker's
-own `state/` objects (fill failures, the daily counters, the verify memos
-and verifying markers), which would become public. It would also serve
+own `state/` objects (fill failures, the daily counters, the busy hold, the
+verify memos and the markers), which would become public. It would also serve
 the files without the Worker's licence headers, CORS and data age.

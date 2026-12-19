@@ -284,7 +284,10 @@
             public Overpass servers named under the map demo itself, with the
             same data, and the store may later fetch that area from them too,
             keep it and serve it to anyone who asks. The stored files hold only
-            map data and do not say who asked for an area or when.
+            map data and do not say who asked for an area. Each carries the date
+            of its map data, which is close to when we fetched it. Our log and
+            the store's own notes say which areas it fetched and when, not who
+            asked; the log is deleted after at most 7 days.
           </li>
           <li data-testid="error-reports-tour">
             <b>Error reports.</b> When the Tour Viewer runs into an error or
@@ -453,7 +456,10 @@
             your browser asks the Overpass servers above itself, and the store
             may later fetch that area from them too, keep it and serve it to
             anyone who asks. The stored files hold only map data and do not say
-            who asked for an area or when. With <code>tiles=off</code> in the
+            who asked for an area. Each carries the date of its map data, which
+            is close to when we fetched it. Our log and the store's own notes
+            say which areas it fetched and when, not who asked; the log is
+            deleted after at most 7 days. With <code>tiles=off</code> in the
             demo's address the store is not asked.
           </li>
           <li>

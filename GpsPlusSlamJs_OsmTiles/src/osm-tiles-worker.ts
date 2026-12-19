@@ -11,16 +11,19 @@ import {
   clearPending,
   clearVerifying,
   clearVerifyingIf,
+  listPending,
   markPending,
+  readBusyUntil,
   sweepPending,
   sweepVerifying,
 } from "./fill-state";
-import { fillTile } from "./fill-tile";
+import { fillTile, RETRY_SLACK_S } from "./fill-tile";
 import {
   dailyReplaceCap,
   dailyUpstreamCap,
   dailyVerifyCap,
   handleRequest,
+  maxPendingFills,
 } from "./routes";
 import { parseTileCell } from "./tile-cell";
 import { verifyTile } from "./verify-tile";
@@ -82,6 +85,40 @@ async function verifyOne(
   }
 }
 
+/**
+ * How long a message may wait for busy servers before it is dropped: held, it
+ * uses up no round, so this is what ends it. The next GET asks again.
+ */
+const MAX_HELD_MS = 86_400_000;
+
+/**
+ * While all servers were just busy, sends the message again for when that
+ * hold has passed, asking no server. Its marker stays, so a GET queues no
+ * second one and the backlog counts it. `free` means the fill may run.
+ */
+async function holdWhileBusy(
+  message: FillMessage,
+  env: OsmTilesEnv,
+): Promise<"free" | "waits" | "dropped"> {
+  const now = Date.now();
+  const until = await readBusyUntil(env.TILES, now);
+  if (until === undefined) return "free";
+  const { cell, kind, at } = message;
+  const others = (await listPending(env.TILES, now)).filter(
+    (p) => p.cell !== cell,
+  );
+  // An `at` that is no number fails the comparison and is dropped as well.
+  if (!(now - at <= MAX_HELD_MS) || others.length >= maxPendingFills(env)) {
+    console.log(JSON.stringify({ fill: "dropped-busy", cell, kind }));
+    return "dropped";
+  }
+  const delaySeconds = Math.ceil((until - now) / 1000) + RETRY_SLACK_S;
+  await markPending(env.TILES, cell, now);
+  await env.FILL_QUEUE.send({ cell, kind, at }, { delaySeconds });
+  console.log(JSON.stringify({ fill: "held", cell, kind, delaySeconds }));
+  return "waits";
+}
+
 async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
   const cell = parseTileCell(String(body.cell));
   const kind = body.kind;
@@ -99,9 +136,13 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
     await verifyOne(cell, body, env);
     return;
   }
+  let waits = false;
   try {
     // Serial consumer: markers still flagged running belong to killed runs.
     await sweepPending(env.TILES, Date.now());
+    const hold = await holdWhileBusy({ cell, kind, at: body.at }, env);
+    waits = hold === "waits";
+    if (hold !== "free") return;
     await markPending(env.TILES, cell, Date.now(), true);
     const outcome = await fillTile(
       { cell, kind, at: body.at },
@@ -130,7 +171,7 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
       JSON.stringify({ fill: "error", cell, error: describeError(error) }),
     );
   } finally {
-    await clearPending(env.TILES, cell).catch(() => undefined);
+    if (!waits) await clearPending(env.TILES, cell).catch(() => undefined);
   }
 }
 

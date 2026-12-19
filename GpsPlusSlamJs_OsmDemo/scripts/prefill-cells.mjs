@@ -32,9 +32,9 @@ const ASK_INTERVAL_MS = 60_000;
 
 /** Places people open besides the demo's picker. */
 const MORE_PLACES = [
-  { id: "emmental", position: { lat: 46.9822, lng: 7.7769 } },
+  { id: "appenzell", position: { lat: 47.331, lng: 9.409 } },
   { id: "times-square", position: { lat: 40.758, lng: -73.9855 } },
-  { id: "westerwald", position: { lat: 50.4246, lng: 8.2092 } },
+  { id: "freudenstadt", position: { lat: 48.464, lng: 8.411 } },
   { id: "heidelberg", position: { lat: 49.4118, lng: 8.7106 } },
 ];
 
@@ -80,28 +80,53 @@ const askFor = (base, cell) =>
 
 /**
  * Prints every cell as stored or missing; with `fill` it then asks for up to
- * `max` missing ones and prints those again. Returns the cells still missing.
+ * `max` missing ones and prints those again. A failed request does not stop
+ * the run; it is printed at the end. Returns the cells still missing and the
+ * failed requests.
  */
 export async function prefill({ base, places, fill, max, pause, log }) {
+  const failed = [];
+  /** What `send` answers, or undefined when the request failed. */
+  const attempt = async (entry, send) => {
+    try {
+      return await send(base, entry.cell);
+    } catch (error) {
+      failed.push({ ...entry, error: String(error) });
+      log(`failed  ${entry.cell} ${entry.label}`);
+      return undefined;
+    }
+  };
+  const end = (missing) => {
+    if (failed.length > 0) log(`${failed.length} requests failed:`);
+    for (const { cell, label, error } of failed) {
+      log(`${cell} ${label}: ${error}`);
+    }
+    return { missing, failed };
+  };
   const list = async (cells) => {
     const missing = [];
+    let held = 0;
     for (const entry of cells) {
-      const stored = await isStored(base, entry.cell);
-      if (!stored) missing.push(entry);
+      const stored = await attempt(entry, isStored);
+      if (stored === undefined) continue;
+      if (stored) held++;
+      else missing.push(entry);
       log(`${stored ? "stored " : "missing"} ${entry.cell} ${entry.label}`);
     }
-    log(`${cells.length - missing.length} of ${cells.length} stored`);
+    log(`${held} of ${cells.length} stored`);
     return missing;
   };
   const missing = await list(cellsOf(places));
   const asked = fill ? missing.slice(0, max) : [];
-  if (asked.length === 0) return missing;
-  for (const [i, { cell, label }] of asked.entries()) {
-    await askFor(base, cell);
-    log(`asked ${i + 1}/${asked.length} ${cell} ${label}`);
+  if (asked.length === 0) return end(missing);
+  for (const [i, entry] of asked.entries()) {
+    const answer = await attempt(entry, askFor);
+    if (answer !== undefined) {
+      log(`asked ${i + 1}/${asked.length} ${entry.cell} ${entry.label}`);
+    }
     await pause(ASK_INTERVAL_MS);
   }
-  return [...(await list(asked)), ...missing.slice(asked.length)];
+  return end([...(await list(asked)), ...missing.slice(asked.length)]);
 }
 
 if (import.meta.main) {
@@ -116,7 +141,7 @@ if (import.meta.main) {
   if (!Number.isInteger(max) || max < 1) {
     throw new RangeError("--max must be a whole number of at least 1");
   }
-  const missing = await prefill({
+  const { missing, failed } = await prefill({
     base: new URL(values.base).origin,
     places: EXAMPLE_PLACES,
     fill: values.fill,
@@ -124,6 +149,7 @@ if (import.meta.main) {
     pause: sleep,
     log: console.log,
   });
+  if (failed.length > 0) process.exitCode = 1;
   if (missing.length > 0) {
     console.log(
       values.fill

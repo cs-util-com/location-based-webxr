@@ -3,7 +3,8 @@
 ## Purpose
 
 The small state the fills keep in the same R2 bucket: the daily counters
-behind the global caps, one failure record per cell with its backoff, one
+behind the global caps, the time until which all fills wait for busy
+servers, one failure record per cell with its backoff, one
 pending marker per queued or running fill (the backlog a new fill is
 checked against), one verifying marker per open verify (what the report endpoint
 reads), and one verified memo per cell (the ETag a verify found good).
@@ -18,9 +19,16 @@ reads), and one verified memo per cell (the ETag a verify found good).
 - `utcDay(now)`, `msUntilNextUtcDay(now)` - the cap's day and the wait the
   report endpoint names in `Retry-After` once it is spent.
 - `busyBackoffMs(count)`, `BUSY_RETRIES` (3) - the wait after a failure that
-  only met busy operators: 10, 20 and 40 minutes, then the ladder of
-  `failureBackoffMs` from its start. The fill writes it into the record;
+  only met busy operators: 10, 20 and 40 minutes, then an hour
+  however often it happens, as it says nothing against the cell. The fill writes it into the record;
   `BUSY_RETRIES` is also how often the store itself tries again.
+- `BUSY_HOLD_MS` (10 min), `readBusyUntil(bucket, now)`,
+  `writeBusyUntil(bucket, until)` - until when no fill may ask a server. It
+  reads as undefined when absent, damaged, past, or further off than one
+  hold, so a wrong value cannot stop the fills for long.
+- `deferRefresh(bucket, cell, now)` - the record after a refresh that brought
+  nothing newer: count 0, `retryAt` a day on, reason `kept-newer`, the
+  `badCount` kept.
 - `FailureRecord` - `{ count, retryAt, reason, badCount?, busy? }` (`busy`:
   every failure counted only met busy operators; any other failure drops
   it, and a record without it keeps the long backoff); `readFailure`,
@@ -73,13 +81,15 @@ etag)` (clears only a marker naming `etag`, so a verify of a replaced
 
 ## Invariants & assumptions
 
-- **Only the serial consumer writes the counter and the records**, so
+- **Every write is tried twice**, the second time 1.1 s later: R2 refuses
+  more than one write a second to a key. A second refusal throws.
+- **Only the serial consumer writes the counter, the hold and the records**, so
   read-modify-write needs no lock: the queue runs one message at a time
   (`max_concurrency = 1`). A GET's fill reads them, so its cap check may
   lag one fill behind; the consumer re-checks before every upstream
   request. The endpoints write only their own cell's markers (pending or
   verifying), whole objects, never a read-modify-write.
-- Keys: `state/daily/YYYY-MM-DD.json`, `state/failures/<cell>.json`,
+- Keys: `state/daily/YYYY-MM-DD.json`, `state/busy-until.json`, `state/failures/<cell>.json`,
   `state/pending/<cell>` (empty body; `queuedAt` and `running` in the
   custom metadata), `state/verifying/<cell>` (empty body; `etag` and
   `queuedAt` in the custom metadata), `state/verified/<cell>` (empty body; `etag`, `state` and
@@ -102,7 +112,8 @@ etag)` (clears only a marker naming `etag`, so a verify of a replaced
 
 ## Tests
 
-`fill-state.test.ts`: the backoff ladder and its cap, the busy ladder,
+`fill-state.test.ts`: the backoff ladder and its cap, the busy ladder, the hold's
+round trip and the values it ignores,
 damaged state reading
 as empty, the reset wait, the failure record counting up, a reason
 replaced without a second count, the bad-tile count growing and surviving

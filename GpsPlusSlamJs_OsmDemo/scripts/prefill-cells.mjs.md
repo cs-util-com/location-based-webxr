@@ -20,14 +20,18 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 - `EXAMPLE_PLACES` - the picker's places and four more.
 - `cellsOf(places)` - their cells and six neighbours each, every cell once, all
   centres first.
-- `prefill({ base, places, fill, max, pause, log })` - the run; returns the
-  cells still missing.
+- `prefill({ base, places, fill, max, pause, log })` - the run; returns
+  `{ missing, failed }`: the cells still missing and the failed requests
+  (`{ cell, label, error }`).
 
 ## Invariants & assumptions
 
 - **It has no way around the store's bounds.** An ask is the GET an app sends,
   with an app's `Origin`; the store's daily cap, limit, backlog and back-off
   apply. The listing uses `HEAD`, which never queues anything.
+- **A failed request does not end the run.** The others are still listed and
+  asked for; the failures come last in the output and the exit code is 1.
+  After a failed ask the run pauses as well.
 - **One ask a minute**, about the time one fill takes, so the queue stays short
   and a visitor's own cell is not held up behind it. All example cells together
   take about two hours.
@@ -42,4 +46,5 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 
 `prefill-cells.test.mjs`: the order and uniqueness of the cells, and runs
 against a small local server: listing only, and asking with an app's origin,
-the pause after each ask and the maximum.
+the pause after each ask and the maximum, and a run that goes on after
+failed requests and reports them last.

@@ -29,10 +29,14 @@ describe("prefill against a store on localhost", () => {
   afterEach(() => new Promise((done) => server.close(done)));
 
   /** A store that holds `stored` and fills what an app origin asks for. */
-  async function startStore(stored) {
+  async function startStore(stored, broken = {}) {
     const asks = [];
     server = createServer((request, response) => {
       const cell = request.url.split("/").at(-1).split(".")[0];
+      if (broken[request.method] === cell) {
+        response.writeHead(500).end();
+        return;
+      }
       response.writeHead(stored.has(cell) ? 200 : 404).end();
       if (request.method === "GET" && !stored.has(cell)) {
         asks.push({ cell, origin: request.headers.origin });
@@ -47,7 +51,7 @@ describe("prefill against a store on localhost", () => {
     const all = cellsOf([HEIDELBERG]);
     const { base, asks } = await startStore(new Set([all[0].cell]));
     const lines = [];
-    const missing = await prefill({
+    const { missing } = await prefill({
       base,
       places: [HEIDELBERG],
       fill: false,
@@ -68,7 +72,7 @@ describe("prefill against a store on localhost", () => {
     const all = cellsOf([HEIDELBERG]);
     const { base, asks } = await startStore(new Set([all[0].cell]));
     const pauses = [];
-    const missing = await prefill({
+    const { missing } = await prefill({
       base,
       places: [HEIDELBERG],
       fill: true,
@@ -84,5 +88,33 @@ describe("prefill against a store on localhost", () => {
     );
     expect(pauses).toEqual([60_000, 60_000, 60_000, 60_000]);
     expect(missing).toEqual(all.slice(5));
+  });
+
+  it("goes on after a cell that could not be read or asked for, and names it at the end", async () => {
+    // Why this test matters: a run takes hours. One failed request in the
+    // middle must not leave every later place unasked.
+    const all = cellsOf([HEIDELBERG]);
+    const [unread, unasked] = all.map(({ cell }) => cell);
+    const { base, asks } = await startStore(new Set(), {
+      HEAD: unread,
+      GET: unasked,
+    });
+    const lines = [];
+    const { missing, failed } = await prefill({
+      base,
+      places: [HEIDELBERG],
+      fill: true,
+      max: 100,
+      pause: async () => undefined,
+      log: (line) => lines.push(line),
+    });
+    expect(asks.map(({ cell }) => cell)).toEqual(
+      all.slice(2).map(({ cell }) => cell),
+    );
+    expect(missing).toEqual([all[1]]);
+    expect(failed.map(({ cell }) => cell)).toEqual([unread, unasked]);
+    expect(lines.at(-3)).toBe("2 requests failed:");
+    expect(lines.at(-2)).toContain(unread);
+    expect(lines.at(-1)).toContain(unasked);
   });
 });

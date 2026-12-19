@@ -38,13 +38,32 @@ verifies tiles.
   operators is sent again by this consumer, at most three times, each after
   the backoff in its failure record; any other failure waits for the next
   GET after its backoff.
+- **While all servers are busy, fills wait without a request.** When a fill
+  wrote the hold (`readBusyUntil`), each following `fill`, `refresh` or
+  `replace` is sent again unchanged, for when the hold has passed. It uses up
+  none of the cell's rounds and writes no failure record; its pending marker
+  stays, so a GET queues no second message and the backlog counts it. A
+  verify asks no server and is never held.
+- **What ends the waiting**, so that no message circles for ever: a hold
+  starts only from a fill that sent real requests, each counted in the daily
+  cap, and a cell has at most four such rounds before it waits for a new GET;
+  a spent cap sends nothing and so starts no hold. Independent of that, a
+  message older than 24 hours is dropped (`dropped-busy`), as is one that
+  finds `MAX_PENDING_FILLS` other cells waiting; the next GET asks again.
+  The second bound also limits the queue operations: at most about 28
+  messages of 3 operations per hold, some 100 holds a day.
 - Serial by configuration: `max_batch_size = 1`, `max_concurrency = 1`.
   So a verify never runs beside a fill: a tile cannot be replaced between
   the verify's read and its delete.
 
 ## Tests
 
-`osm-tiles-worker.test.ts`: the fetch path with its fill queued in
+`wrangler-config.test.ts` pins that the runtime's request logs, which hold
+the visitor's IP address, stay off.
+
+`osm-tiles-worker.test.ts`: the hold (only the first of several cells asks,
+the others go round unchanged and fill afterwards, every cell ends when the
+servers stay busy, the dropped messages, a verify not held), the fetch path with its fill queued in
 `waitUntil`, the delayed retries of a busy fill, an invalid message dropped and
 acked, a throwing fill logged and acked, the marker cleared after a fill
 that threw, the running mark plus the sweep of a killed run's marker, and a

@@ -99,7 +99,8 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
         than 15 minutes (a lost or killed run) no longer counts.
 
     The refetch (`replace`) is bounded like a fill and further: the
-    cell's failure backoff `503 {status:"backoff"}`; a replace of the cell
+    cell's failure backoff (also the day after a refresh that brought
+    nothing newer) `503 {status:"backoff"}`; a replace of the cell
     less than 24 h ago (`REPLACE_MIN_GAP_MS`) `503 {status:"backoff"}`
     with `Retry-After` naming the rest of the gap; the cell already
     pending `202 {status:"replacing"}` without a second message; the
@@ -149,7 +150,8 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
   `DAILY_UPSTREAM_CAP` var, 300 when unset or invalid); `dailyReplaceCap(env)`
   (the `DAILY_REPLACE_CAP` var, a third of the upstream cap when unset or
   invalid); `dailyVerifyCap(env)` (the `DAILY_VERIFY_CAP` var, 50 when
-  unset or invalid).
+  unset or invalid); `maxPendingFills(env)` (the `MAX_PENDING_FILLS` var, 28
+  when unset or invalid; the consumer's bound on held messages too).
 
 ## Invariants & assumptions
 

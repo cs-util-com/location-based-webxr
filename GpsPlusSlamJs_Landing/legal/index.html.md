@@ -176,7 +176,8 @@ reads device storage or follows visitors across sites needs consent first.
     browser's own Overpass race for a missing cell, which the host then
     stores by itself, neighbouring cells included) and `GpsPlusSlamJs_OsmTiles/README.md` (one H3
     resolution-7 cell per file, filled on the first ask and then served to everyone
-    from R2);
+    from R2; its data date, its `state/` notes and its log, whose request
+    lines are off in that package's `wrangler.toml`);
   - the developer test pages: `/lookdev/` is the design system's look-dev
     build (`build-lookdev.mjs`), whose modules reach OpenStreetMap tiles,
     Overpass, Mapterhorn and the AWS terrain tiles; the Recorder's

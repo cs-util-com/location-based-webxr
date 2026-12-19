@@ -212,7 +212,7 @@ export function dailyVerifyCap(env: OsmTilesEnv): number {
   return nonNegativeInt(env.DAILY_VERIFY_CAP, DEFAULT_DAILY_VERIFY_CAP);
 }
 
-function maxPendingFills(env: OsmTilesEnv): number {
+export function maxPendingFills(env: OsmTilesEnv): number {
   return nonNegativeInt(env.MAX_PENDING_FILLS, DEFAULT_MAX_PENDING_FILLS);
 }
 

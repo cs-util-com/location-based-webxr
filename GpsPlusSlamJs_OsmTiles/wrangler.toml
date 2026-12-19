@@ -19,7 +19,8 @@ binding = "FILL_QUEUE"
 queue = "osm-tiles-fill"
 
 # One fill at a time, never retried by the queue: a tile that met busy
-# operators is sent again as a delayed message (10, 20, 40 minutes).
+# operators is sent again as a delayed message (10, 20, 40 minutes), and
+# while all of them are busy every message is, with no request.
 [[queues.consumers]]
 queue = "osm-tiles-fill"
 max_batch_size = 1
@@ -48,6 +49,9 @@ MAX_PENDING_FILLS = "28"
 DAILY_VERIFY_CAP = "50"
 USER_AGENT = "gps-plus-slam osm-tiles (+https://github.com/cs-util-com/location-based-webxr)"
 
+# Our own lines only. The request logs the runtime writes by default would
+# hold each visitor's IP address with the area asked for.
 [observability.logs]
 enabled = true
+invocation_logs = false
 head_sampling_rate = 1

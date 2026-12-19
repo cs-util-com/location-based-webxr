@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  BUSY_HOLD_MS,
   busyBackoffMs,
+  readBusyUntil,
+  writeBusyUntil,
   clearFailure,
   clearVerified,
   readVerified,
@@ -57,9 +60,28 @@ describe("failureBackoffMs", () => {
 });
 
 describe("busyBackoffMs", () => {
-  it("waits 10, 20 and 40 minutes, then falls back to the long backoff", () => {
-    const minutes = [1, 2, 3, 4, 5].map((n) => busyBackoffMs(n) / 60_000);
-    expect(minutes).toEqual([10, 20, 40, 60, 120]);
+  it("waits 10, 20 and 40 minutes, then an hour however long the servers stay busy", () => {
+    // Why: busy servers say nothing about the cell, so a long outage must not
+    // keep it missing for days after the servers have recovered.
+    const minutes = [1, 2, 3, 4, 5, 50].map((n) => busyBackoffMs(n) / 60_000);
+    expect(minutes).toEqual([10, 20, 40, 60, 60, 60]);
+  });
+});
+
+describe("the shared busy hold", () => {
+  it("is read until it ends, and a damaged or far one is ignored", async () => {
+    // Why: every fill waits for this one object. A damaged time far ahead
+    // would stop the store from filling anything.
+    const bucket = new FakeBucket();
+    const now = Date.parse("2026-11-11T12:00:00Z");
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
+    await writeBusyUntil(bucket, now + BUSY_HOLD_MS);
+    expect(await readBusyUntil(bucket, now)).toBe(now + BUSY_HOLD_MS);
+    expect(await readBusyUntil(bucket, now + BUSY_HOLD_MS)).toBeUndefined();
+    await writeBusyUntil(bucket, now + BUSY_HOLD_MS + 1);
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
+    await bucket.put("state/busy-until.json", "{cut");
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
   });
 });
 

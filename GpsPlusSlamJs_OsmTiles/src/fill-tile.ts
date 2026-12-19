@@ -28,15 +28,18 @@ import {
   checkOverpassHead,
 } from "./overpass-body-check";
 import {
+  BUSY_HOLD_MS,
   BUSY_RETRIES,
   busyBackoffMs,
   clearFailure,
   clearVerified,
+  deferRefresh,
   readDaily,
   readFailure,
   readLastReplace,
   recordFailure,
   REPLACE_MIN_GAP_MS,
+  writeBusyUntil,
   writeDaily,
   writeFailure,
   writeLastReplace,
@@ -146,7 +149,7 @@ export interface FillOutcome {
 /**
  * The operator an endpoint belongs to: its registrable domain. The FOSSGIS
  * entries (`lz4.`, `z.` and bare `overpass-api.de`) are one operator with
- * one quota, so a 429 from one of them skips the others.
+ * one quota, so a busy answer from one of them skips the others.
  */
 function operatorOf(endpoint: string): string {
   return new URL(endpoint).hostname.split(".").slice(-2).join(".");
@@ -334,10 +337,36 @@ async function attemptOnce(
   }
 }
 
+/** An answer that says the server has too much to do, whatever the cell. */
+function isBusyStatus(status: number | undefined): boolean {
+  return status === 429 || (status !== undefined && status >= 500);
+}
+
+/** A busy answer, or none at all (a timeout, a network error). */
+function metBusy({ status }: FillAttempt): boolean {
+  return status === undefined || isBusyStatus(status);
+}
+
+/**
+ * Runs a write of the fill's bookkeeping; false, and one log line, when it
+ * failed for good. It must not turn a fill that did its work into an error.
+ */
+async function booked(cell: string, work: Promise<unknown>): Promise<boolean> {
+  try {
+    await work;
+    return true;
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    console.log(JSON.stringify({ state: "write-failed", cell, error: text }));
+    return false;
+  }
+}
+
 /**
  * The operators in turn, never in parallel. Each request is counted in the
  * daily state BEFORE it is sent, so a fill the runtime kills mid-way still
- * counts against the cap; a replace's request counts in its share too.
+ * counts against the cap; a replace's request counts in its share too. A
+ * request that cannot be counted is not sent.
  */
 async function fetchFromOperators(
   cell: string,
@@ -360,15 +389,16 @@ async function fetchFromOperators(
     if (now - started + attemptMs > limit) break;
     const daily = await readDaily(deps.bucket, now);
     if (budgetSpent(daily, deps, replace)) break;
-    await writeDaily(deps.bucket, now, {
+    const counted = writeDaily(deps.bucket, now, {
       ...daily,
       upstreamRequests: daily.upstreamRequests + 1,
       replaceRequests: daily.replaceRequests + (replace ? 1 : 0),
     });
+    if (!(await booked(cell, counted))) break;
     const { attempt, fetched } = await attemptOnce(endpoint, query, deps);
     attempts.push(attempt);
     if (fetched !== undefined) return { attempts, fetched };
-    if (attempt.status === 429) refused.add(operatorOf(endpoint));
+    if (isBusyStatus(attempt.status)) refused.add(operatorOf(endpoint));
   }
   return { attempts };
 }
@@ -407,7 +437,7 @@ async function store(
 }
 
 /** Past the failure record's time, so the retry does not meet the backoff. */
-const RETRY_SLACK_S = 30;
+export const RETRY_SLACK_S = 30;
 
 /**
  * Whether a failed fill says something about the operators and not about the
@@ -415,12 +445,7 @@ const RETRY_SLACK_S = 30;
  * sent a body that had to be refused (too large, not JSON, a remark).
  */
 function onlyBusy(attempts: readonly FillAttempt[]): boolean {
-  return (
-    !attempts.some((a) => a.status === 200) &&
-    attempts.some(
-      ({ status }) => status === undefined || status === 429 || status >= 500,
-    )
-  );
+  return !attempts.some((a) => a.status === 200) && attempts.some(metBusy);
 }
 
 export async function fillTile(
@@ -466,24 +491,50 @@ export async function fillTile(
     replace,
   );
   if (fetched === undefined) {
-    const reason = attempts.at(-1)?.result ?? "cap";
+    const reason = attempts.at(-1)?.result ?? "no-request";
+    const now = deps.now();
+    // Every server asked was busy: the other cells would only meet the same,
+    // so the consumer holds all fills back for a while.
+    if (attempts.length > 0 && attempts.every(metBusy)) {
+      await booked(
+        message.cell,
+        writeBusyUntil(deps.bucket, now + BUSY_HOLD_MS),
+      );
+    }
     // A cell that once failed for itself keeps the long backoff: that the
     // operators are busy now says nothing new about it.
     const wait =
       pre.unblamed === true && onlyBusy(attempts)
         ? busyBackoffMs(pending.count)
         : undefined;
-    const retryAt = wait === undefined ? pending.retryAt : deps.now() + wait;
-    await writeFailure(deps.bucket, message.cell, {
-      ...pending,
-      retryAt,
-      reason,
-      ...(wait === undefined ? {} : { busy: true }),
-    });
-    await bumpDaily(deps, (d) => ({ ...d, failures: d.failures + 1 }));
-    // A replace has its own gap of a day, so it is not tried again here.
+    const recorded = await booked(
+      message.cell,
+      writeFailure(deps.bucket, message.cell, {
+        ...pending,
+        reason,
+        // The count stops climbing too: it is what a failure of the cell
+        // itself, or a killed run, would take its wait from.
+        ...(wait === undefined
+          ? {}
+          : {
+              count: Math.min(pending.count, BUSY_RETRIES + 1),
+              retryAt: now + wait,
+              busy: true,
+            }),
+      }),
+    );
+    await booked(
+      message.cell,
+      bumpDaily(deps, (d) => ({ ...d, failures: d.failures + 1 })),
+    );
+    // A replace has its own gap of a day, so it is not tried again here; nor
+    // is a fill whose short wait was not recorded, as it would meet the long
+    // one written up front.
     const retries =
-      wait !== undefined && !replace && pending.count <= BUSY_RETRIES;
+      wait !== undefined &&
+      recorded &&
+      !replace &&
+      pending.count <= BUSY_RETRIES;
     return done("failed", {
       attempts,
       ...(retries ? { retryInS: wait / 1000 + RETRY_SLACK_S } : {}),
@@ -504,18 +555,26 @@ export async function fillTile(
     pre.existingBase !== undefined &&
     fetched.osmBase <= pre.existingBase
   ) {
-    await clearFailure(deps.bucket, message.cell);
+    await booked(
+      message.cell,
+      deferRefresh(deps.bucket, message.cell, deps.now()),
+    );
     return done("kept-newer", facts);
   }
   await store(message.cell, fetched, deps);
   const storedBytes = fetched.bytes.length;
-  await clearFailure(deps.bucket, message.cell);
-  if (replace) await clearVerified(deps.bucket, message.cell);
-  await bumpDaily(deps, (d) => ({
-    ...d,
-    fills: d.fills + 1,
-    rawBytes: d.rawBytes + rawBytes,
-    storedBytes: d.storedBytes + storedBytes,
-  }));
+  await booked(message.cell, clearFailure(deps.bucket, message.cell));
+  if (replace) {
+    await booked(message.cell, clearVerified(deps.bucket, message.cell));
+  }
+  await booked(
+    message.cell,
+    bumpDaily(deps, (d) => ({
+      ...d,
+      fills: d.fills + 1,
+      rawBytes: d.rawBytes + rawBytes,
+      storedBytes: d.storedBytes + storedBytes,
+    })),
+  );
   return done("filled", { ...facts, storedBytes });
 }

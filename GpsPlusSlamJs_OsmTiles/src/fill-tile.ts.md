@@ -17,16 +17,19 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
     `rawBytes`, attempts);
   - `present` (a `fill` for a stored tile), `fresh` (a `refresh` for a tile
     younger than 30 days), `backoff`, `cap` - no request was sent;
-  - `failed` - every attempt failed; the failure record names the last
-    attempt's reason. When the operators were only busy (429, a 5xx, a
+  - `failed` - every attempt failed, or none could be made; the failure
+    record names the last attempt's reason (`no-request` without one). When the operators were only busy (429, a 5xx, a
     timeout or a network error, and no 200 whose body had to be refused)
-    the record backs off by `busyBackoffMs` (10, 20, 40 min) and, for the
+    the record backs off by `busyBackoffMs` (10, 20, 40 min, then an hour
+    each time; its count stops at 4) and, for the
     first three such failures and not for a `replace`, the outcome carries
     `retryInS`: that backoff plus 30 s, after which the consumer sends the
     message again. A cell that is itself bad (too large, not JSON, a
     remark) keeps the long backoff and no `retryInS`, also when a later
     try meets only busy operators, until a fill succeeds;
-  - `kept-newer` - the answer's data is not newer than the stored tile's;
+  - `kept-newer` - the answer's data is not newer than the stored tile's.
+    The cell then waits a day (`deferRefresh`), or every GET of the old tile
+    would queue the same refresh again; a replace of it waits as well;
   - `missing` - a `replace` for a cell with no stored tile; no request;
   - `too-soon` - a `replace` within 24 h of the cell's last one; no
     request.
@@ -51,6 +54,7 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   (200 s), `wallLimitMs` (14 min).
 - `FillOutcome` - the outcome above with its attempts and sizes; one JSON
   log line per fill.
+- `RETRY_SLACK_S` (30) - added to every wait of a message sent again.
 - `REFRESH_AGE_MS` (30 days) - also read by the tile route, which queues the
   refresh of an older tile.
 
@@ -71,13 +75,11 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
     `checked: head`, and the ISIZE as `rawBytes`. ISIZE is the gzip's own
     claim: a crafted stream can understate it, and the verify's decoded
     limit (`readBodyEnds`) is the backstop for what slips past. A gzip
-    answer's tail is not checked here, so a partial one (a top-level
-    `remark`) can be stored and only the reader refuses it: this Worker
-    must never be deployed ahead of a client that does (see the README,
-    "Deploy order"). **The tail is not checked
-    here**: a gzip answer with a top-level `remark` (a partial answer) can
-    be stored. The client rejects such a body, falls back to the direct
-    race and reports it; the verify job (`verify-tile.ts`) then deletes it.
+    answer's **tail is not checked here**, so a partial one (a top-level
+    `remark`) can be stored. The client refuses such a body, falls back to
+    the direct race and reports it; the verify job (`verify-tile.ts`) then
+    deletes it. So this Worker must never be deployed ahead of a client
+    that refuses it (see the README, "Deploy order").
     Inflating the whole answer would cost about 1.3-7 ms per MB raw, past
     the Free plan's 10 ms for any dense tile.
   - No encoding (or `identity`): the full head and tail check
@@ -107,10 +109,15 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   timeout, a real `User-Agent`. The browser races because a user waits; the
   proxy must not multiply load on volunteer-run servers.
 - **Every upstream request is counted before it is sent**, so a fill the
-  runtime kills mid-way still counts against the daily cap.
+  runtime kills mid-way still counts against the daily cap. A request that
+  cannot be counted is not sent.
+- **A refused write at the end does not change the outcome.** R2 takes one
+  write a second per key and the counter is written several times in a fill;
+  `fill-state.ts` tries each write twice, and what still fails is one log
+  line. Only a busy fill whose short wait could not be recorded is not sent
+  again: it would meet the long backoff written up front.
 - **The failure record is written before the first attempt** (count + 1,
-  `retryAt` from the backoff, reason `unfinished`) and cleared on success
-  or on `kept-newer`. The runtime can kill a fill mid-way (measured once on
+  `retryAt` from the backoff, reason `unfinished`) and cleared on success. The runtime can kill a fill mid-way (measured once on
   the Free plan: `exceededCpu` at 325 ms) and the queue does not retry it
   (`max_retries = 0`); a record written only after the attempts left
   nothing, and every later request queued the same download again. Now a
@@ -118,8 +125,13 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
 - **No attempt can run past the consumer's wall limit**: an attempt starts
   only while `elapsed + attemptTimeoutMs <= 14 min`, leaving a minute of the
   15-minute invocation for storing the tile.
-- An operator's 429 skips that operator's other endpoints (the endpoints'
-  registrable domain is the operator).
+- An operator's 429 or 5xx skips that operator's other endpoints (the
+  endpoints' registrable domain is the operator). A timeout or a network
+  error does not: it may be that one host.
+- **When every server asked was busy, all fills wait** `BUSY_HOLD_MS` (10
+  min): the fill writes that time (`writeBusyUntil`) and the consumer holds
+  the other messages until then (`osm-tiles-worker.ts.md`). An answer that
+  shows a server working (a 200, a 400) writes none.
 - **No `JSON.parse`**: completeness is decided by `checkOverpassBody` (or
   `checkOverpassHead` for gzip) from the head and tail only.
 - **The border rule of the static pre-built tiles does not apply**: a live
@@ -140,14 +152,15 @@ refused, a gzip-labelled body starting with `{` checked whole and stored
 raw (a partial one refused), a gzip answer refused by its trailer's ISIZE
 and one by its length, the ISIZE stored as `rawBytes` and counted, a gzip
 answer with a tail remark stored (the reader's check), each early outcome sending no
-request, 429 skipping an operator, a `remark` answer refused and the next
+request, a 429 or 5xx skipping an operator, the hold written only when every
+server was busy, writes R2 refuses (the count, the final record), a `remark` answer refused and the next
 operator used, failure backoff and its clearing, the short backoff
 and `retryInS` of a busy fill and the long one of a bad cell (kept when a
-later try meets busy operators), the record written before
+later try meets busy operators), the busy wait staying at an hour, the record written before
 the first attempt (a killed fill backs off), the reason named without a
 second count, no attempt started past the wall limit, a future data
 timestamp refused, the cap stopping mid-fill, the attempt timeout,
-kept-newer, a refresh replacing an older tile, and the replace: stored
+kept-newer and its day of waiting, a refresh replacing an older tile, and the replace: stored
 when not newer with the memo forgotten, the bad count left alone, a second
 replace within 24 h sending nothing, its share of the budget (counted in
 both counters, a third by default, stopping mid-way while a fill still
