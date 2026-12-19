@@ -8,7 +8,7 @@ What the check pages that go step by step share (`theater-check.html`, `two-phon
 
 - `browserStorage(doc) -> PageStorage` - `localStorage`, or one that keeps nothing where the browser forbids it.
 - `loadKept(storage, key, list, isEntry) -> { entries, failures }`, `saveKept(storage, key, value) -> boolean`.
-- `Failure`, `failureOf(step, at, error)`, `errorText(error)` - an attempt that failed, for the file and for the person.
+- `Failure`, `failureOf(step, at, error)`, `errorText(error)` - an attempt that failed, for the file and for the person; an error without words gives its name.
 - `roundNumbers` - the `JSON.stringify` replacer for both the store and the file.
 - `shareResults(text, fileName, deps?)` - shares or saves the file and returns what to say; throws when no file left the page.
 

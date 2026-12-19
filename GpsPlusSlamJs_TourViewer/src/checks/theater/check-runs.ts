@@ -79,15 +79,48 @@ async function openSpeaker(): Promise<AudioContext> {
   return context;
 }
 
-/** Both or none: a microphone never stays open without its step. */
-async function openSound(
-  processing: boolean,
-): Promise<{ mic: OpenMic; speaker: AudioContext }> {
+interface OpenSound {
+  readonly mic: OpenMic;
+  readonly speaker: AudioContext;
+  /** Aborted when the page went out of sight; the microphone is closed. */
+  readonly left: AbortSignal;
+  close(): Promise<void>;
+}
+
+/**
+ * Both or none: a microphone never stays open without its step, nor while
+ * the person is in another app.
+ */
+async function openSound(processing: boolean): Promise<OpenSound> {
   const mic = await openMic(navigator.mediaDevices, processing);
-  try {
-    return { mic, speaker: await openSpeaker() };
-  } catch (error) {
+  const left = new AbortController();
+  const leave = (): void => {
     mic.close();
+    left.abort();
+  };
+  const look = (): void => {
+    if (document.visibilityState === "hidden") leave();
+  };
+  document.addEventListener("visibilitychange", look);
+  window.addEventListener("pagehide", leave);
+  const closeMic = (): void => {
+    document.removeEventListener("visibilitychange", look);
+    window.removeEventListener("pagehide", leave);
+    mic.close();
+  };
+  try {
+    const speaker = await openSpeaker();
+    return {
+      mic,
+      speaker,
+      left: left.signal,
+      close() {
+        closeMic();
+        return speaker.close();
+      },
+    };
+  } catch (error) {
+    closeMic();
     throw error;
   }
 }
@@ -107,7 +140,7 @@ function factsOf(run: ArRun): ArFacts {
 async function runInAr(
   script: readonly Segment[],
   overlayRoot: Element,
-  speaker: AudioContext,
+  { speaker, left }: OpenSound,
   ui: RunUi,
   onSegment: (segment: Segment | null) => void,
 ): Promise<ArRun> {
@@ -125,7 +158,7 @@ async function runInAr(
     overlayRoot,
     scene: createCheckScene(speaker),
     script,
-    signal: ui.signal,
+    signal: AbortSignal.any([ui.signal, left]),
     onTick: ui.onTick,
     onSegment,
   });
@@ -136,21 +169,21 @@ async function runMic(
   processing: boolean,
   ui: RunUi,
 ): Promise<MicResult> {
-  const { mic, speaker } = await openSound(processing);
+  const sound = await openSound(processing);
+  const { mic } = sound;
   let recordings: Recording[] = [];
   let run: ArRun;
   let recorded: Recorded[];
   let health;
   try {
-    run = await runInAr(MIC_SCRIPT, overlayRoot, speaker, ui, (segment) => {
+    run = await runInAr(MIC_SCRIPT, overlayRoot, sound, ui, (segment) => {
       if (segment === null || recordings.length > 0) return;
       recordings = TIMESLICES_MS.map((ms) => startRecording(mic.stream, ms));
     });
     health = mic.health();
   } finally {
     recorded = await Promise.all(recordings.map((r) => r.stop()));
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
   ui.onAnalysing();
   const inputs = [];
@@ -196,7 +229,8 @@ async function runSwings(
   overlayRoot: Element,
   ui: RunUi,
 ): Promise<SwingsResult> {
-  const { mic, speaker } = await openSound(false);
+  const sound = await openSound(false);
+  const { mic } = sound;
   const acceleration: AccelerationSample[] = [];
   const unwatch = watchAcceleration(acceleration);
   const takes = new Map<string, Promise<Recorded>>();
@@ -204,7 +238,7 @@ async function runSwings(
   let run: ArRun;
   let health;
   try {
-    run = await runInAr(TAKE_SCRIPT, overlayRoot, speaker, ui, (segment) => {
+    run = await runInAr(TAKE_SCRIPT, overlayRoot, sound, ui, (segment) => {
       if (current !== null) {
         takes.set(current.id, current.recording.stop());
         current = null;
@@ -220,8 +254,7 @@ async function runSwings(
     await Promise.all(takes.values());
   } finally {
     unwatch();
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
   ui.onAnalysing();
   const inputs = [];
@@ -274,7 +307,8 @@ async function pageClockOffsetMs(context: AudioContext): Promise<number> {
 async function runLatency(
   inputShiftMs: number | null,
 ): Promise<LatencyRunResult> {
-  const { mic, speaker } = await openSound(false);
+  const sound = await openSound(false);
+  const { mic, speaker } = sound;
   try {
     const recording = startRecording(mic.stream, TIMESLICES_MS[0]);
     const offsetMs = await pageClockOffsetMs(speaker);
@@ -307,8 +341,7 @@ async function runLatency(
       }),
     };
   } finally {
-    mic.close();
-    await speaker.close();
+    await sound.close();
   }
 }
 
@@ -322,11 +355,13 @@ async function prepare(): Promise<{ arSupported: boolean }> {
       ?.isSessionSupported("immersive-ar")
       .catch(() => false)) ?? false;
   const speaker = await openSpeaker();
-  const tones = createToneCast(speaker);
-  tones.sound(2);
-  await wait(TONES_PLAYED_MS);
-  tones.stop();
-  await speaker.close();
+  try {
+    createToneCast(speaker).sound(2);
+    await wait(TONES_PLAYED_MS);
+  } finally {
+    // Ends the tones too.
+    await speaker.close();
+  }
   return { arSupported };
 }
 

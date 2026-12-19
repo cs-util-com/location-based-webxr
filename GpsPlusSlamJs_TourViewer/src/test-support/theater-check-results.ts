@@ -103,7 +103,7 @@ export function micResult(): MicResult {
       marginDb: 30,
       live: [3, 6, 10].map((limit) => ({ limit, holds: true })),
       leak: { toneDb: -40, overRoomDb: 20, overRoomAtPitchDb: 40 },
-      speakerCovered: false,
+      speakerHeard: [3, 6, 10].map((limit) => ({ limit, holds: true })),
     },
   };
 }
@@ -137,7 +137,7 @@ export function latencyResult(): LatencyRunResult {
   const reading = {
     baseMs: 10,
     outputMs: 40,
-    heardMs: [170, 190],
+    heardMs: [170, 175, 180, 180, 180, 180, 185, 190],
     corrected: true,
   };
   return {
@@ -147,6 +147,7 @@ export function latencyResult(): LatencyRunResult {
       ...judgeLatency(reading),
       ...reading,
       clicksPlayed: 8,
+      readable: true,
       error: null,
       inputShiftMs: -60,
     },

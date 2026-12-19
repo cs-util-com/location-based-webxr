@@ -40,7 +40,8 @@ export function errorText(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   return error.name === "NotAllowedError"
     ? "The phone or the browser did not allow it."
-    : error.message;
+    : // Some browser errors have a name and no words.
+      error.message || error.name;
 }
 
 export type PageStorage = Pick<Storage, "getItem" | "setItem">;

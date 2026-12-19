@@ -86,10 +86,10 @@ export const newestRun = (
   step: StepId,
 ): CheckRun | undefined => state.runs.filter((r) => r.step === step).at(-1);
 
-/** The newest attempt of the step went through to its end. */
+/** The newest attempt of the step measured what it is for. */
 export function isDone(runs: readonly CheckRun[], step: StepId): boolean {
   const newest = runs.filter((r) => r.step === step).at(-1);
-  return newest !== undefined && isComplete(newest.result);
+  return newest !== undefined && isComplete(newest);
 }
 
 /** After a reload the page goes on with the first step that is not done. */

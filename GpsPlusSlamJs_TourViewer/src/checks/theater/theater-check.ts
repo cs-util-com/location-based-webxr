@@ -20,8 +20,7 @@ import {
 } from "../step-page";
 import type { ScriptPosition } from "./ar-script";
 import {
-  describeResult,
-  asksForRepeat,
+  describeRun,
   isComplete,
   knownInputShiftMs,
   resultsFileName,
@@ -156,13 +155,11 @@ export function startTheaterCheck(
             ? step.optional
               ? "not done (optional)"
               : "not done"
-            : !isComplete(run.result)
+            : !isComplete(run)
               ? "not complete, please repeat it"
-              : asksForRepeat(run.result)
-                ? "done, but please repeat it"
-                : step.question !== undefined && run.answer === null
-                  ? "done, its question is not answered"
-                  : "done";
+              : step.question !== undefined && run.answer === null
+                ? "done, its question is not answered"
+                : "done";
         return `Step ${STEPS.indexOf(step) + 1}, ${step.title}: ${state}`;
       },
     );
@@ -172,11 +169,7 @@ export function startTheaterCheck(
     const { id } = current();
     const run = newest(id);
     const lines =
-      id === "file"
-        ? fileLines()
-        : run === undefined
-          ? []
-          : describeResult(run.result);
+      id === "file" ? fileLines() : run === undefined ? [] : describeRun(run);
     result.replaceChildren(...lines.map((line) => el("li", line)));
   }
 
@@ -286,9 +279,12 @@ export function startTheaterCheck(
         answer: null,
       }),
     );
+    const done = isDone(store.getState().runs, id)
+      ? "Done."
+      : "Not complete: please repeat this step.";
     return store.getState().saved
-      ? "Done. The numbers are kept on this phone."
-      : "Done. Do not close this page before you have sent the file: the phone could not keep the numbers.";
+      ? `${done} The numbers are kept on this phone.`
+      : `${done} Do not close this page before you have sent the file: the phone could not keep the numbers.`;
   }
 
   startButton.addEventListener("click", () => {

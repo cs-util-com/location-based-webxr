@@ -15,7 +15,7 @@ The microphone as the check page uses it: opened with the browser's voice proces
 ## Invariants & assumptions
 
 - The sound stays in memory. A device's own name never leaves the module, only its kind.
-- The phone's own microphone is asked for where the browser names it; a connected headset would otherwise offer its own. Only `Speakerphone` is asked for: Chrome on Android moves the sound along with the microphone, and `Headset earpiece` plays at the ear.
+- The phone's own microphone is asked for where the browser names it; a connected headset would otherwise offer its own. Only `Speakerphone` is asked for: Chrome on Android moves the sound along with the microphone, and `Headset earpiece` plays at the ear. The same can move the sound of connected earphones to the phone's speaker, so the page asks where the clicks were heard.
 - Read `health()` before `close()`: closing ends the track.
 - `stop()` also returns when the recorder had stopped by itself.
 - A recording that cannot be decoded is `null`, never an error.

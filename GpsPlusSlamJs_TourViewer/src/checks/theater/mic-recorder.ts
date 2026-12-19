@@ -46,7 +46,9 @@ const flag = (value: unknown): boolean | null =>
  * Opens the phone's own microphone where the browser names it (a connected
  * headset would otherwise offer its own), else the default one. "Headset
  * earpiece" is the phone's too but is not asked for: Chrome on Android moves
- * the sound along with the microphone, and that one plays at the ear.
+ * the sound along with the microphone, and that one plays at the ear. The same
+ * can move the sound of connected earphones to the phone's speaker, so the
+ * page asks where the clicks were heard.
  */
 export async function openMic(
   devices: Pick<MediaDevices, "getUserMedia" | "enumerateDevices">,

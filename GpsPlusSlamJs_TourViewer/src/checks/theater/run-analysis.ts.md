@@ -15,16 +15,18 @@ Turns what one step recorded into the numbers the results file holds. Arithmetic
 
 ## Invariants & assumptions
 
-- Every verdict is given at three limits: voice over room 3, 6 and 10 dB; growth of the missing sound 20, 60 and 120 ms; "silent" 0, 0.00001 and 0.0001.
+- Every verdict is given at three limits: voice and speaker over the room 3, 6 and 10 dB; growth of the missing sound 20, 60 and 120 ms; "silent" 0, 0.00001 and 0.0001.
 - The middle pose bound decides.
 - A fast part that passes with its 95th percentile under 150 degrees a second is `too-gentle`: that is four fifths of the top speed of the slowest nod the needed rates were worked out for (15 degrees at 2 Hz).
 - The first 1.5 s of a segment are left out, and for sound also its last 0.5 s.
 - A segment ends where the next one begins, so a pause between them counts.
 - A recording that cannot be decoded as a whole has no growth, whatever its parts gave.
 - A take or clicks from a recorder that broke off (`error`) stay in the file, but no shift and no delay rests on them.
+- The speaker is judged at the pitch of its tones (`overRoomAtPitchDb`): an ear hears a tone through louder noise of another pitch.
 - A knock more than a second from the stop is not that swing's.
 - The acceleration decides the shift when its takes are usable, else the poses. Each take keeps the strength of its knock, swing and hit, to judge one that does not fit.
-- A click is looked for up to 900 ms after it was played. The times between clicks all differ, by 130 ms or more: a longer delay pairs each click with a later one, and the pairs then disagree by more than a true delay may. Without a measured shift the delay still holds the microphone's own lateness (`inputShiftMs: null`, `corrected: false`).
+- A click is looked for up to 900 ms after it was played. The times between clicks all differ, by 130 ms or more: a longer delay pairs each click with a later one, and the pairs then disagree by more than a true delay may. Without a measured shift the delay still holds the microphone's own lateness (`inputShiftMs: null`, `corrected: false`). A shift measured by the poses also holds the poses' own lag, so a corrected delay can be too long by that much.
+- `readable: false` is a recording that could not be decoded, which is not the same as no click heard.
 
 ## Tests
 

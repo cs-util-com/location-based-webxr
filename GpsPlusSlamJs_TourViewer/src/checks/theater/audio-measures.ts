@@ -174,9 +174,9 @@ function toneLevelDb({ samples, rate }: Sound, hz: number): number | null {
 export interface ToneLeak {
   /** The loudest tone, dB against full scale. */
   readonly toneDb: number;
-  /** Against the whole noise of the silent room: below 0 it is covered. */
+  /** Against the whole noise of the silent room, at every pitch. */
   readonly overRoomDb: number;
-  /** Against the room at that tone's own pitch, the stricter reading. */
+  /** Against the room at that tone's own pitch: this one decides. */
   readonly overRoomAtPitchDb: number;
 }
 

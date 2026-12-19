@@ -127,12 +127,13 @@ export function analyseMotion(
 }
 
 /** A verdict given at several limits, so a reader sees where it turns. */
-interface AtLimit {
+export interface AtLimit {
   readonly limit: number;
   readonly holds: boolean;
 }
 
-const SPEECH_LIMITS_DB = [3, 6, 10] as const;
+/** How far a voice or a tone must stand out from the room. */
+const OVER_ROOM_LIMITS_DB = [3, 6, 10] as const;
 const GROWTH_LIMITS_MS = [20, 60, 120] as const;
 const SILENCE_LIMITS = [0, 1e-5, 1e-4] as const;
 /** One frame of the sound codec. */
@@ -203,9 +204,18 @@ export interface VoiceResult {
   readonly marginDb: number | null;
   readonly live: readonly AtLimit[];
   readonly leak: ToneLeak | null;
-  /** The speaker may play: its tones stay under the room's own noise. */
-  readonly speakerCovered: boolean | null;
+  /**
+   * The speaker's tones stand out from the room at their own pitch: an ear
+   * hears a tone through louder noise of another pitch.
+   */
+  readonly speakerHeard: readonly AtLimit[] | null;
 }
+
+const overRoom = (db: number | null): AtLimit[] =>
+  OVER_ROOM_LIMITS_DB.map((limit) => ({
+    limit,
+    holds: db !== null && db >= limit,
+  }));
 
 export function analyseVoice(
   input: Pick<RecordingInput, "sound" | "startedMs">,
@@ -234,12 +244,9 @@ export function analyseVoice(
     roomDb,
     speechDb,
     marginDb,
-    live: SPEECH_LIMITS_DB.map((limit) => ({
-      limit,
-      holds: marginDb !== null && marginDb >= limit,
-    })),
+    live: overRoom(marginDb),
     leak,
-    speakerCovered: leak === null ? null : leak.overRoomDb < 0,
+    speakerHeard: leak === null ? null : overRoom(leak.overRoomAtPitchDb),
   };
 }
 
@@ -348,6 +355,8 @@ export interface LatencyStepResult extends LatencyResult {
   readonly outputMs: number | null;
   readonly heardMs: readonly number[];
   readonly clicksPlayed: number;
+  /** `false`: the recording could not be decoded, so nobody listened. */
+  readonly readable: boolean;
   readonly inputShiftMs: number | null;
   /** Why the recorder broke off; its clicks then measure nothing. */
   readonly error: string | null;
@@ -390,6 +399,7 @@ export function analyseLatency(input: LatencyInput): LatencyStepResult {
     outputMs,
     heardMs,
     clicksPlayed: input.playedMs.length,
+    readable: sound !== null,
     inputShiftMs,
     error,
   };

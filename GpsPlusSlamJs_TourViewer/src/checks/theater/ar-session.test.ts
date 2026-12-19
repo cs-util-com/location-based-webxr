@@ -225,6 +225,47 @@ describe("runArScript", () => {
     expect(scene.stop).toHaveBeenCalledOnce();
   });
 
+  // Why this test matters: in the dark, or with a covered camera, AR never
+  // finds its place. The microphone would stay open until somebody presses
+  // Stop.
+  it("gives up the search for the floor after a minute", async () => {
+    vi.useFakeTimers();
+    try {
+      const { deps, scene, session } = setUp();
+      const outcome = runArScript(deps).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(session.end).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(String(await outcome)).toContain("floor");
+      expect(session.end).toHaveBeenCalledOnce();
+      expect(scene.stop).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not stop a run that has found its place", async () => {
+    // Why this test matters: the voice step alone takes longer than a minute.
+    vi.useFakeTimers();
+    try {
+      const { deps, session, abort } = setUp();
+      let frame = (_t: number, _f: XrFrameLike): void => {};
+      deps.scene.start.mockImplementationOnce((_session, onFrame) => {
+        frame = (t, f) => onFrame(t, f, "space");
+        return Promise.resolve();
+      });
+      const run = runArScript(deps);
+      await vi.advanceTimersByTimeAsync(0);
+      frame(0, tracked(1));
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(session.end).not.toHaveBeenCalled();
+      abort.abort();
+      expect((await run).complete).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Why this test matters: a session left open keeps the camera on.
   it("ends the session when the scene cannot start", async () => {
     const { deps, scene, session } = setUp();
