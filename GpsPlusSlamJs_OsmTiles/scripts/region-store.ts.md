@@ -22,7 +22,8 @@ key (`osm/v3/<cell>.json.gz`) and `manifest.jsonl`, one line per tile.
   name, renamed, and only then listed.
 - A line cut by a killed run is ignored by readers and removed by the next
   build, which builds that tile again.
-- One build at a time per folder, and one folder per extract.
+- One build at a time per folder, and one folder per extract
+  and per query schema version: an entry names the cell, not its key.
 
 ## Tests
 

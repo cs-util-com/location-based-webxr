@@ -25,6 +25,10 @@ servers. Needs Docker, or Podman under that name.
   `timestamp_osm_base` of every answer and so the data age of every tile.
 - The database lives in a volume, not in a folder of a Windows host: the
   server needs sockets and memory maps that such a folder serves badly.
+- The id tables are not compressed, for speed. With
+  `--map-compression-method=gz` on `update_database`, Switzerland took 7.6 GB
+  instead of 54 GB and gave the same bytes in all 209 tiles compared, but the
+  import took 1.6 times as long and the build about twice.
 - No updates and no area tables: the tile query uses neither.
 
 ## Tests

@@ -70,10 +70,13 @@ bash scripts/region-overpass.sh remove                      # and its database
 
 - Measured for Switzerland with 4 CPUs (7874 cells): import 51 minutes,
   build 2.3 hours, 2.1 GB of tiles.
-- Build and upload can be stopped and started again at any time.
+- Build and upload can be stopped and started again at any time. A raised
+  `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
+  as built, under the old keys.
 - An upload never replaces an object whose data is as new or newer.
-- Disk: the server's node table is addressed by OpenStreetMap's node ids, so
-  even a small country needs about 50 GB while the build runs.
+- Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
+  addressed by OpenStreetMap's ids. They hardly grow for a larger country.
+  See `scripts/region-overpass.sh.md` for a smaller form.
 - A cell on the region's border is skipped and filled on demand as before.
 - A client keeps a tile it holds already; new tiles reach new clients, and
   all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
