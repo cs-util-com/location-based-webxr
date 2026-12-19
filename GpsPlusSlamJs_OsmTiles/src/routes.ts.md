@@ -2,14 +2,15 @@
 
 ## Purpose
 
-The Worker's HTTP surface. Stored tiles are open to everyone; the fill
-endpoint, the one door to the operators' budget, and the report endpoint,
-the one door to deleting a tile, are guarded. There is no list of stored
-tiles (below).
+The Worker's HTTP surface. One request, "give me cell X": a stored tile is
+served to everyone, and a missing one is answered `404` at once and, when an
+app asked, filled by the store itself afterwards. The report endpoint, the
+one door to deleting a tile, is guarded. There is no list of stored tiles
+(below).
 
 ## Public API
 
-- `handleRequest(request, deps)` with `RouteDeps { env, now }`:
+- `handleRequest(request, deps)` with `RouteDeps { env, now, waitUntil }`:
   - `GET|HEAD /osm/v<schema>/<cell>.json.gz` - the stored file. A gzip
     object (an operator's gzip answer, or a tile of the earlier fill, which
     compressed itself) is sent with `Content-Encoding: gzip` and
@@ -24,40 +25,36 @@ tiles (below).
     `Last-Modified` (R2's upload time is the fill time to the second).
     Read from R2 on every request. A missing or invalid cell is a `404` with `no-store`,
     **never cached**, so a tile filled a minute later is visible at once.
-  - `POST /fill/v<schema>/<cell>` (and its `OPTIONS` preflight), in this order:
-    1. origin allowlist (`https://gps.csutil.com`, any
-       `https://<name>.csutil.workers.dev`, `http://localhost` and
-       `127.0.0.1` on any port), else `403`;
-    2. cell validation, else `400`;
-    3. per-IP rate limit, else `429` with `Retry-After: 60`. The key is
-       `rateLimitKey(ip)`: an IPv4 address as is, an IPv6 address by its
-       /64 (`2001:db8:1:2::/64`), since one host is given a whole /64, and
-       a v4-mapped IPv6 address by its IPv4 address;
-    4. tile present: `200 {status:"present", url}`; older than 30 days:
-       one refresh is queued and the answer is
-       `200 {status:"refreshing", url}`. Not when the cell is in failure
-       backoff, the day's upstream cap is spent, the cell is already
-       pending, or the backlog is full: the old file still serves, so the
-       answer stays `present`;
-    5. failure backoff: `503 {status:"backoff"}` with `Retry-After` until
-       the record allows. Checked before the backlog: a running fill and a
-       killed one both have a record and cannot be told apart, so a POST
-       during a live fill also answers backoff (that viewer races, as
-       without the host); clients read backoff as about this cell only;
-    6. the cell already pending: `202 {status:"queued", url, ahead}` without
-       a second message;
-    7. daily cap spent: `503 {status:"cap"}` until the UTC day ends;
-    8. backlog full (`ahead >= MAX_PENDING_FILLS`, default 4):
-       `503 {status:"busy", ahead}`, `Retry-After: 60`, nothing queued;
-    9. otherwise a pending marker and a queue message:
-       `202 {status:"queued", url, ahead}`, `Retry-After: 15`. `ahead` is
-       the number of other fills queued or running; the client waits only
-       when it is 0. A queue (or marker) failure is `503 {status:"unavailable"}`
-       with CORS, and the marker is removed again.
+    A `GET` (not a `HEAD`) of a missing tile, or of one whose data is older
+    than 30 days, also queues its fill or refresh when its `Origin` is
+    allowed (`https://gps.csutil.com`, any `https://<name>.csutil.workers.dev`,
+    `http://localhost` and `127.0.0.1` on any port); without one it only
+    reads. This runs in `waitUntil`, after the answer, so it never slows
+    the visitor and its failure is only logged. In this order, each "no"
+    dropping the ask until the next GET of the cell:
+    1. the per-IP rate limit. The key is `rateLimitKey(ip)`: an IPv4
+       address as is, an IPv6 address by its /64 (`2001:db8:1:2::/64`),
+       since one host is given a whole /64, and a v4-mapped IPv6 address
+       by its IPv4 address;
+    2. the cell's failure backoff (a running fill has a record too);
+    3. the cell already pending: one message per cell;
+    4. the backlog at `MAX_PENDING_FILLS` (28 by default);
+    5. the day's upstream cap;
+    6. otherwise a pending marker and a queue message. When either fails,
+       the marker is removed again.
+
+    A map asks for seven cells at once (the visitor's and its six
+    neighbours), so the limit (20 a minute) covers two cold visits of one
+    address and the backlog four. What does not fit is not lost: the cell
+    is still missing, so the next GET asks again. The checks are read,
+    then written, so GETs arriving together can overshoot the backlog or
+    send a cell twice; the serial consumer finds the second one stored,
+    and the daily cap is the bound that holds.
+
   - `POST /report/v<schema>/<cell>?etag=<ETag read>` (and its preflight) -
     a viewer found the stored tile bad (not JSON, no elements array, or a
     top-level `remark`). In this order:
-    1. the fill endpoint's origin allowlist (`403`), cell validation
+    1. the same origin allowlist (`403`), cell validation
        (`400`) and per-IP limit, under its own key `report:<key>` (the
        same `rateLimitKey`) so reports
        and fills do not share one budget (`429`);
@@ -102,7 +99,8 @@ tiles (below).
         than 15 minutes (a lost or killed run) no longer counts.
 
     The refetch (`replace`) is bounded like a fill and further: the
-    cell's failure backoff `503 {status:"backoff"}`; a replace of the cell
+    cell's failure backoff (also the day after a refresh that brought
+    nothing newer) `503 {status:"backoff"}`; a replace of the cell
     less than 24 h ago (`REPLACE_MIN_GAP_MS`) `503 {status:"backoff"}`
     with `Retry-After` naming the rest of the gap; the cell already
     pending `202 {status:"replacing"}` without a second message; the
@@ -152,12 +150,14 @@ tiles (below).
   `DAILY_UPSTREAM_CAP` var, 300 when unset or invalid); `dailyReplaceCap(env)`
   (the `DAILY_REPLACE_CAP` var, a third of the upstream cap when unset or
   invalid); `dailyVerifyCap(env)` (the `DAILY_VERIFY_CAP` var, 50 when
-  unset or invalid).
+  unset or invalid); `maxPendingFills(env)` (the `MAX_PENDING_FILLS` var, 28
+  when unset or invalid; the consumer's bound on held messages too).
 
 ## Invariants & assumptions
 
 - **No list of stored tiles.** A fill follows a viewer's GPS, so a stored
-  cell (about 5 km2) can be the area around someone's home. A public list
+  cell (about 5 km2) can be the area around someone's home; its six
+  neighbours are stored too, which blurs the place but does not hide it. A public list
   with dates would show every such place in one request; without it,
   finding an unknown place takes one probe per cell, millions of them. The
   old `/osm/v3/manifest.tsv` path is an ordinary `404`, and the licence
@@ -168,8 +168,11 @@ tiles (below).
   the per-IP limit (approximate: Cloudflare counts per location; per /64
   for IPv6) and the
   daily cap the serial consumer keeps.
-- Every refusal answers at once and enqueues nothing, so the client falls
-  back to its direct Overpass race without waiting.
+- A `404` is all a client learns: whether the fill was queued is not said,
+  and the client takes its direct Overpass race at once.
+- An older client may still send `POST /fill/v<schema>/<cell>`; the path is
+  gone and answers the ordinary `404` with open CORS, which that client
+  takes as a refusal and races. Its GET has already queued the fill.
 - `encodeBody: "manual"` passes the stored gzip through; without it the
   runtime would compress the body a second time under the same header.
   Node's `Response` ignores the option, so the test checks the init the
@@ -198,12 +201,13 @@ tiles (below).
 `routes.test.ts`: the limiter key for IPv4, IPv6 spellings of one /64,
 v4-mapped addresses and unreadable input, with a property that two
 addresses share a key exactly when their first 64 bits match; every route and refusal, the pass-through bytes and
-`encodeBody: "manual"`, the uncached 404, the licence headers on GET and
-HEAD, no fill time or `Last-Modified` sent, the manifest path answering 404, the fill path and service text
-following the schema version (another version 404), the backlog (`ahead`, busy, stale markers
-ignored, the var, one message per cell, one refresh per old tile, none in
-failure backoff or past the daily cap), a queue
-failure answered 503 with CORS, a killed fill answered backoff, CORS for
+`encodeBody: "manual"`, the uncached 404 answered before its fill is queued, the licence headers on GET and
+HEAD, no fill time or `Last-Modified` sent, the manifest path answering 404, the service text
+following the schema version (another version 404), the fill of a missing
+tile (seven at once, only for a GET with an allowed origin, one message per
+cell, the limit, the backlog and its var, failure backoff, the daily cap, a
+queue failure logged and its marker removed, the next GET asking again), one
+refresh per old tile under the same bounds, the old fill path answering 404, CORS for
 both sides, look-alike origins, a property that only the three listed
 origin shapes are ever allowed, a raw tile served without `Content-Encoding`
 or manual encoding, and the report endpoint: one verify queued for the named
@@ -222,7 +226,7 @@ stored tile.
 
 `client-contract.test.ts`: the Osm library's `StaticTileSource` against
 these routes, one test per path it uses: a stored tile read, a missing tile's
-fill queued, a bad tile's report queuing a verify.
+one read queuing its fill, a bad tile's report queuing a verify.
 
 `routes.escape.test.ts`: the path patterns take the shared route constants
 as literal text; with a `.` in moved prefixes, a lookalike path neither

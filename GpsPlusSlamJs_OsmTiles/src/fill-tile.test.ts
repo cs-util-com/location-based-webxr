@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { latLngToCell } from "h3-js";
 import {
   buildTileQuery,
@@ -8,6 +8,8 @@ import {
 import { fillTile, type FillDeps } from "./fill-tile";
 import { tileObjectKey } from "./tile-cell";
 import {
+  BUSY_HOLD_MS,
+  readBusyUntil,
   readDaily,
   readFailure,
   readVerified,
@@ -161,20 +163,215 @@ describe("fillTile", () => {
     expect(calls[1]!.url).toContain("maps.mail.ru");
   });
 
-  it("after a 429 skips the other entries of the same operator", async () => {
+  it.each([429, 500, 504])(
+    "after a %i skips the other entries of the same operator",
+    async (status) => {
+      // Why: the hosts of one operator share their load. Asking a second one
+      // right after the first said "busy" only adds to it.
+      const bucket = new FakeBucket();
+      const { deps: d, calls } = deps(bucket, (url) =>
+        url.includes("overpass-api.de")
+          ? new Response("busy", { status })
+          : new Response("gateway", { status: 504 }),
+      );
+      const outcome = await fillTile(fill, d);
+      expect(outcome.outcome).toBe("failed");
+      expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
+        "lz4.overpass-api.de",
+        "maps.mail.ru",
+        "overpass.private.coffee",
+      ]);
+    },
+  );
+
+  it("starts the shared hold only when every server asked was busy", async () => {
+    // Why: the hold stops every fill. One server that answered, or refused
+    // this one query, shows that the servers as a whole are not overloaded.
+    const busy = () => new Response("x", { status: 504 });
+    const limited = () => new Response("x", { status: 429 });
+    const down = () => {
+      throw new Error("timeout");
+    };
+    const refused = () => new Response("x", { status: 400 });
+    const remark = () =>
+      new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
+    for (const [name, answers, held] of [
+      ["all busy", [busy, limited, down], true],
+      ["one bad answer", [busy, remark, busy], false],
+      ["one refusal", [busy, refused, busy], false],
+    ] as const) {
+      const bucket = new FakeBucket();
+      const { deps: d } = deps(bucket, (_url, i) =>
+        (answers[i % answers.length] as () => Response)(),
+      );
+      await fillTile(fill, d);
+      expect(await readBusyUntil(bucket, NOW), name).toBe(
+        held ? NOW + BUSY_HOLD_MS : undefined,
+      );
+    }
+  });
+
+  it("keeps a cell's wait at an hour however often it only met busy servers", async () => {
+    // Why: the count must not climb either, or the first real failure after
+    // a long outage (or a killed run) would start with a wait of days.
     const bucket = new FakeBucket();
-    const { deps: d, calls } = deps(bucket, (url) =>
-      url.includes("overpass-api.de")
-        ? new Response("busy", { status: 429 })
-        : new Response("gateway", { status: 504 }),
-    );
-    const outcome = await fillTile(fill, d);
-    expect(outcome.outcome).toBe("failed");
-    expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
-      "lz4.overpass-api.de",
-      "maps.mail.ru",
-      "overpass.private.coffee",
-    ]);
+    let now = NOW;
+    for (let i = 0; i < 8; i++) {
+      const { deps: d } = deps(
+        bucket,
+        () => new Response("x", { status: 504 }),
+      );
+      await fillTile(fill, { ...d, now: () => now });
+      now = (await readFailure(bucket, CELL))?.retryAt ?? 0;
+    }
+    expect(await readFailure(bucket, CELL)).toMatchObject({ count: 4 });
+    const last = deps(bucket, () => new Response("x", { status: 504 }));
+    const outcome = await fillTile(fill, { ...last.deps, now: () => now });
+    expect(outcome.retryInS).toBeUndefined();
+    expect((await readFailure(bucket, CELL))?.retryAt).toBe(now + 3_600_000);
+  });
+
+  describe("with R2 refusing a second write of one key within a second", () => {
+    // Why these tests matter: the day's counter is written before every
+    // request and again at the end, and R2 takes one write a second per key.
+    // Quick answers therefore meet refused writes, and those must not turn a
+    // stored tile or a busy round into an error.
+    const DAILY = "state/daily/2026-11-11.json";
+    beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** Refuses what `refuse` names, as R2 does (a rejected put). */
+    function refusing(refuse: (key: string) => boolean): FakeBucket {
+      const bucket = new FakeBucket();
+      const put = bucket.put.bind(bucket);
+      bucket.put = (key, value, options) =>
+        refuse(key)
+          ? Promise.reject(new Error("put: reduce your request rate (10058)"))
+          : put(key, value, options);
+      return bucket;
+    }
+
+    async function run(d: FillDeps) {
+      const work = fillTile(fill, { ...d, now: () => Date.now() });
+      await vi.runAllTimersAsync();
+      return work;
+    }
+
+    it("writes the counter again a moment later, so every request is counted", async () => {
+      const last = new Map<string, number>();
+      const bucket = refusing((key) => {
+        const at = vi.getMockedSystemTime()!.getTime();
+        const soon = at - (last.get(key) ?? 0) < 1000;
+        if (!soon) last.set(key, at);
+        return soon;
+      });
+      const { deps: d, calls } = deps(bucket, (_url, i) =>
+        i === 0
+          ? new Response("x", { status: 504 })
+          : new Response(overpassBody("2026-11-11T09:00:00Z")),
+      );
+      expect((await run(d)).outcome).toBe("filled");
+      expect(calls).toHaveLength(2);
+      expect(await readDaily(bucket, NOW)).toMatchObject({
+        upstreamRequests: 2,
+        fills: 1,
+      });
+    });
+
+    it("reports a stored tile as filled when only the final count is refused", async () => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      let asked = false;
+      const bucket = refusing((key) => asked && key === DAILY);
+      const { deps: d } = deps(bucket, () => {
+        asked = true;
+        return new Response(overpassBody("2026-11-11T09:00:00Z"));
+      });
+      expect((await run(d)).outcome).toBe("filled");
+      expect(bucket.objects.has(KEY)).toBe(true);
+      log.mockRestore();
+    });
+
+    it("sends no request it cannot count", async () => {
+      const bucket = refusing((key) => key === DAILY);
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const { deps: d, calls } = deps(bucket, () => new Response("never"));
+      expect((await run(d)).outcome).toBe("failed");
+      expect(calls).toHaveLength(0);
+      expect(await readBusyUntil(bucket, NOW)).toBeUndefined();
+      log.mockRestore();
+    });
+
+    it("promises no retry when the short wait could not be recorded", async () => {
+      // The record written up front still says an hour: a message sent again
+      // after ten minutes would meet it and be lost.
+      const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+      let asked = false;
+      const bucket = refusing((key) => asked && key.includes("/failures/"));
+      const { deps: d } = deps(bucket, () => {
+        asked = true;
+        return new Response("x", { status: 504 });
+      });
+      const outcome = await run(d);
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.retryInS).toBeUndefined();
+      log.mockRestore();
+    });
+  });
+
+  it("tries a cell again soon only when the operators were busy, not when its answer is bad", async () => {
+    // Why: a 504 says nothing about the cell, so waiting an hour only keeps
+    // it missing. A body no reader accepts is about the cell: asking again
+    // soon would cost the donated servers the same useless download.
+    const busy = () => new Response("x", { status: 504 });
+    const limited = () => new Response("x", { status: 429 });
+    const remark = () =>
+      new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
+    const down = () => {
+      throw new Error("timeout");
+    };
+    for (const [name, answers, soon] of [
+      ["busy", [busy], true],
+      ["limited", [limited], true],
+      ["no answer", [down], true],
+      ["bad", [remark], false],
+      ["bad and busy", [busy, remark, busy], false],
+      ["refused", [() => new Response("x", { status: 400 })], false],
+    ] as const) {
+      const bucket = new FakeBucket();
+      const { deps: d } = deps(bucket, (_url, i) =>
+        (answers[i % answers.length] as () => Response)(),
+      );
+      const outcome = await fillTile(fill, d);
+      const record = await readFailure(bucket, CELL);
+      expect(outcome.outcome, name).toBe("failed");
+      expect(record?.retryAt, name).toBe(NOW + (soon ? 600_000 : 3_600_000));
+      expect(outcome.retryInS, name).toBe(soon ? 630 : undefined);
+    }
+  });
+
+  it("keeps the long backoff of a cell that failed for itself when a later try meets busy operators", async () => {
+    // Why: busy operators say nothing new about a broken cell. Taking the
+    // short wait here would send a useless download more often exactly while
+    // the donated servers are overloaded.
+    const remark = () =>
+      new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
+    const busy = () => new Response("x", { status: 504 });
+    const HOUR = 3_600_000;
+    const bucket = new FakeBucket();
+    let now = NOW;
+    for (const [answer, waitMs] of [
+      [remark, HOUR],
+      [busy, 2 * HOUR],
+      [busy, 4 * HOUR],
+    ] as const) {
+      const { deps: d } = deps(bucket, answer);
+      const outcome = await fillTile(fill, { ...d, now: () => now });
+      expect(outcome.outcome).toBe("failed");
+      expect(outcome.retryInS).toBeUndefined();
+      const retryAt = (await readFailure(bucket, CELL))?.retryAt ?? 0;
+      expect(retryAt - now).toBe(waitMs);
+      now = retryAt;
+    }
   });
 
   it("records a failure with backoff, and a tile in backoff costs no request", async () => {
@@ -183,7 +380,7 @@ describe("fillTile", () => {
     expect((await fillTile(fill, d)).outcome).toBe("failed");
     const record = await readFailure(bucket, CELL);
     expect(record?.count).toBe(1);
-    expect(record?.retryAt).toBe(NOW + 3_600_000);
+    expect(record?.retryAt).toBe(NOW + 600_000);
 
     const again = deps(
       bucket,
@@ -267,6 +464,16 @@ describe("fillTile", () => {
     );
     expect((await fillTile(refresh, d)).outcome).toBe("kept-newer");
     expect(bucket.textOf(KEY)).toBe("kept");
+    // The tile stays old, so every GET would queue the same refresh again:
+    // the record holds it off for a day, and is no failure of the cell.
+    expect(await readFailure(bucket, CELL)).toEqual({
+      count: 0,
+      retryAt: NOW + 86_400_000,
+      reason: "kept-newer",
+    });
+    const again = deps(bucket, () => new Response("never"));
+    expect((await fillTile(refresh, again.deps)).outcome).toBe("backoff");
+    expect(again.calls).toHaveLength(0);
   });
 
   it("gives up on an endpoint that does not answer within the attempt timeout", async () => {
@@ -477,8 +684,9 @@ describe("fillTile", () => {
     await fillTile(fill, d);
     expect(await readFailure(bucket, CELL)).toEqual({
       count: 1,
-      retryAt: NOW + 3_600_000,
+      retryAt: NOW + 600_000,
       reason: "status",
+      busy: true,
     });
   });
 

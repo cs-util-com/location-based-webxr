@@ -3,14 +3,15 @@
  * caps), the per-tile failure record (backoff), one pending marker per
  * queued or running fill (the fill backlog), one verifying marker per
  * queued verify (the report backlog) and the verified memo (the verdict on
- * one stored object). Only the serial queue consumer writes the counter,
- * the records and the memos, so a read-modify-write needs no lock; the
+ * one stored object), and the one time until which every fill waits because
+ * all servers were busy. Only the serial queue consumer writes the counter,
+ * the records, the memos and that time, so a read-modify-write needs no lock; the
  * endpoints write only their own cell's markers.
  *
  * @see fill-state.ts.md
  */
 
-import type { TileBucket, TileObjectHead } from "./bindings";
+import type { TileBucket, TileObjectHead, TilePutOptions } from "./bindings";
 
 export interface DailyState {
   /** Requests sent to Overpass operators today, all of them together. */
@@ -44,6 +45,11 @@ export interface FailureRecord {
    * bad tile is longer (no fill, report, delete loop once an hour).
    */
   readonly badCount?: number;
+  /**
+   * Every failure counted here only met busy operators, so nothing is known
+   * against the cell itself. Any other failure drops it.
+   */
+  readonly busy?: true;
 }
 
 const EMPTY_DAY: DailyState = Object.freeze({
@@ -80,6 +86,64 @@ export const REPLACE_MIN_GAP_MS = DAY_MS;
  * minutes of wall time, so a fill still marked after that was killed.
  */
 export const PENDING_STALE_MS = 15 * 60_000;
+
+/**
+ * The same for a fill that only waits: a full backlog is worked off in turn
+ * and can take an hour or more. A marker that lapses early costs one more
+ * message, which finds the tile stored or the cell in backoff.
+ */
+const QUEUED_STALE_MS = 2 * HOUR_MS;
+
+/** How often the store itself tries a busy cell again, after the first. */
+export const BUSY_RETRIES = 3;
+
+/**
+ * The wait after the `count`th failure in a row that only met busy
+ * operators: 10, 20 and 40 minutes, then an hour however often it happens,
+ * as it says nothing against the cell.
+ */
+export function busyBackoffMs(count: number): number {
+  return count <= BUSY_RETRIES
+    ? 10 * 60_000 * 2 ** Math.max(0, count - 1)
+    : HOUR_MS;
+}
+
+/** How long every fill waits after one that found all servers busy. */
+export const BUSY_HOLD_MS = 10 * 60_000;
+
+const BUSY_UNTIL_KEY = "state/busy-until.json";
+
+/** R2 takes one write a second per key; a refused one is tried after this. */
+const PUT_RETRY_MS = 1_100;
+
+/**
+ * Writes one state object, once more a moment later when R2 refuses it: a
+ * fill writes the day's counter and its own record more than once, and with
+ * quick answers within the same second.
+ */
+async function putState(
+  bucket: TileBucket,
+  key: string,
+  value: string,
+  options: TilePutOptions,
+): Promise<void> {
+  try {
+    await bucket.put(key, value, options);
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, PUT_RETRY_MS));
+    await bucket.put(key, value, options);
+  }
+}
+
+async function putJson(
+  bucket: TileBucket,
+  key: string,
+  value: object,
+): Promise<void> {
+  await putState(bucket, key, JSON.stringify(value), {
+    httpMetadata: { contentType: "application/json" },
+  });
+}
 
 /** One queued or running fill, as the backlog lists it. */
 export interface PendingFill {
@@ -158,9 +222,26 @@ export async function writeDaily(
   now: number,
   state: DailyState,
 ): Promise<void> {
-  await bucket.put(dailyKey(now), JSON.stringify(state), {
-    httpMetadata: { contentType: "application/json" },
-  });
+  await putJson(bucket, dailyKey(now), state);
+}
+
+/**
+ * Epoch ms until which no fill may ask a server; undefined when none waits.
+ * A time further off than one hold can only be damaged and is ignored.
+ */
+export async function readBusyUntil(
+  bucket: TileBucket,
+  now: number,
+): Promise<number | undefined> {
+  const until = count((await readJson(bucket, BUSY_UNTIL_KEY))?.["until"]);
+  return until > now && until <= now + BUSY_HOLD_MS ? until : undefined;
+}
+
+export async function writeBusyUntil(
+  bucket: TileBucket,
+  until: number,
+): Promise<void> {
+  await putJson(bucket, BUSY_UNTIL_KEY, { until });
 }
 
 export async function readFailure(
@@ -175,6 +256,7 @@ export async function readFailure(
     retryAt: count(raw["retryAt"]),
     reason: typeof raw["reason"] === "string" ? raw["reason"] : "unknown",
     ...(badCount > 0 ? { badCount } : {}),
+    ...(raw["busy"] === true ? { busy: true } : {}),
   };
 }
 
@@ -184,9 +266,7 @@ export async function writeFailure(
   cell: string,
   record: FailureRecord,
 ): Promise<void> {
-  await bucket.put(failureKey(cell), JSON.stringify(record), {
-    httpMetadata: { contentType: "application/json" },
-  });
+  await putJson(bucket, failureKey(cell), record);
 }
 
 /** One more failure: count + 1 and the next allowed time from the backoff. */
@@ -254,6 +334,24 @@ export async function clearFailure(
   });
 }
 
+/**
+ * A refresh brought no newer data: the next one waits a day, or every GET of
+ * the old tile would queue it again. No failure, so the count starts over.
+ */
+export async function deferRefresh(
+  bucket: TileBucket,
+  cell: string,
+  now: number,
+): Promise<void> {
+  const badCount = (await readFailure(bucket, cell))?.badCount;
+  await writeFailure(bucket, cell, {
+    count: 0,
+    retryAt: now + DAY_MS,
+    reason: "kept-newer",
+    ...(badCount === undefined ? {} : { badCount }),
+  });
+}
+
 /** Epoch ms of the cell's last replace, if one is on record. */
 export async function readLastReplace(
   bucket: TileBucket,
@@ -269,7 +367,7 @@ export async function writeLastReplace(
   cell: string,
   at: number,
 ): Promise<void> {
-  await bucket.put(`${REPLACED_PREFIX}${cell}`, "", {
+  await putState(bucket, `${REPLACED_PREFIX}${cell}`, "", {
     customMetadata: { at: String(at) },
   });
 }
@@ -314,7 +412,7 @@ export async function writeVerified(
   at: number,
   state: VerifiedMemo["state"] = "good",
 ): Promise<void> {
-  await bucket.put(`${VERIFIED_PREFIX}${cell}`, "", {
+  await putState(bucket, `${VERIFIED_PREFIX}${cell}`, "", {
     customMetadata: { etag, state, at: String(at) },
   });
 }
@@ -333,7 +431,7 @@ export async function markPending(
   now: number,
   running = false,
 ): Promise<void> {
-  await bucket.put(`${PENDING_PREFIX}${cell}`, "", {
+  await putState(bucket, `${PENDING_PREFIX}${cell}`, "", {
     customMetadata: {
       queuedAt: String(now),
       ...(running ? { running: "1" } : {}),
@@ -385,18 +483,24 @@ async function allPending(bucket: TileBucket): Promise<PendingFill[]> {
   );
 }
 
-function isFresh(pending: { readonly queuedAt: number }, now: number): boolean {
-  return now - pending.queuedAt < PENDING_STALE_MS;
+function isFresh(marker: { readonly queuedAt: number }, now: number): boolean {
+  return now - marker.queuedAt < PENDING_STALE_MS;
 }
 
-/** The fresh markers, oldest first: the backlog the fill endpoint reads. */
+function isFreshPending(pending: PendingFill, now: number): boolean {
+  return pending.running
+    ? isFresh(pending, now)
+    : now - pending.queuedAt < QUEUED_STALE_MS;
+}
+
+/** The fresh markers, oldest first: the fill backlog. */
 export async function listPending(
   bucket: TileBucket,
   now: number,
 ): Promise<PendingFill[]> {
   const pending = await allPending(bucket);
   return pending
-    .filter((p) => isFresh(p, now))
+    .filter((p) => isFreshPending(p, now))
     .sort((a, b) => a.queuedAt - b.queuedAt);
 }
 
@@ -410,7 +514,7 @@ export async function sweepPending(
   now: number,
 ): Promise<void> {
   for (const pending of await allPending(bucket)) {
-    if (pending.running || !isFresh(pending, now)) {
+    if (pending.running || !isFreshPending(pending, now)) {
       await clearPending(bucket, pending.cell);
     }
   }
@@ -442,7 +546,7 @@ export async function markVerifying(
   etag: string,
   now: number,
 ): Promise<void> {
-  await bucket.put(`${VERIFYING_PREFIX}${cell}`, "", {
+  await putState(bucket, `${VERIFYING_PREFIX}${cell}`, "", {
     customMetadata: { etag, queuedAt: String(now) },
   });
 }

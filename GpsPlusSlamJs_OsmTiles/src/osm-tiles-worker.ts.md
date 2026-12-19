@@ -9,7 +9,8 @@ verifies tiles.
 ## Public API
 
 - default export `{ fetch, queue }`:
-  - `fetch(request, env)` - `handleRequest` with the clock.
+  - `fetch(request, env, ctx)` - `handleRequest` with the clock and the
+    runtime's `waitUntil`, in which a GET's fill is queued after the answer.
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,
@@ -17,7 +18,10 @@ verifies tiles.
     with the OSM package's `DEFAULT_OVERPASS_ENDPOINTS`, the global
     `fetch`, the `USER_AGENT` var and the daily cap; log one JSON line with
     the outcome (what `wrangler tail` and the dashboard show); clear this
-    cell's marker, also when the fill threw; ack. A `verify` message runs
+    cell's marker, also when the fill threw; send the same message again
+    with `delaySeconds` when the outcome carries `retryInS` (a fill that
+    only met busy operators), without a pending marker, so waiting cells
+    take no backlog slot; ack. A `verify` message runs
     `verifyTile` with the `DAILY_VERIFY_CAP` var instead, logs one
     `{verify: ...}` line, and neither marks nor clears the pending marker
     (a fill of the same cell may be queued behind it). It sweeps the stale
@@ -30,15 +34,37 @@ verifies tiles.
 ## Invariants & assumptions
 
 - **Every message is acknowledged**, also one whose fill threw: the queue
-  has `max_retries = 0`, and a failing tile is retried only through its
-  failure record and backoff, never by the queue re-sending the request.
+  has `max_retries = 0` and never re-sends on its own. A fill that met busy
+  operators is sent again by this consumer, at most three times, each after
+  the backoff in its failure record; any other failure waits for the next
+  GET after its backoff.
+- **While all servers are busy, fills wait without a request.** When a fill
+  wrote the hold (`readBusyUntil`), each following `fill`, `refresh` or
+  `replace` is sent again unchanged, for when the hold has passed. It uses up
+  none of the cell's rounds and writes no failure record; its pending marker
+  stays, so a GET queues no second message and the backlog counts it. A
+  verify asks no server and is never held.
+- **What ends the waiting**, so that no message circles for ever: a hold
+  starts only from a fill that sent real requests, each counted in the daily
+  cap, and a cell has at most four such rounds before it waits for a new GET;
+  a spent cap sends nothing and so starts no hold. Independent of that, a
+  message older than 24 hours is dropped (`dropped-busy`), as is one that
+  finds `MAX_PENDING_FILLS` other cells waiting; the next GET asks again.
+  The second bound also limits the queue operations: at most about 28
+  messages of 3 operations per hold, some 100 holds a day.
 - Serial by configuration: `max_batch_size = 1`, `max_concurrency = 1`.
   So a verify never runs beside a fill: a tile cannot be replaced between
   the verify's read and its delete.
 
 ## Tests
 
-`osm-tiles-worker.test.ts`: the fetch path, an invalid message dropped and
+`wrangler-config.test.ts` pins that the runtime's request logs, which hold
+the visitor's IP address, stay off.
+
+`osm-tiles-worker.test.ts`: the hold (only the first of several cells asks,
+the others go round unchanged and fill afterwards, every cell ends when the
+servers stay busy, the dropped messages, a verify not held), the fetch path with its fill queued in
+`waitUntil`, the delayed retries of a busy fill, an invalid message dropped and
 acked, a throwing fill logged and acked, the marker cleared after a fill
 that threw, the running mark plus the sweep of a killed run's marker, and a
 verify message deleting a bad tile without touching the cell's marker,

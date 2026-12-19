@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
-import { latLngToCell } from "h3-js";
+import { gridDisk, latLngToCell } from "h3-js";
 import {
   handleRequest,
   isAllowedFillOrigin,
@@ -10,6 +10,8 @@ import {
 import { OVERPASS_SCHEMA_VERSION } from "osm-h3/source/overpass-query";
 import { tileObjectKey } from "./tile-cell";
 import {
+  clearPending,
+  type DailyState,
   listPending,
   listVerifying,
   markPending,
@@ -27,10 +29,10 @@ import { verifyTile } from "./verify-tile";
 // Why these tests matter: these are the Worker's whole public surface. The
 // GET side must serve a stored tile to ANY origin (the files are open, CORS
 // `*`), never cache a 404 (a tile filled a minute later must be visible), and
-// pass the stored gzip bytes through untouched. The POST side is the only
-// door to the operators' budget: a hotlink origin check, cell validation, a
-// per-IP limit, the failure backoff and the daily cap must each answer at
-// once without enqueuing, so the client falls back to the direct race.
+// pass the stored gzip bytes through untouched. The same GET is the door to
+// the operators' budget: the origin check, the per-IP limit, the failure
+// backoff, the backlog and the daily cap must each stop a fill, and none of
+// them may show in the visitor's answer.
 
 const BASE = "https://osm-tiles.example.workers.dev";
 const CELL = latLngToCell(50.9384, 6.9598, 7);
@@ -42,6 +44,7 @@ function setup() {
   const bucket = new FakeBucket();
   const queue = new FakeQueue();
   const limiter = new FakeLimiter();
+  const background: Promise<unknown>[] = [];
   const deps: RouteDeps = {
     env: {
       TILES: bucket,
@@ -50,26 +53,49 @@ function setup() {
       DAILY_UPSTREAM_CAP: "10",
     },
     now: () => NOW,
+    waitUntil: (work) => void background.push(work),
   };
-  return { bucket, queue, limiter, deps };
+  /** Waits for the work the routes left running after their answers. */
+  const settle = async (): Promise<void> => {
+    await Promise.all(background.splice(0));
+  };
+  /** One app GET of a cell, with its background work done. */
+  const ask = async (cell: string, origin = PROD, ip?: string) => {
+    const response = await handleRequest(appGet(cell, origin, ip), deps);
+    await settle();
+    return response;
+  };
+  return { bucket, queue, limiter, deps, settle, ask };
 }
 
 function get(path: string, init: RequestInit = {}): Request {
   return new Request(`${BASE}${path}`, init);
 }
 
-function post(
+/** A GET of a tile as a browser on one of the app's pages sends it. */
+function appGet(
   cell: string,
   origin: string | null = PROD,
   ip = "203.0.113.7",
 ): Request {
-  return new Request(`${BASE}/fill/v${OVERPASS_SCHEMA_VERSION}/${cell}`, {
-    method: "POST",
+  return get(`/${tileObjectKey(cell)}`, {
     headers: {
       ...(origin === null ? {} : { Origin: origin }),
       "CF-Connecting-IP": ip,
     },
   });
+}
+
+function spentDay(upstreamRequests: number, replaceRequests = 0): DailyState {
+  return {
+    upstreamRequests,
+    fills: 3,
+    failures: 0,
+    rawBytes: 0,
+    storedBytes: 0,
+    verifies: 0,
+    replaceRequests,
+  };
 }
 
 async function storeTile(bucket: FakeBucket, osmBase: string): Promise<void> {
@@ -228,66 +254,60 @@ describe("GET a tile", () => {
     expect(text).not.toContain("manifest");
     // The paths it names follow the query schema, like the routes do.
     expect(text).toContain(`/osm/v${OVERPASS_SCHEMA_VERSION}/<cell>.json.gz`);
-    expect(text).toContain(`/fill/v${OVERPASS_SCHEMA_VERSION}/<cell>`);
-  });
-
-  it("answers the fill path of another schema version 404, never a fill", async () => {
-    // The fill path is derived from the query schema, as the tile path is: a
-    // client of another schema must not fill tiles under this one's key.
-    const { deps, queue } = setup();
-    const other = OVERPASS_SCHEMA_VERSION + 1;
-    const response = await handleRequest(
-      new Request(`${BASE}/fill/v${other}/${CELL}`, {
-        method: "POST",
-        headers: { Origin: PROD },
-      }),
-      deps,
-    );
-    expect(response.status).toBe(404);
-    expect(queue.sent).toEqual([]);
+    expect(text).toContain(`/report/v${OVERPASS_SCHEMA_VERSION}/<cell>`);
   });
 });
 
-describe("POST /fill", () => {
-  it("enqueues a missing tile and answers 202 with Retry-After, CORS for the caller's origin", async () => {
-    const { deps, queue, limiter } = setup();
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(202);
-    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(response.headers.get("access-control-allow-origin")).toBe(PROD);
-    expect(response.headers.get("vary")).toContain("Origin");
+describe("GET of a missing tile queues its fill", () => {
+  // Why these tests matter: the store fills itself from these requests, so
+  // each bound must hold here: nobody but the Worker sees a refusal, and a
+  // fill that slips past one costs the donated public servers a request.
+  it("answers 404 first and queues one fill in the background", async () => {
+    const { bucket, deps, queue, limiter, settle } = setup();
+    const response = await handleRequest(appGet(CELL), deps);
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await settle();
     expect(queue.sent).toEqual([{ cell: CELL, kind: "fill", at: NOW }]);
+    expect((await listPending(bucket, NOW)).map((p) => p.cell)).toEqual([CELL]);
     expect(limiter.keys).toEqual(["203.0.113.7"]);
   });
 
-  it("answers 200 with the file's URL when the tile is already there", async () => {
-    const { bucket, deps, queue } = setup();
-    await storeTile(bucket, "2026-11-11T09:00:00Z");
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      status: "present",
-      url: `${BASE}/${KEY}`,
-    });
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("queues a refresh for a tile older than 30 days and still answers with its URL", async () => {
-    const { bucket, deps, queue } = setup();
-    await storeTile(bucket, "2026-09-01T00:00:00Z");
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ status: "refreshing" });
-    expect(queue.sent).toEqual([{ cell: CELL, kind: "refresh", at: NOW }]);
-  });
-
-  it("refuses a request without an allowed origin (the hotlink guard), enqueuing nothing", async () => {
+  it("does not make the visitor wait for the queue", async () => {
     const { deps, queue } = setup();
+    queue.send = () => new Promise<void>(() => undefined);
+    expect((await handleRequest(appGet(CELL), deps)).status).toBe(404);
+  });
+
+  it("logs an outage of the queue or the store, and leaves no marker", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { bucket, ask, queue } = setup();
+    queue.failWith = new Error("queue unavailable");
+    expect((await ask(CELL)).status).toBe(404);
+    // A marker left behind would count as queued for two hours.
+    expect(await listPending(bucket, NOW)).toEqual([]);
+    expect(String(log.mock.calls[0]?.[0])).toContain("queue unavailable");
+    bucket.list = () => Promise.reject(new Error("R2 down"));
+    expect((await ask(CELL)).status).toBe(404);
+    expect(String(log.mock.calls[1]?.[0])).toContain("R2 down");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("203.0.113.7");
+    log.mockRestore();
+  });
+
+  it("only reads without an allowed origin, and on HEAD", async () => {
+    const { deps, queue, limiter, settle } = setup();
     for (const origin of [null, "https://evil.example", "null"]) {
-      const response = await handleRequest(post(CELL, origin), deps);
-      expect(response.status, String(origin)).toBe(403);
+      const response = await handleRequest(appGet(CELL, origin), deps);
+      expect(response.status, String(origin)).toBe(404);
     }
+    const head = new Request(`${BASE}/${KEY}`, {
+      method: "HEAD",
+      headers: { Origin: PROD },
+    });
+    expect((await handleRequest(head, deps)).status).toBe(404);
+    await settle();
     expect(queue.sent).toEqual([]);
+    expect(limiter.keys).toEqual([]);
   });
 
   it("accepts the production site, any branch preview and localhost", async () => {
@@ -297,192 +317,109 @@ describe("POST /fill", () => {
       "http://localhost:5173",
       "http://127.0.0.1:4173",
     ]) {
-      const { deps } = setup();
-      const response = await handleRequest(post(CELL, origin), deps);
-      expect(response.status, origin).toBe(202);
+      const { ask, queue } = setup();
+      await ask(CELL, origin);
+      expect(queue.sent, origin).toHaveLength(1);
     }
   });
 
-  it("refuses an invalid cell 400 before anything else", async () => {
-    const { deps, queue, limiter } = setup();
-    const response = await handleRequest(post("8a1fa199954ffff"), deps);
-    expect(response.status).toBe(400);
+  it("queues all seven cells of one cold visit that miss at once", async () => {
+    const { deps, queue, settle } = setup();
+    const cells = gridDisk(CELL, 1);
+    const answers = await Promise.all(
+      cells.map((cell) => handleRequest(appGet(cell), deps)),
+    );
+    expect(answers.map((r) => r.status)).toEqual(Array(7).fill(404));
+    await settle();
+    expect(queue.sent.map((m) => m.cell).sort()).toEqual([...cells].sort());
+  });
+
+  it("queues a cell once, however often it is asked for while it waits", async () => {
+    const { ask, queue } = setup();
+    await ask(CELL);
+    await ask(CELL);
+    expect(queue.sent).toHaveLength(1);
+  });
+
+  it("queues nothing past a full backlog, and the cell with the next request", async () => {
+    // The default holds four cold visits of seven cells.
+    const { bucket, ask, queue } = setup();
+    const others = gridDisk(latLngToCell(47, 8, 7), 3).slice(0, 28);
+    for (const cell of others) await markPending(bucket, cell, NOW - 1000);
+    await ask(CELL);
+    expect(queue.sent).toEqual([]);
+    await clearPending(bucket, others[0]!);
+    await ask(CELL);
+    expect(queue.sent.map((m) => m.cell)).toEqual([CELL]);
+  });
+
+  it("reads MAX_PENDING_FILLS from the environment", async () => {
+    const { bucket, deps, queue, settle } = setup();
+    await markPending(bucket, latLngToCell(47, 8, 7), NOW);
+    const strict = { ...deps, env: { ...deps.env, MAX_PENDING_FILLS: "1" } };
+    await handleRequest(appGet(CELL), strict);
+    await settle();
+    expect(queue.sent).toEqual([]);
+  });
+
+  it("queues nothing over the per-IP limit, in backoff, or once the day's cap is spent", async () => {
+    for (const block of [
+      ({ limiter }: ReturnType<typeof setup>) => {
+        limiter.allow = false;
+      },
+      ({ bucket }: ReturnType<typeof setup>) =>
+        recordFailure(bucket, CELL, NOW, "remark"),
+      // A fill that runs, or was killed, has its failure record already.
+      ({ bucket }: ReturnType<typeof setup>) =>
+        recordFailure(bucket, CELL, NOW - 60_000, "unfinished"),
+      ({ bucket }: ReturnType<typeof setup>) =>
+        writeDaily(bucket, NOW, spentDay(10)),
+    ]) {
+      const ctx = setup();
+      await block(ctx);
+      expect((await ctx.ask(CELL)).status).toBe(404);
+      expect(ctx.queue.sent).toEqual([]);
+    }
+  });
+
+  it("serves an old tile and queues one refresh of it, under the same bounds", async () => {
+    const old = "2026-09-01T00:00:00Z";
+    const { bucket, ask, queue } = setup();
+    await storeTile(bucket, old);
+    expect((await ask(CELL)).status).toBe(200);
+    await ask(CELL);
+    expect(queue.sent).toEqual([{ cell: CELL, kind: "refresh", at: NOW }]);
+
+    const spent = setup();
+    await storeTile(spent.bucket, old);
+    await writeDaily(spent.bucket, NOW, spentDay(10));
+    expect((await spent.ask(CELL)).status).toBe(200);
+    expect(spent.queue.sent).toEqual([]);
+  });
+
+  it("queues nothing for a tile that is stored and not old", async () => {
+    const { bucket, ask, queue, limiter } = setup();
+    await storeTile(bucket, "2026-11-11T09:00:00Z");
+    await ask(CELL);
     expect(queue.sent).toEqual([]);
     expect(limiter.keys).toEqual([]);
   });
 
-  it("answers 429 at once when the per-IP limit says no", async () => {
-    const { deps, queue, limiter } = setup();
-    limiter.allow = false;
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(429);
-    expect(response.headers.get("retry-after")).toBe("60");
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("answers 503 at once while the tile is in failure backoff", async () => {
-    const { bucket, deps, queue } = setup();
-    await recordFailure(bucket, CELL, NOW, "remark");
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(503);
-    expect(response.headers.get("retry-after")).toBe("3600");
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("answers 503 at once when today's upstream cap is spent, until the UTC day ends", async () => {
-    const { bucket, deps, queue } = setup();
-    await writeDaily(bucket, NOW, {
-      upstreamRequests: 10,
-      fills: 3,
-      failures: 0,
-      rawBytes: 0,
-      storedBytes: 0,
-      verifies: 0,
-      replaceRequests: 0,
-    });
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(503);
-    expect(response.headers.get("retry-after")).toBe(String(14 * 3600));
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("leaves a pending marker for the queued cell, and says how many fills are ahead", async () => {
-    const { bucket, deps } = setup();
-    const other = latLngToCell(47.0468, 8.3745, 7);
-    await markPending(bucket, other, NOW - 10_000, true);
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ status: "queued", ahead: 1 });
-    expect((await listPending(bucket, NOW)).map((p) => p.cell)).toContain(CELL);
-  });
-
-  it("does not queue a cell twice: a second POST while it waits is told it is queued", async () => {
-    const { deps, queue } = setup();
-    await handleRequest(post(CELL), deps);
-    const again = await handleRequest(post(CELL), deps);
-    expect(again.status).toBe(202);
-    expect(await again.json()).toMatchObject({ status: "queued", ahead: 0 });
-    expect(queue.sent).toHaveLength(1);
-  });
-
-  it("answers 503 busy at once when the backlog is full, enqueuing nothing", async () => {
-    // A viewer must never wait behind a long line of other fills: refused at
-    // once, the client goes to its own race.
-    const { bucket, deps, queue } = setup();
-    for (const [i, lat] of [47.0, 48.0, 49.0, 52.0].entries()) {
-      await markPending(bucket, latLngToCell(lat, 8, 7), NOW - i * 1000);
-    }
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ status: "busy", ahead: 4 });
-    expect(response.headers.get("access-control-allow-origin")).toBe(PROD);
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("does not count a marker older than the stale age as backlog (a killed fill's leftover)", async () => {
-    const { bucket, deps, queue } = setup();
-    for (const lat of [47.0, 48.0, 49.0, 52.0]) {
-      await markPending(
-        bucket,
-        latLngToCell(lat, 8, 7),
-        NOW - PENDING_STALE_MS,
-      );
-    }
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(202);
-    expect(queue.sent).toHaveLength(1);
-  });
-
-  it("reads MAX_PENDING_FILLS from the environment", async () => {
-    const { bucket, deps } = setup();
-    await markPending(bucket, latLngToCell(47, 8, 7), NOW);
-    const strict = { ...deps, env: { ...deps.env, MAX_PENDING_FILLS: "1" } };
-    expect((await handleRequest(post(CELL), strict)).status).toBe(503);
-  });
-
-  it("answers 503 with CORS when the queue refuses the message, and leaves no marker", async () => {
-    const { bucket, deps, queue } = setup();
-    queue.failWith = new Error("queue unavailable");
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const response = await handleRequest(post(CELL), deps);
-    log.mockRestore();
-    expect(response.status).toBe(503);
-    expect(response.headers.get("access-control-allow-origin")).toBe(PROD);
-    expect(await response.json()).toMatchObject({ status: "unavailable" });
-    expect(await listPending(bucket, NOW)).toEqual([]);
-  });
-
-  it("queues no refresh for an old tile in failure backoff, and still answers present", async () => {
-    // A refresh is an upstream request like a fill; a cell whose last
-    // attempt failed (or was killed) waits out its backoff either way.
-    const { bucket, deps, queue } = setup();
-    await storeTile(bucket, "2026-09-01T00:00:00Z");
-    await recordFailure(bucket, CELL, NOW - 60_000, "status");
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ status: "present" });
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("queues no refresh for an old tile once today's upstream cap is spent", async () => {
-    const { bucket, deps, queue } = setup();
-    await storeTile(bucket, "2026-09-01T00:00:00Z");
-    await writeDaily(bucket, NOW, {
-      upstreamRequests: 10,
-      fills: 3,
-      failures: 0,
-      rawBytes: 0,
-      storedBytes: 0,
-      verifies: 0,
-      replaceRequests: 0,
-    });
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ status: "present" });
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("queues one refresh per old tile, however many viewers ask", async () => {
-    const { bucket, deps, queue } = setup();
-    await storeTile(bucket, "2026-09-01T00:00:00Z");
-    await handleRequest(post(CELL), deps);
-    const again = await handleRequest(post(CELL), deps);
-    expect(await again.json()).toMatchObject({ status: "refreshing" });
-    expect(queue.sent).toHaveLength(1);
-  });
-
-  it("answers 503 backoff for a cell whose fill was killed, even with its marker left behind", async () => {
-    // The consumer writes the failure record before its first attempt and
-    // marks itself running. A kill leaves both; the record must win, so a
-    // viewer is refused at once instead of waiting a minute for nothing.
-    const { bucket, deps, queue } = setup();
-    await markPending(bucket, CELL, NOW - 30_000, true);
-    await recordFailure(bucket, CELL, NOW - 30_000, "unfinished");
-    const response = await handleRequest(post(CELL), deps);
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ status: "backoff" });
-    expect(queue.sent).toEqual([]);
-  });
-
-  it("answers the CORS preflight for an allowed origin only", async () => {
-    const { deps } = setup();
-    const ok = await handleRequest(
-      new Request(`${BASE}/fill/v3/${CELL}`, {
-        method: "OPTIONS",
+  it("answers the POST of an older client 404 with CORS, and queues nothing for it", async () => {
+    // A page loaded before the fill route went away still sends it. It
+    // reads any refusal as "go to the public servers", which needs CORS.
+    const { deps, queue, settle } = setup();
+    const response = await handleRequest(
+      new Request(`${BASE}/fill/v${OVERPASS_SCHEMA_VERSION}/${CELL}`, {
+        method: "POST",
         headers: { Origin: PROD },
       }),
       deps,
     );
-    expect(ok.status).toBe(204);
-    expect(ok.headers.get("access-control-allow-methods")).toContain("POST");
-    const refused = await handleRequest(
-      new Request(`${BASE}/fill/v3/${CELL}`, {
-        method: "OPTIONS",
-        headers: { Origin: "https://evil.example" },
-      }),
-      deps,
-    );
-    expect(refused.status).toBe(403);
+    await settle();
+    expect(response.status).toBe(404);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(queue.sent).toEqual([]);
   });
 });
 
@@ -551,10 +488,10 @@ describe("rateLimitKey", () => {
     );
   });
 
-  it("is what the fill endpoint keys its limit on", async () => {
-    const { deps, limiter } = setup();
-    await handleRequest(post(CELL, PROD, "2001:db8:1:2:aa::7"), deps);
-    await handleRequest(post(CELL, PROD, "::ffff:203.0.113.7"), deps);
+  it("is what a fill's limit is keyed on", async () => {
+    const { ask, limiter } = setup();
+    await ask(CELL, PROD, "2001:db8:1:2:aa::7");
+    await ask(CELL, PROD, "::ffff:203.0.113.7");
     expect(limiter.keys).toEqual(["2001:db8:1:2::/64", "203.0.113.7"]);
   });
 });
@@ -747,7 +684,8 @@ describe("POST a bad-tile report", () => {
     for (let i = 0; i < 4; i++) {
       await markPending(bucket, latLngToCell(40 + i, 8, 7), NOW - 1000);
     }
-    const busy = await handleRequest(report(CELL, etag), deps);
+    const four = { ...deps, env: { ...deps.env, MAX_PENDING_FILLS: "4" } };
+    const busy = await handleRequest(report(CELL, etag), four);
     expect(busy.status).toBe(503);
     expect(await busy.json()).toMatchObject({ status: "busy" });
     for (let i = 0; i < 4; i++) {
@@ -892,25 +830,18 @@ describe("POST a bad-tile report", () => {
   it("answers cap once the day's replace share is spent, while fills still queue", async () => {
     // Why: forged reports must not crowd out real fills; with a cap of 10
     // the replace share is 3 unless DAILY_REPLACE_CAP says otherwise.
-    const { bucket, deps, queue } = setup();
+    const { bucket, deps, queue, ask } = setup();
     await storeTile(bucket, "2026-11-11T09:00:00Z");
     const etag = await etagOf(bucket);
     await writeVerified(bucket, CELL, etag, NOW - 60_000);
-    await writeDaily(bucket, NOW, {
-      upstreamRequests: 3,
-      fills: 0,
-      failures: 0,
-      rawBytes: 0,
-      storedBytes: 0,
-      verifies: 0,
-      replaceRequests: 3,
-    });
+    await writeDaily(bucket, NOW, spentDay(3, 3));
     const cap = await handleRequest(report(CELL, etag), deps);
     expect(cap.status).toBe(503);
     expect(await cap.json()).toEqual({ status: "cap" });
     expect(queue.sent).toEqual([]);
     const other = latLngToCell(47.0468, 8.3745, 7);
-    expect((await handleRequest(post(other), deps)).status).toBe(202);
+    await ask(other);
+    expect(queue.sent.map((m) => m.cell)).toEqual([other]);
     const widened: RouteDeps = {
       ...deps,
       env: { ...deps.env, DAILY_REPLACE_CAP: "5" },
@@ -940,7 +871,7 @@ describe("POST a bad-tile report", () => {
     expect(queue.sent).toEqual([]);
   });
 
-  it("applies the fill endpoint's guards: origin, cell, per-IP limit under its own key", async () => {
+  it("applies its guards: origin, cell, per-IP limit under its own key", async () => {
     const { bucket, deps, queue, limiter } = setup();
     await storeTile(bucket, "2026-11-11T09:00:00Z");
     const etag = await etagOf(bucket);
@@ -1100,6 +1031,7 @@ describe("POST a bad-tile report", () => {
         const routeDeps: RouteDeps = {
           env: { TILES: bucket, FILL_QUEUE: queue, DAILY_UPSTREAM_CAP: "10" },
           now: () => clock,
+          waitUntil: () => undefined,
         };
         await bucket.put(KEY, await gzipText(answer(0)), {
           httpMetadata: { contentEncoding: "gzip" },

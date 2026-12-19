@@ -1,15 +1,31 @@
-import { describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import { latLngToCell } from "h3-js";
 import worker, { type QueueBatch } from "./osm-tiles-worker";
 import { FakeBucket, FakeQueue } from "./testing/fake-bindings";
 import type { FillMessage } from "./bindings";
-import { listPending, markPending, markVerifying } from "./fill-state";
+import {
+  BUSY_HOLD_MS,
+  listPending,
+  markPending,
+  markVerifying,
+  readDaily,
+  readFailure,
+  writeBusyUntil,
+} from "./fill-state";
 import { tileObjectKey } from "./tile-cell";
 
 // Why these tests matter: the entry wires the bindings into the routes and
 // the consumer. The consumer must acknowledge every message, also one whose
 // fill threw: a retried message would send the operators the same request
-// again, and a tile that fails is retried only through its failure record.
+// again at once; a tile that met busy operators comes back as a delayed one.
 
 const CELL = latLngToCell(50.9384, 6.9598, 7);
 
@@ -37,8 +53,214 @@ describe("the worker entry", () => {
     const response = await worker.fetch(
       new Request("https://osm-tiles.example.workers.dev/"),
       env,
+      { waitUntil: () => undefined },
     );
     expect(response.status).toBe(200);
+  });
+
+  it("hands the fill of a missing tile to the runtime's waitUntil", async () => {
+    const queue = new FakeQueue();
+    const work: Promise<unknown>[] = [];
+    const response = await worker.fetch(
+      new Request(
+        `https://osm-tiles.example.workers.dev/${tileObjectKey(CELL)}`,
+        { headers: { Origin: "https://gps.csutil.com" } },
+      ),
+      { TILES: new FakeBucket(), FILL_QUEUE: queue },
+      { waitUntil: (promise) => void work.push(promise) },
+    );
+    expect(response.status).toBe(404);
+    await Promise.all(work);
+    expect(queue.sent.map((m) => m.cell)).toEqual([CELL]);
+  });
+
+  it("sends a cell that met busy operators again after 10, 20 and 40 minutes, then no more", async () => {
+    // Why: a busy public server is often free minutes later, and nobody may
+    // ask for the cell again for hours. The sends are bounded, so a day of
+    // overload costs a cell four rounds, not an endless loop.
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() =>
+        Promise.resolve(new Response("busy", { status: 504 })),
+      );
+    try {
+      const bucket = new FakeBucket();
+      const queue = new FakeQueue();
+      const env = { TILES: bucket, FILL_QUEUE: queue };
+      let message: FillMessage | undefined = {
+        cell: CELL,
+        kind: "fill",
+        at: 1,
+      };
+      let rounds = 0;
+      while (message !== undefined) {
+        rounds++;
+        fetchSpy.mockClear();
+        await worker.queue(batch([message]).batch, env);
+        // Each delayed message arrives past the backoff, or it does nothing.
+        expect(fetchSpy).toHaveBeenCalled();
+        expect(await listPending(bucket, Date.now())).toEqual([]);
+        message = queue.sent.shift();
+        vi.advanceTimersByTime((queue.delays.at(-1) ?? 0) * 1000);
+      }
+      expect(rounds).toBe(4);
+      expect(queue.delays).toEqual([630, 1230, 2430]);
+    } finally {
+      vi.useRealTimers();
+      fetchSpy.mockRestore();
+      log.mockRestore();
+    }
+  });
+
+  describe("while every server is busy", () => {
+    // Why these tests matter: the map servers are donated. Once all of them
+    // said "busy", trying each waiting cell in turn would keep loading them
+    // exactly while they are overloaded, so one shared hold stops all fills.
+    const NOW = Date.parse("2026-11-11T10:00:00Z");
+    const cells = [
+      CELL,
+      latLngToCell(47.0468, 8.3745, 7),
+      latLngToCell(48, 8, 7),
+    ];
+    let fetchSpy: MockInstance<typeof fetch>;
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW });
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+      fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(() =>
+          Promise.resolve(new Response("busy", { status: 504 })),
+        );
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("asks upstream for the first cell only; the others wait without losing a round", async () => {
+      const bucket = new FakeBucket();
+      const queue = new FakeQueue();
+      const env = { TILES: bucket, FILL_QUEUE: queue };
+      const messages = cells.map((cell): FillMessage => {
+        return { cell, kind: "fill", at: NOW };
+      });
+      for (const { cell } of messages) await markPending(bucket, cell, NOW);
+      for (const m of messages) await worker.queue(batch([m]).batch, env);
+      // One request per operator, all of them for the first cell.
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect((await readDaily(bucket, NOW)).upstreamRequests).toBe(3);
+      expect(queue.sent).toEqual(messages);
+      expect(queue.delays).toEqual([630, 630, 630]);
+      for (const cell of cells.slice(1)) {
+        expect(await readFailure(bucket, cell)).toBeUndefined();
+      }
+      // Still marked as queued, so a GET does not queue them twice.
+      expect(
+        (await listPending(bucket, NOW)).map((p) => p.cell).sort(),
+      ).toEqual(cells.slice(1).sort());
+    });
+
+    it("fills the waiting cells once the hold has passed", async () => {
+      const bucket = new FakeBucket();
+      const queue = new FakeQueue();
+      const env = { TILES: bucket, FILL_QUEUE: queue };
+      await writeBusyUntil(bucket, NOW + BUSY_HOLD_MS);
+      const message: FillMessage = { cell: CELL, kind: "fill", at: NOW };
+      await worker.queue(batch([message]).batch, env);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime((queue.delays[0] ?? 0) * 1000);
+      await worker.queue(batch([queue.sent[0]!]).batch, env);
+      expect(fetchSpy).toHaveBeenCalled();
+      expect(await listPending(bucket, Date.now())).toEqual([]);
+    });
+
+    it("every waiting cell ends, even when the servers stay busy for days", async () => {
+      // Why: a held message uses up no round, so something else must end it.
+      const bucket = new FakeBucket();
+      const queue = new FakeQueue();
+      const env = { TILES: bucket, FILL_QUEUE: queue };
+      const due = cells.map((cell) => ({
+        at: NOW,
+        body: { cell, kind: "fill", at: NOW } as FillMessage,
+      }));
+      let steps = 0;
+      let clock = NOW;
+      while (due.length > 0) {
+        if (++steps > 200) throw new Error("the messages never end");
+        due.sort((a, b) => a.at - b.at);
+        const next = due.shift()!;
+        clock = Math.max(clock, next.at);
+        vi.setSystemTime(clock);
+        const before = queue.sent.length;
+        await worker.queue(batch([next.body]).batch, env);
+        for (let i = before; i < queue.sent.length; i++) {
+          due.push({
+            at: clock + (queue.delays[i] ?? 0) * 1000,
+            body: queue.sent[i]!,
+          });
+        }
+      }
+      // Four rounds a cell, one request per operator each.
+      expect(fetchSpy).toHaveBeenCalledTimes(cells.length * 4 * 3);
+      expect(await listPending(bucket, Date.now())).toEqual([]);
+    });
+
+    it.each([
+      ["older than a day", NOW - 86_400_001, undefined],
+      ["without a time", undefined, undefined],
+      ["beyond the backlog", NOW, "1"],
+    ])("drops a held message %s", async (_name, at, max) => {
+      const bucket = new FakeBucket();
+      const queue = new FakeQueue();
+      await writeBusyUntil(bucket, NOW + BUSY_HOLD_MS);
+      await markPending(bucket, cells[1]!, NOW);
+      await worker.queue(
+        batch([{ cell: CELL, kind: "fill", at } as FillMessage]).batch,
+        {
+          TILES: bucket,
+          FILL_QUEUE: queue,
+          ...(max === undefined ? {} : { MAX_PENDING_FILLS: max }),
+        },
+      );
+      expect(queue.sent).toEqual([]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect((await listPending(bucket, NOW)).map((p) => p.cell)).toEqual([
+        cells[1],
+      ]);
+    });
+
+    it("still runs a verify, which asks no server", async () => {
+      const bucket = new FakeBucket();
+      const key = tileObjectKey(CELL);
+      await bucket.put(key, "{ cut", { customMetadata: { storedAs: "raw" } });
+      const etag = (await bucket.head(key))!.httpEtag;
+      await writeBusyUntil(bucket, NOW + BUSY_HOLD_MS);
+      await worker.queue(
+        batch([{ cell: CELL, kind: "verify", at: NOW, etag }]).batch,
+        { TILES: bucket, FILL_QUEUE: new FakeQueue() },
+      );
+      expect(bucket.objects.has(key)).toBe(false);
+    });
+  });
+
+  it("does not send a busy replace again (a replace has its gap of a day)", async () => {
+    const bucket = new FakeBucket();
+    await bucket.put(tileObjectKey(CELL), "old");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("busy", { status: 504 }));
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const queue = new FakeQueue();
+    await worker.queue(batch([{ cell: CELL, kind: "replace", at: 1 }]).batch, {
+      TILES: bucket,
+      FILL_QUEUE: queue,
+    });
+    log.mockRestore();
+    expect(fetchSpy).toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    expect(queue.sent).toEqual([]);
   });
 
   it("acknowledges a message whose fill threw, and logs the error", async () => {
@@ -177,8 +399,8 @@ describe("the worker entry", () => {
   });
 
   it("clears its pending marker when the fill ends, also when it threw", async () => {
-    // The marker is the backlog the fill endpoint counts; one left behind by
-    // a finished fill would make the endpoint answer busy for nothing.
+    // The marker is the backlog the tile route counts; one left behind by a
+    // finished fill would keep other cells from being queued.
     const bucket = new FakeBucket();
     bucket.head = () => Promise.reject(new Error("R2 down"));
     await markPending(bucket, CELL, Date.now());

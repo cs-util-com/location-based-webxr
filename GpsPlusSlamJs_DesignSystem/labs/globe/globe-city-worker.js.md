@@ -41,12 +41,11 @@ message }` when no city was delivered (heights still missing, no tile).
   library's `loadCityData` through its `createCityTileSource` (the globe's
   user agent, and the project's tile host `OSM_TILES_BASE_URL` as its
   `staticTiles` option: each tile is read from the host first: a 200 is
-  the tile and the race is never asked; a 404 asks the host to fill it,
-  and a fill accepted with nothing queued ahead is waited for up to 60 s;
-  a refused fill, fills queued ahead, an error or a timeout hand it to the
-  Overpass race at once. After a refusal no fill is asked for 10 minutes,
-  and after no answer at all the host is not asked anything for 10
-  minutes, both within one load only: each load builds its own source) and `createCachingTileFetch` (tiles and heights side by side,
+  the tile and the race is never asked; a 404 (the host then stores the
+  tile by itself, for later), an error or a timeout hands it to the
+  Overpass race at once. After no answer at all the host is not asked
+  anything for 10 minutes, within one load only: each load builds its own
+  source) and `createCachingTileFetch` (tiles and heights side by side,
   the first ring delivered first, a 20 s deadline per height tile, retries
   after 10, 30 and 60 s); `buildCity` within the terrain window (R12) with
   the roads, on each delivery, with the delivery's `window` (the loaded
@@ -66,8 +65,7 @@ message }` when no city was delivered (heights still missing, no tile).
     a literal for the look-dev build (`globe-lab.js`), so a flag on it is
     not an option, and a hash flag would need a new field in the load
     message for a debugging aid OsmDemo already has (`tiles=off`). The
-    library falls back to the race on its own and stops asking for fills
-    for 10 minutes after a refusal.
+    library falls back to the race on its own.
 - Tests: `globe-city-worker.test.mjs` (its source: the host is the Osm
   library's constant and reaches the tile source; the worker imports the
   library by its package name, which `node --test` here cannot load);

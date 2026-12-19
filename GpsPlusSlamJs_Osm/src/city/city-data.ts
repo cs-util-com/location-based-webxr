@@ -272,7 +272,7 @@ export function cityDataPlan(
  * construction for every consumer; `userAgent` is each app's own (the OSM
  * convention), `fetchImpl` the network seam. `staticTiles` puts a static
  * tile host (`StaticTileSource`) in front of the race; it is off unless given,
- * and any refusal of the host sends the tile to the race at once.
+ * and a tile the host has not stored, or any error, goes to the race at once.
  */
 export function createCityTileSource(
   store: OsmBlobStore,

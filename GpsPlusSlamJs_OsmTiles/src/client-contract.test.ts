@@ -14,7 +14,7 @@ import { FakeBucket, FakeLimiter, FakeQueue } from "./testing/fake-bindings";
 // Worker's only client, and the two live in different packages. When the
 // client asks for a path the Worker does not serve, nothing fails: every
 // tile quietly goes to the Overpass race. So the real client talks to the
-// real routes here, once per path it uses (read, fill, report), and each
+// real routes here, once per path it uses (read, report), and each
 // test checks the Worker acted on the request, not only that the client
 // coped with the answer.
 
@@ -55,8 +55,8 @@ class FallbackSpy implements OsmDataSource {
 
 /** The client wired to the Worker's routes, as a browser on the app would be. */
 function setup() {
-  let clock = NOW;
   const bucket = new FakeBucket();
+  const background: Promise<unknown>[] = [];
   const queue = new FakeQueue();
   const deps: RouteDeps = {
     env: {
@@ -65,14 +65,15 @@ function setup() {
       FILL_LIMITER: new FakeLimiter(),
       DAILY_UPSTREAM_CAP: "10",
     },
-    now: () => clock,
+    now: () => NOW,
+    waitUntil: (work) => void background.push(work),
   };
   const paths: string[] = [];
   const fetchImpl = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : input.toString();
     const method = init?.method ?? "GET";
     paths.push(`${method} ${new URL(url).pathname}`);
-    // A browser sends these two; the Worker's POST guards read them.
+    // A browser sends these two; the Worker's guards read them.
     const request = new Request(url, {
       method,
       headers: { Origin: APP_ORIGIN, "CF-Connecting-IP": "203.0.113.7" },
@@ -84,13 +85,9 @@ function setup() {
     baseUrl: "https://osm-tiles.example.workers.dev",
     fallback,
     fetchImpl,
-    now: () => clock,
-    sleepImpl: (ms) => {
-      clock += ms;
-      return Promise.resolve();
-    },
+    now: () => NOW,
   });
-  return { bucket, queue, fallback, source, paths };
+  return { bucket, queue, fallback, source, paths, background };
 }
 
 afterEach(() => {
@@ -112,17 +109,21 @@ describe("StaticTileSource against the Worker's routes", () => {
     expect(result.features).toHaveLength(1);
   });
 
-  it("queues a fill of a missing tile through the fill route", async () => {
-    const { queue, fallback, source, paths } = setup();
+  it("has a missing tile filled by its one read, neighbours included", async () => {
+    // A neighbour cell is fetched `speculative`; the store must learn of it
+    // all the same, or a second visit finds only the middle stored.
+    for (const options of [{}, { speculative: true }]) {
+      const { queue, fallback, source, paths, background } = setup();
 
-    await source.fetchTile(CELL);
+      await source.fetchTile(CELL, options);
+      await Promise.all(background);
 
-    expect(queue.sent).toEqual([
-      expect.objectContaining({ cell: CELL, kind: "fill" }),
-    ]);
-    expect(paths).toContain(`POST /fill/v${OVERPASS_SCHEMA_VERSION}/${CELL}`);
-    // Nothing was stored meanwhile, so the wait ends in the race.
-    expect(fallback.tiles).toEqual([CELL]);
+      expect(queue.sent).toEqual([
+        expect.objectContaining({ cell: CELL, kind: "fill" }),
+      ]);
+      expect(paths).toEqual([`GET /${tileObjectKey(CELL)}`]);
+      expect(fallback.tiles).toEqual([CELL]);
+    }
   });
 
   it("queues a verify of a bad stored tile through the report route", async () => {
