@@ -98,8 +98,8 @@ const PAUSE_MS = 1000;
 
 /** The characters' middle, from where the head was when they were placed. */
 const CHARACTERS_M = 1.8;
-/** This far from where the phone points, hardly anything is drawn. */
-const OUT_OF_VIEW_RAD = (35 * Math.PI) / 180;
+/** This far from where an upright phone points, half of them are not drawn. */
+const OUT_OF_VIEW_RAD = (20 * Math.PI) / 180;
 /** Further away they are too small to cost what they should. */
 const TOO_FAR_M = 4;
 

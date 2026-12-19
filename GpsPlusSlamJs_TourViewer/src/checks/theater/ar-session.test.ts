@@ -152,11 +152,12 @@ describe("runArScript", () => {
         }),
       });
       frame(0, turned(0));
-      frame(16, turned(-30));
+      frame(16, turned(-15));
       expect(scene.place).toHaveBeenCalledTimes(1);
-      frame(32, turned(-85));
+      // Not far, but past the edge of an upright phone's picture.
+      frame(32, turned(-25));
       expect(scene.place).toHaveBeenCalledTimes(2);
-      frame(48, turned(-85));
+      frame(48, turned(-25));
       expect(scene.place).toHaveBeenCalledTimes(2);
       abort.abort();
       await run;

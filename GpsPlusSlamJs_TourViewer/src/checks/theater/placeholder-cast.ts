@@ -20,10 +20,12 @@ export function tonesOf(count: number): readonly number[] {
 
 const CARDS_PER_CHARACTER = 3;
 const DISTANCE_M = 1.8;
-const SPREAD_RAD = 0.45;
+export const CARD_WIDTH_M = 0.5;
+/** Close enough that all are inside the narrow picture of an upright phone. */
+const SPREAD_RAD = 0.1;
 
 /** Where character `i` stands, relative to the person: middle ones first. */
-function placeOf(i: number): THREE.Vector3 {
+export function placeOf(i: number): THREE.Vector3 {
   const side = i % 2 === 0 ? 1 : -1;
   const angle = side * Math.ceil(i / 2) * SPREAD_RAD;
   return new THREE.Vector3(
@@ -129,7 +131,7 @@ export function createCheckScene(context: AudioContext): ArScene {
     const character = new THREE.Group();
     for (let layer = 0; layer < CARDS_PER_CHARACTER; layer++) {
       const card = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.5, 1),
+        new THREE.PlaneGeometry(CARD_WIDTH_M, 1),
         new THREE.MeshBasicMaterial({
           map: cardTexture(`hsl(${i * 72} 70% ${45 + layer * 12}%)`),
           transparent: true,

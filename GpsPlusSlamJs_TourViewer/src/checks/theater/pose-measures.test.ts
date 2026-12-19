@@ -73,6 +73,19 @@ describe("measurePoseRate", () => {
         ...poses(5700, 6000).map(({ t }) => ({ t, pose: at(9) })),
       ],
     ],
+    [
+      "one pose repeated at the start",
+      "lost",
+      [
+        ...poses(0, 300).map(({ t }) => ({ t, pose: at(9) })),
+        ...poses(300, 6000),
+      ],
+    ],
+    [
+      "one pose all the time",
+      "lost",
+      poses(0, 6000).map(({ t }) => ({ t, pose: at(9) })),
+    ],
     ["no frame at the start", "paused", poses(300, 6000)],
     ["no frame at the end", "paused", poses(0, 5700)],
   ] as const)("%s: %s", (_name, outcome, samples) => {

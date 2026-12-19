@@ -94,12 +94,11 @@ const KIND_OF_STEP: Readonly<Record<MeasuredStep, StepResult["kind"]>> = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
-/** The page can tell what it says; a part that is missing throws. */
+/** The page can tell what it says; a missing part throws or has no words. */
 function isReadable(result: StepResult): boolean {
   try {
     isComplete(result);
-    describeResult(result);
-    return true;
+    return describeResult(result).every((line) => typeof line === "string");
   } catch {
     return false;
   }

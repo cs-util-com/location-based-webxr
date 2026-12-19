@@ -193,10 +193,11 @@ export function judgePoseRate(
   neededHz: number,
 ): PoseRateOutcome {
   if (lostFrames > frames * MAX_LOST_SHARE) return "lost";
-  if (p50Ms === null || p95Ms === null) return "no-data";
-  if (longestPoseGapMs >= MAX_GAP_MS) {
+  // Before "no-data": one pose that never changes has no interval at all.
+  if (frames > 0 && longestPoseGapMs >= MAX_GAP_MS) {
     return longestFrameGapMs >= MAX_GAP_MS ? "paused" : "lost";
   }
+  if (p50Ms === null || p95Ms === null) return "no-data";
   const allowed = 1000 / neededHz + ROUNDING_MS;
   if (p95Ms <= allowed) return "pass";
   return p50Ms <= allowed ? "degrade" : "fail";

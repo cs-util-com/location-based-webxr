@@ -8,7 +8,7 @@ Reads out of a series of head poses how many different ones arrive a second and 
 
 - `PoseSample { t, pose | null }`, `AccelerationSample { t, x, y, z }`.
 - `measurePoseRate(samples, fromMs, toMs) -> PoseRate` - frames, lost frames, repeated poses, and the intervals between frames and between distinct poses (tracked, and different from the one before), the longest wait for a frame and for a pose with the waits at both ends of that time, and `turn`: peak and 95th percentile of the turning speed, and size (half the swing) and pace of the usual nod.
-- `judgePoseRate(rate, neededHz)` - `lost` (over 5 % of the frames without a pose, or 250 ms without a new one), `paused` (that gap, but without any frame either), else `pass` (95 of 100 poses in time), `degrade` (at least half), `fail` or `no-data`.
+- `judgePoseRate(rate, neededHz)` - `lost` (over 5 % of the frames without a pose, or 250 ms without a new one, also when none ever changed), `paused` (that gap, but without any frame either), else `pass` (95 of 100 poses in time), `degrade` (at least half), `fail` or `no-data`.
 - `findSwingStop(samples)`, `findAccelerationHit(samples) -> { t, resolutionMs, strength } | null` - `strength` is the swing's speed, m/s, or the hit's jump, m/s2.
 
 ## Invariants & assumptions

@@ -38,6 +38,17 @@ describe("loadResults", () => {
       "a result with parts missing",
       '{"runs":[{"step":"swings","at":"","result":{"kind":"swings"},"answer":null}]}',
     ],
+    [
+      "a result whose outcome has no words",
+      JSON.stringify({
+        runs: [
+          run("mic-on", {
+            ...micResult(),
+            motion: { ...micResult().motion, outcome: undefined as never },
+          }),
+        ],
+      }),
+    ],
     ["nothing in it", '{"runs":[null],"failures":[null,{"step":"swings"}]}'],
   ])("drops %s", (_name, text) => {
     const storage = { getItem: () => text, setItem: () => undefined };
