@@ -1093,9 +1093,10 @@ export async function expectCanvasFillsContainer(page) {
  * The approved brightness floors were set on it, so a change of the ground
  * changes what they measure.
  *
- * WHY 32 PIXELS A SIDE AND NOT TWO. A pixel's height stands at the pixel's
- * centre. In a tile of two pixels half a pixel is 750 m, so the ground would
- * depend on how the provider places its samples; here it is 50 m.
+ * WHY 256 PIXELS A SIDE, as a real tile has. A pixel's height stands at the
+ * pixel's centre, and between two tiles the ground falls from 40 m to 0 over
+ * one pixel. `AT_FIXTURE` stands some 80 m from such a border, so in a tile
+ * of few, wide pixels it would stand on that slope and not beside it.
  *
  * Written as a real PNG rather than a stub so the whole path runs for real:
  * fetch, decode, sample, displace. An aborted tile would exercise only the
@@ -1104,26 +1105,29 @@ export async function expectCanvasFillsContainer(page) {
  * @param {number} zoom
  */
 function demTilePng(zoom) {
-  // Only the globe asks for these, from far off; the pattern over them would
-  // be an image of up to 262144 pixels a side.
+  // Only the globe asks for these, from far off.
   if (zoom < DEM_FLAT_BELOW_ZOOM) return terrariumPng(2, 2, () => 0);
   // A COARSER TILE SHOWS THE SAME GROUND: one of zoom 11 holds the sixteen of
   // zoom 13 under it. If the near and the far heights contradicted each
   // other, the app would rightly refuse the far ones.
-  const side = DEM_PATTERN_PX * 2 ** Math.max(0, DEM_PATTERN_ZOOM - zoom);
+  const patterns = 2 ** Math.max(0, DEM_PATTERN_ZOOM - zoom);
   const rise = (/** @type {number} */ at) =>
-    Math.min(1, (2 * ((at % DEM_PATTERN_PX) + 0.5)) / DEM_PATTERN_PX);
-  return terrariumPng(side, side, (col, row) => 40 * rise(col) * rise(row));
+    Math.min(1, 2 * ((((at + 0.5) * patterns) / DEM_TILE_PX) % 1));
+  return terrariumPng(
+    DEM_TILE_PX,
+    DEM_TILE_PX,
+    (col, row) => 40 * rise(col) * rise(row),
+  );
 }
+
+/** Pixels a side of a tile. */
+const DEM_TILE_PX = 256;
 
 /** The zoom whose tiles hold the pattern once. */
 const DEM_PATTERN_ZOOM = 13;
 
 /** Under this zoom a tile is flat: the city's own heights come from 11 up. */
 const DEM_FLAT_BELOW_ZOOM = 10;
-
-/** Pixels the pattern has, per axis. */
-const DEM_PATTERN_PX = 32;
 
 /**
  * The zoom in a tile's path (`.../{z}/{x}/{y}.webp` or `.png`).
