@@ -46,6 +46,40 @@ an unknown place takes a probe per cell.
   (gzip) body; `src/tile-cell.ts` - cell validation and keys;
   `src/bindings.ts` - binding shapes.
 
+- `scripts/` - building a region in advance, see below. Not part of the
+  Worker.
+
+## Build a region in advance
+
+A viewer who opens a place first waits for a public Overpass server. For a
+whole country the tiles can be built beforehand on one computer, without a
+request to those servers: a temporary local Overpass server holds the
+country's extract (for example from Geofabrik), and the Worker's own fill
+code asks it for every cell whose bounding box lies inside the extract.
+
+```bash
+pnpm run build:osm       # the scripts import the OSM package's build
+bash scripts/region-overpass.sh import <folder> <file.osm.pbf>
+bash scripts/region-overpass.sh start
+pnpm run region:build --poly <file.poly> --out <tiles folder>
+pnpm run region:compare --tiles <tiles folder> --cells <cell,cell>
+pnpm run region:upload --tiles <tiles folder>               # dry run
+pnpm run region:upload --tiles <tiles folder> --limit 5 --go
+bash scripts/region-overpass.sh remove                      # and its database
+```
+
+- Measured for Switzerland with 4 CPUs (7874 cells): import 51 minutes,
+  build 2.3 hours, 2.1 GB of tiles.
+- Build and upload can be stopped and started again at any time.
+- An upload never replaces an object whose data is as new or newer.
+- Disk: the server's node table is addressed by OpenStreetMap's node ids, so
+  even a small country needs about 50 GB while the build runs.
+- A cell on the region's border is skipped and filled on demand as before.
+- A client keeps a tile it holds already; new tiles reach new clients, and
+  all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
+- Cells built this way say nothing about where a viewer was, but the rule
+  above stays: no list of what is stored.
+
 ## Develop, test, deploy
 
 ```bash

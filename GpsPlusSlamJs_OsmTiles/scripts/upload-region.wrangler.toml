@@ -1,0 +1,11 @@
+# The tile bucket for upload-region.ts, reached from this computer with
+# wrangler's own login. Separate from ../wrangler.toml, so the Worker's
+# `wrangler dev` never gets the live bucket.
+name = "osm-tiles-region-upload"
+compatibility_date = "2026-04-28"
+account_id = "1ad957e7187b9200f60c49128bfaa57c"
+
+[[r2_buckets]]
+binding = "TILES"
+bucket_name = "osm-tiles"
+remote = true
