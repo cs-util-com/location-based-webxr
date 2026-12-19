@@ -1364,8 +1364,7 @@ function* rawPositions(feature: OsmFeature): Generator<LatLng> {
  * relationship H3 cannot express in its local IJ coordinates — across a
  * pentagon, or very far apart — and the honest answer there is "further than
  * anything measurable", so a failure sorts to the front of the eviction queue
- * rather than being silently treated as adjacent. `cell-coverage.ts` catches
- * around `gridPathCells` for the same reason.
+ * rather than being silently treated as adjacent.
  */
 function ringDistance(from: string, to: string): number {
   if (from === to) return 0;

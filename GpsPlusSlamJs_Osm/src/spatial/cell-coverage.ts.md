@@ -33,8 +33,9 @@ and the H3 grid, and the hot path of the whole package.
 - **Linestrings are supercovered, not vertex-sampled.** OSM maps long straight
   roads as two distant nodes; sampling vertices would register 2 cells for a
   200 m road and leave ~47 cells unscored — silently, and looking like unmapped
-  ground. `gridPathCells` gives the contiguous H3 line; when it throws (very long
-  spans, pentagon distortion) the endpoints are kept rather than the way dropped.
+  ground.
+  [`segment-cells.ts`](./segment-cells.ts.md) finds exactly the cells between
+  two vertices that the segment crosses.
 - **A feature smaller than one cell is never lost.** A polygon that touches no
   cell under overlapping containment falls back to its vertices — a 2 m kiosk
   must still veto the cell it stands in.
@@ -83,4 +84,5 @@ for (const { cell, fraction } of cells) index.add(cell, feature, fraction);
 the non-property, holes, sub-cell features, degenerate rings, supercover lines,
 multipolygons, the fraction placeholder, dedup) and
 `cell-coverage.property.test.ts` (monotonicity, the full ⊆ centre ⊆ overlapping
-mode ordering, non-emptiness, line contiguity, winding independence).
+mode ordering, non-emptiness, line contiguity, a line's cells against
+the segment-cuts-hexagon answer, winding independence).

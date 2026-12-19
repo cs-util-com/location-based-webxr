@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **A line covers exactly the cells it crosses**: `coverCells` left out about
+  a fifth of the cells along a road and took neighbours the road never
+  touches. Scores along roads change accordingly; the rule table does not.
+
 ### Changed
 
 - **Forests are planted out to 3500 m** (`three`): `FOREST_FAR_M` is 3500

@@ -121,7 +121,31 @@ function holeFreeRings(): (readonly LatLng[])[] {
   return out;
 }
 
+/** Every corpus line, clipped as the scorer clips it, one entry per run. */
+function corpusLines(): (readonly LatLng[])[] {
+  const out: (readonly LatLng[])[] = [];
+  for (const id of SITES) {
+    const site = loadSite(id);
+    const { lat, lng } = site.centre;
+    const box = {
+      west: lng - CLIP_HALF_DEG,
+      east: lng + CLIP_HALF_DEG,
+      south: lat - CLIP_HALF_DEG,
+      north: lat + CLIP_HALF_DEG,
+    };
+    for (const feature of parseOverpassJson(site.payload).features) {
+      const result = toGeometry(feature);
+      if (!result.ok) continue;
+      const clipped = clipToBbox(result.geometry, box);
+      if (clipped?.kind === "linestring") out.push(clipped.positions);
+      if (clipped?.kind === "multilinestring") out.push(...clipped.lines);
+    }
+  }
+  return out;
+}
+
 const RINGS = holeFreeRings();
+const LINES = corpusLines();
 
 /** r497's `addPolygon`, verbatim in behaviour: no fast path, h3 every time. */
 function alwaysH3(ring: readonly LatLng[], res: number): Set<string> {
@@ -212,3 +236,16 @@ if (DECLINING.length > 0) {
     });
   });
 }
+
+/**
+ * Lines are the other half of the scorer's cover: roads, paths, walls, rails.
+ */
+describe("line cover", () => {
+  test(`coverCells on lines (${LINES.length} lines)`, async ({ bench }) => {
+    await bench(`coverCells on lines (${LINES.length} lines)`, () => {
+      for (const positions of LINES) {
+        coverCells({ kind: "linestring", positions }, AFFORDANCE_RES);
+      }
+    }).run();
+  });
+});
