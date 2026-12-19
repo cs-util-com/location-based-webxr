@@ -1094,9 +1094,12 @@ export async function expectCanvasFillsContainer(page) {
  * changes what they measure.
  *
  * WHY 256 PIXELS A SIDE, as a real tile has. A pixel's height stands at the
- * pixel's centre, and between two tiles the ground falls from 40 m to 0 over
- * one pixel. `AT_FIXTURE` stands some 80 m from such a border, so in a tile
- * of few, wide pixels it would stand on that slope and not beside it.
+ * pixel's centre, and at a tile's east and south border the ground falls from
+ * 40 m to 0 over one pixel. `AT_FIXTURE` stands some 80 m from such a border,
+ * so in a tile of few, wide pixels it would stand on that slope and not
+ * beside it. The fall lies INSIDE the tile, over its last pixel: pushed on to
+ * the next tile's first one it stands under the roads `AO_VIEW` looks at, and
+ * the ambient occlusion test then measures the fall and not the buildings.
  *
  * Written as a real PNG rather than a stub so the whole path runs for real:
  * fetch, decode, sample, displace. An aborted tile would exercise only the
@@ -1112,13 +1115,24 @@ function demTilePng(zoom) {
   // other, the app would rightly refuse the far ones.
   const patterns = 2 ** Math.max(0, DEM_PATTERN_ZOOM - zoom);
   const rise = (/** @type {number} */ at) =>
-    Math.min(1, 2 * ((((at + 0.5) * patterns) / DEM_TILE_PX) % 1));
-  return terrariumPng(
-    DEM_TILE_PX,
-    DEM_TILE_PX,
-    (col, row) => 40 * rise(col) * rise(row),
-  );
+    Math.min(1, 2 * ((((at + 0.5) * patterns + 0.5) / DEM_TILE_PX) % 1));
+  const made =
+    demTiles.get(patterns) ??
+    terrariumPng(
+      DEM_TILE_PX,
+      DEM_TILE_PX,
+      (col, row) => 40 * rise(col) * rise(row),
+    );
+  demTiles.set(patterns, made);
+  return made;
 }
+
+/**
+ * The tiles made so far, by how many patterns they hold: one takes about
+ * 20 ms, and a page asks for a dozen alike.
+ * @type {Map<number, Buffer>}
+ */
+const demTiles = new Map();
 
 /** Pixels a side of a tile. */
 const DEM_TILE_PX = 256;
