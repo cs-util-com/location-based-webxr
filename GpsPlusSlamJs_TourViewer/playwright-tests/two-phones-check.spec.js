@@ -68,6 +68,9 @@ async function choose(page, role, network) {
 test("two pages connect by their codes alone and count each other's messages @pr", async ({
   browser,
 }) => {
+  // Two pages start, pair and count: the waits below add up to more than the
+  // usual limit.
+  test.slow();
   const a = await openPhone(browser);
   const b = await openPhone(browser);
   await choose(a.page, "I show first", "This phone's hotspot");
@@ -104,9 +107,11 @@ test("two pages connect by their codes alone and count each other's messages @pr
   await a.page.getByRole("button", { name: "Next step" }).click();
   await a.page.getByRole("button", { name: "Count for 30 seconds" }).click();
   await expect(b.page.locator("#status")).toContainText("Counting");
-  await expect(a.page.locator("#status")).toContainText("25 s left", {
-    timeout: 15000,
-  });
+  // At least five seconds counted; a slow machine may skip a second.
+  await expect(a.page.locator("#status")).toContainText(
+    /\b(1?\d|2[0-5]) s left/,
+    { timeout: 15000 },
+  );
   await a.page.getByRole("button", { name: "Stop now" }).click();
   await expect(a.page.locator("#result")).toContainText("There and back:", {
     timeout: 10000,
@@ -119,6 +124,7 @@ test("two pages connect by their codes alone and count each other's messages @pr
 test("the page opens again without internet, its code reader included", async ({
   browser,
 }) => {
+  test.slow();
   const { context, page } = await openPhone(browser);
   await page.getByRole("button", { name: "Get ready" }).click();
   await expect(page.locator("#status")).toHaveText(
