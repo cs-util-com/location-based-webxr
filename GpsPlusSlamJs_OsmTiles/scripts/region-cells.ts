@@ -29,7 +29,8 @@ export interface RegionCells {
  * Reads an Osmosis `.poly` file (the format Geofabrik publishes).
  *
  * @throws on a section that does not end, a line that is not two numbers, a
- *   ring of fewer than three points, or a file without an outer ring.
+ *   ring of fewer than three points, or a file without its own END or
+ *   without an outer ring.
  */
 export function parsePoly(text: string): RegionRing[] {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
@@ -53,6 +54,8 @@ export function parsePoly(text: string): RegionRing[] {
     if (points.length < 3) throw new Error(`ring ${name} is no area`);
     rings.push({ hole: name.startsWith("!"), points });
   }
+  // Cut after a ring, the file lacks the others, and one may be a hole.
+  if (lines[at] !== "END") throw new Error("the file's END is missing");
   if (!rings.some((ring) => !ring.hole)) throw new Error("no outer ring");
   return rings;
 }

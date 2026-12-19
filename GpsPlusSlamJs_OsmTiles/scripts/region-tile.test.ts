@@ -59,6 +59,21 @@ describe("buildRegionTile", () => {
     );
   });
 
+  // The answer is checked twice, here and in the fill. A data time that is
+  // too far ahead at the first look and not at the second would otherwise be
+  // stored as plain text that says it is gzip.
+  it("decides by one clock reading, so a refused answer stays refused", async () => {
+    const { deps } = server(answer());
+    const limit = Date.parse("2026-12-16T20:21:18Z");
+    let later = 0;
+    const ticking = { ...deps, now: () => limit - 1 + later++ };
+    const tile = await buildRegionTile(CELL, ticking);
+    if (!("failed" in tile)) {
+      expect(gunzipSync(tile.bytes).toString()).toBe(answer());
+    }
+    expect(tile).toHaveProperty("failed");
+  });
+
   // The Worker's fill checks only the start of a gzip answer; here the end
   // is at hand, so a timeout's partial answer must be caught.
   it("refuses a partial answer, a cut one, an error page and an HTTP error", async () => {

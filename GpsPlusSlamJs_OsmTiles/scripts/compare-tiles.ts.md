@@ -17,8 +17,11 @@ cells, before a region is published.
 ## Invariants & assumptions
 
 - The two tiles have different data times, so differences are expected. Each
-  must be an edit made between the two times: look the id up in the OSM
-  history. One that is not is a fault of the build.
+  must come from an edit made between the two times: look the id up in the
+  OSM history. When only `geometry`, `bounds` or `members` differ, the edit
+  can be on a node of the way or a member of the relation, whose own history
+  then shows nothing. A difference without any such edit is a fault of the
+  build.
 
 ## Tests
 

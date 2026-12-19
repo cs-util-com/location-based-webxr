@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -42,9 +43,10 @@ function sha256(bytes: Uint8Array): string {
 export function trimCutLine(folder: string): void {
   const file = path.join(folder, MANIFEST);
   if (!existsSync(file)) return;
-  const text = readFileSync(file, "utf8");
-  const whole = text.slice(0, text.lastIndexOf("\n") + 1);
-  if (whole !== text) writeFileSync(file, whole);
+  const bytes = readFileSync(file);
+  // Cut in place: writing the file anew would empty it first.
+  const whole = bytes.lastIndexOf("\n") + 1;
+  if (whole < bytes.length) truncateSync(file, whole);
 }
 
 /**

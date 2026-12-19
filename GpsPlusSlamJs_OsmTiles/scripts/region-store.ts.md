@@ -27,4 +27,5 @@ key (`osm/v3/<cell>.json.gz`) and `manifest.jsonl`, one line per tile.
 ## Tests
 
 `build-region.test.ts` (resume after a cut line, a read that
-changes nothing, a changed file refused).
+changes nothing, a changed file refused), `region-store.test.ts` (a run
+killed while it trims).

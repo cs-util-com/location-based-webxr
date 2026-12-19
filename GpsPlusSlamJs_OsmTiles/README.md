@@ -58,6 +58,7 @@ country's extract (for example from Geofabrik), and the Worker's own fill
 code asks it for every cell whose bounding box lies inside the extract.
 
 ```bash
+pnpm run build:osm       # the scripts import the OSM package's build
 bash scripts/region-overpass.sh import <folder> <file.osm.pbf>
 bash scripts/region-overpass.sh start
 pnpm run region:build --poly <file.poly> --out <tiles folder>
@@ -67,6 +68,8 @@ pnpm run region:upload --tiles <tiles folder> --limit 5 --go
 bash scripts/region-overpass.sh remove                      # and its database
 ```
 
+- Measured for Switzerland with 4 CPUs (7874 cells): import 51 minutes,
+  build 2.3 hours, 2.1 GB of tiles.
 - Build and upload can be stopped and started again at any time.
 - An upload never replaces an object whose data is as new or newer.
 - Disk: the server's node table is addressed by OpenStreetMap's node ids, so

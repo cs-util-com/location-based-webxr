@@ -8,7 +8,8 @@ Which tile cells a regional extract can answer completely.
 
 - `parsePoly(text)` - the rings of an Osmosis `.poly` file, holes marked.
   Throws on a ring without `END`, a line that is no point, a ring of fewer
-  than three points, and a file without an outer ring.
+  than three points, a file without its own `END`, and one
+  without an outer ring.
 - `regionContains(rings)` - a test whether a whole bounding box lies inside.
 - `regionCells(rings)` - `inside` (built) and `border` (skipped), sorted.
 

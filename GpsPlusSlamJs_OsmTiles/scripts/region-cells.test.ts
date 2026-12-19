@@ -47,6 +47,10 @@ describe("parsePoly", () => {
     expect(() => parsePoly(whole.slice(0, whole.indexOf("END")))).toThrow(
       /no END|not a point/,
     );
+    // Cut between two rings: the ring that is missing may be a hole.
+    expect(() => parsePoly(whole.slice(0, whole.lastIndexOf("END")))).toThrow(
+      /file's END/,
+    );
     expect(() => parsePoly("r\n1\n 7 47\n 8 x\n 8 48\nEND\nEND")).toThrow(
       /not a point/,
     );

@@ -17,7 +17,7 @@ limits, the key and the metadata are the Worker's and not a copy of them.
 - The answer is asked for uncompressed and checked whole, its end included;
   a fill of the Worker checks only the start of a gzip answer.
 - A refused answer is handed to the fill as it came, so the reason named is
-  the Worker's.
+  the Worker's. Both checks use one clock reading, so they agree.
 - The metadata differs from a fill's in three values: `endpoint` is
   `region-build`, `storedAs` is `build-gzip` and `checked` is `full`. Nothing
   in the Worker or the client reads them; they are for a person who looks at

@@ -65,6 +65,8 @@ export async function buildRegionTile(
 ): Promise<BuiltTile | { readonly failed: string }> {
   const key = tileObjectKey(cell);
   const { bucket, caught } = catchPut(key);
+  // One reading for both checks, so that they cannot disagree on a data time.
+  const at = deps.now();
   const fetchChecked = async (
     url: string | URL | Request,
     init?: RequestInit,
@@ -74,17 +76,17 @@ export async function buildRegionTile(
     const response = await deps.fetchImpl(url, { ...init, headers });
     if (response.status !== 200) return response;
     const raw = new Uint8Array(await response.arrayBuffer());
-    if (!checkOverpassBody(raw, deps.now()).ok) return new Response(raw);
+    if (!checkOverpassBody(raw, at).ok) return new Response(raw);
     return new Response(gzipSync(raw, { level: 9 }), {
       headers: { "content-encoding": "gzip" },
     });
   };
   const outcome = await fillTile(
-    { cell, kind: "fill", at: deps.now() },
+    { cell, kind: "fill", at },
     {
       bucket,
       fetchImpl: fetchChecked as typeof fetch,
-      now: deps.now,
+      now: () => at,
       userAgent: "osm-tiles region build",
       endpoints: [deps.endpoint],
       dailyUpstreamCap: Number.POSITIVE_INFINITY,
