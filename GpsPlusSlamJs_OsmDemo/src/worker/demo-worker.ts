@@ -50,7 +50,11 @@ import {
 } from "osm-h3";
 
 import { planRouteWithIndex } from "../agent-route.js";
-import { createDemProvider, createOuterDemProvider } from "../dem-provider.js";
+import {
+  createDemProvider,
+  createOuterDemProvider,
+  OUTER_DEM_ZOOM_BESIDE_GLOBE,
+} from "../dem-provider.js";
 import { createOsmTileSource, openOsmStore } from "../osm-tile-cache.js";
 import { WALKABLE_CATEGORY, walkableScoreOf } from "../route-penalty.js";
 import { buildCellMesh } from "../cell-mesh.js";
@@ -494,6 +498,7 @@ async function handle<K extends WorkerCallKind>(
         staticTiles,
         forestDensityPerHa,
         ring: ringKey,
+        besideGlobe,
       } = payload as WorkerCalls["init"]["request"];
       // THE NEIGHBOUR RING, unless the link says `ring=off`: the page holds
       // that default and sends an explicit true.
@@ -583,7 +588,13 @@ async function handle<K extends WorkerCallKind>(
         terrainLoads: createTerrainLoads({
           terrainField,
           demProvider,
-          outerProvider: createOuterDemProvider({ store, decodePng }),
+          outerProvider: createOuterDemProvider({
+            store,
+            decodePng,
+            ...(besideGlobe === true
+              ? { zoom: OUTER_DEM_ZOOM_BESIDE_GLOBE }
+              : {}),
+          }),
           held: heldTerrain,
           updatesInFlight: () => updatesInFlight,
           loaded: (times) => workerTimes.terrainLoaded(times),

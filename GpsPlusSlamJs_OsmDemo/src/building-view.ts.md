@@ -525,6 +525,17 @@ occluded by the very ground they exist to be seen under. The material is also
 `renderOrder` only sorts within a list, so an opaque line outranked the
 affordance slabs in the table while losing to them on screen.
 
+## `setWorld(make)` and the `stencil` option
+
+For the trial `?world` ([`world-trial.ts`](./world-trial.ts.md)). `make` gets
+the view's renderer, scene, camera, controls and ground and returns a
+`WorldDrawer`. Each frame asks it to move the camera before the controls'
+update and to draw; when it drew, the view's own render and the ambient
+occlusion are left out. It can ask for the next frame, hears a user's gesture,
+adds the perf log's `world` section, and is released by `suspend()` and
+`dispose()`. Without it every frame is as before. `stencil` gives the
+renderer the buffer that the globe's drawing needs.
+
 ## `suspend()` / `resume()` — the desktop renderer while AR runs (M5)
 
 **Hidden but resident.**

@@ -17,8 +17,8 @@ import { laneSpecs } from "../../scripts/e2e/project-runs.mjs";
 
 /**
  * Every spec file and its lane, balanced by the per-file seconds of a CI run
- * of the per-PR tier (2026-12-17, 3469 s): lane 1 the 3D scene alone
- * (1548 s), lane 2 about 995 s, lane 3 about 926 s. Rebalance from the
+ * of the per-PR tier (2026-12-19, 3384 s): lane 1 the 3D scene alone
+ * (1513 s), lane 2 about 929 s, lane 3 about 942 s. Rebalance from the
  * uploaded JSON report's durations. The 3D scene's file bounds the run: a
  * fourth lane buys nothing until that file is split.
  *
@@ -29,7 +29,7 @@ export const SPECS = {
   "boot-and-shell.spec.js": 2,
   "data-and-caching.spec.js": 2,
   "loading-visibility.spec.js": 2,
-  "scene-frame.spec.js": 3,
+  "scene-frame.spec.js": 2,
   "city-shadows.spec.js": 3,
   "map-and-cells.spec.js": 3,
   "hud-layout.spec.js": 3,

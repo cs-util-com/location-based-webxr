@@ -437,6 +437,12 @@ and the failure message it shows when a tile cannot be fetched.
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
+- **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
+  `world-trial.ts`, beside the worker's start; when that file does not arrive
+  the city loads without the trial. The controller imports the globe once it is wanted; the view's
+  renderer then has a stencil buffer and the worker reads the outer heights a
+  zoom finer. Without it no further file is asked for. With `world=on` the
+  orbit starts once the globe is drawn, so its frames are the globe's.
 - **Why the ring's status is not store state.** It is a diagnostic, not app
   state a user acts on: the ring shows no state of its own on the page, no
   control reads it and nothing in the store depends on it. Its three readers are the scene

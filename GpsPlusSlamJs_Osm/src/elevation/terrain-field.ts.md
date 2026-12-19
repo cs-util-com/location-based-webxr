@@ -49,9 +49,12 @@ pixel grid, fetched once each and reused as the user moves.
 - `latticeWindow(centre, radiusM, zoom = DEFAULT_TERRARIUM_ZOOM)` →
   `{ origin, reach }` - the square of integer lattice pixels `ensureAround`
   covers (`reach` = `ceil(radiusM / metres per pixel) + 1`, `origin` the
-  nearest pixel). `ensureAround` uses it, and so does the globe's arrival
+  pixel the centre lies in). `ensureAround` uses it, and so does the globe's arrival
   prefetch (`arrival-plan.ts`), which must
   fetch exactly the DEM tiles a fresh field asks for.
+
+- `latticePost(pixel, zoom = DEFAULT_TERRARIUM_ZOOM)` → where post `pixel`
+  stands: the centre of that pixel, `pixel + 0.5`.
 
 ## Invariants & assumptions
 
@@ -65,9 +68,12 @@ pixel grid, fetched once each and reused as the user moves.
   two grids for a discontinuity to live on. That is why there is no seam test — the
   condition cannot occur.
 - **The lattice is Web Mercator pixels at the Terrarium zoom.** Two independent
-  reasons: it is the DEM's own sampling grid, so every post is a source pixel centre
-  and nothing is resampled; and it is absolute, unlike an ENU grid, which shifts
+  reasons: it has the DEM's own spacing; and it is absolute, unlike an ENU grid, which shifts
   with the user so no post would ever be reusable.
+- **A post stands at its pixel's centre.** Its height then needs no pixel of
+  the next tile. At the pixel's corner, the posts on a tile's border would need
+  the tile to the west or north, which a walk in that direction has not loaded
+  yet, and a post is fetched once: the wrong height would stay.
 - **Gaps are filled with the mean of what arrived, never zero.** Zero is sea level,
   and a sea-level hole is shaped exactly like the outage that caused it — it reads
   as terrain and buries the buildings standing in it.

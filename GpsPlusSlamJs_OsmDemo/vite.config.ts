@@ -1,8 +1,32 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 
 import { sentrySourceMapPlugins } from "../GpsPlusSlamJs_AppFramework/scripts/sentry-vite-plugins.mjs";
+
+const GLOBE_ASSETS_URL = "/globe-assets/";
+const GLOBE_ASSETS_DIR = fileURLToPath(
+  new URL("../GpsPlusSlamJs_Globe/assets/", import.meta.url),
+).replaceAll("\\", "/");
+
+/**
+ * The globe's images on the dev server, asked for with `?world` only: Vite
+ * serves them as its own files. The site build ships them once at the site
+ * root, where the same paths lead.
+ */
+const globeAssets: Plugin = {
+  name: "osm-demo-globe-assets",
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url?.startsWith(GLOBE_ASSETS_URL)) {
+        const file = req.url.slice(GLOBE_ASSETS_URL.length);
+        req.url = `/@fs/${GLOBE_ASSETS_DIR.replace(/^\//, "")}${file}`;
+      }
+      next();
+    });
+  },
+};
 
 /**
  * Uploads the source maps to the error service during a production build
@@ -18,7 +42,7 @@ const sentry = sentrySourceMapPlugins(sentryVitePlugin);
 // through the pnpm workspace symlinks; Leaflet and three come from
 // node_modules. No aliases.
 export default defineConfig({
-  plugins: sentry.plugins,
+  plugins: [...sentry.plugins, globeAssets],
   // The city build runs in a Web Worker, bundled separately: it needs the
   // plugin too for its debug id (the page's instance uploads its map).
   worker: { plugins: sentry.workerPlugins },

@@ -5,10 +5,10 @@
 The Globe package's surface asks for its imagery by root-absolute paths
 (`/globe-assets/...`, `GpsPlusSlamJs_Globe/src/globe-sources.ts`). The dev
 servers answer them (the Tour Viewer's `src/dev-server/globe-assets-route.ts`,
-the design system's `serve-routes.mjs`); the deployed site needs one copy at
+the design system's `serve-routes.mjs`, the map demo's `vite.config.ts`); the deployed site needs one copy at
 its root, which the site build (`build-site.mjs`) makes with this module and
 checks with its guard. One copy, shared by the Tour Viewer's editor on the
-globe view and the look-dev labs.
+globe view, the look-dev labs and the map demo with `?world`.
 
 ## Public API
 

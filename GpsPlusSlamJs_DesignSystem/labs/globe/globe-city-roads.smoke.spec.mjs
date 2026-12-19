@@ -164,8 +164,6 @@ test("the city at Lucerne draws its buildings, its wall and its roads and paths"
   // about 7 m wide).
   expect(wall.flatM).toBeLessThan(1.5);
   expect(road.flatM).toBeLessThan(5);
-  // On the relief: lifted by the lab's `roadLiftM` (2 m), within the
-  // library's half-pixel offset against the relief (validation finding
-  // F11) on the synthetic slope.
-  expect(Math.abs(road.aboveReliefM - 2)).toBeLessThan(6);
+  // On the relief: lifted by the lab's `roadLiftM` (2 m).
+  expect(Math.abs(road.aboveReliefM - 2)).toBeLessThan(2);
 });

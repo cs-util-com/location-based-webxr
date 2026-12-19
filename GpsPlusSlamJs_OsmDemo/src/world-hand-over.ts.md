@@ -1,0 +1,67 @@
+# `world-hand-over.ts`
+
+## Purpose
+
+The numbers and formulas of the zoom from the city to the globe (the trial
+behind `?world`): when the globe draws, how lens, clip range and looks change
+on the way, the hole in the globe's terrain, the wall at the near ground's
+edge, and the hands-off run's distances. Pure: no scene, no clock.
+
+## Public API
+
+- `WorldMode`: `"zoom"` (the globe once the camera is far out) or `"on"`.
+- `WORLD_HAND_OVER`: the trial's constants, each explained at its field.
+- `wantsGlobe(mode, distanceM, drawn)`: out over 2000 m, back under 1500 m,
+  so a camera that rests at the border does not switch to and fro.
+- `handOverShare(distanceM)`: 0 up to 2 km, 1 from 4 km, smooth between;
+  `handedOver(distanceM, city, globe)`: a value blended by it.
+- `clipRangeM(heightM)`: `{ near, far }` for the camera's height over the
+  ground.
+- `holeHalfM(nearExtentM)`: half the hole's width, one line of the near
+  ground's far grid (48 m) less than that ground.
+- `lookAtCentreShare(distanceM)`: 0 to 1,000 km (the camera aims at the
+  place), 1 from 10,000 km (at the Earth's centre).
+- `nearSceneShown(distanceM)`: up to 100 km.
+- `nearOverClouds(altitudeM)`: true under 2000 m over the sea: the near scene
+  is then drawn after the clouds.
+- `cloudShadowShare(altitudeM)`: the clouds' shadow, 0 at 2000 m over the
+  sea, 1 from 4000 m.
+- `ZoomRun`, `zoomRunDistanceM(run, atS)`, `zoomRunReachesAtS(run, distanceM)`:
+  the hands-off run: out, a hold of a tenth of the time, back.
+- `SkirtSource`, `skirtPositions(source, depthM)`: a closed wall hanging from
+  the near ground's edge, in the ground plane's own axes.
+
+## Invariants & assumptions
+
+- **Distance or height.** Distances run from the camera to its target;
+  `altitudeM` is the height over the sea. The looks go by the first, the
+  clouds by the second.
+- The near plane is a hundredth of the height, at least 0.5 m; with it a
+  24-bit depth buffer resolves, at twice the height, under a metre up to
+  10 km and under a ten thousandth of the height above.
+- **Why the near scene goes over the clouds when low.** The clouds read a
+  depth that holds the ground and the buildings, not the trees (their shape
+  is made in the vertex shader). Low over the ground every cloud is behind
+  the whole near scene, so it is drawn last and treetops are not veiled. It
+  cannot take the clouds' shadow there, hence the share: without it the city
+  went dark in one frame at 2000 m.
+- The near scene's exposure goes to half on the globe: the map's colours are
+  about twice as bright as the satellite picture beside them.
+- The run goes by equal factors, so every height gets its share of frames.
+
+## Examples
+
+```ts
+wantsGlobe("zoom", 1800, false); // false: not far enough out yet
+wantsGlobe("zoom", 1800, true); // true: keeps it until 1500 m
+handedOver(3000, 55, 50); // 52.5, the field of view half way
+```
+
+## Tests
+
+- `world-hand-over.test.ts`: both switch distances, the blend without a jump,
+  the clip range's precision and reach, the hole, the aim, the run and its
+  inverse, the closed wall, and no shadow at the height where the drawing
+  order changes.
+
+No test data required.

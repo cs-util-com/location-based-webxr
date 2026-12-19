@@ -513,6 +513,9 @@ importers:
       gps-plus-slam-app-framework:
         specifier: workspace:*
         version: link:../GpsPlusSlamJs_AppFramework
+      gps-plus-slam-globe:
+        specifier: workspace:*
+        version: link:../GpsPlusSlamJs_Globe
       h3-js:
         specifier: ^4.5.0
         version: 4.5.0
