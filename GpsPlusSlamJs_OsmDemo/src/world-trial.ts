@@ -16,6 +16,7 @@ import type {
   WorldGlobeOptions,
   WorldParts,
 } from "./world-globe.js";
+import { arrivesWithin } from "./arrives-within.js";
 import {
   wantsGlobe,
   zoomRunDistanceM,
@@ -28,6 +29,8 @@ import {
 export const WORLD_TRIAL = Object.freeze({
   /** The city alone has nothing to show farther out than this. */
   waitAtM: 6000,
+  /** The globe's code has failed when it is not there after this long. */
+  maxFetchMs: 30_000,
   /** The globe is drawn under the city for this long at least. */
   minLoadMs: 500,
   /** And shown after this long, complete or not. */
@@ -190,6 +193,12 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     controls.touches.ONE = far ? TOUCH.ROTATE : own.one;
   };
 
+  const away = camera.position.clone();
+  const standAt = (m: number) => {
+    away.copy(camera.position).sub(controls.target).setLength(m);
+    camera.position.copy(controls.target).add(away);
+  };
+
   const fail = (error: unknown) => {
     console.warn("The globe failed, the city stays:", error);
     const broken = globe;
@@ -201,6 +210,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     }
     // A throw between two passes leaves the globe's own texture as target.
     renderer.setRenderTarget(null);
+    // Without the globe there is nothing to see from farther out, and the
+    // controls' own limit may be none.
+    if (distanceM() > WORLD_TRIAL.waitAtM) standAt(WORLD_TRIAL.waitAtM);
     show("failed", performance.now());
     requestFrame();
   };
@@ -209,8 +221,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     if (fetching) return;
     fetching = true;
     const mine = generation;
-    options
-      .loadGlobe()
+    arrivesWithin(options.loadGlobe(), WORLD_TRIAL.maxFetchMs)
       .then((create) => {
         if (mine !== generation) return;
         globe = create({ ...options.globe, parts });
@@ -227,12 +238,6 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     run = undefined;
     note(atMs, `run ${how}`);
     container.dataset["zoomrun"] = how;
-  };
-
-  const away = camera.position.clone();
-  const standAt = (m: number) => {
-    away.copy(camera.position).sub(controls.target).setLength(m);
-    camera.position.copy(controls.target).add(away);
   };
 
   const beginRun = (atMs: number) => {
@@ -361,6 +366,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       },
     }),
     release() {
+      endRun(performance.now(), "stopped");
       generation += 1;
       fetching = false;
       loadingSince = undefined;

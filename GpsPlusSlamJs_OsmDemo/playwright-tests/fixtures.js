@@ -1090,7 +1090,7 @@ export async function expectCanvasFillsContainer(page) {
  * close and saturated (further off, scene fog washes it out and the ramp
  * test's "cool end on screen" count reads zero), and the high part keeps the
  * surface measurably non-flat (~±7 m within the near field, ±40 m in view).
- * The approved brightness floors were set on it, so a change of the ground
+ * The brightness floors were set on it, so a change of the ground
  * changes what they measure.
  *
  * WHY 256 PIXELS A SIDE, as a real tile has. A pixel's height stands at the

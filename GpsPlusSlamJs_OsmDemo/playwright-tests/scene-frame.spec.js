@@ -104,6 +104,18 @@ test.describe("one world to the whole Earth (a trial)", () => {
     expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
   });
 
+  // WHY THIS TEST MATTERS. A request that hangs never fails, so a start that
+  // waits for it would never show the city.
+  test("loads the city when the trial's code hangs", async ({ page }) => {
+    await stubNetwork(page);
+    // Never answered.
+    await page.route(/world-trial/, () => undefined);
+    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    await waitForRefresh(page);
+    await expect(page.locator("#status")).not.toContainText("Failed");
+    expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
+  });
+
   // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken
   // shader or a globe that never settles shows nowhere else.
   test("goes out to the whole Earth and returns to the city", async ({

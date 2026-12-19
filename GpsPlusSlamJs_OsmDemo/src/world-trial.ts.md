@@ -33,14 +33,16 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - Back under 1500 m (`zoom`) the city draws alone; the globe stays in memory,
   gets no updates and returns without a load.
 - `release()` frees the globe; a load under way is then dropped.
-  `BuildingView.suspend()` (AR) and `dispose()` call it. The 6 km limit holds
-  again from there, so a view that was farther out comes back from AR at 6 km,
-  over the city, until the globe is loaded again.
-- **A globe that fails never takes the city down**: a failed import, a throw
-  at creation or in a frame ends in `failed` with the city's own frames and
-  its own zoom limit, and one `console.warn`. The renderer's target goes back
+  `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
+  there as `stopped`, as no frames follow. From there the controls let the
+  camera no farther out than 6 km until the globe is loaded again; that is a
+  limit, not the distance a view comes back to.
+- **A globe that fails never takes the city down**: a failed import, one that
+  has not arrived after 30 s, a throw at creation or in a frame ends in `failed` with the city's own frames and
+  its own zoom limit, and one `console.warn`. A camera farther out than 6 km is
+  brought back to 6 km, as that own limit may be none. The renderer's target goes back
   to the canvas, as a throw between two passes leaves a texture there. When
-  this file itself does not arrive, `main.ts` goes on without the trial.
+  this file itself does not arrive within 5 s, `main.ts` goes on without the trial.
 - Beyond 4 km a drag turns the view in place of moving the map, the zoom is
   twice as fast, and the camera stays above the horizon. All of the controls'
   own values come back.
@@ -73,13 +75,13 @@ world.start(); // once the first load is done
 
 - `world-trial.test.ts`: no request before the camera is out or the load is
   done; the city drawn until the terrain is there, and the longest wait; the
-  controls lent and given back; the way back with the globe kept; the release
-  and the dropped load; a failed load and a throwing frame; the run's hold,
+  controls lent and given back; the way back with the globe kept; the release,
+  the dropped load and the run it ends; a failed load, one that hangs, a
+  throwing frame and the way back over the city; the run's hold,
   its turning point and its end at the view it began with, with slow frames
   too, and a gesture that ends it.
 - `playwright-tests/scene-frame.spec.js`, "one world to the whole Earth": no
   globe request without the switch or before the zoom-out; the city without this
-  file; the whole way out
-  and back in a browser.
+  file, refused or hanging; the whole way out and back in a browser.
 
 No test data required.

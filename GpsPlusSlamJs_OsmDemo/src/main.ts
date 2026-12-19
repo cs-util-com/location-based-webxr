@@ -134,6 +134,7 @@ import { followCityShadows, parseCityShadows } from "./city-shadows.js";
 import { effectiveShadowTier } from "gps-plus-slam-app-framework/visualization/two-map-shadow-rig";
 import { startArWalk, type ArWalk } from "./ar-walk-controller.js";
 import { createArToast } from "./ar-toast.js";
+import { arrivesWithin } from "./arrives-within.js";
 import { createToast } from "gps-plus-slam-app-framework/utils/toast-core";
 import { guardSlidersIn } from "gps-plus-slam-app-framework/utils/slider-scroll-guard";
 import { createLoadingAnnouncer } from "./loading-announcer.js";
@@ -4275,11 +4276,18 @@ async function main(): Promise<void> {
 
 type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
 
+/** The city's start waits no longer than this for the trial's small file. */
+const WORLD_CODE_WAIT_MS = 5000;
+
 /** The trial's controller; undefined, with a warning, when it does not load:
  *  the city goes on without it. */
 async function loadWorldCode(): Promise<CreateWorldTrial | undefined> {
   try {
-    return (await import("./world-trial.js")).createWorldTrial;
+    const code = await arrivesWithin(
+      import("./world-trial.js"),
+      WORLD_CODE_WAIT_MS,
+    );
+    return code.createWorldTrial;
   } catch (error) {
     console.warn("The globe's code did not load, the city stays:", error);
     return undefined;

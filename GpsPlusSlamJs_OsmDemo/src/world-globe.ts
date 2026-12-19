@@ -381,7 +381,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       try {
         view.dispose();
       } finally {
-        if (own !== undefined) Object.defineProperty(renderer, "dispose", own);
+        if (own === undefined) Reflect.deleteProperty(renderer, "dispose");
+        else Object.defineProperty(renderer, "dispose", own);
       }
     });
     const globeExposure = renderer.toneMappingExposure;
