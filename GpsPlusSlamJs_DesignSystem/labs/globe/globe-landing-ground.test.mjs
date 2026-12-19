@@ -89,8 +89,9 @@ describe("the landing's ground over the Osm library's Terrarium provider", () =>
     const tx = Math.floor(p.x / SIZE);
     const ty = Math.floor(p.y / SIZE);
     assert.deepEqual(asked, [`https://heights.test/12/${tx}/${ty}.png`]);
-    // Bilinear over a plane is the plane itself, at the pixel's offset.
-    const expected = heightAt(p.x - tx * SIZE, p.y - ty * SIZE);
+    // Bilinear over a plane is the plane itself, at the pixel's offset;
+    // pixel i's height stands at its centre, i + 0.5.
+    const expected = heightAt(p.x - tx * SIZE - 0.5, p.y - ty * SIZE - 0.5);
     assert.equal(read.source, "tile");
     assert.ok(
       Math.abs(read.groundM - expected) < 0.01,

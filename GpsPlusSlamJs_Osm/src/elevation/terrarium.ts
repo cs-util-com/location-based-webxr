@@ -158,9 +158,9 @@ export interface WorldPixel {
  * Deriving one from the other is easy to get subtly wrong at a boundary, which is
  * exactly where a terrain seam would appear.
  *
- * The pixel grid at a given zoom is also the DEM's OWN sampling grid, so a
- * consumer that snaps its posts to integers here samples the source at its native
- * resolution — no resampling, and no invented detail.
+ * An integer here is a pixel's CORNER; its height belongs to the centre, at
+ * `+ 0.5`. A consumer that snaps its posts to integers samples at the source's
+ * native spacing, and each post is the mean of the four pixels around it.
  */
 export function toWorldPixel(
   position: LatLng,
@@ -188,8 +188,7 @@ export function toWorldPixel(
  * an elevation provider for those posts — the provider's API is lat/lng, so the
  * round trip has to close. It is the inverse rather than an approximation of it,
  * and `terrarium.property.test.ts` pins that: an approximate inverse would drift
- * the lattice off the DEM's pixel centres, which reintroduces the resampling this
- * exists to avoid.
+ * the lattice away from the DEM's pixel grid.
  */
 export function fromWorldPixel(
   point: WorldPixel,
@@ -253,31 +252,49 @@ export function toElevationTile(
 /**
  * Bilinear sample at a fractional pixel.
  *
+ * A PIXEL'S HEIGHT STANDS FOR ITS CENTRE: sample i lies at `i + 0.5`, with 0
+ * the tile's corner, as the terrain tiles of the globe read it. Placed at `i`
+ * the ground is shifted half a pixel to the north-west, which on a slope is a
+ * height error of about a metre, and a different shift for 256- and 512-px
+ * tiles.
+ *
  * Bilinear rather than nearest because the whole point of decoding a raster is
  * that sampling is free afterwards, and a nearest-neighbour read makes terrain
- * look like a staircase at ~12 m/pixel — visible in an AR overlay at walking
- * distance. Edge pixels clamp rather than wrap: the neighbouring tile is a
- * separate fetch, and clamping is wrong by at most half a pixel where wrapping
- * would be wrong by half the planet.
+ * look like a staircase at ~12 m/pixel, visible in an AR overlay at walking
+ * distance.
+ *
+ * Within half a pixel of the tile's border two or three of the four samples
+ * belong to the next tile. `neighbour(dx, dy)` hands that tile over (offsets
+ * -1, 0 or 1); where it gives none, or one of another size, the edge pixel is
+ * held, which is wrong by at most half a pixel. Never wrapped: that would be
+ * wrong by half the planet.
  */
 export function sampleTile(
   tile: ElevationTile,
   px: number,
   py: number,
+  neighbour?: (dx: number, dy: number) => ElevationTile | undefined,
 ): number {
-  const max = tile.size - 1;
-  const x0 = Math.min(max, Math.max(0, Math.floor(px)));
-  const y0 = Math.min(max, Math.max(0, Math.floor(py)));
-  const x1 = Math.min(max, x0 + 1);
-  const y1 = Math.min(max, y0 + 1);
-  const fx = Math.min(1, Math.max(0, px - x0));
-  const fy = Math.min(1, Math.max(0, py - y0));
+  const { size } = tile;
+  const x0 = Math.floor(px - 0.5);
+  const y0 = Math.floor(py - 0.5);
+  const fx = px - 0.5 - x0;
+  const fy = py - 0.5 - y0;
 
-  const at = (x: number, y: number): number =>
-    tile.samples[y * tile.size + x] ?? 0;
+  const at = (x: number, y: number): number => {
+    const dx = Math.sign(Math.floor(x / size));
+    const dy = Math.sign(Math.floor(y / size));
+    const next = dx === 0 && dy === 0 ? undefined : neighbour?.(dx, dy);
+    if (next?.size === size) {
+      return next.samples[(y - dy * size) * size + (x - dx * size)] ?? 0;
+    }
+    const cx = Math.min(size - 1, Math.max(0, x));
+    const cy = Math.min(size - 1, Math.max(0, y));
+    return tile.samples[cy * size + cx] ?? 0;
+  };
 
-  const top = at(x0, y0) * (1 - fx) + at(x1, y0) * fx;
-  const bottom = at(x0, y1) * (1 - fx) + at(x1, y1) * fx;
+  const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+  const bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
   return top * (1 - fy) + bottom * fy;
 }
 
@@ -411,7 +428,14 @@ export class TerrariumProvider implements ElevationProvider {
       // either way, but the offset scales with the actual size — sampling
       // without this rescale reads only the tile's top-left quadrant.
       const s = tile.size / TILE_MATH_SIZE;
-      return sampleTile(tile, p.px * s, p.py * s);
+      // A neighbour only if it is already here: a height is not worth a request
+      // of its own, and any area that spans the border loads both tiles.
+      const columns = 2 ** p.z;
+      return sampleTile(tile, p.px * s, p.py * s, (dx, dy) => {
+        const x = (p.x + dx + columns) % columns;
+        const key = tileKey(p.z, x, p.y + dy);
+        return loaded.get(key) ?? this.tiles.get(key);
+      });
     });
   }
 

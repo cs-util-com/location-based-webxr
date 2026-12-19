@@ -30,7 +30,7 @@ of `createCityTileSource`; for a missing cell, or on any error, it takes the
 direct Overpass race at once.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. The files are an unmodified
-copy of the Overpass answer, and each one carries the licence notice in its
+copy of an Overpass server's answer, and each one carries the licence notice in its
 headers (`Link: <https://www.openstreetmap.org/copyright>; rel="license"`
 and `X-Data-License`).
 
@@ -42,9 +42,12 @@ without it finding an unknown place takes a probe per cell. Nothing is
 stored about who asked for a cell. When it was fetched can be told: every
 answer carries the date of its map data (`X-Osm-Base`, and the timestamp in
 the body), which is close to it. The Worker's log (Workers Logs, kept for at
-most 7 days) holds its own lines, which name cells, outcomes and times; the
-runtime's log of each request, with the visitor's IP address, is off
-(`invocation_logs = false`).
+most 7 days) holds queue consumer lines naming cells, outcomes and times.
+Request logging is off (`invocation_logs = false`). The HTTP handler stays
+silent because the runtime attaches the request event, including the
+visitor's IP address, to any line it writes. The private bucket object
+`state/last-request-error` holds the latest request failure when storage
+is available. A failed tile read returns an uncached 500 with open CORS.
 
 ## Files
 
@@ -59,6 +62,8 @@ runtime's log of each request, with the visitor's IP address, is off
 - `../GpsPlusSlamJs_OsmDemo/scripts/prefill-cells.mjs` - lists which cells of
   our example places are stored and, with `--fill`, asks for the missing ones
   one a minute.
+- `scripts/` - building a region in advance, see below. Not part of the
+  Worker.
 
 ## What it costs
 
@@ -75,6 +80,42 @@ cell's few requests every ten minutes, not one set per waiting cell. The
 waiting messages go back to the queue without a request; with a full backlog
 waiting all day that could take most of the queue's allowance, otherwise a
 day's budget uses a small part of it.
+
+## Build a region in advance
+
+A viewer who opens a place first waits for a public Overpass server. For a
+whole country the tiles can be built beforehand on one computer, without a
+request to those servers: a temporary local Overpass server holds the
+country's extract (for example from Geofabrik), and the Worker's own fill
+code asks it for every cell whose bounding box lies inside the extract.
+
+```bash
+pnpm run build:osm       # the scripts import the OSM package's build
+bash scripts/region-overpass.sh import <folder> <file.osm.pbf>
+bash scripts/region-overpass.sh start
+pnpm run region:build --poly <file.poly> --out <tiles folder>
+pnpm run region:compare --tiles <tiles folder> --cells <cell,cell>
+pnpm run region:upload --tiles <tiles folder>               # dry run
+pnpm run region:upload --tiles <tiles folder> --limit 5 --go
+bash scripts/region-overpass.sh remove                      # and its database
+```
+
+- Measured for Switzerland with 4 CPUs (7874 cells): import 51 minutes,
+  build 2.3 hours, 2.1 GB of tiles.
+- Build and upload can be stopped and started again at any time. A raised
+  `OVERPASS_SCHEMA_VERSION` needs a new folder: the old one counts its cells
+  as built, under the old keys.
+- A cell that comes back without elements is not kept and fails the build:
+  the server may hold another region. `--allow-empty` keeps such cells.
+- An upload never replaces an object whose data is as new or newer.
+- Disk: 54 GB for Switzerland while the build runs, nearly all of it tables
+  addressed by OpenStreetMap's ids. They hardly grow for a larger country.
+  See `scripts/region-overpass.sh.md` for a smaller form.
+- A cell on the region's border is skipped and filled on demand as before.
+- A client keeps a tile it holds already; new tiles reach new clients, and
+  all of them only with a raised `OVERPASS_SCHEMA_VERSION`.
+- Cells built this way say nothing about where a viewer was, but the rule
+  above stays: no list of what is stored.
 
 ## Develop, test, deploy
 

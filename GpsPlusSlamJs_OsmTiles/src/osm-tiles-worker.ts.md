@@ -11,6 +11,11 @@ verifies tiles.
 - default export `{ fetch, queue }`:
   - `fetch(request, env, ctx)` - `handleRequest` with the clock and the
     runtime's `waitUntil`, in which a GET's fill is queued after the answer.
+    A route exception returns an empty 500 with open CORS and
+    `Cache-Control: no-store`. For example, a failed bucket read records
+    `kind: "fetch"` in `state/last-request-error`. Unexpected background
+    rejections record `kind: "background"` and resolve. Both writes use
+    `recordRequestError` and can fail silently.
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,
@@ -32,6 +37,11 @@ verifies tiles.
 - `QueueBatch` - the minimal batch shape.
 
 ## Invariants & assumptions
+
+- Only the queue consumer logs. Even with invocation logs off, the runtime
+  attaches the request event to console lines and uncaught errors. An
+  exception escaping `fetch` or a rejected `waitUntil` could therefore link
+  a visitor's address to the requested area.
 
 - **Every message is acknowledged**, also one whose fill threw: the queue
   has `max_retries = 0` and never re-sends on its own. A fill that met busy
@@ -59,7 +69,10 @@ verifies tiles.
 ## Tests
 
 `wrangler-config.test.ts` pins that the runtime's request logs, which hold
-the visitor's IP address, stay off.
+the visitor's IP address, stay off. `routes.test.ts` exercises the entry
+with console calls monitored and failing queue and bucket bindings.
+`osm-tiles-worker.test.ts` checks the readable 500, its private record and
+background work settling even for an error that cannot be stringified.
 
 `osm-tiles-worker.test.ts`: the hold (only the first of several cells asks,
 the others go round unchanged and fill afterwards, every cell ends when the

@@ -4,9 +4,9 @@
  * one seamless elevation raster stitched from them.
  *
  * WHY A MOSAIC, not the Osm library's per-tile `TerrariumProvider`: that
- * provider samples each tile on its own and clamps at the tile's edge, so the
- * last half pixel before a boundary is flat and the next tile starts with a
- * step. Invisible at walking scale; at 250 km with the slope boost it is a
+ * provider reads a neighbour's pixel only where that tile is already loaded and
+ * has the same size, and otherwise holds the edge, so the last half pixel before
+ * a boundary can be flat and the next tile start with a step. Invisible at walking scale; at 250 km with the slope boost it is a
  * straight line across every ridge. Stitched first, a sample interpolates
  * across the boundary like anywhere else.
  *

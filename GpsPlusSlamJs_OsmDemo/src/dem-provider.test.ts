@@ -32,7 +32,9 @@ import {
   FALLBACK_DEM_TIMEOUT_MS,
   PRIMARY_DEM_TIMEOUT_MS,
   PUBLISH_DEADLINE_MS,
+  OUTER_DEM_ZOOM_BESIDE_GLOBE,
   createDemProvider,
+  createOuterDemProvider,
 } from "./dem-provider.js";
 import { TERRAIN_WAIT_TIMEOUT_MS } from "./worker/terrain-gate.js";
 
@@ -412,5 +414,26 @@ describe("createDemProvider", () => {
       expect(entry.href).toMatch(/^https:\/\//);
       expect(entry.pinned).toBeUndefined();
     }
+  });
+});
+
+describe("createOuterDemProvider", () => {
+  // WHY: beside the globe's terrain a coarser outer ground stands metres off
+  // in steep country; without the globe the finer tiles would be paid for
+  // nothing.
+  it.each([
+    ["11 by default", undefined, "/11/"],
+    ["12 beside the globe", OUTER_DEM_ZOOM_BESIDE_GLOBE, "/12/"],
+  ] as const)("reads zoom %s", async (_name, zoom, part) => {
+    const { fetchImpl, urls } = fakeNetwork();
+    const provider = createOuterDemProvider({
+      store: new MemoryBlobStore(),
+      decodePng: fakeDecodePng,
+      fetchImpl,
+      ...(zoom === undefined ? {} : { zoom }),
+    });
+    await provider.elevationAt([COLOGNE]);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.includes(part))).toBe(true);
   });
 });

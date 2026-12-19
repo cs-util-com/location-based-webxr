@@ -48,6 +48,48 @@ function batch(messages: FillMessage[]): {
 }
 
 describe("the worker entry", () => {
+  it("answers a failed read with a private diagnosis and a readable 500", async () => {
+    // Why: an escaping exception exposes the request event to the runtime log.
+    const bucket = new FakeBucket();
+    bucket.get = () => Promise.reject(new Error("read failed"));
+    const url = "https://tiles.example/" + tileObjectKey(CELL);
+    const request = new Request(url, {
+      headers: { "CF-Connecting-IP": "203.0.113.7" },
+    });
+    const response = await worker.fetch(
+      request,
+      { TILES: bucket, FILL_QUEUE: new FakeQueue() },
+      { waitUntil: () => undefined },
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).not.toContain("read failed");
+    const record = bucket.textOf("state/last-request-error");
+    expect(JSON.parse(record ?? "null")).toEqual({
+      at: expect.any(Number),
+      kind: "fetch",
+      error: "read failed",
+    });
+  });
+
+  it("settles background work even when a rejection cannot be described", async () => {
+    // Why: the runtime can log a rejected waitUntil after the 404 was sent.
+    const queue = new FakeQueue();
+    queue.send = () => Promise.reject(Object.create(null));
+    const work: Promise<unknown>[] = [];
+    const response = await worker.fetch(
+      new Request("https://tiles.example/" + tileObjectKey(CELL), {
+        headers: { Origin: "https://gps.csutil.com" },
+      }),
+      { TILES: new FakeBucket(), FILL_QUEUE: queue },
+      { waitUntil: (promise) => void work.push(promise) },
+    );
+    expect(response.status).toBe(404);
+    expect(work).toHaveLength(1);
+    await expect(Promise.all(work)).resolves.toEqual([undefined]);
+  });
+
   it("serves requests through the routes", async () => {
     const env = { TILES: new FakeBucket(), FILL_QUEUE: new FakeQueue() };
     const response = await worker.fetch(

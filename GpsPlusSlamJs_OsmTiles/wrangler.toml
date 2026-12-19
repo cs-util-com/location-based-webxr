@@ -49,8 +49,9 @@ MAX_PENDING_FILLS = "28"
 DAILY_VERIFY_CAP = "50"
 USER_AGENT = "gps-plus-slam osm-tiles (+https://github.com/cs-util-com/location-based-webxr)"
 
-# Our own lines only. The request logs the runtime writes by default would
-# hold each visitor's IP address with the area asked for.
+# Only the queue consumer logs. Even with request logging off, the runtime
+# attaches the request event to each line and uncaught error, which can
+# pair the visitor's IP address with the area. Keep fetch and waitUntil silent.
 [observability.logs]
 enabled = true
 invocation_logs = false

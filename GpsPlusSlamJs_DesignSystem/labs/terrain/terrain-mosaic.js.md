@@ -30,7 +30,7 @@ height, data, missingTiles }`: `data` is a Float32Array with NaN where
     as terrain. The heightfield fills those posts from the mean and the
     worker marks them for the shader's hatch.
   - Why not the library's `TerrariumProvider`: it samples each tile alone
-    and clamps at the edge, a one-pixel flat strip and a step at every
+    and holds the edge pixel where no neighbour is loaded, a flat strip and a step at such a
     boundary, which the slope boost turns into a line across the relief.
 - Example: `const m = createMosaic(range, tiles, 256); sampleMosaic(m, wx, wy)`.
 - Tests: `terrain-mosaic.test.mjs`: the one-pixel widening, a single-tile

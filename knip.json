@@ -258,7 +258,8 @@
       "project": ["src/**/*.ts"]
     },
     "GpsPlusSlamJs_OsmTiles": {
-      "project": ["src/**/*.ts"]
+      "entry": ["scripts/**/*.test.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.{ts,mjs}"]
     },
     "GpsPlusSlamJs_DesignSystem": {
       "entry": ["config/stylelint.config.mjs", "config/eslint.config.mjs"],

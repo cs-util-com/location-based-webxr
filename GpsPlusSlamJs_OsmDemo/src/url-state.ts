@@ -70,6 +70,10 @@
  * (see {@link orbitSecondsAtBoot}); `groundswitch=<seconds>` switches the
  * ground to `cpu-painted` that far into the orbit, so the first switch's
  * frame lands among its timed frames (see {@link groundSwitchSecondsAtBoot}).
+ * `world=zoom` loads the globe once the camera is far out and `world=on`
+ * after the first load (see {@link worldAtBoot}), and `zoomrun=<seconds>`
+ * drives the camera out to the whole Earth and back, hands off (see
+ * {@link zoomRunSecondsAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -92,6 +96,7 @@ import {
   type GroundMode,
 } from "./ground-mode.js";
 import { OUTER_RING } from "./worker/outer-heights.js";
+import type { WorldMode } from "./world-hand-over.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -682,6 +687,33 @@ export function groundSwitchSecondsAtBoot(search: string): number | undefined {
   return seconds !== undefined &&
     seconds >= 0 &&
     seconds <= ORBIT_SECONDS_RANGE[1]
+    ? seconds
+    : undefined;
+}
+
+/**
+ * The globe around the city, a trial (`world`): `zoom` loads it once the
+ * camera is more than 2 km from its target, `on` after the first load; any
+ * other value, or none, never loads it. Read-only (see the header).
+ */
+export function worldAtBoot(search: string): WorldMode | undefined {
+  const value = new URLSearchParams(search).get("world");
+  return value === "zoom" || value === "on" ? value : undefined;
+}
+
+/** The lengths of the run out to the whole Earth, in seconds. */
+const ZOOM_RUN_SECONDS_RANGE = [20, 600] as const;
+
+/**
+ * The length in seconds of the hands-off run out to the whole Earth and back
+ * (`zoomrun`), or undefined for none. Read-only (see the header); a value
+ * outside {@link ZOOM_RUN_SECONDS_RANGE} is ignored, never clamped. It acts
+ * only with `world`.
+ */
+export function zoomRunSecondsAtBoot(search: string): number | undefined {
+  const seconds = numberIn(new URLSearchParams(search), "zoomrun");
+  const [min, max] = ZOOM_RUN_SECONDS_RANGE;
+  return seconds !== undefined && seconds >= min && seconds <= max
     ? seconds
     : undefined;
 }

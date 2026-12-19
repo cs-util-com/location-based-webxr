@@ -131,9 +131,9 @@ describe('affected: one case per kind of change', () => {
     expect(Object.keys(jobs).sort()).toEqual(['deadcode', 'libraries', 'tour-static-unit', ...TOUR_LANES].sort());
   });
 
-  it('a Globe change runs the Tour Viewer that depends on it and the design system that serves it', () => {
+  it('a Globe change runs the Tour Viewer and the map demo that depend on it and the design system that serves it', () => {
     const result = run(['GpsPlusSlamJs_Globe/src/globe-surface.ts']);
-    expect(result.packages).toEqual(['GpsPlusSlamJs_DesignSystem', 'GpsPlusSlamJs_Globe', 'GpsPlusSlamJs_TourViewer']);
+    expect(result.packages).toEqual(['GpsPlusSlamJs_DesignSystem', 'GpsPlusSlamJs_Globe', 'GpsPlusSlamJs_OsmDemo', 'GpsPlusSlamJs_TourViewer']);
     expect(jobMap(result)['design-system-and-apps']).toEqual(['test:design-system']);
   });
 

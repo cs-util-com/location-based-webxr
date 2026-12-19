@@ -30,7 +30,7 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
     allowed (`https://gps.csutil.com`, any `https://<name>.csutil.workers.dev`,
     `http://localhost` and `127.0.0.1` on any port); without one it only
     reads. This runs in `waitUntil`, after the answer, so it never slows
-    the visitor and its failure is only logged. In this order, each "no"
+    the visitor. Failures go to the private bucket. In this order, each "no"
     dropping the ask until the next GET of the cell:
     1. the per-IP rate limit. The key is `rateLimitKey(ip)`: an IPv4
        address as is, an IPv6 address by its /64 (`2001:db8:1:2::/64`),
@@ -153,7 +153,19 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
   unset or invalid); `maxPendingFills(env)` (the `MAX_PENDING_FILLS` var, 28
   when unset or invalid; the consumer's bound on held messages too).
 
+- `recordRequestError(env, now, kind, error, cell?)` overwrites
+  `state/last-request-error` with the failure time in epoch milliseconds
+  (`at`), message kind, validated cell and up to 512 characters of error
+  text. For example, a refused verify records `kind: "verify"` without its
+  ETag. Unexpected `fetch` and `background` errors omit the cell. The last
+  successful write wins. A failed write leaves the response unchanged.
+
 ## Invariants & assumptions
+
+- Keep the routes and their background work silent. Each log line carries
+  the request event, which can link an IP address to an area. The per-IP
+  limiter can echo its key, so its errors get a fixed description. The
+  queue and bucket receive no visitor address.
 
 - **No list of stored tiles.** A fill follows a viewer's GPS, so a stored
   cell (about 5 km2) can be the area around someone's home; its six
@@ -198,6 +210,10 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
 
 ## Tests
 
+`routes.test.ts` also checks every route for console calls with working
+and failing bindings, the single overwritten failure record, a limiter
+that echoes the address and a refused verify with a CORS-readable 503.
+
 `routes.test.ts`: the limiter key for IPv4, IPv6 spellings of one /64,
 v4-mapped addresses and unreadable input, with a property that two
 addresses share a key exactly when their first 64 bits match; every route and refusal, the pass-through bytes and
@@ -206,7 +222,7 @@ HEAD, no fill time or `Last-Modified` sent, the manifest path answering 404, the
 following the schema version (another version 404), the fill of a missing
 tile (seven at once, only for a GET with an allowed origin, one message per
 cell, the limit, the backlog and its var, failure backoff, the daily cap, a
-queue failure logged and its marker removed, the next GET asking again), one
+queue failure recorded and its marker removed, the next GET asking again), one
 refresh per old tile under the same bounds, the old fill path answering 404, CORS for
 both sides, look-alike origins, a property that only the three listed
 origin shapes are ever allowed, a raw tile served without `Content-Encoding`

@@ -19,9 +19,10 @@
  * WHY THE LATTICE IS WEB MERCATOR PIXELS AT THE TERRARIUM ZOOM. Two reasons, and
  * both matter:
  *
- *  - **It is the DEM's own sampling grid.** Every post lands on a source pixel
- *    centre, so nothing is resampled and no detail is invented. Sampling finer
- *    than the source buys interpolated pixels and nothing else.
+ *  - **It has the DEM's own spacing.** Sampling finer than the source buys
+ *    interpolated pixels and nothing else. Post `n` stands at the centre of
+ *    pixel `n`, so its height needs no pixel of the next tile: a batch that
+ *    ends on a tile's border reads the same heights as one that spans it.
  *  - **It is global and does not move.** An ENU grid is anchored at the user, so
  *    it shifts with every step and no post is ever reusable — which is precisely
  *    the flaw being fixed. Pixel indices are absolute.
@@ -192,13 +193,27 @@ function metresPerPixel(lat: number, zoom: number, tileSize = 256): number {
   return (equator * Math.cos((lat * Math.PI) / 180)) / (2 ** zoom * tileSize);
 }
 
-/** The integer lattice pixel a position falls nearest to, at `zoom`. */
+/** Where the centre of a pixel lies, in pixels from its corner. */
+const PIXEL_CENTRE = 0.5;
+
+/** The position of lattice post `pixel`: its pixel's centre. */
+export function latticePost(
+  pixel: { readonly x: number; readonly y: number },
+  zoom: number = DEFAULT_TERRARIUM_ZOOM,
+): LatLng {
+  return fromWorldPixel(
+    { x: pixel.x + PIXEL_CENTRE, y: pixel.y + PIXEL_CENTRE },
+    zoom,
+  );
+}
+
+/** The lattice pixel a position lies in, so its centre is the nearest post. */
 function nearestPixel(
   position: LatLng,
   zoom: number,
 ): { x: number; y: number } {
   const raw = toWorldPixel(position, zoom);
-  return { x: Math.round(raw.x), y: Math.round(raw.y) };
+  return { x: Math.floor(raw.x), y: Math.floor(raw.y) };
 }
 
 /**
@@ -330,7 +345,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
 
   const key = (x: number, y: number): string => `${x}/${y}`;
 
-  /** The integer pixel a position falls nearest to. */
+  /** The pixel a position lies in. */
   const pixelOf = (position: LatLng): { x: number; y: number } =>
     nearestPixel(position, zoom);
 
@@ -352,7 +367,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
     let heights: readonly (number | undefined)[];
     try {
       heights = await provider.elevationAt(
-        missing.map((pixel) => fromWorldPixel(pixel, zoom)),
+        missing.map((pixel) => latticePost(pixel, zoom)),
         signal,
       );
     } catch {
@@ -501,13 +516,15 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   /** Bilinear read of the lattice, in lat/lng. Falls back to the nearest post. */
   function heightAtPosition(position: LatLng): number | undefined {
     const raw = toWorldPixel(position, zoom);
-    const x0 = Math.floor(raw.x);
-    const y0 = Math.floor(raw.y);
-    const fx = raw.x - x0;
-    const fy = raw.y - y0;
+    const x = raw.x - PIXEL_CENTRE;
+    const y = raw.y - PIXEL_CENTRE;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = x - x0;
+    const fy = y - y0;
 
-    const at = (x: number, y: number): number | undefined =>
-      posts.get(key(x, y));
+    const at = (column: number, row: number): number | undefined =>
+      posts.get(key(column, row));
     const corners = [
       at(x0, y0),
       at(x0 + 1, y0),
@@ -518,7 +535,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
       // Outside the covered area. The NEAREST held post is the honest answer —
       // "this is the last thing we know" — and returning `undefined` here would
       // drop a vertex, which silently deletes a triangle rather than reporting.
-      return at(Math.round(raw.x), Math.round(raw.y));
+      return at(Math.floor(raw.x), Math.floor(raw.y));
     }
     const [tl = 0, tr = 0, bl = 0, br = 0] = corners;
     const top = tl + (tr - tl) * fx;
@@ -626,7 +643,7 @@ export function createTerrainField(options: TerrainFieldOptions): TerrainField {
   function heldPositions(): readonly LatLng[] {
     return [...posts.keys()].map((postKey) => {
       const [x, y] = postKey.split("/").map(Number);
-      return fromWorldPixel({ x: x as number, y: y as number }, zoom);
+      return latticePost({ x: x as number, y: y as number }, zoom);
     });
   }
 

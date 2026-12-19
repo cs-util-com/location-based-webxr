@@ -241,6 +241,8 @@ export interface GlobeViewCloudsOptions {
    * lab's (0.5 near the ground, 0.6 from orbit).
    */
   readonly shadow?: number;
+  /** 0..1 on both shadows, asked each step. Absent: 1. */
+  readonly shadowShare?: () => number;
   /**
    * What else stands on the ground (an app's city root), asked each
    * frame: drawn into the clouds' depth with the relief, so a cloud's
@@ -282,6 +284,16 @@ export function createGlobeViewClouds(
       cloudVolume: on ? appKnobs.cloudVolume : 0,
     });
   let knobs = chooseKnobs();
+  /** This step's knobs: the shadows by the app's share now. */
+  const shadedKnobs = (): GlobeViewCloudKnobs => {
+    const share = options.shadowShare?.() ?? 1;
+    if (share === 1) return knobs;
+    return {
+      ...knobs,
+      cloudShellShadow: share * knobs.cloudShellShadow,
+      cloudShadow: share * knobs.cloudShadow,
+    };
+  };
   const extraOf = options.extra ?? (() => NO_EXTRA);
   let relief: THREE.Object3D | null = null;
   let last = { flat: 1, shellOn: false, shellShadow: 0, surfaceShadow: 0 };
@@ -296,15 +308,16 @@ export function createGlobeViewClouds(
     step({ observerKm, shareClouds }) {
       if (disposed) return;
       const { globe, camera } = view;
-      globe.cloudShell.setHeightM(knobs.cloudShellKm * 1000);
+      const shaded = shadedKnobs();
+      globe.cloudShell.setHeightM(shaded.cloudShellKm * 1000);
       const cameraAltM = globe.tiles.ellipsoid.getPositionElevation(
         view.ecefCamera().position,
       );
       const target = view.frameTarget();
-      const plan = clouds.plan(knobs, { cameraAltM, framed: target !== null });
+      const plan = clouds.plan(shaded, { cameraAltM, framed: target !== null });
       const shellShare = shareClouds(plan.flat);
       globe.surfaceUniforms.uCloudShadow.value =
-        knobs.cloudShadow *
+        shaded.cloudShadow *
         shellShare *
         plan.flatShadow *
         plan.shadow.mapFactor;
@@ -314,7 +327,7 @@ export function createGlobeViewClouds(
         shellShadow: plan.shadow.shell,
         surfaceShadow: globe.surfaceUniforms.uCloudShadow.value,
       };
-      clouds.updateVolumes(knobs, {
+      clouds.updateVolumes(shaded, {
         observerKm,
         cameraAltM,
         target,

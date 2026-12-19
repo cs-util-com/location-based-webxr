@@ -12,8 +12,7 @@
  * WHAT DEPENDS ON IT. `terrain-field.ts` keys its lattice by INTEGER pixel index
  * and then has to ask an elevation provider for those posts — the provider's API
  * is lat/lng, so the round trip has to close. An approximate inverse drifts the
- * lattice off the DEM's own pixel centres, which reintroduces exactly the
- * resampling the pixel lattice exists to avoid, and the symptom is a terrain
+ * lattice away from the DEM's own pixel grid, and the symptom is a terrain
  * surface that is subtly, consistently wrong rather than obviously broken.
  */
 
