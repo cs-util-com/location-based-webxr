@@ -697,7 +697,7 @@ export const PROJECTS = [
       {
         name: "format",
         command:
-          'prettier --log-level warn --write --cache --cache-strategy content --ignore-unknown --no-error-on-unmatched-pattern "src" package.json README.md',
+          'prettier --log-level warn --write --cache --cache-strategy content --ignore-unknown --no-error-on-unmatched-pattern "src" "scripts" package.json README.md',
         counts: null,
       },
       BUILD_OSM_STAGE,

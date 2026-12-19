@@ -19,6 +19,9 @@ lands.
   software renderer. Never after a rejected `boot`. `main.ts` calls it
   whether or not the link has an orbit. `FirstLoad` is the type of what both
   functions wait for.
+- `startWorldAfterLoad({ boot, forests, progress, world })` returns a
+  `BootOrbit`: once all three are done it calls `world.start()`, once. Only
+  with `?world` (`world-trial.ts`).
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);
@@ -104,7 +107,8 @@ await boot;
   start; the woods governor started over once after all three and the
   frame asked for after it, no frame without thinned forests, never after a
   rejected boot, and `main.ts`
-  handing the view to it.
+  handing the view to it; the world around the city started once after all
+  three.
 - `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
   and on (`running` only with forest tiles drawn; a drag stops it), and

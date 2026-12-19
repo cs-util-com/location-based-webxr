@@ -7,7 +7,11 @@
  * @see globe-editor.ts.md
  */
 export { createGlobeTerrain, type GlobeTerrain } from "./globe-terrain.js";
-export { worldFromEcefAt, type EcefPose } from "./globe-frame.js";
+export {
+  ecefFromCityAt,
+  worldFromEcefAt,
+  type EcefPose,
+} from "./globe-frame.js";
 export {
   mapterhornRelief,
   reliefCredits,

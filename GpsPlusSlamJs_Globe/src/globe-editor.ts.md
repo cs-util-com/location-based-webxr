@@ -11,7 +11,8 @@
     `tileDimension`, `cache`, `ancestorFallback`, `meshMaxLevel`,
     `reliefCache()`, `reliefFallback()`).
   - The frame: `worldFromEcefAt`, `EcefPose` (`globe-frame.ts`: the
-    local world at a place, x east, y up, z south).
+    local world at a place, x east, y up, z south), and `ecefFromCityAt`,
+    the pose of a city's flat scene at a place.
   - Its source: `mapterhornRelief`, `reliefCredits`,
     `reliefTerrainOptions` (`globe-relief-source.ts`) and the device
     class type `ReliefDeviceClass` (`globe-relief-cache.ts`).

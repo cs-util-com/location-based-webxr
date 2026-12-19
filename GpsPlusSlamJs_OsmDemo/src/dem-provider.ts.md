@@ -29,11 +29,13 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` �
     from firing**, not the per-source deadlines.
   - `onUpgrade` — where Mapterhorn's late heights are delivered. Late binding is
     expected; the worker assigns it after building the terrain field.
-- `createOuterDemProvider({ store, decodePng, fetchImpl? })`: the source of the
+- `createOuterDemProvider({ store, decodePng, fetchImpl?, zoom? })`: the source of the
   ground beyond the near square ([`worker/outer-heights.ts`](./worker/outer-heights.ts.md)).
   Mapterhorn alone, at zoom `OUTER_DEM_ZOOM` (11), through the same store: the
   AWS tiles have broken pixels at that zoom, and a failed tile must show as a
-  gap, not be filled from elsewhere.
+  gap, not be filled from elsewhere. `zoom` may be
+  `OUTER_DEM_ZOOM_BESIDE_GLOBE` (12), used with `?world`: the ground's edge
+  then stays nearer to the globe's terrain beside it, for more tiles.
 - `PRIMARY_DEM_TIMEOUT_MS`, `FALLBACK_DEM_TIMEOUT_MS`, `PUBLISH_DEADLINE_MS` —
   exported so a test can assert the relationships between them and the terrain
   gate rather than restate the numbers.

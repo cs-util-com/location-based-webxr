@@ -7,25 +7,29 @@
   "scripts": {
     "test": "node ../scripts/test-timing/run-gate.mjs",
     "format": "node ../scripts/test-timing/timed-stage.mjs format",
-    "format:check": "prettier --check --ignore-unknown src package.json README.md wrangler.toml",
+    "format:check": "prettier --check --ignore-unknown src scripts package.json README.md wrangler.toml",
     "typecheck": "node ../scripts/test-timing/timed-stage.mjs typecheck",
     "test:unit": "node ../scripts/test-timing/timed-stage.mjs test:unit",
     "deploy": "wrangler deploy",
+    "region:build": "node --import ./scripts/ts-resolve.mjs scripts/build-region.ts",
+    "region:compare": "node --import ./scripts/ts-resolve.mjs scripts/compare-tiles.ts",
+    "region:upload": "node --import ./scripts/ts-resolve.mjs scripts/upload-region.ts",
     "build:osm": "node ../scripts/build-workspace-package-if-stale.mjs osm-h3 GpsPlusSlamJs_Osm"
   },
   "engines": {
     "node": ">=26.0.0"
   },
   "dependencies": {
-    "osm-h3": "workspace:*",
-    "h3-js": "^4.5.0"
+    "h3-js": "^4.5.0",
+    "osm-h3": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^25.9.5",
     "fast-check": "^4.9.0",
     "prettier": "^3.9.6",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wrangler": "4.127.1"
   },
   "license": "Apache-2.0"
 }

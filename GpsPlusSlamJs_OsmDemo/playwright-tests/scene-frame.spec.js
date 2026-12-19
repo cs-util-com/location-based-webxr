@@ -37,6 +37,92 @@ test.describe("the ground's reach", () => {
   });
 });
 
+/**
+ * The trial's own requests: the globe's code and images, and the modules
+ * that load them. By path, so the dev server's and a build's names both match.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+function watchGlobeRequests(page) {
+  /** @type {string[]} */
+  const seen = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/world-(trial|globe)|GpsPlusSlamJs_Globe|globe-assets/.test(pathname)) {
+      seen.push(pathname);
+    }
+  });
+  return seen;
+}
+
+test.describe("one world to the whole Earth (a trial)", () => {
+  // Small: the software renderer pays for every pixel of air and clouds.
+  test.use({ viewport: { width: 480, height: 360 } });
+
+  // WHY THIS TEST MATTERS. The globe costs megabytes. A link without the
+  // switch must not fetch a byte of it, and one with it only once the user
+  // zooms out.
+  test("asks for the globe only at the zoom-out @pr", async ({ page }) => {
+    await stubNetwork(page);
+    const asked = watchGlobeRequests(page);
+    const scene = page.locator("#scene");
+
+    await page.goto(AT_FIXTURE);
+    await waitForRefresh(page);
+    expect(asked).toEqual([]);
+    expect(await scene.getAttribute("data-world")).toBeNull();
+
+    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
+    await waitForRefresh(page);
+    expect(asked.filter((path) => !path.includes("world-trial"))).toEqual([]);
+
+    const globe = page.waitForRequest(/world-globe/);
+    const box = await scene.boundingBox();
+    if (box === null) throw new Error("the scene has no box");
+    await page.mouse.move(box.x + box.width / 2, box.y + 0.8 * box.height);
+    await expect(async () => {
+      await page.mouse.wheel(0, 1000);
+      await expect(scene).not.toHaveAttribute("data-world", "city", {
+        timeout: 500,
+      });
+    }).toPass(REPAINT);
+    await globe;
+  });
+
+  // WHY THIS TEST MATTERS. The trial's code is a file of its own, which a
+  // dropped connection or a new deploy can take away. The city must not need
+  // it.
+  test("loads the city when the trial's code does not arrive", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.route(/world-trial/, (route) => route.abort());
+    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    await waitForRefresh(page);
+    await expect(page.locator("#status")).not.toContainText("Failed");
+    expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
+  });
+
+  // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken
+  // shader or a globe that never settles shows nowhere else.
+  test("goes out to the whole Earth and returns to the city", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await stubNetwork(page);
+    const scene = page.locator("#scene");
+    await page.goto(`${AT_FIXTURE}&world=zoom&zoomrun=20&ring=off`);
+    await expect(scene).toHaveAttribute("data-world", "globe", {
+      timeout: 120_000,
+    });
+    await expect(scene).toHaveAttribute("data-zoomrun", "done", {
+      timeout: 90_000,
+    });
+    await expect(scene).toHaveAttribute("data-world", "city", REPAINT);
+  });
+});
+
 test.describe("the scene frame during a DEM outage", () => {
   test("keeps the ground under the user even when the terrain fails to load", async ({
     page,

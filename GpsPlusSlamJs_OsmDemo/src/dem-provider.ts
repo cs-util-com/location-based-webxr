@@ -191,10 +191,21 @@ export const PUBLISH_DEADLINE_MS = 12_000;
 export const OUTER_DEM_ZOOM = 11;
 
 /**
- * Decoded outer tiles kept, about 1 MB each. The square touches at most three
- * by three of them up to 70 degrees of latitude.
+ * The same ground's zoom where the globe's terrain stands beside it: its
+ * edge then stays nearer to that terrain in steep country.
  */
-const OUTER_TILES_KEPT = 9;
+export const OUTER_DEM_ZOOM_BESIDE_GLOBE = 12;
+
+type OuterDemZoom = typeof OUTER_DEM_ZOOM | typeof OUTER_DEM_ZOOM_BESIDE_GLOBE;
+
+/**
+ * Decoded outer tiles kept, about 1 MB each. The square touches at most three
+ * by three of them up to 70 degrees of latitude, five by five a zoom finer.
+ */
+const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
+  [OUTER_DEM_ZOOM]: 9,
+  [OUTER_DEM_ZOOM_BESIDE_GLOBE]: 25,
+};
 
 /**
  * The two arms' tile URLs, the preferred (Mapterhorn) and the fast (AWS).
@@ -294,9 +305,11 @@ export function createDemProvider(
  * `undefined` and nothing fills it.
  */
 export function createOuterDemProvider(
-  options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl">,
+  options: Pick<DemProviderOptions, "store" | "decodePng" | "fetchImpl"> & {
+    readonly zoom?: OuterDemZoom;
+  },
 ): ElevationProvider {
-  const { store, decodePng, fetchImpl } = options;
+  const { store, decodePng, fetchImpl, zoom = OUTER_DEM_ZOOM } = options;
   return new TerrariumProvider({
     decodePng,
     fetchImpl: createCachingTileFetch({
@@ -306,7 +319,7 @@ export function createOuterDemProvider(
     urlTemplate: DEM_URL_TEMPLATES.preferred,
     requestTimeoutMs: PRIMARY_DEM_TIMEOUT_MS,
     sourceId: PREFERRED_DEM_SOURCE_ID,
-    zoom: OUTER_DEM_ZOOM,
-    maxCachedTiles: OUTER_TILES_KEPT,
+    zoom,
+    maxCachedTiles: OUTER_TILES_KEPT[zoom],
   });
 }

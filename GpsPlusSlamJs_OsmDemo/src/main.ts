@@ -41,6 +41,7 @@ import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
 import {
   startOrbitAfterBoot,
+  startWorldAfterLoad,
   startWoodsOverAfterLoad,
   type BootOrbit,
   type FirstLoad,
@@ -50,6 +51,8 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   orbitSecondsAtBoot,
+  worldAtBoot,
+  zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -194,6 +197,8 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
+import type { WorldMode } from "./world-hand-over.js";
+import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
 import {
@@ -401,6 +406,9 @@ async function main(): Promise<void> {
   // loop then brings the owed cells one by one (`city-loop.ts`). Both are
   // made once the refresh exists, further down, and only it calls this.
   const ringOn = ringAtBoot(window.location.search);
+  // ONE WORLD TO THE WHOLE EARTH, A TRIAL (`?world=zoom|on`): without the key
+  // none of its code is loaded.
+  const worldMode = worldAtBoot(window.location.search);
   let ringFollowUp: RingFollowUp | undefined;
   const setRefreshBusy = busyThen(
     (busy) => {
@@ -455,11 +463,17 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
+  // Fetched beside the worker's start and waited for here, before the site
+  // picker exists: a wait at the boot below would let a site picked meanwhile
+  // part the first terrain from the first refresh.
+  const worldCode = worldMode === undefined ? undefined : loadWorldCode();
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
+    ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
+  const createWorldTrial = await worldCode;
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.
@@ -636,6 +650,7 @@ async function main(): Promise<void> {
       window.location.search,
       coarsePointer ? "coarse" : "fine",
     ),
+    stencil: worldMode !== undefined,
     onCameraMove: (view) => {
       reportCameraView(view);
       followForests(view);
@@ -4192,6 +4207,20 @@ async function main(): Promise<void> {
   // gesture like any other, and the latch it sets is consumed by the refresh
   // below exactly as a map click's would be.
   loadingAnnouncer.arm();
+  const world =
+    worldMode === undefined || createWorldTrial === undefined
+      ? undefined
+      : openWorld(createWorldTrial, {
+          mode: worldMode,
+          runSeconds:
+            orbitSeconds === undefined
+              ? zoomRunSecondsAtBoot(window.location.search)
+              : undefined,
+          view: buildingView,
+          anchor: () => anchors.origin,
+          sunMs: () => selectSun(store.getState()).instantMs,
+          coarsePointer,
+        });
   const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),
@@ -4208,10 +4237,26 @@ async function main(): Promise<void> {
   // Filled before any reply can land: `onCity` runs after the worker's await.
   // The governor first, so the orbit's frames are judged afresh.
   afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
+  if (world !== undefined) {
+    afterLoad.push(startWorldAfterLoad({ ...firstLoad, world }));
+  }
   if (orbitSeconds !== undefined) {
     const orbit = startOrbitAfterBoot({
       ...firstLoad,
-      view: buildingView,
+      // With `world=on` the turn's frames are the globe's from the first.
+      view:
+        world === undefined || worldMode !== "on"
+          ? buildingView
+          : {
+              markOrbitWaiting: () => {
+                buildingView.markOrbitWaiting();
+              },
+              startOrbit: (seconds, cue) => {
+                world.whenDrawn(() => {
+                  buildingView.startOrbit(seconds, cue);
+                });
+              },
+            },
       seconds: orbitSeconds,
       ...(groundSwitchS === undefined
         ? {}
@@ -4226,6 +4271,45 @@ async function main(): Promise<void> {
     afterLoad.push(orbit);
   }
   await boot;
+}
+
+type CreateWorldTrial = (options: WorldTrialOptions) => WorldTrial;
+
+/** The trial's controller; undefined, with a warning, when it does not load:
+ *  the city goes on without it. */
+async function loadWorldCode(): Promise<CreateWorldTrial | undefined> {
+  try {
+    return (await import("./world-trial.js")).createWorldTrial;
+  } catch (error) {
+    console.warn("The globe's code did not load, the city stays:", error);
+    return undefined;
+  }
+}
+
+/** Gives the view the trial, which loads the globe when it is wanted. */
+function openWorld(
+  createWorldTrial: CreateWorldTrial,
+  options: {
+    readonly mode: WorldMode;
+    readonly runSeconds: number | undefined;
+    readonly view: BuildingView;
+    readonly anchor: () => LatLng;
+    readonly sunMs: () => number;
+    readonly coarsePointer: boolean;
+  },
+): WorldTrial {
+  const { mode, runSeconds, view, anchor, sunMs, coarsePointer } = options;
+  return view.setWorld((parts, requestFrame) =>
+    createWorldTrial({
+      mode,
+      runSeconds,
+      parts,
+      requestFrame,
+      globe: { anchor, sunMs, coarsePointer },
+      loadGlobe: async () =>
+        (await import("./world-globe.js")).createWorldGlobe,
+    }),
+  );
 }
 
 // THE ONLY FAILURE CHANNEL BEFORE THE STORE EXISTS (raised in review on #233).

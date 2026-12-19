@@ -125,6 +125,8 @@ import {
   type CityShadows,
 } from "./city-shadows.js";
 import { SceneContent, type ContentFrame } from "./scene-content.js";
+import type { WorldParts } from "./world-globe.js";
+import type { WorldDrawer } from "./world-trial.js";
 import { createQuestBeacons } from "./quest-beacon.js";
 import { type QuestBeaconPlacement } from "./quest-beacon-placement.js";
 import { GROUND_COLOUR } from "./surface-colours.js";
@@ -370,6 +372,8 @@ export interface BuildingViewOptions {
    * draws at the smaller of the cap and the device's ratio.
    */
   readonly pixelRatioCap?: PixelRatioCap;
+  /** A stencil buffer, for the globe around the city (`?world`). */
+  readonly stencil?: boolean;
 }
 
 /** The AR user in the city's frame, reused by every frame. */
@@ -695,6 +699,8 @@ export class BuildingView {
   private readonly gpuWaitPixel = new Uint8Array(4);
   /** The task the next frame runs before it draws (`atNextFrame`). */
   private frameTask: (() => void) | undefined;
+  /** The world around the city; see {@link setWorld}. */
+  private world: WorldDrawer | undefined;
 
   constructor(options: BuildingViewOptions) {
     this.container = options.container;
@@ -735,6 +741,7 @@ export class BuildingView {
       // the opposite — "now that there IS a rAF loop" — which contradicted
       // `requestFrame`'s own docstring and the measurement behind it.)
       preserveDrawingBuffer: true,
+      ...(options.stencil === true ? { stencil: true } : {}),
     });
     this.pixelRatioCap = options.pixelRatioCap ?? {
       cap: DEFAULT_PIXEL_RATIO_CAP,
@@ -1883,6 +1890,7 @@ export class BuildingView {
   suspend(): void {
     if (this.suspended) return;
     this.suspended = true;
+    this.world?.release();
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
     this.cancelFrame();
@@ -2024,6 +2032,7 @@ export class BuildingView {
     this.meterWoods(atMs, this.queuedChained);
     // Before `controls.update()`, which then sees the orbit's new position.
     const orbiting = this.advanceOrbit(atMs);
+    this.world?.driveCamera(atMs);
     this.controls.update();
     // The near ring follows the eye this frame draws from.
     this.forests?.setEye(this.camera);
@@ -2039,7 +2048,8 @@ export class BuildingView {
       cameraDistanceM: this.camera.position.distanceTo(target),
     });
     const renderStartMs = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    const worldDrew = this.world?.draw(atMs) === true;
+    if (!worldDrew) this.renderer.render(this.scene, this.camera);
     if (shadowPlan.near || shadowPlan.far) {
       this.lastShadowFrameMs = performance.now() - renderStartMs;
     }
@@ -2092,7 +2102,7 @@ export class BuildingView {
     this.takeLoadCost(this.lastDrawCost);
     // AFTER the cost capture: the AO's own renders reset those counters, and
     // the cost reported is the scene's.
-    this.ao.render();
+    if (!worldDrew) this.ao.render();
     // DRIVEN FROM THE ON-DEMAND FRAME, and that is the accepted trade
     // (DEC-R3-9). This view deliberately has no permanent rAF loop — one was
     // measured to make the e2e suite ~6x slower and would burn a phone's
@@ -2107,7 +2117,9 @@ export class BuildingView {
     // second half asserts the stopping rather than the moving. The orbit is
     // the second, and stops the same way: `advanceOrbit` returns false from
     // its end on.
-    if (walking || orbiting) this.requestFrame();
+    if (walking || orbiting || this.world?.wantsFrame() === true) {
+      this.requestFrame();
+    }
   }
 
   /**
@@ -2228,6 +2240,9 @@ export class BuildingView {
         ...(this.orbitMarks === undefined
           ? {}
           : { orbit: orbitPerfSection(this.orbitMarks) }),
+        ...(this.world === undefined
+          ? {}
+          : { world: this.world.perfSection() }),
         ...(this.forests === undefined
           ? {}
           : {
@@ -2716,12 +2731,41 @@ export class BuildingView {
    * starts under the user.
    */
   private userTookCamera(): void {
+    this.world?.tookCamera();
     if (this.orbitQueued) {
       this.orbitQueued = false;
       this.container.dataset["orbit"] = "stopped";
       return;
     }
     this.stopOrbit();
+  }
+
+  /**
+   * Puts a world around the city (`?world`, `world-trial.ts`): it may move
+   * the camera and draw whole frames in place of this view's own.
+   */
+  setWorld<T extends WorldDrawer>(
+    make: (parts: WorldParts, requestFrame: () => void) => T,
+  ): T {
+    const world = make(
+      {
+        renderer: this.renderer,
+        scene: this.scene,
+        camera: this.camera,
+        controls: this.controls,
+        container: this.container,
+        ground: this.ground,
+        city: this.group,
+        atmosphere: this.atmosphere,
+        fog: this.viewFog,
+        terrain: () => this.terrain,
+      },
+      () => {
+        this.requestFrame();
+      },
+    );
+    this.world = world;
+    return world;
   }
 
   /**
@@ -3094,6 +3138,7 @@ export class BuildingView {
     // Caught by the PR #342 review; ordered after the cancellation so
     // "cancelled FIRST" stays literally true (PR #343 review), and pinned —
     // call and order — by `building-view-content.test.ts`.
+    this.world?.release();
     this.questBeacons.dispose();
     // The forests hang off the content root too, outside the group.
     this.forests?.dispose();

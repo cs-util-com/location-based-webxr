@@ -24,6 +24,7 @@ import {
   dailyVerifyCap,
   handleRequest,
   maxPendingFills,
+  recordRequestError,
 } from "./routes";
 import { parseTileCell } from "./tile-cell";
 import { verifyTile } from "./verify-tile";
@@ -176,16 +177,33 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
 }
 
 export default {
-  fetch(
+  async fetch(
     request: Request,
     env: OsmTilesEnv,
     ctx: { waitUntil(work: Promise<unknown>): void },
   ): Promise<Response> {
-    return handleRequest(request, {
-      env,
-      now: () => Date.now(),
-      waitUntil: (work) => ctx.waitUntil(work),
-    });
+    const now = () => Date.now();
+    try {
+      return await handleRequest(request, {
+        env,
+        now,
+        waitUntil: (work) =>
+          ctx.waitUntil(
+            work.catch((error) =>
+              recordRequestError(env, now, "background", error),
+            ),
+          ),
+      });
+    } catch (error) {
+      await recordRequestError(env, now, "fetch", error);
+      return new Response(null, {
+        status: 500,
+        headers: {
+          "access-control-allow-origin": "*",
+          "cache-control": "no-store",
+        },
+      });
+    }
   },
 
   /**

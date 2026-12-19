@@ -120,6 +120,8 @@ interface AirStepFrame {
   readonly shareClouds?: (flat: number) => number;
 }
 
+type GlobeAirSky = NonNullable<GlobeGroundSky["atmosphere"]>["sharedUniforms"];
+
 export interface GlobeViewAir {
   /** The view's `afterSky` seam: the ground sky over the space sky. */
   afterSky(): void;
@@ -152,6 +154,9 @@ export interface GlobeViewAir {
     groundSky: Record<string, unknown>;
     clouds: ReturnType<GlobeViewClouds["state"]> | null;
   };
+  /** The ground sky's tables and sun, live, for another scene's haze; null
+   *  where the device draws no ground sky. */
+  skyUniforms(): GlobeAirSky | null;
   /** Frees the drawers (and the clouds); every part then does nothing.
    *  Idempotent. */
   dispose(): void;
@@ -280,6 +285,7 @@ export function mountGlobeViewAir(
       groundSky: air.groundSkyState(),
       clouds: clouds?.state() ?? null,
     }),
+    skyUniforms: () => groundSky.atmosphere?.sharedUniforms ?? null,
     dispose() {
       if (disposed) return;
       disposed = true;
