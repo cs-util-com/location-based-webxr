@@ -12,15 +12,14 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 
 // Why these tests matter: the static tile host is an opt-in in front of the
 // direct Overpass race, and its whole promise is that it can never make a
-// tile slower to get than today. So every way the host can say no (a refusal,
-// an error, a fill that takes too long) must hand the tile to the race at
-// once, never both at the same time, and the host must then be left alone
-// for a while instead of being asked again for every tile.
+// tile slower to get than today. So every way the host can fail to deliver a
+// tile (it is not stored yet, an error, a bad file) must hand the tile to the
+// race at once, never both at the same time. The host stores a missing tile
+// itself; the client asks one question per tile and no more.
 
 const TILE = latLngToCell(50.9384, 6.9598, 7);
 const BASE = "https://tiles.example.dev";
 const TILE_URL = `${BASE}/osm/v${OVERPASS_SCHEMA_VERSION}/${TILE}.json.gz`;
-const FILL_URL = `${BASE}/fill/v${OVERPASS_SCHEMA_VERSION}/${TILE}`;
 const REPORT_URL = `${BASE}/report/v${OVERPASS_SCHEMA_VERSION}/${TILE}`;
 /** A second tile: what the host learnt from one tile must hold for others. */
 const TILE2 = latLngToCell(50.95, 7.0, 7);
@@ -121,15 +120,11 @@ function json(status: number, body: object): Response {
 function setup(
   script: Record<string, Reply[]>,
   extra: {
-    maxWaitMs?: number;
-    refusalMemoryMs?: number;
+    noAnswerMemoryMs?: number;
     requestTimeoutMs?: number;
-    /** Extra clock time per sleep call, by index: a sleep that overshoots. */
-    oversleepMs?: readonly number[];
   } = {},
 ) {
   let clock = 1_000_000;
-  const slept: number[] = [];
   const fetchMock = scriptedFetch(script);
   const fallback = new FallbackSpy();
   const source = new StaticTileSource({
@@ -137,14 +132,7 @@ function setup(
     fallback,
     fetchImpl: fetchMock.impl,
     now: () => clock,
-    sleepImpl: (ms) => {
-      clock += ms + (extra.oversleepMs?.[slept.length] ?? 0);
-      slept.push(ms);
-      return Promise.resolve();
-    },
-    pollIntervalMs: 5_000,
-    maxWaitMs: extra.maxWaitMs ?? 60_000,
-    refusalMemoryMs: extra.refusalMemoryMs ?? 600_000,
+    noAnswerMemoryMs: extra.noAnswerMemoryMs ?? 600_000,
     ...(extra.requestTimeoutMs === undefined
       ? {}
       : { requestTimeoutMs: extra.requestTimeoutMs }),
@@ -153,7 +141,6 @@ function setup(
     source,
     fallback,
     calls: fetchMock.calls,
-    slept,
     advance: (ms: number) => {
       clock += ms;
     },
@@ -189,95 +176,6 @@ describe("StaticTileSource", () => {
     expect((await source.fetchTile(TILE)).fetchedAt).toBe(1_000_000);
   });
 
-  it("asks for a missing tile to be filled, polls, and serves it once it is there", async () => {
-    const { source, fallback, calls, slept } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response("not found", { status: 404 }),
-        new Response("not found", { status: 404 }),
-        new Response(PAYLOAD, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-    });
-    const result = await source.fetchTile(TILE);
-    expect(result.features).toHaveLength(1);
-    expect(fallback.calls).toEqual([]);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET", "GET"]);
-    expect(slept).toEqual([5_000, 5_000]);
-    // The wait for the host's fill is time before the bytes existed, not
-    // transport: the delivering read took no clock time here.
-    expect(result.timings?.transportMs).toBe(0);
-    expect(result.timings?.slotWaitMs).toBe(10_000);
-  });
-
-  it("reads the tile at once when the fill answer says it is already there", async () => {
-    const { source, calls, slept } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response("not found", { status: 404 }),
-        new Response(PAYLOAD, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [json(200, { status: "present" })],
-    });
-    await source.fetchTile(TILE);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-    expect(slept).toEqual([]);
-  });
-
-  for (const status of [429, 503, 403, 500]) {
-    it(`falls back to the race at once when the fill answers ${status}, and remembers it`, async () => {
-      const controller = new AbortController();
-      const { source, fallback, calls } = setup({
-        [`GET ${TILE_URL}`]: [
-          new Response("not found", { status: 404 }),
-          new Response("not found", { status: 404 }),
-        ],
-        [`POST ${FILL_URL}`]: [json(status, { status: "no" })],
-      });
-      const result = await source.fetchTile(TILE, {
-        signal: controller.signal,
-      });
-      expect(result.sourceId).toBe("overpass:test");
-      expect(fallback.calls).toEqual([
-        { tile: TILE, options: { signal: controller.signal } },
-      ]);
-      // Remembered: the next tile is still looked up, but not filled.
-      await source.fetchTile(TILE);
-      expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-      expect(fallback.calls).toHaveLength(2);
-    });
-  }
-
-  it("still serves stored tiles while the host's fill refusal is remembered", async () => {
-    // A refused fill (the daily cap, the per-IP limit) says nothing about
-    // the files already stored, which cost the host nothing to serve.
-    const { source, fallback, calls } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response("nf", { status: 404 }),
-        new Response(PAYLOAD, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [json(503, { status: "cap" })],
-    });
-    await source.fetchTile(TILE);
-    const second = await source.fetchTile(TILE);
-    expect(second.sourceId).toBe("static:tiles.example.dev");
-    expect(fallback.calls).toHaveLength(1);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-  });
-
-  it("a speculative fetch only reads: a missing tile goes to the race without a fill request", async () => {
-    // Nobody waits on a ring warm, so it must neither wait a minute for a
-    // fill nor spend the host's fill budget on a tile nobody asked for.
-    const { source, fallback, calls, slept } = setup({
-      [`GET ${TILE_URL}`]: [new Response("nf", { status: 404 })],
-    });
-    const result = await source.fetchTile(TILE, { speculative: true });
-    expect(result.sourceId).toBe("overpass:test");
-    expect(fallback.calls).toEqual([
-      { tile: TILE, options: { speculative: true } },
-    ]);
-    expect(calls.map((c) => c.method)).toEqual(["GET"]);
-    expect(slept).toEqual([]);
-  });
-
   it("a speculative fetch serves a stored tile from the host", async () => {
     const { source, fallback } = setup({
       [`GET ${TILE_URL}`]: [new Response(PAYLOAD, { status: 200 })],
@@ -287,148 +185,42 @@ describe("StaticTileSource", () => {
     expect(fallback.calls).toEqual([]);
   });
 
-  it("a speculative miss is not a refusal: the next waited-for tile still asks for a fill", async () => {
-    const { source, calls } = setup({
+  for (const options of [undefined, { speculative: true }]) {
+    it(`hands a missing tile to the race at once, after exactly one read (${options === undefined ? "waited for" : "speculative"})`, async () => {
+      // Why this test matters: the host queues the missing cell itself, so a
+      // second request, or any wait, would only delay the visitor. A miss
+      // also says nothing about the next tile: it is read as usual.
+      const { source, fallback, calls } = setup({
+        [`GET ${TILE_URL}`]: [uncancellable(404)],
+        [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
+      });
+      const result = await source.fetchTile(TILE, options);
+      expect(result.sourceId).toBe("overpass:test");
+      expect(fallback.calls).toEqual([
+        { tile: TILE, ...(options === undefined ? {} : { options }) },
+      ]);
+      const next = await source.fetchTile(TILE2);
+      expect(next.sourceId).toBe("static:tiles.example.dev");
+      expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+        `GET ${TILE_URL}`,
+        `GET ${TILE2_URL}`,
+      ]);
+    });
+  }
+
+  it("a host error hands over that tile only: the next read asks the host again", async () => {
+    // Why this test matters: an HTTP answer costs no wait, so there is
+    // nothing to gain from leaving the host alone after one.
+    const { source, fallback } = setup({
       [`GET ${TILE_URL}`]: [
-        new Response("nf", { status: 404 }),
-        new Response("nf", { status: 404 }),
+        new Response("x", { status: 500 }),
         new Response(PAYLOAD, { status: 200 }),
       ],
-      [`POST ${FILL_URL}`]: [json(202, { status: "queued", ahead: 0 })],
-    });
-    await source.fetchTile(TILE, { speculative: true });
-    const result = await source.fetchTile(TILE);
-    expect(result.sourceId).toBe("static:tiles.example.dev");
-    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "POST", "GET"]);
-  });
-
-  it("a tile in fill backoff goes to the race without the host refusing other tiles", async () => {
-    // The host answers 503 backoff for one cell whose fill failed, was
-    // killed, or is running right now: a fact about that cell, not the host.
-    const { source, fallback, calls } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response("nf", { status: 404 }),
-        new Response("nf", { status: 404 }),
-      ],
-      [`POST ${FILL_URL}`]: [
-        json(503, { status: "backoff" }),
-        json(202, { status: "queued", ahead: 2 }),
-      ],
     });
     await source.fetchTile(TILE);
-    await source.fetchTile(TILE);
-    expect(fallback.calls).toHaveLength(2);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET", "POST"]);
-  });
-
-  it("does not wait behind other fills: a queued answer with fills ahead goes to the race at once", async () => {
-    // A fill takes 30-75 s; behind another one the viewer would wait past
-    // the bounded wait for nothing. The host still fills the tile for later.
-    const { source, fallback, calls, slept } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response("nf", { status: 404 }),
-        new Response("nf", { status: 404 }),
-      ],
-      [`POST ${FILL_URL}`]: [
-        json(202, { status: "queued", ahead: 2 }),
-        json(202, { status: "queued", ahead: 0 }),
-      ],
-    });
-    const result = await source.fetchTile(TILE);
-    expect(result.sourceId).toBe("overpass:test");
-    expect(slept).toEqual([]);
     expect(fallback.calls).toHaveLength(1);
-    // Not a refusal: the next tile asks for a fill again.
-    await source.fetchTile(TILE).catch(() => undefined);
-    expect(calls.map((c) => c.method).slice(0, 4)).toEqual([
-      "GET",
-      "POST",
-      "GET",
-      "POST",
-    ]);
-  });
-
-  it("asks the host to refresh a tile whose data is older than 30 days, once, and serves the old file meanwhile", async () => {
-    const old = PAYLOAD.replace("2026-11-11T09:00:00Z", "1970-01-01T00:00:00Z");
-    const { source, calls, advance } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response(old, { status: 200 }),
-        new Response(old, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [json(200, { status: "refreshing" })],
-    });
-    advance(31 * 86_400_000);
-    const result = await source.fetchTile(TILE);
-    expect(result.sourceId).toBe("static:tiles.example.dev");
-    await source.fetchTile(TILE);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-  });
-
-  it("sends no refresh for a speculative read of an old tile", async () => {
-    // A ring warm has nobody waiting on it and asks the host for nothing;
-    // the next waited-for read of the tile still asks once.
-    const old = PAYLOAD.replace("2026-11-11T09:00:00Z", "1970-01-01T00:00:00Z");
-    const { source, calls, advance } = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response(old, { status: 200 }),
-        new Response(old, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [json(200, { status: "refreshing" })],
-    });
-    advance(31 * 86_400_000);
-    await source.fetchTile(TILE, { speculative: true });
-    expect(calls.map((c) => c.method)).toEqual(["GET"]);
-    await source.fetchTile(TILE);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "POST"]);
-  });
-
-  it("a refresh answer whose body cannot be cancelled raises nothing", async () => {
-    // The refresh is fire-and-forget; a rejected cancel() there was an
-    // unhandled rejection, which the test runner reports as an error.
-    const old = PAYLOAD.replace("2026-11-11T09:00:00Z", "1970-01-01T00:00:00Z");
-    const { source, calls, advance } = setup({
-      [`GET ${TILE_URL}`]: [new Response(old, { status: 200 })],
-      [`POST ${FILL_URL}`]: [uncancellable(200)],
-    });
-    advance(31 * 86_400_000);
-    const result = await source.fetchTile(TILE);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(result.features).toHaveLength(1);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
-  });
-
-  it("a speculative miss whose body cannot be cancelled is still no refusal", async () => {
-    const { source, fallback, calls } = setup({
-      [`GET ${TILE_URL}`]: [uncancellable(404), uncancellable(404)],
-      [`POST ${FILL_URL}`]: [json(202, { status: "queued", ahead: 2 })],
-    });
-    await source.fetchTile(TILE, { speculative: true });
-    await source.fetchTile(TILE);
-    expect(fallback.calls).toHaveLength(2);
-    // The second, waited-for fetch still asked for a fill.
-    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "POST"]);
-  });
-
-  it("sends no refresh for a young tile, and a failed refresh changes nothing", async () => {
-    const old = PAYLOAD.replace("2026-11-11T09:00:00Z", "1970-01-01T00:00:00Z");
-    const young = setup({
-      [`GET ${TILE_URL}`]: [new Response(old, { status: 200 })],
-    });
-    await young.source.fetchTile(TILE);
-    expect(young.calls.map((c) => c.method)).toEqual(["GET"]);
-
-    const failing = setup({
-      [`GET ${TILE_URL}`]: [
-        new Response(old, { status: 200 }),
-        new Response(PAYLOAD, { status: 200 }),
-      ],
-      [`POST ${FILL_URL}`]: [new TypeError("offline")],
-    });
-    failing.advance(31 * 86_400_000);
-    await failing.source.fetchTile(TILE);
-    const next = await failing.source.fetchTile(TILE);
+    const next = await source.fetchTile(TILE);
     expect(next.sourceId).toBe("static:tiles.example.dev");
-    expect(failing.fallback.calls).toEqual([]);
   });
 
   it("falls back when the host cannot be reached at all", async () => {
@@ -440,11 +232,11 @@ describe("StaticTileSource", () => {
   });
 
   describe("a host that does not answer at all", () => {
-    // Why these tests matter: a refusal only stops fills, and reads still go
-    // out. A host that never answers (a black-holed address) would then hold
+    // Why these tests matter: an HTTP answer of any kind costs nothing to
+    // wait for. A host that never answers (a black-holed address) would then hold
     // every cold tile for the full request limit before the race, one tile
     // after another. After a network error or a timeout, so no HTTP answer,
-    // the host is left alone for the refusal memory, reads included.
+    // the host is left alone for a while.
     const stalled = (): Reply => (init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         const signal = init?.signal;
@@ -479,7 +271,7 @@ describe("StaticTileSource", () => {
       expect(fallback.calls[1]?.options?.speculative).toBe(true);
     });
 
-    it("reads the host again once the refusal memory has passed", async () => {
+    it("reads the host again once the no-answer memory has passed", async () => {
       const { source, calls, advance } = setup(
         {
           [`GET ${TILE_URL}`]: [
@@ -487,7 +279,7 @@ describe("StaticTileSource", () => {
             new Response(PAYLOAD, { status: 200 }),
           ],
         },
-        { refusalMemoryMs: 60_000 },
+        { noAnswerMemoryMs: 60_000 },
       );
       await source.fetchTile(TILE);
       advance(59_999);
@@ -498,35 +290,6 @@ describe("StaticTileSource", () => {
       expect(result.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(2);
     });
-
-    for (const [name, reply] of [
-      ["a refused fill (HTTP 429)", json(429, { status: "rate" })],
-      ["a host error on the read (HTTP 500)", null],
-    ] as const) {
-      it(`${name} is an answer: stored files are still read afterwards`, async () => {
-        // The converse: an HTTP answer proves the host is there, so only
-        // fills are refused, as before.
-        const script: Record<string, Reply[]> =
-          reply === null
-            ? {
-                [`GET ${TILE_URL}`]: [
-                  new Response("x", { status: 500 }),
-                  new Response(PAYLOAD, { status: 200 }),
-                ],
-              }
-            : {
-                [`GET ${TILE_URL}`]: [
-                  new Response("nf", { status: 404 }),
-                  new Response(PAYLOAD, { status: 200 }),
-                ],
-                [`POST ${FILL_URL}`]: [reply],
-              };
-        const { source } = setup(script);
-        await source.fetchTile(TILE);
-        const next = await source.fetchTile(TILE);
-        expect(next.sourceId).toBe("static:tiles.example.dev");
-      });
-    }
 
     /** A 200 whose body breaks off after `prefix` (a dropped stream). */
     const brokenBody =
@@ -545,9 +308,9 @@ describe("StaticTileSource", () => {
     it("a body that fails after its headers is an answer: other tiles are still read", async () => {
       // Why this test matters: on a slow link a dense tile's body can run past
       // the request limit, or the stream can drop, after the host has already
-      // answered 200. That is a refusal of this tile, not a host that is gone:
+      // answered 200. That is a failure of this tile, not a host that is gone:
       // taking it for an unreachable host sent every tile of the load to the
-      // race for the whole refusal memory.
+      // race for the whole no-answer memory.
       const { source, fallback, calls } = setup({
         [`GET ${TILE_URL}`]: [brokenBody('{"elements":[')],
         [`GET ${TILE2_URL}`]: [new Response(PAYLOAD, { status: 200 })],
@@ -560,24 +323,11 @@ describe("StaticTileSource", () => {
       expect(fallback.calls).toHaveLength(1);
     });
 
-    it("a body that broke off is still a refusal: the next missing tile asks for no fill", async () => {
-      // The converse: the failed body is remembered like any refusal, so no
-      // fill is asked for during the refusal memory.
-      const { source, calls } = setup({
-        [`GET ${TILE_URL}`]: [brokenBody("")],
-        [`GET ${TILE2_URL}`]: [new Response("nf", { status: 404 })],
-      });
-      await source.fetchTile(TILE);
-      const next = await source.fetchTile(TILE2);
-      expect(next.sourceId).toBe("overpass:test");
-      expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
-    });
-
     it("an answer that arrives after another request's failure clears the no-answer memory", async () => {
       // Why this test matters: two reads run at once; one gets no answer and
       // marks the host unreachable, then the other's answer arrives. The host
       // has just answered, so the next tile must ask it again rather than
-      // race for the whole refusal memory.
+      // race for the whole no-answer memory.
       let answerLate: ((response: Response) => void) | undefined;
       const late: Reply = () =>
         new Promise<Response>((resolve) => {
@@ -665,13 +415,11 @@ describe("StaticTileSource", () => {
       expect(fallback.calls).toHaveLength(2);
     });
 
-    // Why these two matter: the clock cannot order a request against an
-    // answer that came in the same millisecond, and both orders happen. A
-    // ring warm can go out just before an edge cache hit is answered, in the same
-    // millisecond: the answer is newer, so the warm's silence is not news.
-    // A fill POST goes out right after its read's 404, in the same
-    // millisecond: no answer is newer than the POST, so its silence is.
-    // Counting answers, not comparing times, tells the two apart.
+    // Why this test matters: the clock cannot order a request against an
+    // answer that came in the same millisecond. A ring warm can go out just
+    // before an edge cache hit is answered, in the same millisecond: the
+    // answer is newer, so the warm's silence is not news. Counting answers,
+    // not comparing times, tells that.
     it("a ring warm sent in the same millisecond as another request's answer does not mark the host unreachable", async () => {
       const warm = held();
       const read = held();
@@ -692,49 +440,6 @@ describe("StaticTileSource", () => {
       const next = await source.fetchTile(TILE2);
       expect(next.sourceId).toBe("static:tiles.example.dev");
       expect(calls).toHaveLength(3);
-    });
-
-    it("a fill ask sent in the same millisecond as its read's 404 that gets no answer marks the host unreachable", async () => {
-      const { source, fallback, calls } = setup({
-        [`GET ${TILE_URL}`]: [new Response("nf", { status: 404 })],
-        [`POST ${FILL_URL}`]: [new TypeError("Failed to fetch")],
-      });
-      expect((await source.fetchTile(TILE)).sourceId).toBe("overpass:test");
-      const next = await source.fetchTile(TILE2);
-      expect(next.sourceId).toBe("overpass:test");
-      expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-        `GET ${TILE_URL}`,
-        `POST ${FILL_URL}`,
-      ]);
-      expect(fallback.calls).toHaveLength(2);
-    });
-
-    it("a poll with no answer before the fill wait ends is not taken for an unreachable host", async () => {
-      // The fill wait's own deadline cut the poll: the host had answered the
-      // read and the fill ask, so stored files are still read afterwards.
-      const late = (init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          const signal = init?.signal;
-          signal?.addEventListener("abort", () => {
-            reject(signal.reason as Error);
-          });
-        });
-      const { source } = setup(
-        {
-          [`GET ${TILE_URL}`]: [
-            new Response("nf", { status: 404 }),
-            new Response("nf", { status: 404 }),
-            late,
-            new Response(PAYLOAD, { status: 200 }),
-          ],
-          [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-        },
-        { maxWaitMs: 10_030 },
-      );
-      const first = await source.fetchTile(TILE);
-      expect(first.sourceId).toBe("overpass:test");
-      const next = await source.fetchTile(TILE);
-      expect(next.sourceId).toBe("static:tiles.example.dev");
     });
   });
 
@@ -760,7 +465,6 @@ describe("StaticTileSource", () => {
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [stored(), stored(), stored(), stored()],
       [`POST ${reportUrl}`]: [json(202, { status: "checking" })],
-      [`POST ${FILL_URL}`]: [json(200, { status: "present" })],
     });
     const result = await source.fetchTile(TILE);
     expect(result.sourceId).toBe("overpass:test");
@@ -768,8 +472,7 @@ describe("StaticTileSource", () => {
     await source.fetchTile(TILE);
     expect(fallback.calls).toHaveLength(2);
     // The first bad read is read once more past the browser cache, later
-    // ones not; one report per tile per session, and no fill asked for a
-    // stored tile.
+    // ones not; one report per tile per session.
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       `GET ${TILE_URL}`,
       `GET ${TILE_URL}`,
@@ -906,34 +609,23 @@ describe("StaticTileSource", () => {
     ]);
   });
 
-  it("rejects a stored body without an elements array, and a bad tile is no refusal", async () => {
+  it("rejects a stored body without an elements array, and a bad tile says nothing about the host", async () => {
     const other = latLngToCell(47.0468, 8.3745, 7);
     const otherUrl = `${BASE}/osm/v${OVERPASS_SCHEMA_VERSION}/${other}.json.gz`;
-    const otherFill = `${BASE}/fill/v${OVERPASS_SCHEMA_VERSION}/${other}`;
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [
         new Response(JSON.stringify({ version: 0.6 }), { status: 200 }),
         new Response(JSON.stringify({ version: 0.6 }), { status: 200 }),
       ],
-      [`GET ${otherUrl}`]: [
-        new Response("nf", { status: 404 }),
-        new Response(PAYLOAD, { status: 200 }),
-      ],
-      [`POST ${otherFill}`]: [json(200, { status: "present" })],
+      [`GET ${otherUrl}`]: [new Response(PAYLOAD, { status: 200 })],
     });
     await source.fetchTile(TILE);
     expect(fallback.calls).toHaveLength(1);
     // Without an ETag nothing can be reported; the next tile is still
-    // filled by the host (the bad file said nothing about the host).
+    // read from the host.
     const next = await source.fetchTile(other);
     expect(next.sourceId).toBe("static:tiles.example.dev");
-    expect(calls.map((c) => c.method)).toEqual([
-      "GET",
-      "GET",
-      "GET",
-      "POST",
-      "GET",
-    ]);
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "GET"]);
   });
 
   it("gives every host request a time limit, and a host that does not answer in it goes to the race", async () => {
@@ -1019,349 +711,7 @@ describe("StaticTileSource", () => {
     }
   });
 
-  it("keeps the wait for each fill-wait answer's headers within the time left of it", async () => {
-    // Why this test matters: the wait for a fill is bounded by maxWaitMs,
-    // but a poll started near its end with the full per-request limit could
-    // hold the tile far past it. What is left bounds the wait for the
-    // headers only; every request, body included, keeps the plain limit.
-    // The first read of a stored file is not part of the fill wait.
-    const notFound = (): Response => new Response("nf", { status: 404 });
-    const timeout = vi.spyOn(AbortSignal, "timeout");
-    const timer = vi.spyOn(globalThis, "setTimeout");
-    try {
-      const { source, fallback } = setup(
-        {
-          [`GET ${TILE_URL}`]: Array.from({ length: 5 }, notFound),
-          [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-        },
-        { maxWaitMs: 20_000 },
-      );
-      await source.fetchTile(TILE);
-      expect(fallback.calls).toHaveLength(1);
-      expect(timeout.mock.calls).toEqual(
-        Array.from({ length: 5 }, () => [DEFAULT_REQUEST_TIMEOUT_MS]),
-      );
-      expect(timer.mock.calls.map((call) => call[1])).toEqual([
-        20_000, 15_000, 10_000, 5_000,
-      ]);
-    } finally {
-      timeout.mockRestore();
-      timer.mockRestore();
-    }
-  });
-
-  for (const [requestTimeoutMs, delays] of [
-    [4_999, []],
-    [5_000, []],
-    [5_001, [5_000]],
-    [9_999, [5_000]],
-    [10_000, [5_000]],
-    [10_001, [10_000, 5_000]],
-  ] as const) {
-    it(`sets a header timer only where the wait left is under the ${requestTimeoutMs} ms request limit`, async () => {
-      // Why this test matters: with at least the request limit left, that
-      // limit already bounds the headers; a timer there is one more to
-      // clear, and a wait above about 24.8 days would overflow setTimeout.
-      const notFound = (): Response => new Response("nf", { status: 404 });
-      const timer = vi.spyOn(globalThis, "setTimeout");
-      try {
-        const { source } = setup(
-          {
-            [`GET ${TILE_URL}`]: Array.from({ length: 5 }, notFound),
-            [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-          },
-          { maxWaitMs: 20_000, requestTimeoutMs },
-        );
-        await source.fetchTile(TILE);
-        expect(timer.mock.calls.map((call) => call[1])).toEqual(delays);
-      } finally {
-        timer.mockRestore();
-      }
-    });
-  }
-
-  /** Headers after `headersMs`, then the body after `bodyMs` more (real ms). */
-  function slowStored(
-    body: string,
-    { headersMs = 0, bodyMs = 0 }: { headersMs?: number; bodyMs?: number },
-  ): (init?: RequestInit) => Promise<Response> {
-    return (init) =>
-      new Promise<Response>((resolve, reject) => {
-        const signal = init?.signal;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            const done = setTimeout(() => {
-              controller.enqueue(new TextEncoder().encode(body));
-              controller.close();
-            }, bodyMs);
-            signal?.addEventListener("abort", () => {
-              clearTimeout(done);
-              controller.error(signal.reason);
-            });
-          },
-        });
-        const headers = setTimeout(() => {
-          resolve(new Response(stream, { status: 200 }));
-        }, headersMs);
-        signal?.addEventListener("abort", () => {
-          clearTimeout(headers);
-          reject(signal.reason as Error);
-        });
-      });
-  }
-
-  /**
-   * A fill wait of `10 s + leftMs` (polls every 5 s) leaves `leftMs` for
-   * the third read: two misses, then `late` (the third read, and any
-   * re-read of it).
-   */
-  function lateFill(
-    leftMs: number,
-    late: readonly Reply[],
-    requestTimeoutMs?: number,
-    more: Record<string, Reply[]> = {},
-  ) {
-    return setup(
-      {
-        ...more,
-        [`GET ${TILE_URL}`]: [
-          new Response("nf", { status: 404 }),
-          new Response("nf", { status: 404 }),
-          ...late,
-        ],
-        [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-      },
-      {
-        maxWaitMs: 10_000 + leftMs,
-        ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }),
-      },
-    );
-  }
-
-  // The wait left and the body time in real ms, scaled down from the case
-  // that matters (1 s left, a 3 s body: a dense tile at a few Mbps) so the
-  // test stays fast; the pairs sit on both sides of "body longer than what
-  // is left".
-  for (const [leftMs, bodyMs] of [
-    [100, 30],
-    [300, 100],
-    [100, 300],
-    [40, 200],
-  ] as const) {
-    it(`serves a tile filled late in the wait when its body takes ${bodyMs} ms with ${leftMs} ms left`, async () => {
-      // Why this test matters: fills take 30-75 s against a 60 s wait, so
-      // the tile often appears near the end of it, and a dense tile's body
-      // takes seconds at low bandwidth. Cutting that body at the wait's end
-      // read as a host refusal: every tile read-only for the refusal
-      // memory, and the race spent an Overpass request on a tile the host
-      // had just stored.
-      const { source, fallback, calls } = lateFill(leftMs, [
-        slowStored(PAYLOAD, { bodyMs }),
-      ]);
-      const result = await source.fetchTile(TILE);
-      expect(result.sourceId).toBe("static:tiles.example.dev");
-      expect(fallback.calls).toEqual([]);
-      expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET", "GET"]);
-    });
-  }
-
-  for (const [leftMs, headersMs, served] of [
-    [300, 30, true],
-    [100, 30, true],
-    [100, 300, false],
-    [40, 200, false],
-  ] as const) {
-    it(`${served ? "serves" : "races"} a poll whose headers take ${headersMs} ms with ${leftMs} ms left`, async () => {
-      // Why this test matters: what is left of the wait still bounds the
-      // wait for the answer itself, so a host that does not answer a poll
-      // before the wait is spent cannot hold the tile past it.
-      const { source, fallback } = lateFill(leftMs, [
-        slowStored(PAYLOAD, { headersMs }),
-      ]);
-      const result = await source.fetchTile(TILE);
-      expect(result.sourceId).toBe(
-        served ? "static:tiles.example.dev" : "overpass:test",
-      );
-      expect(fallback.calls).toHaveLength(served ? 0 : 1);
-    });
-  }
-
-  for (const [bodyMs, served] of [
-    [40, true],
-    [400, false],
-  ] as const) {
-    it(`keeps the per-request limit on a body read after the fill wait (${bodyMs} ms body, 150 ms limit)`, async () => {
-      // Why this test matters: the body is free of the wait, not of every
-      // bound; a body that stalls past requestTimeoutMs still goes to the
-      // race.
-      const { source, fallback } = lateFill(
-        100,
-        [slowStored(PAYLOAD, { bodyMs })],
-        150,
-      );
-      const result = await source.fetchTile(TILE);
-      expect(result.sourceId).toBe(
-        served ? "static:tiles.example.dev" : "overpass:test",
-      );
-      expect(fallback.calls).toHaveLength(served ? 0 : 1);
-    });
-  }
-
-  // How far the second sleep overshoots, against the 1 000 ms it leaves:
-  // 999 leaves 1 ms, 1 000 nothing, more a negative remainder.
-  for (const [overshootMs, polled] of [
-    [998, true],
-    [999, true],
-    [1_000, false],
-    [1_001, false],
-    [6_000, false],
-  ] as const) {
-    it(`a sleep overshooting by ${overshootMs} ms ${polled ? "still polls" : "polls no more and races"}`, async () => {
-      // Why this test matters: a sleep can overshoot (a throttled tab). A
-      // poll with no wait left is pointless, and a negative remainder must
-      // never reach a timer API: AbortSignal.timeout throws on one.
-      const timer = vi.spyOn(globalThis, "setTimeout");
-      try {
-        const { source, fallback, calls } = setup(
-          {
-            [`GET ${TILE_URL}`]: [
-              new Response("nf", { status: 404 }),
-              new Response("nf", { status: 404 }),
-              new Response(PAYLOAD, { status: 200 }),
-            ],
-            [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-          },
-          { maxWaitMs: 11_000, oversleepMs: [0, overshootMs] },
-        );
-        const result = await source.fetchTile(TILE);
-        expect(result.sourceId).toBe(
-          polled ? "static:tiles.example.dev" : "overpass:test",
-        );
-        expect(fallback.calls).toHaveLength(polled ? 0 : 1);
-        expect(calls.map((c) => c.method)).toEqual(
-          polled ? ["GET", "POST", "GET", "GET"] : ["GET", "POST", "GET"],
-        );
-        // The header timers of the fill ask and the first poll, and of the
-        // second poll only when it was made: none ever gets 0 or less.
-        const delays = timer.mock.calls.map((call) => call[1]);
-        expect(delays).toEqual(
-          polled ? [11_000, 6_000, 1_000 - overshootMs] : [11_000, 6_000],
-        );
-      } finally {
-        timer.mockRestore();
-      }
-    });
-  }
-
-  describe("a sleep that leaves no wait for the next poll", () => {
-    for (const overshootMs of [1_000, 1_001, 6_000]) {
-      it(`a sleep overshooting by ${overshootMs} ms counts as a refusal: the next fetch only reads`, async () => {
-        // Why this test matters: no poll could start, so nothing was sent and
-        // nothing was learnt about the host, yet the caller backs off as after
-        // any refusal. Without that, every tile would ask for a fill again
-        // right after a wait the host could not answer in.
-        const { source, fallback, calls } = setup(
-          {
-            [`GET ${TILE_URL}`]: [
-              new Response("nf", { status: 404 }),
-              new Response("nf", { status: 404 }),
-              new Response("nf", { status: 404 }),
-            ],
-            [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-          },
-          { maxWaitMs: 11_000, oversleepMs: [0, overshootMs] },
-        );
-        await source.fetchTile(TILE);
-        expect(fallback.calls).toHaveLength(1);
-        await source.fetchTile(TILE);
-        expect(fallback.calls).toHaveLength(2);
-        expect(calls.map((c) => c.method)).toEqual([
-          "GET",
-          "POST",
-          "GET",
-          "GET",
-        ]);
-      });
-    }
-  });
-
-  // The first, bad read of a poll with 1 000 ms left uses `readMs` of it on
-  // the clock; the re-read past the browser cache answers after `headersMs`
-  // real ms. Served only when the re-read fits in what is left.
-  // When the re-read cannot finish its headers in time (or no time is
-  // left for it), the first read's bad copy decides: the tile is raced and
-  // reported with its ETag, and the host is not counted as refusing.
-  for (const [readMs, headersMs, reread, served] of [
-    [500, 20, true, true],
-    [800, 20, true, true],
-    [900, 300, true, false],
-    [800, 400, true, false],
-    [1_000, 0, false, false],
-    [1_100, 0, false, false],
-  ] as const) {
-    it(`bounds a poll's re-read by what is left after a ${readMs} ms bad read (re-read headers ${headersMs} ms)`, async () => {
-      // Why this test matters: the re-read past the browser cache is a
-      // second request inside the same poll. Bounded by the poll's starting
-      // remainder it could overrun the wait by up to a whole request.
-      const partial = JSON.stringify({
-        ...JSON.parse(PAYLOAD),
-        remark: "runtime error: Query timed out",
-      });
-      const clock = { advance: (_ms: number): void => undefined };
-      const warn = vi
-        .spyOn(console, "warn")
-        .mockImplementation(() => undefined);
-      try {
-        const other = latLngToCell(47.0468, 8.3745, 7);
-        const otherUrl = `${BASE}/osm/v${OVERPASS_SCHEMA_VERSION}/${other}.json.gz`;
-        const otherFill = `${BASE}/fill/v${OVERPASS_SCHEMA_VERSION}/${other}`;
-        const reportUrl = `${REPORT_URL}?etag=${encodeURIComponent('"first"')}`;
-        const ctx = lateFill(
-          1_000,
-          [
-            () => {
-              clock.advance(readMs);
-              return Promise.resolve(
-                new Response(partial, {
-                  status: 200,
-                  headers: { etag: '"first"' },
-                }),
-              );
-            },
-            slowStored(PAYLOAD, { headersMs }),
-          ],
-          undefined,
-          {
-            [`POST ${reportUrl}`]: [json(202, { status: "checking" })],
-            [`GET ${otherUrl}`]: [
-              new Response("nf", { status: 404 }),
-              new Response(PAYLOAD, { status: 200 }),
-            ],
-            [`POST ${otherFill}`]: [json(200, { status: "present" })],
-          },
-        );
-        clock.advance = ctx.advance;
-        const result = await ctx.source.fetchTile(TILE);
-        expect(result.sourceId).toBe(
-          served ? "static:tiles.example.dev" : "overpass:test",
-        );
-        expect(ctx.calls.filter((c) => c.cache === "no-cache")).toHaveLength(
-          reread ? 1 : 0,
-        );
-        expect(
-          ctx.calls.filter((c) => c.url === reportUrl).map((c) => c.method),
-        ).toEqual(served ? [] : ["POST"]);
-        // No refusal remembered: the next missing tile is still filled.
-        const next = await ctx.source.fetchTile(other);
-        expect(next.sourceId).toBe("static:tiles.example.dev");
-        expect(ctx.calls.some((c) => c.url === otherFill)).toBe(true);
-      } finally {
-        warn.mockRestore();
-      }
-    });
-  }
-
-  it("a caller abort during the re-read of a bad tile stays an abort: no report, no race, no refusal", async () => {
+  it("a caller abort during the re-read of a bad tile stays an abort: no report, no race", async () => {
     // Why this test matters: a re-read that fails leaves the first, bad
     // copy to decide, which reports the tile and races it. A caller who
     // gave up must get the abort instead, with nothing sent on its behalf.
@@ -1395,46 +745,6 @@ describe("StaticTileSource", () => {
         "GET no-cache",
       ]);
       expect(fallback.calls).toEqual([]);
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  it("a re-read the fill wait had no time for leaves the allowance for the next read of the tile", async () => {
-    // Why this test matters: the re-read past the browser cache is allowed
-    // once per tile per session. When no request went out (no wait left),
-    // nothing was learnt about the host's copy, so a later read of the same
-    // tile must still be able to look past the cache and find a good one.
-    const partial = JSON.stringify({
-      ...JSON.parse(PAYLOAD),
-      remark: "runtime error: Query timed out",
-    });
-    const bad = (): Response =>
-      new Response(partial, { status: 200, headers: { etag: '"first"' } });
-    const reportUrl = `${REPORT_URL}?etag=${encodeURIComponent('"first"')}`;
-    const clock = { advance: (_ms: number): void => undefined };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      const ctx = lateFill(
-        1_000,
-        [
-          () => {
-            clock.advance(1_000);
-            return Promise.resolve(bad());
-          },
-          bad(),
-          new Response(PAYLOAD, { status: 200, headers: { etag: '"new"' } }),
-        ],
-        undefined,
-        { [`POST ${reportUrl}`]: [json(202, { status: "checking" })] },
-      );
-      clock.advance = ctx.advance;
-      const first = await ctx.source.fetchTile(TILE);
-      expect(first.sourceId).toBe("overpass:test");
-      expect(ctx.calls.filter((c) => c.cache === "no-cache")).toHaveLength(0);
-      const second = await ctx.source.fetchTile(TILE);
-      expect(second.sourceId).toBe("static:tiles.example.dev");
-      expect(ctx.calls.filter((c) => c.cache === "no-cache")).toHaveLength(1);
     } finally {
       warn.mockRestore();
     }
@@ -1551,69 +861,6 @@ describe("StaticTileSource", () => {
     }
   });
 
-  it("asks for no fill once the wait is spent before the ask", async () => {
-    // Why this test matters: a fill request with no time left would be
-    // cut at once; the tile goes to the race without it.
-    const { source, fallback, calls } = setup(
-      { [`GET ${TILE_URL}`]: [new Response("nf", { status: 404 })] },
-      { maxWaitMs: 0 },
-    );
-    await source.fetchTile(TILE);
-    expect(fallback.calls).toHaveLength(1);
-    expect(calls.map((c) => c.method)).toEqual(["GET"]);
-  });
-
-  it("stops polling at the bounded wait and falls back, never both at once", async () => {
-    const notFound = (): Response => new Response("nf", { status: 404 });
-    const hostCalls = scriptedFetch({
-      [`GET ${TILE_URL}`]: Array.from({ length: 20 }, notFound),
-      [`POST ${FILL_URL}`]: [json(202, { status: "queued" })],
-    });
-    let hostCallsWhenRaceStarted = -1;
-    const fallback = new FallbackSpy(() => {
-      hostCallsWhenRaceStarted = hostCalls.calls.length;
-    });
-    let clock = 0;
-    const slept: number[] = [];
-    const source = new StaticTileSource({
-      baseUrl: BASE,
-      fallback,
-      fetchImpl: hostCalls.impl,
-      now: () => clock,
-      sleepImpl: (ms) => {
-        slept.push(ms);
-        clock += ms;
-        return Promise.resolve();
-      },
-      pollIntervalMs: 5_000,
-      maxWaitMs: 20_000,
-    });
-    await source.fetchTile(TILE);
-    expect(slept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(20_000);
-    expect(fallback.calls).toHaveLength(1);
-    // Nothing reached the host after the race began.
-    expect(hostCalls.calls).toHaveLength(hostCallsWhenRaceStarted);
-  });
-
-  it("asks the host again once the refusal memory has passed", async () => {
-    const { source, fallback, calls, advance } = setup(
-      {
-        [`GET ${TILE_URL}`]: [
-          new Response("nf", { status: 404 }),
-          new Response(PAYLOAD, { status: 200 }),
-        ],
-        [`POST ${FILL_URL}`]: [json(503, { status: "cap" })],
-      },
-      { refusalMemoryMs: 60_000 },
-    );
-    await source.fetchTile(TILE);
-    advance(60_001);
-    const result = await source.fetchTile(TILE);
-    expect(result.sourceId).toBe("static:tiles.example.dev");
-    expect(fallback.calls).toHaveLength(1);
-    expect(calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
-  });
-
   it("rethrows an abort instead of falling back", async () => {
     const controller = new AbortController();
     controller.abort();
@@ -1624,11 +871,10 @@ describe("StaticTileSource", () => {
     expect(fallback.calls).toEqual([]);
   });
 
-  it("a caller abort during the body read stays an abort: no race, no refusal", async () => {
+  it("a caller abort during the body read stays an abort: no race, and the host is asked again", async () => {
     // Why this test matters: a body that fails after its headers is a
-    // refusal of the tile, but the caller giving up is not the host's
-    // fault. Taking the abort for a refusal would race a tile nobody wants
-    // and stop fills for the whole memory.
+    // failure of the tile, but the caller giving up is not the host's
+    // fault: the race would fetch a tile nobody wants.
     let reading: (() => void) | undefined;
     const bodyStarted = new Promise<void>((resolve) => {
       reading = resolve;
@@ -1651,10 +897,8 @@ describe("StaticTileSource", () => {
     const { source, fallback, calls } = setup({
       [`GET ${TILE_URL}`]: [
         abortedMidBody,
-        new Response("nf", { status: 404 }),
         new Response(PAYLOAD, { status: 200 }),
       ],
-      [`POST ${FILL_URL}`]: [json(200, { status: "present" })],
     });
     const caller = new AbortController();
     const pending = source.fetchTile(TILE, { signal: caller.signal });
@@ -1662,10 +906,9 @@ describe("StaticTileSource", () => {
     caller.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(fallback.calls).toEqual([]);
-    // No refusal remembered: the next miss still asks for a fill.
     const next = await source.fetchTile(TILE);
     expect(next.sourceId).toBe("static:tiles.example.dev");
-    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "POST", "GET"]);
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
   });
 
   it("refuses a base URL that is not http(s)", () => {
@@ -1691,13 +934,9 @@ describe("StaticTileSource", () => {
             : r.s === 200
               ? new Response(PAYLOAD, { status: 200 })
               : json(r.s, { status: "x" });
-        const { source, fallback } = setup(
-          {
-            [`GET ${TILE_URL}`]: replies.map(make),
-            [`POST ${FILL_URL}`]: replies.map(make),
-          },
-          { maxWaitMs: 15_000 },
-        );
+        const { source, fallback } = setup({
+          [`GET ${TILE_URL}`]: replies.map(make),
+        });
         const result = await source.fetchTile(TILE);
         expect(result.tile).toBe(TILE);
         expect(fallback.calls.length).toBeLessThanOrEqual(1);

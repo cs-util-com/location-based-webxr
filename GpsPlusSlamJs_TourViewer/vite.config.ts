@@ -82,6 +82,11 @@ export default defineConfig({
         splatSceneCheck: fileURLToPath(
           new URL("splat-scene-check.html", import.meta.url),
         ),
+        // How well a phone records voice and motion in AR, step by step
+        // (`theater-check.html.md`), linked from nothing.
+        theaterCheck: fileURLToPath(
+          new URL("theater-check.html", import.meta.url),
+        ),
         // The picture and sound optimizers at the chosen settings and one
         // step either side (`asset-optimizer-check.html.md`), linked from
         // the prototype gallery only.

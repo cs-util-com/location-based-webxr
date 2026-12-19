@@ -1,6 +1,6 @@
 /**
- * The Worker's HTTP surface: open GETs of stored tiles, the guarded fill
- * endpoint that enqueues a missing tile, and the guarded report endpoint
+ * The Worker's HTTP surface: open GETs of stored tiles, where an app's GET
+ * of a missing tile also queues its fill, and the guarded report endpoint
  * that enqueues a verify of a tile a viewer found bad. There is
  * deliberately no list of stored tiles (see routes.ts.md, "No list of
  * stored tiles").
@@ -24,12 +24,10 @@ import {
   PENDING_STALE_MS,
   readVerified,
   readVerifying,
-  type PendingFill,
   VERIFIED_TTL_MS,
 } from "./fill-state";
 import { defaultReplaceCap, REFRESH_AGE_MS } from "./fill-tile";
 import {
-  FILL_PREFIX,
   REPORT_PREFIX,
   TILE_FILE_SUFFIX,
   TILE_PREFIX,
@@ -40,6 +38,8 @@ import { strongEtag } from "./verify-tile";
 export interface RouteDeps {
   readonly env: OsmTilesEnv;
   readonly now: () => number;
+  /** Keeps `work` running after the answer is sent (the runtime's own). */
+  readonly waitUntil: (work: Promise<unknown>) => void;
 }
 
 /** Upstream requests a UTC day may spend when the var is unset or invalid. */
@@ -61,19 +61,16 @@ const DEFAULT_DAILY_VERIFY_CAP = 50;
  */
 const ALL_REPORTS_KEY = "report:all";
 
-/** Seconds a client should wait before looking for a queued tile. */
-const FILL_RETRY_AFTER_S = 15;
-
 /** Seconds a client should wait after the per-IP limit said no. */
 const LIMIT_RETRY_AFTER_S = 60;
 
 /**
- * Queued or running fills at which the endpoint answers busy, when the var
- * is unset or invalid. A fill takes 30-75 s (measured), so four ahead is
- * several minutes: past any viewer's wait, and enough to keep the store
- * filling in the background without a long queue.
+ * Queued or running fills at which no further one is queued, when the var is
+ * unset or invalid. One cold visit asks for seven cells at once (the
+ * visitor's and six neighbours), so this is four such visits, about half an
+ * hour of work at 30-75 s a fill. Nobody waits for it.
  */
-const DEFAULT_MAX_PENDING_FILLS = 4;
+const DEFAULT_MAX_PENDING_FILLS = 28;
 
 /** Seconds a client should wait after a busy answer. */
 const BUSY_RETRY_AFTER_S = 60;
@@ -98,15 +95,15 @@ function literal(text: string): string {
 const TILE_PATH = new RegExp(
   `^/${literal(TILE_PREFIX)}([^/]+)${literal(TILE_FILE_SUFFIX)}$`,
 );
-const FILL_PATH = new RegExp(`^/${literal(FILL_PREFIX)}([^/]+)$`);
 const REPORT_PATH = new RegExp(`^/${literal(REPORT_PREFIX)}([^/]+)$`);
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.csutil\.workers\.dev$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
 const SERVICE_TEXT = `osm-tiles: OpenStreetMap data as static files, one per H3 resolution-7 cell.
 
-GET  /${TILE_PREFIX}<cell>${TILE_FILE_SUFFIX}  the Overpass "out geom" JSON of that cell
-POST /${FILL_PREFIX}<cell>         ask for a missing cell to be filled (app origins only)
+GET  /${TILE_PREFIX}<cell>${TILE_FILE_SUFFIX}  the Overpass "out geom" JSON of that cell;
+                                a missing one is 404, and a request from an
+                                app origin has it fetched in the background
 POST /${REPORT_PREFIX}<cell>?etag=  report a stored cell as broken; the service
                                 checks the stored file itself (app origins only)
 
@@ -118,7 +115,7 @@ https://github.com/cs-util-com/location-based-webxr (GpsPlusSlamJs_OsmTiles).
 `;
 
 /**
- * The fill endpoint's origin allowlist. A hotlink guard only: an `Origin`
+ * The origins whose requests may queue work. A hotlink guard only: an `Origin`
  * header is free for any script, so the real bounds are the per-IP limit
  * and the daily cap.
  */
@@ -182,6 +179,10 @@ export function rateLimitKey(ip: string): string {
   return `${prefix.join(":")}::/64`;
 }
 
+function clientKey(request: Request): string {
+  return rateLimitKey(request.headers.get("cf-connecting-ip") ?? "unknown");
+}
+
 function nonNegativeInt(raw: string | undefined, fallback: number): number {
   const parsed = Number(raw);
   return raw !== undefined &&
@@ -211,7 +212,7 @@ export function dailyVerifyCap(env: OsmTilesEnv): number {
   return nonNegativeInt(env.DAILY_VERIFY_CAP, DEFAULT_DAILY_VERIFY_CAP);
 }
 
-function maxPendingFills(env: OsmTilesEnv): number {
+export function maxPendingFills(env: OsmTilesEnv): number {
   return nonNegativeInt(env.MAX_PENDING_FILLS, DEFAULT_MAX_PENDING_FILLS);
 }
 
@@ -284,7 +285,15 @@ async function serveTile(
     return new Response(null, { status: 200, headers: tileHeaders(object) });
   }
   const object = await deps.env.TILES.get(key);
-  if (object === null) return notFound();
+  const missing = object === null;
+  if (
+    (missing || isOld(object, deps.now())) &&
+    isAllowedFillOrigin(request.headers.get("origin") ?? "")
+  ) {
+    const kind = missing ? "fill" : "refresh";
+    deps.waitUntil(queueFill(cell, kind, clientKey(request), deps));
+  }
+  if (missing) return notFound();
   const headers = tileHeaders(object);
   if (object.httpMetadata?.contentEncoding === undefined) {
     return new Response(object.body, { status: 200, headers });
@@ -317,6 +326,16 @@ function isOld(object: TileObjectHead, now: number): boolean {
   return Number.isFinite(base) && now - base >= REFRESH_AGE_MS;
 }
 
+function logEnqueueFailure(cell: string, error: unknown): void {
+  console.log(
+    JSON.stringify({
+      enqueue: "failed",
+      cell,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
+}
+
 /**
  * Marks the cell pending and sends the message; false when either failed,
  * with the marker removed again so it does not count as backlog.
@@ -330,111 +349,58 @@ async function enqueue(
     await deps.env.FILL_QUEUE.send(message);
     return true;
   } catch (error) {
-    console.log(
-      JSON.stringify({
-        enqueue: "failed",
-        cell: message.cell,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    logEnqueueFailure(message.cell, error);
     await clearPending(deps.env.TILES, message.cell).catch(() => undefined);
     return false;
   }
-}
-
-interface FillContext {
-  readonly cell: string;
-  readonly origin: string;
-  readonly url: string;
-  readonly now: number;
 }
 
 function unavailable(origin: string): Response {
   return fillAnswer(503, { status: "unavailable" }, origin, BUSY_RETRY_AFTER_S);
 }
 
-/** A stored tile: its URL, and one refresh queued when its data is old. */
-async function answerStored(
-  existing: TileObjectHead,
-  ctx: FillContext,
+/**
+ * Queues the fill of a missing tile, or the refresh of an old one, after the
+ * visitor has been answered. It runs in `waitUntil`, so nobody sees its
+ * result: a bound that says no drops the request, and the next GET of the
+ * cell asks again. Never throws.
+ */
+async function queueFill(
+  cell: string,
+  kind: "fill" | "refresh",
+  ip: string,
   deps: RouteDeps,
-): Promise<Response> {
-  const present = fillAnswer(
-    200,
-    { status: "present", url: ctx.url },
-    ctx.origin,
-  );
-  if (!isOld(existing, ctx.now)) return present;
-  // A refresh is an upstream request like a fill: it waits out the cell's
-  // failure backoff and the day's cap, and the old file serves meanwhile.
-  const failure = await readFailure(deps.env.TILES, ctx.cell);
-  if (failure !== undefined && failure.retryAt > ctx.now) return present;
-  const daily = await readDaily(deps.env.TILES, ctx.now);
-  if (daily.upstreamRequests >= dailyUpstreamCap(deps.env)) return present;
-  const pending = await listPending(deps.env.TILES, ctx.now);
-  const refreshing = fillAnswer(
-    200,
-    { status: "refreshing", url: ctx.url },
-    ctx.origin,
-  );
-  if (pending.some((p) => p.cell === ctx.cell)) return refreshing;
-  // A refresh is never worth a busy queue: the old file still serves.
-  if (pending.length >= maxPendingFills(deps.env)) return present;
-  const message = { cell: ctx.cell, kind: "refresh", at: ctx.now } as const;
-  return (await enqueue(message, deps)) ? refreshing : unavailable(ctx.origin);
-}
-
-/** A missing tile: queued unless backoff, the cap or the backlog says no. */
-async function answerMissing(
-  ctx: FillContext,
-  deps: RouteDeps,
-): Promise<Response> {
-  const { cell, origin, now } = ctx;
-  // The failure record comes first: a running fill writes one before its
-  // first attempt, and a killed fill leaves it behind with its marker. The
-  // two cannot be told apart here, so a POST during a live fill answers
-  // backoff too: that viewer races, as without the host, which is never
-  // slower than waiting a minute on a fill that was killed. Clients treat
-  // backoff as a fact about this cell only.
-  const failure = await readFailure(deps.env.TILES, cell);
-  if (failure !== undefined && failure.retryAt > now) {
-    const wait = Math.ceil((failure.retryAt - now) / 1000);
-    return fillAnswer(503, { status: "backoff" }, origin, wait);
+): Promise<void> {
+  const { env } = deps;
+  const now = deps.now();
+  try {
+    const limited = await env.FILL_LIMITER?.limit({ key: ip });
+    if (limited !== undefined && !limited.success) return;
+    // A running fill writes its failure record before its first attempt, so
+    // this also stops a second message for a fill that is under way.
+    const failure = await readFailure(env.TILES, cell);
+    if (failure !== undefined && failure.retryAt > now) return;
+    const pending = await listPending(env.TILES, now);
+    if (pending.some((p) => p.cell === cell)) return;
+    if (pending.length >= maxPendingFills(env)) return;
+    const daily = await readDaily(env.TILES, now);
+    if (daily.upstreamRequests >= dailyUpstreamCap(env)) return;
+  } catch (error) {
+    logEnqueueFailure(cell, error);
+    return;
   }
-  const pending: PendingFill[] = await listPending(deps.env.TILES, now);
-  const ahead = pending.filter((p) => p.cell !== cell).length;
-  const queued = { status: "queued", url: ctx.url, ahead };
-  if (ahead < pending.length) {
-    return fillAnswer(202, queued, origin, FILL_RETRY_AFTER_S);
-  }
-  const daily = await readDaily(deps.env.TILES, now);
-  if (daily.upstreamRequests >= dailyUpstreamCap(deps.env)) {
-    const wait = Math.ceil(msUntilNextUtcDay(now) / 1000);
-    return fillAnswer(503, { status: "cap" }, origin, wait);
-  }
-  if (ahead >= maxPendingFills(deps.env)) {
-    return fillAnswer(
-      503,
-      { status: "busy", ahead },
-      origin,
-      BUSY_RETRY_AFTER_S,
-    );
-  }
-  const message = { cell, kind: "fill", at: now } as const;
-  if (!(await enqueue(message, deps))) return unavailable(origin);
-  return fillAnswer(202, queued, origin, FILL_RETRY_AFTER_S);
+  await enqueue({ cell, kind, at: now }, deps);
 }
 
 /**
- * The guards both POST endpoints share, in order: the origin allowlist
- * (403), the preflight, cell validation (400) and the per-IP limit under
- * `limitKey(ip)` (429). Returns the answer to send, or the checked cell.
+ * The report endpoint's guards, in order: the origin allowlist (403), the
+ * preflight, cell validation (400) and the per-IP limit (429). Returns the
+ * answer to send, or the checked cell.
  */
 async function guardPost(
   request: Request,
   rawCell: string,
   deps: RouteDeps,
-  limitKey: (ip: string) => string,
 ): Promise<Response | { cell: string; origin: string }> {
   const origin = request.headers.get("origin") ?? "";
   if (!isAllowedFillOrigin(origin)) {
@@ -450,32 +416,12 @@ async function guardPost(
   if (cell === undefined) {
     return fillAnswer(400, { status: "invalid-cell" }, origin);
   }
-  const ip = rateLimitKey(request.headers.get("cf-connecting-ip") ?? "unknown");
-  const limited = await deps.env.FILL_LIMITER?.limit({ key: limitKey(ip) });
+  const key = `report:${clientKey(request)}`;
+  const limited = await deps.env.FILL_LIMITER?.limit({ key });
   if (limited !== undefined && !limited.success) {
     return fillAnswer(429, { status: "limited" }, origin, LIMIT_RETRY_AFTER_S);
   }
   return { cell, origin };
-}
-
-async function handleFill(
-  request: Request,
-  rawCell: string,
-  deps: RouteDeps,
-): Promise<Response> {
-  const guard = await guardPost(request, rawCell, deps, (ip) => ip);
-  if (guard instanceof Response) return guard;
-  const { cell, origin } = guard;
-  const ctx: FillContext = {
-    cell,
-    origin,
-    url: `${new URL(request.url).origin}/${tileObjectKey(cell)}`,
-    now: deps.now(),
-  };
-  const existing = await deps.env.TILES.head(tileObjectKey(cell));
-  return existing === null
-    ? answerMissing(ctx, deps)
-    : answerStored(existing, ctx, deps);
 }
 
 /**
@@ -493,7 +439,7 @@ async function handleReport(
   rawCell: string,
   deps: RouteDeps,
 ): Promise<Response> {
-  const guard = await guardPost(request, rawCell, deps, (ip) => `report:${ip}`);
+  const guard = await guardPost(request, rawCell, deps);
   if (guard instanceof Response) return guard;
   const { cell, origin } = guard;
   const named = new URL(request.url).searchParams.get("etag");
@@ -625,30 +571,17 @@ async function enqueueVerify(
   }
 }
 
-/** The POST endpoints: their handler for a matching path, else undefined. */
-function postEndpoint(
-  path: string,
-): { handle: typeof handleFill; rawCell: string } | undefined {
-  const fill = FILL_PATH.exec(path);
-  if (fill !== null) return { handle: handleFill, rawCell: fill[1] as string };
-  const report = REPORT_PATH.exec(path);
-  if (report !== null) {
-    return { handle: handleReport, rawCell: report[1] as string };
-  }
-  return undefined;
-}
-
 export async function handleRequest(
   request: Request,
   deps: RouteDeps,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
-  const endpoint = postEndpoint(path);
-  if (endpoint !== undefined) {
+  const report = REPORT_PATH.exec(path);
+  if (report !== null) {
     if (request.method !== "POST" && request.method !== "OPTIONS") {
       return new Response("method not allowed\n", { status: 405 });
     }
-    return endpoint.handle(request, endpoint.rawCell, deps);
+    return handleReport(request, report[1] as string, deps);
   }
   const readable = request.method === "GET" || request.method === "HEAD";
   const tile = TILE_PATH.exec(path);

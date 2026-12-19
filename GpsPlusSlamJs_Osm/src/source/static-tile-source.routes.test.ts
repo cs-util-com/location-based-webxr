@@ -14,14 +14,12 @@ import type * as Routes from "./osm-tiles-routes.js";
 vi.mock("./osm-tiles-routes.js", async (importOriginal) => ({
   ...(await importOriginal<typeof Routes>()),
   TILE_PREFIX: "tiles-moved/v9/",
-  FILL_PREFIX: "fill-moved/v9/",
   REPORT_PREFIX: "report-moved/v9/",
   TILE_FILE_SUFFIX: ".moved.gz",
 }));
 
 const BASE = "https://tiles.example.dev";
 const BAD = latLngToCell(50.9384, 6.9598, 7);
-const MISSING = latLngToCell(50.95, 7.0, 7);
 
 class FallbackStub implements OsmDataSource {
   readonly attribution = "fallback";
@@ -40,8 +38,7 @@ class FallbackStub implements OsmDataSource {
 
 /**
  * A source whose host answers each request through `answer` and records
- * it as "METHOD url". The sleep resolves at once, so a fill wait (should one
- * start) never runs on the real 4 s poll interval.
+ * it as "METHOD url".
  */
 function recordingSource(answer: (url: string, method: string) => Response) {
   const calls: string[] = [];
@@ -56,7 +53,6 @@ function recordingSource(answer: (url: string, method: string) => Response) {
     fallback: new FallbackStub(),
     fetchImpl,
     now: () => 1_000_000,
-    sleepImpl: () => Promise.resolve(),
   });
   return { source, calls };
 }
@@ -81,22 +77,6 @@ describe("StaticTileSource paths", () => {
       `GET ${BASE}/tiles-moved/v9/${BAD}.moved.gz`,
       `GET ${BASE}/tiles-moved/v9/${BAD}.moved.gz`,
       `POST ${BASE}/report-moved/v9/${BAD}?etag=${encodeURIComponent('"e1"')}`,
-    ]);
-  });
-
-  it("asks for a missing tile under the shared fill route", async () => {
-    // The host refuses the fill (403), so the client goes to the race
-    // without a fill wait; the path of the ask is what this test checks.
-    const { source, calls } = recordingSource(
-      (_url, method) =>
-        new Response("", { status: method === "GET" ? 404 : 403 }),
-    );
-
-    await source.fetchTile(MISSING);
-
-    expect(calls).toEqual([
-      `GET ${BASE}/tiles-moved/v9/${MISSING}.moved.gz`,
-      `POST ${BASE}/fill-moved/v9/${MISSING}`,
     ]);
   });
 });

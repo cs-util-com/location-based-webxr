@@ -1,20 +1,14 @@
 /**
  * A static tile host in front of the direct Overpass race.
  *
- * The host stores each fetch tile's Overpass answer as a file, filled the
- * first time anyone asks. This source reads that file; when it is missing it
- * asks the host to fill it and waits a bounded time, but only for a tile
- * someone waits on and only when no other fill is ahead of it. On any
- * refusal, error or timeout it hands the tile to the `fallback` source (the
- * race) at once and stops asking for fills for a while; stored files are
- * still read, unless the host gave no answer at all (a network error or a
- * request with no headers within its time limit), in which case it is not
- * asked anything for that while, except when the host gave any answer
- * after the silent request was sent (that silence is overtaken and says
- * nothing newer); a body that breaks off after its headers is a refusal of
- * that tile only. The two never run for one tile at the same
- * time. A stored file that is not a complete Overpass answer goes to the
- * race too, and is reported to the host once.
+ * One request per tile: "give me cell X". When the host has the file, it is
+ * the answer; when it has not, the host stores the cell itself, in its own
+ * time, and this source hands the tile to the `fallback` source (the race)
+ * at once. It does the same on any error. A host that gave no answer at all
+ * (a network error, or no headers within the time limit) is not asked for a
+ * while, so it costs one time limit and not one per tile. The two never run
+ * for one tile at the same time. A stored file that is not a complete
+ * Overpass answer goes to the race too, and is reported to the host once.
  *
  * @see static-tile-source.ts.md
  */
@@ -28,12 +22,11 @@ import { OSM_ATTRIBUTION, elapsedMs } from "./osm-data-source.js";
 import { parseOverpassJson } from "../model/overpass-parser.js";
 import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 import {
-  FILL_PREFIX,
   REPORT_PREFIX,
   TILE_FILE_SUFFIX,
   TILE_PREFIX,
 } from "./osm-tiles-routes.js";
-import { abortError, sleep } from "./backoff.js";
+import { abortError } from "./backoff.js";
 import { composeSignals } from "./compose-signals.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -46,35 +39,14 @@ export interface StaticTileSourceOptions {
   /** Where a tile goes when the host cannot serve it (the direct race). */
   readonly fallback: OsmDataSource;
   readonly fetchImpl?: typeof fetch;
-  /** Epoch milliseconds (provenance and the refusal memory). */
+  /** Epoch milliseconds (provenance and the no-answer memory). */
   readonly now?: () => number;
-  readonly sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
-  /** Between looks for a queued tile. Default 4 s. */
-  readonly pollIntervalMs?: number;
   /**
-   * The longest a queued tile is waited for before the race. Default 60 s
-   * (a cold tile took 36-56 s to fill when measured). It bounds the wait
-   * for each answer's headers; a body that began just before its end keeps
-   * `requestTimeoutMs`, so a tile is handed over at most
-   * `max(maxWaitMs, requestTimeoutMs) + requestTimeoutMs` after it was
-   * asked for (105 s on the defaults). The second term is that late body;
-   * with a wait shorter than the per-request limit, the two terms are the
-   * first read of a stored file and its re-read past the browser cache,
-   * neither of which is part of the fill wait.
+   * How long the host is not asked anything after it gave no answer (a
+   * network error, or no headers within the request limit) and answered no
+   * other request meanwhile. Default 10 min.
    */
-  readonly maxWaitMs?: number;
-  /**
-   * How long no fill is asked for after the host said no, and nothing at
-   * all after it did not answer (a network error, or no headers within the
-   * request limit). A request that got no answer starts the second only if
-   * the host gave no answer after it was sent. Default 10 min.
-   */
-  readonly refusalMemoryMs?: number;
-  /**
-   * A stored tile whose data is older than this is served and the host is
-   * asked, once per tile, to refresh it. Default 30 days.
-   */
-  readonly refreshAfterMs?: number;
+  readonly noAnswerMemoryMs?: number;
   /**
    * The longest one request to the host may take, body included, before the
    * tile goes to the race. Default: the race's own per-request deadline
@@ -84,53 +56,20 @@ export interface StaticTileSourceOptions {
   readonly requestTimeoutMs?: number;
 }
 
-const DEFAULT_POLL_INTERVAL_MS = 4_000;
-const DEFAULT_MAX_WAIT_MS = 60_000;
-const DEFAULT_REFUSAL_MEMORY_MS = 10 * 60_000;
-const DEFAULT_REFRESH_AFTER_MS = 30 * 86_400_000;
+const DEFAULT_NO_ANSWER_MEMORY_MS = 10 * 60_000;
 
 /**
- * The host could not serve this tile; the reason is for the log only. A
- * refusal: no fill is asked for during `refusalMemoryMs`.
+ * The host answered, but not with this tile (an error status, or a body that
+ * broke off): the race for this tile, and nothing learnt about others.
  */
 class HostDeclined extends Error {
   override readonly name = "HostDeclined";
 }
 
 /**
- * The fill wait ended before the host's answer to a request of it began.
- * The host answered earlier requests of this tile, so this is the wait
- * running out, not the host gone: a refusal like a `HostDeclined`, never a
- * sign that the host cannot be reached.
- */
-class FillWaitSpent extends Error {
-  override readonly name = "FillWaitSpent";
-}
-
-/**
- * The fill wait was spent before a request could start: nothing was sent,
- * so nothing was learnt about the host (unlike a `HostDeclined`, which
- * names an answer the host gave). Outside the re-read past the browser
- * cache it still counts as a refusal, exactly like a `HostDeclined`: the
- * caller backs off the same way.
- */
-class NoWaitLeft extends Error {
-  override readonly name = "NoWaitLeft";
-}
-
-/**
- * The host is fine but this tile is not worth waiting for here (not stored
- * on a read-only look, other fills queued ahead, or the cell in fill
- * backoff): the race, with no refusal remembered.
- */
-class HostSkipped extends Error {
-  override readonly name = "HostSkipped";
-}
-
-/**
  * The stored file is not a complete Overpass answer (not JSON, no `elements`
  * array, or a top-level `remark`, Overpass's mark of a partial answer). The
- * host is fine; this one file is bad: the race, with no refusal remembered.
+ * host is fine; this one file is bad: the race.
  */
 class BadStoredTile extends Error {
   override readonly name = "BadStoredTile";
@@ -158,7 +97,7 @@ async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-/** The parsed stored answer, or the refusal when it is not a complete one. */
+/** The parsed stored answer, or the error when it is not a complete one. */
 function checkStored(text: string, tile: string): object | BadStoredTile {
   let payload: unknown;
   try {
@@ -179,48 +118,8 @@ function checkStored(text: string, tile: string): object | BadStoredTile {
   return payload;
 }
 
-/** The fill answer's JSON fields; empty when the body is not a JSON object. */
-async function fillBody(
-  response: Response,
-): Promise<{ status?: unknown; ahead?: unknown }> {
-  try {
-    const body: unknown = await response.json();
-    return typeof body === "object" && body !== null ? body : {};
-  } catch {
-    return {};
-  }
-}
-
-/** A failure this source decided on, after (or instead of) a host answer. */
-function isOwnVerdict(error: unknown): boolean {
-  return (
-    error instanceof HostDeclined ||
-    error instanceof HostSkipped ||
-    error instanceof BadStoredTile ||
-    error instanceof NoWaitLeft ||
-    error instanceof FillWaitSpent
-  );
-}
-
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
-}
-
-/**
- * A failed request's error as `request` rethrows it: a caller abort or this
- * source's own verdict (the fill wait's end) unchanged, anything else (a
- * network error, no headers within the request limit) a `NoAnswer` stamped
- * with the host's answer count when the request was sent.
- */
-function asNoAnswer(
-  error: unknown,
-  signal: AbortSignal | undefined,
-  answersAtSend: number,
-): unknown {
-  if (isAbort(error) || signal?.aborted === true || isOwnVerdict(error)) {
-    return error;
-  }
-  return new NoAnswer(answersAtSend, error);
 }
 
 function requireBaseUrl(raw: string): string {
@@ -264,22 +163,13 @@ export class StaticTileSource implements OsmDataSource {
   private readonly fallback: OsmDataSource;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
-  private readonly sleepImpl: (
-    ms: number,
-    signal?: AbortSignal,
-  ) => Promise<void>;
-  private readonly pollIntervalMs: number;
-  private readonly maxWaitMs: number;
-  private readonly refusalMemoryMs: number;
-  private readonly refreshAfterMs: number;
+  private readonly noAnswerMemoryMs: number;
   private readonly requestTimeoutMs: number;
-  /** Until when no fill is asked for (epoch ms); 0 while the host is trusted. */
-  private refusedUntil = 0;
   /**
    * Until when the host is not asked at all (epoch ms): set when a request
    * got no HTTP answer (a network error, or no headers within the request
    * limit), so a host that does not answer costs one request limit per
-   * refusal memory, not one per tile.
+   * such while, not one per tile.
    */
   private unreachableUntil = 0;
   /**
@@ -290,13 +180,11 @@ export class StaticTileSource implements OsmDataSource {
    * send is ordered right either way, and a clock jump changes nothing.
    */
   private answers = 0;
-  /** Tiles whose refresh was already asked for in this session. */
-  private readonly refreshAsked = new Set<string>();
   /** Tiles already reported bad in this session. */
   private readonly reported = new Set<string>();
   /** Tiles already re-read past the browser cache in this session. */
   private readonly rereadPastCache = new Set<string>();
-  /** Tiles whose refusal was already logged in this session. */
+  /** Tiles whose bad file was already logged in this session. */
   private readonly warned = new Set<string>();
 
   constructor(options: StaticTileSourceOptions) {
@@ -306,22 +194,9 @@ export class StaticTileSource implements OsmDataSource {
     this.fetchImpl =
       options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
     this.now = options.now ?? (() => Date.now());
-    this.sleepImpl = options.sleepImpl ?? sleep;
-    this.pollIntervalMs = requireMs(
-      "pollIntervalMs",
-      options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-    );
-    this.maxWaitMs = requireMs(
-      "maxWaitMs",
-      options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS,
-    );
-    this.refusalMemoryMs = requireMs(
-      "refusalMemoryMs",
-      options.refusalMemoryMs ?? DEFAULT_REFUSAL_MEMORY_MS,
-    );
-    this.refreshAfterMs = requireMs(
-      "refreshAfterMs",
-      options.refreshAfterMs ?? DEFAULT_REFRESH_AFTER_MS,
+    this.noAnswerMemoryMs = requireMs(
+      "noAnswerMemoryMs",
+      options.noAnswerMemoryMs ?? DEFAULT_NO_ANSWER_MEMORY_MS,
     );
     this.requestTimeoutMs = requirePositiveMs(
       "requestTimeoutMs",
@@ -334,55 +209,31 @@ export class StaticTileSource implements OsmDataSource {
     options?: FetchTileOptions,
   ): Promise<OsmTileResult> {
     if (options?.signal?.aborted === true) throw abortError();
-    if (this.now() < this.unreachableUntil) {
-      return this.fallback.fetchTile(tile, options);
-    }
-    // A speculative fetch (a ring warm) has nobody waiting on it, and a
-    // refused host is not asked for fills; both still read stored files,
-    // which cost the host nothing to serve.
-    const speculative = options?.speculative === true;
-    const readOnly = speculative || this.now() < this.refusedUntil;
-    try {
-      return await this.fromHost(tile, options?.signal, readOnly, speculative);
-    } catch (error) {
-      return this.afterHostFailed(error, tile, options);
-    }
+    const stored = await this.askHost(tile, options?.signal);
+    return stored ?? this.fallback.fetchTile(tile, options);
   }
 
-  /**
-   * An abort rethrown; any other failure: the race, at once. Every failure
-   * but a skip or a bad stored file is remembered as a refusal, a
-   * `NoWaitLeft` included: no request went out, so nothing was learnt about
-   * the host, but the caller backs off the same way. A failure that is none
-   * of this source's own (a `NoAnswer`: a network error, or no headers
-   * within the request limit) means the host gave no answer: it is not
-   * asked at all for the same while, unless it answered another request
-   * after this one was sent. A body that broke off after its headers is a
-   * `HostDeclined` (see `readStored`), so only a refusal.
-   */
-  private afterHostFailed(
-    error: unknown,
+  /** The host's tile, or `undefined` when the race has to fetch it. */
+  private async askHost(
     tile: string,
-    options: FetchTileOptions | undefined,
-  ): Promise<OsmTileResult> {
-    if (isAbort(error) || options?.signal?.aborted === true) throw error;
-    if (!(error instanceof HostSkipped || error instanceof BadStoredTile)) {
-      this.refusedUntil = this.now() + this.refusalMemoryMs;
+    signal: AbortSignal | undefined,
+  ): Promise<OsmTileResult | undefined> {
+    if (this.now() < this.unreachableUntil) return undefined;
+    try {
+      return await this.read(tile, signal);
+    } catch (error) {
+      if (isAbort(error) || signal?.aborted === true) throw error;
+      // The host did not answer, and no later answer overtook that silence:
+      // leave it alone for a while.
+      if (error instanceof NoAnswer && error.answersAtSend === this.answers) {
+        this.unreachableUntil = this.now() + this.noAnswerMemoryMs;
+      }
+      return undefined;
     }
-    const overtaken =
-      error instanceof NoAnswer && error.answersAtSend < this.answers;
-    if (!isOwnVerdict(error) && !overtaken) {
-      this.unreachableUntil = this.now() + this.refusalMemoryMs;
-    }
-    return this.fallback.fetchTile(tile, options);
   }
 
   private tileUrl(tile: string): string {
     return `${this.origin}/${TILE_PREFIX}${tile}${TILE_FILE_SUFFIX}`;
-  }
-
-  private fillUrl(tile: string): string {
-    return `${this.origin}/${FILL_PREFIX}${tile}`;
   }
 
   private reportUrl(tile: string, etag: string): string {
@@ -391,52 +242,23 @@ export class StaticTileSource implements OsmDataSource {
 
   /**
    * One request to the host under the per-request limit, which covers the
-   * body read too; the caller's signal, when given, still aborts it.
-   * `deadline` (epoch ms, the end of the fill wait) bounds only the wait
-   * for the response's headers: a tile the host stored late in the wait is
-   * still read whole, at whatever bandwidth the per-request limit allows.
-   * Nothing is sent once the deadline has passed (`NoWaitLeft`). A body
-   * that starts just before the deadline can therefore take up to
-   * `requestTimeoutMs` past it. A failure with no HTTP answer, other than a
-   * caller abort or the fill wait's end, is rethrown as a `NoAnswer`
-   * stamped with the host's answer count when the request was sent.
+   * body read too; the caller's signal, when given, still aborts it. A
+   * failure with no HTTP answer, other than a caller abort, is rethrown as a
+   * `NoAnswer` stamped with the host's answer count when it was sent.
    */
   private async request(
     url: string,
     signal: AbortSignal | undefined,
-    init: {
-      readonly method?: "POST";
-      readonly cache?: RequestCache;
-      readonly deadline?: number | undefined;
-    } = {},
+    init: { readonly method?: "POST"; readonly cache?: RequestCache } = {},
   ): Promise<Response> {
-    let headersBy: AbortController | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const left =
-      init.deadline === undefined ? Infinity : init.deadline - this.now();
-    if (left <= 0) throw new NoWaitLeft(`no wait left for ${url}`);
-    // With at least the per-request limit left, that limit already bounds
-    // the headers: no timer (one fewer to clear, and none past setTimeout's
-    // range for a very long wait).
-    if (left < this.requestTimeoutMs) {
-      const controller = new AbortController();
-      headersBy = controller;
-      timer = setTimeout(() => {
-        controller.abort(
-          new FillWaitSpent(`no answer within the fill wait for ${url}`),
-        );
-      }, left);
-    }
     const limited = composeSignals(
       signal,
       AbortSignal.timeout(this.requestTimeoutMs),
-      headersBy?.signal,
     );
     const answersAtSend = this.answers;
     try {
       const response = await this.fetchImpl(url, {
-        ...(init.method === undefined ? {} : { method: init.method }),
-        ...(init.cache === undefined ? {} : { cache: init.cache }),
+        ...init,
         ...(limited === undefined ? {} : { signal: limited }),
       });
       // An HTTP answer, whatever its status: the host is there, even if a
@@ -445,108 +267,17 @@ export class StaticTileSource implements OsmDataSource {
       this.answers++;
       return response;
     } catch (error) {
-      throw asNoAnswer(error, signal, answersAtSend);
-    } finally {
-      clearTimeout(timer);
+      if (isAbort(error) || signal?.aborted === true) throw error;
+      throw new NoAnswer(answersAtSend, error);
     }
   }
 
-  private async fromHost(
-    tile: string,
-    signal: AbortSignal | undefined,
-    readOnly: boolean,
-    speculative: boolean,
-  ): Promise<OsmTileResult> {
-    const started = this.now();
-    // The first read of a stored file is not part of the fill wait: it
-    // keeps the plain limit, so a wait of 0 still reads stored tiles.
-    const first = await this.read(tile, signal, started, speculative);
-    if (first !== undefined) return first;
-    if (readOnly) throw new HostSkipped(`tile ${tile} not stored`);
-    const deadline = started + this.maxWaitMs;
-    if ((await this.askForFill(tile, signal, deadline)) === "present") {
-      const ready = await this.read(
-        tile,
-        signal,
-        started,
-        speculative,
-        deadline,
-      );
-      if (ready !== undefined) return ready;
-      throw new HostDeclined(`tile ${tile} announced but missing`);
-    }
-    return this.waitForFill(tile, signal, started, deadline);
-  }
-
-  /** `present` (200), `queued` (202, nothing ahead); a throw otherwise. */
-  private async askForFill(
-    tile: string,
-    signal: AbortSignal | undefined,
-    deadline: number,
-  ): Promise<"present" | "queued"> {
-    const fill = await this.request(this.fillUrl(tile), signal, {
-      method: "POST",
-      deadline,
-    });
-    if (fill.status === 200) {
-      await discardBody(fill);
-      return "present";
-    }
-    const { status, ahead } = await fillBody(fill);
-    if (fill.status === 202) {
-      // Each fill ahead takes 30-75 s, so the bounded wait would run out:
-      // the race now, and the host fills the tile for whoever comes later.
-      if (typeof ahead === "number" && ahead > 0) {
-        throw new HostSkipped(`${ahead} fills ahead of ${tile}`);
-      }
-      return "queued";
-    }
-    // Backoff concerns this one cell (its fill failed, was killed or is
-    // running), so other tiles may still be filled.
-    if (fill.status === 503 && status === "backoff") {
-      throw new HostSkipped(`tile ${tile} in fill backoff`);
-    }
-    throw new HostDeclined(`fill answered ${fill.status}`);
-  }
-
-  /**
-   * Looks again for a queued tile until the bounded wait is spent; each
-   * look's answer must begin before the wait's `deadline`, and none starts
-   * with nothing left (a sleep can overshoot).
-   */
-  private async waitForFill(
-    tile: string,
-    signal: AbortSignal | undefined,
-    started: number,
-    deadline: number,
-  ): Promise<OsmTileResult> {
-    while (this.now() - started + this.pollIntervalMs < this.maxWaitMs) {
-      await this.sleepImpl(this.pollIntervalMs, signal);
-      const polled = await this.read(tile, signal, started, false, deadline);
-      if (polled !== undefined) return polled;
-    }
-    throw new HostDeclined(
-      `tile ${tile} not filled within ${this.maxWaitMs} ms`,
-    );
-  }
-
-  /**
-   * The stored tile, `undefined` on a 404, a throw on anything else.
-   * `started` is when the tile was first asked for: the time before this read
-   * (the wait for the host's fill) is reported as `slotWaitMs`, and only this
-   * read's own round trip as `transportMs`. `deadline`, the end of the
-   * fill wait, bounds the wait for each of its answers' headers, the
-   * re-read's included.
-   */
+  /** The stored tile, `undefined` on a 404, a throw on anything else. */
   private async read(
     tile: string,
     signal: AbortSignal | undefined,
-    started: number,
-    speculative: boolean,
-    deadline?: number,
   ): Promise<OsmTileResult | undefined> {
-    const readStart = this.now();
-    const judged = await this.readAndJudge(tile, signal, readStart, deadline);
+    const judged = await this.readAndJudge(tile, signal);
     if (judged === undefined) return undefined;
     const { stored, transportMs, decodeStart, checked } = judged;
     if (checked instanceof BadStoredTile) {
@@ -563,7 +294,6 @@ export class StaticTileSource implements OsmDataSource {
     const decodeMs = elapsedMs(decodeStart, this.now());
     const parseStart = this.now();
     const parsed = parseOverpassJson(payload);
-    if (!speculative) this.refreshIfOld(tile, parsed.osmBaseTimestamp);
     return {
       tile,
       features: parsed.features,
@@ -576,7 +306,7 @@ export class StaticTileSource implements OsmDataSource {
         : {}),
       timings: {
         servedBy: "network",
-        slotWaitMs: elapsedMs(started, readStart),
+        slotWaitMs: 0,
         transportMs,
         decodeMs,
         parseMs: elapsedMs(parseStart, this.now()),
@@ -590,13 +320,9 @@ export class StaticTileSource implements OsmDataSource {
    * A bad first copy is read once more past the browser cache (see below);
    * the result names the copy that was judged.
    */
-  private async readAndJudge(
-    tile: string,
-    signal: AbortSignal | undefined,
-    readStart: number,
-    deadline?: number,
-  ) {
-    const first = await this.readStored(tile, signal, { deadline });
+  private async readAndJudge(tile: string, signal: AbortSignal | undefined) {
+    const readStart = this.now();
+    const first = await this.readStored(tile, signal);
     if (first === undefined) return undefined;
     const judged = {
       stored: first,
@@ -608,13 +334,9 @@ export class StaticTileSource implements OsmDataSource {
     // now stores (the host replaces bad tiles): read once more past that
     // cache before calling the tile bad, once per tile per session, as a
     // tile that stays bad would cost two downloads on every read.
-    // A re-read that fails (no time left in the fill wait, no headers in
-    // time, a host error) leaves the first copy to decide: the tile is bad
-    // and reported, not a host refusal. An abort stays an abort.
-    // The allowance is spent only once the re-read produced a verdict (an
-    // answer, a host error, a network error or no headers in time): with no
-    // wait left, or after a caller abort, nothing was learnt about the
-    // host's copy, so a later read of the tile may still look past the cache.
+    // A re-read that fails leaves the first copy to decide: the tile is bad
+    // and reported. An abort stays an abort, and does not spend the
+    // allowance: nothing was learnt about the host's copy.
     // As it is not claimed before the attempt, concurrent reads of one bad
     // tile can each make the re-read; a caching source in front, which
     // shares one read per tile, keeps that rare.
@@ -622,13 +344,10 @@ export class StaticTileSource implements OsmDataSource {
     if (this.rereadPastCache.has(tile)) return judged;
     let fresh: typeof first | undefined;
     try {
-      fresh = await this.readStored(tile, signal, {
-        cache: "no-cache",
-        deadline,
-      });
+      fresh = await this.readStored(tile, signal, "no-cache");
     } catch (error) {
       if (isAbort(error) || signal?.aborted === true) throw error;
-      if (!(error instanceof NoWaitLeft)) this.rereadPastCache.add(tile);
+      this.rereadPastCache.add(tile);
       return judged;
     }
     this.rereadPastCache.add(tile);
@@ -645,26 +364,21 @@ export class StaticTileSource implements OsmDataSource {
    * The stored file's text and ETag, `undefined` on a 404, a throw on any
    * other status. A body that fails after a 200 (it ran past the request
    * limit on a slow link, or the stream dropped) is a `HostDeclined`: the
-   * host answered, so this tile is refused, but the host is not taken for
-   * unreachable. A caller abort stays an abort.
+   * host answered, so it is not taken for unreachable. A caller abort stays
+   * an abort.
    */
   private async readStored(
     tile: string,
     signal: AbortSignal | undefined,
-    {
-      cache,
-      deadline,
-    }: {
-      readonly cache?: RequestCache;
-      readonly deadline?: number | undefined;
-    },
+    cache?: RequestCache,
   ): Promise<
     { readonly text: string; readonly etag: string | null } | undefined
   > {
-    const response = await this.request(this.tileUrl(tile), signal, {
-      ...(cache === undefined ? {} : { cache }),
-      deadline,
-    });
+    const response = await this.request(
+      this.tileUrl(tile),
+      signal,
+      cache === undefined ? {} : { cache },
+    );
     if (response.status === 404) {
       await discardBody(response);
       return undefined;
@@ -689,32 +403,14 @@ export class StaticTileSource implements OsmDataSource {
   }
 
   /**
-   * Asks the host, once per tile and without waiting, to refetch a stored
-   * tile whose data is old; the old file is served meanwhile. Skipped while
-   * the host refuses fills and for speculative reads (nobody waits on them,
-   * so they ask for no refetch); a failed ask is ignored.
-   */
-  private refreshIfOld(tile: string, osmBase: string | undefined): void {
-    const base = Date.parse(osmBase ?? "");
-    if (!Number.isFinite(base)) return;
-    if (this.now() - base <= this.refreshAfterMs) return;
-    if (this.now() < this.refusedUntil || this.refreshAsked.has(tile)) return;
-    this.refreshAsked.add(tile);
-    this.request(this.fillUrl(tile), undefined, { method: "POST" }).then(
-      discardBody,
-      () => undefined,
-    );
-  }
-
-  /**
-   * The one diagnostic of a refused stored file (the race hides it), once
+   * The one diagnostic of a bad stored file (the race hides it), once
    * per tile per session: a tile that stays bad is read on every visit.
    */
-  private warnOnce(tile: string, refusal: BadStoredTile): void {
+  private warnOnce(tile: string, bad: BadStoredTile): void {
     if (this.warned.has(tile)) return;
     this.warned.add(tile);
     /* eslint-disable-next-line no-console */
-    console.warn(`StaticTileSource: ${refusal.message}`);
+    console.warn(`StaticTileSource: ${bad.message}`);
   }
 
   /**

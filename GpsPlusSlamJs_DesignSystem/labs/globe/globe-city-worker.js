@@ -87,8 +87,7 @@ async function start(id, target, heights, firstRings) {
   let built = false;
   const load = loadCityData(plan, {
     // The project's tile host first, as the Tour Editor's city and OsmDemo
-    // do: a 404 asks for a fill, waited for up to 60 s when nothing is
-    // queued ahead; a refusal or an error hands the tile to the Overpass
+    // do: a tile it has not stored yet, or an error, goes to the Overpass
     // race at once.
     source: createCityTileSource(store, {
       userAgent: USER_AGENT,

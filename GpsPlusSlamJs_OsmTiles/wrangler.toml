@@ -18,8 +18,9 @@ bucket_name = "osm-tiles"
 binding = "FILL_QUEUE"
 queue = "osm-tiles-fill"
 
-# One fill at a time, never retried by the queue: a failed tile is retried
-# only through its failure record and backoff.
+# One fill at a time, never retried by the queue: a tile that met busy
+# operators is sent again as a delayed message (10, 20, 40 minutes), and
+# while all of them are busy every message is, with no request.
 [[queues.consumers]]
 queue = "osm-tiles-fill"
 max_batch_size = 1
@@ -27,8 +28,9 @@ max_batch_timeout = 1
 max_concurrency = 1
 max_retries = 0
 
-# Approximate per-IP limit on the fill and report endpoints (per Cloudflare
-# location); reports count under their own key, `report:<ip>`.
+# Approximate per-IP limit on the fills a GET may queue and on the report
+# endpoint (per Cloudflare location); reports count under `report:<ip>`.
+# One cold visit misses seven cells at once, so this is two such visits.
 [[ratelimits]]
 name = "FILL_LIMITER"
 namespace_id = "1188"
@@ -40,12 +42,16 @@ DAILY_UPSTREAM_CAP = "300"
 # Of that budget, the requests replaces of reported tiles may send, so
 # reports cannot spend what fills need (a third when unset).
 DAILY_REPLACE_CAP = "100"
-# Queued or running fills at which the fill endpoint answers busy at once.
-MAX_PENDING_FILLS = "4"
+# Queued or running fills at which no further one is queued: four cold
+# visits of seven cells.
+MAX_PENDING_FILLS = "28"
 # Verifies of reported tiles one UTC day may run (CPU only, no upstream).
 DAILY_VERIFY_CAP = "50"
 USER_AGENT = "gps-plus-slam osm-tiles (+https://github.com/cs-util-com/location-based-webxr)"
 
+# Our own lines only. The request logs the runtime writes by default would
+# hold each visitor's IP address with the area asked for.
 [observability.logs]
 enabled = true
+invocation_logs = false
 head_sampling_rate = 1

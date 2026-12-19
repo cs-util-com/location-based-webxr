@@ -279,11 +279,15 @@
             <b>Creators only:</b> the editor's 3D map loads map data such as
             buildings and paths from osm-tiles.csutil.workers.dev, a file store
             we run on Cloudflare. It receives your IP address and the map area
-            requested (an H3 cell, a hexagon of about 5 km²). An area it does
-            not hold yet is fetched there from the public Overpass servers named
-            under the map demo, then stored and served to anyone who asks for it
-            later. When it cannot be fetched there, your browser asks those
-            Overpass servers itself, with the same data.
+            requested (an H3 cell, a hexagon of about 5 km²), and the areas
+            around it. For an area it does not hold yet, your browser asks the
+            public Overpass servers named under the map demo itself, with the
+            same data, and the store may later fetch that area from them too,
+            keep it and serve it to anyone who asks. The stored files hold only
+            map data and do not say who asked for an area. Each carries the date
+            of its map data, which is close to when we fetched it. Our log and
+            the store's own notes say which areas it fetched and when, not who
+            asked; the log is deleted after at most 7 days.
           </li>
           <li data-testid="error-reports-tour">
             <b>Error reports.</b> When the Tour Viewer runs into an error or
@@ -447,10 +451,16 @@
           <li>
             It asks for map data from osm-tiles.csutil.workers.dev first, a file
             store we run on Cloudflare. It receives your IP address and the map
-            area requested (an H3 cell, a hexagon of about 5 km²). An area it
-            does not hold yet is fetched there from the Overpass servers above,
-            then stored and served to anyone who asks for it later. With
-            <code>tiles=off</code> in the demo's address it is not asked.
+            area requested (an H3 cell, a hexagon of about 5 km²): the one you
+            look at and the six around it. For an area it does not hold yet,
+            your browser asks the Overpass servers above itself, and the store
+            may later fetch that area from them too, keep it and serve it to
+            anyone who asks. The stored files hold only map data and do not say
+            who asked for an area. Each carries the date of its map data, which
+            is close to when we fetched it. Our log and the store's own notes
+            say which areas it fetched and when, not who asked; the log is
+            deleted after at most 7 days. With <code>tiles=off</code> in the
+            demo's address the store is not asked.
           </li>
           <li>
             It keeps downloaded map data and terrain heights in your browser so
