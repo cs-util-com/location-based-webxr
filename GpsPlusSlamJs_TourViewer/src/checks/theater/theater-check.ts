@@ -42,7 +42,7 @@ import {
 
 export interface TheaterCheckDeps {
   readonly hardware?: CheckHardware;
-  readonly storage?: Pick<Storage, "getItem" | "setItem">;
+  readonly storage?: PageStorage;
   readonly share?: ShareOrDownloadDeps;
   readonly now?: () => Date;
 }
@@ -52,6 +52,25 @@ function errorText(error: unknown): string {
   return error.name === "NotAllowedError"
     ? "The phone or the browser did not allow it."
     : error.message;
+}
+
+type PageStorage = Pick<Storage, "getItem" | "setItem">;
+
+/**
+ * The browser's storage. A browser that forbids it throws on the look at
+ * it; then one that keeps nothing, so the page warns before it is closed.
+ */
+function browserStorage(doc: Document): PageStorage {
+  try {
+    return doc.defaultView!.localStorage;
+  } catch {
+    return {
+      getItem: () => null,
+      setItem() {
+        throw new Error("The browser forbids its storage.");
+      },
+    };
+  }
 }
 
 export function startTheaterCheck(
@@ -80,9 +99,7 @@ export function startTheaterCheck(
 
   const hardware = deps.hardware ?? createCheckHardware(overlay);
   const now = deps.now ?? (() => new Date());
-  const store = createTheaterCheckStore(
-    deps.storage ?? doc.defaultView!.localStorage,
-  );
+  const store = createTheaterCheckStore(deps.storage ?? browserStorage(doc));
   const shares = prefersFileShare(JSON_FILE_TYPE, deps.share);
 
   // Ends the AR run that is open; not state, only its handle.

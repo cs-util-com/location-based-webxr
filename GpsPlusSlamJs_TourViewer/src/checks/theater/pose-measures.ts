@@ -45,6 +45,9 @@ export interface PoseRate {
   readonly frameIntervals: IntervalStats;
   /** Between one pose and the next that differs from it. */
   readonly poseIntervals: IntervalStats;
+  /** With the waits before the first and after the last one, ms. */
+  readonly longestFrameGapMs: number;
+  readonly longestPoseGapMs: number;
   readonly turn: TurnStats;
 }
 
@@ -77,6 +80,15 @@ function intervalStats(times: readonly number[]): IntervalStats {
   }
   const { count, p50Ms, p95Ms, maxMs } = histogram.snapshot();
   return { count, p50Ms, p95Ms, maxMs };
+}
+
+function longestGapMs(
+  times: readonly number[],
+  fromMs: number,
+  toMs: number,
+): number {
+  const all = [fromMs, ...times, toMs];
+  return Math.max(...all.slice(1).map((t, i) => t - all[i]!));
 }
 
 const DEG = 180 / Math.PI;
@@ -131,15 +143,24 @@ function measureTurn(poses: readonly { t: number; pose: Pose }[]): TurnStats {
   };
 }
 
-export function measurePoseRate(samples: readonly PoseSample[]): PoseRate {
+/** `samples` are all there is of the time from `fromMs` to `toMs`. */
+export function measurePoseRate(
+  samples: readonly PoseSample[],
+  fromMs: number,
+  toMs: number,
+): PoseRate {
   const distinct = distinctPoses(samples);
+  const frameTimes = samples.map((s) => s.t);
+  const poseTimes = distinct.map((s) => s.t);
   const lostFrames = samples.filter((s) => s.pose === null).length;
   return {
     frames: samples.length,
     lostFrames,
     repeatedPoses: samples.length - lostFrames - distinct.length,
-    frameIntervals: intervalStats(samples.map((s) => s.t)),
-    poseIntervals: intervalStats(distinct.map((s) => s.t)),
+    frameIntervals: intervalStats(frameTimes),
+    poseIntervals: intervalStats(poseTimes),
+    longestFrameGapMs: longestGapMs(frameTimes, fromMs, toMs),
+    longestPoseGapMs: longestGapMs(poseTimes, fromMs, toMs),
     turn: measureTurn(distinct),
   };
 }
@@ -165,15 +186,16 @@ export function judgePoseRate(
   {
     frames,
     lostFrames,
-    frameIntervals,
-    poseIntervals: { p50Ms, p95Ms, maxMs },
-  }: Omit<PoseRate, "repeatedPoses" | "turn">,
+    longestFrameGapMs,
+    longestPoseGapMs,
+    poseIntervals: { p50Ms, p95Ms },
+  }: Omit<PoseRate, "repeatedPoses" | "frameIntervals" | "turn">,
   neededHz: number,
 ): PoseRateOutcome {
   if (lostFrames > frames * MAX_LOST_SHARE) return "lost";
   if (p50Ms === null || p95Ms === null) return "no-data";
-  if (maxMs !== null && maxMs >= MAX_GAP_MS) {
-    return (frameIntervals.maxMs ?? 0) >= MAX_GAP_MS ? "paused" : "lost";
+  if (longestPoseGapMs >= MAX_GAP_MS) {
+    return longestFrameGapMs >= MAX_GAP_MS ? "paused" : "lost";
   }
   const allowed = 1000 / neededHz + ROUNDING_MS;
   if (p95Ms <= allowed) return "pass";

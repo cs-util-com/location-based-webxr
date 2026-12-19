@@ -94,7 +94,18 @@ const KIND_OF_STEP: Readonly<Record<MeasuredStep, StepResult["kind"]>> = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
-/** Written by this page, perhaps by an older version of it. */
+/** The page can tell what it says; a part that is missing throws. */
+function isReadable(result: StepResult): boolean {
+  try {
+    isComplete(result);
+    describeResult(result);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Written by this page; it may be damaged. */
 function isRun(v: unknown): v is CheckRun {
   if (!isObject(v) || typeof v["at"] !== "string") return false;
   const step = MEASURED_STEPS.find((s) => s === v["step"]);
@@ -103,7 +114,8 @@ function isRun(v: unknown): v is CheckRun {
     step !== undefined &&
     isObject(result) &&
     result["kind"] === KIND_OF_STEP[step] &&
-    (answer === null || typeof answer === "string")
+    (answer === null || typeof answer === "string") &&
+    isReadable(result as unknown as StepResult)
   );
 }
 
@@ -115,7 +127,7 @@ function isFailure(v: unknown): v is Failure {
 }
 
 /** Raise it whenever a result's shape changes: old ones are then dropped. */
-const VERSION = 2;
+const VERSION = 3;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
 type RunStorage = Pick<Storage, "getItem" | "setItem">;
@@ -261,9 +273,6 @@ function describeMic(result: MicResult): string[] {
   return [
     ...describeMotion(result.motion),
     ...describeVoice(result.voice),
-    ...(result.mic.endedEarly
-      ? ["The microphone stopped during the run."]
-      : []),
     describeRecordings(result.recordings),
   ];
 }
@@ -291,7 +300,7 @@ function describeLatency({ latency }: LatencyRunResult): string[] {
   const { heardMs, clicksPlayed, measuredMs, reportedMs } = latency;
   const measured = (delayMs: number): string => {
     if (!latency.plausible) {
-      return `Measured delay: ${ms(delayMs)}, which cannot be right. ${AGAIN} in a quiet room.`;
+      return `Measured delay: ${ms(delayMs)}, which cannot be trusted. ${AGAIN} in a quiet room.`;
     }
     return latency.corrected
       ? `Measured delay: ${ms(delayMs)}.`
@@ -308,6 +317,7 @@ function describeLatency({ latency }: LatencyRunResult): string[] {
 
 /** `false` for a run with a hole in it: it has to be done again. */
 export function isComplete(result: StepResult): boolean {
+  if (result.mic.endedEarly) return false;
   if (result.kind === "latency") return true;
   return (
     result.ar.complete &&
@@ -315,13 +325,36 @@ export function isComplete(result: StepResult): boolean {
   );
 }
 
+function recorderErrors(result: StepResult): (string | null)[] {
+  if (result.kind === "latency") return [result.latency.error];
+  return result.kind === "mic"
+    ? result.recordings.map((r) => r.error)
+    : result.shifts.takes.map((t) => t.error);
+}
+
+/** What cut the sound short: the numbers then cover only a part. */
+function describeSoundLoss(result: StepResult): string[] {
+  const error = recorderErrors(result).find((e) => e !== null);
+  return [
+    ...(result.mic.endedEarly
+      ? [`The microphone stopped during the run. ${AGAIN}.`]
+      : []),
+    ...(error === undefined
+      ? []
+      : [`The recording broke off: ${error}. ${AGAIN}.`]),
+  ];
+}
+
 /** What a result says, one short sentence per line. */
 export function describeResult(result: StepResult): string[] {
-  if (result.kind === "latency") return describeLatency(result);
+  if (result.kind === "latency") {
+    return [...describeSoundLoss(result), ...describeLatency(result)];
+  }
   const { complete, firstError } = result.ar;
   return [
     ...(complete ? [] : [`The run was interrupted or ended early. ${AGAIN}.`]),
     ...(firstError === null ? [] : [`An error during the run: ${firstError}`]),
+    ...describeSoundLoss(result),
     ...(result.kind === "mic" ? describeMic(result) : describeSwings(result)),
   ];
 }

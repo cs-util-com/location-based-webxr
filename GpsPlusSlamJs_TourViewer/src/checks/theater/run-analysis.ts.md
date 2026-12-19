@@ -11,6 +11,7 @@ Turns what one step recorded into the numbers the results file holds. Arithmetic
 - `analyseVoice(input, segments, tonesHz) -> VoiceResult` - the voice and the speaker's tones over the room.
 - `analyseTakes(run, acceleration, inputs) -> TakesResult`, `bestShift(result)` - what to add to a time in the file to get the time of the motion.
 - `analyseLatency(input) -> LatencyStepResult` - from "play" to heard.
+- `CLICKS_AT_MS` - when the clicks are played.
 
 ## Invariants & assumptions
 
@@ -18,9 +19,12 @@ Turns what one step recorded into the numbers the results file holds. Arithmetic
 - The middle pose bound decides.
 - A fast part that passes with its 95th percentile under 150 degrees a second is `too-gentle`: that is four fifths of the top speed of the slowest nod the needed rates were worked out for (15 degrees at 2 Hz).
 - The first 1.5 s of a segment are left out, and for sound also its last 0.5 s.
+- A segment ends where the next one begins, so a pause between them counts.
+- A recording that cannot be decoded as a whole has no growth, whatever its parts gave.
+- A take or clicks from a recorder that broke off (`error`) stay in the file, but no shift and no delay rests on them.
 - A knock more than a second from the stop is not that swing's.
 - The acceleration decides the shift when its takes are usable, else the poses. Each take keeps the strength of its knock, swing and hit, to judge one that does not fit.
-- A click is looked for up to 900 ms after it was played. Without a measured shift the delay still holds the microphone's own lateness (`inputShiftMs: null`, `corrected: false`).
+- A click is looked for up to 900 ms after it was played. The times between clicks all differ, by 130 ms or more: a longer delay pairs each click with a later one, and the pairs then disagree by more than a true delay may. Without a measured shift the delay still holds the microphone's own lateness (`inputShiftMs: null`, `corrected: false`).
 
 ## Tests
 

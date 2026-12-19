@@ -14,7 +14,7 @@ The two time shifts a recorded take needs: between its sound and its motion, and
 
 - Fewer than five takes hold at no bound. `usable` means five within 120 ms: a wider spread holds a wrong pair of knock and stop.
 - The reported delay is used while the microphone agrees with it within one audio buffer (`baseMs`), or heard nothing. Otherwise the median of what was heard counts.
-- A median below 0 or above 800 ms cannot be a delay (`plausible: false`) and is not used: the click was paired with its neighbour.
+- A median below 0 or above 800 ms cannot be a delay; one click alone, or clicks more than 120 ms apart, may be paired with a neighbour. Both are `plausible: false` and not used.
 - `verified` needs a plausible measurement with the microphone's own lateness taken off.
 
 ## Tests

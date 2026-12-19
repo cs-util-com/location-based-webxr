@@ -88,10 +88,13 @@ export function analyseMotion(
   run: Pick<ArRun, "samples" | "segments">,
   needed: readonly NeededRate[],
 ): MotionResult {
-  const segments = run.segments.map((time): SegmentRate => {
+  const segments = run.segments.map((time, i): SegmentRate => {
     const [from, to] = measuredPart(time);
     const rate = measurePoseRate(
       run.samples.filter((s) => s.t >= from && s.t <= to),
+      from,
+      // The frame after a pause is the next segment's first one.
+      run.segments[i + 1]?.fromMs ?? to,
     );
     const { id, kind, characters } = time.segment;
     const outcomes = needed.map(({ hz }) => ({
@@ -170,7 +173,9 @@ export function analyseRecording(input: RecordingInput): RecordingResult {
     if (i > 0) gaps.push(t - chunkTimes[i - 1]!);
   });
   const { count, p50Ms, p95Ms, maxMs } = gaps.snapshot();
-  const deficit = measureDeficit(input.marks);
+  const { marks, growthMs } = measureDeficit(input.marks);
+  // Parts that can be decoded say nothing about a whole that cannot.
+  const deficit = { marks, growthMs: sound === null ? null : growthMs };
   return {
     timesliceMs: input.timesliceMs,
     format: input.format,
@@ -242,6 +247,7 @@ export interface TakeInput {
   readonly time: SegmentTime;
   readonly startedMs: number;
   readonly sound: Sound | null;
+  readonly error: string | null;
 }
 
 interface TakeResult {
@@ -255,6 +261,8 @@ interface TakeResult {
   readonly knockDb: number | null;
   readonly swingMPerS: number | null;
   readonly hitMPerS2: number | null;
+  /** Why the recorder broke off; such a take counts for nothing. */
+  readonly error: string | null;
 }
 
 export interface TakesResult {
@@ -273,7 +281,8 @@ export function analyseTakes(
   acceleration: readonly AccelerationSample[],
   inputs: readonly TakeInput[],
 ): TakesResult {
-  const takes = inputs.map(({ time, startedMs, sound }): TakeResult => {
+  const takes = inputs.map((input): TakeResult => {
+    const { time, startedMs, sound, error } = input;
     const during = (s: { t: number }): boolean =>
       s.t >= time.fromMs && s.t <= time.toMs;
     const knock = sound === null ? null : findKnock(sound);
@@ -292,13 +301,15 @@ export function analyseTakes(
       knockDb: knock?.overFloorDb ?? null,
       swingMPerS: stop?.strength ?? null,
       hitMPerS2: hit?.strength ?? null,
+      error,
     };
   });
+  const whole = takes.filter((t) => t.error === null);
   return {
     takes,
-    byPose: summarizeShifts(takes.map((t) => t.byPoseMs).filter(isNumber)),
+    byPose: summarizeShifts(whole.map((t) => t.byPoseMs).filter(isNumber)),
     byAcceleration: summarizeShifts(
-      takes.map((t) => t.byAccelerationMs).filter(isNumber),
+      whole.map((t) => t.byAccelerationMs).filter(isNumber),
     ),
   };
 }
@@ -322,6 +333,7 @@ export function bestShift({
 
 export interface LatencyInput {
   readonly sound: Sound | null;
+  readonly error: string | null;
   readonly startedMs: number;
   /** When each click was handed to the sound output, page clock, ms. */
   readonly playedMs: readonly number[];
@@ -337,15 +349,25 @@ export interface LatencyStepResult extends LatencyResult {
   readonly heardMs: readonly number[];
   readonly clicksPlayed: number;
   readonly inputShiftMs: number | null;
+  /** Why the recorder broke off; its clicks then measure nothing. */
+  readonly error: string | null;
 }
 
+/**
+ * When the clicks are played. No two of them are the same time apart: a
+ * delay so long that each is taken for the next one then differs from click
+ * to click by more than a true one may.
+ */
+export const CLICKS_AT_MS = [
+  0, 1000, 2130, 3390, 4780, 6300, 7950, 9730,
+] as const;
 /** A click is looked for this long: before the next one is played. */
 const CLICK_WINDOW_MS = 900;
 /** The room just before the click, which it must stand out from. */
 const BEFORE_CLICK_MS = 60;
 
 export function analyseLatency(input: LatencyInput): LatencyStepResult {
-  const { sound, baseMs, outputMs, inputShiftMs } = input;
+  const { sound, baseMs, outputMs, inputShiftMs, error } = input;
   const fileStartMs = input.startedMs + (inputShiftMs ?? 0);
   const heardMs =
     sound === null
@@ -361,7 +383,7 @@ export function analyseLatency(input: LatencyInput): LatencyStepResult {
     ...judgeLatency({
       baseMs,
       outputMs,
-      heardMs,
+      heardMs: error === null ? heardMs : [],
       corrected: inputShiftMs !== null,
     }),
     baseMs,
@@ -369,5 +391,6 @@ export function analyseLatency(input: LatencyInput): LatencyStepResult {
     heardMs,
     clicksPlayed: input.playedMs.length,
     inputShiftMs,
+    error,
   };
 }

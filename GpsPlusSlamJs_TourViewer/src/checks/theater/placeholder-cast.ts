@@ -155,15 +155,10 @@ export function createCheckScene(context: AudioContext): ArScene {
     },
     place({ position, rotation }) {
       const head = new THREE.Vector3(...position);
-      const heading = new THREE.Euler().setFromQuaternion(
-        new THREE.Quaternion(...rotation),
-        "YXZ",
-      ).y;
+      // Also up and down: they must be drawn wherever the phone points.
+      const turn = new THREE.Quaternion(...rotation);
       characters.forEach((character, i) => {
-        character.position
-          .copy(placeOf(i))
-          .applyAxisAngle(new THREE.Vector3(0, 1, 0), heading)
-          .add(head);
+        character.position.copy(placeOf(i)).applyQuaternion(turn).add(head);
         character.lookAt(head);
         tones.place(i, character.position);
       });

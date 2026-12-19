@@ -7,6 +7,7 @@
  */
 
 import type { Pose } from "gps-plus-slam-app-framework/ar/qr/qr-pose";
+import { Quaternion, Vector3 } from "three";
 import { segmentAt, type ScriptPosition, type Segment } from "./ar-script";
 import type { PoseSample } from "./pose-measures";
 
@@ -97,32 +98,29 @@ const PAUSE_MS = 1000;
 
 /** The characters' middle, from where the head was when they were placed. */
 const CHARACTERS_M = 1.8;
-/** Further to the side of where the phone points, nothing is drawn. */
-const OUT_OF_VIEW_RAD = Math.PI / 3;
+/** This far from where the phone points, hardly anything is drawn. */
+const OUT_OF_VIEW_RAD = (35 * Math.PI) / 180;
 /** Further away they are too small to cost what they should. */
 const TOO_FAR_M = 4;
 
-/** Where the phone points, seen from above. Short when it points down. */
-function ahead({ rotation: [x, y, z, w] }: Pose): [number, number] {
-  return [-2 * (x * z + w * y), 2 * (x * x + y * y) - 1];
+/** Where the phone points, one metre long. */
+function ahead({ rotation }: Pose): Vector3 {
+  return new Vector3(0, 0, -1).applyQuaternion(new Quaternion(...rotation));
 }
 
-/** Characters that were put in front of `placed` are out of sight. */
+/**
+ * Characters that were put in front of `placed` are out of sight. Up and
+ * down count too: a cast that nobody sees costs nothing to draw, and the
+ * motion beside it would pass for a size it was never measured with.
+ */
 function isOutOfView(placed: Pose, now: Pose): boolean {
-  const from = ahead(placed);
-  const size = Math.hypot(...from) || 1;
-  const x = placed.position[0] + (CHARACTERS_M * from[0]) / size;
-  const z = placed.position[2] + (CHARACTERS_M * from[1]) / size;
-  const toX = x - now.position[0];
-  const toZ = z - now.position[2];
-  const away = Math.hypot(toX, toZ);
-  if (away > TOO_FAR_M) return true;
-  const to = ahead(now);
-  const reach = Math.hypot(...to);
-  // A phone that points at the floor points nowhere, seen from above.
-  if (reach < 0.3) return false;
-  const along = (toX * to[0] + toZ * to[1]) / (away * reach || 1);
-  return along < Math.cos(OUT_OF_VIEW_RAD);
+  const toMiddle = new Vector3(...placed.position)
+    .addScaledVector(ahead(placed), CHARACTERS_M)
+    .sub(new Vector3(...now.position));
+  return (
+    toMiddle.length() > TOO_FAR_M ||
+    toMiddle.angleTo(ahead(now)) > OUT_OF_VIEW_RAD
+  );
 }
 
 /**

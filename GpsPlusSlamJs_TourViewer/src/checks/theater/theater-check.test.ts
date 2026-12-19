@@ -64,7 +64,10 @@ function memory() {
   };
 }
 
-function setUp(deps: Partial<TheaterCheckDeps> = {}) {
+function setUp(
+  deps: Partial<TheaterCheckDeps> = {},
+  { browserStorage = false } = {},
+) {
   const hardware = {
     prepare: vi.fn<CheckHardware["prepare"]>(() =>
       Promise.resolve({ arSupported: true }),
@@ -93,7 +96,8 @@ function setUp(deps: Partial<TheaterCheckDeps> = {}) {
     now: () => new Date(2030, 4, 6, 7, 8),
     ...deps,
   };
-  startTheaterCheck(document, all);
+  const { storage: _own, ...without } = all;
+  startTheaterCheck(document, browserStorage ? without : all);
   return { ...all, hardware, share, files };
 }
 
@@ -236,6 +240,23 @@ describe("the voice and motion check page", () => {
         },
       },
     });
+    goTo("speaker");
+    start().click();
+    await settled("done");
+    expect(text("status")).toContain("Do not close this page");
+  });
+
+  // Why this test matters: a browser set to block site data throws on the
+  // mere look at its storage, and the page would stay empty.
+  it("starts and warns where the browser forbids its storage", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      setUp({}, { browserStorage: true });
+    } finally {
+      vi.restoreAllMocks();
+    }
     goTo("speaker");
     start().click();
     await settled("done");

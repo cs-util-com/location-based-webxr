@@ -125,6 +125,7 @@ export function swingsResult(
         knockDb: 40,
         swingMPerS: 2,
         hitMPerS2: null,
+        error: null,
       })),
       byPose: summarizeShifts(shiftsMs.filter((s) => s !== null)),
       byAcceleration: null,
@@ -146,6 +147,7 @@ export function latencyResult(): LatencyRunResult {
       ...judgeLatency(reading),
       ...reading,
       clicksPlayed: 8,
+      error: null,
       inputShiftMs: -60,
     },
   };

@@ -12,7 +12,7 @@ export const MIN_TAKES = 5;
 
 /** The answer is given at each of these, ms, never at one alone. */
 const SPREAD_BOUNDS_MS = [40, 80, 120] as const;
-/** The widest of them. Takes further apart include a wrong pair. */
+/** The widest of them. Takes or clicks further apart hold a wrong pair. */
 const MAX_SPREAD_MS = 120;
 
 export interface ShiftSummary {
@@ -67,29 +67,34 @@ export interface LatencyResult {
   readonly usedMs: number | null;
   readonly source: "measured" | "reported" | "none";
   readonly corrected: boolean;
-  /** `false` for a measured delay that cannot be one. */
+  /** `false` for a measured delay that may not be one. */
   readonly plausible: boolean;
   /** A corrected, plausible measurement confirms the used value. */
   readonly verified: boolean;
 }
 
-/**
- * Nothing is heard before it is played, and no earphone is this late. With
- * clicks a second apart, a larger value belongs to the click after it.
- */
+/** Nothing is heard before it is played, and no earphone is this late. */
 const MAX_LATENCY_MS = 800;
+/** One click alone may be another one's: only a second can contradict it. */
+const MIN_CLICKS = 2;
 
 /**
  * The reported value is trusted while the microphone agrees with it within
  * one audio buffer (`baseMs`); otherwise what was heard counts, unless it
- * cannot be a delay.
+ * cannot be a delay or the clicks do not agree on one.
  */
 export function judgeLatency(reading: LatencyReading): LatencyResult {
   const { baseMs, outputMs, heardMs, corrected } = reading;
   const reportedMs = outputMs === null ? null : baseMs + outputMs;
   const measuredMs = heardMs.length > 0 ? interpolatingMedian(heardMs) : null;
+  const measuredSpreadMs =
+    measuredMs === null ? null : Math.max(...heardMs) - Math.min(...heardMs);
   const plausible =
-    measuredMs === null || (measuredMs >= 0 && measuredMs <= MAX_LATENCY_MS);
+    measuredMs === null ||
+    (measuredMs >= 0 &&
+      measuredMs <= MAX_LATENCY_MS &&
+      heardMs.length >= MIN_CLICKS &&
+      measuredSpreadMs! <= MAX_SPREAD_MS);
   const heard = plausible ? measuredMs : null;
   const useReport =
     reportedMs !== null &&
@@ -97,8 +102,7 @@ export function judgeLatency(reading: LatencyReading): LatencyResult {
   return {
     reportedMs,
     measuredMs,
-    measuredSpreadMs:
-      measuredMs === null ? null : Math.max(...heardMs) - Math.min(...heardMs),
+    measuredSpreadMs,
     usedMs: useReport ? reportedMs : heard,
     source: useReport ? "reported" : heard === null ? "none" : "measured",
     corrected,

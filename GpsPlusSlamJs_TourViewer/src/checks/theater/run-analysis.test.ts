@@ -12,6 +12,7 @@ import {
   analyseTakes,
   analyseVoice,
   bestShift,
+  CLICKS_AT_MS,
 } from "./run-analysis";
 import { summarizeShifts } from "./timing-measures";
 
@@ -177,6 +178,19 @@ describe("analyseMotion", () => {
     expect(segments[0]!.rate.poseIntervals.maxMs).toBe(33);
   });
 
+  // Why this test matters: the frame after a pause belongs to the next part,
+  // so the part that the phone really missed the end of looks whole.
+  it("sees a pause that ends with the next part", () => {
+    const { segments } = analyseMotion(
+      {
+        segments: [time("fast", 0, 0, 4600), time("fast", 2, 5000, 10000)],
+        samples: [...moving(0, 4601, 33), ...moving(5000, 10000, 33)],
+      },
+      needed,
+    );
+    expect(segments.map((s) => s.outcome)).toEqual(["paused", "pass"]);
+  });
+
   it("has no answer for a run that ended before the fast move", () => {
     // Why this test matters: nothing measured must not read as a pass.
     const result = analyseMotion({ segments: [], samples: [] }, needed);
@@ -213,6 +227,10 @@ describe("analyseRecording", () => {
     const result = analyseRecording({ ...input, marks: [], sound: null });
     expect(result.silences).toBeNull();
     expect(result.steady.every((s) => !s.holds)).toBe(true);
+    // Its first parts could still be decoded.
+    const damaged = analyseRecording({ ...input, sound: null });
+    expect(damaged.deficit.growthMs).toBeNull();
+    expect(damaged.steady.every((s) => !s.holds)).toBe(true);
   });
 });
 
@@ -299,6 +317,7 @@ describe("analyseTakes", () => {
           time: time("swing", 0, 4000, 8000),
           startedMs: 4000,
           sound: knocks(4, [1.46]),
+          error: null,
         },
       ],
     );
@@ -314,7 +333,11 @@ describe("analyseTakes", () => {
   // Why this test matters: a cough long after the swing is not its knock;
   // one such pair would spoil the mean of all takes.
   it("drops a take without a knock or with one far off", () => {
-    const take = { time: time("swing", 0, 4000, 8000), startedMs: 4000 };
+    const take = {
+      time: time("swing", 0, 4000, 8000),
+      startedMs: 4000,
+      error: null,
+    };
     const result = analyseTakes(
       { samples: swingAt(5000) },
       [],
@@ -327,6 +350,49 @@ describe("analyseTakes", () => {
     expect(result.takes.map((t) => t.byPoseMs)).toEqual([null, null, null]);
     expect(result.byPose).toBeNull();
     expect(bestShift(result)).toBeNull();
+  });
+});
+
+describe("a recorder that broke off", () => {
+  // Why this test matters: what it had kept until then may be cut or
+  // damaged. The file must name the error, and a correction for every
+  // recording must not rest on it.
+  it("keeps its numbers but uses none of them", () => {
+    const { takes, byPose } = analyseTakes(
+      { samples: swingAt(5000) },
+      [],
+      [
+        {
+          time: time("swing", 0, 4000, 8000),
+          startedMs: 4000,
+          sound: knocks(4, [1.46]),
+          error: "NoSpace",
+        },
+      ],
+    );
+    expect(takes[0]).toMatchObject({ error: "NoSpace" });
+    expect(takes[0]!.byPoseMs).not.toBeNull();
+    expect(byPose).toBeNull();
+
+    const clicks = {
+      startedMs: 1000,
+      playedMs: [2000, 3000],
+      baseMs: 10,
+      outputMs: 40,
+      sound: knocks(5, [1.18, 2.18]),
+      inputShiftMs: 0,
+    };
+    expect(analyseLatency({ ...clicks, error: null })).toMatchObject({
+      source: "measured",
+      verified: true,
+    });
+    const broken = analyseLatency({ ...clicks, error: "NoSpace" });
+    expect(broken).toMatchObject({
+      error: "NoSpace",
+      source: "reported",
+      verified: false,
+    });
+    expect(broken.heardMs).toHaveLength(2);
   });
 });
 
@@ -363,6 +429,7 @@ describe("analyseLatency", () => {
     outputMs: 40,
     // The file began at 1000: clicks played at 2, 3 and 4 s, heard 180 ms on.
     sound: knocks(5, [1.18, 2.18, 3.18]),
+    error: null,
     inputShiftMs: null,
   };
 
@@ -396,6 +463,33 @@ describe("analyseLatency", () => {
       verified: false,
       usedMs: 50,
     });
+  });
+
+  // Why this test matters: with clicks at equal distances a delay of 1100 ms
+  // reads as a believable 100 ms. Every delay too long to measure must
+  // leave the step unconfirmed, whichever click it meets.
+  it.each([
+    ...[0, 400, 800].map((delay) => [delay, true] as const),
+    ...[850, 950, 1000, 1069, 1100, 1250, 1600, 2130, 3000].map(
+      (delay) => [delay, false] as const,
+    ),
+  ])("a delay of %d ms is confirmed: %s", (delayMs, confirmed) => {
+    const clicks = CLICKS_AT_MS.map((at) => at + 1000);
+    const result = analyseLatency({
+      ...input,
+      startedMs: 0,
+      playedMs: clicks,
+      sound: knocks(
+        15,
+        clicks.map((at) => (at + delayMs) / 1000),
+      ),
+      inputShiftMs: 0,
+    });
+    const exact = Math.abs((result.measuredMs ?? Infinity) - delayMs) < 0.5;
+    expect({
+      confirmed: result.verified,
+      wrongly: result.verified && !exact,
+    }).toEqual({ confirmed, wrongly: false });
   });
 
   it("falls back to the report when nothing was heard", () => {

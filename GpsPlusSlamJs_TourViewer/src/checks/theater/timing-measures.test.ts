@@ -79,6 +79,24 @@ describe("judgeLatency", () => {
     });
   });
 
+  // Why this test matters: clicks paired with a neighbour are off by uneven
+  // amounts. One click alone, or clicks that disagree, may be such a pair.
+  it.each([[[150]], [[100, 221]], [[100, -30]]])(
+    "does not use or confirm the clicks %j",
+    (heardMs) => {
+      const reading = { baseMs: 10, outputMs: 40, corrected: true };
+      expect(judgeLatency({ ...reading, heardMs })).toMatchObject({
+        usedMs: 50,
+        plausible: false,
+        verified: false,
+      });
+      expect(judgeLatency({ ...reading, heardMs: [100, 220] })).toMatchObject({
+        usedMs: 160,
+        verified: true,
+      });
+    },
+  );
+
   it("does not confirm a delay that still holds the microphone's own", () => {
     // Why this test matters: without the swings the number is too large by
     // an unknown amount; nobody may take it for the real delay.
@@ -86,7 +104,7 @@ describe("judgeLatency", () => {
       judgeLatency({
         baseMs: 10,
         outputMs: 40,
-        heardMs: [250],
+        heardMs: [250, 250],
         corrected: false,
       }),
     ).toMatchObject({ usedMs: 250, corrected: false, verified: false });
@@ -98,7 +116,7 @@ describe("judgeLatency", () => {
     const r = judgeLatency({
       baseMs: 10,
       outputMs: 40,
-      heardMs: [55],
+      heardMs: [55, 55],
       corrected: true,
     });
     expect(r).toMatchObject({ usedMs: 50, source: "reported", verified: true });

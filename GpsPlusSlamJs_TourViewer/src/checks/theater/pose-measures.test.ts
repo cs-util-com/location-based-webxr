@@ -21,7 +21,7 @@ describe("measurePoseRate", () => {
       t: i * 16,
       pose: at(Math.floor(i / 2) * 0.01),
     }));
-    const rate = measurePoseRate(samples);
+    const rate = measurePoseRate(samples, 0, samples.at(-1)!.t);
     expect(rate.frameIntervals.p50Ms).toBe(16);
     expect(rate.poseIntervals.p50Ms).toBe(32);
     expect(rate.repeatedPoses).toBe(30);
@@ -38,9 +38,45 @@ describe("measurePoseRate", () => {
       { t: 99, pose: null },
       { t: 132, pose: at(0.4) },
     ];
-    const rate = measurePoseRate(samples);
+    const rate = measurePoseRate(samples, 0, samples.at(-1)!.t);
     expect(rate.lostFrames).toBe(2);
     expect(rate.poseIntervals.maxMs).toBe(99);
+  });
+
+  // Why this test matters: the nod has no pose beyond the ends of its part,
+  // so a wait there lies between no two poses and would not be seen. 300 ms
+  // of it in five seconds is also too little for the share of lost frames.
+  const poses = (fromMs: number, toMs: number): PoseSample[] =>
+    Array.from({ length: Math.ceil((toMs - fromMs) / 10) }, (_, i) => ({
+      t: fromMs + i * 10,
+      pose: at((fromMs + i * 10) / 1000),
+    }));
+  const lost = (samples: PoseSample[]): PoseSample[] =>
+    samples.map(({ t }) => ({ t, pose: null }));
+  it.each([
+    ["nothing", "pass", poses(0, 6000)],
+    [
+      "no pose at the start",
+      "lost",
+      [...lost(poses(0, 290)), ...poses(290, 6000)],
+    ],
+    [
+      "no pose at the end",
+      "lost",
+      [...poses(0, 5720), ...lost(poses(5720, 6000))],
+    ],
+    [
+      "one pose repeated at the end",
+      "lost",
+      [
+        ...poses(0, 5700),
+        ...poses(5700, 6000).map(({ t }) => ({ t, pose: at(9) })),
+      ],
+    ],
+    ["no frame at the start", "paused", poses(300, 6000)],
+    ["no frame at the end", "paused", poses(0, 5700)],
+  ] as const)("%s: %s", (_name, outcome, samples) => {
+    expect(judgePoseRate(measurePoseRate(samples, 0, 6000), 25)).toBe(outcome);
   });
 
   // Why this test matters: the needed rate was worked out for nods of 15
@@ -57,7 +93,7 @@ describe("measurePoseRate", () => {
         },
       };
     });
-    const { turn } = measurePoseRate(samples);
+    const { turn } = measurePoseRate(samples, 0, samples.at(-1)!.t);
     expect(turn.nodDeg).toBeGreaterThan(13.5);
     expect(turn.nodDeg).toBeLessThan(15.1);
     expect(turn.nodHz).toBeGreaterThan(2.7);
@@ -74,7 +110,7 @@ describe("measurePoseRate", () => {
       t: i * 33,
       pose: at(0.001 * (i % 2)),
     }));
-    expect(measurePoseRate(samples).turn).toEqual({
+    expect(measurePoseRate(samples, 0, 1617).turn).toEqual({
       peakDegPerS: 0,
       p95DegPerS: 0,
       nodDeg: null,
@@ -85,7 +121,7 @@ describe("measurePoseRate", () => {
   it("has no intervals without poses", () => {
     // Why this test matters: an AR session that never tracked must not read
     // as an infinitely fast one.
-    expect(measurePoseRate([]).poseIntervals).toEqual({
+    expect(measurePoseRate([], 0, 0).poseIntervals).toEqual({
       count: 0,
       p50Ms: null,
       p95Ms: null,
@@ -104,7 +140,8 @@ describe("judgePoseRate", () => {
   ) => ({
     frames: 200,
     lostFrames,
-    frameIntervals: { count: 199, p50Ms, p95Ms, maxMs: longestFrameMs },
+    longestFrameGapMs: longestFrameMs,
+    longestPoseGapMs: maxMs,
     poseIntervals: { count: 100, p50Ms, p95Ms, maxMs },
   });
 
@@ -133,7 +170,13 @@ describe("judgePoseRate", () => {
     const none = { count: 0, p50Ms: null, p95Ms: null, maxMs: null };
     expect(
       judgePoseRate(
-        { frames: 0, lostFrames: 0, frameIntervals: none, poseIntervals: none },
+        {
+          frames: 0,
+          lostFrames: 0,
+          longestFrameGapMs: 0,
+          longestPoseGapMs: 0,
+          poseIntervals: none,
+        },
         25,
       ),
     ).toBe("no-data");

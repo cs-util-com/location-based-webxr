@@ -40,6 +40,7 @@ import {
   analyseRecording,
   analyseTakes,
   analyseVoice,
+  CLICKS_AT_MS,
 } from "./run-analysis";
 
 export interface RunUi {
@@ -232,6 +233,7 @@ async function runSwings(
       time,
       startedMs: recorded.startedMs,
       sound: await decodeChunks(recorded),
+      error: recorded.error,
     });
   }
   return {
@@ -241,9 +243,6 @@ async function runSwings(
     shifts: analyseTakes(run, acceleration, inputs),
   };
 }
-
-const CLICKS = 8;
-const CLICK_EVERY_S = 1;
 
 /** Ten milliseconds that start at once and die away. */
 function clickBuffer(context: AudioContext): AudioBuffer {
@@ -282,15 +281,16 @@ async function runLatency(
     const offsetMs = await pageClockOffsetMs(speaker);
     const buffer = clickBuffer(speaker);
     const firstS = speaker.currentTime + 1;
-    const playedMs = Array.from({ length: CLICKS }, (_, i) => {
-      const atS = firstS + i * CLICK_EVERY_S;
+    const playedMs = CLICKS_AT_MS.map((ms) => {
+      const atS = firstS + ms / 1000;
       const source = speaker.createBufferSource();
       source.buffer = buffer;
       source.connect(speaker.destination);
       source.start(atS);
       return offsetMs + atS * 1000;
     });
-    await wait((1 + CLICKS * CLICK_EVERY_S) * 1000);
+    // A second before the first click and one after the last.
+    await wait(CLICKS_AT_MS.at(-1)! + 2000);
     const { baseLatency, outputLatency } = speaker;
     const recorded = await recording.stop();
     return {
@@ -298,6 +298,7 @@ async function runLatency(
       mic: mic.health(),
       latency: analyseLatency({
         sound: await decodeChunks(recorded),
+        error: recorded.error,
         startedMs: recorded.startedMs,
         playedMs,
         baseMs: baseLatency * 1000,

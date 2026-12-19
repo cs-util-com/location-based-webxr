@@ -34,10 +34,24 @@ describe("loadResults", () => {
       "a result of another step",
       '{"runs":[{"step":"swings","at":"","result":{"kind":"mic"},"answer":null}]}',
     ],
+    [
+      "a result with parts missing",
+      '{"runs":[{"step":"swings","at":"","result":{"kind":"swings"},"answer":null}]}',
+    ],
     ["nothing in it", '{"runs":[null],"failures":[null,{"step":"swings"}]}'],
   ])("drops %s", (_name, text) => {
     const storage = { getItem: () => text, setItem: () => undefined };
     expect(loadResults(storage)).toEqual({ runs: [], failures: [] });
+  });
+
+  // Why this test matters: one damaged record must not cost the good ones.
+  it("keeps the whole runs beside a damaged one", () => {
+    const good = run("swings", swingsResult([1]));
+    const text = JSON.stringify({
+      runs: [{ ...good, result: { kind: "swings" } }, good],
+    });
+    const storage = { getItem: () => text, setItem: () => undefined };
+    expect(loadResults(storage).runs).toEqual([good]);
   });
 });
 
@@ -60,7 +74,7 @@ describe("the results file", () => {
     expect(Math.max(...lists)).toBeLessThan(20);
     expect(JSON.parse(text)).toMatchObject({
       format: "theater-check",
-      version: 2,
+      version: 3,
       device: { model: "Phone" },
     });
   });
@@ -111,9 +125,9 @@ describe("describeResult", () => {
     };
     expect(describeResult(poor)).toEqual([
       "The run was interrupted or ended early. Please repeat this step.",
+      "The microphone stopped during the run. Please repeat this step.",
       "Motion: not measured, the fast part was not reached.",
       "Voice: not measured.",
-      "The microphone stopped during the run.",
       "Recording: too short or unreadable, so gaps are not known.",
     ]);
   });
@@ -134,6 +148,42 @@ describe("describeResult", () => {
     expect(isComplete(none)).toBe(false);
     expect(isComplete(good)).toBe(true);
     expect([none, good].map(asksForRepeat)).toEqual([true, false]);
+  });
+
+  // Why this test matters: a microphone or a recorder that stopped halfway
+  // leaves numbers from a part of the step, and they look like whole ones.
+  it("asks for a repeat after the sound broke off", () => {
+    for (const good of [
+      micResult(),
+      swingsResult([1, 1, 1, 1, 1]),
+      latencyResult(),
+    ]) {
+      const ended = { ...good, mic: { ...good.mic, endedEarly: true } };
+      expect([good, ended].map(isComplete)).toEqual([true, false]);
+      expect([good, ended].map(asksForRepeat)).toEqual([false, true]);
+    }
+    const mic = micResult();
+    const swings = swingsResult([1, 1, 1, 1, 1]);
+    const latency = latencyResult();
+    const broken = [
+      {
+        ...mic,
+        recordings: mic.recordings.map((r) => ({ ...r, error: "NoSpace" })),
+      },
+      {
+        ...swings,
+        shifts: {
+          ...swings.shifts,
+          takes: swings.shifts.takes.map((t) => ({ ...t, error: "NoSpace" })),
+        },
+      },
+      { ...latency, latency: { ...latency.latency, error: "NoSpace" } },
+    ];
+    for (const result of broken) {
+      expect(describeResult(result)).toContain(
+        "The recording broke off: NoSpace. Please repeat this step.",
+      );
+    }
   });
 
   // Why this test matters: both need another try, and each a different one.
@@ -190,7 +240,7 @@ describe("describeResult", () => {
         latency: { ...good.latency, ...change },
       }).join(" ");
     expect(text({ corrected: false })).toContain("not corrected");
-    expect(text({ plausible: false })).toContain("cannot be right");
+    expect(text({ plausible: false })).toContain("cannot be trusted");
     const none: LatencyRunResult = {
       ...good,
       latency: {

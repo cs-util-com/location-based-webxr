@@ -44,7 +44,9 @@ const flag = (value: unknown): boolean | null =>
 
 /**
  * Opens the phone's own microphone where the browser names it (a connected
- * headset would otherwise offer its own), else the default one.
+ * headset would otherwise offer its own), else the default one. "Headset
+ * earpiece" is the phone's too but is not asked for: Chrome on Android moves
+ * the sound along with the microphone, and that one plays at the ear.
  */
 export async function openMic(
   devices: Pick<MediaDevices, "getUserMedia" | "enumerateDevices">,
@@ -175,8 +177,11 @@ export async function durationMarks(
   recorded: Recorded,
 ): Promise<DurationMark[]> {
   const marks: DurationMark[] = [];
-  for (const part of MARK_PARTS) {
-    const count = Math.round(recorded.chunks.length * part);
+  // A short recording has fewer moments; a repeated one shows no growth.
+  const counts = new Set(
+    MARK_PARTS.map((part) => Math.round(recorded.chunks.length * part)),
+  );
+  for (const count of counts) {
     const last = recorded.chunks[count - 1];
     const sound = await decodeChunks(recorded, count);
     if (last === undefined || sound === null) continue;

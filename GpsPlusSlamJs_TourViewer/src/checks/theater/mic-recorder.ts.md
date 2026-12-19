@@ -10,12 +10,12 @@ The microphone as the check page uses it: opened with the browser's voice proces
 - `openMic(devices, processing) -> { stream, health(), close() }`.
 - `recordableFormats()` - the preferred one first.
 - `startRecording(stream, timesliceMs) -> { stop() }`.
-- `decodeChunks(recorded, count?) -> Sound | null`, `durationMarks(recorded)` - the sound held after a quarter, a half, three quarters and all of the chunks.
+- `decodeChunks(recorded, count?) -> Sound | null`, `durationMarks(recorded)` - the sound held after a quarter, a half, three quarters and all of the chunks; a short recording has fewer of these moments, none twice.
 
 ## Invariants & assumptions
 
 - The sound stays in memory. A device's own name never leaves the module, only its kind.
-- The phone's own microphone is asked for where the browser names it; a connected headset would otherwise offer its own.
+- The phone's own microphone is asked for where the browser names it; a connected headset would otherwise offer its own. Only `Speakerphone` is asked for: Chrome on Android moves the sound along with the microphone, and `Headset earpiece` plays at the ear.
 - Read `health()` before `close()`: closing ends the track.
 - `stop()` also returns when the recorder had stopped by itself.
 - A recording that cannot be decoded is `null`, never an error.

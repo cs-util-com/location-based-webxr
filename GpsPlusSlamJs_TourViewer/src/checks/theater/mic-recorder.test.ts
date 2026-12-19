@@ -212,6 +212,14 @@ describe("durationMarks", () => {
     ]);
   });
 
+  // Why this test matters: a recording of one chunk gives the same moment
+  // four times, and no growth between them reads as a flawless recording.
+  it("measures each moment once", async () => {
+    stubDecoder();
+    expect(await durationMarks(recordedChunks(1))).toHaveLength(1);
+    expect(await durationMarks(recordedChunks(2))).toHaveLength(2);
+  });
+
   // Why this test matters: an unreadable recording must leave a gap in the
   // numbers, not lose the whole step.
   it("leaves out what cannot be decoded", async () => {

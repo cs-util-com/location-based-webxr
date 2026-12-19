@@ -12,7 +12,7 @@ Stand-ins for the characters that would play while a recording runs: three see-t
 
 ## Invariants & assumptions
 
-- At most five characters, 1.8 m in front of the person, the middle one first.
+- At most five characters, 1.8 m ahead of where the phone points, up or down too, the middle one first.
 - The tones are 620 to 1400 Hz, apart enough to be told apart in a recording.
 - `stop()` frees the renderer; a scene is used for one run.
 

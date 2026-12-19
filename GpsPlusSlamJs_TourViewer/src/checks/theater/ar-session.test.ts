@@ -20,7 +20,7 @@ const tracked = (x: number, emulatedPosition = false): XrFrameLike => ({
   getViewerPose: () => ({
     emulatedPosition,
     transform: {
-      position: { x, y: 1.5, z: 0 },
+      position: { x: x / 10, y: 1.5, z: 0 },
       orientation: { x: 0, y: 0, z: 0, w: 1 },
     },
   }),
@@ -129,34 +129,39 @@ describe("runArScript", () => {
 
   // Why this test matters: a person who walked past the characters would
   // measure the rest of the run with nothing to draw.
-  it("puts the characters in front again once they are out of view", async () => {
-    const { deps, scene, abort, start } = setUp();
-    deps.script = [segment("a", 3)];
-    const { run, frame } = await start();
-    const turned = (degrees: number): XrFrameLike => ({
-      getViewerPose: () => ({
-        emulatedPosition: false,
-        transform: {
-          position: { x: 0, y: 1.5, z: 0 },
-          orientation: {
-            x: 0,
-            y: Math.sin((degrees * Math.PI) / 360),
-            z: 0,
-            w: Math.cos((degrees * Math.PI) / 360),
+  // The same holds for a phone that points at the floor all the time.
+  it.each(["x", "y"] as const)(
+    "puts the characters in front again once they are out of view: %s",
+    async (axis) => {
+      const { deps, scene, abort, start } = setUp();
+      deps.script = [segment("a", 3)];
+      const { run, frame } = await start();
+      const turned = (degrees: number): XrFrameLike => ({
+        getViewerPose: () => ({
+          emulatedPosition: false,
+          transform: {
+            position: { x: 0, y: 1.5, z: 0 },
+            orientation: {
+              x: 0,
+              y: 0,
+              z: 0,
+              [axis]: Math.sin((degrees * Math.PI) / 360),
+              w: Math.cos((degrees * Math.PI) / 360),
+            },
           },
-        },
-      }),
-    });
-    frame(0, turned(0));
-    frame(16, turned(40));
-    expect(scene.place).toHaveBeenCalledTimes(1);
-    frame(32, turned(120));
-    expect(scene.place).toHaveBeenCalledTimes(2);
-    frame(48, turned(120));
-    expect(scene.place).toHaveBeenCalledTimes(2);
-    abort.abort();
-    await run;
-  });
+        }),
+      });
+      frame(0, turned(0));
+      frame(16, turned(-30));
+      expect(scene.place).toHaveBeenCalledTimes(1);
+      frame(32, turned(-85));
+      expect(scene.place).toHaveBeenCalledTimes(2);
+      frame(48, turned(-85));
+      expect(scene.place).toHaveBeenCalledTimes(2);
+      abort.abort();
+      await run;
+    },
+  );
 
   // Why this test matters: a guessed position is not a measured one; taken
   // as a pose it would count as a good frame.

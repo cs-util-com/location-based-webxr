@@ -16,7 +16,7 @@ One AR session that walks a person through a script and keeps every frame's head
 - Call it within a few seconds of a click: the browser starts AR only then.
 - The DOM overlay is a required feature: without it nobody could read what to do.
 - `complete` needs every segment entered and no second without a frame: a call or a locked screen stops the frames while the clock runs on.
-- The characters are placed in front of the first tracked pose, and again when they are more than 60 degrees to the side of where the phone points, or 4 m away. A phone that points at the floor changes nothing.
+- The characters are placed where the phone points at the first tracked pose, and again when their middle is more than 35 degrees from where it points, up and down included, or 4 m away. So they are drawn also for a phone that points at the floor; a cast out of sight would cost nothing.
 - The script starts at the first tracked pose. A guessed position (`emulatedPosition`) counts as lost.
 - Stop and the phone's back gesture end the run; what was measured until then is returned with `complete: false`.
 - An error in a frame is counted and the run goes on.

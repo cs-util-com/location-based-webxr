@@ -110,7 +110,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "speaker",
     title: "Clicks from the phone",
-    time: "10 seconds",
+    time: "15 seconds",
     optional: false,
     todo: ["Lay the phone on a table and stay silent.", "Press Play clicks."],
     start: "Play clicks",
@@ -127,7 +127,7 @@ export const STEPS: readonly Step[] = [
       "Only if you have Bluetooth earphones. Otherwise go on.",
       "Connect your Bluetooth earphones to the phone.",
       "Hold one earphone right against the phone's microphone (the small hole in the bottom edge).",
-      "Press Play clicks and keep silent for 10 seconds.",
+      "Press Play clicks and keep silent for 15 seconds.",
       "Disconnect the earphones afterwards.",
     ],
     start: "Play clicks",
@@ -144,7 +144,7 @@ export const STEPS: readonly Step[] = [
     todo: [
       "Only if you have wired earphones for this phone. Otherwise go on.",
       "Plug them in and hold one earphone right against the phone's microphone.",
-      "Press Play clicks and keep silent for 10 seconds.",
+      "Press Play clicks and keep silent for 15 seconds.",
     ],
     start: "Play clicks",
     question: HEARD_IN,
