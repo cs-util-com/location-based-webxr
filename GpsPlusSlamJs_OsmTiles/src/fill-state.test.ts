@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
+  BUSY_HOLD_MS,
+  busyBackoffMs,
+  readBusyUntil,
+  writeBusyUntil,
   clearFailure,
   clearVerified,
   readVerified,
@@ -52,6 +56,32 @@ describe("failureBackoffMs", () => {
         expect(failureBackoffMs(count)).toBeLessThanOrEqual(7 * 86_400_000);
       }),
     );
+  });
+});
+
+describe("busyBackoffMs", () => {
+  it("waits 10, 20 and 40 minutes, then an hour however long the servers stay busy", () => {
+    // Why: busy servers say nothing about the cell, so a long outage must not
+    // keep it missing for days after the servers have recovered.
+    const minutes = [1, 2, 3, 4, 5, 50].map((n) => busyBackoffMs(n) / 60_000);
+    expect(minutes).toEqual([10, 20, 40, 60, 60, 60]);
+  });
+});
+
+describe("the shared busy hold", () => {
+  it("is read until it ends, and a damaged or far one is ignored", async () => {
+    // Why: every fill waits for this one object. A damaged time far ahead
+    // would stop the store from filling anything.
+    const bucket = new FakeBucket();
+    const now = Date.parse("2026-11-11T12:00:00Z");
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
+    await writeBusyUntil(bucket, now + BUSY_HOLD_MS);
+    expect(await readBusyUntil(bucket, now)).toBe(now + BUSY_HOLD_MS);
+    expect(await readBusyUntil(bucket, now + BUSY_HOLD_MS)).toBeUndefined();
+    await writeBusyUntil(bucket, now + BUSY_HOLD_MS + 1);
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
+    await bucket.put("state/busy-until.json", "{cut");
+    expect(await readBusyUntil(bucket, now)).toBeUndefined();
   });
 });
 
@@ -204,11 +234,12 @@ describe("writeFailure", () => {
 });
 
 describe("the pending-fill markers", () => {
-  // Why these tests matter: the markers are the backlog the fill endpoint
-  // reads to answer "busy" at once instead of letting a viewer wait behind
-  // other fills, and to never queue one cell twice. A marker that outlived
-  // its fill (the runtime killed the consumer) must stop counting, or the
-  // endpoint would refuse every fill for good.
+  // Why these tests matter: the markers are the backlog the tile route reads
+  // so it never queues one cell twice and never lets the queue grow without
+  // end. A marker that outlived its fill (the runtime killed the consumer,
+  // or the message was lost) must stop counting, or no cell would be queued
+  // again. A queued one counts longer: a full backlog takes hours.
+  const QUEUED_STALE_MS = 2 * 3_600_000;
   const NOW = Date.parse("2026-11-11T10:00:00Z");
 
   it("lists fresh markers with their state, oldest first", async () => {
@@ -225,10 +256,13 @@ describe("the pending-fill markers", () => {
 
   it("ignores a marker older than the stale age", async () => {
     const bucket = new FakeBucket();
-    await markPending(bucket, "old", NOW - PENDING_STALE_MS - 1);
-    await markPending(bucket, "new", NOW - PENDING_STALE_MS + 1);
+    await markPending(bucket, "old", NOW - QUEUED_STALE_MS);
+    await markPending(bucket, "new", NOW - QUEUED_STALE_MS + 1);
+    await markPending(bucket, "killed", NOW - PENDING_STALE_MS, true);
+    await markPending(bucket, "runs", NOW - PENDING_STALE_MS + 1, true);
     expect((await listPending(bucket, NOW)).map((p) => p.cell)).toEqual([
       "new",
+      "runs",
     ]);
   });
 
@@ -237,7 +271,7 @@ describe("the pending-fill markers", () => {
     // flagged running belongs to a run the runtime killed.
     const bucket = new FakeBucket();
     await markPending(bucket, "dead", NOW - 60_000, true);
-    await markPending(bucket, "stale", NOW - PENDING_STALE_MS - 1);
+    await markPending(bucket, "stale", NOW - QUEUED_STALE_MS);
     await markPending(bucket, "queued", NOW - 30_000);
     await sweepPending(bucket, NOW);
     expect((await listPending(bucket, NOW)).map((p) => p.cell)).toEqual([
@@ -252,17 +286,20 @@ describe("the pending-fill markers", () => {
         fc.uniqueArray(
           fc.record({
             cell: fc.stringMatching(/^[0-9a-f]{15}$/),
-            age: fc.integer({ min: 0, max: 2 * PENDING_STALE_MS }),
+            age: fc.integer({ min: 0, max: 2 * QUEUED_STALE_MS }),
+            running: fc.boolean(),
           }),
           { selector: (m) => m.cell, maxLength: 20 },
         ),
         async (markers) => {
           const bucket = new FakeBucket();
           for (const m of markers)
-            await markPending(bucket, m.cell, NOW - m.age);
+            await markPending(bucket, m.cell, NOW - m.age, m.running);
           const listed = (await listPending(bucket, NOW)).map((p) => p.cell);
           const fresh = markers
-            .filter((m) => m.age < PENDING_STALE_MS)
+            .filter(
+              (m) => m.age < (m.running ? PENDING_STALE_MS : QUEUED_STALE_MS),
+            )
             .map((m) => m.cell);
           expect([...listed].sort()).toEqual([...fresh].sort());
         },

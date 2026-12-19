@@ -41,11 +41,7 @@ import {
 import { disposeObject3D } from "gps-plus-slam-app-framework/visualization/three-dispose";
 
 import type { CellMesh } from "./cell-mesh.js";
-import {
-  groundIsOrderable,
-  type GroundAppearance,
-  type GroundStrategy,
-} from "./ground-mode.js";
+import { type GroundAppearance, type GroundStrategy } from "./ground-mode.js";
 import {
   DEFAULT_PIXEL_RATIO_CAP,
   type GroundPaintKnobs,
@@ -68,6 +64,8 @@ import {
   type ForestCrownSet,
 } from "osm-h3/three";
 import { CityLook, type CityDrawContext } from "./city-look.js";
+import { groundGeometryFor } from "./ground-geometry.js";
+import { raycastGround } from "./ground-raycast.js";
 import { heightRampColours } from "./height-ramp.js";
 import { createWoodsMeter, type WoodsMeter } from "./woods-readout.js";
 import { ViewForests, type ViewForestLayer } from "./view-forests.js";
@@ -147,7 +145,6 @@ import {
 import { resolvePick, type Pick, type ScenePoint } from "./pick.js";
 import { AGENT_SPEED_MPS, pathLengthM, pointAlong } from "./route-path.js";
 import type { SunAngles, Vector3Like } from "./sun-position.js";
-import { terrainTextureFrom } from "./terrain-texture.js";
 import type { BuildingStats, MeshLayers } from "./mesh-layers.js";
 import type { HazeModeSwitch } from "./ar-scene-environment.js";
 import {
@@ -165,18 +162,6 @@ import type { PlacedCity } from "./held-city.js";
 // exactly the union of what the rows count.
 export type { BuildingStats, MeshLayers } from "./mesh-layers.js";
 export type { Pick } from "./pick.js";
-
-/**
- * Which path displaces the ground plane, or `none` to hide it (W23, W11).
- *
- * THE STRATEGY, NOT THE MODE, and the difference is a real trap. This aliased
- * `GroundMode` until W6 gave that union its ramp entries — after which passing
- * "cpu-ramp" here type-checked and then silently FLATTENED the terrain, because
- * both `uDisplace` and `setTerrain`'s CPU walk compare against the literal
- * "cpu"/"gpu". Nothing would have reported it. `ground-mode.ts` already names the
- * three-value union this actually means; use it.
- */
-export type GroundDisplacement = GroundStrategy;
 
 // TERRAIN_SPACING_M lives with the field in the Osm library; re-exported for
 // this file's importers.
@@ -205,11 +190,10 @@ export { TERRAIN_SPACING_M };
  *   actually culls and distance costs what is VISIBLE rather than everything
  *   fetched. The trade the 1200 was priced against no longer exists.
  *
- * **IT IS EXACTLY `TERRAIN_EXTENT_M`, and that is the constraint rather than a
- * coincidence.** The ground plane reaches `TERRAIN_EXTENT_M` along each axis and
- * then stops; a far plane beyond it lets the default view see the edge of the
- * world, which is finding R2-9 (buildings standing on nothing) returning. The
- * three constants move together or not at all — `far-field.test.ts` asserts it.
+ * **IT IS EXACTLY `TERRAIN_EXTENT_M`,** the reach of the near heights, so the
+ * 1x view stays on them even where no far ground can be had. The page boots at
+ * twice this distance (`render-distance.ts`), which the far ground covers
+ * (`worker/outer-heights.ts`). `far-field.test.ts` asserts both.
  *
  * AR will still want its own number: `AR_CAMERA_FAR` is 200 in the framework,
  * nothing in this demo enters AR yet, and the draw-call readout is how that gets
@@ -299,81 +283,6 @@ const AO_FADE = { fadeStartM: 700, fadeEndM: 1400 } as const;
 const AO_DISPLAY_EXPONENT = 1;
 
 /**
- * Upper bound on plane subdivisions per axis.
- *
- * RAISED FROM 128 TO 256 ON 2026-07-30, because the measurement that justified
- * 128 does not reproduce. The old comment here read: "Deriving the segment count
- * purely from extent / spacing gives 234 at the 2.8 km extent - a 55 000-vertex
- * plane that setTerrain walks and then re-normals on every terrain update. That
- * tripled three e2e tests (3.7 s -> 12.6 s each) and made the suite flaky."
- *
- * Re-measured directly, by instrumenting `setTerrain` and counting its calls:
- *
- *   128 segments (16 641 vertices)   1 call per load, 12 ms total
- *   234 segments (55 225 vertices)   1 call per load, 30 ms total
- *   full e2e suite at 234            38 passed in 1.5 min, unchanged
- *
- * **One call per load, not hundreds.** A +9 s per-test cost would need roughly 300
- * calls of that walk, so whatever produced the original numbers, it was not the
- * per-update vertex walk this constant was introduced to bound. The most likely
- * culprit is the era it was measured in: the permanent rAF loop that was removed
- * around the same time, or the shader outage that ran from W20 until 2026-07-30
- * and made every ground-touching test behave oddly.
- *
- * RAISED AGAIN, 256 -> 480, WITH THE RE-MEASUREMENT THAT COMMENT DEMANDED (W5,
- * DEC-R5-3, DEC-R5-12). The extent grew from 1400 to 2400 m so the far plane
- * could double, which takes the derived count from 233 to 400. Measured the way
- * the last entry was — the per-call vertex walk plus `computeVertexNormals`, at
- * the sizes actually in play, median of seven:
- *
- *   233 segments (54 756 vertices, extent 1400)   14.3 ms
- *   400 segments (160 801 vertices, extent 2400)  44.4 ms
- *   480 segments (231 361 vertices, extent 2880)  42.3 ms
- *
- * **~3x, once per terrain load rather than per frame**, which is the number that
- * makes this affordable: 44 ms on a position change is a hitch, not a frame-rate
- * cost. (The 480 row measuring the same as 400 is JIT warmth, not a discovery —
- * it is listed because leaving it out would imply a cleaner curve than there is.)
- *
- * 480 is a CEILING, not a target, and it is deliberately STRICTLY above the
- * derived 400. A cap equal to the value it bounds is a ceiling only until someone
- * nudges the extent, and the failure is silent: the plane quietly becomes coarser
- * than the height field, which is the very relief R5-2 reports as invisible.
- * `far-field.test.ts` asserts the strict inequality so that nudge fails a gate
- * instead of costing detail. **If you raise the extent again, re-measure rather
- * than trusting this number.**
- *
- * This also removes the measured payoff that originally motivated GPU
- * displacement.
- */
-export const MAX_GROUND_SEGMENTS = 480;
-
-/**
- * Plane subdivisions per axis, DERIVED and then CAPPED.
- *
- * The derivation is the part that matters (finding B2): this was a hard-coded 64
- * with a comment explaining that 64 over 600 m gave a ~9.4 m quad, just finer than
- * the DEM's ~12 m pitch. Prose does not follow a constant — at 2.8 km that same 64
- * is 44 m quads, and the symptom would be "the terrain got blurry" rather than an
- * error. Deriving it enforces the relationship the comment only described.
- *
- * The cap is a ceiling against a much larger extent; see `MAX_GROUND_SEGMENTS`.
- * At the current 4.8 km plane (`TERRAIN_EXTENT_M = 2400`) the derived value is
- * 400 against a cap of 480, so it does not bind: the DEM pitch is matched
- * exactly and every quad of the ground plane carries real data. `far-field.
- * test.ts` asserts the inequality STRICTLY, so the next extent change fails a
- * gate rather than silently coarsening the ground.
- *
- * (This paragraph said "at the current 2.8 km extent" one commit after the
- * extent became 4.8 km — the same trap the first paragraph is about, in the same
- * docstring.)
- */
-export const GROUND_SEGMENTS = Math.min(
-  MAX_GROUND_SEGMENTS,
-  Math.round((TERRAIN_EXTENT_M * 2) / TERRAIN_SPACING_M),
-);
-
-/**
  * The route polyline and the agent share ONE colour, and that is the point.
  *
  * They are two halves of the same answer — the plan and the thing executing it —
@@ -436,6 +345,11 @@ export interface BuildingViewOptions {
   readonly forestCrowns?: ForestCrownSet;
   /** The detail set's close radius (`treedetail`); absent the default. */
   readonly forestDetailM?: number;
+  /**
+   * Where the haze over the ground's end is complete (`hazerim`), metres from
+   * the ground's centre; absent means where the ground ends.
+   */
+  readonly hazeRimM?: number | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -629,7 +543,7 @@ export class BuildingView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly onPointerDown: (event: PointerEvent) => void;
   private readonly onPointerStart: (event: PointerEvent) => void;
-  private readonly ground: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
+  private readonly ground: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** The AR shell material while a session runs; see `setArShellMaterial`. */
   private arShellMaterial: THREE.Material | undefined;
   /** The desktop shadow compile check is on; see `enableShadowCheck`. */
@@ -670,8 +584,6 @@ export class BuildingView {
   private lightSettings: LightSettings = DEFAULT_LIGHT_SETTINGS;
   /** The desktop view's distance haze (`scene.fog` outside AR). */
   private readonly viewFog = new THREE.Fog(0x000000, FOG_NEAR_M, FAR_PLANE_M);
-  /** The flat plane's vertex positions, kept so terrain can be re-applied. */
-  private flatGround: Float32Array | undefined;
   /** The current field, so a mode switch and the ramp can re-read it. */
   private terrain: Heightfield | undefined;
   /** The ground's normal look, held so the debug ramp can be switched back off. */
@@ -705,34 +617,14 @@ export class BuildingView {
    * keypress would silently revert on the next position change.
    */
   private cellLook: CellPreset = cellPreset(DEFAULT_CELL_PRESET);
-  /**
-   * Which path displaces the ground (W23, DEC-R2-24 as revised).
-   *
-   * BOTH SHIP, and the switch is deliberate rather than a leftover. The
-   * measurement that first deferred the GPU path was taken on a desktop at a
-   * fixed camera, which says little about a phone in AR where per-frame CPU is
-   * the scarce resource — so the owner's call was to build both and compare them
-   * on a real device. `terrain-texture.test.ts` asserts the two produce the same
-   * ground, which is what stops the toggle moving the buildings.
-   */
-  private displacement: GroundDisplacement = "cpu";
-  /** Whether the AO is asked for; see `applyAmbientOcclusion`. */
-  private aoWanted = false;
-  /** The height texture the GPU path samples. Undefined when there is no DEM. */
-  private heightTexture: THREE.DataTexture | undefined;
-  /** Uniforms shared by every ground material, so one write reaches all of them. */
+  /** Whether the ground is drawn (`cpu`) or not (`none`). */
+  private displacement: GroundStrategy = "cpu";
+  /** The lit ground material's uniforms. */
   private readonly groundUniforms = {
-    uHeightMap: { value: null as THREE.Texture | null },
-    uExtentM: { value: 0 },
-    uSpacingM: { value: 0 },
-    uSide: { value: 0 },
-    /** 1 while the GPU path owns displacement, 0 while the CPU path does. */
-    uDisplace: { value: 0 },
     /**
      * 1 while the slope treatment is drawn, 0 for the plain lit ground.
      *
-     * A UNIFORM RATHER THAN A SECOND MATERIAL, for the reason the displacement
-     * pair already establishes: switching it must not recompile a shader, or
+     * A UNIFORM RATHER THAN A SECOND MATERIAL: switching it must not recompile a shader, or
      * every toggle costs a program build and the picker stutters.
      */
     uSlope: { value: 0 },
@@ -775,6 +667,7 @@ export class BuildingView {
   /** The forests, from `attachForests` on (they need the scene's frame). */
   private forests: ViewForests | undefined;
   /** The full forests' near ring and the density in force. */
+  private readonly hazeRimM: number | undefined;
   private readonly forestNearM: number;
   private readonly forestDensityPerHa: number;
   /** The crown set and its detail radius in force. */
@@ -810,6 +703,7 @@ export class BuildingView {
       options.perfReadout === true ? createPerfRecorder() : undefined;
     this.perfRecorder = recorder;
     this.woodsAuto = options.woodsAuto ?? false;
+    this.hazeRimM = options.hazeRimM;
     this.forestNearM = options.forestNearM ?? FOREST_NEAR_M;
     this.forestDensityPerHa =
       options.forestDensityPerHa ??
@@ -952,26 +846,12 @@ export class BuildingView {
     // A ground plane, so a building with no neighbours still reads as standing
     // on something rather than floating in the void.
     //
-    // SIZED BY `TERRAIN_EXTENT_M`, which is 2400 m — a 4.8 km plane (W5, N6).
-    // This comment used to argue for 600 m on the grounds that "the scoring
-    // working set reaches ~128 m from the user, so a 2 km plane is mostly ground
-    // no cell is ever scored on". **Every number in that argument had expired**:
-    // the plane has been `TERRAIN_EXTENT_M * 2` since round 3, the working set
-    // reaches ~326 m (`SCORE_DISK_MAX_RADIUS = 6`), and the decision it defended
-    // was reversed twice — first by DEC-R2-8, then by DEC-R5-3.
-    //
-    // The size is not a scoring question at all any more, and that is the useful
-    // correction: it is a RENDERING one. The plane has to reach at least as far
-    // as the camera can see, or the default view looks past the edge of the
-    // world. `heightfield.ts` owns the constant and `far-field.test.ts` pins the
-    // relationship.
+    // FLAT TO `TERRAIN_EXTENT_M` until the first heights arrive; from then on
+    // its mesh is the height grid's (`ground-geometry.ts`), which reaches
+    // 5568 m where the far ground could be had. How far it must reach is a
+    // question of what the camera sees: `far-field.test.ts` pins it.
     this.ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(
-        TERRAIN_EXTENT_M * 2,
-        TERRAIN_EXTENT_M * 2,
-        GROUND_SEGMENTS,
-        GROUND_SEGMENTS,
-      ),
+      groundGeometryFor(undefined),
       // REFLECTIVE, and flat-shaded, for the analysis modes: normal-based
       // shading that accepts that genuinely flat ground looks flat, on a
       // reflective surface so the facet edges show up as a highlight slides
@@ -1014,6 +894,9 @@ export class BuildingView {
       }),
     );
     this.ground.rotation.x = -Math.PI / 2;
+    // A click tests the squares under the ray, not all 566,000 triangles.
+    this.ground.raycast = (raycaster, hits) =>
+      raycastGround(this.ground, raycaster, hits);
     const groundMaterial = this.ground.material;
     if (!(groundMaterial instanceof THREE.MeshStandardMaterial)) {
       throw new TypeError("the ground material must be a MeshStandardMaterial");
@@ -1027,18 +910,11 @@ export class BuildingView {
     this.groundRampMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true,
     });
-    // BOTH materials displace, driven by one uniform, so switching the mode does
-    // NOT recompile a shader — and so the height ramp is legible in either mode
-    // rather than being a CPU-only debug view.
-    installGroundDisplacement(this.groundRampMaterial, this.groundUniforms);
     // THE SLOPE TREATMENT AND THE PAINT GO ON THE LIT MATERIAL ONLY. The ramp
     // material is `MeshBasicMaterial` — unlit on purpose, so the hypsometric
     // colour cannot be modulated by shading — and it has no `outgoingLight` to
     // patch. Putting isoclines on it would also be answering two questions with
     // one surface.
-    //
-    // CHAINED onto the displacement hook rather than replacing it; see
-    // `ground-slope-shader.ts` for why that is the failure worth guarding.
     installLitGroundPatches(this.groundMaterial, this.groundUniforms);
     // The link's paint knobs, read and clamped in `url-state.ts`, so the
     // range check here cannot throw for them.
@@ -1187,24 +1063,11 @@ export class BuildingView {
 
   /**
    * Switches the ambient occlusion and redraws; nothing is rebuilt. Published
-   * as `data-ao` ("on" / "off") on the container for tests and people: what is
-   * drawn, which is off in the GPU ground mode whatever is asked here.
-   * Returns whether the pass drawn flipped, so the perf log lists only a
+   * as `data-ao` ("on" / "off") on the container for tests and people.
+   * Returns whether the pass flipped, so the perf log lists only a
    * switch that changed the frames.
    */
   setAmbientOcclusion(on: boolean): boolean {
-    this.aoWanted = on;
-    return this.applyAmbientOcclusion();
-  }
-
-  /**
-   * Draws the AO only when it is asked for and the ground is not displaced on
-   * the GPU: the AO's normal/depth pass uses one override material, which
-   * does not run the ground's displacement shader, so it would see a flat
-   * ground under raised terrain. Returns whether the pass flipped.
-   */
-  private applyAmbientOcclusion(): boolean {
-    const on = this.aoWanted && this.displacement !== "gpu";
     if (this.ao.enabled === on) return false;
     this.ao.enabled = on;
     this.container.dataset["ao"] = on ? "on" : "off";
@@ -1227,8 +1090,7 @@ export class BuildingView {
    * **THE GROUND PLANE DELIBERATELY DOES NOT MOVE.** Seeing empty scene past
    * its edge is acceptable (owner, 2026-08-21). Seeing INVENTED terrain is
    * not, and widening the plane past the height field is how that happens:
-   * `surfaceHeight` clamps its sample index per axis and the GPU path uses
-   * `ClampToEdgeWrapping`, so the edge profile extrudes outward as stripes
+   * `surfaceHeight` clamps its sample index per axis, so the edge profile extrudes outward as stripes
    * that read as relief and are fabricated -- finding R2-9, named in
    * `moveGroundTo`'s own comment. So this touches the camera and the fog and
    * nothing else.
@@ -1273,16 +1135,10 @@ export class BuildingView {
   }
 
   /**
-   * Displaces the ground plane by a heightfield, or flattens it again.
+   * Draws the ground of a height field, or flat ground without one.
    *
-   * The plane is built in its own XY space and rotated into place, so the
-   * height goes into the vertex's **z** before the rotation — putting it in `y`
-   * would push the terrain sideways, which looks like a sheared plane rather
-   * than like a mistake.
-   *
-   * The undisplaced positions are kept rather than recomputed: re-applying a
-   * new field to already-displaced vertices would accumulate the relief on
-   * every refresh, and a city would grow into a mountain over a few clicks.
+   * The mesh lies in its own x/y plane with the height in **z** and is rotated
+   * into place (`ground-geometry.ts`).
    */
   setTerrain(
     field: Heightfield | undefined,
@@ -1302,46 +1158,15 @@ export class BuildingView {
     // THE PLANE FOLLOWS THE WINDOW. The field is sampled around the USER while
     // the ENU frame stays anchored to the scene, so a plane left at the origin
     // would stop covering the ground under the user as soon as they walked
-    // `extentM` — and `surfaceHeight`'s per-axis clamp then extrudes the edge
+    // `extentM`, and `surfaceHeight`'s per-axis clamp then extrudes the edge
     // profile outward as stripes that look like terrain and are not (R2-9).
-    //
-    // Positioning it AT `centreEnu` is also what keeps the shader free of an
-    // origin-offset uniform: a plane-local vertex coordinate is then exactly
-    // grid-local, which is the space the height texture is indexed in.
-    this.moveGroundTo(centreEnu);
-    this.uploadHeightTexture(field);
+    // Where no field was loaded, the flat ground is drawn this far.
+    const reachM = field?.extentM ?? TERRAIN_EXTENT_M;
+    this.moveGroundTo(centreEnu, reachM);
     // The shadow fit's city box spans the terrain's relief too (a hill
     // above the tallest building, a valley below its floor).
-    this.cityShadows.groundChanged(groundReliefOf(field));
-    const attribute = this.ground.geometry.getAttribute("position");
-    const positions = attribute.array as Float32Array;
-    this.flatGround ??= Float32Array.from(positions);
-    const flat = this.flatGround;
-
-    // THE CPU PATH. Skipped entirely in GPU mode — leaving the plane flat is
-    // what makes the comparison honest, because a run that does both would
-    // measure neither.
-    const onCpu = this.displacement === "cpu";
-    for (let i = 0; i < positions.length; i += 3) {
-      const x = flat[i] ?? 0;
-      const planeY = flat[i + 1] ?? 0;
-      // The plane's +y becomes the scene's -z under the -90° x rotation, and
-      // `cell-mesh.ts` uses the same north convention.
-      //
-      // PLANE-LOCAL PLUS THE PLANE'S CENTRE, because `heightAt` is in the
-      // scene's frame while these vertices are grid-local. Feeding the local
-      // coordinates straight in silently desynchronises the plane from the
-      // field by exactly the walked distance.
-      positions[i + 2] =
-        field === undefined || !onCpu
-          ? 0
-          : field.heightAt({
-              x: x + field.centreEnu.x,
-              y: planeY + field.centreEnu.y,
-            });
-    }
-    attribute.needsUpdate = true;
-    this.ground.geometry.computeVertexNormals();
+    this.cityShadows.groundChanged(groundReliefOf(field), reachM);
+    this.ground.geometry = groundGeometryFor(field, this.ground.geometry);
     // The ramp is normalised over the field's own range, so a new field is a new
     // range: leaving the old colours would show the PREVIOUS position's relief
     // over this position's ground, which is the half-swapped scene this demo has
@@ -1352,11 +1177,12 @@ export class BuildingView {
   }
 
   /**
-   * Puts the ground plane where the window was sampled.
+   * Puts the ground plane where the window was sampled, and the haze's rim
+   * where the ground ends.
    *
    * **MOVES FOR A FAILED LOAD TOO, and the earlier reasoning for not doing so
    * was wrong.** It said moving a flat plane is invisible — true, and beside the
-   * point: the plane is FINITE. It reaches `TERRAIN_EXTENT_M` from its centre
+   * point: the plane is FINITE. It reaches `reachM` from its centre
    * and stops, so a plane left behind during a DEM outage stops covering the
    * user as soon as they walk past that, leaving them off the edge of the world
    * with no ground at all. The 5 km re-anchor threshold puts that well inside a
@@ -1367,22 +1193,20 @@ export class BuildingView {
    */
   private moveGroundTo(
     centreEnu: { readonly x: number; readonly y: number } | undefined,
+    reachM: number,
   ): void {
     if (centreEnu === undefined) return;
     const at = groundPositionFor(centreEnu);
     this.ground.position.set(at.x, at.y, at.z);
-    this.atmosphere.setGroundRim({ x: at.x, z: at.z }, TERRAIN_EXTENT_M);
+    this.atmosphere.setGroundRim(
+      { x: at.x, z: at.z },
+      // Never beyond the ground: its end would then stand in clear air.
+      Math.min(this.hazeRimM ?? reachM, reachM),
+    );
   }
 
-  /**
-   * How long the last `setTerrain` took, and which path did it.
-   *
-   * Surfaced so the CPU/GPU comparison is a NUMBER rather than an impression.
-   * The whole reason both paths ship is to be measured on a real phone, and
-   * "it feels about the same" is not a measurement — this repo has already had
-   * one constant justified by a remembered figure that did not reproduce.
-   */
-  terrainCost(): { ms: number; mode: GroundDisplacement } {
+  /** How long the last `setTerrain` took, and whether the ground is drawn. */
+  terrainCost(): { ms: number; mode: GroundStrategy } {
     return {
       ms: Math.round(this.lastTerrainMs * 10) / 10,
       mode: this.displacement,
@@ -1390,77 +1214,16 @@ export class BuildingView {
   }
 
   /**
-   * Switches which path displaces the ground (W23).
+   * Draws the ground or hides it.
    *
-   * Re-applies the terrain, because the two paths are mutually exclusive: the
-   * CPU path writes heights into the position buffer and the GPU path needs that
-   * buffer flat. Leaving the old displacement in place would DOUBLE it.
+   * HIDDEN, NOT REMOVED: the plane keeps its geometry, so the way back is a
+   * visibility flip, and the mesh layers are untouched either way.
    */
-  setGroundDisplacement(mode: GroundDisplacement): void {
+  setGroundDisplacement(mode: GroundStrategy): void {
     if (mode === this.displacement) return;
     this.displacement = mode;
-    this.groundUniforms.uDisplace.value = mode === "gpu" ? 1 : 0;
-    // HIDDEN, NOT REMOVED (W11). The plane keeps its geometry, its material and
-    // its displacement, so returning to `cpu`/`gpu` is a visibility flip rather
-    // than a rebuild — and nothing else in the scene depends on it existing, so
-    // the mesh layers are untouched either way. That last part is the failure
-    // mode worth naming: a mode switch that quietly cleared the scene would look
-    // exactly like the blanking bug W2 fixed.
     this.ground.visible = mode !== "none";
-    this.setTerrain(this.terrain);
-    this.applyAmbientOcclusion();
-  }
-
-  /**
-   * Uploads the height field as a texture for the GPU path.
-   *
-   * HALF-FLOAT, not full float, and that is a portability decision rather than a
-   * memory one. `R32F` is not linearly filterable in WebGL 2 without
-   * `OES_texture_float_linear`, and a missing extension degrades to NEAREST
-   * SILENTLY — which would give the GPU path a visibly blockier surface than the
-   * CPU path while every test still passed. `R16F` is filterable in core WebGL 2,
-   * and its ~11-bit mantissa resolves datum-relative relief to about 6 cm, which
-   * is far finer than the DEM's own ~12 m posting. It would be useless for
-   * ABSOLUTE altitude, which is a second, independent reason the texture is built
-   * datum-relative.
-   */
-  private uploadHeightTexture(field: Heightfield | undefined): void {
-    this.heightTexture?.dispose();
-    this.heightTexture = undefined;
-    this.groundUniforms.uHeightMap.value = null;
-
-    const texture = field === undefined ? undefined : terrainTextureFrom(field);
-    if (texture === undefined) {
-      // No DEM. The uniform stays null and `uDisplace` is irrelevant, so the GPU
-      // path draws the same flat plane the CPU path would.
-      this.groundUniforms.uSide.value = 0;
-      return;
-    }
-
-    const half = new Uint16Array(texture.data.length);
-    for (let i = 0; i < half.length; i += 1) {
-      half[i] = THREE.DataUtils.toHalfFloat(texture.data[i] ?? 0);
-    }
-    const map = new THREE.DataTexture(
-      half,
-      texture.side,
-      texture.side,
-      THREE.RedFormat,
-      THREE.HalfFloatType,
-    );
-    map.minFilter = THREE.LinearFilter;
-    map.magFilter = THREE.LinearFilter;
-    // CLAMPED, so a sample beyond the field repeats the edge rather than wrapping
-    // to the far side of the city — which would put a cliff at the plane's rim.
-    map.wrapS = THREE.ClampToEdgeWrapping;
-    map.wrapT = THREE.ClampToEdgeWrapping;
-    map.needsUpdate = true;
-
-    this.heightTexture = map;
-    this.groundUniforms.uHeightMap.value = map;
-    this.groundUniforms.uExtentM.value = texture.extentM;
-    this.groundUniforms.uSpacingM.value = texture.spacingM;
-    this.groundUniforms.uSide.value = texture.side;
+    this.requestFrame();
   }
 
   /**
@@ -1665,45 +1428,20 @@ export class BuildingView {
   }
 
   /**
-   * Writes a `color` attribute over the ground plane, from the terrain field.
-   *
-   * The mechanics — where the heights come from, and why the attribute is
-   * written into rather than replaced — are in the body, next to the code they
-   * describe. This header said the heights were read back out of the POSITION
-   * buffer until W10 corrected the body three lines below it and left the header
-   * alone; a summary that contradicts its own function is worse than no summary.
+   * Writes a `color` attribute over the ground from its drawn heights, which
+   * are the field's own.
    */
   private applyGroundRamp(): void {
-    // SAMPLED FROM THE FIELD, not read back out of the position buffer. The
-    // buffer only carries heights in CPU mode — in GPU mode it is deliberately
-    // flat — so reading it there would colour the whole plane at the ramp's floor
-    // and make the diagnostic silently useless in exactly one of the two modes.
-    const flat = this.flatGround;
-    const field = this.terrain;
-    const positions = this.ground.geometry.getAttribute("position")
-      .array as Float32Array;
-    const heights = new Float32Array(positions.length / 3);
-    for (let i = 0; i < heights.length; i += 1) {
-      const source = flat ?? positions;
-      // GRID-LOCAL VERTEX PLUS THE PLANE'S CENTRE — the same conversion
-      // `setTerrain` makes, and for the same reason: these coordinates are the
-      // plane's own, and `heightAt` speaks the scene's frame.
-      heights[i] =
-        field === undefined
-          ? 0
-          : field.heightAt({
-              x: (source[i * 3] ?? 0) + field.centreEnu.x,
-              y: (source[i * 3 + 1] ?? 0) + field.centreEnu.y,
-            });
-    }
+    const position = this.ground.geometry.getAttribute("position");
+    const heights = Float32Array.from({ length: position.count }, (_, i) =>
+      position.getZ(i),
+    );
     // WRITTEN INTO THE EXISTING ATTRIBUTE, NOT REPLACED WITH A NEW ONE. three
     // keys its `WebGLBuffer`s off the attribute OBJECT, and only deletes the
     // buffers of the attributes a geometry still holds when it is disposed — so
     // every replaced attribute leaks its buffer until the context goes away.
-    // This runs on every terrain load, and since W6 the ramp is the DEFAULT, so
-    // that would be ~1.9 MB of VRAM abandoned per position change (160 801
-    // vertices x 3 floats) for every user rather than only for someone who had
-    // opted into a diagnostic.
+    // This runs on every terrain load while the ramp shows, so that would be
+    // about 2 MB of VRAM abandoned per position change.
     const colours = heightRampColours(heights);
     const existing = this.ground.geometry.getAttribute("color");
     if (
@@ -1772,25 +1510,14 @@ export class BuildingView {
     // resolved to nothing at all: the affordance grid is off by default, so on
     // the demo's own default view there was nothing in this list to hit.
     //
-    // ONLY WHILE IT IS DRAWN **AND ONLY WHILE IT IS THE PLANE ON SCREEN**, and
-    // both halves are load-bearing rather than tidy.
-    //
-    // `visible` because three's raycaster does NOT skip invisible objects —
+    // ONLY WHILE IT IS DRAWN, because three's raycaster does NOT skip invisible objects:
     // `intersectObject` tests layers and nothing else — so without it the
     // "none" mode would send the agent to a surface the user cannot see.
     //
-    // `groundIsOrderable` because only the CPU path displaces the POSITION
-    // BUFFER, which is the only geometry the raycaster reads. `setTerrain`
-    // skips that displacement under `gpu` (the W23 A/B measures the two paths
-    // against each other), so the ray would meet a FLAT plane while the user
-    // looks at a shader-displaced one — and since `main.ts` names a lat/lng
-    // from the hit's `x` and `z`, the error is HORIZONTAL: roughly
-    // `relief / tan(elevation)` for an oblique click. Raised in review on #274.
-    //
-    // Together they are also what keeps region slabs selectable in 3D at all:
+    // It is also what keeps region slabs selectable in 3D at all:
     // the ground outranks a region (DEC-R11-21), so a plane that was always in
     // this list would make that branch unreachable.
-    if (this.ground.visible && groundIsOrderable(this.displacement)) {
+    if (this.ground.visible) {
       targets.push(this.ground);
     }
     if (targets.length === 0) return undefined;
@@ -2370,8 +2097,7 @@ export class BuildingView {
     // (DEC-R3-9). This view deliberately has no permanent rAF loop — one was
     // measured to make the e2e suite ~6x slower and would burn a phone's
     // battery repainting a static city — so FPS and frame-ms read only while
-    // the camera is moving, which is exactly when the CPU and GPU ground paths
-    // differ. The MB panel is meaningful throughout.
+    // the camera is moving. The MB panel is meaningful throughout.
     this.perfStats?.update();
     this.showPerfReadout();
     // THE ONLY THING IN THIS VIEW THAT SCHEDULES A FRAME FROM WITHIN A FRAME,
@@ -3411,7 +3137,6 @@ export class BuildingView {
     this.perfStats?.dispose();
     this.perfStats = undefined;
     this.groundRampMaterial.dispose();
-    this.heightTexture?.dispose();
     this.clearUnderground();
     // The route and the agent live on the SCENE, like the grid and the ground,
     // so clearing the city never reaches them and nothing else frees them.
@@ -3454,9 +3179,9 @@ export class BuildingView {
  */
 
 /**
- * The lit ground material's shader patches, in their one valid order:
- * the displacement (which sets the hook), the slope treatment (chained), then
- * the framework's ground paint (chained, with a program cache key). The paint
+ * The lit ground material's shader patches, in their one valid order: the
+ * slope treatment, then the framework's ground paint (chained, with a program
+ * cache key). The paint
  * comes last because a keyless hook installed after a keyed patch is compiled
  * into a program its key does not describe. The land-use tint, applied later
  * when its raster arrives, chains on top and extends the key.
@@ -3467,93 +3192,8 @@ export function installLitGroundPatches(
     Parameters<typeof installGroundSlope>[1] &
     Record<string, { value: unknown }>,
 ): void {
-  installGroundDisplacement(material, uniforms);
   installGroundSlope(material, uniforms);
   installGroundPaint(material, uniforms);
-}
-
-/**
- * Injects GPU height displacement into a ground material (W23).
- *
- * WHY `onBeforeCompile` RATHER THAN A `ShaderMaterial`. The ground is lit by the
- * scene's own lights and DEC-R2-1's look depends on `MeshStandardMaterial`'s PBR
- * response; reimplementing that in a raw shader would be a second source of truth
- * for how the ground looks. Patching the stock shader keeps every lighting change
- * automatic.
- *
- * WHY A UNIFORM RATHER THAN TWO MATERIALS. `uDisplace` flips between the paths
- * with no recompile, and the same injection serves the height-ramp material — so
- * the ramp stays legible in GPU mode instead of being a CPU-only view.
- *
- * THE PLANE'S LOCAL AXES ARE NOT THE WORLD'S. The geometry is built flat in its
- * own XY and rotated -90 degrees about X, so local `z` becomes world `y` (height)
- * and local `y` becomes world `-z` (north). Displacement therefore goes into
- * `transformed.z`, and the object-space normal of a surface `z = h(x, y)` is
- * `(-dh/dx, -dh/dy, 1)`.
- *
- * ON NORMALS AND `flatShading`. The ground material sets `flatShading: true`, and
- * three.js then derives the fragment normal from screen-space derivatives of the
- * displaced view position — so facets are shaded correctly even without the code
- * below. The vertex normal is computed anyway, because it makes this path correct
- * if `flatShading` is ever turned off, and because shipping displacement with
- * knowingly wrong normals is what `geo-three` does: its shader rewrites
- * `gl_Position` only, so its terrain is lit as if flat.
- */
-function installGroundDisplacement(
-  material: THREE.Material,
-  uniforms: Record<string, { value: unknown }>,
-): void {
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        uniform sampler2D uHeightMap;
-        uniform float uExtentM;
-        uniform float uSpacingM;
-        uniform float uSide;
-        uniform float uDisplace;
-
-        // Mirrors \`textureUv\` in terrain-texture.ts. Texel CENTRES: a coordinate
-        // of 0 is the outer edge of the first texel, so grid index g maps to
-        // (g + 0.5) / side. Half a texel out shifts the surface by half a post.
-        float groundUv(float v) {
-          float last = uSide - 1.0;
-          float grid = clamp(((v + uExtentM) / (uExtentM * 2.0)) * last, 0.0, last);
-          return (grid + 0.5) / uSide;
-        }
-
-        float groundHeight(vec2 plan) {
-          if (uSide < 2.0) return 0.0;
-          return texture2D(uHeightMap, vec2(groundUv(plan.x), groundUv(plan.y))).r;
-        }`,
-      )
-      .replace(
-        "#include <beginnormal_vertex>",
-        `#include <beginnormal_vertex>
-        if (uDisplace > 0.5 && uSide >= 2.0) {
-          // Four taps one POST apart, so the difference is over the DEM's real
-          // pitch rather than an arbitrary epsilon.
-          float hL = groundHeight(position.xy - vec2(uSpacingM, 0.0));
-          float hR = groundHeight(position.xy + vec2(uSpacingM, 0.0));
-          float hD = groundHeight(position.xy - vec2(0.0, uSpacingM));
-          float hU = groundHeight(position.xy + vec2(0.0, uSpacingM));
-          vec2 gradient = vec2(hR - hL, hU - hD) / (2.0 * uSpacingM);
-          objectNormal = normalize(vec3(-gradient.x, -gradient.y, 1.0));
-        }`,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        if (uDisplace > 0.5) {
-          transformed.z += groundHeight(position.xy);
-        }`,
-      );
-  };
-  // Materials are cached by program; changing the compile hook has to invalidate
-  // that cache or the patch never reaches the GPU.
-  material.needsUpdate = true;
 }
 
 /*

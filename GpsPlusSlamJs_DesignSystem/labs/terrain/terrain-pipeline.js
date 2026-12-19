@@ -1,14 +1,14 @@
 /**
  * The terrain lab's data chain, decoded tiles to the metric grid: stitch
  * the tiles
- * (`terrain-mosaic.js`), resample onto the ENU grid with OsmDemo's
- * `buildHeightfieldData`, make it datum-relative with OsmDemo's
- * `terrainTextureFrom`, and mark the posts that had no data.
+ * (`terrain-mosaic.js`), resample onto the ENU grid with the Osm
+ * library's `buildHeightfieldData`, make it datum-relative, and mark the
+ * posts that had no data.
  *
  * WHY THE DEPENDENCIES ARE INJECTED: the worker loads them from served
- * routes (`/osm-lib/`, `/osm/`), which Node cannot resolve; the test loads
+ * routes (`/osm-lib/`), which Node cannot resolve; the test loads
  * the same TypeScript sources from the repo and passes them in, so the
- * chain tested is the chain that runs (review of T0/T1, finding 6).
+ * chain tested is the chain that runs.
  *
  * @see terrain-pipeline.js.md
  */
@@ -22,7 +22,7 @@ const TILE_SIZE = 256;
  *   spec: { centre: {lat: number, lng: number}, zoom: number, extentM: number,
  *     spacingM: number, side: number },
  *   deps: { toWorldPixel: Function, enuFrameAt: Function,
- *     buildHeightfieldData: Function, terrainTextureFrom: Function } }} input
+ *     buildHeightfieldData: Function } }} input
  * @returns {Promise<{ side: number, height: Float32Array, valid: Uint8Array,
  *   datum: number, hasData: boolean, missing: number, total: number,
  *   reliefM: number, missingTiles: number }>}
@@ -57,13 +57,14 @@ export async function reliefField({ decoded, range, spec, deps }) {
     );
   }
   const valid = new Uint8Array(n);
-  // Datum-relative, as OsmDemo's GPU terrain stores it: small values keep
+  // Datum-relative (the field's own heights are absolute): small values keep
   // half floats precise (1 m steps up to 2 km of relief).
-  const height = field.hasData
-    ? deps.terrainTextureFrom(field).data
-    : new Float32Array(n);
+  const height = new Float32Array(n);
   if (field.hasData) {
-    for (let i = 0; i < n; i++) valid[i] = raw[i] === undefined ? 0 : 1;
+    for (let i = 0; i < n; i++) {
+      height[i] = field.heights[i] - field.datum;
+      valid[i] = raw[i] === undefined ? 0 : 1;
+    }
   }
   return {
     side,

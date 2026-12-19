@@ -13,7 +13,6 @@ import type * as Routes from "osm-h3/source/osm-tiles-routes";
 vi.mock("osm-h3/source/osm-tiles-routes", async (importOriginal) => ({
   ...(await importOriginal<typeof Routes>()),
   TILE_PREFIX: "osm/v3.1/",
-  FILL_PREFIX: "fill/v3.1/",
   REPORT_PREFIX: "report/v3.1/",
 }));
 
@@ -32,6 +31,7 @@ function setup() {
       DAILY_UPSTREAM_CAP: "10",
     },
     now: () => Date.parse("2026-11-11T10:00:00Z"),
+    waitUntil: () => undefined,
   };
   return { bucket, queue, deps };
 }
@@ -62,7 +62,7 @@ describe("route patterns take the shared constants literally", () => {
   // a name that is not its own. The tile is stored, so only the escaping
   // decides the answer.
   it("serves a stored tile only under its exact file suffix", async () => {
-    const { bucket, queue, deps } = setup();
+    const { bucket, deps } = setup();
     await bucket.put(tileObjectKey(CELL), '{"elements":[]}', {
       httpMetadata: { contentType: "application/json" },
     });
@@ -74,23 +74,18 @@ describe("route patterns take the shared constants literally", () => {
       );
       expect(lookalike.status, method).toBe(404);
     }
-    // The tile route never queues, escaped or not: this pins the answer's
-    // other half, while the 404s above are what the escaping decides.
-    expect(queue.sent).toEqual([]);
   });
 
-  it("queues no fill or verify for a lookalike prefix", async () => {
+  it("queues no verify for a lookalike prefix", async () => {
     const { queue, deps } = setup();
-    for (const path of [`/fill/v3x1/${CELL}`, `/report/v3x1/${CELL}?etag=x`]) {
-      const response = await handleRequest(
-        new Request(`${BASE}${path}`, {
-          method: "POST",
-          headers: { Origin: PROD },
-        }),
-        deps,
-      );
-      expect(response.status).toBe(404);
-    }
+    const response = await handleRequest(
+      new Request(`${BASE}/report/v3x1/${CELL}?etag=x`, {
+        method: "POST",
+        headers: { Origin: PROD },
+      }),
+      deps,
+    );
+    expect(response.status).toBe(404);
     expect(queue.sent).toEqual([]);
   });
 });

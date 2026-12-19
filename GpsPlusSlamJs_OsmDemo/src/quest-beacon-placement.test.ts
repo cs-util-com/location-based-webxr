@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { enuFrameAt } from "osm-h3";
+import {
+  enuFrameAt,
+  heightfieldFrom,
+  outerPoints,
+  withOuterHeights,
+  type HeightfieldData,
+} from "osm-h3";
 
 import {
   QUEST_BEACON_HOVER_M,
@@ -99,6 +105,46 @@ describe("questBeaconPlacements", () => {
     expect(placed?.groundMeasured).toBe(false);
     expect(placed?.groundY).toBe(0);
     expect(placed?.y).toBe(QUEST_BEACON_HOVER_M);
+  });
+
+  it("stands on the measured ring beyond the near square, and says so where the ring ends", () => {
+    // Why: `extentM` is how far measured heights reach. If a joined field kept
+    // the near square's value, a quest 4 km away would stand on height 0 over
+    // ground that is drawn at its real height.
+    const near: HeightfieldData = {
+      heights: new Float32Array(101 * 101).fill(50),
+      side: 101,
+      extentM: 2400,
+      centreEnu: { x: 0, y: 0 },
+      datum: 50,
+      hasData: true,
+      missing: 0,
+      total: 101 * 101,
+      reliefM: 0,
+      nearReliefM: 0,
+    };
+    const ring = { extentM: 5568, spacingM: 48 };
+    const field = heightfieldFrom(
+      withOuterHeights(
+        near,
+        ring,
+        outerPoints(near, ring).map(() => 180),
+      ),
+    );
+    const eastOf = (metres: number) => ({
+      position: frame.toLatLng({ x: metres, y: 0 }),
+    });
+
+    const [at4km, at6km] = questBeaconPlacements(
+      [eastOf(4000), eastOf(6000)],
+      frame,
+      field,
+    );
+
+    expect(at4km?.groundMeasured).toBe(true);
+    expect(at4km?.groundY).toBeCloseTo(130, 3);
+    expect(at6km?.groundMeasured).toBe(false);
+    expect(at6km?.groundY).toBe(0);
   });
 
   it("still places beacons during a DEM outage, and says the ground is unknown", () => {

@@ -111,8 +111,7 @@ followDynamic?, workerImports?, siteRootPrefixes? })` → the written paths rela
   every page by title instead of redirecting; every page written (index,
   main page, lab) carries the noindex tag exactly once, and inside the head
   when the page has one. The real terrain lab builds as
-  a closed graph: its worker, the Osm library under `osm-lib/` and OsmDemo's
-  heightfield under `osm/`, stripped and rebased, its fixtures not shipped.
+  a closed graph: its worker and the Osm library under `osm-lib/`, stripped and rebased, its fixtures not shipped.
   A dynamic import is shipped with its graph and left out when
   `followDynamic` is false; an import, static or dynamic, spelled inside a
   comment is not followed; the globe lab's static boot graph contains

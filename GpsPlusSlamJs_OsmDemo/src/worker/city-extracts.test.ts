@@ -304,6 +304,7 @@ describe("the roads, areas and squares of a real quarter", () => {
       held: () => cells,
       resultOf: (cell) => files.get(cell),
       gridStamp: () => 1,
+      groundReachM: () => TERRAIN_EXTENT_M,
       placement: (frameOrigin) => ({ frameOrigin, referenceHeightM: 0 }),
       ground: () => ground,
     });

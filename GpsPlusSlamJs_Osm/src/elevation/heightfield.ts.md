@@ -15,22 +15,24 @@
 - `heightfieldFrom(data): Heightfield` — rebuilds the synchronous sampler. The ONE place `heightAt` is created, so the worker and the main thread cannot disagree about what a post means.
 - `createHeightfieldCache(): (data | undefined) => Heightfield | undefined` — a `heightfieldFrom` that rebuilds only when the data OBJECT changes. Identity, not contents: `HeightfieldData` is replaced wholesale on reload and never mutated, so identity answers "is this still the same terrain" exactly, and a deep compare would cost more than the rebuild it saves. Exists because the worker's per-vertex samplers called `heightfieldFrom` inside themselves, allocating a spread plus a closure per sampled vertex of the ~931-cell affordance grid (PR #239).
 - `buildHeightfield(provider, options): Promise<Heightfield>` — the main-thread convenience form, exactly `heightfieldFrom(await buildHeightfieldData(...))`. **Never rejects.**
-- `Heightfield` — `HeightfieldData` plus `heightAt({x, y})`, where `HeightfieldData` is `{ heights, side, extentM, centreEnu, datum, hasData, missing, total, reliefM, nearReliefM }`.
+- `Heightfield`: `HeightfieldData` plus `heightAt({x, y})`, where `HeightfieldData` is `{ heights, side, extentM, fine?, centreEnu, datum, hasData, missing, total, reliefM, nearReliefM }`.
+- `extentM` is how far MEASURED heights reach from `centreEnu` on each axis, a coarse ring included. `fine` (`{ side, extentM }`) is the finely spaced middle of a grid with such a ring (`outer-ring.ts`), and absent when the whole grid has one spacing.
+- `gridOffsets(grid): Float64Array` - where the grid's lines lie on either axis, metres from `centreEnu`, ascending: `side` of them, with one spacing or two. The drawn ground puts its vertices on these lines.
 - `EnuPoint` — `{ x, y }`, structural so nothing here imports three.
 - `centreEnu` is **where the sampled square sits in the frame**, defaulting to the origin. The window follows the USER while the frame stands still, so the two stopped being the same point the moment the scene got a fixed anchor. It is carried WITH the data rather than re-derived by readers: `heightAt` takes ENU in the scene’s frame and subtracts it to find the post, and a consumer that assumed `{0, 0}` would read plausible terrain from the wrong place — a silent failure, not a visible one.
   - `heightAt` is **relative** to the datum (the height at `centreEnu`) and always finite. It takes ENU in the SCENE’s frame and subtracts `centreEnu` itself, so every caller — buildings, trees, POI markers, the ground plane, the affordance grid — passes plain ENU and none of them has to know where the window is sitting.
   - `hasData: false` means flat zero everywhere.
   - `reliefM` is peak-to-trough across the field; `nearReliefM` is the same within `NEAR_FIELD_M` of `centreEnu` — i.e. of the USER (DEC-R11-10), not of the frame origin, or the status line’s “relief around you” describes somewhere they walked away from (DEC-R2-22 — over a 2.8 km field the whole-field number stops describing the ground the user is standing on).
 - `TERRAIN_SPACING_M = 12` - metres between posts, the Terrarium z13 pitch (~12 m at Cologne). Moved here from OsmDemo's `building-view.ts` (three.js) with the field, so its two numbers live together.
-- `TERRAIN_EXTENT_M = 2400` — half-width of the ground plane and of the terrain sampled under it, i.e. a 4.8 km square. **It is exactly `FAR_PLANE_M`, and that is a constraint rather than a coincidence** (W5, DEC-R5-3/R5-12): the plane ends here, so a camera that can see further looks past the edge of the world. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so the two cannot be edited apart. Was 600 m (DEC-15), then 1400 m (DEC-R2-8, sized to the rendered geometry). **Moved here from `building-view.ts` on 2026-07-31** because the worker also needs it (to clip ground plates before triangulating) and must not import three.
+- `TERRAIN_EXTENT_M = 2400`: half-width of the finely sampled ground, i.e. a 4.8 km square; a coarse ring can continue it (`outer-ring.ts`). **It is exactly `FAR_PLANE_M`, and that is a constraint rather than a coincidence**: without the ring the ground ends here, so a camera that can see further looks past the edge of the world. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so the two cannot be edited apart. It lives here and not in `building-view.ts` because the worker also needs it (to clip ground plates before triangulating) and must not import three.
 - `NEAR_FIELD_M = 300` — radius treated as "around the user" for `nearReliefM`. Always lived here; listed now because PR #237 pointed out neither constant was.
 - `peakToTrough(values)` — a fold, never a spread into `Math.max`, which throws above ~100 k elements. Exported because `terrain-field.ts` needs exactly this and two copies is two chances for someone to "simplify" one back into a spread.
 
 ## Invariants & assumptions
 
-- **The sampled surface IS the drawn surface (W10, finding R3-6).** `heightAt`
-  interpolates over the SAME triangles `THREE.PlaneGeometry` draws — barycentric
-  on the plane's own lattice and diagonal — not bilinearly over the posts.
+- **The sampled surface IS the drawn surface.** `heightAt`
+  interpolates over the SAME triangles the ground mesh draws (barycentric, on
+  its lattice and diagonal), not bilinearly over the posts.
   - **Why it had to change:** the two are different surfaces. The plane carries
     heights only at the posts and the GPU interpolates linearly across each
     triangle; a bilinear read is a hyperbolic paraboloid that agrees only at the
@@ -39,15 +41,12 @@
     UNDER the terrain wherever the ground twists. That was the reported bug, and
     no lift constant chosen this way could have fixed it.
   - **Two preconditions, both asserted rather than assumed** in
-    `heightfield.plane.test.ts`: the plane's lattice is the field's lattice (it is,
-    only while `MAX_GROUND_SEGMENTS` does not bind), and the DIAGONAL is three's.
-    The diagonal is a property of a dependency and this file must stay three-free
-    because the worker imports it, so the rule is necessarily restated here — and
-    a three upgrade that flipped the winding would otherwise silently restore the
-    error.
-  - **The GPU path lands on the same surface for free**: it displaces the same
-    posts and the rasteriser interpolates linearly across the same triangles.
+    `heightfield.plane.test.ts`: the drawn mesh has a vertex on every post of the
+    field and nowhere else, and each square is split from its LOW corner to its
+    HIGH corner. OsmDemo's `ground-geometry.ts` writes that split. It is restated
+    here because this file must stay three-free for the worker.
 
+- **A ring changes nothing in the middle, to the bit.** A point there goes through the same arithmetic with and without `fine`; only the index of the square is shifted. `outer-ring.test.ts` compares with `toBe`.
 - **It is pre-fetched, not lazy.** `buildBuildings` and `buildTrees` take a synchronous `groundHeightM(position) => number`, called per volume inside a mesh build, so all network work must finish first. That is the entire reason this is a grid rather than the provider passed straight through.
 - **`undefined` is never `0`.** `elevationAt` returns `undefined` for "no data", and `?? 0` would turn a DEM outage into a sea-level hole shaped exactly like the outage — which reads as terrain rather than as a failure, and buries the buildings standing in it. Missing posts take the mean of the posts that did arrive; when _nothing_ arrives the field is flat and `hasData` is false.
 - **The surface is RELATIVE, and the datum cancels.** The provider returns orthometric height (~53 m at Cologne) while the ENU frame puts the user at `y = 0`. The sampled height **at `centreEnu`** is subtracted from every read — at the window's centre, which is where the user is, rather than at the frame origin they may have walked away from. Taken at the origin instead, a user who has walked 40 m uphill stands 40 m above the scene's zero plane with the camera still framed at `y ≈ 10`. **AR mode needs the opposite** — absolute height against an ellipsoidal GNSS altitude, which is what the package's geoid model is for.

@@ -60,7 +60,7 @@ export interface TileBucket {
   list(options: BucketListOptions): Promise<BucketListing>;
 }
 
-/** What the fill and report endpoints enqueue for the serial consumer. */
+/** What the tile and report routes enqueue for the serial consumer. */
 export interface FillMessage {
   readonly cell: string;
   /**
@@ -78,7 +78,10 @@ export interface FillMessage {
 
 /** Queue producer subset. */
 export interface FillQueue {
-  send(message: FillMessage): Promise<void>;
+  send(
+    message: FillMessage,
+    options?: { readonly delaySeconds?: number },
+  ): Promise<void>;
 }
 
 /** Rate Limiting binding subset (approximate, per location). */
@@ -97,7 +100,7 @@ export interface OsmTilesEnv {
    * per UTC day (a string var; a third of the upstream cap when unset).
    */
   readonly DAILY_REPLACE_CAP?: string;
-  /** Queued or running fills at which the endpoint answers busy (a string var). */
+  /** Queued or running fills at which no further one is queued (a string var). */
   readonly MAX_PENDING_FILLS?: string;
   /** Verifies of reported tiles per UTC day (a string var). */
   readonly DAILY_VERIFY_CAP?: string;

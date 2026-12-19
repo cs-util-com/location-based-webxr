@@ -40,7 +40,8 @@
  * zebras and pedestrian areas, `furniture=off` with the street furniture
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
  * off (`forestsAtBoot`), `ring=off` without the neighbour ring
- * (`ringAtBoot`). `ao=off` boots with the ambient
+ * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
+ * at that distance (see {@link hazeRimAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
@@ -82,14 +83,15 @@
  * @see url-state.ts.md
  */
 
-import type { LatLng } from "osm-h3";
+import { TERRAIN_EXTENT_M, type LatLng } from "osm-h3";
 import type { GroundPaintSettings } from "gps-plus-slam-app-framework/visualization/ground-paint";
 import { normalisedYawDeg } from "./camera-angles.js";
 import {
   DEFAULT_GROUND_MODE,
-  GROUND_MODES,
+  groundModeNamed,
   type GroundMode,
 } from "./ground-mode.js";
+import { OUTER_RING } from "./worker/outer-heights.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -494,9 +496,25 @@ export function ringAtBoot(search: string): boolean {
 }
 
 /**
+ * Where the haze over the ground's end is complete (`hazerim`), metres from
+ * the ground's centre, or undefined for the ground's own end. From the near
+ * ground's reach to the far one's; anything else is ignored. For comparing
+ * the two pictures from a link; read-only (see the header).
+ */
+export function hazeRimAtBoot(search: string): number | undefined {
+  const rimM = numberIn(new URLSearchParams(search), "hazerim");
+  return rimM !== undefined &&
+    rimM >= TERRAIN_EXTENT_M &&
+    rimM <= OUTER_RING.extentM
+    ? rimM
+    : undefined;
+}
+
+/**
  * The ground mode the page boots in: the `ground` key when it names a mode
- * of `GROUND_MODES`, else the default. A key that names no mode calls `warn` once and boots the
- * default, so an old or mistyped link still opens. A read-only boot
+ * (`groundModeNamed`, which also knows the retired names), else the default.
+ * A key that names no mode calls `warn` once and boots the default, so a
+ * mistyped link still opens. A read-only boot
  * override (see the header): the picker changes the mode, never the link.
  */
 export function groundModeAtBoot(
@@ -506,9 +524,8 @@ export function groundModeAtBoot(
 ): GroundMode {
   const value = new URLSearchParams(search).get("ground");
   if (value === null) return DEFAULT_GROUND_MODE;
-  if ((GROUND_MODES as readonly string[]).includes(value)) {
-    return value as GroundMode;
-  }
+  const mode = groundModeNamed(value);
+  if (mode !== undefined) return mode;
   warn(
     `unknown ground mode "${value}" in the link; booting ${DEFAULT_GROUND_MODE}`,
   );

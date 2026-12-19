@@ -29,14 +29,11 @@ zoom, heightsUrl?, firstRings? }` and `{ kind: "abort", id }`; replies
   core invents no trees (`buildCity` has no woods).
 - Each city tile is asked of the tile host first (the library's
   `StaticTileSource`): a 200 is the tile, and the Overpass race is never
-  asked for it; a 404 asks the host to fill it, and a fill the host
-  accepts with nothing queued ahead is waited for up to 60 s. A refused
-  fill, fills queued ahead, an error or a timeout hand the tile to the
-  race at once. After a refusal no fill is asked for 10 minutes (stored
-  tiles are still read); after no answer at all (a network error or a
-  timeout) the host is not asked anything for 10 minutes. Both hold
-  within one load only: the core builds a new source for each load, so
-  the next load asks the host again.
+  asked for it; a 404 (the host then stores the tile by itself, for
+  later), an error or a timeout hands the tile to the race at once. After
+  no answer at all (a network error or a timeout) the host is not asked
+  anything for 10 minutes, within one load only: the core builds a new
+  source for each load, so the next load asks the host again.
 - The host is always on, with no switch (OsmDemo's `tiles=off`). The
   worker's deps are fixed when it starts and it cannot read the page's
   URL, so a switch would need a new field in the core's load message, for
@@ -61,8 +58,7 @@ The worker starts its own error reporting, `startWorkerErrorReporting({ app: "to
 `globe-city-worker.test.ts` (the real shell, core and library, only
 `fetch` stubbed): the shell answers a load whose target is no place with
 the core's refusal; a city tile is asked of the tile host before the
-Overpass race, and on a 404 the fill is asked and refused before the race
-takes it; a stored tile (200) is read from the host alone. The full path
+Overpass race, once, and on a 404 the race takes it; a stored tile (200) is read from the host alone. The full path
 (the host answering 404, Overpass and heights routed) runs in
 `../../playwright-tests/editor3d-globe-buildings.spec.js`, which also
 checks the host was asked.

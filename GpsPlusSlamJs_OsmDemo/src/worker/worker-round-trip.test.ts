@@ -20,7 +20,8 @@ import { enuFrameAt } from "osm-h3";
 import type { ElevationProvider, LatLng } from "osm-h3";
 
 import { planRoute } from "../agent-route.js";
-import { buildHeightfieldData, heightfieldFrom } from "osm-h3";
+import { buildHeightfieldData, heightfieldFrom, outerPoints } from "osm-h3";
+import { withOuterPart } from "./outer-heights.js";
 import { transferablesOf } from "./mesh-transfer.js";
 import type { UpdateResult } from "./protocol.js";
 
@@ -83,6 +84,33 @@ describe("the heightfield across the worker boundary", () => {
     // And the field really does vary, or the assertion above is trivially true
     // for a flat zero surface.
     expect(Math.abs(original.heightAt({ x: 100, y: 0 }))).toBeGreaterThan(0.5);
+  });
+
+  it("samples a grid with an outer part identically after the round trip", async () => {
+    // Why this test matters: the far ground has posts at another spacing. A
+    // clone that lost where the spacing changes would still look like a grid
+    // and put every hill in the wrong place.
+    const near = await buildHeightfieldData(slopingProvider(), {
+      frame: FRAME,
+      extentM: 120,
+      spacingM: 12,
+    });
+    const ring = { extentM: 240, spacingM: 24 };
+    const outer = outerPoints(near, ring).map((point) => ({
+      ...point,
+      height: (FRAME.toLatLng(point).lng - 6.9583) * 100_000,
+    }));
+    const data = withOuterPart(near, ring, outer);
+    expect(data.extentM).toBe(240);
+    const original = heightfieldFrom(data);
+    const rebuilt = heightfieldFrom(structuredClone(data));
+    for (const x of [-239, -121, -37, 0, 50, 130, 400]) {
+      const probe = { x, y: x / 2 };
+      expect(rebuilt.heightAt(probe)).toBe(original.heightAt(probe));
+    }
+    expect(original.heightAt({ x: 200, y: 0 })).toBeGreaterThan(
+      original.heightAt({ x: 100, y: 0 }) + 50,
+    );
   });
 
   it("rebuilds a FAILED field as flat rather than as sea level", async () => {

@@ -39,8 +39,11 @@ import {
   type ForestTileOptions,
 } from "./forest-tiles.js";
 
-/** The default cache bound: about 500 000 trees at 16 B each. */
-const FOREST_CACHE_BYTES = 8 * 1024 * 1024;
+/**
+ * The default cache bound: about 500 000 trees at 16 B each. Holds every tile
+ * within 4800 m of a place that is all forest, at any latitude.
+ */
+export const FOREST_CACHE_BYTES = 8 * 1024 * 1024;
 
 /** What the provider reads from the worker, at the moment it builds a tile. */
 export interface ForestWorld {

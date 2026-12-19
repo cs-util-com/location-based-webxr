@@ -8,11 +8,9 @@
     `toElevationTile`, through `/osm-lib/elevation/terrarium.js`;
   - `terrain-pipeline.js`'s `reliefField`, with the served modules passed
     in: stitch with `terrain-mosaic.js`, projected by the library's
-    `toWorldPixel`; resample onto the metric ENU grid with OsmDemo's
-    `buildHeightfieldData` (`/osm/heightfield.js`) in the library's
-    `enuFrameAt` frame; make it datum-relative with OsmDemo's
-    `terrainTextureFrom` (`/osm/terrain-texture.js`); mark the posts with no
-    data; refuse a grid whose side is not the spec's;
+    `toWorldPixel`; resample onto the metric ENU grid with its
+    `buildHeightfieldData` (`/osm-lib/elevation/heightfield.js`) in its
+    `enuFrameAt` frame; make it datum-relative; mark the posts with no data; refuse a grid whose side is not the spec's;
   - `terrain-precompute.js` for the gradient, the relief and the spread;
     the sky view afterwards, in its own message.
 - Protocol (one build at a time; `id` echoes back, the page ignores stale
@@ -33,7 +31,7 @@ reliefMs, fields }`, the fields transferred (`height`, `gx`, `gy`,
   - Route URLs only, never bare specifiers: import maps do not apply in a
     worker. The deploy crawl refuses a bare one (`build-lookdev.mjs`), and
     the root test `atmosphere-served-imports.test.js` keeps the served Osm
-    and OsmDemo modules free of them.
+    modules free of them.
   - A failed or undecodable tile is a gap: its posts are filled by the
     heightfield from the mean of the rest (never 0 m) and marked invalid,
     which the shader draws as a hatch.

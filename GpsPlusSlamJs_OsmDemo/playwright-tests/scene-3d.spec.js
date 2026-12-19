@@ -18,7 +18,6 @@ import {
   diffFromStash,
   expectCanvasFillsContainer,
   installFrameProbe,
-  stashFrame,
   stashStableFrame,
   stubNetwork,
   waitForRefresh,
@@ -33,7 +32,7 @@ import {
 } from "./fixtures.js";
 
 test.describe("the 3D view", () => {
-  test("draws pixels and buildings, repaints after a resize, shows the terrain as a ramp, and the GPU path matches the CPU one @pr", async ({
+  test("draws pixels and buildings, repaints after a resize, and shows the terrain as a ramp @pr", async ({
     page,
   }) => {
     // THREE READ-MOSTLY BEHAVIOURS ON ONE BOOT, kept in file order so nothing
@@ -43,9 +42,7 @@ test.describe("the 3D view", () => {
     // measured at the boot size, and handing it a 1000x700 canvas would change
     // what it is counting for a reason that has nothing to do with buildings.
     //
-    // `ao=off`: the GPU step compares the CPU ground against the GPU ground,
-    // and the AO is drawn only on the first (it is off while the ground is
-    // displaced on the GPU), so with it on the A/B would count the AO.
+    // `ao=off`: the steps count pixels in colour bands measured without it.
     await stubNetwork(page);
     await page.goto(`${AT_FIXTURE}&ao=off`);
     await waitForRefresh(page);
@@ -402,88 +399,11 @@ test.describe("the 3D view", () => {
         .poll(async () => (await rampEnds()).cool, REPAINT)
         .toBeLessThan(2000);
 
-      // ...and comes back, on the OTHER strategy, which is the five-way form's
-      // whole point: the ramp is not tied to one displacement path.
-      await setting(page, "#ground-mode", (c) => c.selectOption("gpu-ramp"));
+      // ...and comes back.
+      await setting(page, "#ground-mode", (c) => c.selectOption("cpu-ramp"));
       await expect
         .poll(async () => (await rampEnds()).cool, REPAINT)
         .toBeGreaterThan(20_000);
-    });
-
-    await test.step("displaces the ground on the GPU, and it matches the CPU path", async () => {
-      // WHY THIS TEST CARRIES MORE THAN USUAL. The GPU path is custom GLSL injected
-      // into MeshStandardMaterial via onBeforeCompile — the exact surface that took
-      // the entire scene down for ten work items when `scene.environment` was set.
-      // jsdom cannot compile a shader, so nothing in the unit suite can tell you
-      // this code even builds.
-      //
-      // Three things are asserted, and the first is the one that would have caught
-      // the original outage: the console stays clean, so a shader that fails to
-      // compile fails HERE rather than being logged and silently not drawn.
-      const errors = [];
-      page.on("console", (message) => {
-        if (message.type() === "error") errors.push(message.text());
-      });
-      page.on("pageerror", (error) => errors.push(String(error)));
-
-      // A PER-PIXEL comparison, and the threshold is measured rather than chosen.
-      //
-      // The first version of this compared whole-frame channel sums and allowed 5 %
-      // — and it passed with the shader's displacement line deleted, because the
-      // fixture's relief moves the summed frame by well under 5 %. It was a vacuous
-      // test, caught by mutating the shader rather than by reading it.
-      //
-      // Counting pixels that differ by more than 3 levels separates the two cases
-      // decisively:
-      //
-      //   GPU displacement working    116 differing pixels of 430 686
-      //   GPU displacement deleted   8990 differing pixels of 430 686
-      //
-      // 77x apart, so 2000 is a floor with enormous margin in both directions. The
-      // 116 are real and expected: the CPU path interpolates in float64 and the GPU
-      // path samples a half-float texture, so bit-identical output was never the
-      // claim. The claim is that they describe the same ground.
-      // THE FRAME STAYS IN THE PAGE. This used to return the whole buffer as a JS
-      // array — 1280 x 720 x 4 = 3 686 400 elements, serialised over CDP, twice —
-      // which made this the slowest test in the suite by a wide margin at 53 s.
-      // Stashing the first frame on `window` and doing the comparison in the page
-      // ships one integer instead, and asserts exactly the same thing.
-      // The probe itself lives in `fixtures.js`, because three tests wanted it and
-      // three inline copies is three places for the metric to drift.
-      // BOTH APPEARANCES MUST MATCH, or this compares colours instead of geometry.
-      // The picker gained a ramp axis in W6 and the DEFAULT is now `cpu-ramp`, so
-      // taking the "CPU" frame from the default and the "GPU" frame from `gpu` was
-      // comparing ramp-coloured ground against neutral ground — thousands of
-      // differing pixels, and nothing to do with displacement. Pinning the plain
-      // entry on both sides keeps the A/B about the thing it is named after.
-      await installFrameProbe(page);
-      await setting(page, "#ground-mode", (c) => c.selectOption("cpu"));
-      expect(await stashFrame(page)).toBeGreaterThan(0);
-      await expect(page.locator("#status")).toContainText(/ground cpu \d/);
-
-      // The A/B switch is a five-state picker since W6; "GPU ground" is one of its
-      // options rather than a checkbox of its own.
-      await setting(page, "#ground-mode", (c) => c.selectOption("gpu"));
-      await expect(page.locator("#status")).toContainText(/ground gpu \d/);
-      const { differing, anyLit } = await diffFromStash(page, 3, true);
-
-      // SAME GROUND. If the two disagreed, switching the toggle would move the
-      // buildings relative to the terrain and the GPU would be a second source of
-      // truth for ground height — the defect DEC-R2-21 rejected geo-three for, and
-      // it would be self-inflicted here. The arithmetic is asserted exactly in
-      // terrain-texture.test.ts; this proves the SHADER implements that arithmetic.
-      //
-      // `-1` means the stash or the canvas was missing, which must fail rather
-      // than sail through as "fewer than 2000 differing pixels".
-      expect(differing).toBeGreaterThanOrEqual(0);
-      expect(differing).toBeLessThan(2000);
-
-      // And something was actually drawn, in the GPU frame.
-      expect(anyLit).toBe(true);
-
-      const noise =
-        /Rule table fetch failed|net::ERR_FAILED|Failed to load resource/;
-      expect(errors.filter((text) => !noise.test(text))).toEqual([]);
     });
   });
 
@@ -764,17 +684,15 @@ test.describe("the 3D view", () => {
   test("keeps buildings unpickable, grades the sky, and redraws on a camera move", async ({
     page,
   }) => {
-    // THREE BEHAVIOURS ON ONE BOOT, with the camera drag last: it is the only
-    // one of the three that leaves the view somewhere else.
+    // THREE BEHAVIOURS ON ONE BOOT. The building click comes first: it needs
+    // the boot camera, and the two steps after it move the camera.
     //
-    // AT THE GOLDEN HOUR THE SKY ASSERTION WAS CALIBRATED AT, pinned by
-    // `?time=` since the boot moved to the 20° afternoon. Measured there at the
-    // top-left sample: 63,57,50, a pale hazy sky with a spread of 13, the same
-    // with or without clouds; the golden hour's warm sky is what the
-    // "chromatic, not a grey wash" claim below was calibrated against, so it
-    // keeps its threshold there.
+    // AT THE GOLDEN HOUR, pinned by `?time=`: its warm sky is what the
+    // "chromatic, not a grey wash" claim below was calibrated against.
+    // `damping=off`: the camera stops where each drag ends, so the sky step
+    // reads the pose it turned to.
     await stubNetwork(page);
-    await page.goto(`${AT_FIXTURE}&time=17:36`);
+    await page.goto(`${AT_FIXTURE}&time=17:36&damping=off`);
     await waitForRefresh(page);
 
     await test.step("a building stays unpickable, which W12 must not have undone", async () => {
@@ -817,34 +735,25 @@ test.describe("the 3D view", () => {
     });
 
     await test.step("has a graded sky, so the ground reads against it", async () => {
-      // WHY THIS TEST MATTERS (DEC-R2-2). The background was 0x11131a and the ground
-      // 0x1d2230 — two near-blacks, which is the whole reported symptom.
+      // WHY THIS TEST MATTERS. The background was 0x11131a and the ground
+      // 0x1d2230, two near-blacks, which is the whole reported symptom.
       //
-      // WHAT IT ASSERTS, AND WHY THE THRESHOLD IS SMALL. The gradient's SHAPE is
-      // pinned by five unit tests in `sky-gradient.test.ts` (orientation,
-      // monotonicity, opacity, contrast against the ground). This test's job is only
-      // that it reached the canvas.
+      // WHAT IT ASSERTS. The gradient's SHAPE (orientation, monotonicity,
+      // opacity, contrast against the ground) is pinned by five unit tests in
+      // `sky-gradient.test.ts`. This step only establishes that the sky reached
+      // the canvas, so it does not assert a slope.
       //
-      // The threshold has to be small because only a sliver of sky is on screen: the
-      // ground plane is 2.8 km across, so at this camera it fills everything below
-      // ~7% of the frame height, and the gradient across that sliver is about 1 luma.
-      // An earlier version asserted +8 between 2% and 45% — which passed only because
-      // the ground plane was not being drawn at all (every MeshStandardMaterial had
-      // failed to compile), so it was measuring sky against sky. It started failing
-      // the moment that was fixed.
+      // THE CAMERA IS TURNED TO THE HORIZON FIRST. At the boot camera the
+      // ground, which reaches 5568 m, fills the frame to its top edge, and a
+      // sample there reads far ground and not sky.
+      await rotateUnder(page, -30);
+      const angles = await page
+        .locator("#scene")
+        .getAttribute("data-camera-angles");
+      const pitchDeg = Number(angles?.split(" ")[1]);
+      expect(pitchDeg).toBeGreaterThan(0);
+      expect(pitchDeg).toBeLessThan(18);
 
-      // WHAT THIS ASSERTS, AND WHAT IT DELIBERATELY DOES NOT. The gradient's SHAPE —
-      // orientation, monotonicity, opacity, contrast against the ground — is pinned by
-      // five unit tests in `sky-gradient.test.ts`, where it can be checked exactly.
-      // This test only establishes that the gradient reached the canvas.
-      //
-      // The slope is NOT asserted here, and that is a measurement rather than a
-      // preference: the ground plane is 2.8 km across, so only a thin band of sky is
-      // on screen at this camera, and the luma change across that band is about 1 —
-      // below the dithering noise, and a threshold on it would be flaky by
-      // construction. An earlier version asserted +8 luma and passed only because
-      // every MeshStandardMaterial had failed to compile, so the ground plane was not
-      // drawn and it was comparing sky against sky.
       const sky = await page.evaluate(() => {
         const el = document.querySelector("#scene canvas");
         if (!(el instanceof HTMLCanvasElement)) return null;
@@ -854,7 +763,7 @@ test.describe("the 3D view", () => {
         const ctx = probe.getContext("2d");
         if (ctx === null) return null;
         ctx.drawImage(el, 0, 0);
-        // Top-left: above the horizon at any framing this scene uses.
+        // Top-left: well above the horizon at this pitch.
         const [r, g, b] = ctx.getImageData(2, 2, 1, 1).data;
         return {
           r: r ?? 0,
@@ -3054,38 +2963,14 @@ test.describe("the ambient occlusion", () => {
     expect(r.maxDrop, "the largest drop").toBeLessThan(AO_MAX_DROP_MAX);
   });
 
-  // WHY THIS TEST MATTERS: the AO's normal/depth pass does not run the GPU
-  // ground's displacement shader, so in that mode it would shade a flat
-  // ground under raised terrain. The switch keeps the wish and the ground
-  // mode decides what is drawn; this proves it in the running app, and that
-  // going back to the boot's ground mode gives the CPU ground again.
-  //
-  // It ends by REPORTING (not gating) the heat grid's margin with the AO on
-  // and off: the heat-ramp gates run with the AO off, so this line is where a
-  // reader sees what the AO does to the one number the light is tuned by. It
-  // rides here because this test ends in the boot's look (its ground mode,
-  // the AO on), which is what the reading is about.
-  test("at the June noon the AO stays off while the ground is displaced on the GPU and comes back after, and reports the heat grid's margin with it on and off", async ({
+  // WHY THIS TEST MATTERS: it REPORTS (and does not gate) the heat grid's
+  // margin with the AO on and off. The heat-ramp gates run with the AO off, so
+  // this line is where a reader sees what the AO does to the one number the
+  // light is tuned by. It reads in the boot's look.
+  test("at the June noon reports the heat grid's margin with the AO on and off", async ({
     page,
   }) => {
     await bootJuneNoon(page);
-    await test.step("the AO yields to the GPU ground and comes back on the CPU ground", async () => {
-      const view = page.locator("[data-ao]");
-      await setAo(page, true);
-      const bootMode = await page.locator("#ground-mode").inputValue();
-      await setting(page, "#ground-mode", (c) => c.selectOption("gpu"));
-      await expect(page.locator("#status")).toContainText(/ground gpu \d/);
-      await expect(view).toHaveAttribute("data-ao", "off");
-      await setting(page, "#ground-mode", (c) => c.selectOption("cpu"));
-      await expect(page.locator("#status")).toContainText(/ground cpu \d/);
-      await expect(view).toHaveAttribute("data-ao", "on");
-      // The status line names the ground's strategy (cpu or gpu), not its
-      // appearance, so the picker is what shows the boot mode is back.
-      await setting(page, "#ground-mode", (c) => c.selectOption(bootMode));
-      await expect(page.locator("#ground-mode")).toHaveValue(bootMode);
-      await expect(page.locator("#status")).toContainText(/ground cpu \d/);
-    });
-
     await test.step("reports the heat grid's margin with the AO on and off", async () => {
       const view = page.locator("[data-ao]");
       const dialog = page.locator("#light-dialog");

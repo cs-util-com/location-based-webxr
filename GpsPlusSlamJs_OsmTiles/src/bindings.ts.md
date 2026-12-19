@@ -15,7 +15,8 @@ methods, so the unit tests can pass small fakes.
   of `R2Bucket`.
 - `FillMessage` - `{ cell, kind: "fill" | "refresh" | "verify" | "replace", at, etag? }`,
   the queue body; `etag` names the object a `verify` is about.
-- `FillQueue`, `RateLimiter` - one method each.
+- `FillQueue` (`send(message, { delaySeconds? })`), `RateLimiter` - one
+  method each.
 - `OsmTilesEnv` - `TILES`, `FILL_QUEUE`, optional `FILL_LIMITER`, and the
   string vars `DAILY_UPSTREAM_CAP`, `DAILY_REPLACE_CAP`,
   `MAX_PENDING_FILLS`, `DAILY_VERIFY_CAP`, `USER_AGENT`.
@@ -24,15 +25,15 @@ methods, so the unit tests can pass small fakes.
 
 - Every var is optional and parsed defensively where it is read
   (`DAILY_UPSTREAM_CAP` falls back to 300, `DAILY_REPLACE_CAP` to a third
-  of the upstream cap, `MAX_PENDING_FILLS` to 4 and
+  of the upstream cap, `MAX_PENDING_FILLS` to 28 and
   `DAILY_VERIFY_CAP` to 50 on a missing or invalid value).
 - Queue messages are data from the past: the consumer validates the cell
   and the kind of each, and a `fill` or `refresh` queued before a deploy
   stays valid after it.
 - `list` returns custom metadata only when `include` names it, as R2
   does; the test fake copies that.
-- `FILL_LIMITER` is optional: without the binding the fill endpoint relies
-  on the daily cap alone.
+- `FILL_LIMITER` is optional: without the binding the fills rely on the
+  backlog and the daily cap alone.
 
 ## Tests
 

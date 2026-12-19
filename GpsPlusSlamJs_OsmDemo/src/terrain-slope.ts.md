@@ -13,7 +13,7 @@ the JS twin of what the fragment shader computes, so CI can check it.
 - `slopeTreatmentStrength(normal): number` — the flat-ground fade, `0..1`.
 - Constants: `ISOCLINE_FREQUENCY` (45), `FLAT_FADE_STEEPNESS` (0.15).
 
-Normals come from `terrainNormal` in `terrain-texture.ts` as `[x, up, z]`.
+A normal is `[x, up, z]` in the scene's frame, unit length.
 
 ## Invariants & assumptions
 
@@ -44,10 +44,9 @@ colours.
 ## Examples
 
 ```ts
-import { terrainNormal } from "./terrain-texture.js";
 import { isoclinePhase, slopeSteepness } from "./terrain-slope.js";
 
-const n = terrainNormal(texture, x, y);
+const n = [0.6, 0.8, 0] as const; // leans east, 37 degrees
 slopeSteepness(n); // 0 on flat ground
 isoclinePhase(n); // crosses a half-period wherever a line belongs
 ```

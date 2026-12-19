@@ -69,8 +69,17 @@ export interface HeightfieldData {
   readonly heights: Float32Array;
   /** Posts per axis. */
   readonly side: number;
-  /** Half-width of the sampled square, metres. */
+  /**
+   * How far MEASURED heights reach from `centreEnu` on each axis, metres: the
+   * half-width of the whole grid, a coarse ring included.
+   */
   readonly extentM: number;
+  /**
+   * The finely spaced middle of a grid with a coarse ring around it
+   * (`withOuterHeights`): its posts per axis and its half-width. Absent when
+   * the whole grid has one spacing.
+   */
+  readonly fine?: { readonly side: number; readonly extentM: number };
   /**
    * Where that square sits in the frame — the field covers `centreEnu ±
    * extentM`.
@@ -124,13 +133,13 @@ export interface HeightfieldData {
 export const NEAR_FIELD_M = 300;
 
 /**
- * Half-width of the ground plane and of the terrain sampled under it, metres.
+ * Half-width of the finely sampled ground, metres. A coarse ring can continue
+ * the ground beyond it (`outer-ring.ts`), but only where its heights arrived.
  *
- * 2400 m — a 4.8 km plane — which is **exactly `FAR_PLANE_M`**, and that equality
- * is the constraint rather than a coincidence (W5, DEC-R5-3/R5-12). The plane
- * ends here; a camera that can see further looks past the edge of the world, and
- * a default view that does is finding R2-9 (buildings standing on nothing)
- * coming back. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so
+ * 2400 m is **exactly `FAR_PLANE_M`**, and that equality is a constraint rather
+ * than a coincidence. Without the ring the ground ends here, and a default view
+ * that sees further looks past the edge of the world, with buildings standing on
+ * nothing. `far-field.test.ts` asserts `FAR_PLANE_M <= TERRAIN_EXTENT_M` so
  * the two cannot be edited apart. **This overrides DEC-15's 600 m** (DEC-R2-8)
  * and the 1400 m that replaced it.
  *
@@ -147,8 +156,7 @@ export const NEAR_FIELD_M = 300;
  *   reach at least as far as the camera can see. 2400 rather than 2800 is the
  *   SMALLEST value satisfying that — corner reach is still 3394 m, so the
  *   diagonal keeps margin, and the accepted cost is ~3x the ground vertices
- *   (54 756 -> 160 801) rather than ~4x. See `MAX_GROUND_SEGMENTS` for the
- *   measurement.
+ *   (54 756 -> 160 801) rather than ~4x.
  *
  * WHY THE COST OBJECTION DID NOT HOLD. DEC-15 costed this in Terrarium tiles,
  * and a z13 tile is ~3.1 km of ground at Cologne — so covering the whole
@@ -211,6 +219,7 @@ export function heightfieldFrom(data: HeightfieldData): Heightfield {
   if (!data.hasData || data.side === 0) {
     return { ...data, heightAt: () => 0 };
   }
+  const surfaceAt = surfaceSampler(data);
   return {
     ...data,
     // THE QUERY IS IN THE SCENE'S FRAME; the grid is indexed from the window's
@@ -219,13 +228,8 @@ export function heightfieldFrom(data: HeightfieldData): Heightfield {
     // plane and the affordance grid all pass plain ENU and none of them has to
     // know where the window happens to be sitting.
     heightAt: (point) =>
-      surfaceHeight(
-        data.heights,
-        data.side,
-        data.extentM,
-        point.x - data.centreEnu.x,
-        point.y - data.centreEnu.y,
-      ) - data.datum,
+      surfaceAt(point.x - data.centreEnu.x, point.y - data.centreEnu.y) -
+      data.datum,
   };
 }
 
@@ -364,7 +368,7 @@ export async function buildHeightfieldData(
     // surface is relief rather than altitude. Sampled through the same bilinear
     // path as everything else, so it is exactly what an undatumed
     // `heightAt(centreEnu)` returns. Grid-local, hence `(0, 0)`.
-    datum: surfaceHeight(heights, side, extentM, 0, 0),
+    datum: surfaceSampler({ heights, side, extentM })(0, 0),
     hasData: true,
     missing: total - known.length,
     total,
@@ -401,7 +405,9 @@ export async function buildHeightfieldData(
  * two chances for someone to "simplify" one of them back into a spread that throws
  * above ~100 000 elements.
  */
-export function peakToTrough(values: readonly number[]): number {
+export function peakToTrough(
+  values: ArrayLike<number> & Iterable<number>,
+): number {
   let min = Infinity;
   let max = -Infinity;
   for (const value of values) {
@@ -425,8 +431,47 @@ export async function buildHeightfield(
   return heightfieldFrom(await buildHeightfieldData(provider, options));
 }
 
+/** What the sampler and the drawn ground need to know of a grid. */
+type HeightGrid = Pick<
+  HeightfieldData,
+  "heights" | "side" | "extentM" | "fine"
+>;
+
+/** A grid's axis, the same for both: the fine middle and what surrounds it. */
+function axisOf({ side, extentM, fine }: Omit<HeightGrid, "heights">): {
+  readonly fineLast: number;
+  readonly fineExtentM: number;
+  /** Coarse squares on each side of the middle; 0 without a ring. */
+  readonly pad: number;
+  readonly coarseM: number;
+} {
+  const middle = fine ?? { side, extentM };
+  const pad = (side - middle.side) / 2;
+  return {
+    fineLast: middle.side - 1,
+    fineExtentM: middle.extentM,
+    pad,
+    coarseM: pad === 0 ? 0 : (extentM - middle.extentM) / pad,
+  };
+}
+
 /**
- * Reads the ground surface at a point, clamped to the grid.
+ * Where a grid's lines lie on either axis, metres from its centre, ascending:
+ * evenly spaced, or with two spacings when the grid has a coarse ring.
+ */
+export function gridOffsets(grid: Omit<HeightGrid, "heights">): Float64Array {
+  const { fineLast, fineExtentM, pad, coarseM } = axisOf(grid);
+  return Float64Array.from({ length: grid.side }, (_, i) => {
+    if (i < pad) return i * coarseM - grid.extentM;
+    const inner = i - pad;
+    return inner > fineLast
+      ? fineExtentM + (inner - fineLast) * coarseM
+      : (inner / fineLast) * fineExtentM * 2 - fineExtentM;
+  });
+}
+
+/**
+ * A reader of the ground surface at a grid-local point, clamped to the grid.
  *
  * The CLAMP is a LAST-RESORT GUARD, not a working path.
  *
@@ -448,59 +493,75 @@ export async function buildHeightfield(
  * outside it cannot arise in normal operation (DEC-R2-9). Reaching this clamp in
  * production means that sizing has been broken somewhere upstream.
  */
-function surfaceHeight(
-  heights: Float32Array,
-  side: number,
-  extentM: number,
-  x: number,
-  y: number,
-): number {
+function surfaceSampler({
+  heights,
+  side,
+  extentM,
+  fine,
+}: HeightGrid): (x: number, y: number) => number {
   const last = side - 1;
-  const toGrid = (v: number): number =>
-    Math.min(last, Math.max(0, ((v + extentM) / (extentM * 2)) * last));
-  const gx = toGrid(x);
-  const gy = toGrid(y);
-
-  const x0 = Math.floor(gx);
-  const y0 = Math.floor(gy);
-  const x1 = Math.min(last, x0 + 1);
-  const y1 = Math.min(last, y0 + 1);
-  const fx = gx - x0;
-  const fy = gy - y0;
-
+  const { fineLast, fineExtentM, pad, coarseM } = axisOf({
+    side,
+    extentM,
+    fine,
+  });
+  const outside = (v: number): boolean => pad > 0 && Math.abs(v) > fineExtentM;
+  // A coordinate in squares, counted from the start of the part it lies in, and
+  // the grid line that part starts at. Kept apart so that a point in the middle
+  // runs through the same arithmetic whether or not there is a ring.
+  const squaresIn = (v: number): number => {
+    if (!outside(v)) {
+      const squares = ((v + fineExtentM) / (fineExtentM * 2)) * fineLast;
+      return Math.min(fineLast, Math.max(0, squares));
+    }
+    return v < 0
+      ? Math.max(0, (v + extentM) / coarseM)
+      : Math.min(pad, (v - fineExtentM) / coarseM);
+  };
+  const startOf = (v: number): number => {
+    if (!outside(v)) return pad;
+    return v < 0 ? 0 : pad + fineLast;
+  };
   const at = (col: number, row: number): number =>
     heights[row * side + col] ?? 0;
-  const h00 = at(x0, y0);
-  const h11 = at(x1, y1);
 
-  // BARYCENTRIC ON THE PLANE'S OWN TRIANGLES, NOT BILINEAR (W10, finding R3-6).
-  //
-  // The two are different surfaces, and the difference is exactly the reported
-  // bug. The ground plane carries heights only at these posts and the GPU
-  // interpolates LINEARLY ACROSS EACH TRIANGLE between them; a bilinear read
-  // returns the hyperbolic-paraboloid surface instead, which agrees with the
-  // drawn one only at the posts. Between them they differ by the quad's twist
-  // term — decimetres in city DEM data, against a 4 cm lift ladder — so plates,
-  // roads, slabs and cells sampled bilinearly sank UNDER the terrain they were
-  // supposed to sit on, wherever the ground twists.
-  //
-  // Interpolating over the same triangles makes the ladder sufficient by
-  // construction rather than by a larger guess: anything sampled here lies
-  // exactly on the surface that is drawn.
-  //
-  // THE DIAGONAL IS `THREE.PlaneGeometry`'s, and it is a property of a
-  // dependency rather than of this file — `heightfield.ts` must stay three-free
-  // (the worker imports it), so the rule is necessarily RESTATED here. Measured
-  // from the real index buffer: the quad is split into
-  // (top-left, bottom-left, top-right) and (bottom-left, bottom-right,
-  // top-right), i.e. the shared edge runs from the LOW corner to the HIGH
-  // corner. `heightfield.plane.test.ts` asserts that against a real
-  // `PlaneGeometry`, so a three upgrade that flips the winding fails a test
-  // instead of silently restoring the twist-term error.
-  if (fy >= fx) {
-    // Upper-left triangle: (x0,y0), (x0,y1), (x1,y1).
-    return h00 + (at(x0, y1) - h00) * (fy - fx) + (h11 - h00) * fx;
-  }
-  // Lower-right triangle: (x0,y0), (x1,y0), (x1,y1).
-  return h00 + (at(x1, y0) - h00) * (fx - fy) + (h11 - h00) * fy;
+  return (x, y) => {
+    const gx = squaresIn(x);
+    const gy = squaresIn(y);
+    const fx = gx - Math.floor(gx);
+    const fy = gy - Math.floor(gy);
+    const x0 = startOf(x) + Math.floor(gx);
+    const y0 = startOf(y) + Math.floor(gy);
+    const x1 = Math.min(last, x0 + 1);
+    const y1 = Math.min(last, y0 + 1);
+    const h00 = at(x0, y0);
+    const h11 = at(x1, y1);
+
+    // BARYCENTRIC ON THE MESH'S OWN TRIANGLES, NOT BILINEAR.
+    //
+    // The two are different surfaces, and the difference is exactly the reported
+    // bug. The ground plane carries heights only at these posts and the GPU
+    // interpolates LINEARLY ACROSS EACH TRIANGLE between them; a bilinear read
+    // returns the hyperbolic-paraboloid surface instead, which agrees with the
+    // drawn one only at the posts. Between them they differ by the quad's twist
+    // term (decimetres in city DEM data, against a 4 cm lift ladder), so plates,
+    // roads, slabs and cells sampled bilinearly sank UNDER the terrain they were
+    // supposed to sit on, wherever the ground twists.
+    //
+    // Interpolating over the same triangles makes the ladder sufficient by
+    // construction rather than by a larger guess: anything sampled here lies
+    // exactly on the surface that is drawn.
+    //
+    // THE DIAGONAL IS THE GROUND MESH'S: from the LOW corner of each square to
+    // the HIGH corner. `ground-geometry.ts` in OsmDemo writes it, and it is
+    // RESTATED here because this file must stay three-free (the worker imports
+    // it). `heightfield.plane.test.ts` reads the real mesh, so a change on either
+    // side fails a test instead of silently restoring the twist-term error.
+    if (fy >= fx) {
+      // Upper-left triangle: (x0,y0), (x0,y1), (x1,y1).
+      return h00 + (at(x0, y1) - h00) * (fy - fx) + (h11 - h00) * fx;
+    }
+    // Lower-right triangle: (x0,y0), (x1,y0), (x1,y1).
+    return h00 + (at(x1, y0) - h00) * (fx - fy) + (h11 - h00) * fy;
+  };
 }

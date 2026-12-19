@@ -1,7 +1,7 @@
 /**
  * Tests for the terrain lab's data chain, lon/lat to texel.
  *
- * Why this file matters: the chain crosses four modules from three packages
+ * Why this file matters: the chain crosses four modules from two packages
  * (the Osm library's Mercator maths and ENU frame, the lab's mosaic,
  * the Osm library's heightfield) and each is tested alone. What no single test
  * sees is whether they agree with each other: a row order flipped between
@@ -44,15 +44,7 @@ const { enuFrameAt } = await import(
 const { buildHeightfieldData } = await import(
   new URL("GpsPlusSlamJs_Osm/src/elevation/heightfield.ts", REPO).href
 );
-const { terrainTextureFrom } = await import(
-  new URL("GpsPlusSlamJs_OsmDemo/src/terrain-texture.ts", REPO).href
-);
-const DEPS = {
-  toWorldPixel,
-  enuFrameAt,
-  buildHeightfieldData,
-  terrainTextureFrom,
-};
+const DEPS = { toWorldPixel, enuFrameAt, buildHeightfieldData };
 
 const TILE = 256;
 const SPEC = fieldSpec(TERRAIN_PLACES.appalachians);

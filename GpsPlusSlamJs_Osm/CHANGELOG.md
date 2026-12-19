@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **Forests are planted out to 3500 m** (`three`): `FOREST_FAR_M` is 3500
+  (was 2500), so a page that asks for the tiles within it loads about twice as
+  many. The provider's default cache still holds them.
 - **Breaking: the woods governor moves a rung index** (`three`):
   `createWoodsGovernor` takes `{ rungs }` (default 4, a `RangeError` unless
   an integer of at least 1), `WOODS_GOVERNOR.shares` is replaced by
@@ -27,6 +30,13 @@
 
 ### Added
 
+- **A coarse ring of heights around a height field** (`elevation`):
+  `outerPoints(near, ring)` lists the points a ring needs and
+  `withOuterHeights(near, ring, heights)` joins both into one grid with a
+  fine middle and a coarse ring. `HeightfieldData.fine` describes that
+  middle, `gridOffsets(grid)` gives the line positions of either kind of
+  grid, and `Heightfield` reads the middle exactly as before. `NearSquare` is
+  the part of a field's description that the two need.
 - **A sight limit for instanced meshes** (`three`):
   `limitInstanceSight(mesh, eye, sightM)` has a mesh submit only the
   instances within `sightM` of the user, in its one draw, and

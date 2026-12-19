@@ -51,11 +51,11 @@ import {
  */
 export const FOREST_NEAR_M = 1440;
 /**
- * How far around the camera's target a page asks for forest tiles, and the
- * widest near ring that makes sense. Not a distance from the eye: see
- * `FOREST_DRAW_M`.
+ * How far around the camera's target a page asks for forest tiles. A near
+ * ring wider than that would ask for crowns no tile can give. Not a distance
+ * from the eye: see `FOREST_DRAW_M`.
  */
-export const FOREST_FAR_M = 2500;
+export const FOREST_FAR_M = 3500;
 /**
  * The stand-ins' default far edge, from the eye. Longer than the tile radius
  * because a camera stands up to its own distance away from its target: with

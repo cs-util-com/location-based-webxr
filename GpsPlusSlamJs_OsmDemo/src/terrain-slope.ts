@@ -17,13 +17,10 @@
  * which makes a physical sun survivable (see `sun-position.ts`).
  *
  * WHY THIS IS A PURE MODULE. jsdom cannot compile a shader and CI has no GPU, so
- * anything expressed only in GLSL is untestable — the same reason
- * `sampleTerrainTexture` exists beside the vertex shader. If the two ever
- * disagree, the GPU becomes a second source of truth for what the ground looks
- * like, which is the defect DEC-R2-21 rejected `geo-three` for.
+ * anything expressed only in GLSL is untestable. If the two ever disagree, the
+ * GPU becomes a second source of truth for what the ground looks like.
  *
- * NORMALS COME FROM `terrainNormal` in `terrain-texture.ts`, which returns
- * `[x, up, z]` from a 4-tap finite difference over the DEM's own post pitch.
+ * A NORMAL IS `[x, up, z]` in the scene's frame, unit length.
  *
  * @see terrain-slope.ts.md
  */

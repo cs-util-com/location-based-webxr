@@ -205,9 +205,9 @@ export const gridAround = (c, half, n) => {
 export const TILES_HOSTNAME = new URL(OSM_TILES_BASE_URL).hostname;
 
 /**
- * The tile host's answer in every smoke: 404 for every tile and fill (not
- * stored, the fill refused), so the library hands each tile to the race at
- * once and the Overpass routes and counts keep their meaning.
+ * The tile host's answer in every smoke: 404 for every tile (not stored), so
+ * the library hands each tile to the race at once and the Overpass routes and
+ * counts keep their meaning.
  */
 export const tileHostNotStored = (route, cors) =>
   route.fulfill({ status: 404, headers: cors, body: "" });

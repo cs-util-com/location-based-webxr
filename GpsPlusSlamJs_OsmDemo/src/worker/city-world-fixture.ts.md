@@ -13,12 +13,13 @@ the app's bundle.
 - `fileOf(cell, city, fetchedAt?)`: the cell's file, everything in its bounding
   box. `keysOf(file)`: the feature keys in it.
 - `cityWorld({ build, paint, timed, ring }?)`: the world under test.
-  - What happens: `arrive` (a neighbour's file), `raiseGround`, `setScheme`,
+  - What happens: `arrive` (a neighbour's file), `raiseGround`, `endGroundAt` (how far
+    the measured ground reaches), `setScheme`,
     `clearPage` (as after a jump).
   - What the page does: `startUpdate` and `finishUpdate` (the two halves of a
     pass), `next` (one more cell), `settle` (until nothing is owed), and
     `visit` (a move with every file of a city, settled).
-  - What can be read: `held` (the page's city), `position`, `wanted`, `extent`
+  - What can be read: `held` (the page's city), `cells` (those to draw), `position`, `wanted`, `extent`
     (the window and the drawn ground), `request`, `sources`, `builder`.
 
 ## Invariants & assumptions

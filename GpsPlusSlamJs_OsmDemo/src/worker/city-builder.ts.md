@@ -33,7 +33,7 @@ repaint of the ground and the squares at the cells' edges.
   a reply lost on the way, a changed file, better heights and another scheme
   need no bookkeeping.
 - **A part's key** is made of the cell and its file's version, each earlier cell
-  and version, the build window, the frame's origin, the stamp of the height
+  and version, the build window, the box areas are cut to, the frame's origin, the stamp of the height
   grid and the choices. A version is the file's source and download time.
 - **An item is drawn by the first cell in the order whose data holds it**
   (`cell-order.ts`); a later cell skips it by its key. Nothing is stored as
@@ -46,15 +46,20 @@ repaint of the ground and the squares at the cells' edges.
   roof can differ where a neighbouring house lies outside the cell's box. This
   happens only at a box's edge or where two files differ in age.
 - **The window does not depend on what has arrived.** It spans the seven cells
-  around the user and the kept visited ones, cut to the drawn ground.
+  around the user and the kept visited ones, cut to the drawn ground
+  (`CitySources.groundReachM`, [`build-window.ts`](build-window.ts.md)).
 - **The order starts anew when the page draws nothing**: at boot and after a
   jump to another place.
 - **A cell that cannot be built is left out.** It is remembered with its own
   inputs, without the earlier cells, so a neighbour's arrival does not try it
   again. The cells behind it are planned without it and draw the ground it
   shared with them.
-- **The ground paint is one picture over all held cells** its window touches,
-  also one whose buildings failed. It is made again only when the held data,
+- **The ground paint is one picture.** Over the seven cells where the ground
+  reaches past them, so it stays while the user walks about the cell and the
+  visited cells do not make its texels coarser; their ground beyond it keeps
+  the plain colour. On the near ground alone it covers every held cell, cut to
+  that ground. It reads all held cells that reach into it, also one whose
+  buildings failed. It is made again only when the held data,
   the window, the frame or the scheme change, not for other heights. A paint
   that failed is named once and tried again by a refresh. Where the page draws
   no ground its key is `"none"`.

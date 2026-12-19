@@ -1,7 +1,7 @@
 /**
  * The terrain lab's worker: decodes the tile bytes the page fetched,
- * runs the data chain (`terrain-pipeline.js`: the mosaic, OsmDemo's
- * `buildHeightfieldData` onto the metric ENU grid, the no-data mask) with
+ * runs the data chain (`terrain-pipeline.js`: the mosaic, the Osm
+ * library's `buildHeightfieldData` onto the metric ENU grid, the no-data mask) with
  * the served modules as its dependencies, and runs the precompute. The sky view
  * follows in a second message, so the first frame does not wait for it.
  *
@@ -10,7 +10,7 @@
  * leaves the machine" pass vacuously. The bytes arrive transferred.
  *
  * ROUTE URLS ONLY: import maps do not apply inside a worker, so every import
- * is a served path (`/osm-lib/`, `/osm/`) or relative. The deploy crawl
+ * is a served path (`/osm-lib/`) or relative. The deploy crawl
  * refuses a bare one (`build-lookdev.mjs`).
  *
  * Protocol (one request at a time; `id` echoes back):
@@ -28,7 +28,6 @@ import {
 } from "/osm-lib/elevation/terrarium.js";
 import { enuFrameAt } from "/osm-lib/mesh/enu.js";
 import { buildHeightfieldData } from "/osm-lib/elevation/heightfield.js";
-import { terrainTextureFrom } from "/osm/terrain-texture.js";
 import { reliefField } from "./terrain-pipeline.js";
 import {
   gradient,
@@ -67,12 +66,7 @@ async function build({ id, spec, tiles, svf }) {
     decoded,
     range,
     spec,
-    deps: {
-      toWorldPixel,
-      enuFrameAt,
-      buildHeightfieldData,
-      terrainTextureFrom,
-    },
+    deps: { toWorldPixel, enuFrameAt, buildHeightfieldData },
   });
   const decodedMs = performance.now() - started;
   const { side, height, valid } = field;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { cellToLatLng, gridDisk } from "h3-js";
 
+import { tileBounds, touches } from "../fetch-extent.js";
+import { buildArea } from "./build-window.js";
 import {
   cellUnder,
   cityCells,
@@ -37,6 +39,27 @@ describe("the cells of the city", () => {
     // Two steps away, never three, while there are enough of the former.
     const second = new Set(gridDisk(own, 2));
     for (const cell of visited) expect(second.has(cell)).toBe(true);
+  });
+
+  it("leave out a visited cell that the far ground does not reach", () => {
+    // WHY: such a cell would stand on the heights of the ground's edge, drawn
+    // out beyond it, and take a place from one that lies on the ground.
+    const seven = ringFlower(HERE);
+    const around = gridDisk(own, 3).filter((cell) => !seven.includes(cell));
+    const area = buildArea(HERE, 5568);
+    const beyond = around.filter(
+      (cell) => !touches(tileBounds(cell), area.clip),
+    );
+    expect(beyond.length).toBeGreaterThan(0);
+    expect(cityCells([...beyond, ...seven], HERE, area)).toEqual({
+      visited: [],
+      all: new Set(seven),
+    });
+    const { visited } = cityCells([...around, ...seven], HERE, area);
+    expect(visited).toHaveLength(KEPT_VISITED_CELLS);
+    // The near ground ends inside the seven, so there the box says nothing.
+    const near = buildArea(HERE, 2400);
+    expect(cityCells(beyond, HERE, near)).toEqual(cityCells(beyond, HERE));
   });
 
   it("are seven at most where nothing else was visited", () => {

@@ -60,6 +60,7 @@ import {
   writeScheme,
   writePlace,
   forestsAtBoot,
+  hazeRimAtBoot,
   ringAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
@@ -78,7 +79,8 @@ import { createSunFollow } from "./sun-follow.js";
 import { describeDrawCost } from "gps-plus-slam-app-framework/utils/draw-cost";
 import { fallbackBuildingsNote } from "./fallback-note.js";
 import { readWoodsKnobs } from "./woods-readout.js";
-import { createForestLayer, FOREST_FAR_M } from "osm-h3/three";
+import { createForestLayer } from "osm-h3/three";
+import { OUTER_RING } from "./worker/outer-heights.js";
 import {
   attachForestsSwitch,
   createTreeCountFollower,
@@ -608,7 +610,8 @@ async function main(): Promise<void> {
   let followForests: (view: CameraView) => void = () => undefined;
 
   // THE WOODS GOVERNOR'S KNOBS (?woodsauto=off, ?treeform=trunk, ?perf=1,
-  // ?forestdensity=, ?forestnear=, ?forestfar=, ?trees=, ?treedetail=),
+  // ?forestdensity=, ?forestnear=, ?forestfar=, ?forestreach=,
+  // ?trees=, ?treedetail=),
   // read-only boot overrides with no app control: read once here, never
   // written back. The governor runs only on a coarse pointer (a phone), which
   // also lowers the default pixel ratio cap.
@@ -623,6 +626,7 @@ async function main(): Promise<void> {
     forestDensityPerHa: woodsKnobs.forestDensityPerHa,
     forestCrowns: woodsKnobs.forestCrowns,
     forestDetailM: woodsKnobs.forestDetailM,
+    hazeRimM: hazeRimAtBoot(window.location.search),
     cameraDamping: cameraDampingEnabled(window.location.search),
     // The painted ground's noise and the pixel ratio cap, read-only knobs
     // (`paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`); without `pr`
@@ -675,8 +679,7 @@ async function main(): Promise<void> {
   if (shadowCheckEnabled(window.location.search)) {
     buildingView.enableShadowCheck();
   }
-  // THE GROUND PICKER (W11, DEC-R3-3). Three exclusive states rather than W23's
-  // checkbox: the CPU path, the GPU path, and none at all — the last of which is
+  // THE GROUND PICKER: one ground in one of its colourings, or none, which is
   // what makes the OSM ground areas inspectable on their own, since `plates`
   // stays an ordinary layer. Options come from `GROUND_MODES`, so the picker
   // cannot drift from the union.
@@ -891,8 +894,7 @@ async function main(): Promise<void> {
     },
   });
   // The view follows the store's AO switch: one redraw, no rebuild. Only a
-  // change after boot that flipped the pass drawn (not a tick under GPU
-  // displacement, where it stays off) is a switch the perf log lists, as
+  // change after boot that flipped the pass is a switch the perf log lists, as
   // with the picker.
   let aoAsked = selectAmbientOcclusion(store.getState());
   buildingView.setAmbientOcclusion(aoAsked);
@@ -1509,7 +1511,7 @@ async function main(): Promise<void> {
       buildingView.repaint();
       followTreeCount();
     },
-    farM: FOREST_FAR_M,
+    farM: woodsKnobs.forestReachM,
     nearM: woodsKnobs.forestNearM,
     now: () => performance.now(),
     onState: (state, counts) => {
@@ -3205,6 +3207,9 @@ async function main(): Promise<void> {
    *   "the frame never moves" would also pass for a scene that stopped
    *   sampling the ground the user is standing on.
    *
+   * A third, `data-ground-reach`, says how far the ground goes from there,
+   * metres: the worker may refuse the far ground, and that shows nowhere else.
+   *
    * Attributes rather than a `window` global: this app already uses `data-*` to
    * expose state the e2e asserts on (`data-state` on the locate button,
    * `data-busy` on the bar's settings button), and an attribute cannot be read before it
@@ -3224,6 +3229,7 @@ async function main(): Promise<void> {
       centreEnu === undefined
         ? "none"
         : `${Math.round(centreEnu.x)},${Math.round(centreEnu.y)}`;
+    scene.dataset["groundReach"] = String(terrain?.extentM ?? TERRAIN_EXTENT_M);
   };
 
   /**
@@ -3266,6 +3272,8 @@ async function main(): Promise<void> {
     worker,
     extentM: TERRAIN_EXTENT_M,
     spacingM: TERRAIN_SPACING_M,
+    // The ground under the neighbour ring, where its heights can be had.
+    outer: OUTER_RING,
     apply: ({
       field,
       note,
@@ -3642,10 +3650,7 @@ async function main(): Promise<void> {
         ? ""
         : `${mesh.roads} roads (${mesh.roadTriangles} tri)`,
       mesh === undefined || mesh.areas === 0 ? "" : `${mesh.areas} area slabs`,
-      // W23's comparison, as a NUMBER. Both displacement paths ship precisely so
-      // they can be measured against each other on a phone, and "it feels about
-      // the same" is not a measurement — this repo has already had one constant
-      // justified by a remembered figure that did not reproduce.
+      // What the last terrain cost to draw, as a number.
       `ground ${terrainCost.mode} ${terrainCost.ms} ms`,
       // WHICH LOOK IS ACTIVE. Reported for the same reason the ground mode
       // is: an experiment you cannot name is an experiment whose result you
@@ -4007,11 +4012,7 @@ async function main(): Promise<void> {
   );
 
   /**
-   * Puts the view in line with a ground mode. Both axes, from one value.
-   *
-   * `setGroundDisplacement` takes the STRATEGY only — the ramp is a material swap
-   * on the same plane and both materials carry the displacement, so an
-   * appearance change must not re-apply the terrain.
+   * Puts the view in line with a ground mode: drawn or not, and the colouring.
    */
   const applyGroundMode = (mode: string): void => {
     const ground = parseGroundMode(mode);
@@ -4019,9 +4020,8 @@ async function main(): Promise<void> {
     buildingView.setGroundDisplacement(groundStrategy(ground));
     // THE APPEARANCE, not a boolean: there are four of them.
     buildingView.setGroundAppearance(groundAppearance(ground));
-    // The status line reports `ground <mode> <ms>`, which is W23's whole
-    // measurement — it has to follow the picker rather than the last terrain
-    // load.
+    // The status line reports `ground <mode> <ms>`, so it has
+    // to follow the picker and not only the last terrain load.
     writeStatus();
   };
 

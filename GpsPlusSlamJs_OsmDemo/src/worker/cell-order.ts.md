@@ -13,9 +13,11 @@ box, which reaches into its neighbours.
 
 - `cellUnder(position)`: the fetch cell the position lies in.
 - `ringFlower(position)`: that cell and its six neighbours.
-- `cityCells(held, position): { visited, all }`: the cells to draw. `all` is
+- `cityCells(held, position, area?): { visited, all }`: the cells to draw. `all` is
   the held ones of the seven and `visited`, the nearest
-  `KEPT_VISITED_CELLS` (6) held cells beyond the seven.
+  `KEPT_VISITED_CELLS` (6) held cells beyond the seven. Where `area` (`build-window.ts`)
+  holds the seven whole, a visited cell outside its box is left out, because no
+  ground lies under it.
 - `planOrder(previous, cells, position)`: the previous order without the cells
   that left, then the new ones (`userFirst`).
 - `userFirst(cells, position)`: the user's own cell, then the nearest.
@@ -36,14 +38,14 @@ box, which reaches into its neighbours.
 ## Examples
 
 ```ts
-const { all } = cityCells(heldCells, position);
+const { all } = cityCells(heldCells, position, area);
 order = planOrder(order, all, position);
 ```
 
 ## Tests
 
 `cell-order.test.ts`: the held cells of the seven, the six nearest visited,
-seven at most without visited ones; the start under the user where a
+seven at most without visited ones, and none beyond the far ground; the start under the user where a
 neighbour's centre is nearer; places kept, left cells dropped, new ones
 appended; no dependence on the given order. The wrapped longitude is tested
 through `ring-cells.test.ts`.

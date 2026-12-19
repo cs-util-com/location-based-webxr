@@ -599,7 +599,6 @@ test.describe("the layer toggles", () => {
         .locator(`option[value="${value}"]`)
         .evaluate((el) => el instanceof HTMLOptionElement && el.hidden);
     expect(await hidden(ground, "cpu-painted")).toBe(false);
-    expect(await hidden(ground, "gpu-painted")).toBe(false);
     expect(await hidden(scheme, "painted")).toBe(false);
 
     await test.step("the near ground is lit bright by day, its brightness on record", async () => {
@@ -753,8 +752,8 @@ test.describe("the layer toggles", () => {
     expect(again).toBe(`/?${pinned.toString()}`);
     // The early return needs all four: with three the fourth is added.
     expect(
-      withPinnedSunDate("/?date=x&forests=on&ground=gpu").split("?")[1],
-    ).toBe(`date=x&forests=on&ground=gpu&scheme=${SUITE_SCHEME}`);
+      withPinnedSunDate("/?date=x&forests=on&ground=cpu").split("?")[1],
+    ).toBe(`date=x&forests=on&ground=cpu&scheme=${SUITE_SCHEME}`);
     // A spec's own keys win.
     const own = new URLSearchParams(
       withPinnedSunDate("/?ground=none&scheme=night").split("?")[1],
@@ -772,7 +771,7 @@ test.describe("the layer toggles", () => {
     expect(app.get("forests")).toBe("off");
     // appSearch: `ground` always goes; `scheme=today` only when the fixture
     // added it, never under look=app.
-    expect(appSearch("http://h/?lat=1&ground=gpu&scheme=today")).toBe(
+    expect(appSearch("http://h/?lat=1&ground=cpu&scheme=today")).toBe(
       "?lat=1&scheme=today",
     );
     withPinnedSunDate("/?lat=1");
@@ -790,9 +789,9 @@ test.describe("the layer toggles", () => {
     // changes: the early return must not keep the token.
     expect(
       withPinnedSunDate(
-        "/?date=x&forests=on&ground=gpu&scheme=night&look=app#here",
+        "/?date=x&forests=on&ground=cpu&scheme=night&look=app#here",
       ),
-    ).toBe("/?date=x&forests=on&ground=gpu&scheme=night#here");
+    ).toBe("/?date=x&forests=on&ground=cpu&scheme=night#here");
     // Another look value is the spec's own key: it stays, beside look=app's
     // removal, and alone it adds the look pins as usual.
     const other = new URLSearchParams(

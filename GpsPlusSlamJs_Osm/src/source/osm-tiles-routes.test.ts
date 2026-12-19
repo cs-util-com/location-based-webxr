@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  FILL_PREFIX,
   OSM_TILES_BASE_URL,
   REPORT_PREFIX,
   TILE_FILE_SUFFIX,
@@ -14,7 +13,7 @@ import { OVERPASS_SCHEMA_VERSION } from "./overpass-query.js";
 // change here moves both sides at once in the code, but not on the live
 // host or in an open tab, so it must be deliberate: these pins make it fail
 // here first. The paths carry the query schema version, so a new query never
-// reads or fills a tile stored under the old one.
+// reads a tile stored under the old one.
 
 describe("the osm-tiles host and paths", () => {
   it("names the host as a bare https origin", () => {
@@ -24,7 +23,6 @@ describe("the osm-tiles host and paths", () => {
 
   it("versions every path by the query schema", () => {
     expect(TILE_PREFIX).toBe(`osm/v${OVERPASS_SCHEMA_VERSION}/`);
-    expect(FILL_PREFIX).toBe(`fill/v${OVERPASS_SCHEMA_VERSION}/`);
     expect(REPORT_PREFIX).toBe(`report/v${OVERPASS_SCHEMA_VERSION}/`);
   });
 

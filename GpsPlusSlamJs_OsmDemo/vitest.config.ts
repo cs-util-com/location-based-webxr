@@ -11,11 +11,11 @@ export default defineConfig({
         new URL('../scripts/test-timing/fast-check-time-limit.mjs', import.meta.url)
       ),
     ],
-    // Scoped to src/ deliberately. Vitest's default include matches
+    // Scoped to src/ and scripts/ deliberately. Vitest's default include matches
     // `**/*.spec.{ts,js}`, which sweeps up the Playwright specs in
     // `playwright-tests/` — they then fail on `@playwright/test`'s import,
     // which is a confusing way to learn that two runners share a filename
     // convention. The e2e suite has its own runner and its own gate stage.
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
 });

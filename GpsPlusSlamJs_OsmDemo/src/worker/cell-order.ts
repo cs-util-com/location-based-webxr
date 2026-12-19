@@ -17,6 +17,9 @@ import {
   type LatLng,
 } from "osm-h3";
 
+import { tileBounds, touches } from "../fetch-extent.js";
+import type { BuildArea } from "./build-window.js";
+
 /**
  * Visited cells drawn beside the seven around the user. Without a limit a
  * walk would draw, and rebuild on every move, each cell it ever passed.
@@ -64,19 +67,30 @@ export interface CityCells {
   readonly all: ReadonlySet<string>;
 }
 
-/** The cells to draw at `position`, out of those whose data is `held`. */
-export function cityCells(held: Iterable<string>, position: LatLng): CityCells {
+/**
+ * The cells to draw at `position`, out of those whose data is `held`. Where
+ * `area` holds the seven whole, a visited cell outside it is left out: there is
+ * no ground under it.
+ */
+export function cityCells(
+  held: Iterable<string>,
+  position: LatLng,
+  area?: BuildArea,
+): CityCells {
   const seven = new Set(ringFlower(position));
   const all = new Set<string>();
   const others: string[] = [];
   for (const cell of held) {
     if (seven.has(cell)) all.add(cell);
-    else others.push(cell);
+    else if (onGround(cell, area)) others.push(cell);
   }
   const visited = nearestFirst(others, position).slice(0, KEPT_VISITED_CELLS);
   for (const cell of visited) all.add(cell);
   return { visited, all };
 }
+
+const onGround = (cell: string, area: BuildArea | undefined): boolean =>
+  area?.holdsRing !== true || touches(tileBounds(cell), area.clip);
 
 /**
  * The order to build `cells` in: the previous order without the cells that

@@ -1,5 +1,5 @@
 /**
- * The sampled surface IS the drawn surface (W10, finding R3-6).
+ * The sampled surface IS the drawn surface.
  *
  * Why these tests matter:
  * The reported bug was that ground plates are "usually invisible, sitting under
@@ -11,24 +11,23 @@
  * decimetres in city DEM data, an order of magnitude more than the ladder.
  *
  * So the fix is not a bigger lift, it is one surface. These tests are what make
- * that a property rather than an intention, and they use a REAL
- * `THREE.PlaneGeometry` as the oracle: the diagonal each quad is split on is a
- * property of a dependency, `heightfield.ts` must stay three-free because the
- * worker imports it, and the rule is therefore restated there. A three upgrade
- * that flipped the winding would silently restore the twist-term error, and this
- * file is what would stop it.
+ * that a property rather than an intention. They read the ground's own mesh from
+ * `ground-geometry.ts`. `heightfield.ts` must stay three-free because the worker
+ * imports it, so it restates the diagonal each square is split on. A change on
+ * either side would silently restore the twist-term error, and this file is what
+ * would stop it.
  *
  * @see heightfield.ts.md
  */
 
 import { describe, expect, it } from "vitest";
-import * as THREE from "three";
 
-import { GROUND_SEGMENTS, TERRAIN_SPACING_M } from "./building-view.js";
+import { groundGeometryFor } from "./ground-geometry.js";
 import {
   heightfieldFrom,
-  TERRAIN_EXTENT_M,
+  outerPoints,
   type HeightfieldData,
+  withOuterHeights,
 } from "osm-h3";
 
 /** A field with deliberate TWIST, which is the only thing that separates the two
@@ -63,49 +62,24 @@ function twistedField(
 }
 
 /**
- * The height of the DRAWN plane at a plan position, from a real `PlaneGeometry`.
+ * The height of the DRAWN ground at a plan position in the mesh's own frame.
  *
- * Displaces every vertex exactly as `BuildingView.setTerrain` does, then finds
- * the triangle containing the point and interpolates barycentrically — which is
- * what a GPU does when it rasterises it.
+ * Finds the triangle of the real mesh that contains the point and interpolates
+ * barycentrically, which is what a GPU does when it rasterises it.
  */
 function drawnHeightAt(
   field: ReturnType<typeof heightfieldFrom>,
-  segments: number,
   x: number,
   y: number,
 ): number {
-  const geometry = new THREE.PlaneGeometry(
-    field.extentM * 2,
-    field.extentM * 2,
-    segments,
-    segments,
-  );
+  const geometry = groundGeometryFor(field);
   const position = geometry.getAttribute("position");
-  const index = geometry.getIndex();
-  if (index === null) throw new Error("PlaneGeometry has no index buffer");
-
-  /**
-   * Plane-local (x, y) and the height the view would displace it by.
-   *
-   * THE PLANE'S CENTRE IS ADDED BACK, exactly as `BuildingView.setTerrain`
-   * does: the plane is positioned AT the field's `centreEnu`, so a plane-local
-   * vertex is grid-local, while `heightAt` takes ENU in the scene's frame.
-   * Feeding plane-local coordinates straight in is precisely the
-   * desynchronisation that made this offset worth threading through.
-   */
-  const vertex = (i: number): { x: number; y: number; h: number } => {
-    const vx = position.getX(i);
-    const vy = position.getY(i);
-    return {
-      x: vx,
-      y: vy,
-      h: field.heightAt({
-        x: vx + field.centreEnu.x,
-        y: vy + field.centreEnu.y,
-      }),
-    };
-  };
+  const index = geometry.getIndex()!;
+  const vertex = (i: number): { x: number; y: number; h: number } => ({
+    x: position.getX(i),
+    y: position.getY(i),
+    h: position.getZ(i),
+  });
 
   for (let t = 0; t < index.count; t += 3) {
     const a = vertex(index.getX(t));
@@ -127,7 +101,6 @@ function drawnHeightAt(
 describe("heightAt reads the same surface the ground plane draws", () => {
   const SIDE = 6;
   const EXTENT = 50;
-  const SEGMENTS = SIDE - 1;
   /**
    * Both window placements, because the offset must not change the surface.
    *
@@ -162,28 +135,47 @@ describe("heightAt reads the same surface the ground plane draws", () => {
         const y = -EXTENT + ((i * 11.13) % (EXTENT * 2));
         expect(
           field.heightAt({ x: x + centreEnu.x, y: y + centreEnu.y }),
-        ).toBeCloseTo(drawnHeightAt(field, SEGMENTS, x, y), 6);
+        ).toBeCloseTo(drawnHeightAt(field, x, y), 4);
       }
     },
   );
 
-  it("pins the DIAGONAL, so a three upgrade cannot flip it silently", () => {
+  it.each(WINDOWS)(
+    "agrees with the drawn triangle over both spacings of a field with a coarse ring ($name)",
+    ({ centreEnu }) => {
+      // Why: the squares of the ring are larger, and beside the middle they are
+      // long and narrow. A road out there lies on the ground only if both
+      // readers split the same square along the same diagonal.
+      const near = twistedField(11, EXTENT, centreEnu); // posts every 10 m
+      const ring = { extentM: 130, spacingM: 20 };
+      const field = heightfieldFrom(
+        withOuterHeights(
+          near,
+          ring,
+          outerPoints(near, ring).map((_, i) => ((i * 37) % 101) - 20),
+        ),
+      );
+
+      for (let i = 0; i < 400; i++) {
+        const x = -130 + ((i * 7.37) % 260);
+        const y = -130 + ((i * 11.13) % 260);
+        expect(
+          field.heightAt({ x: x + centreEnu.x, y: y + centreEnu.y }),
+        ).toBeCloseTo(drawnHeightAt(field, x, y), 2);
+      }
+    },
+  );
+
+  it("pins the DIAGONAL of the ground mesh, low corner to high corner", () => {
     // The one assumption `heightfield.ts` has to restate because it may not
-    // import three. Measured from the real index buffer: the first quad splits
-    // into (top-left, bottom-left, top-right) and (bottom-left, bottom-right,
-    // top-right), i.e. the shared edge runs from the LOW corner to the HIGH
-    // corner. If three ever reorders this, the sampler above starts reading the
-    // wrong triangle for half of every quad — and only this test would notice.
-    const geometry = new THREE.PlaneGeometry(4, 4, 2, 2);
+    // import three. If the mesh ever splits its squares the other way, the
+    // sampler reads the wrong triangle for half of every square.
+    const geometry = groundGeometryFor(heightfieldFrom(twistedField(3, 2)));
     const index = geometry.getIndex();
     const position = geometry.getAttribute("position");
-    if (index === null) throw new Error("PlaneGeometry has no index buffer");
+    if (index === null) throw new Error("the ground mesh has no index buffer");
 
-    // `+ 0` NORMALISES NEGATIVE ZERO, which `toEqual` distinguishes from `0`.
-    // `PlaneGeometry` computes `iy * step - half`, so the centre row comes out as
-    // `-0` and the assertion fails with a diff of `0` against `-0`. This repo has
-    // a follow-up doc about exactly this trap in another file; it is not worth a
-    // second one.
+    // `+ 0` turns a `-0` into the `0` that `toEqual` expects.
     const corner = (slot: number): [number, number] => {
       const i = index.getX(slot);
       return [position.getX(i) + 0, position.getY(i) + 0];
@@ -236,27 +228,7 @@ describe("heightAt reads the same surface the ground plane draws", () => {
       const x = -EXTENT + ((i * 5.91) % (EXTENT * 2));
       const y = -EXTENT + ((i * 13.77) % (EXTENT * 2));
       const plate = field.heightAt({ x, y }) + LIFT;
-      expect(plate).toBeGreaterThan(drawnHeightAt(field, SEGMENTS, x, y));
+      expect(plate).toBeGreaterThan(drawnHeightAt(field, x, y));
     }
-  });
-});
-
-describe("the plane's lattice IS the field's lattice", () => {
-  it("has exactly one plane vertex per DEM post, per axis", () => {
-    // THE PRECONDITION EVERYTHING ABOVE RESTS ON. Interpolating over "the same
-    // triangles the plane draws" is only meaningful while the plane's posts and
-    // the field's posts are the same grid. They are today — 233 segments over
-    // 2.8 km at 12 m gives 234 vertices, and the field is 234 posts — but only
-    // because `MAX_GROUND_SEGMENTS` does not currently bind.
-    //
-    // If the extent ever grows past the cap, the plane silently becomes coarser
-    // than the field, the two surfaces diverge again, and every ground layer
-    // starts sinking exactly as it did before W10 — with no test failing unless
-    // this one exists. It fails loudly instead.
-    const fieldSide = Math.max(
-      2,
-      Math.round((TERRAIN_EXTENT_M * 2) / TERRAIN_SPACING_M) + 1,
-    );
-    expect(GROUND_SEGMENTS + 1).toBe(fieldSide);
   });
 });

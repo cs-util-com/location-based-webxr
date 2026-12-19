@@ -117,11 +117,17 @@ export class FakeBucket implements TileBucket {
 
 export class FakeQueue implements FillQueue {
   readonly sent: FillMessage[] = [];
+  /** The `delaySeconds` of each sent message (undefined: at once). */
+  readonly delays: (number | undefined)[] = [];
   /** Set to make `send` reject, as a queue outage would. */
   failWith: Error | undefined;
-  send(message: FillMessage): Promise<void> {
+  send(
+    message: FillMessage,
+    options: { readonly delaySeconds?: number } = {},
+  ): Promise<void> {
     if (this.failWith !== undefined) return Promise.reject(this.failWith);
     this.sent.push(message);
+    this.delays.push(options.delaySeconds);
     return Promise.resolve();
   }
 }

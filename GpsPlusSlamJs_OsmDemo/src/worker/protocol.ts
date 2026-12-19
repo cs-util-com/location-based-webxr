@@ -44,7 +44,7 @@ import type { RoutePoint } from "../agent-route.js";
 import type { DemoSnapshot } from "../demo-pipeline.js";
 import type { WorkerStageTimings } from "../click-timings.js";
 import type { GeoEventStats } from "../geo-event-stats.js";
-import type { HeightfieldData } from "osm-h3";
+import type { HeightfieldData, OuterRing } from "osm-h3";
 import type { HeapMemory } from "../forest-perf.js";
 import type { RingStatus } from "./ring-cells.js";
 
@@ -350,7 +350,7 @@ export interface TerrainLoadTimes {
   readonly waitMs: number;
   /** Sampling the grid the builders read, then. */
   readonly sampleMs: number;
-  /** The grid that was asked for. */
+  /** How far the held grid reaches, and the spacing of its near square. */
   readonly extentM: number;
   readonly spacingM: number;
 }
@@ -482,12 +482,11 @@ export interface TerrainResult {
    * `field` is `undefined`.**
    *
    * A failed load still has to say WHERE it was asked to look. The ground plane
-   * follows this centre, and the plane is finite: it reaches `TERRAIN_EXTENT_M`
-   * and stops. Leaving it where it was during an outage means a user who walks
-   * past that ends up off the edge of it with no ground beneath them — and the
-   * 5 km re-anchor threshold puts that well inside one anchor. Raised in review
-   * on #269, where the code returned early instead: that fixed the appearance
-   * (moving a flat plane is invisible) and missed the coverage.
+   * follows this centre, and the plane is finite: without heights it reaches
+   * `TERRAIN_EXTENT_M` and stops. Leaving it where it was during an outage
+   * means a user who walks past that ends up off the edge of it with no ground
+   * beneath them, and the 5 km re-anchor threshold puts that well inside one
+   * anchor.
    */
   readonly centreEnu: { readonly x: number; readonly y: number };
 }
@@ -844,6 +843,14 @@ export interface WorkerCalls {
        * mid-session and takes the whole scene's Y baseline with it.
        */
       readonly geoidUndulationM?: number;
+      /**
+       * The ground beyond the near square, how far and how fine. Absent: the
+       * near square alone, centred on the user. Present: the square is
+       * centred on a lattice of this spacing, and the reply's grid reaches
+       * this far when the heights for it are there and fit
+       * (`terrain-loads.ts`).
+       */
+      readonly outer?: OuterRing | undefined;
     };
     readonly result: TerrainResult;
   };
@@ -863,20 +870,17 @@ export interface WorkerCalls {
    * WHY NOT REUSE `terrain`. That call starts a fresh load and would cancel
    * the very request whose result we are waiting for.
    *
+   * It brings the ground beyond the near square too, when that came too late
+   * for the first reply: one upgrade for both, after at most 30 s.
+   *
    * The result is the same shape as `terrain`'s, so the page's existing
    * handling — including the `meshOutdated` rebuild — is reused rather than
    * duplicated. It resolves immediately when nothing is pending, so a
    * speculative ask cannot hang.
    */
   readonly terrainUpgrade: {
-    readonly request: {
-      /** The window to re-describe once the upgrade has been applied. */
-      readonly centre: LatLng;
-      readonly frameOrigin?: LatLng;
-      readonly extentM: number;
-      readonly spacingM: number;
-      readonly geoidUndulationM?: number;
-    };
+    /** The load whose heights are still due, as it was asked for. */
+    readonly request: WorkerCalls["terrain"]["request"];
     readonly result: TerrainResult;
   };
 }
