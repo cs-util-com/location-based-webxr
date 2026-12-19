@@ -178,25 +178,21 @@ test("the city builds at Bern from a link, through the Osm library, where its la
   // along the geodetic normal) must stand on the relief's own height, the
   // lowest under its corners (a base sits on the lowest ground of its ring).
   //
-  // THE BOUND STATES A KNOWN MISMATCH. The Osm library's `sampleTile` puts a
-  // Terrarium sample at its pixel's corner, the relief's plugin at its
-  // centre (measured here: the city's field at the target equals the
-  // relief's height 13 m, half a z12 pixel, east of it). Which is right is
-  // an open library question (to be verified against the spec first; the
-  // format document is silent). So each base may differ by the relief's own rise over half
-  // a pixel in each axis, plus 1 m of interpolation; a datum, zoom or source
-  // error is tens to hundreds of metres and still fails.
+  // The city and the relief both place a height at its pixel's centre, each on
+  // its own grid and triangles. So each base may differ by the relief's own
+  // rise over a quarter of a z12 pixel in each axis, plus 1 m of
+  // interpolation; another datum, zoom or source is tens of metres and fails.
   const vertical = await page.evaluate(
     ({ vertices, buildings }) => {
       const lab = window.__globeLab;
-      const HALF_PIXEL_M = 13;
+      const QUARTER_PIXEL_M = 6.5;
       const out = [];
       for (const ring of buildings) {
         const ground = Math.min(
           ...ring.map((c) => lab.reliefHeightAt(c.lat, c.lng) ?? Infinity),
         );
         const c = ring[0];
-        const dLat = HALF_PIXEL_M / 110_946;
+        const dLat = QUARTER_PIXEL_M / 110_946;
         const dLng = dLat / Math.cos((c.lat * Math.PI) / 180);
         const rise = (a, b) => Math.abs((a ?? NaN) - (b ?? NaN));
         const allowed =

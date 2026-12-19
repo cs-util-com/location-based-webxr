@@ -1,0 +1,380 @@
+/**
+ * One world from the street to the whole Earth, a trial behind `?world`:
+ * when the globe (`world-globe.ts`) is loaded, drawn and put to rest, how far
+ * the controls reach meanwhile, and the hands-off run out and back
+ * (`zoomrun=<seconds>`). Light: it imports no globe code; the page itself
+ * imports it only with the switch.
+ *
+ * @see world-trial.ts.md
+ */
+import { MOUSE, TOUCH } from "three";
+import type { PerfSection } from "gps-plus-slam-app-framework/utils/perf-recorder";
+
+import type {
+  WorldCredit,
+  WorldGlobe,
+  WorldGlobeOptions,
+  WorldParts,
+} from "./world-globe.js";
+import {
+  wantsGlobe,
+  zoomRunDistanceM,
+  zoomRunReachesAtS,
+  WORLD_HAND_OVER,
+  type WorldMode,
+  type ZoomRun,
+} from "./world-hand-over.js";
+
+export const WORLD_TRIAL = Object.freeze({
+  /** The city alone has nothing to show farther out than this. */
+  waitAtM: 6000,
+  /** The globe is drawn under the city for this long at least. */
+  minLoadMs: 500,
+  /** And shown after this long, complete or not. */
+  maxLoadMs: 20_000,
+  /** The hands-off run turns back at this distance: the whole Earth. */
+  runToM: 25_000_000,
+  /** The run holds here until the globe draws. */
+  runHoldM: 2500,
+  /** Beyond it a drag turns the view, as the place is a dot. */
+  turnFromM: WORLD_HAND_OVER.blendToM,
+});
+
+/** Distances whose crossings the perf log dates. */
+const MARKS_M = [2e3, 4e3, 1e4, 1e5, 1e6, 1e7] as const;
+
+type Stage = "city" | "loading" | "globe" | "failed";
+
+/** How `BuildingView` drives the world around its scene. */
+export interface WorldDrawer {
+  /** Before the controls' update: moves the camera during a run. */
+  driveCamera(atMs: number): void;
+  /** Draws the frame; false: the city's own frame is still to be drawn. */
+  draw(atMs: number): boolean;
+  /** Whether the next frame follows without anybody asking. */
+  wantsFrame(): boolean;
+  /** The user's gesture ends the run. */
+  tookCamera(): void;
+  perfSection(): PerfSection;
+  /** Frees the globe (AR needs the memory). */
+  release(): void;
+}
+
+export interface WorldTrial extends WorldDrawer {
+  /** The first load is done: `on` may start, and the run. */
+  start(): void;
+  /** Runs `run` once the globe is drawn, or has failed. */
+  whenDrawn(run: () => void): void;
+}
+
+export interface WorldTrialOptions {
+  readonly mode: WorldMode;
+  readonly runSeconds: number | undefined;
+  readonly parts: WorldParts;
+  readonly loadGlobe: () => Promise<(o: WorldGlobeOptions) => WorldGlobe>;
+  readonly globe: Omit<WorldGlobeOptions, "parts">;
+  readonly requestFrame: () => void;
+}
+
+interface RunState extends ZoomRun {
+  atS: number;
+  lastMs: number | undefined;
+}
+
+/** Inline: the page's own style sheet stays as it is without the switch. */
+const BOX_STYLE =
+  "position:absolute;left:8px;bottom:8px;z-index:5;max-width:min(30rem,70%);" +
+  "max-height:50%;overflow:auto;padding:4px 8px;border-radius:4px;" +
+  "font:12px/1.4 system-ui,sans-serif;color:#fff;background:#10141cb3;";
+
+function creditsElement(
+  credits: readonly WorldCredit[],
+  note: string,
+): HTMLElement {
+  const box = document.createElement("details");
+  box.className = "world-credits";
+  box.style.cssText = BOX_STYLE;
+  const head = document.createElement("summary");
+  head.textContent = "Globe credits";
+  const list = document.createElement("ul");
+  for (const { full, href } of credits) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.style.color = "inherit";
+    link.textContent = full;
+    item.append(link);
+    list.append(item);
+  }
+  const text = document.createElement("p");
+  text.textContent = note;
+  box.append(head, list, text);
+  return box;
+}
+
+function labelElement(text: string): HTMLElement {
+  const label = document.createElement("div");
+  label.className = "world-label";
+  label.style.cssText = BOX_STYLE;
+  label.setAttribute("role", "status");
+  label.textContent = text;
+  return label;
+}
+
+const LABELS: Partial<Record<Stage, string>> = {
+  loading: "Loading the globe",
+  failed: "The globe did not load",
+};
+
+export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
+  const { mode, parts, requestFrame, runSeconds } = options;
+  const { camera, controls, container, renderer } = parts;
+  const own = {
+    maxDistance: controls.maxDistance,
+    maxPolarAngle: controls.maxPolarAngle,
+    zoomSpeed: controls.zoomSpeed,
+    left: controls.mouseButtons.LEFT,
+    one: controls.touches.ONE,
+  };
+  let stage: Stage = "city";
+  let started = false;
+  let globe: WorldGlobe | undefined;
+  let fetching = false;
+  /** Counts releases, so a load that one overtook is dropped. */
+  let generation = 0;
+  let loadingSince: number | undefined;
+  let overlay: HTMLElement | undefined;
+  const waiting: (() => void)[] = [];
+  const events: { atMs: number; what: string }[] = [];
+  let lastM: number | undefined;
+  let run: RunState | undefined;
+  let runQueued = runSeconds !== undefined;
+
+  const note = (atMs: number, what: string) => {
+    events.push({ atMs: Math.round(atMs * 10) / 10, what });
+  };
+  const distanceM = () => camera.position.distanceTo(controls.target);
+
+  const show = (next: Stage, atMs: number) => {
+    if (stage === next) return;
+    stage = next;
+    note(atMs, next);
+    container.dataset["world"] = next;
+    overlay?.remove();
+    const label = LABELS[next];
+    if (next === "globe" && globe !== undefined) {
+      overlay = creditsElement(globe.credits, globe.note);
+    } else {
+      overlay = label === undefined ? undefined : labelElement(label);
+      renderer.info.autoReset = true;
+    }
+    if (overlay !== undefined) container.append(overlay);
+    if (next === "globe" || next === "failed") {
+      for (const after of waiting.splice(0)) after();
+    }
+  };
+
+  const steer = () => {
+    const far = stage === "globe" && distanceM() > WORLD_TRIAL.turnFromM;
+    controls.maxDistance =
+      stage === "globe" && globe !== undefined
+        ? globe.farthestM()
+        : stage === "failed"
+          ? own.maxDistance
+          : Math.min(own.maxDistance, WORLD_TRIAL.waitAtM);
+    controls.zoomSpeed = far ? 2 * own.zoomSpeed : own.zoomSpeed;
+    controls.maxPolarAngle = far ? 0.48 * Math.PI : own.maxPolarAngle;
+    controls.mouseButtons.LEFT = far ? MOUSE.ROTATE : own.left;
+    controls.touches.ONE = far ? TOUCH.ROTATE : own.one;
+  };
+
+  const fail = (error: unknown) => {
+    console.warn("The globe failed, the city stays:", error);
+    const broken = globe;
+    globe = undefined;
+    try {
+      broken?.dispose();
+    } catch {
+      // What is left of it must not take the city's frames down.
+    }
+    show("failed", performance.now());
+    requestFrame();
+  };
+
+  const fetchGlobe = () => {
+    if (fetching) return;
+    fetching = true;
+    const mine = generation;
+    options
+      .loadGlobe()
+      .then((create) => {
+        if (mine !== generation) return;
+        globe = create({ ...options.globe, parts });
+        fetching = false;
+        requestFrame();
+      })
+      .catch((error: unknown) => {
+        if (mine === generation) fail(error);
+      });
+  };
+
+  const endRun = (atMs: number, how: "done" | "stopped") => {
+    if (run === undefined) return;
+    run = undefined;
+    note(atMs, `run ${how}`);
+    container.dataset["zoomrun"] = how;
+  };
+
+  const away = camera.position.clone();
+  const standAt = (m: number) => {
+    away.copy(camera.position).sub(controls.target).setLength(m);
+    camera.position.copy(controls.target).add(away);
+  };
+
+  const beginRun = (atMs: number) => {
+    if (!runQueued || !started || runSeconds === undefined) return;
+    runQueued = false;
+    run = {
+      seconds: runSeconds,
+      fromM: distanceM(),
+      toM: WORLD_TRIAL.runToM,
+      atS: 0,
+      lastMs: undefined,
+    };
+    note(atMs, "run started");
+    container.dataset["zoomrun"] = "running";
+  };
+
+  const advanceRun = (atMs: number) => {
+    beginRun(atMs);
+    if (run === undefined) return;
+    const passedS = run.lastMs === undefined ? 0 : (atMs - run.lastMs) / 1000;
+    run.lastMs = atMs;
+    const nextM = zoomRunDistanceM(run, run.atS + passedS);
+    // The way out waits for the globe: there is nothing to see without it.
+    const onWayOut = run.atS < run.seconds / 2;
+    if (stage === "failed") {
+      endRun(atMs, "stopped");
+      return;
+    }
+    if (stage !== "globe" && onWayOut && nextM > WORLD_TRIAL.runHoldM) {
+      // Slow frames step far: it must reach the hold, where the globe loads.
+      run.atS = zoomRunReachesAtS(run, WORLD_TRIAL.runHoldM);
+      standAt(Math.max(run.fromM, WORLD_TRIAL.runHoldM));
+      return;
+    }
+    run.atS += passedS;
+    if (stage === "globe" && globe !== undefined) {
+      standAt(Math.min(nextM, globe.farthestM()));
+    } else {
+      standAt(nextM);
+    }
+    if (run.atS >= run.seconds) endRun(atMs, "done");
+  };
+
+  const markCrossings = (m: number, atMs: number) => {
+    for (const mark of MARKS_M) {
+      if (lastM === undefined || lastM > mark === m > mark) continue;
+      note(
+        atMs,
+        `${m > mark ? "out over" : "back under"} ${String(mark / 1000)} km`,
+      );
+    }
+    lastM = m;
+  };
+
+  /** True once the globe may be shown; until then it draws unseen. */
+  const loadUnder = (ready: WorldGlobe, m: number, atMs: number): boolean => {
+    show("loading", atMs);
+    loadingSince ??= atMs;
+    ready.frame(m, false);
+    const passedMs = atMs - loadingSince;
+    const settled = passedMs >= WORLD_TRIAL.minLoadMs && ready.ready();
+    if (!settled && passedMs < WORLD_TRIAL.maxLoadMs) return false;
+    loadingSince = undefined;
+    show("globe", atMs);
+    return true;
+  };
+
+  container.dataset["world"] = stage;
+  if (runQueued) container.dataset["zoomrun"] = "waiting";
+  steer();
+
+  return {
+    driveCamera(atMs) {
+      steer();
+      advanceRun(atMs);
+    },
+    draw(atMs) {
+      const m = distanceM();
+      markCrossings(m, atMs);
+      if (stage === "failed") return false;
+      const allowed = mode === "zoom" || started;
+      if (!allowed || !wantsGlobe(mode, m, stage === "globe")) {
+        show("city", atMs);
+        loadingSince = undefined;
+        return false;
+      }
+      if (globe === undefined) {
+        show("loading", atMs);
+        fetchGlobe();
+        return false;
+      }
+      try {
+        if (stage !== "globe" && !loadUnder(globe, m, atMs)) return false;
+        // One frame's passes are counted together.
+        renderer.info.autoReset = false;
+        renderer.info.reset();
+        globe.frame(m, true);
+        return true;
+      } catch (error) {
+        fail(error);
+        return false;
+      }
+    },
+    wantsFrame: () =>
+      stage === "globe" ||
+      (stage === "loading" && globe !== undefined) ||
+      run !== undefined ||
+      (runQueued && started),
+    tookCamera() {
+      if (runQueued) {
+        runQueued = false;
+        container.dataset["zoomrun"] = "stopped";
+      }
+      endRun(performance.now(), "stopped");
+    },
+    perfSection: () => ({
+      lines: [
+        `world ${mode} · ${stage}`,
+        ...events.map(({ atMs, what }) => `${what} at ${String(atMs)} ms`),
+      ],
+      json: {
+        mode,
+        stage,
+        ...(runSeconds === undefined ? {} : { runSeconds }),
+        events: [...events],
+      },
+    }),
+    release() {
+      generation += 1;
+      fetching = false;
+      loadingSince = undefined;
+      const held = globe;
+      globe = undefined;
+      held?.dispose();
+      if (stage !== "failed") show("city", performance.now());
+      steer();
+    },
+    start() {
+      started = true;
+      requestFrame();
+    },
+    whenDrawn(after) {
+      if (stage === "globe" || stage === "failed") after();
+      else waiting.push(after);
+    },
+  };
+}

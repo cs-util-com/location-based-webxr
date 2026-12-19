@@ -41,6 +41,8 @@ import {
   groundSwitchSecondsAtBoot,
   MAX_DISTANCE_M,
   orbitSecondsAtBoot,
+  worldAtBoot,
+  zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
   pixelRatioCap,
@@ -934,6 +936,26 @@ describe("the orbit boot override (read-only, orbit=<seconds>)", () => {
   });
 });
 
+describe("the globe's boot keys (read-only, world and zoomrun)", () => {
+  // WHY: a link that does not name the globe exactly must never load it.
+  it("accepts `zoom` and `on` only", () => {
+    expect(worldAtBoot("?world=zoom")).toBe("zoom");
+    expect(worldAtBoot("?world=on")).toBe("on");
+    for (const search of ["", "?world", "?world=1", "?world=ON", "?w=on"]) {
+      expect(worldAtBoot(search)).toBeUndefined();
+    }
+  });
+
+  it("accepts a run of 20 to 600 seconds and ignores anything else", () => {
+    expect(zoomRunSecondsAtBoot("?zoomrun=20")).toBe(20);
+    expect(zoomRunSecondsAtBoot("?zoomrun=600")).toBe(600);
+    for (const value of ["", "19", "601", "-60", "NaN", "Infinity", "on"]) {
+      expect(zoomRunSecondsAtBoot(`?zoomrun=${value}`)).toBeUndefined();
+    }
+    expect(zoomRunSecondsAtBoot("?world=on")).toBeUndefined();
+  });
+});
+
 describe("the ground switch boot key (read-only, groundswitch=<seconds>)", () => {
   // WHY: a phone check times the first switch to the painted ground without
   // a touch (a touch stops the orbit), so the link names when; a junk value
@@ -975,6 +997,8 @@ describe("every writer keeps the read-only view and look keys", () => {
       "orbit",
       "groundswitch",
       "paintevening",
+      "world",
+      "zoomrun",
     ] as const;
     fc.assert(
       fc.property(
@@ -989,13 +1013,7 @@ describe("every writer keeps the read-only view and look keys", () => {
           fc.string(),
           { maxKeys: 5 },
         ),
-        fc.tuple(
-          fc.string(),
-          fc.string(),
-          fc.string(),
-          fc.string(),
-          fc.string(),
-        ),
+        fc.array(fc.string(), { minLength: 7, maxLength: 7 }),
         fc.double({ min: -80, max: 80, noNaN: true }),
         fc.double({ min: -179, max: 179, noNaN: true }),
         fc.shuffledSubarray([0, 1, 2, 3], { minLength: 1 }),

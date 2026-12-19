@@ -203,6 +203,18 @@ describe("mountGlobeViewAir", () => {
     );
     air.step();
     expect(skies).toEqual([atmosphere.sharedUniforms]);
+    // Another scene in the same frame hazes with the same live tables.
+    expect(air.skyUniforms()).toBe(atmosphere.sharedUniforms);
+  });
+
+  it("has no sky uniforms where the device draws no ground sky", () => {
+    const fakes = fakeDrawers();
+    (fakes.drawers.groundSky as { atmosphere: unknown }).atmosphere = null;
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    expect(air.skyUniforms()).toBeNull();
   });
 
   it("tells the ground sky when the view has no local frame", () => {

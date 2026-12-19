@@ -20,7 +20,11 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { startOrbitAfterBoot, startWoodsOverAfterLoad } from "./boot-orbit.js";
+import {
+  startOrbitAfterBoot,
+  startWoodsOverAfterLoad,
+  startWorldAfterLoad,
+} from "./boot-orbit.js";
 import type { OrbitCue } from "./building-view.js";
 import {
   createForestSettledQueue,
@@ -65,6 +69,28 @@ const DRAWN: ForestProgress = { state: "ready", tiles: 16, pending: 9 };
 
 /** Lets the boot promise's reactions run. */
 const flush = () => new Promise((done) => setTimeout(done, 0));
+
+describe("startWorldAfterLoad", () => {
+  // WHY: the globe's tiles would take the network from the city's own data.
+  it("starts the world once, after the boot, the city and the forests", async () => {
+    const boot = deferred();
+    const forests = createForestSettledQueue();
+    const world = { start: vi.fn() };
+    const waiting = startWorldAfterLoad({
+      boot: boot.promise,
+      forests,
+      progress: () => LOADING,
+      world,
+    });
+    boot.resolve();
+    waiting.cityDrawn();
+    await flush();
+    expect(world.start).not.toHaveBeenCalled();
+    forests.notify(DRAWN);
+    waiting.cityDrawn();
+    expect(world.start).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("startOrbitAfterBoot", () => {
   // The boot's refresh returns normally after a failed city build, a caught

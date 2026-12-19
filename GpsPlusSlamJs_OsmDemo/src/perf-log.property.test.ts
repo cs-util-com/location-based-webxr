@@ -296,6 +296,8 @@ describe("perf log properties", () => {
             "treeform",
             "trees",
             "woodsauto",
+            "world",
+            "zoomrun",
           ]);
         },
       ),

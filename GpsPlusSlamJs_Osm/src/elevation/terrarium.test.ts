@@ -111,26 +111,30 @@ function tinyImage(): DecodedImage {
 describe("sampling a decoded tile", () => {
   const tile = toElevationTile(tinyImage(), 13, 1, 2);
 
-  it("returns the exact sample at pixel centres", () => {
-    expect(sampleTile(tile, 0, 0)).toBe(0);
-    expect(sampleTile(tile, 1, 0)).toBe(100);
-    expect(sampleTile(tile, 0, 1)).toBe(200);
-    expect(sampleTile(tile, 1, 1)).toBe(300);
+  it("returns the exact sample at pixel centres, half a pixel in from the corner", () => {
+    // A pixel covers an area and its height stands for the middle of it, as in
+    // every raster height map. Reading pixel i at i instead of i + 0.5 shifts
+    // the whole ground by half a pixel to the north-west.
+    expect(sampleTile(tile, 0.5, 0.5)).toBe(0);
+    expect(sampleTile(tile, 1.5, 0.5)).toBe(100);
+    expect(sampleTile(tile, 0.5, 1.5)).toBe(200);
+    expect(sampleTile(tile, 1.5, 1.5)).toBe(300);
   });
 
   it("interpolates BILINEARLY between them", () => {
     // Halfway between 0 and 100 horizontally; halfway between that row and the
     // 200/300 row vertically. Nearest-neighbour would give 0 or 300 here, and
     // at ~12 m/pixel that is a visible staircase in an AR overlay.
-    expect(sampleTile(tile, 0.5, 0)).toBe(50);
-    expect(sampleTile(tile, 0, 0.5)).toBe(100);
-    expect(sampleTile(tile, 0.5, 0.5)).toBe(150);
+    expect(sampleTile(tile, 1, 0.5)).toBe(50);
+    expect(sampleTile(tile, 0.5, 1)).toBe(100);
+    expect(sampleTile(tile, 1, 1)).toBe(150);
   });
 
-  it("clamps at the edge rather than wrapping", () => {
-    // The neighbouring tile is a separate fetch. Clamping is wrong by at most
-    // half a pixel; wrapping would be wrong by half the planet.
-    expect(sampleTile(tile, 1.9, 1.9)).toBe(300);
+  it("holds the edge pixel rather than wrapping, without a neighbour tile", () => {
+    // Holding is wrong by at most half a pixel; wrapping would be wrong by
+    // half the planet.
+    expect(sampleTile(tile, 2, 2)).toBe(300);
+    expect(sampleTile(tile, 0, 0)).toBe(0);
     expect(sampleTile(tile, -5, -5)).toBe(0);
   });
 
@@ -239,6 +243,114 @@ describe("TerrariumProvider with non-256 tile sizes", () => {
       `https://tiles.mapterhorn.com/13/${tileX}/${tileY}.webp`,
       expect.anything(),
     );
+  });
+});
+
+/**
+ * Ground that rises evenly over the whole world: every pixel holds the height
+ * of the plane at its own CENTRE, so a correct reader returns the plane at any
+ * position, and one that places a pixel at its corner is off by half a pixel's
+ * rise everywhere. `size` pixels per tile, position in 256ths of a tile.
+ */
+describe("TerrariumProvider on evenly rising ground", () => {
+  const TILE = { x: 4302, y: 2807 };
+  const RISE_X = 2;
+  const RISE_Y = 3;
+  const planeAt = (x: number, y: number): number =>
+    1000 + RISE_X * (x - TILE.x * 256) + RISE_Y * (y - TILE.y * 256);
+
+  function planeProvider(size: number) {
+    const urls: string[] = [];
+    const provider = new TerrariumProvider({
+      zoom: 13,
+      urlTemplate: "{x}/{y}",
+      fetchImpl: ((url: string) => {
+        urls.push(url);
+        return Promise.resolve(new Response(url));
+      }) as unknown as typeof fetch,
+      decodePng: (bytes) => {
+        const [tx, ty] = new TextDecoder()
+          .decode(bytes)
+          .split("/")
+          .map(Number) as [number, number];
+        const data = new Uint8ClampedArray(size * size * 4);
+        for (let j = 0; j < size; j++) {
+          for (let i = 0; i < size; i++) {
+            const x = (tx + (i + 0.5) / size) * 256;
+            const y = (ty + (j + 0.5) / size) * 256;
+            const raw = (planeAt(x, y) + 32768) * 256;
+            const o = (j * size + i) * 4;
+            data[o] = Math.floor(raw / 65536);
+            data[o + 1] = Math.floor(raw / 256) % 256;
+            data[o + 2] = raw % 256;
+          }
+        }
+        return Promise.resolve({ width: size, height: size, data });
+      },
+    });
+    const read = (points: readonly { x: number; y: number }[]) =>
+      provider.elevationAt(points.map((p) => fromWorldPixel(p, 13)));
+    return { read, urls };
+  }
+  const inTile = (x: number, y: number) => ({
+    x: TILE.x * 256 + x,
+    y: TILE.y * 256 + y,
+  });
+
+  it.each([256, 512])(
+    "returns the plane's own height inside a %i-px tile",
+    async (size) => {
+      // WHY BOTH SIZES: the two height services differ in tile size, so a half
+      // pixel taken before the rescale would shift them by different distances.
+      const points = [
+        inTile(0.5, 0.5),
+        inTile(1, 1),
+        inTile(100.5, 37.25),
+        inTile(255.5, 255.5),
+      ];
+      const heights = await planeProvider(size).read(points);
+      points.forEach((p, i) => {
+        expect(heights[i]).toBeCloseTo(planeAt(p.x, p.y), 4);
+      });
+    },
+  );
+
+  it.each([256, 512])(
+    "reads across the border between two loaded %i-px tiles",
+    async (size) => {
+      // Without the neighbour's pixel the ground is flat for half a pixel on
+      // each side of the border and then jumps by a whole pixel's rise.
+      const points = [
+        inTile(-0.1, 40),
+        inTile(0, 40),
+        inTile(0.1, 40),
+        inTile(40, 0),
+        inTile(40, -0.1),
+        inTile(0, 0),
+        inTile(-1, -1),
+      ];
+      const { read, urls } = planeProvider(size);
+      const heights = await read(points);
+      points.forEach((p, i) => {
+        expect(heights[i]).toBeCloseTo(planeAt(p.x, p.y), 4);
+      });
+      expect(urls).toHaveLength(4);
+    },
+  );
+
+  it("uses a neighbour that an earlier call loaded", async () => {
+    const { read } = planeProvider(256);
+    await read([inTile(-3, 40)]);
+    const p = inTile(0, 40);
+    expect((await read([p]))[0]).toBeCloseTo(planeAt(p.x, p.y), 4);
+  });
+
+  it("holds the edge pixel, and asks for no tile more, where the neighbour is not loaded", async () => {
+    const { read, urls } = planeProvider(256);
+    const [height] = await read([inTile(0, 40)]);
+    const edge = inTile(0.5, 40);
+    expect(height).toBeCloseTo(planeAt(edge.x, edge.y), 4);
+    expect(urls).toEqual([`${TILE.x}/${TILE.y}`]);
   });
 });
 

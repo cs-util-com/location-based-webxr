@@ -107,6 +107,16 @@ export function startWoodsOverAfterLoad({
   });
 }
 
+/** Starts the world around the city (`?world`) {@link afterFirstLoad}. */
+export function startWorldAfterLoad({
+  world,
+  ...load
+}: FirstLoad & { readonly world: { start(): void } }): BootOrbit {
+  return afterFirstLoad(load, () => {
+    world.start();
+  });
+}
+
 /** Shows the orbit waiting at once, then starts it {@link afterFirstLoad}. */
 export function startOrbitAfterBoot(options: BootOrbitOptions): BootOrbit {
   const { view, seconds, cue } = options;

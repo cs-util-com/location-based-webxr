@@ -13,13 +13,10 @@ is real, bounded, and deliberately NOT fixed in that work.
    (nothing remembers a missing tile). A session-scoped known-missing `Set`
    in `TerrariumProvider` (or gap memory in `fallbackProvider`) stops
    hammering a young free service.
-3. **Half-pixel sampling convention.** `sampleTile` places sample i at
-   continuous coordinate i, not i+0.5. If terrarium posts are pixel-centre
-   samples (usual raster-DEM convention), the surface is shifted half a
-   pixel toward the tile origin — ~6.0 m ground shift on 256-px tiles,
-   ~3.0 m on 512-px, i.e. DIFFERENT shifts for the two composed sources
-   where the fallback stitches them. VERIFY against the terrarium/Mapzen
-   spec first; do not change on reasoning alone.
+3. **Half-pixel sampling convention: done.** `sampleTile` placed sample i at i;
+   it now stands at `i + 0.5`, for both tile sizes, as in the globe's terrain
+   tiles. Checked against those tiles on real ground. Near a tile's border the
+   neighbour's pixel is read where it is loaded.
 4. **Store write on the DEM critical path.** The caching fetch awaits
    encode+OPFS write before returning; a fire-and-forget persist (same
    swallow-and-count) would take it off the terrain-gate path.
