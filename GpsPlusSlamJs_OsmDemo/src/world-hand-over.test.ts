@@ -56,7 +56,7 @@ describe("clipRangeM", () => {
   });
 
   // A range with too high a ratio would let the two grounds fight at the edge.
-  it("holds a 24 bit depth step under a metre at twice the height, from 100 m to the whole Earth", () => {
+  it("holds a 24 bit depth step at twice the height under a metre up to 10 km, and under a ten thousandth of the height above", () => {
     for (const h of [100, 1000, 10_000, 100_000, 1e6, 1.2e7]) {
       const { near, far } = clipRangeM(h);
       const z = 2 * h;

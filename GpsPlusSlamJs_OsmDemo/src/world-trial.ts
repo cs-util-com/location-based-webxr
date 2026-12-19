@@ -199,6 +199,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     } catch {
       // What is left of it must not take the city's frames down.
     }
+    // A throw between two passes leaves the globe's own texture as target.
+    renderer.setRenderTarget(null);
     show("failed", performance.now());
     requestFrame();
   };

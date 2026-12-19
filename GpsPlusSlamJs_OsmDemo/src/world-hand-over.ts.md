@@ -37,8 +37,8 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   `altitudeM` is the height over the sea. The looks go by the first, the
   clouds by the second.
 - The near plane is a hundredth of the height, at least 0.5 m; with it a
-  24-bit depth buffer resolves under a metre at twice the height, from 100 m
-  to the whole Earth.
+  24-bit depth buffer resolves, at twice the height, under a metre up to
+  10 km and under a ten thousandth of the height above.
 - **Why the near scene goes over the clouds when low.** The clouds read a
   depth that holds the ground and the buildings, not the trees (their shape
   is made in the vertex shader). Low over the ground every cloud is behind

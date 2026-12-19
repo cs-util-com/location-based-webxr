@@ -90,6 +90,20 @@ test.describe("one world to the whole Earth (a trial)", () => {
     await globe;
   });
 
+  // WHY THIS TEST MATTERS. The trial's code is a file of its own, which a
+  // dropped connection or a new deploy can take away. The city must not need
+  // it.
+  test("loads the city when the trial's code does not arrive", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.route(/world-trial/, (route) => route.abort());
+    await page.goto(`${AT_FIXTURE}&world=zoom&ring=off`);
+    await waitForRefresh(page);
+    await expect(page.locator("#status")).not.toContainText("Failed");
+    expect(await page.locator("#scene").getAttribute("data-world")).toBeNull();
+  });
+
   // WHY THIS TEST MATTERS. The whole way through the real renderer: a broken
   // shader or a globe that never settles shows nowhere else.
   test("goes out to the whole Earth and returns to the city", async ({

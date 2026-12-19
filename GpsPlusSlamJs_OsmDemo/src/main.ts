@@ -463,12 +463,17 @@ async function main(): Promise<void> {
     window.location.search,
     false,
   ).forestDensityPerHa;
+  // Fetched beside the worker's start and waited for here, before the site
+  // picker exists: a wait at the boot below would let a site picked meanwhile
+  // part the first terrain from the first refresh.
+  const worldCode = worldMode === undefined ? undefined : loadWorldCode();
   const loaded = await worker.call("init", {
     staticTiles: staticTilesEnabled(window.location.search),
     ...(forestDensityPerHa === undefined ? {} : { forestDensityPerHa }),
     ...(ringOn ? { ring: true } : {}),
     ...(worldMode === undefined ? {} : { besideGlobe: true }),
   });
+  const createWorldTrial = await worldCode;
   // Which TIER the table came from is worth showing: a demo silently running on
   // the checked-in snapshot looks identical to one running on the live sheet,
   // and they are different claims about what is being judged.
@@ -4203,9 +4208,9 @@ async function main(): Promise<void> {
   // below exactly as a map click's would be.
   loadingAnnouncer.arm();
   const world =
-    worldMode === undefined
+    worldMode === undefined || createWorldTrial === undefined
       ? undefined
-      : await openWorld({
+      : openWorld(createWorldTrial, {
           mode: worldMode,
           runSeconds:
             orbitSeconds === undefined
@@ -4268,17 +4273,32 @@ async function main(): Promise<void> {
   await boot;
 }
 
-/** Loads the trial's controller, which loads the globe when it is wanted. */
-async function openWorld(options: {
-  readonly mode: WorldMode;
-  readonly runSeconds: number | undefined;
-  readonly view: BuildingView;
-  readonly anchor: () => LatLng;
-  readonly sunMs: () => number;
-  readonly coarsePointer: boolean;
-}): Promise<WorldTrial> {
+type CreateWorldTrial = typeof import("./world-trial.js").createWorldTrial;
+
+/** The trial's controller; undefined, with a warning, when it does not load:
+ *  the city goes on without it. */
+async function loadWorldCode(): Promise<CreateWorldTrial | undefined> {
+  try {
+    return (await import("./world-trial.js")).createWorldTrial;
+  } catch (error) {
+    console.warn("The globe's code did not load, the city stays:", error);
+    return undefined;
+  }
+}
+
+/** Gives the view the trial, which loads the globe when it is wanted. */
+function openWorld(
+  createWorldTrial: CreateWorldTrial,
+  options: {
+    readonly mode: WorldMode;
+    readonly runSeconds: number | undefined;
+    readonly view: BuildingView;
+    readonly anchor: () => LatLng;
+    readonly sunMs: () => number;
+    readonly coarsePointer: boolean;
+  },
+): WorldTrial {
   const { mode, runSeconds, view, anchor, sunMs, coarsePointer } = options;
-  const { createWorldTrial } = await import("./world-trial.js");
   return view.setWorld((parts, requestFrame) =>
     createWorldTrial({
       mode,

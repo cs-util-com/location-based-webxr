@@ -37,7 +37,10 @@ function setup(
     touches: { ONE: 1 },
   };
   const container = document.createElement("div");
-  const renderer = { info: { autoReset: true, reset: vi.fn() } };
+  const renderer = {
+    info: { autoReset: true, reset: vi.fn() },
+    setRenderTarget: vi.fn(),
+  };
   const world = { ready: false, throws: false };
   const globe = {
     frame: vi.fn((_distanceM: number, _shown: boolean) => {
@@ -84,6 +87,7 @@ function setup(
     camera,
     controls,
     container,
+    renderer,
     globe,
     loadGlobe,
     world,
@@ -247,6 +251,9 @@ describe("createWorldTrial", () => {
     t.world.throws = true;
     expect(t.frame(1000)).toBe(false);
     expect(t.globe.dispose).toHaveBeenCalledTimes(1);
+    // The throw may have left one of the globe's own textures as the target;
+    // the city would then draw where nobody sees it.
+    expect(t.renderer.setRenderTarget).toHaveBeenLastCalledWith(null);
     expect(t.frame(1016)).toBe(false);
     expect(t.container.dataset["world"]).toBe("failed");
   });
