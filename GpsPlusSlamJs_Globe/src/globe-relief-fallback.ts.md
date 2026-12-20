@@ -17,11 +17,11 @@
 - What a failed tile draws without this (3d-tiles-renderer 0.5.3, read
   2026-10-18): the plugin's `parseToMesh` rethrows any error but an
   abort, so the tile is marked FAILED (`stats.failed`, a console error,
-  never retried). FAILED counts as "download finished" but not as a
+  and the library never asks again; `globe-relief-retry.ts` does). FAILED counts as "download finished" but not as a
   ready child, so its parent never has all children ready, and the
   nearest ancestor drawn the frame before stays drawn over the whole
-  parent's area, hiding the failed tile's loaded siblings too, for the
-  rest of the session. A 404 body decoded as an image fails the same way.
+  parent's area, hiding the failed tile's loaded siblings too, until a
+  new request succeeds. A 404 body decoded as an image fails the same way.
   With this fallback that happens only where the source has no ancestor
   at all, or answers anything but 200 or 404.
 - Public API:

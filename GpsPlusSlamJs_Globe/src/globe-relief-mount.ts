@@ -8,6 +8,8 @@
  *   (`GLOBE_FLIGHT.bandLowM` to `bandHighM`), gated by both carriers'
  *   readiness. Written to the surface's `uCarrierShare` each frame (the
  *   relief's tiles keep only the pixels under it, the globe's the rest).
+ * - Failed relief tiles are asked for again (`globe-relief-retry.ts`), and
+ *   the relief takes its first pixels only with none failed.
  * - The release (`createBandRelease`): a carrier out of the band for
  *   `releaseMs` has its tile cache drained, keeping its coarsest tiles and
  *   any its last update used.
@@ -34,6 +36,7 @@ import {
   type BandRelease,
 } from "./globe-band-step.js";
 import { GLOBE_FLIGHT } from "./globe-flight.js";
+import { createReliefRetry } from "./globe-relief-retry.js";
 import { asStencilFill, asStencilWriter } from "./globe-stencil-fill.js";
 import type { TileCache } from "./globe-tile-cache.js";
 
@@ -54,6 +57,9 @@ export const GLOBE_RELIEF_BAND = Object.freeze({
   fillErrorTarget: 1e6,
 });
 
+/** A loaded model's scene, or the tile whose load failed. */
+type TilesListener = (event: { scene: THREE.Object3D; tile?: unknown }) => void;
+
 /**
  * A tile set as the mount reads and drives it (3d-tiles-renderer's). What
  * the renderer's typings leave out is read too, and checked when mounted
@@ -69,14 +75,9 @@ export interface GlobeReliefTiles {
   readonly downloadQueue: { readonly running: boolean };
   readonly parseQueue: { readonly running: boolean };
   readonly processNodeQueue: { readonly running: boolean };
-  addEventListener(
-    type: string,
-    listener: (event: { scene: THREE.Object3D }) => void,
-  ): void;
-  removeEventListener(
-    type: string,
-    listener: (event: { scene: THREE.Object3D }) => void,
-  ): void;
+  dispatchEvent(event: { type: "needs-update" }): void;
+  addEventListener(type: string, listener: TilesListener): void;
+  removeEventListener(type: string, listener: TilesListener): void;
 }
 
 /** What the mount drives of the globe's surface. */
@@ -157,7 +158,7 @@ export interface GlobeReliefMount {
   readonly release: BandRelease;
   /** Whether the relief's view is refined: nothing of it loading or queued. */
   reliefSettled(): boolean;
-  /** Takes the stencil fill's listeners off. */
+  /** Takes the mount's listeners off the tiles. */
   dispose(): void;
 }
 
@@ -249,10 +250,13 @@ export function mountGlobeRelief(
     !reliefTiles.downloadQueue.running &&
     !reliefTiles.parseQueue.running &&
     !reliefTiles.processNodeQueue.running;
+  const retry = createReliefRetry(reliefTiles);
   const band = createBandShare({
     globeTiles,
     reliefTiles,
-    reliefSettled,
+    // A coarser tile stands in for one that failed, its ground far too low:
+    // the globe keeps the pixels until the relief has all it asked for.
+    reliefSettled: () => reliefSettled() && retry.clean(),
     log,
     mark,
   });
@@ -290,6 +294,7 @@ export function mountGlobeRelief(
   }
 
   let frozen = false;
+  let steppedAt = 0;
   return {
     release,
     reliefSettled,
@@ -300,6 +305,7 @@ export function mountGlobeRelief(
       // the band, which throws on it and would stop the page's frame loop:
       // the frame keeps the band, the release and the share as they were.
       if (!Number.isFinite(frame.altitudeM)) return band.share();
+      steppedAt = nowMs;
       const altitudeM = Math.max(0, frame.altitudeM);
       const highM = frame.highM ?? GLOBE_RELIEF_BAND.highM;
       band.step(nowMs, {
@@ -341,7 +347,10 @@ export function mountGlobeRelief(
         globe.update(frame.camera, frame.renderer);
       }
       reliefTiles.group.visible = share > 0 && frame.reliefHidden !== true;
-      if (wanted.reliefUpdated && !frozen) frame.updateRelief();
+      if (wanted.reliefUpdated && !frozen) {
+        retry.step(steppedAt, reliefSettled());
+        frame.updateRelief();
+      }
     },
     shareClouds(on, flat) {
       const shellShare = on ? band.share() : 0;
@@ -349,6 +358,7 @@ export function mountGlobeRelief(
       return shellShare;
     },
     dispose() {
+      retry.dispose();
       for (const off of unlisten.splice(0)) off();
     },
   };

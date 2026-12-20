@@ -576,6 +576,20 @@ describe("the hands-off run", () => {
     expect(t.distanceM()).toBeCloseTo(m, 6);
   });
 
+  // WHY: AR can begin before the first load is done. A run still waiting then
+  // started by itself after AR and took the camera from the user.
+  it("ends when the globe is released while it still waits", () => {
+    const t = setup("zoom", { runSeconds: 20 });
+    expect(t.container.dataset["zoomrun"]).toBe("waiting");
+    t.trial.release();
+    t.trial.start();
+    t.frame(0);
+    t.frame(1000);
+    expect(t.distanceM()).toBeCloseTo(1000, 6);
+    expect(t.container.dataset["zoomrun"]).toBe("stopped");
+    expect(t.trial.wantsFrame()).toBe(false);
+  });
+
   it("ends at the user's first gesture, also while it waits", () => {
     const t = setup("zoom", { runSeconds: 20 });
     t.trial.tookCamera();

@@ -2,8 +2,8 @@
  * The city's ground beside the globe (`?world`, a trial): a patch on the
  * ground's materials that puts the painted map over the base colour the globe
  * has around the city (the framework's `ground-base-colour.ts`), by the
- * weights of `world-ground.ts`. At street level the patch is switched off and the ground
- * is the city's own.
+ * weights of `world-ground.ts`. At street level the patch is switched off and
+ * the ground is the city's own.
  *
  * @see ground-base.ts.md
  */
@@ -30,7 +30,10 @@ export interface GroundBaseOptions {
   /** The height ramp's unlit material. */
   readonly ramp: THREE.Material;
   readonly ground: THREE.Mesh;
-  /** Its lights give the unlit ramp the base colour as lit ground has it. */
+  /**
+   * Its lights give the unlit ramp the base colour as lit ground has it.
+   * They are the scene's own children.
+   */
   readonly scene: THREE.Scene;
   /** The ground's neutral colour, sRGB 0xRRGGBB. */
   readonly neutral: () => number;
@@ -127,6 +130,7 @@ uniform float baseLandMix;
 uniform float baseSeaMix;
 uniform float baseGain;
 uniform float basePaint;
+uniform float basePaintSea;
 uniform float baseEdgeM;
 uniform vec3 baseFlatLight;
 uniform vec3 baseSquare;
@@ -164,7 +168,7 @@ if ( baseOn > 0.0 ) {
   vec3 base = groundBaseHere();
 #ifdef GROUND_TINT
   float inside = smoothstep( 0.0, max( groundFade, baseEdgeM ), min( groundEdge.x, groundEdge.y ) ) * groundOn;
-  base = mix( base, groundPaint, inside * mix( 1.0, basePaint, groundLand ) );
+  base = mix( base, groundPaint, inside * mix( basePaintSea, basePaint, groundLand ) );
 #endif
   diffuseColor.rgb = base;
 }`;
@@ -201,7 +205,8 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
     into.y += g * weight;
     into.z += b * weight;
   };
-  scene.traverseVisible((o) => {
+  for (const o of scene.children) {
+    if (!o.visible) continue;
     if (o instanceof THREE.DirectionalLight) {
       o.getWorldPosition(from).sub(o.target.getWorldPosition(to)).normalize();
       add(o.color, (o.intensity * Math.max(0, from.y)) / Math.PI);
@@ -211,7 +216,7 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
     ) {
       add(o.color, o.intensity / Math.PI);
     }
-  });
+  }
 }
 
 /**
@@ -235,6 +240,7 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
     baseSeaMix: { value: 0 },
     baseGain: { value: WORLD_GROUND.satelliteGain },
     basePaint: { value: 1 },
+    basePaintSea: { value: 1 },
     baseEdgeM: { value: 0 },
     baseFlatLight: { value: new THREE.Vector3(1, 1, 1) },
     /** Centre x and z, half width. */
@@ -281,11 +287,13 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       uniforms.baseOn.value = on ? 1 : 0;
       colour.setHex(neutral());
       near.set(colour.r, colour.g, colour.b);
-      if (!on) return;
-      const at = worldGroundAt(distanceM);
+      const at = worldGroundAt(on ? distanceM : 0);
+      // Also at street level: the wall at the edge has no switch.
       uniforms.baseLandMix.value = at.landMix;
       uniforms.baseSeaMix.value = at.seaMix;
+      if (!on) return;
       uniforms.basePaint.value = at.paint;
+      uniforms.basePaintSea.value = at.paintSea;
       uniforms.baseEdgeM.value = at.edgeM;
       uniforms.baseSquare.value.x = ground.position.x;
       uniforms.baseSquare.value.y = ground.position.z;

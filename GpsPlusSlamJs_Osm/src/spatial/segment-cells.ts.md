@@ -38,6 +38,9 @@ line segment by segment.
   bend in degrees, and the point beyond a side can fall back into the same cell.
   Against 400 points along each of 600 random segments, 5 lines lacked a cell at
   resolution 0 and none at 1 to 13. The package covers lines at 13.
+- **Nor beside a pole, at any resolution.** There a straight line in degrees
+  runs around the pole: with both ends within some tens of metres of it, 45 of
+  2,000 random segments at resolution 13 lacked one cell. No road is there.
 - No distance limit: h3's path throws for far ends, this does not.
 
 ## Examples

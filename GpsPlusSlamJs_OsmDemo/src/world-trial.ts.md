@@ -15,11 +15,11 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - `WorldDrawer`: what `BuildingView` calls: `driveCamera(atMs)` before the
   controls' update, `draw(atMs)` (false: the view draws its own frame),
   `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`.
-- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)`
-  (once the globe is drawn, or has failed; the orbit waits for it with
-  `world=on` and with a far link, whose address is written then) and `linkDistanceM()` (the link's distance while the camera is
-  still to go there, which the page keeps in the address; undefined after a
-  failure).
+- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)` (once
+  the globe is drawn, or has failed; the orbit waits for it with `world=on` and
+  with a far link, whose address is written then) and `linkDistanceM()` (the
+  link's distance while the camera is still to go there, which the page keeps in
+  the address; undefined after a failure).
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   the run's turning point and hold.
 
@@ -46,15 +46,16 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   them back whole before the city draws.
 - `release()` frees the globe; a load under way is then dropped.
   `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
-  there as `stopped`, as no frames follow. From there the controls let the
-  camera no farther out than 6 km until the globe is loaded again; that is a
-  limit, not the distance a view comes back to.
+  there as `stopped`, as no frames follow, and so does one still waiting. From
+  there the controls let the camera no farther out than 6 km until the globe is
+  loaded again; that is a limit, not the distance a view comes back to.
 - **A globe that fails never takes the city down**: a failed import, one that
-  has not arrived after 30 s, a throw at creation or in a frame ends in `failed` with the city's own frames and
-  its own zoom limit, and one `console.warn`. A camera farther out than 6 km is
-  brought back to 6 km, as that own limit may be none. The renderer's target goes back
-  to the canvas, as a throw between two passes leaves a texture there. When
-  this file itself does not arrive within 5 s, `main.ts` goes on without the trial.
+  has not arrived after 30 s, a throw at creation or in a frame ends in `failed`
+  with the city's own frames and its own zoom limit, and one `console.warn`. A
+  camera farther out than 6 km is brought back to 6 km, as that own limit may be
+  none. The renderer's target goes back to the canvas, as a throw between two
+  passes leaves a texture there. When this file itself does not arrive within
+  5 s, `main.ts` goes on without the trial.
 - Beyond 4 km a drag turns the view in place of moving the map, the zoom is
   twice as fast, and the camera stays above the horizon. All of the controls'
   own values come back.

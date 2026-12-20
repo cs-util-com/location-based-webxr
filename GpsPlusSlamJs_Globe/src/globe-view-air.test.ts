@@ -11,12 +11,14 @@
  * hand-over (no scene depth here), the haze over the tiles the app names,
  * and every drawer freed once.
  */
+import { Ellipsoid } from "3d-tiles-renderer";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import { GLOBE_ATMOSPHERE } from "./globe-atmosphere-frame.js";
 import type { GlobeAtmosphere } from "./globe-atmosphere.js";
 import type { GlobeGroundSky } from "./globe-ground-sky.js";
+import type { GlobeHaze } from "./globe-haze.js";
 import { GLOBE_SKY_HAND_OVER } from "./globe-sky-hand-over.js";
 import { GLOBE_SURFACE_TUNING } from "./globe-surface-material.js";
 import { mountGlobeViewAir } from "./globe-view-air.js";
@@ -28,6 +30,7 @@ import {
 
 /** The frames the air hands its drawers (the drawers' own types). */
 type SpaceFrame = Parameters<GlobeAtmosphere["render"]>[1];
+type HazeGround = Parameters<GlobeHaze["setGround"]>[0];
 type SkyFrame = Parameters<GlobeGroundSky["update"]>[0];
 type Drawers = ReturnType<
   NonNullable<NonNullable<Parameters<typeof mountGlobeViewAir>[1]>["drawers"]>
@@ -53,7 +56,7 @@ const fakeView = (altitudeM: number, framed = true) => {
       group: { matrixWorld: new THREE.Matrix4() },
       tiles: {
         group: { matrixWorld: new THREE.Matrix4().makeTranslation(1, 2, 3) },
-        ellipsoid: { radius: RADII },
+        ellipsoid: new Ellipsoid(RADII.x, RADII.y, RADII.z),
       },
       surfaceUniforms: {
         uSunEcef: { value: new THREE.Vector3(1, 0, 0) },
@@ -80,6 +83,7 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
   const renders: SpaceFrame[] = [];
   const looks: unknown[] = [];
   const patched: unknown[] = [];
+  const grounds: HazeGround[] = [];
   let stage = "idle";
   const drawers = {
     spacePass: {
@@ -124,6 +128,9 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
       setWeight(weight: number, scale: number) {
         log.push(`haze ${weight} x ${scale}`);
       },
+      setGround(ground: HazeGround) {
+        grounds.push({ ...ground, up: { ...ground.up } });
+      },
       dispose() {
         log.push("dispose haze");
       },
@@ -137,6 +144,7 @@ const fakeDrawers = (hand = { weight: 1, exposure: 3.5 }) => {
     renders,
     looks,
     patched,
+    grounds,
     setStage(next: string) {
       stage = next;
     },
@@ -318,6 +326,54 @@ describe("mountGlobeViewAir", () => {
     air.step();
     expect(fakes.log).toContain("haze sync");
     expect(fakes.log).toContain("haze 1 x 1");
+  });
+
+  // Why this test matters: the relief takes its pixels only once its whole
+  // view is loaded, and a failed tile of it never does. Until then the
+  // globe's own tiles are the ground, and without this haze a hazed scene
+  // drawn on the globe stands in them as a dark square. They are not the
+  // relief: the clouds' shadow and depth must not take them for it.
+  it("hazes the globe's own tiles alone, without the clouds' patch", () => {
+    const fakes = fakeDrawers();
+    const air = mountGlobeViewAir(fakeView(2), {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+      clouds: () =>
+        ({
+          patch: () => fakes.log.push("clouds patch"),
+          dispose: () => undefined,
+        }) as unknown as GlobeViewClouds,
+    });
+    const own = { group: new THREE.Group(), addEventListener: () => undefined };
+    air.hazeFill(own);
+    expect(fakes.patched).toEqual([own]);
+    expect(fakes.log).not.toContain("clouds patch");
+    air.dispose();
+    air.hazeFill(own);
+    expect(fakes.patched).toEqual([own]);
+  });
+
+  // Why this test matters: a globe's first tiles lie tens of km under the
+  // ground they stand for. Hazed by their own distance they are a bright blue
+  // ring around a hazed scene, so each frame says where the ground is, in the
+  // world's axes (the view may stand in a local frame).
+  it("tells the haze each frame where the ground under the camera is", () => {
+    const view = fakeView(13_000);
+    view.globe.tiles.group.matrixWorld.makeRotationZ(Math.PI / 2);
+    const fakes = fakeDrawers();
+    const air = mountGlobeViewAir(view, {
+      coarsePointer: false,
+      drawers: () => fakes.drawers,
+    });
+    air.step();
+    air.step();
+    expect(fakes.grounds.length).toBe(2);
+    const { up, heightM, radiusM } = fakes.grounds[1]!;
+    expect([up.x, up.y, up.z].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([
+      0, 1, 0,
+    ]);
+    expect(heightM).toBeCloseTo(13_000, 3);
+    expect(Math.abs(radiusM - 6_371_000)).toBeLessThan(20_000);
   });
 
   // Why: the editor mounts and unmounts the view; every drawer is freed
