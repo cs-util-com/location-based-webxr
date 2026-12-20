@@ -81,9 +81,10 @@ day at best, fewer when operators are busy. A 401, 403, 408, 429, 451,
 429, 5xx, error page or transport failure starts a ten-minute hold if every
 other answer was also busy or a standing refusal (401, 403, 404, 406, 410
 or 451). Any other 4xx prevents the hold. Without a hold, if one server answers 400
-to every cell while the others are busy, each cell can cost four rounds of
-three requests in about 70 minutes, so 25 such cells use up the daily cap
-of 300.
+to every cell while the others are busy, each cell can cost four rounds in
+about 70 minutes, each of at least three requests (up to five when
+overpass-api.de is the one that refuses), so 15 to 25 such cells use up the
+daily cap of 300.
 
 During a hold, waiting messages go back to the queue without an upstream
 request. If each round takes three requests and meets only busy servers,

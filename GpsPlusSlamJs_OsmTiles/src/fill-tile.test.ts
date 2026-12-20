@@ -256,6 +256,7 @@ describe("fillTile", () => {
       throw new Error("timeout");
     };
     const refused = () => new Response("x", { status: 400 });
+    const tooLarge = () => new Response("x", { status: 413 });
     const forbidden = () => new Response("x", { status: 403 });
     const remark = () =>
       new Response(overpassBody("2026-11-11T09:00:00Z", REMARK));
@@ -263,6 +264,7 @@ describe("fillTile", () => {
       ["all busy", [busy, limited, down], true],
       ["one bad answer", [busy, remark, busy], false],
       ["refused and busy", [busy, refused, busy], false],
+      ["other 4xx and busy", [busy, tooLarge, busy], false],
       ["refusals alone", [forbidden, forbidden, forbidden], false],
       ["request timeout", [() => new Response(null, { status: 408 })], true],
     ] as const) {
