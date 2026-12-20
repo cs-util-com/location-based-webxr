@@ -153,7 +153,9 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   - L* moves `strength` of the way to the list's mean L*.
   - A chroma above the list's mean moves the same share down to it; one below
     stays, because raising it would invent a hue for a grey.
-  - The hue stays. Strength 0 returns the tone itself, byte for byte.
+  - The hue stays, but for colours sRGB cannot show, which are clamped: with
+    the palette's lists at most 9 degrees (cyan toward clay at strength 1).
+    Strength 0 returns the tone itself, byte for byte.
   - Only colour tags: a material tone is the scheme's own already.
 - `flatTownRoofs` (default empty: off) replaces both roof lists where the
   caller says `flatTown`, pitched roofs included: the few slanted and gabled
@@ -163,10 +165,12 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   from the tags, never from a place name.
   - With the list set, `towerWalls` too are drawn only in a flat town. What
     stands over 40 m among pitched roofs is a steeple, a town hall or a
-    palace with a dome: seen on Vienna's university, whose every wall came
-    out in grey-blue glass.
+    palace with a dome (Vienna's university), and would get walls of
+    grey-blue glass.
 - **So the order of a whole building** under a scheme with every rule on is:
   mapped colour, mapped material (walls), height (walls), the town
   (roofs), the scheme's own lists.
 - Tests: `building-palette.test.ts` ("softened colour tags"),
+  `building-palette.property.test.ts` (for any colour: untouched at 0, the
+  hue, lightness and chroma never further off at a higher strength),
   `city-town-roofs.test.ts` (the town through `buildCity`).

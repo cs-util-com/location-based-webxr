@@ -145,8 +145,9 @@ Read-only link keys, read once at boot and never written back:
 - `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
 - `tagsoft=<strength>` (0 to 1) sets how far `scheme=warmworld` pulls mapped
-  building colours into the look: 0 draws them as mapped, 1 leaves only their
-  hue. Anything else is ignored with one console warning; every other scheme
+  building colours into the look: 0 draws them as mapped, 1 gives them
+  the look's lightness and at most its colourfulness, keeping their hue.
+  Anything else is ignored with one console warning; every other scheme
   ignores it.
 - `paintevening=<high>,<low>` (two sun heights in degrees, the higher first)
   replaces the 12 to 3 degrees over which the painted light leaves; anything

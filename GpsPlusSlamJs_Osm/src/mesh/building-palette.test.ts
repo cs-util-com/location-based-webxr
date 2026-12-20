@@ -362,8 +362,8 @@ describe("softened colour tags", () => {
 
   it("takes a tall building of a pitched town for no tower", () => {
     // Why this test matters: what stands over 40 m in an old town is a
-    // steeple, a town hall or a palace with a dome. Vienna's university drew
-    // one of the glass tones on every wall.
+    // steeple, a town hall or a palace with a dome, and the tower
+    // list would give it walls of grey-blue glass.
     const of = (flatTown: boolean, colours = look(0)) =>
       seededBuildingColours(
         {},

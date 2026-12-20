@@ -493,9 +493,10 @@ export function forestsAtBoot(search: string): boolean {
 
 /**
  * How far a look that softens mapped building colours pulls them into itself
- * (`tagsoft`): 0 draws them as mapped, 1 in the look's own tones. Undefined
- * without the key, which leaves the look's own strength; a value outside 0 to
- * 1 is ignored with one warning. Read-only (see the header).
+ * (`tagsoft`): 0 draws them as mapped, 1 gives them the look's lightness and at
+ * most its colourfulness, and keeps their hue. Undefined without the key,
+ * which leaves the look's own strength; a value outside 0 to 1 is ignored with
+ * one warning. Read-only (see the header).
  */
 export function tagSofteningAtBoot(
   search: string,
