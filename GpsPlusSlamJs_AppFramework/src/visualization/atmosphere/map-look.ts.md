@@ -16,7 +16,10 @@ ground app can blend by one curve.
 
 ## Public API
 
-- `MAP_LOOK`: the constants, deeply frozen (their sources: below).
+- `MapLook`: the type of one look: `exposureOffsetEv`, `fill` and `haze`, as
+  listed under `MAP_LOOK`.
+- `MAP_LOOK`: the default look, deeply frozen (the sources of its values:
+  below).
   - `exposureOffsetEv`: `{ neutral: 2.15, aces: null }`, the EV added to
     the app's natural-light exposure compensation at weight 1, per tone
     curve.
@@ -26,7 +29,11 @@ ground app can blend by one curve.
   - `haze`: `veilColour` 0xdcdfd6 (the display colour the far haze should
     show), `startRatio` 0.55 (the fog's start over the draw distance at
     weight 1), and `densityKneeWeight` 0.5.
-- `mapLookParameters(weight, toneCurve, { todayStartRatio }?)`: returns
+- `OLD_TOWN_LOOK`: a second look, deeply frozen: a soft, warm daylight for a
+  hand-tinted old town. It differs from `MAP_LOOK` in the fill (cream
+  `skyColour` 0xf4e8d2, sand `groundColour` 0xb89f74, `sunRatio` 0.45) and in
+  the haze (warm `veilColour` 0xe0d6bf, `startRatio` 0.6).
+- `mapLookParameters(weight, toneCurve, { todayStartRatio, look }?)`: returns
   `{ exposureOffsetEv, veil, densityScale, hazeStartRatio? }`.
   - `exposureOffsetEv` is linear in the weight. It is exposure
     compensation, added where the app sets its natural-light compensation
@@ -44,6 +51,7 @@ ground app can blend by one curve.
     at both ends. Each app has its own draw distance and fog start, so the
     weight-0 end is the caller's; a caller without a fog start (the globe)
     gives none.
+  - `look` is the look whose values are given; `MAP_LOOK` when left out.
   - The fill's intensity is not here: its one formula is `mapLookFill`'s.
   - RangeError for a weight that is not finite or outside [0, 1], for an
     unknown tone curve, for a curve without a measured offset (`'aces'`,
@@ -56,8 +64,9 @@ ground app can blend by one curve.
 - `mapLookFill(scene)`: returns `{ light, setIntensity, dispose }`.
   - `light` is a `HemisphereLight` named `map-look-fill`, created at
     intensity 0 and out of the scene.
-  - `setIntensity(sunIntensity, weight)` sets the intensity to
-    `sunIntensity * sunRatio * weight`. The light joins the scene at the
+  - `setIntensity(sunIntensity, weight, look?)` sets the light's two colours
+    to the look's and its intensity to `sunIntensity * sunRatio * weight`
+    (`MAP_LOOK` when left out), so one light serves every look. The light joins the scene at the
     first weight above 0 and stays there, at intensity 0 for weight 0,
     until `dispose`. RangeError for a sun intensity that
     is not finite and at least 0, or a bad weight; nothing changes then.
@@ -86,6 +95,22 @@ the look at a time.
   scale of 0.2 still cost about 3 units of chroma), so the extinction has
   to reach 0 well before weight 1. Only the ends were measured; a
   measurement at mid weights moves the knee.
+
+The values of `OLD_TOWN_LOOK` were chosen by eye on OsmDemo's `oldtown` colour
+scheme, not measured against a reference. One value was changed at a time, on
+a desktop GPU, over an old town seen from 260 m and a river plain seen from
+1500 m, in clear air:
+
+- `fill.sunRatio` 0.45. Seen at 0.1, 0.3 and 0.6 with the sun low (17:00): the
+  darkest twentieth of the picture lies at 54, 69 and 86 of 255. At 0.1 the
+  roofs turned from the sun go deep brown; at 0.6 the two sides of a roof
+  start to look alike. A value under 0.3 or over 0.6 would change the verdict.
+- `haze.startRatio` 0.6. Seen at 0.3 and 0.85: at 0.3 the haze reaches a river
+  2 km away and greys it, at 0.85 there is hardly any haze at the far edge.
+- `haze.densityKneeWeight` 0.5, as in `MAP_LOOK`: 0.1 and 1 look the same by
+  day, because the weight is 1 then. It only matters in the evening.
+- `exposureOffsetEv.neutral` 2.15, as in `MAP_LOOK`: at 1.8 the cream walls
+  turn grey, at 2.5 they and the streets lose their tone to white.
 
 Provisional: the density knee and the linear ramps of every other value
 between the measured ends (weight 0 and weight 1). A comparison at mid
@@ -128,7 +153,8 @@ ignores the tone curve and the exposure.
 
 ## Tests
 
-- `map-look.test.ts`: the frozen constants; weight 0 is today's parameters
+- `map-look.test.ts`: the frozen constants; the old town look's softer, warmer
+  fill, its own parameters and fill, and `MAP_LOOK` whenever no look is given; weight 0 is today's parameters
   and weight 1 the full look; no fill ratio; the start ratio only when
   given, exact at both ends and linear; the density knee; the veil
   strength; ACES refused at every weight; every refusal;

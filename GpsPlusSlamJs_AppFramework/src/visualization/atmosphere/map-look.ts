@@ -25,11 +25,35 @@ import { smoothstep } from '../../utils/smoothstep.js';
 export type MapLookToneCurve = 'neutral' | 'aces';
 
 /**
- * The measured constants (their measurements: the sidecar). Every colour is
+ * One look as numbers: what the writers of each part are given at weight 1.
+ * Every colour is an sRGB hex value.
+ */
+export interface MapLook {
+  /** EV added to the exposure compensation, per curve; `null`: refused. */
+  readonly exposureOffsetEv: Readonly<{ neutral: number; aces: number | null }>;
+  /** The hemisphere light under the sun. */
+  readonly fill: Readonly<{
+    skyColour: number;
+    groundColour: number;
+    /** The fill's intensity over the sun's. */
+    sunRatio: number;
+  }>;
+  readonly haze: Readonly<{
+    /** The veil the far ground fades toward, a display colour. */
+    veilColour: number;
+    /** The fog's start over the draw distance. */
+    startRatio: number;
+    /** The weight by which the physical extinction is gone. */
+    densityKneeWeight: number;
+  }>;
+}
+
+/**
+ * The default look's measured constants (their measurements: the sidecar). Every colour is
  * an sRGB hex value: the fill's are light colours, as three.js takes them,
  * and the veil's is the display colour the far haze should show.
  */
-export const MAP_LOOK = Object.freeze({
+export const MAP_LOOK: MapLook = Object.freeze({
   /**
    * EV added to the exposure compensation at weight 1, per tone curve: one
    * offset cannot give the same lightness under two curves. `null`: not
@@ -38,7 +62,7 @@ export const MAP_LOOK = Object.freeze({
   exposureOffsetEv: Object.freeze({
     neutral: 2.15,
     aces: null,
-  } satisfies Record<MapLookToneCurve, number | null>),
+  }),
   fill: Object.freeze({
     /** The hemisphere's sky colour. */
     skyColour: 0xb8d0f0,
@@ -53,6 +77,26 @@ export const MAP_LOOK = Object.freeze({
     /** The fog's start over the draw distance at weight 1. */
     startRatio: 0.55,
     /** The weight by which the physical extinction is gone (provisional). */
+    densityKneeWeight: 0.5,
+  }),
+});
+
+/**
+ * A warm, hand-tinted old town: soft, even daylight that keeps long shadows
+ * readable, and a light warm haze at the far edge. Tuned by eye on rendered
+ * towns under the Neutral curve, not measured against a reference (what was
+ * swept: the sidecar).
+ */
+export const OLD_TOWN_LOOK: MapLook = Object.freeze({
+  exposureOffsetEv: Object.freeze({ neutral: 2.15, aces: null }),
+  fill: Object.freeze({
+    skyColour: 0xf4e8d2,
+    groundColour: 0xb89f74,
+    sunRatio: 0.45,
+  }),
+  haze: Object.freeze({
+    veilColour: 0xe0d6bf,
+    startRatio: 0.6,
     densityKneeWeight: 0.5,
   }),
 });
@@ -87,6 +131,8 @@ export interface MapLookOptions {
    * draw distance and fog start).
    */
   readonly todayStartRatio?: number;
+  /** The look to read; `MAP_LOOK` when left out. */
+  readonly look?: MapLook;
 }
 
 /** @throws RangeError unless `weight` is finite and in [0, 1]. */
@@ -118,13 +164,13 @@ function checkedWeight(weight: number): number {
 export function mapLookParameters(
   weight: number,
   toneCurve: MapLookToneCurve,
-  { todayStartRatio }: MapLookOptions = {}
+  { todayStartRatio, look = MAP_LOOK }: MapLookOptions = {}
 ): MapLookParameters {
   const w = checkedWeight(weight);
-  if (!Object.hasOwn(MAP_LOOK.exposureOffsetEv, toneCurve)) {
+  if (!Object.hasOwn(look.exposureOffsetEv, toneCurve)) {
     throw new RangeError(`unknown tone curve "${String(toneCurve)}"`);
   }
-  const offset = MAP_LOOK.exposureOffsetEv[toneCurve];
+  const offset = look.exposureOffsetEv[toneCurve];
   if (offset === null) {
     throw new RangeError(
       `the map look has no measured exposure offset for "${toneCurve}" yet`
@@ -142,7 +188,7 @@ export function mapLookParameters(
       `todayStartRatio must be in [0, 1), got ${todayStartRatio}`
     );
   }
-  const { haze } = MAP_LOOK;
+  const { haze } = look;
   const parameters = {
     exposureOffsetEv: w * offset,
     veil: w === 0 ? null : { colour: haze.veilColour, strength: w },
@@ -200,7 +246,8 @@ export interface MapLookFill {
    */
   readonly light: THREE.HemisphereLight;
   /**
-   * Set the fill to `sunIntensity` x `MAP_LOOK.fill.sunRatio` x `weight`.
+   * Set the fill to `sunIntensity` x the look's `fill.sunRatio` x `weight`,
+   * in the look's colours (`MAP_LOOK`'s when left out).
    * The light joins the scene at the first weight above 0 and stays,
    * dark at weight 0: until then the scene is today's, light for light,
    * and the lit materials recompile at most once, not at each crossing.
@@ -208,7 +255,7 @@ export interface MapLookFill {
    * @throws RangeError for a sun intensity that is not finite and at least
    *   0, or a weight outside [0, 1] (nothing changes); Error after dispose.
    */
-  setIntensity(sunIntensity: number, weight: number): void;
+  setIntensity(sunIntensity: number, weight: number, look?: MapLook): void;
   /** Take the light out of the scene; later sets throw. Idempotent. */
   dispose(): void;
 }
@@ -228,7 +275,11 @@ export function mapLookFill(scene: THREE.Object3D): MapLookFill {
   let disposed = false;
   return {
     light,
-    setIntensity(sunIntensity: number, weight: number): void {
+    setIntensity(
+      sunIntensity: number,
+      weight: number,
+      look: MapLook = MAP_LOOK
+    ): void {
       if (disposed) throw new Error('the map-look fill is disposed');
       if (!(Number.isFinite(sunIntensity) && sunIntensity >= 0)) {
         throw new RangeError(
@@ -236,7 +287,9 @@ export function mapLookFill(scene: THREE.Object3D): MapLookFill {
         );
       }
       const w = checkedWeight(weight);
-      light.intensity = sunIntensity * MAP_LOOK.fill.sunRatio * w;
+      light.color.setHex(look.fill.skyColour);
+      light.groundColor.setHex(look.fill.groundColour);
+      light.intensity = sunIntensity * look.fill.sunRatio * w;
       if (w > 0 && light.parent !== scene) scene.add(light);
     },
     dispose(): void {

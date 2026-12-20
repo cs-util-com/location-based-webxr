@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MAP_LOOK,
+  OLD_TOWN_LOOK,
   altitudeBlend,
   mapLookFill,
   mapLookParameters,
@@ -36,6 +37,26 @@ describe('MAP_LOOK', () => {
     for (const part of Object.values(MAP_LOOK)) {
       expect(Object.isFrozen(part)).toBe(true);
     }
+  });
+});
+
+describe('OLD_TOWN_LOOK', () => {
+  // A second look is data for the same writers: a mutable one could be
+  // written by any app, and one that shared the default's object would move
+  // the default when it is tuned.
+  it('is a look of its own, frozen like the default', () => {
+    expect(Object.keys(OLD_TOWN_LOOK)).toEqual(Object.keys(MAP_LOOK));
+    expect(Object.isFrozen(OLD_TOWN_LOOK)).toBe(true);
+    for (const key of ['exposureOffsetEv', 'fill', 'haze'] as const) {
+      expect(Object.isFrozen(OLD_TOWN_LOOK[key])).toBe(true);
+      expect(OLD_TOWN_LOOK[key]).not.toBe(MAP_LOOK[key]);
+    }
+  });
+
+  // Soft, even daylight is the look's point: more fill under the same sun,
+  // so a long shadow stays readable.
+  it('fills the shadows more than the default does', () => {
+    expect(OLD_TOWN_LOOK.fill.sunRatio).toBeGreaterThan(MAP_LOOK.fill.sunRatio);
   });
 });
 
@@ -139,6 +160,28 @@ describe('mapLookParameters', () => {
   });
 });
 
+describe('mapLookParameters with another look', () => {
+  // One function serves every look: a constant still read from the default
+  // would mix two looks in one picture.
+  it('takes every value from the look it is given', () => {
+    const { exposureOffsetEv, haze } = OLD_TOWN_LOOK;
+    expect(
+      mapLookParameters(1, 'neutral', { ...TODAY, look: OLD_TOWN_LOOK })
+    ).toEqual({
+      exposureOffsetEv: exposureOffsetEv.neutral,
+      veil: { colour: haze.veilColour, strength: 1 },
+      densityScale: 0,
+      hazeStartRatio: haze.startRatio,
+    });
+    expect(
+      mapLookParameters(0, 'neutral', { ...TODAY, look: OLD_TOWN_LOOK })
+    ).toEqual(mapLookParameters(0, 'neutral', TODAY));
+    expect(() => mapLookParameters(1, 'aces', { look: OLD_TOWN_LOOK })).toThrow(
+      RangeError
+    );
+  });
+});
+
 describe('altitudeBlend', () => {
   // The globe's ground-sky cross-fade, moved here so the near-ground band
   // of the map look uses the same curve.
@@ -224,6 +267,27 @@ describe('mapLookFill', () => {
         );
       }
     }
+  });
+
+  // A page switches looks at run time with one light: a look's tint that
+  // stayed behind would colour the next look's shadows.
+  it('takes the colours and the ratio of the look it is given, and gives them back', () => {
+    const scene = new THREE.Scene();
+    const fill = mapLookFill(scene);
+    fill.setIntensity(4, 0.5, OLD_TOWN_LOOK);
+    expect(hemispheres(scene)).toEqual([fill.light]);
+    expect(fill.light.color.getHex()).toBe(OLD_TOWN_LOOK.fill.skyColour);
+    expect(fill.light.groundColor.getHex()).toBe(
+      OLD_TOWN_LOOK.fill.groundColour
+    );
+    expect(fill.light.intensity).toBeCloseTo(
+      4 * OLD_TOWN_LOOK.fill.sunRatio * 0.5,
+      12
+    );
+    fill.setIntensity(4, 0.5);
+    expect(fill.light.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
+    expect(fill.light.groundColor.getHex()).toBe(MAP_LOOK.fill.groundColour);
+    expect(hemispheres(scene)).toHaveLength(1);
   });
 
   it('adds the light once however often it is set', () => {

@@ -75,6 +75,10 @@
   measured. `mapLookFill(scene)` owns the one hemisphere fill light, at a
   fixed ratio to the sun. `altitudeBlend`
   is the smoothstep band the globe's ground-sky weight now uses.
+  `OLD_TOWN_LOOK` is a second set of values (type `MapLook`): a softer, warmer
+  fill and haze. `mapLookParameters` takes it as the option `look`, and the
+  fill's `setIntensity` as its third argument; both use `MAP_LOOK` when it is
+  left out.
 
 - **The revisit correction feed records every segment reset as it
   happens.** Each reset the client counts (the app's: a frame move or a new
