@@ -79,8 +79,13 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
   its module (`MAP_LOOK`) and never written here as a number: the shipped EV
   plus the look's offset for the Neutral curve, its haze start, and its veil
   colour as `vcol` would read it (each axis on its slider's step), with no
-  rise up the sky. It is the light by day; `painted-light.ts` hands it over
+  rise up the sky. `oldtown` takes `OLD_TOWN_LOOK` the same way. It is the light by day; `painted-light.ts` hands it over
   to the shipped one as the sun goes down.
+- `mapLookOf(scheme)`: the framework's map look a scheme's daylight is made of
+  (`MAP_LOOK` for `painted`, `OLD_TOWN_LOOK` for `oldtown`), `undefined` for
+  every other scheme. `sun-follow.ts` decides with it whose light is handed
+  over to the evening.
+- `mapLookDefaults(look)`: the light defaults of a scheme under that look.
 - `rebaseLightSettings(settings, from, to, touched?)`: the settings moved
   onto another scheme's defaults. A field still at `from`'s value takes
   `to`'s; a field that differs keeps its value, so what a link states it
@@ -228,8 +233,9 @@ writeLight(browserPlaceUrl(window), serializeLightSettings(settings, defaults));
   urban's defaults; any setting round-tripping against them, and any
   rebase keeping every set field and moving every other (property tests,
   fixed seed); the known limit of a veil switched off and switched back.
-- painted's light equal to the map look's constants, its veil within one
-  slider step of the module's colour, inside the ranges;
+- painted's and the old town's light equal to their map look's constants, the
+  veil within one slider step of the module's colour, inside the ranges; no
+  map look for any other scheme;
 - the low-sun looks' light value for value, inside the ranges, their veils
   drawn as stated; the sky balance keys read and written inside their
   bounds, `skyBalanceOf` null by default and the gain of the stated cast

@@ -2,25 +2,27 @@
 
 ## Purpose
 
-The light of the painted scheme: today's light, handed over to the app
+The light of the schemes drawn under a map look (`painted`, `oldtown`): today's light, handed over to the app
 framework's map look (`map-look.ts`) by a weight that falls with the sun. The painted
 ground is drawn for a bright light; under today's exposure it is close to
 black by day, and under the painted one an evening would glare.
 
 ## Public API
 
-- `paintedLight(current, defaults, touched, weight): BlendedLight` - the
+- `paintedLight(current, defaults, touched, weight, mapLook?): BlendedLight` - the
   dialog settings as drawn and the rig's light, for the dialog's `current`
   settings read against its `defaults`, with the `touched` fields kept.
   `weight` is the painted light's share in [0, 1] at the sun's height
-  (`painted-evening.ts`). `RangeError` for any other weight.
+  (`painted-evening.ts`). `RangeError` for any other weight. `mapLook` is the
+  scheme's look (`mapLookOf`, `light-settings.ts`), `MAP_LOOK` when left out;
+  it is handed on to the rig in `light.mapLook.look`.
 
 ## Invariants & assumptions
 
 - **Weight 0 is today's light exactly** (`rigLightOf` of the shipped look),
   without a `mapLook`: the evening and the night are unchanged.
-- **Weight 1 is the light the dialog shows** under the painted scheme
-  (`lightDefaultsFor("painted")`), plus the fill and a physical haze density
+- **Weight 1 is the light the dialog shows** under the scheme
+  (`lightDefaultsFor("painted")` or `lightDefaultsFor("oldtown")`), plus the fill and a physical haze density
   of 0.
 - **One exposure path.** The exposure is today's compensation plus
   `mapLookParameters(weight).exposureOffsetEv`. The offset already carries
@@ -59,5 +61,6 @@ view.setSunAndLight(angles, settings, light);
 `painted-light.test.ts`: both ends exact, the exposure as the sum at the
 middle weights, the density's knee, the veil's fade, the viewer's values
 kept, the same light whatever scheme's defaults the dialog holds, the
-refused weights. `painted-light.property.test.ts`: at every weight the
+refused weights, and the old town's own fill, haze and veil.
+`painted-light.property.test.ts`: at every weight the
 sliders' ranges hold and the exposure rises with it.

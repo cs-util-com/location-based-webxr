@@ -1,4 +1,8 @@
-import { DEFAULT_CITY_COLOUR_SCHEME, rgbToLab } from "osm-h3";
+import {
+  DEFAULT_CITY_COLOUR_SCHEME,
+  rgbToLab,
+  seededBuildingColours,
+} from "osm-h3";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -281,6 +285,7 @@ describe("the schemes", () => {
       "dusk",
       "bluehour",
       "painted",
+      "oldtown",
     ]);
   });
 
@@ -505,10 +510,10 @@ describe("the painted scheme", () => {
   const painted = COLOUR_SCHEMES.painted;
   const today = COLOUR_SCHEMES.today;
 
-  it("is listed last and validates, though it is the default", () => {
+  it("keeps its place in the list and validates, though it is the default", () => {
     // Why this test matters: the time-of-day looks and the tests above rely
     // on the table's order, so becoming the default must not move an entry.
-    expect(COLOUR_SCHEME_NAMES[COLOUR_SCHEME_NAMES.length - 1]).toBe("painted");
+    expect(COLOUR_SCHEME_NAMES[14]).toBe("painted");
     expect(() => validateColourScheme(painted)).not.toThrow();
   });
 
@@ -593,5 +598,75 @@ describe("the painted scheme", () => {
         `road 0x${rgb.toString(16)}`,
       ).toBeGreaterThanOrEqual(MIN_ROAD_GROUND_CHROMA_DISTANCE);
     }
+  });
+});
+
+describe("the old town scheme", () => {
+  const town = COLOUR_SCHEMES.oldtown;
+  /** A warm red or brown roof has a clear a*; a blue one a negative b*. */
+  const isWarm = (rgb: number) => rgbToLab(rgb).a >= 12;
+  const isBlue = (rgb: number) => rgbToLab(rgb).b <= -4;
+
+  it("is named by the link, and an unknown name still gives the default", () => {
+    // Why this test matters: the look is reached by its link value alone; a
+    // mistyped one must show the page's default, not this trial.
+    const warn = vi.fn();
+    expect(resolveColourScheme("oldtown", warn)).toBe("oldtown");
+    expect(schemeLinkValue("oldtown")).toBe("oldtown");
+    expect(warn).not.toHaveBeenCalled();
+    expect(resolveColourScheme("old-town", warn)).toBe("painted");
+    expect(resolveColourScheme(null, warn)).toBe("painted");
+  });
+
+  it("holds warm red roofs with a few muted blue ones", () => {
+    // Why this test matters: the share of blue is the number of blue entries
+    // in the list; one entry more or less is the difference between an accent
+    // and a patchwork, and a tone that is neither would be a grey roof.
+    const roofs = town.city.pitchedRoofs;
+    const blue = roofs.filter(isBlue);
+    expect(roofs.filter(isWarm).length + blue.length).toBe(roofs.length);
+    expect(blue.length / roofs.length).toBeGreaterThanOrEqual(0.08);
+    expect(blue.length / roofs.length).toBeLessThanOrEqual(0.2);
+    // Muted: a blue that shouted would be the loudest colour of the town.
+    for (const rgb of blue) {
+      const { a, b } = rgbToLab(rgb);
+      expect(Math.hypot(a, b)).toBeLessThan(20);
+    }
+  });
+
+  it("gives a building the same roof at every build, by its id alone", () => {
+    // Why this test matters: a reload must show the same town. The colour has
+    // to come from the building's key, not from build order or a counter, and
+    // both kinds of roof have to come up over a town's worth of ids.
+    const roofOf = (key: string) =>
+      seededBuildingColours({}, undefined, key, true, town.city).roof;
+    const keys = Array.from({ length: 2000 }, (_, i) => `way/${100 + i}`);
+    const first = keys.map(roofOf);
+    const again = [...keys].reverse().map(roofOf).reverse();
+    expect(again).toEqual(first);
+    const blueShare = first.filter(isBlue).length / first.length;
+    expect(blueShare).toBeGreaterThan(0.06);
+    expect(blueShare).toBeLessThan(0.24);
+  });
+
+  it("paints over colour tags, so one tagged house does not break the town", () => {
+    // Why this test matters: the look is a whole; a mapped grey or pink roof
+    // would stand out as the only one not in it.
+    expect(town.city.honourColourTags).toBe(false);
+    expect(town.city.honourMaterialTags).toBe(false);
+    expect(town.city.roadsBySurface).toBe(false);
+  });
+
+  it("keeps its streets close to its squares and its water dark and blue", () => {
+    // Why this test matters: cream lanes on beige squares with little contrast
+    // is the look; the rule above only says how close streets may come to the
+    // ground between the towns, not how far they may drift from the squares.
+    const square = lightness(town.city.landUse.get("square")!);
+    for (const rgb of streetColours(town)) {
+      expect(Math.abs(lightness(rgb) - square)).toBeLessThanOrEqual(8);
+    }
+    const water = rgbToLab(town.city.landUse.get("water")!);
+    expect(water.l).toBeLessThan(45);
+    expect(water.b).toBeLessThan(-8);
   });
 });

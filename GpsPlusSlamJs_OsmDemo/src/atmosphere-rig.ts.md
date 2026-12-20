@@ -262,10 +262,11 @@ renderer.render(scene, camera);
   `sky.configure` (visibility only when it changed, plus the sky balance)
   and ONE re-sync, so a blend step costs one sky rebuild and one bake, not
   one per field.
-- `light.mapLook` (`{weight, densityScale}`, optional; `painted-light.ts`)
+- `light.mapLook` (`{weight, densityScale, look?}`, optional; `painted-light.ts`)
   is the part of the map look that only the rig can draw. Left out, it is
   weight 0 and scale 1, so every other light gives both back.
-  - THE FILL (`mapLookFill`) is a hemisphere light at a fixed ratio to the
+  - THE FILL (`mapLookFill`) is a hemisphere light in the colours of `look`
+    (`MAP_LOOK` when left out), at that look's ratio to the
     sun's intensity times the weight, set again at every re-sync, so it
     follows the sun and the exposure. It joins the scene at the first weight
     above 0 and then stays, dark at weight 0: a light joining or leaving
@@ -286,7 +287,7 @@ renderer.render(scene, camera);
 - Tests: `atmosphere-rig.test.ts`, "AtmosphereRig.setVeilBlend",
   "AtmosphereRig.setLight" (one configure, one sync, an unchanged visibility
   not sent, refusals before any change), "AtmosphereRig.setLight with a map
-  look" (one fill from first use on, its ratio to the sun, none on the
+  look" (one fill from first use on, its ratio to the sun, a second look's colours and ratio on the same light, none on the
   fallback, the haze's density scaled and given back, an AR session's lights
   and fog untouched) and "AtmosphereRig.setLight with a
   sun" (one configure and one sync per sun step, the night floor, the

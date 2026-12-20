@@ -12,7 +12,10 @@
  */
 
 import * as THREE from "three";
-import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
+  MAP_LOOK,
+  OLD_TOWN_LOOK,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import { SkyAtmosphereUnsupportedError } from "gps-plus-slam-app-framework/visualization/atmosphere/sky-atmosphere";
 import { describe, expect, it } from "vitest";
 
@@ -974,6 +977,29 @@ describe("AtmosphereRig.setLight with a map look (the painted light)", () => {
     expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio, 12);
     view.setLight(painted(0.25));
     expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio * 0.25, 12);
+  });
+
+  // WHY: the fill is set again at every re-sync, long after the light was
+  // given; a rig that kept only the weight would fall back to the default
+  // look's fill with the next sun step.
+  it("keeps the given look's fill through a sun step", () => {
+    const { view, scene, sun } = rig();
+    view.setLight(
+      {
+        ...light,
+        mapLook: { weight: 1, densityScale: 0, look: OLD_TOWN_LOOK },
+      },
+      sunAt(40),
+    );
+    view.setSun(sunAt(20));
+    const [fill] = hemispheres(scene);
+    expect(fill!.color.getHex()).toBe(OLD_TOWN_LOOK.fill.skyColour);
+    expect(fill!.intensity).toBeCloseTo(
+      sun.intensity * OLD_TOWN_LOOK.fill.sunRatio,
+      12,
+    );
+    view.setLight(painted(1));
+    expect(fill!.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
   });
 
   // WHY: the fallback sky brings its own hemisphere; a second one would

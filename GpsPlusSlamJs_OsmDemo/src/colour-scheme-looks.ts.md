@@ -11,7 +11,7 @@ puts them into the table after `today`.
 
 - `ARCHITECT`, `BLUEPRINT`, `MEDITERRANEAN`, `NORDIC`, `PASTEL`, `MAP`,
   `NIGHT`, `MONO`, `CONTRAST`, `URBAN`, `GOLDEN`, `DUSK`, `BLUE_HOUR`,
-  `PAINTED`: one `ColourScheme` each (label, city colours,
+  `PAINTED`, `OLD_TOWN`: one `ColourScheme` each (label, city colours,
   ground colours, brightness trim). Nothing else is exported; read them
   through `COLOUR_SCHEMES` in `colour-schemes.ts`.
 
@@ -103,6 +103,31 @@ The page opens in it, paired with the painted ground appearance.
   The test also pins that the pair really fails, so a retune that restores
   the lightness gap ends the exemption.
 
+## Warm old town (`OLD_TOWN`)
+
+A trial of how far colours and light alone carry a warm, hand-tinted old town
+seen from above. Its daylight is the framework's `OLD_TOWN_LOOK`
+(`light-settings.ts.md`); its fields are cut into toned parcels
+(`worker/city-options.ts.md`).
+
+- **Roofs** are picked per building from a list by the building's id, as in
+  every scheme, so a reload gives the same town. The share of blue is the
+  number of blue entries: 2 of 16 pitched roofs, 1 of 8 flat ones. Seen on the
+  rendered town at 1, 2 and 5 of 16: with 1 the blue reads as chance, with 5
+  the town turns into a patchwork.
+- **Walls** are six creams close together; **streets, lanes and squares** lie
+  within 3 L* of each other (L* 84.1, 84.5 and 81.8), so a square reads as one
+  surface with the lanes into it.
+- **Ground:** homes 0xe9dab3, the base between the towns 0xb2be85. The painted
+  ground comes out darker than a building of the same colour, so both are
+  lighter here than they look on the page. The base is as light as the
+  lightness rule above allows: 0xb6c289 leaves 7.8 L* to the roads, under the
+  floor of 8.
+- **Fields** have ten tones from ochre to green, meadows four pale greens, the
+  **water** one dark blue, 0x3c6482.
+- Colour and material tags are painted over and roads are coloured by class:
+  one mapped grey roof would be the only one outside the look.
+
 ## Examples
 
 ```ts
@@ -114,7 +139,9 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
 ## Tests
 
 - `colour-schemes.test.ts`: the ten schemes in order then `urban`, `golden`,
-  `dusk`, `bluehour` and `painted`; painted's city equal to today's except
+  `dusk`, `bluehour`, `painted` and `oldtown`; the old town's link name, its
+  share of blue roofs, a roof that depends on the building's id alone, its
+  streets near its squares and its dark blue water; painted's city equal to today's except
   the ground, the land use and its parcel tones, its tones the prototype's
   (its parcels, meadows and field boundaries too), its roads held by
   hue and chroma; the urban

@@ -1,8 +1,9 @@
 /**
- * The painted scheme's light: today's light, handed over to the map look
+ * The light of a scheme lit by a map look (the painted one, the old town):
+ * today's light, handed over to the map look
  * (`map-look.ts` in the app framework) by a weight that falls with the sun
  * (`painted-evening.ts`). At weight 1
- * it is the light the dialog shows under the painted scheme (brighter
+ * it is the light the dialog shows under that scheme (brighter
  * exposure, pale veil, earlier haze start) with a fill light and without the
  * physical haze; at weight 0 it is exactly today's light, so evening and
  * night keep theirs.
@@ -18,12 +19,16 @@
  * @see painted-light.ts.md
  */
 
-import { mapLookParameters } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
+  MAP_LOOK,
+  mapLookParameters,
+  type MapLook,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 
 import { TONE_MAPPING_EXPOSURE } from "./atmosphere-rig.js";
 import {
   DEFAULT_LIGHT_SETTINGS,
-  lightDefaultsFor,
+  mapLookDefaults,
   rebaseLightSettings,
   veilOf,
   type LightSettings,
@@ -34,7 +39,8 @@ import { blendVeils, veilBlendOf } from "./veil-blend.js";
 /**
  * The painted light at `weight` (its share, in [0, 1]) for the
  * dialog's `current` settings, read against its `defaults` with the
- * `touched` fields kept.
+ * `touched` fields kept. `mapLook` is the look of the drawn scheme
+ * (`mapLookOf`), the painted scheme's when left out.
  *
  * @throws RangeError for a weight outside [0, 1] or not finite.
  */
@@ -43,13 +49,15 @@ export function paintedLight(
   defaults: LightSettings,
   touched: ReadonlySet<keyof LightSettings>,
   weight: number,
+  mapLook: MapLook = MAP_LOOK,
 ): BlendedLight {
   const under = (scheme: LightSettings): LightSettings =>
     rebaseLightSettings(current, defaults, scheme, touched);
   const today = under(DEFAULT_LIGHT_SETTINGS);
-  const painted = under(lightDefaultsFor("painted"));
+  const painted = under(mapLookDefaults(mapLook));
   const look = mapLookParameters(weight, "neutral", {
     todayStartRatio: today.hazeStartRatio,
+    look: mapLook,
   });
   if (weight === 0) return { settings: today, light: rigLightOf(today) };
   // A field that is the same under both lights is the viewer's own value.
@@ -75,7 +83,7 @@ export function paintedLight(
         ),
         [strength, 1 - strength],
       ),
-      mapLook: { weight, densityScale: look.densityScale },
+      mapLook: { weight, densityScale: look.densityScale, look: mapLook },
     },
   };
 }

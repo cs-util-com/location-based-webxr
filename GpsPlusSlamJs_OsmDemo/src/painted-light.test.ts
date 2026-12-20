@@ -10,7 +10,10 @@
  * instead of fading. A value the viewer set must hold at every sun.
  */
 
-import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
+  MAP_LOOK,
+  OLD_TOWN_LOOK,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import { describe, expect, it } from "vitest";
 
 import { NATURAL_LIGHT_COMPENSATION_EV } from "./atmosphere-rig.js";
@@ -43,7 +46,7 @@ describe("paintedLight", () => {
       settings: PAINTED,
       light: {
         ...rigLightOf(PAINTED),
-        mapLook: { weight: 1, densityScale: 0 },
+        mapLook: { weight: 1, densityScale: 0, look: MAP_LOOK },
       },
     });
   });
@@ -62,8 +65,16 @@ describe("paintedLight", () => {
   // WHY: a linear density mix leaves the physical haze on the near ground
   // until weight 1 and reproduces a measured dip in its colour.
   it("takes the density scale with its knee, gone from half the weight on", () => {
-    expect(at(0.25).light.mapLook).toEqual({ weight: 0.25, densityScale: 0.5 });
-    expect(at(0.5).light.mapLook).toEqual({ weight: 0.5, densityScale: 0 });
+    expect(at(0.25).light.mapLook).toEqual({
+      weight: 0.25,
+      densityScale: 0.5,
+      look: MAP_LOOK,
+    });
+    expect(at(0.5).light.mapLook).toEqual({
+      weight: 0.5,
+      densityScale: 0,
+      look: MAP_LOOK,
+    });
     expect(at(0.75).light.mapLook?.densityScale).toBe(0);
   });
 
@@ -114,6 +125,28 @@ describe("paintedLight", () => {
     const golden = lightDefaultsFor("golden");
     expect(paintedLight(golden, golden, NONE, 1)).toEqual(at(1));
     expect(paintedLight(golden, golden, NONE, 0)).toEqual(at(0));
+  });
+
+  // WHY: the two looks share this one hand-over; a value still read from
+  // the other look would tint one look's day with the other's haze or fill,
+  // and the evening must be the same for both.
+  it("is another map look's own light by day, and today's at weight 0", () => {
+    const town = lightDefaultsFor("oldtown");
+    const lit = (weight: number) =>
+      paintedLight(town, town, NONE, weight, OLD_TOWN_LOOK);
+    expect(lit(1)).toEqual({
+      settings: town,
+      light: {
+        ...rigLightOf(town),
+        mapLook: { weight: 1, densityScale: 0, look: OLD_TOWN_LOOK },
+      },
+    });
+    expect(lit(0)).toEqual(at(0));
+    expect(lit(0.5).settings.exposureEv).toBeCloseTo(
+      NATURAL_LIGHT_COMPENSATION_EV +
+        OLD_TOWN_LOOK.exposureOffsetEv.neutral / 2,
+      12,
+    );
   });
 
   it("refuses a weight outside [0, 1]", () => {
