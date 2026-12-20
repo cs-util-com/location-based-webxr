@@ -34,6 +34,10 @@ line segment by segment.
   OSM segment that is the same line as a great circle.
 - A segment whose ends lie on both sides of the antimeridian takes the short way
   across, whichever way its longitudes are written.
+- **Not exact at h3's resolution 0.** Those cells are so wide that their sides
+  bend in degrees, and the point beyond a side can fall back into the same cell.
+  Against 400 points along each of 600 random segments, 5 lines lacked a cell at
+  resolution 0 and none at 1 to 13. The package covers lines at 13.
 - No distance limit: h3's path throws for far ends, this does not.
 
 ## Examples
