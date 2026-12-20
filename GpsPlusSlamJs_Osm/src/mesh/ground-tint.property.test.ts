@@ -400,15 +400,40 @@ describe("buildGroundTint with parcels, properties", () => {
   // centre (point in ring, the parcel cut looked up afresh, the band tested
   // directly, entries in the same priority order) must agree everywhere,
   // for fields at any angle and size, overlapping or not.
-  it("matches an independent evaluation of the parcel rule at every texel centre", () => {
-    fc.assert(
-      fc.property(fc.array(field, { minLength: 1, maxLength: 4 }), (polys) => {
-        const features = polys.map((p, i) => toFeature(i + 1, p));
-        expect(parcelOracleDisagreements(polys, features)).toBe(0);
-      }),
-      { numRuns: 60 },
-    );
-  });
+  // These seeds put the outline of a field just outside the window on a texel row.
+  it.each([{}, { seed: -1936950659 }, { seed: -1508076896 }])(
+    "matches an independent evaluation of the parcel rule at every texel centre %j",
+    (params) => {
+      fc.assert(
+        fc.property(
+          fc.array(field, { minLength: 1, maxLength: 4 }),
+          (polys) => {
+            const features = polys.map((p, i) => toFeature(i + 1, p));
+            expect(parcelOracleDisagreements(polys, features)).toBe(0);
+          },
+        ),
+        { numRuns: 60, ...params },
+      );
+    },
+  );
+
+  // The field misses the window by centimetres, but its metre-wide
+  // outer half of the outline still reaches the last row of centres.
+  it.each([0.1, 0.2])(
+    "paints an outline from %d m beyond the window",
+    (gap) => {
+      const north = frame.toEnu({ lat: window.north, lng: centre.lng }).y;
+      const feature = toFeatureExact(1, {
+        cls: "farmland",
+        ring: squareRing(0, north + gap + 5, 10, 0),
+      });
+      const tint = buildGroundTint([feature], options);
+      const lastRow = (tint.height - 1) * tint.width;
+      expect(tint.classes[lastRow + Math.floor(tint.width / 2)]).toBe(
+        FIELD_EDGE,
+      );
+    },
+  );
 
   // Why this test matters: the oracle must pick a field's cut axis by the
   // same rule as the build (the longest edge in a frame anchored at the

@@ -45,7 +45,12 @@ export function containsPoint(
     if (a === undefined || b === undefined) continue;
     const straddles = a.y > point.y !== b.y > point.y;
     if (!straddles) continue;
-    const x = ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x;
+    // Interpolate upwards in either winding. Divide first so even a
+    // subnormal height gives a fraction before we scale the x span.
+    const low = a.y < b.y ? a : b;
+    const high = a.y < b.y ? b : a;
+    const t = (point.y - low.y) / (high.y - low.y);
+    const x = low.x + t * (high.x - low.x);
     if (point.x < x) inside = !inside;
   }
   return inside;
