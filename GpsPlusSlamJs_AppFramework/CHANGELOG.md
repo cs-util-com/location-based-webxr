@@ -58,6 +58,16 @@
 
 ### Added
 
+- **`visualization/standing-figure`** (deep import, and in the
+  `visualization` barrel): `createStandingFigure` stands a flat picture of a
+  person or animal in the scene. It turns about its body axis towards the
+  viewer, shows its back from behind, swaps and mirrors poses without
+  touching the shared textures, leans, sways, stretches, rests on its
+  outline and fades. A round shadow and a cast sun shadow are options; its
+  `casterVersion` says when the shadow map has to be drawn anew. An app
+  outside this repository can use the same figure as the Tour Viewer.
+- **`visualization/shadow-receiver`** (deep import): `createShadowPlane`, the
+  ground that shows a cast shadow, is now built as a file of its own.
 - **`ar/tour-integrity`** (deep import): checks a ZIP against its
   `manifest.json` at open, on entry reads and on complete copies. Its open
   and copy checks and `ar/tour-signature`'s `signedMessage` and
