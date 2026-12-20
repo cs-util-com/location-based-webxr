@@ -38,7 +38,7 @@ export type { PerfRecorder };
 
 const OSMDEMO_TITLE = "OsmDemo perf log (woods governor)";
 const OSMDEMO_PRIVACY_NOTE =
-  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring, hazerim, world and zoomrun knobs.";
+  "Contains no location, camera position, tile or cell ids; of the URL only the woodsauto, treeform, perf, forestdensity, forestnear, forestfar, forestreach, trees, treedetail, ground, paintoct, paintamp, paintscale, paintsun, pr, orbit, groundswitch, ao, scheme, forests, ring, hazerim, world, zoomrun and cloudshadow knobs.";
 /**
  * The JSON's shape version: 3 logs the governor's rung and its forest
  * setting (2 logged the woods' share).
@@ -118,6 +118,7 @@ const QUERY_KNOBS = [
   "hazerim",
   "world",
   "zoomrun",
+  "cloudshadow",
 ] as const;
 
 export type QueryKnobs = Readonly<

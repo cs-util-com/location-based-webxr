@@ -51,7 +51,8 @@ import { spareDispose } from "./spare-dispose.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
-  cloudShadowShare,
+  cloudShadowShares,
+  heightOverPlaceM,
   handedOver,
   holeHalfM,
   lookAtCentreShare,
@@ -299,7 +300,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     /** The near scene this frame: after the clouds, or before them. */
     let nearLast = false;
     let seen = false;
-    let altitudeM = 0;
+    /** The camera's height, where the clouds' rules count. */
+    let heightM = 0;
     let field: Heightfield | undefined;
     const worldFromNear = new THREE.Matrix4();
     const nearFromWorld = new THREE.Matrix4();
@@ -383,7 +385,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
       clouds: globeViewClouds(view, {
-        shadowShare: () => (seen ? cloudShadowShare(altitudeM) : 1),
+        shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         extra: () =>
           nearSceneShown(distanceM) && !nearLast ? [blockers.root] : [],
       }),
@@ -529,8 +531,17 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const size = new THREE.Vector2();
     const updateLayers = (now: number) => {
       cutHole();
-      altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
-      nearLast = seen ? nearOverClouds(altitudeM) : !nearLast;
+      const altitudeM = ellipsoid.getPositionElevation(
+        view.ecefCamera().position,
+      );
+      // Over the sea unless the city's clouds cast shadows too: without the
+      // switch the clouds keep their old heights.
+      heightM = heightOverPlaceM(
+        altitudeM,
+        atmosphere.castsCloudShadows ? (field?.datum ?? 0) : 0,
+      );
+      if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
+      nearLast = seen ? nearOverClouds(heightM) : !nearLast;
       if (nearSceneShown(distanceM) && !nearLast) blockers.follow(parts);
       relief.step(now, { altitudeM });
       relief.draw({

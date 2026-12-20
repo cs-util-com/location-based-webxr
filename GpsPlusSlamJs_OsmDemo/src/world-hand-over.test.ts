@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   clipRangeM,
-  cloudShadowShare,
+  cloudShadowShares,
+  heightOverPlaceM,
   nearOverClouds,
   handedOver,
   handOverShare,
@@ -151,10 +152,32 @@ describe("the clouds and the near scene", () => {
     const at = WORLD_HAND_OVER.cloudsAboveM;
     expect(nearOverClouds(at - 1)).toBe(true);
     expect(nearOverClouds(at)).toBe(false);
-    expect(cloudShadowShare(500)).toBe(0);
-    expect(cloudShadowShare(at)).toBe(0);
-    expect(cloudShadowShare(at + 100)).toBeLessThan(0.01);
-    expect(cloudShadowShare(3000)).toBeCloseTo(0.5, 9);
-    expect(cloudShadowShare(2e7)).toBe(1);
+    expect(cloudShadowShares(500).globe).toBe(0);
+    expect(cloudShadowShares(at).globe).toBe(0);
+    expect(cloudShadowShares(at + 100).globe).toBeLessThan(0.01);
+    expect(cloudShadowShares(3000).globe).toBeCloseTo(0.5, 9);
+    expect(cloudShadowShares(2e7)).toEqual({ city: 0, globe: 1 });
+  });
+
+  // Two sets of cloud shadows on one ground: both whole would be a double
+  // shadow, a step in either a flash while the camera climbs. Counted over
+  // the sea, a place 3400 m high had the globe's shadow at street level.
+  it.each([
+    ["the coast", 0],
+    ["a high valley", 3400],
+  ])("hands the shadow over without a jump over %s", (_, groundM) => {
+    const at = (heightM: number) =>
+      cloudShadowShares(heightOverPlaceM(groundM + heightM, groundM));
+    expect(at(0)).toEqual({ city: 1, globe: 0 });
+    expect(at(6000)).toEqual({ city: 0, globe: 1 });
+    let last = at(0);
+    for (let heightM = 10; heightM <= 6000; heightM += 10) {
+      const shares = at(heightM);
+      expect(shares.city + shares.globe).toBeLessThanOrEqual(1);
+      expect(shares.city).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(shares.city - last.city)).toBeLessThan(0.01);
+      expect(Math.abs(shares.globe - last.globe)).toBeLessThan(0.01);
+      last = shares;
+    }
   });
 });

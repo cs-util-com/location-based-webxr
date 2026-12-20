@@ -23,10 +23,13 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 - `lookAtCentreShare(distanceM)`: 0 to 1,000 km (the camera aims at the
   place), 1 from 10,000 km (at the Earth's centre).
 - `nearSceneShown(distanceM)`: up to 100 km.
-- `nearOverClouds(altitudeM)`: true under 2000 m over the sea: the near scene
-  is then drawn after the clouds.
-- `cloudShadowShare(altitudeM)`: the clouds' shadow, 0 at 2000 m over the
-  sea, 1 from 4000 m.
+- `nearOverClouds(heightM)`: true under 2000 m: the near scene is then drawn
+  after the clouds.
+- `cloudShadowShares(heightM)`: `{ city, globe }`, how much of their shadow the
+  clouds of each cast: the globe's 0 at 2000 m and 1 from 4000 m, the city's
+  the rest, so that they never add up to more than one shadow.
+- `heightOverPlaceM(altitudeM, groundM)`: the camera's height over the place's
+  ground, from its height over the sea.
 - `ZoomRun`, `zoomRunDistanceM(run, atS)`, `zoomRunReachesAtS(run, distanceM)`:
   the hands-off run: out, a hold of a tenth of the time, back.
 - `SkirtSource`, `skirtPositions(source, depthM)`: a closed wall hanging from
@@ -35,8 +38,9 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
 ## Invariants & assumptions
 
 - **Distance or height.** Distances run from the camera to its target;
-  `altitudeM` is the height over the sea. The looks go by the first, the
-  clouds by the second.
+  `heightM` is the height over the place's ground. The looks go by the first,
+  the clouds by the second. Over the sea, a place 3400 m high stood above the
+  whole hand-over, its streets under the globe's shadow.
 - The near plane is a hundredth of the height, at least 0.5 m; with it a
   24-bit depth buffer resolves, at twice the height, under a metre up to
   10 km and under a ten thousandth of the height above.
@@ -62,7 +66,8 @@ handedOver(3000, 55, 50); // 52.5, the field of view half way
 
 - `world-hand-over.test.ts`: both switch distances, the blend without a jump,
   the clip range's precision and reach, the hole, the aim, the run and its
-  inverse, the closed wall, and no shadow at the height where the drawing
-  order changes.
+  inverse, the closed wall, no shadow of the globe at the height where the
+  drawing order changes, and the two shadows' hand-over from 0 to 6 km without
+  a jump or a double shadow, at the coast and 3400 m high.
 
 No test data required.

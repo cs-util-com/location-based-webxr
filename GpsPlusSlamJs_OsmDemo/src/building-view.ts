@@ -158,6 +158,8 @@ import {
   TONE_MAPPING,
   TONE_MAPPING_EXPOSURE,
   type LightSetting,
+  CLOUD_SHADOW_LOOKS,
+  type CloudShadowLook,
 } from "./atmosphere-rig.js";
 import type { PlacedCity } from "./held-city.js";
 
@@ -356,6 +358,8 @@ export interface BuildingViewOptions {
   readonly hazeRimM?: number | undefined;
   /** Where the haze over the far land begins (`far-land-view.ts`), metres. */
   readonly farHazeM?: number | undefined;
+  /** The shadows the sky's clouds cast (`cloudshadow`); absent means none. */
+  readonly cloudShadow?: CloudShadowLook | undefined;
   /** Shows the `?perf=1` frame readout over the pane. Absent means hidden. */
   readonly perfReadout?: boolean;
   /**
@@ -379,6 +383,9 @@ export interface BuildingViewOptions {
   /** A stencil buffer, for the globe around the city (`?world`). */
   readonly stencil?: boolean;
 }
+
+/** Between two frames of a resting view with drifting cloud shadows, ms. */
+const CLOUD_FRAME_MS = 100;
 
 /** The AR user in the city's frame, reused by every frame. */
 const arUser = new THREE.Vector3();
@@ -468,6 +475,8 @@ export class BuildingView {
   private readonly sun: THREE.DirectionalLight;
   /** The pending rAF handle, so `dispose()` can cancel it. */
   private frame: number | undefined;
+  /** The wait for the next frame of drifting cloud shadows. */
+  private cloudTimer: ReturnType<typeof setTimeout> | undefined;
   /** Whether the desktop view is hidden and not drawing — see {@link suspend}. */
   private suspended = false;
   /**
@@ -861,6 +870,8 @@ export class BuildingView {
       renderer: this.renderer,
       scene: this.scene,
       sun: this.sun,
+      cloudShadow:
+        options.cloudShadow && CLOUD_SHADOW_LOOKS[options.cloudShadow],
     });
     // WHICH SKY RUNS, published where tests and people can read it. The
     // fallback is silent by design, so without this an e2e run on a device
@@ -1975,6 +1986,7 @@ export class BuildingView {
     if (this.suspended) return;
     this.suspended = true;
     this.world?.release();
+    this.atmosphere.setCloudShadows(false);
     // The maps' GPU memory goes back while AR owns the GPU.
     this.cityShadows.suspend();
     this.cancelFrame();
@@ -1999,6 +2011,7 @@ export class BuildingView {
   resume(): void {
     if (!this.suspended) return;
     this.suspended = false;
+    this.atmosphere.setCloudShadows(true);
     this.cityShadows.resume();
     this.container.style.visibility = "";
     this.requestFrame();
@@ -2070,6 +2083,7 @@ export class BuildingView {
   private cancelFrame(): void {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
+    clearTimeout(this.cloudTimer);
   }
 
   /**
@@ -2123,6 +2137,7 @@ export class BuildingView {
     // BEFORE THE RENDER, so this frame shows where the agent now is rather
     // than where it was one frame ago.
     const walking = this.advanceWalk();
+    this.atmosphere.driftClouds(atMs);
     this.prepareFrame();
     // The shadow maps this frame renders (the rule sets `needsUpdate` only
     // for a sun step, a caster change, a re-centre or a zoom step).
@@ -2206,7 +2221,21 @@ export class BuildingView {
     // its end on.
     if (walking || orbiting || this.world?.wantsFrame() === true) {
       this.requestFrame();
+    } else if (this.atmosphere.castsCloudShadows) {
+      this.keepCloudsMoving();
     }
+  }
+
+  /**
+   * The next frame of a view at rest whose cloud shadows drift: the wind
+   * moves them a metre between two, so a few frames a second show it and a
+   * phone is spared the rest. Any other frame in between takes its place.
+   */
+  private keepCloudsMoving(): void {
+    clearTimeout(this.cloudTimer);
+    this.cloudTimer = setTimeout(() => {
+      this.requestFrame();
+    }, CLOUD_FRAME_MS);
   }
 
   /**

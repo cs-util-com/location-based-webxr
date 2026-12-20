@@ -76,6 +76,7 @@ function setup(
       : Promise.resolve(() => globe);
   });
   const lit = new MeshStandardMaterial();
+  const setCloudShadowShare = vi.fn<(share: number) => void>();
   const trial = createWorldTrial({
     mode,
     runSeconds: options.runSeconds,
@@ -89,6 +90,7 @@ function setup(
       ground: new Mesh(undefined, lit),
       groundMaterials: { lit, ramp: new MeshBasicMaterial() },
       groundNeutral: () => 0x808080,
+      atmosphere: { setCloudShadowShare },
     } as unknown as WorldParts,
     loadGlobe,
     globe: {
@@ -130,6 +132,8 @@ function setup(
     standAt,
     frame,
     farGround,
+    setCloudShadowShare,
+    cloudShadowShare: () => setCloudShadowShare.mock.lastCall?.[0],
     distanceM: () => camera.position.distanceTo(controls.target),
   };
 }
@@ -146,6 +150,45 @@ async function outAtTheGlobe(mode: WorldMode = "zoom", maxDistance?: number) {
   expect(t.frame(100 + WORLD_TRIAL.minLoadMs)).toBe(true);
   return t;
 }
+
+/**
+ * WHY: only a globe that draws casts a shadow of its own. A city that faded
+ * its shadows while the globe still loads, or kept them faded after it
+ * failed, would be sunlit under a clouded sky.
+ */
+describe("the city's cloud shadows", () => {
+  it("are whole at every height until the globe draws", () => {
+    const t = setup("zoom");
+    t.trial.start();
+    t.frame(0);
+    expect(t.cloudShadowShare()).toBe(1);
+    t.camera.position.set(0, 3000, 2000);
+    t.frame(100);
+    expect(t.container.dataset["world"]).toBe("loading");
+    expect(t.cloudShadowShare()).toBe(1);
+  });
+
+  it("are left to the globe while it draws, and whole again after it", async () => {
+    const t = await outAtTheGlobe();
+    t.globe.frame.mockImplementation(() => t.setCloudShadowShare(0.25));
+    t.frame(1e6);
+    expect(t.cloudShadowShare()).toBe(0.25);
+    t.trial.release();
+    expect(t.cloudShadowShare()).toBe(1);
+  });
+
+  it("are whole at every height once the globe has failed", async () => {
+    const t = setup("zoom", { loadFails: true });
+    t.trial.start();
+    t.standAt(3000);
+    t.frame(0);
+    await flush();
+    t.camera.position.set(0, 5000, 100);
+    t.frame(100);
+    expect(t.container.dataset["world"]).toBe("failed");
+    expect(t.cloudShadowShare()).toBe(1);
+  });
+});
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);

@@ -346,6 +346,8 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     draw(atMs) {
       const m = distanceM();
       markCrossings(m, atMs);
+      // A globe that draws this frame shares the shadows out itself.
+      parts.atmosphere.setCloudShadowShare(1);
       if (stage === "failed") return false;
       // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
@@ -410,6 +412,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       globe = undefined;
       held?.dispose();
       groundBase.follow(undefined);
+      parts.atmosphere.setCloudShadowShare(1);
       if (stage !== "failed") show("city", performance.now());
       steer();
     },
