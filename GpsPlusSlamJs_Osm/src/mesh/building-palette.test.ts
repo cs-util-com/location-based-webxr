@@ -6,6 +6,7 @@ import {
   PITCHED_ROOF_TONES,
   WALL_TONES,
   seededBuildingColours,
+  softenTagged,
   type PaletteColours,
 } from "./building-palette.js";
 import { rgbToLab } from "./cielab.js";
@@ -276,5 +277,99 @@ describe("seededBuildingColours under scheme rules", () => {
       ),
     );
     expect(walls.size).toBeGreaterThan(5);
+  });
+});
+
+/**
+ * WHY THESE TESTS MATTER. A look that keeps the mapped colours and stays one
+ * picture has to change them, by a known amount: none at 0 (the mapper's
+ * colour, byte for byte), all the lightness at 1, and never the hue, or a
+ * blue tower turns into a beige one and the tag was read for nothing.
+ */
+describe("softened colour tags", () => {
+  const cream = [0xf7efda, 0xf3e7cb];
+  const hue = (rgb: number): number => {
+    const { a, b } = rgbToLab(rgb);
+    return (Math.atan2(b, a) * 180) / Math.PI;
+  };
+  const chroma = (rgb: number): number => {
+    const { a, b } = rgbToLab(rgb);
+    return Math.hypot(a, b);
+  };
+  const look = (tagSoftening: number): PaletteColours => ({
+    ...DEFAULT_PALETTE_COLOURS,
+    walls: cream,
+    pitchedRoofs: [0xa05a3c],
+    flatRoofs: [0xa05a3c],
+    flatTownRoofs: [0xd8d2c4],
+    towerWalls: [0x8fa0ac],
+    towerFromM: 40,
+    tagSoftening,
+  });
+  const tags = { "building:colour": "#1a3c8a", "roof:colour": "#202020" };
+  const paint = (strength: number, heightM = 10, flatTown = false) =>
+    seededBuildingColours(
+      tags,
+      undefined,
+      "way/5",
+      false,
+      look(strength),
+      heightM,
+      flatTown,
+    );
+
+  it("leaves a tagged colour as mapped at strength 0", () => {
+    expect(paint(0)).toEqual({ wall: 0x1a3c8a, roof: 0x202020 });
+    for (const tone of [0x000000, 0xffffff, 0x123456, 0xff0000]) {
+      expect(softenTagged(tone, cream, 0)).toBe(tone);
+    }
+  });
+
+  it("gives the list's lightness at strength 1 and keeps the hue", () => {
+    const mean = (rgbToLab(0xf7efda).l + rgbToLab(0xf3e7cb).l) / 2;
+    for (const tone of [0x1a3c8a, 0x8a2a1a, 0x2a6a3a, 0x000000, 0x777777]) {
+      const soft = softenTagged(tone, cream, 1);
+      expect(Math.abs(rgbToLab(soft).l - mean)).toBeLessThan(1);
+    }
+    for (const tone of [0x1a3c8a, 0x8a2a1a, 0x2a6a3a]) {
+      const turn = Math.abs(hue(softenTagged(tone, cream, 1)) - hue(tone));
+      expect(Math.min(turn, 360 - turn)).toBeLessThan(6);
+    }
+  });
+
+  it("moves further with every step of the strength", () => {
+    const at = [0, 0.25, 0.5, 0.75, 1].map((s) =>
+      softenTagged(0x8a2a1a, cream, s),
+    );
+    for (let i = 1; i < at.length; i++) {
+      expect(rgbToLab(at[i]!).l).toBeGreaterThan(rgbToLab(at[i - 1]!).l);
+      expect(chroma(at[i]!)).toBeLessThan(chroma(at[i - 1]!));
+    }
+  });
+
+  it("invents no hue for a grey", () => {
+    expect(chroma(softenTagged(0x777777, [0xa05a3c], 1))).toBeLessThan(1);
+  });
+
+  it("pulls toward the list the building would draw from without its tag", () => {
+    // A tagged tower goes toward the tower tones, a tagged flat roof among
+    // towers toward the flat town's, not toward the clay.
+    const l = (rgb: number): number => rgbToLab(rgb).l;
+    expect(Math.abs(l(paint(1, 60).wall) - l(0x8fa0ac))).toBeLessThan(1);
+    expect(Math.abs(l(paint(1).roof) - l(0xa05a3c))).toBeLessThan(1);
+    expect(Math.abs(l(paint(1, 10, true).roof) - l(0xd8d2c4))).toBeLessThan(1);
+  });
+
+  it("softens no material tone and no picked tone", () => {
+    const rules = {
+      ...look(1),
+      honourMaterialTags: true,
+      materialWalls: new Map([["brick", 0x8f695e]]),
+    };
+    const of = (t: Record<string, string>) =>
+      seededBuildingColours(t, undefined, "way/5", true, rules, 10);
+    expect(of({ "building:material": "brick" }).wall).toBe(0x8f695e);
+    expect(cream).toContain(of({}).wall);
+    expect(of({}).roof).toBe(0xa05a3c);
   });
 });

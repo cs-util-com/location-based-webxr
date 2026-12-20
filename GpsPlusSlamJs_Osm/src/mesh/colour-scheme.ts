@@ -68,6 +68,8 @@ export interface CityColourScheme
    * `colour` tag in (owner D7). False paints over them.
    */
   readonly honourColourTags: boolean;
+  /** False keeps barriers out of `honourColourTags` (the default: true). */
+  readonly honourBarrierTags: boolean;
   /** Car roads take a `surface` colour before their class colour. */
   readonly roadsBySurface: boolean;
   /**
@@ -82,6 +84,10 @@ export interface CityColourScheme
   readonly pitchedRoofs: readonly Rgb[];
   /** Seeded flat roof tones (`FLAT_ROOF_TONES`). */
   readonly flatRoofs: readonly Rgb[];
+  /** Flat roof tones in a flat or tall neighbourhood (the default: none). */
+  readonly flatTownRoofs: readonly Rgb[];
+  /** How far a tagged building colour is softened, 0..1 (the default: 0). */
+  readonly tagSoftening: number;
   /** Wall tones at or above `towerFromM` (the default: `walls`). */
   readonly towerWalls: readonly Rgb[];
   /** The tower rule's height in metres, above 0 (the default: infinite, off). */
@@ -225,6 +231,7 @@ const MAX_WALL_JITTER_L = 20;
 
 const BOOLEAN_FIELDS = [
   "honourColourTags",
+  "honourBarrierTags",
   "roadsBySurface",
   "honourMaterialTags",
 ] as const;
@@ -280,7 +287,8 @@ function rgbText(value: unknown): string {
  * `FOREST_MAX_TONES` long, `fieldTones` exactly `FIELD_TONE_COUNT` and
  * `meadowTones` exactly `MEADOW_TONE_COUNT`), and every map a `Map`
  * holding exactly the default's keys (a missing key is a colour the scheme
- * forgot; an extra one is a typo that would never be read). `towerFromM` is
+ * forgot; an extra one is a typo that would never be read). `flatTownRoofs`
+ * may be empty, `tagSoftening` is a number in 0..1, `towerFromM` is
  * a number above 0 (infinite allowed), `wallJitterL` a finite number in
  * 0..`MAX_WALL_JITTER_L`, and `materialWalls` a `Map` of free keys, each a
  * non-empty trimmed lower-case string (the form the palette looks up, so any
@@ -305,6 +313,7 @@ export function validateCityColourScheme(scheme: unknown): CityColourScheme {
     }
   }
   for (const field of LIST_FIELDS) validateList(field, s[field]);
+  validateTownRules(s);
   validateForestLists(s);
   validateFixedLengths(s);
   for (const field of MAP_FIELDS) validateMap(field, s[field]);
@@ -331,6 +340,21 @@ function validateForestLists(s: Record<string, unknown>): void {
         `colour scheme ${field} holds at most ${FOREST_MAX_TONES} tones`,
       );
     }
+  }
+}
+
+/** `flatTownRoofs` and `tagSoftening`, as documented above. */
+function validateTownRules(s: Record<string, unknown>): void {
+  const roofs = s["flatTownRoofs"];
+  if (!Array.isArray(roofs)) {
+    throw new RangeError("colour scheme flatTownRoofs must be a list");
+  }
+  if (roofs.length > 0) validateList("flatTownRoofs", roofs);
+  const softening = s["tagSoftening"];
+  if (typeof softening !== "number" || !(softening >= 0 && softening <= 1)) {
+    throw new RangeError(
+      `colour scheme tagSoftening must be 0..1, got ${rgbText(softening)}`,
+    );
   }
 }
 

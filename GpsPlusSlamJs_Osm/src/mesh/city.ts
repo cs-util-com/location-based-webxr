@@ -26,7 +26,11 @@ import {
   seededBuildingColours,
   type BuildingPalette,
 } from "./building-palette.js";
-import { buildBuildings, type BuildingVolume } from "./buildings.js";
+import {
+  buildBuildings,
+  type BuildBuildingsOptions,
+  type BuildingVolume,
+} from "./buildings.js";
 import {
   DEFAULT_CITY_COLOUR_SCHEME,
   MAX_CITY_LOOKS,
@@ -60,6 +64,7 @@ import {
   type RoadRibbon,
 } from "./roads.js";
 import type { MeshData } from "./mesh-data.js";
+import type { NeighbourhoodPriors } from "./roofscape-rules.js";
 import { shellRandFor } from "./shell-rand.js";
 import {
   buildStreetFurniture,
@@ -297,9 +302,11 @@ export function buildCity(
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   let fallbackBuildings = 0;
+  const neighbourhoods = neighbourhoodsFor([colours, ...(looks ?? [])]);
   const built = buildBuildings(all, {
     ...ground,
     inventedRoofs: options.inventedRoofs !== false,
+    ...neighbourhoods.option,
     onFallback: (_error, key) => {
       if (!skipped(key)) fallbackBuildings += 1;
     },
@@ -349,6 +356,7 @@ export function buildCity(
               drawsPitchedRoof(volume),
               scheme,
               tallestByKey.get(volume.parentFeature ?? volume.feature),
+              neighbourhoods.readsFlat(volume.parentFeature ?? volume.feature),
             )
           : {
               wall: buildingColour(tags, outline),
@@ -435,6 +443,26 @@ export function buildCity(
   };
   const tint = () => groundTintOf(all, ground, options, colours, looks);
   return withGroundTint(city, options.groundTint, tint);
+}
+
+/**
+ * Whether the buildings around a building read as flat-roofed or tall, for
+ * the schemes that ask (`flatTownRoofs`); `option` fetches the answer from
+ * `buildBuildings`. With no scheme asking, nothing is counted and nothing
+ * reads as flat.
+ */
+function neighbourhoodsFor(schemes: readonly CityColourScheme[]): {
+  readonly option: Pick<BuildBuildingsOptions, "onNeighbourhoods">;
+  readonly readsFlat: (key: OsmFeatureKey) => boolean;
+} {
+  if (schemes.every((scheme) => scheme.flatTownRoofs.length === 0)) {
+    return { option: {}, readsFlat: () => false };
+  }
+  let priors: NeighbourhoodPriors | undefined;
+  return {
+    option: { onNeighbourhoods: (of) => (priors = of) },
+    readsFlat: (key) => priors?.get(key)?.pitched === false,
+  };
 }
 
 /**

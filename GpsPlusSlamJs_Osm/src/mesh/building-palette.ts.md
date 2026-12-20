@@ -14,7 +14,7 @@ of `feature-colours.ts`.
 - `WALL_TONES` - six warm plaster and sandstone tones.
 - `PITCHED_ROOF_TONES` - five clay tones, then two slate greys.
 - `FLAT_ROOF_TONES` - four bitumen and gravel greys.
-- `seededBuildingColours(tags, outline, key, pitched, colours?, heightM?) → { wall, roof }`
+- `seededBuildingColours(tags, outline, key, pitched, colours?, heightM?, flatTown?) → { wall, roof }`
   - `wall`: `building:colour` (the part's, then the outline's), else a wall
     tone picked by `key`.
   - `roof`: `roofColour(tags, outline)`, else a pitched tone (`pitched`) or a
@@ -23,7 +23,7 @@ of `feature-colours.ts`.
     `building:part`, so all parts of one building share both colours.
   - Never throws; a non-string key reads as the empty string.
 - `allPaletteColours()` - every tone (walls, tower walls, material walls,
-  both roof lists, before any jitter), for the chroma check.
+  the three roof lists, before any jitter), for the chroma check.
 
 ## Invariants & assumptions
 
@@ -143,3 +143,25 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   every rule's pick and on a colour tag); `building-palette.property.test.ts`
   (the jitter within `wallJitterL` + 0.5 L* and stable per key for any key,
   tone, jitter 0-20 and height; a jitter of 0 byte for byte).
+
+## Softened tags and the neighbourhood's flat roofs
+
+- `tagSoftening` (default 0) pulls a tagged wall or roof colour toward the
+  list the building would draw from without its tag: the tower list for a
+  tower, the flat town's list for a flat roof among towers.
+  `softenTagged(tone, list, strength)` does it in CIE L*a*b*:
+  - L* moves `strength` of the way to the list's mean L*.
+  - A chroma above the list's mean moves the same share down to it; one below
+    stays, because raising it would invent a hue for a grey.
+  - The hue stays. Strength 0 returns the tone itself, byte for byte.
+  - Only colour tags: a material tone is the scheme's own already.
+- `flatTownRoofs` (default empty: off) replaces `flatRoofs` for a roof that
+  is not drawn pitched, where the caller says `flatTown`. `buildCity` takes
+  that from the invented roofs' own rule (`roofscape-rules.ts`: mostly flat
+  tagged roofs, or mostly tall buildings, within 200 m), never from a place
+  name. Pitched roofs keep `pitchedRoofs` everywhere.
+- **So the order of a whole building** under a scheme with every rule on is:
+  mapped colour, mapped material (walls), height (walls), neighbourhood
+  (flat roofs), the scheme's own lists.
+- Tests: `building-palette.test.ts` ("softened colour tags"),
+  `city-town-roofs.test.ts` (the neighbourhood through `buildCity`).

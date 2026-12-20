@@ -78,17 +78,22 @@ export function ruleLook(
 }
 
 /** Today's look and three looks that each switch a different set of rules. */
-const URBAN_LIKE = ruleLook(
-  0x101010,
-  { walls: 13, towers: 7, roofs: 5 },
-  {
-    honourColourTags: true,
-    roadsBySurface: false,
-    honourMaterialTags: true,
-    towerFromM: 40,
-    wallJitterL: 3,
-  },
-);
+const URBAN_LIKE: CityColourScheme = {
+  ...ruleLook(
+    0x101010,
+    { walls: 13, towers: 7, roofs: 5 },
+    {
+      honourColourTags: true,
+      roadsBySurface: false,
+      honourMaterialTags: true,
+      towerFromM: 40,
+      wallJitterL: 3,
+    },
+  ),
+  honourBarrierTags: false,
+  flatTownRoofs: [0x9a8b7c, 0x7c8b9a],
+  tagSoftening: 0.5,
+};
 export const DUSK_LIKE = ruleLook(
   0x0c1824,
   { walls: 20, towers: 4, roofs: 3 },

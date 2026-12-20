@@ -63,8 +63,10 @@ import {
   inventedRoofMesh,
   inventedTotalM,
   planInventedRoofs,
+  roofNeighbourhoods,
 } from "./invented-roofs.js";
 import type { InventedFootprint, InventedPlan } from "./invented-roofs.js";
+import type { NeighbourhoodPriors } from "./roofscape-rules.js";
 import type { RoofscapeParams } from "./roofscape-rules.js";
 
 /** One extruded volume, with the provenance to trace it back to OSM. */
@@ -169,6 +171,13 @@ export interface BuildBuildingsOptions {
    * `buildCity` counts these. Absent: the building is still isolated, silently.
    */
   readonly onFallback?: (error: unknown, key: OsmFeatureKey) => void;
+  /**
+   * Called once, before the first volume is built, with what the data around
+   * each outline and part says about roofs: the rule the invented roofs
+   * follow, also with `inventedRoofs` off. Counted only for the keys asked
+   * for. A `man_made` structure has no answer.
+   */
+  readonly onNeighbourhoods?: (neighbourhoods: NeighbourhoodPriors) => void;
 }
 
 /**
@@ -310,6 +319,13 @@ export function buildBuildings(
     outlines,
     parts,
     options.partCoverageToHideOutline,
+  );
+
+  options.onNeighbourhoods?.(
+    roofNeighbourhoods(
+      inventedFootprints(outlines, parts, partsByOutline, claimed),
+      { frame: options.frame },
+    ),
   );
 
   const volumes = outlineVolumes(

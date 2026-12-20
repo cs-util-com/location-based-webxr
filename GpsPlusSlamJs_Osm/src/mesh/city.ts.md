@@ -293,3 +293,13 @@ use.
   - Cologne cathedral: about 240-430 ms in one scheme (the machine's load moved the baseline that much between the two runs of 2026-11-19); four looks +10.6 %, -0.2 %.
   - Heidelberg old town: about 300-360 ms in one scheme; four looks +18.5 %, +7.5 %.
   - Run-to-run noise on this machine is about 10 % and the first run was taken under heavy load, so the cost reads as below that noise in three of four readings and +18.5 % in the loaded one: not a second build (+100 %). An earlier sequential tinybench run read +59 % at Cologne and did not repeat once the cases were interleaved, which is why the bench interleaves. A quiet machine would narrow the range.
+
+## Flat roofs by neighbourhood
+
+- A scheme with `flatTownRoofs` gets those tones on every roof that is not
+  drawn pitched, where the buildings around read as flat-roofed or tall (the
+  rule the invented roofs follow, asked by the outline's key for a part).
+- Only a build in which some scheme has the list counts neighbourhoods; every
+  other build pays nothing. A `man_made` structure has no neighbourhood and
+  keeps `flatRoofs`.
+- Tests: `city-town-roofs.test.ts`.
