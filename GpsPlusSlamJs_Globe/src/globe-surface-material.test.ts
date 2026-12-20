@@ -697,7 +697,7 @@ describe("the ground around a city", () => {
   // Why this test matters: the globe's sky light keeps a floor when the sun is
   // low, the city's light has none. With the floor, the land beside the square
   // was a fifth brighter than the city at a sun of 15 degrees.
-  it("drops the sky light's floor around the city, and nowhere else", () => {
+  it("lowers the sky light's floor around the city, and nowhere else", () => {
     const shader = standardShader();
     patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
     const fs = shader.fragmentShader;
@@ -705,6 +705,6 @@ describe("the ground around a city", () => {
     expect(fs.indexOf("float groundFloor = 1.0;")).toBeLessThan(
       fs.indexOf("if ( uGroundOn > 0.0 ) {"),
     );
-    expect(count(fs, "groundFloor = groundAway;")).toBe(1);
+    expect(count(fs, "groundFloor = mix( 0.7, 1.0, groundAway );")).toBe(1);
   });
 });

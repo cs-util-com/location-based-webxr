@@ -384,6 +384,13 @@ globeCloud = globeCloudHazeCut( globeCloud );
 `;
 
 /**
+ * The share of the sky light's floor left beside a city, whose own light has
+ * none. At a sun of 15 degrees the whole floor leaves the land brighter than
+ * the city from 8 km up, and no floor leaves it darker from 30 km up.
+ */
+const GROUND_FLOOR = 0.7;
+
+/**
  * After the overlay's colour is in diffuseColor: the water from the tile's
  * alpha (the imagery tiles carry the water mask there, 1 on land and 0 on
  * water, so the glint follows the imagery's own coastline at the imagery's
@@ -420,7 +427,7 @@ if ( uGroundOn > 0.0 ) {
   vec3 groundBase = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain;
   diffuseColor.rgb = mix( groundBase, diffuseColor.rgb, groundAway );
   groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );
-  groundFloor = groundAway;
+  groundFloor = mix( ${GROUND_FLOOR.toFixed(1)}, 1.0, groundAway );
 }
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );

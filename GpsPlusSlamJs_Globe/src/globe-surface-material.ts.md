@@ -52,7 +52,7 @@ fill: true`) under `-band-fill`.
     off, the look before; `uGroundNear` its neutral, `uGroundAt` its centre's
     direction, `uGroundMix` the way to the imagery, `uGroundGain` the city's
     darker light, taken out again from the colour and from the land's matte
-    sheen; the sky light's floor is dropped there, the city's light has none; `uGroundReturn` the two distances between
+    sheen; the sky light's floor is lowered there to 0.7, the city's light has none; `uGroundReturn` the two distances between
     which the land returns to the imagery; `globe-ground-base.ts`), and
     `uCloudFlat` (the flat layer's share by altitude, 1 the look before; the glint's cloud mask is
     `globeCloud x
