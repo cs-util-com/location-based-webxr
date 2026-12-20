@@ -15,7 +15,7 @@ import { test, expect } from '@playwright/test';
 import { fakeWebXRSupport, waitForTestHooks } from './test-helpers.js';
 
 test.describe('debug wheel', () => {
-  test('is absent without the flag - the menu has no debug entry, and the hook reports null @pr', async ({
+  test('is absent without the flag - the menu dots stay hidden, and the hook reports null @pr', async ({
     page,
   }) => {
     await fakeWebXRSupport(page);
@@ -25,8 +25,7 @@ test.describe('debug wheel', () => {
       window.testHooks.hideSetupModal();
       window.testHooks.showRecordingControls();
     });
-    await page.locator('#btn-hud-more').click();
-    await expect(page.locator('[data-item="copy-log"]')).toBeVisible();
+    await expect(page.locator('#btn-hud-more')).toBeHidden();
     await expect(page.locator('[data-item="alignment-debug"]')).toHaveCount(0);
     await expect(page.locator('#debug-wheel-panel')).toHaveCount(0);
     const values = await page.evaluate(() =>

@@ -4,6 +4,14 @@
 
 ### ⚠️ Breaking changes
 
+- **`createRevisitCorrectionFeed` and `startRevisitCorrectionFeed` no longer
+  keep an in-memory text log** (`ar/revisit-correction-feed`):
+  `RevisitCorrectionFeed.logText` and `RevisitCorrectionFeedOptions.maxLogLines`
+  are removed. Switches, resets, skips, stops and session end continue to log
+  through the `RevisitCorrection` logger (reaching `diagnostics/logs.txt` in a
+  recording), and every check record, segment reset, stats snapshot and config
+  remains in the store as `diagnostics/note` records.
+
 - **The perf recorder logs rung changes, not share changes**
   (`utils/perf-recorder`): `shareChange()` is `rungChange()`, whose entry is
   `{ atMs, from, to, setting, mode, averageMs }`; the timeline's

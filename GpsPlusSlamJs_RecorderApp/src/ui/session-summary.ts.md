@@ -12,7 +12,6 @@ Displays recording statistics, error logs, and validation data after a recording
 interface SessionSummaryCallbacks {
   onNewRecording: () => void; // Called when user clicks "New Recording" - should reload page
   onViewLogs?: () => void; // Called when user clicks "View Logs" (optional)
-  getLogText?: () => string; // The text Copy Log copies (optional; without it the button stays unwired)
   onSharePressed?: () => void; // The zip button: share when ready, retry when failed
 }
 
@@ -51,8 +50,7 @@ interface SessionSummaryData {
 2. **DOM DEPENDENCY**: Requires specific HTML elements in `index.html` (see below).
 3. **Fail-fast**: Throws immediately if required DOM elements are missing during init.
 4. **Data immutability**: The `SessionSummaryData` passed to `showSessionSummary` is not stored; UI is populated immediately.
-5. **Copy Log**: `#btn-copy-log` copies `getLogText()` through `copy-log-button.ts` (busy label, then Copied or Copy failed, plus a toast). A refused clipboard shows the text pre-selected in `#summary-log-fallback`. Leaving the summary (`hideSessionSummary`) resets the button and removes that box; a second `initSessionSummary` disposes the old wiring first.
-6. **Map cleanup on hide**: `hideSessionSummary()` destroys `currentMapInstance` immediately to free Leaflet resources and avoid stale map state after soft reset.
+5. **Map cleanup on hide**: `hideSessionSummary()` destroys `currentMapInstance` immediately to free Leaflet resources and avoid stale map state after soft reset.
 
 ### Required HTML Elements
 
@@ -79,10 +77,6 @@ interface SessionSummaryData {
   <!-- optional: keep-open / stored-on-device / failure note -->
   <button id="btn-view-logs"></button>
   <!-- optional -->
-  <button id="btn-copy-log"></button>
-  <!-- optional: wired through ./copy-log-button -->
-  <div id="summary-log-fallback" class="hidden"></div>
-  <!-- optional: the manual-copy box after a refused copy -->
   <div id="summary-map-container"></div>
   <!-- optional -->
 </div>
@@ -136,7 +130,6 @@ Unit tests are in `session-summary.test.ts` and cover:
   also owns the `<a download>` fallback this file used to carry a second
   copy of. Its four outcomes are tested there; this file is only the button
   wiring.
-- **Copy Log**: a resolved clipboard write shows Copied and the toast; a refused one shows Copy failed, the toast and the manual-copy box, which leaving the summary removes
 - **Map cleanup**: Map destroyed immediately on hide, not deferred
 - **formatFileSize**: Re-exported utility sanity tests
 

@@ -14,7 +14,6 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import './test-utils/main-module-stubs';
-import type * as SessionLogCollectorModule from './recording/session-log-collector';
 
 // ---------- hoisted mocks ----------
 
@@ -29,14 +28,6 @@ const { mockWireQrRecording, qrRecordingDisposers } = vi.hoisted(() => {
     }),
   };
 });
-
-// The session log the mocked session handlers report (null outside a
-// recording).
-const { mockGetSessionLogText } = vi.hoisted(() => ({
-  mockGetSessionLogText: vi.fn(
-    (maxChars?: number): string | null => `session log, at most ${maxChars}`
-  ),
-}));
 
 // The perf window the mocked session handlers report as current.
 const { perfWindow } = vi.hoisted(() => ({
@@ -70,7 +61,6 @@ vi.mock('./ar/wire-revisit-correction', () => ({
     onPlaced: mockRevisitPlaced,
     onCapture: vi.fn(),
     onDepth: vi.fn(),
-    logText: vi.fn(() => ''),
     startRecording: vi.fn(() => null),
     dispose: vi.fn(),
   })),
@@ -298,15 +288,8 @@ vi.mock('./recording/recording-session-handlers', () => ({
     recordWriteFailure: vi.fn(),
     getCurrentSessionName: vi.fn().mockReturnValue(''),
     getPerfSampleWindow: () => perfWindow,
-    getSessionLogText: mockGetSessionLogText,
     reset: vi.fn(),
   }),
-}));
-vi.mock('./recording/session-log-collector', async (importOriginal) => ({
-  ...(await importOriginal<typeof SessionLogCollectorModule>()),
-  loggerRingText: vi.fn(
-    (_entries?: unknown, maxChars?: number) => `ring log, at most ${maxChars}`
-  ),
 }));
 vi.mock('./storage/folder-manager', () => ({
   createFolderManager: vi.fn().mockReturnValue({
@@ -321,11 +304,7 @@ vi.mock('./storage/folder-manager', () => ({
 }));
 
 // Import after all mocks are set up.
-import {
-  currentLogTextForTesting,
-  handleEnterARForTesting,
-  resetMainState,
-} from './main';
+import { handleEnterARForTesting, resetMainState } from './main';
 import { initAR } from 'gps-plus-slam-app-framework/ar/webxr-session';
 import { gpsEventVisualizer } from 'gps-plus-slam-app-framework/visualization/gps-event-markers';
 import { loadRecordingOptions } from './state/recording-options';
@@ -436,22 +415,5 @@ describe('Live-QR wiring in live AR (qr.enabled)', () => {
     mockGetArWorldGroup.mockReturnValueOnce(null);
     await handleEnterARForTesting();
     expect(mockWireQrRecording).not.toHaveBeenCalled();
-  });
-});
-
-// Why: a full session log is about 2 MB, more than Android's clipboard
-// takes in one transaction; both Copy log surfaces read this one function,
-// so it must ask the session handlers for the bounded text.
-describe('Copy log text', () => {
-  it('asks for the session log bounded to 200000 characters', () => {
-    expect(currentLogTextForTesting()).toBe('session log, at most 200000');
-  });
-
-  // Why: outside a recording the logger's ring is copied instead, 100 lines
-  // of up to 4096 characters: about 410000 characters at worst, so it needs
-  // the same bound.
-  it('asks for the logger ring bounded to 200000 characters outside a recording', () => {
-    mockGetSessionLogText.mockReturnValueOnce(null);
-    expect(currentLogTextForTesting()).toBe('ring log, at most 200000');
   });
 });

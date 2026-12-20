@@ -15,14 +15,12 @@ import {
   type LogEntry,
 } from 'gps-plus-slam-app-framework/utils/logger';
 import {
-  SESSION_LOG_COPY_MAX_CHARS,
   SESSION_LOG_FILE_NAME,
   SESSION_LOG_MAX_LINE_CHARS,
   SESSION_LOG_ZIP_SUBDIR,
   createSessionLogCollector,
   createSessionLogZipContributor,
   formatLogLine,
-  loggerRingText,
 } from './session-log-collector';
 
 function feed() {
@@ -74,53 +72,8 @@ describe('createSessionLogCollector', () => {
     expect(lines.at(-1)).toMatch(/ m20002$/);
   });
 
-  // Why: Android hands clipboard text over a transaction of about 1 MB, and
-  // a full session log is about 2 MB; a copy that large can report success
-  // without landing. The copy keeps the start and the newest lines, says how
-  // many it left out and where the full log is, and the zip keeps it all.
-  it('bounds the copy to 200000 characters, keeping the header, the start and the newest lines', () => {
-    const f = feed();
-    const collector = createSessionLogCollector({ subscribe: f.subscribe });
-    const filler = 'x'.repeat(60);
-    for (let i = 0; i < 3000; i++) f.emit(`m${i} ${filler}`);
-    const full = collector.text();
-    const copy = collector.text(SESSION_LOG_COPY_MAX_CHARS);
-
-    expect(SESSION_LOG_COPY_MAX_CHARS).toBe(200_000);
-    expect(full.length).toBeGreaterThan(SESSION_LOG_COPY_MAX_CHARS);
-    expect(copy.length).toBeLessThanOrEqual(SESSION_LOG_COPY_MAX_CHARS);
-    expect(collector.text()).toBe(full);
-    const lines = copy.trimEnd().split('\n');
-    expect(lines[0]).toBe('# 3000 log lines');
-    expect(lines[1]).toMatch(/ m0 x+$/);
-    expect(lines.at(-1)).toMatch(/ m2999 x+$/);
-    const markerAt = lines.findIndex((l) => l.includes('left out'));
-    const shown = lines.length - 2;
-    expect(lines[markerAt]).toBe(
-      `# ... ${3000 - shown} lines left out of this copy; the full log is in the zip as diagnostics/logs.txt ...`
-    );
-    // The start: about 20000 characters of it.
-    const startChars = lines
-      .slice(1, markerAt)
-      .reduce((sum, l) => sum + l.length + 1, 0);
-    expect(startChars).toBeLessThanOrEqual(20_000);
-    expect(startChars).toBeGreaterThan(19_000);
-    expect(lines[markerAt - 1]).toMatch(new RegExp(` m${markerAt - 2} x+$`));
-    expect(lines[markerAt + 1]).toMatch(
-      new RegExp(` m${3000 - (lines.length - markerAt - 1)} x+$`)
-    );
-  });
-
-  // Why: a log under the bound is copied whole, with no marker.
-  it('copies a log under the bound unchanged', () => {
-    const f = feed();
-    const collector = createSessionLogCollector({ subscribe: f.subscribe });
-    for (let i = 0; i < 50; i++) f.emit(`m${i}`);
-    expect(collector.text(SESSION_LOG_COPY_MAX_CHARS)).toBe(collector.text());
-  });
-
   // Why: one runaway line (a dumped object, a data URL) must not fill the
-  // zip or the clipboard; the cut says how much went.
+  // zip; the cut says how much went.
   it('cuts a line over the character cap and says how much was cut', () => {
     const f = feed();
     const collector = createSessionLogCollector({ subscribe: f.subscribe });
@@ -142,42 +95,6 @@ describe('createSessionLogCollector', () => {
     expect(f.unsubscribe).toHaveBeenCalledTimes(1);
     expect(collector.text()).toContain('before');
     expect(collector.text()).not.toContain('after');
-  });
-});
-
-describe('loggerRingText', () => {
-  it('formats the given entries under a header without a dropped count', () => {
-    expect(
-      loggerRingText([
-        { timestamp: 0, level: LogLevel.INFO, tag: 'A', message: 'one' },
-      ])
-    ).toBe('# 1 log lines\n1970-01-01T00:00:00.000Z INFO [A] one\n');
-  });
-
-  // Why: outside a recording Copy log copies the logger's ring, 100 lines
-  // of up to 4096 characters each: about 410000 characters at worst, twice
-  // what the Android clipboard bound allows. The copy takes the same cut,
-  // and its marker must not send the reader to a zip that does not exist.
-  it('bounds the ring like a session copy, with a marker that names no zip', () => {
-    const entries: LogEntry[] = Array.from({ length: 100 }, (_, i) => ({
-      timestamp: 0,
-      level: LogLevel.INFO,
-      tag: 'R',
-      message: `r${i} ${'y'.repeat(SESSION_LOG_MAX_LINE_CHARS)}`,
-    }));
-    const full = loggerRingText(entries);
-    const copy = loggerRingText(entries, SESSION_LOG_COPY_MAX_CHARS);
-
-    expect(full.length).toBeGreaterThan(2 * SESSION_LOG_COPY_MAX_CHARS);
-    expect(copy.length).toBeLessThanOrEqual(SESSION_LOG_COPY_MAX_CHARS);
-    const lines = copy.trimEnd().split('\n');
-    expect(lines[0]).toBe('# 100 log lines');
-    expect(lines[1]).toMatch(/ r0 y+/);
-    expect(lines.at(-1)).toMatch(/ r99 y+/);
-    const markers = lines.filter((l) => l.startsWith('# ...'));
-    expect(markers).toEqual([
-      `# ... ${100 - (lines.length - 2)} lines left out of this copy ...`,
-    ]);
   });
 });
 
@@ -224,9 +141,9 @@ describe('createSessionLogZipContributor', () => {
     expect(await files[0]![1].text()).toContain('hello');
   });
 
-  // Why: only the clipboard copy is bounded; the zip is where the reader of
-  // a cut copy is sent, so it must hold the whole log, past the copy bound.
-  it('writes the whole log, past the copy bound', async () => {
+  // Why: the zip is the one diagnostic log artefact, so it must hold the
+  // full log even for a large multi-thousand-line session.
+  it('writes the full log for a large session', async () => {
     const f = feed();
     const collector = createSessionLogCollector({ subscribe: f.subscribe });
     for (let i = 0; i < 3000; i++) f.emit(`m${i} ${'x'.repeat(80)}`);
@@ -239,7 +156,7 @@ describe('createSessionLogZipContributor', () => {
     );
 
     const written = await files[0]!.text();
-    expect(written.length).toBeGreaterThan(SESSION_LOG_COPY_MAX_CHARS);
+    expect(written.length).toBeGreaterThan(200_000);
     expect(written).toBe(collector.text());
   });
 

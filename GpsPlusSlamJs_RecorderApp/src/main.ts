@@ -111,10 +111,6 @@ import {
   wirePerfSampleFrames,
 } from './recording/perf-sample-sources';
 import {
-  SESSION_LOG_COPY_MAX_CHARS,
-  loggerRingText,
-} from './recording/session-log-collector';
-import {
   prefetchUaCh,
   readLiveDeviceInfo,
   type UaChPrefetch,
@@ -290,15 +286,6 @@ const arSessionScope = createArSessionScope();
 // contract is documented in ar/ar-session-resources.ts; holding them together
 // is what lets the wiring below live outside this file.
 const arSessionResources = createArSessionResources();
-
-/**
- * The log of the current or last AR session's revisit correction, for the
- * HUD menu's Copy revisit correction log entry. A handle to a diagnostic
- * text buffer, not app state: nothing renders from it, replays it or undoes it, and it must
- * outlive the session (the tester copies it after leaving AR), which the
- * AR-scoped resource slot does not.
- */
-let revisitLog: (() => string) | null = null;
 
 /**
  * The QR HUD row's per-session state. It lives in its own module because it
@@ -892,14 +879,6 @@ export function collectTrackerErrors(
 
 // --- End testing exports ---
 
-/**
- * The log text Copy log copies: the recording's, bounded to what the
- * clipboard can carry, else the logger's last lines.
- */
-const currentLogText = (): string =>
-  recordingSessionHandlers.getSessionLogText(SESSION_LOG_COPY_MAX_CHARS) ??
-  loggerRingText(undefined, SESSION_LOG_COPY_MAX_CHARS);
-
 /** Mounts the HUD menu into the status pill; null without the pill. */
 function mountHudMenu(): HudOverflowMenu | null {
   const pill = document.getElementById('hud-pill');
@@ -913,18 +892,7 @@ function mountHudMenu(): HudOverflowMenu | null {
     info,
     status,
     items: createHudMenuItems({
-      copyLog: {
-        getText: currentLogText,
-        notify: (message, severity) =>
-          showToast(
-            message,
-            severity === 'error'
-              ? { severity, duration: TOAST_DURATION_ERROR }
-              : { severity }
-          ),
-      },
       getDebugPanel: () => debugWheel,
-      getRevisitLog: () => revisitLog?.() ?? null,
     }),
     isRecording: () => store.getState().recording.isRecording,
     keepOut: () =>
@@ -1138,8 +1106,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // The HUD menu, for everyone in every HUD state: Copy log, and the debug
-  // panel above when `?debug=1` mounted it.
+  // The HUD menu (dots shown only when an entry is visible, today the debug
+  // panel under `?debug=1`); always mounted so the pill keeps its height cap
+  // and `--hud-pill-bottom` tracking.
   if (!hudMenu) hudMenu = mountHudMenu();
 
   // Initialize session summary panel (shown after recording stops)
@@ -1152,8 +1121,6 @@ async function main(): Promise<void> {
       // Issue #5: Show log panel from summary screen
       showLogPanel();
     },
-    // The recording's own log; the logger's last lines outside one.
-    getLogText: currentLogText,
     onSharePressed: () => {
       void recordingSessionHandlers.handleSharePressed();
     },
@@ -1611,11 +1578,6 @@ async function enterAr(): Promise<void> {
             .getPerfSampleWindow()
             ?.qrCapture(timing.blitReadbackMs + timing.flipCopyMs),
       });
-      const revisit = arSessionResources.revisitCorrection;
-      // The log function only, so the session's scene is not kept alive. A
-      // session without the correction has no log: the menu must not offer
-      // an earlier session's as this one's.
-      revisitLog = revisit ? revisit.logText : null;
       // The sun check starts here if its wheel box is on (sun-overlay M3).
       if (sunCheckUi) {
         attachSunCheckToSession(
@@ -1885,25 +1847,12 @@ export function handleStopRecordingForTesting(): Promise<readonly string[]> {
   return recordingSessionHandlers.handleStopRecording();
 }
 
-/** Exported for testing: the text both Copy log surfaces copy. */
-export function currentLogTextForTesting(): string {
-  return currentLogText();
-}
-
 /**
  * Exported for testing purposes.
  * Wraps handleEnterAR to allow testing without full UI wiring.
  */
 export function handleEnterARForTesting(): Promise<void> {
   return handleEnterAR();
-}
-
-/**
- * Exported for testing purposes.
- * What the HUD menu's Copy revisit correction log entry would copy.
- */
-export function getRevisitLogForTesting(): string | null {
-  return revisitLog?.() ?? null;
 }
 
 /** Exported for testing: how many captured frames the frame tiles hold. */
@@ -1992,9 +1941,6 @@ if (
       getDebugWheel: () => debugWheel,
       getStore: () => store,
       muteLiveWrites: () => liveStorage.mute(),
-      setRevisitLog: (text) => {
-        revisitLog = text === null ? null : () => text;
-      },
     })
   );
 }
