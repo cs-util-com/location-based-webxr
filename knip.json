@@ -77,6 +77,7 @@
         "src/ar/tour-markdown.ts",
         "src/ar/tour-media.ts",
         "src/ar/tour-short-text.ts",
+        "src/ar/tour-integrity.ts",
         "src/ar/ar-content-watcher.ts",
         "src/ar/targets/nearby-targets.ts",
         "src/ar/targets/nearby-position.ts",
