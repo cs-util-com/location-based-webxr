@@ -849,3 +849,55 @@ export const OLD_TOWN: ColourScheme = {
   ground: { slope: SLOPE, plates: TOWN.square },
   brightnessTrim: 1,
 };
+
+/**
+ * The warm old town for every city: its ground, streets, fields, trees, water
+ * and daylight, and another choice of wall and roof colours. Per building the
+ * first hit wins: the mapped colour (softened toward the look by
+ * `tagSoftening`), the mapped material, the height, and only then the town's
+ * cream and clay. A flat roof is clay only where the houses around it are
+ * pitched (`flatTownRoofs`). Fences and walls between plots stay the look's.
+ */
+export const WARM_WORLD: ColourScheme = {
+  ...OLD_TOWN,
+  label: "Warm town, every city",
+  city: {
+    ...OLD_TOWN.city,
+    honourColourTags: true,
+    honourBarrierTags: false,
+    tagSoftening: 0.5,
+    // Streets (L* 84) and ground (L* 75) lie between a light tone and a
+    // middle one, so every tone here is above both or below both.
+    towerWalls: [
+      // limestone, cream and pale concrete
+      0xf4ecdb, 0xf0ece3, 0xf6eedc, 0xefebe4, 0xf3ead6,
+      // sand
+      0xb29a7c, 0xa8937a,
+      // grey-blue glass
+      0x8c9fab, 0x7f94a2,
+    ],
+    towerFromM: 40,
+    honourMaterialTags: true,
+    materialWalls: new Map([
+      ["glass", 0x8a9eaa],
+      ["mirror", 0x8a9eaa],
+      ["brick", 0xb0775f],
+      ["concrete", 0xefebe3],
+      ["stone", 0xf2e9d8],
+      ["limestone", 0xf5edda],
+      ["marble", 0xf5f1e9],
+      ["sandstone", 0xb59b7a],
+      ["granite", 0xa39990],
+      ["metal", 0x959fa4],
+      ["steel", 0x959fa4],
+      ["plaster", 0xf6ecd6],
+      ["wood", 0x9e7c5d],
+      ["timber_framing", 0xf3e8cf],
+    ]),
+    // Gravel, stone and membrane.
+    flatTownRoofs: [
+      0xd5cfc2, 0xc9c2b4, 0xdfdbd2, 0xc2bcb0, 0xd0cac0, 0xcdc4b1, 0xdad4c7,
+      0xbfbab2,
+    ],
+  },
+};

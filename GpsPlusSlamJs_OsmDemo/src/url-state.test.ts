@@ -51,6 +51,7 @@ import {
   ringAtBoot,
   staticTilesEnabled,
   sunPinnedHref,
+  tagSofteningAtBoot,
   writeCamera,
   writePlace,
 } from "./url-state.js";
@@ -556,6 +557,23 @@ describe("the colour scheme in the link", () => {
     expect(replace).not.toHaveBeenCalled();
     writeScheme({ search: "", replace }, "night");
     expect(replace).toHaveBeenCalledWith("?scheme=night");
+  });
+});
+
+describe("the tag softening boot override (read-only, tagsoft=0..1)", () => {
+  // Why this test matters: the key compares strengths of one look by link; a
+  // typo must show the look's own strength and say so, not a third picture.
+  it("reads 0 to 1 and ignores anything else with one warning", () => {
+    const warn = vi.fn();
+    expect(tagSofteningAtBoot("", warn)).toBeUndefined();
+    expect(tagSofteningAtBoot("?tagsoft=0", warn)).toBe(0);
+    expect(tagSofteningAtBoot("?lat=1&tagsoft=0.35", warn)).toBe(0.35);
+    expect(tagSofteningAtBoot("?tagsoft=1", warn)).toBe(1);
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of ["", "-0.1", "1.1", "half", "NaN"]) {
+      expect(tagSofteningAtBoot(`?tagsoft=${bad}`, warn), bad).toBeUndefined();
+    }
+    expect(warn).toHaveBeenCalledTimes(5);
   });
 });
 

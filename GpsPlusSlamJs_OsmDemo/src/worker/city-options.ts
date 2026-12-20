@@ -11,6 +11,9 @@ import type { CityOptions } from "osm-h3";
 
 import { lookBuildOf, type LookChoice } from "../look-choice.js";
 
+/** The looks made of warm town colours: patchwork fields, green neutral. */
+const WARM_TOWNS: readonly LookChoice[] = ["oldtown", "warmworld"];
+
 /** The build choices of one full pass that reach `buildCity`. */
 export interface DemoCityChoices {
   /** The build window: the fetched tiles cut to the drawn ground. */
@@ -23,6 +26,23 @@ export interface DemoCityChoices {
   readonly inventedRoofs: boolean;
   /** Whether to paint zebras and draw the mapped pedestrian areas. */
   readonly markings: boolean;
+  /**
+   * How far mapped colours are pulled into the look, 0 to 1, in place of the
+   * scheme's own value. A scheme that softens none ignores it.
+   */
+  readonly tagSoftening?: number | undefined;
+}
+
+/** The colours of a choice, with the asked strength where it softens tags. */
+function coloursFor({
+  scheme,
+  tagSoftening,
+}: DemoCityChoices): ReturnType<typeof lookBuildOf> {
+  const look = lookBuildOf(scheme);
+  if (tagSoftening === undefined || look.colours.tagSoftening === 0) {
+    return look;
+  }
+  return { ...look, colours: { ...look.colours, tagSoftening } };
 }
 
 /** The `buildCity` options of a full pass with these choices. */
@@ -45,20 +65,20 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // ~85 ms here and ~20 ms of texel expansion on the page
     // (`ground-tint.bench.ts`).
     groundTint,
-    // FIELD PARCELS in the old town look only, whose fields are patches of
+    // FIELD PARCELS in the two old town looks only, whose fields are patches of
     // several tones. Every other look, the default's too, keeps the plain
     // class tint.
-    parcels: scheme === "oldtown",
+    parcels: WARM_TOWNS.includes(scheme),
     // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted and the old town
-    // scheme only: their neutral is a meadow green, so a city block with no
+    // schemes only: their neutral is a meadow green, so a city block with no
     // land use mapped would stand on a lawn. Every other scheme's is a grey.
-    builtUpGround: scheme === "painted" || scheme === "oldtown",
+    builtUpGround: scheme === "painted" || WARM_TOWNS.includes(scheme),
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
     // buffers to none at all.
     // The time-of-day blend adds `looks`: the city baked in its four looks
     // at once, look 0 being `colours` (`lookBuildOf`).
-    ...lookBuildOf(scheme),
+    ...coloursFor(choices),
     // THE LAYER LIST'S SWITCH, the library default (on) when never touched.
     // The obstacle index follows it (`planRoute`), so agents walk the drawn
     // city.

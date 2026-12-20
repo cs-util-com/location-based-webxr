@@ -381,6 +381,7 @@ function cityRequestOf(
     inventedRoofs,
     markings,
     groundTint: payload.groundTint ?? true,
+    tagSoftening: payload.tagSoftening,
     drawn,
   };
 }

@@ -717,6 +717,7 @@ describe("a colour scheme's light defaults", () => {
   it.each([
     ["painted", MAP_LOOK],
     ["oldtown", OLD_TOWN_LOOK],
+    ["warmworld", OLD_TOWN_LOOK],
   ] as const)(
     "gives %s its map look's exposure, veil and haze start",
     (name, look) => {
@@ -752,7 +753,7 @@ describe("a colour scheme's light defaults", () => {
   // the evening hand-over; AR's scheme must never have one.
   it("gives no other scheme a map look, AR's least of all", () => {
     const lit = LOOK_CHOICES.filter((name) => mapLookOf(name) !== undefined);
-    expect(lit).toEqual(["painted", "oldtown"]);
+    expect(lit).toEqual(["painted", "oldtown", "warmworld"]);
     for (const name of [AR_COLOUR_SCHEME, "toString", "neon"]) {
       expect(mapLookOf(name)).toBeUndefined();
     }

@@ -588,6 +588,12 @@ export interface WorkerCalls {
        */
       readonly markings?: boolean;
       /**
+       * How far mapped building colours are pulled into the look, 0 to 1, in
+       * place of the scheme's own strength. Omitted keeps the scheme's. Part
+       * of the build key.
+       */
+      readonly tagSoftening?: number;
+      /**
        * Rings of chunks to score (W16). Omitted means the first pass's radius.
        *
        * The progressive path is repeated `update` calls with a growing radius
@@ -648,6 +654,7 @@ export interface WorkerCalls {
       | "groundTint"
       | "inventedRoofs"
       | "markings"
+      | "tagSoftening"
       | "reportMemory"
     >;
     readonly result: CityPartReply;
