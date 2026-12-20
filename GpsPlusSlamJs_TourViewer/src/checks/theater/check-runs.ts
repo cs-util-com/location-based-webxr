@@ -8,7 +8,6 @@
 
 import { deviceFacts, type DeviceFacts } from "../device-facts";
 import {
-  LEAD_MS,
   MIC_SCRIPT,
   TAKE_SCRIPT,
   type ScriptPosition,
@@ -41,6 +40,7 @@ import {
   analyseTakes,
   analyseVoice,
   CLICKS_AT_MS,
+  measuredFrom,
 } from "./run-analysis";
 
 export interface RunUi {
@@ -167,12 +167,6 @@ async function runInAr(
   });
 }
 
-/** When the first part of that kind is measured; now when none was reached. */
-function measuredFrom({ segments }: ArRun, kind: Segment["kind"]): number {
-  const first = segments.find((s) => s.segment.kind === kind);
-  return first === undefined ? performance.now() : first.fromMs + LEAD_MS;
-}
-
 async function runMic(
   overlayRoot: Element,
   processing: boolean,
@@ -189,7 +183,9 @@ async function runMic(
       if (segment === null || recordings.length > 0) return;
       recordings = TIMESLICES_MS.map((ms) => startRecording(mic.stream, ms));
     });
-    health = mic.health(measuredFrom(run, "room"));
+    health = mic.health(
+      measuredFrom(run.segments, "room") ?? performance.now(),
+    );
   } finally {
     recorded = await Promise.all(recordings.map((r) => r.stop()));
     await sound.close();
@@ -259,7 +255,9 @@ async function runSwings(
         };
       }
     });
-    health = mic.health(measuredFrom(run, "swing"));
+    health = mic.health(
+      measuredFrom(run.segments, "swing") ?? performance.now(),
+    );
     await Promise.all(takes.values());
   } finally {
     unwatch();

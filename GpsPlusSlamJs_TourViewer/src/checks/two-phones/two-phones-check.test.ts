@@ -156,6 +156,31 @@ describe("the two phones check", () => {
     expect(text("result")).toContain("is gone now");
   });
 
+  // Why this test matters: the browser may ask the person before it copies.
+  // Its late answer must not take Stop away from a count that runs.
+  it("leaves a running count alone when the copy ends late", async () => {
+    let copied = (): void => undefined;
+    const writeText = (): Promise<void> =>
+      new Promise((resolve) => (copied = resolve));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    setUp();
+    await showingCode();
+    press("Scan the other phone's code");
+    (byId("paste") as HTMLTextAreaElement).value = "ANSWER";
+    byId("copy").click();
+    press("Use this code");
+    await says("status", "The link is open.");
+    goTo(4);
+    press("Count for 30 seconds");
+    copied();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(byId("stop").hidden).toBe(false);
+    expect(text("status")).toContain("Counting");
+    byId("stop").click();
+    vi.unstubAllGlobals();
+  });
+
   // Why this test matters: a tick says "you need not do this again". A count
   // that was stopped and a screen that was hidden for a second are not done.
   it("ticks the count and the lock only when they measured something", () => {

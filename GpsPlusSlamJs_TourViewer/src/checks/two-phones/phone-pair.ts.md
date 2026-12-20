@@ -16,6 +16,7 @@ Leads one phone through the check: makes the link from codes the person carries 
 - `begin` ends the older link. News of an older link still reaches its own round.
 - A wrong code does not end the scan; its words are shown once while it stays in the picture.
 - The phone that scans first stops its camera once it shows its own code: its addresses are in that code.
+- A scan goes on when the person looks at another step: the link can still open. The link opening, a failure or a new try ends it.
 - The role is the one chosen when `begin` was called.
 - The other phone's count is joined without a press; a busy phone joins as soon as it is free. It counts no longer than the longest time the page offers.
 - A look after the unlock that the person stopped is not kept. One that a lost link ended is.

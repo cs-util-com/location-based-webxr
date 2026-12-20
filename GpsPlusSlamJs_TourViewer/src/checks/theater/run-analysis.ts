@@ -84,6 +84,20 @@ function measuredPart({ fromMs, toMs }: SegmentTime): [number, number] {
   return [fromMs + LEAD_MS, toMs];
 }
 
+/**
+ * When the first part of that kind starts to count; `null` when none was
+ * reached. The lead-in is left out of the room only: the swings are judged
+ * from their first moment.
+ */
+export function measuredFrom(
+  segments: readonly SegmentTime[],
+  kind: "room" | "swing",
+): number | null {
+  const first = segments.find((s) => s.segment.kind === kind);
+  if (first === undefined) return null;
+  return kind === "room" ? measuredPart(first)[0] : first.fromMs;
+}
+
 export function analyseMotion(
   run: Pick<ArRun, "samples" | "segments">,
   needed: readonly NeededRate[],

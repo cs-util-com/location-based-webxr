@@ -165,7 +165,12 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
     say("The link is open.", "done");
     const firstBackMs = await mine.talk.signOfLife(FIRST_BACK_MS);
     change(mine.id, () => ({ firstBackMs }));
-    if (firstBackMs === null && mine === live && !isBusy()) {
+    if (
+      firstBackMs === null &&
+      mine === live &&
+      mine.link.record().state === "open" &&
+      !isBusy()
+    ) {
       say("The link is open, but no message came back.", "error");
     }
   }

@@ -68,7 +68,7 @@ function phoneOf(
   };
 }
 
-async function linked() {
+async function linked(ms = 1000) {
   const air = phoneAir();
   const a = phoneOf("offer", air);
   const b = phoneOf("answer", air);
@@ -77,7 +77,7 @@ async function linked() {
   expect(await b.phone.use(a.state().pairing.code!)).toBe(true);
   a.phone.scanAnswer();
   expect(await a.phone.use(b.state().pairing.code!)).toBe(true);
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(ms);
   return { a, b, air };
 }
 
@@ -139,6 +139,19 @@ describe("connecting", () => {
     ]);
     expect(b.state().pairing).toEqual({ phase: "show", code: "ANSWER" });
     expect(b.state().status.state).toBe("idle");
+  });
+
+  // Why this test matters: whether the link is open is the answer the
+  // person came for. A link that is gone may not be called open.
+  it("does not call a link open that was lost before a message came back", async () => {
+    const { a, air } = await linked(0);
+    air.all("failed");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(a.round()).toMatchObject({
+      link: { state: "failed" },
+      firstBackMs: null,
+    });
+    expect(a.state().status.text).not.toContain("is open, but");
   });
 
   it("ends the try when the link fails, and can start over", async () => {

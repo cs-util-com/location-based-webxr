@@ -13,6 +13,7 @@ import {
   analyseVoice,
   bestShift,
   CLICKS_AT_MS,
+  measuredFrom,
 } from "./run-analysis";
 import { summarizeShifts } from "./timing-measures";
 
@@ -339,6 +340,17 @@ const swingAt = (fromMs: number): PoseSample[] =>
     const moved = Math.min(Math.max(t - fromMs, 0), 400);
     return { t, pose: at(moved * 0.002) };
   });
+
+describe("measuredFrom", () => {
+  // Why this test matters: a swing is judged from its first moment. A
+  // microphone that was muted then must not pass as a healthy one.
+  it("leaves the start out of the room, but not out of a swing", () => {
+    expect(measuredFrom([time("room", 0, 2000, 8000)], "room")).toBe(3500);
+    const swings = [time("swing", 2, 2000, 8000), time("swing", 4, 8000, 9000)];
+    expect(measuredFrom(swings, "swing")).toBe(2000);
+    expect(measuredFrom(swings, "room")).toBeNull();
+  });
+});
 
 describe("analyseTakes", () => {
   // Why this test matters: this one number shifts every recorded voice

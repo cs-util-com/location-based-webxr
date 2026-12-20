@@ -463,9 +463,13 @@ export function startTwoPhonesCheck(
   });
   byId("copy").addEventListener("click", () => {
     codeText.select();
+    // The browser may ask first: a late answer must not hide a running count.
+    const tell: typeof say = (text, tone) => {
+      if (!isBusy()) say(text, tone);
+    };
     doc.defaultView?.navigator.clipboard.writeText(codeText.value).then(
-      () => say("The code is copied.", "done"),
-      () => say("It is not copied. Hold the text and choose Copy.", "error"),
+      () => tell("The code is copied.", "done"),
+      () => tell("It is not copied. Hold the text and choose Copy.", "error"),
     );
   });
   next.addEventListener("click", () => {
