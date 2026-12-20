@@ -129,15 +129,15 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
 - A 200 whose decoded head starts with `<` after whitespace is an
   `error-page`, including gzip and a decoded page still labelled gzip.
   Other plain bodies starting with neither `{` nor `<` remain `not-json`.
-- An operator's 401, 403, 408, 410, 429, 451, 5xx or error page skips
+- An operator's 401, 403, 408, 429, 451, 5xx or error page skips
   its other endpoints (the
-  endpoints' registrable domain is the operator). A timeout or a network
-  error does not: it may be that one host.
+  endpoints' registrable domain is the operator). A 404, 406, 410, timeout
+  or network error does not: it may be that one host.
 - **All fills wait ten minutes** (`BUSY_HOLD_MS`) when at least one attempt
   met a 408, 429, 5xx, timeout, network failure or error page and every other
   attempt did too or returned a standing refusal (401, 403, 404, 406, 410
-  or 451). A 400 alongside busy answers allows a short cell retry without
-  holding other fills. A 400, invalid tile body,
+  or 451). Any other 4xx alongside busy answers allows a short cell retry without
+  holding other fills. Such a 4xx, an invalid tile body,
   refusals alone or no requests leave the shared hold unset. The consumer
   reads the time written by `writeBusyUntil` (`osm-tiles-worker.ts.md`).
 - **No `JSON.parse`**: completeness is decided by `checkOverpassBody` (or
