@@ -136,8 +136,8 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
 - **All fills wait ten minutes** (`BUSY_HOLD_MS`) when at least one attempt
   met a 408, 429, 5xx, timeout, network failure or error page and every other
   attempt did too or returned a standing refusal (401, 403, 404, 406, 410
-  or 451). Any 4xx alongside busy answers allows a short cell retry without
-  holding other fills. Any other 4xx, invalid tile body,
+  or 451). Any other 4xx alongside busy answers allows a short cell retry without
+  holding other fills. Such a 4xx, an invalid tile body,
   refusals alone or no requests leave the shared hold unset. The consumer
   reads the time written by `writeBusyUntil` (`osm-tiles-worker.ts.md`).
 - **No `JSON.parse`**: completeness is decided by `checkOverpassBody` (or
