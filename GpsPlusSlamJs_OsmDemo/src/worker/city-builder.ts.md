@@ -53,7 +53,8 @@ repaint of the ground and the squares at the cells' edges.
 - **A cell that cannot be built is left out.** It is remembered with its own
   inputs, without the earlier cells, so a neighbour's arrival does not try it
   again. The cells behind it are planned without it and draw the ground it
-  shared with them.
+  shared with them. Every reply lists the excluded cells still in view in
+  `failedCells` so the page can retain their old parts even after a lost reply.
 - **The ground paint is one picture.** Over the seven cells where the ground
   reaches past them, so it stays while the user walks about the cell and the
   visited cells do not make its texels coarser; their ground beyond it keeps

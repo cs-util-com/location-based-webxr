@@ -38,8 +38,14 @@ slabs, the below-surface outlines and the ground paint. Plain data in and out; `
   the hole it would leave is filled by then.
 - The squares belong to no cell, so no reply drops them: they stay until others
   come, also empty ones.
-- A failed build removes nothing by itself. Its note stays until the cell's part
-  comes or a refresh starts anew.
+- **A failed cell can still be in view.** The worker leaves it out of the
+  build order so neighbours can draw shared features. Finishing those builds
+  fills no gap in the cell's own coverage. Keep its last part, even with zero
+  owed, until a replacement arrives or the cell leaves and the city settles.
+  Shared features can overlap in the meantime. The old part contributes
+  neither to counts nor to the choice reported by `wholeCityPart`.
+  Each reply lists such cells in `failedCells`, even if the failure notice
+  was lost. A received note stays until the part comes or a refresh starts anew.
 - The paint carries its place inside its data, so `inFrame` rewrites it where a
   part only gets a shift. A new object there is a new texture on the GPU, which
   is why an unmoved one is handed back.
@@ -64,3 +70,7 @@ view.render(placedCity(city, { frameOrigin, referenceHeightM }), tint);
 `held-city.test.ts`: replacing, leaving and failed cells, the keys, the shifts
 with and without terrain data, the paint in a moved frame, the notes about what
 failed and when each goes, `sameDrawing`, when a part speaks for the whole city, and the counted cells.
+
+`worker/city-builder.property.test.ts` checks continuity through a failed
+height rebuild and repair. `worker/city-builder.test.ts` covers a lost failure
+reply and replacement on refresh.

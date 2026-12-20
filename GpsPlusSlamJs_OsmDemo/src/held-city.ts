@@ -98,13 +98,14 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
   if (update.part !== undefined) byCell.set(update.part.cell, update.part);
   const ordered = update.cells.flatMap((cell) => byCell.get(cell) ?? []);
   const named = new Set(update.cells);
-  // A FAILED BUILD REMOVES NOTHING by itself: its cell is not named any more,
-  // but what was drawn of it last is better than a hole. It goes with the
-  // next reply that owes nothing.
+  // A failed cell can still be in view when nothing is owed. Its last
+  // drawing fills the gap until a refresh can rebuild it.
   const left = [...byCell.values()].filter(
     (part) =>
       !named.has(part.cell) &&
-      (update.owed > 0 || part.cell === update.failed?.cell),
+      (update.owed > 0 ||
+        part.cell === update.failed?.cell ||
+        update.failedCells?.includes(part.cell)),
   );
   return {
     ...held,

@@ -236,6 +236,8 @@ Read-only link keys, read once at boot and never written back:
     its repaint, and the squares if it was the last. The old city stays on
     screen until each cell's new part replaces it, which a move, better heights
     and another colour scheme need for every cell.
+    If a rebuild fails, the cell keeps its last drawing until a retry
+    replaces it or the cell leaves the view. A refresh retries failed builds.
   - Beside the seven cells the city keeps up to six cells visited before, the
     nearest ones, also with `ring=off`.
   - A building cut by the edge of a cell's data can differ there: a plain outline
