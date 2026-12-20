@@ -93,13 +93,15 @@ export const CI_JOBS = Object.freeze([
   // checks (1-2 min and 6-7 min) keeps the full run at 15 jobs. The selector
   // can still run either gate alone.
   { job: 'static-unit', scripts: 'test:osm-demo test:tour', skip_browser: '1', timeout: 30 },
-  // Four OsmDemo lanes of about 10 min each on a fast runner (up to 24 min
-  // on a 2.3x slower runner, playwright-tests/e2e-lanes.js). Nine past full
-  // runs ran at 1.0 to 1.98x, four of them about 1.97x: at that speed lane 1
-  // (626 s) takes about 1240 s (20.7 min), so 30 min (55 min job limit) keeps
-  // room for a test timing out on all 3 attempts (9 min) where 25 min dropped
-  // the second retry. Lanes 2-4 (574-606 s, about 19-20 min at 1.97x) keep
-  // 25 / 50, which fits at least one timed-out attempt at that speed, not all 3.
+  // Four OsmDemo lanes of about 10 min each on a fast runner. Nine past full
+  // runs ran at 1.0 to 1.98x, four of them about 1.97x, and that 1.97x speed
+  // sets the limits: lane 1 (626 s) takes about 1240 s (20.7 min), so 30 min
+  // (55 min job limit) keeps room for a test timing out on all 3 attempts
+  // (9 min). Lanes 2-4 (574-606 s, about 19-20 min at 1.97x) keep 25 / 50,
+  // which fits at least one timed-out attempt at that speed, not all 3. At the
+  // 2.3x runner spread seen on the Tour Viewer's lanes below, green runs still
+  // fit (about 24 min for lane 1 and 22-23 min for lanes 2-4), though three
+  // timed-out attempts no longer fit in 30.
   laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 30, 55),
   laneJob('osm-demo-2', OSM_DEMO, 'osm-2', 25, 50),
   laneJob('osm-demo-3', OSM_DEMO, 'osm-3', 25, 50),

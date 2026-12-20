@@ -3,7 +3,8 @@
 ## Purpose
 
 The colour of a drawn barrier (wall, city wall, retaining wall, fence,
-hedge): the quiet-greens look.
+hedge): a muted palette per kind, overridden by tagged material and mixed
+at half with any tagged `colour`.
 
 **Supersedes DEC-R11-11 in part.** DEC-R11-11 drew barriers with no
 distinct colour (through `buildingColour`, so `0xc8ccd8` for every wall and

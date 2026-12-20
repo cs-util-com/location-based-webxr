@@ -375,6 +375,7 @@ const isCdnStylesheet = (url) => /(^|\.)unpkg\.com$/i.test(url.hostname);
  * quietly refetching on every redraw.
  *
  * @param {import('@playwright/test').Page} page
+ * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
  * `distinctIdsPerQuery` gives each Overpass answer its own element ids (the
  * first answer keeps the fixture's): the same park, but features no other
  * tile shares. Without it every tile carries the same features, so merging
@@ -387,8 +388,6 @@ const isCdnStylesheet = (url) => /(^|\.)unpkg\.com$/i.test(url.hostname);
  *
  * `refuseOtherTiles` answers every query for another tile than the first one
  * asked with a 400: the page boots on its own tile and no neighbour arrives.
- *
- * @param {{ overpassStatus?: number, distinctIdsPerQuery?: boolean, holdOtherTiles?: boolean, refuseOtherTiles?: boolean }} [options]
  */
 export async function stubNetwork(page, options = {}) {
   const counts = {

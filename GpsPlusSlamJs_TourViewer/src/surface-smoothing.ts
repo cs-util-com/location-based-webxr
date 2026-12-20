@@ -1,9 +1,8 @@
 /**
- * The mesh cursor's smoothing in time (mesh-cursor smoothing plan
- * 2026-10-15-0944, the owner's "a little bit more lerping"): the ring eases
- * toward each frame's surface point with time constants - frame-rate
- * independent, so it feels the same at 30 and at 120 Hz - and jumps
- * instead of gliding when it would have to cross to a different surface.
+ * Time-based smoothing for the mesh cursor: the ring eases toward each
+ * frame's surface point with time constants - frame-rate independent, so it
+ * feels the same at 30 and at 120 Hz - and jumps instead of gliding when it
+ * would have to cross to a different surface.
  *
  * @see surface-smoothing.ts.md
  */
@@ -14,16 +13,18 @@ import type { SurfacePoint } from "gps-plus-slam-app-framework/ar/hit-test-retic
 export interface SurfaceSmoothingConfig {
   /** Seconds for the position to close 63 % of its lag (0: no smoothing). */
   positionTauS: number;
-  /** The same for the normal's angle; longer: the owner asked for the
-   *  rotation to be calmed more than the position. */
+  /** The same for the normal's angle; longer than `positionTauS` so
+   *  frame-to-frame surface-normal tilt jitter is calmed more strongly than
+   *  position jitter. */
   normalTauS: number;
   /** Snap when the ring is farther from the new point than this share of
    *  the point's distance from the camera (a different surface). */
   snapRatio: number;
 }
 
-/** Conservative: "a little bit more", not a ring that trails the phone
- *  (the sweeps behind these are in the plan doc and the property test). */
+/** Conservative defaults that calm frame jitter without making the ring trail
+ *  behind the phone (the parameter sweeps are in `surface-smoothing.ts.md` and
+ *  the property test). */
 export const DEFAULT_SURFACE_SMOOTHING: SurfaceSmoothingConfig = {
   positionTauS: 0.1,
   normalTauS: 0.2,

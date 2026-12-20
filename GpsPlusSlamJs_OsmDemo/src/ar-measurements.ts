@@ -14,9 +14,9 @@
  * renderer that is not producing the frames. The plan names this outright:
  * "Needs a draw-cost readout on the AR renderer, which does not exist."
  *
- * **PURE, for the same reason `draw-cost.ts` is**: `renderer.info` needs a
- * `WebGLRenderer`, so the values come from the caller and the SENTENCE is built
- * here, where it can be pinned without a GPU.
+ * **PURE, for the same reason `gps-plus-slam-app-framework/utils/draw-cost`
+ * is**: `renderer.info` needs a `WebGLRenderer`, so the values come from the
+ * caller and the SENTENCE is built here, where it can be pinned without a GPU.
  *
  * @see ar-measurements.ts.md
  */

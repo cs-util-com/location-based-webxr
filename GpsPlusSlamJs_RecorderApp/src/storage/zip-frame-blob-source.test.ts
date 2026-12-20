@@ -13,6 +13,7 @@ import {
 import { DEFAULT_ARCHIVE_LIMITS } from 'gps-plus-slam-app-framework/storage/archive-limits';
 import { directoryOnlyZip } from 'gps-plus-slam-app-framework/test-utils/zip-central-directory';
 
+import { limitNextArchiveTotal } from '../test-utils/archive-total';
 import { createZipFrameBlobSource } from './zip-frame-blob-source';
 
 async function buildZip(
@@ -118,14 +119,14 @@ void TextReader;
 
 describe('createZipFrameBlobSource under the archive caps', () => {
   // Why: replay accepts any zip the user picks, so a frame is inflated
-  // under the archive's DecompressionBudget. 65 MiB of zeros deflate to a
-  // few dozen KB, whose allowance is the 64 MiB floor: zip.js alone would
-  // hand back all of it.
+  // under the archive's DecompressionBudget. One byte over the total must
+  // fail even though the frame fits the per-entry cap.
   it('refuses a frame that inflates past the archive total', async () => {
+    limitNextArchiveTotal(1_024);
     const { ArchiveLimitError } =
       await import('gps-plus-slam-app-framework/storage/archive-limits');
     const zip = await buildZip([
-      { name: 'frames/frame-000001.jpg', bytes: new Uint8Array(65 * 2 ** 20) },
+      { name: 'frames/frame-000001.jpg', bytes: new Uint8Array(1_025) },
     ]);
     const source = await createZipFrameBlobSource(zip);
     const err = await source('frames/frame-000001.jpg').then(

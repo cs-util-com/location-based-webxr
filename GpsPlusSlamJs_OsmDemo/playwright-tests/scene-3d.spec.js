@@ -1094,10 +1094,10 @@ async function underTheWorldSteps(page) {
   await test.step("shows the buildings from beneath, and no ground under them", async () => {
     // A FRESH BOOT, because the grid pick before this sent the agent to the
     // picked cell. Its route is drawn without a depth test, so it shows from
-    // beneath, no layer switch hides it, and its length depends on how many
-    // clicks the pick needed: on a slow runner it alone left 333 edges where
-    // the check below allows about 90. The sky-only page has no route to
-    // subtract. The boot also closes the details panel the pick opened.
+    // beneath, no layer switch hides it, and its shape depends on the cell the
+    // pick hit: on a slow runner it alone left 333 edges where the check below
+    // allows about 90. The sky-only page has no route to subtract. The boot
+    // also closes the details panel the pick opened.
     await page.goto(`${AT_FIXTURE}&ao=off&damping=off`);
     await waitForRefresh(page);
     await expect(page.locator("#scene")).not.toHaveAttribute("data-route");

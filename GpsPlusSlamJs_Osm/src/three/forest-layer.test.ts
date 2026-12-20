@@ -51,6 +51,7 @@ interface World {
   lift: number;
   window: typeof WIDE | undefined;
   missing: Set<string>;
+  features: readonly OsmFeature[];
 }
 
 function providerFor(world: World): ForestProvider {
@@ -58,7 +59,7 @@ function providerFor(world: World): ForestProvider {
     world: {
       busy: () => false,
       featuresVersion: () => 1,
-      features: () => [WOOD],
+      features: () => world.features,
       generationOf: (cell) => (world.missing.has(cell) ? undefined : 1),
       heights: () => ({
         stamp: world.stamp,
@@ -86,12 +87,13 @@ function stubDrawer() {
   return drawer satisfies ForestDrawer;
 }
 
-function setup(world: Partial<World> = {}) {
+function setup(world: Partial<World> = {}, nearM = 300) {
   const w: World = {
     stamp: 1,
     lift: 0,
     window: WIDE,
     missing: new Set(),
+    features: [WOOD],
     ...world,
   };
   let provider = providerFor(w);
@@ -107,6 +109,7 @@ function setup(world: Partial<World> = {}) {
   const drawer = stubDrawer();
   const pane = { dataset: {} as Record<string, string | undefined> };
   const requestRender = vi.fn();
+  const now = vi.fn(() => 0);
   const onFailure = vi.fn();
   const onSettled = vi.fn();
   const onState =
@@ -117,14 +120,15 @@ function setup(world: Partial<World> = {}) {
     pane,
     requestRender,
     farM: FAR_M,
-    nearM: 300,
-    now: () => 0,
+    nearM,
+    now,
     onFailure,
     onSettled,
     onState,
   });
   return {
     world: w,
+    now,
     layer,
     drawer,
     pane,
@@ -354,6 +358,60 @@ describe("forest layer: ready is always reachable", () => {
 });
 
 describe("forest layer: the perf numbers", () => {
+  // WHY: at a cell edge the layer can be ready with a permanent gap in
+  // the near ring. The tiles already drawn still have a first draw time.
+  it.each([400, 600])(
+    "times the first draw with a pending neighbour within %i m",
+    async (nearM) => {
+      const target = at(0, 0);
+      const east = at(400, 0);
+      const edge = forestTileKey(east.lat, east.lng);
+      const west = at(-400, 0);
+      const loaded = new Set(
+        forestTileFetchCells(forestTileKey(west.lat, west.lng)),
+      );
+      const missing = new Set(
+        forestTileFetchCells(edge).filter((cell) => !loaded.has(cell)),
+      );
+      const t = setup({ missing }, nearM);
+      const { layer } = t;
+      t.now.mockReturnValue(40);
+      layer.setTarget(target);
+      await settle(layer);
+      const near = forestTilesAround(target, nearM);
+      expect(layer.state).toBe("ready");
+      expect(layer.stats().pending).toBeGreaterThan(0);
+      expect(near).toContain(edge);
+      expect(t.drawer.held.has(edge)).toBe(false);
+      expect(near.some((key) => t.drawer.held.has(key))).toBe(true);
+      expect(layer.stats().firstNearMs).toBe(40);
+    },
+  );
+
+  // WHY: a tile over open fields holds no tree and comes back fast.
+  // Counting it would log a time at which nothing could be seen yet.
+  it("leaves the time open while the near tiles hold no tree", async () => {
+    const t = setup({ features: [] });
+    t.now.mockReturnValue(40);
+    t.layer.setTarget(at(0, 0));
+    await settle(t.layer);
+    expect(t.layer.state).toBe("ready");
+    expect(t.drawer.held.size).toBeGreaterThan(0);
+    expect(t.layer.stats().firstNearMs).toBeUndefined();
+  });
+
+  // WHY: a clock that advances with each draw distinguishes the first
+  // near tile from completion of a fully available ring.
+  it("keeps the first near draw time as more tiles arrive", async () => {
+    const t = setup({}, 400);
+    const { layer } = t;
+    t.now.mockImplementation(() => t.drawer.held.size);
+    layer.setTarget(at(0, 0));
+    await settle(layer);
+    expect(t.drawer.held.size).toBeGreaterThan(1);
+    expect(layer.stats().firstNearMs).toBe(1);
+  });
+
   // WHY: the perf log's "first near tiles" is the time until the trees
   // around the first view are drawn. At boot the worker has no window yet
   // and answers every tile outside-window; stamping then would log the

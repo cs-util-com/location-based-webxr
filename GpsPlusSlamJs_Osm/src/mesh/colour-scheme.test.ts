@@ -424,4 +424,59 @@ describe("the painted city palette", () => {
       PAINTED_TONES.built,
     );
   });
+
+  it("pins every land-use colour, tone array and boundary of the painted palette", () => {
+    // Why this test matters: the library exports the painted palette, so a
+    // changed tone, land-use mapping or boundary must fail here in the
+    // library's own suite rather than only in a downstream digest test.
+    expect(PAINTED_TONES).toEqual({
+      base: 0xa9b56a,
+      meadow: 0x9cbc5c,
+      field: 0xc9b45a,
+      paleField: 0xd9c983,
+      village: 0xc8b89a,
+      built: 0xb8afa0,
+      scrub: 0x7b9549,
+      forest: 0x3c5528,
+      orchard: 0x97b45a,
+      pitch: 0x86b35a,
+      water: 0x4f8088,
+    });
+    expect(PAINTED_CITY_PALETTE.ground).toBe(0xa9b56a);
+    expect([...PAINTED_CITY_PALETTE.landUse.entries()]).toEqual([
+      ["residential", 0xc8b89a],
+      ["commercial", 0xb8afa0],
+      ["industrial", 0xb8afa0],
+      ["railway", 0xb8afa0],
+      ["institutional", 0xb8afa0],
+      ["construction", 0xb8afa0],
+      ["farmyard", 0xc8b89a],
+      ["farmland", 0xc9b45a],
+      ["meadow", 0x9cbc5c],
+      ["grass", 0x9cbc5c],
+      ["park", 0x9cbc5c],
+      ["orchard", 0x97b45a],
+      ["allotments", 0x97b45a],
+      ["cemetery", 0x9cbc5c],
+      ["wood", 0x3c5528],
+      ["scrub", 0x7b9549],
+      ["wetland", 0x7b9549],
+      ["sand", 0xd9c983],
+      ["sport", 0x86b35a],
+      ["water", 0x4f8088],
+      ["pitch", 0x86b35a],
+      ["court", 0xb8afa0],
+      ["playground", 0x86b35a],
+      ["parking", 0xb8afa0],
+      ["square", 0xb8afa0],
+    ]);
+    expect(PAINTED_CITY_PALETTE.fieldTones).toEqual([
+      0xc9b45a, 0xd6c470, 0xa8b64e, 0x8fae4a, 0xbba36a, 0x9a7d54, 0x7fa449,
+      0xc4c96b, 0xb4c05c, 0xd9c983,
+    ]);
+    expect(PAINTED_CITY_PALETTE.meadowTones).toEqual([
+      0x9cbc5c, 0xa4c262, 0x8fb457, 0xb0c46a,
+    ]);
+    expect(PAINTED_CITY_PALETTE.fieldBoundary).toBe(0x928843);
+  });
 });

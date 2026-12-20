@@ -142,6 +142,16 @@ describe('a laned package runs its static checks and unit tests once, and its br
     expect(canSkipBrowser(jobs[0]), jobs[0].job).toBe(true);
   });
 
+  // Why this test matters: the check below expects an empty filter result, so
+  // a `canSkipBrowser` that returned true for everything would keep it green
+  // even when a job mixes a non-laned gate (like the recorder's) with laned
+  // gates and loses its browser run.
+  it('refuses to skip browser stages on a job that runs a non-laned gate', () => {
+    const recorderJob = entries.find((e) => scriptList(e).includes('test:recorder'));
+    expect(recorderJob, 'the job running test:recorder').toBeDefined();
+    expect(canSkipBrowser(recorderJob), recorderJob.job).toBe(false);
+  });
+
   it('skips browser stages in no other job', () => {
     const others = entries.filter((e) => e.skip_browser && !canSkipBrowser(e));
     expect(others).toEqual([]);

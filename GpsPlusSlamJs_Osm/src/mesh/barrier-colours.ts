@@ -1,7 +1,7 @@
 /**
  * The colour of a drawn barrier: a muted colour per kind, a material colour
- * where one is tagged, and a tagged colour mixed in at half (the
- * quiet-greens look).
+ * where one is tagged, and a tagged colour mixed in at half so barriers stay
+ * subordinate to buildings.
  *
  * @see barrier-colours.ts.md
  */

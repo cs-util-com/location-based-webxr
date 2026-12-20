@@ -222,6 +222,38 @@ describe("ViewForests", () => {
       ).on,
     ).toBe(false);
   });
+
+  // WHY THIS TEST MATTERS. The perf log reads the close ring in force from
+  // the renderer's stats; moving the view through the rungs must surface
+  // each rung's capped radius in both the line and the JSON.
+  it("reports the renderer's capped close ring across rungs in the perf block", () => {
+    const view = new ViewForests({
+      parent: new THREE.Group(),
+      frame,
+      nearM: 1440,
+      farM: 4800,
+      setting: FOREST_RUNGS[0]!,
+      densityPerHa: 60,
+      crowns: "detail",
+      detailM: 1200,
+      requestFrame: () => undefined,
+    });
+    const cam = camera();
+    for (const [rung, expected] of [
+      [0, 1200],
+      [1, 300],
+      [2, 250],
+    ] as const) {
+      const setting = FOREST_RUNGS[rung]!;
+      view.setRung(setting);
+      const section = view.perfSection(cam, rung, setting, undefined);
+      expect(section.lines[0]).toContain(`· crowns detail ${expected} m`);
+      expect(section.json).toMatchObject({
+        detailM: 1200,
+        detailInForceM: expected,
+      });
+    }
+  });
 });
 
 describe("the forests in the distance haze", () => {

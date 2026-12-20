@@ -13,13 +13,13 @@
  */
 
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { WGS84_ELLIPSOID } from "3d-tiles-renderer";
 
 import { orbitPose } from "./globe-camera.js";
 import { obliqueCamera } from "./oblique-camera.js";
-import { flightAt } from "./flight-path.js";
+import * as flightPath from "./flight-path.js";
 import { unitShare } from "./test-utils/arbitraries.js";
 import {
   FLIGHT_REPLAN,
@@ -560,12 +560,18 @@ describe("flight replan properties", () => {
       4_000,
     );
     const atMs = second.endsAtMs;
-    const third = retargetFlight(
-      second,
-      atMs,
-      orbitPose(WGS84_ELLIPSOID, place),
-      { landingM: 1_000 },
-    );
+    // Why this test matters: the path clamps any settle to zero here, so
+    // only the planner's input shows whether the replan passed it on.
+    const plan = vi.spyOn(flightPath, "planFlight");
+    let third: Flight;
+    try {
+      third = retargetFlight(second, atMs, orbitPose(WGS84_ELLIPSOID, place), {
+        landingM: 1_000,
+      });
+      expect(plan.mock.lastCall?.[3].settleLength).toBe(0);
+    } finally {
+      plan.mockRestore();
+    }
     expect(third.endsAtMs - atMs).toBe(FLIGHT_REPLAN.minDurationMs);
     const start = flightCameraAt(second, atMs).position;
     for (const t of [atMs, (atMs + third.endsAtMs) / 2, third.endsAtMs]) {
@@ -705,7 +711,7 @@ describe("flight replan properties", () => {
         // the camera where it already was, so it is no bound of its own.
         const floor =
           Math.min(
-            flightAt(first.path, 0).altitudeM + first.path.groundM,
+            flightPath.flightAt(first.path, 0).altitudeM + first.path.groundM,
             ...flights.map((f) => f.path.landingM + f.path.groundM),
           ) *
           (1 - 1e-9);

@@ -26,6 +26,11 @@ have the same instinct.
 
 - `PlanarPoint` — `{ x, y }`. Lng/lat map to x/y.
 - `containsPoint(ring, point) => boolean`
+- `crossingX(a, b, y) => number` is internal to the package. Both
+  `containsPoint` and the ground tint use it for the x coordinate of a
+  crossing. Callers select finite edges with `low.y <= y < high.y`.
+  It does no validation. For example, `crossingX({ x: 2, y: 1 }, { x: 6, y: 3 }, 2)`
+  returns 4.
 
 ## Invariants
 

@@ -108,6 +108,7 @@ import {
   selectAlignmentMatrix,
   setZeroPos,
 } from 'gps-plus-slam-app-framework/state';
+import { selectRawOdometryPositions } from 'gps-plus-slam-app-framework/state/app-selectors';
 import {
   startSession,
   endSession,
@@ -235,13 +236,14 @@ function buildRecordingActions(): ReplayAction[] {
   ];
 }
 
-/** Collect world positions of frame tiles, ref points, and cyan fused markers in a scene. */
+/** Collect world and local positions of frame tiles, ref points, and cyan fused markers in a scene. */
 function collectSceneSnapshot(scene: THREE.Scene) {
   scene.updateMatrixWorld(true);
   const tiles: THREE.Vector3[] = [];
   const tileLocals: THREE.Vector3[] = [];
   const refPoints: THREE.Vector3[] = [];
   const cyanMarkers: THREE.Vector3[] = [];
+  const cyanLocals: THREE.Vector3[] = [];
 
   scene.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -257,10 +259,11 @@ function collectSceneSnapshot(scene: THREE.Scene) {
       obj.material.color.getHex() === 0x00ffff
     ) {
       cyanMarkers.push(world);
+      cyanLocals.push(obj.position.clone());
     }
   });
 
-  return { tiles, tileLocals, refPoints, cyanMarkers };
+  return { tiles, tileLocals, refPoints, cyanMarkers, cyanLocals };
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -389,8 +392,29 @@ describe('replay revisit drift correction', () => {
     expect(
       liveSnapshot.tileLocals[0]!.distanceTo(new THREE.Vector3(1, 0, -2))
     ).toBeGreaterThan(0.1);
+    const liveRawOdom = selectRawOdometryPositions(liveStore.getState());
     expect(liveSnapshot.refPoints).toHaveLength(1);
-    expect(liveSnapshot.cyanMarkers.length).toBeGreaterThan(0);
+    expect(liveSnapshot.cyanMarkers).toHaveLength(liveRawOdom.length);
+    // Confirm the relocalization moved gps-1 (captured before it, outside the
+    // drift-correction segment) from its raw odometry position.
+    expect(
+      liveSnapshot.cyanLocals[0]!.distanceTo(
+        new THREE.Vector3(...liveRawOdom[0]!)
+      )
+    ).toBeGreaterThan(0.1);
+    // Confirm the drift correction moved at least one post-relocalization cyan
+    // fused marker from its raw odometry position in local space.
+    expect(
+      Math.max(
+        ...liveRawOdom
+          .slice(1)
+          .map((raw, i) =>
+            liveSnapshot.cyanLocals[i + 1]!.distanceTo(
+              new THREE.Vector3(...raw)
+            )
+          )
+      )
+    ).toBeGreaterThan(0.1);
     expect(liveAlignment).not.toBeNull();
 
     // Clean up live singletons before replay
@@ -413,13 +437,16 @@ describe('replay revisit drift correction', () => {
       onError: vi.fn(),
     });
 
-    // 10000x with the texture decode stubbed to resolve at once: each tile
-    // is placed before the next action. The fixture's tile is captured after
-    // the relocalization, so a slower decode would still place it in its own
-    // frame; a tile captured before a freezing frame move (a tracking
-    // restart; not this relocalization, which the AR-space hook handles)
-    // whose decode ends after it
-    // is the known limit, not covered here; filed in
+    // add2dImage, revisitCorrectionReceived and endSession carry no timestamp
+    // that extractActionTimestamp reads, so computeInterActionDelay returns 0
+    // and the engine dispatches them in one task: in replay the tile registers
+    // after the correction (live: before), and both agree because the registry
+    // places a late object by the correction in force at its capture time. The
+    // fixture's tile is captured after the relocalization, so it still
+    // registers in its own frame; a tile captured before a freezing frame move
+    // (a tracking restart; not this relocalization, which the AR-space hook
+    // handles) whose decode ends after it is the known limit, not covered here;
+    // filed in
     // GpsPlusSlamJs_AppFramework/docs/2026-12-08-0920-revisit-tile-decode-race-followup.md
     await controller.play(10_000);
     await flushMicrotasks();
@@ -452,8 +479,11 @@ describe('replay revisit drift correction', () => {
       replaySnapshot.refPoints[0]!.distanceTo(liveSnapshot.refPoints[0]!)
     ).toBeLessThan(1e-5);
 
-    // Every cyan fused marker matches live.
+    // Every cyan fused marker matches live in both local and world space.
     for (let i = 0; i < liveSnapshot.cyanMarkers.length; i++) {
+      expect(
+        replaySnapshot.cyanLocals[i]!.distanceTo(liveSnapshot.cyanLocals[i]!)
+      ).toBeLessThan(1e-5);
       expect(
         replaySnapshot.cyanMarkers[i]!.distanceTo(liveSnapshot.cyanMarkers[i]!)
       ).toBeLessThan(1e-5);
@@ -492,6 +522,9 @@ describe('replay revisit drift correction', () => {
     expect(moved(liveSnapshot.tiles, uncorrected.tiles)).toBeGreaterThan(0.1);
     expect(
       moved(liveSnapshot.cyanMarkers, uncorrected.cyanMarkers)
+    ).toBeGreaterThan(0.1);
+    expect(
+      moved(liveSnapshot.cyanLocals, uncorrected.cyanLocals)
     ).toBeGreaterThan(0.1);
     expect(
       moved(liveSnapshot.refPoints, uncorrected.refPoints)
