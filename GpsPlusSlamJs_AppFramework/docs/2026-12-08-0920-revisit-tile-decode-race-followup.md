@@ -16,9 +16,13 @@ freezes it there (its time is before the segment start). Had it been
 registered in time, the old frame's correction would have placed it first.
 
 Live, a decode takes far less than the time between a capture and the next
-frame move, so this is not seen. A desktop replay at a high speed
-dispatches actions faster than the decodes end, so a tile captured just
-before a frame move can land at its raw pose there.
+frame move, so this is not seen. In a desktop replay, frame tile captures
+(`add2dImage`) and freezing frame moves are untimed actions
+(`extractActionTimestamp` returns `null`), so `computeInterActionDelay`
+returns 0 and the engine dispatches them in one task whenever no paced pair
+of timed actions separates the capture from the move. The decode race
+therefore happens at any replay speed, not only at high speeds, and a tile
+captured before a frame move can land at its raw pose there.
 
 What closes it: either the registry takes a late object with its capture
 time and places it by the correction that was in force for its frame (the
