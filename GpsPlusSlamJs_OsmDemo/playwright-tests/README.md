@@ -17,7 +17,7 @@ and the first retry records it
 
 ## CI lanes
 
-On CI the suite runs as three parallel jobs, one per lane of `e2e-lanes.js`
+On CI the suite runs as four parallel jobs, one per lane of `e2e-lanes.js`
 (chosen by `E2E_LANE`; the config then matches only the lane's spec files). A
 new spec file needs a lane there, and each lane needs at least one `@pr` test;
 `tests/repo-config/e2e-pr-tier.test.js` checks both. Without `E2E_LANE` every
