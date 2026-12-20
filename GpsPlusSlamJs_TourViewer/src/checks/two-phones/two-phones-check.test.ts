@@ -125,6 +125,8 @@ describe("the two phones check", () => {
     expect(now.getAttribute("aria-pressed")).toBe("true");
   });
 
+  // Why this test matters: it walks the page from the code to a count, and a
+  // link that fails during the count must read as lost, not as Stop.
   it("shows the code as a picture and as text, and opens the link", async () => {
     const { air } = setUp();
     await showingCode();
@@ -149,9 +151,12 @@ describe("the two phones check", () => {
     expect(byId("stop").hidden).toBe(false);
     expect((byId("next") as HTMLButtonElement).disabled).toBe(true);
     air.all("failed");
-    await vi.waitFor(() => expect(text("status")).toContain("Ended early"), {
-      timeout: 5000,
-    });
+    await vi.waitFor(
+      () => expect(text("status")).toContain("The link was lost."),
+      {
+        timeout: 5000,
+      },
+    );
     expect(byId("stop").hidden).toBe(true);
     expect(text("result")).toContain("is gone now");
   });
