@@ -13,6 +13,14 @@
   `isPackageDocMarkdown(path)` (a normalized path inside a package) is the
   doc-markdown rule itself, exported so the Tour Viewer's e2e plan
   (`playwright-tests/e2e-plan.js`) skips exactly the markdown this gate skips.
+- The CLI uses the merge base of `HEAD` with the first
+  of `origin2/main`, `origin/main`, `main` that shares history. A push to
+  the topic branch cannot move this base. The diff covers the net change
+  through the working tree, including staged and unstaged edits. Untracked
+  files are added separately. The import graph and related tests use the
+  same ref. With no common base the CLI exits 2, including on a dry run.
+  Use `--ref <base>` to choose a base (`--ref HEAD` for local edits alone)
+  or `--all` to bypass selection.
 - Invariants & assumptions (load-bearing guard rails):
   - Any path outside a known package dir ⇒ `mode: 'all'` (root configs are
     outside pnpm's dependency graph), except the narrowed root classes in
@@ -104,9 +112,9 @@ spec the branch changed still runs whole on the widest run; without it the
 cascade ran only the `@pr` tests. It is not `GATE_CHANGED_REF`, which would
 also cut each package's run to the changed area. `cascadeTierBase` picks
 it: an `E2E_TIER_BASE` already set (CI), else the run's `--ref`, else the
-merge-base with the first of `MAIN_LINES` (`origin2/main`, `origin/main`, `main`) that has one (`firstMergeBase`; the gate's default diff base, `HEAD`, would
-name only uncommitted specs); `null` when none is found, which the run
-says in its log.
+merge-base with the first of `MAIN_LINES` that has one (`firstMergeBase`).
+An explicit `--all` can run without a common base.
+The log then reports that the tier has no diff base.
 
 ## The served-by edges
 
@@ -210,8 +218,8 @@ the gate tooling (21) and `package.json` (9).
   packages' full gates (with `GATE_CHANGED_REF` when `ref` is given), their
   dependents without browser stages.
 - `cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain })`
-  is why the run refuses to start, or null: a committed merge with nothing
-  selected and no `--ref`. See `test-changed.mjs.md`.
+  is why the run refuses to start, or null: a committed merge off main with no
+  uncommitted changes and no `--ref`. See `test-changed.mjs.md`.
 - `describeRun` prints ONE line naming what was seen and everything that
   runs, e.g. `test-changed: vs HEAD - changed GpsPlusSlamJs_TourViewer; root
   files (1): tests/repo-config/x.test.js => runs: the framework build if
