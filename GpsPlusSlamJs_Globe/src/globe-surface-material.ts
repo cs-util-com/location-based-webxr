@@ -413,10 +413,14 @@ vec4 globeDay = globeU < 0.5
 diffuseColor.rgb = mix( diffuseColor.rgb, globeDay.rgb, uDayReady );
 globeWater = mix( globeWater, 1.0 - globeDay.a, uDayReady );
 #endif
+float groundSheen = 1.0;
+float groundFloor = 1.0;
 if ( uGroundOn > 0.0 ) {
   float groundAway = smoothstep( uGroundReturn.x, uGroundReturn.y, length( globeN - uGroundAt ) * 6371000.0 );
   vec3 groundBase = groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain;
   diffuseColor.rgb = mix( groundBase, diffuseColor.rgb, groundAway );
+  groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );
+  groundFloor = groundAway;
 }
 vec3 globeNight = textureGrad( uNight, globeUv, globeDx, globeDy ).rgb;
 diffuseColor.rgb += GLOBE_SEA_BLUE * ( uSeaBlue * globeWater );
@@ -476,8 +480,16 @@ float globeSkyShare = uSkyShare * uCarrierShare;
 float globeSkyShare = uSkyShare;
 #endif
 reflectedLight.directDiffuse *= 1.0 - globeSkyShare;
-reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
+reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );
 #endif`;
+
+/**
+ * The land around a city has the city's light on its colour (its base is
+ * divided by the gain), so its sheen, three's specular on a matte ground, is
+ * divided too. Water keeps its glint.
+ */
+const FRAGMENT_GROUND_SHEEN = /* glsl */ `
+reflectedLight.directSpecular *= groundSheen;`;
 
 /**
  * `code` inserted right after `anchor` in a shader source. Throws, naming
@@ -531,7 +543,11 @@ export function patchGlobeSurfaceShader(
   fs = afterChunk(fs, "#include <alphamap_fragment>", FRAGMENT_SAMPLES);
   fs = afterChunk(fs, "#include <roughnessmap_fragment>", FRAGMENT_GLINT);
   fs = afterChunk(fs, "#include <emissivemap_fragment>", FRAGMENT_NIGHT);
-  fs = afterChunk(fs, "#include <lights_fragment_end>", FRAGMENT_SKY_FILL);
+  fs = afterChunk(
+    fs,
+    "#include <lights_fragment_end>",
+    FRAGMENT_GROUND_SHEEN + FRAGMENT_SKY_FILL,
+  );
   if (sea) {
     fs = beforeChunk(fs, "#include <opaque_fragment>", GLOBE_SEA_FRAGMENT_GLSL);
   }

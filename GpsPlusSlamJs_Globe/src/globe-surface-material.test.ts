@@ -315,7 +315,7 @@ describe("patchGlobeSurfaceShader", () => {
       "reflectedLight.directDiffuse *= 1.0 - globeSkyShare;",
     );
     expect(fs).toContain(
-      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
+      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
     );
     const at = (x: string) => fs.indexOf(x);
     expect(at("#include <lights_fragment_end>")).toBeLessThan(
@@ -670,5 +670,41 @@ describe("the ground around a city", () => {
         uniforms[name as keyof typeof uniforms],
       );
     }
+  });
+
+  // Why this test matters: a matte ground still has a faint sheen. Beside a
+  // dark wood it is a third of the light, and the globe's stronger sun would
+  // show more of it than the city's: the square stood out, most with a low sun.
+  it("has the city's share of the sheen on land, only around the city", () => {
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
+    const fs = shader.fragmentShader;
+    // Whole without a city, whatever the gain.
+    expect(fs.indexOf("float groundSheen = 1.0;")).toBeLessThan(
+      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
+    );
+    expect(
+      count(
+        fs,
+        "groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );",
+      ),
+    ).toBe(1);
+    const at = fs.indexOf("reflectedLight.directSpecular *= groundSheen;");
+    expect(at).toBeGreaterThan(fs.indexOf("#include <lights_fragment_end>"));
+    expect(at).toBeLessThan(fs.indexOf("#include <opaque_fragment>"));
+  });
+
+  // Why this test matters: the globe's sky light keeps a floor when the sun is
+  // low, the city's light has none. With the floor, the land beside the square
+  // was a fifth brighter than the city at a sun of 15 degrees.
+  it("drops the sky light's floor around the city, and nowhere else", () => {
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
+    const fs = shader.fragmentShader;
+    expect(fs.indexOf("float groundFloor = 1.0;")).toBeGreaterThan(-1);
+    expect(fs.indexOf("float groundFloor = 1.0;")).toBeLessThan(
+      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
+    );
+    expect(count(fs, "groundFloor = groundAway;")).toBe(1);
   });
 });
