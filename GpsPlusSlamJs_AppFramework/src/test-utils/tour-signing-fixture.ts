@@ -1,6 +1,6 @@
 /**
  * TEST ONLY (imported by `*.test.ts` files alone, never by the app): builds
- * tour zips that carry a `manifest.json` (and, from the signature step on,
+ * tour zips that carry a `manifest.json` (and optionally,
  * a `manifest.sig.json`) the way the format prescribes, so the verification
  * tests have honest fixtures. Never imported by production code and never
  * shipped in an app.
@@ -12,34 +12,38 @@
  * verifier by construction and prove nothing about the read path.
  */
 
-import { ZipReader } from "@zip.js/zip.js";
-import { signedMessage } from "gps-plus-slam-app-framework/ar/tour-signature";
+import { ZipReader } from '@zip.js/zip.js';
+import { signedMessage } from '../ar/tour-signature.js';
 import {
   MANIFEST_SIGNATURE_ENTRY,
   serializeSignedTourManifest,
   SIGNED_MANIFEST_ENTRY,
   type SignedTourManifest,
   type TourFileRecord,
-} from "gps-plus-slam-app-framework/ar/tour-signed-manifest";
+} from '../ar/tour-signed-manifest.js';
+import { ByteSourceReader } from '../storage/zip-byte-source-reader.js';
+import { LocalCacheByteSource } from '../storage/local-cache-byte-source.js';
 import {
-  ByteSourceReader,
-  DecompressionBudget,
-  listZipEntriesCapped,
-  LocalCacheByteSource,
-  readZipEntryBlob,
   writeStoreZip,
   type ZipEntryInput,
-} from "gps-plus-slam-app-framework/storage";
-import { ed25519PublicKeyToDidKey } from "gps-plus-slam-app-framework/utils/did-key";
-import { encodeBase64Url } from "gps-plus-slam-app-framework/utils/qr-payload/base64url";
-import { sha256Hex } from "gps-plus-slam-app-framework/utils/sha256-hex";
+} from '../storage/pack-files-as-zip.js';
+import {
+  DecompressionBudget,
+  listZipEntriesCapped,
+  readZipEntryBlob,
+} from '../storage/capped-zip-entries.js';
+import { ed25519PublicKeyToDidKey } from '../utils/did-key.js';
+import { encodeBase64Url } from '../utils/qr-payload/base64url.js';
+import { sha256Hex } from '../utils/sha256-hex.js';
 
 export interface TourFixtureOptions {
   /** A wrapping folder for every entry (`"mytour/"`), as a re-zip makes. */
   readonly wrap?: string;
+  /** The signature prefix for signed fixtures. */
+  readonly context?: string;
   readonly seriesId?: string;
   readonly version?: number;
-  readonly links?: SignedTourManifest["links"];
+  readonly links?: SignedTourManifest['links'];
   readonly recoveryKeyCommitment?: string;
 }
 
@@ -58,7 +62,7 @@ export interface TourFixture {
 /** The decompressed bytes of every file entry, read the reader's way. */
 async function readBack(zip: Blob): Promise<Map<string, Uint8Array>> {
   const reader = new ZipReader(
-    new ByteSourceReader(new LocalCacheByteSource(zip)),
+    new ByteSourceReader(new LocalCacheByteSource(zip))
   );
   try {
     const budget = DecompressionBudget.forArchive(zip.size);
@@ -68,7 +72,7 @@ async function readBack(zip: Blob): Promise<Map<string, Uint8Array>> {
       const blob = await readZipEntryBlob(
         entry,
         budget,
-        "application/octet-stream",
+        'application/octet-stream'
       );
       out.set(entry.filename, new Uint8Array(await blob.arrayBuffer()));
     }
@@ -84,16 +88,16 @@ async function readBack(zip: Blob): Promise<Map<string, Uint8Array>> {
  */
 export async function buildListedTourFixture(
   files: Readonly<Record<string, string | Uint8Array>>,
-  options: TourFixtureOptions = {},
+  options: TourFixtureOptions = {}
 ): Promise<TourFixture> {
-  const wrap = options.wrap ?? "";
+  const wrap = options.wrap ?? '';
   const content: ZipEntryInput[] = Object.entries(files).map(
     ([path, data]) => ({
       path: `${wrap}${path}`,
       data,
-    }),
+    })
   );
-  const bytes = await readBack(await writeStoreZip(content, "tour fixture"));
+  const bytes = await readBack(await writeStoreZip(content, 'tour fixture'));
   const records: Record<string, TourFileRecord> = {};
   for (const [name, data] of bytes) {
     records[name.slice(wrap.length)] = {
@@ -103,9 +107,9 @@ export async function buildListedTourFixture(
   }
   const manifest: SignedTourManifest = {
     formatVersion: 1,
-    seriesId: options.seriesId ?? "Fx7qT2mK9pL4sV8bN1rW6a",
+    seriesId: options.seriesId ?? 'Fx7qT2mK9pL4sV8bN1rW6a',
     version: options.version ?? 1,
-    createdAt: "2026-10-04T08:00:00.000Z",
+    createdAt: '2026-10-04T08:00:00.000Z',
     files: records,
     links: options.links ?? [],
     ...(options.recoveryKeyCommitment === undefined
@@ -118,7 +122,7 @@ export async function buildListedTourFixture(
     { path: `${wrap}${SIGNED_MANIFEST_ENTRY}`, data: manifestText },
   ];
   return {
-    zip: await writeStoreZip(entries, "tour fixture"),
+    zip: await writeStoreZip(entries, 'tour fixture'),
     entries,
     manifest,
     manifestText,
@@ -130,12 +134,12 @@ export async function generateFixtureKey(): Promise<{
   privateKey: CryptoKey;
   author: string;
 }> {
-  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-    "sign",
-    "verify",
+  const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
+    'sign',
+    'verify',
   ]);
   const raw = new Uint8Array(
-    await crypto.subtle.exportKey("raw", pair.publicKey),
+    await crypto.subtle.exportKey('raw', pair.publicKey)
   );
   return { privateKey: pair.privateKey, author: ed25519PublicKeyToDidKey(raw) };
 }
@@ -145,16 +149,20 @@ export async function generateFixtureKey(): Promise<{
 export async function signManifestText(
   manifestText: string,
   key: { privateKey: CryptoKey; author: string },
+  context?: string
 ): Promise<string> {
-  const message = signedMessage(new TextEncoder().encode(manifestText));
+  const message = signedMessage(
+    new TextEncoder().encode(manifestText),
+    context
+  );
   const sig = await crypto.subtle.sign(
-    { name: "Ed25519" },
+    { name: 'Ed25519' },
     key.privateKey,
-    message,
+    message
   );
   return JSON.stringify({
     formatVersion: 1,
-    alg: "Ed25519",
+    alg: 'Ed25519',
     author: key.author,
     sig: encodeBase64Url(new Uint8Array(sig)),
   });
@@ -164,21 +172,25 @@ export async function signManifestText(
 export async function buildSignedTourFixture(
   files: Readonly<Record<string, string | Uint8Array>>,
   key: { privateKey: CryptoKey; author: string },
-  options: TourFixtureOptions = {},
+  options: TourFixtureOptions = {}
 ): Promise<TourFixture & { signatureText: string }> {
   const listed = await buildListedTourFixture(files, options);
-  const signatureText = await signManifestText(listed.manifestText, key);
+  const signatureText = await signManifestText(
+    listed.manifestText,
+    key,
+    options.context
+  );
   const entries = [
     ...listed.entries,
     {
-      path: `${options.wrap ?? ""}${MANIFEST_SIGNATURE_ENTRY}`,
+      path: `${options.wrap ?? ''}${MANIFEST_SIGNATURE_ENTRY}`,
       data: signatureText,
     },
   ];
   return {
     ...listed,
     entries,
-    zip: await writeStoreZip(entries, "tour fixture"),
+    zip: await writeStoreZip(entries, 'tour fixture'),
     signatureText,
   };
 }

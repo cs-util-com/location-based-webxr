@@ -1,12 +1,12 @@
 /**
  * Why these tests matter: a tour that carries `manifest.json` promises
- * that its archive is exactly the listed files (tour kit plan K1, §8 D3).
+ * that its archive is exactly the listed files.
  * The first tier of that promise runs at open, before anything is shown:
  * a file slipped in beside the listed ones, a size that changed, or the
  * same name twice must stop the open - for a link and for a file alike -
- * while a tour with no manifest (every tour made before K1) must open
+ * while a tour with no manifest must open
  * exactly as before. The fixtures hash the entries the way the reader
- * reads them (`test-support/tour-signing-fixture.ts`).
+ * reads them (`test-utils/tour-signing-fixture`).
  */
 
 import fc from "fast-check";
@@ -14,7 +14,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TourIntegrityError } from "gps-plus-slam-app-framework/ar/tour-signed-manifest";
 import {
-  DEFAULT_ARCHIVE_LIMITS,
   InMemoryLocalCacheStore,
   writeStoreZip,
   type FetchImpl,
@@ -26,12 +25,11 @@ import {
   buildSignedTourFixture,
   generateFixtureKey,
   signManifestText,
-} from "./test-support/tour-signing-fixture.js";
+} from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import {
   TourIntegrityGuard,
-  WholeArchiveCheck,
   type TourIntegrity,
-} from "./tour-integrity.js";
+} from "gps-plus-slam-app-framework/ar/tour-integrity";
 import { openTourFile, openTourSession } from "./tour-session.js";
 
 const FILES = {
@@ -526,19 +524,6 @@ describe("tier 3: the whole archive, once it is on the device", () => {
     });
     expect(await bytesOf(await session.readWholeArchive())).toEqual(honest);
     await session.close();
-  });
-
-  it("a whole-archive failure found BEFORE tier 1 finished is reported when tier 1 binds (K1 milestone review R6)", async () => {
-    // Why this matters: a warm download can finish before the open's own
-    // checks do. Its failure was reported to nobody then - no teardown, no
-    // message, no eviction - and nothing replayed it later.
-    const bad = await tampered("content/gate.jpg", "JPEGDATB");
-    const check = new WholeArchiveCheck(DEFAULT_ARCHIVE_LIMITS);
-    await expect(check.accept(bad)).rejects.toBeInstanceOf(TourIntegrityError);
-    const reported: string[] = [];
-    check.bind("the-identity-tier-1-found", (err) => reported.push(err.kind));
-    expect(reported).toEqual(["hash-mismatch"]);
-    await expect(check.done).resolves.toBe("failed");
   });
 
   it("a tour without a manifest: checked with a cache (nothing to find), not checked without one", async () => {

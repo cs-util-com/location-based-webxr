@@ -1,5 +1,5 @@
 /**
- * The archive side of a tour's `manifest.json` (tour kit plan K1, §8 D3):
+ * The archive side of a tour's `manifest.json`:
  * reading the list out of an open archive and checking the archive
  * against it in THREE TIERS, so a range-streamed tour is checked as its
  * bytes arrive rather than only after a download that may never finish:
@@ -18,15 +18,14 @@
  *
  * The format rules (canonical names, duplicates, what is listed) live in
  * the framework's `tour-signed-manifest.ts`; this module only feeds it the
- * archive. A tour without `manifest.json` is the common case today (every
- * tour made before K1): it opens as before, with nothing to check.
+ * archive. A tour without `manifest.json` opens with nothing to check.
  */
 
-import type { Entry, FileEntry } from "@zip.js/zip.js";
+import type { Entry, FileEntry } from '@zip.js/zip.js';
 import {
   verifyManifestSignature,
   type SignatureVerdict,
-} from "gps-plus-slam-app-framework/ar/tour-signature";
+} from './tour-signature.js';
 import {
   canonicalTourPath,
   checkEntriesAgainstManifest,
@@ -36,24 +35,24 @@ import {
   TourIntegrityError,
   type SignedTourManifest,
   type TourFileRecord,
-} from "gps-plus-slam-app-framework/ar/tour-signed-manifest";
+} from './tour-signed-manifest.js';
 import {
   DecompressionBudget,
   readZipEntryBlob,
-  type ArchiveLimits,
-} from "gps-plus-slam-app-framework/storage";
-import { withCappedZipEntries } from "gps-plus-slam-app-framework/storage/zip-reader";
-import { sha256Hex } from "gps-plus-slam-app-framework/utils/sha256-hex";
+} from '../storage/capped-zip-entries.js';
+import type { ArchiveLimits } from '../storage/archive-limits.js';
+import { withCappedZipEntries } from '../storage/zip-reader.js';
+import { sha256Hex } from '../utils/sha256-hex.js';
 
 /** What tier 1 established about an open archive. */
 export type TourIntegrity =
   | {
-      /** No `manifest.json`: nothing can be checked (every tour before K1). */
-      readonly kind: "none";
+      /** No `manifest.json`: nothing can be checked. */
+      readonly kind: 'none';
     }
   | {
       /** A manifest whose list the archive matches. */
-      readonly kind: "listed";
+      readonly kind: 'listed';
       /**
        * `manifest.sig.json`'s verdict: null when the tour is not signed
        * (nobody vouches for the list), `valid` for a signature by the key
@@ -76,18 +75,18 @@ export type TourIntegrity =
 
 /** UTF-8 that is not valid UTF-8 is a malformed manifest, never a lossy
  *  read: the signature covers the bytes, the parser reads the text. */
-const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true });
 
 function decodeText(
   bytes: Uint8Array,
-  name: "manifest.json" | "manifest.sig.json",
+  name: 'manifest.json' | 'manifest.sig.json'
 ): string {
   try {
     return STRICT_UTF8.decode(bytes);
   } catch {
     throw new TourIntegrityError(
-      name === "manifest.json" ? "malformed-manifest" : "malformed-signature",
-      `${name} is not valid UTF-8 text`,
+      name === 'manifest.json' ? 'malformed-manifest' : 'malformed-signature',
+      `${name} is not valid UTF-8 text`
     );
   }
 }
@@ -104,18 +103,20 @@ function isFileEntry(entry: Entry): entry is FileEntry {
  * @param entries the archive's central directory (directories included;
  *   the check ignores them)
  * @param readBytes inflates one entry under the session's caps
+ * @param context the expected signature prefix, defaulting to the tour context
  * @throws TourIntegrityError when the manifest is malformed or the archive
  *   does not match it.
  */
 export async function openTourIntegrity(
   entries: readonly Entry[],
   readBytes: (entry: FileEntry) => Promise<Uint8Array>,
+  context?: string
 ): Promise<TourIntegrity> {
   const files = entries.filter(isFileEntry);
   const manifestEntry = signedManifestEntryOf(files.map((e) => e.filename));
   if (manifestEntry === null) {
     refuseOrphanSignature(files);
-    return { kind: "none" };
+    return { kind: 'none' };
   }
   const entry = files.find((e) => e.filename === manifestEntry)!;
   const bytes = await readBytes(entry);
@@ -127,12 +128,14 @@ export async function openTourIntegrity(
       ? null
       : await verifyManifestSignature(
           bytes,
-          decodeText(await readBytes(signatureEntry), "manifest.sig.json"),
+          decodeText(await readBytes(signatureEntry), 'manifest.sig.json'),
+          undefined,
+          context
         );
-  const manifest = parseSignedTourManifest(decodeText(bytes, "manifest.json"));
+  const manifest = parseSignedTourManifest(decodeText(bytes, 'manifest.json'));
   const records = checkEntriesAgainstManifest(entries, manifest, manifestEntry);
   return {
-    kind: "listed",
+    kind: 'listed',
     signature,
     manifest,
     manifestEntry,
@@ -147,10 +150,10 @@ export async function openTourIntegrity(
  *  unlisted.) */
 function signatureEntryOf(
   files: readonly FileEntry[],
-  manifestEntry: string,
+  manifestEntry: string
 ): FileEntry | undefined {
-  const canonical = canonicalTourPath(manifestEntry) ?? "";
-  const folder = canonical.slice(0, canonical.lastIndexOf("/") + 1);
+  const canonical = canonicalTourPath(manifestEntry) ?? '';
+  const folder = canonical.slice(0, canonical.lastIndexOf('/') + 1);
   const wanted = `${folder}${MANIFEST_SIGNATURE_ENTRY}`;
   return files.find((e) => canonicalTourPath(e.filename) === wanted);
 }
@@ -160,13 +163,13 @@ function signatureEntryOf(
 function refuseOrphanSignature(files: readonly FileEntry[]): void {
   const orphan = files.some(
     (e) =>
-      (canonicalTourPath(e.filename) ?? "").split("/").at(-1) ===
-      MANIFEST_SIGNATURE_ENTRY,
+      (canonicalTourPath(e.filename) ?? '').split('/').at(-1) ===
+      MANIFEST_SIGNATURE_ENTRY
   );
   if (orphan) {
     throw new TourIntegrityError(
-      "malformed-signature",
-      "the archive holds manifest.sig.json but no manifest.json",
+      'malformed-signature',
+      'the archive holds manifest.sig.json but no manifest.json'
     );
   }
 }
@@ -174,14 +177,14 @@ function refuseOrphanSignature(files: readonly FileEntry[]): void {
 /** The identity of a tier-1 result: the manifest's hash, or null for a
  *  tour without one. Two copies of one tour have the same identity. */
 export function integrityIdentity(integrity: TourIntegrity): string | null {
-  return integrity.kind === "none" ? null : integrity.manifestSha256;
+  return integrity.kind === 'none' ? null : integrity.manifestSha256;
 }
 
 /**
  * TIER 2. One entry's decompressed bytes against its record. Every entry of
  * a tour without a manifest passes unchecked. In a listed tour a file
- * WITHOUT a record fails as unlisted (K1 milestone review R1: tier 1 saw
- * every file, so a name it did not see came from somewhere else); the two
+ * without a record fails as unlisted. Tier 1 saw every file, so a name
+ * it did not see came from somewhere else. The two
  * reserved names are the only exceptions - the manifest, whose bytes must
  * be the ones tier 1 checked, and its signature, which tier 1 verified.
  *
@@ -190,9 +193,9 @@ export function integrityIdentity(integrity: TourIntegrity): string | null {
 async function checkEntryBytes(
   integrity: TourIntegrity,
   filename: string,
-  bytes: Uint8Array,
+  bytes: Uint8Array
 ): Promise<void> {
-  if (integrity.kind === "none") return;
+  if (integrity.kind === 'none') return;
   const record = integrity.records.get(filename);
   if (record === undefined) {
     await checkReservedEntry(integrity, filename, bytes);
@@ -203,8 +206,8 @@ async function checkEntryBytes(
     (await sha256Hex(bytes)) !== record.sha256
   ) {
     throw new TourIntegrityError(
-      "hash-mismatch",
-      `"${filename}" does not match the hash its manifest lists`,
+      'hash-mismatch',
+      `"${filename}" does not match the hash its manifest lists`
     );
   }
 }
@@ -212,21 +215,21 @@ async function checkEntryBytes(
 /** A read of a name tier 1 gave no record: the manifest (its exact bytes)
  *  or the signature pass, anything else is unlisted. */
 async function checkReservedEntry(
-  integrity: Extract<TourIntegrity, { kind: "listed" }>,
+  integrity: Extract<TourIntegrity, { kind: 'listed' }>,
   filename: string,
-  bytes: Uint8Array,
+  bytes: Uint8Array
 ): Promise<void> {
   if (filename === integrity.signatureEntry) return;
   if (filename === integrity.manifestEntry) {
     if ((await sha256Hex(bytes)) === integrity.manifestSha256) return;
     throw new TourIntegrityError(
-      "hash-mismatch",
-      `"${filename}" is not the manifest the tour was opened with`,
+      'hash-mismatch',
+      `"${filename}" is not the manifest the tour was opened with`
     );
   }
   throw new TourIntegrityError(
-    "unlisted-file",
-    `"${filename}" was read, but the archive's checked list does not hold it`,
+    'unlisted-file',
+    `"${filename}" was read, but the archive's checked list does not hold it`
   );
 }
 
@@ -243,6 +246,7 @@ async function checkReservedEntry(
 async function checkWholeArchive(
   blob: Blob,
   limits: ArchiveLimits,
+  context?: string
 ): Promise<TourIntegrity> {
   return withCappedZipEntries(
     blob,
@@ -250,29 +254,31 @@ async function checkWholeArchive(
       const budget = DecompressionBudget.forArchive(blob.size, limits);
       const read = async (
         entry: FileEntry,
-        cap?: number,
+        cap?: number
       ): Promise<Uint8Array> =>
         new Uint8Array(
           await (
             await readZipEntryBlob(
               entry,
               budget,
-              "application/octet-stream",
-              cap,
+              'application/octet-stream',
+              cap
             )
-          ).arrayBuffer(),
+          ).arrayBuffer()
         );
-      const integrity = await openTourIntegrity(entries, (e) =>
-        read(e, limits.maxTextEntryBytes),
+      const integrity = await openTourIntegrity(
+        entries,
+        (e) => read(e, limits.maxTextEntryBytes),
+        context
       );
-      if (integrity.kind === "none") return integrity;
+      if (integrity.kind === 'none') return integrity;
       for (const entry of entries.filter(isFileEntry)) {
         if (!integrity.records.has(entry.filename)) continue;
         await checkEntryBytes(integrity, entry.filename, await read(entry));
       }
       return integrity;
     },
-    limits,
+    limits
   );
 }
 
@@ -288,7 +294,7 @@ export class TourIntegrityGuard {
 
   constructor(
     integrity: TourIntegrity,
-    onFailure: (err: TourIntegrityError) => void,
+    onFailure: (err: TourIntegrityError) => void
   ) {
     this.integrity = integrity;
     this.#onFailure = onFailure;
@@ -317,12 +323,12 @@ export class TourIntegrityGuard {
    *  without a manifest reads through without hashing. */
   async checked(filename: string, blob: Blob): Promise<Blob> {
     this.assertIntact();
-    if (this.integrity.kind === "none") return blob;
+    if (this.integrity.kind === 'none') return blob;
     try {
       await checkEntryBytes(
         this.integrity,
         filename,
-        new Uint8Array(await blob.arrayBuffer()),
+        new Uint8Array(await blob.arrayBuffer())
       );
     } catch (err) {
       throw err instanceof TourIntegrityError ? this.fail(err) : err;
@@ -336,16 +342,15 @@ export class TourIntegrityGuard {
  *  the session opened with. */
 function changedArchive(): TourIntegrityError {
   return new TourIntegrityError(
-    "hash-mismatch",
-    "the archive changed while it was open: its complete copy carries another manifest",
+    'hash-mismatch',
+    'the archive changed while it was open: its complete copy carries another manifest'
   );
 }
 
 /**
  * TIER 3 on demand: `blob` checked as a whole, and it must carry the
  * manifest `integrity` came from. What the creator's Finish rebuilds from
- * passes this first (K1 milestone review R3), so unchecked bytes are never
- * republished.
+ * passes this first, so unchecked bytes are never republished.
  *
  * @throws TourIntegrityError for any mismatch; an `ArchiveLimitError` or a
  *   zip error when the copy cannot be read at all.
@@ -354,15 +359,16 @@ export async function checkArchiveCopy(
   blob: Blob,
   limits: ArchiveLimits,
   integrity: TourIntegrity,
+  context?: string
 ): Promise<void> {
-  const copy = await checkWholeArchive(blob, limits);
+  const copy = await checkWholeArchive(blob, limits, context);
   if (integrityIdentity(copy) !== integrityIdentity(integrity)) {
     throw changedArchive();
   }
 }
 
 /** How tier 3 ended for a session. */
-export type WholeArchiveOutcome = "checked" | "failed" | "not-checked";
+export type WholeArchiveOutcome = 'checked' | 'failed' | 'not-checked';
 
 /**
  * TIER 3 for one open: every complete copy of the archive (the warm
@@ -373,11 +379,12 @@ export type WholeArchiveOutcome = "checked" | "failed" | "not-checked";
  * is never cached. A copy can arrive before tier 1 has run (an eager
  * download is checked inside the open); its identity is then kept and
  * compared at `bind` - and a copy that FAILED before `bind` is reported
- * there, when someone is listening (K1 milestone review R6).
+ * there, when someone is listening.
  */
 export class WholeArchiveCheck {
   readonly done: Promise<WholeArchiveOutcome>;
   readonly #limits: ArchiveLimits;
+  readonly #context: string | undefined;
   #settle: (outcome: WholeArchiveOutcome) => void = () => undefined;
   #settled = false;
   /** The session's tier-1 identity; undefined until `bind`. */
@@ -388,7 +395,8 @@ export class WholeArchiveCheck {
   #earlyFailure: TourIntegrityError | null = null;
   #onFailure: (err: TourIntegrityError) => void = () => undefined;
 
-  constructor(limits: ArchiveLimits) {
+  constructor(limits: ArchiveLimits, context?: string) {
+    this.#context = context;
     this.#limits = limits;
     this.done = new Promise((resolve) => {
       this.#settle = resolve;
@@ -400,10 +408,12 @@ export class WholeArchiveCheck {
   readonly accept = async (blob: Blob): Promise<void> => {
     let identity: string | null;
     try {
-      identity = integrityIdentity(await checkWholeArchive(blob, this.#limits));
+      identity = integrityIdentity(
+        await checkWholeArchive(blob, this.#limits, this.#context)
+      );
     } catch (err) {
       if (err instanceof TourIntegrityError) this.#failed(err);
-      else this.#finish("not-checked");
+      else this.#finish('not-checked');
       throw err;
     }
     if (this.#expected === undefined) {
@@ -417,7 +427,7 @@ export class WholeArchiveCheck {
    *  late failure is reported. */
   bind(
     expected: string | null,
-    onFailure: (err: TourIntegrityError) => void,
+    onFailure: (err: TourIntegrityError) => void
   ): void {
     this.#expected = expected;
     this.#onFailure = onFailure;
@@ -435,12 +445,12 @@ export class WholeArchiveCheck {
 
   /** No complete copy will come (no cache, a failed or aborted warm). */
   notChecked(): void {
-    this.#finish("not-checked");
+    this.#finish('not-checked');
   }
 
   #compare(identity: string | null): void {
     if (identity === this.#expected) {
-      this.#finish("checked");
+      this.#finish('checked');
       return;
     }
     const err = changedArchive();
@@ -449,7 +459,7 @@ export class WholeArchiveCheck {
   }
 
   #failed(err: TourIntegrityError): void {
-    this.#finish("failed");
+    this.#finish('failed');
     // Before `bind` nobody listens yet: kept, and reported by `bind`.
     if (this.#expected === undefined) this.#earlyFailure ??= err;
     else this.#onFailure(err);

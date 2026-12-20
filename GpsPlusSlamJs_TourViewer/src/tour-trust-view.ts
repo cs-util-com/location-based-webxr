@@ -1,6 +1,6 @@
 /**
- * The lines the page shows about an opened tour's signature (tour kit plan
- * K1): its signature state from tier 1 (`tour-integrity.ts`), judged
+ * The lines the page shows about an opened tour's signature. The framework's
+ * tier 1 verdict (`ar/tour-integrity`) is judged
  * against what this phone remembers (`tour-trust.ts`, trust on first use
  * keyed by source), worded by `tour-trust-copy.ts`, with every key named by
  * its short fingerprint. DOM-free, so the page only renders strings.
@@ -8,7 +8,7 @@
 
 import { keyFingerprint } from "gps-plus-slam-app-framework/ar/tour-signature";
 
-import type { TourIntegrity } from "./tour-integrity.js";
+import type { TourIntegrity } from "gps-plus-slam-app-framework/ar/tour-integrity";
 import { trustLines, type SignatureState } from "./tour-trust-copy.js";
 import {
   judgeTrust,

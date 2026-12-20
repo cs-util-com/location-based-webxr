@@ -78,7 +78,7 @@ import {
   WholeArchiveCheck,
   type TourIntegrity,
   type WholeArchiveOutcome,
-} from "./tour-integrity.js";
+} from "gps-plus-slam-app-framework/ar/tour-integrity";
 import { truncated } from "./truncated.js";
 
 /** One archive entry as the gallery sees it (reached via `TourSession.entries`

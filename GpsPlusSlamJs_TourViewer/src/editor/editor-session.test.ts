@@ -45,7 +45,7 @@ import {
   type EditorSession,
   type EditorSessionDraft,
 } from "./editor-session.js";
-import { buildListedTourFixture } from "../test-support/tour-signing-fixture.js";
+import { buildListedTourFixture } from "gps-plus-slam-app-framework/test-utils/tour-signing-fixture";
 import {
   SAMPLE_PHOTOS,
   sampleRecordingBytes,

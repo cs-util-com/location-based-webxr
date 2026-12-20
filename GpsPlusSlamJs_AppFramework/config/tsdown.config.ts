@@ -124,6 +124,7 @@ const entryFiles = [
   'src/ar/tour-characters.ts',
   'src/ar/tour-signed-manifest.ts',
   'src/ar/tour-signature.ts',
+  'src/ar/tour-integrity.ts',
   // The station text's Markdown subset, its plain text and that text's
   // hash, deep-imported by the Tour Viewer the same way.
   'src/ar/tour-markdown.ts',
@@ -353,6 +354,7 @@ const entryFiles = [
   // and view, version 3 manifests), shared with the Tour Viewer's property
   // tests so both packages test against the same notion of a valid file.
   'src/test-utils/tour-arbitraries.ts',
+  'src/test-utils/tour-signing-fixture.ts',
   // Uniform number draws (and their seams) for property tests, shared with
   // the RecorderApp, the Tour Viewer and the OSM demo so every package draws
   // places and bearings the same, validated way.
@@ -552,8 +554,7 @@ const entryFiles = [
   // The JSON type guards those parsers share (one copy per
   // package) - under the `./utils/*` wildcard, so per-file.
   'src/utils/json-guards.ts',
-  // Hex/SHA-256, base58btc and did:key (tour kit plan K1), deep-imported by
-  // the Tour Viewer's integrity check and its test fixtures.
+  // Hex/SHA-256, base58btc and did:key for archive integrity and signing.
   'src/utils/sha256-hex.ts',
   // Tasks in order per key (moved from the Tour Viewer with the save group).
   'src/utils/keyed-chain.ts',

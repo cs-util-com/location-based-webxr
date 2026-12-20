@@ -18,10 +18,14 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   tampering), else `malformed-signature` (no
   format version, an algorithm that is not a name, a bad author or
   signature).
-- `verifyManifestSignature(manifestBytes, signatureText, subtle?)` ->
+- `verifyManifestSignature(manifestBytes, signatureText, subtle?, context?)` ->
   `{ kind: "valid", author }` or `{ kind: "unsupported", author, reason }`;
   throws `TourIntegrityError` `malformed-signature` or `bad-signature`.
-- `signedMessage(manifestBytes)` - the bytes a signature covers.
+- `signedMessage(manifestBytes, context?)` returns the UTF-8 bytes of the
+  context followed by the unchanged manifest bytes. Both functions use
+  `TOUR_SIGNATURE_CONTEXT` by default. Choose the prefix from the expected
+  format and pass it unchanged to `ar/tour-integrity` for every check.
+  A different prefix makes verification fail with `bad-signature`.
 - `keyFingerprint(author): Promise<string>` - `"3f2a 91c0 77de 5b10 e4a9"`:
   the first 80 bits of the SHA-256 of the raw key, five groups of four hex
   digits, for people to compare (key creation adds a nickname). Rejects for a string
@@ -85,6 +89,9 @@ if (verdict.kind === 'valid') show(await keyFingerprint(verdict.author));
 ```
 
 ## Tests
+
+`tour-signature.test.ts` pins the literal tour prefix including its newline
+and the UTF-8 bytes of a custom prefix.
 
 `tour-signature.test.ts` (real WebCrypto Ed25519 in Node): a valid
 signature; other bytes, a forged author line and a signature without the

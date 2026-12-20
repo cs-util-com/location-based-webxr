@@ -113,8 +113,8 @@ DOM glue, its own module since the flows plan M6.
   printed code when a scan or a `?qr=` boot named it) and its links to
   other series (`tour-trust-view.ts`). A file has no link source. Hidden
   again at the start of the next open.
-- **A late integrity failure** (tour kit plan K1, §8 D3; a tier-2 read or
-  the tier-3 whole-archive check, `tour-integrity.ts`) tears the tour down
+- **A late integrity failure** (a tier-2 read or
+  the tier-3 whole-archive check in the framework's `ar/tour-integrity`) tears the tour down
   with the same `teardownSession` a tour switch uses - its content goes,
   in AR too - and says why on the page and in the AR status line
   (`ctx.contentError`; the error box is outside the overlay). A failure

@@ -179,6 +179,10 @@ test switch moves its stations to your first GPS fix, in memory only
   supports it, graceful fallback where it does not, a Cache API copy warmed
   in the background (LRU-bounded, revalidated by ETag/Last-Modified/size on
   the next visit), and offline serving from that copy.
+- Uses `gps-plus-slam-app-framework/ar/tour-integrity` for links and files.
+  When a manifest is present, the viewer checks the directory at open,
+  hashes each entry it reads and checks complete copies before caching.
+  Signed tours use the framework's default tour context.
 - Renders a progressive gallery - the entry list appears as soon as the
   central directory streams in, images pop in as their bytes arrive - plus a
   live stats panel (bytes fetched vs archive size, request count,

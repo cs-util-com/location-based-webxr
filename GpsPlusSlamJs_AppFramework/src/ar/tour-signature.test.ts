@@ -72,9 +72,16 @@ describe('signedMessage', () => {
   it('is the context prefix, then the manifest bytes exactly', () => {
     // The format constant: a signer that put anything else first, or
     // re-serialised the manifest, would sign bytes no reader checks.
-    const context = new TextEncoder().encode(TOUR_SIGNATURE_CONTEXT);
+    const context = new TextEncoder().encode(
+      'tour-kit manifest.json signature v1\n'
+    );
+    expect(new TextEncoder().encode(TOUR_SIGNATURE_CONTEXT)).toEqual(context);
     expect(signedMessage(MANIFEST)).toEqual(
       Uint8Array.from([...context, ...MANIFEST])
+    );
+    // A caller's prefix must replace the tour bytes exactly, including its newline.
+    expect(signedMessage(MANIFEST, 'é\n')).toEqual(
+      Uint8Array.from([0xc3, 0xa9, 0x0a, ...MANIFEST])
     );
   });
 });

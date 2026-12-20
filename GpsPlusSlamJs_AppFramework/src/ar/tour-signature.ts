@@ -4,8 +4,9 @@
  * Verified through WebCrypto
  * (`crypto.subtle.verify({ name: "Ed25519" })`), never a bundled library.
  *
- * WHAT IS SIGNED: the UTF-8 bytes of {@link TOUR_SIGNATURE_CONTEXT}
- * followed by the manifest file's bytes as stored. The context prefix
+ * WHAT IS SIGNED: the UTF-8 bytes of the context (by default
+ * {@link TOUR_SIGNATURE_CONTEXT}) followed by the exact manifest bytes.
+ * The context prefix
  * keeps a signature made for a tour from being valid for anything else
  * the same key might ever sign (domain separation); the exact bytes, not a
  * re-serialisation, mean no JSON canonicalisation scheme has to agree
@@ -124,12 +125,13 @@ export function parseManifestSignature(text: string): ManifestSignature {
 
 /** The bytes a signature covers: the context, then the manifest. */
 export function signedMessage(
-  manifestBytes: Uint8Array
+  manifestBytes: Uint8Array,
+  context = TOUR_SIGNATURE_CONTEXT
 ): Uint8Array<ArrayBuffer> {
-  const context = new TextEncoder().encode(TOUR_SIGNATURE_CONTEXT);
-  const message = new Uint8Array(context.length + manifestBytes.length);
-  message.set(context);
-  message.set(manifestBytes, context.length);
+  const prefix = new TextEncoder().encode(context);
+  const message = new Uint8Array(prefix.length + manifestBytes.length);
+  message.set(prefix);
+  message.set(manifestBytes, prefix.length);
   return message;
 }
 
@@ -149,6 +151,7 @@ function badSignature(author: string): never {
  *
  * @param subtle injected for tests; defaults to `globalThis.crypto.subtle`
  *   (null or missing: an insecure origin, read as `unsupported`).
+ * @param context the expected UTF-8 prefix, fixed by the caller
  * @returns `valid`, or `unsupported` where the browser cannot check
  *   Ed25519 at all.
  * @throws TourIntegrityError `malformed-signature` or `bad-signature`.
@@ -156,7 +159,8 @@ function badSignature(author: string): never {
 export async function verifyManifestSignature(
   manifestBytes: Uint8Array,
   signatureText: string,
-  subtle: SubtleCrypto | null | undefined = globalThis.crypto?.subtle
+  subtle: SubtleCrypto | null | undefined = globalThis.crypto?.subtle,
+  context = TOUR_SIGNATURE_CONTEXT
 ): Promise<SignatureVerdict> {
   const signature = parseManifestSignature(signatureText);
   const { author } = signature;
@@ -183,7 +187,7 @@ export async function verifyManifestSignature(
       { name: ALG },
       key,
       Uint8Array.from(sig),
-      signedMessage(manifestBytes)
+      signedMessage(manifestBytes, context)
     );
   } catch (err) {
     // Only "this browser has no Ed25519" is unsupported; any other failure
