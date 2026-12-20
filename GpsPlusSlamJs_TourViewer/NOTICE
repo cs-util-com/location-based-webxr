@@ -56,6 +56,10 @@ ships with the app as third-party-licenses/NOTICE.txt.
 - Dockview core (npm: dockview-core,
   https://github.com/dockview/dockview) - MIT License; drawn in by
   dockview
+- zxing-wasm (npm: zxing-wasm, https://github.com/Sec-ant/zxing-wasm) -
+  MIT License; its WebAssembly file holds zxing-cpp
+  (https://github.com/zxing-cpp/zxing-cpp), Apache License 2.0, whose
+  text is the one in `h3-js-LICENSE.txt`.
 
 Several of these reach the app through the App Framework
 (gps-plus-slam-app-framework, Apache License 2.0), which has its own

@@ -6,9 +6,19 @@
  */
 
 import { datedFileName } from "gps-plus-slam-app-framework/utils/dated-file-name";
+import type { DeviceFacts } from "../device-facts";
+import {
+  isObject,
+  loadKept,
+  roundNumbers,
+  saveKept,
+  type Failure,
+  type PageStorage,
+} from "../step-page";
 import type { MicHealth } from "./mic-recorder";
 import {
   bestShift,
+  type AtLimit,
   type LatencyStepResult,
   type MotionResult,
   type RecordingResult,
@@ -67,15 +77,6 @@ export interface CheckRun {
   readonly answer: string | null;
 }
 
-/** An attempt that gave no result: refused, or broken off by an error. */
-export interface Failure {
-  readonly step: string;
-  readonly at: string;
-  /** The error's name and words. */
-  readonly name: string;
-  readonly message: string;
-}
-
 /** Everything the page has to tell. */
 export interface Results {
   readonly runs: readonly CheckRun[];
@@ -91,14 +92,10 @@ const KIND_OF_STEP: Readonly<Record<MeasuredStep, StepResult["kind"]>> = {
   wired: "latency",
 };
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null;
-
 /** The page can tell what it says; a missing part throws or has no words. */
-function isReadable(result: StepResult): boolean {
+function isReadable(run: CheckRun): boolean {
   try {
-    isComplete(result);
-    return describeResult(result).every((line) => typeof line === "string");
+    return describeRun(run).every((line) => typeof line === "string");
   } catch {
     return false;
   }
@@ -114,65 +111,25 @@ function isRun(v: unknown): v is CheckRun {
     isObject(result) &&
     result["kind"] === KIND_OF_STEP[step] &&
     (answer === null || typeof answer === "string") &&
-    isReadable(result as unknown as StepResult)
-  );
-}
-
-function isFailure(v: unknown): v is Failure {
-  return (
-    isObject(v) &&
-    ["step", "at", "name", "message"].every((k) => typeof v[k] === "string")
+    isReadable(v as unknown as CheckRun)
   );
 }
 
 /** Raise it whenever a result's shape changes: old ones are then dropped. */
-const VERSION = 3;
+const VERSION = 5;
 const STORAGE_KEY = `theater-check-runs-v${VERSION}`;
 
-type RunStorage = Pick<Storage, "getItem" | "setItem">;
-
 /** What the browser kept; nothing when it is unreadable or blocked. */
-export function loadResults(storage: RunStorage): Results {
-  let kept: unknown = null;
-  try {
-    kept = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
-  } catch {
-    // Damaged or blocked: the page starts empty.
-  }
-  const list = (key: keyof Results): unknown[] => {
-    const value = isObject(kept) ? kept[key] : null;
-    return Array.isArray(value) ? value : [];
-  };
-  return {
-    runs: list("runs").filter(isRun),
-    failures: list("failures").filter(isFailure),
-  };
+export function loadResults(storage: PageStorage): Results {
+  const { entries, failures } = loadKept(storage, STORAGE_KEY, "runs", isRun);
+  return { runs: entries, failures };
 }
 
 /** `false` when the browser refused to keep them beyond this visit. */
-export function saveResults(
-  storage: RunStorage,
+export const saveResults = (
+  storage: PageStorage,
   { runs, failures }: Results,
-): boolean {
-  try {
-    storage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ runs, failures }, roundNumbers),
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** A thousandth is finer than anything measured here. */
-function roundNumbers(_key: string, value: unknown): unknown {
-  if (typeof value !== "number" || Number.isInteger(value)) return value;
-  // The limits of "silent" are smaller than that and stay as they are.
-  return Math.abs(value) < 0.001 ? value : Math.round(value * 1000) / 1000;
-}
-
-export type DeviceFacts = Readonly<Record<string, string>>;
+): boolean => saveKept(storage, STORAGE_KEY, { runs, failures });
 
 export function resultsText(
   device: DeviceFacts,
@@ -184,7 +141,8 @@ export function resultsText(
       format: "theater-check",
       version: VERSION,
       writtenAt: now.toISOString(),
-      contents: "Numbers only: no sound, no positions, no camera picture.",
+      contents:
+        "Numbers, and this phone's model and browser. No sound, no positions, no camera picture.",
       device,
       runs,
       failures,
@@ -199,6 +157,7 @@ export function resultsFileName(now: Date): string {
 }
 
 const ms = (v: number): string => `${Math.round(v)} ms`;
+const db = (v: number): string => `${Math.round(v)} dB`;
 
 const MOTION_TEXT: Readonly<Record<MotionResult["outcome"], string>> = {
   pass: "Motion: fast moves are caught well enough.",
@@ -242,37 +201,93 @@ function describeMotion(motion: MotionResult): string[] {
   ];
 }
 
+/** A verdict in words: at every limit, at some of them, or at none. */
+function inWords<T>(
+  at: readonly AtLimit[],
+  [all, some, none]: readonly [T, T, T],
+): T {
+  if (at.every((l) => l.holds)) return all;
+  return at.some((l) => l.holds) ? some : none;
+}
+
+/** A person who counts out loud is never this quiet, dB of full scale. */
+const SILENT_DB = -100;
+
 function describeVoice(voice: VoiceResult): string[] {
-  const heard =
-    voice.marginDb === null
-      ? "Voice: not measured."
-      : voice.live[0]!.holds
-        ? "Voice: the microphone heard you."
-        : "Voice: the microphone hardly heard you.";
-  if (voice.speakerCovered === null) return [heard];
+  const { speechDb, marginDb, leak, speakerHeard } = voice;
+  if (
+    speechDb === null ||
+    marginDb === null ||
+    leak === null ||
+    speakerHeard === null
+  ) {
+    return [`Voice and speaker: not measured. ${AGAIN}.`];
+  }
+  if (speechDb <= SILENT_DB) {
+    return [
+      `Voice and speaker: the recording is silent. Is the microphone switched off for all apps? ${AGAIN}.`,
+    ];
+  }
+  const tones = db(leak.overRoomAtPitchDb);
   return [
-    heard,
-    voice.speakerCovered
-      ? "Speaker: its tones cannot be heard in the recording."
-      : "Speaker: its tones can be heard in the recording.",
+    `Voice: the microphone ${inWords(voice.live, ["heard you", "heard you only weakly", "hardly heard you"])}, ${db(marginDb)} over the room.`,
+    inWords(speakerHeard, [
+      `Speaker: its tones can be heard in the recording, ${tones} over the room.`,
+      `Speaker: its tones can be heard only weakly in the recording, ${tones} over the room.`,
+      `Speaker: its tones cannot be told from the room, ${tones} over it.`,
+    ]),
   ];
 }
 
-function describeRecordings(recordings: readonly RecordingResult[]): string {
-  if (recordings.length === 0) return `No recording was made. ${AGAIN}.`;
-  if (recordings.some((r) => r.deficit.growthMs === null)) {
-    return "Recording: too short or unreadable, so gaps are not known.";
-  }
-  return recordings.every((r) => r.steady.at(-1)!.holds)
-    ? "Recording: no sound went missing over time."
-    : "Recording: sound went missing over time.";
+/** Which of the three limits of "silent" the words go by. */
+const HOLES_AT = 1;
+
+function describeHoles(recordings: readonly RecordingResult[]): string[] {
+  const holes = recordings
+    .flatMap(({ silences }) => silences?.[HOLES_AT] ?? [])
+    .reduce((a, b) => (b.longestMs > a.longestMs ? b : a), {
+      limit: 0,
+      count: 0,
+      longestMs: 0,
+    });
+  if (holes.count === 0) return [];
+  const { limit, count, longestMs } = holes;
+  return [
+    `Recording: ${count} silent ${count === 1 ? "hole" : "holes"} (below ${db(20 * Math.log10(limit))}), the longest ${ms(longestMs)}.`,
+  ];
 }
 
-function describeMic(result: MicResult): string[] {
+function describeRecordings(recordings: readonly RecordingResult[]): string[] {
+  if (recordings.length === 0) return [`No recording was made. ${AGAIN}.`];
+  const grown = recordings.map(({ deficit, steady }) => ({
+    growthMs: deficit.growthMs === null ? null : Math.abs(deficit.growthMs),
+    steady,
+  }));
+  const unread = grown.some((g) => g.growthMs === null);
+  if (unread) return [`Recording: too short or unreadable. ${AGAIN}.`];
+  const worst = grown.reduce((a, b) => (b.growthMs! > a.growthMs! ? b : a));
+  const missing = inWords(worst.steady, [
+    "no sound",
+    "a little sound",
+    "sound",
+  ]);
+  return [
+    `Recording: ${missing} went missing over time (${ms(worst.growthMs!)}).`,
+    ...describeHoles(recordings),
+  ];
+}
+
+function describeMic(result: MicResult, soundBrokeOff: boolean): string[] {
   return [
     ...describeMotion(result.motion),
-    ...describeVoice(result.voice),
-    describeRecordings(result.recordings),
+    ...(soundBrokeOff
+      ? [
+          "Voice, speaker and recording: not judged, because the sound broke off.",
+        ]
+      : [
+          ...describeVoice(result.voice),
+          ...describeRecordings(result.recordings),
+        ]),
   ];
 }
 
@@ -295,7 +310,40 @@ function describeSwings({ shifts }: SwingsResult): string[] {
   ];
 }
 
-function describeLatency({ latency }: LatencyRunResult): string[] {
+/** The phone's own clicks are easy to hear: fewer mean too little volume. */
+export const MIN_SPEAKER_CLICKS = 6;
+/** The answer that makes a delay the earphones' own. */
+export const IN_EARPHONES = "In the earphones";
+
+/** What the clicks say about the thing the step is for. */
+function describeSource(
+  { step, answer }: CheckRun,
+  { heardMs, reportedMs }: LatencyStepResult,
+): string[] {
+  const heard = heardMs.length;
+  if (step === "speaker") {
+    return heard >= MIN_SPEAKER_CLICKS
+      ? []
+      : [
+          `At least ${MIN_SPEAKER_CLICKS} are needed. ${AGAIN} with a higher media volume.`,
+        ];
+  }
+  if (heard === 0 && reportedMs === null) {
+    return [
+      `Nothing was measured. ${AGAIN} and hold the earphone at the phone's microphone.`,
+    ];
+  }
+  return answer === null || answer === IN_EARPHONES
+    ? []
+    : [
+        "You did not hear the clicks in the earphones, so this delay does not belong to the earphones. While it records, the browser can move the sound to the phone.",
+      ];
+}
+
+function describeLatency(
+  run: CheckRun,
+  { latency }: LatencyRunResult,
+): string[] {
   const { heardMs, clicksPlayed, measuredMs, reportedMs } = latency;
   const measured = (delayMs: number): string => {
     if (!latency.plausible) {
@@ -305,23 +353,19 @@ function describeLatency({ latency }: LatencyRunResult): string[] {
       ? `Measured delay: ${ms(delayMs)}.`
       : `Measured delay: ${ms(delayMs)}, not corrected. Do the six swings first. ${AGAIN} after them.`;
   };
+  const heard = latency.readable
+    ? [
+        `The microphone heard ${heardMs.length} of ${clicksPlayed} clicks.`,
+        ...(measuredMs === null ? [] : [measured(measuredMs)]),
+        ...describeSource(run, latency),
+      ]
+    : [`The recording could not be read. ${AGAIN}.`];
   return [
-    `The microphone heard ${heardMs.length} of ${clicksPlayed} clicks.`,
-    ...(measuredMs === null ? [] : [measured(measuredMs)]),
+    ...heard,
     reportedMs === null
       ? "The browser reports no delay."
       : `The browser reports ${ms(reportedMs)}.`,
   ];
-}
-
-/** `false` for a run with a hole in it: it has to be done again. */
-export function isComplete(result: StepResult): boolean {
-  if (result.mic.endedEarly) return false;
-  if (result.kind === "latency") return true;
-  return (
-    result.ar.complete &&
-    (result.kind === "swings" || result.recordings.length > 0)
-  );
 }
 
 function recorderErrors(result: StepResult): (string | null)[] {
@@ -334,9 +378,13 @@ function recorderErrors(result: StepResult): (string | null)[] {
 /** What cut the sound short: the numbers then cover only a part. */
 function describeSoundLoss(result: StepResult): string[] {
   const error = recorderErrors(result).find((e) => e !== null);
+  const { endedEarly, timesMuted, mutedAtEnd } = result.mic;
   return [
-    ...(result.mic.endedEarly
-      ? [`The microphone stopped during the run. ${AGAIN}.`]
+    ...(endedEarly ? [`The microphone stopped during the run. ${AGAIN}.`] : []),
+    ...(timesMuted > 0 || mutedAtEnd
+      ? [
+          `The microphone was muted during the run, perhaps by a call or another app. ${AGAIN}.`,
+        ]
       : []),
     ...(error === undefined
       ? []
@@ -344,23 +392,30 @@ function describeSoundLoss(result: StepResult): string[] {
   ];
 }
 
-/** What a result says, one short sentence per line. */
-export function describeResult(result: StepResult): string[] {
+/** What a run says, one short sentence per line. */
+export function describeRun(run: CheckRun): string[] {
+  const { result } = run;
+  const soundLoss = describeSoundLoss(result);
   if (result.kind === "latency") {
-    return [...describeSoundLoss(result), ...describeLatency(result)];
+    return [...soundLoss, ...describeLatency(run, result)];
   }
   const { complete, firstError } = result.ar;
   return [
     ...(complete ? [] : [`The run was interrupted or ended early. ${AGAIN}.`]),
     ...(firstError === null ? [] : [`An error during the run: ${firstError}`]),
-    ...describeSoundLoss(result),
-    ...(result.kind === "mic" ? describeMic(result) : describeSwings(result)),
+    ...soundLoss,
+    ...(result.kind === "mic"
+      ? describeMic(result, soundLoss.length > 0)
+      : describeSwings(result)),
   ];
 }
 
-/** Its words ask for another try, though the run may be complete. */
-export function asksForRepeat(result: StepResult): boolean {
-  return describeResult(result).some((line) => line.includes(AGAIN));
+/**
+ * `false` while its own words ask for another try: a step that is marked
+ * done is not repeated.
+ */
+export function isComplete(run: CheckRun): boolean {
+  return !describeRun(run).some((line) => line.includes(AGAIN));
 }
 
 /** The newest usable shift between a file's time and real time. */

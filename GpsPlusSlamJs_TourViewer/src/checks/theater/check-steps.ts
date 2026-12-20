@@ -5,7 +5,11 @@
  * Sidecar: `check-steps.ts.md`.
  */
 
-import type { MeasuredStep } from "./check-results";
+import {
+  IN_EARPHONES,
+  MIN_SPEAKER_CLICKS,
+  type MeasuredStep,
+} from "./check-results";
 
 export type StepId = "prepare" | MeasuredStep | "file";
 
@@ -57,9 +61,12 @@ const micStep = (id: MeasuredStep, title: string, first: string): Step => ({
   trouble: AR_TROUBLE,
 });
 
+const FROM_PHONE =
+  "The clicks came from the phone: the browser can move the sound there while it records. Answer the question that way and go on.";
+
 const HEARD_IN = {
   text: "Where did you hear the clicks?",
-  answers: ["In the earphones", "From the phone", "I heard none"],
+  answers: [IN_EARPHONES, "From the phone", "I heard none"],
 };
 
 export const STEPS: readonly Step[] = [
@@ -115,7 +122,7 @@ export const STEPS: readonly Step[] = [
     todo: ["Lay the phone on a table and stay silent.", "Press Play clicks."],
     start: "Play clicks",
     trouble: [
-      "The microphone heard fewer than 6 clicks: raise the media volume, then play them again.",
+      `The microphone heard fewer than ${MIN_SPEAKER_CLICKS} clicks: raise the media volume, then play them again.`,
     ],
   },
   {
@@ -134,6 +141,7 @@ export const STEPS: readonly Step[] = [
     question: HEARD_IN,
     trouble: [
       "The microphone heard no clicks: turn the volume up and move the earphone along the bottom edge. If it still hears none, go on: the delay the phone reports is in the file too.",
+      FROM_PHONE,
     ],
   },
   {
@@ -150,6 +158,7 @@ export const STEPS: readonly Step[] = [
     question: HEARD_IN,
     trouble: [
       "The microphone heard no clicks: turn the volume up and hold the earphone closer.",
+      FROM_PHONE,
     ],
   },
   {

@@ -13,6 +13,7 @@ import {
   analyseVoice,
   bestShift,
   CLICKS_AT_MS,
+  measuredFrom,
 } from "./run-analysis";
 import { summarizeShifts } from "./timing-measures";
 
@@ -264,7 +265,7 @@ describe("analyseVoice", () => {
     expect(voice.marginDb).toBeCloseTo(20, 0);
     expect(voice.live.map((l) => l.holds)).toEqual([true, true, true]);
     expect(voice.leak!.overRoomDb).toBeCloseTo(14, 0);
-    expect(voice.speakerCovered).toBe(false);
+    expect(voice.speakerHeard!.every((l) => l.holds)).toBe(true);
   });
 
   // Why this test matters: a muted microphone records the same level all
@@ -276,7 +277,49 @@ describe("analyseVoice", () => {
       [TONE],
     );
     expect(voice.live.some((l) => l.holds)).toBe(false);
-    expect(voice.speakerCovered).toBe(true);
+    expect(voice.speakerHeard!.some((l) => l.holds)).toBe(false);
+  });
+
+  // Why this test matters: a room hums and rumbles at other pitches than the
+  // tones. Against all of its noise a clear tone looks covered, and the page
+  // would let the speaker play into every recording.
+  it("hears a tone that is quieter than a room of another pitch", () => {
+    const voice = analyseVoice(
+      { sound: recording(0.02, 0.001), startedMs: 1000 },
+      segments,
+      [TONE],
+    );
+    expect(voice.leak!.overRoomDb).toBeLessThan(-3);
+    expect(voice.speakerHeard!.every((l) => l.holds)).toBe(true);
+  });
+
+  // Why this test matters: one limit hides how close a verdict was. Each of
+  // the three must turn at its own place.
+  it.each([
+    [2.8, [false, false, false]],
+    [3.2, [true, false, false]],
+    [5.8, [true, false, false]],
+    [6.2, [true, true, false]],
+    [9.8, [true, true, false]],
+    [10.2, [true, true, true]],
+  ])("a tone %d dB over the room at its pitch: %j", (db, holds) => {
+    const room = 0.01;
+    const loud = room * 10 ** (db / 20);
+    const sound: Sound = {
+      rate: RATE,
+      samples: Float32Array.from({ length: 12 * RATE }, (_, i) => {
+        const s = i / RATE;
+        return (s < 8 ? room : loud) * Math.sin(2 * Math.PI * TONE * s);
+      }),
+    };
+    const { speakerHeard } = analyseVoice(
+      { sound, startedMs: 1000 },
+      segments,
+      [TONE],
+    );
+    expect(speakerHeard).toEqual(
+      [3, 6, 10].map((limit, i) => ({ limit, holds: holds[i] })),
+    );
   });
 
   it("has no answer without a recording or without the segments", () => {
@@ -285,7 +328,7 @@ describe("analyseVoice", () => {
       analyseVoice({ sound: null, startedMs: 0 }, segments, [TONE]),
       analyseVoice({ sound: recording(1, 1), startedMs: 0 }, [], [TONE]),
     ]) {
-      expect(voice).toMatchObject({ marginDb: null, speakerCovered: null });
+      expect(voice).toMatchObject({ marginDb: null, speakerHeard: null });
     }
   });
 });
@@ -297,6 +340,17 @@ const swingAt = (fromMs: number): PoseSample[] =>
     const moved = Math.min(Math.max(t - fromMs, 0), 400);
     return { t, pose: at(moved * 0.002) };
   });
+
+describe("measuredFrom", () => {
+  // Why this test matters: a swing is judged from its first moment. A
+  // microphone that was muted then must not pass as a healthy one.
+  it("leaves the start out of the room, but not out of a swing", () => {
+    expect(measuredFrom([time("room", 0, 2000, 8000)], "room")).toBe(3500);
+    const swings = [time("swing", 2, 2000, 8000), time("swing", 4, 8000, 9000)];
+    expect(measuredFrom(swings, "swing")).toBe(2000);
+    expect(measuredFrom(swings, "room")).toBeNull();
+  });
+});
 
 describe("analyseTakes", () => {
   // Why this test matters: this one number shifts every recorded voice
@@ -501,6 +555,7 @@ describe("analyseLatency", () => {
         usedMs: 50,
         source: "reported",
         verified: false,
+        readable: sound !== null,
       });
     }
   });

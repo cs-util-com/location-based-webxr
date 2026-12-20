@@ -146,6 +146,37 @@ describe("the voice and motion check page", () => {
     });
   });
 
+  // Why this test matters: the delay of clicks that came out of the phone is
+  // not the earphones', and the answer is the only sign of it.
+  it("takes the answer about the earphones into the result", async () => {
+    setUp();
+    goTo("bluetooth");
+    start().click();
+    await settled("done");
+    await vi.waitFor(() => expect(start().disabled).toBe(false));
+    const answer = (words: string): void =>
+      [...byId("question").querySelectorAll("button")]
+        .find((b) => b.textContent === words)!
+        .click();
+    answer("From the phone");
+    expect(text("result")).toContain("does not belong to the earphones");
+    answer("In the earphones");
+    expect(text("result")).not.toContain("does not belong to the earphones");
+  });
+
+  // Why this test matters: some browser errors carry a name and no words, and
+  // "It did not work:" alone helps nobody.
+  it("names an error that has no words", async () => {
+    const { hardware } = setUp();
+    const silent = new Error("");
+    silent.name = "InvalidStateError";
+    hardware.runSwings.mockRejectedValueOnce(silent);
+    goTo("swings");
+    start().click();
+    await settled("error");
+    expect(text("status")).toContain("InvalidStateError");
+  });
+
   it("says why a step failed, and lets it be repeated", async () => {
     const { hardware } = setUp();
     const denied = new Error("x");
@@ -202,6 +233,18 @@ describe("the voice and motion check page", () => {
     byId("ar-stop").click();
     await settled("done");
     expect(byId("ar-overlay").hidden).toBe(true);
+  });
+
+  // Why this test matters: who uses a keyboard or a screen reader would be
+  // thrown back to the top of the page after every press.
+  it("keeps the place of the person after a press", () => {
+    setUp();
+    const chip = byId("steps").querySelectorAll("button")[2]!;
+    chip.focus();
+    chip.click();
+    const now = document.activeElement!;
+    expect(now.textContent).toBe("3");
+    expect(now.getAttribute("aria-current")).toBe("step");
   });
 
   it("goes on at the first open step after a reload", async () => {
@@ -263,15 +306,19 @@ describe("the voice and motion check page", () => {
     expect(text("status")).toContain("Do not close this page");
   });
 
-  it("lists a whole run that could not be judged as one to repeat", async () => {
+  // Why this test matters: a check mark says "leave it", so a step whose own
+  // words ask for another try must not carry one.
+  it("marks no step done that could not be judged", async () => {
     const { hardware } = setUp();
     hardware.runSwings.mockResolvedValueOnce(swingsResult([1, 1, 1, 1, 900]));
     goTo("swings");
     start().click();
     await settled("done");
     await vi.waitFor(() => expect(start().disabled).toBe(false));
+    expect(text("steps")).not.toContain("✓");
+    expect(text("status")).toContain("please repeat this step");
     goTo("file");
-    expect(text("result")).toContain("Six swings: done, but please repeat it");
+    expect(text("result")).toContain("Six swings: not complete, please repeat");
   });
 
   it("lets a person send a file that holds only what failed", async () => {
