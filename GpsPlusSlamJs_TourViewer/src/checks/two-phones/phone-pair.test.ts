@@ -292,15 +292,43 @@ describe("counting", () => {
     ]);
   });
 
-  it("ends at once when the link fails, and keeps the numbers", async () => {
+  // Why this test matters: both actions abort the count and keep its numbers,
+  // but only losing the link is an error.
+  it("distinguishes Stop from a link failure during a count", async () => {
     const { a, air } = await linked();
+    const stopped = a.phone.count(10_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    a.phone.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await stopped;
+    expect(a.state().status).toEqual({ text: "Ended early.", state: "done" });
+    await vi.advanceTimersByTimeAsync(15_000);
     const counting = a.phone.count(600_000);
     await vi.advanceTimersByTimeAsync(2000);
     air.all("failed");
     await vi.advanceTimersByTimeAsync(5000);
     await counting;
-    expect(a.round().counts).toMatchObject([{ endedEarly: true }]);
-    expect(a.state().status.text).toContain("Ended early");
+    expect(a.round().counts).toMatchObject([
+      { endedEarly: true },
+      { endedEarly: true },
+    ]);
+    expect(a.state().status).toEqual({
+      text: "The link was lost.",
+      state: "error",
+    });
+  });
+
+  // Why this test matters: a later failure can make a completed count
+  // look as though it failed too.
+  it("keeps the finished count readable when the link fails later", async () => {
+    const { a, air } = await linked();
+    const counting = a.phone.count(10_000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await counting;
+    expect(a.round().counts).toMatchObject([{ endedEarly: false }]);
+    air.all("failed");
+    expect(a.round().link.state).toBe("failed");
+    expect(a.state().status).toEqual({ text: "Done.", state: "done" });
   });
 });
 
