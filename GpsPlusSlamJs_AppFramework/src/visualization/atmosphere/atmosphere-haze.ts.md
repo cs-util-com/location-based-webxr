@@ -100,9 +100,10 @@ observerAltitudeKm)`, `hazeTransmittance(distanceM, extinctionPerM)`,
 
 - THE VEIL IS A MIX, OFF BY DEFAULT. The shader computes the sky colour as
   always, then
-  `atmHazeSky = mix(atmHazeSky * atmHazeSkyBalance, atmHazeVeil, atmHazeVeilOn)`
-  (the sky balance `atmHazeSkyBalance` is (1, 1, 1) by default);
-  with `atmHazeVeilOn` 0 the sky colour passes unchanged, so an app that
+  `atmHazeSky = atmHazeSky * atmHazeSkyBalance * (1 - atmHazeVeilOn) + atmHazeVeil`
+  (the sky balance `atmHazeSkyBalance` is (1, 1, 1) by default; the veil's
+  colour is premultiplied by its strength, so code that writes the uniforms
+  itself clears both); with `atmHazeVeilOn` 0 and a black veil the sky colour passes unchanged, so an app that
   never calls `setVeil` renders exactly what it did. The veil is constant
   across view directions (the sky's colour varies with the sun's azimuth),
   and it is scene-linear: an app that states it as a screen colour inverts

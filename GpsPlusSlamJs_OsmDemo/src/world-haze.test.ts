@@ -42,10 +42,10 @@ const values = ({ haze }: ReturnType<typeof demoAir>) =>
   );
 
 describe("takeGlobeHaze", () => {
-  // Why this matters: the haze's shader adds the veil's colour whatever the
-  // veil's flag says. With the flag alone off, the city under the globe's
+  // Why this matters: the veil's colour is premultiplied by its strength, and
+  // the shader adds it as it is. With the strength alone at zero, the city under the globe's
   // haze got a pale film that the globe beside it has not.
-  it("takes the veil's colour out, not only its flag, and puts it back", () => {
+  it("takes the veil's colour out, not only its strength, and puts it back", () => {
     const air = demoAir();
     const before = values(air);
     expect(air.haze.uniforms.atmHazeVeil.value.length()).toBeGreaterThan(0);

@@ -16,8 +16,7 @@ around the city (`?world`, a trial). Uniforms only, so nothing compiles.
 
 - Whole at every distance: the globe beside the city has the whole haze as
   soon as it is drawn, so a share would show as an edge.
-- The haze shader adds the veil's colour whatever the veil's flag says, so the
-  colour is set to zero too.
+- The veil's colour is premultiplied by its strength, so both are set to zero.
 - `exposureRatio` is the globe's exposure over the city's: the haze is light of
   its own and must come out as bright on both sides, unlike the ground, whose
   colours carry the difference themselves (`ground-base.ts`).

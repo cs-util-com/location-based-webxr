@@ -341,6 +341,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       const m = distanceM();
       markCrossings(m, atMs);
       if (stage === "failed") return false;
+      // Also while the city draws alone: at the switch nothing may jump.
       groundBase.follow(m);
       const allowed = mode === "zoom" || started;
       if (!allowed || !wantsGlobe(mode, m, stage === "globe")) {

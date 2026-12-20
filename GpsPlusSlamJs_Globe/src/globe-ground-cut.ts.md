@@ -47,5 +47,7 @@ cut.dispose();
 - `globe-ground-cut.test.ts`: the cut at two places, north up, across a tile's
   edge and the date line, a refused box; the missing tile; the follower's
   order, its one load per box and what it frees.
+- `globe-ground-cut.property.test.ts`: for any box and level each texel of the
+  cut once, from inside its tiles, with one to spare on each side.
 
 Test data: tiles made in the test. The real reader needs a browser.

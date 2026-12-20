@@ -54,5 +54,7 @@ worldBrightnessAt(3, 20_000); // the third step, whole
 
 `world-ground.test.ts`: street level, 15 km and beyond, the water from 2 km, no
 jump on the way out, the brightness steps and their range.
+`world-ground.property.test.ts`: at any distance each weight in its range and
+none turning back, the brightness between the first and the third step.
 
 No test data required.

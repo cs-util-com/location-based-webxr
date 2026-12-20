@@ -185,6 +185,20 @@ describe("the ground's colours", () => {
     expect(t.farGround()).toBe(false);
   });
 
+  // Why this matters: the city draws alone between 1.5 and 2 km and while the
+  // globe loads. Colours that waited for the globe would jump as it appears.
+  it("are the far view's already while the city waits for the globe", async () => {
+    const t = setup("zoom");
+    t.trial.start();
+    t.standAt(1800);
+    expect(t.frame(0)).toBe(false);
+    expect(t.farGround()).toBe(true);
+    t.standAt(3000);
+    expect(t.frame(100)).toBe(false);
+    expect(t.farGround()).toBe(true);
+    await flush();
+  });
+
   it("are the city's own after the globe failed", async () => {
     const t = await outAtTheGlobe();
     t.world.throws = true;

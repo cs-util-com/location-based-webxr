@@ -46,7 +46,7 @@ export function takeGlobeHaze(
   u.atmHazeExtinction.value
     .set(...hazeExtinctionPerMetre(hazeVisibilityKm, Math.max(0, altitudeKm)))
     .multiplyScalar(strength);
-  // The shader adds the veil's colour whatever its flag says.
+  // The veil's colour is premultiplied by its strength: clear both.
   u.atmHazeVeilOn.value = 0;
   u.atmHazeVeil.value.set(0, 0, 0);
   u.atmHazeRimOn.value = 0;
