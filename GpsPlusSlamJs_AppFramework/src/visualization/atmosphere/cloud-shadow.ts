@@ -93,6 +93,8 @@ uniform float atmShadowCloudThreshold;
 uniform vec2 atmShadowCloudOffset;
 // The sky's hex switch, copied at sync.
 uniform float atmShadowCloudHex;
+// The sky's repeat (the clouds' size), copied at sync.
+uniform float atmShadowCloudRepeat;
 // The sky's live switch and lattice, copied at sync; its basis the sky's own
 // object, so the shadows follow its anchor.
 uniform float atmShadowCloudLive;
@@ -100,6 +102,8 @@ uniform sampler2D atmShadowCloudLattice;
 // The layer lifted by this (m: the volume's height, C3), and the global
 // cover times the map's (C3; 1 without a map).
 uniform float atmShadowLiftM;
+// How much of the shadow falls, 0 to 1 (setStrength).
+uniform float atmShadowCloudStrength;
 uniform float atmShadowCover;
 ${CLOUD_COLUMN_GLSL}
 ${CLOUD_COVERAGE_GLSL}
@@ -117,6 +121,7 @@ const float ATM_SHADOW_CLOUD_MEAN = ${glslFloat(CLOUD_HEX.textureMean)};
 // with its hex switch.
 float atmShadowCloudNoise(vec2 uv) {
   if (atmShadowCloudLive > 0.5) return atmCloudLiveGrad(atmShadowCloudLattice, atmShadowCloudLiveBasis, atmShadowCloudLiveAmp, uv, atmShadowCloudOffset);
+  uv *= atmShadowCloudRepeat;
   float first = atmShadowCloudHex > 0.5
     ? atmCloudHexGrad(atmShadowCloudTexture, uv, dFdx(uv), dFdy(uv), ATM_SHADOW_CLOUD_MEAN)
     : texture2D(atmShadowCloudTexture, uv).r;
@@ -137,7 +142,7 @@ void atmShadowCloudLightInfo(const in DirectionalLight directionalLight, out Inc
 #else
   bool atmShadowAny = atmShadowCloudThreshold < 2.0;
 #endif
-  if (atmShadowCloudOn > 0.5 && atmShadowAny && dot(light.color, light.color) > 0.0) {
+  if (atmShadowCloudOn > 0.5 && atmShadowCloudStrength > 0.0 && atmShadowAny && dot(light.color, light.color) > 0.0) {
     // View space to world: the view matrix's rotation, transposed.
     vec3 toLight = (vec4(light.direction, 0.0) * viewMatrix).xyz;
     if (toLight.y > 0.0) {
@@ -150,7 +155,7 @@ void atmShadowCloudLightInfo(const in DirectionalLight directionalLight, out Inc
       float threshold = atmCloudThresholdAt(crossing, atmShadowCloudThreshold, atmShadowCover, atmShadowCloudLive > 0.5 ? 2.0 : atmShadowCloudHex);
       if (threshold < 2.0) {
         float noise = atmShadowCloudNoise(atmColumnUv(lifted, toLight, atmShadowCloudOffset));
-        light.color *= exp(-atmColumnOpticalDepth(noise, threshold, lifted.y, toLight.y));
+        light.color *= mix(1.0, exp(-atmColumnOpticalDepth(noise, threshold, lifted.y, toLight.y)), atmShadowCloudStrength);
       }
     }
   }
@@ -163,10 +168,12 @@ ${MAIN}`;
 export interface CloudShadowUniforms {
   [name: string]: THREE.IUniform;
   atmShadowCloudOn: THREE.IUniform<number>;
+  atmShadowCloudStrength: THREE.IUniform<number>;
   atmShadowCloudTexture: THREE.IUniform<THREE.Texture | null>;
   atmShadowCloudThreshold: THREE.IUniform<number>;
   atmShadowCloudOffset: THREE.IUniform<THREE.Vector2>;
   atmShadowCloudHex: THREE.IUniform<number>;
+  atmShadowCloudRepeat: THREE.IUniform<number>;
   atmShadowCloudLive: THREE.IUniform<number>;
   atmShadowCloudLattice: THREE.IUniform<THREE.Texture | null>;
   atmShadowCloudLiveBasis: THREE.IUniform<THREE.Vector4[]>;
@@ -181,6 +188,8 @@ export interface CloudShadowSource {
     readonly atmCloudOffset: THREE.IUniform<THREE.Vector2>;
     /** The hex switch; absent: off. */
     readonly atmCloudHex?: THREE.IUniform<number>;
+    /** The baked noise's repeat in its tile; absent: 1. */
+    readonly atmCloudRepeat?: THREE.IUniform<number>;
     /** The live switch, lattice and basis; absent: off. */
     readonly atmCloudLive?: THREE.IUniform<number>;
     readonly atmCloudLattice?: THREE.IUniform<THREE.Texture | null>;
@@ -192,10 +201,24 @@ export interface CloudShadowSource {
 /** Which CloudShadow owns each patched material (one owner per material). */
 const OWNER = new WeakMap<THREE.Material, CloudShadow>();
 
+/**
+ * A caller's own lit shader that asks for the shadows with
+ * `userData.cloudShadow`: it includes three's light declarations, takes its
+ * light from `getDirectionalLightInfo`, and under `ATM_CLOUD_SHADOW` declares
+ * and writes the `vViewPosition` three's families have.
+ */
+function asksForShadow(material: THREE.Material): boolean {
+  return (
+    (material as THREE.ShaderMaterial).isShaderMaterial === true &&
+    material.userData['cloudShadow'] === true
+  );
+}
+
 /** The lit families: the ones whose fragment has three's light loop. */
 function isLit(material: THREE.Material): boolean {
   const m = material as THREE.Material & Record<string, unknown>;
   return (
+    asksForShadow(material) ||
     m.isMeshStandardMaterial === true ||
     m.isMeshLambertMaterial === true ||
     m.isMeshPhongMaterial === true ||
@@ -207,11 +230,13 @@ export class CloudShadow {
   /** Shared objects: every patched material reads these. */
   readonly uniforms: CloudShadowUniforms = {
     atmShadowCloudOn: { value: 1 },
+    atmShadowCloudStrength: { value: 1 },
     atmShadowCloudTexture: { value: null },
     // 2 is above any noise: no cloud until a sync supplies the cover.
     atmShadowCloudThreshold: { value: 2 },
     atmShadowCloudOffset: { value: new THREE.Vector2() },
     atmShadowCloudHex: { value: 0 },
+    atmShadowCloudRepeat: { value: 1 },
     atmShadowCloudLive: { value: 0 },
     atmShadowCloudLattice: { value: null },
     atmShadowCloudLiveBasis: {
@@ -233,7 +258,7 @@ export class CloudShadow {
   /**
    * Take the atmosphere's clouds: its noise texture, drift offset and live
    * basis (the objects themselves, so the shadows drift with the sky), and
-   * its cover's threshold, hex and live switches and lattice (copies: call
+   * its cover's threshold, hex and live switches, repeat and lattice (copies: call
    * again after a cover change or a switch).
    */
   sync(source: CloudShadowSource): void {
@@ -243,6 +268,8 @@ export class CloudShadow {
     this.uniforms.atmShadowCloudThreshold.value =
       clouds.atmCloudThreshold.value;
     this.uniforms.atmShadowCloudHex.value = clouds.atmCloudHex?.value ?? 0;
+    this.uniforms.atmShadowCloudRepeat.value =
+      clouds.atmCloudRepeat?.value ?? 1;
     this.uniforms.atmShadowCloudLive.value = clouds.atmCloudLive?.value ?? 0;
     this.uniforms.atmShadowCloudLattice.value =
       clouds.atmCloudLattice?.value ?? null;
@@ -258,6 +285,26 @@ export class CloudShadow {
   /** The shadows on or off (a uniform: no recompile). */
   setEnabled(on: boolean): void {
     this.uniforms.atmShadowCloudOn.value = on ? 1 : 0;
+  }
+
+  /**
+   * How much of the shadow falls: 1 the column's own, 0 none (and no noise
+   * read). For a caller that fades its shadows or wants them softer than the
+   * clouds would cast. A uniform.
+   *
+   * @throws RangeError for a strength outside [0, 1].
+   */
+  setStrength(strength: number): void {
+    if (!(strength >= 0 && strength <= 1)) {
+      throw new RangeError(
+        `the shadow's strength must be in [0, 1], got ${strength}`
+      );
+    }
+    this.uniforms.atmShadowCloudStrength.value = strength;
+  }
+
+  get strength(): number {
+    return this.uniforms.atmShadowCloudStrength.value;
   }
 
   /**
@@ -387,11 +434,12 @@ export class CloudShadow {
     }
     if (!isLit(material)) {
       throw new TypeError(
-        `cloud shadow: "${material.name || material.type}" has no light loop (a Lambert, Phong, Standard, Physical or Toon material is needed)`
+        `cloud shadow: "${material.name || material.type}" has no light loop (a Lambert, Phong, Standard, Physical or Toon material is needed, or a shader with userData.cloudShadow)`
       );
     }
     const uniforms = this.uniforms;
     const { fragment, suffix } = this.patchText();
+    const own = asksForShadow(material) ? '#define ATM_CLOUD_SHADOW\n' : '';
     this.patched += 1;
     const patch: ShaderPatch = (shader) => {
       if (shader.fragmentShader.includes(MARKER)) return;
@@ -401,10 +449,9 @@ export class CloudShadow {
       if (!MAIN_SPACED.test(shader.fragmentShader)) {
         throw new CloudShadowAnchorError(MAIN);
       }
-      shader.fragmentShader = shader.fragmentShader.replace(
-        MAIN_SPACED,
-        () => fragment
-      );
+      shader.fragmentShader =
+        own + shader.fragmentShader.replace(MAIN_SPACED, () => fragment);
+      shader.vertexShader = own + shader.vertexShader;
       Object.assign(shader.uniforms, uniforms);
     };
     // The shared chaining keeps the earlier key, or the earlier hook's text

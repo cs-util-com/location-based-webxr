@@ -360,6 +360,8 @@ export class SkyAtmosphere {
     atmCloudOffset: { value: new THREE.Vector2() },
     /** 1: the big-shape octave hex-tiled (`configure({ cloudHex })`). */
     atmCloudHex: { value: 0 },
+    /** The baked noise's repeat in its tile (`configure({ cloudRepeat })`). */
+    atmCloudRepeat: { value: 1 },
     /**
      * 1: the live per-octave noise (`configure({ cloudNoise: 'live' })`,
      * `cloud-live-noise.ts`), its lattice (made at the first switch to live)
@@ -607,7 +609,7 @@ export class SkyAtmosphere {
   /**
    * The cloud layer's uniforms (for the cloud shadow patch): the noise
    * texture, the REAL threshold in every mode (2 when clear), the drift
-   * offset and the hex switch. The objects themselves: the offset moves in
+   * offset, the hex switch and the repeat. The objects themselves: the offset moves in
    * place as the clouds drift.
    */
   get cloudUniforms(): {
@@ -615,6 +617,7 @@ export class SkyAtmosphere {
     readonly atmCloudThreshold: THREE.IUniform<number>;
     readonly atmCloudOffset: THREE.IUniform<THREE.Vector2>;
     readonly atmCloudHex: THREE.IUniform<number>;
+    readonly atmCloudRepeat: THREE.IUniform<number>;
     readonly atmCloudLive: THREE.IUniform<number>;
     readonly atmCloudLattice: THREE.IUniform<THREE.Texture | null>;
     readonly atmCloudLiveBasis: THREE.IUniform<THREE.Vector4[]>;
@@ -730,7 +733,16 @@ export class SkyAtmosphere {
       width: number;
     };
     const hex = this.clouds.atmCloudHex.value === 1;
-    return (u, v) => cloudNoiseSample(image.data, image.width, u, v, { hex });
+    const repeat = this.clouds.atmCloudRepeat.value;
+    return (u, v) =>
+      cloudNoiseSample(image.data, image.width, u * repeat, v * repeat, {
+        hex,
+      });
+  }
+
+  /** How many times the noise repeats in its tile (`configure({ cloudRepeat })`). */
+  get cloudRepeat(): number {
+    return this.clouds.atmCloudRepeat.value;
   }
 
   /** The live noise's fine gain (`configure({ cloudNoiseFineGain })`). */
@@ -933,6 +945,13 @@ export class SkyAtmosphere {
      */
     cloudNoiseFineGain?: number;
     /**
+     * How many times the baked noise repeats in its 24 km tile, a whole number
+     * from 1 (the default): the clouds are that much smaller and closer
+     * together, the cover kept. A uniform, read by the sky, the sun disc and
+     * the cloud shadows; the bake follows. The live noise ignores it.
+     */
+    cloudRepeat?: number;
+    /**
      * The sky balance ({@link setSkyBalance}), in the same call as the sun
      * and the visibility, so a step that moves all three costs one rebuild
      * (whose bake takes the new gain) instead of a rebuild per setter and a
@@ -950,8 +969,11 @@ export class SkyAtmosphere {
     const cover = this.changedCover(change.cloudCover);
     const noise = this.changedNoise(change.cloudNoise, change.cloudHex);
     const fineGain = this.changedFineGain(change.cloudNoiseFineGain);
+    const repeat = this.changedRepeat(change.cloudRepeat);
     const firstSun = this.sun === undefined && sun !== undefined;
-    const cloudsRebake = this.applyCloudLook(cover, sunFx, noise, fineGain);
+    const lookRebake = this.applyCloudLook(cover, sunFx, noise, fineGain);
+    if (repeat !== undefined) this.clouds.atmCloudRepeat.value = repeat;
+    const cloudsRebake = lookRebake || repeat !== undefined;
     this.applySlabSteps(steps);
     this.applyMode(mode);
     if (balance !== undefined) this.applyBalance(balance.gain);
@@ -1033,6 +1055,20 @@ export class SkyAtmosphere {
       this.clouds.atmCloudForward.value.set(sunFx.aureole, sunFx.silverLining);
     }
     return cover !== undefined || noise !== undefined || fineRebake;
+  }
+
+  /**
+   * The new repeat, or undefined if unchanged. Whole numbers only: the drift
+   * wraps at whole tiles, where any other repeat would jump.
+   */
+  private changedRepeat(repeat: number | undefined): number | undefined {
+    if (repeat === undefined) return undefined;
+    if (!(Number.isInteger(repeat) && repeat >= 1)) {
+      throw new RangeError(
+        `cloudRepeat must be a whole number from 1, got ${repeat}`
+      );
+    }
+    return repeat === this.cloudRepeat ? undefined : repeat;
   }
 
   /** The new fine gain, or undefined if unchanged. Validates. */

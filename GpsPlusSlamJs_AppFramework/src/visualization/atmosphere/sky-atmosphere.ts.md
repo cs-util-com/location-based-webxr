@@ -165,6 +165,12 @@ observerAltitudeKm = 0.2, sunIntensity = 1 })` — adds `sky` to the scene.
   moves the offset (the wind along x, 0.35 of it along z, turned by the
   rotation). RangeError for a non-finite anchor. The tile and hex modes
   ignore it.
+- `configure({ cloudRepeat })` and the `cloudRepeat` getter: how often the cloud
+  pattern repeats in its 24 km tile, a whole number from 1 (the default), so
+  the tile still closes. Clouds and their shadows are that much smaller at the
+  same cover; large numbers show the repetition. Uniform only
+  (`atmCloudRepeat`), the CPU twins and the bake following; the live noise
+  ignores it. RangeError otherwise.
 - `configure({ cloudNoiseFineGain })` and the `cloudNoiseFineGain` getter: the
   live noise's amplitude ratio from octave 2 on, in (0, 1), 0.5 by default; the
   amplitudes written in place into `atmCloudLiveAmp` (no new program), the CPU
