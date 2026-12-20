@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The mesh cursor's smoothing in time (mesh-cursor smoothing plan 2026-10-15-0944 in
-the private docs): a phone test of the mesh cursor - "it could be a
-little bit smoother: a little bit more lerping". The ring eases toward each frame's surface
+Time-based smoothing for the mesh cursor: the ring eases toward each frame's surface
 point with time constants, and jumps instead of gliding when it would have to cross to a
 different surface.
 
@@ -59,15 +57,16 @@ different surface.
     left the great circle and, when shorter than twice the gap, turned the ring away
     from its target.
 - **An exactly opposite target normal** (a face seen from behind, a cross product that
-  underflows to 0, or a noise cross that lay along the normal, under 0.5 long after the
-  division) has no usable great circle: the ring turns about a fixed axis square to its
-  normal (`x` or, for a normal within `|x| > 0.9`, `y`, crossed with it; the cross is then
-  at least 0.44 long). It still turns by the step's share of 180 degrees and settles on
-  the target (a unit test pins it); WHICH way it swings is not specified.
+  underflows to 0, or a noise cross that lay along the normal, under 0.5 long once divided
+  and stripped of its part along the normal) has no usable great circle: the ring turns
+  about a fixed axis square to its normal (`x` or, for a normal with `|x| > 0.9`, `y`,
+  crossed with it; the cross is then at least 0.44 long). It still turns by the step's
+  share of 180 degrees and settles on the target (a unit test pins it); WHICH way it
+  swings is not specified.
 - The caller supplies `dtS` and the frame: the mesh surface passes the time since the last
   smoothed pick, resets the smoother whenever its pick has no point (a hole: the hit-test
   draws the ring meanwhile, so the mesh re-enters on its raw point), and smooths in the
-  world group's own frame, not in world (r867 review #2, #4; `mesh-surface.ts.md`).
+  world group's own frame, not in world (`mesh-surface.ts.md`).
 
 ## Parameter sweeps (60 Hz, analytic and pinned by the property test)
 
@@ -76,12 +75,12 @@ different surface.
   - settle to 1 cm of a 20 cm step: 0.09 / 0.15 / 0.24 / **0.30** / 0.45 / 0.60 / 0.90 s;
   - lag at 1 m/s: 2 / 4 / 7 / **9** / 14 / 19 / 29 cm.
   - Verdict: monotone trade, no value better at both; 0.1 s calms the tremble to under a
-    third and settles within a third of a second ("a little bit more").
+    third and settles within a third of a second.
 - `snapRatio` 0.1 - 0.6: across the whole range a pan at 1 m/s (2 m away) glides and a
   table-to-floor jump (1 m to 2.5 m) snaps; 0.3 is not on an edge.
-- `normalTauS` 0.2 s: the same curve at twice the time constant (the owner asked for the
-  rotation to be calmed more) - analytic, from the position rows above; not a separate
-  test row.
+- `normalTauS` 0.2 s: the same curve at twice the time constant so surface-normal tilt
+  jitter is calmed more strongly than position jitter - analytic, from the position rows
+  above; not a separate test row.
 
 ## Examples
 
