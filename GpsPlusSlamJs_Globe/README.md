@@ -7,13 +7,11 @@ served no-build to the design system's globe lab
 
 ## As a dependency of a Vite app
 
-The package exports these entries, `gps-plus-slam-globe/editor`
+The package exports two entries, `gps-plus-slam-globe/editor`
 (`src/globe-editor.ts`, the 3D editor's building blocks) and
 `gps-plus-slam-globe/view` (`src/globe-view-entry.ts`, the whole globe
 view: its camera controls, air, relief, approach flight and speed dust),
-and `gps-plus-slam-globe/ground-base` (`src/globe-ground-base.ts`, the ground
-colour a city and the globe around it share, without the globe's code), plus
-two `./test-utils/*` helpers, all as TypeScript SOURCE: there is no build. A consumer adds `"gps-plus-slam-globe":
+plus two `./test-utils/*` helpers, all as TypeScript SOURCE: there is no build. A consumer adds `"gps-plus-slam-globe":
 "workspace:*"` and imports from that name; Vite transpiles the source, and
 the consumer's `tsc` type-checks it under the consumer's own compiler
 options. The Tour Viewer is the first consumer; it holds what a consumer

@@ -7,7 +7,6 @@
   "exports": {
     "./editor": "./src/globe-editor.ts",
     "./view": "./src/globe-view-entry.ts",
-    "./ground-base": "./src/globe-ground-base.ts",
     "./city-worker": "./src/globe-city-worker-core.ts",
     "./test-utils/synthetic-heights": "./src/test-utils/synthetic-heights.ts",
     "./test-utils/view-pose": "./src/test-utils/view-pose.ts"

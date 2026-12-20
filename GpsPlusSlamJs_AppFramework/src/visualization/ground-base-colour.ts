@@ -4,10 +4,10 @@
  * of the city's edge compute the same colour. Near the ground it is the
  * city's neutral, farther out the satellite picture. The two sides have
  * lights of their own: the city's picture is darker by one factor, the gain,
- * which the base carries and the globe takes out again. No
- * imports: the city's page takes it without the globe's code.
+ * which the base carries and the globe takes out again. It lives here because
+ * the city's page needs it before it loads any of the globe's code.
  *
- * @see globe-ground-base.ts.md
+ * @see ground-base-colour.ts.md
  */
 
 /**

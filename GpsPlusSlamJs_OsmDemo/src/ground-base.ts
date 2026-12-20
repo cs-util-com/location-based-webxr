@@ -1,14 +1,14 @@
 /**
  * The city's ground beside the globe (`?world`, a trial): a patch on the
  * ground's materials that puts the painted map over the base colour the globe
- * has around the city (`gps-plus-slam-globe/ground-base`), by the weights of
- * `world-ground.ts`. At street level the patch is switched off and the ground
+ * has around the city (the framework's `ground-base-colour.ts`), by the
+ * weights of `world-ground.ts`. At street level the patch is switched off and the ground
  * is the city's own.
  *
  * @see ground-base.ts.md
  */
 import * as THREE from "three";
-import { GROUND_BASE_GLSL } from "gps-plus-slam-globe/ground-base";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 
 import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
 

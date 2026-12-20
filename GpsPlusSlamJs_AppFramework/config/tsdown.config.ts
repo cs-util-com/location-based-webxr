@@ -634,6 +634,9 @@ const entryFiles = [
   // The painted-ground patch, deep-imported by OsmDemo's WebGL harness via
   // the `./visualization/*` wildcard.
   'src/visualization/ground-paint.ts',
+  // The ground colour a city and the globe around it share: the map demo and
+  // the Globe package compile the same text.
+  'src/visualization/ground-base-colour.ts',
   'src/visualization/occlusion-mesh.ts',
   // Instanced debug-cube visualizer of the occupancy grid - promoted from the
   // recorder so every consumer gets both mesh styles. Deep-imported by the

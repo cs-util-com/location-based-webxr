@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { GROUND_BASE_GLSL } from "gps-plus-slam-globe/ground-base";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { applyGroundTint } from "osm-h3/three";
 import type { GroundTint } from "osm-h3";
 

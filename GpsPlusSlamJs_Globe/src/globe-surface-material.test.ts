@@ -32,7 +32,7 @@ import {
   globeFadeKeeps,
   nightLightsShare,
 } from "./globe-surface-material.js";
-import { GROUND_BASE_GLSL } from "./globe-ground-base.js";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
 
 /** A fresh copy of the shader three compiles for MeshStandardMaterial. */

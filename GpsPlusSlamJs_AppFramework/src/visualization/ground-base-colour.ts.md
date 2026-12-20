@@ -1,12 +1,12 @@
-# `globe-ground-base.ts`
+# `ground-base-colour.ts`
 
 ## Purpose
 
 One formula for the ground's colour around a city that an app draws inside the
-globe. The globe's tiles (`globe-surface-material.ts`) and the app's own ground
-both compile it, so both sides of the city's edge compute the same colour. The
-package exports it as `./ground-base`, apart from `./view`, so a page can take
-it without loading the globe.
+globe. The globe's tiles (`globe-surface-material.ts` in the Globe package) and
+the app's own ground both compile it, so both sides of the city's edge compute
+the same colour. It is here and not in the Globe package because the app needs
+it before it loads any of the globe's code.
 
 ## Public API
 
@@ -30,10 +30,10 @@ it without loading the globe.
 ## Examples
 
 ```ts
-import { GROUND_BASE_GLSL } from "gps-plus-slam-globe/ground-base";
+import { GROUND_BASE_GLSL } from 'gps-plus-slam-app-framework/visualization/ground-base-colour';
 shader.fragmentShader = shader.fragmentShader.replace(
-  "#include <common>",
-  `#include <common>\n${GROUND_BASE_GLSL}`,
+  '#include <common>',
+  `#include <common>\n${GROUND_BASE_GLSL}`
 );
 ```
 

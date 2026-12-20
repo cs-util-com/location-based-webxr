@@ -22,7 +22,7 @@ import {
   type GlobeSeaUniforms,
 } from "./globe-sea.js";
 import { smoothstep } from "./globe-ease.js";
-import { GROUND_BASE_GLSL } from "./globe-ground-base.js";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
 import { normalizeBearingDeg } from "gps-plus-slam-app-framework/utils/bearing-degrees";
 
@@ -155,7 +155,7 @@ export interface GlobeSurfaceUniforms
   readonly uCloudShellM: { value: number };
   /**
    * The ground around a city that an app draws into the hole of the globe
-   * (`globe-ground-base.ts`): 0 is off, the look before. The city's neutral
+   * (`ground-base-colour.ts` in the framework): 0 is off, the look before. The city's neutral
    * (linear), the direction of its centre (ECEF, the geodetic normal), the
    * mix from the neutral to the imagery, and how much darker the city's light
    * shows a colour: the neutral is divided by it, so both sides look alike.

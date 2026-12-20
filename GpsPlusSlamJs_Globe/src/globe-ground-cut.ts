@@ -217,6 +217,7 @@ export async function loadGroundCut(
         const pixels = await read(url);
         return pixels.size === TILE_PX ? pixels : undefined;
       } catch (error) {
+        // eslint-disable-next-line no-console -- the only trace of a plain patch
         console.warn("A satellite tile under the city is missing:", error);
         return undefined;
       }
@@ -266,6 +267,7 @@ export function createGroundCutFollower(
           else cut.texture.dispose();
         },
         (error: unknown) => {
+          // eslint-disable-next-line no-console -- the only trace of a plain city ground
           console.warn("No satellite picture under the city:", error);
         },
       );
