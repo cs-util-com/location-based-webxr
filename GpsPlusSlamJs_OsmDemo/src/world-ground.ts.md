@@ -34,8 +34,11 @@ Any number is taken; under 1 m counts as 1 m.
 - Other values, compared in pictures and at the edges:
   - The base's far end at 10 or 22 km instead of 15: the square's edge stays the
     same, only the place where the green goes moves.
-  - The painted map's edge at 500 m: twice the step at 8 km over a hilly place.
-    At 2 km the step is gone, but so is most of a map only 7 km wide.
+  - The painted map's far edge at 500 m: twice the step at 8 km over a hilly
+    place. At 1000 m the step there was 6.5 (at a sun height of 60 degrees);
+    at 2000 m, reached at 8 km, it is 2.0, and the step at a city from 8 km
+    falls from 16 to 14. At 3 and 5 km the map keeps its middle; only its
+    border is softer.
 - Known limits: the third brightness step burns snow out to white. The city's
   side has no glint on open water, so at a coast the square still shows inside
   the sun's reflection.
@@ -46,7 +49,7 @@ Any number is taken; under 1 m counts as 1 m.
 
 ```ts
 worldGroundAt(1000); // { landMix: 0, seaMix: 0, paint: 1, edgeM: 40 }
-worldGroundAt(15_000); // { landMix: 1, seaMix: 1, paint: 0, edgeM: 1000 }
+worldGroundAt(15_000); // { landMix: 1, seaMix: 1, paint: 0, edgeM: 2000 }
 worldBrightnessAt(3, 20_000); // the third step, whole
 ```
 

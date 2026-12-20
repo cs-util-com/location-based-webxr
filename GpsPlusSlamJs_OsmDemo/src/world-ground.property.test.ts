@@ -26,7 +26,7 @@ describe("the world's ground at any distance", () => {
             expect(weight).toBeLessThanOrEqual(1);
           }
           expect(edgeM).toBeGreaterThanOrEqual(40);
-          expect(edgeM).toBeLessThanOrEqual(1000);
+          expect(edgeM).toBeLessThanOrEqual(2000);
         }
         expect(far.landMix).toBeGreaterThanOrEqual(near.landMix - ROUNDING);
         expect(far.seaMix).toBeGreaterThanOrEqual(near.seaMix - ROUNDING);

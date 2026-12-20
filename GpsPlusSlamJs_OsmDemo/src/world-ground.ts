@@ -18,11 +18,14 @@ export const WORLD_GROUND = Object.freeze({
   /** The painted classes fade, all but the water. */
   paintFromM: 3000,
   paintToM: 15_000,
-  /** The painted map's soft edge: the street's width, then the far one. */
+  /**
+   * The painted map's soft edge: the street's width, then the far one, reached
+   * late enough that the edge grows evenly on the way out.
+   */
   edgeFromM: 1500,
-  edgeToM: 3000,
+  edgeToM: 8000,
   edgeNearM: 40,
-  edgeFarM: 1000,
+  edgeFarM: 2000,
   /**
    * The city's light and exposure show a colour this much darker than the
    * globe's: its satellite picture is lifted by it, the globe's neutral cut.

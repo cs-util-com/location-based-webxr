@@ -22,13 +22,20 @@ describe("worldGroundAt", () => {
     const far = worldGroundAt(15_000);
     expect(far.landMix).toBeCloseTo(1, 9);
     expect(far.paint).toBeCloseTo(0, 9);
-    expect(far.edgeM).toBeCloseTo(1000, 6);
+    expect(far.edgeM).toBeCloseTo(2000, 6);
   });
 
   // Why this matters: the globe's own water is there from its first frame, at
   // 2 km. A coast outside the painted map has to run on into the city.
   it("has the picture's water on both sides once the globe is drawn", () => {
     expect(worldGroundAt(2000).seaMix).toBeCloseTo(1, 9);
+  });
+
+  // Why this matters: the far edge is wide enough that a map 7 km across
+  // blends into the picture, and it is whole by 8 km, where that was measured.
+  it("has the painted map's far edge, 2 km, from 8 km on", () => {
+    expect(worldGroundAt(8000).edgeM).toBeCloseTo(2000, 6);
+    expect(worldGroundAt(3000).edgeM).toBeLessThan(1000);
   });
 
   // Why this matters: a step in any of them is a flash in the zoom.
