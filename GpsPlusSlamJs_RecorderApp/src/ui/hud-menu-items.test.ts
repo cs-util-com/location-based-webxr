@@ -12,8 +12,9 @@ const context = () => ({
 });
 
 describe('createHudMenuItems', () => {
-  // Why: copy-log controls were removed because the recording zip carries
-  // diagnostics/logs.txt and the revisit diagnostics notes.
+  // Why this test matters: a tester sends the recording zip, which holds
+  // diagnostics/logs.txt and the revisit correction's diagnostics/note
+  // records, so the menu must offer no copy entries.
   it('contains no copy entries and shows the debug entry only with a panel', () => {
     let panel: HudMenuDebugPanel | null = null;
     const items = createHudMenuItems({
