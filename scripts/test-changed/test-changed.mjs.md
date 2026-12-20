@@ -29,8 +29,10 @@
   changing the link-overridden sibling library, which this repo's git cannot
   see). `--ref` overrides the main-line merge base described in
   [select.mjs](select.mjs.md). Without either base the CLI exits 2 before
-  queuing, even on a dry run, unless given `--all`. `--dry-run` prints the
-  decision only. Exit code = the underlying gate's exit code, or 2 for a
+  queuing, even on a dry run, unless given `--all`. Each commit's run
+  covers everything the branch changed since main, so it grows with the
+  branch; `--ref HEAD` before committing checks the uncommitted edits alone.
+  `--dry-run` prints the decision only. Exit code = the underlying gate's exit code, or 2 for a
   refused run (a missing base, a clean merge off main, or the library
   link with no webxr change). A 124 is a
   stage the watchdog killed for silence, and is named as one beside its
@@ -107,7 +109,8 @@
     `--ref HEAD~1` to check what the merge brought in, or `--all` for
     the cascade. Neither change set necessarily contains the other.
     This refusal exits 2 before taking the slot, or 0 on a dry run.
-    A merge with further edits uses the ordinary main-line merge base.
+    A merge with further edits uses the ordinary main-line merge base, so
+    that run does not check what the merge brought in.
   - Warns when `pnpm-workspace.yaml` contains a `gps-plus-slam-js: link:`
     override — library changes are invisible to selection then.
   - Package dirs are parsed from `pnpm-workspace.yaml` (plain `- Name` list,

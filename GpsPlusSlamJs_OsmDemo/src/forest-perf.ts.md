@@ -18,7 +18,7 @@ The perf log's `forests` block: what a phone check reads about the forests, buil
 
 ## Invariants & assumptions
 
-- **`firstNearMs`** records when the renderer accepts the first tile with a tree in the initial target's near ring. Other tiles can still be pending. The JSON value stays `null` until that first handoff, even if the layer reports `ready`.
+- **`firstNearMs`** records when the renderer accepts the first tile with a tree in the initial target's near ring. Other tiles can still be pending. The JSON value stays `null` until that first handoff, even if the layer reports `ready`. Logs from before this definition are not comparable: there the clock was read only once every tile of that ring was drawn.
 - **No location reaches the block.** Its inputs carry no position and no tile key, so it keeps the report's privacy promise (`perf-log.ts`).
 - **Every unknown number is a dash in the lines and `null` in the JSON**, never 0, so a reader can tell "not measured" from "none".
 - **The percentiles** are the framework's `percentileOfSorted`, over the built tiles only. A cached or re-heighted reply is not a generation.

@@ -21,6 +21,9 @@
   same ref. With no common base the CLI exits 2, including on a dry run.
   Use `--ref <base>` to choose a base (`--ref HEAD` for local edits alone)
   or `--all` to bypass selection.
+  Limit: in a clone without a remote main line, work committed directly on
+  the local `main` has `HEAD` itself as its merge base, so a clean tree
+  selects no package and only the repo-config tests run. Give `--ref` there.
 - Invariants & assumptions (load-bearing guard rails):
   - Any path outside a known package dir ⇒ `mode: 'all'` (root configs are
     outside pnpm's dependency graph), except the narrowed root classes in

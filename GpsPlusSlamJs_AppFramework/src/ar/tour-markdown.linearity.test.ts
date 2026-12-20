@@ -122,7 +122,11 @@ describe('tour markdown parse work', () => {
   // 5 000 sampled chunks; 10 in 1000 without `(` and `)`, which dilute the
   // emphasis marks but let a link close). Keep 700 samples for rare
   // shapes. Even a 12-character chunk repeats at least 16 times at 200
-  // characters, and growing it sixteenfold exposes a quadratic rescan.
+  // characters, and growing it sixteenfold shows a rescan of the whole body,
+  // such as a closer searching every earlier opener. The price of short
+  // bodies: a quadratic term must weigh about ten times more than at 2,000
+  // against 32,000 characters to turn this red. The named patterns above and
+  // the property over every mark still run on long bodies.
   it('stays linear on random chunks of the inline marks', () => {
     fc.assert(
       fc.property(chunkOf(INLINE_ALPHABET), (chunk) => {
