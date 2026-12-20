@@ -39,11 +39,11 @@ No function throws.
   neutral near the ground.
 - The height ramp is unlit, so there the base is multiplied with the light a
   flat, unshadowed ground gets from the scene's lights: its direct children,
-  read every frame without a walk through the city. The sky's environment
-  light is not in it, so with `ground=cpu-ramp` the square is a little darker
-  than the globe and less blue at a low sun (measured at a valley from 15 km:
-  a difference of 2.8 at a sun height of 60 degrees, 5.2 at 15). The ramp has no soft edge at
-  street level, so its edge fade starts at 0 m, not at 40.
+  read every frame without a walk through the city. The sky's environment light
+  is not in it, so with `ground=cpu-ramp` the square is a little darker than the
+  globe and less blue at a low sun (measured at a valley from 15 km: a
+  difference of 2.8 at a sun height of 60 degrees, 5.2 at 15). The ramp has no
+  soft edge at street level, so its edge fade starts at 0 m, not at 40.
 - The framework's ground paint (the mottling) comes after this patch and
   multiplies the base too; its fine octaves leave with the pixel's footprint.
 - A texel with an alpha under 0 is unknown: the neutral stays. The shader
@@ -61,10 +61,10 @@ base.follow(undefined); // the city's own ground again
 ## Tests
 
 - `ground-base.test.ts`: street level with land use on, off, missing and with
-  the height ramp; the order with the tint's patch; the water's weight; the
-  same base as the globe at 2, 5, 15 and 30 km; the missing picture, and the held
-  one after a move of the origin; the wall after a jump to the street; the
-  ramp's light, read without a walk through the scene.
+  the height ramp; the order with the tint's patch; the water's weight; the same
+  base as the globe at 2, 5, 15 and 30 km; the missing picture, and the held one
+  after a move of the origin; the wall after a jump to the street; the ramp's
+  light, read without a walk through the scene.
 - `ground-base-glsl.test.ts`: the shader's own text, run on numbers: the
   bilinear weights with every texel there, with one corner missing and with all
   of them missing.

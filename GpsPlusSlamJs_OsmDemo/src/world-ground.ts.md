@@ -30,7 +30,6 @@ Any number is taken; under 1 m counts as 1 m.
 - The brightness changes nothing under 8 km and from 60 km on.
 - `satelliteGain` is the ratio of the two sides' light (2.2); between 1.8 and
   2.8 it was the value with the smallest step at the square's edge.
-
 - Other values, compared in pictures and at the edges:
   - The base's far end at 10 or 22 km instead of 15: the square's edge stays the
     same, only the place where the green goes moves.
