@@ -105,11 +105,10 @@ export function characterWorld(
     camera.getWorldPosition(camAt);
     look.root.worldToLocal(camAt);
     const bearing = Math.atan2(camAt.x, camAt.z);
-    const turn = look.root.children[0]?.rotation.y ?? 0;
     return {
       bubble: s.bubble,
       pip: s.pip,
-      squareness: Math.cos(turn - bearing),
+      squareness: Math.cos(s.turn - bearing),
     };
   };
   const decode = deps.decode ?? decodeBitmap;

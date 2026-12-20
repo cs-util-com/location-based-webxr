@@ -576,10 +576,32 @@ describe("createCharacterLook: the footer and the tap", () => {
   });
 });
 
-/** The texture image a mesh shows now, and whether it is mirrored. */
-function shown(mesh: Mesh): { image: unknown; mirrored: boolean } {
+/** The texture image a mesh shows now, and whether it is mirrored on the
+ *  screen of an eye looking along `camera`, or `from` behind him: the
+ *  picture's left edge then lies on the eye's right. */
+function shown(
+  mesh: Mesh,
+  camera: PerspectiveCamera,
+  from: "front" | "behind" = "front",
+): { image: unknown; mirrored: boolean } {
   const map = (mesh.material as MeshBasicMaterial).map;
-  return { image: map?.image, mirrored: (map?.repeat.x ?? 1) < 0 };
+  mesh.updateWorldMatrix(true, false);
+  const at = mesh.geometry.getAttribute("position");
+  const uv = mesh.geometry.getAttribute("uv");
+  const edge = (u: number) => {
+    for (let i = 0; i < uv.count; i++) {
+      if (uv.getX(i) === u && uv.getY(i) === 0) {
+        return mesh.localToWorld(new Vector3().fromBufferAttribute(at, i));
+      }
+    }
+    throw new Error("no such corner");
+  };
+  const across = edge(1)
+    .sub(edge(0))
+    .multiplyScalar(map?.repeat.x ?? 1);
+  const right = new Vector3(1, 0, 0).transformDirection(camera.matrixWorld);
+  if (from === "behind") right.negate();
+  return { image: map?.image, mirrored: across.dot(right) < 0 };
 }
 
 // Why these tests matter: a character with a frames sheet (four poses:
@@ -590,7 +612,9 @@ function shown(mesh: Mesh): { image: unknown; mirrored: boolean } {
 // a sheet he keeps his one pose.
 describe("createCharacterLook: the frames sheet and the read-along", () => {
   it("slices the sheet into four frames and stands idle on the first", () => {
-    const { look, standAt, tick, painted } = setup("speak", { sheet: true });
+    const { look, camera, standAt, tick, painted } = setup("speak", {
+      sheet: true,
+    });
     standAt(0, 5);
     tick(0, true);
     expect(painted.sheets).toHaveLength(1);
@@ -599,11 +623,13 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
       frame: 0,
       mirrored: false,
     });
-    expect(shown(look.parts.figure).image).toBe(painted.sheets[0]![0]!.front);
+    expect(shown(look.parts.figure, camera).image).toBe(
+      painted.sheets[0]![0]!.front,
+    );
   });
 
   it("moves his mouth inside a word and reads the line along while he speaks", () => {
-    const { look, standAt, tick, painted } = setup("speak", {
+    const { look, camera, standAt, tick, painted } = setup("speak", {
       sheet: true,
       voiced: true,
     });
@@ -615,7 +641,9 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
     expect(look.state()).toMatchObject({ frame: 0, activeWord: -1 });
     tick(260);
     expect(look.state()).toMatchObject({ frame: 1, activeWord: 0 });
-    expect(shown(look.parts.figure).image).toBe(painted.sheets[0]![1]!.front);
+    expect(shown(look.parts.figure, camera).image).toBe(
+      painted.sheets[0]![1]!.front,
+    );
     tick(115);
     expect(look.state().frame).toBe(2);
     expect(painted.actives).toContain(0);
@@ -626,7 +654,7 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
   });
 
   it("beckons with the beckon frame toward the next station, mirrored when it lies to the left", () => {
-    const { look, standAt, tick, painted } = setup("two-stations", {
+    const { look, camera, standAt, tick, painted } = setup("two-stations", {
       sheet: true,
     });
     // The eye looks west at him from the east: north is to the right.
@@ -639,21 +667,17 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
       frame: 3,
       mirrored: false,
     });
-    expect(shown(look.parts.figure)).toEqual({
+    expect(shown(look.parts.figure, camera)).toEqual({
       image: painted.sheets[0]![3]!.front,
       mirrored: false,
     });
     look.setBeckon({ dx: -10, dz: 0, title: "East road" });
     tick(16);
     expect(look.state()).toMatchObject({ frame: 3, mirrored: true });
-    expect(shown(look.parts.figure).mirrored).toBe(true);
+    expect(shown(look.parts.figure, camera).mirrored).toBe(true);
     // Seen from behind the silhouette is mirrored the other way.
-    expect(
-      (
-        (look.parts.figure.parent!.children[1] as Mesh)
-          .material as MeshBasicMaterial
-      ).map?.repeat.x,
-    ).toBe(1);
+    const back = look.root.getObjectByName("character-back") as Mesh;
+    expect(shown(back, camera, "behind").mirrored).toBe(false);
   });
 
   // Why this test matters: the word times are estimated from the letters;
@@ -704,7 +728,7 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
   });
 
   it("moves the pop-up figure's mouth too", () => {
-    const { look, standAt, tick, painted } = setup("popup", {
+    const { look, camera, standAt, tick, painted } = setup("popup", {
       sheet: true,
       voiced: true,
     });
@@ -725,7 +749,7 @@ describe("createCharacterLook: the frames sheet and the read-along", () => {
       }
     });
     expect(popFigure).not.toBeNull();
-    expect(shown(popFigure!).image).toBe(painted.sheets[0]![1]!.front);
+    expect(shown(popFigure!, camera).image).toBe(painted.sheets[0]![1]!.front);
   });
 });
 
@@ -746,6 +770,30 @@ describe("createCharacterLook: poses painted before", () => {
     expect(figure).not.toHaveBeenCalled();
     expect(look.state().frames).toBe(1);
     look.dispose();
+  });
+});
+
+describe("createCharacterLook: dispose", () => {
+  // Why this test matters: the picture of the round shadow is one for every
+  // figure on the page. A look that goes must free its own pictures and
+  // leave that one to the characters still standing.
+  it("frees every picture of its own and leaves the shared round shadow", () => {
+    const { look, standAt, tick } = setup("two-stations", { sheet: true });
+    standAt(0, 5);
+    tick(0, true);
+    const freed: string[] = [];
+    const listen = (name: string) => {
+      const mesh = look.root.getObjectByName(name) as Mesh;
+      const { map } = mesh.material as MeshBasicMaterial;
+      map!.addEventListener("dispose", () => freed.push(name));
+    };
+    listen("character-front");
+    listen("character-back");
+    listen("figure-shadow");
+    look.dispose();
+    expect(new Set(freed)).toEqual(
+      new Set(["character-front", "character-back"]),
+    );
   });
 });
 

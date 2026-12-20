@@ -81,23 +81,6 @@ export function facingRotation(
   return [0, Math.sin(half), 0, Math.cos(half)];
 }
 
-/**
- * Where he faces (rad, about Up, 0 facing +Z): a view that turns faces the
- * camera's direction fully, from any heading round him - he is a flat
- * cut-out, which reads squashed or from behind at a slant; a view that
- * does not turn (the pop-up stage) rests at the creator's facing. A
- * non-finite rest reads as 0, a non-finite camera direction as no turn.
- */
-export function facingYaw(
-  restYaw: number,
-  toCamera: number,
-  turns: boolean,
-): number {
-  const rest = Number.isFinite(restYaw) ? restYaw : 0;
-  if (!turns || !Number.isFinite(toCamera)) return rest;
-  return toCamera;
-}
-
 /** Which parts one view draws. */
 export interface CharacterViewLook {
   /** The standing cut-out (the pop-up draws its own on the stage). */
