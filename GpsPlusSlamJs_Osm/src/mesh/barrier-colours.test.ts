@@ -16,12 +16,11 @@ const halfMix = (base: number, tagged: number): number =>
   Math.round(enc((lin(base / 255) + lin(tagged / 255)) / 2) * 255);
 
 /**
- * WHY THESE TESTS MATTER. The barrier colours are the quiet-greens look:
- * a muted colour per
- * kind, a material colour where one is tagged, and a tagged `colour` mixed
- * in at half so a mapper's red fence reads red without shouting. Before
- * this, a barrier went through `buildingColour` and every wall, hedge and
- * fence drew the same building grey.
+ * WHY THESE TESTS MATTER. Barriers use a muted colour per kind, a material
+ * colour where one is tagged, and a tagged `colour` mixed in at half so a
+ * mapper's red fence reads red without shouting. Before this, a barrier went
+ * through `buildingColour` and every wall, hedge and fence drew the same
+ * building grey.
  */
 describe("barrierColour", () => {
   it("gives each kind its own colour", () => {
