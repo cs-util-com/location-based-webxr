@@ -334,7 +334,7 @@ export class WebGlAtmosphereDevice implements AtmosphereDevice {
    * `readPixels(RGBA, HALF_FLOAT)`, which WebGL2 only allows when the
    * driver's implementation-defined read type says so. SwiftShader does;
    * a phone GPU may not, and then the read fails with a GL error and no
-   * exception, leaving zeros (review finding 5). With
+   * exception, leaving zeros. With
    * `EXT_color_buffer_float`, `readPixels(RGBA, FLOAT)` is GUARANTEED for
    * float colour buffers, so that is used when available; otherwise the
    * half-float read is tried, and either way `gl.getError()` decides.

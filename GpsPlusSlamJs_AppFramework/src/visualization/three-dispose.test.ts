@@ -131,7 +131,7 @@ describe('disposeObject3D', () => {
     expect(geoSpy).toHaveBeenCalledOnce();
   });
 
-  // Why (tour kit K4 review R12): a loaded GLB's materials carry normal,
+  // Why: a loaded GLB's materials carry normal,
   // roughness, emissive and other maps besides `map`; freeing only `map`
   // leaked every other texture of every model a story showed.
   it('disposes every texture slot of a material, each shared texture once', () => {

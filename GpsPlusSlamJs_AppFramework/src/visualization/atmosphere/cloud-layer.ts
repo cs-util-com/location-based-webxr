@@ -127,8 +127,8 @@ const noiseCache = new Map<string, Uint8Array>();
 /**
  * The noise as 8-bit texture data, `size × size`, row-major. CACHED per
  * (size, seed): 256² × 5 octaves costs ~100–150 ms on a desktop CPU and
- * several times that on a phone, and every SkyAtmosphere needs it (M2 review,
- * finding 9). Treat the result as read-only.
+ * several times that on a phone, and every SkyAtmosphere needs it. Treat the
+ * result as read-only.
  */
 export function cloudNoise(size: number, seed: number): Uint8Array {
   const key = `${size}:${seed}`;
@@ -339,7 +339,7 @@ export function cloudHorizonFade(dirY: number): number {
  * a side-lit share plus forward scattering toward the sun, darkened by
  * thickness, plus the zenith sky as ambient. GLSL twin: the `lit` term of
  * `atmClouds`. A tested plausibility anchor for constants that were bare
- * shader literals (M2 review, finding 5).
+ * shader literals.
  */
 export function cloudLitRadiance(
   sunTransmittance: Rgb,

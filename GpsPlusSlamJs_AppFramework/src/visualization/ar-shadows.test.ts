@@ -107,7 +107,7 @@ describe('shadowReception: the automatic rule', () => {
 });
 
 describe('createArShadows: reception follows the rule', () => {
-  // DEC-PRG-6: nothing but an enabled shadow map and a casting light is
+  // Why: nothing but an enabled shadow map and a casting light is
   // needed. The orchestrator makes its light cast, so with the map on the
   // current occluder receives from the first update.
   it('puts the receiver on the current occluder when active', () => {

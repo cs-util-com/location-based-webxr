@@ -71,8 +71,7 @@ describe('VIS_COLORS', () => {
   /**
    * Why this test matters:
    * The user-position marker in the Leaflet overlay must use the centralized
-   * color rather than a hardcoded hex value. This guards against the
-   * inconsistency flagged in the DOM hardcoding audit (Finding 4, P6).
+   * color rather than a hardcoded hex value so the map and DOM stay in sync.
    */
   it('USER_POSITION defines the blue marker color', () => {
     expect(VIS_COLORS.USER_POSITION.css).toBe('#3b82f6');

@@ -99,8 +99,8 @@ fragment shaders, and the visible sky's vertex/fragment pair.
 - The visible sky's output is clamped to `ATMOSPHERE_MAX_SCENE_RADIANCE`: a
   composer renders it into a HALF-FLOAT target, and the golden-hour sun disc
   (auto-exposure ×22 on ~15 000× the sky's radiance) overflowed 65 504 to
-  Inf in red and green, which bloom spread over the whole frame (M4, found
-  on the look-dev page's desktop tier).
+  Inf in red and green, which bloom spread over the whole frame (observed on
+  the look-dev page's desktop tier).
 - The sky is written at `z = w` (depth 1): never clipped by any far plane
   (OsmDemo's runs 2 400…24 000 m), always behind opaque geometry.
 - Dialect: three.js GLSL1-style `ShaderMaterial` (`gl_FragColor`,

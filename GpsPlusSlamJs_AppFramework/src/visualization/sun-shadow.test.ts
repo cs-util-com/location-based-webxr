@@ -125,8 +125,8 @@ describe('enableSunShadows', () => {
   });
 });
 
-describe('createSunShadow (M2 review fixes)', () => {
-  // WHY (finding 1): three builds the shadow camera from the light's
+describe('createSunShadow edge cases', () => {
+  // WHY: three builds the shadow camera from the light's
   // position WHEN the map renders, possibly frames after update(). A caller
   // that aims the light elsewhere in between (the look-dev page aims it at
   // 1 km) rendered an empty map; every update() puts it back at the pose.
@@ -142,7 +142,7 @@ describe('createSunShadow (M2 review fixes)', () => {
     expect(light.target.position.toArray()).toEqual([...state().centre]);
   });
 
-  // WHY (finding 9): a per-frame caller reuses scratch arrays; storing them
+  // WHY: a per-frame caller reuses scratch arrays; storing them
   // by reference made the rule compare the state with itself forever.
   it('stores a copy of the rendered state', () => {
     const light = new THREE.DirectionalLight();
@@ -159,8 +159,8 @@ describe('createSunShadow (M2 review fixes)', () => {
     expect(shadow.update(scratch)).toBe(true);
   });
 
-  // WHY (finding 7): M3 hands over the scene's fixed light; switching the
-  // prototype off must leave it where it was, not aimed at the sun.
+  // WHY: switching the shadow off must leave the scene's light where it was,
+  // not aimed at the sun.
   it('restores the position, the target and the camera bounds on dispose', () => {
     const light = new THREE.DirectionalLight();
     light.position.set(0, 10, 5);
@@ -188,7 +188,7 @@ describe('createSunShadow (M2 review fixes)', () => {
     ]).toEqual(bounds);
   });
 
-  // WHY (finding 10): three reallocates a map only when there is none, so a
+  // WHY: three reallocates a map only when there is none, so a
   // new size on a light with an old map kept the old texture.
   it('drops a stale map, and works again after a dispose', () => {
     const light = new THREE.DirectionalLight();
@@ -202,7 +202,7 @@ describe('createSunShadow (M2 review fixes)', () => {
     expect(light.castShadow).toBe(true);
   });
 
-  // WHY (finding 11): one texel of the camera's own width, not a restated
+  // WHY: one texel of the camera's own width, not a restated
   // formula.
   it('biases by one texel of the camera width', () => {
     const light = new THREE.DirectionalLight();

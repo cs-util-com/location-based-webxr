@@ -65,7 +65,7 @@ const USER_HEADING_LINE_LENGTH_PX = 28;
  * (true-north) heading. The line lives in a zero-size wrapper centered on the
  * dot and rotated by CSS, so North (0°) points up and the line keeps a fixed
  * pixel length regardless of map zoom. A null/undefined/non-finite heading
- * yields the dot alone (Finding 2: fallback when the camera is near-vertical or
+ * yields the dot alone (fallback when the camera is near-vertical or
  * before the first alignment solve). `showHeading = false` also yields the dot
  * alone.
  */

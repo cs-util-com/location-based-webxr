@@ -26,7 +26,7 @@ export const SUN_SHADOW = {
   /**
    * ...or the user moved more than this fraction of R (horizontal Euclidean
    * distance) from the rendered centre. Chosen by the coverage sweep in the
-   * property tests (M1 review, finding 2).
+   * property tests.
    */
   // 0.5 cut a 10° shadow of a 1.5 m pole 6 m away at R 25; 0.25 holds at
   // every sun from the floor up (re-centring every 6.25 m of walking).

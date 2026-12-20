@@ -96,7 +96,7 @@ describe('the cloud chunk explicit-level noise', () => {
   });
 });
 
-describe('the visible sky stays finite in a half-float target (M4)', () => {
+describe('the visible sky stays finite in a half-float target', () => {
   // A composer (the look-dev page's desktop bloom tier) renders the sky
   // into a HALF-FLOAT target. The sun disc at golden hour (auto-exposure
   // ×22 × ~15 000× the sky's radiance) overflowed its 65 504 maximum to Inf in
@@ -179,7 +179,7 @@ describe('the sun through clouds in the sky', () => {
 describe('the cloud chunk’s hex-tiled big shapes', () => {
   // WHY: one switch, `atmCloudHex`, hex-tiles the first octave in every
   // consumer of the shared chunk; the implicit read takes the CONTINUOUS
-  // uv's gradients (cold review finding 1), the march an explicit level.
+  // uv's gradients, the march an explicit level.
   it('reads the first octave hex-tiled when atmCloudHex is on', () => {
     expect(ATMOSPHERE_CLOUD_GLSL).toContain('uniform float atmCloudHex;');
     expect(ATMOSPHERE_CLOUD_GLSL).toContain('#ifndef ATM_CLOUD_HEX_GLSL');
@@ -206,8 +206,8 @@ describe('the cloud chunk’s live noise', () => {
   // (the dome, the sheet, the slab, the sun disc) on the live per-octave
   // noise, live (a uniform, no new program); the implicit read takes its
   // footprint from the screen derivatives, the explicit-level read from the
-  // level, and the slab's march its own footprint (the anti-aliasing,
-  // cold review item 5). Each branch is an early return before the tile's.
+  // level, and the slab's march its own footprint (for anti-aliasing). Each
+  // branch is an early return before the tile's.
   const body = (name: string) => {
     const fn = ATMOSPHERE_CLOUD_GLSL.slice(ATMOSPHERE_CLOUD_GLSL.indexOf(name));
     return fn.slice(0, fn.indexOf('}'));

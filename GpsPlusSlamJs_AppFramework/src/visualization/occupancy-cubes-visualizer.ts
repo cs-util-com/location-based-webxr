@@ -55,8 +55,8 @@ export interface OccupancyGridSource {
    */
   getCellPoint?(cell: GridCell): readonly [number, number, number] | null;
   /**
-   * Per-cell average camera color (0–255 per channel, Iter 8), or null
-   * when the cell carries no color — the cube then falls back to the
+   * Per-cell average camera color (0–255 per channel), or null
+   * when the cell carries no color: the cube then falls back to the
    * height ramp.
    */
   getCellColor(cell: GridCell): readonly [number, number, number] | null;
@@ -82,7 +82,7 @@ export interface OccupancyCubesVisualizerOptions {
   readonly maxInstances?: number;
   /**
    * Minimum observation count for a cell to be drawn (noise filter,
-   * forwarded to `getOccupiedCells`). Default 1 — tuned in Iter 6.
+   * forwarded to `getOccupiedCells`). Default 1.
    */
   readonly minObservations?: number;
   /**
@@ -184,7 +184,7 @@ export class OccupancyCubesVisualizer {
   /**
    * Redraw from the grid: every sufficiently-observed cell when under the
    * instance cap. Over cap, draw the cells **nearest the viewer** when a
-   * `viewerPose` is supplied (Issue B1 — keeps the local neighbourhood
+   * `viewerPose` is supplied (keeps the local neighbourhood
    * dense instead of a room-wide random scatter); fall back to the legacy
    * random subset when no pose is given or the pose is non-finite (a
    * tracking glitch), so older callers and deterministic tests are
@@ -246,8 +246,8 @@ export class OccupancyCubesVisualizer {
       matrix.makeScale(this.cubeSizeM, this.cubeSizeM, this.cubeSizeM);
       matrix.setPosition(x, y, z);
       this.mesh.setMatrixAt(i, matrix);
-      // Iter 8: real camera color when the cell has one; height ramp for
-      // color-less cells (rgb option off, pre-Iter-8 recordings).
+      // Real camera color when the cell has one; height ramp for
+      // color-less cells (rgb option off or recordings without cell colors).
       const rgb = grid.getCellColor(placed.cell);
       this.mesh.setColorAt(
         i,

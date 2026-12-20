@@ -527,7 +527,7 @@ describe('LeafletMapOverlay', () => {
       overlay.dispose();
     });
 
-    // Why: Finding 2 (2026-06-28) — the live overlay AND replay both call
+    // Why: the live overlay AND replay both call
     // render(), which forwards the MapData straight to drawMapData with
     // showUserPosition: true. A MapData carrying a userHeadingDeg must therefore
     // produce the rotated view-direction line in the user-position divIcon for

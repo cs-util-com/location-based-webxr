@@ -12,8 +12,7 @@ water. `WaterSurface` (`water-surface-material.ts`) takes the switches as
    α = roughness²). Water whose waves a pixel no longer resolves becomes a
    soft sheen instead of glitter. It REPLACES the material's distance
    roughness ramp, which `WaterSurface` holds at `roughnessNear` while this
-   switch is on; with both, the far water's lost detail counted twice
-   (milestone review, finding 1).
+   switch is on; with both, the far water's lost detail would be counted twice.
 2. `sunSize`: the sun's angular radius (0.2666°) is folded into α² of the
    DIRECT light only, α² + (scale × radius)², so no highlight is narrower
    than the sun's disc.
@@ -107,9 +106,8 @@ float phase, inout vec2 slope)` with one statement
   1/(1 + 6 α²) stays within a few per cent of 1 at the roughest pixel and
   the far water's mean moves by well under 1 % (lake view at golden hour,
   medians over three wave times: c = 3/6/12/50 give -0.1/-0.3/-0.6/-2.2 %;
-  only c = 50 is plainly visible). That is the formula, not three's split-sum
-  environment term: the first cut named that as the reason, and the
-  milestone review corrected it. The look-dev smoke gates that the far
+  only c = 50 is plainly visible). That is the formula itself, not three's
+  split-sum environment term. The look-dev smoke gates that the far
   mean falls monotonically in c, visibly at c = 50, so a broken damp fails.
 
 ## Examples

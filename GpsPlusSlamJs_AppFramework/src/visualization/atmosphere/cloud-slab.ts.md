@@ -29,8 +29,8 @@ it only in `cloudMode: 'slab'`.
   reference, 8 against 32 in the tests).
 - `cloudSlabCumulativeM(h, b?)`, `cloudSlabThresholdThicknessM(σ?, b?)`,
   `cloudSlabThicknessM(noise, threshold)`: the column model, re-exported
-  from `cloud-column.ts` (moved there in round 3 so the sky's GLSL can use
-  it without an import cycle; see its sidecar).
+  from `cloud-column.ts` (shared there so the sky's GLSL can use it without an
+  import cycle; see its sidecar).
 - `cloudSlabZenithOpacity(noise, threshold)`: 1 - e^(-σ·Q(T)).
 - `cloudSlabInterval(y, dir, sceneM = Infinity, reach = CLOUD_SLAB_REACH)`:
   the analytic part of the ray inside the slab and the reach's far fade,
@@ -73,7 +73,7 @@ it only in `cloudMode: 'slab'`.
 - `cloudSlabMarch(input)`: the shader's march on the CPU (its `light` may
   carry `aureole` and `silverLining`, the two lobes' strengths: after the march it adds
   E·phase·τe^(-τ) of the marched depth, weighted by alpha over the opacity
-  and faded out before the early exit; round-3 DEC-FB3-6), returning the
+  and faded out before the early exit), returning the
   weighted `alpha`, the unweighted `opacity`, the premultiplied `colour`
   (with `light`) and `stepsTaken` (segments marched, at most n + 1).
 - `CLOUD_SLAB_FRAGMENT_GLSL`: the march (the vertex shader is
@@ -188,7 +188,7 @@ src/visualization/atmosphere/cloud-slab.test.ts` in the framework.
   step's optical depth is the exact height integral of its column. The
   drawn alpha carries the far and aerial weights, per sample, so it does
   (slightly).
-- **Already resolution-aware (round-3 DEC-FB3-8, measured):** the noise is
+- **Already resolution-aware (measured):** the noise is
   a mipmapped texture, so "octaves finer than the footprint become their
   mean" is the level of detail, and the level takes the larger of the
   pixel's footprint and the ground a step skips. At the default 8 steps the

@@ -128,9 +128,9 @@ describe('the disc centre', () => {
 });
 
 describe('the hex-tiled field’s table', () => {
-  // WHY (cold review findings 4 and 5): the hex field needs its own
-  // thresholds (2.2-3.4 % too much cloud on today's), and a live switch
-  // must not rewrite every copy: both tables are carried, the switch picks.
+  // WHY: the hex field needs its own thresholds (2.2-3.4 % too much cloud on
+  // today's), and a live switch must not rewrite every copy: both tables are
+  // carried, the switch picks.
   it('carries both tables and picks by the switch', () => {
     const hex = cloudCoverThresholds(true);
     expect(hex).toHaveLength(33);
@@ -151,8 +151,8 @@ describe('the hex-tiled field’s table', () => {
     expect(cloudCoverageUniforms().atmCoverThresholdsHex.value).toHaveLength(
       33
     );
-    // One table read per lookup (H1/H2 milestone review, finding 2): the
-    // switch picks before the lookup, so hex off costs no second table.
+    // One table read per lookup: the switch picks before the lookup, so hex
+    // off costs no second table.
     expect(CLOUD_COVERAGE_GLSL).toMatch(
       /noise > 0\.5\s*\?\s*mix\(atmCoverThresholdsHex/
     );

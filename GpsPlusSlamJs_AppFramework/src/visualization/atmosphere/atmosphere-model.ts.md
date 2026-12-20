@@ -49,11 +49,10 @@ mieScattering, extinction }` (`Medium`); the GLSL twin is `atmMedium`.
   under-sample the 1.2 km Mie layer on a 100 km path (~10 % error); 40 steps
   stay within 0.5 % of 20 000 from the zenith to the horizon (test sweep).
 - Visibility above ~290 km gives zero Mie, never negative.
-- **Two constants were wrong in the first version and are verified now**
-  (M1 milestone review): the Mie albedo is 3.996 / 4.44 = 0.9 (the paper
-  author's reference code, not the 0.476 of reading 4.4 as absorption), and
-  the sun light's colour × intensity is on the sky's scale (it was short by
-  the chroma's luminance, 0.55× at golden hour).
+- **Verified physical constants:** the Mie albedo is 3.996 / 4.44 = 0.9 (from
+  the paper author's reference code, not 0.476 from treating 4.4 as absorption),
+  and the sun light's colour × intensity is on the sky's scale (not short by
+  the chroma's luminance).
 - The sun is a disc: `sunLight` scales by the visible fraction above the
   dipped horizon and samples transmittance just above it, so the light fades
   over ~0.5° instead of popping off.

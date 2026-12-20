@@ -239,11 +239,11 @@ describe('drawMapData', () => {
     );
   });
 
-  // Finding 2 (2026-06-28): the live/replay overlay draws a thin blue
+  // The live/replay overlay draws a thin blue
   // view-direction line from the user dot, rotated to the absolute (true-north)
   // heading. The line lives inside the user-position divIcon so it stays a fixed
   // pixel length at any zoom. When the heading is undefined we draw the dot alone.
-  describe('user heading line (Finding 2)', () => {
+  describe('user heading line', () => {
     it('draws a heading line rotated to userHeadingDeg inside the user divIcon', () => {
       drawMapData(
         mapStub,

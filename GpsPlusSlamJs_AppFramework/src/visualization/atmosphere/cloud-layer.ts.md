@@ -26,7 +26,7 @@ by the sun's transmitted colour. This module holds the pure parts; the GLSL
   (`atmCloudNoise` without mips): each octave bilinear between texel
   centres, wrapped; `RangeError` for non-finite coordinates. The CPU twin
   the column's tests and the look-dev page's probes use to predict where the
-  clouds are (round-3 stream D). With `hex`, the first octave is
+  clouds are. With `hex`, the first octave is
   hex-tiled (`cloud-hex.ts`, the texture's own mean, cached per texture),
   as the shader draws it with `atmCloudHex` on.
 - `combinedCloudNoise(data, size)` → the two-octave field the shader
@@ -50,7 +50,7 @@ by the sun's transmitted colour. This module holds the pure parts; the GLSL
 - COVER MEANS SHARE OF SKY: the threshold is a quantile of the combined
   field, so cover 0.3 clouds 30 % of the tile. The first mapping
   (threshold = 1 − cover) cleared four of five presets, because averaging
-  two octaves narrows the noise's spread (M2 review, finding 1).
+  two octaves narrows the noise's spread.
 - The second octave's frequency is an integer, so the combined field stays
   periodic and the drift offset wraps without a jump.
 - Deterministic per seed, so screenshots of a preset compare.

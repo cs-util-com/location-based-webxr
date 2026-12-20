@@ -2,7 +2,7 @@
  * Unit tests for camera-follower module.
  *
  * Why these tests matter:
- * The CameraFollower solves the "map rotates with camera" bug (Issue 8).
+ * The CameraFollower keeps the map world-aligned instead of rotating with the camera.
  * It reads the camera's world position each frame and lerps toward it
  * while keeping its own rotation at identity (GPS-aligned). The follower
  * is a child of the scene root (not arWorldGroup) so its world rotation

@@ -175,8 +175,8 @@ describe('SkyAtmosphere', () => {
     expect(scene.environment).toBeInstanceOf(THREE.Texture);
   });
 
-  // The on-demand renderer (OsmDemo DEC-R3-9) calls setSun on every change
-  // notification; an unchanged sun must cost nothing.
+  // The on-demand renderer calls setSun on every change notification; an
+  // unchanged sun must cost nothing.
   it('does no GPU work when the sun has not moved', () => {
     const { device, atmosphere } = setup();
     atmosphere.setSun(UP);
@@ -260,8 +260,8 @@ describe('SkyAtmosphere', () => {
   //
   // The first version of this test compared two getters over the same
   // arithmetic, so wiring the bake to the sky's uniform (the real bug) left
-  // it green (M1 milestone review, finding 3). It now reads the uniform the
-  // BAKED MATERIAL actually carries, from the scene the device rendered.
+  // it green. It now reads the uniform the BAKED MATERIAL actually carries,
+  // from the scene the device rendered.
   it('bakes the environment exposure-free', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -283,8 +283,7 @@ describe('SkyAtmosphere', () => {
   // The bake gain's measured window (below) assumes the bake does not
   // scale with `sunIntensity`, a public option with no upper bound; the
   // intensity belongs with the exposure in environmentIntensity, and a lit
-  // surface still receives bake × intensity = the sky's scene radiance
-  // (M3 review finding 7).
+  // surface still receives bake × intensity = the sky's scene radiance.
   it('keeps the bake independent of sunIntensity, and the lit product exact', () => {
     const bakeValue = (sunIntensity: number) => {
       const { atmosphere, device, scene } = setup({ sunIntensity });
@@ -407,8 +406,7 @@ describe('SkyAtmosphere', () => {
   // at the clamp height the sky and the haze use; the maths is tested in
   // atmosphere-exposure.test.ts) times the scene scale, with the observer's
   // own radius. A sky that varies by row, so reading any other row, or
-  // passing another radius, gives a different value (M1 review finding 3; M3
-  // moved the sample from the geometric-horizon row to the clamp height).
+  // passing another radius, gives a different value.
   it('takes the horizon colour at the clamp height, from the readback', () => {
     const scene = new THREE.Scene();
     const device = new FakeDevice();
@@ -438,7 +436,7 @@ describe('SkyAtmosphere', () => {
 
   // A preset change moves the sun AND the visibility. Doing that as two
   // setters rendered every LUT, read back and baked, then did the sky view,
-  // readback and bake again (review finding 13).
+  // readback and bake again.
   it('applies a sun and visibility change with one rebuild', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -469,7 +467,7 @@ describe('SkyAtmosphere', () => {
 
   // A phone driver may refuse the half-float readback. Without the sky's
   // measurement, exposure must stay bounded: the unguarded version would
-  // expose a blue-hour scene ×5.6e5 (review finding 5).
+  // expose a blue-hour scene ×5.6e5.
   //
   // AND RIGHT, not only bounded: a single illuminance floor gave EVERY set sun
   // one exposure, so a −1° sun and civil dusk looked alike (1e-3 was a −3.2°
@@ -544,8 +542,7 @@ describe('SkyAtmosphere', () => {
   });
 
   // environmentIntensity carries the exposure (×25 at golden hour). Left in
-  // place after dispose, whatever lights the scene next is ×25 too (review
-  // finding 7).
+  // place after dispose, whatever lights the scene next is ×25 too.
   it('restores the scene environment intensity it found', () => {
     const scene = new THREE.Scene();
     scene.environmentIntensity = 0.7;
@@ -610,9 +607,8 @@ describe('SkyAtmosphere clouds', () => {
   });
 });
 
-describe('SkyAtmosphere clouds (M2 review fixes)', () => {
-  // A preset changes sun, visibility and cover together: one bake, not two
-  // (review finding 13).
+describe('SkyAtmosphere clouds edge cases', () => {
+  // A preset changes sun, visibility and cover together: one bake, not two.
   it('applies sun, visibility and cloud cover with one bake', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -669,7 +665,7 @@ describe('SkyAtmosphere clouds (M2 review fixes)', () => {
     expect(largest).toBeCloseTo(0.25, 9);
   });
 
-  // A NaN wind would make the offset NaN for good (review finding 10).
+  // A NaN wind would make the offset NaN for good.
   it('ignores a non-finite wind', () => {
     const { atmosphere } = setup();
     const sky = atmosphere.sky.material as THREE.ShaderMaterial;
@@ -679,7 +675,7 @@ describe('SkyAtmosphere clouds (M2 review fixes)', () => {
   });
 
   // The visible sky clamps below the horizon like the haze; the bake keeps
-  // the ground's bounce light for undersides (review finding 3).
+  // the ground's bounce light for undersides.
   it('clamps below the horizon in the visible sky only', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -915,7 +911,7 @@ describe('SkyAtmosphere sun through clouds', () => {
     }
     expect(slab.atmCloudForward).toBe(sky.atmCloudForward);
     // The bake keeps its own lobes at zero: the glow must not light the
-    // scene through the environment (round-3 review, finding 4).
+    // scene through the environment.
     expect(bake.atmCloudForward).not.toBe(sky.atmCloudForward);
     expect(bake.atmCloudForward!.value).toEqual(new THREE.Vector2(0, 0));
     expect(sky.atmCloudDiscExponent!.value).toBe(4);
@@ -956,7 +952,7 @@ describe('SkyAtmosphere sun through clouds', () => {
 
   // WHY: the bake has no disc and no glow (its lobes are its own zeros), so
   // no sun-through-cloud knob re-bakes; a glow in the bake had lit the
-  // ground +17 levels at noon (round-3 review, finding 4).
+  // ground +17 levels at noon.
   it('never re-bakes for the sun-through-cloud knobs', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -1014,7 +1010,7 @@ describe('SkyAtmosphere sun through clouds', () => {
   });
 });
 
-describe('SkyAtmosphere.cloudTransmittanceToward (round-3 DEC-FB3-7)', () => {
+describe('SkyAtmosphere.cloudTransmittanceToward', () => {
   // WHY: the look-dev page dims the sun light by the clouds as a whole
   // through this; it must be the column model on the sky's OWN noise,
   // cover and drift (the twin, computed here independently), 1 when clear.
@@ -1613,10 +1609,9 @@ describe('SkyAtmosphere cloud disc centre', () => {
 });
 
 describe('SkyAtmosphere hex-tiled clouds', () => {
-  // WHY (cold review finding 4): a live switch, flipped on the owner's
-  // phone, must change the sky, the bake and the slab together, with the
-  // hex field's own threshold, and without a new program (a recompile is a
-  // >50 ms hitch on a phone).
+  // WHY: a live switch must change the sky, the bake and the slab together,
+  // with the hex field's own threshold, and without a new program (a recompile
+  // is a >50 ms hitch on a phone).
   it('switches the hex-tiled clouds live, with their own threshold', () => {
     const { atmosphere, device } = setup();
     atmosphere.setSun(UP);
@@ -1727,9 +1722,9 @@ describe('SkyAtmosphere live noise', () => {
     expect(atmosphere.cloudNoise).toBe('hex');
   });
 
-  // The anchor (cold review item 4): the caller's float64 noise-plane
-  // origin and rotation become the per-octave basis the shaders read, and
-  // the drift moves the origin the way it moves the tile's offset.
+  // The anchor: the caller's float64 noise-plane origin and rotation become
+  // the per-octave basis the shaders read, and the drift moves the origin the
+  // way it moves the tile's offset.
   it('writes the anchor into the basis, and drifts it with advanceClouds', () => {
     const { atmosphere } = setup();
     const anchor = { originKm: [3_210.25, -654.5] as const, rotationRad: 0.3 };

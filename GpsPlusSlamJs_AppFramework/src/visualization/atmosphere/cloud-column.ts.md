@@ -38,8 +38,8 @@ a cycle. The column model (constants, Q, T0, the thickness) moved here from
   much of the cloud at a crossing the sky draws: the sheet's and the slab's
   far fade on the horizontal distance (`anchored`) or the dome's horizon
   fade on the slope, times the aerial melt. GLSL twin `atmColumnDrawn`,
-  which the disc and the cloud shadows both use (round-3 review, finding
-  1: a low sun's column lies past the far fade).
+  which the disc and the cloud shadows both use (a low sun's column lies past
+  the far fade).
 - `cloudColumnTransmittanceToward(point, dir, threshold, noiseAt, offset,
 view?)`: e^(-optical depth × drawn) of the column the line crosses, with
   `view` `{ camera, anchored, farFadeM }` (`CloudColumnView`; omitted:

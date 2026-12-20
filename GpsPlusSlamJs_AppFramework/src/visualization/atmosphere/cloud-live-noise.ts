@@ -52,9 +52,9 @@ export const CLOUD_LIVE_NOISE = {
   /** Each octave's amplitude over the one before (octave 1 over octave 0). */
   gain: 0.5,
   /**
-   * The amplitude ratio from octave 2 on (the fine detail's knob, the N1
-   * milestone review item 2); `gain` by default, today's look. The spread
-   * is kept: the amplitudes are scaled so their root sum of squares stays.
+   * The amplitude ratio from octave 2 on (the fine detail's knob); `gain` by
+   * default, today's look. The spread is kept: the amplitudes are scaled so
+   * their root sum of squares stays.
    */
   fineGain: 0.5,
   /** The base octave's cells, km: the tile's 4 cells a 24 km tile. */
@@ -571,8 +571,8 @@ export const CLOUD_LIVE_COVER_THRESHOLDS: readonly number[] = [
 
 /**
  * The low tail: covers k / 512, k = 1..16 (the last is the table's 1 / 32),
- * so a thin cover is not drawn at the 1 / 32 entry's share (as the hex
- * table's low tail, H1/H2 milestone review, finding 1).
+ * so a thin cover is not drawn at the 1 / 32 entry's share (same idea as the
+ * hex table's low tail).
  */
 export const CLOUD_LIVE_COVER_LOW_TAIL: readonly number[] = [
   0.83691246, 0.81101865, 0.79393759, 0.78178461, 0.77138017, 0.7626196,

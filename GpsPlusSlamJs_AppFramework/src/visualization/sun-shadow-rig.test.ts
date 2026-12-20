@@ -75,7 +75,7 @@ describe('sunShadowPose', () => {
     }
   });
 
-  // Known answers in both frames (review finding 12): sun due south, the
+  // Known answers in both frames: sun due south, the
   // shadow points north: +x in NUE, -z in the demo axes.
   it("points a south sun's shadow north in both frames", () => {
     const nue = poleShadowTip(
@@ -90,10 +90,9 @@ describe('sunShadowPose', () => {
     expect(Math.abs(demo[0])).toBeLessThan(1e-9);
   });
 
-  // The M3 seam (M1 review, finding 14): the framework's own NUE sun helper
-  // fed straight in. A German noon sun stands south, so the shadow points
-  // north (+x); if the helper and the rig ever disagreed on "toward the
-  // sun", this flips.
+  // The framework's own NUE sun helper fed straight in. A German noon sun stands
+  // south, so the shadow points north (+x); if the helper and the rig ever
+  // disagreed on "toward the sun", this flips.
   it('takes the framework NUE sun helper as is', () => {
     const tip = poleShadowTip(
       sunShadowPose({
@@ -178,13 +177,13 @@ describe('shadowNeedsUpdate', () => {
     casterOffsetM: 0,
   };
 
-  // Review finding 4: the first frame always renders.
+  // The first frame always renders.
   it('renders the first map, and not again for the same state', () => {
     expect(shadowNeedsUpdate(undefined, base)).toBe(true);
     expect(shadowNeedsUpdate(base, { ...base })).toBe(false);
   });
 
-  // Review finding 5: 0.05° by default, tested at and just past the step,
+  // 0.05° by default, tested at and just past the step,
   // and at each swept value.
   it('re-renders when the sun moved more than the threshold', () => {
     const tiny = { ...base, sunDir: sunNue(200, 20 + 0.049) };
@@ -199,7 +198,7 @@ describe('shadowNeedsUpdate', () => {
     }
   });
 
-  // M1 review, finding 7: the state kept is the LAST RENDER's. Sub-threshold
+  // The state kept is the LAST RENDER's. Sub-threshold
   // steps add up; a caller that kept the last FRAME would never update.
   it('adds up sub-threshold sun steps against the last render', () => {
     let rendered = base;
@@ -216,7 +215,7 @@ describe('shadowNeedsUpdate', () => {
     expect(renders).toBeLessThanOrEqual(10);
   });
 
-  // M1 review, finding 2: horizontal EUCLIDEAN distance (the shadow
+  // Horizontal EUCLIDEAN distance (the shadow
   // camera's square is turned to the sun's azimuth, so a Chebyshev test in
   // the caller's axes let the diagonal drift to R/2 · √2).
   it('re-renders when the user left the inner circle, diagonally too', () => {
@@ -238,7 +237,7 @@ describe('shadowNeedsUpdate', () => {
     expect(shadowNeedsUpdate(base, { ...base, centre: [0, 3, 0] })).toBe(false);
   });
 
-  // M1 review, finding 6: an easing content root moves the casters every
+  // An easing content root moves the casters every
   // frame; exact matching would re-render every frame for seconds.
   it('follows the caster set exactly and the caster offset by a threshold', () => {
     expect(shadowNeedsUpdate(base, { ...base, casterGeneration: 'g2:3' })).toBe(
@@ -259,13 +258,13 @@ describe('shadowNeedsUpdate', () => {
     ).toBe(false);
   });
 
-  // M1 review, finding 5: R lives in the rendered state; a changed R is a
+  // R lives in the rendered state; a changed R is a
   // different map.
   it('re-renders when the square size changed', () => {
     expect(shadowNeedsUpdate(base, { ...base, halfWidthM: 10 })).toBe(true);
   });
 
-  // M1 review, finding 10: a NaN would make every comparison false and stop
+  // A NaN would make every comparison false and stop
   // the updates silently.
   it('refuses non-finite states and bad thresholds', () => {
     expect(() =>
@@ -308,7 +307,7 @@ describe('shadowOpacity', () => {
 });
 
 describe('sunShadowActive', () => {
-  // Review finding 10: below the elevation floor the shadow stays off.
+  // Below the elevation floor the shadow stays off.
   it('is on from the elevation floor up, at each swept floor', () => {
     expect(sunShadowActive(SUN_SHADOW.minSunElevationDeg)).toBe(true);
     expect(sunShadowActive(SUN_SHADOW.minSunElevationDeg - 0.01)).toBe(false);

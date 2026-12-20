@@ -569,7 +569,7 @@ describe('cloudSlabMarch', () => {
     }
   });
 
-  // WHY (M2 review L4): a direction that is not unit length must march
+  // WHY: a direction that is not unit length must march
   // the same ray, not put its samples at the wrong distances.
   it('marches the same ray for a direction of any length', () => {
     const at = (dir: Vec3) =>
@@ -782,7 +782,7 @@ describe('CLOUD_SLAB_FRAGMENT_GLSL', () => {
     // below hold them.
   });
 
-  // WHY (cold review finding 3, cost): inside the loop implicit derivatives
+  // WHY (cost): inside the loop implicit derivatives
   // are undefined, so the noise is read with an explicit level (through
   // `atmSlabNoiseAt`, which the entry node shares); and the light's LUT
   // reads are hoisted, the same for every segment.
@@ -1268,8 +1268,7 @@ const shipped = (input: MarchInput) =>
 describe('the reference path', () => {
   // WHY: every bound below is measured against the point-sampled march the node
   // march replaced; the reference must BE that march at the shipped counts. The
-  // numbers were recorded from the pre-change `cloudSlabMarch` on 2026-09-26
-  // (scratch w2m1/pin.mjs).
+  // numbers were recorded from the pre-change `cloudSlabMarch` on 2026-09-26.
   it('reproduces the replaced march exactly at the shipped counts', () => {
     const cases = [
       {

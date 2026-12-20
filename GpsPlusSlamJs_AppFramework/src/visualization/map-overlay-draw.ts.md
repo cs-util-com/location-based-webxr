@@ -46,7 +46,7 @@ boolean }`. `showUserPosition` defaults off; `showUserHeading` defaults on,
   helper (called from both the summary map and the live overlay), so the two
   maps stay identical while the framework stays ref-point-agnostic.
 - Draw order is significant: accuracy circles precede the raw polyline.
-- **Heading line (Finding 2):** drawn inside the user-position `divIcon` (not as
+- **Heading line:** drawn inside the user-position `divIcon` (not as
   a Leaflet polyline) so it keeps a FIXED pixel length at any zoom. It lives in a
   zero-size wrapper centred on the dot and is rotated by CSS, so North (0°)
   points up. A `null`/absent/non-finite `userHeadingDeg` yields the dot alone

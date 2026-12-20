@@ -120,7 +120,7 @@ describe('waterSlope / waterNormal (the TS twin of the shader)', () => {
   });
 });
 
-describe('filtering (M4 review, finding 7)', () => {
+describe('filtering', () => {
   // EACH WAVE FADES BY ITS OWN PHASE CHANGE PER PIXEL (fwidth in the
   // shader; a footprint in metres here): a wave that changes by more than
   // ~0.8 rad across a pixel is on its way to aliasing into sparkle, and by
@@ -275,14 +275,12 @@ describe('WaterSurface with a custom slope (slopeGlsl)', () => {
   });
 });
 
-// WHY (round-3 stream W, DEC-FB3-9): the water polish must leave the owner's
-// P50 water EXACTLY as it was while every one of its switches is off, so a
-// judgement "P50 alone" is a judgement of today's water. The patch only
-// replaces anchors, so its whole contribution shows on a synthetic shader
-// made of those anchors, independent of three's own chunk text (a three
-// upgrade does not move these pins). The pins were taken from the water
-// BEFORE the polish existed (webxr 542ac053): equal source means three
-// builds the same program, so the pixels are byte-identical.
+// WHY: the water polish must leave P50 water EXACTLY as it was while every
+// one of its switches is off, so a judgement "P50 alone" is a judgement of
+// today's water. The patch only replaces anchors, so its whole contribution
+// shows on a synthetic shader made of those anchors, independent of three's
+// own chunk text (a three upgrade does not move these pins). Equal source
+// means three builds the same program, so the pixels are byte-identical.
 describe('WaterSurface before the polish (pinned)', () => {
   const ANCHORS = {
     vertex: ['#include <common>', '#include <project_vertex>'].join('\n'),
@@ -329,11 +327,11 @@ describe('WaterSurface before the polish (pinned)', () => {
   });
 });
 
-// WHY (round-3 stream W, DEC-FB3-9): each polish switch reaches the real
-// three shader (its anchors exist there), gets its own program (three
-// shares programs by key, so a switch missing from the key would draw the
-// unpolished water, silently), binds its uniforms, and chains under the
-// haze and the cloud shadows the look-dev page applies after it.
+// WHY: each polish switch reaches the real three shader (its anchors exist
+// there), gets its own program (three shares programs by key, so a switch
+// missing from the key would draw the unpolished water, silently), binds its
+// uniforms, and chains under the haze and the cloud shadows the look-dev page
+// applies after it.
 describe('WaterSurface with the polish', () => {
   const STUB_WAVES = `void waterWave(vec2 q, float t, vec2 d, float k, float ak, float w, float phase, inout vec2 slope) {
   float ph = k * dot(d, q);
@@ -395,9 +393,8 @@ vec2 waterSlopeAt(vec2 p, float t) {
     expect(keys.size).toBe(WATER_POLISH_SWITCHES.length);
   });
 
-  // WHY (milestone review finding 1): the distance ramp already turns the
-  // detail the waves lose far away into roughness (0.06 -> 0.22), and
-  // lostVariance adds that same lost variance to alpha^2, so with both the
+  // WHY: the distance ramp already turns the detail the waves lose far away
+  // into roughness (0.06 -> 0.22), and lostVariance adds that same lost variance to alpha^2, so with both the
   // far water was counted TWICE and "varianceScale 1, the physical value"
   // was not physical. With lostVariance on, the ramp is held at
   // roughnessNear and the lost variance alone widens the lobe; every other

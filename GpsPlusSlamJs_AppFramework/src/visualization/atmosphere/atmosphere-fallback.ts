@@ -126,7 +126,7 @@ const psiCache = new Map<string, PsiLookup>();
  * The coarse Ψ lookup for an air, built once and reused: building it is
  * most of a `skyIlluminanceCpu` call (~19 of ~23 ms measured), and
  * `SkyAtmosphere` calls the estimate on every sun change while a driver
- * refuses the sky readback (M3 review finding 6). Keyed on the only two
+ * refuses the sky readback. Keyed on the only two
  * inputs Ψ depends on; the oldest entry is dropped past eight airs.
  */
 export function psiLookupFor(params: AtmosphereParams): PsiLookup {

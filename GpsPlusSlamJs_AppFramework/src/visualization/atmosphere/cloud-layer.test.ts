@@ -129,7 +129,7 @@ describe('cloudHorizonFade', () => {
   });
 });
 
-describe('cover means share of sky (M2 review, finding 1)', () => {
+describe('cover means share of sky', () => {
   // The first mapping (threshold = 1 − cover) drew 0.1 % of the sky at
   // cover 0.2 and 1.2 % at 0.3, because the two-octave combination narrows
   // the noise's spread: four of five presets had a clear sky. Cover now maps
@@ -171,15 +171,14 @@ describe('cover means share of sky (M2 review, finding 1)', () => {
   });
 
   // The second octave's frequency is an INTEGER, so the combined noise stays
-  // periodic with the tile and the drift offset can wrap without a jump (the
-  // first version used 2.7, which shifted that octave by 0.7 of a tile at
-  // every wrap; review finding 10).
+  // periodic with the tile and the drift offset can wrap without a jump (a
+  // fractional frequency like 2.7 shifts that octave at every wrap).
   it('uses an integer second-octave frequency', () => {
     expect(Number.isInteger(CLOUD_LAYER.secondOctaveFrequency)).toBe(true);
   });
 });
 
-describe('cloudLitRadiance (TS twin of the shader lighting, M2 review finding 5)', () => {
+describe('cloudLitRadiance (TS twin of the shader lighting)', () => {
   // Plausibility against the atmosphere model: a sunlit cloud at noon, seen
   // at 90° from the sun, is several times brighter than the blue zenith sky
   // (real cumulus: ~3–6×), and brighter still toward the sun. The constants

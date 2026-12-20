@@ -55,9 +55,9 @@ export const ATMOSPHERE_RADIANCE_SCALE = 1000;
  * finite half float (65 504): a composer renders the sky into a half-float
  * target, and the golden-hour sun disc (auto-exposure ×22 on ~15 000× the
  * sky's radiance) overflowed it to Inf, which bloom then spread over the
- * whole frame (M4). Visually lossless on the direct path for every tone
- * mapper three offers (≤ 0 levels at this height; M4 review, finding 6: a
- * clamp as low as 16 would shift Neutral's highlights by up to 29 levels).
+ * whole frame. Visually lossless on the direct path for every tone mapper
+ * three offers (≤ 0 levels at this height; a clamp as low as 16 would shift
+ * Neutral's highlights by up to 29 levels).
  */
 export const ATMOSPHERE_MAX_SCENE_RADIANCE = 60000;
 
@@ -610,7 +610,7 @@ float atmCloudDiscTransmittance(vec3 dir) {
   return exp(-atmCloudDiscExponent * tau * drawn);
 }
 
-// The 2D cloud layer (DEC-SKY-6): a plane at ATM_CLOUD_ALTITUDE, lit by the
+// The 2D cloud layer: a plane at ATM_CLOUD_ALTITUDE, lit by the
 // sun's transmitted colour at that height (forward-scattering toward the
 // sun), plus the zenith sky as ambient; thicker parts darker; distant parts
 // melt into the sky behind them. Radiance in LUT units.

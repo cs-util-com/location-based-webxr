@@ -232,9 +232,9 @@ export interface AtmosphereHazeOptions {
 /**
  * Which haze owns each patched material, and the hook and key it installed.
  * A material belongs to ONE haze: its compiled program captured that haze's
- * uniform objects, so a second haze must not silently skip it (M2 review,
- * finding 7). The installed hook and key are what let a re-apply notice
- * that someone ASSIGNED a new `onBeforeCompile` after the haze (M3).
+ * uniform objects, so a second haze must not silently skip it. The installed
+ * hook and key are what let a re-apply notice that someone ASSIGNED a new
+ * `onBeforeCompile` after the haze.
  */
 interface Patch {
   readonly haze: AtmosphereHaze;
@@ -583,7 +583,7 @@ export class AtmosphereHaze {
         const fogCapable =
           (m as THREE.Material & { fog?: boolean }).fog === true;
         // toneMapped:false materials hold display-referred values; fading
-        // them toward a scene-linear sky would overshoot (review finding 12).
+        // them toward a scene-linear sky would overshoot.
         const eligible =
           fogCapable &&
           m.toneMapped &&

@@ -4,7 +4,7 @@
 
 Shared helper for drawing per-event GPS accuracy circles on a Leaflet map. Home
 of the canonical implementation (app-framework). Reused by the framework's
-[map-overlay-draw.ts](map-overlay-draw.ts) and — via a thin re-export — by the
+[map-overlay-draw.ts](map-overlay-draw.ts) and directly by the
 recorder app's `ui/preview-map.ts` (replay setup) and `ui/summary-map.ts`
 (session summary). Keeping one implementation means future style changes only
 happen here.
@@ -13,8 +13,8 @@ happen here.
 
 - `ACCURACY_CIRCLE_STROKE_OPACITY` / `ACCURACY_CIRCLE_WEIGHT` — style constants
   applied to every circle's stroke.
-- `ACCURACY_CIRCLE_FILL_OPACITY` — **deprecated** (stroke-only since 2026-06-28,
-  Finding 1). No longer passed to `L.circle`; retained only to preserve the
+- `ACCURACY_CIRCLE_FILL_OPACITY` — **deprecated** (circles are stroke-only).
+  No longer passed to `L.circle`; retained only to preserve the
   published API surface.
 - `AccuracyCircleSample` — minimal sample shape (`lat`, `lng`, optional
   `accuracy` in meters). `RawGpsSample` is structurally compatible.

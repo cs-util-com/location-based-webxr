@@ -50,7 +50,7 @@ describe('cloudSheetFade', () => {
     ).toBe(0);
   });
 
-  // WHY (review finding 1): the dome's fade by view ELEVATION is 0 for every
+  // WHY: the dome's fade by view ELEVATION is 0 for every
   // downward ray, which would blank the sheet from above. The sheet's fade is
   // by distance, so a sheet under the camera is visible.
   it('keeps the sheet visible from above, for rays that point down', () => {

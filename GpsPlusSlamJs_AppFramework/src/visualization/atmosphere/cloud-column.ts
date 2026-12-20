@@ -155,9 +155,9 @@ export function cloudColumnUv(
  * dome's horizon fade on the line's slope (the camera-centred dome), times
  * the aerial melt over `aerialM` metres. Every straight line to the sun
  * weights its optical depth by this, so the disc, the cloud shadows and the
- * sun-light dimming never see a cloud the sky does not show (round-3 review:
- * at a 5° sun the crossing lies ~22 km out, past the 21 km far fade, and the
- * ground went dark under an empty sky). GLSL twin: `atmColumnDrawn`.
+ * sun-light dimming never see a cloud the sky does not show (at a 5° sun the
+ * crossing lies ~22 km out, past the 21 km far fade, so without this weight
+ * the ground would go dark under an empty sky). GLSL twin: `atmColumnDrawn`.
  */
 export function cloudColumnDrawn(
   aerialM: number,

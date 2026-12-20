@@ -279,11 +279,11 @@ describe('circleEntrance — the entrance runs on appearance and on a return thr
   });
 
   it('a target whose FIRST placement is an edge arrow gets its entrance when it first becomes a circle', () => {
-    // Why (milestone review, 2026-09-06): the start condition was
-    // `previous === null || previous === 'hidden'`, and `null` is only the
-    // very first frame. A target spawned in range but off-screen reaches its
-    // first circle with `previous === 'arrow'`; without the `started` flag
-    // its marker was never drawn at all — a transparent canvas for life.
+    // Why: the start condition was `previous === null || previous === 'hidden'`,
+    // and `null` is only the very first frame. A target spawned in range but
+    // off-screen reaches its first circle with `previous === 'arrow'`; without
+    // the `started` flag its marker was never drawn at all - a transparent
+    // canvas for life.
     const contexts = injectContexts();
     // Off to the side and behind the camera's gaze: in range, off-screen.
     const target: WayfindingTarget = {
@@ -310,17 +310,17 @@ describe('circleEntrance — the entrance runs on appearance and on a return thr
   it('a non-finite dt does not throw inside the frame loop; the entrance waits for a real frame', () => {
     // The pure seam rejects a non-finite time with a RangeError; the HUD's
     // documented boundary is "never a per-frame throw", so it skips the
-    // advance instead (milestone review, 2026-09-06).
+    // advance instead.
     const contexts = injectContexts();
     const { hud } = makeHud([onScreenFar()]);
     hud.update(1 / 90);
     expect(() => hud.update(Number.NaN)).not.toThrow();
     // The readout still says "animating" on such a frame: a broken clock
-    // must never read as a quiet one (PR #423 review).
+    // must never read as a quiet one.
     expect(hud.entranceStats().animating).toBe(1);
     expect(() => hud.update(Number.POSITIVE_INFINITY)).not.toThrow();
     // A NEGATIVE dt neither throws nor rewinds: a clock stepping back would
-    // otherwise keep an entrance animating forever (PR #422 CodeRabbit).
+    // otherwise keep an entrance animating forever.
     expect(() => hud.update(-1)).not.toThrow();
     expect(scratchOf(contexts, 0).lineDashOffset).toBe(
       DIAMOND_ENTRANCE.dashLength
@@ -374,12 +374,11 @@ describe('circleEntrance — the entrance runs on appearance and on a return thr
   });
 
   it('DOES replay when the return through the distance gate lands on the arrow first (hidden → arrow → circle)', () => {
-    // Why (PR #425 review): the restart was keyed on the IMMEDIATE previous
-    // state. The gate runs before the on/off-screen split, so a target
-    // coming back while not in the wearer's gaze reactivates as an ARROW,
-    // and the later turn to it arrives with `previous === 'arrow'` — the
-    // ordinary walk-up, and DEC-E3's own case, never replayed: the settled
-    // diamond popped in with no build-up.
+    // Why: the restart cannot be keyed only on the IMMEDIATE previous state.
+    // The gate runs before the on/off-screen split, so a target coming back
+    // while not in the wearer's gaze reactivates as an ARROW, and the later
+    // turn to it arrives with `previous === 'arrow'` - the ordinary walk-up
+    // must still replay the entrance instead of popping in settled.
     const contexts = injectContexts();
     const target = onScreenFar();
     const { hud, camera } = makeHud([target]);

@@ -44,8 +44,8 @@ front of the sun. CPU twins and their GLSL; `SkyAtmosphere` switches them
 
 ## Invariants & assumptions
 
-- **The sheet draws no aureole or silver lining** (round-3 review, finding
-  3): the dome adds the glow in scene-linear light next to its cloud, and
+- **The sheet draws no aureole or silver lining**: the dome adds the glow in
+  scene-linear light next to its cloud, and
   the slab after its march, but the sheet blends its cloud over the sky
   with straight alpha, where an added glow would be scaled by the cloud's
   own density (least at the thin edges it is for). Not built; the look-dev

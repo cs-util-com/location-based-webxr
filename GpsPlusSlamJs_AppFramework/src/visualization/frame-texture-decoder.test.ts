@@ -159,7 +159,7 @@ function pngHeader(width: number, height: number): Uint8Array<ArrayBuffer> {
   return b;
 }
 
-describe('decodeFrameTexture - the pixel cap (tour kit K4 review R2)', () => {
+describe('decodeFrameTexture - the pixel cap', () => {
   // Why: the decoder decodes at the size the file states, so a crafted
   // header makes it allocate gigabytes before any resize. With a cap it
   // reads the header first and never decodes what is over it, or what
