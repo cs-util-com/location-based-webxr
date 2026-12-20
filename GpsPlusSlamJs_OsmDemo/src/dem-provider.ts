@@ -196,15 +196,27 @@ export const OUTER_DEM_ZOOM = 11;
  */
 export const OUTER_DEM_ZOOM_BESIDE_GLOBE = 12;
 
-type OuterDemZoom = typeof OUTER_DEM_ZOOM | typeof OUTER_DEM_ZOOM_BESIDE_GLOBE;
+/**
+ * The zoom of the land out to the horizon (`worker/far-land.ts`): pixels of
+ * about 100 m in the middle latitudes for a height every 192 m, and the
+ * whole ring in four to six tiles.
+ */
+export const FAR_LAND_DEM_ZOOM = 9;
+
+type OuterDemZoom =
+  | typeof OUTER_DEM_ZOOM
+  | typeof OUTER_DEM_ZOOM_BESIDE_GLOBE
+  | typeof FAR_LAND_DEM_ZOOM;
 
 /**
  * Decoded outer tiles kept, about 1 MB each. The square touches at most three
- * by three of them up to 70 degrees of latitude, five by five a zoom finer.
+ * by three of them up to 70 degrees of latitude, five by five a zoom finer;
+ * the far land, three by three of its own.
  */
 const OUTER_TILES_KEPT: Readonly<Record<OuterDemZoom, number>> = {
   [OUTER_DEM_ZOOM]: 9,
   [OUTER_DEM_ZOOM_BESIDE_GLOBE]: 25,
+  [FAR_LAND_DEM_ZOOM]: 9,
 };
 
 /**

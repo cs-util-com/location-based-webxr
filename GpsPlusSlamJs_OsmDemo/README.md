@@ -179,6 +179,14 @@ Read-only link keys, read once at boot and never written back:
   from Mapterhorn alone and are used whole or not at all: if one tile fails,
   or they differ from the near ones by more than 30 m along the seam, the
   ground ends at 2.4 km and the next load tries again.
+- `farland=on` draws the land on out to 20 km around the city, so hills stand
+  behind it instead of white haze: coarse land in the ground's colour, sea in the
+  water's, without forests, roads or houses. It loads after the city (4 to 6
+  height tiles, about 0.5 MB); not in AR, not with the browser's data saver on,
+  and not while the globe is shown. If one height is missing, the view stays as
+  without the key. When the ground moves on with the user, the far land is gone
+  until the new one has loaded. Open sea within 5.6 km is still drawn as land.
+  `farhaze=<metres>` (5568 to 19000, default 6000) moves the start of its haze.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every

@@ -41,6 +41,7 @@ import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
 import {
   startOrbitAfterBoot,
+  afterFirstLoad,
   startWorldAfterLoad,
   startWoodsOverAfterLoad,
   type BootOrbit,
@@ -63,6 +64,8 @@ import {
   writeScheme,
   writePlace,
   forestsAtBoot,
+  farHazeAtBoot,
+  farLandAtBoot,
   hazeRimAtBoot,
   ringAtBoot,
   groundModeAtBoot,
@@ -179,6 +182,7 @@ import { attachSheetDrag } from "./sheet-drag.js";
 import { EMPTY_CELL_MESH } from "./cell-mesh.js";
 import { createCellMeshCycle } from "./cell-mesh-cycle.js";
 import { heightfieldFrom, TERRAIN_EXTENT_M, type Heightfield } from "osm-h3";
+import { createFarLandCycle, savesData } from "./far-land-cycle.js";
 import { createTerrainCycle } from "./terrain-cycle.js";
 import { questBeaconPlacements } from "./quest-beacon-placement.js";
 import { fixedScale, heatColour } from "./heat-colours.js";
@@ -642,6 +646,7 @@ async function main(): Promise<void> {
     forestCrowns: woodsKnobs.forestCrowns,
     forestDetailM: woodsKnobs.forestDetailM,
     hazeRimM: hazeRimAtBoot(window.location.search),
+    farHazeM: farHazeAtBoot(window.location.search),
     cameraDamping: cameraDampingEnabled(window.location.search),
     // The painted ground's noise and the pixel ratio cap, read-only knobs
     // (`paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`); without `pr`
@@ -2592,6 +2597,7 @@ async function main(): Promise<void> {
     // keeps its GL context, its compiled programs and its uploaded geometry —
     // so leaving AR is instant rather than a 2.8 km mesh rebuild. Two live
     // contexts on the phone is the accepted cost of that.
+    farLand?.setAr(true);
     buildingView.suspend();
     // ONE PASS ON ENTRY, AND IT IS NOT OPTIONAL (r509 review). The absolute
     // datum is baked into the building/tree/POI VERTICES by the worker, and
@@ -2642,6 +2648,7 @@ async function main(): Promise<void> {
     // the back gesture cannot restore one without the other — leaving the
     // desktop pane hidden after a session is a blank map with no error.
     buildingView.resume();
+    farLand?.setAr(false);
     arWalk?.dispose();
     arWalk = undefined;
     arToast.clear();
@@ -3284,6 +3291,20 @@ async function main(): Promise<void> {
     );
   };
 
+  // THE LAND OUT TO THE HORIZON (`?farland=on`): a download beyond the city,
+  // so never with data saver on.
+  const farLand =
+    farLandAtBoot(window.location.search) && !savesData(navigator)
+      ? createFarLandCycle({
+          worker,
+          apply: (land) => {
+            buildingView.setFarLand(land);
+            paintRenderDistance();
+          },
+          warn: (message, error) => console.warn(message, error),
+        })
+      : undefined;
+
   const loadTerrain = createTerrainCycle({
     worker,
     extentM: TERRAIN_EXTENT_M,
@@ -3307,6 +3328,7 @@ async function main(): Promise<void> {
       // to follow it either way, or a walk during an outage takes the user off
       // the edge of a finite plane.
       buildingView.setTerrain(terrain, centreEnu);
+      farLand?.groundChanged({ frameOrigin: anchors.origin, field });
       // THE PARTS ALREADY DRAWN FOLLOW IN THE SAME TURN: their heights are
       // measured from the old ground's reference, and one frame on the new
       // ground would show the city floating or sunk by the difference.
@@ -4238,6 +4260,9 @@ async function main(): Promise<void> {
   // Filled before any reply can land: `onCity` runs after the worker's await.
   // The governor first, so the orbit's frames are judged afresh.
   afterLoad.push(startWoodsOverAfterLoad({ ...firstLoad, view: buildingView }));
+  if (farLand !== undefined) {
+    afterLoad.push(afterFirstLoad(firstLoad, () => farLand.cityStands()));
+  }
   if (world !== undefined) {
     afterLoad.push(startWorldAfterLoad({ ...firstLoad, world }));
   }

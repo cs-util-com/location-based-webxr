@@ -437,6 +437,10 @@ and the failure message it shows when a tile cannot be fetched.
   that draws it stamps the time, and passes
   `reportMemory` so the worker's memory and step times reach the log.
 - With `orbit`, the orbit's `cityDrawn()` waits for the ring's last cell.
+- **`?farland=on`.** `createFarLandCycle` asks the worker for the land out to
+  20 km after the first load (city, ring and forests), follows every
+  `setTerrain`, and is told when AR starts and ends. With the browser's data
+  saver on, or without the key, it is not made.
 - **`?world=zoom|on`, a trial.** Only with the key does `loadWorldCode` import
   `world-trial.ts`, beside the worker's start; when that file does not
   arrive within 5 s the city loads without the trial. The controller imports the globe once it is wanted; the view's

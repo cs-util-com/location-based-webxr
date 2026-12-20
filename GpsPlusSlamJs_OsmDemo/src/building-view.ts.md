@@ -631,6 +631,19 @@ nothing about a phone's GPU, so the cost is measured there:
    purpose, so it reads the same with the AO on and off; the cost shows
    only in the frame times.
 
+## `setFarLand()` - the land out to the horizon
+
+- `setFarLand(land: FarLandMesh | undefined): void` draws the land around the
+  ground ([`far-land-view.ts`](./far-land-view.ts.md)) or takes it away.
+  `data-far-land` on the scene pane says how far it goes, or `none`.
+- While it is drawn, the camera's far plane is at least 24 km, the haze begins
+  at `farHazeM` (default 6 km) and is complete where the land ends.
+- It is hidden, and the far plane and haze are the dial's, while the globe is
+  drawn, in the height-ramp mode and without ground. The globe's frame is asked
+  for first and may decline; the land is then shown again for that frame.
+- Until the first land arrives nothing of it exists, and the far plane, haze and
+  rim are what `setFarPlane` and `moveGroundTo` set.
+
 ## `setFarPlane()` — the render-distance dial (r541 Q9/Q10)
 
 A **debug instrument, not a new default.** `FAR_PLANE_M` is unchanged and
@@ -641,7 +654,8 @@ it exactly, and the control is inert at 1x.
   `updateProjectionMatrix()`, and moves **both** fog terms. Non-finite or
   non-positive input is ignored rather than applied: the value reaches the
   projection matrix, where a `NaN` renders nothing and raises no error.
-- `farPlaneM(): number` — read back from the **camera**.
+- `farPlaneM(): number` — read back from the **camera**; with the far land it is
+  24 km at least, whatever the dial asks for.
 - `fogNearM(): number` — read back from the **fog**.
 
 **Why the fog moves with it.** `THREE.Fog` is linear and built with
