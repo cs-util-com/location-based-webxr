@@ -208,4 +208,26 @@ describe("createGroundCutFollower", () => {
     expect(seen).toEqual([good.cut, undefined]);
     expect(good.freed).toHaveBeenCalledOnce();
   });
+
+  // WHY: a caller may hand in the same box object again after a trip to
+  // another place; the first trip's late answer must not replace the newer.
+  it("drops an overtaken load of the same box object too", async () => {
+    const [first, second] = [made(), made()];
+    const replies: ((cut: GroundCut) => void)[] = [];
+    const seen: (GroundCut | undefined)[] = [];
+    const follower = createGroundCutFollower(
+      (cut) => seen.push(cut),
+      () => new Promise<GroundCut>((resolve) => replies.push(resolve)),
+    );
+    follower.follow(VALLEY);
+    follower.follow(NEW_YORK);
+    follower.follow(VALLEY);
+    replies[2]!(second.cut);
+    await new Promise((done) => setTimeout(done));
+    replies[0]!(first.cut);
+    await new Promise((done) => setTimeout(done));
+    expect(seen).toEqual([second.cut]);
+    expect(first.freed).toHaveBeenCalledOnce();
+    expect(second.freed).not.toHaveBeenCalled();
+  });
 });

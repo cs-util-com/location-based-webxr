@@ -260,10 +260,12 @@ export function createGroundCutFollower(
       ) {
         return;
       }
-      wanted = box;
-      load(box).then(
+      // A copy, so each load is its own even when a caller reuses a box.
+      const asked = { ...box };
+      wanted = asked;
+      load(asked).then(
         (cut) => {
-          if (wanted === box) take(cut);
+          if (wanted === asked) take(cut);
           else cut.texture.dispose();
         },
         (error: unknown) => {
