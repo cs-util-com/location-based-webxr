@@ -69,6 +69,8 @@ export interface WorldTrial extends WorldDrawer {
   start(): void;
   /** Runs `run` once the globe is drawn, or has failed. */
   whenDrawn(run: () => void): void;
+  /** The link's distance while the camera is still to go there. */
+  linkDistanceM(): number | undefined;
 }
 
 export interface WorldTrialOptions {
@@ -414,6 +416,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       started = true;
       requestFrame();
     },
+    linkDistanceM: () => linkM,
     whenDrawn(after) {
       if (stage === "globe" || stage === "failed") after();
       else waiting.push(after);

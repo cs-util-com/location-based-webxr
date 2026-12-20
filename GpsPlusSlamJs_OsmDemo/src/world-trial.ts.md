@@ -15,9 +15,10 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - `WorldDrawer`: what `BuildingView` calls: `driveCamera(atMs)` before the
   controls' update, `draw(atMs)` (false: the view draws its own frame),
   `wantsFrame()`, `tookCamera()`, `perfSection()`, `release()`.
-- `WorldTrial` adds `start()` (the first load is done) and `whenDrawn(run)`
+- `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)`
   (once the globe is drawn, or has failed; the orbit waits for it with
-  `world=on`).
+  `world=on`) and `linkDistanceM()` (the link's distance while the camera is
+  still to go there, which the page keeps in the address).
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   the run's turning point and hold.
 
@@ -68,10 +69,11 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 const world = view.setWorld((parts, requestFrame) =>
   createWorldTrial({
     mode: "zoom",
-    runSeconds: 60,
+    runSeconds: undefined,
+    standAtM: 30_000,
     parts,
     requestFrame,
-    globe: { anchor, sunMs, coarsePointer },
+    globe: { anchor, sunMs, coarsePointer, light: 1 },
     loadGlobe: async () => (await import("./world-globe.js")).createWorldGlobe,
   }),
 );

@@ -249,6 +249,21 @@ describe("a link that names a camera far out", () => {
     expect(t.distanceM()).toBeCloseTo(4000, 3);
   });
 
+  // Why this matters: the address keeps the link's distance as long as the
+  // camera is still to go there, and must not name it once the user has moved.
+  it("says which distance is still to come", async () => {
+    const pending: (number | undefined)[] = [];
+    const t = await openedFromFar(({ trial }) => {
+      pending.push(trial.linkDistanceM());
+    });
+    pending.push(t.trial.linkDistanceM());
+    expect(pending).toEqual([30_000, undefined]);
+    await openedFromFar(({ trial }) => {
+      trial.tookCamera();
+      expect(trial.linkDistanceM()).toBeUndefined();
+    });
+  });
+
   // Why this matters: a globe closed before it drew (an AR session) must not
   // throw the camera out when the page comes back to it later.
   it("forgets the distance when the globe is let go", async () => {

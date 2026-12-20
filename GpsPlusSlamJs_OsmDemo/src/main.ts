@@ -58,6 +58,7 @@ import {
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
   cityDistanceM,
+  distanceToWriteM,
   parseCameraTarget,
   staticTilesEnabled,
   sunPinnedHref,
@@ -2017,6 +2018,8 @@ async function main(): Promise<void> {
    */
   const CAMERA_URL_SAMPLE_MS = 400;
 
+  /** A far link's distance while the camera waits for the globe. */
+  let linkDistanceM: () => number | undefined = () => undefined;
   const writeCameraView = throttle((view: CameraView) => {
     // SCENE → ENU → LAT/LNG, the same conversion `orderAgentTo` makes and for
     // the same reason: `z` is negated because the scene puts north at `-z`, and
@@ -2027,7 +2030,7 @@ async function main(): Promise<void> {
     const frame = enuFrameAt(anchors.origin);
     writeCamera(placeUrl, {
       target: frame.toLatLng({ x: view.target.x, y: -view.target.z }),
-      distanceM: view.distanceM,
+      distanceM: distanceToWriteM(view.distanceM, linkDistanceM()),
     });
   }, CAMERA_URL_SAMPLE_MS);
   reportCameraView = (view) => writeCameraView(view);
@@ -2126,6 +2129,9 @@ async function main(): Promise<void> {
   // exists — a later application would fight the user's own dragging.
   const startCamera = parseCameraTarget(window.location.search);
   if (startCamera !== undefined) {
+    if (createWorldTrial !== undefined) {
+      linkDistanceM = () => startCamera.distanceM;
+    }
     const enu = enuFrameAt(anchors.origin).toEnu(startCamera.target);
     buildingView.lookAtFrom(
       { x: enu.x, y: 0, z: -enu.y },
@@ -4251,6 +4257,7 @@ async function main(): Promise<void> {
           coarsePointer,
           light: worldLightAtBoot(window.location.search),
         });
+  linkDistanceM = () => world?.linkDistanceM();
   const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),

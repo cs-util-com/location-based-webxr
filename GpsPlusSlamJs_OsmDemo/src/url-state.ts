@@ -202,6 +202,20 @@ export function cityDistanceM(distanceM: number): number {
   return Math.min(distanceM, MAX_DISTANCE_M);
 }
 
+/**
+ * The distance to write for a camera at `viewM` while `linkM`, the link's own,
+ * is still to be reached: the link's, unless the camera has come nearer than
+ * the page opened it. A tenth is left for the ground's height, which moves the
+ * target as it loads.
+ */
+export function distanceToWriteM(
+  viewM: number,
+  linkM: number | undefined,
+): number {
+  const waits = linkM !== undefined && linkM > MAX_DISTANCE_M;
+  return waits && viewM > 0.9 * MAX_DISTANCE_M ? linkM : viewM;
+}
+
 /** The farthest camera a link of this query may name. */
 function maxDistanceM(search: string): number {
   return worldAtBoot(search) === undefined

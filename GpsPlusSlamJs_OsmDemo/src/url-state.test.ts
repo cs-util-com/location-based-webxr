@@ -36,6 +36,7 @@ import {
   cityDistanceM,
   COARSE_POINTER_PIXEL_RATIO_CAP,
   DEFAULT_PIXEL_RATIO_CAP,
+  distanceToWriteM,
   forestsAtBoot,
   groundModeAtBoot,
   groundPaintKnobs,
@@ -996,6 +997,17 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     expect(cityDistanceM(30_000)).toBe(MAX_DISTANCE_M);
     expect(cityDistanceM(MAX_DISTANCE_M)).toBe(MAX_DISTANCE_M);
     expect(cityDistanceM(420)).toBe(420);
+  });
+
+  // WHY: the page stands at 4.8 km while the globe loads. Writing that down
+  // would take the far view out of a link that is copied or reloaded then.
+  it("keeps a far link's distance in the address until it is reached", () => {
+    expect(distanceToWriteM(MAX_DISTANCE_M, 30_000)).toBe(30_000);
+    // Nearer than the page opened, so something moved the camera.
+    expect(distanceToWriteM(2000, 30_000)).toBe(2000);
+    // Nothing is pending, or the city alone reaches it.
+    expect(distanceToWriteM(MAX_DISTANCE_M, undefined)).toBe(MAX_DISTANCE_M);
+    expect(distanceToWriteM(1000, 420)).toBe(1000);
   });
 
   // WHY: the address must carry the view it shows, or a copied link opens

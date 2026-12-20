@@ -58,7 +58,14 @@ the globe is wanted.
 ## Examples
 
 ```ts
-const globe = createWorldGlobe({ parts, anchor, sunMs, coarsePointer });
+const globe = createWorldGlobe({
+  parts,
+  anchor,
+  sunMs,
+  coarsePointer,
+  groundBase,
+  light: 1,
+});
 globe.frame(camera.position.distanceTo(controls.target), false);
 if (globe.ready()) showIt();
 globe.dispose();

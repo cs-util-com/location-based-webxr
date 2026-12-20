@@ -98,6 +98,9 @@
 - `cityDistanceM(distanceM): number` - how far out the page opens for it: no
   farther than the city alone is drawn (`MAX_DISTANCE_M`), since the globe
   comes later or not at all.
+- `distanceToWriteM(viewM, linkM | undefined): number` - what `cdist` becomes
+  meanwhile: the link's distance while the camera still waits to go there, so
+  a link copied during the load keeps its view.
 - `worldLightAtBoot(search): WorldLight` - `worldlight`, how bright city and
   globe are between 15 and 30 km: 2 or 3 are brighter, anything else is 1.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of
