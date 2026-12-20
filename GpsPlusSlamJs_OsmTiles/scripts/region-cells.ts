@@ -9,6 +9,7 @@ import {
   cellToBoundingBox,
   type BoundingBox,
 } from "osm-h3/source/overpass-query";
+import { containsPoint, type PlanarPoint } from "osm-h3/spatial";
 import { POLYGON_TO_CELLS_FLAGS, polygonToCellsExperimental } from "h3-js";
 import { TILE_RESOLUTION } from "../src/tile-cell";
 
@@ -60,20 +61,12 @@ export function parsePoly(text: string): RegionRing[] {
   return rings;
 }
 
-type Edge = readonly [x0: number, y0: number, x1: number, y1: number];
-
-function edgesOf(ring: RegionRing): Edge[] {
-  return ring.points.map(([x0, y0], i) => {
-    const [x1, y1] = ring.points[(i + 1) % ring.points.length] as readonly [
-      number,
-      number,
-    ];
-    return [x0, y0, x1, y1];
-  });
-}
-
 /** Whether a segment touches the box (its part inside all four bounds). */
-function edgeTouchesBox([x0, y0, x1, y1]: Edge, box: BoundingBox): boolean {
+function edgeTouchesBox(
+  { x: x0, y: y0 }: PlanarPoint,
+  { x: x1, y: y1 }: PlanarPoint,
+  box: BoundingBox,
+): boolean {
   let from = 0;
   let to = 1;
   for (const [start, delta, low, high] of [
@@ -93,17 +86,6 @@ function edgeTouchesBox([x0, y0, x1, y1]: Edge, box: BoundingBox): boolean {
   return true;
 }
 
-/** Even-odd test of one point against the edges of one ring. */
-function ringContains(edges: readonly Edge[], x: number, y: number): boolean {
-  let inside = false;
-  for (const [x0, y0, x1, y1] of edges) {
-    if (y0 > y !== y1 > y && x < ((x1 - x0) * (y - y0)) / (y1 - y0) + x0) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
 /**
  * A test whether a whole box lies inside the region. A box no border line
  * touches is all inside or all outside, so one corner then decides. A box on
@@ -113,15 +95,27 @@ function ringContains(edges: readonly Edge[], x: number, y: number): boolean {
 export function regionContains(
   rings: readonly RegionRing[],
 ): (box: BoundingBox) => boolean {
-  const all = rings.map((ring) => ({ hole: ring.hole, edges: edgesOf(ring) }));
+  const all = rings.map(({ hole, points }) => ({
+    hole,
+    ring: points.map(([x, y]) => ({ x, y })),
+  }));
   return (box) => {
-    if (all.some((r) => r.edges.some((edge) => edgeTouchesBox(edge, box)))) {
-      return false;
+    const corner = { x: box.west, y: box.south };
+    let inside = false;
+    for (const { ring, hole } of all) {
+      if (
+        ring.some((a, i) =>
+          edgeTouchesBox(a, ring[(i + 1) % ring.length]!, box),
+        )
+      ) {
+        return false;
+      }
+      if (containsPoint(ring, corner)) {
+        if (hole) return false;
+        inside = true;
+      }
     }
-    const around = all.filter((r) =>
-      ringContains(r.edges, box.west, box.south),
-    );
-    return around.length > 0 && !around.some((ring) => ring.hole);
+    return inside;
   };
 }
 

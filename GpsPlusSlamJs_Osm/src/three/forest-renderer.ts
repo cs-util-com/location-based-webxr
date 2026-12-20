@@ -151,6 +151,8 @@ export interface ForestRendererStats {
   readonly nearVertices: number;
   /** Trees the near draws hold in close-up crowns (`detail` set only). */
   readonly nearCloseTrees: number;
+  /** The close ring in force (m): the asked radius, capped at the rung and near ring. */
+  readonly detailM: number;
 }
 
 export interface ForestRenderer {
@@ -551,6 +553,7 @@ class Forest implements ForestRenderer {
       gpuBytes,
       nearVertices,
       nearCloseTrees,
+      detailM: this.detailM,
     };
   }
 

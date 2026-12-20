@@ -34,12 +34,13 @@ The near ring wears one of two crown sets:
   - `setVisible(on)`.
   - `setEye(eye)`: the eye in the frame, every frame. It moves the eye uniform and picks the near tiles. It returns true while tiles still wait to be sorted for that eye; a page that draws on demand then draws one more frame.
   - `setFrame(frame)`: re-anchors. It sets new placements, near object transforms and batch bounds, and touches no buffer. Call `setEye` with the eye in the new frame after it.
-  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees }`.
+  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees, detailM }`.
     - The tree counts come from the CPU mirror.
     - `draws` counts the visible draws with trees, after culling against `camera` when one is given.
     - `gpuBytes` is the tree records on the GPU.
     - `nearVertices` is the near draws' vertex work, instances x crown vertices over the draws `draws` counts. A tree beyond its hand-off is collapsed but still costs its vertices.
     - `nearCloseTrees` is the instances those draws submit in close-up crowns (0 for `plain`). Like `nearVertices` it counts what the GPU is given. The close ring is capped at the near ring, so a close tree lies within its near hand-off, give or take the `FOREST_DETAIL_STEP_M` the close eye may lag the eye: a tree in that band at a capped rung is submitted and drawn by no ring.
+    - `detailM` is the close ring in force (the asked radius, capped at the rung's own close ring and the near ring).
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.

@@ -16,7 +16,7 @@ import {
   type Failure,
   type PageStorage,
 } from "../step-page";
-import { LOCK_TIMES } from "./check-steps";
+import { COUNT_TIMES, LOCK_TIMES } from "./check-steps";
 import type { ProbeResult } from "./local-network-probe";
 import type { CountNumbers } from "./message-count";
 import { isPrivateIpv4, type PairingRole } from "./pairing-code";
@@ -85,12 +85,20 @@ export interface Results {
 export const hasOpened = ({ link }: Round): boolean =>
   link.events.some(({ what }) => what === "channel open");
 
-/** It ran its whole time and something came back. */
-export const isCounted = ({ endedEarly, numbers }: CountRun): boolean =>
-  !endedEarly && numbers.answered > 0;
-
-/** Nobody unlocks a phone to the second. */
+/** Nobody unlocks a phone to the second, and a late join may miss the start. */
 const CLOSE_ENOUGH = 0.8;
+const SHORTEST_COUNT_MS = Math.min(...COUNT_TIMES.map(({ ms }) => ms));
+
+/** It ran its whole time, lasted long enough and something came back. */
+export const isCounted = ({
+  endedEarly,
+  plannedMs,
+  numbers,
+}: CountRun): boolean =>
+  !endedEarly &&
+  plannedMs >= SHORTEST_COUNT_MS * CLOSE_ENOUGH &&
+  numbers.answered > 0;
+
 export const isLongEnough = ({ hiddenMs, plannedMs }: LockRun): boolean =>
   hiddenMs >= plannedMs * CLOSE_ENOUGH;
 

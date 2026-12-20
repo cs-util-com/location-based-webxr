@@ -15,6 +15,7 @@
  * @see ground-tint.ts.md
  */
 
+import { crossingX } from "../spatial/point-in-ring.js";
 import type { Bbox } from "../spatial/clip.js";
 import {
   featureKey,
@@ -509,8 +510,7 @@ function addCrossings(
   for (let r = r0; r <= r1; r++) {
     const yc = box.minY + (r + 0.5) * texelM;
     if (!(yc >= lo && yc < hi)) continue;
-    const x = a.x + ((yc - a.y) * (b.x - a.x)) / (b.y - a.y);
-    (rows[r] ??= []).push(x);
+    (rows[r] ??= []).push(crossingX(a, b, yc));
   }
 }
 
@@ -763,22 +763,24 @@ function paintPolygon(
       ],
       fieldAxisEdge(outer, parcelFrame),
     );
-    if (layout === undefined) return;
-    fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
-      paintParcelSpan(
-        data,
-        r * plan.width,
-        c0,
-        c1,
-        box.minX,
-        box.minY + (r + 0.5) * plan.texelM,
-        plan.texelM,
-        layout,
-        FIELD_TONE_BASE,
-        boundary,
-        halfWidthM,
-      );
-    });
+    // A field outside the window can still paint its outline inside it.
+    if (layout !== undefined) {
+      fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
+        paintParcelSpan(
+          data,
+          r * plan.width,
+          c0,
+          c1,
+          box.minX,
+          box.minY + (r + 0.5) * plan.texelM,
+          plan.texelM,
+          layout,
+          FIELD_TONE_BASE,
+          boundary,
+          halfWidthM,
+        );
+      });
+    }
   }
   const raster: ByteRaster = {
     data: classes,

@@ -171,6 +171,16 @@ add after a surprise.
   `src/tour-document-draft.ts`). The codes record has the same trigger
   (`docs/2026-12-07-0715-draft-settings-retry-followups.md`).
 
+## An undo can remember more than the draft holds
+
+- Deleting the last pin drops the station's pose from settings. Undo
+  remembers the move, but clearing the deletion marker and writing
+  settings are separate changes. A crash between them leaves the file's
+  pose in effect.
+- When checking recovery, compare each record with what was on disk
+  before the step and what the completed step would write. A hidden
+  station's last visible pose can differ from both.
+
 ## The live host adds requests of its own to a page
 
 - The two-phones check copies every file it loaded from its own site, to

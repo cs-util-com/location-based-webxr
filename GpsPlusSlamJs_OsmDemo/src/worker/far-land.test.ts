@@ -167,7 +167,7 @@ describe("readFarLand", () => {
   });
 
   // WHY: one tile that failed would otherwise stand as a hole or a cliff;
-  // today's view has neither.
+  // the view without it has neither.
   it("gives nothing when one height is missing", async () => {
     const { provider } = source((p) =>
       p.x > 10_000 && p.y > 10_000 ? undefined : hills(p),

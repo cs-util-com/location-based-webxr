@@ -23,7 +23,7 @@
 // Scope: `location-based-webxr` only. `GpsPlusSlamJs` and
 // the private investigation package have no equivalent and keep their own full gate.
 //
-// A COMMITTED MERGE HAS NOTHING TO DIFF against the default HEAD, so a clean
+// A COMMITTED MERGE off main has two possible bases, so a clean
 // tree on one is refused (exit 2, select.mjs `cleanMergeRefusal`): name a
 // --ref, or --all. A --dry-run prints that refusal and exits 0: it says what
 // the run would do.
@@ -32,15 +32,15 @@
 //   --all      run the full cascade (escape hatch, e.g. after a change to
 //              the sibling gps-plus-slam-js library consumed via a pnpm
 //              link: override, which is invisible to this repo's git)
-//   --ref      diff base for tracked changes (default: HEAD — uncommitted
-//              work against the last commit); the browser tier also runs
+//   --ref      diff base for tracked changes (default is the merge base
+//              with the main line); the browser tier also runs
 //              every spec file changed against it whole
 //   E2E_TIER=full (env) runs every browser test instead of the @pr tier
 //   --dry-run  print the selection decision without running anything
 //
 // Selection guard rails live in select.mjs (pure, tested). This shell only
 // gathers git's view of the tree and executes the decision:
-// - `git diff --name-only <ref>` for tracked changes (staged + unstaged);
+// - `git diff --name-only <ref>` for tracked changes (committed + staged + unstaged);
 // - `git status --porcelain` `??` entries for untracked files, which git
 //   diff never lists — a brand-new test file must still count as a change;
 // - changed packages run via `pnpm --filter <name> test` (full gate); their
@@ -93,8 +93,8 @@ const args = process.argv.slice(2).filter((a) => a !== '--');
 const dryRun = args.includes('--dry-run');
 const runAll = args.includes('--all');
 const refIdx = args.indexOf('--ref');
-const ref = refIdx !== -1 ? args[refIdx + 1] : 'HEAD';
-if (refIdx !== -1 && !ref) {
+const explicitRef = refIdx !== -1 ? args[refIdx + 1] : null;
+if (refIdx !== -1 && !explicitRef) {
   console.error('test-changed: --ref requires a git ref argument');
   process.exit(2);
 }
@@ -163,17 +163,27 @@ function mainMergeBase() {
   });
 }
 
-/** @returns {import('./select.mjs').Selection} what the tree asks for now */
-function currentSelection() {
+/**
+ * @param {string} base
+ * @returns {import('./select.mjs').Selection} what the tree asks for now
+ */
+function currentSelection(base) {
   return selectPackages({
-    trackedChanges: trackedPaths(ref, WORKSPACE_ROOT),
+    trackedChanges: trackedPaths(base, WORKSPACE_ROOT),
     untracked: untrackedPaths(WORKSPACE_ROOT),
     packageDirs: packageDirs(),
   });
 }
 
 // Before the queue: a refused run must not wait hours for the slot first.
-if (!runAll && refIdx === -1) {
+const ref = explicitRef ?? (runAll ? null : mainMergeBase());
+if (!runAll && !ref) {
+  console.error(
+    `test-changed: no merge base with any of ${MAIN_LINES.join(', ')}. Supply --ref <base> or --all.`
+  );
+  process.exit(2);
+}
+if (!runAll && !explicitRef) {
   const headLine = spawnSync(
     'git',
     ['rev-list', '--parents', '-n', '1', 'HEAD'],
@@ -181,15 +191,18 @@ if (!runAll && refIdx === -1) {
   );
   const [head = '', ...parents] =
     headLine.status === 0 ? headLine.stdout.trim().split(/\s+/) : [];
-  const refusal = cleanMergeRefusal({
-    refGiven: false,
-    selection: currentSelection(),
-    headIsMerge: parents.length > 1,
-    headOnMain: parents.length > 1 && mainMergeBase() === head,
-  });
-  if (refusal !== null) {
-    console.error(refusal);
-    process.exit(dryRun ? 0 : 2);
+  if (parents.length > 1) {
+    // Only the merge guard asks whether the working tree itself is clean.
+    const refusal = cleanMergeRefusal({
+      refGiven: false,
+      selection: currentSelection('HEAD'),
+      headIsMerge: true,
+      headOnMain: head === ref,
+    });
+    if (refusal !== null) {
+      console.error(refusal);
+      process.exit(dryRun ? 0 : 2);
+    }
   }
 }
 
@@ -213,7 +226,7 @@ if (!dryRun) {
 function tierBaseForCascade() {
   const base = cascadeTierBase({
     env: process.env,
-    ref: refIdx !== -1 ? ref : null,
+    ref,
     mergeBase: mainMergeBase,
   });
   console.log(
@@ -236,7 +249,7 @@ if (runAll) {
   process.exit(runInOrder(cascadeCommands({ tierBase: tierBaseForCascade() })));
 }
 
-const selection = currentSelection();
+const selection = currentSelection(ref);
 
 if (selection.mode === 'all') {
   console.log(

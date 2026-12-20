@@ -13,6 +13,7 @@ const RENDERER = {
   gpuBytes: 422_400,
   nearVertices: 806_400,
   nearCloseTrees: 0,
+  detailM: 120,
 };
 
 const LAYER = {
@@ -82,7 +83,7 @@ describe("forestsPerfSection", () => {
     expect(section.lines).toEqual([
       "switch on · ready · rung 1 · density 60 /ha · near 400 m · far 4800 m · crowns plain",
       "tiles 6 near, 24 far · trees 4,200 near, 18,000 stand-ins · near vertices 806,400, 0 in close crowns · 19 draws · GPU 0.4 MB",
-      "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near tiles at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
+      "generation 5 tiles, p50 30.0 ms, p95 50.0 ms · first near trees at 2345.7 ms · worker cache 1.0 MB · 41 requests, 2 pending",
       "JS heap 47.7 MB used of 76.3 MB",
     ]);
   });
@@ -110,6 +111,7 @@ describe("forestsPerfSection", () => {
     expect(section.json).toMatchObject({
       on: false,
       state: "off",
+      detailInForceM: null,
       nearTiles: null,
       generationMs: { count: 0, p50: null, p95: null },
       firstNearMs: null,
@@ -136,7 +138,12 @@ describe("forestsPerfSection crown set", () => {
       state: "ready",
       rung: 0,
       setting: FOREST_RUNGS[0]!,
-      renderer: { ...RENDERER, nearVertices: 900_000, nearCloseTrees: 5_000 },
+      renderer: {
+        ...RENDERER,
+        nearVertices: 900_000,
+        nearCloseTrees: 5_000,
+        detailM: 60,
+      },
       layer: LAYER,
       knobs: {
         densityPerHa: 60,
@@ -163,18 +170,18 @@ describe("forestsPerfSection crown set", () => {
 });
 
 describe("forestsPerfSection capped close ring", () => {
-  // WHY THIS TEST MATTERS. On a rung whose near ring, or whose own close
-  // ring, is below the detail radius the renderer caps the close ring at it. The line a
-  // phone check reads must give the radius the frames were drawn with, and
-  // the JSON keeps the asked radius beside the one in force.
-  it("prints the close ring in force at a rung that caps the detail radius", () => {
-    const at = (rung: number) =>
+  // WHY THIS TEST MATTERS. The renderer owns the cap rule on the close ring;
+  // the perf block must report what the renderer says is in force rather than
+  // recomputing it from the rung, or a cap change in the renderer would leave
+  // the log lying. Without a renderer, the in-force radius is unknown.
+  it("reads the close ring in force from the renderer stats", () => {
+    const withDetail = (detailM: number | undefined) =>
       forestsPerfSection({
         enabled: true,
         state: "ready",
-        rung,
-        setting: FOREST_RUNGS[rung]!,
-        renderer: RENDERER,
+        rung: 0,
+        setting: FOREST_RUNGS[0]!,
+        renderer: detailM === undefined ? undefined : { ...RENDERER, detailM },
         layer: LAYER,
         knobs: {
           densityPerHa: 60,
@@ -185,18 +192,16 @@ describe("forestsPerfSection capped close ring", () => {
         },
         memory: undefined,
       });
-    const low = at(2);
-    expect(FOREST_RUNGS[2]!.nearM).toBe(250);
-    expect(low.lines[0]).toContain("· crowns detail 250 m");
-    expect(low.json).toMatchObject({ detailM: 1200, detailInForceM: 250 });
-    const full = at(0);
+    // Even at rung 0, a smaller radius from the renderer wins over the knob.
+    const capped = withDetail(250);
+    expect(capped.lines[0]).toContain("· crowns detail 250 m");
+    expect(capped.json).toMatchObject({ detailM: 1200, detailInForceM: 250 });
+    const full = withDetail(1200);
     expect(full.lines[0]).toContain("· crowns detail 1200 m");
     expect(full.json).toMatchObject({ detailM: 1200, detailInForceM: 1200 });
-    // The first step names a close ring smaller than its near ring.
-    const first = at(1);
-    expect(FOREST_RUNGS[1]).toMatchObject({ nearM: 400, detailM: 300 });
-    expect(first.lines[0]).toContain("· crowns detail 300 m");
-    expect(first.json).toMatchObject({ detailM: 1200, detailInForceM: 300 });
+    const absent = withDetail(undefined);
+    expect(absent.lines[0]).toContain("· crowns detail -");
+    expect(absent.json).toMatchObject({ detailM: 1200, detailInForceM: null });
   });
 });
 

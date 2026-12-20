@@ -97,22 +97,19 @@ export function forestsPerfSection(input: ForestsPerfInput): PerfSection {
   const p95 = percentileOfSorted(times, 0.95);
   const farTiles =
     renderer === undefined ? undefined : renderer.tiles - renderer.nearTiles;
-  // The renderer caps the close ring at the rung's own and its near ring.
-  const detailInForceM = Math.min(
-    input.knobs.detailM,
-    input.setting.detailM ?? Number.POSITIVE_INFINITY,
-    input.setting.nearM,
-  );
+  const detailInForceM = renderer?.detailM ?? null;
   const crowns =
     input.knobs.crowns === "detail"
-      ? `crowns detail ${detailInForceM} m`
+      ? detailInForceM === null
+        ? "crowns detail -"
+        : `crowns detail ${detailInForceM} m`
       : `crowns ${input.knobs.crowns}`;
   const lines = [
     `switch ${input.enabled ? "on" : "off"} · ${input.state} · rung ${input.rung} · density ${input.knobs.densityPerHa} /ha · near ${input.knobs.nearM} m · far ${input.knobs.farM} m · ${crowns}`,
     renderer === undefined
       ? "tiles - · trees -"
       : `tiles ${renderer.nearTiles} near, ${farTiles} far · trees ${count(renderer.nearTreesDrawn)} near, ${count(renderer.standInsDrawn)} stand-ins · near vertices ${count(renderer.nearVertices)}, ${count(renderer.nearCloseTrees)} in close crowns · ${renderer.draws} draws · GPU ${mb(renderer.gpuBytes)} MB`,
-    `generation ${times.length} tiles, p50 ${ms(p50)} ms, p95 ${ms(p95)} ms · first near tiles at ${ms(layer?.firstNearMs)} ms · worker cache ${layer === undefined ? "-" : mb(layer.cacheBytes)} MB · ${layer?.requests ?? 0} requests, ${layer?.pending ?? 0} pending`,
+    `generation ${times.length} tiles, p50 ${ms(p50)} ms, p95 ${ms(p95)} ms · first near trees at ${ms(layer?.firstNearMs)} ms · worker cache ${layer === undefined ? "-" : mb(layer.cacheBytes)} MB · ${layer?.requests ?? 0} requests, ${layer?.pending ?? 0} pending`,
     memory === undefined
       ? "JS heap -"
       : `JS heap ${mb(memory.usedBytes)} MB used of ${mb(memory.totalBytes)} MB`,

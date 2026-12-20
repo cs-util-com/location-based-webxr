@@ -57,6 +57,8 @@ skipped}`. `RangeError` for a bad texel, an empty window, a `landUse` map
   node tests and is deterministic. Even-odd scanline fill per polygon, holes
   included, sampled at texel centres, half-open on both axes. Crossings are
   bucketed per row, so a long ring costs its edges plus its crossings.
+  `crossingX` in `spatial/point-in-ring.ts` interpolates each crossing
+  upwards so reversing an edge cannot move the end of a span.
 - `classes` is row-major with **row 0 at the SOUTH edge** of the window;
   `originX` / `originY` are the window's south-west corner in ENU metres.
 - Only the window is rasterised; a polygon reaching outside paints nothing
@@ -157,12 +159,16 @@ prototype's stroke and two read right.
   unclosed line skipped, a missing class colour, O2's coverage floors at
   Meggen (74.9 percent, measured 76.9) and Reuss (90.7, measured 92.4), and
   `buildCity`'s `groundTint` (absent by default, the scheme's colours).
-- `ground-tint.property.test.ts` - every texel centre equals an independent
-  point-in-ring evaluation of the same priority rule on random polygons;
-  invariance under input permutation; the raster covers exactly the window.
+- `ground-tint.property.test.ts` checks both windings for a texel just
+  west of a vertex. The oracle uses `containsPoint` at each centre,
+  sharing the crossing arithmetic while checking the scanline spans and
+  paint order separately on random polygons.
+  It also checks input permutation and exact window coverage.
   With parcels: every texel centre equals an independent evaluation of the
   parcel rule (point in ring, `parcelAt`, the outline band) on random
-  fields, meadows and parks; input permutation; two frames 5 km apart paint
+  fields, meadows and parks. Two seeded runs and fields 10 and 20 cm beyond
+  the window check outlines reaching the last row. Input permutation and
+  two frames 5 km apart paint
   the same parcels. The oracle picks each field's cut axis by the build's
   own rule (`fieldAxisEdge`: the longest edge in a frame anchored at the
   ring's first vertex); exact squares placed through the frame's own
@@ -193,7 +199,9 @@ a near-square field measured there could turn its axis 90 degrees between
 two builds. Right after its fill, every ring of either
 (holes too) is outlined with `fillPolylineBand` (`raster-band.ts.md`), the
 band centred on the ring, so half of it lies outside the polygon and a
-later polygon in the paint order paints over it as over any fill. The
+later polygon in the paint order paints over it as over any fill. Even if
+the field misses the window and has no parcel layout, its outline can
+still cover texel centres inside the window. The
 tones are fixed counts, so every look's palette indexes the same raster.
 
 ## Looks

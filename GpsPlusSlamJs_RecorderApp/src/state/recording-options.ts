@@ -192,8 +192,9 @@ export interface DepthCaptureOptions {
   /**
    * Whether to enrich each depth point with the camera color at its view
    * coordinates (RGB voxel coloring).
-   * Costs one small GPU blit+readback per sample (5 Hz at the default cadence); when off, the
-   * occupancy cubes keep the height-based coloring. Default: true.
+   * Costs one small GPU blit+readback per sample (5 Hz at the default
+   * cadence); when off, the occupancy cubes keep the height-based coloring.
+   * Default: true.
    */
   rgb: boolean;
 }
@@ -252,10 +253,10 @@ export type OccluderMeshMode = (typeof OCCLUDER_MESH_MODES)[number];
 
 /**
  * Configuration for the derived AR-space occupancy grid (the voxelization of
- * the depth samples). These settings do NOT change what
- * is recorded — they govern the grid derived from the recorded depth points,
- * so they also apply when replaying an existing recording, letting the same
- * session be re-quantized at a different resolution.
+ * the depth samples). These settings do NOT change what is recorded — they
+ * govern the grid derived from the recorded depth points, so they also apply
+ * when replaying an existing recording, letting the same session be
+ * re-quantized at a different resolution.
  */
 export interface OccupancyOptions {
   /**
@@ -312,12 +313,12 @@ export interface OccupancyOptions {
    * sharp and registration-free (no out-of-view memory). It composes with
    * {@link persistentOcclusion}: both can be on (the live occluder wins where
    * this frame has depth, the persistent mesh fills out-of-view / depth holes).
-   * Requires the
-   * `requestDepthOcclusion` session feature so `cpu-optimized` depth is
-   * negotiated even without depth recording. **Live-AR only** — replay has no
-   * live depth stream, so this flag is a no-op there (persistent still applies).
-   * Default **false**: the live occluder's on-device occlusion quality is still
-   * device-gated/unverified. Read once when the AR session is wired (Enter-AR).
+   * Requires the `requestDepthOcclusion` session feature so `cpu-optimized`
+   * depth is negotiated even without depth recording. **Live-AR only** —
+   * replay has no live depth stream, so this flag is a no-op there (persistent
+   * still applies). Default **false**: the live occluder's on-device occlusion
+   * quality is still device-gated/unverified. Read once when the AR session is
+   * wired (Enter-AR).
    */
   liveOcclusion: boolean;
   /**
@@ -354,19 +355,21 @@ export interface OccupancyOptions {
    * (`OccupancyGrid.getOccupiedCellsWithinFlat`), so snapshot/pack/mesh cost
    * is bounded by the neighbourhood instead of the whole session. Default
    * **25 m** - a 15 cm voxel at 25 m subtends ~0.3°, so occlusion errors
-   * beyond that are imperceptible. `0` = unbounded (the safe fallback). The grid forgets nothing: walking back
-   * re-meshes far geometry from memory — exactly the persistent-grid intent.
-   * Only has an effect when {@link persistentOcclusion} is on. Read once at
-   * Enter-AR / replay load like the other occupancy knobs.
+   * beyond that are imperceptible. `0` = unbounded (the safe fallback). The
+   * grid forgets nothing: walking back re-meshes far geometry from memory —
+   * exactly the persistent-grid intent. Only has an effect when
+   * {@link persistentOcclusion} is on. Read once at Enter-AR / replay load
+   * like the other occupancy knobs.
    */
   occluderRadiusM: number;
 }
 
 /**
- * Configuration for how captured frame tiles are DISPLAYED in AR. This is **distinct from** the
- * capture setting `images.resolutionDivisor`: capture quality (the JPEG written
- * to the recording) is unchanged — this only downscales the in-AR/replay display
- * texture built from each captured frame, cutting per-tile GPU texture memory.
+ * Configuration for how captured frame tiles are DISPLAYED in AR. This is
+ * **distinct from** the capture setting `images.resolutionDivisor`: capture
+ * quality (the JPEG written to the recording) is unchanged — this only
+ * downscales the in-AR/replay display texture built from each captured frame,
+ * cutting per-tile GPU texture memory.
  *
  * Like {@link OccupancyOptions} it does NOT change what is recorded, so it
  * applies to **both live and replay** (the tile texture is decoded in both). A

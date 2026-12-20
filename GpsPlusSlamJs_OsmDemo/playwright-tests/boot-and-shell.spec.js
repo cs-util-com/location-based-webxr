@@ -726,9 +726,8 @@ test.describe("the location picker", () => {
       // The dolly writes the camera URL again, so waiting for the DISTANCE to
       // change is what proves the zoom was actually processed — polling for "the
       // target did not change" would otherwise pass before anything happened.
-      // 15 s rather than the default 5: the new distance is written only after
-      // the next frame is drawn and the 400 ms sampling has passed, and on a
-      // slow runner the map had zoomed while that frame was still rendering.
+      // 15 s rather than the default 5: the 400 ms sampling timer waits behind
+      // the software-rendered frame, which takes seconds on a slow runner.
       await expect
         .poll(() => Number(new URL(page.url()).searchParams.get("cdist")), {
           timeout: 15_000,

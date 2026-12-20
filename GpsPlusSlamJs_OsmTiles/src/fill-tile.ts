@@ -359,7 +359,7 @@ function metBusy({ status, result }: FillAttempt): boolean {
 }
 
 function operatorRefused(status: number | undefined): boolean {
-  return status === 401 || status === 403 || status === 410 || status === 451;
+  return status === 401 || status === 403 || status === 451;
 }
 
 /**
@@ -466,7 +466,8 @@ function allowsHold(attempt: FillAttempt): boolean {
     metBusy(attempt) ||
     operatorRefused(status) ||
     status === 404 ||
-    status === 406
+    status === 406 ||
+    status === 410
   );
 }
 

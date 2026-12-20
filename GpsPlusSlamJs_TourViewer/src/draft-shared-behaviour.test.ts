@@ -1982,19 +1982,35 @@ function withoutPlace(
  *  below by "known gap: a crash inside a station move keeps each object
  *  at its station"); the never-held check still holds its place to one it
  *  had. This narrowing applies to crash runs only, and is removed when
- *  that row turns green. A step that is two changes ("Delete it", then
- *  an edit that waited for it) may also stop between them: `between` is
- *  that state, the file. */
+ *  that row turns green. `undo` names one more exception, a station that
+ *  an undo brings back: until the settings land it may stand at the
+ *  file's pose (the known gap "a crash while undoing the last pin's
+ *  deletion keeps its station's move"); it goes when that row turns
+ *  green. A step that is two changes ("Delete it", then an edit that
+ *  waited for it) may also stop between them: `between` is that state,
+ *  the file. */
 function beforeOrAfter(
   expected: Expected,
   stepAfter: DocumentShape,
   shape: DocumentShape,
+  undo?: { before: DocumentShape; opened: DocumentShape },
   between?: DocumentShape,
 ): void {
   const got = entriesOf(shape);
   const after = entriesOf(stepAfter);
+  const before = new Map(expected.entries);
+  if (undo !== undefined) {
+    // Deleting the last pin drops its station from settings. Undo can
+    // clear the tombstone before it writes settings, so a returning
+    // station's pre-write pose is the file's. Stations that were visible
+    // before the undo get no exception.
+    const visible = stationsByKey(undo.before);
+    for (const [key, pose] of stationsByKey(undo.opened)) {
+      if (!visible.has(key) && after.has(key)) before.set(key, pose);
+    }
+  }
   const mid = between === undefined ? undefined : entriesOf(between);
-  const sides = [expected.entries, after, ...(mid === undefined ? [] : [mid])];
+  const sides = [before, after, ...(mid === undefined ? [] : [mid])];
   for (const key of comparedKeys(sides, got)) {
     if (expected.tainted.has(key)) continue;
     expect(
@@ -2062,6 +2078,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
   ): Promise<void> => {
     const before = page.shape();
     const refusedBefore = browser.refused.length;
+    const landedBefore = browser.log.length;
     browser.failPutsOf = fault.kind === "refuse" ? fault.keys : null;
     browser.failMetaPuts = fault.kind === "meta" ? 1 : 0;
     browser.crashAfter = fault.kind === "crash" ? fault.after : null;
@@ -2076,6 +2093,10 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
     const after = page.shape();
     saw(after);
     if (fault.kind === "crash") {
+      // Once the settings landed, a station an undo brought back is moved.
+      const settingsLanded = browser.log
+        .slice(landedBefore)
+        .includes(`put ${SETTINGS_KEY}`);
       // The tab closed midway: whatever landed is what the next load
       // finds, and its Restore brings it back.
       const loaded = await next();
@@ -2085,6 +2106,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
         expected,
         after,
         restored,
+        op?.kind === "undo" && !settingsLanded ? { before, opened } : undefined,
         answer === "discard" ? opened : undefined,
       );
       neverUnseen(restored, "after a crash", false);
@@ -2286,6 +2308,28 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
     ]);
   }, 60_000);
 
+  // Why: undo can bring back the only pin of a moved station just as
+  // the tab closes: the pin's record returns before the settings do.
+  // What the station comes back as is the known gap at the end of this
+  // file; everything else must hold here.
+  it("a crash while undoing the last pin's deletion brings back nothing else wrong", async () => {
+    expect.hasAssertions();
+    await runSteps(open, [
+      [
+        { kind: "moveStation", id: "st-a" },
+        { kind: "crash", after: 3 },
+        "restore",
+      ],
+      [{ kind: "remove", id: "a" }, { kind: "none" }, "restore"],
+      [{ kind: "undo" }, { kind: "crash", after: 1 }, "restore"],
+      [
+        { kind: "answer", answer: "restore" },
+        { kind: "crash", after: 0 },
+        "restore",
+      ],
+    ]);
+  }, 60_000);
+
   it("for random steps with faults and crashes, every reopen brings back what the draft must hold", async () => {
     // Why this test matters: the rows pin each behaviour alone; the
     // composed sequences (an edit after a refused write of the same
@@ -2473,6 +2517,33 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
       const places = (shape: DocumentShape) =>
         JSON.stringify([...objectsById(shape)]);
       expect([places(opened), places(after)]).toContain(places(next.shape()));
+    },
+    60_000,
+  );
+
+  // Why: deleting a moved station's only pin drops the station from the
+  // settings record, so its move lives on only in the undo history. Undo
+  // removes the pin's tombstone before the settings land: a tab closed
+  // between the two brings the pin back with its station at the file's
+  // pose, and the creator's move is gone without a word. A known gap,
+  // pinned so it is not forgotten: this turns red (an unexpected pass)
+  // once the settings land first, and then `beforeOrAfter` needs no
+  // exception for an undo.
+  it.fails(
+    "known gap: a crash while undoing the last pin's deletion keeps its station's move",
+    async () => {
+      const { browser, page } = await freshPage(open);
+      await page.moveStation("st-a", { ...MOVED, lat: NORTH + 0.004 });
+      const moved = stationsByKey(page.shape()).get("station:st-a");
+      await page.remove("a");
+      browser.crashAfter = 1;
+      await page.undo();
+      const next = await reopen(open, browser, page);
+      if (next.offer() !== "") await next.restore();
+      // Before the undo the station is not there, after it as it was moved.
+      expect([undefined, moved]).toContain(
+        stationsByKey(next.shape()).get("station:st-a"),
+      );
     },
     60_000,
   );

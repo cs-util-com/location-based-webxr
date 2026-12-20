@@ -195,8 +195,8 @@ Read-only link keys, read once at boot and never written back:
   ground ends at 2.4 km and the next load tries again.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (mostly 2
-  to 6 height tiles, about 0.5 MB, more in the far north); not in AR, not with
+  water's, without forests, roads or houses. It loads after the city (a few
+  height tiles, about 0.5 MB, more in the far north); not in AR, not with
   the browser's data saver on, and not while the globe is shown or with
   `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
   as without the key. When the ground moves on with the user, the far land is
@@ -253,6 +253,8 @@ Read-only link keys, read once at boot and never written back:
     its repaint, and the squares if it was the last. The old city stays on
     screen until each cell's new part replaces it, which a move, better heights
     and another colour scheme need for every cell.
+    If a rebuild fails, the cell keeps its last drawing until a retry
+    replaces it or the cell leaves the view. A refresh retries failed builds.
   - Beside the seven cells the city keeps up to six cells visited before, the
     nearest ones, also with `ring=off`.
   - A building cut by the edge of a cell's data can differ there: a plain outline
@@ -317,6 +319,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   first steps to rings of 300 and 400 m with every tree still drawn;
   `woodsauto=off` holds the wide rings, and
   `woodsauto=off&treedetail=300&forestnear=400` that first step).
+  In the exported log, `sections.forests.firstNearMs` stays `null` until
+  the renderer accepts its first tile with a tree in the initial near ring. It records
+  that time even when neighbouring tiles still wait for OSM data.
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

@@ -50,7 +50,11 @@ export interface OpenMic {
   close(): void;
 }
 
-/** A microphone may be muted for a moment while it starts. */
+/**
+ * A microphone may be muted for a moment while it starts. Each mute is judged
+ * alone rather than summed: a single long gap spoils a click, while repeated
+ * shorter mutes remain visible in `mutes` (with their times) for the file.
+ */
 const MUTE_SPOILS_MS = 300;
 const MUTES_TOLD = 10;
 
