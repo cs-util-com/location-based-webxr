@@ -60,6 +60,8 @@ export interface CityRequest {
   readonly markings: boolean;
   /** False where no ground plane is drawn. */
   readonly groundTint: boolean;
+  /** The asked softening of mapped colours; absent keeps the scheme's. */
+  readonly tagSoftening?: number | undefined;
   /** The builds the page draws; absent when it draws none. */
   readonly drawn?: DrawnCityKeys | undefined;
 }
@@ -135,6 +137,7 @@ const choicesOf = (request: CityRequest, window: Bounds): DemoCityChoices => ({
   groundTint: request.groundTint,
   inventedRoofs: request.inventedRoofs,
   markings: request.markings,
+  tagSoftening: request.tagSoftening,
 });
 
 /** Every feature once, as the first list that has it says. */
@@ -205,6 +208,7 @@ export function createCityBuilder(sources: CitySources): CityBuilder {
       scheme,
       inventedRoofs,
       markings,
+      request.tagSoftening,
     ];
     const ownKey = (cell: string): string =>
       JSON.stringify([versionOf(cell), ...inputs]);

@@ -30,8 +30,8 @@ repaint of the ground and the squares at the cells' edges.
 ## Invariants & assumptions
 
 - **A cell is owed when the key of its drawn part is not the planned one.** So
-  a reply lost on the way, a changed file, better heights and another scheme
-  need no bookkeeping.
+  a reply lost on the way, a changed file, better heights, another scheme or
+  another softening strength need no bookkeeping.
 - **A part's key** is made of the cell and its file's version, each earlier cell
   and version, the build window, the box areas are cut to, the frame's origin, the stamp of the height
   grid and the choices. A version is the file's source and download time.

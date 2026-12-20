@@ -53,10 +53,12 @@ function mixLinear(base: Rgb, tagged: Rgb, share: number): Rgb {
 /**
  * The colours `barrierColour` reads (a colour scheme's barrier part,
  * `colour-scheme.ts`). `honourColourTags` false mixes in no tagged
- * `colour`; materials are coloured from `barrierMaterials` either way.
+ * `colour`, and nor does `honourBarrierTags` false, for a scheme that keeps
+ * the tags of buildings only; materials are coloured from `barrierMaterials` either way.
  */
 export interface BarrierColours {
   readonly honourColourTags: boolean;
+  readonly honourBarrierTags: boolean;
   readonly barriers: ReadonlyMap<BarrierKind, Rgb>;
   readonly barrierMaterials: ReadonlyMap<string, Rgb>;
 }
@@ -64,6 +66,7 @@ export interface BarrierColours {
 /** Today's barrier colours, the default scheme's. */
 export const DEFAULT_BARRIER_COLOURS: BarrierColours = {
   honourColourTags: true,
+  honourBarrierTags: true,
   barriers: BARRIER_KIND_RGB,
   barrierMaterials: BARRIER_MATERIAL_RGB,
 };
@@ -98,7 +101,7 @@ export function barrierColour(
   colours: BarrierColours = DEFAULT_BARRIER_COLOURS,
 ): Rgb {
   const base = baseColour(tags, colours);
-  if (!colours.honourColourTags) return base;
+  if (!colours.honourColourTags || !colours.honourBarrierTags) return base;
   const tagged =
     parseOsmColour(tags["colour"]) ?? parseOsmColour(tags["building:colour"]);
   return tagged === undefined

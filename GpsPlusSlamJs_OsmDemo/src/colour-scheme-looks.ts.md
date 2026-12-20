@@ -11,7 +11,7 @@ puts them into the table after `today`.
 
 - `ARCHITECT`, `BLUEPRINT`, `MEDITERRANEAN`, `NORDIC`, `PASTEL`, `MAP`,
   `NIGHT`, `MONO`, `CONTRAST`, `URBAN`, `GOLDEN`, `DUSK`, `BLUE_HOUR`,
-  `PAINTED`, `OLD_TOWN`: one `ColourScheme` each (label, city colours,
+  `PAINTED`, `OLD_TOWN`, `WARM_WORLD`: one `ColourScheme` each (label, city colours,
   ground colours, brightness trim). Nothing else is exported; read them
   through `COLOUR_SCHEMES` in `colour-schemes.ts`.
 
@@ -127,6 +127,40 @@ seen from above. Its daylight is the framework's `OLD_TOWN_LOOK`
   **water** one dark blue, 0x3c6482.
 - Colour and material tags are painted over and roads are coloured by class:
   one mapped grey roof would be the only one outside the look.
+- **A building with a pitched and a flat part picks each roof colour on its
+  own** (the library's salts "roof" and "lid" differ), so about a fifth of
+  such buildings get one blue and one red roof. Known and kept: one shared
+  salt would repaint every town in every scheme.
+
+## The warm town for every city (`WARM_WORLD`)
+
+`OLD_TOWN`'s ground, streets, fields, trees, water and daylight, with another
+choice of wall and roof colours: the old town paints every tower cream and
+every roof red, which reads as wrong in New York, and hides what the map says.
+
+- **Per building the first hit wins:** the mapped colour, the mapped material,
+  the height (`towerWalls` from 40 m, in a flat-roofed or tall town only: in
+  a pitched one the tall buildings are steeples and palaces), then the town's cream and clay. The
+  rules are the library's (`building-palette.ts`).
+- **A mapped colour is softened** (`tagSoftening`): hue kept, lightness and
+  chroma pulled toward the tones around it. `tagsoft=` in the link sets
+  another strength (`url-state.ts.md`).
+  Swept at 0, 0.25, 0.5, 0.75 and 1 over Manhattan and the City of London from
+  650 m: at 0 and 0.25 black and dark grey blocks stand in the light town like
+  holes, from 0.75 the mapped colours go pastel and at 1 a dark and a light
+  grey are the same. Hence 0.5.
+- **Roofs** are clay where the whole town reads as pitched, and gravel, stone
+  or membrane (`flatTownRoofs`) where it reads as flat-roofed or tall, also
+  the few pitched ones there. Why a whole town and not the houses nearby:
+  `roofscape-rules.ts.md` in the library.
+- **Barrier colour tags stay painted over** (`honourBarrierTags` false), as in
+  the old town: one bright fence would be outside the look.
+- **Every tower and material tone keeps the lightness floor** on its own, like
+  urban's. Ground (L* 75) and streets (L* 84) lie close together, so a tone
+  has to be lighter than both or darker than both.
+- **Where it is still wrong:** a town of low houses with flat roofs and no roof
+  tags (Marrakesh) keeps red clay, because nothing in its data speaks against
+  it. A table of countries could fix that and was left out on purpose.
 
 ## Examples
 
@@ -139,7 +173,9 @@ COLOUR_SCHEMES.map.city.roads.get("primary"); // 0xf2a65a
 ## Tests
 
 - `colour-schemes.test.ts`: the ten schemes in order then `urban`, `golden`,
-  `dusk`, `bluehour`, `painted` and `oldtown`; the old town's link name, its
+  `dusk`, `bluehour`, `painted`, `oldtown` and `warmworld`; the warm world
+  equal to the old town except its walls and roofs, each of its tower and
+  material tones clear of ground and streets; the old town's link name, its
   share of blue roofs, a roof that depends on the building's id alone, its
   streets near its squares and its dark blue water; painted's city equal to today's except
   the ground, the land use and its parcel tones, its tones the prototype's

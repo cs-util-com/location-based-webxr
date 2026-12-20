@@ -206,6 +206,10 @@ describe("when a cell is built again", () => {
   it.each([
     ["other heights", (world: CityWorld) => world.raiseGround(5)],
     ["another colour scheme", (world: CityWorld) => world.setScheme("night")],
+    [
+      "another softening of mapped colours",
+      (world: CityWorld) => world.setTagSoftening(0),
+    ],
   ])("builds every cell again for %s", (_name, change) => {
     const world = ready();
     const keys = world.held().parts.map((part) => part.buildKey);

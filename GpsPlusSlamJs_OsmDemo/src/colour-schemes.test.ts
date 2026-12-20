@@ -286,6 +286,7 @@ describe("the schemes", () => {
       "bluehour",
       "painted",
       "oldtown",
+      "warmworld",
     ]);
   });
 
@@ -392,6 +393,7 @@ describe("the schemes", () => {
       "dusk",
       "bluehour",
       "painted",
+      "warmworld",
     ]);
     expect(COLOUR_SCHEMES.map.city.roadsBySurface).toBe(false);
   });
@@ -640,13 +642,16 @@ describe("the old town scheme", () => {
     // both kinds of roof have to come up over a town's worth of ids.
     const roofOf = (key: string) =>
       seededBuildingColours({}, undefined, key, true, town.city).roof;
-    const keys = Array.from({ length: 2000 }, (_, i) => `way/${100 + i}`);
-    const first = keys.map(roofOf);
-    const again = [...keys].reverse().map(roofOf).reverse();
-    expect(again).toEqual(first);
-    const blueShare = first.filter(isBlue).length / first.length;
-    expect(blueShare).toBeGreaterThan(0.06);
-    expect(blueShare).toBeLessThan(0.24);
+    // Ways and relations alike: a courtyard block is mapped as a relation.
+    for (const type of ["way", "relation"]) {
+      const keys = Array.from({ length: 2000 }, (_, i) => `${type}/${100 + i}`);
+      const first = keys.map(roofOf);
+      const again = [...keys].reverse().map(roofOf).reverse();
+      expect(again, type).toEqual(first);
+      const blueShare = first.filter(isBlue).length / first.length;
+      expect(blueShare, type).toBeGreaterThan(0.06);
+      expect(blueShare, type).toBeLessThan(0.24);
+    }
   });
 
   it("paints over colour tags, so one tagged house does not break the town", () => {
@@ -668,5 +673,90 @@ describe("the old town scheme", () => {
     const water = rgbToLab(town.city.landUse.get("water")!);
     expect(water.l).toBeLessThan(45);
     expect(water.b).toBeLessThan(-8);
+  });
+});
+
+describe("the warm scheme for every city", () => {
+  const town = COLOUR_SCHEMES.oldtown;
+  const world = COLOUR_SCHEMES.warmworld;
+  const coloursOf = (
+    tags: Record<string, string>,
+    at: { pitched?: boolean; heightM?: number; flatTown?: boolean } = {},
+  ) =>
+    seededBuildingColours(
+      tags,
+      undefined,
+      "way/7",
+      at.pitched ?? false,
+      world.city,
+      at.heightM,
+      at.flatTown ?? false,
+    );
+
+  it("changes nothing but the choice of wall and roof colour", () => {
+    // Why this test matters: ground, streets, fields, trees and water are the
+    // look itself; a second value that drifted there would be a new look, and
+    // the two could no longer be compared at one camera.
+    const changed = Object.keys(world.city).filter(
+      (key) =>
+        world.city[key as keyof typeof world.city] !==
+        town.city[key as keyof typeof town.city],
+    );
+    expect(changed.sort()).toEqual(
+      [
+        "flatTownRoofs",
+        "honourBarrierTags",
+        "honourColourTags",
+        "honourMaterialTags",
+        "materialWalls",
+        "tagSoftening",
+        "towerFromM",
+        "towerWalls",
+      ].sort(),
+    );
+    expect(world.ground).toBe(town.ground);
+    expect(world.brightnessTrim).toBe(town.brightnessTrim);
+  });
+
+  it("asks colour, material, height and neighbourhood in this order", () => {
+    // Why this test matters: the order is the look's promise. A mapped colour
+    // that lost to the tower rule would paint over what a mapper saw, and a
+    // tower that lost to the house list would be a cream cottage of 200 m.
+    const tower = { heightM: 90, flatTown: true };
+    const tags = { "building:colour": "#2f5d8a", "building:material": "brick" };
+    const brick = world.city.materialWalls.get("brick");
+    const tagged = coloursOf(tags, tower).wall;
+    expect(rgbToLab(tagged).b).toBeLessThan(-4);
+    expect(coloursOf({ "building:material": "brick" }, tower).wall).toBe(brick);
+    expect(world.city.towerWalls).toContain(coloursOf({}, tower).wall);
+    expect(world.city.walls).toContain(coloursOf({}, { heightM: 12 }).wall);
+    // In a pitched town the tall one is a steeple or a palace, no tower.
+    expect(world.city.walls).toContain(coloursOf({}, { heightM: 90 }).wall);
+  });
+
+  it("keeps red roofs in a pitched town and none in a tall one", () => {
+    // Why this test matters: from above the flat pieces of an old town must
+    // stay red like its gables, and a block of towers under clay lids is the
+    // fault this scheme is there to end.
+    const inOldTown = coloursOf({}, { flatTown: false }).roof;
+    const inTallTown = coloursOf({}, { flatTown: true }).roof;
+    expect(town.city.flatRoofs).toContain(inOldTown);
+    expect(world.city.flatTownRoofs).toContain(inTallTown);
+    for (const rgb of world.city.flatTownRoofs) {
+      const { l, a, b } = rgbToLab(rgb);
+      expect(l).toBeGreaterThan(65);
+      expect(Math.hypot(a, b)).toBeLessThan(20);
+    }
+  });
+
+  it("draws towers and materials warm or grey-blue, never dark", () => {
+    // Why this test matters: the dark glass of the urban list is right on its
+    // dark ground and would be holes in this light one.
+    for (const rgb of [
+      ...world.city.towerWalls,
+      ...world.city.materialWalls.values(),
+    ]) {
+      expect(rgbToLab(rgb).l, rgb.toString(16)).toBeGreaterThan(50);
+    }
   });
 });

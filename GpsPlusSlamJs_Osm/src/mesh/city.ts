@@ -266,6 +266,22 @@ export function cityGround(
   };
 }
 
+/** RangeError for options no city can be built with. */
+function requireCityOptions(options: CityOptions): void {
+  const { window, withinM, palette = "seeded" } = options;
+  if (window === undefined) {
+    throw new RangeError("buildCity needs a window (the fetched bbox)");
+  }
+  if (withinM !== undefined && !(withinM > 0)) {
+    throw new RangeError(`withinM must be a positive number, got ${withinM}`);
+  }
+  if (palette !== "seeded" && palette !== "class") {
+    throw new RangeError(
+      `palette must be "seeded" or "class", got ${String(palette)}`,
+    );
+  }
+}
+
 /**
  * Builds the city in `features` on `ground`, within `options.withinM` when
  * given. Features that are not buildings, barriers or trees are ignored; a
@@ -280,26 +296,24 @@ export function buildCity(
   const { withinM, palette = "seeded" } = options;
   const looks = cityLooks(options);
   const colours = cityColours(options, looks);
-  if (options.window === undefined) {
-    throw new RangeError("buildCity needs a window (the fetched bbox)");
-  }
-  if (withinM !== undefined && !(withinM > 0)) {
-    throw new RangeError(`withinM must be a positive number, got ${withinM}`);
-  }
-  if (palette !== "seeded" && palette !== "class") {
-    throw new RangeError(
-      `palette must be "seeded" or "class", got ${String(palette)}`,
-    );
-  }
+  requireCityOptions(options);
   const inside = (p: EnuPoint): boolean =>
     withinM === undefined ||
     (Math.abs(p.x) <= withinM && Math.abs(p.y) <= withinM);
   const skipped = options.skip ?? ((): boolean => false);
   const all = [...features];
   let fallbackBuildings = 0;
+  // ASKED ONLY BY A SCHEME with roof tones for a flat town.
+  let flatTown = false;
+  const asksTownRoofs = [colours, ...(looks ?? [])].some(
+    (scheme) => scheme.flatTownRoofs.length > 0,
+  );
   const built = buildBuildings(all, {
     ...ground,
     inventedRoofs: options.inventedRoofs !== false,
+    ...(asksTownRoofs
+      ? { onTownRoofs: (readFlat: boolean) => (flatTown = readFlat) }
+      : {}),
     onFallback: (_error, key) => {
       if (!skipped(key)) fallbackBuildings += 1;
     },
@@ -349,6 +363,7 @@ export function buildCity(
               drawsPitchedRoof(volume),
               scheme,
               tallestByKey.get(volume.parentFeature ?? volume.feature),
+              flatTown,
             )
           : {
               wall: buildingColour(tags, outline),

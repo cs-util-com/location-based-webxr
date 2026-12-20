@@ -41,6 +41,7 @@ import {
   PAINTED,
   PASTEL,
   URBAN,
+  WARM_WORLD,
 } from "./colour-scheme-looks.js";
 import {
   DEFAULT_GROUND_SLOPE_COLOURS,
@@ -140,6 +141,7 @@ export const COLOUR_SCHEMES = Object.freeze({
   bluehour: BLUE_HOUR,
   painted: PAINTED,
   oldtown: OLD_TOWN,
+  warmworld: WARM_WORLD,
 } satisfies Record<string, ColourScheme>);
 
 export type ColourSchemeName = keyof typeof COLOUR_SCHEMES;

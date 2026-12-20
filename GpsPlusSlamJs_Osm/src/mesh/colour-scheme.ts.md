@@ -15,6 +15,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   - `ground` - the neutral ground (the tint's unclassified texels and blend
     target, and the ground material with the tint off).
   - `walls`, `pitchedRoofs`, `flatRoofs` - the seeded tone lists.
+  - `honourBarrierTags`, `flatTownRoofs`, `tagSoftening` - whether barriers
+    keep colour tags too, the roofs of a flat-roofed or tall town, and how far a tagged building colour is softened (defaults: true, empty, 0).
   - `towerWalls`, `towerFromM`, `honourMaterialTags`, `materialWalls`,
     `wallJitterL` - the wall rules of `building-palette.ts` (a tower list
     from a height, material tags, a seeded L* jitter); all off in the
@@ -46,7 +48,8 @@ without one and gets `DEFAULT_CITY_COLOUR_SCHEME`.
   forest tone list over `FOREST_MAX_TONES`, a field or meadow tone list not
   of its exact count, a map
   that is not a `Map`, a map missing one of the default's keys, or holding a
-  key the default does not have, a `towerFromM` that is not a number above
+  key the default does not have, a `flatTownRoofs` that is not a list (an
+  empty one is allowed), a `tagSoftening` outside 0..1, a `towerFromM` that is not a number above
   0 (infinite is allowed), a `wallJitterL` outside 0..`MAX_WALL_JITTER_L`
   (20) or not finite, a `materialWalls` that is not a `Map`, or one with a
   key that is empty, untrimmed, not lower case or holding a `;` list (the

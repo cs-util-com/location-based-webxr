@@ -37,6 +37,18 @@ the answers into geometry.
   An entry's optional `xScale` (true metres per frame metre east, default 1)
   makes the radius a ground distance, so a caller planning in an
   equirectangular frame gets the same neighbours wherever the frame lies.
+- `townRoofsReadFlat(entries, params = TOWN_ROOF_DEFAULTS)`: whether a whole
+  town reads as flat-roofed, for the COLOUR of its roofs (which roof shapes
+  are invented stays a matter of the 200 m around each house). In order:
+  1. At least 10 stated heights, and 15 % or more of them 40 m or higher:
+     flat. A building has one height, the highest that it or one of its parts
+     states. A part that stands in no outline counts as a building.
+  2. At least 10 tagged roofs: flat when half of them or more are flat. A
+     building's parts vote once. `skillion` has no vote: it is the slanted lid
+     of a new block as often as a shed's.
+  3. Fewer: flat when there are at least 10 buildings (outlines, and parts in
+     no outline) and half of them or more state 9 m or higher.
+  4. No evidence: not flat.
 - `simplifyRing(ring, toleranceM)`: drops near-collinear corners, never below a
   triangle.
 - `sharedWalls(ring, owner, segments, params)`: per wall, whether another
@@ -79,6 +91,25 @@ the answers into geometry.
   for every pair except one within float noise of radius plus a micrometre.
 - Rings are ENU metres, unclosed (no repeated last corner).
 
+## Why a town's roof colour has one answer
+
+- An answer per building (the 200 m prior) draws the rule's edge on the map:
+  whole blocks of red roofs meet whole blocks of pale ones along a straight
+  line (Barcelona's Eixample), and an old town of red roofs gets pale patches
+  (Vienna). One answer per build has no such edge inside the build.
+- Measured on map data of 2026-12-20, one resolution 7 cell around each
+  centre: flat among the votes of tagged roofs, then towers among the stated
+  heights.
+  - Clay: Heidelberg 9 % of 497, 1 %. Vienna 30 % of 795, 1 %. Kyoto 40 %
+    of 67, 1 %. Marrakesh has 9 tagged roofs and 163 heights on 8 495
+    buildings: no evidence.
+  - Flat: London 72 % of 600, 5 %. Barcelona 77 % of 97, 1 %. Manhattan 96 %
+    of 1 624, 25 %. Hong Kong 50 % of 58, 41 %: its towers decide.
+- So the flat share separates them anywhere from 41 % to 72 % and the tower
+  share from 6 % to 41 %.
+- A town of flat-roofed low houses without roof tags keeps clay: nothing in
+  its data says otherwise.
+
 ## Examples
 
 ```ts
@@ -114,4 +145,5 @@ if (keep === undefined) {
   brute-force scan, equal the whole rule counted up front over cities with
   parts and repeated keys whatever is asked in whatever order, and do not move when a frame stretches east-west and
   `xScale` undoes it; a zero offset is the identity; the untagged eave stays
-  within 2.5-10.5 m.
+  within 2.5-10.5 m; the town's answer does not depend on the entries' order,
+  and a skillion roof counts as an untagged one.

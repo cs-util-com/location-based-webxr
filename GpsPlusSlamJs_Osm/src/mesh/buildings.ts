@@ -65,6 +65,7 @@ import {
   planInventedRoofs,
 } from "./invented-roofs.js";
 import type { InventedFootprint, InventedPlan } from "./invented-roofs.js";
+import { townRoofsReadFlat } from "./roofscape-rules.js";
 import type { RoofscapeParams } from "./roofscape-rules.js";
 
 /** One extruded volume, with the provenance to trace it back to OSM. */
@@ -169,6 +170,12 @@ export interface BuildBuildingsOptions {
    * `buildCity` counts these. Absent: the building is still isolated, silently.
    */
   readonly onFallback?: (error: unknown, key: OsmFeatureKey) => void;
+  /**
+   * Called once, before the first volume is built, with whether the buildings
+   * given read as a flat-roofed town (`townRoofsReadFlat`). Counted only when
+   * given.
+   */
+  readonly onTownRoofs?: (readFlat: boolean) => void;
 }
 
 /**
@@ -310,6 +317,12 @@ export function buildBuildings(
     outlines,
     parts,
     options.partCoverageToHideOutline,
+  );
+
+  options.onTownRoofs?.(
+    townRoofsReadFlat(
+      inventedFootprints(outlines, parts, partsByOutline, claimed),
+    ),
   );
 
   const volumes = outlineVolumes(

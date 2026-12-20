@@ -1272,6 +1272,36 @@ describe("the colour scheme", () => {
     expect(new Set(sent.slice(before))).toEqual(new Set([true]));
   });
 
+  it("sends the link's softening of mapped colours, and none without it", async () => {
+    // Why this test matters: an absent key must stay absent, or the worker
+    // could not tell "the look's own strength" from a strength of nothing.
+    const sent: object[] = [];
+    const demo = createDemoStore({ start: COLOGNE, category: "walkable" });
+    const page: { strength?: number } = { strength: 0 };
+    const refresh = createRefreshCycle({
+      store: demo.store,
+      actions: demo.actions,
+      anchors: createAnchorHolder(COLOGNE),
+      worker: {
+        call: (_kind, payload) => {
+          sent.push(payload);
+          return Promise.resolve({
+            snapshot: { ...snapshot(payload.category), radius: payload.radius },
+            ...builtCity(),
+            workerTimings: ZERO_WORKER_TIMINGS,
+          });
+        },
+      },
+      onCity: () => {},
+      tagSoftening: () => page.strength,
+    });
+    await refresh();
+    expect(sent.at(-1)).toHaveProperty("tagSoftening", 0);
+    delete page.strength;
+    await refresh();
+    expect(sent.at(-1)).not.toHaveProperty("tagSoftening");
+  });
+
   it("sends whether zebras and pedestrian areas are wanted, read at POST time", async () => {
     // Why this test matters: as for the roofs, a value captured when the
     // cycle was made would keep building the old choice after a switch.

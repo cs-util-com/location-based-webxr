@@ -293,3 +293,15 @@ use.
   - Cologne cathedral: about 240-430 ms in one scheme (the machine's load moved the baseline that much between the two runs of 2026-11-19); four looks +10.6 %, -0.2 %.
   - Heidelberg old town: about 300-360 ms in one scheme; four looks +18.5 %, +7.5 %.
   - Run-to-run noise on this machine is about 10 % and the first run was taken under heavy load, so the cost reads as below that noise in three of four readings and +18.5 % in the loaded one: not a second build (+100 %). An earlier sequential tinybench run read +59 % at Cologne and did not repeat once the cases were interleaved, which is why the bench interleaves. A quiet machine would narrow the range.
+
+## The roofs of a flat town
+
+- A scheme with `flatTownRoofs` gets those tones on every roof without a
+  mapped colour, where the buildings of the build together read as a
+  flat-roofed or tall town (`townRoofsReadFlat`).
+- One answer per build, not per building: a city is built in pieces, so two
+  pieces of a town whose tags stand near the threshold can differ along their
+  common edge.
+- Only a build in which some scheme has the list counts; every other build
+  pays nothing.
+- Tests: `city-town-roofs.test.ts`.

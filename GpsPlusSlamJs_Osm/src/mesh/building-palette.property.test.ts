@@ -8,6 +8,7 @@ import {
   WALL_TONES,
   allPaletteColours,
   seededBuildingColours,
+  softenTagged,
 } from "./building-palette.js";
 import { rgbToLab } from "./cielab.js";
 
@@ -172,6 +173,82 @@ describe("wall lightness jitter (properties)", () => {
           ).toBe(tone);
         },
       ),
+    );
+  });
+});
+
+/**
+ * WHY THIS BLOCK MATTERS: mappers write any colour there is, and the softening
+ * moves it in CIE L*a*b*, where a light, strong colour may have no sRGB value.
+ * Cutting such a colour off per channel turns its hue, so a blue house would
+ * come out violet. With the palette's own lists the turn stays too small to
+ * see; a list of hand-picked tones does not show that.
+ */
+describe("softened colour tags (properties)", () => {
+  const toneArb = fc.integer({ min: 0, max: 0xffffff });
+  const strengthArb = fc.double({ min: 0, max: 1, noNaN: true });
+  const listArb = fc.oneof(
+    fc.constantFrom(WALL_TONES, PITCHED_ROOF_TONES, FLAT_ROOF_TONES),
+    fc.array(toneArb, { minLength: 1, maxLength: 4 }),
+  );
+  // Cyan toward clay at strength 1 is the worst: 6.4 in Lab, 9 degrees.
+  const HUE_DRIFT = 8;
+  // Rounding to 8 bits per channel moves a dark colour by up to this in Lab.
+  const ROUNDING = 2;
+  const chromaOf = (rgb: number): number => {
+    const { a, b } = rgbToLab(rgb);
+    return Math.hypot(a, b);
+  };
+  const meanOf = (list: readonly number[], of: (rgb: number) => number) =>
+    list.reduce((sum, rgb) => sum + of(rgb), 0) / list.length;
+
+  it("returns the tone itself at strength 0", () => {
+    fc.assert(
+      fc.property(toneArb, listArb, (tone, list) => {
+        expect(softenTagged(tone, list, 0)).toBe(tone);
+        expect(softenTagged(tone, list, NaN)).toBe(tone);
+      }),
+    );
+  });
+
+  it("keeps the hue of any colour toward the palette's lists", () => {
+    const lists = fc.constantFrom(
+      WALL_TONES,
+      PITCHED_ROOF_TONES,
+      FLAT_ROOF_TONES,
+    );
+    fc.assert(
+      fc.property(toneArb, lists, strengthArb, (tone, list, strength) => {
+        const from = rgbToLab(tone);
+        const to = rgbToLab(softenTagged(tone, list, strength));
+        const c = Math.hypot(from.a, from.b);
+        fc.pre(c > 10);
+        // How far the result stands beside the tone's own hue line, in Lab.
+        const beside = Math.abs(from.a * to.b - from.b * to.a) / c;
+        expect(beside).toBeLessThan(HUE_DRIFT);
+        expect(from.a * to.a + from.b * to.b).toBeGreaterThan(-ROUNDING * c);
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it("comes no further from the list's lightness, and no more colourful, as the strength rises", () => {
+    fc.assert(
+      fc.property(
+        toneArb,
+        listArb,
+        strengthArb,
+        strengthArb,
+        (tone, list, s1, s2) => {
+          const weak = softenTagged(tone, list, Math.min(s1, s2));
+          const strong = softenTagged(tone, list, Math.max(s1, s2));
+          const l = meanOf(list, (rgb) => rgbToLab(rgb).l);
+          const off = (rgb: number) => Math.abs(rgbToLab(rgb).l - l);
+          expect(off(strong)).toBeLessThan(off(weak) + ROUNDING);
+          expect(chromaOf(strong)).toBeLessThan(chromaOf(weak) + ROUNDING);
+        },
+      ),
+      { numRuns: 2000 },
     );
   });
 });

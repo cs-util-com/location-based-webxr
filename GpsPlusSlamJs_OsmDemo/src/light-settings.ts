@@ -217,6 +217,7 @@ function veilFieldsOf(
 const SCHEME_MAP_LOOK = {
   painted: MAP_LOOK,
   oldtown: OLD_TOWN_LOOK,
+  warmworld: OLD_TOWN_LOOK,
 } as const satisfies Partial<Record<ColourSchemeName, MapLook>>;
 
 /** The map look that lights `scheme` by day; undefined for every other. */

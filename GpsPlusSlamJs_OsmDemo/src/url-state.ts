@@ -39,7 +39,8 @@
  * boots with the invented roofs switched off, `markings=off` without the
  * zebras and pedestrian areas, `furniture=off` with the street furniture
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
- * off (`forestsAtBoot`), `ring=off` without the neighbour ring
+ * off (`forestsAtBoot`), `tagsoft=<0..1>` with that softening of the mapped
+ * colours (`tagSofteningAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
  * at that distance (see {@link hazeRimAtBoot}). `farland=on` draws the land
  * around the city out to 20 km ({@link farLandAtBoot}), `farhaze=<metres>`
@@ -490,6 +491,26 @@ export function cameraDampingEnabled(search: string): boolean {
  */
 export function forestsAtBoot(search: string): boolean {
   return new URLSearchParams(search).get("forests") !== "off";
+}
+
+/**
+ * How far a look that softens mapped building colours pulls them into itself
+ * (`tagsoft`): 0 draws them as mapped, 1 gives them the look's lightness and at
+ * most its colourfulness, and keeps their hue. Undefined without the key,
+ * which leaves the look's own strength; a value outside 0 to 1 is ignored with
+ * one warning. Read-only (see the header).
+ */
+export function tagSofteningAtBoot(
+  search: string,
+  warn: (message: string) => void = console.warn,
+): number | undefined {
+  const params = new URLSearchParams(search);
+  const raw = params.get("tagsoft");
+  if (raw === null) return undefined;
+  const strength = numberIn(params, "tagsoft");
+  if (strength !== undefined && strength >= 0 && strength <= 1) return strength;
+  warn(`tagsoft "${raw}" ignored: it needs a number from 0 to 1`);
+  return undefined;
 }
 
 /**

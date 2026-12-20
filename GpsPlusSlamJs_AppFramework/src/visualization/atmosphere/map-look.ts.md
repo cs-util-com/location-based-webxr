@@ -106,7 +106,7 @@ the look at a time.
   measurement at mid weights moves the knee.
 
 The values of `OLD_TOWN_LOOK` were chosen by eye on OsmDemo's `oldtown` colour
-scheme, not measured against a reference. One value was changed at a time, on
+scheme (`warmworld` is lit the same), not measured against a reference. One value was changed at a time, on
 a desktop GPU, over an old town seen from 260 m and a river plain seen from
 1500 m, in clear air:
 

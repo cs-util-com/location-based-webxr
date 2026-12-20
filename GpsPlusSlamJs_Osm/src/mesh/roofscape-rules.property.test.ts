@@ -7,6 +7,7 @@ import {
   inventedEaveHeightM,
   neighbourhoodPriors,
   offsetRing,
+  townRoofsReadFlat,
   type NeighbourhoodPrior,
   type PriorEntry,
 } from "./roofscape-rules.js";
@@ -318,6 +319,58 @@ describe("offsetRing and the invented heights, as properties", () => {
           expect(eave).toBeLessThanOrEqual(10.5);
         },
       ),
+    );
+  });
+});
+
+/**
+ * WHY THIS BLOCK MATTERS: one answer colours every roof of a town, so an
+ * answer that changed with the order of the data would turn a whole town from
+ * red to grey on a reload.
+ */
+describe("townRoofsReadFlat (properties)", () => {
+  // Twelve to thirty houses: both sides of the evidence floor of ten votes.
+  const townArb = fc.array(entryArb, { minLength: 12, maxLength: 30 });
+
+  it("does not depend on the order of the entries", () => {
+    fc.assert(
+      fc.property(
+        townArb.chain((rows) => {
+          const entries = toEntries(rows);
+          return fc.tuple(
+            fc.constant(entries),
+            fc.shuffledSubarray(entries, {
+              minLength: entries.length,
+              maxLength: entries.length,
+            }),
+          );
+        }),
+        ([entries, shuffled]) => {
+          expect(townRoofsReadFlat(shuffled)).toBe(townRoofsReadFlat(entries));
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
+  it("gives a skillion roof the say of an untagged one", () => {
+    fc.assert(
+      fc.property(townArb, fc.integer({ min: 1, max: 20 }), (rows, n) => {
+        const entries = toEntries(rows);
+        const more = (roof: object): PriorEntry[] =>
+          Array.from({ length: n }, (_, i) => ({
+            key: `relation/${i}`,
+            at: { x: i, y: i },
+            tags: { building: "yes", ...roof },
+          }));
+        expect(
+          townRoofsReadFlat([
+            ...entries,
+            ...more({ "roof:shape": "skillion" }),
+          ]),
+        ).toBe(townRoofsReadFlat([...entries, ...more({})]));
+      }),
+      { numRuns: 500 },
     );
   });
 });

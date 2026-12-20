@@ -68,3 +68,6 @@ and tag per channel; any tag soup gives a deterministic 24-bit colour.
   barriers by the session, owner go 2026-11-10); materials still colour from
   the scheme's `barrierMaterials`. Tags of no solid kind take the scheme's
   wall colour.
+- `honourBarrierTags` false (default true) leaves barriers out of
+  `honourColourTags`, for a scheme that keeps the colour tags of buildings
+  only.
