@@ -145,6 +145,20 @@ function checkedWeight(weight: number): number {
   return weight;
 }
 
+/** @throws RangeError for a curve that is unknown or has no measured offset. */
+function measuredOffset(look: MapLook, toneCurve: MapLookToneCurve): number {
+  if (!Object.hasOwn(look.exposureOffsetEv, toneCurve)) {
+    throw new RangeError(`unknown tone curve "${String(toneCurve)}"`);
+  }
+  const offset = look.exposureOffsetEv[toneCurve];
+  if (offset === null) {
+    throw new RangeError(
+      `the map look has no measured exposure offset for "${toneCurve}" yet`
+    );
+  }
+  return offset;
+}
+
 /**
  * The map look's parameters at `weight` in [0, 1]. Pure: it writes nothing.
  *
@@ -167,15 +181,7 @@ export function mapLookParameters(
   { todayStartRatio, look = MAP_LOOK }: MapLookOptions = {}
 ): MapLookParameters {
   const w = checkedWeight(weight);
-  if (!Object.hasOwn(look.exposureOffsetEv, toneCurve)) {
-    throw new RangeError(`unknown tone curve "${String(toneCurve)}"`);
-  }
-  const offset = look.exposureOffsetEv[toneCurve];
-  if (offset === null) {
-    throw new RangeError(
-      `the map look has no measured exposure offset for "${toneCurve}" yet`
-    );
-  }
+  const offset = measuredOffset(look, toneCurve);
   if (
     todayStartRatio !== undefined &&
     !(
