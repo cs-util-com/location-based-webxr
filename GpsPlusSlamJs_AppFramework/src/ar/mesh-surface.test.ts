@@ -508,6 +508,30 @@ describe('createMeshSurface smooths the ring', () => {
     }
   });
 
+  // Why this test matters: a caller in plain JavaScript can pass null, and
+  // the entry promises null for an invalid tap, never a TypeError.
+  it('answers null for a tap that is not an object', () => {
+    const s = setupMoving(cellFloor());
+    s.lookAt(0, 0);
+    for (const ndc of [null, 1, 'centre']) {
+      expect(s.surface.pick(ndc as never)).toBeNull();
+    }
+  });
+
+  // Why this test matters: only a missing argument means the ring's centre
+  // pick; a tap at the exact centre must return the raw hit and leave the
+  // ring's easing alone, or a tap there would move the ring.
+  it('treats an explicit centre tap as a raw tap', () => {
+    const s = setupMoving(cellFloor());
+    s.lookAt(0.5, -0.5);
+    s.surface.pick();
+    s.lookAt(0.6, -0.5);
+    expect(s.surface.pick({ x: 0, y: 0 })!.position.x).toBeCloseTo(0.6, 3);
+    const eased = s.surface.pick()!.position.x;
+    expect(eased).toBeGreaterThan(0.5);
+    expect(eased).toBeLessThan(0.55);
+  });
+
   it('eases toward a moved point, then settles on it', () => {
     const s = setupMoving(cellFloor());
     s.lookAt(0.5, -0.5);

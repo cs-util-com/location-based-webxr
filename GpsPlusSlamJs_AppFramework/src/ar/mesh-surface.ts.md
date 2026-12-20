@@ -19,7 +19,10 @@ now? }) → MeshSurface` - composes the framework's pieces:
   - `createOccluderSink`: `smooth` mesh (vertices on the measured points), confidence
     floor `DEFAULT_OCCUPANCY_MIN_OBSERVATIONS`, a 6 m window around the camera,
     `occlude: false` by default (hidden). With `occlude: true` the pick mesh writes
-    depth without colour, hiding virtual objects behind it.
+    depth without colour, hiding virtual objects behind it. Content that sits on the
+    surface (the reticle's ring, a pin) then needs its own lift or depth bias, or the
+    mesh hides part of it where it tilts against the triangles; the occlusion reaches
+    only the 6 m window and follows the scene at most once a second.
   - `createOccluderMeshWorker(createWorker)`; without `createWorker` a throwing factory, so
     the driver meshes on the main thread;
   - `subscribeReplayOccupancy` on the store's `recording.latestDepthSample`, re-meshing at
@@ -93,7 +96,6 @@ const surface = createMeshSurface({
   parent: worldGroup,
   store,
   getCamera,
-  occlude: true,
   createWorker: () =>
     new Worker(
       new URL('./workers/occlusion-mesher.worker.ts', import.meta.url),

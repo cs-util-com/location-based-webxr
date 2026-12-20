@@ -331,7 +331,7 @@ WebXR session lifecycle, Three.js renderer setup, image/depth capture, occupancy
   - `registerXrFrameUpdate(cb)` — Per-frame access to the live `XRFrame` + reference space + session (valid only synchronously inside the callback), plus `pose`: the viewer pose the loop already read for the frame (`null` when there is none), so a callback never calls `getViewerPose` again. Enables app-side hit-test / other WebXR features.
   - `registerFrameUpdate(cb)` — Renderer-tick callback without XR specifics.
   - `startHitTestReticle(args)` — Turnkey hit-test reticle driver.
-  - `createMeshSurface({ parent, store, getCamera, occlude? })` from [`ar/mesh-surface`](src/ar/mesh-surface.ts.md) builds a depth mesh using `MESH_DEPTH` sampling. Pass `surface.pick` as the reticle's `surfacePick` for a smoothed centre cursor. Call `surface.pick({ x, y })` for a raw tap in normalised device coordinates. Set `occlude: true` to write depth with the same mesh.
+  - `createMeshSurface({ parent, store, getCamera, occlude? })` from [`ar/mesh-surface`](src/ar/mesh-surface.ts.md) builds a depth mesh using `MESH_DEPTH` sampling. Pass `surface.pick` as the reticle's `surfacePick` for a smoothed centre cursor. Call `surface.pick({ x, y })` for a raw tap in normalised device coordinates. Set `occlude: true` to write depth with the same mesh; content that sits on the surface, such as the ring, then needs its own lift or depth bias.
 - **Camera & image capture**
   - `startImageCapture()` / `stopImageCapture()` / `getImageCaptureFrameCount()` — Toggle and inspect camera frame capture.
   - `ImageCaptureManager` — Configurable camera frame capture pipeline.

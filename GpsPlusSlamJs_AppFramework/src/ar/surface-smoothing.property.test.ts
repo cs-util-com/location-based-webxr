@@ -1,6 +1,5 @@
 /**
- * Invariants and parameter sweeps of the mesh cursor's smoothing in time
- *.
+ * Invariants and parameter sweeps of the mesh cursor's smoothing in time.
  *
  * Why these tests matter: the smoother runs every XR frame on whatever the
  * raycast returns, at whatever frame rate the phone manages. A NaN or a

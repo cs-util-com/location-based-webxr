@@ -66,7 +66,10 @@ const FRAME_GAPS_KEPT = 120;
 /** The screen centre, as normalised device coordinates. */
 const SCREEN_CENTRE = { x: 0, y: 0 };
 
-function validTap({ x, y }: Ndc): boolean {
+/** A tap from plain JavaScript may be null or not an object at all. */
+function validTap(ndc: Ndc): boolean {
+  if (ndc === null || typeof ndc !== 'object') return false;
+  const { x, y } = ndc;
   return (
     Number.isFinite(x) &&
     Number.isFinite(y) &&

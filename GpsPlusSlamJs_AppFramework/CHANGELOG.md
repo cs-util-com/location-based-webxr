@@ -58,6 +58,15 @@
 
 ### Added
 
+- **`ar/mesh-surface`, `ar/surface-smoothing` and
+  `ar/mesh-neighbourhood-normal`** (deep imports; `createMeshSurface`,
+  `MESH_DEPTH`, `MeshSurface` and `MeshSurfaceStats` also in the `ar`
+  barrel): the depth mesh cursor of the Tour Viewer, now shared.
+  `surface.pick()` gives the eased point under the screen centre for the
+  reticle's `surfacePick`; `surface.pick({ x, y })` gives the raw hit of a
+  tap in normalised device coordinates and leaves the ring alone. The
+  `occlude` option lets the same mesh hide virtual objects behind real
+  surfaces.
 - **`visualization/standing-figure`** (deep import, and in the
   `visualization` barrel): `createStandingFigure` stands a flat picture of a
   person or animal in the scene. It turns about its body axis towards the
