@@ -74,6 +74,8 @@ describe("keepOffline", () => {
     return { kept, register };
   }
 
+  // Why this test matters: outdoors the page opens by either address, and
+  // only with every file it asks for.
   it("keeps the page and its files", async () => {
     const html = pageWith("old.js");
     const { kept, register } = browser(html);
@@ -91,6 +93,8 @@ describe("keepOffline", () => {
     expect([...kept.values()]).toEqual(["old", "old", "old"]);
   });
 
+  // Why this test matters: a new page without its files is blank outdoors;
+  // the old one still works.
   it("leaves the old page when a file cannot be kept", async () => {
     const { kept } = browser(pageWith("old.js"), `${SITE}/assets/old.js`);
     await expect(keepOffline()).rejects.toThrow("The phone is full.");

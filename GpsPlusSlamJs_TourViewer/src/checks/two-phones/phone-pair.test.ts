@@ -262,6 +262,20 @@ describe("counting", () => {
     expect(joined!.plannedMs).toBeLessThanOrEqual(6000);
   });
 
+  // Why this test matters: how long this phone counts comes from the other
+  // one. A damaged message must not keep it busy for days.
+  it("counts no longer than the page offers, whatever it is asked for", async () => {
+    const { a, b } = await linked();
+    void a.phone.count(1e12);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(b.state().status.state).toBe("busy");
+    a.phone.stop();
+    await vi.advanceTimersByTimeAsync(610_000);
+    expect(b.round().counts).toMatchObject([
+      { plannedMs: 600_000, endedEarly: false },
+    ]);
+  });
+
   it("ends at once when the link fails, and keeps the numbers", async () => {
     const { a, air } = await linked();
     const counting = a.phone.count(600_000);
@@ -320,6 +334,8 @@ describe("locking", () => {
     expect(a.state().status.text).toContain("Stopped");
   });
 
+  // Why this test matters: unlike Stop, a lost link is what this step
+  // looks for.
   it("keeps the look that a lost link ended", async () => {
     const { a, air } = await linked();
     air.all("broken");
@@ -337,6 +353,8 @@ describe("locking", () => {
     expect(a.state().status.text).toContain("Hidden for 11 s");
   });
 
+  // Why this test matters: a lost link is an answer about the network,
+  // and the person must not think the lock was missed.
   it("says so when the link was lost before the lock", async () => {
     const { a, air } = await linked();
     const locking = a.phone.lock(10_000);
@@ -355,6 +373,8 @@ describe("locking", () => {
     expect(a.round().locks).toEqual([]);
   });
 
+  // Why this test matters: Stop is the person's choice. As a failure in
+  // the file it would be read as a fault of the phone.
   it("says nothing of an error when Stop is pressed before the lock", async () => {
     const { a } = await linked();
     const locking = a.phone.lock(10_000);

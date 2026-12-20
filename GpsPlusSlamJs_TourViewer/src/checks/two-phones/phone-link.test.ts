@@ -56,13 +56,14 @@ class FakeConnection extends EventTarget {
 function setUp() {
   const connection = new FakeConnection();
   const states: LinkState[] = [];
+  const onMessage = vi.fn();
   const link = createPhoneLink({
     onChange: (record) => states.push(record.state),
-    onMessage: vi.fn(),
+    onMessage,
     createConnection: () => connection as unknown as RTCPeerConnection,
     now: () => Date.now(),
   });
-  return { connection, link, states };
+  return { connection, link, states, onMessage };
 }
 
 /** A phone that shows its first code, and the answer that fits it. */
@@ -178,6 +179,62 @@ describe("createPhoneLink", () => {
     connection.gathered();
     expect(await making).toContain("is over");
     expect(link.record().state).toBe("closed");
+  });
+
+  // Why this test matters: the next try should not wait behind one that
+  // is over, up to 8 s while the phone still searches for addresses.
+  it("ends the search for addresses when it is closed", async () => {
+    const { link } = setUp();
+    const ended = vi.fn();
+    void link.invite().catch(ended);
+    await vi.advanceTimersByTimeAsync(100);
+    link.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
+  // Why this test matters: one try has one end in the file. A second
+  // "gave up" half a minute later would read as another cause.
+  it("is over once, and says and hears nothing after it", async () => {
+    const { connection, link, answer, onMessage } = await invited();
+    await link.accept(answer);
+    connection.channel.dispatchEvent(new Event("close"));
+    const told = link.record();
+    expect(told.events.at(-1)?.what).toBe("channel closed");
+    connection.channel.readyState = "open";
+    expect(link.send("x")).toBe(false);
+    connection.channel.dispatchEvent(
+      new MessageEvent("message", { data: "x" }),
+    );
+    expect(onMessage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(link.record()).toBe(told);
+  });
+
+  // Why this test matters: the browser may answer after "Start over". What
+  // it says then belongs to no try any more.
+  it("takes no late news of the browser once it is closed", async () => {
+    const { connection, link, answer } = await invited();
+    await link.accept(answer);
+    let tell = (_stats: Map<string, unknown>): void => undefined;
+    connection.getStats = () => new Promise((resolve) => (tell = resolve));
+    connection.channel.open();
+    link.close();
+    const told = link.record();
+    tell(
+      new Map<string, unknown>([
+        ["t", { type: "transport", selectedCandidatePairId: "p" }],
+        ["p", {}],
+      ]),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.record()).toBe(told);
+
+    const other = await invited();
+    const taking = other.link.accept(other.answer);
+    other.link.close();
+    await expect(taking).rejects.toThrow("is over");
+    expect(other.link.record().theirs).toEqual([]);
   });
 
   it("changes no more once it is closed", async () => {

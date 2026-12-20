@@ -71,6 +71,8 @@ describe("the worker of the offline copy", () => {
     );
   });
 
+  // Why this test matters: the copy first would show an old version for
+  // ever, also to a phone with internet.
   it("gives the page of the network when there is one", async () => {
     const page = { ok: true, type: "basic" };
     expect(await answerTo(PAGE, () => Promise.resolve(page))).toBe(page);
@@ -87,6 +89,8 @@ describe("the worker of the offline copy", () => {
     expect(await answerTo(PAGE, fetched)).toBe(COPY);
   });
 
+  // Why this test matters: a file's name changes with its content, so the
+  // copy is right, and outdoors a question to the network only costs time.
   it("gives built files from the copy without asking", async () => {
     const fetched = vi.fn(() => Promise.resolve({ ok: true }));
     expect(await answerTo(FILE, fetched, "no-cors")).toBe(COPY);

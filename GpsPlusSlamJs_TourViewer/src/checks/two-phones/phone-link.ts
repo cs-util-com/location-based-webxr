@@ -76,7 +76,11 @@ const AFTER_OPEN: Readonly<Record<string, LinkState>> = {
   failed: "failed",
 };
 
-function gathered(connection: RTCPeerConnection): Promise<void> {
+/** Waits for every address, or until the time or the link is over. */
+function gathered(
+  connection: RTCPeerConnection,
+  over: AbortSignal,
+): Promise<void> {
   return new Promise((resolve) => {
     const look = (): void => {
       if (connection.iceGatheringState === "complete") done();
@@ -85,9 +89,11 @@ function gathered(connection: RTCPeerConnection): Promise<void> {
     const done = (): void => {
       clearTimeout(timer);
       connection.removeEventListener("icegatheringstatechange", look);
+      over.removeEventListener("abort", done);
       resolve();
     };
     connection.addEventListener("icegatheringstatechange", look);
+    over.addEventListener("abort", done);
     look();
   });
 }
@@ -146,8 +152,12 @@ export function createPhoneLink({
     route: null,
     events: [],
   };
+  const over = new AbortController();
   const isOver = (): boolean =>
     record.state === "failed" || record.state === "closed";
+  const assertNotOver = (): void => {
+    if (isOver()) throw new Error("This link is over.");
+  };
 
   const change = (part: Partial<LinkRecord>): void => {
     record = { ...record, ...part };
@@ -158,14 +168,16 @@ export function createPhoneLink({
     change({ ...part, events: [...record.events, { atMs, what }] });
   };
   /** Also the browser's link ends: it may not open behind a "failed". */
-  const fail = (what: string): void => {
-    log(what, { state: "failed" });
+  const finish = (what: string, state: "failed" | "closed"): void => {
+    clearTimeout(giveUp);
+    if (!isOver()) log(what, { state });
+    over.abort();
     connection.close();
   };
   const openWithin = (ms: number): void => {
     clearTimeout(giveUp);
     if (record.state !== "connecting") return;
-    giveUp = setTimeout(() => fail("gave up"), ms);
+    giveUp = setTimeout(() => finish("gave up", "failed"), ms);
   };
 
   const use = (opened: RTCDataChannel): void => {
@@ -175,17 +187,20 @@ export function createPhoneLink({
       clearTimeout(giveUp);
       log("channel open", { state: "open" });
       void routeOf(connection).then(
-        (route) => change({ route }),
+        (route) => {
+          if (!isOver()) change({ route });
+        },
         () => undefined,
       );
     };
     opened.addEventListener("open", onOpen);
     if (opened.readyState === "open") onOpen();
     opened.addEventListener("message", (event: MessageEvent) => {
+      if (isOver()) return;
       if (typeof event.data === "string") onMessage(event.data);
     });
     opened.addEventListener("close", () => {
-      if (!isOver()) fail("channel closed");
+      if (!isOver()) finish("channel closed", "failed");
     });
   };
 
@@ -197,7 +212,7 @@ export function createPhoneLink({
     const next = AFTER_OPEN[ice];
     // Before it was open only the clock decides: a late answer can still
     // open a link the browser had given up.
-    if (wasOpen && next === "failed") fail(`ice ${ice}`);
+    if (wasOpen && next === "failed") finish(`ice ${ice}`, "failed");
     else
       log(`ice ${ice}`, wasOpen && next !== undefined ? { state: next } : {});
   });
@@ -208,8 +223,8 @@ export function createPhoneLink({
     role: PairingRole,
   ): Promise<string> {
     await connection.setLocalDescription(description);
-    await gathered(connection);
-    if (isOver()) throw new Error("This link is over.");
+    await gathered(connection, over.signal);
+    assertNotOver();
     const sdp = connection.localDescription?.sdp ?? "";
     const own = ownCandidates(sdp);
     change({ own });
@@ -222,6 +237,7 @@ export function createPhoneLink({
       type: payload.role,
       sdp: sdpFromPayload(payload),
     });
+    assertNotOver();
     log("other code read", { theirs: payload.addresses.map((a) => a.address) });
   }
 
@@ -259,15 +275,11 @@ export function createPhoneLink({
       openWithin(OPEN_MS);
     },
     send(text) {
-      if (channel?.readyState !== "open") return false;
+      if (isOver() || channel?.readyState !== "open") return false;
       channel.send(text);
       return true;
     },
     record: () => record,
-    close() {
-      clearTimeout(giveUp);
-      if (!isOver()) log("closed here", { state: "closed" });
-      connection.close();
-    },
+    close: () => finish("closed here", "closed"),
   };
 }

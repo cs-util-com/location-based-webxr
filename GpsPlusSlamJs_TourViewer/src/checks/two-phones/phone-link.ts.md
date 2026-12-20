@@ -18,7 +18,7 @@ One direct WebRTC link between two phones without any server. Each side makes a 
 - A code is made after the browser has found all addresses, or after 8 s with what it has.
 - Before the link is open only the clock ends it: 30 s after `accept`, 180 s after `answer` (the person has to bring the code back). The browser's own states are only written down.
 - A link that has failed is closed in the browser too, so it cannot open later behind the person's back.
-- Closing it while its code is made makes that call throw.
+- Once failed or closed it is over: the search for addresses ends, a call that still runs throws, nothing is sent or heard, and the record no longer changes.
 - Once open: `broken` may heal, `failed` does not; a new link with new codes is needed then.
 - Messages are unordered and never sent again, so a lost one stays lost and can be counted.
 - `accept` refuses the answer to another code; both sides refuse a code of the wrong kind with words to show.

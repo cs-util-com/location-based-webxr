@@ -14,6 +14,7 @@ import {
   type CameraUse,
   type Round,
 } from "./check-results";
+import { COUNT_TIMES } from "./check-steps";
 import { createLinkTalk, type LinkTalk } from "./link-talk";
 import { probeLocalNetwork } from "./local-network-probe";
 import { isPrivateIpv4 } from "./pairing-code";
@@ -94,6 +95,9 @@ export function probeAddress({ link }: Round): string | null {
   const own = link.own.map((c) => c.address).find(isPrivateIpv4);
   return own === undefined ? null : own.replace(/\d+$/, "1");
 }
+
+/** The other phone says how long to count; not longer than a page offers. */
+const LONGEST_COUNT_MS = Math.max(...COUNT_TIMES.map(({ ms }) => ms));
 
 export function createPhonePair(deps: PhonePairDeps): PhonePair {
   const { store, camera } = deps;
@@ -197,7 +201,7 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
         onAsked: (run, ms) => {
           if (mine !== live || isBusy()) return false;
           store.dispatch(stepShown("count"));
-          void measure(ms, run);
+          void measure(Math.min(ms, LONGEST_COUNT_MS), run);
           return true;
         },
         now: () => performance.now(),

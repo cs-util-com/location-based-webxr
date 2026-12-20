@@ -121,6 +121,8 @@ describe("what counts as done", () => {
     );
   });
 
+  // Why this test matters: nobody unlocks to the second, but a short look
+  // says nothing about the planned time.
   it("a lock that lasted about as long as planned", () => {
     expect(isLongEnough(lockOf(10_000, 8000))).toBe(true);
     expect(isLongEnough(lockOf(10_000, 1000))).toBe(false);
