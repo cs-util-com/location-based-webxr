@@ -148,16 +148,22 @@ describe("the ground beside the globe", () => {
     );
   });
 
-  // Why this matters: the water is the map's landmark from far out; it must
-  // not fade with the fields around it.
-  it("fades the land's paint and keeps the water's", () => {
+  // Why this matters: the water is the map's landmark further out than the
+  // fields, but painted water that stays to the globe's distance ends in the
+  // straight line of the map's edge.
+  it("fades the land's paint first, then the water's", () => {
     const { lit, base } = setup();
     applyGroundTint(lit, TINT);
     const shader = compiled(lit, "standard");
-    base.follow(30_000);
+    base.follow(10_000);
+    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(1, 9);
+    base.follow(15_000);
     expect(valueOf(shader, "basePaint")).toBeCloseTo(0, 9);
+    expect(valueOf(shader, "basePaintSea")).toBeGreaterThan(0.5);
+    base.follow(30_000);
+    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(0, 9);
     expect(shader.fragmentShader).toContain(
-      "mix( 1.0, basePaint, groundLand )",
+      "mix( basePaintSea, basePaint, groundLand )",
     );
   });
 

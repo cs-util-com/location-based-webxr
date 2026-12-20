@@ -11,6 +11,7 @@ describe("worldGroundAt", () => {
         landMix: 0,
         seaMix: 0,
         paint: 1,
+        paintSea: 1,
         edgeM: 40,
       });
     }
@@ -23,6 +24,16 @@ describe("worldGroundAt", () => {
     expect(far.landMix).toBeCloseTo(1, 9);
     expect(far.paint).toBeCloseTo(0, 9);
     expect(far.edgeM).toBeCloseTo(2000, 6);
+  });
+
+  // Why this matters: from 15 km on the painted water alone ended in the
+  // straight line of the map's edge in a river; it goes later than the land.
+  it("keeps the painted water to 10 km and has none from 30 km", () => {
+    expect(worldGroundAt(10_000).paintSea).toBeCloseTo(1, 9);
+    expect(worldGroundAt(10_000).paint).toBeLessThan(0.2);
+    expect(worldGroundAt(15_000).paintSea).toBeGreaterThan(0.5);
+    expect(worldGroundAt(15_000).paintSea).toBeLessThan(0.9);
+    expect(worldGroundAt(30_000).paintSea).toBeCloseTo(0, 9);
   });
 
   // Why this matters: the globe's own water is there from its first frame, at
@@ -46,6 +57,7 @@ describe("worldGroundAt", () => {
       expect(Math.abs(now.landMix - last.landMix)).toBeLessThan(0.02);
       expect(Math.abs(now.seaMix - last.seaMix)).toBeLessThan(0.03);
       expect(Math.abs(now.paint - last.paint)).toBeLessThan(0.02);
+      expect(Math.abs(now.paintSea - last.paintSea)).toBeLessThan(0.03);
       expect(Math.abs(now.edgeM - last.edgeM)).toBeLessThan(15);
       last = now;
     }

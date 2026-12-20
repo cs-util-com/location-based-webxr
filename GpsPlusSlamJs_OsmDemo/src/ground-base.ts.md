@@ -34,7 +34,7 @@ No function throws.
   `baseOn`. The wall at its edge has the bare base at every distance, so the
   mixes go back to the neutral there too.
 - With land use on, the paint lies over the base by its edge fade and its
-  class: land fades with the distance, water keeps its colour. Without land use
+  class: land fades from 3 to 15 km, water later, from 10 to 30 km. Without land use
   (the layer off, or no tint built) the ground is the bare base, which is the
   neutral near the ground.
 - The height ramp is unlit, so there the base is multiplied with the light a

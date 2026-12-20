@@ -15,9 +15,11 @@ export const WORLD_GROUND = Object.freeze({
   baseToM: 15_000,
   /** The picture's water is there as soon as the globe is, as on the globe. */
   seaToM: 2000,
-  /** The painted classes fade, all but the water. */
+  /** The painted land fades, the painted water later and further out. */
   paintFromM: 3000,
   paintToM: 15_000,
+  paintSeaFromM: 10_000,
+  paintSeaToM: 30_000,
   /**
    * The painted map's soft edge: the street's width, then the far one, reached
    * late enough that the edge grows evenly on the way out.
@@ -52,8 +54,9 @@ export interface WorldGround {
   /** 0 the city's neutral, 1 the satellite picture: land, then water. */
   readonly landMix: number;
   readonly seaMix: number;
-  /** The painted classes' weight; water keeps its own, 1. */
+  /** The painted map's weight: the land's classes, then the water. */
   readonly paint: number;
+  readonly paintSea: number;
   /** The painted map's soft edge, metres. */
   readonly edgeM: number;
 }
@@ -72,6 +75,7 @@ export function worldGroundAt(distanceM: number): WorldGround {
     landMix: share(g.baseFromM, g.baseToM, distanceM),
     seaMix: share(g.edgeFromM, g.seaToM, distanceM),
     paint: 1 - share(g.paintFromM, g.paintToM, distanceM),
+    paintSea: 1 - share(g.paintSeaFromM, g.paintSeaToM, distanceM),
     edgeM: between(
       g.edgeNearM,
       g.edgeFarM,
