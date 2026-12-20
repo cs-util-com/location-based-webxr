@@ -42,6 +42,7 @@ import {
   type Object3D,
   type Texture,
 } from "three";
+import { createStandingFigure } from "gps-plus-slam-app-framework/visualization/standing-figure";
 
 import {
   paintBackdrop,
@@ -69,7 +70,6 @@ import {
   SCREEN_EDGE,
   characterViewLook,
   activeWordAt,
-  facingYaw,
   lineWordTimes,
   popupUnfolds,
   scaleWordTimes,
@@ -252,7 +252,6 @@ const smooth = (t: number): number => {
   const x = clamp(t, 0, 1);
   return x * x * (3 - 2 * x);
 };
-const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 function basic(
   map: Texture | null,
@@ -266,14 +265,17 @@ function basic(
   });
 }
 
-/** A plane for the die-cut figure `heightM` tall, its feet at y = 0. */
-function figureGeometry(fig: PaintedFigure, heightM: number): PlaneGeometry {
-  const mpp = heightM / fig.figureH;
-  const w = (fig.figureW + 2 * fig.pad) * mpp;
-  const h = (fig.figureH + 2 * fig.pad) * mpp;
-  const g = new PlaneGeometry(w, h);
-  g.translate(0, h / 2 - fig.pad * mpp, 0);
-  return g;
+/** The whole die-cut picture's height for a figure `heightM` tall, and where
+ *  his feet are in it: the white rim reaches below them. */
+function pictureOf(
+  fig: PaintedFigure,
+  heightM: number,
+): { heightM: number; foot: { x: number; y: number } } {
+  const pictureH = fig.figureH + 2 * fig.pad;
+  return {
+    heightM: (heightM * pictureH) / fig.figureH,
+    foot: { x: 0.5, y: fig.pad / pictureH },
+  };
 }
 
 /** A mesh's geometry and its materials as a list; null for an object
@@ -313,10 +315,6 @@ export function createCharacterLook(
 
   const root = new Group();
   root.name = "station-character";
-  const turn = new Group();
-  root.add(turn);
-  const body = new Group();
-  turn.add(body);
 
   // The die-cut figure: front and back, each seen from its own side. He
   // faces the camera, so his back shows only while his eased turn catches
@@ -327,39 +325,35 @@ export function createCharacterLook(
       ? options.poses
       : paintPoses(options.figure, options.sheet === true, painters);
   const fig = poses[0]!;
-  const figGeo = figureGeometry(fig, heightM);
   const frontTexs = poses.map((p) => canvasTexture(p.front));
   const backTexs = poses.map((p) => canvasTexture(p.back));
   const frontTex = frontTexs[0]!;
-  const backTex = backTexs[0]!;
-  /** A pose's textures, mirrored or not; seen from behind the silhouette
-   *  is mirrored the other way. */
-  const mirror = (tex: Texture, mirrored: boolean): void => {
-    tex.repeat.x = mirrored ? -1 : 1;
-    tex.offset.x = mirrored ? 1 : 0;
-  };
-  for (const t of backTexs) mirror(t, true);
-  const front = new Mesh(
-    figGeo,
-    basic(frontTex, { alphaTest: 0.03, depthWrite: true }),
-  );
+  const figure = createStandingFigure({
+    ...pictureOf(fig, heightM),
+    poses: frontTexs.map((texture, i) => ({
+      front: texture,
+      back: backTexs[i]!,
+    })),
+    alphaTest: 0.03,
+    turnRate: TURN_EASE,
+    roundShadow: {
+      widthM: heightM * 0.55,
+      depthM: heightM * 0.275,
+      opacity: 0.9,
+    },
+  });
+  const front = figure.front;
+  const back = figure.back!;
   front.name = "character-front";
-  const back = new Mesh(
-    figGeo,
-    basic(backTex, { alphaTest: 0.03, depthWrite: true }),
-  );
   back.name = "character-back";
-  back.rotation.y = Math.PI;
-  back.position.z = -0.004;
-  body.add(front, back);
-
-  const blob = painters.blob();
-  const blobTex = canvasTexture(blob.image);
-  const shadow = new Mesh(new PlaneGeometry(1, 0.5), basic(blobTex));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.015;
-  shadow.scale.set(heightM * 0.55, heightM * 0.55, 1);
-  root.add(shadow);
+  root.add(figure.object);
+  /** A place in the direction he rests in, seen from him. */
+  const restViewer = (): [number, number, number] => [
+    Math.sin(restYaw),
+    0,
+    Math.cos(restYaw),
+  ];
+  figure.update({ viewer: restViewer() });
 
   const ring = new Mesh(
     new RingGeometry(0.5, 0.56, 64),
@@ -388,10 +382,10 @@ export function createCharacterLook(
   const popup = new Group();
   popup.name = "character-popup";
   popup.visible = false;
-  turn.add(popup);
+  root.add(popup);
   const popupScale = heightM / POPUP_FIGURE_M;
   popup.scale.setScalar(popupScale);
-  // The paper stage is the look's costliest painting: only the pop-up shows it.
+  // Painting the stage and its shadow costs time: only the pop-up shows them.
   const topTex = look.popup
     ? canvasTexture(painters.stageTop(name).image)
     : null;
@@ -413,7 +407,9 @@ export function createCharacterLook(
   popup.add(base);
   const popShadow = new Mesh(
     new PlaneGeometry(3.3, 1.9),
-    basic(blobTex, { opacity: 0.8 }),
+    basic(look.popup ? canvasTexture(painters.blob().image) : null, {
+      opacity: 0.8,
+    }),
   );
   popShadow.rotation.x = -Math.PI / 2;
   popShadow.position.y = 0.01;
@@ -439,8 +435,15 @@ export function createCharacterLook(
   const popFig = new Group();
   popFig.position.set(0.15, 0.05, 0.05);
   popup.add(popFig);
+  const popPicture = pictureOf(fig, 1.5);
+  const popGeo = new PlaneGeometry(
+    (popPicture.heightM * (fig.figureW + 2 * fig.pad)) /
+      (fig.figureH + 2 * fig.pad),
+    popPicture.heightM,
+  );
+  popGeo.translate(0, (0.5 - popPicture.foot.y) * popPicture.heightM, 0);
   const popFigure = new Mesh(
-    figureGeometry(fig, 1.5),
+    popGeo,
     basic(frontTex, { alphaTest: 0.03, side: DoubleSide, depthWrite: true }),
   );
   popFigure.name = "character-popfigure";
@@ -479,8 +482,6 @@ export function createCharacterLook(
   let open = 0;
   let pipOpacity = 0;
   let unfold = 0;
-  let turnYaw = restYaw;
-  let turned = false;
   let openForMs = 0;
   let side: BubbleSide | null = null;
   let beckoning = false;
@@ -560,7 +561,6 @@ export function createCharacterLook(
     up.set(0, 1, 0).applyQuaternion(localQ);
 
     distanceM = Math.hypot(camLocal.x, camLocal.z);
-    const toCam = Math.atan2(camLocal.x, camLocal.z);
     const t = frame.nowMs / 1000;
 
     // The beckon (two-stations): once heard, or open a while, near him.
@@ -570,22 +570,6 @@ export function createCharacterLook(
       voice !== "speaking" &&
       (heard || openForMs >= BECKON_AFTER_MS || frame.snap === true) &&
       distanceM < BECKON_WITHIN_M;
-
-    // Facing: square on to the camera (the beckon is his frame and the
-    // footer, not a turn); the pop-up rests at the creator's facing. With
-    // the camera straight above him its direction is undefined: he keeps
-    // his turn.
-    const target =
-      look.turns && distanceM < 1e-6
-        ? turnYaw
-        : facingYaw(restYaw, toCam, look.turns);
-    if (snap || !turned) turnYaw = target;
-    else {
-      const k = 1 - Math.exp(-dt * TURN_EASE);
-      turnYaw += wrapAngle(target - turnYaw) * k;
-    }
-    turned = true;
-    turn.rotation.y = turnYaw;
 
     // The pose: the mouth while the voice plays (not in the bubble view,
     // whose voice is the reader's own), the beckon toward the next
@@ -607,17 +591,19 @@ export function createCharacterLook(
 
     // Breathing and a slight sway (calm, about 4 s).
     const a = presence;
-    body.scale.set(
-      0.97 + 0.03 * a,
-      (0.9 + 0.1 * a) * (1 + 0.006 * Math.sin(t * 1.6)),
-      1,
-    );
-    body.rotation.z = 0.007 * Math.sin(t * 0.8);
-    const figVisible = look.figure && a > 0.001;
-    front.visible = back.visible = shadow.visible = figVisible;
-    opacity(front, a);
-    opacity(back, a);
-    opacity(shadow, a * 0.9);
+    figure.update({
+      // Square on to the camera (the beckon is his frame and the footer, not
+      // a turn); the pop-up rests at the creator's facing.
+      viewer: look.turns ? [camLocal.x, camLocal.y, camLocal.z] : restViewer(),
+      ...(snap ? {} : { dtS: dt }),
+      stretch: {
+        x: 0.97 + 0.03 * a,
+        y: (0.9 + 0.1 * a) * (1 + 0.006 * Math.sin(t * 1.6)),
+      },
+      roll: 0.007 * Math.sin(t * 0.8),
+    });
+    popup.rotation.y = figure.yaw;
+    figure.setOpacity(look.figure && a > 0.001 ? a : 0);
     opacity(
       ring,
       look.ring && voice === "speaking" ? (0.5 + 0.3 * Math.sin(t * 6)) * a : 0,
@@ -632,19 +618,10 @@ export function createCharacterLook(
     if (pose === frameShown && flip === mirrored) return;
     frameShown = pose;
     mirrored = flip;
-    const f = frontTexs[pose]!;
-    const b = backTexs[pose]!;
-    mirror(f, flip);
-    mirror(b, !flip);
-    for (const [mesh, map] of [
-      [front, f],
-      [back, b],
-      [popFigure, f],
-    ] as const) {
-      const material = mesh.material;
-      material.map = map;
-      material.needsUpdate = true;
-    }
+    figure.setPose(pose, flip);
+    // The pop-up beckons in no view, so its figure is never mirrored.
+    popFigure.material.map = frontTexs[pose]!;
+    popFigure.material.needsUpdate = true;
   }
 
   function updateBubble(
@@ -882,7 +859,7 @@ export function createCharacterLook(
       bubble: open,
       pip: pipOpacity,
       unfold,
-      turn: turnYaw,
+      turn: figure.yaw,
       side: side ?? "right",
       beckoning,
       footer,
@@ -894,9 +871,11 @@ export function createCharacterLook(
     }),
     dispose() {
       disposed = true;
-      // The poses not on a mesh now are disposed here, the shown ones in
-      // the traversal (a second dispose is harmless).
       for (const t of [...frontTexs, ...backTexs]) t.dispose();
+      // The figure frees what is its own; the picture of its round shadow is
+      // every figure's, so the traversal must not meet it.
+      figure.dispose();
+      root.remove(figure.object);
       root.traverse((o) => {
         const parts = meshParts(o);
         if (parts === null) return;

@@ -80,6 +80,11 @@
 - `hazeRimAtBoot(search): number | undefined` - `hazerim`, where the haze over
   the ground's end is complete, metres from the ground's centre, 2400 to 5568;
   anything else ignored. Without it the haze follows the ground.
+- `farLandAtBoot(search): boolean` - `farland`, the land around the city out to
+  20 km; true only for exactly `farland=on`.
+- `farHazeAtBoot(search): number | undefined` - `farhaze`, where the haze over
+  that land begins, 5568 to 19000 metres; anything else ignored. For comparing
+  pictures.
 - `groundSwitchSecondsAtBoot(search): number | undefined` - `groundswitch`,
   how many seconds into the orbit the ground switches to `cpu-painted`, 0
   to 600; anything else ignored. Acts only with `orbit` (`main.ts` hands it
@@ -243,4 +248,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `farland` (`farLandAtBoot`) and `farhaze` (`farHazeAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

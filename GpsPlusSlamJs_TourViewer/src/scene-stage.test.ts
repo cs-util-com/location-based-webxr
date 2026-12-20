@@ -581,8 +581,12 @@ describe("a character in a story view stands as a character look", () => {
     // turn of pi), and a flat figure faces it fully.
     const look = h.scene.getObjectByName("station-character") ?? null;
     expect(look).not.toBeNull();
-    const turn = look!.children[0]!;
-    expect(Math.cos(turn.rotation.y - Math.PI)).toBeCloseTo(1, 9);
+    const yawOf = (o: Object3D) => {
+      const ahead = o.getWorldDirection(new Vector3());
+      return Math.atan2(ahead.x, ahead.z);
+    };
+    const front = look!.getObjectByName("character-front")!;
+    expect(Math.cos(yawOf(front) - Math.PI)).toBeCloseTo(1, 9);
     // The pop-up stage keeps the creator's facing, north.
     await turned.showCharacter("gate-popup", new Blob(["png"]), undefined, {
       ...h.look,
@@ -592,8 +596,9 @@ describe("a character in a story view stands as a character look", () => {
     const popupLooks = h.scene.children
       .map((c) => c.getObjectByName("station-character"))
       .filter((o) => o !== undefined);
-    const popupTurn = popupLooks[popupLooks.length - 1]!.children[0]!;
-    expect(popupTurn.rotation.y).toBeCloseTo(Math.PI / 2, 9);
+    const popup =
+      popupLooks[popupLooks.length - 1]!.getObjectByName("character-popup")!;
+    expect(yawOf(popup)).toBeCloseTo(Math.PI / 2, 9);
   });
 
   // Why this test matters: after his step he stays in the world (the plan:

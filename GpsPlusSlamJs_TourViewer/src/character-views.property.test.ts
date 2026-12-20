@@ -6,7 +6,6 @@ import {
   beckonNext,
   facingDegOf,
   facingRotation,
-  facingYaw,
   lineReadingMs,
   lineWordTimes,
   talkFrameAt,
@@ -62,27 +61,6 @@ describe("character views (properties)", () => {
           expect(ms).toBeGreaterThanOrEqual(1500);
           expect(ms).toBeLessThanOrEqual(60_000);
           expect(readingFloor(d)).toBeGreaterThanOrEqual(1);
-        },
-      ),
-    );
-  });
-
-  /**
-   * Why this property matters: whatever the creator's facing and wherever
-   * the camera stands, a turning view faces the camera exactly (a flat
-   * cut-out seen at a slant reads squashed), and the pop-up keeps the
-   * creator's facing.
-   */
-  it("faces the camera exactly in a turning view, and keeps the rest in the pop-up", () => {
-    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-    fc.assert(
-      fc.property(
-        fc.double({ min: -10, max: 10, noNaN: true }),
-        fc.double({ min: -10, max: 10, noNaN: true }),
-        (rest, toCam) => {
-          const yaw = facingYaw(rest, toCam, true);
-          expect(Math.abs(wrap(yaw - toCam))).toBeLessThan(1e-9);
-          expect(facingYaw(rest, toCam, false)).toBe(rest);
         },
       ),
     );
