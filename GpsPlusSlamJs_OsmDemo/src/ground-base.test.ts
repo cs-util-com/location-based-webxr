@@ -257,7 +257,7 @@ describe("the ground beside the globe", () => {
     const placer = createCutPlacer(base, enuFrameAt({ lat: 47, lng: 8 }));
     placer.moveTo(enuFrameAt({ lat: 47, lng: 8 }));
     expect(shader.uniforms["baseCut"]!.value).not.toBe(texture);
-    placer.show({ texture, box });
+    placer.show({ texture, box, missing: 0 });
     expect(place().slice(0, 2)).toEqual([
       expect.closeTo(0, 3),
       expect.closeTo(0, 3),
