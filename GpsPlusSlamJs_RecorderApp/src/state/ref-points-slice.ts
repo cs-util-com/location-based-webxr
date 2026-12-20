@@ -69,6 +69,9 @@ export interface RefPointEntry {
    * (`ref-point-display.ts`).
    */
   frame?: number;
+}
+
+export type AddRefPointEntryPayload = Omit<RefPointEntry, 'frame'> & {
   /**
    * Action only, never stored: the frame moves seen between the pose read
    * and the dispatch (a live mark reads its pose before the name picker is
@@ -77,7 +80,7 @@ export interface RefPointEntry {
    * not recorded), stamps the frame by its own count and stays consistent.
    */
   frameMovesSincePose?: number;
-}
+};
 
 export interface RefPointsState {
   entries: RefPointEntry[];
@@ -113,7 +116,7 @@ const refPointsSlice = createSlice({
   name: 'refPoints',
   initialState,
   reducers: {
-    addRefPointEntry(state, action: PayloadAction<RefPointEntry>) {
+    addRefPointEntry(state, action: PayloadAction<AddRefPointEntryPayload>) {
       // The pose fields are readonly tuples (`Vector3`/`Quaternion`), which
       // Immer's `Draft` widens to mutable tuples; assert to the draft's
       // element type to bridge that variance without pulling in `immer`

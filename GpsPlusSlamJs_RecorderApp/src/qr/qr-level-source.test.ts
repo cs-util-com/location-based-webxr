@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { limitNextArchiveTotal } from '../test-utils/archive-total';
 import { createQrLevelSource } from './qr-level-source';
 
 const HOSTS = ['gps.csutil.com'];
@@ -412,11 +413,11 @@ describe('createQrLevelSource — reading a real archive', () => {
   });
 
   it('inflates no level after the archive total is spent', async () => {
-    // Why: once one level is refused at the archive's total, every later
-    // level entry would still start an inflate and be refused in turn, up to
-    // the entry cap, on an archive a sticker points at. The reads stop
-    // there: this code's small level, listed after five definitions that
-    // pass the 64 MiB floor, is not read, so the code reads as absent.
+    limitNextArchiveTotal(1_024);
+    // Why: continuing after a refusal could start an inflate for every
+    // remaining entry up to the entry cap on a zip a sticker points at.
+    // Four 224-byte levels leave 128 bytes, enough for this code's level
+    // but too little for the fifth. Continuing would find the code.
     const { BlobWriter, TextReader, ZipWriter } =
       await import('@zip.js/zip.js');
     const { qrCodeId } =
@@ -432,7 +433,7 @@ describe('createQrLevelSource — reading a real archive', () => {
     const writer = new ZipWriter(new BlobWriter('application/zip'), {
       level: 9,
     });
-    const big = level + ' '.repeat(15 * 1024 * 1024);
+    const big = level.padEnd(224);
     for (let i = 1; i <= 5; i += 1) {
       await writer.add(`qr/00000000000${i}.json`, new TextReader(big));
     }

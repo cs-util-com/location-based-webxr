@@ -22,7 +22,8 @@ verifies tiles.
     stops waiting without cancelling the underlying operation. If a GET's queue
     send never settles, the cell's pending marker may stay in the bucket: it
     stops counting after two hours and the next sweep removes it; when the
-    message was delivered after all, the consumer clears it.
+    message was delivered after all, the consumer clears it once the
+    fill has run (a busy hold keeps it and sends the message again).
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,

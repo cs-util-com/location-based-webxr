@@ -30,7 +30,7 @@ The page side of the forests. It decides which zoom-16 tiles to ask the worker f
 - **`onSettled(on)`** is called on every update while the forests are as drawn as the switch asks for: `false` while off; `true` once every tile within `nearM` of the target is drawn fresh or answered (pending, not wanted, failed), while the far ring may still be coming, and `true` at once while paused (AR asks nothing until it ends).
 - **Pane attributes:** `data-forests` (the state), `data-forest-tiles` (tiles held), `data-forest-pending` (wanted tiles waiting for data) and `data-forest-requests` (tiles asked for since boot). They are set after every change.
 - **`onState` fires only on a change**, and `onFailure` once per failed tile. It carries the tiles held and pending at that moment (`ForestLayerCounts`), since `ready` can come with nothing drawn while every tile waits for a cell to load (an app can tell the two apart from the counts).
-- **`firstNearMs`** is the clock when every tile within `nearM` of the first target was drawn. A tile that is pending or not wanted does not count as drawn, so the boot's refusals (the worker has no window before its first update) do not stamp it; a near tile that is never drawn leaves it unmeasured.
+- **`firstNearMs`** records the clock once, when the drawer accepts the first tile with a tree within `nearM` of the first target. A tile without trees does not count: nothing could be seen yet. Pending tiles and refusals cannot set the time or delay a neighbour's draw. The value stays undefined if the drawer never receives such a tile from that ring, even if the layer reaches `ready`.
 - **A failed re-ask after a terrain change** leaves the old tile drawn and does not keep the layer `loading`.
 
 ## Examples
@@ -68,7 +68,7 @@ layer.setTarget(cameraTarget);
   - never asking for a tile outside the worker's window;
   - a failed tile reported, with the state still settling;
   - settling when a tile's re-heighting after a terrain change fails.
-- The perf numbers: the first near tiles stamped only once they are drawn.
+- The first near draw time survives a permanently pending neighbour and later draws. Boot refusals and tiles without trees leave it unmeasured.
 - Following the camera:
   - held tiles dropped only past the slack beyond `farM`, and the drop drawn;
   - the requests the new target no longer wants cancelled;
