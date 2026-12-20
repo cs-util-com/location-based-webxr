@@ -184,7 +184,11 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
     endScan(mine);
     camera.stop();
     mine.guard.end();
-    if (!mine.opened) show("over");
+    if (mine.opened) {
+      if (!isBusy()) say("The link was lost.", "error");
+    } else {
+      show("over");
+    }
   }
 
   function newRound(): Live {

@@ -55,7 +55,7 @@ const numbers: CountNumbers = {
 };
 const countOf = (part: Partial<CountRun> = {}): CountRun => ({
   at: NOW.toISOString(),
-  plannedMs: 2000,
+  plannedMs: 30_000,
   startedHere: true,
   hidden: false,
   endedEarly: false,
@@ -110,6 +110,18 @@ describe("what counts as done", () => {
       "without an answer",
       countOf({ numbers: { ...numbers, answered: 0, roundTripMs: null } }),
       false,
+    ],
+    // A late join right before the other phone finishes sends only a few
+    // messages and must not tick the step off; 80 % of 30 s is enough.
+    [
+      "joined only at the end",
+      countOf({ startedHere: false, plannedMs: 400 }),
+      false,
+    ],
+    [
+      "joined for most of the shortest time",
+      countOf({ startedHere: false, plannedMs: 24_000 }),
+      true,
     ],
   ])("a count that is %s", (_name, count, done) => {
     expect(isCounted(count)).toBe(done);
