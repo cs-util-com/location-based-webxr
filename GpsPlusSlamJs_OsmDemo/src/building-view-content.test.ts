@@ -182,7 +182,8 @@ describe("the world around the city (`?world`)", () => {
 
   it("is imported by the page only behind the switch", () => {
     const main = readFileSync(path.join(HERE, "main.ts"), "utf-8");
-    expect(main).toContain('await import("./world-trial.js")');
+    // Waited for with a time limit, so no `await` stands right before it.
+    expect(main).toMatch(/^\s+import\("\.\/world-trial\.js"\),$/m);
     expect(main).toContain('await import("./world-globe.js")');
     const statically = /^import (?!type )[^;]*?from "\.\/world-[^"]*";/m;
     for (const source of [SOURCE, main]) {
