@@ -85,15 +85,20 @@ function cityIn(scheme: string): PlacedCity {
 function cityLook(): {
   look: CityLook;
   root: THREE.Group;
-  grounds: { ground: number; slope: GroundSlopeColours }[];
+  grounds: { ground: number; slope: GroundSlopeColours; water: number }[];
   landUse: (readonly number[] | undefined)[];
 } {
   const root = new THREE.Group();
-  const grounds: { ground: number; slope: GroundSlopeColours }[] = [];
+  const grounds: {
+    ground: number;
+    slope: GroundSlopeColours;
+    water: number;
+  }[] = [];
   const landUse: (readonly number[] | undefined)[] = [];
   const look = new CityLook({
     root,
-    setGroundColours: (ground, slope) => grounds.push({ ground, slope }),
+    setGroundColours: (ground, slope, water) =>
+      grounds.push({ ground, slope, water }),
     setLandUseLookWeights: (weights) => landUse.push(weights),
   });
   return { look, root, grounds, landUse };
@@ -213,6 +218,7 @@ describe("CityLook - the time-of-day blend drawn on the page", () => {
     expect(grounds.at(-1)).toEqual({
       ground: mixed.ground,
       slope: mixed.slope,
+      water: mixed.water,
     });
     expect(landUse.at(-1)).toEqual(dusk);
     expect(look.mix.trimWeights.value.toArray()).toEqual(mixed.trimWeights);
