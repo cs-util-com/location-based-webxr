@@ -195,8 +195,8 @@ Read-only link keys, read once at boot and never written back:
   ground ends at 2.4 km and the next load tries again.
 - `farland=on` draws the land on out to 20 km around the city, so hills stand
   behind it instead of white haze: coarse land in the ground's colour, sea in the
-  water's, without forests, roads or houses. It loads after the city (mostly 2
-  to 6 height tiles, about 0.5 MB, more in the far north); not in AR, not with
+  water's, without forests, roads or houses. It loads after the city (a few
+  height tiles, about 0.5 MB, more in the far north); not in AR, not with
   the browser's data saver on, and not while the globe is shown or with
   `ground=cpu-ramp` or `ground=none`. If one height is missing, the view stays
   as without the key. When the ground moves on with the user, the far land is
