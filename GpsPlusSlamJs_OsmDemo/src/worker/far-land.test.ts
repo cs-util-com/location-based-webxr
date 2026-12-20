@@ -241,10 +241,7 @@ describe("readFarLand", () => {
       groundOf(() => 50),
     ))!;
     expect(mesh.extentM).toBe(FAR_LAND.extentM);
-    for (let i = 0; i < mesh.normals.length; i += 3) {
-      if (mesh.normals[i] !== 0 || mesh.normals[i + 2] !== 1) {
-        expect.fail(`normal ${i / 3} is not up`);
-      }
-    }
+    const aslant = mesh.normals.filter((n, i) => n !== (i % 3 === 2 ? 1 : 0));
+    expect(aslant).toHaveLength(0);
   });
 });
