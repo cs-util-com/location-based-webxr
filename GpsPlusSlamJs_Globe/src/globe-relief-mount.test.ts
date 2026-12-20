@@ -47,6 +47,15 @@ function fakeTiles(tiles: FakeTile[] = []) {
     downloadQueue: { running: false },
     parseQueue: { running: false },
     processNodeQueue: { running: false },
+    dispatchEvent() {},
+    /** A tile that failed to load, as the library dispatches it. */
+    fail() {
+      const failed = { ...tile(5), internal: { depth: 5, loadingState: -1 } };
+      items.push(failed);
+      for (const l of listeners.get("load-error") ?? []) {
+        (l as (event: { tile: FakeTile }) => void)({ tile: failed });
+      }
+    },
     lruCache: {
       get cachedBytes() {
         return items.length * 100;
@@ -385,6 +394,35 @@ describe("mountGlobeRelief", () => {
       expect(reliefSet.lruCache.itemList).toHaveLength(3);
     },
   );
+
+  // Why: the library counts a failed tile as done and draws a coarser one
+  // in its place. In a far view that is a tile of the top levels, its ground
+  // tens of kilometres too low: around a finer ground it read as a dark
+  // hole. The globe's own ground stays until the failed tiles are in, and a
+  // relief that already draws is not taken away.
+  it("leaves the ground to the globe while a relief tile has failed, and asks for it again", () => {
+    const { mount, draw, reliefSet } = mounted(true);
+    const frame = (now: number) => {
+      const share = mount.step(now, { altitudeM: 10_000 });
+      draw();
+      reliefSet.frameCount++;
+      for (const c of reliefSet.root.children) {
+        c.traversal.lastFrameVisited = reliefSet.frameCount;
+      }
+      return share;
+    };
+    frame(0);
+    reliefSet.fail();
+    expect([100, 500, 1500].map(frame)).toEqual([0, 0, 0]);
+    expect(reliefSet.lruCache.itemList).toHaveLength(1);
+    expect(mount.reliefSettled()).toBe(true);
+    frame(2200);
+    expect(reliefSet.lruCache.itemList).toHaveLength(0);
+    expect(frame(2300)).toBeGreaterThan(0);
+    reliefSet.fail();
+    expect(frame(2400)).toBeGreaterThan(0);
+    mount.dispose();
+  });
 
   // Why: the gate's "refined" is the relief's own loading and queues.
   it("reads the relief settled only with nothing loading or queued", () => {

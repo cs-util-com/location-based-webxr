@@ -23,6 +23,13 @@
   test is simply not watertight is NOT established, so this says nothing
   about visible cracks. The lab aims its centre ray 1e-5 of the half-frame
   off both axes (about 50 m, 0.0008°) and treats a far-side hit as none.
+- **A failed tile stays failed in three places.** 3d-tiles-renderer 0.5.3
+  never asks again for a tile whose load failed. `resetFailedTiles()` throws
+  on children not processed yet and leaves the tiles in the LRU cache, which
+  then refuses them; the terrain plugin's grid cache keeps the rejected
+  download; and with the update-on-change plugin nothing happens until
+  `needs-update`. All three have to be undone, and only a browser run with
+  the host blocked showed the last two (`globe-relief-retry.ts`).
 - **A light inside `tiles.group` lights nothing.** The library's `TilesGroup`
   refreshes its children's world matrices only when its own world matrix
   changes; at identity it never does, so a `DirectionalLight` added there

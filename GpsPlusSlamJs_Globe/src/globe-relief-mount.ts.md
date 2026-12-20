@@ -38,8 +38,9 @@ flat)`; returns that share (the page's cloud shadow is scaled by it).
     step) and the altitude's share before the gate.
   - `release` - the live `BandRelease` (`released`, `outOfBand`,
     `settled()`) for a page's readers.
-  - `reliefSettled()` - nothing of the relief loading or queued.
-  - `dispose()` - takes the stencil fill's `load-model` listeners off.
+  - `reliefSettled()` - nothing of the relief loading or queued (tiles
+    that failed count as done).
+  - `dispose()` - takes the mount's listeners off the tiles.
 
 ## Invariants and assumptions
 
@@ -60,6 +61,12 @@ flat)`; returns that share (the page's cloud shadow is scaled by it).
 - A drain keeps a carrier's coarsest tiles (depth 0 and 1) and any tile
   its last update used, so a carrier that comes back has its top level
   at once and a drain never unloads what is drawn.
+- The relief takes its first pixels (with `sharp`) only once it is settled
+  and none of its tiles has failed: a much coarser tile stands in for a
+  failed one, and its ground can lie tens of kilometres too low. Failed
+  tiles are asked for again before the relief's update
+  (`globe-relief-retry.ts`). While one keeps failing the globe's own
+  ground stays; a relief that already has pixels keeps them.
 - The share is the band's only owner: pages read it through `share()`,
   never keep a copy.
 - Defensive: the band and the release validate their own inputs
@@ -93,7 +100,7 @@ mount.shareClouds(true, flat);
   against `carrierShareAt`, the band's edges, the gated start, the
   stencil roles and their dispose, the draw and update table with and
   without the fill at 6,000, 1,600 and 10 km, the error targets, frozen
-  and hidden frames, `shareClouds`, a drain keeping depths 0 and 1, and
+  and hidden frames, the hold and the new request after a failed tile, `shareClouds`, a drain keeping depths 0 and 1, and
   `reliefSettled`.
 - The lab's own smokes and e2e (`labs/globe`) cover the mount in a
   browser; the Tour Viewer's `editor3d-globe.test.ts` covers the
