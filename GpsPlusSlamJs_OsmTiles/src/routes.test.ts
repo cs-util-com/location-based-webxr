@@ -996,6 +996,30 @@ describe("POST a bad-tile report", () => {
     }
   });
 
+  it.each(["fill", "verify"])(
+    "clears the %s marker before writing a queue error",
+    async (kind) => {
+      // Why: a stalled diagnostic must not leave a phantom backlog entry.
+      const { bucket, queue, ask, deps } = setup();
+      queue.failWith = new Error("queue down");
+      const put = bucket.put.bind(bucket);
+      let marked: boolean | undefined;
+      bucket.put = (key, value, options) => {
+        if (key === "state/last-request-error")
+          marked = bucket.objects.has(
+            "state/" + (kind === "fill" ? "pending" : "verifying") + "/" + CELL,
+          );
+        return put(key, value, options);
+      };
+      if (kind === "fill") await ask(CELL);
+      else {
+        await storeTile(bucket, "2026-11-11T09:00:00Z");
+        await handleRequest(report(CELL, await etagOf(bucket)), deps);
+      }
+      expect(marked).toBe(false);
+    },
+  );
+
   it("answers a queue outage 503 with CORS and records the verify", async () => {
     // Why: a refusal needs a diagnosis without copying the report or ETag.
     const { bucket, deps, queue } = setup();

@@ -11,6 +11,8 @@ reads), and one verified memo per cell (the ETag a verify found good).
 
 ## Public API
 
+- `LAST_REQUEST_ERROR_KEY` names the private diagnostic written by `recordRequestError`.
+
 - `DailyState` - `upstreamRequests`, `fills`, `failures`, `rawBytes`
   (decoded bytes of the fills: a raw answer's length, a gzip answer's
   trailer ISIZE), `storedBytes`, `verifies` for one UTC day; `readDaily(bucket, now)`
@@ -30,7 +32,7 @@ reads), and one verified memo per cell (the ETag a verify found good).
   nothing newer: count 0, `retryAt` a day on, reason `kept-newer`, the
   `badCount` kept.
 - `FailureRecord` - `{ count, retryAt, reason, badCount?, busy? }` (`busy`:
-  every failure counted only met busy operators; any other failure drops
+  every failure counted met busy operators or sent no request. Any other failure drops
   it, and a record without it keeps the long backoff); `readFailure`,
   `recordFailure(bucket, cell, now, reason)` (count + 1, backoff from
   `failureBackoffMs`, `badCount` kept), `writeFailure(bucket, cell, record)` (stores a
@@ -87,9 +89,10 @@ etag)` (clears only a marker naming `etag`, so a verify of a replaced
   read-modify-write needs no lock: the queue runs one message at a time
   (`max_concurrency = 1`). A GET's fill reads them, so its cap check may
   lag one fill behind; the consumer re-checks before every upstream
-  request. The endpoints write only their own cell's markers (pending or
-  verifying), whole objects, never a read-modify-write.
-- Keys: `state/daily/YYYY-MM-DD.json`, `state/busy-until.json`, `state/failures/<cell>.json`,
+  request. The endpoints write their own cell's markers and the shared
+  diagnostic as whole objects.
+- Keys include `state/last-request-error` (last successful write wins),
+  `state/daily/YYYY-MM-DD.json`, `state/busy-until.json`, `state/failures/<cell>.json`,
   `state/pending/<cell>` (empty body; `queuedAt` and `running` in the
   custom metadata), `state/verifying/<cell>` (empty body; `etag` and
   `queuedAt` in the custom metadata), `state/verified/<cell>` (empty body; `etag`, `state` and
@@ -117,7 +120,7 @@ round trip and the values it ignores,
 damaged state reading
 as empty, the reset wait, the failure record counting up, a reason
 replaced without a second count, the bad-tile count growing and surviving
-a successful fill and ordinary failures (a cell never bad loses its record),
+a successful fill, deferred refresh and ordinary failures (a cell never bad loses its record),
 the verify memo (its state and time, an old memo read as expired), and
 the pending markers: fresh ones
 listed oldest first, stale ones ignored (a waiting one later than a

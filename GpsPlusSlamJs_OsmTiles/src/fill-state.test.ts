@@ -6,6 +6,7 @@ import {
   readBusyUntil,
   writeBusyUntil,
   clearFailure,
+  deferRefresh,
   clearVerified,
   readVerified,
   recordBadTile,
@@ -157,6 +158,14 @@ describe("a bad tile's record", () => {
     });
     const second = await recordBadTile(bucket, "871fa", 10, "remark");
     expect(second).toMatchObject({ retryAt: 10 + 7_200_000, badCount: 2 });
+    // Why: an uneventful refresh must preserve the backoff for repeated bad tiles.
+    await deferRefresh(bucket, "871fa", 20);
+    expect(await readFailure(bucket, "871fa")).toEqual({
+      count: 0,
+      badCount: 2,
+      retryAt: 20 + 86_400_000,
+      reason: "kept-newer",
+    });
   });
 
   it("keeps its bad count through ordinary failures", async () => {

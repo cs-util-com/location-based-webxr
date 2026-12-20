@@ -83,7 +83,7 @@ describe("buildRegionTile", () => {
     const cases: [string, number, string][] = [
       [remark, 200, "remark 200"],
       [answer(""), 200, "incomplete 200"],
-      ["<html>busy</html>", 200, "not-json 200"],
+      ["<html>busy</html>", 200, "error-page 200"],
       ["", 504, "status 504"],
     ];
     for (const [body, status, failed] of cases) {

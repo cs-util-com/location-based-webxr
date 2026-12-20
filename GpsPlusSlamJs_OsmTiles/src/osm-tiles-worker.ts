@@ -176,6 +176,19 @@ async function consumeOne(body: FillMessage, env: OsmTilesEnv): Promise<void> {
   }
 }
 
+/** Settle before the runtime logs a cancellation at 30 seconds. */
+async function bounded(work: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 25_000);
+  });
+  try {
+    await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   async fetch(
     request: Request,
@@ -189,13 +202,19 @@ export default {
         now,
         waitUntil: (work) =>
           ctx.waitUntil(
-            work.catch((error) =>
-              recordRequestError(env, now, "background", error),
+            bounded(
+              work.catch((error) =>
+                recordRequestError(env, now, "background", error),
+              ),
             ),
           ),
       });
     } catch (error) {
-      await recordRequestError(env, now, "fetch", error);
+      try {
+        ctx.waitUntil(bounded(recordRequestError(env, now, "fetch", error)));
+      } catch {
+        // Even a runtime that refuses background work must get the response.
+      }
       return new Response(null, {
         status: 500,
         headers: {

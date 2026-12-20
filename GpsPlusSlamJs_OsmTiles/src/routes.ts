@@ -12,6 +12,7 @@ import type { FillMessage, OsmTilesEnv, TileObjectHead } from "./bindings";
 import {
   clearPending,
   clearVerifying,
+  LAST_REQUEST_ERROR_KEY,
   listPending,
   listVerifying,
   markPending,
@@ -342,7 +343,7 @@ export async function recordRequestError(
       kind,
       error: typeof text === "string" ? text.slice(0, 512) : "unknown error",
     };
-    await env.TILES.put("state/last-request-error", JSON.stringify(record));
+    await env.TILES.put(LAST_REQUEST_ERROR_KEY, JSON.stringify(record));
   } catch {
     // A diagnostic must never change the answer or reject background work.
   }
@@ -371,6 +372,7 @@ async function enqueue(
     await deps.env.FILL_QUEUE.send(message);
     return true;
   } catch (error) {
+    await clearPending(deps.env.TILES, message.cell).catch(() => undefined);
     await recordRequestError(
       deps.env,
       deps.now,
@@ -378,7 +380,6 @@ async function enqueue(
       error,
       message.cell,
     );
-    await clearPending(deps.env.TILES, message.cell).catch(() => undefined);
     return false;
   }
 }
@@ -585,8 +586,8 @@ async function enqueueVerify(
     await deps.env.FILL_QUEUE.send({ cell, kind: "verify", at: now, etag });
     return true;
   } catch (error) {
-    await recordRequestError(deps.env, deps.now, "verify", error, cell);
     await clearVerifying(deps.env.TILES, cell).catch(() => undefined);
+    await recordRequestError(deps.env, deps.now, "verify", error, cell);
     return false;
   }
 }

@@ -14,7 +14,7 @@ replace, which is one (bounded per cell and per day, `routes.ts.md`).
 dailyVerifyCap, maxDecodedBytes? }` and a `verify` `FillMessage` (`etag` optional). Returns
   a `VerifyOutcome { cell, kind: "verify", outcome, reason?, wallMs }`:
   - `missing` - no tile (already deleted or never stored);
-  - `stale` - the message names another ETag: the object was replaced;
+  - `stale` - the message names another ETag or the ETag changed during verification;
   - `verified` - the stored ETag is the memo's, judged good less than 7
     days ago (`VERIFIED_TTL_MS`); an older good memo is verified again;
   - `unfinished` - the memo for this ETag says `started`: the last verify
@@ -59,8 +59,10 @@ dailyVerifyCap, maxDecodedBytes? }` and a `verify` `FillMessage` (`etag` optiona
   stored before a fill check existed, is kept. A body cut exactly after an
   element's closing brace passes; the client rejects it when it parses,
   and its next report refetches the tile (`replace`) instead.
-- Serial consumer: no fill runs during a verify, so the tile read is the
-  tile deleted.
+- A bulk upload runs outside the serial consumer. Immediately before
+  deleting a bad tile, read its ETag again. A missing or changed object
+  ends verification without deleting or recording a bad tile. The read
+  and delete are separate operations, so a write between them can still race.
 - CPU: the inflate costs about 1.3 ms per MB raw inside workerd up to about
   7 ms per MB measured through a JS stream in Node 24, so a dense tile's
   verify leans on the Free plan's burst budget; reports are rare and the
@@ -80,7 +82,7 @@ const outcome = await verifyTile(
 `verify-tile.test.ts`: a good gzip tile kept with its memo and one verify
 counted, a gzip tile with a tail remark deleted with backoff, a cut raw
 tile deleted, a gzip that does not inflate deleted, a legacy tile kept, a
-replaced object (stale) and a missing one left alone, a memo hit costing
+replacement before or during a read (stale) and a missing tile left alone, a memo hit costing
 no verify, a good memo older than a week verified again, the memo written
 `started` before the read and `good` after, a `started` memo answered
 `unfinished` without a read, a gzip bomb stopped at the decoded bound and

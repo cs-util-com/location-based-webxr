@@ -194,7 +194,7 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
   client's base URL option changes and the code does not. The main
   reason: a bucket domain serves every object in the bucket, and the
   bucket also holds the Worker's `state/` objects (`failures/`, `daily`,
-  `verified/`, `verifying/`, `pending/`), which would become public. A
+  `verified/`, `verifying/`, `pending/` and `state/last-request-error`), which would become public. A
   domain on the R2 bucket would also serve the tiles without this Worker: no licence
   headers, no CORS, no `X-Osm-Base`, and the stored gzip without the
   manual-encoding handling, so the paths being the R2 keys does not make
@@ -213,6 +213,8 @@ one door to deleting a tile, is guarded. There is no list of stored tiles
 `routes.test.ts` also checks every route for console calls with working
 and failing bindings, the single overwritten failure record, a limiter
 that echoes the address and a refused verify with a CORS-readable 503.
+Both queues clear the marker before recording a failed send so a stalled
+diagnostic cannot keep a backlog slot occupied.
 
 `routes.test.ts`: the limiter key for IPv4, IPv6 spellings of one /64,
 v4-mapped addresses and unreadable input, with a property that two
