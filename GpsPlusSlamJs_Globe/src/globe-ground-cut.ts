@@ -76,8 +76,12 @@ export function planGroundCut(
     throw new RangeError("a ground cut needs a box with an area");
   }
   const first = tileBBox4326(0, 0, level);
-  const texelDeg = (first.east - first.west) / tilePx;
-  const tilesDown = 180 / (first.east - first.west);
+  const tileDeg = first.east - first.west;
+  if (east - west > tileDeg || north - south > tileDeg) {
+    throw new RangeError("a ground cut needs a box no larger than a tile");
+  }
+  const texelDeg = tileDeg / tilePx;
+  const tilesDown = 180 / tileDeg;
   const tilesAcross = 2 * tilesDown;
   const x0 = Math.floor((west + 180) / texelDeg) - 1;
   const x1 = Math.ceil((east + 180) / texelDeg) + 1;

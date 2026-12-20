@@ -126,6 +126,13 @@ describe("planGroundCut", () => {
       planGroundCut({ ...VALLEY, east: VALLEY.west }, DEEPEST),
     ).toThrow(RangeError);
   });
+
+  // WHY: a square of 11 km spans many degrees of longitude beside a pole. The
+  // cut is for the ground under a city, not for half a row of tiles.
+  it("refuses a box larger than a tile", () => {
+    const pole = { west: 0, south: 89.8, east: 30, north: 89.9 };
+    expect(() => planGroundCut(pole, DEEPEST)).toThrow(RangeError);
+  });
 });
 
 describe("loadGroundCut", () => {

@@ -10,9 +10,10 @@ then show the very texels the globe draws beside it.
 
 - `planGroundCut(box, level, tilePx?) -> GroundCutPlan`: which texels of which
   tiles cover the box, with one more on each side for the bilinear sample.
-  `RangeError` for an empty or non-finite box.
+  `RangeError` for an empty or non-finite box and for one larger than a tile
+  (a few kilometres beside a pole span many degrees).
 - `loadGroundCut(box, read?) -> Promise<GroundCut>`: the texture and the box it
-  covers. It never rejects: a tile that fails or has another size leaves its
+  covers. It rejects only for such a box: a tile that fails or has another size leaves its
   texels marked as unknown and warns once.
 - `createGroundCutFollower(onCut, load?) -> GroundCutFollower`: `follow(box)`
   loads the cut of a box unless it is the one held or on its way; a box that
