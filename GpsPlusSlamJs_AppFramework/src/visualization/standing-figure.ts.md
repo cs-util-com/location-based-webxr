@@ -63,7 +63,9 @@ throws: a number that is not finite counts as left out, an opacity as 1, a
   first viewer beside the axis is faced at once.
   With lean and positive `rest`, turning changes the lift and the lift changes
   the direction to the viewer. The target uses up to four trial lifts, then
-  bisects the height interval if needed. Easing applies once per frame.
+  bisects the height interval if needed, to 0.01 mm. Easing applies once per
+  frame. Near a strongly leaning axis more than one turn can face the viewer:
+  a small step there can switch between them, which `turnRate` softens.
 - **The cut fades along**: `alphaTest` is scaled with the opacity, or soft edges
   would vanish first.
 - **Without an outline the picture's four corners count** for `rest` and `topM`.

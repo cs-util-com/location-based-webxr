@@ -89,6 +89,8 @@ const CASTER_ALPHA_TEST = 0.5;
 const PROPORTION_TOLERANCE = 0.01;
 /** Nearer to its axis than this a viewer gives no direction (m). */
 const ON_AXIS_M = 1e-6;
+/** A lift closer than this to the one that fits the turn is found (m). */
+const LIFT_TOLERANCE_M = 1e-5;
 const CORNERS = [0, 1].flatMap((x) => [0, 1].map((y) => [x, y] as const));
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -350,37 +352,51 @@ export function createStandingFigure(
     rest = finiteOr(frame.rest, 0);
   };
 
-  const turnToViewer = (frame: FigureFrame): void => {
-    const from = (origin: THREE.Vector3) =>
-      turnTo(
-        v
-          .set(...frame.viewer)
-          .sub(object.position)
-          .sub(origin)
-      );
-    let target = from(offset);
-    if (target === null) return;
-    if (rest > 0 && (tilt.x !== 0 || tilt.z !== 0)) {
-      // Turning changes the lowest point. The stretched diagonal bounds
-      // its distance from the feet, even with roll and an off-centre foot.
-      const limit = rest * Math.hypot(widthM * stretchX, heightM * stretchY);
-      let y = offset.y;
-      let lower = y - limit;
-      let upper = y + limit;
-      for (let i = 0; i < 24; i++) {
-        place(stand, target);
-        const next = stand.position.y;
-        if (Math.abs(next - y) < 1e-8) break;
-        if (next > y) lower = y;
-        else upper = y;
-        // Try four direct lifts. Near the axis they can oscillate or
-        // converge slowly, so halve the remaining interval instead.
-        y = i < 4 && next > lower && next < upper ? next : (lower + upper) / 2;
-        stand.position.y = y;
-        target = from(stand.position);
-        if (target === null) return;
-      }
+  /** The turn about the axis that faces a viewer, with the feet at `origin`. */
+  const turnFrom = (viewer: FigureFrame['viewer'], origin: THREE.Vector3) =>
+    turnTo(
+      v
+        .set(...viewer)
+        .sub(object.position)
+        .sub(origin)
+    );
+
+  /**
+   * The turn that faces the viewer from where the figure then rests. Turning a
+   * leaning figure changes its lowest point and so its lift. The stretched
+   * diagonal bounds that lift, even with roll and an off-centre foot.
+   */
+  const turnAtRest = (
+    viewer: FigureFrame['viewer'],
+    first: number
+  ): number | null => {
+    const limit = rest * Math.hypot(widthM * stretchX, heightM * stretchY);
+    let target: number | null = first;
+    let y = offset.y;
+    let lower = y - limit;
+    let upper = y + limit;
+    for (let i = 0; i < 24 && target !== null; i++) {
+      place(stand, target);
+      const next = stand.position.y;
+      if (Math.abs(next - y) < LIFT_TOLERANCE_M) break;
+      if (next > y) lower = y;
+      else upper = y;
+      // Try four direct lifts. Near the axis they can oscillate or
+      // converge slowly, so halve the remaining interval instead.
+      y = i < 4 && next > lower && next < upper ? next : (lower + upper) / 2;
+      stand.position.y = y;
+      target = turnFrom(viewer, stand.position);
     }
+    return target;
+  };
+
+  const turnToViewer = (frame: FigureFrame): void => {
+    let target = turnFrom(frame.viewer, offset);
+    const leans = tilt.x !== 0 || tilt.z !== 0;
+    if (target !== null && rest > 0 && leans) {
+      target = turnAtRest(frame.viewer, target);
+    }
+    if (target === null) return;
     if (turn === null || !turnRate || frame.dtS === undefined) {
       turn = target;
     } else {
