@@ -42,14 +42,32 @@ const choices = {
 };
 
 describe("demoCityOptions", () => {
-  // Why this test matters: the deployed demo must keep its plain land-use
-  // tint until the painted look ships whole. The library cuts farmland into
-  // parcels by default, so the demo has to ask for none on every pass, in
-  // every look, or a merge alone would change what every visitor sees.
-  it("asks for no field parcels in any look", () => {
-    for (const scheme of LOOK_CHOICES) {
-      expect(demoCityOptions({ ...choices, scheme }).parcels).toBe(false);
-    }
+  // Why this test matters: the demo keeps its plain land-use tint, the
+  // default look's above all. The library cuts farmland into parcels by
+  // default, so the demo has to ask for none wherever the look is not made
+  // of them, or a merge alone would change what every visitor sees.
+  it("asks for field parcels in the old town look alone", () => {
+    const asking = LOOK_CHOICES.filter(
+      (scheme) => demoCityOptions({ ...choices, scheme }).parcels,
+    );
+    expect(asking).toEqual(["oldtown"]);
+  });
+
+  // Why this test matters: fields in soft patches of several colours are part
+  // of the old town look; with a flag the city ignored, one large field would
+  // stay one flat colour.
+  it("builds fields of several tones in the old town look", () => {
+    const field = wayBox(1, { landuse: "farmland" }, [-95, -95, 95, 95]);
+    const tint = buildCity(
+      [field],
+      { frame: enuFrameAt(centre) },
+      demoCityOptions({ ...choices, scheme: "oldtown" }),
+    ).groundTint;
+    const plainBytes = GROUND_CLASS_NAMES.length + 1;
+    const tones = new Set(
+      [...(tint?.classes ?? [])].filter((v) => v >= plainBytes),
+    );
+    expect(tones.size).toBeGreaterThan(2);
   });
 
   // Why this test matters: the flag only counts if the city honours it. A
@@ -71,14 +89,14 @@ describe("demoCityOptions", () => {
     expect([...values].every((v) => v < plainBytes)).toBe(true);
   });
 
-  // Why this test matters: the painted scheme's neutral is a meadow green, so
-  // it alone asks for town ground between unmapped city blocks; in any other
-  // scheme the rule would change a ground that ships today.
-  it("asks for town ground in the painted scheme alone", () => {
+  // Why this test matters: the neutral of these two schemes is a meadow
+  // green, so they alone ask for town ground between unmapped city blocks; in
+  // any other scheme the rule would change a ground that ships today.
+  it("asks for town ground in the two green-based schemes alone", () => {
     const asking = LOOK_CHOICES.filter(
       (scheme) => demoCityOptions({ ...choices, scheme }).builtUpGround,
     );
-    expect(asking).toEqual(["painted"]);
+    expect(asking).toEqual(["painted", "oldtown"]);
   });
 
   // Why this test matters: the move out of the worker must keep the build

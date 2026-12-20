@@ -8,9 +8,10 @@
  *   timelapse plays, the light dialog's brightness readback.
  * - THE LIGHT: the dialog's settings as they are for a fixed build; for a
  *   time-of-day build (the view draws the blend) each look's light mixed by
- *   the sun's look weights (`look-light.ts`); for the painted city the
- *   bright map look, which leaves over its own range of sun heights
- *   (`painted-light.ts`, `selectPaintedWeight`).
+ *   the sun's look weights (`look-light.ts`); for a city lit by a
+ *   map look (`mapLookOf`: painted, the old town) that bright look, which
+ *   leaves over its own range of sun heights (`painted-light.ts`,
+ *   `selectPaintedWeight`).
  * - THE TIMELAPSE moves the sun every frame: the look weights follow every
  *   move (uniform and colour writes), the step at most every
  *   `SUN_STEP_TIMELAPSE_MS` and once after the last move, run at the START
@@ -30,6 +31,7 @@
 import type { LightSetting } from "./atmosphere-rig.js";
 import {
   lightDefaultsFor,
+  mapLookOf,
   rebaseLightSettings,
   type LightSettings,
 } from "./light-settings.js";
@@ -132,8 +134,6 @@ export interface SunFollow {
   dispose(): void;
 }
 
-const PAINTED = "painted";
-
 const noop = (): void => undefined;
 
 export function createSunFollow(deps: SunFollowDeps): SunFollow {
@@ -147,16 +147,17 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
   let cancelFrameTask = noop;
 
   /**
-   * The scheme whose light the view takes. The chosen one, except where
-   * painted is involved: its light is far from every other's, so there it
+   * The scheme whose light the view takes. The chosen one, except where a
+   * map look is involved: its light is far from every other's, so there it
    * goes by the city on screen, not by the one still being built.
    */
   const lightScheme = (): string => {
     const chosen = selectColourScheme(store.getState());
     const drawn = view.drawnScheme;
-    return drawn !== undefined && (chosen === PAINTED || drawn === PAINTED)
-      ? drawn
-      : chosen;
+    const byMapLook =
+      mapLookOf(chosen) !== undefined ||
+      (drawn !== undefined && mapLookOf(drawn) !== undefined);
+    return drawn !== undefined && byMapLook ? drawn : chosen;
   };
 
   const viewLight = (settings: LightSettings): BlendedLight => {
@@ -169,12 +170,14 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
       );
     }
     const scheme = lightScheme();
-    if (scheme === PAINTED) {
+    const mapLook = mapLookOf(scheme);
+    if (mapLook !== undefined) {
       return paintedLight(
         settings,
         defaults,
         touched,
         selectPaintedWeight(state),
+        mapLook,
       );
     }
     const lit =
@@ -270,9 +273,9 @@ export function createSunFollow(deps: SunFollowDeps): SunFollow {
     },
     start(choice) {
       stop();
-      // The boot set the dialog's light, which under painted is the day's:
+      // The boot set the dialog's light, which under a map look is the day's:
       // an evening link would glare until its city arrived.
-      if (lightScheme() === PAINTED) step();
+      if (mapLookOf(lightScheme()) !== undefined) step();
       if (choice.kind === "none") return;
       store.dispatch(sunDriverChanged(choice.kind));
       const driver =

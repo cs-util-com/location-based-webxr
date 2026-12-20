@@ -26,7 +26,9 @@
 import { fallbackSky } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-fallback";
 import { AtmosphereHaze } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
 import {
+  checkedMapLook,
   mapLookFill,
+  type MapLook,
   type MapLookFill,
 } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import {
@@ -335,6 +337,8 @@ interface MapLookSetting {
   readonly weight: number;
   /** The multiplier on the haze's physical extinction, at least 0. */
   readonly densityScale: number;
+  /** Whose fill it is: the framework's default look when left out. */
+  readonly look?: MapLook;
 }
 
 /** A light without the map look: no fill, the air's own haze. */
@@ -342,7 +346,7 @@ const NO_MAP_LOOK: MapLookSetting = { weight: 0, densityScale: 1 };
 
 /** `setLight`'s map-look check, made before anything changes. */
 function assertMapLook(mapLook: MapLookSetting): MapLookSetting {
-  const { weight, densityScale } = mapLook;
+  const { weight, densityScale, look } = mapLook;
   if (!(weight >= 0 && weight <= 1)) {
     throw new RangeError(`map-look weight must be in [0, 1], got ${weight}`);
   }
@@ -351,6 +355,7 @@ function assertMapLook(mapLook: MapLookSetting): MapLookSetting {
       `haze density scale must be finite and >= 0, got ${densityScale}`,
     );
   }
+  if (look !== undefined) checkedMapLook(look);
   return mapLook;
 }
 
@@ -419,7 +424,7 @@ export class AtmosphereRig {
    * it, and never in it on the fallback, whose own hemisphere is the fill.
    */
   private readonly fill: MapLookFill;
-  private mapLookWeight = 0;
+  private mapLook = NO_MAP_LOOK;
   /** Removes the context-restore listener (physical sky only). */
   private readonly unsubscribeRestore: () => void;
   private sunSet = false;
@@ -571,13 +576,11 @@ export class AtmosphereRig {
     const exposure = assertExposure(light.exposure);
     const { visibilityKm, startRatio } = assertHaze(light.haze);
     assertVeil(light.veil);
-    const { weight, densityScale } = assertMapLook(
-      light.mapLook ?? NO_MAP_LOOK,
-    );
+    const mapLook = assertMapLook(light.mapLook ?? NO_MAP_LOOK);
     // The haze checks its gain, and nothing else has changed if it throws.
     this.haze.setSkyBalance(light.skyBalance);
-    this.haze.setDensityScale(densityScale);
-    this.mapLookWeight = weight;
+    this.haze.setDensityScale(mapLook.densityScale);
+    this.mapLook = mapLook;
     this.applyExposure(exposure);
     this.startRatio = startRatio;
     const visibilityChanged = visibilityKm !== this.visibilityKm;
@@ -760,7 +763,8 @@ export class AtmosphereRig {
   /** Everything that holds a copy of the sky's exposure-dependent state. */
   private syncFromSky(sky: SkyLike): void {
     sky.applySunLight(this.sun);
-    this.fill.setIntensity(this.sun.intensity, this.mapLookWeight);
+    const { weight, look } = this.mapLook;
+    this.fill.setIntensity(this.sun.intensity, weight, look);
     this.setFogColour(sky.horizonColour());
     this.haze.sync(sky);
   }

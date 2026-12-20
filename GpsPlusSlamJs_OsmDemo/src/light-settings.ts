@@ -18,7 +18,11 @@
  * @see light-settings.ts.md
  */
 
-import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
+  MAP_LOOK,
+  OLD_TOWN_LOOK,
+  type MapLook,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 
 import {
   BUILDING_SKY_LIGHT,
@@ -206,6 +210,38 @@ function veilFieldsOf(
 }
 
 /**
+ * The schemes whose daylight is a map look of the app framework: their
+ * ground is drawn for a bright light, which `painted-light.ts` hands over to
+ * today's as the sun goes down. The one place that says which look is whose.
+ */
+const SCHEME_MAP_LOOK = {
+  painted: MAP_LOOK,
+  oldtown: OLD_TOWN_LOOK,
+} as const satisfies Partial<Record<ColourSchemeName, MapLook>>;
+
+/** The map look that lights `scheme` by day; undefined for every other. */
+export function mapLookOf(scheme: string): MapLook | undefined {
+  return Object.hasOwn(SCHEME_MAP_LOOK, scheme)
+    ? SCHEME_MAP_LOOK[scheme as keyof typeof SCHEME_MAP_LOOK]
+    : undefined;
+}
+
+/**
+ * A map look by day as light settings: today's exposure plus the look's
+ * offset, its veil (from the horizon down, no rise up the sky) and its haze
+ * start.
+ */
+export function mapLookDefaults(look: MapLook): LightSettings {
+  return {
+    ...DEFAULT_LIGHT_SETTINGS,
+    exposureEv: NATURAL_LIGHT_COMPENSATION_EV + look.exposureOffsetEv.neutral,
+    hazeStartRatio: look.haze.startRatio,
+    ...veilFieldsOf(look.haze.veilColour),
+    hazeVeilRiseDeg: 0,
+  };
+}
+
+/**
  * The light a colour scheme is tuned with, where it differs from the shipped
  * look. Urban's walls were tuned under a bright, bluish veil at EV -2, which
  * brings its far field toward the reference city's haze; the price is paler
@@ -239,25 +275,17 @@ const SCHEME_LIGHT: Partial<Record<ColourSchemeName, Partial<LightSettings>>> =
       hazeVeilTint: 24,
       hazeVeilRiseDeg: 5,
     },
-    // The painted ground is drawn for the measured map look: today's
-    // exposure plus the look's offset, its veil (from the horizon down, no
-    // rise up the sky) and its haze start. This is the light by day;
-    // `painted-light.ts` hands it over to today's as the sun goes down.
-    painted: {
-      exposureEv:
-        NATURAL_LIGHT_COMPENSATION_EV + MAP_LOOK.exposureOffsetEv.neutral,
-      hazeStartRatio: MAP_LOOK.haze.startRatio,
-      ...veilFieldsOf(MAP_LOOK.haze.veilColour),
-      hazeVeilRiseDeg: 0,
-    },
   };
 
 /**
  * The defaults a link is read against under a colour scheme: the shipped
- * look, with the scheme's own light over it. An unknown name, or a scheme
+ * look, with the scheme's own light over it, or its map look by day
+ * (`mapLookOf`). An unknown name, or a scheme
  * with no light of its own, gives `DEFAULT_LIGHT_SETTINGS` itself.
  */
 export function lightDefaultsFor(scheme: string): LightSettings {
+  const mapLook = mapLookOf(scheme);
+  if (mapLook !== undefined) return mapLookDefaults(mapLook);
   const own = Object.hasOwn(SCHEME_LIGHT, scheme)
     ? SCHEME_LIGHT[scheme as ColourSchemeName]
     : undefined;

@@ -109,6 +109,14 @@ no ground:
   and aspect tint) and the height ramp (did the elevation data load?).
   Faceted and slightly glossy, so every change of slope shows as an edge.
 
+**The warm old town** (`scheme=oldtown`) is a trial of a second look on the
+painted ground, made of colours and light only: mostly red roofs with a few
+muted blue ones (by the building's id, so a reload shows the same town), cream
+walls, beige lanes and squares, fields in patches of green and ochre, dark blue
+water, a softer daylight and a warm haze far out. It has the painted light's
+hand-over in the evening, so at night it has the usual night light. It is also
+in the colour scheme list of the settings.
+
 AR draws no ground and always builds the `today` colours with their light,
 whatever the page is set to.
 

@@ -15,8 +15,8 @@ what the demo asks of the library is worth pinning.
   - `furniture: ["lamp", "bollard"]` (the POI layer draws benches and bins);
   - `roads: { markings }`;
   - `groundTint` as given (false while AR runs);
-  - `parcels: false`, always (below);
-  - `builtUpGround`: true for the painted scheme alone (below);
+  - `parcels`: true for the `oldtown` scheme alone (below);
+  - `builtUpGround`: true for `painted` and `oldtown` (below);
   - `lookBuildOf(scheme)`: `colours`, and with the time-of-day blend `looks`;
   - `inventedRoofs` as given.
 - No error modes of its own: an unknown scheme is refused by the worker
@@ -24,12 +24,13 @@ what the demo asks of the library is worth pinning.
 
 ## Invariants & assumptions
 
-- **No field parcels.** The library cuts farmland into toned parcels and
+- **Field parcels in the old town look only.** The library cuts farmland into toned parcels and
   tones meadows by default; the deployed demo keeps its plain class tint
   until the painted look ships whole, with the parcels and its own default
-  (`../ground-mode.ts.md`). Turning them on here is that step's change.
-- **Town ground in the painted scheme only.** Its neutral is a meadow green,
-  so unmapped ground between close buildings is painted as homes; every other
+  (`../ground-mode.ts.md`). The `oldtown` scheme is a trial that a link opts
+  into, and patches of green and ochre are part of it, so it has them.
+- **Town ground in `painted` and `oldtown` only.** Their neutral is a meadow
+  green, so unmapped ground between close buildings is painted as homes; every other
   scheme's neutral is a grey and its raster stays as it was.
 - Pure: the same choices give equal options, so the worker's build key
   (`city-builder.ts`) describes what is built.
@@ -52,7 +53,7 @@ const city = buildCity(
 
 ## Tests
 
-`city-options.test.ts`: no parcels in any look, a field and a meadow built
-with these options painting only plain class bytes, town ground asked for by
-the painted scheme alone, and the pass's other
+`city-options.test.ts`: parcels in the old town look alone, a field and a
+meadow built with the default's options painting only plain class bytes, town
+ground asked for by the painted and the old town scheme alone, and the pass's other
 choices carried through.

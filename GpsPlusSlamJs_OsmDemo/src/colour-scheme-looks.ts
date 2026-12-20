@@ -765,3 +765,87 @@ export const PAINTED: ColourScheme = {
   ground: { slope: SLOPE, plates: PAINTED_TONES.village },
   brightnessTrim: 1,
 };
+
+/** The old town's tones, each used for more than one thing. */
+const TOWN = {
+  /** The base between the towns: a pale meadow green. */
+  green: 0xb2be85,
+  lane: 0xe0d2ae,
+  square: 0xdbcaa3,
+  homes: 0xe9dab3,
+  road: 0xded1b0,
+} as const;
+
+/** A land-use colour outside the groups of {@link landUseOf}. */
+const TOWN_LAND: ReadonlyMap<string, number> = new Map([
+  ["square", TOWN.square],
+  ["parking", TOWN.square],
+  ["farmyard", TOWN.homes],
+  ["court", TOWN.homes],
+  ["playground", TOWN.homes],
+  ["orchard", 0x93a862],
+  ["allotments", 0x9aac68],
+  ["scrub", 0x83965a],
+]);
+
+const TOWN_LAND_USE = landUseOf({
+  built: TOWN.homes,
+  green: 0xc0cf92,
+  wood: 0x93a86e,
+  field: 0xdccb8c,
+  water: 0x3c6482,
+  sand: 0xe2d4a8,
+});
+
+/**
+ * A warm, hand-tinted old town seen from above: mostly red roofs with a few
+ * muted blue ones, cream walls, beige lanes and squares, fields in soft
+ * patches of green and ochre. Roofs are picked per building by its seed
+ * (`seededBuildingColours`), so the share of blue is its count in the list:
+ * 2 of 16. Colour tags are painted over: one mapped grey roof would be the
+ * only one outside the look. Its daylight is `OLD_TOWN_LOOK`
+ * (`light-settings.ts`).
+ */
+export const OLD_TOWN: ColourScheme = {
+  label: "Warm old town",
+  city: {
+    ...D,
+    honourColourTags: false,
+    roadsBySurface: false,
+    ground: TOWN.green,
+    walls: [0xf7efda, 0xf5ead0, 0xf9f1df, 0xf3e7cb, 0xf8eed4, 0xf6ebd6],
+    pitchedRoofs: [
+      0xad5c43, 0xb2644a, 0xa35640, 0xb56b4f, 0xaa5f48, 0xa6583f, 0xb87052,
+      0x9f5743, 0xb0664c, 0xa95b41, 0xb4694e, 0xa35f49, 0xae6246, 0xb77155,
+      0x727f8c, 0x7c8894,
+    ],
+    flatRoofs: [
+      0xb36f55, 0xb97c60, 0xaa6852, 0xbc8467, 0xb0755b, 0xb5795d, 0xae6d57,
+      0x848f99,
+    ],
+    ...roadsOf({
+      major: TOWN.road,
+      middle: TOWN.road,
+      minor: TOWN.road,
+      paths: TOWN.lane,
+      sidewalk: TOWN.lane,
+      markings: 0xffffff,
+      surfaces: TOWN.road,
+    }),
+    ...barriersOf(0xd8c8a4, 0x7f9354),
+    trees: treesOf(0xa9ba7c, 0x8fa676),
+    ...TOWN_LAND_USE,
+    landUse: recolour(
+      TOWN_LAND_USE.landUse,
+      (key, value) => TOWN_LAND.get(key) ?? value,
+    ),
+    fieldTones: [
+      0xdac888, 0xc3c785, 0xe1d196, 0xb6c07c, 0xd4be7f, 0xcbce92, 0xdecc8b,
+      0xbcc381, 0xd3c68d, 0xc7c27e,
+    ],
+    meadowTones: [0xbbca8e, 0xc1cf95, 0xb6c78a, 0xc3d097],
+    fieldBoundary: 0xa5a163,
+  },
+  ground: { slope: SLOPE, plates: TOWN.square },
+  brightnessTrim: 1,
+};

@@ -16,6 +16,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { timeAtElevation } from "gps-plus-slam-app-framework/geo/solar-position";
+import { OLD_TOWN_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 
 import { AR_COLOUR_SCHEME } from "./colour-schemes.js";
 import {
@@ -226,6 +227,32 @@ describe("the sun follower's painted light", () => {
     expect(follow.viewLight(PAINTED).light).toEqual(
       rigLightOf(lightDefaultsFor("urban")),
     );
+  });
+
+  // WHY: both bright looks go by the city on screen. Chosen over the painted
+  // city, the old town must not light it early, and it takes its own light,
+  // by the same sun weight, once its city is drawn.
+  it("lights the old town with its own look once its city is drawn", () => {
+    const { store, dialog, follow, view } = setup({ scheme: "oldtown" });
+    const town = lightDefaultsFor("oldtown");
+    dialog.settings = dialog.defaults = town;
+    follow.followMeshScheme("painted");
+    expect(follow.viewLight(town)).toEqual(paintedLight(town, town, NONE, 1));
+    view.setSunAndLight.mockClear();
+    follow.followMeshScheme("oldtown");
+    expect(view.setSunAndLight).toHaveBeenCalledTimes(1);
+    for (const deg of [20, 7, 1]) {
+      store.dispatch(sunMoved(at(deg)));
+      expect(follow.viewLight(town)).toEqual(
+        paintedLight(
+          town,
+          town,
+          NONE,
+          selectPaintedWeight(store.getState()),
+          OLD_TOWN_LOOK,
+        ),
+      );
+    }
   });
 
   // WHY: the painted city stays drawn until the new scheme's mesh arrives;

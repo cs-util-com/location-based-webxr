@@ -37,6 +37,7 @@ import {
   MONO,
   NIGHT,
   NORDIC,
+  OLD_TOWN,
   PAINTED,
   PASTEL,
   URBAN,
@@ -138,6 +139,7 @@ export const COLOUR_SCHEMES = Object.freeze({
   dusk: DUSK,
   bluehour: BLUE_HOUR,
   painted: PAINTED,
+  oldtown: OLD_TOWN,
 } satisfies Record<string, ColourScheme>);
 
 export type ColourSchemeName = keyof typeof COLOUR_SCHEMES;

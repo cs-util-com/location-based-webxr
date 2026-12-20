@@ -190,9 +190,8 @@ One picture over all held cells, painted apart from the buildings
 (`buildCityGroundTint`), and only when the held data, the window, the frame or
 the scheme changed; the page switches it with a uniform, so the layer switch
 never costs a rebuild. Its class buffer is copied, not transferred (the
-`colors` lesson in `transferablesOf`). It is asked for no field parcels
-(`parcels: false`): the deployed tint stays the plain class tint until the
-painted look ships whole.
+`colors` lesson in `transferablesOf`). It is asked for field parcels only in
+the `oldtown` scheme; every other look keeps the plain class tint.
 
 The options `buildCity` gets are built by `demoCityOptions`
 ([`city-options.ts`](city-options.ts.md)) from the pass's choices (window,

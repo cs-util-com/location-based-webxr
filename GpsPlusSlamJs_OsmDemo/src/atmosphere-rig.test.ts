@@ -12,7 +12,11 @@
  */
 
 import * as THREE from "three";
-import { MAP_LOOK } from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
+import {
+  MAP_LOOK,
+  OLD_TOWN_LOOK,
+  type MapLook,
+} from "gps-plus-slam-app-framework/visualization/atmosphere/map-look";
 import { SkyAtmosphereUnsupportedError } from "gps-plus-slam-app-framework/visualization/atmosphere/sky-atmosphere";
 import { describe, expect, it } from "vitest";
 
@@ -941,7 +945,7 @@ describe("AtmosphereRig.setLight with a map look (the painted light)", () => {
     ).uniforms.atmHazeExtinction.value.clone();
 
   // WHY: a light joining the scene recompiles every lit material, so a view
-  // that never draws the painted look must never get one, and a look that
+  // that never draws a map look must never get one, and a look that
   // comes and goes at dusk must not add and remove it each evening.
   it("adds one fill at first use, keeps it dark after, and none before", () => {
     const { view, scene } = rig();
@@ -975,6 +979,60 @@ describe("AtmosphereRig.setLight with a map look (the painted light)", () => {
     view.setLight(painted(0.25));
     expect(fill!.intensity).toBeCloseTo(sun.intensity * ratio * 0.25, 12);
   });
+
+  // WHY: the fill is set again at every re-sync, long after the light was
+  // given; a rig that kept only the weight would fall back to the default
+  // look's fill with the next sun step.
+  it("keeps the given look's fill through a sun step", () => {
+    const { view, scene, sun } = rig();
+    view.setLight(
+      {
+        ...light,
+        mapLook: { weight: 1, densityScale: 0, look: OLD_TOWN_LOOK },
+      },
+      sunAt(40),
+    );
+    view.setSun(sunAt(20));
+    const [fill] = hemispheres(scene);
+    expect(fill!.color.getHex()).toBe(OLD_TOWN_LOOK.fill.skyColour);
+    expect(fill!.intensity).toBeCloseTo(
+      sun.intensity * OLD_TOWN_LOOK.fill.sunRatio,
+      12,
+    );
+    view.setLight(painted(1));
+    expect(fill!.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
+  });
+
+  // WHY: the fill is set last, after the haze, the exposure and the sky. A
+  // look refused only there leaves the light half changed, and a look kept
+  // after its refusal would throw again at every later sun step. The fallback
+  // sets no fill, so there it would not be refused at all.
+  it.each([false, true])(
+    "refuses a look it cannot draw before anything changes (fallback: %s)",
+    (unsupported) => {
+      const { view, scene, sun } = rig({ unsupported });
+      view.setLight(light, sunAt(30));
+      const haze = extinction(view).toArray();
+      const lamps = hemispheres(scene).length;
+      const bad: MapLook = {
+        ...OLD_TOWN_LOOK,
+        fill: { ...OLD_TOWN_LOOK.fill, sunRatio: -1 },
+      };
+      const before = sun.intensity;
+      expect(() =>
+        view.setLight({
+          ...light,
+          exposure: { ev: light.exposure.ev - 3, adaptation: 0.5 },
+          mapLook: { weight: 1, densityScale: 0, look: bad },
+        }),
+      ).toThrow(RangeError);
+      expect(extinction(view).toArray()).toEqual(haze);
+      expect(hemispheres(scene)).toHaveLength(lamps);
+      expect(sun.intensity).toBe(before);
+      view.setSun(sunAt(30));
+      expect(sun.intensity).toBe(before);
+    },
+  );
 
   // WHY: the fallback sky brings its own hemisphere; a second one would
   // light the scene twice.

@@ -45,14 +45,14 @@ export function demoCityOptions(choices: DemoCityChoices): CityOptions {
     // ~85 ms here and ~20 ms of texel expansion on the page
     // (`ground-tint.bench.ts`).
     groundTint,
-    // NO FIELD PARCELS: the deployed tint stays the plain class tint until
-    // the painted look ships whole, parcels and its default with it
-    // (`ground-mode.ts`).
-    parcels: false,
-    // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted scheme only: its
-    // neutral is a meadow green, so a city block with no land use mapped
-    // would stand on a lawn. Every other scheme's neutral is a grey.
-    builtUpGround: scheme === "painted",
+    // FIELD PARCELS in the old town look only, whose fields are patches of
+    // several tones. Every other look, the default's too, keeps the plain
+    // class tint.
+    parcels: scheme === "oldtown",
+    // TOWN GROUND WHERE THE MAP NAMES NONE, in the painted and the old town
+    // scheme only: their neutral is a meadow green, so a city block with no
+    // land use mapped would stand on a lawn. Every other scheme's is a grey.
+    builtUpGround: scheme === "painted" || scheme === "oldtown",
     // THE SCHEME'S COLOURS, passed even for the default: the library's
     // identity test holds that the explicit default builds byte-identical
     // buffers to none at all.
