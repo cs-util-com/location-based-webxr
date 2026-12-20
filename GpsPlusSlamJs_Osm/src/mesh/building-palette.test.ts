@@ -381,6 +381,31 @@ describe("softened colour tags", () => {
     expect(of(false, { ...look(0), flatTownRoofs: [] })).toBe(0x8fa0ac);
   });
 
+  it("takes a tall place of worship of a flat town for no tower", () => {
+    // Why this test matters: a cathedral between flat roofs is over 40 m
+    // high too, and stood there in the grey-blue glass of an office tower.
+    const of = (
+      t: Record<string, string>,
+      outline?: Record<string, string>,
+      colours = look(0),
+    ) =>
+      seededBuildingColours(t, outline, "way/5", false, colours, 60, true).wall;
+    for (const building of ["church", "cathedral", "mosque", "temple"])
+      expect(cream).toContain(of({ building }));
+    expect(cream).toContain(
+      of({ building: "yes", amenity: "place_of_worship" }),
+    );
+    // A spire mapped as a part: only its outline says what it belongs to.
+    expect(cream).toContain(
+      of({ "building:part": "yes" }, { building: "cathedral" }),
+    );
+    expect(of({ building: "office" })).toBe(0x8fa0ac);
+    // A scheme that never asks what town it is in keeps its rule.
+    expect(
+      of({ building: "church" }, undefined, { ...look(0), flatTownRoofs: [] }),
+    ).toBe(0x8fa0ac);
+  });
+
   it("softens no material tone and no picked tone", () => {
     const rules = {
       ...look(1),

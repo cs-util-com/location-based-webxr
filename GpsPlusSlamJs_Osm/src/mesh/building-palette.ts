@@ -232,21 +232,46 @@ function untaggedWall(
   const material = colours.honourMaterialTags
     ? materialWall(tags, outline, colours)
     : undefined;
-  return material ?? pick(wallList(colours, heightM, flatTown), seed, "wall");
+  return (
+    material ??
+    pick(wallList(tags, outline, colours, heightM, flatTown), seed, "wall")
+  );
 }
+
+/** `building=*` values that are places of worship without an `amenity`. */
+const WORSHIP = new Set([
+  "basilica",
+  "cathedral",
+  "chapel",
+  "church",
+  "monastery",
+  "mosque",
+  "pagoda",
+  "shrine",
+  "synagogue",
+  "temple",
+]);
+
+const isWorship = (tags: OsmTags | undefined): boolean =>
+  tags?.["amenity"] === "place_of_worship" ||
+  WORSHIP.has(tags?.["building"] ?? "");
 
 /**
  * The wall list of a building this high. A scheme that asks what town it is
  * in (`flatTownRoofs`) knows towers only in a flat or tall one: what stands
- * that high among pitched roofs is a steeple or a palace.
+ * that high among pitched roofs is a steeple or a palace. A place of worship
+ * (the part's tags or its outline's) is no tower there either.
  */
 function wallList(
+  tags: OsmTags,
+  outline: OsmTags | undefined,
   colours: PaletteColours,
   heightM: number | undefined,
   flatTown: boolean,
 ): readonly Rgb[] {
   const tower =
-    (flatTown || colours.flatTownRoofs.length === 0) &&
+    (colours.flatTownRoofs.length === 0 ||
+      (flatTown && !isWorship(tags) && !isWorship(outline))) &&
     heightM !== undefined &&
     Number.isFinite(heightM) &&
     heightM >= colours.towerFromM;
@@ -301,7 +326,7 @@ export function seededBuildingColours(
   const picked =
     taggedWall === undefined
       ? untaggedWall(tags, outline, seed, colours, heightM, flatTown)
-      : soften(taggedWall, wallList(colours, heightM, flatTown));
+      : soften(taggedWall, wallList(tags, outline, colours, heightM, flatTown));
   const wall = jitterLightness(picked, seed, colours.wallJitterL);
   const roofs = roofList(colours, pitched, flatTown);
   const roof =

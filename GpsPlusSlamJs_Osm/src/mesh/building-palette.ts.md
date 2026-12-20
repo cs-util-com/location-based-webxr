@@ -166,7 +166,9 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   - With the list set, `towerWalls` too are drawn only in a flat town. What
     stands over 40 m among pitched roofs is a steeple, a town hall or a
     palace with a dome (Vienna's university), and would get walls of
-    grey-blue glass.
+    grey-blue glass. A place of worship (`amenity=place_of_worship` or a
+    `building` value such as `church`, `cathedral`, `mosque`, `temple`, on
+    the part or its outline) is no tower in a flat town either.
 - **So the order of a whole building** under a scheme with every rule on is:
   mapped colour, mapped material (walls), height (walls), the town
   (roofs), the scheme's own lists.
