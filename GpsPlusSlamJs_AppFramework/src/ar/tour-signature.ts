@@ -123,11 +123,26 @@ export function parseManifestSignature(text: string): ManifestSignature {
   };
 }
 
-/** The bytes a signature covers: the context, then the manifest. */
+/**
+ * One non-empty line with its newline. No such context is the start of
+ * another, so a signature never covers the same bytes under two of them.
+ */
+const CONTEXT_FORM = /^[^\n\p{Surrogate}]+\n$/u;
+
+/**
+ * The bytes a signature covers: the context, then the manifest.
+ *
+ * @throws RangeError for a context that is not one line ending in a newline.
+ */
 export function signedMessage(
   manifestBytes: Uint8Array,
   context = TOUR_SIGNATURE_CONTEXT
 ): Uint8Array<ArrayBuffer> {
+  if (!CONTEXT_FORM.test(context)) {
+    throw new RangeError(
+      'a signature context must be one non-empty line ending in a newline'
+    );
+  }
   const prefix = new TextEncoder().encode(context);
   const message = new Uint8Array(prefix.length + manifestBytes.length);
   message.set(prefix);
@@ -151,10 +166,12 @@ function badSignature(author: string): never {
  *
  * @param subtle injected for tests; defaults to `globalThis.crypto.subtle`
  *   (null or missing: an insecure origin, read as `unsupported`).
- * @param context the expected UTF-8 prefix, fixed by the caller
+ * @param context the expected prefix, a constant of the caller's format: one
+ *   line ending in a newline (`undefined`: the tour context)
  * @returns `valid`, or `unsupported` where the browser cannot check
  *   Ed25519 at all.
  * @throws TourIntegrityError `malformed-signature` or `bad-signature`.
+ * @throws RangeError for an unusable context, on every browser.
  */
 export async function verifyManifestSignature(
   manifestBytes: Uint8Array,
@@ -162,6 +179,8 @@ export async function verifyManifestSignature(
   subtle: SubtleCrypto | null | undefined = globalThis.crypto?.subtle,
   context = TOUR_SIGNATURE_CONTEXT
 ): Promise<SignatureVerdict> {
+  // Outside the `try`: a caller's mistake must not read as a bad signature.
+  const message = signedMessage(manifestBytes, context);
   const signature = parseManifestSignature(signatureText);
   const { author } = signature;
   if (subtle === null || subtle === undefined) {
@@ -183,12 +202,7 @@ export async function verifyManifestSignature(
       false,
       ['verify']
     );
-    ok = await subtle.verify(
-      { name: ALG },
-      key,
-      Uint8Array.from(sig),
-      signedMessage(manifestBytes, context)
-    );
+    ok = await subtle.verify({ name: ALG }, key, Uint8Array.from(sig), message);
   } catch (err) {
     // Only "this browser has no Ed25519" is unsupported; any other failure
     // (a key that does not import) is a bad signature, never a pass.

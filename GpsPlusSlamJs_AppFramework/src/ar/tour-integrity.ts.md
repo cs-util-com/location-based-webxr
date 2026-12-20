@@ -5,8 +5,7 @@
 Import `gps-plus-slam-app-framework/ar/tour-integrity` to check a ZIP
 against its `manifest.json`. Three tiers check a range-streamed archive
 as its bytes arrive, even if the full download never finishes. The format and
-its canonicalisation rules live in the framework
-(`ar/tour-signed-manifest.ts`); this module feeds it the archive.
+its canonicalisation rules live in `ar/tour-signed-manifest.ts`; this module feeds it the archive.
 
 ## Public API
 

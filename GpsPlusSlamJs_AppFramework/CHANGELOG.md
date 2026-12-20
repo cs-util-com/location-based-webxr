@@ -58,12 +58,13 @@
 
 ### Added
 
-- `ar/tour-integrity` (deep import) checks a ZIP against `manifest.json`
-  at open, on entry reads and on complete copies. Its open and copy
-  checks and `ar/tour-signature`'s `signedMessage` and
-  `verifyManifestSignature` accept an optional signature context.
-  The default preserves the exact tour prefix. Tests can build signed
-  archives with `test-utils/tour-signing-fixture` (deep import).
+- **`ar/tour-integrity`** (deep import): checks a ZIP against its
+  `manifest.json` at open, on entry reads and on complete copies. Its open
+  and copy checks and `ar/tour-signature`'s `signedMessage` and
+  `verifyManifestSignature` accept an optional signature context, one line
+  ending in a newline. The default keeps the exact tour prefix.
+- **`test-utils/tour-signing-fixture`** (deep import): builds signed
+  archives for tests.
 
 - **`visualization/atmosphere/map-look`** (deep import): the map look as
   parameters of one weight from 0 (today's physical look) to 1.

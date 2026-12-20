@@ -84,6 +84,29 @@ describe('signedMessage', () => {
       Uint8Array.from([0xc3, 0xa9, 0x0a, ...MANIFEST])
     );
   });
+
+  // Why this matters: contexts only keep two kinds of archive apart while
+  // none of them is the start of another. An empty one, or one whose end is
+  // not marked, lets a signature of one kind pass for shifted bytes of the
+  // other, and a browser that cannot check would hide the mistake.
+  it.each([
+    ['empty', ''],
+    ['without its newline', 'tour-kit manifest.json signature v1'],
+    ['only a newline', '\n'],
+    ['of two lines', 'a\nb\n'],
+    ['with a lone surrogate', '\ud800\n'],
+  ])(
+    'refuses a context that is %s, when signing and when checking',
+    async (_, context) => {
+      expect(() => signedMessage(MANIFEST, context)).toThrow(RangeError);
+      const { text } = await signatureFile();
+      for (const checker of [subtle, null]) {
+        await expect(
+          verifyManifestSignature(MANIFEST, text, checker, context)
+        ).rejects.toThrow(RangeError);
+      }
+    }
+  );
 });
 
 describe('verifyManifestSignature', () => {

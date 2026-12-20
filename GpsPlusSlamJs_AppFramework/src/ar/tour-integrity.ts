@@ -14,10 +14,10 @@
  *
  * A failure in tier 2 or 3 is LATE - the tour may be on screen, in AR -
  * and the session turns it into "remove the content, never cache or save
- * the copy" (`tour-session.ts`).
+ * the copy" (the Tour Viewer's `tour-session.ts`).
  *
  * The format rules (canonical names, duplicates, what is listed) live in
- * the framework's `tour-signed-manifest.ts`; this module only feeds it the
+ * `tour-signed-manifest.ts`; this module only feeds it the
  * archive. A tour without `manifest.json` opens with nothing to check.
  */
 
@@ -104,6 +104,7 @@ function isFileEntry(entry: Entry): entry is FileEntry {
  *   the check ignores them)
  * @param readBytes inflates one entry under the session's caps
  * @param context the expected signature prefix, defaulting to the tour context
+ *   (its form: `signedMessage`)
  * @throws TourIntegrityError when the manifest is malformed or the archive
  *   does not match it.
  */

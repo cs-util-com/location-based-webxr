@@ -25,7 +25,13 @@ base64url> }`; unknown fields ignored. Throws `TourIntegrityError`:
   context followed by the unchanged manifest bytes. Both functions use
   `TOUR_SIGNATURE_CONTEXT` by default. Choose the prefix from the expected
   format and pass it unchanged to `ar/tour-integrity` for every check.
-  A different prefix makes verification fail with `bad-signature`.
+  Another prefix than the signer's fails with `bad-signature` where the
+  browser can check Ed25519, and reads `unsupported` where it cannot.
+  - A context is a constant of the caller's format: one non-empty line
+    ending in a newline, else both throw `RangeError`. No such line is the
+    start of another, so one signature cannot fit two formats.
+  - `undefined` means the tour context: a caller that looks its context up
+    has to treat a miss as an error itself.
 - `keyFingerprint(author): Promise<string>` - `"3f2a 91c0 77de 5b10 e4a9"`:
   the first 80 bits of the SHA-256 of the raw key, five groups of four hex
   digits, for people to compare (key creation adds a nickname). Rejects for a string
@@ -91,7 +97,8 @@ if (verdict.kind === 'valid') show(await keyFingerprint(verdict.author));
 ## Tests
 
 `tour-signature.test.ts` pins the literal tour prefix including its newline
-and the UTF-8 bytes of a custom prefix.
+and the UTF-8 bytes of a custom prefix, and the refusal of contexts that are
+empty, have no newline at the end, span two lines or hold a lone surrogate.
 
 `tour-signature.test.ts` (real WebCrypto Ed25519 in Node): a valid
 signature; other bytes, a forged author line and a signature without the
