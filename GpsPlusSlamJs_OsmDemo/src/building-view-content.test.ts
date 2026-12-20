@@ -161,10 +161,10 @@ describe("the clouds' shadows (`?cloudshadow`)", () => {
   // clouds, and the shadows would stand still once the camera rests.
   it("are off while AR owns the view, and back after it", () => {
     expect(SOURCE).toMatch(
-      /suspend\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(false\);[\s\S]*?\n  \}/,
+      /suspend\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(false\);[\s\S]*?\n {2}\}/,
     );
     expect(SOURCE).toMatch(
-      /resume\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(true\);[\s\S]*?\n  \}/,
+      /resume\(\): void \{[\s\S]*?this\.atmosphere\.setCloudShadows\(true\);[\s\S]*?\n {2}\}/,
     );
   });
 

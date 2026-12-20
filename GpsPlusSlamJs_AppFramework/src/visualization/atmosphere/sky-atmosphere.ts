@@ -972,8 +972,7 @@ export class SkyAtmosphere {
     const repeat = this.changedRepeat(change.cloudRepeat);
     const firstSun = this.sun === undefined && sun !== undefined;
     const lookRebake = this.applyCloudLook(cover, sunFx, noise, fineGain);
-    if (repeat !== undefined) this.clouds.atmCloudRepeat.value = repeat;
-    const cloudsRebake = lookRebake || repeat !== undefined;
+    const cloudsRebake = this.applyRepeat(repeat, lookRebake);
     this.applySlabSteps(steps);
     this.applyMode(mode);
     if (balance !== undefined) this.applyBalance(balance.gain);
@@ -1069,6 +1068,13 @@ export class SkyAtmosphere {
       );
     }
     return repeat === this.cloudRepeat ? undefined : repeat;
+  }
+
+  /** Writes a changed repeat. Returns whether the bake must follow. */
+  private applyRepeat(repeat: number | undefined, rebake: boolean): boolean {
+    if (repeat === undefined) return rebake;
+    this.clouds.atmCloudRepeat.value = repeat;
+    return true;
   }
 
   /** The new fine gain, or undefined if unchanged. Validates. */

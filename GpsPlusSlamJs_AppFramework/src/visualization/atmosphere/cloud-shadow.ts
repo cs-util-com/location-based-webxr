@@ -270,6 +270,11 @@ export class CloudShadow {
     this.uniforms.atmShadowCloudHex.value = clouds.atmCloudHex?.value ?? 0;
     this.uniforms.atmShadowCloudRepeat.value =
       clouds.atmCloudRepeat?.value ?? 1;
+    this.syncLive(clouds);
+  }
+
+  /** The live noise's part of {@link sync}; absent: off. */
+  private syncLive(clouds: CloudShadowSource['cloudUniforms']): void {
     this.uniforms.atmShadowCloudLive.value = clouds.atmCloudLive?.value ?? 0;
     this.uniforms.atmShadowCloudLattice.value =
       clouds.atmCloudLattice?.value ?? null;

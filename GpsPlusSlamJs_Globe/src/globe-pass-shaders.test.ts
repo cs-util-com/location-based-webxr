@@ -84,7 +84,7 @@ describe("the Globe sky passes' shader programs", () => {
     }).toEqual({
       groundSky: {
         count: 3,
-        hash: "5417b33dd5258cf476c654ae36c74f1b5d786a6d5815a6c2e994cd8ced5d8bc5",
+        hash: "1fab9767fdc194a38017d13fdd59c9c82c279ddea2676499dcf03c836b5e1ba1",
       },
       atmosphere: {
         count: 1,
