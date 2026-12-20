@@ -869,8 +869,9 @@ field ask that raised the default was literally about zooming further out.
   the ground and AO each frame ran), the `orbit` section once an orbit started (`orbitPerfSection`: its start, cue and end on the frames' clock, so a reader takes exactly the turn's intervals) and the `forests` section (`forest-perf.ts`), and hands it off
   as `YYYY-MM-DD-HHMM-osmdemo-perf-log-<id>.json`. Without `perfReadout`
   neither exists, so nothing is recorded. `dispose()` removes the button.
-- Tested: the numbers in `woods-readout.test.ts`; the readout's presence,
-  absence and frame time in `playwright-tests/scene-3d.spec.js` ("the woods governor's frame readout"), and the downloaded log in the same describe.
+- Tested: the numbers in `woods-readout.test.ts`; the readout's absence in
+  `playwright-tests/scene-3d.spec.js` and its presence and frame time in
+  `playwright-tests/woods-perf.spec.js` ("the woods governor's frame readout"), and the downloaded log in the same describe.
 
 ### The view keys: `setViewAngles()` and `startOrbit()`
 
@@ -929,7 +930,7 @@ field ask that raised the default was literally about zooming further out.
   `done`, or `stopped` by the user) and `data-camera-angles`, the drawn view's "yaw
   pitch" to one decimal (north written `0.0`), rewritten every frame.
 - Tested: `building-view-camera-angles.test.ts` (through the prototype on
-  a stand-in camera and controls) and `playwright-tests/scene-3d.spec.js`
+  a stand-in camera and controls) and `playwright-tests/woods-perf.spec.js`
   ("orbit=5 with a pinned heading and tilt fills the perf log's intervals
   hands off", which also checks the orbit waits for the city build with the
   forests off; "groundswitch=3 switches the ground to painted while the

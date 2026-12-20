@@ -89,18 +89,16 @@ export const CI_JOBS = Object.freeze([
     e2e_limit: 25,
     timeout: 75,
   },
-  // OsmDemo's builds, static checks and unit tests; its browser specs run in
-  // the three lanes below. In one job the suite took about 27 min of a 30 min
-  // job (2026-11-16), the longest of a run; the lanes hold about 13 to
-  // 25 (the runner's speed decides), 17 and 15 min of tests by the CI runs of
-  // 2026-12-16 and 17 (e2e-lanes.js). Lane 2 met its limit on a slow runner
-  // when it held 20.
-  { job: 'osm-demo-static-unit', scripts: 'test:osm-demo', skip_browser: '1', timeout: 30 },
-  laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 30, 55),
+  // Both packages run their browser specs in lanes. Sharing the remaining
+  // checks (1-2 min and 6-7 min) keeps the full run at 15 jobs. The selector
+  // can still run either gate alone.
+  { job: 'static-unit', scripts: 'test:osm-demo test:tour', skip_browser: '1', timeout: 30 },
+  // Four OsmDemo lanes of about 10 min each on a fast runner, up to 21 min
+  // at twice the cost (playwright-tests/e2e-lanes.js).
+  laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 25, 50),
   laneJob('osm-demo-2', OSM_DEMO, 'osm-2', 25, 50),
   laneJob('osm-demo-3', OSM_DEMO, 'osm-3', 25, 50),
-  // The Tour Viewer's builds, static checks and unit tests, about 5 min.
-  { job: 'tour-static-unit', scripts: 'test:tour', skip_browser: '1', timeout: 30 },
+  laneJob('osm-demo-4', OSM_DEMO, 'osm-4', 25, 50),
   // The Tour Viewer's browser specs: the page tests in two lanes (one worker
   // each on CI; the whole set took about 28 min in one) and five 3D lanes
   // (four until 2026-11-19: on a slow runner one lane of about 29 min took 45

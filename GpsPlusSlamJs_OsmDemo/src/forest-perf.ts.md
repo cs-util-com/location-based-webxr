@@ -53,4 +53,4 @@ const section = forestsPerfSection({
 - the close ring in force printed at a rung that caps the detail radius, by its near ring or by a close ring of its own, with the asked and the in-force radius in the JSON;
 - Chrome's heap numbers read, and nothing read elsewhere.
 
-The e2e in `playwright-tests/scene-3d.spec.js` ("perf=1 downloads a perf log").
+The e2e in `playwright-tests/woods-perf.spec.js` ("perf=1 downloads a perf log").

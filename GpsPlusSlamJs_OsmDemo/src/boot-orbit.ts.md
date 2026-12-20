@@ -109,7 +109,7 @@ await boot;
   rejected boot, and `main.ts`
   handing the view to it; the world around the city started once after all
   three.
-- `playwright-tests/scene-3d.spec.js`: the orbit's states with the forests
+- `playwright-tests/woods-perf.spec.js`: the orbit's states with the forests
   off (`waiting`, then `running` only after the city build, then `done`)
   and on (`running` only with forest tiles drawn; a drag stops it), and
   `groundswitch=3` switching the ground while the orbit runs.
