@@ -30,7 +30,10 @@ export interface GroundBaseOptions {
   /** The height ramp's unlit material. */
   readonly ramp: THREE.Material;
   readonly ground: THREE.Mesh;
-  /** Its lights give the unlit ramp the base colour as lit ground has it. */
+  /**
+   * Its lights give the unlit ramp the base colour as lit ground has it.
+   * They are the scene's own children.
+   */
   readonly scene: THREE.Scene;
   /** The ground's neutral colour, sRGB 0xRRGGBB. */
   readonly neutral: () => number;
@@ -201,7 +204,8 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
     into.y += g * weight;
     into.z += b * weight;
   };
-  scene.traverseVisible((o) => {
+  for (const o of scene.children) {
+    if (!o.visible) continue;
     if (o instanceof THREE.DirectionalLight) {
       o.getWorldPosition(from).sub(o.target.getWorldPosition(to)).normalize();
       add(o.color, (o.intensity * Math.max(0, from.y)) / Math.PI);
@@ -211,7 +215,7 @@ function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
     ) {
       add(o.color, o.intensity / Math.PI);
     }
-  });
+  }
 }
 
 /**
@@ -281,10 +285,11 @@ export function createGroundBase(options: GroundBaseOptions): GroundBase {
       uniforms.baseOn.value = on ? 1 : 0;
       colour.setHex(neutral());
       near.set(colour.r, colour.g, colour.b);
-      if (!on) return;
-      const at = worldGroundAt(distanceM);
+      const at = worldGroundAt(on ? distanceM : 0);
+      // Also at street level: the wall at the edge has no switch.
       uniforms.baseLandMix.value = at.landMix;
       uniforms.baseSeaMix.value = at.seaMix;
+      if (!on) return;
       uniforms.basePaint.value = at.paint;
       uniforms.baseEdgeM.value = at.edgeM;
       uniforms.baseSquare.value.x = ground.position.x;
