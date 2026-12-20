@@ -61,6 +61,11 @@ throws: a number that is not finite counts as left out, an opacity as 1, a
 - **The turn faces the viewer as far as the axis allows**, also while it
   leans. A viewer on the axis, or at no finite place, leaves it as it is. The
   first viewer beside the axis is faced at once.
+  With lean and positive `rest`, turning changes the lift and the lift changes
+  the direction to the viewer. The target uses up to four trial lifts, then
+  bisects the height interval if needed, to 0.01 mm. Easing applies once per
+  frame. Near a strongly leaning axis more than one turn can face the viewer:
+  a small step there can switch between them, which `turnRate` softens.
 - **The cut fades along**: `alphaTest` is scaled with the opacity, or soft edges
   would vanish first.
 - **Without an outline the picture's four corners count** for `rest` and `topM`.
@@ -126,9 +131,9 @@ With several figures `casterGeneration` is all their versions joined.
 
 ## Tests
 
-- `standing-figure.test.ts`: the turn (axis, lost viewer, half steps, short way
-  round), shared textures, the same column from both sides, pose swap, fade,
-  `topM`, the round shadow, the cast shadow and its version, each refusal.
+- `standing-figure.test.ts`: the turn (axis, lost viewer, lift, infinite
+  time step, half steps, short way round), shared textures, the same column
+  from both sides, pose swap, fade, `topM`, the round shadow, the cast shadow and its version, each refusal.
 - `standing-figure.property.test.ts`: from any side and at any lean the front
   faces the viewer and the foot stays; upright `yaw` is the viewer's heading;
   at `rest` 1 the outline touches the ground, for the picture and the caster.

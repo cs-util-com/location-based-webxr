@@ -2208,11 +2208,71 @@ test.describe("the NPC agent", () => {
     // takes the long way (avoiding a vacuous fixture), and the quiet
     // assertion is only meaningful against frames that were RISING a moment
     // earlier.
+    // WHY THIS TEST MATTERS: clicking open ground must plan a route, move the
+    // figure along it, and stop scheduling frames once the figure arrives (no
+    // permanent render loop). Driving the walk through a narrow
+    // `performance.now` clock keeps the assertions independent of machine
+    // speed without disturbing boot or WebGL shaders (unlike `page.clock`).
+    await page.addInitScript(() => {
+      const realNow = performance.now.bind(performance);
+      /** @type {number | null} */
+      let frozenAt = null;
+      let offset = 0;
+      performance.now = () =>
+        frozenAt !== null ? frozenAt : realNow() + offset;
+      /** @type {Record<string, unknown>} */ (window).__walkClock = {
+        pause() {
+          if (frozenAt === null) frozenAt = realNow() + offset;
+        },
+        /** @param {number} ms */
+        advance(ms) {
+          if (frozenAt === null) {
+            offset += ms;
+          } else {
+            frozenAt += ms;
+          }
+          return Number(
+            document.querySelector("#scene")?.getAttribute("data-frames") ?? 0,
+          );
+        },
+        resume() {
+          if (frozenAt !== null) {
+            offset = frozenAt - realNow();
+            frozenAt = null;
+          }
+        },
+      };
+    });
+
     await stubNetwork(page);
-    await page.goto(AT_FIXTURE);
+    // `ring=off`: this test checks routing, walking and frame quiescence in the
+    // centre cell. Neighbour cells arriving in the background would schedule
+    // extra frames during the quiescence check. Ambient occlusion stays on, as
+    // on the default page, so a render loop it causes is caught here.
+    await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
     const scene = page.locator("#scene");
+    const frames = () => scene.getAttribute("data-frames").then(Number);
+    const pauseWalkClock = () =>
+      page.evaluate(() => {
+        /** @type {{ pause(): void }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).pause();
+      });
+    /** @param {number} ms */
+    const advanceWalkClock = (ms) =>
+      page.evaluate((delta) => {
+        return /** @type {{ advance(d: number): number }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).advance(delta);
+      }, ms);
+    const resumeWalkClock = () =>
+      page.evaluate(() => {
+        /** @type {{ resume(): void }} */ (
+          /** @type {Record<string, unknown>} */ (window).__walkClock
+        ).resume();
+      });
 
     // NOTHING IS TURNED OFF FIRST, and that is the assertion hiding in the
     // setup. For one commit this test had to `uncheck` the `areas` layer,
@@ -2247,9 +2307,8 @@ test.describe("the NPC agent", () => {
       await clickAtWith(0.5, 0.72, "right");
       // A NEGATIVE ASSERTION NEEDS A REAL WINDOW, and `expect.poll(…).toBe(null)`
       // does not give one: it passes at t=0, before the worker could possibly
-      // have answered, so it would stay green with the guard deleted. That is
-      // exactly the vacuous assertion the comments further down this test warn
-      // about. TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
+      // have answered, so it would stay green with the guard deleted.
+      // TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
       // step uses, and for the same reason — the poll's own interval supplies
       // the gap, so there is no `waitForTimeout` to tune. If a route does
       // appear, the attribute never goes back to null and this times out.
@@ -2267,15 +2326,20 @@ test.describe("the NPC agent", () => {
         .toBe(true);
     });
 
+    /** The figure's walking speed, `AGENT_SPEED_MPS` in `route-path.ts`. */
+    const WALK_MPS = 10;
+    let firstRouteLengthM = 0;
+
     await test.step("a click on open ground draws a route, near-straight", async () => {
       // THE CONTROL, and it is the first step for the reason the unit suite
       // puts its own control first: without it, "a route was drawn" and "a
       // route wanders" are the same observation. The ratio is what makes it an
       // assertion rather than a sighting.
       //
-      // Just below the camera's pivot, which is open ground at the fixture —
+      // Just below the camera's pivot, which is open ground at the fixture -
       // the buildings sit in the upper-middle of the frame (the existing
       // unpickable test relies on the same layout).
+      await pauseWalkClock();
       await clickAt(0.5, 0.72);
 
       await expect
@@ -2291,35 +2355,45 @@ test.describe("the NPC agent", () => {
       // quantised to res-13 cell centres, so 1.6x is loose for the
       // quantisation and far tighter than any detour around a building.
       expect(lengthM).toBeLessThan(straightM * 1.6);
+      firstRouteLengthM = lengthM;
     });
 
     await test.step("the agent moves, so the scene keeps drawing", async () => {
-      // Frames are scheduled ON DEMAND in this view (DEC-R3-9) — there is no
-      // permanent rAF loop — so a rising counter here is only explicable by
-      // something actually animating.
-      const frames = () => scene.getAttribute("data-frames").then(Number);
-      const before = await frames();
-      await expect.poll(frames, REPAINT).toBeGreaterThan(before);
+      // Frames are scheduled ON DEMAND in this view: there is no permanent rAF
+      // loop. An unfinished walk asks for the next frame even while the clock
+      // stands still, so the rising counter only shows that a walk is under
+      // way; it is the contrast the quiet check below needs. The figure's
+      // movement is proven by `data-agent` leaving the route's start.
+      await expect
+        .poll(() => scene.getAttribute("data-agent"), REPAINT)
+        .not.toBeNull();
+      const startAgent = await scene.getAttribute("data-agent");
+      const stepMs = Math.max(
+        500,
+        Math.min(1500, Math.floor((firstRouteLengthM / 2 / WALK_MPS) * 1000)),
+      );
+      const framesAtStep = await advanceWalkClock(stepMs);
+      await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtStep);
+      await expect
+        .poll(() => scene.getAttribute("data-agent"), REPAINT)
+        .not.toBe(startAgent);
     });
 
     await test.step("and the scene goes QUIET once it arrives", async () => {
-      // THE ASSERTION THE WHOLE STAGE RESTS ON (DEC-R11-15). The accepted risk
-      // was a reintroduced permanent render loop — measured at ~6x slower e2e
-      // with one test into a timeout — and this is the only thing that catches
-      // one. It had to exist in W3's first commit rather than be added
-      // afterwards, because landing the frame scheduling together with new UI
-      // is what would make such a regression hard to attribute.
-      //
-      // QUIESCENCE, not a fixed wait: the walk's duration depends on whatever
-      // route the fixture produced, so "it stopped" is the observable and "it
-      // stopped by now" is not. Two SUCCESSIVE POLLS agreeing is the whole
-      // measurement — the poll's own interval supplies the gap, so there is no
-      // `waitForTimeout` here and nothing to tune if the route length changes.
+      // Advance the walk clock past the route's full duration and resume real
+      // time so the damped follower settles in one or two frames without
+      // stalling on a frozen clock, then verify that two successive polls see
+      // the same frame counter (no permanent rAF loop).
+      const arrivalMs = Math.ceil((firstRouteLengthM / WALK_MPS + 5) * 1000);
+      const framesAtArrival = await advanceWalkClock(arrivalMs);
+      await resumeWalkClock();
+      await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtArrival);
+
       let previous = -1;
       await expect
         .poll(
           async () => {
-            const now = Number(await scene.getAttribute("data-frames"));
+            const now = await frames();
             const unchanged = now === previous;
             previous = now;
             return unchanged;
@@ -2330,24 +2404,23 @@ test.describe("the NPC agent", () => {
     });
 
     await test.step("a second order replaces the first route", async () => {
-      // THE SUPERSEDING PATH, which is the one thing about clicking twice that
-      // only the running app can show: the click handler, `latestOnly`, the
-      // worker queue and the polyline teardown all have to agree that the
-      // newest destination wins. The route search is SYNCHRONOUS inside the
-      // worker and an `abort` cannot preempt it, so "the newest click wins" is
-      // the honest guarantee — and this is what proves it holds.
+      // THE SUPERSEDING PATH, which only the running app can show: the click
+      // handler, `latestOnly`, the worker queue and the polyline teardown all
+      // have to agree that the newest destination wins. The route search is
+      // SYNCHRONOUS inside the worker and an `abort` cannot preempt it, so "the
+      // newest click wins" is the guarantee.
       //
-      // NOT A BUILDING CLICK. DEC-R11-17's blocker — a click on a facade
-      // resolving to nothing rather than to the ground behind it — is pinned by
-      // five assertions in `pick.test.ts`, and asserting it here would need a
-      // building at a KNOWN screen coordinate, which this fixture does not
-      // guarantee: the first attempt clicked what the older "buildings stay
-      // unpickable" test uses and landed on open ground, drawing a route. A
-      // browser test that silently clicks empty ground while claiming to click
-      // a building would be a vacuous assertion.
+      // NOT A BUILDING CLICK: that needs a building at a KNOWN screen
+      // coordinate, which this fixture does not guarantee, and a click that
+      // silently lands on open ground would prove nothing. `pick.test.ts`
+      // covers a click on a facade.
+      //
+      // Pause the walk clock across the second click so a slow frame cannot
+      // advance the figure along the new route before `data-agent` is read.
+      // What remains is purely whether the new route starts where the figure
+      // stood rather than teleporting back to the user's position.
+      await pauseWalkClock();
       const before = await scene.getAttribute("data-route");
-      // WHERE THE AGENT IS STANDING when the second order is given — the end of
-      // the first route, since the step above waited for the walk to finish.
       const stoodAt = await scene.getAttribute("data-agent");
       expect(stoodAt).not.toBeNull();
 
@@ -2356,17 +2429,10 @@ test.describe("the NPC agent", () => {
         .poll(() => scene.getAttribute("data-route"), REPAINT)
         .not.toBe(before);
 
-      // AND IT DID NOT TELEPORT BACK TO THE START (raised in review on #274).
-      // The cycle read the USER's position for both the click target and the
-      // agent's, so a second order without moving planned from the user again
-      // and snapped the cone back before it began walking. The agent's own
-      // position is the start of the new route, so one frame into the walk it
-      // is still within a stride of where it stopped.
       const [stoodX, stoodZ] = String(stoodAt).split(",").map(Number);
       // POLLED: a new route first DELETES `data-agent` (the scene's teardown)
       // and rewrites it on the first walked frame, so a read in that gap is
-      // `null` → `NaN` — which is what a slow CI runner produced on 2026-09-06
-      // (the r648 cascade). Wait for two finite numbers, then compare.
+      // `null` and parses to `NaN`. Wait for two finite numbers, then compare.
       let agentNow = null;
       await expect
         .poll(async () => {
@@ -2380,9 +2446,20 @@ test.describe("the NPC agent", () => {
         }, REPAINT)
         .not.toBeNull();
       const [nowX, nowZ] = agentNow;
-      // Generous: one frame of walking at AGENT_SPEED_MPS is metres, while the
-      // teleport this catches is the whole distance of the first route.
+      // No time has passed, so only the snap to a route cell's centre can move
+      // the figure, by a few metres. The teleport this catches is the whole
+      // distance of the first route.
       expect(Math.hypot(nowX - stoodX, nowZ - stoodZ)).toBeLessThan(20);
+
+      // Finish the second walk on the controlled clock and resume real time so
+      // the next step starts on a quiet scene.
+      const [, secondLengthM = 0] = String(
+        await scene.getAttribute("data-route"),
+      )
+        .split(":")
+        .map(Number);
+      await advanceWalkClock(Math.ceil((secondLengthM / WALK_MPS + 5) * 1000));
+      await resumeWalkClock();
     });
 
     await test.step("a click on a drawn cell both opens the panel and orders", async () => {
