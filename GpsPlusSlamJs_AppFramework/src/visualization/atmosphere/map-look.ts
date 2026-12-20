@@ -145,6 +145,63 @@ function checkedWeight(weight: number): number {
   return weight;
 }
 
+/** @throws RangeError naming `name` unless `ok` accepts the value. */
+function checkRange(
+  name: string,
+  value: number,
+  range: string,
+  ok: (value: number) => boolean
+): void {
+  if (!ok(value)) {
+    throw new RangeError(`${name} must be ${range}, got ${value}`);
+  }
+}
+
+/** A haze start at the draw distance would leave the fog no depth. */
+function checkStartRatio(name: string, value: number): void {
+  checkRange(name, value, 'in [0, 1)', (v) => v >= 0 && v < 1);
+}
+
+function checkColour(name: string, value: number): void {
+  checkRange(
+    name,
+    value,
+    'an integer in [0, 0xffffff]',
+    (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff
+  );
+}
+
+/**
+ * A look is an input (an app can bring its own), so both functions that read
+ * one check the whole of it: a bad value is refused, not drawn.
+ *
+ * @throws RangeError for any value outside its range.
+ */
+function checkedLook(look: MapLook): MapLook {
+  const { exposureOffsetEv, fill, haze } = look;
+  for (const [curve, offset] of Object.entries(exposureOffsetEv)) {
+    if (offset === null) continue; // not measured: `measuredOffset` refuses it
+    checkRange(`exposureOffsetEv.${curve}`, offset, 'finite', Number.isFinite);
+  }
+  checkColour('fill.skyColour', fill.skyColour);
+  checkColour('fill.groundColour', fill.groundColour);
+  checkRange(
+    'fill.sunRatio',
+    fill.sunRatio,
+    'finite and at least 0',
+    (v) => Number.isFinite(v) && v >= 0
+  );
+  checkColour('haze.veilColour', haze.veilColour);
+  checkStartRatio('haze.startRatio', haze.startRatio);
+  checkRange(
+    'haze.densityKneeWeight',
+    haze.densityKneeWeight,
+    'in (0, 1]',
+    (v) => v > 0 && v <= 1
+  );
+  return look;
+}
+
 /** @throws RangeError for a curve that is unknown or has no measured offset. */
 function measuredOffset(look: MapLook, toneCurve: MapLookToneCurve): number {
   if (!Object.hasOwn(look.exposureOffsetEv, toneCurve)) {
@@ -172,8 +229,8 @@ function measuredOffset(look: MapLook, toneCurve: MapLookToneCurve): number {
  * today's: offset 0, no veil, density scale 1, the caller's start ratio.
  *
  * @throws RangeError for a weight outside [0, 1] or not finite, a tone
- *   curve without a measured offset (ACES today) or unknown, or a
- *   `todayStartRatio` outside [0, 1).
+ *   curve without a measured offset (ACES today) or unknown, a
+ *   `todayStartRatio` outside [0, 1), or a look with a value out of range.
  */
 export function mapLookParameters(
   weight: number,
@@ -181,20 +238,11 @@ export function mapLookParameters(
   { todayStartRatio, look = MAP_LOOK }: MapLookOptions = {}
 ): MapLookParameters {
   const w = checkedWeight(weight);
+  const { haze } = checkedLook(look);
   const offset = measuredOffset(look, toneCurve);
-  if (
-    todayStartRatio !== undefined &&
-    !(
-      Number.isFinite(todayStartRatio) &&
-      todayStartRatio >= 0 &&
-      todayStartRatio < 1
-    )
-  ) {
-    throw new RangeError(
-      `todayStartRatio must be in [0, 1), got ${todayStartRatio}`
-    );
+  if (todayStartRatio !== undefined) {
+    checkStartRatio('todayStartRatio', todayStartRatio);
   }
-  const { haze } = look;
   const parameters = {
     exposureOffsetEv: w * offset,
     veil: w === 0 ? null : { colour: haze.veilColour, strength: w },
@@ -259,7 +307,8 @@ export interface MapLookFill {
    * and the lit materials recompile at most once, not at each crossing.
    *
    * @throws RangeError for a sun intensity that is not finite and at least
-   *   0, or a weight outside [0, 1] (nothing changes); Error after dispose.
+   *   0, a weight outside [0, 1], or a look with a value out of range
+   *   (nothing changes); Error after dispose.
    */
   setIntensity(sunIntensity: number, weight: number, look?: MapLook): void;
   /** Take the light out of the scene; later sets throw. Idempotent. */
@@ -293,9 +342,10 @@ export function mapLookFill(scene: THREE.Object3D): MapLookFill {
         );
       }
       const w = checkedWeight(weight);
-      light.color.setHex(look.fill.skyColour);
-      light.groundColor.setHex(look.fill.groundColour);
-      light.intensity = sunIntensity * look.fill.sunRatio * w;
+      const { fill } = checkedLook(look);
+      light.color.setHex(fill.skyColour);
+      light.groundColor.setHex(fill.groundColour);
+      light.intensity = sunIntensity * fill.sunRatio * w;
       if (w > 0 && light.parent !== scene) scene.add(light);
     },
     dispose(): void {

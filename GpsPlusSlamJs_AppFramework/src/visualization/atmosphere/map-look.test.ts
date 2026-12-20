@@ -17,9 +17,13 @@ import {
   altitudeBlend,
   mapLookFill,
   mapLookParameters,
+  type MapLook,
 } from './map-look.js';
 
 const TODAY = { todayStartRatio: 0.66 };
+
+const hemispheres = (scene: THREE.Scene) =>
+  scene.children.filter((c) => c instanceof THREE.HemisphereLight);
 
 describe('MAP_LOOK', () => {
   // The measured constants are the one home other modules import; a stray
@@ -231,9 +235,6 @@ describe('altitudeBlend', () => {
 });
 
 describe('mapLookFill', () => {
-  const hemispheres = (scene: THREE.Scene) =>
-    scene.children.filter((c) => c instanceof THREE.HemisphereLight);
-
   // Until its first weight above 0 the scene is today's, light for light.
   // After that the light stays, dark at weight 0: a light that left and
   // rejoined would recompile every lit material at each crossing of 0.
@@ -322,5 +323,63 @@ describe('mapLookFill', () => {
     expect(hemispheres(scene)).toHaveLength(0);
     expect(() => fill.setIntensity(2, 1)).toThrow(Error);
     fill.dispose();
+  });
+});
+
+// Why this test matters: a look is an input of a published entry, so a
+// consumer's own can hold any number. Unchecked, a knee of 0 gives a NaN
+// density scale and a bad fill ratio a negative or NaN light, both silent.
+describe('a look with a value out of range', () => {
+  const { fill, haze, exposureOffsetEv } = OLD_TOWN_LOOK;
+  const withFill = (part: Partial<MapLook['fill']>): MapLook => ({
+    ...OLD_TOWN_LOOK,
+    fill: { ...fill, ...part },
+  });
+  const withHaze = (part: Partial<MapLook['haze']>): MapLook => ({
+    ...OLD_TOWN_LOOK,
+    haze: { ...haze, ...part },
+  });
+  const bad: [string, MapLook][] = [
+    ['a negative fill ratio', withFill({ sunRatio: -0.1 })],
+    ['a fill ratio that is no number', withFill({ sunRatio: Number.NaN })],
+    ['an endless fill ratio', withFill({ sunRatio: Infinity })],
+    ['a fractional sky colour', withFill({ skyColour: 0.5 })],
+    ['a ground colour above white', withFill({ groundColour: 0x1000000 })],
+    ['a negative veil colour', withHaze({ veilColour: -1 })],
+    ['a haze start below 0', withHaze({ startRatio: -0.1 })],
+    ['a haze start at the draw distance', withHaze({ startRatio: 1 })],
+    ['a haze start that is no number', withHaze({ startRatio: Number.NaN })],
+    ['a density knee of 0', withHaze({ densityKneeWeight: 0 })],
+    ['a density knee above 1', withHaze({ densityKneeWeight: 1.1 })],
+    ['a knee that is no number', withHaze({ densityKneeWeight: Number.NaN })],
+    [
+      'an exposure offset that is no number',
+      {
+        ...OLD_TOWN_LOOK,
+        exposureOffsetEv: { ...exposureOffsetEv, neutral: Number.NaN },
+      },
+    ],
+  ];
+
+  it.each(bad)('is refused by the parameters and the fill: %s', (_, look) => {
+    expect(() => mapLookParameters(0, 'neutral', { look })).toThrow(RangeError);
+    const scene = new THREE.Scene();
+    const light = mapLookFill(scene);
+    expect(() => light.setIntensity(2, 1, look)).toThrow(RangeError);
+    expect(light.light.intensity).toBe(0);
+    expect(light.light.color.getHex()).toBe(MAP_LOOK.fill.skyColour);
+    expect(hemispheres(scene)).toHaveLength(0);
+  });
+
+  it('is not one at the ends of each range', () => {
+    const look: MapLook = {
+      exposureOffsetEv: { neutral: 0, aces: null },
+      fill: { skyColour: 0, groundColour: 0xffffff, sunRatio: 0 },
+      haze: { veilColour: 0xffffff, startRatio: 0, densityKneeWeight: 1 },
+    };
+    expect(mapLookParameters(0, 'neutral', { look }).densityScale).toBe(1);
+    expect(() =>
+      mapLookFill(new THREE.Scene()).setIntensity(1, 1, look)
+    ).not.toThrow();
   });
 });

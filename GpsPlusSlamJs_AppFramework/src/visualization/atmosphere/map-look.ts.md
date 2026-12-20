@@ -17,7 +17,12 @@ ground app can blend by one curve.
 ## Public API
 
 - `MapLook`: the type of one look: `exposureOffsetEv`, `fill` and `haze`, as
-  listed under `MAP_LOOK`.
+  listed under `MAP_LOOK`. A look is an input: `mapLookParameters` and the
+  fill's `setIntensity` check the whole of it on every call and throw a
+  RangeError that names the value. The ranges: `sunRatio` finite and at least
+  0; `startRatio` in [0, 1); `densityKneeWeight` in (0, 1]; every colour an
+  integer in [0, 0xffffff]; an exposure offset finite, or `null` (not
+  measured).
 - `MAP_LOOK`: the default look, deeply frozen (the sources of its values:
   below).
   - `exposureOffsetEv`: `{ neutral: 2.15, aces: null }`, the EV added to
@@ -56,7 +61,8 @@ ground app can blend by one curve.
   - RangeError for a weight that is not finite or outside [0, 1], for an
     unknown tone curve, for a curve without a measured offset (`'aces'`,
     at every weight, so no guessed value ships), and for a given
-    `todayStartRatio` outside [0, 1).
+    `todayStartRatio` outside [0, 1), and for a look with a value out of
+    range.
 - `altitudeBlend(altitudeKm, { edgeKm, widthKm })`: 0 at and above
   `edgeKm`, 1 at and below `edgeKm - widthKm`, smoothstep between.
   - RangeError for a non-finite altitude, an edge that is not finite and
@@ -69,7 +75,8 @@ ground app can blend by one curve.
     (`MAP_LOOK` when left out), so one light serves every look. The light joins the scene at the
     first weight above 0 and stays there, at intensity 0 for weight 0,
     until `dispose`. RangeError for a sun intensity that
-    is not finite and at least 0, or a bad weight; nothing changes then.
+    is not finite and at least 0, a bad weight, or a look with a value out
+    of range; nothing changes then.
     Error after `dispose`.
   - `dispose()` removes and disposes the light; idempotent.
 
@@ -162,7 +169,8 @@ ignores the tone curve and the exposure.
   equality with a reference ease over several bands, and its refusals; the
   fill's colours, its ratio to the sun, joining the scene at the first
   weight above 0 and staying dark at 0, refusals that change nothing, and
-  dispose.
+  dispose; a look with a value out of range, refused by both, and the ends of
+  each range accepted.
 - `map-look.property.test.ts` (fast-check): monotone parameters in their
   writers' ranges, a veil exactly when the weight is above 0, and
   `altitudeBlend`'s monotony, range and slope bound.
