@@ -32,6 +32,7 @@ import {
   globeFadeKeeps,
   nightLightsShare,
 } from "./globe-surface-material.js";
+import { GROUND_BASE_GLSL } from "./globe-ground-base.js";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
 
 /** A fresh copy of the shader three compiles for MeshStandardMaterial. */
@@ -632,7 +633,42 @@ describe("the clouds in the surface or on their own shell", () => {
 
   it("keeps the program key in step with the shader", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
-    // clouds' look.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v14");
+    // clouds' look; v15: the ground around a city.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v15");
+  });
+});
+
+describe("the ground around a city", () => {
+  // Why this test matters: every globe carries this code, and only a page
+  // that draws a city into the globe wants it. Off must be the globe's own
+  // picture, and on it has to come before the clouds and the sea's tint, as
+  // it stands for the imagery.
+  it("is off by default, behind one switch, right after the imagery", () => {
+    const uniforms = createGlobeSurfaceUniforms(textures());
+    expect(uniforms.uGroundOn.value).toBe(0);
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, uniforms);
+    const fs = shader.fragmentShader;
+    expect(count(fs, "if ( uGroundOn > 0.0 ) {")).toBe(1);
+    // The one formula the city's side computes with too.
+    expect(count(fs, GROUND_BASE_GLSL)).toBe(1);
+    expect(fs).toContain(
+      "groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain",
+    );
+    const at = fs.indexOf("if ( uGroundOn > 0.0 ) {");
+    expect(at).toBeGreaterThan(fs.indexOf("globeWater = mix("));
+    expect(at).toBeLessThan(fs.indexOf("GLOBE_SEA_BLUE * ("));
+    for (const name of [
+      "uGroundOn",
+      "uGroundNear",
+      "uGroundAt",
+      "uGroundMix",
+      "uGroundGain",
+      "uGroundReturn",
+    ]) {
+      expect(shader.uniforms[name]).toBe(
+        uniforms[name as keyof typeof uniforms],
+      );
+    }
   });
 });
