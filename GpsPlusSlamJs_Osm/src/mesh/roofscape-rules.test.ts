@@ -551,6 +551,29 @@ describe("the town's roofs", () => {
     const low = many([[12, { height: "90" }]]);
     expect(townRoofsReadFlat([...low, ...partsOf(12, "8")])).toBe(true);
   });
+
+  it("counts a part that stands in no outline as a building of its own", () => {
+    // Why this test matters: some districts are mapped as `building:part`
+    // volumes alone; their heights were dropped and a block of towers read as
+    // a town nothing is known about, with clay roofs.
+    const loose = (count: number, height: string) =>
+      many([[count, { "building:part": "yes", height }]]).map(
+        ({ tags: { building: _none, ...tags }, ...entry }) => ({
+          ...entry,
+          key: `loose/${entry.key}`,
+          tags,
+        }),
+      );
+    expect(townRoofsReadFlat(loose(12, "90"))).toBe(true);
+    expect(townRoofsReadFlat(loose(12, "20"))).toBe(true);
+    expect(townRoofsReadFlat(loose(12, "6"))).toBe(false);
+    expect(townRoofsReadFlat(loose(9, "90"))).toBe(false);
+    // They count in the whole too: 12 tall parts among 20 bare outlines are
+    // fewer than half, and 12 among 10 are more.
+    const tall = loose(12, "20");
+    expect(townRoofsReadFlat([...many([[20, {}]]), ...tall])).toBe(false);
+    expect(townRoofsReadFlat([...many([[10, {}]]), ...tall])).toBe(true);
+  });
 });
 
 describe("inventedRoofRefusal", () => {

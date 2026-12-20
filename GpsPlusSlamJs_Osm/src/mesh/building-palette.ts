@@ -165,7 +165,10 @@ function jitterLightness(tone: Rgb, key: string, jitterL: number): Rgb {
   return labToRgb({ ...lab, l: Math.min(100, Math.max(0, lab.l + shift)) });
 }
 
-/** The mean CIE L* and the mean chroma of each tone list, once per list. */
+/**
+ * The mean CIE L* and the mean chroma of each tone list, once per list: a
+ * scheme's lists never change after it is made.
+ */
 const listMeans = new WeakMap<
   readonly Rgb[],
   { readonly l: number; readonly c: number }

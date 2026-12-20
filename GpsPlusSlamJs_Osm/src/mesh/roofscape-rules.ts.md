@@ -40,12 +40,14 @@ the answers into geometry.
 - `townRoofsReadFlat(entries, params = TOWN_ROOF_DEFAULTS)`: whether a whole
   town reads as flat-roofed, for the COLOUR of its roofs (which roof shapes
   are invented stays a matter of the 200 m around each house). In order:
-  1. 15 % or more of the stated heights are 40 m or higher: flat. A building
-     has one height, the highest that it or one of its parts states.
+  1. At least 10 stated heights, and 15 % or more of them 40 m or higher:
+     flat. A building has one height, the highest that it or one of its parts
+     states. A part that stands in no outline counts as a building.
   2. At least 10 tagged roofs: flat when half of them or more are flat. A
      building's parts vote once. `skillion` has no vote: it is the slanted lid
      of a new block as often as a shed's.
-  3. Fewer: flat when half of the outlines or more state 9 m or higher.
+  3. Fewer: flat when there are at least 10 buildings (outlines, and parts in
+     no outline) and half of them or more state 9 m or higher.
   4. No evidence: not flat.
 - `simplifyRing(ring, toleranceM)`: drops near-collinear corners, never below a
   triangle.

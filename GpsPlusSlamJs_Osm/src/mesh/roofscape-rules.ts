@@ -673,6 +673,10 @@ export function offsetRing(
   return out;
 }
 
+/** A part that stands in no outline: a building of its own for the town. */
+const isLoosePart = (entry: PriorEntry): boolean =>
+  isPart(entry.tags) && entry.outlineKey === undefined;
+
 /**
  * The highest stated height of each building, its own or one of its parts';
  * a building that states none is left out.
@@ -682,6 +686,7 @@ function buildingHeights(
   entries: readonly PriorEntry[],
 ): Map<string, number> {
   const known = new Set(outlines.map((p) => p.key));
+  for (const entry of entries) if (isLoosePart(entry)) known.add(entry.key);
   const highest = new Map<string, number>();
   const add = (key: string | undefined, height: number | undefined): void => {
     if (key === undefined || height === undefined || !known.has(key)) return;
@@ -689,7 +694,8 @@ function buildingHeights(
   };
   for (const p of outlines) add(p.key, p.height);
   for (const entry of entries) {
-    if (isPart(entry.tags)) add(entry.outlineKey, taggedHeightM(entry.tags));
+    if (!isPart(entry.tags)) continue;
+    add(entry.outlineKey ?? entry.key, taggedHeightM(entry.tags));
   }
   return highest;
 }
@@ -706,7 +712,7 @@ export interface TownRoofParams {
   readonly flatShareMin: number;
   /** Without enough tagged roofs: a height from here up is tall. */
   readonly tallM: number;
-  /** Without enough tagged roofs: share of the outlines that must be tall. */
+  /** Without enough tagged roofs: share of the buildings that must be tall. */
   readonly tallShareMin: number;
 }
 
@@ -753,5 +759,6 @@ export function townRoofsReadFlat(
     return flat / roofs.length >= params.flatShareMin;
   }
   const tall = heights.filter((h) => h >= params.tallM).length;
-  return share(tall, outlines.length) >= params.tallShareMin;
+  const buildings = outlines.length + entries.filter(isLoosePart).length;
+  return share(tall, buildings) >= params.tallShareMin;
 }
