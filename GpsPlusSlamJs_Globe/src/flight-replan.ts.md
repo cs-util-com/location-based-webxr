@@ -254,11 +254,11 @@ Each one is tested.
     one flight to the other, a gap of a few nanometres over the 1e-6 ms step
     at a landing was a jump, and no allowance per flight bounded it.
   - The allowance is 8 units (the camera's radius times `Number.EPSILON`,
-    over the step) for the four positions read; the same chains, half of
-    them replanned at the landing itself, needed 5.2 at most.
-    At the landing that is about 10 m/s; a replan there starts from rest
-    with no join, and a start speed of 1e-6 per ms given to it by mistake
-    still turns the properties red.
+    over the step) for the four positions read. The measured chains,
+    half replanned at the landing itself, needed under 6 units.
+    At the landing the allowance is about 10 m/s. Only the first replan
+    at that instant starts from rest without a join. Giving it a start
+    speed of 1e-6 per ms still turns the properties red.
   - A camera slower than 1 cm/s counts as resting (`RESTING_M_PER_MS`).
 - The velocity is also continuous across chains of two or three replans
   (a fix and then its landing, a landing raised twice), each at a random
@@ -268,15 +268,17 @@ Each one is tested.
   landing of the chain, as the single replan's does for its two.
   - It allows the single replan's 5 % of the speed (`JUMP_SHARE`), over
     the single replan's step, taken on the flight the step reads before
-    the replan (the last one begun before it): within that flight's own
-    start and small against its time left. It is also kept small against
+    the replan (the last one begun before it). The step covers at most a
+    tenth of the elapsed time on that flight when positive, and at most
+    0.05 ms on a braking path. Both caps keep acceleration within the
+    step from reading as a jump. It is also small against the time left and
     the time since the camera was last at rest (the first flight's start,
     or that of the last flight replanned after a landing: from rest the
     camera gathers its speed from nothing). The same bound holds over each
     of 0.05, 0.01 and 0.002 ms below the step (`FINER_STEPS_MS`): a ramp's
     last microseconds and a velocity matched as a mean over 1 ms showed
     only there.
-  - Measured under the step above over 2,000 chains for each first
+  - Measured before the two step caps over 2,000 chains for each first
     duration, drawn as the property draws them (about 4,900 replans each,
     4,350 to 4,660 of them where the float64 resolution is under 1 % of
     the speed): at most 0.82 % over the property's step (a 4 s
@@ -346,7 +348,8 @@ new link mid-flight. The design's own fix comes during the hold.
   replan is held to that baseline); and a replan takes none of the
   options it computes itself from its caller (its duration, start speed,
   ramp and whether it brakes), by its type and past it.
-- `flight-replan.property.test.ts`
+- `flight-replan.property.test.ts` covers the stationary repeat landing
+  and pins both chains where the measuring step included too much acceleration.
 
 ## The target's ground
 
