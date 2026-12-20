@@ -65,6 +65,16 @@ describe("containsPoint", () => {
     }
   });
 
+  // Both crossings are right of the probe. Rounding the short edge's
+  // product before division can move its crossing past the probe.
+  it("rejects a point left of a triangle with a subnormal edge height", () => {
+    const y = -8e-323;
+    const triangle = [p(0.001, y), p(0, -1), p(95.72, 0)];
+    for (const ring of [triangle, [...triangle].reverse()]) {
+      expect(containsPoint(ring, p(0, y))).toBe(false);
+    }
+  });
+
   it("treats the ring as closed without a repeated last vertex", () => {
     // OSM ways repeat the first node to close; ENU rings here usually do not.
     // Both must work, or half the callers get a ring with one open edge —

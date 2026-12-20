@@ -230,9 +230,8 @@ export function cascadeCommands({ tierBase = null } = {}) {
  * The base a full cascade's browser tier diffs against for the changed
  * specs: an `E2E_TIER_BASE` already set (CI) wins, then the `--ref` the
  * run was given, then the merge-base with the main line (`mergeBase()`,
- * null when it cannot be found). Without `--ref` the gate's own diff base
- * is `HEAD`, which would name only the uncommitted specs, so the branch's
- * base is taken instead.
+ * null when it cannot be found). Package selection uses the same merge
+ * base unless the caller supplies a ref.
  *
  * @param {{ env: Record<string, string | undefined>, ref: string | null, mergeBase: () => string | null }} input
  * @returns {string | null}
@@ -281,13 +280,11 @@ export function firstMergeBase(mergeBaseWith) {
 }
 
 /**
- * Why the run refuses to start, or null. The default diff base is HEAD, so a
- * merge that is already committed leaves nothing to diff: the run would be
- * test:repo-config alone and exit 0, and whoever merged main and trusted it
- * has checked no package. An ordinary commit is not refused (its gate ran
- * before the commit), nor a merge commit already on main, which is where a
- * fresh branch starts. A merge followed by further edits passes: the run
- * sees those edits and has something to check, though not the merge.
+ * Why the run refuses to start, or null. Here selection is against HEAD
+ * to detect a clean tree. A merge off main can be checked against its
+ * first parent or against the main line. Each can miss changes visible
+ * to the other, so a clean merge needs an explicit choice. A merge on
+ * main can be the starting point of a fresh branch.
  *
  * @param {{ refGiven: boolean, selection: Selection, headIsMerge: boolean, headOnMain: boolean }} input
  * @returns {string | null}
@@ -297,7 +294,7 @@ export function cleanMergeRefusal({ refGiven, selection, headIsMerge, headOnMain
   const { packages, rootFiles = [], docsOnly = [] } = selection;
   if (packages.length + rootFiles.length + docsOnly.length > 0) return null;
   return (
-    'test-changed: ✖ HEAD is a merge commit and nothing is uncommitted, so this run would check no package.\n' +
+    'test-changed: ✖ HEAD is a merge commit and nothing is uncommitted, so choose which changes to check.\n' +
     `  Name the base: \`--ref <main>\`, the first of ${MAIN_LINES.join(', ')} this clone has,\n` +
     '  for what this branch changes on top of main, `--ref HEAD~1` for what the merge brought in,\n' +
     '  or `--all` for the whole cascade.'

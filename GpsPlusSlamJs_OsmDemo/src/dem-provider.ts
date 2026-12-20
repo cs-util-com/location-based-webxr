@@ -199,7 +199,7 @@ export const OUTER_DEM_ZOOM_BESIDE_GLOBE = 12;
 /**
  * The zoom of the land out to the horizon (`worker/far-land.ts`): pixels of
  * about 100 m in the middle latitudes for a height every 192 m, and the
- * whole ring in four to six tiles.
+ * whole ring in a few tiles.
  */
 export const FAR_LAND_DEM_ZOOM = 9;
 

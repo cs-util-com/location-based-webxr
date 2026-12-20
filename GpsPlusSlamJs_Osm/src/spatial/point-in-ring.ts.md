@@ -26,6 +26,11 @@ have the same instinct.
 
 - `PlanarPoint` — `{ x, y }`. Lng/lat map to x/y.
 - `containsPoint(ring, point) => boolean`
+- `crossingX(a, b, y) => number` is internal to the package. Both
+  `containsPoint` and the ground tint use it for the x coordinate of a
+  crossing. Callers select finite edges with `low.y <= y < high.y`.
+  It does no validation. For example, `crossingX({ x: 2, y: 1 }, { x: 6, y: 3 }, 2)`
+  returns 4.
 
 ## Invariants
 
@@ -33,7 +38,9 @@ have the same instinct.
   first. OSM ways repeat it; ENU rings here usually do not. A ring with one open
   edge is one every ray escapes through.
 - **Winding does not matter.** That is a triangulation concern, and callers hand
-  rings from several sources with no common convention.
+  rings from several sources with no common convention. Each crossing is
+  interpolated from the lower endpoint in both directions. Computing the
+  height fraction first preserves it even for a subnormal vertical span.
 - **A degenerate ring contains nothing.** A zero-area barrier that reported
   `true` would block the ground it stands on.
 
@@ -50,6 +57,9 @@ adjudicate; a state a millimetre either way is, and that one is well defined.
 C shape, where the bite is inside the bounding box and outside the ring — this
 is what separates ray casting from a box test), winding independence, explicit
 and implicit closure, degenerate rings, and containment in degrees.
+An exterior probe at the lower end's height checks that a subnormal span
+keeps both crossings to the right in either winding. The winding property
+also replays the seed that generates such a span.
 
 `point-in-ring.property.test.ts` — **affine invariance stated directly**, which
 is the claim `obstacles.ts` rests on when it asks in degrees. The example suite

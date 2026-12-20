@@ -29,7 +29,7 @@ worker, and when the drawn one is taken away.
 - **Better heights for the same place keep the old land** until the new one is
   there. When the ground moves, the far land is gone for the short time of its
   loading.
-- **A failure keeps today's view.** Without data the worker answers `undefined`,
+- **A failure keeps the view without it.** Without data the worker answers `undefined`,
   and a failed call only warns. Nothing is tried again until the ground changes.
 - **Its state stays in the closure, not in the store**: what is loading and what
   is drawn, like in `terrain-cycle.ts`. No other view reads it, and no component

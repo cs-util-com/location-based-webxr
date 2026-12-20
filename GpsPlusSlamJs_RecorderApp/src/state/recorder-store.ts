@@ -14,11 +14,10 @@
  *
  * NOTE: The recorder app takes no direct dependency on `gps-plus-slam-js`;
  * core-library symbols are consumed via the framework's curated re-export
- * surface.
- * Raw sensor types (`RawDeviceOrientation` & friends) must come from the
- * `gps-plus-slam-app-framework/state` subpath, not the framework root
- * barrel: the root barrel exposes a structurally different (nullable)
- * sensor variant from `sensors/gps.ts`. See `recorder-store-types.test.ts`.
+ * surface. Raw sensor types (`RawDeviceOrientation` & friends) must come from
+ * the `gps-plus-slam-app-framework/state` subpath, not the framework root
+ * barrel: the root barrel exposes a structurally different (nullable) sensor
+ * variant from `sensors/gps.ts`. See `recorder-store-types.test.ts`.
  */
 
 import { type LibraryRootState } from 'gps-plus-slam-app-framework/core';
@@ -89,10 +88,10 @@ export interface CombinedRootState extends LibraryRootState {
 }
 
 /**
- * Per-marker live-history cap the recorder opts into: a longer
- * debug trail than the framework default (32) WITHOUT moving that shared default
- * for one consumer. The action LOG still captures every detection regardless of
- * the cap; this only bounds the live reduced state the debug viz reads.
+ * Per-marker live-history cap the recorder opts into: a longer debug trail
+ * than the framework default (32) WITHOUT moving that shared default for one
+ * consumer. The action LOG still captures every detection regardless of the
+ * cap; this only bounds the live reduced state the debug viz reads.
  */
 export const RECORDER_QR_MAX_HISTORY = 100;
 
@@ -150,10 +149,11 @@ export interface RecorderStoreOptions {
   enableCompassRotationPrior?: boolean;
   enableCompassWebXRConsistency?: boolean;
   /**
-   * Field-test opt-ins: the compass experiment
-   * combo (rotation prior + trust tolerance 15° + C′ pair selection) and the
-   * alternative robust-solver comparison arm. Sourced from
-   * `RecordingOptions.compassDebug.{experiment,consensusSolverComparison}`; default OFF.
+   * Field-test opt-ins: the compass experiment combo (rotation prior + trust
+   * tolerance 15° + C′ pair selection) and the alternative robust-solver
+   * comparison arm. Sourced from
+   * `RecordingOptions.compassDebug.{experiment,consensusSolverComparison}`;
+   * default OFF.
    */
   enableCompassExperiment?: boolean;
   enableConsensusSolverComparison?: boolean;
