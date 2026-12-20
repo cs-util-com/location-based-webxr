@@ -29,10 +29,9 @@
  *    the depth-UV Y orientation, the float-vs-packed default). Keep
  *    `occupancy.liveOcclusion` OFF by default until that verification lands.
  *
- *    (A second render path — a per-material soft-margin `onBeforeCompile`
- *    injection, "Phase B" — existed here as a never-wired draft until 2026-07-04
- *    and was deleted: dead code that automated checks kept re-flagging. Recover it
- *    from git history if a per-material fade is ever actually built.)
+ *    (A second render path, a per-material soft-margin `onBeforeCompile`
+ *    injection, existed here as a never-wired draft and was removed as unused
+ *    code. Recover it from git history if a per-material fade is ever built.)
  *
  * @see depth-occluder.ts.md for detailed documentation
  * @see ar/depth-sampler.ts — `DepthInfo` / `wrapXRDepthInfo` (the per-frame source)

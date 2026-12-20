@@ -1564,12 +1564,12 @@ export function getDepthInfoFromFrame(
 // Live-session scene getters
 //
 // These return the LIVE AR session's scene graph (set internally by initAR,
-// cleared by resetWebXRState) and are null at any other time — including
-// during desktop replay. The historical replay-mode injection
-// exports (setScene/setArWorldGroup/setCamera/setArPose/getArPose) were deleted:
-// replay owns
-// its scene in replay-scene.ts and exposes it via getReplayState(); replay
-// consumers read those references instead of this module.
+// cleared by resetWebXRState) and are null at any other time - including
+// during desktop replay. The historical replay-mode injection exports
+// (setScene/setArWorldGroup/setCamera/setArPose/getArPose) were deleted:
+// replay owns its scene in replay-scene.ts and exposes it via
+// getReplayState(); replay consumers read those references instead of this
+// module.
 // ---------------------------------------------------------------------------
 
 /**

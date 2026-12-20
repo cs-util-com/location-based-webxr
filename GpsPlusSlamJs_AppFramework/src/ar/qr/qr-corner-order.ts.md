@@ -4,8 +4,8 @@
 
 Puts a detected QR's four corners into SYMBOL order (TL, TR, BR, BL of the
 printed code), whatever order the detector reported. The native
-`BarcodeDetector` on the test phone reports them in IMAGE order, which turned every solved pose by 90 or 180 deg about
-the code's normal.
+`BarcodeDetector` on the test phone reports them in IMAGE order, which
+turned every solved pose by 90 or 180 deg about the code's normal.
 
 ## Public API
 
