@@ -2,11 +2,14 @@
  * Unit tests for createRevisitTilePlacement.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createRevisitTilePlacement } from './revisit-tile-placement';
 
 describe('createRevisitTilePlacement', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   // Why this test matters: the registry itself calls arSpacePlaced on a
   // successful register, so the wrapper must not invoke arSpacePlaced a second
   // time (which would double-apply relocalization jumps).
@@ -68,7 +71,6 @@ describe('createRevisitTilePlacement', () => {
       args.some((a) => String(a).includes('frame tile not re-placed'))
     );
     expect(warnings).toHaveLength(1);
-    warn.mockRestore();
   });
 
   // Why this test matters: dispose must be idempotent and stop further
