@@ -16,7 +16,8 @@ the recorder app.
 | `RefPointEntry`                                  | type     | One entry: `{ id, timestamp, name?, rawGpsPoint, gpsPoint?, position?, rotation?, capturedAt?, frame? }`.                    |
 | `RefPointsState`                                 | type     | `{ entries: RefPointEntry[], frameMoves? }`.                                                                                 |
 | `refPointsReducer`                               | reducer  | Mounted at `state.refPoints`.                                                                                                |
-| `addRefPointEntry(entry)`                        | action   | Appends a single entry.                                                                                                      |
+| `AddRefPointEntryPayload`                        | type     | `RefPointEntry` without `frame`, plus optional `frameMovesSincePose`.                                                        |
+| `addRefPointEntry(payload)`                      | action   | Accepts `AddRefPointEntryPayload` and appends an entry stamped by the reducer.                                               |
 | `setImportedRefPointEntries(entries)`            | action   | Replaces the array wholesale (sidecar startup fast-path).                                                                    |
 | `resetRefPoints()`                               | action   | Restores empty initial state.                                                                                                |
 | `selectRefPointEntries(state)`                   | selector | Memoised; returns a stable empty sentinel when no entries.                                                                   |
@@ -59,10 +60,18 @@ the recorder app.
 - The slice never feeds the alignment: the library's reducers do not
   read it, so reference points stay ground truth to check against.
 
+## Example
+
+If the slice has seen three frame moves, dispatching
+`addRefPointEntry({ id, timestamp, rawGpsPoint, frameMovesSincePose: 1 })`
+stores an entry with `frame: 2` and drops `frameMovesSincePose`.
+
 ## Tests
 
-- [ref-points-slice.test.ts](ref-points-slice.test.ts) — reducer
-  cases (`addRefPointEntry`, `setImportedRefPointEntries`,
+- [ref-points-slice.test.ts](ref-points-slice.test.ts) checks that TypeScript
+  rejects `frame` in an add payload literal and reading `frameMovesSincePose`
+  from a stored entry. It also covers reducer cases
+  (`addRefPointEntry`, `setImportedRefPointEntries`,
   `resetRefPoints`), the `frame` stamp counting the frame moves seen
   before an entry less the moves since its pose, and a mark after an
   origin reset in the current frame live and in the replay alike, the -1

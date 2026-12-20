@@ -86,6 +86,8 @@ const FIRST_BACK_MS = 5000;
 /** A link that was interrupted may need this long to come back. */
 const BACK_MS = 40_000;
 const PRESS_POWER_MS = 60_000;
+const COUNT_DONE = "Done.";
+const LINK_LOST = { text: "The link was lost.", state: "error" } as const;
 const STOPPED = "Stopped. Nothing was kept.";
 
 /** The other phone, or else the hotspot itself, which is mostly `.1`. */
@@ -128,14 +130,16 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
   /** Does one thing at a time and says what came of it. */
   async function perform(
     text: string,
-    work: (signal: AbortSignal) => Promise<string>,
+    work: (signal: AbortSignal) => Promise<string | typeof LINK_LOST>,
   ): Promise<void> {
     if (isBusy()) return;
     say(text, "busy");
     const mine = new AbortController();
     measuring = mine;
     try {
-      say(await work(mine.signal), "done");
+      const result = await work(mine.signal);
+      if (typeof result === "string") say(result, "done");
+      else store.dispatch(statusChanged(result));
     } catch (error) {
       failed(error);
     } finally {
@@ -185,7 +189,10 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
     camera.stop();
     mine.guard.end();
     if (mine.opened) {
-      if (!isBusy()) say("The link was lost.", "error");
+      const { status } = store.getState();
+      if (status.state !== "busy" && status.text !== COUNT_DONE) {
+        store.dispatch(statusChanged(LINK_LOST));
+      }
     } else {
       show("over");
     }
@@ -321,7 +328,8 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
             },
           ],
         }));
-        return signal.aborted ? "Ended early." : "Done.";
+        if (mine.link.record().state === "failed") return LINK_LOST;
+        return signal.aborted ? "Ended early." : COUNT_DONE;
       } finally {
         guard.end();
       }
@@ -427,7 +435,7 @@ export function createPhonePair(deps: PhonePairDeps): PhonePair {
           const at = now().toISOString();
           const isLost = (): boolean => mine.link.record().state === "failed";
           if (!(await screen("hidden", signal, PRESS_POWER_MS))) {
-            if (isLost()) throw new Error("The link was lost.");
+            if (isLost()) throw new Error(LINK_LOST.text);
             if (signal.aborted) return STOPPED;
             throw new Error("The screen was not locked.");
           }

@@ -83,14 +83,13 @@ colour, plus what a tree is from its tags (`treeClass`). No geometry.
   `landuse=orchard` and `natural=tree_row` imply trees nobody mapped one by
   one; `forest-tiles.ts` invents those, one map tile at a time, and the
   city build never holds them.
-- **Colour per class, muted, deterministic** (ported from the O1
-  quiet-greens lab).
-  `TREE_PALETTE` is sRGB, chroma 19 to 40 (max minus min channel) against
-  the old 62. A hash of the feature key (`unit(key, "l")`) moves lightness by
-  up to plus or minus 8 percent. The colour rides on the placement and in
-  `packInstances`' `colours` as sRGB; converting it to a renderer's working
-  space is the renderer's job (`three/city-objects.ts` does it through
-  `THREE.Color`, section 7 of that plan).
+- **Colour per class, muted, deterministic**: each leaf-type and leaf-cycle
+  class maps to a low-chroma green in `TREE_PALETTE` (sRGB, chroma 19 to 40,
+  max minus min channel) so trees sit behind buildings without neon glare. A
+  hash of the feature key (`unit(key, "l")`) moves lightness by up to plus or
+  minus 8 percent. The colour rides on the placement and in `packInstances`'
+  `colours` as sRGB; converting it to a renderer's working space is the
+  renderer's job (`three/city-objects.ts` does it through `THREE.Color`).
 - **Tagged sizes are refused above 60 m (height) and 40 m (crown)**, and at
   or below zero: a refused value falls back to the untagged rule (8 m times
   0.75 to 1.25, crown 0.6 times the height) rather than drawing a typo.

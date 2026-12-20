@@ -27,6 +27,7 @@ import { validateRecordingOptions } from './recording-options';
 import {
   addRefPointEntry,
   setImportedRefPointEntries,
+  type AddRefPointEntryPayload,
   type RefPointEntry,
 } from './ref-points-slice';
 import {
@@ -76,7 +77,7 @@ function liveStore(alignmentOn = true) {
   return store;
 }
 
-function mark(extra: Partial<RefPointEntry> = {}) {
+function mark(extra: Partial<AddRefPointEntryPayload> = {}) {
   return addRefPointEntry({
     id: '8a1f',
     timestamp: 40_000,

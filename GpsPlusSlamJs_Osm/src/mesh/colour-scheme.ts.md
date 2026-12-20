@@ -121,8 +121,9 @@ const city = buildCity(features, ground, {
   derivation from the default's farmland and meadow, the colour tag rule for
   buildings and barriers, `roadsBySurface` at the Heidelberg fixture; the
   painted city palette spread over the default validates and carries only
-  the five ground-facing fields, and every land-use class takes one of
-  `PAINTED_TONES`.
+  the five ground-facing fields, every land-use class takes one of
+  `PAINTED_TONES`, and every tone, land-use mapping, parcel/meadow array
+  and boundary value of the palette is pinned.
 - `colour-scheme.property.test.ts` - any well-shaped scheme validates (with
   forest lists of 1-16 tones,
   arbitrary tower, material and jitter values); with tags painted over and

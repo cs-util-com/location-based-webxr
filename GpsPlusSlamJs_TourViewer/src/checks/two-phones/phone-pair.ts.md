@@ -20,7 +20,8 @@ Leads one phone through the check: makes the link from codes the person carries 
 - The role is the one chosen when `begin` was called.
 - The other phone's count is joined without a press; a busy phone joins as soon as it is free, moving the page to step 4 so the running count and Stop button are shown (a lock that just ended stays in step 5's list and in the file). It counts no longer than the longest time the page offers.
 - A look after the unlock that the person stopped is not kept. One that a lost link ended is.
-- A failed link ends a count and the look after an unlock at once; if an open link fails while idle, the status changes to `The link was lost.` as an error.
+- A failed link ends a count and the look after an unlock. The count keeps its numbers and reports `The link was lost.` as an error. Stop keeps the numbers and reports `Ended early.`.
+- If an open link fails while idle, the status reports the loss unless the finished count still shows `Done.`. The round records the failure either way.
 - The lock's length comes from the clock on the wall, which goes on while the phone sleeps.
 - The screen is kept on until the link fails or ends, so only the power button locks it.
 

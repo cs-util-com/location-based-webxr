@@ -151,6 +151,8 @@ Implemented in `replanTiming`:
 - **The duration** is clamped to `minDurationMs`-`maxDurationMs` when
   cruising. When a repeated landing has zero path length and both cruise
   speeds are zero, the stationary flight takes `minDurationMs` (2,000 ms).
+  As for a cruise to the same destination, the replan passes the settle
+  length to the planner. Here it is zero.
 - **The same destination** (the old target within one landing; a new
   landing at most) keeps the old settle's length (`settleLength`), so the
   settle starts where the old one would have (a shorter settle

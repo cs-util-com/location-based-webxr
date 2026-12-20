@@ -7,14 +7,14 @@ import { enuFrameAt } from "../../mesh/enu.js";
 import { buildTrees } from "../../mesh/trees.js";
 
 /**
- * WHY THIS TEST MATTERS. The tree classes are about real tagging, and the O1
- * quiet-greens lab the owner chose counted Heidelberg's trees from this same
- * extract: 54 trees, 53 drawn broad and 1 neutral (its `leaf_type` is outside
- * the vocabulary). Unit tests over invented tags prove the table; only the
- * corpus proves the library now reads the map the way the chosen picture did.
- * A count, not a pixel: it survives a palette change.
+ * WHY THIS TEST MATTERS. Tree classification operates on real-world OSM
+ * tagging: the Heidelberg extract holds 54 mapped trees, 53 classified as
+ * broadleaved and 1 as neutral (its `leaf_type` is outside the vocabulary).
+ * Unit tests over invented tags prove the lookup table; the corpus extract
+ * proves the classifier handles real tagging as expected. A count, not a
+ * pixel: it survives a palette change.
  */
-describe("Heidelberg trees, as the O1 lab drew them", () => {
+describe("Heidelberg tree classification", () => {
   const site = CORPUS_SITES.find((s) => s.id === "heidelberg-altstadt");
   if (site === undefined) throw new Error("heidelberg-altstadt not in corpus");
   const features = parseOverpassJson(loadSite(site.id).payload).features;

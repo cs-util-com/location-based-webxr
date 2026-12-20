@@ -507,10 +507,10 @@ function isSettling(flight: Flight, atMs: number): boolean {
  *   not clamped (so a replan in the press's ramp changes nothing), else a
  *   ramp as long as the speed gap's share of
  *   `FLIGHT_PATH.rampMs` (none when the speeds already match).
- * - Clamped to `maxDurationMs`; at least `minDurationMs` only when cruising
- *   (a short braking keeps its own length, or the start speed's cap would
- *   cut it); a clamped cruise gets its ramp sized again for the cruise the
- *   clamp gives (`clampedTiming`).
+ * - A cruise is clamped between `minDurationMs` and `maxDurationMs`, with
+ *   its ramp sized again for the resulting cruise (`clampedTiming`).
+ *   Braking may take less time to avoid capping the start speed.
+ *   A path with zero length and no cruise speed takes `minDurationMs`.
  */
 function replanTiming(
   flight: Flight,
@@ -562,14 +562,17 @@ function replanTiming(
       brake: true,
     };
   }
+  const keptSettle = sameDestination ? { settleLength: settle } : {};
   // A repeated landing can have zero length and no cruise to divide by.
-  if (v === 0) return { durationMs: FLIGHT_REPLAN.minDurationMs, ...ramp };
+  if (v === 0) {
+    return { durationMs: FLIGHT_REPLAN.minDurationMs, ...ramp, ...keptSettle };
+  }
   const d =
     (length + settle - speed * ramp.rampMs * (1 - c)) / v +
     ramp.rampMs * (1 - c);
   return {
     ...clampedTiming(length + settle, d, speed, ramp),
-    ...(sameDestination ? { settleLength: settle } : {}),
+    ...keptSettle,
   };
 }
 

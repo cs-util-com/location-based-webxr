@@ -1,7 +1,7 @@
 import { cellToLatLng, latLngToCell } from "h3-js";
 import { cellToBoundingBox } from "osm-h3/source/overpass-query";
 import { describe, expect, it } from "vitest";
-import { parsePoly, regionCells } from "./region-cells";
+import { parsePoly, regionCells, regionContains } from "./region-cells";
 
 // Why these tests matter: a cell whose box reaches over the extract's border
 // gets an answer with ground missing, and it looks like a complete tile. No
@@ -56,6 +56,21 @@ describe("parsePoly", () => {
     );
     expect(() => parsePoly("<html>\nEND")).toThrow(/no outer ring/);
   });
+});
+
+// Both crossings lie east of the box. Losing one admits a whole exterior tile.
+it("rejects a box west of a shallow edge in both windings", () => {
+  const south = -8e-323;
+  const box = { west: 0, south, east: 0.0005, north: 0.01 };
+  const triangle = [
+    [0.001, south],
+    [0, -1],
+    [95.72, 0],
+    [0.001, south],
+  ] as const;
+  for (const points of [triangle, [...triangle].reverse()]) {
+    expect(regionContains([{ hole: false, points }])(box)).toBe(false);
+  }
 });
 
 describe("regionCells", () => {

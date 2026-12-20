@@ -256,6 +256,9 @@ forest.setEye(parentLocalEye);
   (`osm-h3/three`) is the page side: it asks for the tiles within `farM` of
   the camera target, nearest first, feeds the replies to a `ForestDrawer`
   (the renderer) and reports a settled state on the pane.
+  `layer.stats().firstNearMs` records the clock when the renderer accepts
+  the first tile with a tree in the initial near ring, even if other tiles
+  lack data.
 
   ```ts
   // In the worker:
