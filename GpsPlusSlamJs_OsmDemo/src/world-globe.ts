@@ -47,7 +47,6 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
-import { spareDispose } from "./spare-dispose.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
@@ -340,9 +339,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     undo.push(() => {
       // The renderer is the demo's: the view may free only its own parts.
-      spareDispose(renderer, () => {
+      // three gives each renderer a `dispose` of its own, put back after.
+      const own = renderer.dispose.bind(renderer);
+      renderer.dispose = () => undefined;
+      try {
         view.dispose();
-      });
+      } finally {
+        renderer.dispose = own;
+      }
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;

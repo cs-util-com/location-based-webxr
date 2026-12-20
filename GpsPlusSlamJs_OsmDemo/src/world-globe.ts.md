@@ -25,8 +25,8 @@ the globe is wanted.
   its own frame and gets a camera of its own with the globe camera's pose and
   projection, so nothing of it is moved or built again.
 - The demo's renderer comes back as it was after each frame and after
-  `dispose()`; the view's own `renderer.dispose()` is held off
-  (`spare-dispose.ts`), as the renderer is the demo's.
+  `dispose()`; the view's own `renderer.dispose()` is held off for the view's
+  clean-up, as the renderer is the demo's.
 - **The hole** is four clipping planes shared by every globe tile's material
   and moved in place, so a change compiles no shader. It closes when the near
   ground is hidden, missing or beyond 100 km.
