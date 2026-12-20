@@ -7,9 +7,9 @@ const START = { lat: 50.9375, lng: 6.9603 };
 
 describe("distanceMetres", () => {
   it("is h3-js's great-circle distance, in metres", () => {
-    // Why this test matters: the library and the apps on it measure
-    // distances with h3-js elsewhere; a second haversine with its own
-    // radius would drift from it, so this one only adapts the arguments.
+    // Why this test matters: it agrees with the library's other h3-js
+    // distances; a second haversine with its own radius would drift from
+    // them, so this one only adapts the arguments.
     const north = { lat: 51.2277, lng: 6.7735 };
     expect(distanceMetres(START, north)).toBe(
       greatCircleDistance([START.lat, START.lng], [north.lat, north.lng], "m"),
@@ -40,6 +40,9 @@ describe("distanceMetres", () => {
     // priority and prints as text in a label. This pair is one of them.
     const from = { lat: 74.70003653725459, lng: 177.24189506398466 };
     const to = { lat: -from.lat, lng: from.lng - 180 };
+    expect(
+      greatCircleDistance([from.lat, from.lng], [to.lat, to.lng], "m"),
+    ).toBeNaN();
     const quarter = greatCircleDistance([0, 0], [0, 90], "m");
     expect(distanceMetres(from, to)).toBe(2 * quarter);
   });
