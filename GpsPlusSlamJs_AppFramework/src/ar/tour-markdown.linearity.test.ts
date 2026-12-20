@@ -120,13 +120,13 @@ describe('tour markdown parse work', () => {
   // quadratic emphasis walk this parser once had, so 50 runs would miss a
   // defect that rare. Over the inline marks alone about 4 in 1000 do (22 of
   // 5 000 sampled chunks; 10 in 1000 without `(` and `)`, which dilute the
-  // emphasis marks but let a link close), and the slope already shows from
-  // 2 k to 32 k characters at a quarter of the cost, so 700 runs here find
-  // it with about 95 % odds (every seed of 1 to 4 and 7 did).
+  // emphasis marks but let a link close). Keep 700 samples for rare
+  // shapes. Even a 12-character chunk repeats at least 16 times at 200
+  // characters, and growing it sixteenfold exposes a quadratic rescan.
   it('stays linear on random chunks of the inline marks', () => {
     fc.assert(
       fc.property(chunkOf(INLINE_ALPHABET), (chunk) => {
-        expect(slopeRatio(chunk, 2_000, 32_000)).toBeLessThan(MAX_SLOPE_RATIO);
+        expect(slopeRatio(chunk, 200, 3_200)).toBeLessThan(MAX_SLOPE_RATIO);
       }),
       { numRuns: 700, seed: 7 }
     );
