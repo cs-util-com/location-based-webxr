@@ -398,10 +398,9 @@ describe("characterWorld", () => {
       expect(seen?.bubble).toBe(1);
       expect(seen?.pip).toBe(0);
     }
-    // Turned away by hand, the check sees it.
-    const look = made.at(-1)?.look;
-    if (look === undefined) throw new Error("no look");
-    look.root.children[0]!.rotation.y += Math.PI;
+    // The camera jumps behind him before he turns: the check sees his back.
+    camera.position.set(-camera.position.x, 1.6, -camera.position.z);
+    camera.updateMatrixWorld(true);
     expect(check()?.squareness).toBeLessThan(-1 + 1e-6);
     part.dispose();
   });

@@ -554,11 +554,12 @@ export function paintBackdrop(): Painted {
   return { image: c, w: W, h: H };
 }
 
-/** A soft elliptic shadow for under his feet. */
+/** A soft elliptic shadow for under his feet. The gradient is given in the
+ *  coordinates before the doubling of x. */
 export function paintBlob(): Painted {
   const c = canvas(256, 128);
   const x = ctxOf(c);
-  const g = x.createRadialGradient(128, 64, 4, 128, 64, 64);
+  const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
   g.addColorStop(0, "rgba(20,20,24,0.42)");
   g.addColorStop(1, "rgba(20,20,24,0)");
   x.setTransform(2, 0, 0, 1, 0, 0);

@@ -195,6 +195,15 @@ export {
   PAINT_PERIOD_M,
 } from './ground-paint.js';
 
+// --- standing-figure ---
+export {
+  type FigureFrame,
+  type FigurePose,
+  type StandingFigure,
+  type StandingFigureOptions,
+  createStandingFigure,
+} from './standing-figure.js';
+
 // --- text-sprite ---
 export {
   type TextSprite,
