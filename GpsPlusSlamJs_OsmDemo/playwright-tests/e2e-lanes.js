@@ -16,10 +16,11 @@ import { laneSpecs } from "../../scripts/e2e/project-runs.mjs";
  */
 
 /**
- * Estimated seconds on a fast runner from four full CI runs. The lanes
- * total 626, 574, 606 and 574 s. Even at twice the cost the longest takes
- * about 21 minutes of the 25 available. Rebalance using the uploaded JSON
- * reports when the durations change.
+ * Estimated seconds from past reports of 15 lane jobs, scaled to a fast
+ * runner. The lanes total 626, 574, 606 and 574 s. Runners differed by up to
+ * 2.3 times in speed (`scripts/ci/jobs.mjs`), which puts lane 1 at about 24
+ * minutes (30 min limit) and lanes 2-4 at 22 to 23 minutes (25 min limit).
+ * Rebalance using the uploaded JSON reports when the durations change.
  *
  * @type {Readonly<Record<string, 1 | 2 | 3 | 4>>}
  */

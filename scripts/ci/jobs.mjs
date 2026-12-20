@@ -10,10 +10,10 @@
 // (JSON in every package); this limit catches the run that keeps printing.
 // Each is about twice the slowest of 8 green full runs (Run step,
 // 2026-11-05): Tour page tests 25 of 13.2 min, Tour 3D 45 of 20.3, the design
-// system 25 of 12.8 (the OsmDemo lanes: see there), which also fits a test
-// timing out on all 3 attempts (9 min). Each leaves 25 min of the job (30 on
-// the Tour 3D lanes; design-system-and-apps runs several packages, and its
-// own sum is below) for setup (20 of them the browser install's limit),
+// system 25 of 12.8, which also fits a test timing out on all 3 attempts
+// (9 min); the OsmDemo lanes are sized below. Each leaves 25 min of the job
+// (30 on the Tour 3D lanes; design-system-and-apps runs several packages, and
+// its own sum is below) for setup (20 of them the browser install's limit),
 // earlier stages and the upload. A worker that stopped answering takes 5
 // more, Playwright's wait before it force-kills one: the Tour 3D lanes have
 // that room, the page and OsmDemo lanes only when setup took under about 17
@@ -93,9 +93,14 @@ export const CI_JOBS = Object.freeze([
   // checks (1-2 min and 6-7 min) keeps the full run at 15 jobs. The selector
   // can still run either gate alone.
   { job: 'static-unit', scripts: 'test:osm-demo test:tour', skip_browser: '1', timeout: 30 },
-  // Four OsmDemo lanes of about 10 min each on a fast runner, up to 21 min
-  // at twice the cost (playwright-tests/e2e-lanes.js).
-  laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 25, 50),
+  // Four OsmDemo lanes of about 10 min each on a fast runner (up to 24 min
+  // on a 2.3x slower runner, playwright-tests/e2e-lanes.js). Nine past full
+  // runs ran at 1.0 to 1.98x, four of them about 1.97x: at that speed lane 1
+  // (626 s) takes about 1240 s (20.7 min), so 30 min (55 min job limit) keeps
+  // room for a test timing out on all 3 attempts (9 min) where 25 min dropped
+  // the second retry. Lanes 2-4 (574-606 s, about 19-20 min at 1.97x) keep
+  // 25 / 50, which fits at least one timed-out attempt at that speed, not all 3.
+  laneJob('osm-demo-1', OSM_DEMO, 'osm-1', 30, 55),
   laneJob('osm-demo-2', OSM_DEMO, 'osm-2', 25, 50),
   laneJob('osm-demo-3', OSM_DEMO, 'osm-3', 25, 50),
   laneJob('osm-demo-4', OSM_DEMO, 'osm-4', 25, 50),
