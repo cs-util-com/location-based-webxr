@@ -243,16 +243,15 @@ Each one is tested.
     the camera's 45) blends out over a fifth of that, so the camera swings
     round its view faster than the join, also about 1 ms long, absorbs; at
     a 1 km landing the join's floor also stops its correction (0.077 m/ms
-    against a bound of 0.0038). And a replan exactly at the landing (from
-    rest, a step of 1e-6 ms) can start 5-8 float64 units from the landed
-    camera against the check's 4. Neither is decided yet. The chained
-    property can meet the same noise: two replans in a first flight's last
-    0.4 ms (to the same place and landing, the second 1e-5 into the
-    first's 1 ms ramp) leave the camera all but at rest, and its positions
-    on the three flights differ by about 10 float64 units against the
-    check's 4 (1.7 times the bound; the jump grows as 1/h, so it is
-    rounding, not motion). A draw that close to a landing is rare, and it
-    is left open with the rest.
+    against a bound of 0.0038).
+  - Both properties budget four units of position rounding per flight
+    (each unit is the camera radius times `Number.EPSILON`). The one-sided
+    differences give the three positions weights 1, -2 and 1, and each
+    flight rebuilds the camera from the preceding flight's rounded position.
+    A single replan at landing can differ by 5-8 units and two replans in
+    the last 0.4 ms by about 10. Three replans at landing can leave a
+    7.8 nm offset across steps from 1e-7 to 0.01 ms. Dividing that fixed
+    offset by 1e-6 ms reads as a jump of 0.0078 m/ms.
 - The velocity is also continuous across chains of two or three replans
   (a fix and then its landing, a landing raised twice), each at a random
   moment of the flight before it, of its join or of its ramp, after a

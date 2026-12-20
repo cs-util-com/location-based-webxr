@@ -1,6 +1,6 @@
 # The chained-replan property can fail on rounding - followup
 
-Status: open. Filed 2026-12-15.
+Resolved. The velocity properties budget position rounding per flight.
 
 `flight-replan.property.test.ts`, "keeps the camera's velocity across chains
 of two or three replans", draws its cases at random and failed once in CI on a
@@ -20,10 +20,9 @@ commit that did not touch this package. It fails every time for this chain:
   that step the positions' float64 resolution alone is about 6e-3 m/ms, which
   is most of the bound: the reading is rounding, not a jump.
 
-## What to do
+## Regression coverage
 
-- Either keep the step larger where the flight read has landed, or derive the
-  resolution term from the number of roundings in the two differences instead
-  of the factor 4.
-- Then add the chain above to `CHAIN_EXAMPLES`, and check that a real jump is
-  still caught (remove the join's velocity matching: the property must fail).
+- `CHAIN_EXAMPLES` includes the chain above and three replans at landing.
+- A radial start rate increased by 0.001 per ms on the last join of four
+  flights fails the velocity check both midway through the first flight
+  (0.25 ms step) and at its landing (1e-6 ms step).

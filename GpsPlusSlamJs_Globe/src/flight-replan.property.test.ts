@@ -67,6 +67,16 @@ const FIRST_DURATION_MS = 15_000;
 const JUMP_SHARE = 0.05;
 
 /**
+ * The two position differences have weights 1, -2, 1. Budget their four
+ * units of float64 rounding per flight, since each replan rebuilds the
+ * camera from the previous position and can carry its error forward.
+ * At landing a fixed 7.8 nm offset reads as 0.0078 m/ms over 1e-6 ms.
+ */
+function velocityResolution(radiusM: number, h: number, flights: number) {
+  return (4 * flights * radiusM * Number.EPSILON) / h;
+}
+
+/**
  * The steps below the measuring step a chain's velocity is also measured
  * over, ms: a jump within a sub-millisecond ramp, or a velocity matched as
  * a mean over 1 ms, shows only over steps this small (a replan 0.1 ms
@@ -221,6 +231,48 @@ const CHAIN_EXAMPLES: [Chain][] = [
       later: [{ shiftDeg: 0, newLandingM: 1_000, within: "ramp", share: 1e-6 }],
     },
   ],
+  // Even two replans can exhaust four units of rounding at landing.
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 26.065986829784382, lng: 0 },
+        startKm: 3_000,
+        landingM: 19880.21370881377,
+        newLandingM: 19844.802204678723,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        { shiftDeg: 0.01, newLandingM: 1_000, within: "flight", share: 0 },
+      ],
+    },
+  ],
+  // Three replans at landing accumulate 7.8 nm of position rounding.
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: -34.274343024559606, lng: 0 },
+        startKm: 3_000,
+        landingM: 3061.0884079472166,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        { shiftDeg: 0, newLandingM: 1_000, within: "flight", share: 0 },
+        {
+          shiftDeg: 0.01,
+          newLandingM: 1109.1983375208658,
+          within: "flight",
+          share: 0,
+        },
+      ],
+    },
+  ],
 ];
 
 /** The span of `flight` a later replan's `within` names, ms from its start. */
@@ -345,7 +397,7 @@ function velocityJumps(
       ahead.length(),
       1e-6,
     );
-    const resolution = (4 * p.length() * Number.EPSILON) / h;
+    const resolution = velocityResolution(p.length(), h, flights.length);
     return {
       h,
       jump: after.sub(before).length(),
@@ -400,12 +452,28 @@ describe("flight replan properties", () => {
         // camera is all but at rest, and a float64 position at the Earth's
         // radius resolves to about 1e-9 m, i.e. 1e-5 m/ms over a 1e-4 ms
         // step, which read as a 33 % jump of nothing.
-        const resolution = (4 * p.length() * Number.EPSILON) / h;
+        const resolution = velocityResolution(p.length(), h, 2);
         expect(after.clone().sub(before).length()).toBeLessThan(
           JUMP_SHARE * scale + resolution,
         );
       }),
-      { numRuns: 50 },
+      {
+        numRuns: 50,
+        // A single replan at rest can round the camera position by 6.5 nm.
+        examples: [
+          [
+            {
+              from: { lat: 0, lng: 0 },
+              to: { lat: 0.308, lng: 0 },
+              startKm: 3_000,
+              landingM: 1_000,
+              newLandingM: 1_000,
+              shiftDeg: 0,
+              share: 1,
+            },
+          ],
+        ],
+      },
     );
   });
 

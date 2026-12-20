@@ -71,3 +71,8 @@
   last at rest, the moment the speed grows from (not since any replan: a
   step shrunk to 1e-6 ms lets the positions' float64 resolution hide a
   real jump). A velocity the code matches is a second-order difference.
+- **Position rounding carries across replans.** Sweep the step and check
+  the displacement behind a suspected velocity jump. A fixed 7.8 nm over
+  steps from 1e-7 to 0.01 ms becomes an apparent jump proportional to the
+  inverse step. Count each flight that reconstructs the camera when
+  estimating the rounding in the two position differences.
