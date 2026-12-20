@@ -409,12 +409,13 @@ test.describe("the 3D view", () => {
   test("draws regions, slabs, roads and POIs, cycles the tile presets, picks a grid cell on real terrain, and shows the buildings from beneath", async ({
     page,
   }) => {
-    // ONE DESKTOP BOOT FOR ALL OF THIS (a boot costs about 6 s here). The four layer steps come first; each drives its
-    // OWN switch and measures against a frame it stashes itself, so a layer
-    // another step left off is a constant rather than an interference. Then
-    // the tile presets (the cycle ends on the shipped look again), the grid
-    // pick on an untouched camera, and LAST the camera move under the world,
-    // which cannot be undone.
+    // ONE DESKTOP BOOT FOR ALL BUT THE LAST STEP (a boot costs about 6 s
+    // here). The four layer steps come first; each drives its OWN switch and
+    // measures against a frame it stashes itself, so a layer another step left
+    // off is a constant rather than an interference. Then the tile presets
+    // (the cycle ends on the shipped look again) and the grid pick on an
+    // untouched camera. LAST the camera move under the world, which cannot be
+    // undone; it boots again, because the grid pick leaves a route in the scene.
     const counts = await stubNetwork(page);
     // `ao=off`: every step here asks about geometry (layers, presets, a pick,
     // what is under the world), not the look. The ambient occlusion adds a
@@ -1091,14 +1092,15 @@ const BENEATH_GEOMETRY_MIN = 800;
 /** Shows the buildings from beneath, and no ground under them. */
 async function underTheWorldSteps(page) {
   await test.step("shows the buildings from beneath, and no ground under them", async () => {
-    // THE DETAILS PANEL COMES DOWN FIRST: the grid pick before this may have
-    // opened it over the right half of the pane, and the rotation below drags
-    // from the pane's centre.
-    const panel = page.locator("#details");
-    if (await panel.isVisible()) {
-      await panel.locator(".panel-close").click();
-      await expect(panel).toBeHidden();
-    }
+    // A FRESH BOOT, because the grid pick before this sent the agent to the
+    // picked cell. Its route is drawn without a depth test, so it shows from
+    // beneath, no layer switch hides it, and its length depends on how many
+    // clicks the pick needed: on a slow runner it alone left 333 edges where
+    // the check below allows about 90. The sky-only page has no route to
+    // subtract. The boot also closes the details panel the pick opened.
+    await page.goto(`${AT_FIXTURE}&ao=off&damping=off`);
+    await waitForRefresh(page);
+    await expect(page.locator("#scene")).not.toHaveAttribute("data-route");
     await setting(page, "#ground-mode", (c) => c.selectOption("none"));
     // EVERY GROUND-HUGGING LAYER OFF, so what is left is the question actually
     // being asked. The affordance grid is DoubleSide and traces the terrain, so

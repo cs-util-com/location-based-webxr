@@ -1,4 +1,12 @@
 // @ts-check
+/**
+ * The woods governor's frame readout (`?perf=1`), perf log export, orbit and
+ * ground-switch measurement knobs.
+ *
+ * `fixtures.js` carries the shared setup and the reasoning for why the whole
+ * suite runs offline (never hitting the donated Overpass instances or the live
+ * rule sheet).
+ */
 import { readFile } from "node:fs/promises";
 import { test, expect } from "./e2e-test.js";
 import {
@@ -16,7 +24,8 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
   // damping), and must never appear without the knob: the default picture
   // and every pixel assertion stay as they were. On a desktop pointer the
   // governor is off, so the forests stay at rung 0. The "never without the
-  // knob" half is asserted on the city-look test's boot, which has no knob.
+  // knob" half is asserted on the city-look test's boot in scene-3d.spec.js,
+  // which has no knob.
   test("perf=1 shows the frame time after a drag, with the forests at rung 0 on a desktop", async ({
     page,
   }) => {
@@ -49,8 +58,8 @@ test.describe("the woods governor's frame readout (?perf=1)", () => {
   // measurement reaches someone else, so the button must exist with `perf=1`,
   // its download must use the dated JSON file name and carry every section and
   // a JSON block that parses, and it must not carry the place the link opened
-  // at. Its absence without the knob is asserted on the city-look test's boot,
-  // beside the readout's.
+  // at. Its absence without the knob is asserted on the city-look test's boot
+  // in scene-3d.spec.js, beside the readout's.
   test("perf=1 downloads a perf log with every section and no location", async ({
     page,
   }) => {
