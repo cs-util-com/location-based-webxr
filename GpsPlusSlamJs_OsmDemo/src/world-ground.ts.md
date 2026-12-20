@@ -31,6 +31,17 @@ Any number is taken; under 1 m counts as 1 m.
 - `satelliteGain` is the ratio of the two sides' light (2.2); between 1.8 and
   2.8 it was the value with the smallest step at the square's edge.
 
+- Other values, compared in pictures and at the edges:
+  - The base's far end at 10 or 22 km instead of 15: the square's edge stays the
+    same, only the place where the green goes moves.
+  - The painted map's edge at 500 m: twice the step at 8 km over a hilly place.
+    At 2 km the step is gone, but so is most of a map only 7 km wide.
+- Known limits: the third brightness step burns snow out to white. The city's
+  side has no glint on open water, so at a coast the square still shows inside
+  the sun's reflection.
+- The far land (`far-land-view.ts`) wears the ground's material and so this
+  colour too. It is hidden as soon as the globe is drawn.
+
 ## Examples
 
 ```ts
