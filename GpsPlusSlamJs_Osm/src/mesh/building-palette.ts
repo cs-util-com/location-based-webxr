@@ -67,7 +67,9 @@ export interface PaletteColours {
   readonly flatRoofs: readonly Rgb[];
   /**
    * The tones of every roof, pitched ones too, in a town that reads as
-   * flat-roofed or tall; empty: the two lists above everywhere.
+   * flat-roofed or tall, the only kind of town whose tall buildings are then
+   * towers (`towerWalls`); empty: the two lists above, and the tower rule,
+   * everywhere.
    */
   readonly flatTownRoofs: readonly Rgb[];
   /**
@@ -225,19 +227,26 @@ function untaggedWall(
   seed: string,
   colours: PaletteColours,
   heightM: number | undefined,
+  flatTown: boolean,
 ): Rgb {
   const material = colours.honourMaterialTags
     ? materialWall(tags, outline, colours)
     : undefined;
-  return material ?? pick(wallList(colours, heightM), seed, "wall");
+  return material ?? pick(wallList(colours, heightM, flatTown), seed, "wall");
 }
 
-/** The wall list of a building this high. */
+/**
+ * The wall list of a building this high. A scheme that asks what town it is
+ * in (`flatTownRoofs`) knows towers only in a flat or tall one: what stands
+ * that high among pitched roofs is a steeple or a palace.
+ */
 function wallList(
   colours: PaletteColours,
   heightM: number | undefined,
+  flatTown: boolean,
 ): readonly Rgb[] {
   const tower =
+    (flatTown || colours.flatTownRoofs.length === 0) &&
     heightM !== undefined &&
     Number.isFinite(heightM) &&
     heightM >= colours.towerFromM;
@@ -291,8 +300,8 @@ export function seededBuildingColours(
     softenTagged(tone, list, colours.tagSoftening);
   const picked =
     taggedWall === undefined
-      ? untaggedWall(tags, outline, seed, colours, heightM)
-      : soften(taggedWall, wallList(colours, heightM));
+      ? untaggedWall(tags, outline, seed, colours, heightM, flatTown)
+      : soften(taggedWall, wallList(colours, heightM, flatTown));
   const wall = jitterLightness(picked, seed, colours.wallJitterL);
   const roofs = roofList(colours, pitched, flatTown);
   const roof =

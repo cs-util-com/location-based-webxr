@@ -161,6 +161,10 @@ buildCity(features, ground, { palette: "class" }); // the colours before M7
   takes the answer from `townRoofsReadFlat`
   ([`roofscape-rules.ts`](roofscape-rules.ts.md)): one for the whole town,
   from the tags, never from a place name.
+  - With the list set, `towerWalls` too are drawn only in a flat town. What
+    stands over 40 m among pitched roofs is a steeple, a town hall or a
+    palace with a dome: seen on Vienna's university, whose every wall came
+    out in grey-blue glass.
 - **So the order of a whole building** under a scheme with every rule on is:
   mapped colour, mapped material (walls), height (walls), the town
   (roofs), the scheme's own lists.

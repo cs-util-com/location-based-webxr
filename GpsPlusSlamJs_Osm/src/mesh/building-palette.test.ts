@@ -355,9 +355,30 @@ describe("softened colour tags", () => {
     // A tagged tower goes toward the tower tones, a tagged flat roof among
     // towers toward the flat town's, not toward the clay.
     const l = (rgb: number): number => rgbToLab(rgb).l;
-    expect(Math.abs(l(paint(1, 60).wall) - l(0x8fa0ac))).toBeLessThan(1);
+    expect(Math.abs(l(paint(1, 60, true).wall) - l(0x8fa0ac))).toBeLessThan(1);
     expect(Math.abs(l(paint(1).roof) - l(0xa05a3c))).toBeLessThan(1);
     expect(Math.abs(l(paint(1, 10, true).roof) - l(0xd8d2c4))).toBeLessThan(1);
+  });
+
+  it("takes a tall building of a pitched town for no tower", () => {
+    // Why this test matters: what stands over 40 m in an old town is a
+    // steeple, a town hall or a palace with a dome. Vienna's university drew
+    // one of the glass tones on every wall.
+    const of = (flatTown: boolean, colours = look(0)) =>
+      seededBuildingColours(
+        {},
+        undefined,
+        "way/5",
+        false,
+        colours,
+        60,
+        flatTown,
+      ).wall;
+    expect(of(true)).toBe(0x8fa0ac);
+    expect(cream).toContain(of(false));
+    // A scheme without roof tones for a flat town never asks, so its tower
+    // rule holds everywhere.
+    expect(of(false, { ...look(0), flatTownRoofs: [] })).toBe(0x8fa0ac);
   });
 
   it("softens no material tone and no picked tone", () => {

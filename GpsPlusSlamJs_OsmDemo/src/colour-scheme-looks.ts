@@ -855,8 +855,8 @@ export const OLD_TOWN: ColourScheme = {
  * and daylight, and another choice of wall and roof colours. Per building the
  * first hit wins: the mapped colour (softened toward the look by
  * `tagSoftening`), the mapped material, the height, and only then the town's
- * cream and clay. A flat roof is clay only where the houses around it are
- * pitched (`flatTownRoofs`). Fences and walls between plots stay the look's.
+ * cream and clay. Roofs are clay only in a town whose roofs are mostly pitched,
+ * and towers drawn as towers only in one where they are not (`flatTownRoofs`). Fences and walls between plots stay the look's.
  */
 export const WARM_WORLD: ColourScheme = {
   ...OLD_TOWN,
@@ -894,10 +894,11 @@ export const WARM_WORLD: ColourScheme = {
       ["wood", 0x9e7c5d],
       ["timber_framing", 0xf3e8cf],
     ]),
-    // Gravel, stone and membrane.
+    // Gravel, stone, membrane and tiled terraces. Darker than the streets
+    // and the walls: a lighter list bleached a low flat-roofed city.
     flatTownRoofs: [
-      0xd5cfc2, 0xc9c2b4, 0xdfdbd2, 0xc2bcb0, 0xd0cac0, 0xcdc4b1, 0xdad4c7,
-      0xbfbab2,
+      0xb9ae9c, 0xa9a39a, 0xc6bca9, 0xb3a38c, 0x9fa2a3, 0xc3ab92, 0xb0a99e,
+      0xcfc7b8,
     ],
   },
 };

@@ -730,6 +730,8 @@ describe("the warm scheme for every city", () => {
     expect(coloursOf({ "building:material": "brick" }, tower).wall).toBe(brick);
     expect(world.city.towerWalls).toContain(coloursOf({}, tower).wall);
     expect(world.city.walls).toContain(coloursOf({}, { heightM: 12 }).wall);
+    // In a pitched town the tall one is a steeple or a palace, no tower.
+    expect(world.city.walls).toContain(coloursOf({}, { heightM: 90 }).wall);
   });
 
   it("keeps red roofs in a pitched town and none in a tall one", () => {
@@ -742,8 +744,8 @@ describe("the warm scheme for every city", () => {
     expect(world.city.flatTownRoofs).toContain(inTallTown);
     for (const rgb of world.city.flatTownRoofs) {
       const { l, a, b } = rgbToLab(rgb);
-      expect(l).toBeGreaterThan(70);
-      expect(Math.hypot(a, b)).toBeLessThan(14);
+      expect(l).toBeGreaterThan(65);
+      expect(Math.hypot(a, b)).toBeLessThan(20);
     }
   });
 

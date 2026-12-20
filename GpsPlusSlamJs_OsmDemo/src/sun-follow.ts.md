@@ -26,7 +26,7 @@ its rules run in the unit suite against the real store.
     build takes them as they are (`rigLightOf`); the blend mixes each look's
     light, the fields the viewer set kept (`lookLightSettings`,
     `blendLookLight`), by the store's look weights. A city under a map look
-    (`mapLookOf`: `painted`, `oldtown`) takes `paintedLight` with that look, by
+    (`mapLookOf`: `painted`, `oldtown`, `warmworld`) takes `paintedLight` with that look, by
     the store's `selectPaintedWeight`.
   - `step()`: THE SUN STEP now: one `view.setSunAndLight`, `showLight()`,
     the dialog's `showDrawn()`, `showSun()`, and the dialog's `refresh()`
@@ -53,7 +53,7 @@ its rules run in the unit suite against the real store.
   the driver's stop function, the throttle and the queued frame task are
   resources and stay in the closure. Every stop puts `"none"` back.
 - **A map look's light goes by the city on screen.** It is far from every
-  other scheme's, so where `painted` or `oldtown` is chosen or drawn, the light is the
+  other scheme's, so where `painted`, `oldtown` or `warmworld` is chosen or drawn, the light is the
   drawn scheme's (`view.drawnScheme`, the view's own record, so there is no
   second copy to drift): a switch to or from them changes the light when the new
   city arrives, not before, and an AR session, which always draws the `today`

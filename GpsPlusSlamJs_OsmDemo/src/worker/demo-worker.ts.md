@@ -191,11 +191,11 @@ One picture over all held cells, painted apart from the buildings
 the scheme changed; the page switches it with a uniform, so the layer switch
 never costs a rebuild. Its class buffer is copied, not transferred (the
 `colors` lesson in `transferablesOf`). It is asked for field parcels only in
-the `oldtown` scheme; every other look keeps the plain class tint.
+the `oldtown` and `warmworld` schemes; every other look keeps the plain class tint.
 
 The options `buildCity` gets are built by `demoCityOptions`
 ([`city-options.ts`](city-options.ts.md)) from the pass's choices (window,
-scheme, tint, invented roofs, markings), so a test pins them; this file
+scheme, tint, invented roofs, markings, softening strength), so a test pins them; this file
 cannot be imported by one.
 
 ## The colour scheme

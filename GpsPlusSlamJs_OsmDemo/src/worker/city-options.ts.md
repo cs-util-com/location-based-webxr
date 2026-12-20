@@ -9,27 +9,29 @@ what the demo asks of the library is worth pinning.
 
 ## Public API
 
-- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings }) -> CityOptions`:
+- `demoCityOptions({ window, scheme, groundTint, inventedRoofs, markings, tagSoftening? }) -> CityOptions`:
   - `window` passed as is (the fetched tiles cut to the drawn ground, or the
     plate clip; the worker picks it);
   - `furniture: ["lamp", "bollard"]` (the POI layer draws benches and bins);
   - `roads: { markings }`;
   - `groundTint` as given (false while AR runs);
-  - `parcels`: true for the `oldtown` scheme alone (below);
-  - `builtUpGround`: true for `painted` and `oldtown` (below);
+  - `parcels`: true for `oldtown` and `warmworld` alone (below);
+  - `builtUpGround`: true for `painted`, `oldtown` and `warmworld` (below);
   - `lookBuildOf(scheme)`: `colours`, and with the time-of-day blend `looks`;
-  - `inventedRoofs` as given.
+  - `inventedRoofs` as given;
+  - `tagSoftening` replaces the scheme's own strength in `colours`, only in a
+    scheme that softens mapped colours at all, so it never reaches another.
 - No error modes of its own: an unknown scheme is refused by the worker
   before it gets here, and `buildCity` validates the rest.
 
 ## Invariants & assumptions
 
-- **Field parcels in the old town look only.** The library cuts farmland into toned parcels and
+- **Field parcels in the two old town looks only.** The library cuts farmland into toned parcels and
   tones meadows by default; the deployed demo keeps its plain class tint
   until the painted look ships whole, with the parcels and its own default
-  (`../ground-mode.ts.md`). The `oldtown` scheme is a trial that a link opts
+  (`../ground-mode.ts.md`). The `oldtown` and `warmworld` schemes are trials that a link opts
   into, and patches of green and ochre are part of it, so it has them.
-- **Town ground in `painted` and `oldtown` only.** Their neutral is a meadow
+- **Town ground in `painted`, `oldtown` and `warmworld` only.** Their neutral is a meadow
   green, so unmapped ground between close buildings is painted as homes; every other
   scheme's neutral is a grey and its raster stays as it was.
 - Pure: the same choices give equal options, so the worker's build key
@@ -53,7 +55,8 @@ const city = buildCity(
 
 ## Tests
 
-`city-options.test.ts`: parcels in the old town look alone, a field and a
+`city-options.test.ts`: parcels in the two old town looks alone, a field and a
 meadow built with the default's options painting only plain class bytes, town
-ground asked for by the painted and the old town scheme alone, and the pass's other
-choices carried through.
+ground asked for by the painted and the two old town schemes alone, the
+softening strength reaching the warm world only, and the pass's other choices
+carried through.

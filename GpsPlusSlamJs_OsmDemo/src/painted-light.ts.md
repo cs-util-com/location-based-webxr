@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The light of the schemes drawn under a map look (`painted`, `oldtown`): today's light, handed over to the app
+The light of the schemes drawn under a map look (`painted`, `oldtown`, `warmworld`): today's light, handed over to the app
 framework's map look (`map-look.ts`) by a weight that falls with the sun. The painted
 ground is drawn for a bright light; under today's exposure it is close to
 black by day, and under the painted one an evening would glare.
@@ -22,7 +22,7 @@ black by day, and under the painted one an evening would glare.
 - **Weight 0 is today's light exactly** (`rigLightOf` of the shipped look),
   without a `mapLook`: the evening and the night are unchanged.
 - **Weight 1 is the light the dialog shows** under the scheme
-  (`lightDefaultsFor("painted")` or `lightDefaultsFor("oldtown")`), plus the fill and a physical haze density
+  (`lightDefaultsFor` of `painted`, `oldtown` or `warmworld`), plus the fill and a physical haze density
   of 0.
 - **One exposure path.** The exposure is today's compensation plus
   `mapLookParameters(weight).exposureOffsetEv`. The offset already carries

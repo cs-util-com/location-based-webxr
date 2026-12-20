@@ -195,6 +195,12 @@ Asks for one more cell of the city, between two updates.
 - Reply: `CityPart.markings?` echoes it (absent means `true`).
 - `MeshBuildChoices.markings` names it in every failed build.
 
+## `tagSoftening`
+
+- Request: `update.request.tagSoftening?` - how far mapped building colours
+  are pulled into the look, 0 to 1; omitted means the scheme's own value. It
+  comes from the link and never changes in a session, so no reply echoes it.
+
 ## `inventedRoofs`
 
 - Request: `update.request.inventedRoofs?` and `planRoute.request.inventedRoofs?`
