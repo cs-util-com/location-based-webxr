@@ -41,7 +41,7 @@ export interface StandingFigureOptions {
   readonly castsShadow?: boolean;
 }
 
-/** One frame. Places are in the coordinates of `object`'s parent. */
+/** One frame. Places and directions are in the axes of `object`'s parent. */
 export interface FigureFrame {
   readonly viewer: Vec3;
   /** Direction to the sun; needed only with `castsShadow`. */
@@ -60,6 +60,7 @@ export interface FigureFrame {
 }
 
 export interface StandingFigure {
+  /** May be moved; to turn or scale the figure's world, use its parent. */
   readonly object: THREE.Group;
   readonly front: THREE.Mesh;
   readonly back: THREE.Mesh | null;
@@ -67,7 +68,10 @@ export interface StandingFigure {
   readonly yaw: number;
   /** Highest point above the feet (m), for a label. */
   readonly topM: number;
-  /** Grows when the cast shadow has to be drawn anew. */
+  /**
+   * Grows when the cast shadow has to be drawn anew; 0 without a caster, else
+   * no two figures share a number. A change of the parent does not count.
+   */
   readonly casterVersion: number;
   update(frame: FigureFrame): void;
   /** @throws RangeError for an index outside the list. */
@@ -153,6 +157,9 @@ function assertOptions(o: StandingFigureOptions): number {
   assertShare('alphaTest', o.alphaTest ?? 0);
   return ratio;
 }
+
+/** The last version given out, over all figures. */
+let lastCasterVersion = 0;
 
 let blob: THREE.DataTexture | null = null;
 
@@ -300,7 +307,7 @@ export function createStandingFigure(
       ? [poses.indexOf(pose), ...object.position, ...position].join() +
         [...quaternion, ...scale].join()
       : '';
-    if (state !== casterState) casterVersion += 1;
+    if (state !== casterState) casterVersion = ++lastCasterVersion;
     casterState = state;
   };
 

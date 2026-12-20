@@ -65,6 +65,18 @@ describe('the turn', () => {
     expect(halves.yaw).toBeCloseTo(whole.yaw, 12);
   });
 
+  // Why this test matters: a label or a companion lines up with `yaw`; for a
+  // leaning figure the turn about its tilted axis is another angle.
+  it('reports where the front of a leaning figure looks', () => {
+    const figure = figureOf();
+    figure.update({ ...NORTH_EAST, lean: { x: 0.6, z: 0 } });
+    figure.object.updateMatrixWorld(true);
+    const looks = new THREE.Vector3(0, 0, 1).transformDirection(
+      figure.front.matrixWorld
+    );
+    expect(figure.yaw).toBeCloseTo(Math.atan2(looks.x, looks.z), 12);
+  });
+
   // Why this test matters: an eased turn over the back must take the short
   // way round, and a frame without a step must land at once (a figure that
   // has just been placed).
@@ -293,11 +305,28 @@ describe('the cast shadow', () => {
       'stretch'
     );
     grows(() => figure.update({ ...frame, sun: [0, 1, 1] }), 'sun');
+    grows(() => figure.update(frame), 'sun back');
+    grows(() => {
+      figure.object.position.x = 2;
+      figure.update(frame);
+    }, 'object moved');
     grows(() => figure.setOpacity(0), 'hidden');
     figure.update({ ...frame, lean: { x: 0.5, z: 0 } });
     expect(figure.casterVersion).toBe(last);
     grows(() => figure.setOpacity(0.5), 'shown');
     grows(() => figure.update({ viewer: [3, 1, 4] }), 'no sun');
+  });
+
+  // Why this test matters: an app joins the versions into one key for the shadow
+  // map. Were a new figure to start at the number of the one it replaces, the
+  // key would stay the same and the old figure's shadow would stay on the ground.
+  it('never gives two figures the same version', () => {
+    const [first, second] = [1, 2].map(() => {
+      const figure = figureOf({ castsShadow: true });
+      figure.update({ ...NORTH_EAST, sun });
+      return figure.casterVersion;
+    });
+    expect(second).toBeGreaterThan(first!);
   });
 
   // Why this test matters: the shadow must have the figure's shape as the sun

@@ -385,7 +385,7 @@ export function createCharacterLook(
   root.add(popup);
   const popupScale = heightM / POPUP_FIGURE_M;
   popup.scale.setScalar(popupScale);
-  // The paper stage is the look's costliest painting: only the pop-up shows it.
+  // Painting the stage and its shadow costs time: only the pop-up shows them.
   const topTex = look.popup
     ? canvasTexture(painters.stageTop(name).image)
     : null;
@@ -407,7 +407,9 @@ export function createCharacterLook(
   popup.add(base);
   const popShadow = new Mesh(
     new PlaneGeometry(3.3, 1.9),
-    basic(canvasTexture(painters.blob().image), { opacity: 0.8 }),
+    basic(look.popup ? canvasTexture(painters.blob().image) : null, {
+      opacity: 0.8,
+    }),
   );
   popShadow.rotation.x = -Math.PI / 2;
   popShadow.position.y = 0.01;
