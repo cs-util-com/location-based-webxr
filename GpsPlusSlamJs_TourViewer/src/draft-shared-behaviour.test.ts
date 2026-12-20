@@ -1989,12 +1989,24 @@ function beforeOrAfter(
   expected: Expected,
   stepAfter: DocumentShape,
   shape: DocumentShape,
+  undo?: { before: DocumentShape; opened: DocumentShape },
   between?: DocumentShape,
 ): void {
   const got = entriesOf(shape);
   const after = entriesOf(stepAfter);
+  const before = new Map(expected.entries);
+  if (undo !== undefined) {
+    // Deleting the last pin drops its station from settings. Undo can
+    // clear the tombstone before it writes settings, so a returning
+    // station's pre-write pose is the file's. The move survives in undo
+    // history only until that write lands. Visible stations stay pinned.
+    const visible = stationsByKey(undo.before);
+    for (const [key, pose] of stationsByKey(undo.opened)) {
+      if (!visible.has(key) && after.has(key)) before.set(key, pose);
+    }
+  }
   const mid = between === undefined ? undefined : entriesOf(between);
-  const sides = [expected.entries, after, ...(mid === undefined ? [] : [mid])];
+  const sides = [before, after, ...(mid === undefined ? [] : [mid])];
   for (const key of comparedKeys(sides, got)) {
     if (expected.tainted.has(key)) continue;
     expect(
@@ -2085,6 +2097,7 @@ async function runSteps(open: OpenPage, steps: readonly Step[]): Promise<void> {
         expected,
         after,
         restored,
+        op?.kind === "undo" ? { before, opened } : undefined,
         answer === "discard" ? opened : undefined,
       );
       neverUnseen(restored, "after a crash", false);
@@ -2284,6 +2297,42 @@ describe.each(PAGES)("the %s page's draft, a property", (_name, open) => {
       [{ kind: "place", at: 0 }, { kind: "none" }, "restore"],
       [{ kind: "moveStation", id: "st-b" }, { kind: "none" }, "restore"],
     ]);
+  }, 60_000);
+
+  // Why: undo can bring back the only pin of a moved station just as
+  // the tab closes. Sample one case since assert also runs the remaining
+  // shrinks. Pin the steps too, as the examples affect the path.
+  it("replays a crash while undoing the last pin's deletion", async () => {
+    const cases = fc.sample<[Step[]]>(
+      fc.tuple(fc.array(stepArb, { minLength: 1, maxLength: 6 })),
+      {
+        seed: 627069323,
+        path: "17:2:4:7:7:8:3:6:6:6",
+        endOnFailure: true,
+        numRuns: 1,
+        examples: SEEDED.map((steps) => [steps]),
+      },
+    );
+    let runs = 0;
+    for (const [steps] of cases) {
+      expect(steps).toEqual([
+        [
+          { kind: "moveStation", id: "st-a" },
+          { kind: "crash", after: 3 },
+          "restore",
+        ],
+        [{ kind: "remove", id: "a" }, { kind: "none" }, "restore"],
+        [{ kind: "undo" }, { kind: "crash", after: 1 }, "restore"],
+        [
+          { kind: "answer", answer: "restore" },
+          { kind: "crash", after: 0 },
+          "restore",
+        ],
+      ]);
+      runs++;
+      await runSteps(open, steps);
+    }
+    expect(runs).toBe(1);
   }, 60_000);
 
   it("for random steps with faults and crashes, every reopen brings back what the draft must hold", async () => {
