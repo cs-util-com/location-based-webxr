@@ -30,7 +30,8 @@ lives in `ar-mode.ts`.
   the `ar` mode only, the plane receives in every mode).
 - `SHADOW_POLE`, `createShadowPole()`: the 1.5 m × 5 cm test caster, standing
   on its base, tagged.
-- `createShadowPlane(halfWidthM, opacity)`: a `ShadowMaterial` square that
+- `createShadowPlane(halfWidthM, opacity)`: the framework receiver from
+  `visualization/shadow-receiver`, a `ShadowMaterial` square that
   draws only the shadow. It never casts, has no fog, does not write depth,
   and has a negative polygon offset against the coplanar ground layers. It
   carries the `cityLayer` tag `AR_SHADOW_PLANE_LAYER`.
@@ -61,7 +62,7 @@ if (sunShadowEnabled(location.search)) {
 - the switch's values, and the compile check's switch kept apart from it;
 - tagged-only casting and turning it off;
 - the pole's shape and tag;
-- the plane's material flags, size and refusals.
+- the city layer tag on the framework plane.
 
 The frame-time ring's tests moved with it to the framework's
 `utils/frame-times.test.ts`.

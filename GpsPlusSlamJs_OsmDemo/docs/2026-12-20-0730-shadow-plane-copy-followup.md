@@ -1,6 +1,6 @@
 # The shadow plane exists twice: follow-up
 
-**Status:** filed, not acted on. Nothing is broken.
+**Status:** done.
 
 ## What is there
 

@@ -24,11 +24,9 @@
   - It draws only where the real surface is the nearest thing, as
     darkening: over an alpha canvas the composite is
     `camera × (1 − opacity × shadow)`.
-  - **OsmDemo still has its own copy** of `createShadowPlane`
-    (`GpsPlusSlamJs_OsmDemo/src/ar-sun-shadow.ts`). Switching it to this module
-    is a follow-up that needs OsmDemo's gate (about 20 min); until then the two
-    must not drift.
+  - OsmDemo tags the returned plane for its city layer table.
 - Example: `scene.add(createShadowPlane(25, 0.42));`
-- Tests: `occlusion-mesh.shadow-receiver.test.ts` and
+- Tests: `shadow-receiver.test.ts` (plane geometry, material and refusals),
+  `occlusion-mesh.shadow-receiver.test.ts` and
   `.property.test.ts` (the recipe on the occlusion mesh's skin), and
   `ar-shadows.test.ts` (the fallback plane).
