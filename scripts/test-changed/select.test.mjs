@@ -752,9 +752,8 @@ describe('fastGateOptions', () => {
   });
 });
 
-// Why: the default diff base is HEAD, so a merge that is already committed
-// leaves nothing to diff. The gate then ran test:repo-config alone and exited
-// 0, and a builder who merged main and trusted it had checked no package.
+// Why this matters: a clean merge off main needs an explicit choice
+// between the changes since main and those brought in by the merge.
 describe('cleanMergeRefusal', () => {
   const nothing = { mode: 'packages', packages: [] };
   const merge = { refGiven: false, selection: nothing, headIsMerge: true, headOnMain: false };

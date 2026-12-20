@@ -27,9 +27,11 @@
 - Public API (CLI): `pnpm run test:changed [--all] [--ref <git-ref>]
   [--dry-run]`. `--all` = full-cascade escape hatch (mandatory after
   changing the link-overridden sibling library, which this repo's git cannot
-  see). `--ref` = diff base (default `HEAD`). `--dry-run` prints the
+  see). `--ref` overrides the main-line merge base described in
+  [select.mjs](select.mjs.md). Without either base the CLI exits 2 before
+  queuing, even on a dry run, unless given `--all`. `--dry-run` prints the
   decision only. Exit code = the underlying gate's exit code, or 2 for a
-  refused run (a committed merge with nothing left to diff, or the library
+  refused run (a missing base, a clean merge off main, or the library
   link with no webxr change). A 124 is a
   stage the watchdog killed for silence, and is named as one beside its
   STALLED banner ([stall-watch.mjs](../test-timing/stall-watch.mjs.md)); a
@@ -99,20 +101,13 @@
     the line says the watch is off. After a stalled package gate it prints a
     one-line STALLED verdict whose reason (`STALL_SUMMARY`) names the limit
     by its source, never as a number of minutes.
-  - **A committed merge is refused, not passed.** The default base is HEAD,
-    so a merge that is already a commit leaves nothing to diff: the run would
-    be `test:repo-config` alone, exit 0, and no package checked. With no
-    `--ref`, nothing selected, HEAD a merge commit and HEAD not on main, it
-    exits 2 before taking the slot (`cleanMergeRefusal` in `select.mjs`) and
-    names the ways out: `--ref` with this clone's main line for what the
-    branch changes on top of main, `--ref HEAD~1` for what the merge brought
-    in, `--all` for the whole cascade. The two bases select different sets
-    and neither contains the other, so the choice stays with the caller. Not
-    refused, and not checked either: a merge followed by further edits, where
-    the run sees only those edits. A `--dry-run` prints the same refusal and
-    exits 0, so it says what the gate would do; pinned in
-    `test-changed.test.mjs`. The head is read only from a `git` that
-    succeeded; a failed read counts as no merge.
+  - **A clean merge off main needs an explicit base.** The merge guard
+    alone compares the working tree with `HEAD`. With nothing uncommitted
+    it asks for `--ref <main>` to check the branch against main,
+    `--ref HEAD~1` to check what the merge brought in, or `--all` for
+    the cascade. Neither change set necessarily contains the other.
+    This refusal exits 2 before taking the slot, or 0 on a dry run.
+    A merge with further edits uses the ordinary main-line merge base.
   - Warns when `pnpm-workspace.yaml` contains a `gps-plus-slam-js: link:`
     override — library changes are invisible to selection then.
   - Package dirs are parsed from `pnpm-workspace.yaml` (plain `- Name` list,
@@ -127,7 +122,8 @@
   the merge refusal's decision in `select.test.mjs`. `test-changed.test.mjs`
   pins the watch line, and runs a copy of the script in a throwaway
   repository for the shell around the decision: the refusal's exit codes, a
-  named base, `--all`, an ordinary commit, a merge on main, no slot on a dry
+  named base, `--all`, an ordinary commit, a merge on main, a pushed branch, a
+  missing main line, the Globe shader pin after a framework commit, no slot on a dry
   run, and that a dry run runs nothing. Not covered: a failing `git` read, the
   library-link refusal, and the real run's command order (`select.test.mjs`
   holds the order).
