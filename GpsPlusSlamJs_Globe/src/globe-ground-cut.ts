@@ -51,7 +51,7 @@ export interface GroundCut {
    */
   readonly texture: THREE.DataTexture;
   readonly box: GeoBox;
-  /** How many of its tiles did not come. */
+  /** How many of its tiles did not come; one of another size is not counted. */
   readonly missing: number;
 }
 
@@ -223,6 +223,7 @@ export async function loadGroundCut(
   const source = globeSource("blue-marble");
   const plan = planGroundCut(box, (source.levels ?? 1) - 1);
   const tiles: (TilePixels | undefined)[] = [];
+  let missing = 0;
   for (const { tile } of plan.parts) {
     const url = source.path
       .replace("{z}", String(tile.z))
@@ -231,18 +232,17 @@ export async function loadGroundCut(
     let pixels: TilePixels | undefined;
     try {
       pixels = await read(url);
+      // Another size is the source's: no new load brings it, so it is
+      // unknown but not missing.
       if (pixels.size !== TILE_PX) pixels = undefined;
     } catch (error) {
+      missing++;
       // eslint-disable-next-line no-console -- the only trace of a plain patch
       console.warn("A satellite tile under the city is missing:", error);
     }
     tiles.push(pixels);
   }
-  return {
-    texture: cutTexture(plan, tiles),
-    box: plan.box,
-    missing: tiles.filter((pixels) => pixels === undefined).length,
-  };
+  return { texture: cutTexture(plan, tiles), box: plan.box, missing };
 }
 
 /** Keeps the cut of the box a page stands on. */

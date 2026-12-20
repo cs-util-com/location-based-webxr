@@ -185,6 +185,22 @@ describe("loadGroundCut", () => {
     expect(cut.missing).toBe(2);
   });
 
+  // WHY: a tile of another size is the source's, so no new load brings it;
+  // counted as missing, the follower would read every tile of the cut again
+  // each minute for as long as the page stays there.
+  it("marks a tile of another size as unknown, but not as missing", async () => {
+    const cut = await loadGroundCut(CORNER, (url) =>
+      Promise.resolve(
+        tileOf(url).x === 33
+          ? { size: 128, rgba: new Uint8Array(128 * 128 * 4) }
+          : mapTile(url),
+      ),
+    );
+    expect(texelAt(cut, 45.02, CORNER.east).alpha).toBe(-1);
+    expect(texelAt(cut, 45.02, CORNER.west).alpha).toBeGreaterThanOrEqual(0);
+    expect(cut.missing).toBe(0);
+  });
+
   // WHY: the real reader opens a WebGL context per tile, and a phone allows
   // about eight on the whole page: four at once could cost the city its own.
   it("reads the tiles one after another", async () => {
