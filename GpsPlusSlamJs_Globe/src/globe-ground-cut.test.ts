@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createGroundCutFollower,
+  GROUND_CUT_RETRY,
   loadGroundCut,
   planGroundCut,
   type GroundCut,
@@ -181,15 +182,88 @@ describe("loadGroundCut", () => {
     const lat = 45.02;
     expect(texelAt(cut, lat, CORNER.east).alpha).toBe(-1);
     expect(texelAt(cut, lat, CORNER.west).alpha).toBeGreaterThanOrEqual(0);
+    expect(cut.missing).toBe(2);
+  });
+
+  // WHY: the real reader opens a WebGL context per tile, and a phone allows
+  // about eight on the whole page: four at once could cost the city its own.
+  it("reads the tiles one after another", async () => {
+    let open = 0;
+    let most = 0;
+    let reads = 0;
+    const cut = await loadGroundCut(CORNER, async (url) => {
+      reads++;
+      most = Math.max(most, ++open);
+      await new Promise((done) => setTimeout(done));
+      open--;
+      return mapTile(url);
+    });
+    expect(reads).toBe(4);
+    expect(most).toBe(1);
+    expect(cut.missing).toBe(0);
   });
 });
 
 describe("createGroundCutFollower", () => {
-  const made = () => {
+  const made = (missing = 0) => {
     const texture = new THREE.DataTexture(new Uint16Array(4), 1, 1);
     const freed = vi.spyOn(texture, "dispose");
-    return { cut: { texture, box: VALLEY }, freed };
+    return { cut: { texture, box: VALLEY, missing }, freed };
   };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  // WHY: a phone on a train loses a tile and gets it a minute later. The
+  // city must not keep a neutral patch for the whole visit, nor flicker, nor
+  // ask without end for a tile that is gone.
+  it("asks again for a missing tile, ever more rarely, and shows only a fuller cut", async () => {
+    vi.useFakeTimers();
+    const cuts = [made(2), made(2), made(1), made(0)];
+    const seen: (GroundCut | undefined)[] = [];
+    const load = vi.fn(() =>
+      Promise.resolve(cuts[load.mock.calls.length - 1]!.cut),
+    );
+    const follower = createGroundCutFollower((cut) => seen.push(cut), load);
+    const { firstMs } = GROUND_CUT_RETRY;
+    follower.follow(VALLEY);
+    await vi.advanceTimersByTimeAsync(firstMs - 1);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([cuts[0]!.cut]);
+    expect(cuts[1]!.freed).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(2 * firstMs - 1);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen).toEqual([cuts[0]!.cut, cuts[2]!.cut]);
+    await vi.advanceTimersByTimeAsync(4 * firstMs);
+    expect(seen).toEqual([cuts[0]!.cut, cuts[2]!.cut, cuts[3]!.cut]);
+    await vi.advanceTimersByTimeAsync(1e6);
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
+  // WHY: the next place has its own tiles, and a page that closed the globe
+  // must not go on asking.
+  it("stops asking when the place changes and when it ends", async () => {
+    vi.useFakeTimers();
+    const load = vi.fn((_: GeoBox) => Promise.resolve(made(1).cut));
+    const follower = createGroundCutFollower(() => undefined, load);
+    follower.follow(VALLEY);
+    await vi.advanceTimersByTimeAsync(1);
+    follower.follow(NEW_YORK);
+    await vi.advanceTimersByTimeAsync(GROUND_CUT_RETRY.firstMs);
+    expect(load.mock.calls.map(([box]) => box.north)).toEqual([
+      VALLEY.north,
+      NEW_YORK.north,
+      NEW_YORK.north,
+    ]);
+    follower.dispose();
+    await vi.advanceTimersByTimeAsync(1e6);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
 
   // WHY: it is asked every frame, and the ground moves when the user goes to
   // another place: one load per box, the latest wins, nothing is leaked.
