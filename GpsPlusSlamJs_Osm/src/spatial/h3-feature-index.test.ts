@@ -266,6 +266,26 @@ describe("a feature too large to cover does not hang the index", () => {
     expect(index.failed[0]?.message).toMatch(/restrictTo/);
   });
 
+  it("refuses a line as long, though its box has no width", () => {
+    // WHY: a line along a meridian or a parallel covers a cell every few
+    // metres. Counted by the area of its box it would cost nothing, and the
+    // cover would walk all of it.
+    for (const end of [
+      { lat: 80, lng: 5 },
+      { lat: 0, lng: 85 },
+    ]) {
+      const line: OsmFeature = {
+        type: "way",
+        id: 9_000_002,
+        geometry: [{ lat: 0, lng: 5 }, end],
+        tags: { boundary: "administrative" },
+      };
+      const index = buildFeatureIndex([line]);
+      expect(index.failed.map((f) => f.reason)).toEqual(["coverage-too-large"]);
+      expect(index.byCell.size).toBe(0);
+    }
+  });
+
   it("still indexes it when a restriction bounds the work", () => {
     // The same feature is perfectly indexable once clipped — the budget is
     // about the area actually being covered, not about the feature being

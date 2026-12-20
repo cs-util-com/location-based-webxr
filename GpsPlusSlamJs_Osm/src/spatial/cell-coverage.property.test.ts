@@ -18,12 +18,15 @@ import fc from "fast-check";
 import {
   polygonToCellsExperimental,
   POLYGON_TO_CELLS_FLAGS,
+  cellToBoundary,
+  gridDisk,
   gridDistance,
   latLngToCell,
 } from "h3-js";
 import { coverCells } from "./cell-coverage.js";
 import { AFFORDANCE_RES } from "./resolutions.js";
 import type { OsmGeometry, PolygonGeometry } from "../model/osm-geometry.js";
+import type { LatLng } from "../model/osm-feature.js";
 import { uniformIn } from "../test-utils/uniform-arbitrary.js";
 
 /** Mid-latitude, away from the poles and the antimeridian. */
@@ -228,3 +231,248 @@ describe("coverage properties", { timeout: 30_000 }, () => {
     );
   });
 });
+
+/** Metres per degree of latitude, and of longitude at the equator. */
+const M_PER_DEG = 111_320;
+
+/** How close to a cell's edge a segment may run before either answer is right. */
+const GRAZE_M = 0.001;
+
+/** A position `east` and `north` metres away from `from`. */
+function moved(from: LatLng, east: number, north: number): LatLng {
+  const perDegLng = M_PER_DEG * Math.cos((from.lat * Math.PI) / 180);
+  return {
+    lat: from.lat + north / M_PER_DEG,
+    lng: from.lng + east / perDegLng,
+  };
+}
+
+/** The same longitude, written within half a turn of `reference`. */
+function unwrapped(lng: number, reference: number): number {
+  return lng - 360 * Math.round((lng - reference) / 360);
+}
+
+/**
+ * Whether the segment passes through `cell`, by cutting it to each of the
+ * hexagon's half-planes. `margin` metres move every side outward (positive) or
+ * inward (negative).
+ *
+ * Written without the package's own crossing code, so a mistake there cannot
+ * hide here.
+ */
+function segmentCutsCell(
+  from: LatLng,
+  to: LatLng,
+  cell: string,
+  margin: number,
+): boolean {
+  const perDegLng = M_PER_DEG * Math.cos((from.lat * Math.PI) / 180);
+  const local = (p: LatLng) => ({
+    x: (unwrapped(p.lng, from.lng) - from.lng) * perDegLng,
+    y: (p.lat - from.lat) * M_PER_DEG,
+  });
+  const end = local(to);
+  // h3 lists a boundary anticlockwise, so the inside is to the left.
+  const corners = cellToBoundary(cell).map(([lat, lng]) => local({ lat, lng }));
+  let enter = 0;
+  let leave = 1;
+  for (let i = 0; i < corners.length; i++) {
+    const p = corners[i]!;
+    const q = corners[(i + 1) % corners.length]!;
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    const inward = { x: -(q.y - p.y) / length, y: (q.x - p.x) / length };
+    // Signed depth inside this side, at the segment's start and along it.
+    const depth = -(p.x * inward.x + p.y * inward.y) + margin;
+    const slope = end.x * inward.x + end.y * inward.y;
+    if (slope === 0) {
+      if (depth < 0) return false;
+    } else if (slope > 0) {
+      enter = Math.max(enter, -depth / slope);
+    } else {
+      leave = Math.min(leave, -depth / slope);
+    }
+  }
+  return enter <= leave;
+}
+
+/** Positions at most half a metre apart along a segment, both ends included. */
+function alongSegment(from: LatLng, to: LatLng): LatLng[] {
+  const east =
+    (unwrapped(to.lng, from.lng) - from.lng) *
+    M_PER_DEG *
+    Math.cos((from.lat * Math.PI) / 180);
+  const north = (to.lat - from.lat) * M_PER_DEG;
+  const steps = Math.max(1, Math.ceil(Math.hypot(east, north) / 0.5));
+  return Array.from({ length: steps + 1 }, (_, i) =>
+    moved(from, (east * i) / steps, (north * i) / steps),
+  );
+}
+
+/** The cells a line covers and should not, and the ones it should and does not. */
+function coverErrors(
+  runs: readonly (readonly LatLng[])[],
+  covered: ReadonlySet<string>,
+): { missed: string[]; extra: string[] } {
+  const near = new Set<string>();
+  const must = new Set<string>();
+  const may = new Set<string>();
+  for (const run of runs) {
+    for (let i = 1; i < run.length; i++) {
+      const from = run[i - 1]!;
+      const to = run[i]!;
+      const candidates = new Set<string>();
+      for (const p of alongSegment(from, to)) {
+        candidates.add(latLngToCell(p.lat, p.lng, AFFORDANCE_RES));
+      }
+      for (const on of [...candidates]) {
+        for (const cell of gridDisk(on, 1)) candidates.add(cell);
+      }
+      for (const cell of candidates) {
+        near.add(cell);
+        if (segmentCutsCell(from, to, cell, -GRAZE_M)) must.add(cell);
+        if (segmentCutsCell(from, to, cell, GRAZE_M)) may.add(cell);
+      }
+    }
+  }
+  return {
+    missed: [...must].filter((cell) => !covered.has(cell)),
+    extra: [...covered].filter((cell) => !near.has(cell) || !may.has(cell)),
+  };
+}
+
+const EXACT = { missed: [], extra: [] };
+
+describe(
+  "a line covers the cells it crosses, and no others",
+  {
+    timeout: 30_000,
+  },
+  () => {
+    // A road cell the cover misses scores as if no road were there, so it can
+    // become a play area; a cell it marks without touching scores as a road.
+    const offsetArb = (metres: number) =>
+      fc.record({
+        east: uniformIn(-metres, metres),
+        north: uniformIn(-metres, metres),
+      });
+
+    it("holds for a way of several segments, in one run or in two", () => {
+      fc.assert(
+        fc.property(
+          positionArb,
+          fc.array(offsetArb(60), { minLength: 3, maxLength: 5 }),
+          fc.boolean(),
+          (start, offsets, split) => {
+            const line = [start];
+            for (const { east, north } of offsets) {
+              line.push(moved(line.at(-1)!, east, north));
+            }
+            const runs = split ? [line.slice(0, 2), line.slice(2)] : [line];
+            const covered = cellsOf(
+              split
+                ? { kind: "multilinestring", lines: runs }
+                : { kind: "linestring", positions: line },
+            );
+            // A run of one position has no segment but still covers its own cell.
+            const lone = runs.filter((run) => run.length === 1);
+            for (const [p] of lone) {
+              expect(covered).toContain(
+                latLngToCell(p!.lat, p!.lng, AFFORDANCE_RES),
+              );
+            }
+            expect(coverErrors(runs, covered)).toEqual(EXACT);
+          },
+        ),
+        { numRuns: 40 },
+      );
+    });
+
+    it("holds for a long straight segment", () => {
+      fc.assert(
+        fc.property(positionArb, offsetArb(1500), (start, { east, north }) => {
+          const line = [start, moved(start, east, north)];
+          const covered = cellsOf({ kind: "linestring", positions: line });
+          expect(coverErrors([line], covered)).toEqual(EXACT);
+        }),
+        { numRuns: 8 },
+      );
+    });
+
+    it("holds for a segment along a cell's edge, with no gap in it", () => {
+      fc.assert(
+        fc.property(
+          positionArb,
+          fc.nat({ max: 5 }),
+          uniformIn(0, 40),
+          (position, side, beyondM) => {
+            const boundary = cellToBoundary(
+              latLngToCell(position.lat, position.lng, AFFORDANCE_RES),
+            );
+            const [lat, lng] = boundary[side % boundary.length]!;
+            const [lat2, lng2] = boundary[(side + 1) % boundary.length]!;
+            const reach = 1 + beyondM / 4;
+            const line = [
+              { lat, lng },
+              {
+                lat: lat + (lat2 - lat) * reach,
+                lng: lng + (lng2 - lng) * reach,
+              },
+            ];
+            const covered = cellsOf({ kind: "linestring", positions: line });
+            expect(coverErrors([line], covered)).toEqual(EXACT);
+            for (const p of alongSegment(line[0]!, line[1]!)) {
+              const onACoveredCell = [...covered].some((cell) =>
+                segmentCutsCell(p, p, cell, GRAZE_M),
+              );
+              expect(onACoveredCell).toBe(true);
+            }
+          },
+        ),
+        { numRuns: 40 },
+      );
+    });
+
+    it("holds for a segment that begins or ends on a cell's side", () => {
+      // WHY: rounding can put such an end outside the cell h3 names for it, and
+      // a walk from there would find nothing.
+      fc.assert(
+        fc.property(
+          positionArb,
+          fc.nat({ max: 5 }),
+          uniformIn(0.05, 0.95),
+          offsetArb(40),
+          fc.boolean(),
+          (position, side, share, { east, north }, turned) => {
+            const boundary = cellToBoundary(
+              latLngToCell(position.lat, position.lng, AFFORDANCE_RES),
+            );
+            const [lat, lng] = boundary[side % boundary.length]!;
+            const [lat2, lng2] = boundary[(side + 1) % boundary.length]!;
+            const on = {
+              lat: lat + (lat2 - lat) * share,
+              lng: lng + (lng2 - lng) * share,
+            };
+            const line = [on, moved(on, east, north)];
+            if (turned) line.reverse();
+            const covered = cellsOf({ kind: "linestring", positions: line });
+            expect(coverErrors([line], covered)).toEqual(EXACT);
+          },
+        ),
+        { numRuns: 300 },
+      );
+    });
+
+    it("holds across the antimeridian, written either way", () => {
+      const west = { lat: -16.8, lng: 179.9995 };
+      const east = { lat: -16.7995, lng: -179.9995 };
+      for (const line of [
+        [west, east],
+        [east, west],
+        [west, { lat: east.lat, lng: east.lng + 360 }],
+      ]) {
+        const covered = cellsOf({ kind: "linestring", positions: line });
+        expect(coverErrors([line], covered)).toEqual(EXACT);
+      }
+    });
+  },
+);

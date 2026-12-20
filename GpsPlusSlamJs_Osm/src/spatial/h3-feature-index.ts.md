@@ -55,7 +55,9 @@
     since it only separates "normal" from "absurd" and those differ by five
     orders of magnitude. It over-estimates sparse shapes, which is the safe
     direction — a false refusal is an actionable `failed` entry, a false
-    acceptance is the hang.
+    acceptance is the hang. The box is taken one cell wider each way, as a line
+    along a meridian or a parallel has a box without area: one of 80 degrees
+    was let through and took 10 s to cover.
 - **Several features on one cell stack.** The multiplicative kernel needs every
   factor; overwriting would drop all but one and produce a plausible wrong score.
 - **A multipolygon's outer member is suppressed when it adds nothing.** Under
@@ -102,7 +104,8 @@ const index = buildFeatureIndex(features.values(), { restrictTo: cells });
 `h3-feature-index.test.ts` — forward/reverse agreement, stacking, geometry
 failures isolated and named, `restrictTo` behaviour, edge cases, and the
 oversize guard: a continental feature skipped with a `restrictTo`-naming
-message, the same feature indexed normally once a restriction bounds it, and
+message, the same feature indexed normally once a restriction bounds it, a line as long
+whose box has no width refused too, and
 ordinary features untouched by the budget.
 `chunk-cost.test.ts` — the per-chunk budget against the real fixtures.
 `worker-boundary.test.ts` — the clone/JSON boundary distinction.

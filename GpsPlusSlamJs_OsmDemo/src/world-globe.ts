@@ -46,6 +46,7 @@ import {
 } from "osm-h3/elevation/terrarium";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
+import { spareDispose } from "./spare-dispose.js";
 import {
   clipRangeM,
   cloudShadowShare,
@@ -376,13 +377,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     undo.push(() => {
       // The renderer is the demo's: the view may free only its own parts.
-      const own = Object.getOwnPropertyDescriptor(renderer, "dispose");
-      renderer.dispose = () => undefined;
-      try {
+      spareDispose(renderer, () => {
         view.dispose();
-      } finally {
-        if (own !== undefined) Object.defineProperty(renderer, "dispose", own);
-      }
+      });
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;

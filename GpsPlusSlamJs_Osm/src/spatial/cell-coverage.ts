@@ -18,13 +18,13 @@ import {
   polygonToCellsExperimental,
   POLYGON_TO_CELLS_FLAGS,
   gridDisk,
-  gridPathCells,
   cellToLatLng,
 } from "h3-js";
 import type { LatLng } from "../model/osm-feature.js";
 import type { OsmGeometry } from "../model/osm-geometry.js";
 import { overlappingCells } from "./cell-overlap.js";
 import { AFFORDANCE_RES } from "./resolutions.js";
+import { addSegmentCells, type SegmentEnd } from "./segment-cells.js";
 
 /** One cell a feature touches, with how much of it the feature covers. */
 export interface CellCoverage {
@@ -181,40 +181,23 @@ function addPolygon(
  * than the exception. A 200 m straight road between two nodes covers ~49 res-13
  * cells and would otherwise register as 2.
  *
- * `gridPathCells` gives the H3 line between two cells, which is the grid
- * equivalent of a supercover: contiguous, and passing through every cell the
- * segment crosses.
+ * `segment-cells.ts` finds the cells between two vertices.
  */
 function addLineString(
   cells: Set<string>,
   positions: readonly LatLng[],
   res: number,
 ): void {
-  const vertexCells: string[] = [];
+  let last: SegmentEnd | undefined;
   for (const position of positions) {
     if (!Number.isFinite(position.lat) || !Number.isFinite(position.lng)) {
       continue;
     }
-    vertexCells.push(latLngToCell(position.lat, position.lng, res));
-  }
-
-  for (const cell of vertexCells) cells.add(cell);
-
-  for (let i = 1; i < vertexCells.length; i++) {
-    const from = vertexCells[i - 1]!;
-    const to = vertexCells[i]!;
-    if (from === to) continue;
-    try {
-      for (const cell of gridPathCells(from, to)) cells.add(cell);
-    } catch {
-      // gridPathCells throws when the endpoints are too far apart for h3 to
-      // path between them (it fails across pentagon distortion and at very long
-      // distances). Falling back to the endpoints keeps the feature visible
-      // rather than dropping a whole way — and the gap is bounded by the segment
-      // length, which is exactly the case a supercover would have filled.
-      cells.add(from);
-      cells.add(to);
-    }
+    const cell = latLngToCell(position.lat, position.lng, res);
+    const end = { position, cell };
+    if (last === undefined) cells.add(cell);
+    else addSegmentCells(cells, last, end, res);
+    last = end;
   }
 }
 

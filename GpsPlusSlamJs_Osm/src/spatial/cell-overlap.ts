@@ -102,8 +102,7 @@ export function overlappingCells(
 
   const origin = latLngToCell(centre.lat, centre.lng, resolution);
   // The safe disk, which absorbs pentagon distortion rather than throwing —
-  // `cell-coverage.ts` catches around `gridPathCells` for the same reason. The
-  // catch is kept anyway and narrow: h3 documents this variant as safe, so a
+  // the catch is kept anyway and narrow: h3 documents this variant as safe, so a
   // throw here means an assumption of ours is wrong, and the honest response to
   // that is to let h3 answer rather than to return a set we cannot vouch for.
   let byDistance: string[][];
@@ -200,17 +199,15 @@ function diskRadius(
  *
  * A cell id encodes its own resolution, so the id alone is a complete key.
  *
- * **The cached arrays are shared and must be treated as read-only.** Nothing
- * outside this module can reach them — `overlaps` is the only reader and only
- * reads — but a future second reader that mutated one would corrupt every later
- * lookup silently, which is why this says so rather than relying on it staying
- * true.
+ * **The cached arrays are shared and must be treated as read-only.**
+ * `segment-cells.ts` reads them too; a reader that mutated one would corrupt
+ * every later lookup silently, so the types say `readonly`.
  */
 const boundaries = new Map<string, CellShape>();
 
 /** A cell's boundary and its bounding box, derived together and cached together. */
 interface CellShape {
-  readonly boundary: PlanarPoint[];
+  readonly boundary: readonly PlanarPoint[];
   readonly bounds: Bbox;
 }
 
@@ -224,7 +221,8 @@ interface CellShape {
  */
 const MAX_CACHED_BOUNDARIES = 1 << 16;
 
-function shapeOf(cell: string): CellShape {
+/** The cached shape of `cell`, in h3's own longitudes. */
+export function shapeOf(cell: string): CellShape {
   const cached = boundaries.get(cell);
   if (cached !== undefined) return cached;
 

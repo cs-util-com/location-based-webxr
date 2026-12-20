@@ -24,13 +24,18 @@ const flush = () => new Promise((done) => setTimeout(done, 0));
 
 function setup(
   mode: WorldMode,
-  options: { runSeconds?: number; loadFails?: boolean } = {},
+  options: {
+    runSeconds?: number;
+    maxDistance?: number;
+    loadFails?: boolean;
+    loadHangs?: boolean;
+  } = {},
 ) {
   const camera = new PerspectiveCamera();
   camera.position.set(0, 600, 800);
   const controls = {
     target: new Vector3(),
-    maxDistance: 4800,
+    maxDistance: options.maxDistance ?? 4800,
     maxPolarAngle: 1.5,
     zoomSpeed: 1,
     mouseButtons: { LEFT: 2 },
@@ -52,11 +57,14 @@ function setup(
     note: "A note",
     dispose: vi.fn(),
   } satisfies WorldGlobe;
-  const loadGlobe = vi.fn(() =>
-    options.loadFails === true
+  const loadGlobe = vi.fn(() => {
+    if (options.loadHangs === true) {
+      return new Promise<() => WorldGlobe>(() => undefined);
+    }
+    return options.loadFails === true
       ? Promise.reject(new Error("offline"))
-      : Promise.resolve(() => globe),
-  );
+      : Promise.resolve(() => globe);
+  });
   const trial = createWorldTrial({
     mode,
     runSeconds: options.runSeconds,
@@ -98,8 +106,8 @@ function setup(
 }
 
 /** Out to 3 km with the globe loaded and drawn. */
-async function outAtTheGlobe(mode: WorldMode = "zoom") {
-  const t = setup(mode);
+async function outAtTheGlobe(mode: WorldMode = "zoom", maxDistance?: number) {
+  const t = setup(mode, maxDistance === undefined ? {} : { maxDistance });
   t.trial.start();
   t.standAt(3000);
   t.frame(0);
@@ -246,6 +254,38 @@ describe("createWorldTrial", () => {
     expect(t.controls.maxDistance).toBe(4800);
   });
 
+  // WHY: a request that hangs never rejects. The orbit and the run wait for
+  // the globe, so their logs would never end.
+  it("keeps the city when the globe's code hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup("zoom", { loadHangs: true });
+      const drawn = vi.fn();
+      t.trial.whenDrawn(drawn);
+      t.standAt(3000);
+      t.frame(0);
+      await vi.advanceTimersByTimeAsync(WORLD_TRIAL.maxFetchMs - 1);
+      expect(t.container.dataset["world"]).toBe("loading");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(t.container.dataset["world"]).toBe("failed");
+      expect(drawn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // WHY: the demo's own controls have no far limit, so a globe that fails
+  // when the camera is out in space would leave it there, the city a dot.
+  it("brings a far camera back over the city when the globe throws", async () => {
+    const t = await outAtTheGlobe("zoom", Number.POSITIVE_INFINITY);
+    t.standAt(1_000_000);
+    const towards = t.camera.position.clone().normalize();
+    t.world.throws = true;
+    t.frame(1000);
+    expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.waitAtM, 3);
+    expect(t.camera.position.clone().normalize().dot(towards)).toBeCloseTo(1);
+  });
+
   it("falls back to the city's own frame when the globe throws", async () => {
     const t = await outAtTheGlobe();
     t.world.throws = true;
@@ -304,6 +344,21 @@ describe("the hands-off run", () => {
     }
     expect(t.distanceM()).toBeCloseTo(WORLD_TRIAL.runHoldM, 3);
     expect(t.loadGlobe).toHaveBeenCalledTimes(1);
+  });
+
+  // WHY: the frames stop while AR runs, so the next one would count the whole
+  // stay as one step, and the log would show a way nobody saw.
+  it("ends when the globe is released, as AR does", () => {
+    const t = setup("zoom", { runSeconds: 20 });
+    t.trial.start();
+    t.frame(0);
+    t.frame(1000);
+    expect(t.container.dataset["zoomrun"]).toBe("running");
+    t.trial.release();
+    expect(t.container.dataset["zoomrun"]).toBe("stopped");
+    const m = t.distanceM();
+    t.frame(60_000);
+    expect(t.distanceM()).toBeCloseTo(m, 6);
   });
 
   it("ends at the user's first gesture, also while it waits", () => {

@@ -202,6 +202,9 @@ function oversizeError(
  * large bbox and little coverage), which is the safe direction for a guard that
  * refuses work: a false refusal is a recorded, actionable `failed` entry, while
  * a false acceptance is the ten-minute hang this exists to prevent.
+ *
+ * The box is taken one cell wider each way: a line along a meridian or a
+ * parallel has a box without area, and still covers a cell every few metres.
  */
 function estimateCellCount(geometry: OsmGeometry, resolution: number): number {
   const bbox = boundsOf(positionsOf(geometry));
@@ -210,9 +213,10 @@ function estimateCellCount(geometry: OsmGeometry, resolution: number): number {
   const midLat = ((bbox.north + bbox.south) / 2) * (Math.PI / 180);
   const heightM = (bbox.north - bbox.south) * METRES_PER_DEGREE;
   const widthM = (bbox.east - bbox.west) * METRES_PER_DEGREE * Math.cos(midLat);
-  const areaM2 = Math.abs(heightM) * Math.abs(widthM);
+  const cellM2 = getHexagonAreaAvg(resolution, UNITS.m2);
+  const cellM = Math.sqrt(cellM2);
 
-  return areaM2 / getHexagonAreaAvg(resolution, UNITS.m2);
+  return ((Math.abs(heightM) + cellM) * (Math.abs(widthM) + cellM)) / cellM2;
 }
 
 /** Metres per degree of latitude. Close enough for an order-of-magnitude test. */

@@ -16,6 +16,8 @@ through h3's polygon API — the fast path underneath `coverCells`.
   - **`undefined` is never "no cells".** An empty array is a real answer; the
     two are deliberately different values, because a caller that treated a
     decline as an empty cover would silently delete an obstacle.
+- `shapeOf(cell)` - the cell's corners (`boundary`, `x = lng, y = lat`, as h3
+  writes them) and their bounding box (`bounds`), from the cache below. Read only.
 
 ## Why it exists
 
@@ -79,10 +81,11 @@ Two cheaper ideas were measured and rejected before this one:
   `london-westminster` makes 53 746 calls for 4 824 cells — because neighbouring
   rings share candidates: the per-segment quads of one wall, adjacent buildings.
   - A cell id encodes its own resolution, so the id alone is a complete key.
-  - **The cached arrays are shared and read-only by convention.** `overlaps` is
-    the only reader and only reads; a second reader that mutated one would
-    corrupt every later lookup silently, which is why the module says so instead
-    of relying on it staying true.
+  - **The cached shapes are shared and must never be changed.** Two readers use
+    them: `overlaps` here and `segment-cells.ts` through `shapeOf`. A reader that
+    changed one would corrupt every later lookup silently, so `boundary` and
+    `bounds` are `readonly` in the type. `segment-cells.ts` copies the corners
+    where it has to write their longitudes another way.
   - Bounded at 65 536 cells and **cleared wholesale** rather than evicted one at
     a time. A working set is a few thousand distinct cells, so what the bound
     guards is a long session walking across a city; a wholesale clear costs one

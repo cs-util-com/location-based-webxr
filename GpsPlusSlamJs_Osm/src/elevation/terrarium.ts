@@ -159,8 +159,9 @@ export interface WorldPixel {
  * exactly where a terrain seam would appear.
  *
  * An integer here is a pixel's CORNER; its height belongs to the centre, at
- * `+ 0.5`. A consumer that snaps its posts to integers samples at the source's
- * native spacing, and each post is the mean of the four pixels around it.
+ * `+ 0.5`. A consumer that wants one post per pixel puts its posts at the
+ * centres, as `latticePost` in `terrain-field.ts` does; at an integer it would
+ * read the mean of four pixels.
  */
 export function toWorldPixel(
   position: LatLng,
