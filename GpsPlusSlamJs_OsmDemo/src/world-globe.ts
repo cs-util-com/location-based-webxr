@@ -42,7 +42,11 @@ import {
 } from "osm-h3/elevation/terrarium";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
-import { feedGlobeGround, type GroundBase } from "./ground-base.js";
+import {
+  createCutPlacer,
+  feedGlobeGround,
+  type GroundBase,
+} from "./ground-base.js";
 import { spareDispose } from "./spare-dispose.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
@@ -412,23 +416,10 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     undo.push(() => {
       feedGlobeGround(base, groundBase.near, undefined);
     });
-    /** The city's frame the cut on its way was asked in. */
     let frameAt = enuFrameAt(anchor());
+    const placer = createCutPlacer(groundBase, frameAt);
     const cut = createGroundCutFollower((next) => {
-      if (next === undefined) {
-        groundBase.setCut(undefined);
-        return;
-      }
-      const { south, west, north, east } = next.box;
-      const from = frameAt.toEnu({ lat: south, lng: west });
-      const to = frameAt.toEnu({ lat: north, lng: east });
-      groundBase.setCut({
-        texture: next.texture,
-        east: from.x,
-        north: from.y,
-        widthM: to.x - from.x,
-        heightM: to.y - from.y,
-      });
+      placer.show(next);
     });
     undo.push(() => {
       cut.dispose();
@@ -444,6 +435,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const { lat, lng } = anchor();
       if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
         frameAt = enuFrameAt({ lat, lng });
+        placer.moveTo(frameAt);
       }
       const { x, z } = parts.ground.position;
       const half = field.extentM;

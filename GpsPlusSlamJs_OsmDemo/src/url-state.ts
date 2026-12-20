@@ -194,6 +194,14 @@ export const MAX_DISTANCE_M = 4800;
  *  far beyond the city's own far plane. */
 export const MAX_WORLD_DISTANCE_M = 100_000;
 
+/**
+ * How far out a page opens for a link's distance: the city stands alone until
+ * the globe is there, and stays alone if that never loads.
+ */
+export function cityDistanceM(distanceM: number): number {
+  return Math.min(distanceM, MAX_DISTANCE_M);
+}
+
 /** The farthest camera a link of this query may name. */
 function maxDistanceM(search: string): number {
   return worldAtBoot(search) === undefined

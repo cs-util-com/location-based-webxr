@@ -95,6 +95,9 @@
 - `worldAtBoot(search): WorldMode | undefined` - `world`, the globe around the
   city, a trial: `zoom` or `on`; anything else never loads it. With it `cdist`
   may be up to `MAX_WORLD_DISTANCE_M` (100 km), read and written.
+- `cityDistanceM(distanceM): number` - how far out the page opens for it: no
+  farther than the city alone is drawn (`MAX_DISTANCE_M`), since the globe
+  comes later or not at all.
 - `worldLightAtBoot(search): WorldLight` - `worldlight`, how bright city and
   globe are between 15 and 30 km: 2 or 3 are brighter, anything else is 1.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of

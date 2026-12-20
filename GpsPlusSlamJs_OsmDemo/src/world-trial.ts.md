@@ -34,7 +34,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   gets no updates and returns without a load.
 - **The link's distance** is applied once more after the globe's first frame,
   since the controls hold the camera at 6 km until then: not if the user moved
-  the camera, a run drives it, or the view was released before.
+  the camera, a run drives it, or the view was released before. Only then are
+  the callbacks of `whenDrawn` called, so an `orbit` circles at that distance.
 - The ground's base colour ([`ground-base.ts`](./ground-base.ts.md)) follows the
   camera from here, before the globe stands too, so the switch to the globe
   changes no colour of the city. A failure and `release()` take it back.

@@ -33,6 +33,7 @@ import {
   browserPlaceUrl,
   cameraDampingEnabled,
   cameraQuery,
+  cityDistanceM,
   COARSE_POINTER_PIXEL_RATIO_CAP,
   DEFAULT_PIXEL_RATIO_CAP,
   forestsAtBoot,
@@ -986,6 +987,15 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
     expect(parseCameraTarget(`?world=off&${far}`)).toBeUndefined();
     const beyond = `?world=zoom&clat=46&clng=7&cdist=${MAX_WORLD_DISTANCE_M + 1}`;
     expect(parseCameraTarget(beyond)).toBeUndefined();
+  });
+
+  // WHY: the page opens on the city alone, and when the globe's code does not
+  // load it stays so: a camera 30 km out would show nothing and has no limit
+  // that brings it back.
+  it("opens a far link within what the city alone draws", () => {
+    expect(cityDistanceM(30_000)).toBe(MAX_DISTANCE_M);
+    expect(cityDistanceM(MAX_DISTANCE_M)).toBe(MAX_DISTANCE_M);
+    expect(cityDistanceM(420)).toBe(420);
   });
 
   // WHY: the address must carry the view it shows, or a copied link opens

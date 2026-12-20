@@ -57,6 +57,7 @@ import {
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
+  cityDistanceM,
   parseCameraTarget,
   staticTilesEnabled,
   sunPinnedHref,
@@ -2128,7 +2129,7 @@ async function main(): Promise<void> {
     const enu = enuFrameAt(anchors.origin).toEnu(startCamera.target);
     buildingView.lookAtFrom(
       { x: enu.x, y: 0, z: -enu.y },
-      startCamera.distanceM,
+      cityDistanceM(startCamera.distanceM),
     );
   }
   // The view keys, read once like the target above: the heading and tilt a

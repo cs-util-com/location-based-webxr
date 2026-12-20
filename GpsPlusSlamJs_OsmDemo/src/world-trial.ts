@@ -182,9 +182,11 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       renderer.info.autoReset = true;
     }
     if (overlay !== undefined) container.append(overlay);
-    if (next === "globe" || next === "failed") {
-      for (const after of waiting.splice(0)) after();
-    }
+  };
+
+  /** Calls those that waited for the globe or its failure. */
+  const tellWaiting = () => {
+    for (const after of waiting.splice(0)) after();
   };
 
   const steer = () => {
@@ -237,6 +239,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     // controls' own limit may be none.
     if (distanceM() > WORLD_TRIAL.waitAtM) standAt(WORLD_TRIAL.waitAtM);
     show("failed", performance.now());
+    tellWaiting();
     requestFrame();
   };
 
@@ -360,7 +363,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         renderer.info.autoReset = false;
         renderer.info.reset();
         globe.frame(m, true);
+        // First the distance: an orbit that waited starts from it.
         standWhereTheLinkSays(globe);
+        tellWaiting();
         return true;
       } catch (error) {
         fail(error);

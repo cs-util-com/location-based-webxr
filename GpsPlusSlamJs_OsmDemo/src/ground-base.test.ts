@@ -2,9 +2,13 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { applyGroundTint } from "osm-h3/three";
-import type { GroundTint } from "osm-h3";
+import { enuFrameAt, type GroundTint } from "osm-h3";
 
-import { createGroundBase, feedGlobeGround } from "./ground-base.js";
+import {
+  createCutPlacer,
+  createGroundBase,
+  feedGlobeGround,
+} from "./ground-base.js";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 
@@ -207,6 +211,34 @@ describe("the ground beside the globe", () => {
     ).toEqual([-9, -8, 20, 30]);
     base.setCut(undefined);
     expect(alpha()).toBe(-1);
+  });
+
+  // Why this matters: when the user goes far away the page counts metres from
+  // a new origin. Until the new picture has loaded, the held one must keep its
+  // place on the Earth instead of sliding along with the origin.
+  it("keeps the held picture at its place when the origin moves", () => {
+    const { lit, base } = setup();
+    const shader = compiled(lit, "standard");
+    const place = () =>
+      (shader.uniforms["baseCutPlace"]!.value as THREE.Vector4).toArray();
+    const box = { south: 47, west: 8, north: 47.1, east: 8.1 };
+    const texture = new THREE.DataTexture(new Uint16Array(4), 1, 1);
+    const placer = createCutPlacer(base, enuFrameAt({ lat: 47, lng: 8 }));
+    placer.moveTo(enuFrameAt({ lat: 47, lng: 8 }));
+    expect(shader.uniforms["baseCut"]!.value).not.toBe(texture);
+    placer.show({ texture, box });
+    expect(place().slice(0, 2)).toEqual([
+      expect.closeTo(0, 3),
+      expect.closeTo(0, 3),
+    ]);
+    const [, , width, height] = place();
+    placer.moveTo(enuFrameAt({ lat: 47.1, lng: 8 }));
+    expect(shader.uniforms["baseCut"]!.value).toBe(texture);
+    expect(place()[1]).toBeCloseTo(-height, 0);
+    expect(place()[3]).toBeCloseTo(height, 0);
+    expect(Math.abs(place()[2] - width) / width).toBeLessThan(0.01);
+    placer.show(undefined);
+    expect(shader.uniforms["baseCut"]!.value).not.toBe(texture);
   });
 
   // Why this matters: the ramp's material takes no light, so the base colour

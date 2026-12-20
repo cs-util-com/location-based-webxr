@@ -228,6 +228,17 @@ describe("a link that names a camera far out", () => {
     expect(t.distanceM()).toBeCloseTo(3000, 3);
   });
 
+  // Why this matters: an `orbit` starts from such a callback and circles at
+  // the distance it finds there.
+  it("stands there before those waiting for the globe are told", async () => {
+    const seen: number[] = [];
+    const t = await openedFromFar(({ trial, distanceM }) => {
+      trial.whenDrawn(() => seen.push(distanceM()));
+    });
+    expect(seen).toEqual([expect.closeTo(30_000, 3)]);
+    expect(t.globe.frame).toHaveBeenLastCalledWith(expect.closeTo(4800), true);
+  });
+
   // Why this matters: a jump to 30 km under a person's finger takes away the
   // view they have just chosen.
   it("leaves the camera where the user put it meanwhile", async () => {

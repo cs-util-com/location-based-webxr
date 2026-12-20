@@ -9,6 +9,8 @@
  */
 import * as THREE from "three";
 import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
+import type { GroundCut } from "gps-plus-slam-globe/view";
+import type { EnuFrame } from "osm-h3";
 
 import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
 
@@ -49,6 +51,48 @@ export interface GroundBase {
   paintBare(material: THREE.Material): void;
   /** The neutral in linear light, shared with the globe. */
   readonly near: THREE.Vector3;
+}
+
+/** Keeps the satellite picture at its place on the Earth. */
+export interface CutPlacer {
+  /** The picture to show, placed in the frame of now. */
+  show(cut: GroundCut | undefined): void;
+  /** The frame the city's metres count from; places the held picture again. */
+  moveTo(frame: EnuFrame): void;
+}
+
+export function createCutPlacer(
+  ground: Pick<GroundBase, "setCut">,
+  frame: EnuFrame,
+): CutPlacer {
+  let held: GroundCut | undefined;
+  let frameNow = frame;
+  const place = () => {
+    if (held === undefined) {
+      ground.setCut(undefined);
+      return;
+    }
+    const { south, west, north, east } = held.box;
+    const from = frameNow.toEnu({ lat: south, lng: west });
+    const to = frameNow.toEnu({ lat: north, lng: east });
+    ground.setCut({
+      texture: held.texture,
+      east: from.x,
+      north: from.y,
+      widthM: to.x - from.x,
+      heightM: to.y - from.y,
+    });
+  };
+  return {
+    show(cut) {
+      held = cut;
+      place();
+    },
+    moveTo(next) {
+      frameNow = next;
+      place();
+    },
+  };
 }
 
 /** The globe's uniforms for the ground around a city (its surface material). */
