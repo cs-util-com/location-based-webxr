@@ -103,16 +103,19 @@ describe("demoCityOptions", () => {
   // with "as mapped" in one look; in a scheme that draws tags raw or not at
   // all it would change colours that ship today.
   it("takes the link's tag strength only where the look softens tags", () => {
-    for (const scheme of LOOK_CHOICES) {
-      const plain = demoCityOptions({ ...choices, scheme });
-      const asked = demoCityOptions({ ...choices, scheme, tagSoftening: 0 });
-      if (scheme === "warmworld") {
-        expect(plain.colours?.tagSoftening).toBeGreaterThan(0);
-        expect(asked.colours).toEqual({ ...plain.colours, tagSoftening: 0 });
-      } else {
-        expect(asked.colours, scheme).toBe(plain.colours);
-        expect(asked.looks ?? [], scheme).toEqual(plain.looks ?? []);
-      }
+    const built = (scheme: (typeof LOOK_CHOICES)[number], soft?: number) =>
+      demoCityOptions({ ...choices, scheme, tagSoftening: soft });
+    const warm = built("warmworld");
+    expect(warm.colours?.tagSoftening).toBeGreaterThan(0);
+    expect(built("warmworld", 0).colours).toEqual({
+      ...warm.colours,
+      tagSoftening: 0,
+    });
+    for (const scheme of LOOK_CHOICES.filter((s) => s !== "warmworld")) {
+      expect(built(scheme, 0).colours, scheme).toBe(built(scheme).colours);
+      expect(built(scheme, 0).looks ?? [], scheme).toEqual(
+        built(scheme).looks ?? [],
+      );
     }
   });
 
