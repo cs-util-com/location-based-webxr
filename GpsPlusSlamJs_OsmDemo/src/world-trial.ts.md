@@ -42,7 +42,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   camera from here, before the globe stands too, so the switch to the globe
   changes no colour of the city. A failure and `release()` take it back.
 - **The city's cloud shadows** are whole in every frame the globe does not
-  draw; one that draws shares them out itself.
+  draw; one that draws shares them out itself, and one that throws gives
+  them back whole before the city draws.
 - `release()` frees the globe; a load under way is then dropped.
   `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
   there as `stopped`, as no frames follow. From there the controls let the

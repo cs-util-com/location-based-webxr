@@ -373,6 +373,9 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         tellWaiting();
         return true;
       } catch (error) {
+        // The globe may have shared the shadows out before it threw; the
+        // city draws this very frame.
+        parts.atmosphere.setCloudShadowShare(1);
         fail(error);
         return false;
       }

@@ -31,7 +31,9 @@ edge, and the hands-off run's distances. Pure: no scene, no clock.
   the rest, so that they never add up to more than one shadow.
 - `cloudShadowHeightM(altitudeM, groundM, cityShadows)`: the height the shares
   go by: over the place's ground with the city's own shadows, over the sea
-  without them (the page as before).
+  without them (the page as before). A ground below the sea counts from the
+  sea, so the globe casts nothing while the near scene is drawn over its
+  clouds.
 - `ZoomRun`, `zoomRunDistanceM(run, atS)`, `zoomRunReachesAtS(run, distanceM)`:
   the hands-off run: out, a hold of a tenth of the time, back.
 - `SkirtSource`, `skirtPositions(source, depthM)`: a closed wall hanging from

@@ -177,6 +177,16 @@ describe("the city's cloud shadows", () => {
     expect(t.cloudShadowShare()).toBe(1);
   });
 
+  it("are whole again in the city's frame after the globe throws", async () => {
+    const t = await outAtTheGlobe();
+    t.globe.frame.mockImplementation(() => {
+      t.setCloudShadowShare(0.25);
+      throw new Error("context lost");
+    });
+    expect(t.frame(1e6)).toBe(false);
+    expect(t.cloudShadowShare()).toBe(1);
+  });
+
   it("are whole at every height once the globe has failed", async () => {
     const t = setup("zoom", { loadFails: true });
     t.trial.start();

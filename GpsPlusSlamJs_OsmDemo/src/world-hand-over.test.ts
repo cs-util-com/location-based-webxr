@@ -181,7 +181,7 @@ describe("the clouds and the near scene", () => {
   });
 });
 
-// Why: counted over the sea, a place 3400 m high (-13.5168, -71.9788) had the
+// Why: counted over the sea, a place 3400 m high had the
 // globe's shadow at street level and the city's gone. Without the city's
 // shadows the old heights stay, so the page is the same as before.
 describe("cloudShadowHeightM", () => {
@@ -194,6 +194,16 @@ describe("cloudShadowHeightM", () => {
     expect(cloudShadowShares(cloudShadowHeightM(9400, 3400, true))).toEqual({
       city: 0,
       globe: 1,
+    });
+  });
+
+  it("counts a ground below the sea from the sea", () => {
+    // The near scene is drawn over the globe's clouds below 2 km over the
+    // sea; the globe must cast no shadow there either.
+    expect(cloudShadowHeightM(1999, -400, true)).toBe(1999);
+    expect(cloudShadowShares(cloudShadowHeightM(1999, -400, true))).toEqual({
+      city: 1,
+      globe: 0,
     });
   });
 

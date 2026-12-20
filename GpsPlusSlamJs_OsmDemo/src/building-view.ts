@@ -2230,6 +2230,10 @@ export class BuildingView {
    * The next frame of a view at rest whose cloud shadows drift: the wind
    * moves them a metre between two, so a few frames a second show it and a
    * phone is spared the rest. Any other frame in between takes its place.
+   * Between a started AR session and `suspend` (the short wait for the geoid
+   * file) these frames still draw the hidden map, as any frame asked for in
+   * that gap does; the shadows are off by default, and the gap is too short
+   * to move AR's start for it.
    */
   private keepCloudsMoving(): void {
     clearTimeout(this.cloudTimer);
