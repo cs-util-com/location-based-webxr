@@ -139,15 +139,20 @@ describe("point-in-ring properties", () => {
     );
   });
 
-  it("does not depend on the ring's winding", () => {
-    fc.assert(
-      fc.property(ringAndProbe, ([vertices, probe]) => {
-        expect(containsPoint([...vertices].reverse(), probe)).toBe(
-          containsPoint(vertices, probe),
-        );
-      }),
-    );
-  });
+  // A subnormal vertical span can lose a crossing in just one direction.
+  it.each([{}, { seed: 1546847920 }])(
+    "does not depend on the ring's winding %j",
+    (params) => {
+      fc.assert(
+        fc.property(ringAndProbe, ([vertices, probe]) => {
+          expect(containsPoint([...vertices].reverse(), probe)).toBe(
+            containsPoint(vertices, probe),
+          );
+        }),
+        params,
+      );
+    },
+  );
 
   it("does not depend on where the ring starts", () => {
     // A ring is a cycle, so rotating the vertex list names the same polygon.

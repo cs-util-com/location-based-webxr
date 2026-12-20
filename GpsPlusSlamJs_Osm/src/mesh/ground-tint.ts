@@ -763,22 +763,24 @@ function paintPolygon(
       ],
       fieldAxisEdge(outer, parcelFrame),
     );
-    if (layout === undefined) return;
-    fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
-      paintParcelSpan(
-        data,
-        r * plan.width,
-        c0,
-        c1,
-        box.minX,
-        box.minY + (r + 0.5) * plan.texelM,
-        plan.texelM,
-        layout,
-        FIELD_TONE_BASE,
-        boundary,
-        halfWidthM,
-      );
-    });
+    // A field outside the window can still paint its outline inside it.
+    if (layout !== undefined) {
+      fillPolygon(classes, plan, box, polygon, (data, r, c0, c1) => {
+        paintParcelSpan(
+          data,
+          r * plan.width,
+          c0,
+          c1,
+          box.minX,
+          box.minY + (r + 0.5) * plan.texelM,
+          plan.texelM,
+          layout,
+          FIELD_TONE_BASE,
+          boundary,
+          halfWidthM,
+        );
+      });
+    }
   }
   const raster: ByteRaster = {
     data: classes,

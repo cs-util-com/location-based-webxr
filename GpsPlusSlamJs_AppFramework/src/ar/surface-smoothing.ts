@@ -1,8 +1,8 @@
 /**
- * The mesh cursor's smoothing in time. The ring eases
- * toward each frame's surface point with time constants - frame-rate
- * independent, so it feels the same at 30 and at 120 Hz - and jumps
- * instead of gliding when it would have to cross to a different surface.
+ * Time-based smoothing for the mesh cursor: the ring eases toward each
+ * frame's surface point with time constants - frame-rate independent, so it
+ * feels the same at 30 and at 120 Hz - and jumps instead of gliding when it
+ * would have to cross to a different surface.
  *
  * @see surface-smoothing.ts.md
  */
@@ -13,14 +13,18 @@ import type { SurfacePoint } from './hit-test-reticle-driver.js';
 export interface SurfaceSmoothingConfig {
   /** Seconds for the position to close 63 % of its lag (0: no smoothing). */
   positionTauS: number;
-  /** The same for the normal's angle; longer to damp rotation more than position. */
+  /** The same for the normal's angle; longer than `positionTauS` so
+   *  frame-to-frame surface-normal tilt jitter is calmed more strongly than
+   *  position jitter. */
   normalTauS: number;
   /** Snap when the ring is farther from the new point than this share of
    *  the point's distance from the camera (a different surface). */
   snapRatio: number;
 }
 
-/** Calm tremble while limiting lag (see the property test sweeps). */
+/** Conservative defaults that calm frame jitter without making the ring trail
+ *  behind the phone (the parameter sweeps are in `surface-smoothing.ts.md` and
+ *  the property test). */
 export const DEFAULT_SURFACE_SMOOTHING: SurfaceSmoothingConfig = {
   positionTauS: 0.1,
   normalTauS: 0.2,

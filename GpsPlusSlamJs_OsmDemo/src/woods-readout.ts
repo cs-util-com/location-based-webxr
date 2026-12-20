@@ -24,8 +24,8 @@
  * of them and
  * nothing writes them back.
  *
- * PURE, like `draw-cost.ts`: the view supplies the numbers, the sentence is
- * built here, so it can be pinned without a GPU.
+ * PURE, like `gps-plus-slam-app-framework/utils/draw-cost`: the view supplies
+ * the numbers, the sentence is built here, so it can be pinned without a GPU.
  *
  * @see woods-readout.ts.md
  */

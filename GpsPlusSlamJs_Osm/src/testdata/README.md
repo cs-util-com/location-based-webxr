@@ -251,8 +251,8 @@ differential rather than argued about. Its only consumer is
   Forest, 640 x 640 m around 47.9030 N, 8.1070 E, one Overpass answer of
   2026-11-07 built by `buildTileQuery`, ODbL, nothing removed. It is the only
   captured scene with real woods (25 wood or forest ways, 2 forest relations,
-  an orchard, 2 tree rows, 126 mapped trees), the scene of the O1 quiet-greens
-  lab the owner chose.
+  an orchard, 2 tree rows, 126 mapped trees), used to test invented-tree
+  generation across woods, orchards and tree rows.
 - **Not in `CORPUS_SITES`**: the place table feeds the demo's location picker
   and every corpus-wide test; this file serves the forest-tile tests only,
   loaded by `loadSite` directly.

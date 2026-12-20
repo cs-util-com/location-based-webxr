@@ -162,7 +162,9 @@ prototype's stroke and two read right.
   invariance under input permutation; the raster covers exactly the window.
   With parcels: every texel centre equals an independent evaluation of the
   parcel rule (point in ring, `parcelAt`, the outline band) on random
-  fields, meadows and parks; input permutation; two frames 5 km apart paint
+  fields, meadows and parks. Two seeded runs and fields 10 and 20 cm beyond
+  the window check outlines reaching the last row. Input permutation and
+  two frames 5 km apart paint
   the same parcels. The oracle picks each field's cut axis by the build's
   own rule (`fieldAxisEdge`: the longest edge in a frame anchored at the
   ring's first vertex); exact squares placed through the frame's own
@@ -193,7 +195,9 @@ a near-square field measured there could turn its axis 90 degrees between
 two builds. Right after its fill, every ring of either
 (holes too) is outlined with `fillPolylineBand` (`raster-band.ts.md`), the
 band centred on the ring, so half of it lies outside the polygon and a
-later polygon in the paint order paints over it as over any fill. The
+later polygon in the paint order paints over it as over any fill. Even if
+the field misses the window and has no parcel layout, its outline can
+still cover texel centres inside the window. The
 tones are fixed counts, so every look's palette indexes the same raster.
 
 ## Looks
