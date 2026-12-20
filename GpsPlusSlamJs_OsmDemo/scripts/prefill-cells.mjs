@@ -96,7 +96,12 @@ export async function prefill({ base, places, fill, max, pause, log }) {
       return undefined;
     }
   };
-  const end = (missing) => {
+  const end = (missing, unasked) => {
+    if (fill && missing.length > 0) {
+      log(
+        `${missing.length} still missing, ${unasked} never asked due to --max. Busy servers are retried for about an hour, then run this again.`,
+      );
+    }
     if (failed.length > 0) log(`${failed.length} requests failed:`);
     for (const { cell, label, error } of failed) {
       log(`${cell} ${label}: ${error}`);
@@ -118,7 +123,8 @@ export async function prefill({ base, places, fill, max, pause, log }) {
   };
   const missing = await list(cellsOf(places));
   const asked = fill ? missing.slice(0, max) : [];
-  if (asked.length === 0) return end(missing);
+  const unasked = missing.length - asked.length;
+  if (asked.length === 0) return end(missing, unasked);
   for (const [i, entry] of asked.entries()) {
     const answer = await attempt(entry, askFor);
     if (answer !== undefined) {
@@ -126,7 +132,7 @@ export async function prefill({ base, places, fill, max, pause, log }) {
     }
     await pause(ASK_INTERVAL_MS);
   }
-  return end([...(await list(asked)), ...missing.slice(asked.length)]);
+  return end([...(await list(asked)), ...missing.slice(asked.length)], unasked);
 }
 
 if (import.meta.main) {
@@ -150,11 +156,9 @@ if (import.meta.main) {
     log: console.log,
   });
   if (failed.length > 0) process.exitCode = 1;
-  if (missing.length > 0) {
+  if (!values.fill && missing.length > 0) {
     console.log(
-      values.fill
-        ? `${missing.length} still missing: busy servers are retried for about an hour, then run this again`
-        : `${missing.length} missing: --fill asks for them, one a minute`,
+      `${missing.length} missing: --fill asks for them, one a minute`,
     );
   }
 }

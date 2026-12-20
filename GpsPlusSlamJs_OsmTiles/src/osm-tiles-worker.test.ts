@@ -48,6 +48,87 @@ function batch(messages: FillMessage[]): {
 }
 
 describe("the worker entry", () => {
+  describe("the background deadline", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    function request() {
+      return new Request("https://tiles.example/" + tileObjectKey(CELL), {
+        headers: { Origin: "https://gps.csutil.com" },
+      });
+    }
+
+    it("settles a stalled queue send after 25 seconds", async () => {
+      // Why: runtime cancellation can log the visitor's request.
+      const queue = new FakeQueue();
+      queue.send = vi.fn(() => new Promise<void>(() => undefined));
+      const settled = vi.fn();
+      await worker.fetch(
+        request(),
+        { TILES: new FakeBucket(), FILL_QUEUE: queue },
+        { waitUntil: (work) => void work.then(settled) },
+      );
+      await vi.advanceTimersByTimeAsync(24999);
+      expect(queue.send).toHaveBeenCalledOnce();
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledOnce();
+    });
+
+    it("records an unexpected background rejection and clears its deadline", async () => {
+      // Why: a failure before enqueue reaches the outer handler alone.
+      const bucket = new FakeBucket();
+      const req = request();
+      const clear = vi.spyOn(globalThis, "clearTimeout");
+      vi.spyOn(Date, "now").mockImplementationOnce(() => {
+        throw new Error("clock failed");
+      });
+      const work: Promise<unknown>[] = [];
+      expect(
+        (
+          await worker.fetch(
+            req,
+            { TILES: bucket, FILL_QUEUE: new FakeQueue() },
+            { waitUntil: (p) => void work.push(p) },
+          )
+        ).status,
+      ).toBe(404);
+      await Promise.all(work);
+      expect(
+        JSON.parse(bucket.textOf("state/last-request-error") ?? "null"),
+      ).toMatchObject({ kind: "background", error: "clock failed" });
+      expect(clear).toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("returns 500 while the diagnostic write is still pending", async () => {
+      // Why: a storage outage can also stall the write about it.
+      const bucket = new FakeBucket();
+      bucket.get = async () => {
+        throw new Error("read failed");
+      };
+      bucket.put = () => new Promise(() => undefined);
+      const work: Promise<unknown>[] = [];
+      const answer = vi.fn();
+      void worker
+        .fetch(
+          request(),
+          { TILES: bucket, FILL_QUEUE: new FakeQueue() },
+          { waitUntil: (p) => void work.push(p) },
+        )
+        .then(answer);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answer).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 500 }),
+      );
+      expect(work).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(25000);
+      await Promise.all(work);
+    });
+  });
   it("answers a failed read with a private diagnosis and a readable 500", async () => {
     // Why: an escaping exception exposes the request event to the runtime log.
     const bucket = new FakeBucket();
@@ -188,7 +269,9 @@ describe("the worker entry", () => {
       const messages = cells.map((cell): FillMessage => {
         return { cell, kind: "fill", at: NOW };
       });
-      for (const { cell } of messages) await markPending(bucket, cell, NOW);
+      // Why: a delayed retry can arrive without a marker and must count while held.
+      for (const { cell } of messages.slice(0, -1))
+        await markPending(bucket, cell, NOW);
       for (const m of messages) await worker.queue(batch([m]).batch, env);
       // One request per operator, all of them for the first cell.
       expect(fetchSpy).toHaveBeenCalledTimes(3);

@@ -136,6 +136,7 @@ export function cityWorld({
   let groundReachM = TERRAIN_EXTENT_M;
   let held = EMPTY_CITY;
   let scheme: CityRequest["scheme"] = "today";
+  let tagSoftening: number | undefined;
 
   const indexed = (cell: string) => index.has(cell);
   const ground: CitySources["ground"] = (origin) => ({
@@ -168,6 +169,7 @@ export function cityWorld({
     inventedRoofs: true,
     markings: true,
     groundTint: true,
+    tagSoftening,
     drawn: drawnKeys(held),
   });
 
@@ -189,6 +191,9 @@ export function cityWorld({
     wanted: () => ringFlower(position).filter((c) => cells?.wants(c) === true),
     setScheme(next: CityRequest["scheme"]) {
       scheme = next;
+    },
+    setTagSoftening(next: number) {
+      tagSoftening = next;
     },
     /** Other heights, in a new grid. */
     raiseGround(byM: number) {

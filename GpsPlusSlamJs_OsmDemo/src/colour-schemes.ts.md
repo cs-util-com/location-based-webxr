@@ -14,7 +14,7 @@ colours). Light stays with the light dialog.
 - `COLOUR_SCHEMES` - the table, in dropdown order: `today`, then the
   looks of `colour-scheme-looks.ts` (architect, blueprint, mediterranean,
   nordic, pastel, map, night, mono, contrast, urban, golden, dusk,
-  bluehour, painted, oldtown); a later look is
+  bluehour, painted, oldtown, warmworld); a later look is
   appended, never inserted, so no sent link changes meaning; `ColourSchemeName` its keys;
   `COLOUR_SCHEME_NAMES`.
 - `DEFAULT_COLOUR_SCHEME` (`"painted"`) - what a page opens in when its link

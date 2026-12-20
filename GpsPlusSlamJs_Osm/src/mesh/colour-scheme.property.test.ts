@@ -25,6 +25,9 @@ function recolour<K>(
 const scheme: fc.Arbitrary<CityColourScheme> = fc
   .record({
     honourColourTags: fc.boolean(),
+    honourBarrierTags: fc.boolean(),
+    flatTownRoofs: fc.array(rgb, { maxLength: 8 }),
+    tagSoftening: fc.double({ min: 0, max: 1, noNaN: true }),
     roadsBySurface: fc.boolean(),
     ground: rgb,
     sidewalk: rgb,

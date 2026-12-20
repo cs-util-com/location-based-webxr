@@ -49,9 +49,9 @@ export interface MapLook {
 }
 
 /**
- * The default look's measured constants (their measurements: the sidecar). Every colour is
- * an sRGB hex value: the fill's are light colours, as three.js takes them,
- * and the veil's is the display colour the far haze should show.
+ * The default look's measured constants (their measurements: the sidecar).
+ * Every colour is an sRGB hex value: the fill's are light colours, as three.js
+ * takes them, and the veil's is the display colour the far haze should show.
  */
 export const MAP_LOOK: MapLook = Object.freeze({
   /**

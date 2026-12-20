@@ -152,6 +152,10 @@ export async function verifyTile(
     await writeVerified(bucket, message.cell, object.httpEtag, now());
     return done("good");
   }
+  // A bulk upload can replace the object while its old body is streaming.
+  const current = await bucket.head(key);
+  if (current === null) return done("missing");
+  if (current.httpEtag !== object.httpEtag) return done("stale");
   await bucket.delete(key);
   await clearVerified(bucket, message.cell);
   await recordBadTile(bucket, message.cell, now(), reason);

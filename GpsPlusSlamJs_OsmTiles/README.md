@@ -46,8 +46,10 @@ most 7 days) holds queue consumer lines naming cells, outcomes and times.
 Request logging is off (`invocation_logs = false`). The HTTP handler stays
 silent because the runtime attaches the request event, including the
 visitor's IP address, to any line it writes. The private bucket object
-`state/last-request-error` holds the latest request failure when storage
-is available. A failed tile read returns an uncached 500 with open CORS.
+`state/last-request-error` holds one request failure when storage
+is available (last successful write wins). A failed tile read returns an
+uncached 500 with open CORS immediately. Background work has a 25-second
+deadline to avoid a runtime cancellation warning.
 
 ## Files
 
@@ -73,9 +75,10 @@ asked twice), 7 queue messages of 3 operations each and, when the operators
 answer at the first try, 7 upstream requests; a later visit is at most 7
 requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
 (300 requests to the donated Overpass servers a day): about 40 new places a
-day at best, fewer when operators are busy. A busy answer (429 or a 5xx)
-skips that operator's other hosts, and after a fill that met only busy
-servers no fill runs for ten minutes, so a bad hour costs the servers one
+day at best, fewer when operators are busy. A 403, 429, 5xx or HTML or XML
+error page skips that operator's other hosts. A 429, 5xx, error page or
+transport failure starts a ten-minute hold if every other answer was also
+busy or a 403, 404 or 406. A 400 prevents the hold. A bad hour costs the servers one
 cell's few requests every ten minutes, not one set per waiting cell. The
 waiting messages go back to the queue without a request; with a full backlog
 waiting all day that could take most of the queue's allowance, otherwise a
@@ -167,5 +170,5 @@ is a configuration change: a `routes` entry here and the client's base URL
 on the Worker only, never on the R2 bucket. The main reason: a bucket
 domain serves every object in it, and the bucket also holds the Worker's
 own `state/` objects (fill failures, the daily counters, the busy hold, the
-verify memos and the markers), which would become public. It would also serve
+verify memos, the markers and `state/last-request-error`), which would become public. It would also serve
 the files without the Worker's licence headers, CORS and data age.

@@ -41,7 +41,16 @@ describe("the painted scheme's buffers", () => {
   const painted = COLOUR_SCHEMES.painted;
 
   it("hold the scheme's every colour, byte for byte", () => {
-    expect(digest(JSON.stringify(canonical(painted)))).toBe("37a3ff65d87203f0");
+    // The rules this scheme leaves off are asserted and left out of the
+    // digest, so a new optional rule does not move it.
+    const { flatTownRoofs, tagSoftening, honourBarrierTags, ...city } =
+      painted.city;
+    expect(flatTownRoofs).toEqual([]);
+    expect(tagSoftening).toBe(0);
+    expect(honourBarrierTags).toBe(true);
+    expect(digest(JSON.stringify(canonical({ ...painted, city })))).toBe(
+      "37a3ff65d87203f0",
+    );
   });
 
   it("upload the same ground tint palette, byte for byte", () => {

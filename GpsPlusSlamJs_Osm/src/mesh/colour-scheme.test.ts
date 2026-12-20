@@ -131,6 +131,12 @@ describe("validateCityColourScheme", () => {
       "a bad map colour",
       { ...d, barriers: new Map([...d.barriers, ["hedge", 0x1000000]]) },
     ],
+    ["a non-boolean barrier flag", { ...d, honourBarrierTags: 1 }],
+    ["no flat town list at all", { ...d, flatTownRoofs: undefined }],
+    ["a bad flat town tone", { ...d, flatTownRoofs: [0x111111, -1] }],
+    ["a softening below 0", { ...d, tagSoftening: -0.1 }],
+    ["a softening above 1", { ...d, tagSoftening: 1.1 }],
+    ["a softening that is no number", { ...d, tagSoftening: Number.NaN }],
     ["a non-boolean material flag", { ...d, honourMaterialTags: "yes" }],
     ["an empty tower list", { ...d, towerWalls: [] }],
     ["an empty broadleaf forest list", { ...d, forestBroadleafTones: [] }],
@@ -326,6 +332,14 @@ describe("honourColourTags (owner D7)", () => {
 
   // WHY: the session extended D7 to a barrier's colour tag (plan 4.1); a
   // stylised scheme mixes no tagged colour in, but still colours by material.
+  it("leaves barriers out when only the buildings' tags are wanted", () => {
+    const fence = { barrier: "fence", colour: "#ff0000" };
+    const d = DEFAULT_CITY_COLOUR_SCHEME;
+    const own = barrierColour({ barrier: "fence" }, d);
+    expect(barrierColour(fence, d)).not.toBe(own);
+    expect(barrierColour(fence, { ...d, honourBarrierTags: false })).toBe(own);
+  });
+
   it("covers a barrier's colour tag, not its material", () => {
     const wall = { barrier: "wall", colour: "#ff0000" };
     expect(barrierColour(wall)).not.toBe(barrierColour({ barrier: "wall" }));

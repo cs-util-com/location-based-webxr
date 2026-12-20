@@ -12,6 +12,7 @@ import {
   offsetRing,
   refusedHeightM,
   sharedWalls,
+  townRoofsReadFlat,
   simplifyRing,
   type NeighbourhoodPrior,
   type PriorEntry,
@@ -446,6 +447,132 @@ describe("the local roof prior", () => {
     expect(reads).toBe(oneCount);
     expect(priors.get("way/unknown")).toBeUndefined();
     expect(reads).toBe(oneCount);
+  });
+});
+
+describe("the town's roofs", () => {
+  // Why this block matters: the answer colours every roof of a town, so one
+  // wrong turn paints a whole old town grey or a whole skyline red. Each case
+  // is a kind of city the rule was measured on.
+  const many = (
+    groups: readonly (readonly [number, Record<string, string>])[],
+  ): PriorEntry[] =>
+    groups.flatMap(([count, tags], g) =>
+      Array.from({ length: count }, (_, i) => ({
+        key: `way/${g}${String(i).padStart(3, "0")}`,
+        tags: { building: "yes", ...tags },
+        at: pt(i * 20, g * 20),
+      })),
+    );
+  const flat = { "roof:shape": "flat", height: "20" };
+  const gabled = { "roof:shape": "gabled", height: "20" };
+
+  it("stays pitched where most tagged roofs are, however many are flat or tall", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [44, flat],
+          [56, gabled],
+        ]),
+      ),
+    ).toBe(false);
+  });
+
+  it("reads flat from half of the tagged roofs up", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [50, flat],
+          [50, gabled],
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it("reads flat among towers, whatever the few tagged roofs are", () => {
+    const town = (towers: number) =>
+      many([
+        [20, gabled],
+        [towers, { height: "90" }],
+        [80 - towers, { height: "15" }],
+      ]);
+    expect(townRoofsReadFlat(town(15))).toBe(true);
+    expect(townRoofsReadFlat(town(14))).toBe(false);
+  });
+
+  it("gives a slanted roof no vote", () => {
+    expect(
+      townRoofsReadFlat(
+        many([
+          [30, { "roof:shape": "skillion" }],
+          [12, flat],
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it("asks the heights only where few roofs are tagged, and nothing from nothing", () => {
+    expect(townRoofsReadFlat(many([[12, { height: "20" }]]))).toBe(true);
+    expect(townRoofsReadFlat(many([[12, { height: "6" }]]))).toBe(false);
+    expect(townRoofsReadFlat(many([[9, { height: "20" }]]))).toBe(false);
+    expect(townRoofsReadFlat(many([[40, {}]]))).toBe(false);
+    expect(townRoofsReadFlat([])).toBe(false);
+  });
+
+  it("counts a building of many tagged parts as one vote", () => {
+    const parts = Array.from({ length: 30 }, (_, i) => ({
+      key: `way/9${i}`,
+      outlineKey: "way/0000",
+      tags: { "building:part": "yes", "roof:shape": "flat" },
+      at: pt(0, 0),
+    }));
+    expect(townRoofsReadFlat([...many([[12, gabled]]), ...parts])).toBe(false);
+  });
+
+  it("reads a building's height from its parts too, and counts it once", () => {
+    // Why this test matters: many towers state their height on the parts alone.
+    const partsOf = (count: number, height: string) =>
+      Array.from({ length: count }, (_, i) =>
+        ["4", height].map((h, j) => ({
+          key: `way/8${i}${j}`,
+          outlineKey: `way/0${String(i).padStart(3, "0")}`,
+          tags: { "building:part": "yes", height: h },
+          at: pt(i * 20, 0),
+        })),
+      ).flat();
+    const bare = many([[12, {}]]);
+    expect(townRoofsReadFlat([...bare, ...partsOf(12, "90")])).toBe(true);
+    expect(townRoofsReadFlat([...bare, ...partsOf(12, "8")])).toBe(false);
+    // Nine buildings are too few, however many parts they have.
+    expect(townRoofsReadFlat([...many([[9, {}]]), ...partsOf(9, "90")])).toBe(
+      false,
+    );
+    // The outline's own height counts where it is the higher one.
+    const low = many([[12, { height: "90" }]]);
+    expect(townRoofsReadFlat([...low, ...partsOf(12, "8")])).toBe(true);
+  });
+
+  it("counts a part that stands in no outline as a building of its own", () => {
+    // Why this test matters: some districts are mapped as `building:part`
+    // volumes alone; their heights were dropped and a block of towers read as
+    // a town nothing is known about, with clay roofs.
+    const loose = (count: number, height: string) =>
+      many([[count, { "building:part": "yes", height }]]).map(
+        ({ tags: { building: _none, ...tags }, ...entry }) => ({
+          ...entry,
+          key: `loose/${entry.key}`,
+          tags,
+        }),
+      );
+    expect(townRoofsReadFlat(loose(12, "90"))).toBe(true);
+    expect(townRoofsReadFlat(loose(12, "20"))).toBe(true);
+    expect(townRoofsReadFlat(loose(12, "6"))).toBe(false);
+    expect(townRoofsReadFlat(loose(9, "90"))).toBe(false);
+    // They count in the whole too: 12 tall parts among 20 bare outlines are
+    // fewer than half, and 12 among 10 are more.
+    const tall = loose(12, "20");
+    expect(townRoofsReadFlat([...many([[20, {}]]), ...tall])).toBe(false);
+    expect(townRoofsReadFlat([...many([[10, {}]]), ...tall])).toBe(true);
   });
 });
 

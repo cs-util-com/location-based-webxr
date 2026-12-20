@@ -46,11 +46,11 @@ describe("demoCityOptions", () => {
   // default look's above all. The library cuts farmland into parcels by
   // default, so the demo has to ask for none wherever the look is not made
   // of them, or a merge alone would change what every visitor sees.
-  it("asks for field parcels in the old town look alone", () => {
+  it("asks for field parcels in the two old town looks alone", () => {
     const asking = LOOK_CHOICES.filter(
       (scheme) => demoCityOptions({ ...choices, scheme }).parcels,
     );
-    expect(asking).toEqual(["oldtown"]);
+    expect(asking).toEqual(["oldtown", "warmworld"]);
   });
 
   // Why this test matters: fields in soft patches of several colours are part
@@ -89,14 +89,34 @@ describe("demoCityOptions", () => {
     expect([...values].every((v) => v < plainBytes)).toBe(true);
   });
 
-  // Why this test matters: the neutral of these two schemes is a meadow
+  // Why this test matters: the neutral of these schemes is a meadow
   // green, so they alone ask for town ground between unmapped city blocks; in
   // any other scheme the rule would change a ground that ships today.
-  it("asks for town ground in the two green-based schemes alone", () => {
+  it("asks for town ground in the green-based schemes alone", () => {
     const asking = LOOK_CHOICES.filter(
       (scheme) => demoCityOptions({ ...choices, scheme }).builtUpGround,
     );
-    expect(asking).toEqual(["painted", "oldtown"]);
+    expect(asking).toEqual(["painted", "oldtown", "warmworld"]);
+  });
+
+  // Why this test matters: the link's strength exists to compare "softened"
+  // with "as mapped" in one look; in a scheme that draws tags raw or not at
+  // all it would change colours that ship today.
+  it("takes the link's tag strength only where the look softens tags", () => {
+    const built = (scheme: (typeof LOOK_CHOICES)[number], soft?: number) =>
+      demoCityOptions({ ...choices, scheme, tagSoftening: soft });
+    const warm = built("warmworld");
+    expect(warm.colours?.tagSoftening).toBeGreaterThan(0);
+    expect(built("warmworld", 0).colours).toEqual({
+      ...warm.colours,
+      tagSoftening: 0,
+    });
+    for (const scheme of LOOK_CHOICES.filter((s) => s !== "warmworld")) {
+      expect(built(scheme, 0).colours, scheme).toBe(built(scheme).colours);
+      expect(built(scheme, 0).looks ?? [], scheme).toEqual(
+        built(scheme).looks ?? [],
+      );
+    }
   });
 
   // Why this test matters: the move out of the worker must keep the build

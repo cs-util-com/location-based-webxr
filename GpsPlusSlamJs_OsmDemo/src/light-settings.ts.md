@@ -79,10 +79,10 @@ skyBalanceA, skyBalanceB }`. The last two are the sky balance's cast
   its module (`MAP_LOOK`) and never written here as a number: the shipped EV
   plus the look's offset for the Neutral curve, its haze start, and its veil
   colour as `vcol` would read it (each axis on its slider's step), with no
-  rise up the sky. `oldtown` takes `OLD_TOWN_LOOK` the same way. It is the light by day; `painted-light.ts` hands it over
+  rise up the sky. `oldtown` and `warmworld` take `OLD_TOWN_LOOK` the same way. It is the light by day; `painted-light.ts` hands it over
   to the shipped one as the sun goes down.
 - `mapLookOf(scheme)`: the framework's map look a scheme's daylight is made of
-  (`MAP_LOOK` for `painted`, `OLD_TOWN_LOOK` for `oldtown`), `undefined` for
+  (`MAP_LOOK` for `painted`, `OLD_TOWN_LOOK` for `oldtown` and `warmworld`), `undefined` for
   every other scheme. `sun-follow.ts` decides with it whose light is handed
   over to the evening.
 - `mapLookDefaults(look)`: the light defaults of a scheme under that look.

@@ -12,7 +12,8 @@ pnpm run prefill          # lists each cell as stored or missing; asks nothing
 pnpm run prefill --fill   # then asks for the missing ones, one a minute
 ```
 
-- `--max=<n>` (100) - the most cells one run asks for.
+- `--max=<n>` (100) - the most cells one run asks for. With 117 missing
+  example cells the summary reports 17 never asked.
 - `--base=<url>` - another store, e.g. a local one.
 
 ## Public API
@@ -39,7 +40,7 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
   the daily cap (300) or, on a bad day, all of it; then visitors' cells wait
   for the next UTC day too.
 - A cell still missing at the end met busy servers (the store tries again for
-  about an hour by itself) or the cap. Run it again later; stored cells cost
+  about an hour by itself), the daily cap, a full backlog or the run limit. Run it again later. Stored cells cost
   one `HEAD` each.
 
 ## Tests
@@ -47,4 +48,5 @@ pnpm run prefill --fill   # then asks for the missing ones, one a minute
 `prefill-cells.test.mjs`: the order and uniqueness of the cells, and runs
 against a small local server: listing only, and asking with an app's origin,
 the pause after each ask and the maximum, and a run that goes on after
-failed requests and reports them last.
+failed requests and reports them last. `prefill-summary.test.mjs` checks
+the count left unasked by the limit offline.

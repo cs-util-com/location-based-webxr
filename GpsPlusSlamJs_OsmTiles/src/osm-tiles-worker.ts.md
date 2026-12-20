@@ -15,7 +15,11 @@ verifies tiles.
     `Cache-Control: no-store`. For example, a failed bucket read records
     `kind: "fetch"` in `state/last-request-error`. Unexpected background
     rejections record `kind: "background"` and resolve. Both writes use
-    `recordRequestError` and can fail silently.
+    `recordRequestError` and can fail silently. The 500 returns without
+    waiting for storage, even if `waitUntil` refuses the work. Each
+    background promise settles after at most 25 seconds to avoid a runtime
+    cancellation warning. Finishing early clears the timer. The deadline
+    stops waiting without cancelling the underlying operation.
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,
@@ -63,8 +67,8 @@ verifies tiles.
   The second bound also limits the queue operations: at most about 28
   messages of 3 operations per hold, some 100 holds a day.
 - Serial by configuration: `max_batch_size = 1`, `max_concurrency = 1`.
-  So a verify never runs beside a fill: a tile cannot be replaced between
-  the verify's read and its delete.
+  A verify never runs beside a queued fill. An external upload can still
+  replace the tile, so verification rechecks the ETag before deletion.
 
 ## Tests
 
@@ -72,7 +76,9 @@ verifies tiles.
 the visitor's IP address, stay off. `routes.test.ts` exercises the entry
 with console calls monitored and failing queue and bucket bindings.
 `osm-tiles-worker.test.ts` checks the readable 500, its private record and
-background work settling even for an error that cannot be stringified.
+a stalled diagnostic, a stalled send, deadline cleanup, a background
+rejection and an error that cannot be stringified. A held retry without
+a pending marker gets one.
 
 `osm-tiles-worker.test.ts`: the hold (only the first of several cells asks,
 the others go round unchanged and fill afterwards, every cell ends when the

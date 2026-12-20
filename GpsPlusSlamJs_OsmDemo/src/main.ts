@@ -62,6 +62,7 @@ import {
   parseCameraTarget,
   staticTilesEnabled,
   sunPinnedHref,
+  tagSofteningAtBoot,
   writeCamera,
   writeLight,
   writeScheme,
@@ -1584,6 +1585,7 @@ async function main(): Promise<void> {
     // The last cell is drawn and its forest tiles asked again.
     cityDrawn();
   };
+  const tagSoftening = tagSofteningAtBoot(window.location.search);
   /**
    * What a build of the city depends on, read when a request is posted: the
    * refresh and the loop that asks for the owed cells send the same, so two
@@ -1606,6 +1608,8 @@ async function main(): Promise<void> {
     // AR draws the same buildings, so its roofs follow the choice too.
     inventedRoofs: () => selectInventedRoofs(store.getState()),
     markings: () => selectMarkings(store.getState()),
+    // THE LINK'S SOFTENING of mapped colours (?tagsoft=), read once at boot.
+    tagSoftening: () => tagSoftening,
     // THE WORKER'S MEMORY travels only for the perf log (`perf=1`).
     reportMemory: () => woodsKnobs.perf,
   };
@@ -1742,6 +1746,7 @@ async function main(): Promise<void> {
           groundTint: cityChoices.groundTint(),
           inventedRoofs: cityChoices.inventedRoofs(),
           markings: cityChoices.markings(),
+          ...(tagSoftening === undefined ? {} : { tagSoftening }),
           reportMemory: cityChoices.reportMemory(),
         },
         { signal },

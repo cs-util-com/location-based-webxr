@@ -117,6 +117,15 @@ water, a softer daylight and a warm haze far out. It has the painted light's
 hand-over in the evening, so at night it has the usual night light. It is also
 in the colour scheme list of the settings.
 
+**The warm town for every city** (`scheme=warmworld`) is the same look with
+another choice of wall and roof colours, for cities that are no old town. Per
+building the first hit wins: the mapped colour, softened into the look; the
+mapped material; in a flat-roofed or high-rise city towers from 40 m in
+limestone, sand and grey-blue glass; then the old town's cream. Roofs are red clay only in a town whose mapped roofs are
+mostly pitched; a flat-roofed or high-rise city gets pale gravel and stone.
+`tagsoft=` sets how far mapped colours are softened. A town of flat-roofed low
+houses whose roofs nobody mapped still gets red clay.
+
 AR draws no ground and always builds the `today` colours with their light,
 whatever the page is set to.
 
@@ -135,6 +144,11 @@ Read-only link keys, read once at boot and never written back:
 
 - `ground=<mode>` boots the picker on a mode; an
   unknown name boots the default with one console warning.
+- `tagsoft=<strength>` (0 to 1) sets how far `scheme=warmworld` pulls mapped
+  building colours into the look: 0 draws them as mapped, 1 gives them
+  the look's lightness and at most its colourfulness, keeping their hue.
+  Anything else is ignored with one console warning; every other scheme
+  ignores it.
 - `paintevening=<high>,<low>` (two sun heights in degrees, the higher first)
   replaces the 12 to 3 degrees over which the painted light leaves; anything
   else is ignored with one console warning.
@@ -310,6 +324,10 @@ linked, and "Legal" the site's legal notice and privacy page. What each
 provider requires is in `src/attribution-view.ts.md`.
 
 ## Network
+
+`pnpm run prefill --fill` asks the tile store for up to 100 missing
+example cells by default. The summary counts cells left unasked by
+`--max`. A full backlog can also leave a requested cell missing.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public

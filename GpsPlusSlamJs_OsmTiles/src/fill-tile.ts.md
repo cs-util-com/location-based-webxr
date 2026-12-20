@@ -18,8 +18,8 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
   - `present` (a `fill` for a stored tile), `fresh` (a `refresh` for a tile
     younger than 30 days), `backoff`, `cap` - no request was sent;
   - `failed` - every attempt failed, or none could be made; the failure
-    record names the last attempt's reason (`no-request` without one). When the operators were only busy (429, a 5xx, a
-    timeout or a network error, and no 200 whose body had to be refused)
+    record names the last attempt's reason (`no-request` without one).
+    When a fill starts the shared hold or sends no request,
     the record backs off by `busyBackoffMs` (10, 20, 40 min, then an hour
     each time; its count stops at 4) and, for the
     first three such failures and not for a `replace`, the outcome carries
@@ -125,13 +125,17 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
 - **No attempt can run past the consumer's wall limit**: an attempt starts
   only while `elapsed + attemptTimeoutMs <= 14 min`, leaving a minute of the
   15-minute invocation for storing the tile.
-- An operator's 429 or 5xx skips that operator's other endpoints (the
+- A 200 whose decoded head starts with `<` after whitespace is an
+  `error-page`, including gzip and a decoded page still labelled gzip.
+  Other plain bodies starting with neither `{` nor `<` remain `not-json`.
+- An operator's 403, 429, 5xx or error page skips its other endpoints (the
   endpoints' registrable domain is the operator). A timeout or a network
   error does not: it may be that one host.
-- **When every server asked was busy, all fills wait** `BUSY_HOLD_MS` (10
-  min): the fill writes that time (`writeBusyUntil`) and the consumer holds
-  the other messages until then (`osm-tiles-worker.ts.md`). An answer that
-  shows a server working (a 200, a 400) writes none.
+- **All fills wait ten minutes** (`BUSY_HOLD_MS`) when at least one attempt
+  met a 429, 5xx, timeout, network failure or error page and every other
+  attempt did too or returned 403, 404 or 406. A 400, invalid tile body,
+  refusals alone or no requests leave the shared hold unset. The consumer
+  reads the time written by `writeBusyUntil` (`osm-tiles-worker.ts.md`).
 - **No `JSON.parse`**: completeness is decided by `checkOverpassBody` (or
   `checkOverpassHead` for gzip) from the head and tail only.
 - **The border rule of the static pre-built tiles does not apply**: a live
@@ -152,8 +156,8 @@ refused, a gzip-labelled body starting with `{` checked whole and stored
 raw (a partial one refused), a gzip answer refused by its trailer's ISIZE
 and one by its length, the ISIZE stored as `rawBytes` and counted, a gzip
 answer with a tail remark stored (the reader's check), each early outcome sending no
-request, a 429 or 5xx skipping an operator, the hold written only when every
-server was busy, writes R2 refuses (the count, the final record), a `remark` answer refused and the next
+request, skipping an operator after 403, 429 or 5xx, the hold with error
+pages and standing refusals, writes R2 refuses (the count, the final record), a `remark` answer refused and the next
 operator used, failure backoff and its clearing, the short backoff
 and `retryInS` of a busy fill and the long one of a bad cell (kept when a
 later try meets busy operators), the busy wait staying at an hour, the record written before
