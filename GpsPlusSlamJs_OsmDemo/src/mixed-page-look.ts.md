@@ -3,7 +3,7 @@
 ## Purpose
 
 The page-side colours of the time-of-day blend at given look weights: the
-ground, the slope colours, the plates and the trim weights the mesh shader
+ground, the slope colours, the plates, the water and the trim weights the mesh shader
 mixes by. Page only (imports three); the worker uses `look-choice.ts`.
 
 ## Public API
@@ -11,6 +11,8 @@ mixes by. Page only (imports three); the worker uses `look-choice.ts`.
 `mixedPageLook(lookWeights) -> MixedPageLook`
 
 - `ground` / `plates` - packed `0xrrggbb` sRGB, mixed in linear light;
+- `water` - the land-use palettes' water, packed and mixed alike, for the sea of
+  the far land. `waterOf(scheme)` reads one scheme's.
 - `slope` - the cool, warm, isoline and rim colours, mixed component-wise;
 - `trimWeights` - `lookWeights[i] * brightnessTrim_i`, for `setTrimWeights`
   (the material's own trim is then 1).

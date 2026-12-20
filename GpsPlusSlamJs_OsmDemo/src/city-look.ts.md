@@ -19,8 +19,8 @@ state, which is why it is a class and not store state.
 - `new CityLook({ root, setGroundColours, setLandUseLookWeights })`
   - `root`: the city's `Object3D`; buildings, roads, plates and trees are
     drawn under it.
-  - `setGroundColours(ground, slope)`: the ground material colour (sRGB
-    `0xrrggbb`) and slope colours (linear).
+  - `setGroundColours(ground, slope, water)`: the ground material colour (sRGB
+    `0xrrggbb`), slope colours (linear) and the water (sRGB).
   - `setLandUseLookWeights(weights | undefined)`: the land-use tint's weights.
 - `mix` - the shared `LookMix` every look material of a time-of-day build reads.
 - `lookWeights` - the weights last set, undefined while a fixed scheme is drawn.

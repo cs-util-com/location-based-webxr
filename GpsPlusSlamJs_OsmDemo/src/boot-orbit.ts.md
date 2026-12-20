@@ -22,6 +22,9 @@ lands.
 - `startWorldAfterLoad({ boot, forests, progress, world })` returns a
   `BootOrbit`: once all three are done it calls `world.start()`, once. Only
   with `?world` (`world-trial.ts`).
+- `afterFirstLoad({ boot, forests, progress }, run)` returns a `BootOrbit`: once
+  all three are done it calls `run`, once. The far land's first request waits on
+  it (`far-land-cycle.ts`).
 - `startOrbitAfterBoot({ boot, forests, progress, view, seconds, cue? })`
   returns a `BootOrbit`:
   - calls `view.markOrbitWaiting()` at once (`data-orbit="waiting"`);

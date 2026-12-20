@@ -37,16 +37,20 @@ import {
   type MeshLayerContext,
   type MeshLayers,
 } from "./mesh-layers.js";
-import { mixedPageLook } from "./mixed-page-look.js";
+import { mixedPageLook, waterOf } from "./mixed-page-look.js";
 
 /** What the city look writes to beyond its own objects (`CityLook`). */
 export interface CityLookTargets {
   /** The city's root: buildings, roads, plates and trees are drawn under it. */
   readonly root: THREE.Object3D;
-  /** The ground's material colour (sRGB `0xrrggbb`) and slope colours. */
+  /**
+   * The ground's material colour (sRGB `0xrrggbb`), its slope colours and
+   * the scheme's water (sRGB).
+   */
   readonly setGroundColours: (
     ground: number,
     slope: GroundSlopeColours,
+    water: number,
   ) => void;
   /** The land-use tint's look weights; undefined for a fixed scheme. */
   readonly setLandUseLookWeights: (
@@ -153,7 +157,11 @@ export class CityLook {
     }
     const look = colourSchemeOf(scheme);
     this.setLookWeights(undefined);
-    this.targets.setGroundColours(look.city.ground, look.ground.slope);
+    this.targets.setGroundColours(
+      look.city.ground,
+      look.ground.slope,
+      waterOf(look),
+    );
     this.setPlateColour(look.ground.plates);
     this.setBrightnessTrim(look.brightnessTrim);
     this.scheme = scheme ?? AR_COLOUR_SCHEME;
@@ -187,7 +195,7 @@ export class CityLook {
       this.treeWeights = lookWeights;
     }
     this.setPlateColour(mixed.plates);
-    this.targets.setGroundColours(mixed.ground, mixed.slope);
+    this.targets.setGroundColours(mixed.ground, mixed.slope, mixed.water);
   }
 
   /**

@@ -47,6 +47,8 @@ import {
   parseCameraTarget,
   pixelRatioCap,
   placeQuery,
+  farHazeAtBoot,
+  farLandAtBoot,
   hazeRimAtBoot,
   ringAtBoot,
   staticTilesEnabled,
@@ -57,6 +59,23 @@ import {
 
 const TOWER_BRIDGE = { lat: 51.5055, lng: -0.0754 };
 const LOOKING_AT = { target: TOWER_BRIDGE, distanceM: 420 };
+
+// WHY: the land is a download and a changed horizon, so only the exact word
+// may ask for it; a mistyped haze start must not move anything.
+describe("the far land's keys", () => {
+  it("is off unless the link says on", () => {
+    expect(farLandAtBoot("?farland=on")).toBe(true);
+    for (const search of ["", "?farland", "?farland=1", "?farland=off"]) {
+      expect(farLandAtBoot(search)).toBe(false);
+    }
+  });
+  it("takes a haze start between the ground's end and the land's", () => {
+    expect(farHazeAtBoot("?farhaze=6000")).toBe(6000);
+    for (const search of ["", "?farhaze=100", "?farhaze=20000", "?farhaze=x"]) {
+      expect(farHazeAtBoot(search)).toBeUndefined();
+    }
+  });
+});
 
 describe("placeQuery", () => {
   it("writes the site id when the user picked a named place", () => {

@@ -41,7 +41,9 @@
  * layer off (all read in `main.ts`), `forests=off` with the forests switched
  * off (`forestsAtBoot`), `ring=off` without the neighbour ring
  * (`ringAtBoot`). `hazerim=<metres>` keeps the haze over the ground's end
- * at that distance (see {@link hazeRimAtBoot}). `ao=off` boots with the ambient
+ * at that distance (see {@link hazeRimAtBoot}). `farland=on` draws the land
+ * around the city out to 20 km ({@link farLandAtBoot}), `farhaze=<metres>`
+ * moves the start of its haze ({@link farHazeAtBoot}). `ao=off` boots with the ambient
  * occlusion off (read in `main.ts`; the light dialog's box changes it,
  * never the link). `woodsauto=off` keeps
  * the woods governor from thinning the invented woods on a phone,
@@ -512,6 +514,29 @@ export function hazeRimAtBoot(search: string): number | undefined {
     rimM >= TERRAIN_EXTENT_M &&
     rimM <= OUTER_RING.extentM
     ? rimM
+    : undefined;
+}
+
+/**
+ * Whether the page draws the land around the city out to 20 km
+ * (`far-land-cycle.ts`). OFF unless the query says exactly `farland=on`; a
+ * read-only boot key (see the header).
+ */
+export function farLandAtBoot(search: string): boolean {
+  return new URLSearchParams(search).get("farland") === "on";
+}
+
+/**
+ * Where the haze over that land begins (`farhaze`), metres, or undefined for
+ * the shipped distance. From the ground's own end to short of the land's;
+ * anything else is ignored. The view keeps the start short of the land's end
+ * in any case (`BuildingView.setFarLand`). For comparing pictures from a link; read-only
+ * (see the header).
+ */
+export function farHazeAtBoot(search: string): number | undefined {
+  const fromM = numberIn(new URLSearchParams(search), "farhaze");
+  return fromM !== undefined && fromM >= OUTER_RING.extentM && fromM <= 19_000
+    ? fromM
     : undefined;
 }
 

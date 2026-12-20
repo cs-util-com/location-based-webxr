@@ -72,6 +72,9 @@ riseDeg)`): full at and below the horizon, falling off over a few
       (`AtmosphereHaze.setRim`). It is on only while a veil is set: without
       one the rim would fade into the sky's own colour, which is not what
       the look without a veil showed before. Validated before any change.
+      `setGroundRim(centre, extentM, innerM)` fades from `innerM` on
+      instead, with or without a veil: the far land reaches to the far
+      plane, and without the fade its end would be a hard edge.
   - `HAZE_VISIBILITY_KM` (45) and `HAZE_START_RATIO` (0.66): the shipped
     haze, and the light dialog's defaults.
   - **What the two values are, in the haze's own terms.** The haze on a
