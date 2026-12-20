@@ -92,6 +92,11 @@ export default defineConfig({
         twoPhonesCheck: fileURLToPath(
           new URL("two-phones-check.html", import.meta.url),
         ),
+        // Record a voice in AR and walk around it
+        // (`voice-in-place.html.md`), linked from nothing.
+        voiceInPlace: fileURLToPath(
+          new URL("voice-in-place.html", import.meta.url),
+        ),
         // The picture and sound optimizers at the chosen settings and one
         // step either side (`asset-optimizer-check.html.md`), linked from
         // the prototype gallery only.
