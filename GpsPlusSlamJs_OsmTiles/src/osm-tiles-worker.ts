@@ -93,9 +93,10 @@ async function verifyOne(
 const MAX_HELD_MS = 86_400_000;
 
 /**
- * While all servers were just busy, sends the message again for when that
- * hold has passed, asking no server. Its marker stays, so a GET queues no
- * second one and the backlog counts it. `free` means the fill may run.
+ * During a hold for busy servers, possibly alongside standing refusals,
+ * sends the message again for when the hold has passed, asking no server.
+ * Its marker stays, so a GET queues no second one and the backlog counts it.
+ * `free` means the fill may run.
  */
 async function holdWhileBusy(
   message: FillMessage,

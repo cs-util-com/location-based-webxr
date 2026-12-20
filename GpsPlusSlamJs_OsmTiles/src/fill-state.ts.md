@@ -21,7 +21,8 @@ reads), and one verified memo per cell (the ETag a verify found good).
 - `utcDay(now)`, `msUntilNextUtcDay(now)` - the cap's day and the wait the
   report endpoint names in `Retry-After` once it is spent.
 - `busyBackoffMs(count)`, `BUSY_RETRIES` (3) - the wait after a failure that
-  only met busy operators: 10, 20 and 40 minutes, then an hour
+  met a busy operator and no invalid tile, or sent no requests. The wait
+  is 10, 20 and 40 minutes, then an hour
   however often it happens, as it says nothing against the cell. The fill writes it into the record;
   `BUSY_RETRIES` is also how often the store itself tries again.
 - `BUSY_HOLD_MS` (10 min), `readBusyUntil(bucket, now)`,

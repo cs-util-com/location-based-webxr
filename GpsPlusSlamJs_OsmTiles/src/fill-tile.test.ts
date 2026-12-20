@@ -163,20 +163,25 @@ describe("fillTile", () => {
     expect(calls[1]!.url).toContain("maps.mail.ru");
   });
 
-  it.each([403, 404, 406])("holds fills despite a final %i", async (status) => {
-    // Why: a standing refusal leaves the other operators to bear every retry.
-    const bucket = new FakeBucket();
-    const { deps: d } = deps(
-      bucket,
-      (_, i) => new Response(null, { status: [429, 504, status][i] ?? status }),
-    );
-    expect((await fillTile(fill, d)).retryInS).toBe(630);
-    expect(await readBusyUntil(bucket, NOW)).toBe(NOW + BUSY_HOLD_MS);
-    expect(await readFailure(bucket, CELL)).toMatchObject({
-      reason: "status",
-      busy: true,
-    });
-  });
+  it.each([401, 403, 404, 406, 410, 451])(
+    "holds fills despite a final %i",
+    async (status) => {
+      // Why: a standing refusal leaves the other operators to bear every retry.
+      const bucket = new FakeBucket();
+      const { deps: d } = deps(
+        bucket,
+        (_, i) =>
+          new Response(null, { status: [429, 504, status][i] ?? status }),
+      );
+      const outcome = await fillTile(fill, d);
+      expect(await readBusyUntil(bucket, NOW)).toBe(NOW + BUSY_HOLD_MS);
+      expect(outcome.retryInS).toBe(630);
+      expect(await readFailure(bucket, CELL)).toMatchObject({
+        reason: "status",
+        busy: true,
+      });
+    },
+  );
 
   it.each([" <html>runtime error: open64</html>", "<?xml version='1.0'?>"])(
     "treats a final server page as busy (%s)",
@@ -198,7 +203,7 @@ describe("fillTile", () => {
     },
   );
 
-  it.each([403, 429, 500, 504])(
+  it.each([401, 403, 408, 410, 429, 451, 500, 504])(
     "after a %i skips the other entries of the same operator",
     async (status) => {
       // Why: the hosts of one operator share their load. Asking a second one
@@ -219,9 +224,8 @@ describe("fillTile", () => {
     },
   );
 
-  it("starts the shared hold only when every server asked was busy", async () => {
-    // Why: the hold stops every fill. One server that answered, or refused
-    // this one query, shows that the servers as a whole are not overloaded.
+  it("starts the hold for busy servers even alongside standing refusals", async () => {
+    // Why: a query-specific refusal must leave other cells free to fill.
     const busy = () => new Response("x", { status: 504 });
     const limited = () => new Response("x", { status: 429 });
     const down = () => {
@@ -233,7 +237,8 @@ describe("fillTile", () => {
     for (const [name, answers, held] of [
       ["all busy", [busy, limited, down], true],
       ["one bad answer", [busy, remark, busy], false],
-      ["one refusal", [busy, refused, busy], false],
+      ["refused and busy", [busy, refused, busy], false],
+      ["request timeout", [() => new Response(null, { status: 408 })], true],
     ] as const) {
       const bucket = new FakeBucket();
       const { deps: d } = deps(bucket, (_url, i) =>
@@ -378,6 +383,12 @@ describe("fillTile", () => {
       ["bad", [remark], false],
       ["bad and busy", [busy, remark, busy], false],
       ["refused", [() => new Response("x", { status: 400 })], false],
+      // Why: another operator may serve the same query once its load falls.
+      [
+        "refused and busy",
+        [busy, () => new Response(null, { status: 400 }), busy],
+        true,
+      ],
     ] as const) {
       const bucket = new FakeBucket();
       const { deps: d } = deps(bucket, (_url, i) =>

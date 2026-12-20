@@ -346,7 +346,9 @@ async function attemptOnce(
 
 /** An answer that says the server has too much to do, whatever the cell. */
 function isBusyStatus(status: number | undefined): boolean {
-  return status === 429 || (status !== undefined && status >= 500);
+  return (
+    status === 408 || status === 429 || (status !== undefined && status >= 500)
+  );
 }
 
 /** A busy answer, a server error page, or no answer at all. */
@@ -356,8 +358,8 @@ function metBusy({ status, result }: FillAttempt): boolean {
   );
 }
 
-function refusedRequest(status: number | undefined): boolean {
-  return status === 403 || status === 404 || status === 406;
+function operatorRefused(status: number | undefined): boolean {
+  return status === 401 || status === 403 || status === 410 || status === 451;
 }
 
 /**
@@ -413,7 +415,7 @@ async function fetchFromOperators(
     if (fetched !== undefined) return { attempts, fetched };
     if (
       isBusyStatus(attempt.status) ||
-      attempt.status === 403 ||
+      operatorRefused(attempt.status) ||
       attempt.result === "error-page"
     )
       refused.add(operatorOf(endpoint));
@@ -457,14 +459,14 @@ async function store(
 /** Past the failure record's time, so the retry does not meet the backoff. */
 export const RETRY_SLACK_S = 30;
 
-/**
- * Whether a failed fill says something about the operators and not about the
- * cell. A standing refusal leaves the other servers to handle all traffic.
- */
-function onlyBusy(attempts: readonly FillAttempt[]): boolean {
+/** A standing refusal leaves the other servers to handle all traffic. */
+function allowsHold(attempt: FillAttempt): boolean {
+  const { status } = attempt;
   return (
-    attempts.some(metBusy) &&
-    attempts.every((a) => metBusy(a) || refusedRequest(a.status))
+    metBusy(attempt) ||
+    operatorRefused(status) ||
+    status === 404 ||
+    status === 406
   );
 }
 
@@ -513,9 +515,9 @@ export async function fillTile(
   if (fetched === undefined) {
     const reason = attempts.at(-1)?.result ?? "no-request";
     const now = deps.now();
-    // Only real attempts can establish a shared hold.
-    const busy = onlyBusy(attempts);
-    if (busy) {
+    // A query refusal such as 400 leaves other cells free to fill.
+    const busy = attempts.some(metBusy);
+    if (busy && attempts.every(allowsHold)) {
       await booked(
         message.cell,
         writeBusyUntil(deps.bucket, now + BUSY_HOLD_MS),
@@ -523,8 +525,16 @@ export async function fillTile(
     }
     // A cell that once failed for itself keeps the long backoff: that the
     // operators are busy now says nothing new about it.
+    // A busy server can still serve a query another refused. An invalid
+    // tile body is evidence against the cell even alongside a busy server.
+    const retryable =
+      attempts.length === 0 ||
+      (busy &&
+        attempts.every(
+          (a) => metBusy(a) || (a.status !== undefined && a.status >= 400),
+        ));
     const wait =
-      pre.unblamed === true && (busy || attempts.length === 0)
+      pre.unblamed === true && retryable
         ? busyBackoffMs(pending.count)
         : undefined;
     const recorded = await booked(

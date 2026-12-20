@@ -19,7 +19,9 @@ verifies tiles.
     waiting for storage, even if `waitUntil` refuses the work. Each
     background promise settles after at most 25 seconds to avoid a runtime
     cancellation warning. Finishing early clears the timer. The deadline
-    stops waiting without cancelling the underlying operation.
+    stops waiting without cancelling the underlying operation. If a GET's queue
+    send never settles, the cell's pending marker stays in the bucket.
+    The backlog ignores it after two hours.
   - `queue(batch, env)` - for each message: validate the cell and kind
     (`fill`, `refresh`, `replace` run `fillTile`; `verify` below);
     sweep the pending markers (stale ones and any still flagged running,
@@ -28,8 +30,8 @@ verifies tiles.
     `fetch`, the `USER_AGENT` var and the daily cap; log one JSON line with
     the outcome (what `wrangler tail` and the dashboard show); clear this
     cell's marker, also when the fill threw; send the same message again
-    with `delaySeconds` when the outcome carries `retryInS` (a fill that
-    only met busy operators), without a pending marker, so waiting cells
+    with `delaySeconds` when the outcome carries `retryInS` (a short retry
+    after a busy response or no request), without a pending marker, so waiting cells
     take no backlog slot; ack. A `verify` message runs
     `verifyTile` with the `DAILY_VERIFY_CAP` var instead, logs one
     `{verify: ...}` line, and neither marks nor clears the pending marker
@@ -52,7 +54,8 @@ verifies tiles.
   operators is sent again by this consumer, at most three times, each after
   the backoff in its failure record; any other failure waits for the next
   GET after its backoff.
-- **While all servers are busy, fills wait without a request.** When a fill
+- **During a busy hold, fills wait without a request.** Standing refusals
+  alongside busy answers still allow a hold. When a fill
   wrote the hold (`readBusyUntil`), each following `fill`, `refresh` or
   `replace` is sent again unchanged, for when the hold has passed. It uses up
   none of the cell's rounds and writes no failure record; its pending marker

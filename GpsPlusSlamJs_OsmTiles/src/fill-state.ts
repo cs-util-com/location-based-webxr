@@ -4,8 +4,9 @@
  * queued or running fill (the fill backlog), one verifying marker per
  * queued verify (the report backlog) and the verified memo (the verdict on
  * one stored object), and the one time until which every fill waits because
- * all servers were busy. Only the serial queue consumer writes the counter,
- * the records, the memos and that time, so a read-modify-write needs no lock; the
+ * at least one server was busy and the rest were busy or gave standing
+ * refusals. Only the serial queue consumer writes the counter, the records,
+ * the memos and that time, so a read-modify-write needs no lock. The
  * endpoints write their own cell's markers and one shared diagnostic.
  *
  * @see fill-state.ts.md
@@ -98,9 +99,9 @@ const QUEUED_STALE_MS = 2 * HOUR_MS;
 export const BUSY_RETRIES = 3;
 
 /**
- * The wait after the `count`th failure in a row that only met busy
- * operators: 10, 20 and 40 minutes, then an hour however often it happens,
- * as it says nothing against the cell.
+ * The wait after the `count`th failure in a row with a busy server and
+ * no invalid tile, or no requests. The wait is 10, 20 and 40 minutes,
+ * then an hour however often it happens, as it says nothing against the cell.
  */
 export function busyBackoffMs(count: number): number {
   return count <= BUSY_RETRIES
@@ -108,7 +109,7 @@ export function busyBackoffMs(count: number): number {
     : HOUR_MS;
 }
 
-/** How long every fill waits after one that found all servers busy. */
+/** How long fills wait after busy answers mixed only with standing refusals. */
 export const BUSY_HOLD_MS = 10 * 60_000;
 
 const BUSY_UNTIL_KEY = "state/busy-until.json";

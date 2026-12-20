@@ -316,8 +316,8 @@ provider requires is in `src/attribution-view.ts.md`.
 ## Network
 
 `pnpm run prefill --fill` asks the tile store for up to 100 missing
-example cells by default. The summary counts cells left unasked by
-`--max`. A full backlog can also leave a requested cell missing.
+example cells by default. When cells are still missing, the last line after any failed requests
+counts cells left unasked by `--max`. A full backlog can also leave a requested cell missing.
 
 Fetches live Overpass on first use and caches to OPFS (falling back to memory).
 A res-7 tile is tens of MB; **do not clear the cache casually** — the public

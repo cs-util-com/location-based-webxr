@@ -19,7 +19,8 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
     younger than 30 days), `backoff`, `cap` - no request was sent;
   - `failed` - every attempt failed, or none could be made; the failure
     record names the last attempt's reason (`no-request` without one).
-    When a fill starts the shared hold or sends no request,
+    When at least one server was busy and none returned an invalid tile,
+    even if another refused the query, or when no request was sent,
     the record backs off by `busyBackoffMs` (10, 20, 40 min, then an hour
     each time; its count stops at 4) and, for the
     first three such failures and not for a `replace`, the outcome carries
@@ -128,12 +129,15 @@ Worker (CPU). The fill writes no list of stored tiles; there is none
 - A 200 whose decoded head starts with `<` after whitespace is an
   `error-page`, including gzip and a decoded page still labelled gzip.
   Other plain bodies starting with neither `{` nor `<` remain `not-json`.
-- An operator's 403, 429, 5xx or error page skips its other endpoints (the
+- An operator's 401, 403, 408, 410, 429, 451, 5xx or error page skips
+  its other endpoints (the
   endpoints' registrable domain is the operator). A timeout or a network
   error does not: it may be that one host.
 - **All fills wait ten minutes** (`BUSY_HOLD_MS`) when at least one attempt
-  met a 429, 5xx, timeout, network failure or error page and every other
-  attempt did too or returned 403, 404 or 406. A 400, invalid tile body,
+  met a 408, 429, 5xx, timeout, network failure or error page and every other
+  attempt did too or returned a standing refusal (401, 403, 404, 406, 410
+  or 451). A 400 alongside busy answers allows a short cell retry without
+  holding other fills. A 400, invalid tile body,
   refusals alone or no requests leave the shared hold unset. The consumer
   reads the time written by `writeBusyUntil` (`osm-tiles-worker.ts.md`).
 - **No `JSON.parse`**: completeness is decided by `checkOverpassBody` (or
@@ -156,8 +160,8 @@ refused, a gzip-labelled body starting with `{` checked whole and stored
 raw (a partial one refused), a gzip answer refused by its trailer's ISIZE
 and one by its length, the ISIZE stored as `rawBytes` and counted, a gzip
 answer with a tail remark stored (the reader's check), each early outcome sending no
-request, skipping an operator after 403, 429 or 5xx, the hold with error
-pages and standing refusals, writes R2 refuses (the count, the final record), a `remark` answer refused and the next
+request, skipping an operator after busy answers or operator refusals,
+the hold and cell wait with error pages and mixed refusals, writes R2 refuses (the count, the final record), a `remark` answer refused and the next
 operator used, failure backoff and its clearing, the short backoff
 and `retryInS` of a busy fill and the long one of a bad cell (kept when a
 later try meets busy operators), the busy wait staying at an hour, the record written before
