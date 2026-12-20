@@ -77,6 +77,25 @@ it.each([
   }
 );
 
+// Why this matters: an unsigned archive never uses the context, so a wrong
+// one would first be noticed when a user opens a signed archive.
+it('refuses an unusable signature context on an UNSIGNED archive too', async () => {
+  const listed = await buildListedTourFixture({ 'data.txt': 'data' });
+  const unlisted = await writeStoreZip(
+    [{ path: 'data.txt', data: 'data' }],
+    'test'
+  );
+  const wrong = 'my-format v1';
+  for (const zip of [listed.zip, unlisted]) {
+    const integrity = await open(zip);
+    await expect(open(zip, wrong)).rejects.toThrow(RangeError);
+    await expect(
+      checkArchiveCopy(zip, limits, integrity, wrong)
+    ).rejects.toThrow(RangeError);
+  }
+  expect(() => new WholeArchiveCheck(limits, wrong)).toThrow(RangeError);
+});
+
 it('a whole-archive failure found BEFORE tier 1 finished is reported when tier 1 binds', async () => {
   // Why this matters: a warm download can finish before the open's own
   // checks do. The session needs the failure at bind time to tear down

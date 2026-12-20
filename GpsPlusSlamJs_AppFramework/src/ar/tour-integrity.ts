@@ -23,6 +23,7 @@
 
 import type { Entry, FileEntry } from '@zip.js/zip.js';
 import {
+  assertSignatureContext,
   verifyManifestSignature,
   type SignatureVerdict,
 } from './tour-signature.js';
@@ -104,15 +105,17 @@ function isFileEntry(entry: Entry): entry is FileEntry {
  *   the check ignores them)
  * @param readBytes inflates one entry under the session's caps
  * @param context the expected signature prefix, defaulting to the tour context
- *   (its form: `signedMessage`)
+ *   (its form: `assertSignatureContext`)
  * @throws TourIntegrityError when the manifest is malformed or the archive
  *   does not match it.
+ * @throws RangeError for an unusable context, also on an unsigned archive.
  */
 export async function openTourIntegrity(
   entries: readonly Entry[],
   readBytes: (entry: FileEntry) => Promise<Uint8Array>,
   context?: string
 ): Promise<TourIntegrity> {
+  if (context !== undefined) assertSignatureContext(context);
   const files = entries.filter(isFileEntry);
   const manifestEntry = signedManifestEntryOf(files.map((e) => e.filename));
   if (manifestEntry === null) {
@@ -355,6 +358,7 @@ function changedArchive(): TourIntegrityError {
  *
  * @throws TourIntegrityError for any mismatch; an `ArchiveLimitError` or a
  *   zip error when the copy cannot be read at all.
+ * @throws RangeError for an unusable context, also on an unsigned copy.
  */
 export async function checkArchiveCopy(
   blob: Blob,
@@ -396,7 +400,9 @@ export class WholeArchiveCheck {
   #earlyFailure: TourIntegrityError | null = null;
   #onFailure: (err: TourIntegrityError) => void = () => undefined;
 
+  /** @throws RangeError for an unusable signature context. */
   constructor(limits: ArchiveLimits, context?: string) {
+    if (context !== undefined) assertSignatureContext(context);
     this.#context = context;
     this.#limits = limits;
     this.done = new Promise((resolve) => {

@@ -130,19 +130,29 @@ export function parseManifestSignature(text: string): ManifestSignature {
 const CONTEXT_FORM = /^[^\n\p{Surrogate}]+\n$/u;
 
 /**
- * The bytes a signature covers: the context, then the manifest.
+ * Refuse a context no signature can be made under, before anything is read.
  *
- * @throws RangeError for a context that is not one line ending in a newline.
+ * @throws RangeError for a context that is not one non-empty line ending in
+ *   a newline, or that holds a lone surrogate.
  */
-export function signedMessage(
-  manifestBytes: Uint8Array,
-  context = TOUR_SIGNATURE_CONTEXT
-): Uint8Array<ArrayBuffer> {
+export function assertSignatureContext(context: string): void {
   if (!CONTEXT_FORM.test(context)) {
     throw new RangeError(
       'a signature context must be one non-empty line ending in a newline'
     );
   }
+}
+
+/**
+ * The bytes a signature covers: the context, then the manifest.
+ *
+ * @throws RangeError for an unusable context (`assertSignatureContext`).
+ */
+export function signedMessage(
+  manifestBytes: Uint8Array,
+  context = TOUR_SIGNATURE_CONTEXT
+): Uint8Array<ArrayBuffer> {
+  assertSignatureContext(context);
   const prefix = new TextEncoder().encode(context);
   const message = new Uint8Array(prefix.length + manifestBytes.length);
   message.set(prefix);

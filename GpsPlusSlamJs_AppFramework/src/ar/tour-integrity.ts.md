@@ -82,7 +82,9 @@ manifest, manifestEntry, signatureEntry, manifestSha256, records }`.
 
 Use the same context for the open and every complete copy. The caller
 chooses the expected UTF-8 prefix independently of the archive. Omitting
-it uses `TOUR_SIGNATURE_CONTEXT`. An unsigned archive stays unsigned.
+it uses `TOUR_SIGNATURE_CONTEXT`. An unsigned archive stays unsigned, but an
+unusable context (its form: `ar/tour-signature`) is a `RangeError` there too,
+at the open, at `checkArchiveCopy` and at `new WholeArchiveCheck`.
 
 ```ts
 const integrity = await openTourIntegrity(entries, readBytes, context);
@@ -96,7 +98,8 @@ await checkArchiveCopy(savedCopy, limits, integrity, context);
 
 Framework `ar/tour-integrity.test.ts` checks matching and mismatched
 signature contexts in both directions at open and on both complete-copy
-paths. It also checks that a failure before `bind` is reported at `bind`.
+paths, and the refusal of an unusable context on an unsigned archive.
+It also checks that a failure before `bind` is reported at `bind`.
 
 Tour Viewer `src/tour-integrity.test.ts` covers the session paths.
 
