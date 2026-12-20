@@ -10,6 +10,7 @@ describe('createRevisitTilePlacement', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
   // Why this test matters: the registry itself calls arSpacePlaced on a
   // successful register, so the wrapper must not invoke arSpacePlaced a second
   // time (which would double-apply relocalization jumps).
