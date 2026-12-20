@@ -10,6 +10,9 @@ import { smoothstep } from "./easing.js";
 
 export type WorldMode = "zoom" | "on";
 
+/** The brightness steps of city and globe (`?worldlight`); 1 is the usual. */
+export type WorldLight = 1 | 2 | 3;
+
 export const WORLD_HAND_OVER = Object.freeze({
   /** Camera to target, metres: beyond it the globe is loaded and drawn. */
   outM: 2000,
@@ -19,11 +22,6 @@ export const WORLD_HAND_OVER = Object.freeze({
   blendFromM: 2000,
   blendToM: 4000,
   globeFovDeg: 50,
-  /**
-   * The near scene's exposure on the globe, of its own: the map's colours are
-   * about twice as bright as the satellite picture beside them.
-   */
-  nearExposureFar: 0.5,
   /** The near ground overlaps the hole by one line of its far grid. */
   overlapM: 48,
   /** Depth of the wall hanging from the near ground's edge. */

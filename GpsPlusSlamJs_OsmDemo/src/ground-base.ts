@@ -1,0 +1,249 @@
+/**
+ * The city's ground beside the globe (`?world`, a trial): a patch on the
+ * ground's materials that puts the painted map over the base colour the globe
+ * has around the city (`gps-plus-slam-globe/ground-base`), by the weights of
+ * `world-ground.ts`. At street level the patch is switched off and the ground
+ * is the city's own.
+ *
+ * @see ground-base.ts.md
+ */
+import * as THREE from "three";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-globe/ground-base";
+
+import { WORLD_GROUND, worldGroundAt } from "./world-ground.js";
+
+/** The satellite picture under the city, placed in metres east and north. */
+interface PlacedCut {
+  readonly texture: THREE.Texture;
+  /** The south-west corner from the frame's origin. */
+  readonly east: number;
+  readonly north: number;
+  readonly widthM: number;
+  readonly heightM: number;
+}
+
+export interface GroundBaseOptions {
+  /** The ground's lit material, with or without the land-use tint. */
+  readonly lit: THREE.Material;
+  /** The height ramp's unlit material. */
+  readonly ramp: THREE.Material;
+  readonly ground: THREE.Mesh;
+  /** Its lights give the unlit ramp the base colour as lit ground has it. */
+  readonly scene: THREE.Scene;
+  /** The ground's neutral colour, sRGB 0xRRGGBB. */
+  readonly neutral: () => number;
+}
+
+export interface GroundBase {
+  /**
+   * Sets the colours for a camera distance, before the frame is drawn;
+   * undefined gives the ground back to the city, as any distance up to
+   * `WORLD_GROUND.edgeFromM` does.
+   */
+  follow(distanceM: number | undefined): void;
+  /** The ground square's half width, for the height ramp's soft edge. */
+  setExtent(halfM: number): void;
+  /** The satellite picture, or undefined: the neutral stays. */
+  setCut(cut: PlacedCut | undefined): void;
+  /** Gives a material in the ground's world the bare base colour. */
+  paintBare(material: THREE.Material): void;
+  /** The neutral in linear light, shared with the globe. */
+  readonly near: THREE.Vector3;
+}
+
+/** The globe's uniforms for the ground around a city (its surface material). */
+export interface GlobeGroundUniforms {
+  readonly uGroundOn: { value: number };
+  readonly uGroundNear: { readonly value: THREE.Vector3 };
+  readonly uGroundMix: { value: number };
+  readonly uGroundGain: { value: number };
+}
+
+/**
+ * Gives the globe's land the city's base colour at a camera distance, or its
+ * own picture (undefined).
+ */
+export function feedGlobeGround(
+  surface: GlobeGroundUniforms,
+  near: THREE.Vector3,
+  distanceM: number | undefined,
+): void {
+  surface.uGroundOn.value = distanceM === undefined ? 0 : 1;
+  if (distanceM === undefined) return;
+  surface.uGroundNear.value.copy(near);
+  surface.uGroundMix.value = worldGroundAt(distanceM).landMix;
+  surface.uGroundGain.value = WORLD_GROUND.satelliteGain;
+}
+
+const DECLARATIONS = `
+varying vec2 vGroundBaseXZ;
+uniform float baseOn;
+uniform vec3 baseNear;
+uniform float baseLandMix;
+uniform float baseSeaMix;
+uniform float baseGain;
+uniform float basePaint;
+uniform float baseEdgeM;
+uniform vec3 baseFlatLight;
+uniform vec3 baseSquare;
+uniform sampler2D baseCut;
+uniform vec4 baseCutPlace;
+${GROUND_BASE_GLSL}
+vec3 groundBaseHere() {
+  vec2 at = vec2( vGroundBaseXZ.x, -vGroundBaseXZ.y );
+  vec4 cut = texture2D( baseCut, ( at - baseCutPlace.xy ) / baseCutPlace.zw );
+  // The alpha is under 0 where the picture is missing: the neutral stays.
+  float known = clamp( 1.0 + min( cut.a, 0.0 ), 0.0, 1.0 );
+  return mix( baseNear, groundBaseColour( baseNear, cut.rgb, max( cut.a, 0.0 ), baseLandMix, baseSeaMix, baseGain ), known );
+}`;
+
+const BARE = `
+diffuseColor.rgb = groundBaseHere();`;
+
+const LIT = `
+if ( baseOn > 0.0 ) {
+  vec3 base = groundBaseHere();
+#ifdef GROUND_TINT
+  float inside = smoothstep( 0.0, max( groundFade, baseEdgeM ), min( groundEdge.x, groundEdge.y ) ) * groundOn;
+  base = mix( base, groundPaint, inside * mix( 1.0, basePaint, groundLand ) );
+#endif
+  diffuseColor.rgb = base;
+}`;
+
+/** The ramp has no light of its own: the base takes the flat ground's. */
+const RAMP = `
+if ( baseOn > 0.0 ) {
+  vec2 fromEdge = baseSquare.zz - abs( vGroundBaseXZ - baseSquare.xy );
+  float inside = smoothstep( 0.0, max( 0.01, baseEdgeM - ${WORLD_GROUND.edgeNearM.toFixed(1)} ), min( fromEdge.x, fromEdge.y ) );
+  diffuseColor.rgb = mix( groundBaseHere() * baseFlatLight, diffuseColor.rgb, basePaint * inside );
+}`;
+
+/** One texel without a picture. */
+function noCut(): THREE.DataTexture {
+  const unknown = THREE.DataUtils.toHalfFloat(-1);
+  const texture = new THREE.DataTexture(
+    Uint16Array.from([0, 0, 0, unknown]),
+    1,
+    1,
+    THREE.RGBAFormat,
+    THREE.HalfFloatType,
+  );
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The light a flat, unshadowed, matte ground gives back per unit colour. */
+function flatGroundLight(scene: THREE.Scene, into: THREE.Vector3): void {
+  into.set(0, 0, 0);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const add = ({ r, g, b }: THREE.Color, weight: number) => {
+    into.x += r * weight;
+    into.y += g * weight;
+    into.z += b * weight;
+  };
+  scene.traverseVisible((o) => {
+    if (o instanceof THREE.DirectionalLight) {
+      o.getWorldPosition(from).sub(o.target.getWorldPosition(to)).normalize();
+      add(o.color, (o.intensity * Math.max(0, from.y)) / Math.PI);
+    } else if (
+      o instanceof THREE.HemisphereLight ||
+      o instanceof THREE.AmbientLight
+    ) {
+      add(o.color, o.intensity / Math.PI);
+    }
+  });
+}
+
+/**
+ * Patches the ground's materials for good; call it before the first land-use
+ * tint is applied, since the tint's removal restores the hook it found.
+ */
+export function createGroundBase(options: GroundBaseOptions): GroundBase {
+  const { lit, ramp, ground, scene, neutral } = options;
+  const missing: PlacedCut = {
+    texture: noCut(),
+    east: 0,
+    north: 0,
+    widthM: 1,
+    heightM: 1,
+  };
+  const near = new THREE.Vector3();
+  const uniforms = {
+    baseOn: { value: 0 },
+    baseNear: { value: near },
+    baseLandMix: { value: 0 },
+    baseSeaMix: { value: 0 },
+    baseGain: { value: WORLD_GROUND.satelliteGain },
+    basePaint: { value: 1 },
+    baseEdgeM: { value: 0 },
+    baseFlatLight: { value: new THREE.Vector3(1, 1, 1) },
+    /** Centre x and z, half width. */
+    baseSquare: { value: new THREE.Vector3(0, 0, 1) },
+    baseCut: { value: missing.texture },
+    /** South-west corner and size, east and north. */
+    baseCutPlace: { value: new THREE.Vector4(0, 0, 1, 1) },
+  };
+  const install = (material: THREE.Material, name: string, code: string) => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the material as `this`.
+    const previous = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec2 vGroundBaseXZ;",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvGroundBaseXZ = (modelMatrix * vec4(transformed, 1.0)).xz;",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>${DECLARATIONS}`)
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>${code}`,
+        );
+    };
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- as above.
+    const previousKey = material.customProgramCacheKey;
+    material.customProgramCacheKey = () =>
+      `${previousKey.call(material)}|ground-base-${name}`;
+    material.needsUpdate = true;
+  };
+  install(lit, "lit", LIT);
+  install(ramp, "ramp", RAMP);
+  const colour = new THREE.Color();
+  return {
+    near,
+    follow(distanceM) {
+      const on = distanceM !== undefined && distanceM > WORLD_GROUND.edgeFromM;
+      uniforms.baseOn.value = on ? 1 : 0;
+      colour.setHex(neutral());
+      near.set(colour.r, colour.g, colour.b);
+      if (!on) return;
+      const at = worldGroundAt(distanceM);
+      uniforms.baseLandMix.value = at.landMix;
+      uniforms.baseSeaMix.value = at.seaMix;
+      uniforms.basePaint.value = at.paint;
+      uniforms.baseEdgeM.value = at.edgeM;
+      uniforms.baseSquare.value.x = ground.position.x;
+      uniforms.baseSquare.value.y = ground.position.z;
+      if (ground.material === ramp) {
+        flatGroundLight(scene, uniforms.baseFlatLight.value);
+      }
+    },
+    setExtent(halfM) {
+      uniforms.baseSquare.value.z = halfM;
+    },
+    setCut(cut) {
+      const { texture, east, north, widthM, heightM } = cut ?? missing;
+      uniforms.baseCut.value = texture;
+      uniforms.baseCutPlace.value.set(east, north, widthM, heightM);
+    },
+    paintBare(material) {
+      install(material, "bare", BARE);
+    },
+  };
+}

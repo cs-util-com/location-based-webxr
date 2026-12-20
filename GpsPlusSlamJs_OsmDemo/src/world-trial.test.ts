@@ -12,7 +12,16 @@
  * @see world-trial.ts.md
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PerspectiveCamera, Vector3 } from "three";
+import {
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  type WebGLProgramParametersWithUniforms,
+  type WebGLRenderer,
+} from "three";
 
 import type { WorldGlobe, WorldParts } from "./world-globe.js";
 import type { WorldMode } from "./world-hand-over.js";
@@ -29,6 +38,7 @@ function setup(
     maxDistance?: number;
     loadFails?: boolean;
     loadHangs?: boolean;
+    standAtM?: number;
   } = {},
 ) {
   const camera = new PerspectiveCamera();
@@ -65,23 +75,41 @@ function setup(
       ? Promise.reject(new Error("offline"))
       : Promise.resolve(() => globe);
   });
+  const lit = new MeshStandardMaterial();
   const trial = createWorldTrial({
     mode,
     runSeconds: options.runSeconds,
+    standAtM: options.standAtM,
     parts: {
       camera,
       controls,
       container,
       renderer,
+      scene: new Scene(),
+      ground: new Mesh(undefined, lit),
+      groundMaterials: { lit, ramp: new MeshBasicMaterial() },
+      groundNeutral: () => 0x808080,
     } as unknown as WorldParts,
     loadGlobe,
     globe: {
       anchor: () => ({ lat: 1, lng: 2 }),
       sunMs: () => 0,
       coarsePointer: false,
+      light: 1,
     },
     requestFrame: vi.fn(),
   });
+  const shader = {
+    uniforms: {} as Record<string, { value: unknown }>,
+    vertexShader: "",
+    fragmentShader: "",
+  };
+  lit.onBeforeCompile(
+    shader as unknown as WebGLProgramParametersWithUniforms,
+    {} as WebGLRenderer,
+  );
+  /** Whether the ground is drawn in the far view's colours. */
+  const farGround = () => shader.uniforms["baseOn"]?.value === 1;
   const standAt = (m: number) => {
     camera.position.sub(controls.target).setLength(m).add(controls.target);
   };
@@ -101,6 +129,7 @@ function setup(
     world,
     standAt,
     frame,
+    farGround,
     distanceM: () => camera.position.distanceTo(controls.target),
   };
 }
@@ -120,6 +149,89 @@ async function outAtTheGlobe(mode: WorldMode = "zoom", maxDistance?: number) {
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+
+/** A link from far out, its globe loaded and its first frame drawn. */
+async function openedFromFar(
+  meanwhile?: (t: ReturnType<typeof setup>) => void,
+) {
+  const t = setup("zoom", { standAtM: 30_000 });
+  t.standAt(4800);
+  t.trial.start();
+  t.frame(0);
+  await flush();
+  t.frame(100);
+  expect(t.distanceM()).toBeCloseTo(4800, 3);
+  meanwhile?.(t);
+  t.world.ready = true;
+  t.frame(100 + WORLD_TRIAL.minLoadMs);
+  return t;
+}
+
+describe("the ground's colours", () => {
+  // Why this matters: the base colour belongs to the globe beside it. Near
+  // the ground, in AR and when the globe failed, the city is alone and its
+  // ground has to be its own.
+  it("are the far view's only while the globe is wanted from far out", async () => {
+    const t = await outAtTheGlobe();
+    expect(t.farGround()).toBe(true);
+    t.standAt(1000);
+    t.frame(5000);
+    expect(t.farGround()).toBe(false);
+    t.standAt(3000);
+    t.frame(5100);
+    expect(t.farGround()).toBe(true);
+    t.trial.release();
+    expect(t.farGround()).toBe(false);
+  });
+
+  it("are the city's own after the globe failed", async () => {
+    const t = await outAtTheGlobe();
+    t.world.throws = true;
+    t.frame(5000);
+    expect(t.farGround()).toBe(false);
+    t.frame(5100);
+    expect(t.farGround()).toBe(false);
+  });
+});
+
+describe("a link that names a camera far out", () => {
+  // Why this matters: the camera is held near the city until the globe
+  // stands, so without this a link from 30 km opens at 5 km.
+  it("stands there after the globe's first frame, once", async () => {
+    const t = await openedFromFar();
+    expect(t.globe.frame).toHaveBeenLastCalledWith(expect.closeTo(4800), true);
+    expect(t.distanceM()).toBeCloseTo(30_000, 3);
+    // The direction is the link's too.
+    const { x, y, z } = t.camera.position;
+    expect([x, y / 30_000, z / 30_000]).toEqual([
+      0,
+      expect.closeTo(0.6),
+      expect.closeTo(0.8),
+    ]);
+    t.standAt(3000);
+    t.frame(5000);
+    expect(t.distanceM()).toBeCloseTo(3000, 3);
+  });
+
+  // Why this matters: a jump to 30 km under a person's finger takes away the
+  // view they have just chosen.
+  it("leaves the camera where the user put it meanwhile", async () => {
+    const t = await openedFromFar(({ trial, standAt }) => {
+      standAt(4000);
+      trial.tookCamera();
+    });
+    expect(t.distanceM()).toBeCloseTo(4000, 3);
+  });
+
+  // Why this matters: a globe closed before it drew (an AR session) must not
+  // throw the camera out when the page comes back to it later.
+  it("forgets the distance when the globe is let go", async () => {
+    const t = await openedFromFar(({ trial }) => {
+      trial.release();
+    });
+    expect(t.distanceM()).toBeCloseTo(4800, 3);
+  });
 });
 
 describe("createWorldTrial", () => {

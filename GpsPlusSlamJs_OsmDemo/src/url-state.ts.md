@@ -88,7 +88,10 @@
   switches nothing (the perf log's `ground.changes` stays empty), and a
   `groundswitch` at or past the `orbit` length never fires.
 - `worldAtBoot(search): WorldMode | undefined` - `world`, the globe around the
-  city, a trial: `zoom` or `on`; anything else never loads it.
+  city, a trial: `zoom` or `on`; anything else never loads it. With it `cdist`
+  may be up to `MAX_WORLD_DISTANCE_M` (100 km), read and written.
+- `worldLightAtBoot(search): WorldLight` - `worldlight`, how bright city and
+  globe are between 15 and 30 km: 2 or 3 are brighter, anything else is 1.
 - `zoomRunSecondsAtBoot(search): number | undefined` - `zoomrun`, the length of
   the hands-off run to the whole Earth and back, 20 to 600 seconds; anything
   else ignored. Acts only with `world` and without `orbit`.
@@ -208,7 +211,8 @@ writePlace(placeUrl, { position });
   blank and non-finite values ignored; `orbit` within 5 to 600 s and
   everything else ignored; `groundswitch` within 0 to 600 s and everything
   else ignored; a property that every writer, in any order, keeps all four
-  as given; `world` and `zoomrun` read as given and everything else ignored.
+  as given; `world`, `worldlight` and `zoomrun` read as given and everything else
+  ignored; `cdist` to 100 km with `world` and to 4.8 km without.
 
 No test data required.
 
@@ -239,4 +243,4 @@ suite) and `ground=<mode>` (the ground picker's mode at boot,
 (`groundPaintKnobs`, `pixelRatioCap`) and the view keys `cyaw`, `cpitch`
 (`parseCameraAngles`), `paintevening` (the sun heights over which the painted
 light leaves, `parsePaintedEvening` in `painted-evening.ts`), `orbit` (`orbitSecondsAtBoot`) and `groundswitch`
-(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `world` (`worldAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.
+(`groundSwitchSecondsAtBoot`) and `ring=off` (`ringAtBoot`) and `hazerim` (`hazeRimAtBoot`) and `world` (`worldAtBoot`) and `worldlight` (`worldLightAtBoot`) and `zoomrun` (`zoomRunSecondsAtBoot`) are read once by `main.ts` at boot and never written, so they add no writer here and the rule that keeps presentation state out of the link holds.

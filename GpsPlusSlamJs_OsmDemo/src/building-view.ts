@@ -2755,6 +2755,11 @@ export class BuildingView {
         controls: this.controls,
         container: this.container,
         ground: this.ground,
+        groundMaterials: {
+          lit: this.groundMaterial,
+          ramp: this.groundRampMaterial,
+        },
+        groundNeutral: () => this.landUse.neutral(),
         city: this.group,
         atmosphere: this.atmosphere,
         fog: this.viewFog,

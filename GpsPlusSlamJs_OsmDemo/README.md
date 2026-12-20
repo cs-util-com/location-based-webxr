@@ -185,6 +185,13 @@ Read-only link keys, read once at boot and never written back:
   distance. Without the key nothing of it is loaded. If the globe does not
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
   `failed` as the last stage of its `world` section, or no such section.
+  City and globe share one ground colour: the city's green near the ground,
+  the satellite picture from 15 km on. The painted land fades on that way, the
+  water and the streets stay. With `world` a link's `cdist` goes to 100 km; the
+  camera moves there once the globe stands.
+- `worldlight=1|2|3` (with `world`) picks how bright city and globe are between
+  15 and 30 km: 1 (the default) as they are, 2 and 3 brighter. Under 8 km and
+  from 60 km on all three are the same.
 - `zoomrun=<seconds>` (20 to 600, with `world`, without `orbit`) drives the
   camera out to the whole Earth and back, hands off; with `perf=1` the log
   dates the distances it passed. A drag stops it.

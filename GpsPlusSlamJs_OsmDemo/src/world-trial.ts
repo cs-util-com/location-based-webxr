@@ -17,6 +17,7 @@ import type {
   WorldParts,
 } from "./world-globe.js";
 import { arrivesWithin } from "./arrives-within.js";
+import { createGroundBase } from "./ground-base.js";
 import {
   wantsGlobe,
   zoomRunDistanceM,
@@ -73,9 +74,15 @@ export interface WorldTrial extends WorldDrawer {
 export interface WorldTrialOptions {
   readonly mode: WorldMode;
   readonly runSeconds: number | undefined;
+  /**
+   * The link's camera distance. The controls hold the camera near the city
+   * until the globe stands; after its first frame the camera goes there,
+   * unless the user moved it or a run drives it.
+   */
+  readonly standAtM: number | undefined;
   readonly parts: WorldParts;
   readonly loadGlobe: () => Promise<(o: WorldGlobeOptions) => WorldGlobe>;
-  readonly globe: Omit<WorldGlobeOptions, "parts">;
+  readonly globe: Omit<WorldGlobeOptions, "parts" | "groundBase">;
   readonly requestFrame: () => void;
 }
 
@@ -154,6 +161,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
   let lastM: number | undefined;
   let run: RunState | undefined;
   let runQueued = runSeconds !== undefined;
+  let linkM = runQueued ? undefined : options.standAtM;
 
   const note = (atMs: number, what: string) => {
     events.push({ atMs: Math.round(atMs * 10) / 10, what });
@@ -193,16 +201,31 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     controls.touches.ONE = far ? TOUCH.ROTATE : own.one;
   };
 
+  const groundBase = createGroundBase({
+    ...parts.groundMaterials,
+    ground: parts.ground,
+    scene: parts.scene,
+    neutral: parts.groundNeutral,
+  });
+
   const away = camera.position.clone();
   const standAt = (m: number) => {
     away.copy(camera.position).sub(controls.target).setLength(m);
     camera.position.copy(controls.target).add(away);
   };
 
+  const standWhereTheLinkSays = (drawn: WorldGlobe) => {
+    if (linkM === undefined) return;
+    const m = Math.min(linkM, drawn.farthestM());
+    linkM = undefined;
+    if (m > distanceM()) standAt(m);
+  };
+
   const fail = (error: unknown) => {
     console.warn("The globe failed, the city stays:", error);
     const broken = globe;
     globe = undefined;
+    groundBase.follow(undefined);
     try {
       broken?.dispose();
     } catch {
@@ -224,7 +247,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     arrivesWithin(options.loadGlobe(), WORLD_TRIAL.maxFetchMs)
       .then((create) => {
         if (mine !== generation) return;
-        globe = create({ ...options.globe, parts });
+        globe = create({ ...options.globe, parts, groundBase });
         fetching = false;
         requestFrame();
       })
@@ -318,6 +341,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       const m = distanceM();
       markCrossings(m, atMs);
       if (stage === "failed") return false;
+      groundBase.follow(m);
       const allowed = mode === "zoom" || started;
       if (!allowed || !wantsGlobe(mode, m, stage === "globe")) {
         show("city", atMs);
@@ -335,6 +359,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
         renderer.info.autoReset = false;
         renderer.info.reset();
         globe.frame(m, true);
+        standWhereTheLinkSays(globe);
         return true;
       } catch (error) {
         fail(error);
@@ -347,6 +372,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       run !== undefined ||
       (runQueued && started),
     tookCamera() {
+      linkM = undefined;
       if (runQueued) {
         runQueued = false;
         container.dataset["zoomrun"] = "stopped";
@@ -367,12 +393,14 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     }),
     release() {
       endRun(performance.now(), "stopped");
+      linkM = undefined;
       generation += 1;
       fetching = false;
       loadingSince = undefined;
       const held = globe;
       globe = undefined;
       held?.dispose();
+      groundBase.follow(undefined);
       if (stage !== "failed") show("city", performance.now());
       steer();
     },

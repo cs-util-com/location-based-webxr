@@ -50,6 +50,11 @@ export interface LandUseTint {
    * the tint) for a count other than its looks.
    */
   setLookWeights(weights: readonly number[] | undefined): void;
+  /**
+   * The ground without any land use, packed sRGB: the applied tint's own
+   * neutral, or the scheme's ground where none is applied or it is in looks.
+   */
+  neutral(): number;
   /** Whether the tint is drawn now. */
   showing(): boolean;
   /** Frees the applied tint and leaves the material with the ground colour. */
@@ -124,6 +129,10 @@ export function landUseTint(
       lookWeights = weights;
       applyLooks();
     },
+    neutral: () =>
+      applied === undefined || looked()
+        ? groundRgb
+        : (current?.palette[0] ?? groundRgb),
     showing: () => applied !== undefined && wantedNow(),
     dispose() {
       drop();

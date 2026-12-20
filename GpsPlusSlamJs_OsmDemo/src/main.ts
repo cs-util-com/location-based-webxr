@@ -52,6 +52,7 @@ import {
   cameraDampingEnabled,
   orbitSecondsAtBoot,
   worldAtBoot,
+  worldLightAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
@@ -198,7 +199,7 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
-import type { WorldMode } from "./world-hand-over.js";
+import type { WorldLight, WorldMode } from "./world-hand-over.js";
 import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
@@ -4217,10 +4218,12 @@ async function main(): Promise<void> {
             orbitSeconds === undefined
               ? zoomRunSecondsAtBoot(window.location.search)
               : undefined,
+          standAtM: startCamera?.distanceM,
           view: buildingView,
           anchor: () => anchors.origin,
           sunMs: () => selectSun(store.getState()).instantMs,
           coarsePointer,
+          light: worldLightAtBoot(window.location.search),
         });
   const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
@@ -4300,20 +4303,23 @@ function openWorld(
   options: {
     readonly mode: WorldMode;
     readonly runSeconds: number | undefined;
+    readonly standAtM: number | undefined;
     readonly view: BuildingView;
     readonly anchor: () => LatLng;
     readonly sunMs: () => number;
     readonly coarsePointer: boolean;
+    readonly light: WorldLight;
   },
 ): WorldTrial {
-  const { mode, runSeconds, view, anchor, sunMs, coarsePointer } = options;
+  const { mode, runSeconds, standAtM, view, ...globe } = options;
   return view.setWorld((parts, requestFrame) =>
     createWorldTrial({
       mode,
       runSeconds,
+      standAtM,
       parts,
       requestFrame,
-      globe: { anchor, sunMs, coarsePointer },
+      globe,
       loadGlobe: async () =>
         (await import("./world-globe.js")).createWorldGlobe,
     }),

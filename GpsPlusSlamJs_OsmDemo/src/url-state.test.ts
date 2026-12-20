@@ -40,8 +40,10 @@ import {
   groundPaintKnobs,
   groundSwitchSecondsAtBoot,
   MAX_DISTANCE_M,
+  MAX_WORLD_DISTANCE_M,
   orbitSecondsAtBoot,
   worldAtBoot,
+  worldLightAtBoot,
   zoomRunSecondsAtBoot,
   parseCameraAngles,
   parseCameraTarget,
@@ -953,6 +955,41 @@ describe("the globe's boot keys (read-only, world and zoomrun)", () => {
       expect(zoomRunSecondsAtBoot(`?zoomrun=${value}`)).toBeUndefined();
     }
     expect(zoomRunSecondsAtBoot("?world=on")).toBeUndefined();
+  });
+
+  // WHY: with the globe around the city there is something to see from far
+  // out, so its links name such a camera; without it they still show nothing.
+  it("allows a camera up to 100 km away with the globe, and only then", () => {
+    const far = "clat=46&clng=7&cdist=30000";
+    expect(parseCameraTarget(`?world=zoom&${far}`)?.distanceM).toBe(30_000);
+    expect(parseCameraTarget(`?world=on&${far}`)?.distanceM).toBe(30_000);
+    expect(parseCameraTarget(`?${far}`)).toBeUndefined();
+    expect(parseCameraTarget(`?world=off&${far}`)).toBeUndefined();
+    const beyond = `?world=zoom&clat=46&clng=7&cdist=${MAX_WORLD_DISTANCE_M + 1}`;
+    expect(parseCameraTarget(beyond)).toBeUndefined();
+  });
+
+  // WHY: the address must carry the view it shows, or a copied link opens
+  // the city from 4.8 km instead of the globe from 30 km.
+  it("writes the far distance back with the globe, the short one without", () => {
+    const camera = { target: { lat: 46, lng: 7 }, distanceM: 30_000 };
+    const written = cameraQuery("?world=zoom", camera);
+    expect(parseCameraTarget(written)?.distanceM).toBe(30_000);
+    expect(parseCameraTarget(cameraQuery("", camera))?.distanceM).toBe(
+      MAX_DISTANCE_M,
+    );
+  });
+
+  // WHY: a person compares the brightness steps from links; a mistyped one
+  // must show the usual picture, not an undefined exposure.
+  it("reads the brightness step 1 to 3, and 1 for anything else", () => {
+    expect(worldLightAtBoot("?worldlight=1")).toBe(1);
+    expect(worldLightAtBoot("?worldlight=2")).toBe(2);
+    expect(worldLightAtBoot("?worldlight=3")).toBe(3);
+    for (const value of ["", "0", "4", "2.5", "-1", "NaN", "bright"]) {
+      expect(worldLightAtBoot(`?worldlight=${value}`)).toBe(1);
+    }
+    expect(worldLightAtBoot("")).toBe(1);
   });
 });
 

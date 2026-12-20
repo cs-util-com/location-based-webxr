@@ -9,15 +9,11 @@
  */
 import * as THREE from "three";
 import type { MapControls } from "three/examples/jsm/controls/MapControls.js";
-import {
-  hazeExtinctionPerMetre,
-  type HazeSource,
-} from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-haze";
-import { EARTH_ATMOSPHERE } from "gps-plus-slam-app-framework/visualization/atmosphere/atmosphere-model";
 import { solarPosition } from "gps-plus-slam-app-framework/geo/solar-position";
 import {
   createGlobeImagery,
   createGlobeView,
+  createGroundCutFollower,
   creditsFor,
   GIBS_ACKNOWLEDGEMENT,
   GLOBE_CLOUD_DRIFT_DEG_PER_S,
@@ -39,26 +35,29 @@ import {
   reliefTerrainOptions,
   worldFromEcefAt,
 } from "gps-plus-slam-globe/editor";
-import { gridOffsets, type Heightfield, type LatLng } from "osm-h3";
+import { enuFrameAt, gridOffsets, type Heightfield, type LatLng } from "osm-h3";
 import {
   MAPTERHORN_ATTRIBUTION,
   MAPTERHORN_URL_TEMPLATE,
 } from "osm-h3/elevation/terrarium";
 
 import type { AtmosphereRig } from "./atmosphere-rig.js";
+import { feedGlobeGround, type GroundBase } from "./ground-base.js";
 import { spareDispose } from "./spare-dispose.js";
+import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
   cloudShadowShare,
   handedOver,
-  handOverShare,
   holeHalfM,
   lookAtCentreShare,
   nearOverClouds,
   nearSceneShown,
   skirtPositions,
   WORLD_HAND_OVER,
+  type WorldLight,
 } from "./world-hand-over.js";
+import { takeGlobeHaze } from "./world-haze.js";
 
 /** What the globe needs of the demo's view (`BuildingView.setWorld`). */
 export interface WorldParts {
@@ -68,6 +67,13 @@ export interface WorldParts {
   readonly controls: MapControls;
   readonly container: HTMLElement;
   readonly ground: THREE.Mesh;
+  /** Its two materials: the lit one and the height ramp's. */
+  readonly groundMaterials: {
+    readonly lit: THREE.Material;
+    readonly ramp: THREE.Material;
+  };
+  /** The ground's colour without any land use, packed sRGB. */
+  readonly groundNeutral: () => number;
   /** The city's meshes. */
   readonly city: THREE.Object3D;
   readonly atmosphere: AtmosphereRig;
@@ -104,6 +110,10 @@ export interface WorldGlobeOptions {
   /** The demo's instant, so both suns agree. */
   readonly sunMs: () => number;
   readonly coarsePointer: boolean;
+  /** The base colour on the city's side; it follows the camera already. */
+  readonly groundBase: GroundBase;
+  /** The brightness step of city and globe. */
+  readonly light: WorldLight;
 }
 
 const SETTINGS: GlobeViewSettings = Object.freeze({
@@ -122,7 +132,6 @@ const RELIEF_MESH_LEVEL = 17;
 const DESKTOP_MIN_WIDTH_PX = 768;
 /** Out of every view: no plane clips, no fog covers. */
 const NOWHERE_M = 1e12;
-const SKIRT_COLOUR = 0x6f7561;
 const DEMO_SKIES = ["atmosphere-sky", "fallback-sky-dome"];
 
 /**
@@ -204,12 +213,13 @@ function createCloudBlockers(worldFromNear: THREE.Matrix4) {
   };
 }
 
-/** The wall under the edge of the demo's ground, as its mesh's child. */
-function createSkirt(ground: THREE.Mesh) {
-  const material = new THREE.MeshLambertMaterial({
-    color: SKIRT_COLOUR,
-    side: THREE.DoubleSide,
-  });
+/**
+ * The wall under the edge of the demo's ground, as its mesh's child, in the
+ * base colour the ground has there.
+ */
+function createSkirt(ground: THREE.Mesh, base: GroundBase) {
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  base.paintBare(material);
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
   mesh.name = "world-skirt";
   mesh.visible = false;
@@ -238,7 +248,14 @@ function createSkirt(ground: THREE.Mesh) {
         new THREE.BufferAttribute(positions, 3),
       );
       mesh.geometry.setIndex(new THREE.BufferAttribute(index, 1));
-      mesh.geometry.computeVertexNormals();
+      // Lit as the flat ground above it (its up is z), or the city would
+      // stand in a dark line where the relief beside it is lower.
+      const normals = new Float32Array(positions.length);
+      for (let i = 2; i < normals.length; i += 3) normals[i] = 1;
+      mesh.geometry.setAttribute(
+        "normal",
+        new THREE.BufferAttribute(normals, 3),
+      );
     },
     dispose() {
       mesh.removeFromParent();
@@ -263,66 +280,8 @@ function keepRenderer(renderer: THREE.WebGLRenderer): () => void {
   };
 }
 
-/** The tables and the sun of the globe's ground sky. */
-type GroundSkyUniforms = HazeSource["sharedUniforms"];
-
-/**
- * Gives the demo's materials the globe's haze: the globe's sky at the
- * camera's height and its strength, in place of the map look's pale veil and
- * rim, by `share`. Uniforms only; returns the way back.
- */
-function takeGlobeHaze(
-  { haze, hazeVisibilityKm }: AtmosphereRig,
-  sky: GroundSkyUniforms,
-  share: number,
-  strength: number,
-  exposureRatio: number,
-): () => void {
-  const u = haze.uniforms;
-  const own = {
-    extinction: u.atmHazeExtinction.value.clone(),
-    veil: u.atmHazeVeilOn.value,
-    rim: u.atmHazeRimOn.value,
-    balance: u.atmHazeSkyBalance.value.clone(),
-    skyView: u.atmHazeSkyView.value,
-    mie: u.atmMieExtinction.value,
-    sun: u.atmSunDirection.value.clone(),
-    radius: u.atmObserverRadius.value,
-    radiance: u.atmRadianceToScene.value,
-  };
-  const altitudeKm =
-    sky.atmObserverRadius.value - EARTH_ATMOSPHERE.groundRadiusKm;
-  u.atmHazeExtinction.value.lerp(
-    new THREE.Vector3(
-      ...hazeExtinctionPerMetre(hazeVisibilityKm, Math.max(0, altitudeKm)),
-    ).multiplyScalar(strength),
-    share,
-  );
-  u.atmHazeVeilOn.value *= 1 - share;
-  u.atmHazeRimOn.value = 0;
-  if (share > 0) {
-    u.atmHazeSkyBalance.value.lerp(new THREE.Vector3(1, 1, 1), share);
-    u.atmHazeSkyView.value = sky.atmSkyViewLut.value;
-    u.atmMieExtinction.value = sky.atmMieExtinction.value;
-    u.atmSunDirection.value.copy(sky.atmSunDirection.value);
-    u.atmObserverRadius.value = sky.atmObserverRadius.value;
-    u.atmRadianceToScene.value = sky.atmRadianceToScene.value * exposureRatio;
-  }
-  return () => {
-    u.atmHazeExtinction.value.copy(own.extinction);
-    u.atmHazeVeilOn.value = own.veil;
-    u.atmHazeRimOn.value = own.rim;
-    u.atmHazeSkyBalance.value.copy(own.balance);
-    u.atmHazeSkyView.value = own.skyView;
-    u.atmMieExtinction.value = own.mie;
-    u.atmSunDirection.value.copy(own.sun);
-    u.atmObserverRadius.value = own.radius;
-    u.atmRadianceToScene.value = own.radiance;
-  };
-}
-
 export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
-  const { parts, anchor, sunMs, coarsePointer } = options;
+  const { parts, anchor, sunMs, coarsePointer, groundBase, light } = options;
   const { renderer, container, atmosphere, fog } = parts;
   const demoExposure = renderer.toneMappingExposure;
   const putBack = keepRenderer(renderer);
@@ -440,10 +399,71 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         tiles.removeEventListener("load-model", hole.onLoad);
       });
     }
-    const skirt = createSkirt(parts.ground);
+    const skirt = createSkirt(parts.ground, groundBase);
     undo.push(() => {
       skirt.dispose();
     });
+
+    const base = globe.surfaceUniforms;
+    base.uGroundReturn.value.set(
+      WORLD_GROUND.returnFromM,
+      WORLD_GROUND.returnToM,
+    );
+    undo.push(() => {
+      feedGlobeGround(base, groundBase.near, undefined);
+    });
+    /** The city's frame the cut on its way was asked in. */
+    let frameAt = enuFrameAt(anchor());
+    const cut = createGroundCutFollower((next) => {
+      if (next === undefined) {
+        groundBase.setCut(undefined);
+        return;
+      }
+      const { south, west, north, east } = next.box;
+      const from = frameAt.toEnu({ lat: south, lng: west });
+      const to = frameAt.toEnu({ lat: north, lng: east });
+      groundBase.setCut({
+        texture: next.texture,
+        east: from.x,
+        north: from.y,
+        widthM: to.x - from.x,
+        heightM: to.y - from.y,
+      });
+    });
+    undo.push(() => {
+      cut.dispose();
+    });
+    /** One base colour on both sides of the edge, for this frame. */
+    const followGround = () => {
+      feedGlobeGround(
+        base,
+        groundBase.near,
+        field === undefined ? undefined : distanceM,
+      );
+      if (field === undefined) return;
+      const { lat, lng } = anchor();
+      if (frameAt.origin.lat !== lat || frameAt.origin.lng !== lng) {
+        frameAt = enuFrameAt({ lat, lng });
+      }
+      const { x, z } = parts.ground.position;
+      const half = field.extentM;
+      groundBase.setExtent(half);
+      const centre = frameAt.toLatLng({ x, y: -z });
+      const around = Math.cos(centre.lat * DEG);
+      base.uGroundAt.value.set(
+        around * Math.cos(centre.lng * DEG),
+        around * Math.sin(centre.lng * DEG),
+        Math.sin(centre.lat * DEG),
+      );
+      const southWest = frameAt.toLatLng({ x: x - half, y: -z - half });
+      const northEast = frameAt.toLatLng({ x: x + half, y: -z + half });
+      cut.follow({
+        south: southWest.lat,
+        west: southWest.lng,
+        north: northEast.lat,
+        east: northEast.lng,
+      });
+    };
 
     /** Puts the demo's scene where it stands on the globe. */
     const placeNear = () => {
@@ -455,6 +475,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       worldFromNear.multiply(scratch.makeTranslation(0, field?.datum ?? 0, 0));
       nearFromWorld.copy(worldFromNear).invert();
       skirt.follow(field);
+      followGround();
     };
 
     const centreLook = new THREE.Matrix4();
@@ -558,25 +579,22 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       fog.near = NOWHERE_M;
       fog.far = 2 * NOWHERE_M;
       const groundSky = mountedAir.skyUniforms();
-      const exposure =
-        demoExposure *
-        handedOver(distanceM, 1, WORLD_HAND_OVER.nearExposureFar);
+      const gain = worldBrightnessAt(light, distanceM);
       const ownHaze =
         groundSky === null
           ? undefined
           : takeGlobeHaze(
               atmosphere,
               groundSky,
-              handOverShare(distanceM),
               mountedAir.state().weight,
-              globeExposure / exposure,
+              globeExposure / demoExposure,
             );
       skirt.mesh.visible = true;
-      renderer.toneMappingExposure = exposure;
+      renderer.toneMappingExposure = demoExposure * gain;
       try {
         renderer.render(parts.scene, nearCamera);
       } finally {
-        renderer.toneMappingExposure = globeExposure;
+        renderer.toneMappingExposure = globeExposure * gain;
         skirt.mesh.visible = false;
         ownHaze?.();
         fog.near = near;
@@ -599,7 +617,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
         const restore = keepRenderer(renderer);
         renderer.autoClear = false;
         renderer.localClippingEnabled = true;
-        renderer.toneMappingExposure = globeExposure;
+        renderer.toneMappingExposure =
+          globeExposure * worldBrightnessAt(light, distanceM);
         try {
           view.frame();
         } finally {

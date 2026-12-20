@@ -73,7 +73,8 @@
  * `world=zoom` loads the globe once the camera is far out and `world=on`
  * after the first load (see {@link worldAtBoot}), and `zoomrun=<seconds>`
  * drives the camera out to the whole Earth and back, hands off (see
- * {@link zoomRunSecondsAtBoot}).
+ * {@link zoomRunSecondsAtBoot}); `worldlight=<1 to 3>` picks how bright both
+ * are between 15 and 30 km (see {@link worldLightAtBoot}).
  * No writer sets or clears any of these keys;
  * each writer keeps them like every key it does not own.
  *
@@ -96,7 +97,7 @@ import {
   type GroundMode,
 } from "./ground-mode.js";
 import { OUTER_RING } from "./worker/outer-heights.js";
-import type { WorldMode } from "./world-hand-over.js";
+import type { WorldLight, WorldMode } from "./world-hand-over.js";
 
 /** Where the user is, and whether they got there by naming the place. */
 export interface PlaceInUrl {
@@ -187,6 +188,17 @@ const MIN_DISTANCE_M = 1;
  */
 export const MAX_DISTANCE_M = 4800;
 
+/** The same bound with the globe around the city (`?world`), which is drawn
+ *  far beyond the city's own far plane. */
+export const MAX_WORLD_DISTANCE_M = 100_000;
+
+/** The farthest camera a link of this query may name. */
+function maxDistanceM(search: string): number {
+  return worldAtBoot(search) === undefined
+    ? MAX_DISTANCE_M
+    : MAX_WORLD_DISTANCE_M;
+}
+
 /**
  * The query string `search` should become for `place`.
  *
@@ -264,7 +276,10 @@ export function cameraQuery(search: string, camera: CameraInUrl): string {
   // exclusive; all three keys here are always written.
   params.set("clat", format(camera.target.lat));
   params.set("clng", format(camera.target.lng));
-  params.set("cdist", String(clampDistance(camera.distanceM)));
+  params.set(
+    "cdist",
+    String(clampDistance(camera.distanceM, maxDistanceM(search))),
+  );
 
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
@@ -272,7 +287,7 @@ export function cameraQuery(search: string, camera: CameraInUrl): string {
 
 /**
  * The distance as whole metres inside {@link MIN_DISTANCE_M} …
- * {@link MAX_DISTANCE_M}.
+ * `maxM` (see {@link maxDistanceM}).
  *
  * CLAMPED ON THE WRITE SIDE, REFUSED ON THE READ SIDE, and the asymmetry is
  * deliberate. A value out of range coming from the app is the app's own camera
@@ -284,12 +299,9 @@ export function cameraQuery(search: string, camera: CameraInUrl): string {
  * this is the one place in the module with no validation behind it, since the
  * value comes from a `Vector3.distanceTo` rather than from a user.
  */
-function clampDistance(distanceM: number): number {
+function clampDistance(distanceM: number, maxM: number): number {
   if (!Number.isFinite(distanceM)) return MIN_DISTANCE_M;
-  return Math.min(
-    MAX_DISTANCE_M,
-    Math.max(MIN_DISTANCE_M, Math.round(distanceM)),
-  );
+  return Math.min(maxM, Math.max(MIN_DISTANCE_M, Math.round(distanceM)));
 }
 
 /**
@@ -374,7 +386,7 @@ export function parseCameraTarget(search: string): CameraInUrl | undefined {
   // A camera at or behind its own target has no viewing direction to restore,
   // and one beyond the far plane restores a view of NOTHING — see
   // `MIN_DISTANCE_M`/`MAX_DISTANCE_M` for why nothing downstream catches either.
-  if (distanceM < MIN_DISTANCE_M || distanceM > MAX_DISTANCE_M)
+  if (distanceM < MIN_DISTANCE_M || distanceM > maxDistanceM(search))
     return undefined;
   return { target: { lat, lng }, distanceM };
 }
@@ -699,6 +711,16 @@ export function groundSwitchSecondsAtBoot(search: string): number | undefined {
 export function worldAtBoot(search: string): WorldMode | undefined {
   const value = new URLSearchParams(search).get("world");
   return value === "zoom" || value === "on" ? value : undefined;
+}
+
+/**
+ * `worldlight=<1 to 3>`: how bright city and globe are between 15 and 30 km
+ * with `?world`: 1 (also for anything else) the usual, 2 and 3 brighter.
+ * Read once by `main.ts`, never written.
+ */
+export function worldLightAtBoot(search: string): WorldLight {
+  const value = new URLSearchParams(search).get("worldlight");
+  return value === "2" ? 2 : value === "3" ? 3 : 1;
 }
 
 /** The lengths of the run out to the whole Earth, in seconds. */
