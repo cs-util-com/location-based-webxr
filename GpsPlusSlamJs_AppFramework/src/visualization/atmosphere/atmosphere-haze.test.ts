@@ -23,6 +23,7 @@ import {
   HazeAnchorError,
   hazeBoundaryFade,
   hazeExtinctionPerMetre,
+  hazeGroundDistance,
   hazeTransmittance,
 } from './atmosphere-haze.js';
 import type { AtmosphereUniforms } from './atmosphere-luts.js';
@@ -654,6 +655,70 @@ describe('AtmosphereHaze.setRim (the edge of a world that ends)', () => {
       outerM: 200,
       strength: 1,
     });
+  });
+});
+
+describe('AtmosphereHaze.setGround (a coarse mesh in place of a round ground)', () => {
+  // WHY: the shader cuts the way through the air at this distance. Straight
+  // down it is the height; at a slant a little more than on a flat ground;
+  // past the horizon there is none, and an Infinity there must stay one.
+  it('finds the ground along a ray', () => {
+    const R = 6_371_000;
+    expect(hazeGroundDistance(1, 13_000, R)).toBeCloseTo(13_000, 6);
+    const slant = hazeGroundDistance(Math.sin(Math.PI / 3), 13_000, R);
+    const flat = 13_000 / Math.sin(Math.PI / 3);
+    expect(slant).toBeGreaterThan(flat);
+    expect(slant).toBeLessThan(flat * 1.002);
+    const horizon = Math.sqrt(13_000 * (2 * R + 13_000));
+    const atHorizon = horizon / (R + 13_000);
+    expect(hazeGroundDistance(atHorizon * 1.0001, 13_000, R)).toBeLessThan(
+      horizon
+    );
+    expect(hazeGroundDistance(atHorizon * 0.999, 13_000, R)).toBe(Infinity);
+    expect(hazeGroundDistance(-0.5, 13_000, R)).toBe(Infinity);
+  });
+
+  // WHY: every app without a globe under it must keep its picture: off, the
+  // way is the mesh's own distance and the branch is never entered.
+  it('is off by default, and only ever shortens the way', () => {
+    const h = haze();
+    expect(h.uniforms.atmHazeGround.value.w).toBe(0);
+    const material = new THREE.MeshStandardMaterial();
+    h.apply(material);
+    const shader = compile(material, 'standard');
+    const f = shader.fragmentShader;
+    const own = f.indexOf('float atmHazeWay = length(vAtmViewPosition);');
+    const guard = f.indexOf('if (atmHazeGround.w > 0.0) {');
+    const cut = f.indexOf('atmHazeWay = min(atmHazeWay,');
+    expect(own).toBeGreaterThan(0);
+    expect(guard).toBeGreaterThan(own);
+    expect(cut).toBeGreaterThan(guard);
+    expect(f.indexOf('exp(-atmHazeExtinction * atmHazeWay)')).toBeGreaterThan(
+      cut
+    );
+    h.setGround({ up: { x: 0, y: 0, z: 1 }, heightM: 9000, radiusM: 6.371e6 });
+    h.sync({ sharedUniforms: sharedUniforms(), visibilityKm: 20 });
+    expect(
+      (shader.uniforms.atmHazeGround!.value as THREE.Vector4).toArray()
+    ).toEqual([0, 0, 1, 9000]);
+    expect(shader.uniforms.atmHazeGroundRadius!.value).toBe(6.371e6);
+    h.setGround(null);
+    expect(h.uniforms.atmHazeGround.value.w).toBe(0);
+  });
+
+  // WHY: a NaN in a uniform is a black frame with no error to read.
+  it('refuses what is not finite, changing nothing', () => {
+    const h = haze();
+    const up = { x: 0, y: 1, z: 0 };
+    h.setGround({ up, heightM: 5, radiusM: 10 });
+    for (const bad of [
+      { up, heightM: Number.NaN, radiusM: 10 },
+      { up: { ...up, x: Infinity }, heightM: 5, radiusM: 10 },
+      { up, heightM: 5, radiusM: 0 },
+    ]) {
+      expect(() => h.setGround(bad)).toThrow(RangeError);
+    }
+    expect(h.uniforms.atmHazeGround.value.toArray()).toEqual([0, 1, 0, 5]);
   });
 });
 

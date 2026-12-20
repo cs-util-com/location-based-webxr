@@ -34,6 +34,10 @@ colour that matched the sky at one time of day.
     `building-view.ts` writes `fog.near = startRatio x fog.far` from it.
     Validated before any change: a visibility that is not a positive finite
     number, or a start outside [0, 1), is a `RangeError`.
+  - `cloudShadow` (an option, `CLOUD_SHADOW_LOOKS`): the shadows of the sky's
+    clouds on every lit material, with `setCloudShadowShare(0..1)` (the
+    globe's take over), `setCloudShadows(on)` (off in AR), `castsCloudShadows`
+    and `driftClouds(atMs)`.
   - `setSkyBalance(gain | null)`: the light dialog's sky balance
     (`sky-balance.ts`), handed to the visible sky (`SkyAtmosphere.setSkyBalance`,
     which re-bakes so the surfaces' sky light takes the cast) and to the
@@ -192,6 +196,14 @@ riseDeg)`): full at and below the horizon, falling off over a few
 - **The fog colour follows the sky** at every sun change. The fog itself is
   created by `BuildingView` (it owns near/far); it also enables the haze in
   three's shaders, and its near/far are where the haze completes.
+- **Cloud shadows only when asked for** (`cloudShadow`). Then the clouds
+  are 4 or 8 times smaller (`cloudRepeat`) and drift at the globe's calm wind,
+  eastward. At their full size their edges are hundreds of metres soft, and
+  from 300 to 1500 m away the shadow was a veil at any strength. Sky and
+  shadow read one pattern, so each shadow lies under its cloud. They are
+  applied before the haze, which fades what they dimmed. Without the option no
+  material is patched and the sky stands still. Facades change the least:
+  most of their light is the sky's fill, which a cloud does not take.
 - **The haze is re-applied before every render** (`prepareFrame`), because
   materials are rebuilt constantly (buildings, cells, routes). The ground
   installers run in `BuildingView`'s constructor, before the first frame, and
@@ -225,6 +237,8 @@ renderer.render(scene, camera);
 ## Tests
 
 - `atmosphere-rig.test.ts` (stub sky; the fallback runs the real CPU model):
+  the cloud shadows on every lit material before the haze, off in AR, none
+  without the option or on the fallback, their clouds' size and drift;
   one sun vector for sky and caller, the fog colour following the horizon at
   every sun change, the sun light from the model, the EV contract, the haze
   synced, late materials hazed and replaced hooks healed, disposal; the

@@ -286,13 +286,14 @@ describe("pickQueryKnobs", () => {
   // `hazerim` sets how much of the far ground is seen, and `forestreach` how
   // many trees are planted and held. `world` and `zoomrun` say whether the
   // globe drew with the city, and how long the run out to it was.
+  // `cloudshadow` says whether every lit pixel read the clouds too.
   it("keeps only the woods, forest, ground, orbit, look and ring knobs", () => {
     expect(
       pickQueryKnobs(
         "?lat=50.9&lng=6.9&perf=1&cam=1,2,3&treeform=trunk&forestnear=700&forestfar=3500" +
           "&ground=cpu-painted&paintoct=2&pr=1&clat=1&clng=2&site=x&scheme=painted" +
           "&cyaw=90&cpitch=30&orbit=45&groundswitch=20&trees=plain" +
-          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60",
+          "&treedetail=60&ao=off&forests=off&ring=1&hazerim=2400&forestreach=4000&world=on&zoomrun=60&cloudshadow=2",
       ),
     ).toEqual({
       woodsauto: null,
@@ -319,6 +320,7 @@ describe("pickQueryKnobs", () => {
       forestreach: "4000",
       world: "on",
       zoomrun: "60",
+      cloudshadow: "2",
     });
   });
 });

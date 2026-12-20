@@ -4,8 +4,8 @@
 
 The great-circle distance between two lat/lng points, in metres, taking
 `LatLng` objects: the forest layer ranks tiles by it, and an app can show it
-to a person. It is h3-js's `greatCircleDistance`, so it agrees with every
-other distance the library measures.
+to a person. It is h3-js's `greatCircleDistance`, so it agrees with the
+library's other h3-js distances.
 
 ## Public API
 

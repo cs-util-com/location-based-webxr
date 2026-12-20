@@ -435,6 +435,9 @@ uniform float atmCloudHex;
 // per-octave basis (the anchoring, written from float64 on the CPU); it wins
 // over atmCloudHex.
 uniform float atmCloudLive;
+// How many times the baked noise repeats in its tile (whole): the clouds are
+// that much smaller. The live noise has its own cells and ignores it.
+uniform float atmCloudRepeat;
 uniform sampler2D atmCloudLattice;
 const float ATM_CLOUD_MEAN = ${glslFloat(CLOUD_HEX.textureMean)};
 const float ATM_CLOUD_ALTITUDE = ${glslFloat(CLOUD_LAYER.altitudeKm)};
@@ -483,6 +486,7 @@ float atmCloudHorizonFade(float dirY) {
 // gradients (the cells' offsets jump at their edges).
 float atmCloudNoise(vec2 uv) {
   if (atmCloudLive > 0.5) return atmCloudLiveGrad(atmCloudLattice, atmCloudLiveBasis, atmCloudLiveAmp, uv, atmCloudOffset);
+  uv *= atmCloudRepeat;
   float first = atmCloudHex > 0.5
     ? atmCloudHexGrad(atmCloudTexture, uv, dFdx(uv), dFdy(uv), ATM_CLOUD_MEAN)
     : texture2D(atmCloudTexture, uv).r;
@@ -493,9 +497,11 @@ float atmCloudNoise(vec2 uv) {
 
 // The same sum at an explicit level of detail, for a march: inside a loop
 // implicit derivatives are undefined. The second octave's coordinates are
-// OCTAVE2_FREQ times denser, so its level is log2 of that coarser.
+// OCTAVE2_FREQ times denser, so its level is log2 of that coarser. The level
+// counts the REPEATED texels (0: their finest).
 float atmCloudNoiseLod(vec2 uv, float lod) {
   if (atmCloudLive > 0.5) return atmCloudLiveAt(atmCloudLattice, atmCloudLiveBasis, atmCloudLiveAmp, uv, atmCloudOffset, lod > 0.0 ? exp2(lod) * ATM_CLOUD_TEXEL_KM : 0.0, float(ATM_LIVE_OCTAVES));
+  uv *= atmCloudRepeat;
   float first = atmCloudHex > 0.5
     ? atmCloudHexLod(atmCloudTexture, uv, lod, ATM_CLOUD_MEAN)
     : textureLod(atmCloudTexture, uv, lod).r;
@@ -507,10 +513,11 @@ float atmCloudNoiseLod(vec2 uv, float lod) {
 
 // The noise for a ground footprint (km: a pixel's or a march step's): the
 // live noise fades its octaves by it; the tile takes it as a level of
-// detail of its texels, never below its finest (twin of cloudSlabLod).
+// detail of its texels, never below its finest (twin of cloudSlabLod, at
+// atmCloudRepeat 1 only: the CPU march has no repeat, and only tests run it).
 float atmCloudNoiseFootprint(vec2 uv, float footprintKm) {
   if (atmCloudLive > 0.5) return atmCloudLiveAt(atmCloudLattice, atmCloudLiveBasis, atmCloudLiveAmp, uv, atmCloudOffset, footprintKm, atmCloudLiveMarchOctaves);
-  return atmCloudNoiseLod(uv, footprintKm > 0.0 ? max(0.0, log2(footprintKm / ATM_CLOUD_TEXEL_KM)) : 0.0);
+  return atmCloudNoiseLod(uv, footprintKm > 0.0 ? max(0.0, log2(footprintKm * atmCloudRepeat / ATM_CLOUD_TEXEL_KM)) : 0.0);
 }
 
 // A cloud's lit radiance seen along dir from radius r (LUT units): the sun's

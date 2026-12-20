@@ -209,12 +209,11 @@ describe('wireRevisitCorrection', () => {
       off.onDepth(depth(T0));
       off.dispose();
     }).not.toThrow();
-    expect(off.logText()).toBe('');
   });
 
   // Why: without a worker the feature is off, never run on the main
-  // thread; the copied log must still say why.
-  it('no worker: off, and the log says so', () => {
+  // thread; the recording's revisit-config note must still say why.
+  it('no worker: off, and the config note says so', () => {
     const off = wireRevisitCorrection({
       arWorldGroup: new THREE.Group(),
       store: recordingStore(),
@@ -223,7 +222,18 @@ describe('wireRevisitCorrection', () => {
       createWorker: () => null,
     });
     expect(off.onPlaced).toBeUndefined();
-    expect(off.logText()).toMatch(/off: the correction worker did not start/);
+    const notes: Array<{ kind: string; detail: Record<string, unknown> }> = [];
+    const rec = off.startRecording((note) => notes.push(note));
+    rec?.finish();
+    expect(notes).toEqual([
+      expect.objectContaining({
+        kind: 'revisit-config',
+        detail: expect.objectContaining({
+          started: false,
+          reason: expect.stringMatching(/worker/i),
+        }),
+      }),
+    ]);
   });
 
   // Why: the worker can only scale what it recognises with depth of the
@@ -271,6 +281,8 @@ describe('wireRevisitCorrection', () => {
   // lands up to one 30 Hz frame early or late.
   it('a minute at the default image interval posts every capture to the worker', () => {
     const { worker, wiring: w } = setup();
+    const notes: DiagnosticNote[] = [];
+    const rec = w.startRecording((n) => notes.push(n));
     const { intervalMs } = DEFAULT_RECORDING_OPTIONS.images;
     const start = T0 + 10_000;
     tick(start - 16);
@@ -280,9 +292,15 @@ describe('wireRevisitCorrection', () => {
       w.onCapture(capture(start + t + frameJitter));
       offered++;
     }
+    rec?.finish();
     expect(offered).toBe(60);
     expect(frames(worker)).toHaveLength(60);
-    expect(w.logText()).toMatch(/stats: posted 60, throttled 0,/);
+    expect(notes).toContainEqual(
+      expect.objectContaining({
+        kind: 'revisit-stats',
+        detail: expect.objectContaining({ posted: 60, throttled: 0 }),
+      })
+    );
   });
 
   // Why: the correction must be recorded with the session (the zip is the
@@ -405,16 +423,22 @@ describe('wireRevisitCorrection', () => {
     }
   });
 
-  // Why: the session end stops the worker and the tiles; the log stays
-  // readable for the copy button after the session.
-  it('dispose terminates the worker and keeps the log', () => {
+  // Why: the session end finishes any active recording's revisit notes,
+  // stops the worker and freezes the tiles so late messages cannot move
+  // tiles and no new recording starts after dispose.
+  it('dispose finishes active notes, terminates the worker and freezes the tiles', () => {
     const { worker, arWorldGroup, wiring: w } = setup();
     const tile = new THREE.Object3D();
     arWorldGroup.add(tile);
     w.onPlaced!(tile, T0 + 1_000);
+    const notes: DiagnosticNote[] = [];
+    w.startRecording((n) => notes.push(n));
     w.dispose();
     expect(worker.terminated).toBe(true);
-    expect(w.logText()).toMatch(/session end/);
+    expect(notes).toContainEqual(
+      expect.objectContaining({ kind: 'revisit-stats' })
+    );
+    expect(w.startRecording((n) => notes.push(n))).toBeNull();
     worker.emit({
       type: 'correction',
       correction: wire([

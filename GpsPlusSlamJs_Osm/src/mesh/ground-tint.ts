@@ -15,6 +15,7 @@
  * @see ground-tint.ts.md
  */
 
+import { crossingX } from "../spatial/point-in-ring.js";
 import type { Bbox } from "../spatial/clip.js";
 import {
   featureKey,
@@ -509,8 +510,7 @@ function addCrossings(
   for (let r = r0; r <= r1; r++) {
     const yc = box.minY + (r + 0.5) * texelM;
     if (!(yc >= lo && yc < hi)) continue;
-    const x = a.x + ((yc - a.y) * (b.x - a.x)) / (b.y - a.y);
-    (rows[r] ??= []).push(x);
+    (rows[r] ??= []).push(crossingX(a, b, yc));
   }
 }
 

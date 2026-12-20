@@ -41,7 +41,7 @@ function setup(shown: "lit" | "ramp" = "lit") {
     scene,
     neutral: () => NEUTRAL,
   });
-  return { lit, ramp, ground, base };
+  return { lit, ramp, ground, scene, base };
 }
 
 const valueOf = (shader: Shader, name: string) =>
@@ -107,6 +107,26 @@ describe("the ground at street level", () => {
   });
 });
 
+describe("the wall at the ground's edge", () => {
+  // Why this matters: the wall has the bare base at every distance. After a
+  // jump from far out to the street it would stand there in the satellite
+  // picture's colour, beside a ground in the city's own.
+  it("is back to the neutral when the camera jumps to street level", () => {
+    const { base } = setup();
+    const wall = new THREE.MeshBasicMaterial();
+    base.paintBare(wall);
+    const shader = compiled(wall, "basic");
+    for (const m of [1200, undefined]) {
+      base.follow(10_000);
+      expect(valueOf(shader, "baseLandMix")).toBeGreaterThan(0.5);
+      expect(valueOf(shader, "baseSeaMix")).toBe(1);
+      base.follow(m);
+      expect(valueOf(shader, "baseLandMix")).toBe(0);
+      expect(valueOf(shader, "baseSeaMix")).toBe(0);
+    }
+  });
+});
+
 describe("the ground beside the globe", () => {
   // Why this matters: the tint is applied after this patch and taken off with
   // every rebuild; in the wrong order the paint is not there yet, or the
@@ -128,16 +148,22 @@ describe("the ground beside the globe", () => {
     );
   });
 
-  // Why this matters: the water is the map's landmark from far out; it must
-  // not fade with the fields around it.
-  it("fades the land's paint and keeps the water's", () => {
+  // Why this matters: the water is the map's landmark further out than the
+  // fields, but painted water that stays to the globe's distance ends in the
+  // straight line of the map's edge.
+  it("fades the land's paint first, then the water's", () => {
     const { lit, base } = setup();
     applyGroundTint(lit, TINT);
     const shader = compiled(lit, "standard");
-    base.follow(30_000);
+    base.follow(10_000);
+    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(1, 9);
+    base.follow(15_000);
     expect(valueOf(shader, "basePaint")).toBeCloseTo(0, 9);
+    expect(valueOf(shader, "basePaintSea")).toBeGreaterThan(0.5);
+    base.follow(30_000);
+    expect(valueOf(shader, "basePaintSea")).toBeCloseTo(0, 9);
     expect(shader.fragmentShader).toContain(
-      "mix( 1.0, basePaint, groundLand )",
+      "mix( basePaintSea, basePaint, groundLand )",
     );
   });
 
@@ -231,7 +257,7 @@ describe("the ground beside the globe", () => {
     const placer = createCutPlacer(base, enuFrameAt({ lat: 47, lng: 8 }));
     placer.moveTo(enuFrameAt({ lat: 47, lng: 8 }));
     expect(shader.uniforms["baseCut"]!.value).not.toBe(texture);
-    placer.show({ texture, box });
+    placer.show({ texture, box, missing: 0 });
     expect(place().slice(0, 2)).toEqual([
       expect.closeTo(0, 3),
       expect.closeTo(0, 3),
@@ -254,5 +280,34 @@ describe("the ground beside the globe", () => {
     base.follow(30_000);
     const light = shader.uniforms["baseFlatLight"]!.value as THREE.Vector3;
     expect(light.x).toBeCloseTo((2 * Math.SQRT1_2 + 0.5) / Math.PI, 6);
+  });
+
+  // Why this matters: this runs in every frame, and a city's scene holds
+  // thousands of objects. The lights change with the sky, so they are read
+  // each time, but without a walk through the buildings.
+  it("reads the lights of now without walking the whole scene", () => {
+    const { ramp, scene, base } = setup("ramp");
+    const shader = compiled(ramp, "basic");
+    const deep = new THREE.Object3D();
+    let visits = 0;
+    Object.defineProperty(deep, "visible", {
+      get: () => {
+        visits++;
+        return true;
+      },
+    });
+    scene.add(new THREE.Group().add(deep));
+    const light = () =>
+      (shader.uniforms["baseFlatLight"]!.value as THREE.Vector3).x * Math.PI;
+    base.follow(5000);
+    const before = light();
+    const later = new THREE.AmbientLight(0xffffff, 1);
+    scene.add(later);
+    base.follow(5000);
+    expect(light() - before).toBeCloseTo(1, 6);
+    later.visible = false;
+    base.follow(5000);
+    expect(light()).toBeCloseTo(before, 6);
+    expect(visits).toBe(0);
   });
 });

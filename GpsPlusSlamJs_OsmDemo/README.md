@@ -203,6 +203,13 @@ Read-only link keys, read once at boot and never written back:
   gone until the new one has loaded. Open sea within 5.6 km is still drawn as
   land.
   `farhaze=<metres>` (5568 to 19000, default 6000) moves the start of its haze.
+- `cloudshadow=1|2|3` (a trial) lets the city's clouds cast shadows on the
+  ground, the woods and the buildings. The clouds drift then, and are smaller
+  than without the key, so that a shadow has an outline a camera near the
+  ground can see: 1 is the usual, 2 lighter, 3 from clouds twice as large. Not
+  in AR, and not on a device whose sky has no clouds. A view at rest goes on
+  drawing about 10 frames a second. With `world` the globe's own cloud shadows
+  take over between 2 and 4 km over the ground.
 - `world=zoom` (a trial) shows the globe around the city once the camera is
   more than 2 km from its target, out to the whole Earth, and the city alone
   again under 1.5 km; `world=on` shows it after the first load at every
@@ -210,9 +217,9 @@ Read-only link keys, read once at boot and never written back:
   load in time, the city goes on alone, an `orbit` too; a `perf=1` log then has
   `failed` as the last stage of its `world` section, or no such section.
   City and globe share one ground colour: the city's green near the ground,
-  the satellite picture from 15 km on. The painted land fades on that way, the
-  water and the streets stay. With `world` a link's `cdist` goes to 100 km
-  (with `clat` and `clng`, which it needs, as in
+  the satellite picture from 15 km on. The painted land fades on that way,
+  then the painted water, from 10 to 30 km; the streets stay. With `world` a
+  link's `cdist` goes to 100 km (with `clat` and `clng`, which it needs, as in
   `?world=zoom&clat=46.98&clng=7.78&cdist=30000`);
   the camera moves there once the globe stands, unless the user moved it
   before or a `zoomrun` drives it.
@@ -312,6 +319,9 @@ Everything that can be wrong in an interesting way is pure and unit-tested:
   first steps to rings of 300 and 400 m with every tree still drawn;
   `woodsauto=off` holds the wide rings, and
   `woodsauto=off&treedetail=300&forestnear=400` that first step).
+  In the exported log, `sections.forests.firstNearMs` stays `null` until
+  the renderer accepts its first tile with a tree in the initial near ring. It records
+  that time even when neighbouring tiles still wait for OSM data.
 - `map-view.ts`, `building-view.ts`, `main.ts` — drawing and wiring only.
 
 ## Attribution

@@ -281,8 +281,9 @@ describe('createRelocalizationFeed', () => {
   });
 
   it('logs one readout line per observation with |D|, degrees and the compensation reason', () => {
-    // Why this test matters: the copy-log line is how a field recording
-    // tells what was corrected and measures the phone's still noise.
+    // Why this test matters: the log line (diagnostics/logs.txt in the zip)
+    // is how a field recording tells what was corrected and measures the
+    // phone's still noise.
     const { feed } = feedWith();
     const infos: string[] = [];
     const off = subscribeToLogs((e) => {

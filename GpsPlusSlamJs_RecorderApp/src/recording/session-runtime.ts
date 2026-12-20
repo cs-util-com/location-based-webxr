@@ -104,9 +104,8 @@ export interface SessionRuntime {
    */
   revisitNotes: { finish(): void } | null;
   /**
-   * This recording's log (`diagnostics/logs.txt`, the summary's Copy log).
-   * Opened at Start and collecting until the summary is left (so a
-   * packaging failure after Stop is in it), then closed and dropped.
+   * This recording's log (`diagnostics/logs.txt`). Opened at Start and
+   * collecting until the summary is left, then closed and dropped.
    */
   logCollector: SessionLogCollector | null;
 }

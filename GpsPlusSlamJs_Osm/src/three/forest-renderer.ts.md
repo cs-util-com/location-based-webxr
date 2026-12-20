@@ -34,12 +34,13 @@ The near ring wears one of two crown sets:
   - `setVisible(on)`.
   - `setEye(eye)`: the eye in the frame, every frame. It moves the eye uniform and picks the near tiles. It returns true while tiles still wait to be sorted for that eye; a page that draws on demand then draws one more frame.
   - `setFrame(frame)`: re-anchors. It sets new placements, near object transforms and batch bounds, and touches no buffer. Call `setEye` with the eye in the new frame after it.
-  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees }`.
+  - `stats(camera?)`: `{ tiles, nearTiles, nearTreesDrawn, standInsDrawn, draws, gpuBytes, nearVertices, nearCloseTrees, detailM }`.
     - The tree counts come from the CPU mirror.
     - `draws` counts the visible draws with trees, after culling against `camera` when one is given.
     - `gpuBytes` is the tree records on the GPU.
     - `nearVertices` is the near draws' vertex work, instances x crown vertices over the draws `draws` counts. A tree beyond its hand-off is collapsed but still costs its vertices.
     - `nearCloseTrees` is the instances those draws submit in close-up crowns (0 for `plain`). Like `nearVertices` it counts what the GPU is given. The close ring is capped at the near ring, so a close tree lies within its near hand-off, give or take the `FOREST_DETAIL_STEP_M` the close eye may lag the eye: a tree in that band at a capped rung is submitted and drawn by no ring.
+    - `detailM` is the close ring in force (the asked radius, capped at the rung's own close ring and the near ring).
   - `rings()`: the CPU mirror of which ring draws each tree of each tile.
   - `stats()` and `rings()` are diagnostics for tests and a debug readout. They must never run per frame: they decode every resident tree and allocate per tree.
   - `dispose()`: frees the renderer's own buffers and materials and leaves `parent`. After it, `addTile` and `setFrame` throw an Error naming the call; the other methods are not guarded.
@@ -97,6 +98,7 @@ The near ring wears one of two crown sets:
   - `standInShadows: false` gives a program without the lookup, under its own cache key.
   - No forest object casts a shadow.
 - **Distance haze.** The stand-ins' material carries `userData.atmosphereHaze = true`: its shader has three's fog and tone mapping chunks, so a haze that patches them (the app framework's `AtmosphereHaze.applyToObject`) may take it, as it takes the near crowns' Lambert unasked. Without the flag the far trees keep three's plain fog on ground that fades into the haze, and the two rings part in colour at the hand-off. An app with no such haze draws them in the plain fog. A patch extends the material's cache key, so the shadowed and the shadowless program stay two.
+- **Cloud shadows.** The stand-ins' material carries `userData.cloudShadow = true`: each directional light comes through three's `getDirectionalLightInfo`, which an app's cloud shadows (the app framework's `CloudShadow.applyToObject`) wrap, and under that patch's `ATM_CLOUD_SHADOW` both stages carry `vViewPosition`. Without the flag the far trees would stand sunlit in a shadow that covers the ground and the near crowns. An app without cloud shadows draws them as before.
 - **The fit with the two-map shadow**, recorded:
   - The near map's half width follows the camera distance (`k` = 1) through the steps 120, 170, 240, 340, 480 and 600 m (`shadow-fit.ts`, app framework).
   - The hand-off lies at 1440 m at rung 0 and at 400 or 250 m on the lower rungs (`nearM`) and spreads over 0.8-1.2 of it.

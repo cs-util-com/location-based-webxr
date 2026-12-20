@@ -151,6 +151,8 @@ export interface ForestRendererStats {
   readonly nearVertices: number;
   /** Trees the near draws hold in close-up crowns (`detail` set only). */
   readonly nearCloseTrees: number;
+  /** The close ring in force (m): the asked radius, capped at the rung and near ring. */
+  readonly detailM: number;
 }
 
 export interface ForestRenderer {
@@ -551,6 +553,7 @@ class Forest implements ForestRenderer {
       gpuBytes,
       nearVertices,
       nearCloseTrees,
+      detailM: this.detailM,
     };
   }
 
@@ -1197,6 +1200,9 @@ varying float vForestCone;
 varying vec3 vForestR;
 varying vec3 vForestU;
 varying vec3 vForestF;
+#ifdef ATM_CLOUD_SHADOW
+varying vec3 vViewPosition;
+#endif
 void main() {
   ForestTree t = forestDecode(forestTree, forestSlots[(forestTree.w >> 24u) & 15u]);
   float ch = forestCrownHeight(t);
@@ -1210,6 +1216,9 @@ void main() {
   vec4 worldPosition = vec4(w, 1.0);
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
+#ifdef ATM_CLOUD_SHADOW
+  vViewPosition = -mvPosition.xyz;
+#endif
   if (!forestFarDraws(t)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vForestQuad = position.xy;
   vForestTone = forestToneOf(t);
@@ -1236,6 +1245,9 @@ varying float vForestCone;
 varying vec3 vForestR;
 varying vec3 vForestU;
 varying vec3 vForestF;
+#ifdef ATM_CLOUD_SHADOW
+varying vec3 vViewPosition;
+#endif
 void main() {
   vec2 p = vForestQuad;
   vec3 n;
@@ -1268,8 +1280,10 @@ void main() {
 #endif
 #if NUM_DIR_LIGHTS > 0
   for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
-    float ndl = max( dot( n, directionalLights[ i ].direction ), 0.0 );
-    irradiance += directionalLights[ i ].color * ndl * ( i == 0 ? farShadow : 1.0 );
+    IncidentLight light;
+    getDirectionalLightInfo( directionalLights[ i ], light );
+    float ndl = max( dot( n, light.direction ), 0.0 );
+    irradiance += light.color * ndl * ( i == 0 ? farShadow : 1.0 );
   }
 #endif
   gl_FragColor = vec4( vForestTone * shade * RECIPROCAL_PI * irradiance, 1.0 );
@@ -1286,7 +1300,9 @@ void main() {
  * shadow 1) when `farShadow`, fogged. `userData.atmosphereHaze` tells an
  * app's distance haze that this shader has the chunks it patches: the near
  * crowns, three's own Lambert, get it unasked, and without it here the far
- * trees would stay dark on ground that fades.
+ * trees would stay dark on ground that fades. `userData.cloudShadow` asks an
+ * app's cloud shadows the same way: the lights come through three's
+ * `getDirectionalLightInfo`, which they wrap.
  */
 function standInMaterial(
   shared: SharedUniforms,
@@ -1308,5 +1324,6 @@ function standInMaterial(
   material.customProgramCacheKey = () =>
     farShadow ? FOREST_STAND_IN_SHADOW_PROGRAM : FOREST_STAND_IN_PROGRAM;
   material.userData["atmosphereHaze"] = true;
+  material.userData["cloudShadow"] = true;
   return material;
 }

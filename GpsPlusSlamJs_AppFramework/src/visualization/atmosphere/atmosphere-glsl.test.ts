@@ -201,6 +201,31 @@ describe('the cloud chunk’s hex-tiled big shapes', () => {
   });
 });
 
+describe('the cloud chunk’s repeat', () => {
+  // WHY: the two tile reads are the only places the repeat may enter: the
+  // dome, the sheet, the slab and the sun disc all go through them, so no
+  // reader can be left with clouds of another size. A footprint's level
+  // counts the repeated, finer texels, or a march would alias.
+  it('scales the coordinate in both reads and the texel of a footprint', () => {
+    const body = (name: string) => {
+      const from = ATMOSPHERE_CLOUD_GLSL.slice(
+        ATMOSPHERE_CLOUD_GLSL.indexOf(name)
+      );
+      return from.slice(0, from.indexOf('}'));
+    };
+    expect(ATMOSPHERE_CLOUD_GLSL).toContain('uniform float atmCloudRepeat;');
+    for (const name of ['float atmCloudNoise(', 'float atmCloudNoiseLod(']) {
+      const text = body(name);
+      const at = text.indexOf('uv *= atmCloudRepeat;');
+      expect(at).toBeGreaterThan(text.indexOf('atmCloudLive > 0.5'));
+      expect(at).toBeLessThan(text.indexOf('atmCloudHex > 0.5'));
+    }
+    expect(body('float atmCloudNoiseFootprint(')).toContain(
+      'log2(footprintKm * atmCloudRepeat / ATM_CLOUD_TEXEL_KM)'
+    );
+  });
+});
+
 describe('the cloud chunk’s live noise', () => {
   // WHY: one switch, `atmCloudLive`, puts every reader of the shared chunk
   // (the dome, the sheet, the slab, the sun disc) on the live per-octave
@@ -237,7 +262,7 @@ describe('the cloud chunk’s live noise', () => {
     );
     // Off live, the same level the slab took before (twin of cloudSlabLod).
     expect(footprint).toContain(
-      'return atmCloudNoiseLod(uv, footprintKm > 0.0 ? max(0.0, log2(footprintKm / ATM_CLOUD_TEXEL_KM)) : 0.0);'
+      'return atmCloudNoiseLod(uv, footprintKm > 0.0 ? max(0.0, log2(footprintKm * atmCloudRepeat / ATM_CLOUD_TEXEL_KM)) : 0.0);'
     );
   });
 

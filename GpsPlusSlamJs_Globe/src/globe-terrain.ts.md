@@ -89,6 +89,9 @@
     `_maxSourceLevel`, `_tiling` and `_gridCache` (as `globe-height-keeper.ts`
     does); null, never a throw, if they change (`globe-terrain.finest.test.ts`
     checks the real plugin has them).
+  - A height tile whose request failed is asked for again when its tile is
+    (`forgetFailedGrids`, `globe-relief-retry.ts`); the library's cache would
+    keep the failure for good.
   - `createGlobeTerrain({ url, imagery, template, heightScale, device, maxZoom?, tileDimension?, lazyHeightScale?, keepHeightsBytes?, cache?, ancestorFallback?, meshMaxLevel? })`
     -> `{ tiles, plugin, detail, setDetail(grid, centre), litTiles(), heightScaleStats(), heightKeeperStats(), reliefCache(), reliefFallback(), dispose() }`
     (`ancestorFallback` true draws a tile `url` answers 404 for from the same source's nearest

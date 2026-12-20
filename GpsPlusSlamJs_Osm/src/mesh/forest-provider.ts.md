@@ -44,8 +44,8 @@ worker is busy.
   `outside-window` is cached; the page asks again after new data.
 - **The cache key** is `forestTileCacheKey`: the tile key, every generation
   option and the load generation of each covering cell, so a cell that
-  reloads makes the entry stale. The worker's cells never reload today, so
-  it passes a constant generation for a loaded cell.
+  reloads makes the entry stale. A worker whose cells never reload can pass
+  a constant generation for a loaded cell.
 - **A new heightfield re-heights**: an entry built under an older height
   stamp (the worker moves it when its held height grid is replaced) is
   re-sampled with `reheightForestTile` (same trees, new grounds) and

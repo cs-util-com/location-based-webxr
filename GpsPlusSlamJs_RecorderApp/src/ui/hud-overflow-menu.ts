@@ -1,8 +1,9 @@
 /**
  * The HUD's overflow menu: three dots at the end of the status pill's first
- * row unfold the pill downward into a drawer of extra actions (Copy log, and
- * with `?debug=1` the alignment debug panel). Shown to everyone, in every
- * HUD state.
+ * row unfold the pill downward into a drawer of extra actions (today the
+ * alignment debug panel with `?debug=1`). Shown only when at least one entry
+ * is visible; without one, no dots are shown while the pill keeps its height
+ * cap and `--hud-pill-bottom` tracking.
  *
  * WHY IN THE PILL. A new floating button would compete with Stop, Mark Point
  * and the map pill for the thumb; the pill is already there, top left, away
@@ -20,7 +21,6 @@
  * @see hud-overflow-menu.ts.md
  */
 
-import type { CopyButton } from 'gps-plus-slam-app-framework/utils/copy-with-feedback';
 import { createLogger } from 'gps-plus-slam-app-framework/utils/logger';
 
 const log = createLogger('HudMenu');
@@ -36,12 +36,11 @@ export const VIEWPORT_GAP_PX = 16;
 /** The pill never gets shorter than this (px): the status row and a row. */
 export const MIN_PILL_HEIGHT_PX = 88;
 
-export type MenuView = 'closed' | 'menu' | 'sheet';
+export type MenuView = 'closed' | 'menu';
 /**
- * `toggle`: the dots. `dismiss`: a tap outside, Escape, the status, Done.
- * `sheet`: a refused copy shows the manual-copy sheet.
+ * `toggle`: the dots. `dismiss`: a tap outside, Escape, or the status.
  */
-export type MenuEvent = 'toggle' | 'dismiss' | 'sheet';
+export type MenuEvent = 'toggle' | 'dismiss';
 
 /** The menu's one transition rule. */
 export function nextMenuView(view: MenuView, event: MenuEvent): MenuView {
@@ -50,8 +49,6 @@ export function nextMenuView(view: MenuView, event: MenuEvent): MenuView {
       return view === 'closed' ? 'menu' : 'closed';
     case 'dismiss':
       return 'closed';
-    case 'sheet':
-      return 'sheet';
   }
 }
 
@@ -78,15 +75,11 @@ export function isDeliberateTap(
   );
 }
 
-type HudMenuIcon = 'copy' | 'sliders';
+type HudMenuIcon = 'sliders';
 
 /** What an item's `run` can do with the menu. */
 interface HudMenuRunContext {
-  /** The tapped row as a copy target: busy label and state while copying. */
-  readonly row: CopyButton;
   readonly close: () => void;
-  /** Shows text pre-selected for a copy by hand. */
-  readonly showManualCopy: (title: string, text: string) => void;
 }
 
 export interface HudMenuItem {
@@ -168,8 +161,7 @@ export interface HudOverflowMenu {
   view(): MenuView;
   open(): void;
   close(): void;
-  showManualCopy(title: string, text: string): void;
-  /** Re-measures the pill's height cap (after a control appears). */
+  /** Re-measures the pill's height cap and updates dots visibility. */
   layout(): void;
   dispose(): void;
 }
@@ -178,15 +170,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Icon shapes, as path data and circles in a 24 x 24 box. */
 const ICON_SHAPES: Record<
-  HudMenuIcon | 'spinner' | 'dots' | 'close',
+  HudMenuIcon | 'dots' | 'close',
   { paths: string[]; circles?: Array<[number, number, number]>; fill?: true }
 > = {
-  copy: {
-    paths: [
-      'M9 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2z',
-      'M5 15V5a2 2 0 0 1 2-2h8',
-    ],
-  },
   sliders: {
     paths: ['M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12'],
     circles: [
@@ -195,7 +181,6 @@ const ICON_SHAPES: Record<
       [18, 18, 2],
     ],
   },
-  spinner: { paths: ['M12 3a9 9 0 1 0 9 9'] },
   dots: {
     paths: [],
     circles: [
@@ -258,7 +243,6 @@ export function createHudOverflowMenu(
 ): HudOverflowMenu {
   const { pill, head, info, status } = deps;
   let view: MenuView = 'closed';
-  let busyRow: HTMLButtonElement | null = null;
 
   // --- DOM -----------------------------------------------------------------
   const divider = element('span', 'hud-head-divider');
@@ -288,11 +272,22 @@ export function createHudOverflowMenu(
   inner.append(body);
   drawer.append(inner);
 
-  const sheet = element('div', 'hud-sheet', 'hud-menu-sheet');
-  info.after(drawer, sheet);
-  pill.classList.add('has-more');
+  info.after(drawer);
 
   // --- Rendering -----------------------------------------------------------
+  const hasVisibleItems = (): boolean => {
+    const { normal, debug } = visibleMenuRows(deps.items);
+    return normal.length > 0 || debug.length > 0;
+  };
+
+  const syncDotsVisibility = (): boolean => {
+    const hasEntries = hasVisibleItems();
+    pill.classList.toggle('has-more', hasEntries);
+    divider.hidden = !hasEntries;
+    dots.hidden = !hasEntries;
+    return hasEntries;
+  };
+
   const renderCaption = (): void => {
     caption.replaceChildren();
     if (deps.isRecording()) {
@@ -315,7 +310,6 @@ export function createHudOverflowMenu(
   };
 
   const renderRows = (): void => {
-    busyRow = null;
     const { normal, debug } = visibleMenuRows(deps.items);
     const rows: HTMLElement[] = normal.map(rowFor);
     if (debug.length > 0) {
@@ -324,47 +318,6 @@ export function createHudOverflowMenu(
       rows.push(heading, ...debug.map(rowFor));
     }
     menu.replaceChildren(...rows);
-  };
-
-  const renderSheet = (title: string, text: string): void => {
-    const heading = element('h2', 'hud-sheet-title');
-    heading.textContent = title;
-    const note = element('p', 'hud-sheet-note');
-    const warn = element('span', 'hud-sheet-warn');
-    warn.textContent = 'The browser did not allow copying.';
-    note.append(
-      warn,
-      document.createTextNode(
-        ' The text below is selected: long-press it and choose Copy.'
-      )
-    );
-    const box = element('textarea', 'hud-sheet-text', 'hud-menu-manual-text');
-    box.readOnly = true;
-    box.spellcheck = false;
-    box.value = text;
-    box.setAttribute('aria-label', `${title}: text to copy`);
-    const selectAll = element('button', 'hud-sheet-btn');
-    selectAll.type = 'button';
-    selectAll.textContent = 'Select all';
-    const done = element(
-      'button',
-      'hud-sheet-btn primary',
-      'hud-menu-sheet-done'
-    );
-    done.type = 'button';
-    done.textContent = 'Done';
-    const actions = element('div', 'hud-sheet-actions');
-    actions.append(selectAll, done);
-    sheet.replaceChildren(heading, note, box, actions);
-    const select = (): void => {
-      box.focus({ preventScroll: true });
-      box.select();
-      box.setSelectionRange(0, box.value.length);
-    };
-    selectAll.addEventListener('click', select);
-    done.addEventListener('click', () => go('dismiss'));
-    select();
-    box.scrollTop = 0;
   };
 
   // The folded pill ends at its info rows. Measured from those, not from
@@ -381,6 +334,10 @@ export function createHudOverflowMenu(
   };
 
   const layout = (): void => {
+    if (!syncDotsVisibility() && view !== 'closed') {
+      go('dismiss');
+      return;
+    }
     pill.style.maxHeight = '';
     pill.classList.remove('compact');
     const rect = pill.getBoundingClientRect();
@@ -411,20 +368,19 @@ export function createHudOverflowMenu(
     const isOpen = view !== 'closed';
     pill.classList.toggle('is-open', isOpen);
     pill.classList.toggle('is-menu', view === 'menu');
-    pill.classList.toggle('is-sheet', view === 'sheet');
     dots.setAttribute('aria-expanded', String(isOpen));
     dots.setAttribute('aria-label', isOpen ? 'Close menu' : 'More actions');
-    if (view !== 'sheet') sheet.replaceChildren();
     layout();
   };
 
   function go(event: MenuEvent): void {
     const next = nextMenuView(view, event);
     if (next === view) return;
-    // Open, the pill keeps its folded width: folding the info rows or
-    // showing the sheet must not narrow or widen it, or the X would move
-    // away from where the dots were. Never past the pill's own max-width:
-    // a width taken in landscape must still fit after turning the phone.
+    if (next === 'menu' && !syncDotsVisibility()) return;
+    // Open, the pill keeps its folded width: folding the info rows must not
+    // narrow or widen it, or the X would move away from where the dots were.
+    // Never past the pill's own max-width: a width taken in landscape must
+    // still fit after turning the phone.
     if (view === 'closed') {
       const folded = pill.getBoundingClientRect().width;
       pill.style.minWidth = `min(${folded}px, calc(100vw - 2rem))`;
@@ -486,42 +442,18 @@ export function createHudOverflowMenu(
   dots.addEventListener('click', onDotsClick);
 
   // --- Rows ----------------------------------------------------------------
-  const rowTarget = (row: HTMLButtonElement): CopyButton => {
-    const label = row.querySelector('.hud-menu-label');
-    const ownIcon = row.querySelector('.hud-menu-ico');
-    return {
-      get disabled() {
-        return row.getAttribute('aria-busy') === 'true';
-      },
-      set disabled(busy: boolean) {
-        row.setAttribute('aria-busy', String(busy));
-        busyRow = busy ? row : null;
-        const shown = row.querySelector('.hud-menu-ico');
-        const next = busy ? icon('spinner', 'hud-menu-ico') : ownIcon;
-        if (shown && next && shown !== next) shown.replaceWith(next);
-      },
-      get textContent() {
-        return label?.textContent ?? null;
-      },
-      set textContent(text: string | null) {
-        if (label) label.textContent = text;
-      },
-    };
-  };
-  const context = (row: HTMLButtonElement): HudMenuRunContext => ({
-    row: rowTarget(row),
+  const context = (): HudMenuRunContext => ({
     close: () => go('dismiss'),
-    showManualCopy: (title, text) => api.showManualCopy(title, text),
   });
   const onMenuClick = (e: MouseEvent): void => {
     const row = (e.target as Element | null)?.closest<HTMLButtonElement>(
       '.hud-menu-item'
     );
-    if (!row || busyRow !== null) return;
+    if (!row) return;
     const item = deps.items.find((it) => it.id === row.dataset['item']);
     if (!item) return;
     try {
-      void Promise.resolve(item.run(context(row))).catch((err: unknown) =>
+      void Promise.resolve(item.run(context())).catch((err: unknown) =>
         log.error(`Menu item ${item.id} failed:`, err)
       );
     } catch (err) {
@@ -562,12 +494,6 @@ export function createHudOverflowMenu(
       if (view === 'closed') go('toggle');
     },
     close: () => go('dismiss'),
-    showManualCopy(title, text) {
-      // Shown first, so the box can take focus and its selection.
-      go('sheet');
-      renderSheet(title, text);
-      layout();
-    },
     layout,
     dispose() {
       document.removeEventListener('pointerdown', onDocDown, true);
@@ -578,14 +504,7 @@ export function createHudOverflowMenu(
       divider.remove();
       dots.remove();
       drawer.remove();
-      sheet.remove();
-      pill.classList.remove(
-        'has-more',
-        'is-open',
-        'is-menu',
-        'is-sheet',
-        'compact'
-      );
+      pill.classList.remove('has-more', 'is-open', 'is-menu', 'compact');
       pill.style.maxHeight = '';
       pill.style.minWidth = '';
       document.documentElement.style.removeProperty('--hud-pill-bottom');

@@ -17,6 +17,7 @@
  * @see multipolygon-builder.ts.md
  */
 
+import { containsPoint, type PlanarPoint } from "../spatial/point-in-ring.js";
 import type { LatLng } from "./osm-feature.js";
 import { positionsEqual } from "./osm-feature.js";
 
@@ -342,22 +343,11 @@ export function isClosedRing(positions: readonly LatLng[]): boolean {
  * need splitting first, and none exist at the scales this package works at.
  */
 export function isPointInRing(point: LatLng, ring: Ring): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i];
-    const b = ring[j];
-    if (a === undefined || b === undefined) {
-      continue;
-    }
-    const intersects =
-      a.lat > point.lat !== b.lat > point.lat &&
-      point.lng <
-        ((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng;
-    if (intersects) {
-      inside = !inside;
-    }
-  }
-  return inside;
+  return containsPoint(ring.map(planar), planar(point));
+}
+
+function planar({ lng, lat }: LatLng): PlanarPoint {
+  return { x: lng, y: lat };
 }
 
 /**
@@ -378,6 +368,8 @@ export function groupRingsIntoPolygons(
 ): Ring[][] {
   const polygons: Ring[][] = outerRings.map((outer) => [outer]);
 
+  if (innerRings.length === 0) return polygons;
+  const outlines = outerRings.map((ring) => ring.map(planar));
   for (const hole of innerRings) {
     const probe = hole[0];
     if (probe === undefined) {
@@ -385,11 +377,12 @@ export function groupRingsIntoPolygons(
     }
     // Smallest containing ring wins, so a hole inside a courtyard inside a
     // block attaches to the courtyard rather than the block.
+    const point = planar(probe);
     let bestIndex = -1;
     let bestArea = Number.POSITIVE_INFINITY;
     for (let i = 0; i < outerRings.length; i++) {
       const outer = outerRings[i]!;
-      if (!isPointInRing(probe, outer)) {
+      if (!containsPoint(outlines[i]!, point)) {
         continue;
       }
       const area = Math.abs(signedRingArea(outer));

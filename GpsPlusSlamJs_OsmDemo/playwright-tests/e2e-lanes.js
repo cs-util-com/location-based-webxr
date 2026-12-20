@@ -17,10 +17,14 @@ import { laneSpecs } from "../../scripts/e2e/project-runs.mjs";
 
 /**
  * Estimated seconds from past reports of 15 lane jobs, scaled to a fast
- * runner. The lanes total 626, 574, 606 and 574 s. Runners differed by up to
- * 2.3 times in speed (`scripts/ci/jobs.mjs`), which puts lane 1 at about 24
- * minutes (30 min limit) and lanes 2-4 at 22 to 23 minutes (25 min limit).
- * Rebalance using the uploaded JSON reports when the durations change.
+ * runner. The lanes total 626, 574, 606 and 574 s. OsmDemo's own runs read
+ * 1.0 to 1.98x (four of nine around 1.97x), which sets the limits in
+ * `scripts/ci/jobs.mjs` (30 min for lane 1 at about 20.7 min plus 9 min for
+ * three timed-out attempts; 25 min for lanes 2-4 at 19-20 min). At the 2.3x
+ * runner spread taken from the Tour Viewer's lanes, green runs still fit
+ * (about 24 min for lane 1 and 22 to 23 min for lanes 2-4), though three
+ * timed-out attempts no longer fit in 30. Rebalance using the uploaded JSON
+ * reports when the durations change.
  *
  * @type {Readonly<Record<string, 1 | 2 | 3 | 4>>}
  */

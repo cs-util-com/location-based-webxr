@@ -47,11 +47,11 @@ import {
   feedGlobeGround,
   type GroundBase,
 } from "./ground-base.js";
-import { spareDispose } from "./spare-dispose.js";
 import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
-  cloudShadowShare,
+  cloudShadowShares,
+  cloudShadowHeightM,
   handedOver,
   holeHalfM,
   lookAtCentreShare,
@@ -299,7 +299,8 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     /** The near scene this frame: after the clouds, or before them. */
     let nearLast = false;
     let seen = false;
-    let altitudeM = 0;
+    /** The camera's height, where the clouds' rules count. */
+    let heightM = 0;
     let field: Heightfield | undefined;
     const worldFromNear = new THREE.Matrix4();
     const nearFromWorld = new THREE.Matrix4();
@@ -340,9 +341,14 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     });
     undo.push(() => {
       // The renderer is the demo's: the view may free only its own parts.
-      spareDispose(renderer, () => {
+      // three gives each renderer a `dispose` of its own, put back after.
+      const own = renderer.dispose.bind(renderer);
+      renderer.dispose = () => undefined;
+      try {
         view.dispose();
-      });
+      } finally {
+        renderer.dispose = own;
+      }
     });
     const globeExposure = renderer.toneMappingExposure;
     const { camera, scene, globe } = view;
@@ -383,7 +389,7 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const mountedAir = mountGlobeViewAir(view, {
       coarsePointer,
       clouds: globeViewClouds(view, {
-        shadowShare: () => (seen ? cloudShadowShare(altitudeM) : 1),
+        shadowShare: () => (seen ? cloudShadowShares(heightM).globe : 1),
         extra: () =>
           nearSceneShown(distanceM) && !nearLast ? [blockers.root] : [],
       }),
@@ -394,6 +400,9 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       mountedAir.dispose();
     });
     mountedAir.haze(terrain.tiles);
+    // The city takes the haze whole from its first frame on the globe, and
+    // the globe's own tiles are the ground around it until the relief is in.
+    mountedAir.hazeFill(globe.tiles);
 
     // After every listener that gives a tile its material.
     const hole = createHole();
@@ -529,7 +538,17 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
     const size = new THREE.Vector2();
     const updateLayers = (now: number) => {
       cutHole();
-      altitudeM = ellipsoid.getPositionElevation(view.ecefCamera().position);
+      const altitudeM = ellipsoid.getPositionElevation(
+        view.ecefCamera().position,
+      );
+      // The shares over the ground with the city's shadows; the draw order
+      // over the sea either way, so the switch does not move it.
+      heightM = cloudShadowHeightM(
+        altitudeM,
+        field?.datum ?? 0,
+        atmosphere.castsCloudShadows,
+      );
+      if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
       nearLast = seen ? nearOverClouds(altitudeM) : !nearLast;
       if (nearSceneShown(distanceM) && !nearLast) blockers.follow(parts);
       relief.step(now, { altitudeM });

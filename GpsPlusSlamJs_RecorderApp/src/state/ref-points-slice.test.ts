@@ -48,6 +48,21 @@ const baseEntry: RefPointEntry = {
 };
 
 describe('refPoints slice — reducer', () => {
+  // Why: replay counts its own frame moves, so only the reducer can stamp the frame.
+  it('rejects a caller-supplied frame in an add payload', () => {
+    // @ts-expect-error The frame belongs to the stored entry.
+    const action = addRefPointEntry({ ...baseEntry, frame: 7 });
+    expect(refPointsReducer(undefined, action).entries[0].frame).toBe(0);
+  });
+
+  // Why: consumers can only read the resulting frame after dispatch.
+  it('keeps frameMovesSincePose out of the stored entry type', () => {
+    const action = addRefPointEntry({ ...baseEntry, frameMovesSincePose: 1 });
+    const entry = refPointsReducer(undefined, action).entries[0];
+    // @ts-expect-error Only the action carries the moves since the pose.
+    expect(entry.frameMovesSincePose).toBeUndefined();
+  });
+
   it('starts with an empty entries array', () => {
     const state = refPointsReducer(undefined, { type: '@@INIT' });
     expect(state.entries).toEqual([]);

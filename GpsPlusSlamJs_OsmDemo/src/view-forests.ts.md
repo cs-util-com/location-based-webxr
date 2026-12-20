@@ -62,5 +62,5 @@ forests.setEye(camera);
 - the layer paused in AR and resumed after;
 - the eye handed to the renderer in the content's own space;
 - another frame asked for while the renderer still sorts, and none once it is done;
-- the perf block built from the renderer, the layer and the switch;
+- the perf block built from the renderer, the layer and the switch, and reporting the renderer's capped close ring across rungs;
 - the haze on the near crowns and the stand-ins alike, the stand-ins with and without the far shadow under two keys, and AR's plain fog behind the same shared uniform. `playwright-tests/looks-programs.spec.js` compiles and draws the stand-ins' hazed programs on a GPU.

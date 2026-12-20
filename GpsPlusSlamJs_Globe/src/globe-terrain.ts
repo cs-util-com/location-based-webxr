@@ -51,6 +51,7 @@ import {
   watchReliefCache,
 } from "./globe-relief-cache.js";
 import { installReliefFallback } from "./globe-relief-fallback.js";
+import { forgetFailedGrids } from "./globe-relief-retry.js";
 import { createMaterialRetirer } from "./globe-warm-material.js";
 
 export const GLOBE_TERRAIN = Object.freeze({
@@ -708,6 +709,8 @@ export function createGlobeTerrain(options: {
   // An E step refreshes only the volumes that are read, not the whole tree
   // (globe-lazy-height-scale.ts).
   const lazyHeightScale = lazy ? installLazyHeightScale(tiles, plugin) : null;
+  // A tile asked for again after a failure is fetched again.
+  forgetFailedGrids(plugin);
   // A return into the band finds its decoded heights (DEC-N1).
   const heightKeeper = installHeightKeeper(plugin, {
     maxBytes: keepHeightsBytes,

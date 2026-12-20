@@ -70,6 +70,7 @@ import {
   writeScheme,
   writePlace,
   forestsAtBoot,
+  cloudShadowAtBoot,
   farHazeAtBoot,
   farLandAtBoot,
   hazeRimAtBoot,
@@ -653,6 +654,7 @@ async function main(): Promise<void> {
     forestDetailM: woodsKnobs.forestDetailM,
     hazeRimM: hazeRimAtBoot(window.location.search),
     farHazeM: farHazeAtBoot(window.location.search),
+    cloudShadow: cloudShadowAtBoot(window.location.search),
     cameraDamping: cameraDampingEnabled(window.location.search),
     // The painted ground's noise and the pixel ratio cap, read-only knobs
     // (`paintoct`, `paintamp`, `paintscale`, `paintsun`, `pr`); without `pr`

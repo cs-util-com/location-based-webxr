@@ -4,6 +4,14 @@
 
 ### ⚠️ Breaking changes
 
+- **`createRevisitCorrectionFeed` and `startRevisitCorrectionFeed` no longer
+  keep an in-memory text log** (`ar/revisit-correction-feed`):
+  `RevisitCorrectionFeed.logText` and `RevisitCorrectionFeedOptions.maxLogLines`
+  are removed. Switches, resets, skips, stops and session end continue to log
+  through the `RevisitCorrection` logger (reaching `diagnostics/logs.txt` in a
+  recording), and every check record, segment reset, stats snapshot and config
+  remains in the store as `diagnostics/note` records.
+
 - **The perf recorder logs rung changes, not share changes**
   (`utils/perf-recorder`): `shareChange()` is `rungChange()`, whose entry is
   `{ atMs, from, to, setting, mode, averageMs }`; the timeline's
@@ -67,6 +75,14 @@
   tap in normalised device coordinates and leaves the ring alone. The
   `occlude` option lets the same mesh hide virtual objects behind real
   surfaces.
+
+- **Cloud shadows for a whole scene** (`visualization/atmosphere`):
+  `CloudShadow.setStrength(0..1)` fades them without a recompile; a
+  `ShaderMaterial` with `userData.cloudShadow = true` takes them too; and
+  `SkyAtmosphere.configure({ cloudRepeat })` draws the sky's clouds, and with
+  them their shadows, a whole number of times smaller at the same cover. The
+  defaults (1, off, 1) change nothing.
+
 - **`visualization/standing-figure`** (deep import, and in the
   `visualization` barrel): `createStandingFigure` stands a flat picture of a
   person or animal in the scene. It turns about its body axis towards the

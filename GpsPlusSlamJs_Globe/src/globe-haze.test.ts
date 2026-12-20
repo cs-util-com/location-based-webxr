@@ -120,6 +120,20 @@ describe("createGlobeHaze", () => {
     }
   });
 
+  // Why this test matters: without the way to the ground the globe's coarse
+  // first tiles, tens of km under it, take the haze of their own distance.
+  it("hands the ground under the camera to the framework's haze", () => {
+    const setGround = vi.spyOn(AtmosphereHaze.prototype, "setGround");
+    try {
+      const haze = createGlobeHaze(new THREE.Scene(), { visibilityKm: 60 });
+      const ground = { up: { x: 0, y: 1, z: 0 }, heightM: 9, radiusM: 6e6 };
+      haze.setGround(ground);
+      expect(setGround).toHaveBeenCalledWith(ground);
+    } finally {
+      setGround.mockRestore();
+    }
+  });
+
   it("takes its fog away on dispose", () => {
     const scene = new THREE.Scene();
     const haze = createGlobeHaze(scene, { visibilityKm: 60 });

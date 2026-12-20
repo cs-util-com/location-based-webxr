@@ -364,6 +364,9 @@ map scored.
   between a step and that step's frame; the timelapse e2e reads its
   counters only where the two agree, so a step is never counted without its
   maps.
+- `BuildingViewOptions.cloudShadow` (`?cloudshadow`, 1 to 3): the shadows of
+  the sky's clouds (`atmosphere-rig.ts`). They drift, so a view at rest draws
+  a frame every 100 ms; `suspend()` (AR) switches them off, `resume()` on.
 - `enableShadowCheck()`: the desktop shadow COMPILE CHECK (`?shadowCheck=1`,
   M3d). It turns shadow maps on, makes the view's sun cast and turns the
   tagged casters on. With a city tier on, the city's controller keeps the

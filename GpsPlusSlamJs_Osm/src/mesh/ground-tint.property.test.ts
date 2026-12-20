@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { containsPoint } from "../spatial/point-in-ring.js";
 import type { OsmFeature } from "../model/osm-feature.js";
 import { enuFrameAt, type EnuPoint } from "./enu.js";
 import {
@@ -91,22 +92,6 @@ function toFeature(
   return { type: "way", id, tags: tagsOf[p.cls] ?? {}, geometry };
 }
 
-/** Even-odd point in ring: an oracle independent of the scanline fill. */
-function inside(ring: readonly EnuPoint[], x: number, y: number): boolean {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i] as EnuPoint;
-    const b = ring[j] as EnuPoint;
-    if (
-      a.y > y !== b.y > y &&
-      x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x
-    ) {
-      hit = !hit;
-    }
-  }
-  return hit;
-}
-
 function area(ring: readonly EnuPoint[]): number {
   let s = 0;
   for (let i = 0; i < ring.length; i++) {
@@ -118,8 +103,31 @@ function area(ring: readonly EnuPoint[]): number {
 }
 
 describe("buildGroundTint, properties", () => {
+  // Subtracting the span from its far end can round the left crossing
+  // onto the first texel centre at (1, 1) and paint it.
+  it("leaves the texel just west of a vertex bare in both windings", () => {
+    const local = enuFrameAt({ lat: 0, lng: 0 });
+    const ring = [
+      { x: 1 + Number.EPSILON, y: 1 },
+      { x: 0, y: 0 },
+      { x: 95.72, y: 2 },
+      { x: 1 + Number.EPSILON, y: 1 },
+    ].map(local.toLatLng);
+    for (const geometry of [ring, [...ring].reverse()]) {
+      const tint = buildGroundTint(
+        [{ type: "way", id: 1, tags: { natural: "water" }, geometry }],
+        {
+          ...options,
+          frame: local,
+          window: { west: 0, south: 0, east: 0.0001, north: 0.0001 },
+        },
+      );
+      expect(tint.classes[0]).toBe(0);
+    }
+  });
+
   // WHY: the scanline fill is the code most likely to be subtly wrong (edge
-  // rows, the half-open rule, row order). An independent point-in-ring test
+  // rows, the half-open rule, row order). A separate point-in-ring test
   // at every texel centre, with the same priority rule (tier, then larger
   // first, then key), must agree everywhere except on a texel centre lying
   // within a hair of an edge, where either answer is right.
@@ -153,7 +161,7 @@ describe("buildGroundTint, properties", () => {
               const y = tint.originY + (r + 0.5) * tint.texelM;
               let want = 0;
               for (const o of order) {
-                if (inside(rings[o.i] ?? [], x, y)) {
+                if (containsPoint(rings[o.i] ?? [], { x, y })) {
                   want = GROUND_CLASS_NAMES.indexOf(o.cls) + 1;
                 }
               }
@@ -290,7 +298,7 @@ function paintOf(
   under: number,
 ) {
   let want = under;
-  if (inside(o.ring, x, y)) {
+  if (containsPoint(o.ring, { x, y })) {
     if (o.cls === "meadow") want = o.meadow;
     else if (o.cls === "farmland" && o.layout !== undefined) {
       const hit = parcelAt(o.layout, x, y, hw);

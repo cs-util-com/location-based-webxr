@@ -170,7 +170,7 @@ function cameraAt(eye: THREE.Vector3, look: THREE.Vector3): THREE.Camera {
 
 const BASE: LatLng = { lat: 50.0003, lng: 8.0004 };
 
-/** The horizontal distance from `eye` to the box of tile `key`'s trees. */
+/** The 3D distance from `eye` to the box of tile `key`'s trees. */
 function boxDistanceOf(
   key: string,
   frame: EnuFrame,
@@ -178,17 +178,13 @@ function boxDistanceOf(
 ): number {
   const e = forestTileExtent(tileFor(key))!;
   const u = forestPlacementUniform(forestTileTransform(key, frame));
-  const dx = Math.max(
-    0,
-    e.minX * u.w + u.x - eye.x,
-    eye.x - (e.maxX * u.w + u.x),
+  const gap = (lo: number, hi: number, v: number) =>
+    Math.max(0, lo - v, v - hi);
+  return Math.hypot(
+    gap(e.minX * u.w + u.x, e.maxX * u.w + u.x, eye.x),
+    gap(e.minGround + u.y, e.maxTop + u.y, eye.y),
+    gap(-e.maxNorth + u.z, -e.minNorth + u.z, eye.z),
   );
-  const dz = Math.max(
-    0,
-    -e.maxNorth + u.z - eye.z,
-    eye.z - (-e.minNorth + u.z),
-  );
-  return Math.hypot(dx, dz);
 }
 
 const nearTileKeys = (forest: ForestRenderer) =>
@@ -758,6 +754,19 @@ describe("programs", () => {
     // ShaderMaterial over, and the far trees stay dark on pale ground.
     expect(a.userData["atmosphereHaze"]).toBe(true);
     expect(b.userData["atmosphereHaze"]).toBe(true);
+    // And its cloud shadows, for which they take each directional light
+    // through three's own function and give the position when asked to.
+    expect(a.userData["cloudShadow"]).toBe(true);
+    expect(b.userData["cloudShadow"]).toBe(true);
+    expect(a.fragmentShader).toContain(
+      "getDirectionalLightInfo( directionalLights[ i ], light );",
+    );
+    for (const stage of [a.vertexShader, a.fragmentShader]) {
+      expect(stage).toMatch(
+        /#ifdef ATM_CLOUD_SHADOW\s*varying vec3 vViewPosition;\s*#endif/,
+      );
+    }
+    expect(a.vertexShader).toContain("vViewPosition = -mvPosition.xyz;");
     expect(a.vertexShader).toContain("if (!forestFarDraws(t)) gl_Position");
     // The slot index the CPU writes into byte 3 of word 3 (`batchOf`).
     expect(a.vertexShader).toContain(
@@ -951,12 +960,12 @@ describe("crown sets", () => {
   const sorted = (trees: number[][]) => trees.map((t) => t.join(",")).sort();
 
   // WHY: nearer than 1200 m the swap from close-up to mid crowns is plain to
-  // see when zooming out. The radius must still sit inside the
-  // default near ring: every tile the close ring may split (held out to
-  // 1.35 detailM) is a near tile (picked within 1.25 nearM), and since both
-  // hand-offs scale the same dither byte of a tree, detailM below nearM puts
-  // each tree's close hand-off inside its near hand-off, so no close crown
-  // is submitted only to be collapsed at the default ring.
+  // see when zooming out. The radius must still sit inside the default near
+  // ring: every tile the close ring may split (held out to 1.35 detailM) is a
+  // near tile (picked within 1.25 nearM), and since both hand-offs scale the
+  // same dither byte of a tree, detailM below nearM puts each tree's close
+  // hand-off inside its near hand-off, so no close crown is submitted only to
+  // be collapsed at the default ring.
   it("puts the default close ring at 1200 m, inside the near ring", () => {
     expect(FOREST_DETAIL_M).toBe(1200);
     expect(FOREST_NEAR_M).toBe(1440);
@@ -1007,9 +1016,11 @@ describe("crown sets", () => {
       const eye = eyeAt(frame, BASE);
       forest.setEye(eye);
       const full = census(forest, frame, eye, detailM);
+      expect(forest.stats().detailM).toBe(detailM);
       expect(full.close.some((t) => t.d > forestHandOffM(250, 255))).toBe(true);
 
       forest.setRung({ nearM: 250, farDensity: 1, share: 1 });
+      expect(forest.stats().detailM).toBe(250);
       const capped = census(forest, frame, eye, 250);
       expect(capped.close.length).toBeGreaterThan(20);
       for (const t of capped.close) {
@@ -1020,6 +1031,7 @@ describe("crown sets", () => {
       }
 
       forest.setRung({ nearM: NEAR_M, farDensity: 1, share: 1 });
+      expect(forest.stats().detailM).toBe(detailM);
       const back = census(forest, frame, eye, detailM);
       expect(back.close.length).toBe(full.close.length);
       for (const t of back.close) {
@@ -1048,16 +1060,19 @@ describe("crown sets", () => {
       if (rings.rung) forest.setRung(rings.rung);
       const { close } = census(forest, frame, eye);
       return {
+        detailM: forest.stats().detailM,
         rings: [...forest.rings()].map(([key, r]) => `${key} ${r.join(",")}`),
         close: close.map((t) => t.d).sort((a, b) => a - b),
       };
     };
     const asked = picture({ nearM: NEAR_M, detailM: DETAIL_M });
+    expect(asked.detailM).toBe(DETAIL_M);
     expect(asked.close.length).toBeGreaterThan(100);
     const rung = { nearM: NEAR_M, detailM: DETAIL_M, farDensity: 1, share: 1 };
     expect(picture({ nearM: 840, detailM: 700, rung })).toEqual(asked);
     // It caps: a forest asked for with a smaller close ring keeps that one.
     const small = picture({ nearM: 840, detailM: 120, rung });
+    expect(small.detailM).toBe(120);
     expect(small.close).toEqual(picture({ nearM: NEAR_M, detailM: 120 }).close);
     expect(small.rings).toEqual(asked.rings);
   });
@@ -1075,18 +1090,6 @@ describe("crown sets", () => {
     });
     const lowNearM = 250;
     const pick = lowNearM * FOREST_NEAR_PICK;
-    /** The renderer's eye-to-box distance (3D) of tile `key`. */
-    const distanceOf = (key: string, eye: THREE.Vector3): number => {
-      const e = forestTileExtent(tileFor(key))!;
-      const u = forestPlacementUniform(forestTileTransform(key, frame));
-      const gap = (lo: number, hi: number, v: number) =>
-        Math.max(0, lo - v, v - hi);
-      return Math.hypot(
-        gap(e.minX * u.w + u.x, e.maxX * u.w + u.x, eye.x),
-        gap(e.minGround + u.y, e.maxTop + u.y, eye.y),
-        gap(-e.maxNorth + u.z, -e.minNorth + u.z, eye.z),
-      );
-    };
     const step = new THREE.Vector3(FOREST_DETAIL_STEP_M - 1, 0, 0);
     const base = eyeAt(frame, BASE);
     let found: { start: THREE.Vector3; key: string } | undefined;
@@ -1096,8 +1099,8 @@ describe("crown sets", () => {
       const key = keys.find(
         (k) =>
           forestTileExtent(tileFor(k)) !== undefined &&
-          distanceOf(k, start) > pick + 0.01 &&
-          distanceOf(k, moved) < pick - 0.01,
+          boxDistanceOf(k, frame, start) > pick + 0.01 &&
+          boxDistanceOf(k, frame, moved) < pick - 0.01,
       );
       if (key !== undefined) found = { start, key };
     }
