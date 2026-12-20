@@ -2245,11 +2245,11 @@ test.describe("the NPC agent", () => {
     });
 
     await stubNetwork(page);
-    // `ao=off&ring=off`: this test checks routing, walking and frame
-    // quiescence in the centre cell, not ambient occlusion or background
-    // neighbour-ring arrivals (which would otherwise schedule extra frames
-    // during the quiescence check).
-    await page.goto(`${AT_FIXTURE}&ao=off&ring=off`);
+    // `ring=off`: this test checks routing, walking and frame quiescence in the
+    // centre cell. Neighbour cells arriving in the background would schedule
+    // extra frames during the quiescence check. Ambient occlusion stays on, as
+    // on the default page, so a render loop it causes is caught here.
+    await page.goto(`${AT_FIXTURE}&ring=off`);
     await waitForRefresh(page);
 
     const scene = page.locator("#scene");
@@ -2307,9 +2307,8 @@ test.describe("the NPC agent", () => {
       await clickAtWith(0.5, 0.72, "right");
       // A NEGATIVE ASSERTION NEEDS A REAL WINDOW, and `expect.poll(…).toBe(null)`
       // does not give one: it passes at t=0, before the worker could possibly
-      // have answered, so it would stay green with the guard deleted. That is
-      // exactly the vacuous assertion the comments further down this test warn
-      // about. TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
+      // have answered, so it would stay green with the guard deleted.
+      // TWO SUCCESSIVE POLLS AGREEING is the same idiom the quiescence
       // step uses, and for the same reason — the poll's own interval supplies
       // the gap, so there is no `waitForTimeout` to tune. If a route does
       // appear, the attribute never goes back to null and this times out.
@@ -2327,6 +2326,8 @@ test.describe("the NPC agent", () => {
         .toBe(true);
     });
 
+    /** The figure's walking speed, `AGENT_SPEED_MPS` in `route-path.ts`. */
+    const WALK_MPS = 10;
     let firstRouteLengthM = 0;
 
     await test.step("a click on open ground draws a route, near-straight", async () => {
@@ -2359,15 +2360,17 @@ test.describe("the NPC agent", () => {
 
     await test.step("the agent moves, so the scene keeps drawing", async () => {
       // Frames are scheduled ON DEMAND in this view: there is no permanent rAF
-      // loop, so advancing the walk clock mid-route must both schedule new
-      // frames and move `data-agent` away from the route's start.
+      // loop. An unfinished walk asks for the next frame even while the clock
+      // stands still, so the rising counter only shows that a walk is under
+      // way; it is the contrast the quiet check below needs. The figure's
+      // movement is proven by `data-agent` leaving the route's start.
       await expect
         .poll(() => scene.getAttribute("data-agent"), REPAINT)
         .not.toBeNull();
       const startAgent = await scene.getAttribute("data-agent");
       const stepMs = Math.max(
         500,
-        Math.min(1500, Math.floor((firstRouteLengthM / 20) * 1000)),
+        Math.min(1500, Math.floor((firstRouteLengthM / 2 / WALK_MPS) * 1000)),
       );
       const framesAtStep = await advanceWalkClock(stepMs);
       await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtStep);
@@ -2381,7 +2384,7 @@ test.describe("the NPC agent", () => {
       // time so the damped follower settles in one or two frames without
       // stalling on a frozen clock, then verify that two successive polls see
       // the same frame counter (no permanent rAF loop).
-      const arrivalMs = Math.ceil((firstRouteLengthM / 10 + 5) * 1000);
+      const arrivalMs = Math.ceil((firstRouteLengthM / WALK_MPS + 5) * 1000);
       const framesAtArrival = await advanceWalkClock(arrivalMs);
       await resumeWalkClock();
       await expect.poll(frames, REPAINT).toBeGreaterThan(framesAtArrival);
@@ -2401,6 +2404,17 @@ test.describe("the NPC agent", () => {
     });
 
     await test.step("a second order replaces the first route", async () => {
+      // THE SUPERSEDING PATH, which only the running app can show: the click
+      // handler, `latestOnly`, the worker queue and the polyline teardown all
+      // have to agree that the newest destination wins. The route search is
+      // SYNCHRONOUS inside the worker and an `abort` cannot preempt it, so "the
+      // newest click wins" is the guarantee.
+      //
+      // NOT A BUILDING CLICK: that needs a building at a KNOWN screen
+      // coordinate, which this fixture does not guarantee, and a click that
+      // silently lands on open ground would prove nothing. `pick.test.ts`
+      // covers a click on a facade.
+      //
       // Pause the walk clock across the second click so a slow frame cannot
       // advance the figure along the new route before `data-agent` is read.
       // What remains is purely whether the new route starts where the figure
@@ -2416,6 +2430,9 @@ test.describe("the NPC agent", () => {
         .not.toBe(before);
 
       const [stoodX, stoodZ] = String(stoodAt).split(",").map(Number);
+      // POLLED: a new route first DELETES `data-agent` (the scene's teardown)
+      // and rewrites it on the first walked frame, so a read in that gap is
+      // `null` and parses to `NaN`. Wait for two finite numbers, then compare.
       let agentNow = null;
       await expect
         .poll(async () => {
@@ -2429,6 +2446,9 @@ test.describe("the NPC agent", () => {
         }, REPAINT)
         .not.toBeNull();
       const [nowX, nowZ] = agentNow;
+      // No time has passed, so only the snap to a route cell's centre can move
+      // the figure, by a few metres. The teleport this catches is the whole
+      // distance of the first route.
       expect(Math.hypot(nowX - stoodX, nowZ - stoodZ)).toBeLessThan(20);
 
       // Finish the second walk on the controlled clock and resume real time so
@@ -2438,7 +2458,7 @@ test.describe("the NPC agent", () => {
       )
         .split(":")
         .map(Number);
-      await advanceWalkClock(Math.ceil((secondLengthM / 10 + 5) * 1000));
+      await advanceWalkClock(Math.ceil((secondLengthM / WALK_MPS + 5) * 1000));
       await resumeWalkClock();
     });
 
