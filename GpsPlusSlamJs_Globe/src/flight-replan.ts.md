@@ -52,8 +52,9 @@ spanMs, lnAltitudePerMs, floorM, axis, radiansPerMs }`.
     beta and landing angle, `groundM`) are honoured; `settleLength` is
     honoured for a new place; for the same destination the old flight's
     settle is kept (at most the new path's length).
-  - From rest (after the landing) it takes the default duration and has no
-    join.
+  - At or after the flight's end it starts from rest without a join.
+    A second replan at that same instant replaces a flight that has just
+    begun, so it has a join.
   - RangeError for a time that is not finite, or one before the flight
     began.
 - `flightFrameAt(flight, nowMs)` gives the frame with the join applied. The
@@ -148,7 +149,8 @@ Implemented in `replanTiming`:
     slower in 0.15 ms: a 24 % jump in the camera's speed (a property
     counterexample, pinned in `flight-replan.test.ts`).
 - **The duration** is clamped to `minDurationMs`-`maxDurationMs` when
-  cruising.
+  cruising. When a repeated landing has zero path length and both cruise
+  speeds are zero, the stationary flight takes `minDurationMs` (2,000 ms).
 - **The same destination** (the old target within one landing; a new
   landing at most) keeps the old settle's length (`settleLength`), so the
   settle starts where the old one would have (a shorter settle

@@ -22,6 +22,7 @@ import { obliqueCamera } from "./oblique-camera.js";
 import { flightAt } from "./flight-path.js";
 import { unitShare } from "./test-utils/arbitraries.js";
 import {
+  FLIGHT_REPLAN,
   flightCameraAt,
   flightFrameAt,
   retargetFlight,
@@ -490,6 +491,36 @@ function velocityJumps(
 }
 
 describe("flight replan properties", () => {
+  // Repeating a landing can leave both the path length and cruise speed zero.
+  it("keeps a second replan at the same landing stationary for the minimum duration", () => {
+    const { second, place } = setUp(
+      {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 62.16000000000003, lng: -67.68 },
+        startKm: 3_000,
+        landingM: 1_000,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 1,
+      },
+      4_000,
+    );
+    const atMs = second.endsAtMs;
+    const third = retargetFlight(
+      second,
+      atMs,
+      orbitPose(WGS84_ELLIPSOID, place),
+      { landingM: 1_000 },
+    );
+    expect(third.endsAtMs - atMs).toBe(FLIGHT_REPLAN.minDurationMs);
+    const start = flightCameraAt(second, atMs).position;
+    for (const t of [atMs, (atMs + third.endsAtMs) / 2, third.endsAtMs]) {
+      expect(flightCameraAt(third, t).position.distanceTo(start)).toBeLessThan(
+        POSITION_GAP_M,
+      );
+    }
+  });
+
   it("starts exactly where the camera was, with no jump in its velocity", () => {
     fc.assert(
       fc.property(replan, (r) => {
