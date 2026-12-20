@@ -351,14 +351,42 @@ export function createStandingFigure(
   };
 
   const turnToViewer = (frame: FigureFrame): void => {
-    v.set(...frame.viewer).sub(object.position);
-    const target = turnTo(v.sub(offset));
+    const from = (origin: THREE.Vector3) =>
+      turnTo(
+        v
+          .set(...frame.viewer)
+          .sub(object.position)
+          .sub(origin)
+      );
+    let target = from(offset);
     if (target === null) return;
+    if (rest > 0 && (tilt.x !== 0 || tilt.z !== 0)) {
+      // Turning changes the lowest point. The stretched diagonal bounds
+      // its distance from the feet, even with roll and an off-centre foot.
+      const limit = rest * Math.hypot(widthM * stretchX, heightM * stretchY);
+      let y = offset.y;
+      let lower = y - limit;
+      let upper = y + limit;
+      for (let i = 0; i < 24; i++) {
+        place(stand, target);
+        const next = stand.position.y;
+        if (Math.abs(next - y) < 1e-8) break;
+        if (next > y) lower = y;
+        else upper = y;
+        // Try four direct lifts. Near the axis they can oscillate or
+        // converge slowly, so halve the remaining interval instead.
+        y = i < 4 && next > lower && next < upper ? next : (lower + upper) / 2;
+        stand.position.y = y;
+        target = from(stand.position);
+        if (target === null) return;
+      }
+    }
     if (turn === null || !turnRate || frame.dtS === undefined) {
       turn = target;
     } else {
       const off = target - turn;
-      const step = 1 - Math.exp(-Math.max(0, frame.dtS || 0) * turnRate);
+      const step =
+        1 - Math.exp(-Math.max(0, finiteOr(frame.dtS, 0)) * turnRate);
       turn += Math.atan2(Math.sin(off), Math.cos(off)) * step;
     }
   };
