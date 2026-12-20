@@ -43,7 +43,9 @@ No function throws.
   street level, so its edge fade starts at 0 m, not at 40.
 - The framework's ground paint (the mottling) comes after this patch and
   multiplies the base too; its fine octaves leave with the pixel's footprint.
-- A texel with an alpha under 0 is unknown: the neutral stays.
+- A texel with an alpha under 0 is unknown: the neutral stays. The shader
+  filters the texels itself and leaves those out, since a sampler would mix
+  land (1) and unknown (-1) into water (0), a dark seam beside a missing tile.
 
 ## Examples
 

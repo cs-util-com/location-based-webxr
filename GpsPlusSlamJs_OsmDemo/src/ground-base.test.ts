@@ -203,6 +203,11 @@ describe("the ground beside the globe", () => {
     };
     expect(alpha()).toBe(-1);
     expect(shader.fragmentShader).toContain("mix( baseNear, groundBaseColour(");
+    // A filtered sample between land (1) and missing (-1) reads as water (0),
+    // a dark seam beside a tile that did not come: the texels are read one by
+    // one, and the missing ones left out.
+    expect(shader.fragmentShader).not.toContain("texture2D( baseCut");
+    expect(shader.fragmentShader).toContain("step( 0.0, cut.a )");
     const texture = new THREE.DataTexture(new Uint16Array(4), 1, 1);
     base.setCut({ texture, east: -9, north: -8, widthM: 20, heightM: 30 });
     expect(shader.uniforms["baseCut"]!.value).toBe(texture);

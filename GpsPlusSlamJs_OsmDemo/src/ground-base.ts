@@ -135,10 +135,25 @@ uniform vec4 baseCutPlace;
 ${GROUND_BASE_GLSL}
 vec3 groundBaseHere() {
   vec2 at = vec2( vGroundBaseXZ.x, -vGroundBaseXZ.y );
-  vec4 cut = texture2D( baseCut, ( at - baseCutPlace.xy ) / baseCutPlace.zw );
-  // The alpha is under 0 where the picture is missing: the neutral stays.
-  float known = clamp( 1.0 + min( cut.a, 0.0 ), 0.0, 1.0 );
-  return mix( baseNear, groundBaseColour( baseNear, cut.rgb, max( cut.a, 0.0 ), baseLandMix, baseSeaMix, baseGain ), known );
+  ivec2 last = textureSize( baseCut, 0 ) - 1;
+  vec2 texel = ( at - baseCutPlace.xy ) / baseCutPlace.zw * vec2( last + 1 ) - 0.5;
+  vec2 from = floor( texel );
+  vec2 part = texel - from;
+  // The bilinear sample by hand: a missing texel has an alpha under 0, which a
+  // filter would mix with the land's 1 into the water's 0. The neutral stays
+  // by the missing ones' share.
+  vec4 sum = vec4( 0.0 );
+  float known = 0.0;
+  for ( int i = 0; i < 4; i ++ ) {
+    ivec2 corner = ivec2( i & 1, i >> 1 );
+    vec4 cut = texelFetch( baseCut, clamp( ivec2( from ) + corner, ivec2( 0 ), last ), 0 );
+    vec2 share = mix( 1.0 - part, part, vec2( corner ) );
+    float weight = share.x * share.y * step( 0.0, cut.a );
+    sum += cut * weight;
+    known += weight;
+  }
+  sum /= max( known, 1e-6 );
+  return mix( baseNear, groundBaseColour( baseNear, sum.rgb, sum.a, baseLandMix, baseSeaMix, baseGain ), known );
 }`;
 
 const BARE = `
