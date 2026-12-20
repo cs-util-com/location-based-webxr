@@ -35,7 +35,9 @@ fallbackTimeoutMs?, publishTimeoutMs?, onUpgrade? }): RacingElevationProvider` â
   AWS tiles have broken pixels at that zoom, and a failed tile must show as a
   gap, not be filled from elsewhere. `zoom` may be
   `OUTER_DEM_ZOOM_BESIDE_GLOBE` (12), used with `?world`: the ground's edge
-  then stays nearer to the globe's terrain beside it, for more tiles.
+  then stays nearer to the globe's terrain beside it, for more tiles. Or
+  `FAR_LAND_DEM_ZOOM` (9), for the land out to the horizon
+  ([`worker/far-land.ts`](./worker/far-land.ts.md)).
 - `PRIMARY_DEM_TIMEOUT_MS`, `FALLBACK_DEM_TIMEOUT_MS`, `PUBLISH_DEADLINE_MS` â€”
   exported so a test can assert the relationships between them and the terrain
   gate rather than restate the numbers.

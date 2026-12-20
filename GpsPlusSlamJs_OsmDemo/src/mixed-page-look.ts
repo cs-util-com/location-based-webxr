@@ -21,6 +21,8 @@ export interface MixedPageLook {
   readonly slope: GroundSlopeColours;
   /** The landuse plates, sRGB `0xrrggbb`, mixed in linear light. */
   readonly plates: number;
+  /** The water of the land-use palette, sRGB `0xrrggbb`, mixed alike. */
+  readonly water: number;
   /**
    * The mesh shader's weights: each look weight times that look's
    * brightness trim (the material trim is then 1).
@@ -29,6 +31,11 @@ export interface MixedPageLook {
 }
 
 const scratch = new THREE.Color();
+
+/** A scheme's water; its ground where its palette has none. */
+export function waterOf({ city }: ReturnType<typeof colourSchemeOf>): number {
+  return city.landUse.get("water") ?? city.ground;
+}
 
 /** `sum(weights[k] * hex_k)` in linear light, back to sRGB hex. */
 function mixHex(hexes: readonly number[], weights: readonly number[]): number {
@@ -99,6 +106,10 @@ export function mixedPageLook(lookWeights: readonly number[]): MixedPageLook {
         looks.map((l) => l.ground.plates),
         lookWeights,
       ),
+    water:
+      pick !== undefined
+        ? waterOf(pick)
+        : mixHex(looks.map(waterOf), lookWeights),
     trimWeights: lookWeights.map((w, k) => w * (looks[k]?.brightnessTrim ?? 1)),
   };
 }

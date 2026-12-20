@@ -10,7 +10,6 @@ import {
   characterViewLook,
   facingDegOf,
   facingRotation,
-  facingYaw,
   isStageCharacterView,
   lineReadingMs,
   lineWordTimes,
@@ -226,7 +225,7 @@ describe("characterViewLook", () => {
   });
 });
 
-describe("restYawOf and facingYaw: the creator's facing and the full turn to the camera", () => {
+describe("restYawOf: the creator's facing", () => {
   const yawQ = (rad: number) =>
     [0, Math.sin(rad / 2), 0, Math.cos(rad / 2)] as const;
 
@@ -247,33 +246,6 @@ describe("restYawOf and facingYaw: the creator's facing and the full turn to the
     expect(restYawOf([0, 0, 0])).toBe(0);
     expect(restYawOf([0, 0, 0, 0])).toBe(0);
     expect(restYawOf([-Math.SQRT1_2, 0, 0, Math.SQRT1_2])).toBe(0);
-  });
-
-  // Why this test matters: a character is a flat cut-out, which reads
-  // squashed or from behind when seen at a slant, so every view that
-  // turns faces the camera fully, wherever it stands and whatever the
-  // creator's facing; only the pop-up, a stage set the creator turns,
-  // rests at his facing. Swept every 5 degrees round him over four rests
-  // (one across the wrap).
-  it("faces the camera fully from every heading in a turning view; the pop-up rests", () => {
-    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-    for (const restDeg of [0, 70, -160, 170]) {
-      const rest = (restDeg * Math.PI) / 180;
-      for (let relDeg = -180; relDeg <= 180; relDeg += 5) {
-        const toCam = rest + (relDeg * Math.PI) / 180;
-        const yaw = facingYaw(rest, toCam, true);
-        expect(
-          Math.abs(wrap(yaw - toCam)),
-          `rest ${restDeg}, ${relDeg} deg`,
-        ).toBeLessThan(1e-12);
-        expect(facingYaw(rest, toCam, false)).toBe(rest);
-      }
-    }
-    // A non-finite rest reads as 0; a non-finite camera direction as no
-    // turn (he rests).
-    expect(facingYaw(Number.NaN, 0.3, true)).toBeCloseTo(0.3, 12);
-    expect(facingYaw(0.4, Number.NaN, true)).toBe(0.4);
-    expect(facingYaw(Number.NaN, Number.NaN, true)).toBe(0);
   });
 });
 

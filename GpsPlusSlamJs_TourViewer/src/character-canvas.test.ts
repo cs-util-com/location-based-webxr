@@ -6,6 +6,7 @@ import {
   bubbleLayout,
   bubbleTipX,
   dieCutPad,
+  paintBlob,
   paintFrames,
   pipLayout,
   readAlongColour,
@@ -333,5 +334,40 @@ describe("readAlongColour", () => {
     expect(readAlongColour(2, 1)).toBe("rgba(244,239,230,0.46)");
     expect(readAlongColour(0, -1)).toBe("rgba(244,239,230,0.46)");
     expect(readAlongColour(3, undefined)).toBe("#f4efe6");
+  });
+});
+
+describe("paintBlob", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has its darkest point in the middle of the picture", () => {
+    // Why this test matters: the gradient is drawn through a transform that
+    // doubles x, so a centre given in picture pixels lands on the right edge
+    // and only one half of the shadow lies on the ground.
+    let scale = [1, 1];
+    let centre: [number, number] | null = null;
+    let onPicture: number[] | null = null;
+    const context = {
+      fillStyle: "",
+      createRadialGradient: (x: number, y: number) => {
+        centre = [x, y];
+        return { addColorStop: () => undefined };
+      },
+      setTransform: (a: number, _b: number, _c: number, d: number) => {
+        scale = [a, d];
+      },
+      beginPath: () => undefined,
+      arc: () => undefined,
+      fill: () => {
+        onPicture = centre!.map((v, i) => v * scale[i]!);
+      },
+    };
+    vi.stubGlobal("document", {
+      createElement: () => ({ width: 0, height: 0, getContext: () => context }),
+    });
+
+    const { w, h } = paintBlob();
+
+    expect(onPicture).toEqual([w / 2, h / 2]);
   });
 });

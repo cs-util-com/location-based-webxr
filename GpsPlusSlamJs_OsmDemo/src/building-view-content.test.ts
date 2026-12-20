@@ -169,9 +169,14 @@ describe("the world around the city (`?world`)", () => {
 
   it("draws in place of the city's frame and its ambient occlusion, or not at all", () => {
     expect(SOURCE).toMatch(
-      /const worldDrew = this\.world\?\.draw\(atMs\) === true;\s*if \(!worldDrew\) this\.renderer\.render\(this\.scene, this\.camera\);/,
+      /const worldDrew = this\.world\?\.draw\(atMs\) === true;\s*if \(hidesFarLand && !worldDrew\) this\.fitReach\(\);\s*if \(!worldDrew\) this\.renderer\.render\(this\.scene, this\.camera\);/,
     );
     expect(SOURCE).toContain("if (!worldDrew) this.ao.render();");
+    // The globe draws its own far land: the city's goes for its frame and is
+    // back, with its haze, before the city's own.
+    expect(SOURCE).toMatch(
+      /if \(hidesFarLand\) this\.fitReach\(true\);\s*const worldDrew/,
+    );
   });
 
   it("asks for a stencil buffer only for it", () => {
