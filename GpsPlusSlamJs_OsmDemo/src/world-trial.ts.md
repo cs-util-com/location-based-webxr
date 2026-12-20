@@ -43,7 +43,7 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
   changes no colour of the city. A failure and `release()` take it back.
 - `release()` frees the globe; a load under way is then dropped.
   `BuildingView.suspend()` (AR) and `dispose()` call it. A run under way ends
-  there as `stopped`, as no frames follow. From there the controls let the
+  there as `stopped`, as no frames follow, and so does one still waiting. From there the controls let the
   camera no farther out than 6 km until the globe is loaded again; that is a
   limit, not the distance a view comes back to.
 - **A globe that fails never takes the city down**: a failed import, one that

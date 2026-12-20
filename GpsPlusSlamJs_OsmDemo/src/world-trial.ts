@@ -269,6 +269,15 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     container.dataset["zoomrun"] = how;
   };
 
+  /** Ends the run, also one still waiting for its start. */
+  const stopRun = () => {
+    if (runQueued) {
+      runQueued = false;
+      container.dataset["zoomrun"] = "stopped";
+    }
+    endRun(performance.now(), "stopped");
+  };
+
   const beginRun = (atMs: number) => {
     if (!runQueued || !started || runSeconds === undefined) return;
     runQueued = false;
@@ -382,11 +391,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       (runQueued && started),
     tookCamera() {
       linkM = undefined;
-      if (runQueued) {
-        runQueued = false;
-        container.dataset["zoomrun"] = "stopped";
-      }
-      endRun(performance.now(), "stopped");
+      stopRun();
     },
     perfSection: () => ({
       lines: [
@@ -401,7 +406,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
       },
     }),
     release() {
-      endRun(performance.now(), "stopped");
+      stopRun();
       linkM = undefined;
       generation += 1;
       fetching = false;
