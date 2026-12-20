@@ -18,7 +18,8 @@ back (`zoomrun=<seconds>`). `main.ts` imports it only with the switch.
 - `WorldTrial` adds `start()` (the first load is done), `whenDrawn(run)`
   (once the globe is drawn, or has failed; the orbit waits for it with
   `world=on`) and `linkDistanceM()` (the link's distance while the camera is
-  still to go there, which the page keeps in the address).
+  still to go there, which the page keeps in the address; undefined after a
+  failure).
 - `WORLD_TRIAL`: the waiting distance, the load's shortest and longest time,
   the run's turning point and hold.
 

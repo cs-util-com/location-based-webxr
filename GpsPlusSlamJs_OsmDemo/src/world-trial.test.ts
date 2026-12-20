@@ -264,6 +264,16 @@ describe("a link that names a camera far out", () => {
     });
   });
 
+  // Why this matters: without a globe the camera never goes there, so the
+  // address must name the distance the page stands at.
+  it("gives the distance up when the globe fails", async () => {
+    const t = await openedFromFar(({ world }) => {
+      world.throws = true;
+    });
+    expect(t.container.dataset["world"]).toBe("failed");
+    expect(t.trial.linkDistanceM()).toBeUndefined();
+  });
+
   // Why this matters: a globe closed before it drew (an AR session) must not
   // throw the camera out when the page comes back to it later.
   it("forgets the distance when the globe is let go", async () => {

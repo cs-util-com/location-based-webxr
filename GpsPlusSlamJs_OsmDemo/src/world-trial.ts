@@ -229,6 +229,7 @@ export function createWorldTrial(options: WorldTrialOptions): WorldTrial {
     console.warn("The globe failed, the city stays:", error);
     const broken = globe;
     globe = undefined;
+    linkM = undefined;
     groundBase.follow(undefined);
     try {
       broken?.dispose();
