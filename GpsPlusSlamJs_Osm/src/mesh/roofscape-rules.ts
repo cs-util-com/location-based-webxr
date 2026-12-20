@@ -673,6 +673,27 @@ export function offsetRing(
   return out;
 }
 
+/**
+ * The highest stated height of each building, its own or one of its parts';
+ * a building that states none is left out.
+ */
+function buildingHeights(
+  outlines: readonly PriorPoint[],
+  entries: readonly PriorEntry[],
+): Map<string, number> {
+  const known = new Set(outlines.map((p) => p.key));
+  const highest = new Map<string, number>();
+  const add = (key: string | undefined, height: number | undefined): void => {
+    if (key === undefined || height === undefined || !known.has(key)) return;
+    highest.set(key, Math.max(height, highest.get(key) ?? 0));
+  };
+  for (const p of outlines) add(p.key, p.height);
+  for (const entry of entries) {
+    if (isPart(entry.tags)) add(entry.outlineKey, taggedHeightM(entry.tags));
+  }
+  return highest;
+}
+
 /** When a whole town's roofs read as flat ({@link townRoofsReadFlat}). */
 export interface TownRoofParams {
   /** Tagged roofs, or stated heights, a town needs before they count. */
@@ -721,7 +742,7 @@ export function townRoofsReadFlat(
   const points = priorPointsOf(votes);
   const roofs = points.filter((p) => p.roof !== undefined);
   const outlines = points.filter((p) => p.outline);
-  const heights = outlines.flatMap((p) => p.height ?? []);
+  const heights = [...buildingHeights(outlines, entries).values()];
   const share = (part: number, whole: number): number =>
     whole >= params.minEvidence ? part / whole : 0;
 

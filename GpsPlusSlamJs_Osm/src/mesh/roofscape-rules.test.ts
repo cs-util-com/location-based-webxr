@@ -528,6 +528,29 @@ describe("the town's roofs", () => {
     }));
     expect(townRoofsReadFlat([...many([[12, gabled]]), ...parts])).toBe(false);
   });
+
+  it("reads a building's height from its parts too, and counts it once", () => {
+    // Why this test matters: many towers state their height on the parts alone.
+    const partsOf = (count: number, height: string) =>
+      Array.from({ length: count }, (_, i) =>
+        ["4", height].map((h, j) => ({
+          key: `way/8${i}${j}`,
+          outlineKey: `way/0${String(i).padStart(3, "0")}`,
+          tags: { "building:part": "yes", height: h },
+          at: pt(i * 20, 0),
+        })),
+      ).flat();
+    const bare = many([[12, {}]]);
+    expect(townRoofsReadFlat([...bare, ...partsOf(12, "90")])).toBe(true);
+    expect(townRoofsReadFlat([...bare, ...partsOf(12, "8")])).toBe(false);
+    // Nine buildings are too few, however many parts they have.
+    expect(townRoofsReadFlat([...many([[9, {}]]), ...partsOf(9, "90")])).toBe(
+      false,
+    );
+    // The outline's own height counts where it is the higher one.
+    const low = many([[12, { height: "90" }]]);
+    expect(townRoofsReadFlat([...low, ...partsOf(12, "8")])).toBe(true);
+  });
 });
 
 describe("inventedRoofRefusal", () => {
