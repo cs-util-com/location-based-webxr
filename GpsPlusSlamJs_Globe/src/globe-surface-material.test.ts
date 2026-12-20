@@ -32,6 +32,7 @@ import {
   globeFadeKeeps,
   nightLightsShare,
 } from "./globe-surface-material.js";
+import { GROUND_BASE_GLSL } from "gps-plus-slam-app-framework/visualization/ground-base-colour";
 import { SKY_FILL, SKY_LEVEL_GLSL } from "./sky-level.js";
 
 /** A fresh copy of the shader three compiles for MeshStandardMaterial. */
@@ -314,7 +315,7 @@ describe("patchGlobeSurfaceShader", () => {
       "reflectedLight.directDiffuse *= 1.0 - globeSkyShare;",
     );
     expect(fs).toContain(
-      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
+      "reflectedLight.indirectDiffuse += globeSkyShare * skyLevelOf( globeNdl, uSkyFloor * groundFloor ) * uSunRadiance * BRDF_Lambert( material.diffuseContribution );",
     );
     const at = (x: string) => fs.indexOf(x);
     expect(at("#include <lights_fragment_end>")).toBeLessThan(
@@ -632,7 +633,78 @@ describe("the clouds in the surface or on their own shell", () => {
 
   it("keeps the program key in step with the shader", () => {
     // v12: the clouds through the B-spline; v13: the sea; v14: the far
-    // clouds' look.
-    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v14");
+    // clouds' look; v15: the ground around a city.
+    expect(GLOBE_SURFACE_CACHE_KEY).toBe("gps-plus-slam-globe-surface-v15");
+  });
+});
+
+describe("the ground around a city", () => {
+  // Why this test matters: every globe carries this code, and only a page
+  // that draws a city into the globe wants it. Off must be the globe's own
+  // picture, and on it has to come before the clouds and the sea's tint, as
+  // it stands for the imagery.
+  it("is off by default, behind one switch, right after the imagery", () => {
+    const uniforms = createGlobeSurfaceUniforms(textures());
+    expect(uniforms.uGroundOn.value).toBe(0);
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, uniforms);
+    const fs = shader.fragmentShader;
+    expect(count(fs, "if ( uGroundOn > 0.0 ) {")).toBe(1);
+    // The one formula the city's side computes with too.
+    expect(count(fs, GROUND_BASE_GLSL)).toBe(1);
+    expect(fs).toContain(
+      "groundBaseColour( uGroundNear, diffuseColor.rgb, 1.0 - globeWater, uGroundMix, 1.0, uGroundGain ) / uGroundGain",
+    );
+    const at = fs.indexOf("if ( uGroundOn > 0.0 ) {");
+    expect(at).toBeGreaterThan(fs.indexOf("globeWater = mix("));
+    expect(at).toBeLessThan(fs.indexOf("GLOBE_SEA_BLUE * ("));
+    for (const name of [
+      "uGroundOn",
+      "uGroundNear",
+      "uGroundAt",
+      "uGroundMix",
+      "uGroundGain",
+      "uGroundReturn",
+    ]) {
+      expect(shader.uniforms[name]).toBe(
+        uniforms[name as keyof typeof uniforms],
+      );
+    }
+  });
+
+  // Why this test matters: a matte ground still has a faint sheen. Beside a
+  // dark wood it is a third of the light, and the globe's stronger sun would
+  // show more of it than the city's: the square stood out, most with a low sun.
+  it("has the city's share of the sheen on land, only around the city", () => {
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
+    const fs = shader.fragmentShader;
+    // Whole without a city, whatever the gain.
+    expect(fs.indexOf("float groundSheen = 1.0;")).toBeLessThan(
+      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
+    );
+    expect(
+      count(
+        fs,
+        "groundSheen = mix( mix( 1.0 / uGroundGain, 1.0, globeWater ), 1.0, groundAway );",
+      ),
+    ).toBe(1);
+    const at = fs.indexOf("reflectedLight.directSpecular *= groundSheen;");
+    expect(at).toBeGreaterThan(fs.indexOf("#include <lights_fragment_end>"));
+    expect(at).toBeLessThan(fs.indexOf("#include <opaque_fragment>"));
+  });
+
+  // Why this test matters: the globe's sky light keeps a floor when the sun is
+  // low, the city's light has none. With the floor, the land beside the square
+  // was a fifth brighter than the city at a sun of 15 degrees.
+  it("lowers the sky light's floor around the city, and nowhere else", () => {
+    const shader = standardShader();
+    patchGlobeSurfaceShader(shader, createGlobeSurfaceUniforms(textures()));
+    const fs = shader.fragmentShader;
+    expect(fs.indexOf("float groundFloor = 1.0;")).toBeGreaterThan(-1);
+    expect(fs.indexOf("float groundFloor = 1.0;")).toBeLessThan(
+      fs.indexOf("if ( uGroundOn > 0.0 ) {"),
+    );
+    expect(count(fs, "groundFloor = mix( 0.7, 1.0, groundAway );")).toBe(1);
   });
 });

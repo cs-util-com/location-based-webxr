@@ -40,6 +40,7 @@ import { pickDefaultCategory } from "./default-category.js";
 import { type DemoSnapshot } from "./demo-pipeline.js";
 import { parseStartPosition } from "./start-position.js";
 import {
+  orbitBesideGlobe,
   startOrbitAfterBoot,
   afterFirstLoad,
   startWorldAfterLoad,
@@ -53,9 +54,13 @@ import {
   cameraDampingEnabled,
   orbitSecondsAtBoot,
   worldAtBoot,
+  worldLightAtBoot,
   zoomRunSecondsAtBoot,
   groundSwitchSecondsAtBoot,
   parseCameraAngles,
+  cityDistanceM,
+  distanceToWriteM,
+  waitsForGlobe,
   parseCameraTarget,
   staticTilesEnabled,
   sunPinnedHref,
@@ -203,7 +208,7 @@ import { createAgentCycle } from "./agent-cycle.js";
 import { createExplainCycle } from "./explain-cycle.js";
 import { ROUTE_LIFT_M } from "./layer-order.js";
 import { latestOnly } from "./latest-only.js";
-import type { WorldMode } from "./world-hand-over.js";
+import type { WorldLight, WorldMode } from "./world-hand-over.js";
 import type { WorldTrial, WorldTrialOptions } from "./world-trial.js";
 import type { ScenePoint } from "./pick.js";
 import { scenePathOf } from "./route-path.js";
@@ -2020,6 +2025,8 @@ async function main(): Promise<void> {
    */
   const CAMERA_URL_SAMPLE_MS = 400;
 
+  /** A far link's distance while the camera waits for the globe. */
+  let linkDistanceM: () => number | undefined = () => undefined;
   const writeCameraView = throttle((view: CameraView) => {
     // SCENE → ENU → LAT/LNG, the same conversion `orderAgentTo` makes and for
     // the same reason: `z` is negated because the scene puts north at `-z`, and
@@ -2030,7 +2037,7 @@ async function main(): Promise<void> {
     const frame = enuFrameAt(anchors.origin);
     writeCamera(placeUrl, {
       target: frame.toLatLng({ x: view.target.x, y: -view.target.z }),
-      distanceM: view.distanceM,
+      distanceM: distanceToWriteM(view.distanceM, linkDistanceM()),
     });
   }, CAMERA_URL_SAMPLE_MS);
   reportCameraView = (view) => writeCameraView(view);
@@ -2129,10 +2136,13 @@ async function main(): Promise<void> {
   // exists — a later application would fight the user's own dragging.
   const startCamera = parseCameraTarget(window.location.search);
   if (startCamera !== undefined) {
+    if (createWorldTrial !== undefined) {
+      linkDistanceM = () => startCamera.distanceM;
+    }
     const enu = enuFrameAt(anchors.origin).toEnu(startCamera.target);
     buildingView.lookAtFrom(
       { x: enu.x, y: 0, z: -enu.y },
-      startCamera.distanceM,
+      cityDistanceM(startCamera.distanceM),
     );
   }
   // The view keys, read once like the target above: the heading and tilt a
@@ -4247,11 +4257,19 @@ async function main(): Promise<void> {
             orbitSeconds === undefined
               ? zoomRunSecondsAtBoot(window.location.search)
               : undefined,
+          standAtM: startCamera?.distanceM,
           view: buildingView,
           anchor: () => anchors.origin,
           sunMs: () => selectSun(store.getState()).instantMs,
           coarsePointer,
+          light: worldLightAtBoot(window.location.search),
         });
+  linkDistanceM = () => world?.linkDistanceM();
+  if (waitsForGlobe(linkDistanceM())) {
+    // A globe that fails moves no camera, so nothing else would write where
+    // the page then stands.
+    world?.whenDrawn(() => writeCameraView(buildingView.cameraView()));
+  }
   const boot = Promise.all([
     loadTerrain({ centre: start, frameOrigin: anchors.origin }),
     refresh(),
@@ -4279,18 +4297,13 @@ async function main(): Promise<void> {
       ...firstLoad,
       // With `world=on` the turn's frames are the globe's from the first.
       view:
-        world === undefined || worldMode !== "on"
+        world === undefined
           ? buildingView
-          : {
-              markOrbitWaiting: () => {
-                buildingView.markOrbitWaiting();
-              },
-              startOrbit: (seconds, cue) => {
-                world.whenDrawn(() => {
-                  buildingView.startOrbit(seconds, cue);
-                });
-              },
-            },
+          : orbitBesideGlobe(
+              buildingView,
+              world,
+              () => worldMode === "on" || waitsForGlobe(world.linkDistanceM()),
+            ),
       seconds: orbitSeconds,
       ...(groundSwitchS === undefined
         ? {}
@@ -4333,20 +4346,23 @@ function openWorld(
   options: {
     readonly mode: WorldMode;
     readonly runSeconds: number | undefined;
+    readonly standAtM: number | undefined;
     readonly view: BuildingView;
     readonly anchor: () => LatLng;
     readonly sunMs: () => number;
     readonly coarsePointer: boolean;
+    readonly light: WorldLight;
   },
 ): WorldTrial {
-  const { mode, runSeconds, view, anchor, sunMs, coarsePointer } = options;
+  const { mode, runSeconds, standAtM, view, ...globe } = options;
   return view.setWorld((parts, requestFrame) =>
     createWorldTrial({
       mode,
       runSeconds,
+      standAtM,
       parts,
       requestFrame,
-      globe: { anchor, sunMs, coarsePointer },
+      globe,
       loadGlobe: async () =>
         (await import("./world-globe.js")).createWorldGlobe,
     }),
