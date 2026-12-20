@@ -20,7 +20,8 @@ queue = "osm-tiles-fill"
 
 # One fill at a time, never retried by the queue: a tile that met busy
 # operators is sent again as a delayed message (10, 20, 40 minutes), and
-# while all of them are busy every message is, with no request.
+# during a hold for busy servers (even alongside standing refusals) each
+# fill message is sent again without an upstream request.
 [[queues.consumers]]
 queue = "osm-tiles-fill"
 max_batch_size = 1

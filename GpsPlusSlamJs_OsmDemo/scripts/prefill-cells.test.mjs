@@ -113,8 +113,12 @@ describe("prefill against a store on localhost", () => {
     );
     expect(missing).toEqual([all[1]]);
     expect(failed.map(({ cell }) => cell)).toEqual([unread, unasked]);
-    expect(lines.at(-3)).toBe("2 requests failed:");
-    expect(lines.at(-2)).toContain(unread);
-    expect(lines.at(-1)).toContain(unasked);
+    // Why: the final count must stay visible after both failure details.
+    expect(lines.at(-4)).toBe("2 requests failed:");
+    expect(lines.at(-3)).toContain(unread);
+    expect(lines.at(-2)).toContain(unasked);
+    expect(lines.at(-1)).toContain(
+      "1 still missing, 0 never asked due to --max",
+    );
   });
 });

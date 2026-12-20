@@ -13,9 +13,10 @@ background; from then on it serves it to everyone from R2.
   limit, a global daily cap and a backlog of 28; what does not fit comes with
   the next request. A serial queue consumer fetches the exact query the
   browser would have sent, from the public Overpass instances one after
-  another, asking for gzip, and stores the bytes as sent. When they are all
-  busy it tries again after about 10, 20 and 40 minutes, and every other
-  fill waits ten minutes too.
+  another, asking for gzip, and stores the bytes as sent. If a server is busy
+  and none returns an invalid tile, a missing cell with no prior fault
+  gets retries after about 10, 20 and 40 minutes, even if another server
+  refuses the query.
 - `POST /report/v3/<cell>?etag=` - a viewer found the stored tile bad (app
   origins only; per-IP limit; daily verify cap). The consumer checks the
   stored bytes itself and deletes only a bad tile; a report alone deletes
@@ -75,14 +76,19 @@ asked twice), 7 queue messages of 3 operations each and, when the operators
 answer at the first try, 7 upstream requests; a later visit is at most 7
 requests and no more. The bound that bites first is `DAILY_UPSTREAM_CAP`
 (300 requests to the donated Overpass servers a day): about 40 new places a
-day at best, fewer when operators are busy. A 403, 429, 5xx or HTML or XML
-error page skips that operator's other hosts. A 429, 5xx, error page or
-transport failure starts a ten-minute hold if every other answer was also
-busy or a 403, 404 or 406. A 400 prevents the hold. A bad hour costs the servers one
-cell's few requests every ten minutes, not one set per waiting cell. The
-waiting messages go back to the queue without a request; with a full backlog
-waiting all day that could take most of the queue's allowance, otherwise a
-day's budget uses a small part of it.
+day at best, fewer when operators are busy. A 401, 403, 408, 410, 429, 451,
+5xx or HTML or XML error page skips that operator's other hosts. A 408,
+429, 5xx, error page or transport failure starts a ten-minute hold if every
+other answer was also busy or a standing refusal (401, 403, 404, 406, 410
+or 451). A 400 prevents the hold.
+
+During a hold, waiting messages go back to the queue without an upstream
+request. If each round takes three requests and meets only busy servers,
+each starts a hold. The daily cap of 300 requests allows about 100 holds.
+With 28 messages waiting at 3 operations each, that costs about
+100 x 28 x 3 = 8,400 of the 10,000 free queue operations a day.
+Recalculate this cost before raising either `DAILY_UPSTREAM_CAP` or
+`MAX_PENDING_FILLS`.
 
 ## Build a region in advance
 

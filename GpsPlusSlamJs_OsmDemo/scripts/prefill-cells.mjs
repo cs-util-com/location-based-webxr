@@ -81,8 +81,8 @@ const askFor = (base, cell) =>
 /**
  * Prints every cell as stored or missing; with `fill` it then asks for up to
  * `max` missing ones and prints those again. A failed request does not stop
- * the run; it is printed at the end. Returns the cells still missing and the
- * failed requests.
+ * the run. Failures appear before the final missing count. Returns the cells
+ * still missing and the failed requests.
  */
 export async function prefill({ base, places, fill, max, pause, log }) {
   const failed = [];
@@ -97,14 +97,14 @@ export async function prefill({ base, places, fill, max, pause, log }) {
     }
   };
   const end = (missing, unasked) => {
+    if (failed.length > 0) log(`${failed.length} requests failed:`);
+    for (const { cell, label, error } of failed) {
+      log(`${cell} ${label}: ${error}`);
+    }
     if (fill && missing.length > 0) {
       log(
         `${missing.length} still missing, ${unasked} never asked due to --max. Busy servers are retried for about an hour, then run this again.`,
       );
-    }
-    if (failed.length > 0) log(`${failed.length} requests failed:`);
-    for (const { cell, label, error } of failed) {
-      log(`${cell} ${label}: ${error}`);
     }
     return { missing, failed };
   };
