@@ -631,8 +631,10 @@ test.describe("the location picker", () => {
   }) => {
     // THE ORDER IS LOAD-BEARING. The two-drag step asserts that no camera key
     // has been written yet, so it runs first.
+    // `damping=off`: each camera move costs its own frame and no eased tail of
+    // software-rendered repaints. Nothing here asks about the easing.
     await stubNetwork(page);
-    await page.goto(AT_FIXTURE);
+    await page.goto(`${AT_FIXTURE}&damping=off`);
     await waitForRefresh(page);
 
     await test.step("dragging the 2D map carries the 3D camera with it", async () => {
@@ -724,8 +726,13 @@ test.describe("the location picker", () => {
       // The dolly writes the camera URL again, so waiting for the DISTANCE to
       // change is what proves the zoom was actually processed — polling for "the
       // target did not change" would otherwise pass before anything happened.
+      // 15 s rather than the default 5: the new distance is written only after
+      // the next frame is drawn and the 400 ms sampling has passed, and on a
+      // slow runner the map had zoomed while that frame was still rendering.
       await expect
-        .poll(() => Number(new URL(page.url()).searchParams.get("cdist")))
+        .poll(() => Number(new URL(page.url()).searchParams.get("cdist")), {
+          timeout: 15_000,
+        })
         .toBeLessThan(Number(before.get("cdist")));
 
       const after = new URL(page.url()).searchParams;
