@@ -98,8 +98,8 @@ describe('isDeliberateTap (properties)', () => {
 });
 
 describe('nextMenuView (properties)', () => {
-  const event = fc.constantFrom<MenuEvent>('toggle', 'dismiss', 'sheet');
-  it('one dismiss always closes, and toggle from an open view always closes', () => {
+  const event = fc.constantFrom<MenuEvent>('toggle', 'dismiss');
+  it('one dismiss always closes, and toggle flips between closed and menu', () => {
     fc.assert(
       fc.property(fc.array(event, { maxLength: 20 }), (events) => {
         const view = events.reduce<MenuView>(nextMenuView, 'closed');

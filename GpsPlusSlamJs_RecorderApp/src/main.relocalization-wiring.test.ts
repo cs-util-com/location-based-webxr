@@ -69,7 +69,6 @@ const { mockRevisitWiring, mockWireRevisitCorrection } = vi.hoisted(() => {
     onPlaced: undefined,
     onCapture: vi.fn(),
     onDepth: vi.fn(),
-    logText: vi.fn(() => 'revisit log'),
     dispose: vi.fn(),
   };
   return {

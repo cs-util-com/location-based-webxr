@@ -242,9 +242,8 @@ describe('Toast Notification', () => {
       expect(container!.style.bottom).toBe('');
     });
 
-    // Why: the toast floats over the HUD (z 100) and carries no action. In
-    // landscape it lands on the HUD menu's manual-copy Done button; a tap
-    // there must reach the control, not die on a message.
+    // Why: the toast floats over the HUD (z 100) and carries no action. A tap
+    // landing there must reach whatever control sits under it.
     it('lets taps through to whatever is under it', () => {
       show('Anything');
       expect(toastElement()!.classList.contains('pointer-events-none')).toBe(

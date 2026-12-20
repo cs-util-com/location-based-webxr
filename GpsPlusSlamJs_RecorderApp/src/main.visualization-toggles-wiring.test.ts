@@ -149,7 +149,6 @@ vi.mock('./ar/wire-revisit-correction', () => ({
     onPlaced: undefined,
     onCapture: vi.fn(),
     onDepth: vi.fn(),
-    logText: vi.fn(() => ''),
     startRecording: vi.fn(() => null),
     dispose: vi.fn(),
   })),

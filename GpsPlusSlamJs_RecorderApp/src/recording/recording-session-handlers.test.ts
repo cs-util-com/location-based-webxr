@@ -1433,20 +1433,28 @@ describe('handleStartRecording', () => {
     expect(mockStartGpsWatch).not.toHaveBeenCalled();
   });
 
-  // Why: Copy log copies the session log while there is one; a collector
-  // left open by a start that never got its folder would hand over a
-  // recording log for a recording that does not exist, and keep growing
-  // with every later log line of the tab.
+  // Why: a collector left open by a start that never got its folder would
+  // keep growing with every later log line of the tab.
   it('closes the session log when the folder cannot be created', async () => {
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
+    const before = listenerCountForTesting();
     mockStartStorageSession.mockRejectedValueOnce(new Error('OPFS error'));
     await handlers.handleStartRecording();
-    expect(handlers.getSessionLogText()).toBeNull();
+    expect(listenerCountForTesting()).toBe(before);
   });
 
   // Why: a step after the perf samples started can still throw; the
   // samples' 10 s timer would then keep writing into a recording that never
   // started, and the session log would stay open as above.
   it('finishes the perf samples and closes the session log when a later step throws', async () => {
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
+    const before = listenerCountForTesting();
     const perf = fakePerfSamples();
     const revisit = { finish: vi.fn() };
     deps = createMockDeps({
@@ -1464,7 +1472,7 @@ describe('handleStartRecording', () => {
     expect(perf.finish).toHaveBeenCalledTimes(1);
     expect(revisit.finish).toHaveBeenCalledTimes(1);
     expect(handlers.getPerfSampleWindow()).toBeNull();
-    expect(handlers.getSessionLogText()).toBeNull();
+    expect(listenerCountForTesting()).toBe(before);
   });
 
   // Why: a double tap on Start would run two starts at once: the second
@@ -1472,6 +1480,11 @@ describe('handleStartRecording', () => {
   // failure of either would close the session log of the one that runs.
   // A second start while the first is in flight does nothing.
   it('ignores a second start while the first is in flight', async () => {
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
+    const before = listenerCountForTesting();
     const perfs = [fakePerfSamples(), fakePerfSamples()];
     let made = 0;
     deps = createMockDeps({ startPerfSamples: () => perfs[made++]! });
@@ -1493,7 +1506,7 @@ describe('handleStartRecording', () => {
     expect(made).toBe(1);
     expect(handlers.getPerfSampleWindow()).toBe(perfs[0]);
     expect(perfs[0]!.finish).not.toHaveBeenCalled();
-    expect(handlers.getSessionLogText()).toContain('Start recording');
+    expect(listenerCountForTesting()).toBe(before + 1);
   });
 
   it('should include session notes in startSession dispatch', async () => {
@@ -1611,40 +1624,47 @@ describe('handleStopRecording', () => {
     );
   });
 
-  // Why: logs.txt and Copy log read this text after Stop (the zip builds in
-  // the background, the summary stays up); it must hold the session's start,
-  // keep collecting after Stop so a packaging failure shows in Copy log, and
-  // be gone once the summary is left.
-  it('keeps the session log from Start until the summary is left', async () => {
+  // Why: diagnostics/logs.txt is written while the zip builds in the
+  // background after Stop; the collector must stay open from Start through
+  // Stop (so a retry also gets logs.txt) and close when the summary is left.
+  it('keeps the session log from Start until the summary is left and writes diagnostics/logs.txt', async () => {
+    const { listenerCountForTesting } =
+      (await import('gps-plus-slam-app-framework/utils/logger')) as unknown as {
+        listenerCountForTesting: () => number;
+      };
+    const before = listenerCountForTesting();
     handlers = createRecordingSessionHandlers(deps);
-    expect(handlers.getSessionLogText()).toBeNull();
     await handlers.handleStartRecording();
-    expect(handlers.getSessionLogText()).toContain('Start recording');
+    expect(listenerCountForTesting()).toBe(before + 1);
 
     await handlers.handleStopRecording();
-    createLogger('AfterStop').info('a packaging failure after the stop');
-    expect(handlers.getSessionLogText()).toContain(
-      'a packaging failure after the stop'
+    createLogger('AfterStop').info('a packaging event after the stop');
+    const options = mockExportSessionAsZip.mock.calls.at(-1)?.[2] as
+      | {
+          contributors?: Array<{
+            subdir: string;
+            contribute: (
+              addFile: (name: string, blob: Blob) => Promise<void>
+            ) => Promise<number>;
+          }>;
+        }
+      | undefined;
+    const logContributor = options?.contributors?.find(
+      (c) => c.subdir === 'diagnostics'
     );
+    expect(logContributor).toBeDefined();
+    const files: Array<[string, Blob]> = [];
+    await logContributor!.contribute((name, blob) => {
+      files.push([name, blob]);
+      return Promise.resolve();
+    });
+    expect(files.map(([name]) => name)).toEqual(['logs.txt']);
+    const written = await files[0]![1].text();
+    expect(written).toContain('Start recording');
+    expect(written).toContain('a packaging event after the stop');
 
     handlers.cleanupForNewRecording();
-    expect(handlers.getSessionLogText()).toBeNull();
-  });
-
-  // Why: Copy log passes its character bound through this getter; a
-  // getter that dropped it would hand the clipboard the whole session log
-  // (about 2 MB), more than Android takes in one transaction.
-  it('bounds the session log text to the maxChars it is given', async () => {
-    handlers = createRecordingSessionHandlers(deps);
-    await handlers.handleStartRecording();
-    const log = createLogger('Bounded');
-    for (let i = 0; i < 40; i++) log.info(`line ${i} ${'z'.repeat(100)}`);
-    const maxChars = 2000;
-
-    expect(handlers.getSessionLogText()!.length).toBeGreaterThan(maxChars);
-    const copy = handlers.getSessionLogText(maxChars)!;
-    expect(copy.length).toBeLessThanOrEqual(maxChars);
-    expect(copy).toMatch(/^# \.\.\. \d+ lines left out of this copy/m);
+    expect(listenerCountForTesting()).toBe(before);
   });
 
   // Why: a collector that is never unsubscribed keeps every later log line
@@ -1663,12 +1683,10 @@ describe('handleStopRecording', () => {
 
     await handlers.handleStartRecording();
     expect(listenerCountForTesting()).toBe(before + 1);
-    expect(handlers.getSessionLogText()).not.toContain('a line of the first');
 
     handlers.cleanupForNewRecording();
     expect(listenerCountForTesting()).toBe(before);
     createLogger('AfterCleanup').info('a line nobody collects');
-    expect(handlers.getSessionLogText()).toBeNull();
   });
 
   // Why: the frame feed and the QR capture hook read the window through

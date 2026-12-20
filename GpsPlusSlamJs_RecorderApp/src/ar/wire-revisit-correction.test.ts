@@ -209,12 +209,11 @@ describe('wireRevisitCorrection', () => {
       off.onDepth(depth(T0));
       off.dispose();
     }).not.toThrow();
-    expect(off.logText()).toBe('');
   });
 
   // Why: without a worker the feature is off, never run on the main
-  // thread; the copied log must still say why.
-  it('no worker: off, and the log says so', () => {
+  // thread; the recording's revisit-config note must still say why.
+  it('no worker: off, and the config note says so', () => {
     const off = wireRevisitCorrection({
       arWorldGroup: new THREE.Group(),
       store: recordingStore(),
@@ -223,7 +222,18 @@ describe('wireRevisitCorrection', () => {
       createWorker: () => null,
     });
     expect(off.onPlaced).toBeUndefined();
-    expect(off.logText()).toMatch(/off: the correction worker did not start/);
+    const notes: Array<{ kind: string; detail: Record<string, unknown> }> = [];
+    const rec = off.startRecording((note) => notes.push(note));
+    rec?.finish();
+    expect(notes).toEqual([
+      expect.objectContaining({
+        kind: 'revisit-config',
+        detail: expect.objectContaining({
+          started: false,
+          reason: expect.stringMatching(/worker/i),
+        }),
+      }),
+    ]);
   });
 
   // Why: the worker can only scale what it recognises with depth of the
@@ -282,7 +292,6 @@ describe('wireRevisitCorrection', () => {
     }
     expect(offered).toBe(60);
     expect(frames(worker)).toHaveLength(60);
-    expect(w.logText()).toMatch(/stats: posted 60, throttled 0,/);
   });
 
   // Why: the correction must be recorded with the session (the zip is the
@@ -405,16 +414,15 @@ describe('wireRevisitCorrection', () => {
     }
   });
 
-  // Why: the session end stops the worker and the tiles; the log stays
-  // readable for the copy button after the session.
-  it('dispose terminates the worker and keeps the log', () => {
+  // Why: the session end stops the worker and the tiles so late messages
+  // cannot move tiles after dispose.
+  it('dispose terminates the worker and freezes the tiles', () => {
     const { worker, arWorldGroup, wiring: w } = setup();
     const tile = new THREE.Object3D();
     arWorldGroup.add(tile);
     w.onPlaced!(tile, T0 + 1_000);
     w.dispose();
     expect(worker.terminated).toBe(true);
-    expect(w.logText()).toMatch(/session end/);
     worker.emit({
       type: 'correction',
       correction: wire([

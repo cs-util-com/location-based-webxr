@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Why these tests matter: the HUD menu is the one way to Copy log during a
- * recording and the only way into the debug panel. It must open and close
+ * Why these tests matter: the HUD menu is the entry point for extra actions
+ * such as the alignment debug panel under `?debug=1`. It must hide the dots
+ * when no item is visible, show them when an item is visible, open and close
  * with one tap (the dots, a tap outside, Escape, the status), never let a
  * slide or a held press toggle it, keep a tap outside working for the
  * control it lands on, show only the items that say so, and never grow
@@ -23,25 +24,20 @@ import {
 } from './hud-overflow-menu';
 
 const item = (over: Partial<HudMenuItem> = {}): HudMenuItem => ({
-  id: 'copy-log',
-  label: 'Copy log',
-  icon: 'copy',
+  id: 'alignment-debug',
+  label: 'Alignment debug panel',
+  icon: 'sliders',
   visible: () => true,
   run: vi.fn(),
   ...over,
 });
 
 describe('nextMenuView', () => {
-  it('toggles between closed and the menu, and any open view closes on toggle', () => {
+  it('toggles between closed and the menu, and closes on dismiss', () => {
     expect(nextMenuView('closed', 'toggle')).toBe('menu');
     expect(nextMenuView('menu', 'toggle')).toBe('closed');
-    expect(nextMenuView('sheet', 'toggle')).toBe('closed');
-  });
-
-  it('closes on dismiss and shows the sheet on a refused copy', () => {
     expect(nextMenuView('menu', 'dismiss')).toBe('closed');
-    expect(nextMenuView('sheet', 'dismiss')).toBe('closed');
-    expect(nextMenuView('menu', 'sheet')).toBe('sheet');
+    expect(nextMenuView('closed', 'dismiss')).toBe('closed');
   });
 });
 
@@ -126,7 +122,7 @@ describe('createHudOverflowMenu', () => {
       </div></div>
       <button id="btn-stop">Stop</button>`;
     items = [
-      item(),
+      item({ id: 'action-a', label: 'Action A' }),
       item({ id: 'debug', label: 'Debug', group: 'debug', icon: 'sliders' }),
     ];
     recording = false;
@@ -178,13 +174,53 @@ describe('createHudOverflowMenu', () => {
     expect(menu.view()).toBe('menu');
   });
 
+  // Why: without any visible entry (normal sessions without `?debug=1`),
+  // the dots must stay hidden and opening the menu must be a no-op, while
+  // the pill still keeps its height cap and `--hud-pill-bottom` tracking.
+  it('hides the dots when no item is visible and shows them once one is', () => {
+    menu.dispose();
+    let visible = false;
+    menu = createHudOverflowMenu({
+      pill: pill(),
+      head: pill().querySelector('.hud-pill-head')!,
+      info: document.getElementById('hud-info')!,
+      status: document.getElementById('status')!,
+      items: [
+        item({
+          id: 'alignment-debug',
+          group: 'debug',
+          visible: () => visible,
+        }),
+      ],
+      isRecording: () => false,
+      keepOut: () => [],
+    });
+    expect(pill().classList.contains('has-more')).toBe(false);
+    expect(dots().hidden).toBe(true);
+    menu.open();
+    expect(menu.view()).toBe('closed');
+
+    visible = true;
+    menu.layout();
+    expect(pill().classList.contains('has-more')).toBe(true);
+    expect(dots().hidden).toBe(false);
+    menu.open();
+    expect(menu.view()).toBe('menu');
+
+    visible = false;
+    menu.layout();
+    expect(menu.view()).toBe('closed');
+    expect(pill().classList.contains('has-more')).toBe(false);
+    expect(dots().hidden).toBe(true);
+  });
+
   it('lists the shown items with the debug group last, and the caption follows the recording', () => {
     recording = true;
     menu.open();
     const rows = [...document.querySelectorAll('.hud-menu-item')].map(
       (r) => (r as HTMLElement).dataset['item']
     );
-    expect(rows).toEqual(['copy-log', 'debug']);
+    expect(rows).toEqual(['action-a', 'debug']);
     expect(document.querySelector('.hud-menu-group-label')?.textContent).toBe(
       'Debug'
     );
@@ -223,50 +259,29 @@ describe('createHudOverflowMenu', () => {
     expect(document.activeElement).toBe(dots());
   });
 
-  it('runs a tapped item with the menu context, and ignores taps while a row is busy', () => {
-    const run = vi.fn((ctx: { row: { disabled: boolean } }) => {
-      ctx.row.disabled = true;
+  it('runs a tapped item with the menu close callback', () => {
+    const run = vi.fn((ctx: { close: () => void }) => {
+      ctx.close();
     });
-    items[0] = item({ run });
+    items[0] = item({ id: 'action-a', run });
     menu.open();
     const row = document.querySelector<HTMLButtonElement>(
-      '[data-item="copy-log"]'
+      '[data-item="action-a"]'
     )!;
     row.click();
     expect(run).toHaveBeenCalledTimes(1);
-    expect(row.getAttribute('aria-busy')).toBe('true');
-    row.click();
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the manual-copy sheet with the text selected, and Done closes it', () => {
-    menu.open();
-    menu.showManualCopy('Copy log', 'line one\nline two');
-    expect(menu.view()).toBe('sheet');
-    expect(pill().classList.contains('is-sheet')).toBe(true);
-    const box = document.getElementById(
-      'hud-menu-manual-text'
-    ) as HTMLTextAreaElement;
-    expect(box.readOnly).toBe(true);
-    expect(box.value).toBe('line one\nline two');
-    expect(box.selectionStart).toBe(0);
-    expect(box.selectionEnd).toBe(box.value.length);
-    document.getElementById('hud-menu-sheet-done')!.click();
     expect(menu.view()).toBe('closed');
-    expect(document.getElementById('hud-menu-manual-text')).toBeNull();
   });
 
-  // Why: folding the info rows or showing the sheet would otherwise narrow
-  // or widen the pill, and the X would move away from where the dots were.
-  // The pin stays under the pill's max-width, so it fits after a rotation.
-  it('pins the folded width while open, through the sheet, and frees it on close', () => {
+  // Why: folding the info rows would otherwise narrow or widen the pill, and
+  // the X would move away from where the dots were. The pin stays under the
+  // pill's max-width, so it fits after a rotation.
+  it('pins the folded width while open and frees it on close', () => {
     vi.spyOn(pill(), 'getBoundingClientRect').mockReturnValue(
       new DOMRect(16, 16, 322, 60)
     );
     expect(pill().style.minWidth).toBe('');
     menu.open();
-    expect(pill().style.minWidth).toBe('min(322px, calc(100vw - 2rem))');
-    menu.showManualCopy('Copy log', 'text');
     expect(pill().style.minWidth).toBe('min(322px, calc(100vw - 2rem))');
     menu.close();
     expect(pill().style.minWidth).toBe('');
@@ -303,7 +318,6 @@ describe('createHudOverflowMenu', () => {
     });
     menu.open();
     expect(menu.view()).toBe('menu');
-    menu.showManualCopy('Copy log', 'text');
     menu.close();
     expect(onOpen).toHaveBeenCalledTimes(1);
     menu.open();

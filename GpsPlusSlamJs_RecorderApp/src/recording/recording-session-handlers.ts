@@ -202,12 +202,6 @@ export interface RecordingSessionHandlers {
   /** Get the current session name. */
   getCurrentSessionName(): string;
   /**
-   * The current or last recording's log as text, until the summary is left;
-   * null outside a recording. `maxChars` bounds it as the collector's
-   * `text(maxChars)` does.
-   */
-  getSessionLogText(maxChars?: number): string | null;
-  /**
    * The current recording's perf samples, for the frame feed and the QR
    * capture hook, which outlive single recordings; null between recordings.
    */
@@ -445,10 +439,9 @@ export function createRecordingSessionHandlers(
 
   /**
    * A start that failed (no folder, or a step that threw) leaves no session
-   * log and no perf timer behind: Copy log would offer a recording log for a
-   * recording that never started, and the timer would keep writing perf samples.
-   * The sensor watches are left as they are: main runs the GPS watch before
-   * any recording, as a warm-up.
+   * log and no perf timer behind, so the collector stops growing and the
+   * timer stops writing perf samples. The sensor watches are left as they
+   * are: main runs the GPS watch before any recording, as a warm-up.
    */
   function abandonFailedStart(): void {
     runtime.perfSamples?.finish();
@@ -882,8 +875,6 @@ export function createRecordingSessionHandlers(
     handleSharePressed,
     isStopInProgress: () => stopInFlight !== null,
     getCurrentSessionName: () => runtime.currentSessionName,
-    getSessionLogText: (maxChars) =>
-      runtime.logCollector?.text(maxChars) ?? null,
     getPerfSampleWindow: () => runtime.perfSamples,
     setCurrentSessionName: (name: string) => {
       runtime.currentSessionName = name;
