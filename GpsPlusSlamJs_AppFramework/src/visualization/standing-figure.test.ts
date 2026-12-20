@@ -51,6 +51,40 @@ describe('the turn', () => {
     expect(figure.yaw).toBe(before);
   });
 
+  // A bad clock sample must not snap an eased turn to the new heading.
+  it('keeps its yaw for an infinite time step', () => {
+    const figure = figureOf({ turnRate: 4 });
+    figure.update(NORTH_EAST);
+    const before = figure.yaw;
+    figure.update({ viewer: [5, 1, 0], dtS: Infinity });
+    expect(figure.yaw).toBe(before);
+  });
+
+  // Near the leaned axis the lift can move the viewer across the front plane.
+  it('faces the viewer from the lifted feet even near the leaned axis', () => {
+    const figure = figureOf();
+    const viewer = [0, 1.6, 2] as const;
+    for (const [angle, degrees, rest] of [
+      [0.92, 1, 1],
+      [0.92, 1, 0.5],
+      [1.01, 2, 1],
+    ]) {
+      const bearing = (degrees * Math.PI) / 180;
+      const lean = {
+        x: angle * Math.sin(bearing),
+        z: angle * Math.cos(bearing),
+      };
+      figure.update({ viewer, lean, rest });
+      const feet = figure.front.getWorldPosition(new THREE.Vector3());
+      const normal = figure.front.getWorldDirection(new THREE.Vector3());
+      const axis = new THREE.Vector3(0, 1, 0).transformDirection(
+        figure.front.matrixWorld
+      );
+      const best = new THREE.Vector3(...viewer).sub(feet).projectOnPlane(axis);
+      expect(normal.angleTo(best)).toBeLessThan(0.001);
+    }
+  });
+
   // Why this test matters: the speed of a turn must not depend on the frame
   // rate of the phone.
   it('ends two half steps where one whole step ends', () => {

@@ -8,6 +8,7 @@
  * @see ar-sun-shadow.ts.md
  */
 
+import { createShadowPlane as createReceiver } from "gps-plus-slam-app-framework/visualization/shadow-receiver";
 import * as THREE from "three";
 
 /** A URL switch: ON only for `1`, `on` or `true`; OFF by default. */
@@ -87,31 +88,7 @@ export function createShadowPlane(
   halfWidthM: number,
   opacity: number,
 ): THREE.Mesh {
-  if (!(Number.isFinite(halfWidthM) && halfWidthM > 0)) {
-    throw new RangeError(
-      `the shadow plane half width must be positive, got ${halfWidthM}`,
-    );
-  }
-  if (!(opacity >= 0 && opacity <= 1)) {
-    throw new RangeError(
-      `the shadow opacity must be in [0, 1], got ${opacity}`,
-    );
-  }
-  const geometry = new THREE.PlaneGeometry(2 * halfWidthM, 2 * halfWidthM);
-  geometry.rotateX(-Math.PI / 2);
-  const material = new THREE.ShadowMaterial({
-    name: "ar-shadow-plane",
-    opacity,
-    fog: false,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  const plane = new THREE.Mesh(geometry, material);
-  plane.name = "ar-shadow-plane";
-  plane.receiveShadow = true;
-  plane.castShadow = false;
+  const plane = createReceiver(halfWidthM, opacity);
   plane.userData["cityLayer"] = AR_SHADOW_PLANE_LAYER;
   return plane;
 }

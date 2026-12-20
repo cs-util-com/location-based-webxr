@@ -12,33 +12,38 @@ import { laneSpecs } from "../../scripts/e2e/project-runs.mjs";
  * on disk, and every lane to at least one `@pr` test.
  *
  * Whole spec files, not Playwright's `--shard`: that cuts the test list into
- * equal COUNTS, and one file here holds nearly half the time.
+ * equal counts even though the tests differ widely in duration.
  */
 
 /**
- * Every spec file and its lane, balanced by the per-file seconds of a CI run
- * of the per-PR tier (2026-12-19, 3384 s): lane 1 the 3D scene alone
- * (1513 s), lane 2 about 929 s, lane 3 about 942 s. Rebalance from the
- * uploaded JSON report's durations. The 3D scene's file bounds the run: a
- * fourth lane buys nothing until that file is split.
+ * Estimated seconds on a fast runner from four full CI runs. The lanes
+ * total 626, 574, 606 and 574 s. Even at twice the cost the longest takes
+ * about 21 minutes of the 25 available. Rebalance using the uploaded JSON
+ * reports when the durations change.
  *
- * @type {Readonly<Record<string, 1 | 2 | 3>>}
+ * @type {Readonly<Record<string, 1 | 2 | 3 | 4>>}
  */
 export const SPECS = {
-  "scene-3d.spec.js": 1,
-  "boot-and-shell.spec.js": 2,
-  "data-and-caching.spec.js": 2,
-  "loading-visibility.spec.js": 2,
-  "scene-frame.spec.js": 2,
-  "city-shadows.spec.js": 3,
-  "map-and-cells.spec.js": 3,
-  "hud-layout.spec.js": 3,
-  "layers-and-ground.spec.js": 3,
-  "looks-programs.spec.js": 3,
+  "scene-3d.spec.js": 1, // 626
+  "boot-and-shell.spec.js": 2, // 422
+  "woods-perf.spec.js": 2, // 149
+  "looks-programs.spec.js": 2, // 3
+  "data-and-caching.spec.js": 3, // 274
+  "map-and-cells.spec.js": 3, // 207
+  "city-shadows.spec.js": 3, // 65
+  "loading-visibility.spec.js": 3, // 60
+  "layers-and-ground.spec.js": 4, // 228
+  "hud-layout.spec.js": 4, // 208
+  "scene-frame.spec.js": 4, // 138
 };
 
 /** The lanes, one CI job each (`.github/workflows/ci.yml`). */
-export const LANES = /** @type {const} */ (["osm-1", "osm-2", "osm-3"]);
+export const LANES = /** @type {const} */ ([
+  "osm-1",
+  "osm-2",
+  "osm-3",
+  "osm-4",
+]);
 
 /**
  * The spec file names of one lane, in table order.

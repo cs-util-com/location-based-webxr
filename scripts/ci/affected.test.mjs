@@ -38,7 +38,7 @@ const jobMap = (result) => Object.fromEntries(result.jobs.map((j) => [j.job, j.s
 
 const ALL_JOB_NAMES = ['deadcode', ...CI_JOBS.map((e) => e.job)];
 const TOUR_LANES = ['tour-dom-1', 'tour-dom-2', 'tour-webgl-1', 'tour-webgl-2', 'tour-webgl-3', 'tour-webgl-4', 'tour-webgl-5'];
-const OSM_DEMO_LANES = ['osm-demo-1', 'osm-demo-2', 'osm-demo-3'];
+const OSM_DEMO_LANES = ['osm-demo-1', 'osm-demo-2', 'osm-demo-3', 'osm-demo-4'];
 
 describe('affected: one case per kind of change', () => {
   // Why the tour viewer: its unit tests read the recorder's source by path
@@ -54,7 +54,7 @@ describe('affected: one case per kind of change', () => {
       deadcode: ['check:deadcode'],
       libraries: ['test:repo-config'],
       'design-system-and-apps': ['test:recorder'],
-      'tour-static-unit': ['test:tour'],
+      'static-unit': ['test:tour'],
     });
   });
 
@@ -63,7 +63,7 @@ describe('affected: one case per kind of change', () => {
   it('a physics demo change runs the tour viewer stage that reads its fixture, not its lanes', () => {
     const result = run(['GpsPlusSlamJs_PhysicsDemo/playwright-tests/fixtures/sample-recording.zip']);
     expect(result.readers).toEqual(['GpsPlusSlamJs_TourViewer']);
-    expect(jobMap(result)['tour-static-unit']).toEqual(['test:tour']);
+    expect(jobMap(result)['static-unit']).toEqual(['test:tour']);
     for (const lane of TOUR_LANES) expect(jobMap(result)[lane], lane).toBeUndefined();
   });
 
@@ -102,7 +102,9 @@ describe('affected: one case per kind of change', () => {
       'test:physics',
       'test:wayfinding',
     ]);
-    for (const lane of [...TOUR_LANES, ...OSM_DEMO_LANES, 'tour-static-unit', 'osm-demo-static-unit']) {
+    // Both gates must survive selection when both packages depend on the change.
+    expect(jobs['static-unit']).toEqual(['test:osm-demo', 'test:tour']);
+    for (const lane of [...TOUR_LANES, ...OSM_DEMO_LANES]) {
       expect(jobs[lane], lane).toBeDefined();
     }
   });
@@ -128,7 +130,7 @@ describe('affected: one case per kind of change', () => {
     const jobs = jobMap(result);
     expect(jobs.libraries).toEqual(['test:repo-config', 'test:editor-kit']);
     expect(jobs['design-system-and-apps']).toBeUndefined();
-    expect(Object.keys(jobs).sort()).toEqual(['deadcode', 'libraries', 'tour-static-unit', ...TOUR_LANES].sort());
+    expect(Object.keys(jobs).sort()).toEqual(['deadcode', 'libraries', 'static-unit', ...TOUR_LANES].sort());
   });
 
   it('a Globe change runs the Tour Viewer and the map demo that depend on it and the design system that serves it', () => {
@@ -144,7 +146,7 @@ describe('affected: one case per kind of change', () => {
     expect(jobMap(result)).toEqual({
       deadcode: ['check:deadcode'],
       libraries: ['test:repo-config', 'test:framework'],
-      'tour-static-unit': ['test:tour'],
+      'static-unit': ['test:tour'],
     });
   });
 
@@ -270,7 +272,7 @@ describe('what the run prints', () => {
   it('names what changed and what would run, in one line', () => {
     const line = describeAffected(run(['GpsPlusSlamJs_EditorKit/src/panel.ts']), 'abc123');
     expect(line).toBe(
-      'ci-affected: vs abc123 - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), tour-static-unit, tour-dom-1, tour-dom-2, tour-webgl-1, tour-webgl-2, tour-webgl-3, tour-webgl-4, tour-webgl-5'
+      'ci-affected: vs abc123 - changed GpsPlusSlamJs_EditorKit; with dependents and served packages GpsPlusSlamJs_EditorKit, GpsPlusSlamJs_TourViewer => would run 10 of 15 jobs: deadcode, libraries (test:repo-config, test:editor-kit), static-unit (test:tour), tour-dom-1, tour-dom-2, tour-webgl-1, tour-webgl-2, tour-webgl-3, tour-webgl-4, tour-webgl-5'
     );
   });
 
@@ -278,7 +280,7 @@ describe('what the run prints', () => {
   it('names the packages whose unit tests read a changed one', () => {
     const line = describeAffected(run(['GpsPlusSlamJs_RecorderApp/src/app.ts']), 'abc123');
     expect(line).toBe(
-      'ci-affected: vs abc123 - changed GpsPlusSlamJs_RecorderApp; with dependents and served packages GpsPlusSlamJs_RecorderApp; unit tests that read them in GpsPlusSlamJs_TourViewer => would run 4 of 15 jobs: deadcode, libraries (test:repo-config), design-system-and-apps (test:recorder), tour-static-unit'
+      'ci-affected: vs abc123 - changed GpsPlusSlamJs_RecorderApp; with dependents and served packages GpsPlusSlamJs_RecorderApp; unit tests that read them in GpsPlusSlamJs_TourViewer => would run 4 of 15 jobs: deadcode, libraries (test:repo-config), design-system-and-apps (test:recorder), static-unit (test:tour)'
     );
   });
 
@@ -385,10 +387,17 @@ describe('ciMatrix: the test job runs the selection, or every entry', () => {
     expect(byJob(matrix)['design-system-and-apps']).toEqual({ ...full['design-system-and-apps'], scripts: 'test:qr-demo' });
   });
 
+  // A shared job must preserve its skip switch while dropping the unrelated gate.
+  it('runs only the OsmDemo gate in the shared job for an OsmDemo change', () => {
+    const matrix = ciMatrix(run(['GpsPlusSlamJs_OsmDemo/src/main.ts']), 'affected', CI_JOBS);
+    expect(byJob(matrix)['static-unit']).toEqual({ ...full['static-unit'], scripts: 'test:osm-demo' });
+  });
+
+  // An editor change needs the whole browser lane and only the tour gate.
   it('keeps a laned entry whole', () => {
     const matrix = ciMatrix(run(['GpsPlusSlamJs_EditorKit/src/panel.ts']), 'affected', CI_JOBS);
     expect(byJob(matrix)['tour-webgl-1']).toEqual(full['tour-webgl-1']);
-    expect(byJob(matrix)['tour-static-unit']).toEqual(full['tour-static-unit']);
+    expect(byJob(matrix)['static-unit']).toEqual({ ...full['static-unit'], scripts: 'test:tour' });
   });
 
   it('runs every entry when the selection is the whole set', () => {
