@@ -170,3 +170,14 @@ add after a surprise.
   a refused write, at the next chance (`settingsUnsaved` in
   `src/tour-document-draft.ts`). The codes record has the same trigger
   (`docs/2026-12-07-0715-draft-settings-retry-followups.md`).
+
+## The live host adds requests of its own to a page
+
+- The two-phones check copies every file it loaded from its own site, to
+  open again offline. On the live site the host adds a measuring script
+  whose address (`/cdn-cgi/rum`) answers a read with 405, so the copy never
+  finished there. Unit tests, the browser spec and the preview passed,
+  because none of them has that script.
+- Rule: a page that lists its own requests leaves `/cdn-cgi/` out
+  (`loadedFiles` in `src/checks/two-phones/offline-copy.ts`), and a page
+  that must work offline is tried once on the live address.

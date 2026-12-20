@@ -12,6 +12,7 @@ Keeps a copy of `two-phones-check.html` in the browser, so that it opens again i
 ## Invariants & assumptions
 
 - Whatever the page may need later must be loaded before the call (the script decoder and its WebAssembly file).
+- What the live host adds to a page by itself (`/cdn-cgi/`, for example its measuring script) is left out: it is no part of the page, and its address answers a read with 405. Test hosts add nothing, so only the live site shows such a fault.
 - The page is kept under both spellings, with and without `.html`: the site's host forwards one to the other.
 - Only the content is kept: a browser refuses to open a page from a forwarded answer.
 - The old copy is replaced only when the new one is complete: the files are written first, the page last.
@@ -21,6 +22,6 @@ Keeps a copy of `two-phones-check.html` in the browser, so that it opens again i
 
 ## Tests
 
-- `offline-copy.test.ts`: the two lists, a newer version, a phone that is full.
+- `offline-copy.test.ts`: the two lists without the host's additions, a newer version, a phone that is full.
 - `two-phones-check-sw.test.ts`: what the worker answers when the network forwards, fails or hangs.
 - `playwright-tests/two-phones-check.spec.js`: the page opens again offline.

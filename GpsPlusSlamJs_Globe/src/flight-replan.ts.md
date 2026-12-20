@@ -222,9 +222,11 @@ Each one is tested.
     the time left, and allows the positions' float64 resolution over that
     step (near the landing the camera is all but at rest, and 1e-9 m over
     1e-4 ms read as a 33 % jump of nothing).
-  - So the check also holds the POSITION continuous to a few float64
-    units at the Earth's radius, far below its own millimetre: a jump of
-    d reads as a velocity of d / step. That is how it found the travel
+  - The POSITION is held continuous by its own bound, 1e-7 m
+    (`POSITION_GAP_M`): the rounding of a rebuilt position stayed under
+    20 nm over 160,000 random chains. While the differences still ran from
+    one flight to the other, a jump of d read as a velocity of d / step,
+    and the velocity check found the travel
     curve's level pan holding the landing's altitude from its first
     instant (`flight-travel.ts.md`): a replan in a flight's last fraction
     of a millisecond, within 1e-9 of its landing (the same course, the
@@ -243,16 +245,19 @@ Each one is tested.
     the camera's 45) blends out over a fifth of that, so the camera swings
     round its view faster than the join, also about 1 ms long, absorbs; at
     a 1 km landing the join's floor also stops its correction (0.077 m/ms
-    against a bound of 0.0038). And a replan exactly at the landing (from
-    rest, a step of 1e-6 ms) can start 5-8 float64 units from the landed
-    camera against the check's 4. Neither is decided yet. The chained
-    property can meet the same noise: two replans in a first flight's last
-    0.4 ms (to the same place and landing, the second 1e-5 into the
-    first's 1 ms ramp) leave the camera all but at rest, and its positions
-    on the three flights differ by about 10 float64 units against the
-    check's 4 (1.7 times the bound; the jump grows as 1/h, so it is
-    rounding, not motion). A draw that close to a landing is rare, and it
-    is left open with the rest.
+    against a bound of 0.0038).
+  - Each side's velocity is read wholly on its own flight
+    (`velocitiesAcross`). A replan rebuilds the camera from a rounded
+    position, and replans at one moment add those roundings up: read from
+    one flight to the other, a gap of a few nanometres over the 1e-6 ms step
+    at a landing was a jump, and no allowance per flight bounded it.
+  - The allowance is 8 units (the camera's radius times `Number.EPSILON`,
+    over the step) for the four positions read; the same chains, half of
+    them replanned at the landing itself, needed 5.2 at most.
+    At the landing that is about 10 m/s; a replan there starts from rest
+    with no join, and a start speed of 1e-6 per ms given to it by mistake
+    still turns the properties red.
+  - A camera slower than 1 cm/s counts as resting (`RESTING_M_PER_MS`).
 - The velocity is also continuous across chains of two or three replans
   (a fix and then its landing, a landing raised twice), each at a random
   moment of the flight before it, of its join or of its ramp, after a

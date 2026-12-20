@@ -71,3 +71,10 @@
   last at rest, the moment the speed grows from (not since any replan: a
   step shrunk to 1e-6 ms lets the positions' float64 resolution hide a
   real jump). A velocity the code matches is a second-order difference.
+- **Position rounding carries across replans.** Sweep the step and check
+  the displacement behind a suspected velocity jump: a fixed 7.8 nm over
+  steps from 1e-7 to 0.01 ms is an apparent jump proportional to the
+  inverse step. Read the velocity on each side from one flight alone and
+  bound the gap between the flights by itself; an allowance that counts the
+  flights still failed on legal inputs. Sweep evenly spread numbers too:
+  `fc.double` favours tiny ones and hid those inputs.

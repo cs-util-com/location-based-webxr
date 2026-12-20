@@ -67,6 +67,54 @@ const FIRST_DURATION_MS = 15_000;
 const JUMP_SHARE = 0.05;
 
 /**
+ * The speed below which the camera counts as resting, m/ms (1 cm/s). A
+ * replan between two landings a tenth of a millimetre apart moves it by
+ * less than a millimetre in all, and gathering that speed over the step
+ * read as a jump of 2e-7 m/ms.
+ */
+const RESTING_M_PER_MS = 1e-5;
+
+/**
+ * The float64 resolution of a velocity jump over a step `h`, m/ms: four
+ * positions, each good to about two units of rounding at its radius.
+ */
+function velocityResolution(radiusM: number, h: number): number {
+  return (8 * radiusM * Number.EPSILON) / h;
+}
+
+/**
+ * The most the camera may move at the moment of a replan, m. A replan
+ * rebuilds the position and may round it by some units at the camera's
+ * radius: under 20 nm over 160,000 random chains.
+ */
+const POSITION_GAP_M = 1e-7;
+
+/**
+ * The velocities on both sides of the replan at `atMs`, one-sided over `h`:
+ * before it wholly on `old`, after it wholly on `next`. A difference from
+ * one flight to the other read the rounding between them, which adds up
+ * over replans at one moment, as a jump: 7.8 nm are 0.0078 m/ms over a
+ * step of 1e-6 ms. `POSITION_GAP_M` bounds that gap by itself.
+ */
+function velocitiesAcross(old: Flight, next: Flight, atMs: number, h: number) {
+  const moved = (flight: Flight, fromMs: number, toMs: number) =>
+    flightCameraAt(flight, toMs)
+      .position.sub(flightCameraAt(flight, fromMs).position)
+      .divideScalar(h);
+  return {
+    before: moved(old, atMs - h, atMs),
+    after: moved(next, atMs, atMs + h),
+  };
+}
+
+/** How far the camera moves at the moment `next` replaces `prev`, m. */
+function positionGapM(prev: Flight, next: Flight, atMs: number): number {
+  return flightCameraAt(next, atMs).position.distanceTo(
+    flightCameraAt(prev, atMs).position,
+  );
+}
+
+/**
  * The steps below the measuring step a chain's velocity is also measured
  * over, ms: a jump within a sub-millisecond ramp, or a velocity matched as
  * a mean over 1 ms, shows only over steps this small (a replan 0.1 ms
@@ -221,6 +269,99 @@ const CHAIN_EXAMPLES: [Chain][] = [
       later: [{ shiftDeg: 0, newLandingM: 1_000, within: "ramp", share: 1e-6 }],
     },
   ],
+  // Replans at the landing itself, where the step is 1e-6 ms: read from one
+  // flight to the other, the rounding of each rebuilt position was a jump.
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: 26.065986829784382, lng: 0 },
+        startKm: 3_000,
+        landingM: 19880.21370881377,
+        newLandingM: 19844.802204678723,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        { shiftDeg: 0.01, newLandingM: 1_000, within: "flight", share: 0 },
+      ],
+    },
+  ],
+  [
+    {
+      first: {
+        from: { lat: 0, lng: 0 },
+        to: { lat: -34.274343024559606, lng: 0 },
+        startKm: 3_000,
+        landingM: 3061.0884079472166,
+        newLandingM: 1_000,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 4_000,
+      later: [
+        { shiftDeg: 0, newLandingM: 1_000, within: "flight", share: 0 },
+        {
+          shiftDeg: 0.01,
+          newLandingM: 1109.1983375208658,
+          within: "flight",
+          share: 0,
+        },
+      ],
+    },
+  ],
+  [
+    {
+      first: {
+        from: { lat: 69.99999986, lng: 79.45235856 },
+        to: { lat: 51.549600479999995, lng: -91.35346752 },
+        startKm: 3000.000666,
+        landingM: 17918.263328,
+        newLandingM: 6910.343927,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 15_000,
+      later: [
+        {
+          shiftDeg: 0,
+          newLandingM: 3697.054788,
+          within: "flight",
+          share: 0,
+        },
+        {
+          shiftDeg: 0,
+          newLandingM: 9522.130933,
+          within: "flight",
+          share: 0,
+        },
+      ],
+    },
+  ],
+  // All but the same landing three times (`RESTING_M_PER_MS`).
+  [
+    {
+      first: {
+        from: { lat: -69.9999979, lng: -179.99999964 },
+        to: { lat: 22.229802000000007, lng: -71.23077972 },
+        startKm: 14623.971356,
+        landingM: 1000.000304,
+        newLandingM: 1000.00019,
+        shiftDeg: 0,
+        share: 1,
+      },
+      firstDurationMs: 15_000,
+      later: [
+        {
+          shiftDeg: 0,
+          newLandingM: 1000.000247,
+          within: "ramp",
+          share: 0.444113,
+        },
+      ],
+    },
+  ],
 ];
 
 /** The span of `flight` a later replan's `within` names, ms from its start. */
@@ -284,7 +425,7 @@ function restMs(flights: Flight[]): number {
 /**
  * The velocity jump across the replan `next` of a chain at `atMs`, as the
  * single replan's property measures it, over its step and each smaller one
- * of a sweep down to 2 microseconds: one-sided differences, before the
+ * of a sweep down to 2 microseconds (`velocitiesAcross`): before the
  * replan on the flight in force then (a replanned flight keeps no
  * history), after it on `next`. Each with its bound: `JUMP_SHARE` of the
  * speed, plus the positions' float64 resolution over the step.
@@ -332,20 +473,14 @@ function velocityJumps(
     .position.sub(flightCameraAt(next, atMs + 499).position)
     .divideScalar(2);
   return [step, ...FINER_STEPS_MS.filter((h) => h < step)].map((h) => {
-    const before = p
-      .clone()
-      .sub(flightCameraAt(inForce(flights, atMs - h), atMs - h).position)
-      .divideScalar(h);
-    const after = flightCameraAt(next, atMs + h)
-      .position.sub(p)
-      .divideScalar(h);
+    const { before, after } = velocitiesAcross(read, next, atMs, h);
     const scale = Math.max(
       before.length(),
       after.length(),
       ahead.length(),
-      1e-6,
+      RESTING_M_PER_MS,
     );
-    const resolution = (4 * p.length() * Number.EPSILON) / h;
+    const resolution = velocityResolution(p.length(), h);
     return {
       h,
       jump: after.sub(before).length(),
@@ -359,18 +494,16 @@ describe("flight replan properties", () => {
     fc.assert(
       fc.property(replan, (r) => {
         const { first, second, atMs } = setUp(r);
-        const a = flightCameraAt(first, atMs).position;
-        const b = flightCameraAt(second, atMs).position;
-        expect(b.distanceTo(a)).toBeLessThan(1e-3 + 1e-9 * a.length());
+        expect(positionGapM(first, second, atMs)).toBeLessThan(POSITION_GAP_M);
         // A replanned flight answers from its replan on: the velocity
         // before it is the first flight's.
         const v = (flight: typeof first, t: number) =>
           flightCameraAt(flight, t + 1)
             .position.sub(flightCameraAt(flight, t - 1).position)
             .divideScalar(2);
-        // One-sided over a quarter millisecond, each from the replan's own
-        // point: a difference straddling it measured the braking of a
-        // replan in the final settle (5 % in 6 ms) as a jump.
+        // One-sided over a quarter millisecond, each on its own flight: a
+        // difference straddling it measured the braking of a replan in the
+        // final settle (5 % in 6 ms) as a jump.
         // Small against the join and the flight's time left too: in the
         // last milliseconds the braking is hard, and a step a tenth of
         // them measured it as a 5 % jump.
@@ -381,31 +514,52 @@ describe("flight replan properties", () => {
           left / 1_000,
         );
         const p = flightCameraAt(first, atMs).position;
-        const before = p
-          .clone()
-          .sub(flightCameraAt(first, atMs - h).position)
-          .divideScalar(h);
-        const after = flightCameraAt(second, atMs + h)
-          .position.sub(p)
-          .divideScalar(h);
+        const { before, after } = velocitiesAcross(first, second, atMs, h);
         // Against the speed half a second on as well: a replan at the press
         // itself meets a camera at rest, where both sides are near zero.
         const scale = Math.max(
           before.length(),
           after.length(),
           v(second, atMs + 500).length(),
-          1e-6,
+          RESTING_M_PER_MS,
         );
         // Plus the positions' own resolution over the step: near the end the
         // camera is all but at rest, and a float64 position at the Earth's
         // radius resolves to about 1e-9 m, i.e. 1e-5 m/ms over a 1e-4 ms
         // step, which read as a 33 % jump of nothing.
-        const resolution = (4 * p.length() * Number.EPSILON) / h;
+        const resolution = velocityResolution(p.length(), h);
         expect(after.clone().sub(before).length()).toBeLessThan(
           JUMP_SHARE * scale + resolution,
         );
       }),
-      { numRuns: 50 },
+      {
+        numRuns: 50,
+        // At the landing itself, as the chains' examples.
+        examples: [
+          [
+            {
+              from: { lat: 0, lng: 0 },
+              to: { lat: 0.308, lng: 0 },
+              startKm: 3_000,
+              landingM: 1_000,
+              newLandingM: 1_000,
+              shiftDeg: 0,
+              share: 1,
+            },
+          ],
+          [
+            {
+              from: { lat: -47.93504282, lng: -179.99999208 },
+              to: { lat: -44.1864283, lng: -180 },
+              startKm: 11329.716316,
+              landingM: 19999.999525,
+              newLandingM: 19999.999525,
+              shiftDeg: 0,
+              share: 1,
+            },
+          ],
+        ],
+      },
     );
   });
 
@@ -453,6 +607,7 @@ describe("flight replan properties", () => {
             orbitPose(WGS84_ELLIPSOID, place),
             { landingM: l.newLandingM },
           );
+          expect(positionGapM(prev, next, t)).toBeLessThan(POSITION_GAP_M);
           flights.push(next);
           jumps.push(velocityJumps(flights, next, t));
         }
