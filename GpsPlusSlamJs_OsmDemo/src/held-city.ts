@@ -22,7 +22,8 @@ import type {
 export interface HeldCity {
   /**
    * The parts on screen: first the cells of the last reply in their order,
-   * then the parts of cells it no longer names.
+   * then the parts of cells it no longer names: cells that left, and cells
+   * whose build failed.
    */
   readonly parts: readonly CityPart[];
   /** The cells of the last reply, in the order the worker builds them. */
@@ -76,7 +77,7 @@ export interface PartShift {
 export interface PlacedPart {
   readonly part: CityPart;
   readonly shift: PartShift;
-  /** False for a cell that left: still drawn, no longer counted. */
+  /** False for a cell that left or failed: still drawn, no longer counted. */
   readonly held: boolean;
 }
 
@@ -91,7 +92,8 @@ export interface PlacedCity {
  *
  * OLD PARTS STAY UNTIL THEY ARE REPLACED. A part goes when the same cell's
  * new part arrives, or, when its cell left the city, once nothing is owed any
- * more: the hole it would leave is filled by then.
+ * more: the hole it would leave is filled by then. The part of a cell whose
+ * build failed stays for as long as the replies list that cell.
  */
 export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
   const byCell = new Map(held.parts.map((part) => [part.cell, part]));
@@ -119,10 +121,13 @@ export function applyCityUpdate(held: HeldCity, update: CityUpdate): HeldCity {
 }
 
 function troubleAfter(before: CityTrouble, update: CityUpdate): CityTrouble {
-  const cells = before.cells.filter((cell) => cell !== update.part?.cell);
-  if (update.failed !== undefined) cells.push(update.failed.cell);
+  const cells = new Set(before.cells);
+  if (update.part !== undefined) cells.delete(update.part.cell);
+  if (update.failed !== undefined) cells.add(update.failed.cell);
+  // Listed in every reply, so the note survives a lost failure reply.
+  for (const cell of update.failedCells ?? []) cells.add(cell);
   return {
-    cells: [...new Set(cells)],
+    cells: [...cells],
     paint:
       update.paintFailed !== undefined ||
       (before.paint && update.ground === undefined),
