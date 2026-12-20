@@ -104,16 +104,20 @@ export function nearSceneShown(distanceM: number): boolean {
   return distanceM <= WORLD_HAND_OVER.hideNearM;
 }
 
-/** Whether the near scene is drawn after the clouds: see `cloudsAboveM`. */
-export function nearOverClouds(heightM: number): boolean {
-  return heightM < WORLD_HAND_OVER.cloudsAboveM;
+/**
+ * Whether the near scene is drawn after the clouds: see `cloudsAboveM`.
+ * `altitudeM` over the sea, with or without the city's shadows.
+ */
+export function nearOverClouds(altitudeM: number): boolean {
+  return altitudeM < WORLD_HAND_OVER.cloudsAboveM;
 }
 
 /**
  * How much of their shadow the city's clouds and the globe's cast, each 0 to
- * 1 and together 1, for the camera's height over the place's ground. The
+ * 1 and together 1, for the camera's height from `cloudShadowHeightM`. The
  * globe's is none where the near scene is drawn over its clouds and cannot
- * take it, so that the brightness does not jump there.
+ * take it, so that the brightness does not jump there (over the ground too:
+ * the height over a ground at or above the sea is never the larger).
  */
 export function cloudShadowShares(heightM: number): {
   readonly city: number;
@@ -125,11 +129,17 @@ export function cloudShadowShares(heightM: number): {
 }
 
 /**
- * The camera's height over the place's ground. The sea would put a place
- * 3400 m high above the hand-over while its streets fill the view.
+ * The height the shadow shares go by: over the place's ground while the city
+ * casts shadows of its own, over the sea without them (the old heights, so
+ * the page stays as it was). The sea would put a place 3400 m high above the
+ * hand-over while its streets fill the view.
  */
-export function heightOverPlaceM(altitudeM: number, groundM: number): number {
-  return altitudeM - groundM;
+export function cloudShadowHeightM(
+  altitudeM: number,
+  groundM: number,
+  cityShadows: boolean,
+): number {
+  return cityShadows ? altitudeM - groundM : altitudeM;
 }
 
 /** The hands-off run: out, a hold at the farthest point, back. */

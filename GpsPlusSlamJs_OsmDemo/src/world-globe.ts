@@ -52,7 +52,7 @@ import { WORLD_GROUND, worldBrightnessAt } from "./world-ground.js";
 import {
   clipRangeM,
   cloudShadowShares,
-  heightOverPlaceM,
+  cloudShadowHeightM,
   handedOver,
   holeHalfM,
   lookAtCentreShare,
@@ -534,14 +534,15 @@ export function createWorldGlobe(options: WorldGlobeOptions): WorldGlobe {
       const altitudeM = ellipsoid.getPositionElevation(
         view.ecefCamera().position,
       );
-      // Over the sea unless the city's clouds cast shadows too: without the
-      // switch the clouds keep their old heights.
-      heightM = heightOverPlaceM(
+      // The shares over the ground with the city's shadows; the draw order
+      // over the sea either way, so the switch does not move it.
+      heightM = cloudShadowHeightM(
         altitudeM,
-        atmosphere.castsCloudShadows ? (field?.datum ?? 0) : 0,
+        field?.datum ?? 0,
+        atmosphere.castsCloudShadows,
       );
       if (seen) atmosphere.setCloudShadowShare(cloudShadowShares(heightM).city);
-      nearLast = seen ? nearOverClouds(heightM) : !nearLast;
+      nearLast = seen ? nearOverClouds(altitudeM) : !nearLast;
       if (nearSceneShown(distanceM) && !nearLast) blockers.follow(parts);
       relief.step(now, { altitudeM });
       relief.draw({

@@ -513,7 +513,8 @@ float atmCloudNoiseLod(vec2 uv, float lod) {
 
 // The noise for a ground footprint (km: a pixel's or a march step's): the
 // live noise fades its octaves by it; the tile takes it as a level of
-// detail of its texels, never below its finest (twin of cloudSlabLod).
+// detail of its texels, never below its finest (twin of cloudSlabLod, at
+// atmCloudRepeat 1 only: the CPU march has no repeat, and only tests run it).
 float atmCloudNoiseFootprint(vec2 uv, float footprintKm) {
   if (atmCloudLive > 0.5) return atmCloudLiveAt(atmCloudLattice, atmCloudLiveBasis, atmCloudLiveAmp, uv, atmCloudOffset, footprintKm, atmCloudLiveMarchOctaves);
   return atmCloudNoiseLod(uv, footprintKm > 0.0 ? max(0.0, log2(footprintKm * atmCloudRepeat / ATM_CLOUD_TEXEL_KM)) : 0.0);

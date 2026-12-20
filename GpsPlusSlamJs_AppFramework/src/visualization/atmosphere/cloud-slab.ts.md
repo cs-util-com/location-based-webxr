@@ -60,7 +60,9 @@ it only in `cloudMode: 'slab'`.
   the sheet's top radiance at reach 1, the dome's underside at reach 0,
   mixed linearly.
 - `cloudSlabLod(t, pixelAngle, step, dirHorizontal)`: the noise's level
-  of detail from the pixel footprint or the step's horizontal skip.
+  of detail from the pixel footprint or the step's horizontal skip. The
+  GLSL's twin only at the sky's `cloudRepeat` 1: the GPU counts the repeated
+  texels, this march (run only by tests) has no repeat.
 - `cloudSlabRenderOrder(y)`: -1 at or below the base, +1 inside and above.
 - `cloudSlabFarWeight(horizontalM, reach = CLOUD_SLAB_REACH)`: the
   reach's far fade, as a weight; `RangeError` for a bad reach.

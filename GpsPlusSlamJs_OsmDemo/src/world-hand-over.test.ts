@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
   clipRangeM,
   cloudShadowShares,
-  heightOverPlaceM,
+  cloudShadowHeightM,
   nearOverClouds,
   handedOver,
   handOverShare,
@@ -160,14 +164,9 @@ describe("the clouds and the near scene", () => {
   });
 
   // Two sets of cloud shadows on one ground: both whole would be a double
-  // shadow, a step in either a flash while the camera climbs. Counted over
-  // the sea, a place 3400 m high had the globe's shadow at street level.
-  it.each([
-    ["the coast", 0],
-    ["a high valley", 3400],
-  ])("hands the shadow over without a jump over %s", (_, groundM) => {
-    const at = (heightM: number) =>
-      cloudShadowShares(heightOverPlaceM(groundM + heightM, groundM));
+  // shadow, a step in either a flash while the camera climbs.
+  it("hands the shadow over without a jump", () => {
+    const at = (heightM: number) => cloudShadowShares(heightM);
     expect(at(0)).toEqual({ city: 1, globe: 0 });
     expect(at(6000)).toEqual({ city: 0, globe: 1 });
     let last = at(0);
@@ -179,5 +178,48 @@ describe("the clouds and the near scene", () => {
       expect(Math.abs(shares.globe - last.globe)).toBeLessThan(0.01);
       last = shares;
     }
+  });
+});
+
+// Why: counted over the sea, a place 3400 m high (-13.5168, -71.9788) had the
+// globe's shadow at street level and the city's gone. Without the city's
+// shadows the old heights stay, so the page is the same as before.
+describe("cloudShadowHeightM", () => {
+  it("counts from the place's ground while the city casts shadows", () => {
+    expect(cloudShadowHeightM(4400, 3400, true)).toBe(1000);
+    expect(cloudShadowShares(cloudShadowHeightM(4400, 3400, true))).toEqual({
+      city: 1,
+      globe: 0,
+    });
+    expect(cloudShadowShares(cloudShadowHeightM(9400, 3400, true))).toEqual({
+      city: 0,
+      globe: 1,
+    });
+  });
+
+  it("counts from the sea without them", () => {
+    expect(cloudShadowHeightM(4400, 3400, false)).toBe(4400);
+  });
+});
+
+// Why: the helpers above are only right if the globe's layer update feeds
+// them: the shares from the switch and the place's datum, the draw order from
+// the height over the sea with or without the switch (the switch must not
+// move the near scene before or behind the globe's clouds).
+describe("the globe's layer update", () => {
+  const SOURCE = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "world-globe.ts"),
+    "utf-8",
+  );
+
+  it("counts the shares from the ground only with the switch", () => {
+    expect(SOURCE).toMatch(
+      /cloudShadowHeightM\(\s*altitudeM,\s*field\?\.datum \?\? 0,\s*atmosphere\.castsCloudShadows,?\s*\)/,
+    );
+  });
+
+  it("orders the near scene and the clouds by the height over the sea", () => {
+    expect(SOURCE).toContain("nearOverClouds(altitudeM)");
+    expect(SOURCE).not.toMatch(/nearOverClouds\(heightM\)/);
   });
 });
