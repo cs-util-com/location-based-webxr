@@ -37,6 +37,21 @@ describe("loadedFiles", () => {
       "https://example.org/tour/assets/zxing.wasm",
     ]);
   });
+
+  // Why this test matters: the live host puts its own measuring script into
+  // the page, and that script's address refuses to be read. With it in the
+  // list no copy was ever complete on the live site, while every test host
+  // passed.
+  it("leaves out what the host itself adds to the page", () => {
+    const names = [
+      "https://example.org/cdn-cgi/rum?",
+      "https://example.org/cdn-cgi/speculation",
+      "https://example.org/tour/assets/a.js",
+    ].map((name) => ({ name }));
+    expect(loadedFiles(names, BOTH[1]!)).toEqual([
+      "https://example.org/tour/assets/a.js",
+    ]);
+  });
 });
 
 describe("keepOffline", () => {

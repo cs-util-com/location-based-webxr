@@ -9,6 +9,8 @@
 const PAGE = "two-phones-check";
 /** The same name as in the worker. */
 const CACHE = "two-phones-check";
+/** Reserved by the live host for what it adds to a page by itself. */
+const HOST_PATH = "/cdn-cgi/";
 
 /** The page's own address without a query, with and without `.html`. */
 export function pageAddresses(href: string): string[] {
@@ -19,7 +21,10 @@ export function pageAddresses(href: string): string[] {
   return [bare, `${bare}.html`];
 }
 
-/** What the page has loaded so far from its own site, each once. */
+/**
+ * What the page has loaded so far from its own site, each once. The host's
+ * own additions are no part of the page, and some refuse to be read.
+ */
 export function loadedFiles(
   entries: readonly { readonly name: string }[],
   href: string,
@@ -30,7 +35,12 @@ export function loadedFiles(
     ...new Set(
       entries
         .map(({ name }) => name)
-        .filter((name) => name.startsWith(`${origin}/`) && !own.has(name)),
+        .filter(
+          (name) =>
+            name.startsWith(`${origin}/`) &&
+            !name.startsWith(`${origin}${HOST_PATH}`) &&
+            !own.has(name),
+        ),
     ),
   ];
 }
